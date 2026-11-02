@@ -43,6 +43,8 @@ Web request, packaging, deployment, or settings behavior.
 
 ## Frontend Theme
 
-- Default frontend theme: `animal-island`.
-- The reference repository is at `../animal-island-ui` relative to this repo. Use it
-  as the design-system/style reference before adding or changing frontend UI.
+- Product direction: replace `animal-island`; use GuGu as the interaction/layout
+  reference, with desktop-first light and dark themes. Component library and visual
+  details remain under discussion in `docs/product/requirements-round-2.md`.
+- Confirm scope and interactions through `docs/product` before implementing the Web
+  Demo. The final product targets Electron; the Web Demo validates the experience.

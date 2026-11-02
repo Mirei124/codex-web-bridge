@@ -1,0 +1,4 @@
+{"recorded_at":"2026-11-02T08:13:42.446Z","origin":"82B6:4:d46004d541d2","scope":"ws","kind":"intent","id":"0001","field":"body_hash","from":null,"to":"8c5a1da43aa43df7cdd2ecb0effc87ed0a8f5e844d3c1769617b41483e570138","by":"cli"}
+{"recorded_at":"2026-11-02T08:13:42.446Z","origin":"82B6:4:d46004d541d2","scope":"ws","kind":"intent","id":"0001","field":"id","from":null,"to":"0001","by":"cli"}
+{"recorded_at":"2026-11-02T08:13:42.446Z","origin":"82B6:4:d46004d541d2","scope":"ws","kind":"intent","id":"0001","field":"status","from":null,"to":"todo","by":"cli"}
+{"recorded_at":"2026-11-02T08:13:57.860Z","origin":"82B6:20:f82283e0a255","scope":"ws","kind":"intent","id":"0001","field":"status","from":"todo","to":"in_progress","by":"cli"}
