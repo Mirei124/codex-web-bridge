@@ -167,6 +167,16 @@ pnpm cwb start --origin "https://bridge.example.com"
 
 Use [deploy/systemd/codex-web-bridge.service.example](deploy/systemd/codex-web-bridge.service.example) as a starting point for a long-running service.
 
+## Interface Demo
+
+Preview the future Electron workspace with mock data, without starting the bridge daemon:
+
+```bash
+pnpm --filter @cwb/web dev:demo
+```
+
+Open the printed Vite URL at `/demo.html`. The demo includes the personal assistant, projects, Agents, independent conversations, group topics, file previews, approvals, and cron configuration. It does not connect to real models or remote devices. See [Demo scope and validation](docs/product/demo-implementation.md).
+
 ## Development
 
 ```bash
