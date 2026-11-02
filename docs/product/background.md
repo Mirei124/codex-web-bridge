@@ -57,7 +57,7 @@ GuGu 自托管文档涉及身份、消息、设备权限、数据库与存储等
 10. 视觉沿用 animal-island 到什么程度？参考 GuGu 的信息结构还是同时参考交互布局？是否已有产品名？
     回答：全面替换掉animal-island，无产品名。参考gugu的交互布局。组件库有什么推荐的风格？
 11. 飞书/微信等消息入口、自动化、Browser Use/Computer Use 是否进入首版？
-    回答：飞书和微信等消息入口不做，自动化不做，browser use以集成agent-browser skill的方式实现。computer use借鉴codex，dsh等实现mac平台即可。
+    回答：飞书和微信等消息入口不做；自动化采用通用 cron 系统，所有定时能力统一接入（用户后续确认，覆盖原“不做自动化”）；browser use以集成agent-browser skill的方式实现。computer use借鉴codex，dsh等实现mac平台即可。
 12. 是否需要产品内的知识库/长期记忆？它与开发过程使用的 Hypha 分别承担什么职责？
     回答：每个agent拥有自己的memeory.md，开发中的知识，注意事项等存到docs目录中，hypha负责进度管理和记录决策等
 

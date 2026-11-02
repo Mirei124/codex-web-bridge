@@ -20,13 +20,15 @@ status: in_progress
 
 - docs/product/background.md：用户回答与背景。
 - docs/product/gugu-feature-confirmation.md：稳定 ID 的功能取舍。
-- docs/product/requirements-round-2.md：第二轮讨论与建议，尚未确认。
+- docs/product/requirements-round-2.md：第二轮讨论；R01/R03/R06 的三项核心结论已确认，其余建议仍待确认。
 - docs/product/README.md：阶段与执行证据入口。
 
 ## Next Step
 
-等待用户填写第二轮讨论中的关键结论；先收敛对象关系和协作流程，再展开页面与模拟数据验收，不开始实现。
+已确认同一 Agent 串行、群聊两种模式可设置、所有定时功能统一使用通用 cron。继续明确队列等待/插入、群聊默认与作用域、cron 执行设备/错过与重叠策略，再补齐页面与模拟数据验收；尚不开始实现。
 
 ## Change History
 
 - 2026-11-02：依据用户填写的 Markdown 建立长期任务；替换 animal-island、取消任务层级、不再支持最终独立 daemon/浏览器产品。自动化、移动端等条目存在差异，保留在第二轮讨论，不自行取消或扩张。
+
+- 2026-11-02：用户确认同一 Agent 先串行执行、群聊可设置两种回应模式、所有定时能力统一接入通用 cron；覆盖早期“不做自动化”与仅保留两种定时场景的建议。队列、模式默认值、调度执行策略等仍留在第二轮讨论。
