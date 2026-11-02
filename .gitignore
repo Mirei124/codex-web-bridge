@@ -19,3 +19,8 @@ test-results/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+
+# Local upstream reference checkouts
+/references/gugu/
+/references/botmux/
+/references/herdr/

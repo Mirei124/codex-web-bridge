@@ -1,0 +1,23 @@
+{
+  "capturedOn": "2026-11-02",
+  "repositories": [
+    {
+      "name": "gugu",
+      "url": "https://github.com/OpenDCAI/gugu.git",
+      "commit": "78fcccd5fb78f879df24f1cf4898758451d75620",
+      "branch": "dev"
+    },
+    {
+      "name": "botmux",
+      "url": "https://github.com/deepcoldy/botmux.git",
+      "commit": "f082ae60ab7155b174d523be5c5785b19477285d",
+      "branch": "master"
+    },
+    {
+      "name": "herdr",
+      "url": "https://github.com/herdrdev/herdr.git",
+      "commit": "ee5bfb5041bb3e4a49d591c72308aae3c81ecdde",
+      "branch": "master"
+    }
+  ]
+}

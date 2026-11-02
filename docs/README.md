@@ -2,7 +2,7 @@
 
 This directory is intentionally small and stable.
 
-It only covers:
+The core engineering documents cover:
 
 - the project structure
 - the main code areas
@@ -16,6 +16,10 @@ It does not try to track implementation detail.
 - [Architecture](./architecture.md)
 - [Engineering Conventions](./engineering-conventions.md)
 - [Source Map](./source-map.md)
+
+## Product Discovery
+
+- [Product discussion and feature confirmation](./product/README.md) — scope decisions and staged Demo planning for the future Electron application. These documents describe proposed behavior; they are not implementation claims.
 
 ## Source of Truth
 
