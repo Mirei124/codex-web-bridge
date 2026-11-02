@@ -22,10 +22,11 @@ status: in_progress
 - docs/product/gugu-feature-confirmation.md：稳定 ID 的功能取舍。
 - docs/product/requirements-round-2.md：第二轮讨论；R01/R03/R06 的三项核心结论已确认，其余建议仍待确认。
 - docs/product/README.md：阶段与执行证据入口。
+- docs/product/demo-implementation.md：首版 Demo 覆盖、验证和限制；实现提交 639e769。
 
 ## Next Step
 
-已确认同一 Agent 串行、群聊两种模式可设置、所有定时功能统一使用通用 cron。自动跨会话近期背景同步已后置，遇到实际记忆同步问题再评估。继续明确队列等待/插入、群聊默认与作用域、上下文隔离其余细节、cron 重试与退出后调度策略，再补齐页面与模拟数据验收；尚不开始实现。
+用户已授权纯界面 Demo，首版已实现。启动 `pnpm --filter @cwb/web dev:demo`，打开 `/demo.html` 评审助理、项目、会话、群聊、只读文件、cron、审批及三列布局。根据用户实际体验继续细化需求；自动跨会话近期背景注入保持后置。模型、远端 CLI 服务与 Electron 尚未接入，不把测试通过视为用户验收。
 
 ## Change History
 
@@ -36,3 +37,5 @@ status: in_progress
 - 2026-11-02：用户确认 cron 本机由 Electron、远端由服务执行，错过默认补一次，未完成时合并重复触发。新增上下文隔离讨论，尚未确认共享记忆与严格隔离边界。
 
 - 2026-11-02：用户明确暂不加入近期跨会话背景注入，实际出现记忆同步问题后再选择方法；相关提取与摘要方案不进入当前实现范围。既有 Agent memory.md 和 cron 整理方向保留。依据见 docs/product/requirements-round-2.md R01。
+
+- 2026-11-02：用户指示“现在开始实现纯界面demo”。完成首版交互界面并提交 639e769，39 项前端测试、生产构建、全仓类型与格式检查通过；浏览器验证见 Demo 说明。阶段进入界面评审，未确认细节继续讨论，后端和 Electron 保留后续阶段。
