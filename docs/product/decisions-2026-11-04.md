@@ -41,4 +41,4 @@
 - 会话创建表单明确身份和引擎固定，已存在会话无重新绑定入口。切换项目目录不清理或迁移旧会话上下文，不在新目录继续旧会话。
 - 模型配置入口明确依赖 cc-switch，当前仅预览，不能伪称已真实接入。
 
-桌面壳仍在讨论：[Tauri 与 Electron 评估](desktop-runtime-evaluation.md)。用户询问 Tauri 可行性尚不构成迁移决定。
+桌面壳已确认继续使用 Electron；[Tauri 与 Electron 评估](desktop-runtime-evaluation.md) 保留选型依据。剩余问题集中在 [未决事项清单](pending-decisions.md)。
