@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type FormEvent } from "react";
 import { Icon } from "./Icon";
+import { AgentSettings } from "./AgentSettings";
+import { ProjectLocationPicker } from "./ProjectLocationPicker";
 import {
   enqueue,
   finishJob,
@@ -22,6 +24,7 @@ const labels: Record<Page, string> = {
   cron: "定时计划",
   devices: "设备",
   library: "资源库",
+  agents: "Agent 管理",
   settings: "设置",
 };
 function readState(): DemoState {
@@ -150,7 +153,9 @@ export function Demo() {
   });
   const [modal, setModal] = useState<string | null>(null);
   const [selectedAgent, setSelectedAgent] = useState("lin");
-  const [agentTab, setAgentTab] = useState("profile");
+  const [projectDevice, setProjectDevice] = useState("MacBook Pro");
+  const [projectDirectory, setProjectDirectory] = useState("/Users/k/Projects/new-project");
+  const [conversationAgent, setConversationAgent] = useState("");
   const [toast, setToast] = useState("");
   const [search, setSearch] = useState("");
   const [projectTab, setProjectTab] = useState("chat");
@@ -159,11 +164,8 @@ export function Demo() {
   const [cronDetail, setCronDetail] = useState<string | null>(null);
   const [libraryTab, setLibraryTab] = useState("skills");
   const [settingsTab, setSettingsTab] = useState("general");
-  const [models, setModels] = useState<Record<string, string>>({});
   const [permissions, setPermissions] = useState<Record<string, string>>({});
   const [showHidden, setShowHidden] = useState(false);
-  const [memoryDraft, setMemoryDraft] = useState("");
-  const [promptDraft, setPromptDraft] = useState("");
   const [resourceEnabled, setResourceEnabled] = useState<Record<string, boolean>>({
     "agent-browser": true,
     filesystem: true,
@@ -188,7 +190,7 @@ export function Demo() {
   const draft = drafts[activeId] ?? "";
   const activeAgent = state.agents.find((item) => item.id === conversation.agentId);
   const busy = state.jobs.filter((item) => item.status === "running" || item.status === "queued");
-  const model = models[activeId] ?? "默认模型";
+  const engine = activeAgent?.engine ?? conversation.engine ?? "Codex";
   const permission = permissions[activeId] ?? "按需审批";
   const notify = (text: string) => setToast(text);
   useEffect(() => {
@@ -281,6 +283,16 @@ export function Demo() {
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, []);
+  useEffect(() => {
+    if (page !== "project" && (inspectorTab === "files" || inspectorTab === "git")) setInspectorTab("team");
+  }, [page, inspectorTab]);
+  useEffect(() => {
+    if (modal === "project") {
+      setProjectDevice("MacBook Pro");
+      setProjectDirectory("/Users/k/Projects/new-project");
+    }
+    if (modal === "conversation") setConversationAgent("");
+  }, [modal]);
   function navigate(next: Page) {
     if (next === "group") setProjectId("website");
     setPage(next);
@@ -290,10 +302,8 @@ export function Demo() {
     const agent = state.agents.find((item) => item.id === id);
     if (!agent) return;
     setSelectedAgent(id);
-    setAgentTab("profile");
-    setMemoryDraft(agent.memory);
-    setPromptDraft(agent.prompt);
-    setModal("agent-detail");
+    setProjectId(agent.projectId);
+    navigate("agents");
   }
   function openConversation(item: Conversation) {
     setConversationId(item.id);
@@ -314,6 +324,10 @@ export function Demo() {
   }
   function send(priority = false, text = draft) {
     if (!text.trim()) return;
+    if (conversation.requiresNewSession) {
+      notify("项目目录已更新，请创建新会话；原引擎会话不能在新目录恢复。");
+      return;
+    }
     const content = text.trim();
     const group = page === "group";
     const mentioned = state.agents.filter(
@@ -325,7 +339,7 @@ export function Demo() {
         : state.groupMode === "assistant"
           ? state.agents.filter((agent) => agent.projectId === conversation.projectId).slice(0, 2)
           : []
-      : [activeAgent ?? { ...state.agents[0], id: `session:${activeId}`, name: "通用会话", engine: "Codex" }];
+      : [activeAgent ?? { ...state.agents[0], id: `session:${activeId}`, name: "通用会话", engine }];
     if (group && !recipients.length) {
       addMessage(activeId, "user", content);
       setDrafts((previous) => ({ ...previous, [activeId]: "" }));
@@ -460,12 +474,16 @@ export function Demo() {
           },
         ],
       }));
-      notify("Agent 已注册到项目，可在新会话中选择。");
+      setSelectedAgent(id);
+      navigate("agents");
+      notify("Agent 已注册到项目，引擎创建后固定。");
     } else if (modal === "conversation") {
       const id = uid();
       const agentId = String(data.get("agent"));
       const mode = String(data.get("mode"));
-      const item: Conversation = { id, title: name, projectId, agentId, mode, messages: [] };
+      const engine =
+        state.agents.find((agent) => agent.id === agentId)?.engine ?? String(data.get("engine") ?? "Codex");
+      const item: Conversation = { id, title: name, projectId, agentId, engine, mode, messages: [] };
       setState((previous) => ({ ...previous, conversations: [...previous.conversations, item] }));
       setConversationId(id);
       setProjectTab("chat");
@@ -498,7 +516,6 @@ export function Demo() {
   }
   const members = state.agents.filter((agent) => agent.id !== "assistant");
   const title = page === "project" ? project.name : page === "group" ? conversation.title : labels[page];
-  const selected = state.agents.find((item) => item.id === selectedAgent);
   return (
     <div className={`demo-app ${state.theme}`}>
       <a className="skip-link" href="#workspace">
@@ -515,6 +532,7 @@ export function Demo() {
             { page: "group", icon: "users", label: "群聊" },
             { page: "cron", icon: "clock", label: "定时计划" },
             { page: "devices", icon: "monitor", label: "设备" },
+            { page: "agents", icon: "sparkle", label: "Agent 管理" },
             { page: "library", icon: "book", label: "资源库" },
           ] as const
         ).map((item) => (
@@ -797,8 +815,6 @@ export function Demo() {
                   {[
                     ["overview", "概览"],
                     ["chat", "会话"],
-                    ["files", "文件"],
-                    ["git", "Git 历史"],
                   ].map(([id, label]) => (
                     <button
                       key={id}
@@ -868,7 +884,7 @@ export function Demo() {
                     </div>
                     <div className="subheading">
                       <h2>会话</h2>
-                      <span className="muted">保留独立上下文</span>
+                      <span className="muted">引擎原生会话</span>
                     </div>
                     <div className="session-list">
                       {state.conversations
@@ -893,8 +909,8 @@ export function Demo() {
                     <div className="project-note">
                       <Icon name="book" />
                       <div>
-                        <strong>工作目录与长期记忆分开管理</strong>
-                        <p>切换工作目录时，Agent 的身份与记忆保持独立。此 Demo 仅展示配置，不访问真实文件。</p>
+                        <strong>Agent 与会话身份在创建时确定</strong>
+                        <p>Agent 引擎固定；更新项目目录后需创建新会话，不在新目录恢复原引擎会话。</p>
                       </div>
                     </div>
                     <div className="project-actions">
@@ -917,8 +933,6 @@ export function Demo() {
                   </div>
                 )}
                 {projectTab === "chat" && renderChat()}
-                {projectTab === "files" && renderFiles()}
-                {projectTab === "git" && renderGit()}
               </div>
             )}
             {page === "group" && (
@@ -998,6 +1012,30 @@ export function Demo() {
             {page === "cron" && renderCron()}
             {page === "devices" && renderDevices()}
             {page === "library" && renderLibrary()}
+            {page === "agents" && (
+              <AgentSettings
+                agents={state.agents}
+                projects={state.projects}
+                selectedId={selectedAgent}
+                onSelect={(id) => {
+                  setSelectedAgent(id);
+                  const agent = state.agents.find((item) => item.id === id);
+                  if (agent) setProjectId(agent.projectId);
+                }}
+                onSave={(id, config) => {
+                  setState((previous) => ({
+                    ...previous,
+                    agents: previous.agents.map((agent) => (agent.id === id ? { ...agent, ...config } : agent)),
+                  }));
+                  notify("Agent 配置已保存，其他 Agent 的配置保持独立。");
+                }}
+                onCreate={() => {
+                  if (projectId === "global") setProjectId(state.projects[0].id);
+                  setModal("new-agent");
+                }}
+                onManageProviders={() => setModal("engine")}
+              />
+            )}
             {page === "settings" && renderSettings()}
             {columns && (
               <>
@@ -1060,7 +1098,10 @@ export function Demo() {
             )}
           </main>
           {inspector && (
-            <aside className="inspector" aria-label="工作区详情">
+            <aside
+              className={`inspector ${inspectorTab === "files" || inspectorTab === "git" ? "project-tools" : ""}`}
+              aria-label="工作区详情"
+            >
               <div className="inspector-title">
                 <h2>工作区动态</h2>
                 <IconButton icon="close" label="关闭详情栏" onClick={() => setInspector(false)} />
@@ -1070,6 +1111,12 @@ export function Demo() {
                   ["team", "团队"],
                   ["queue", "执行队列"],
                   ["activity", "动态"],
+                  ...(page === "project"
+                    ? [
+                        ["files", "文件"],
+                        ["git", "Git 历史"],
+                      ]
+                    : []),
                 ].map(([id, label]) => (
                   <button
                     key={id}
@@ -1082,6 +1129,8 @@ export function Demo() {
                 ))}
               </div>
               <div className="inspector-scroll">
+                {page === "project" && inspectorTab === "files" && renderFiles()}
+                {page === "project" && inspectorTab === "git" && renderGit()}
                 {inspectorTab === "team" && (
                   <>
                     <div className="inspector-label">
@@ -1167,9 +1216,9 @@ export function Demo() {
                     <div className="context-note">
                       <Icon name="link" size={15} />
                       <p>
-                        会话上下文独立
+                        使用引擎原生上下文
                         <br />
-                        <span>每位 Agent 共享自己的长期记忆。</span>
+                        <span>暂不额外同步或注入其他会话。</span>
                       </p>
                     </div>
                   </>
@@ -1197,7 +1246,7 @@ export function Demo() {
                           </div>
                           <p>{job.text}</p>
                           <small>
-                            {job.source.startsWith("会话") || job.source === "群聊" ? job.source : "cron"} · 独立上下文
+                            {job.source.startsWith("会话") || job.source === "群聊" ? job.source : "cron"} · 原生会话
                           </small>
                           <Button
                             icon="close"
@@ -1268,6 +1317,33 @@ export function Demo() {
     const currentJobs = busy.filter((job) => job.conversationId === activeId);
     return (
       <>
+        {page === "project" && (
+          <div className="session-identity">
+            <Icon name="shield" size={13} />
+            <span>
+              {activeAgent?.name ?? "通用对话"} · {engine}
+            </span>
+            <span>创建时固定身份与引擎</span>
+            <button
+              type="button"
+              onClick={() => {
+                setInspector(true);
+                setInspectorTab("files");
+              }}
+            >
+              项目文件
+            </button>
+          </div>
+        )}
+        {conversation.requiresNewSession && (
+          <div className="session-directory-warning">
+            <Icon name="folder" size={15} />
+            <span>项目目录已更新。原会话保留历史，不能在新目录继续。</span>
+            <button type="button" className="button" onClick={() => setModal("conversation")}>
+              创建新会话
+            </button>
+          </div>
+        )}
         <div className="transcript" ref={transcript}>
           <div className="conversation-date">
             <span />
@@ -1459,21 +1535,10 @@ export function Demo() {
             <div className="composer-toolbar">
               <div>
                 <IconButton icon="attach" label="引用文件或图片" onClick={() => setModal("reference")} />
-                <label className="composer-select">
+                <button type="button" className="composer-provider" onClick={() => setModal("engine")}>
                   <Icon name="sparkle" size={13} />
-                  <select
-                    aria-label="会话模型"
-                    value={model}
-                    onChange={(event) => {
-                      setModels((previous) => ({ ...previous, [activeId]: event.target.value }));
-                      notify("演示模型已修改，下次发送生效。");
-                    }}
-                  >
-                    <option>默认模型</option>
-                    <option>Codex · 自定义模型</option>
-                    <option>Claude · 自定义模型</option>
-                  </select>
-                </label>
+                  {engine} · cc-switch
+                </button>
                 <label className="composer-select permission-select">
                   <Icon name="shield" size={13} />
                   <select
@@ -1635,7 +1700,8 @@ export function Demo() {
             className="commit-row"
             key={item.hash}
             onClick={() => {
-              setProjectTab("files");
+              setInspector(true);
+              setInspectorTab("files");
               setFile("首页改动.diff");
             }}
           >
@@ -1670,7 +1736,7 @@ export function Demo() {
         </div>
         <div className="info-banner">
           <Icon name="clock" size={17} />
-          <span>本机由应用执行，远端由服务执行。错过时补一次，未完成时合并重复触发。</span>
+          <span>本机与远端均由对应服务端执行。错过时补一次，未完成时合并重复触发。</span>
         </div>
         <div className="subheading">
           <h2>
@@ -1812,7 +1878,7 @@ export function Demo() {
                   文件浏览<strong>只读预览</strong>
                 </span>
                 <span>
-                  定时调度<strong>{device.type === "本机" ? "由应用执行" : "由远端服务执行"}</strong>
+                  定时调度<strong>{device.type === "本机" ? "由本机服务端执行" : "由远端服务端执行"}</strong>
                 </span>
               </div>
               <div className="device-card-footer">
@@ -1996,7 +2062,7 @@ export function Demo() {
             <div className="settings-row">
               <div>
                 <strong>Agent 执行方式</strong>
-                <p>同一 Agent 串行，保留各会话独立上下文。</p>
+                <p>同一 Agent 串行；上下文暂不做额外处理。</p>
               </div>
               <span className="setting-value">串行执行</span>
             </div>
@@ -2018,7 +2084,9 @@ export function Demo() {
           </div>
         ) : (
           <div className="settings-groups">
-            <p className="panel-description">首批支持 Codex 和 Claude，默认读取设备上的用户配置。以下是界面演示。</p>
+            <p className="panel-description">
+              首批支持 Codex 和 Claude；服务端直接复用 cc-switch 相关库管理配置，前端只展示和提交操作。
+            </p>
             {["Codex", "Claude"].map((engine) => (
               <div className="engine-row" key={engine}>
                 <span className="resource-icon">
@@ -2026,13 +2094,13 @@ export function Demo() {
                 </span>
                 <div>
                   <h2>{engine}</h2>
-                  <p>读取用户默认配置 · 已模拟检测</p>
+                  <p>由服务端 cc-switch 适配层提供 · 未接入</p>
                 </div>
                 <span className="connection-status">
                   <span className="status-dot" />
                   可用
                 </span>
-                <Button onClick={() => setModal("engine")}>配置</Button>
+                <Button onClick={() => setModal("engine")}>cc-switch 配置</Button>
               </div>
             ))}
             <div className="usage-preview">
@@ -2104,24 +2172,12 @@ export function Demo() {
               />
             </label>
             {modal === "project" && (
-              <>
-                <label>
-                  执行设备
-                  <select name="device">
-                    <option>MacBook Pro</option>
-                    <option>Dev Server</option>
-                  </select>
-                </label>
-                <label>
-                  工作目录
-                  <input
-                    name="directory"
-                    required
-                    placeholder="~/Projects/my-project"
-                    defaultValue="~/Projects/new-project"
-                  />
-                </label>
-              </>
+              <ProjectLocationPicker
+                device={projectDevice}
+                directory={projectDirectory}
+                onDeviceChange={setProjectDevice}
+                onDirectoryChange={setProjectDirectory}
+              />
             )}
             {modal === "new-agent" && (
               <>
@@ -2148,7 +2204,11 @@ export function Demo() {
               <>
                 <label>
                   会话身份
-                  <select name="agent">
+                  <select
+                    name="agent"
+                    value={conversationAgent}
+                    onChange={(event) => setConversationAgent(event.target.value)}
+                  >
                     <option value="">通用对话 · 引擎默认配置</option>
                     {state.agents
                       .filter((agent) => agent.projectId === projectId)
@@ -2159,6 +2219,19 @@ export function Demo() {
                       ))}
                   </select>
                 </label>
+                {conversationAgent ? (
+                  <p className="form-note">
+                    固定引擎：{state.agents.find((agent) => agent.id === conversationAgent)?.engine}
+                  </p>
+                ) : (
+                  <label>
+                    执行引擎
+                    <select name="engine">
+                      <option>Codex</option>
+                      <option>Claude</option>
+                    </select>
+                  </label>
+                )}
                 <label>
                   显示模式
                   <select name="mode">
@@ -2166,7 +2239,7 @@ export function Demo() {
                     <option>TUI</option>
                   </select>
                 </label>
-                <p className="form-note">每个会话保留独立历史，同一 Agent 的调用串行执行。</p>
+                <p className="form-note">会话创建后不能更换 Agent 或引擎。上下文暂使用引擎原生行为。</p>
               </>
             )}
             {modal === "cron" && (
@@ -2194,87 +2267,6 @@ export function Demo() {
               </button>
             </div>
           </form>
-        </Modal>
-      );
-    if (modal === "agent-detail" && selected)
-      return (
-        <Modal title={`${selected.name} · Agent 配置`} onClose={close}>
-          <div className="agent-profile-summary">
-            <Avatar agent={selected} />
-            <div>
-              <strong>{selected.role}</strong>
-              <p>
-                {selected.engine} · {agentStatus(selected.id)} · 串行执行
-              </p>
-            </div>
-          </div>
-          <div className="tabbar">
-            {[
-              ["profile", "人设"],
-              ["memory", "长期记忆"],
-              ["tools", "工具与能力"],
-            ].map(([id, label]) => (
-              <button key={id} className={agentTab === id ? "selected" : ""} onClick={() => setAgentTab(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="modal-form">
-            {agentTab === "profile" && (
-              <label>
-                人设提示词
-                <textarea rows={6} value={promptDraft} onChange={(event) => setPromptDraft(event.target.value)} />
-              </label>
-            )}
-            {agentTab === "memory" && (
-              <>
-                <label>
-                  memory.md
-                  <textarea
-                    className="memory-editor"
-                    rows={9}
-                    value={memoryDraft}
-                    onChange={(event) => setMemoryDraft(event.target.value)}
-                  />
-                </label>
-                <p className="form-note">修改仅保存到 Demo。各会话历史独立，未启用近期对话自动注入。</p>
-              </>
-            )}
-            {agentTab === "tools" && (
-              <>
-                <div className="settings-row">
-                  <strong>agent-browser</strong>
-                  <span className="setting-value">Skill · 演示</span>
-                </div>
-                <div className="settings-row">
-                  <strong>项目文件读取</strong>
-                  <span className="setting-value">只读</span>
-                </div>
-                <div className="settings-row">
-                  <strong>Computer Use</strong>
-                  <span className="setting-value">macOS · 待接入</span>
-                </div>
-              </>
-            )}
-            <div className="modal-actions">
-              <Button onClick={close}>关闭</Button>
-              <Button
-                primary
-                onClick={() => {
-                  setState((previous) => ({
-                    ...previous,
-                    agents: previous.agents.map((agent) =>
-                      agent.id === selected.id ? { ...agent, prompt: promptDraft, memory: memoryDraft } : agent,
-                    ),
-                  }));
-                  close();
-                  notify("Agent 配置已保存到演示工作空间。");
-                }}
-              >
-                保存配置
-              </Button>
-            </div>
-          </div>
         </Modal>
       );
     if (modal === "search") {
@@ -2395,16 +2387,21 @@ export function Demo() {
                 projects: previous.projects.map((item) =>
                   item.id === projectId ? { ...item, directory: String(data.get("directory")) } : item,
                 ),
+                conversations: previous.conversations.map((item) =>
+                  item.projectId === projectId && String(data.get("directory")) !== project.directory
+                    ? { ...item, requiresNewSession: true }
+                    : item,
+                ),
               }));
               close();
-              notify("项目默认目录已更新；Demo 不会改变真实进程目录。");
+              notify("项目默认目录已更新，请创建新会话；原会话仅保留历史。");
             }}
           >
             <label>
               默认工作目录
               <input autoFocus name="directory" required defaultValue={project.directory} />
             </label>
-            <p className="form-note">此处演示更新项目配置。已有会话的实际目录切换策略仍需细化确认。</p>
+            <p className="form-note">不记录工作目录快照，也不将原引擎会话恢复到新目录。目录变化后，请创建新会话。</p>
             <div className="modal-actions">
               <Button onClick={close}>取消</Button>
               <button className="button primary">保存目录</button>
@@ -2596,33 +2593,51 @@ export function Demo() {
           </form>
         </Modal>
       );
-    if (modal === "resource" || modal === "engine")
+    if (modal === "engine")
       return (
-        <Modal title={modal === "engine" ? "引擎配置预览" : "添加资源预览"} onClose={close}>
+        <Modal title="cc-switch 配置管理" onClose={close}>
           <div className="modal-form">
-            <p className="modal-description">
-              {modal === "engine"
-                ? "实际模型与 API 配置将按引擎和设备接入，本轮不保存真实密钥。"
-                : "选择本地 Skill 或 MCP 配置的完整接入逻辑将在后续完善。"}
-            </p>
-            <label>
-              {modal === "engine" ? "配置档名称" : "资源名称"}
-              <input autoFocus placeholder={modal === "engine" ? "例如：用户默认配置" : "例如：project-tools"} />
-            </label>
-            <label>
-              {modal === "engine" ? "模型标识" : "配置说明"}
-              <input placeholder="仅用于预览表单" />
-            </label>
+            <div className="info-banner">
+              <Icon name="settings" size={20} />
+              <span>Codex 与 Claude 的配置读取、供应商切换由服务端复用 cc-switch 相关库完成。</span>
+            </div>
+            <dl className="detail-list">
+              <div>
+                <dt>配置来源</dt>
+                <dd>执行设备上的 cc-switch</dd>
+              </div>
+              <div>
+                <dt>当前状态</dt>
+                <dd>界面预览 · 尚未接入服务端</dd>
+              </div>
+              <div>
+                <dt>引擎限制</dt>
+                <dd>Agent 引擎固定，切换配置不会把 Codex Agent 变成 Claude Agent。</dd>
+              </div>
+            </dl>
+            <p className="form-note">此 Demo 不保存真实 API 密钥，也不实现另一套配置切换逻辑。</p>
             <div className="modal-actions">
-              <Button onClick={close}>取消</Button>
+              <Button primary onClick={close}>
+                返回
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      );
+    if (modal === "resource")
+      return (
+        <Modal title="添加资源预览" onClose={close}>
+          <div className="modal-form">
+            <p className="modal-description">资源安装由服务端处理，当前演示在 Agent 页面选择可用 Skills 和 MCP。</p>
+            <div className="modal-actions">
               <Button
                 primary
                 onClick={() => {
                   close();
-                  notify("已预览配置表单；该功能尚未接入实际配置。");
+                  navigate("agents");
                 }}
               >
-                完成预览
+                进入 Agent 配置
               </Button>
             </div>
           </div>

@@ -1,15 +1,17 @@
-export type Page = "assistant" | "project" | "group" | "cron" | "devices" | "library" | "settings";
+export type Page = "assistant" | "project" | "group" | "cron" | "devices" | "library" | "agents" | "settings";
 export type Agent = {
   id: string;
   name: string;
   role: string;
   projectId: string;
-  engine: string;
+  readonly engine: string;
   model: string;
   color: string;
   initials: string;
   prompt: string;
   memory: string;
+  skills?: string[];
+  mcpServers?: string[];
 };
 export type Project = { id: string; name: string; device: string; directory: string; archived?: boolean };
 export type Message = { id: string; author: string; text: string; time: string; tool?: string };
@@ -17,7 +19,9 @@ export type Conversation = {
   id: string;
   title: string;
   projectId: string;
-  agentId: string;
+  readonly agentId: string;
+  readonly engine?: string;
+  requiresNewSession?: boolean;
   mode: string;
   messages: Message[];
 };

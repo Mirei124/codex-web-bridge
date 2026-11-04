@@ -48,3 +48,15 @@ Web request, packaging, deployment, or settings behavior.
   details remain under discussion in `docs/product/requirements-round-2.md`.
 - Confirm scope and interactions through `docs/product` before implementing the Web
   Demo. The final product targets Electron; the Web Demo validates the experience.
+
+## Target Product Architecture
+
+- The target Electron frontend owns presentation and interaction. Corresponding local
+  or remote servers own execution, queues, cron, SSH, file/Git access, and cc-switch
+  integration. The interface Demo may simulate these operations until backend work.
+- Reuse cc-switch library logic for engine configuration switching; do not build a
+  second provider configuration switcher.
+- Fix each conversation's Agent and each Agent's engine at creation. Never resume an
+  existing engine session in a new working directory; do not add directory snapshots.
+- Defer extra Agent context processing and cross-conversation background injection
+  until actual usage demonstrates a need. See `docs/product/decisions-2026-11-04.md`.
