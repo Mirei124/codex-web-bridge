@@ -7,13 +7,13 @@ status: in_progress
 
 ## Objective
 
-将 Codex Web Bridge 演进为单用户、多机多 Agent 协作 Electron 应用。先确认需求，再做 Web Demo，体验确认后完善后端、远端 CLI 服务与桌面集成。macOS 优先。项目下直接管理会话，不设置任务实体；个人助理负责协调。
+将 Codex Web Bridge 演进为单用户、多机多 Agent 协作 Electron 应用。先确认需求，再做 Web Demo，体验确认后完善后端、远端 CLI 服务与桌面集成。macOS 优先。项目下直接管理会话，不设置任务实体；个人助理负责协调。目标采用前后端分离，执行与 cron 等业务由本机/远端服务端承担，Electron 负责界面；配置切换复用 cc-switch 相关库。
 
 ## Acceptance
 
 - [ ] 用户确认对象关系、协作、记忆、运行与退出等关键语义及首批 Demo 验收范围。
 - [ ] Web Demo 跑通已确认流程，并由用户确认交互细节。
-- [ ] Codex/Claude、远端 CLI 服务、持久化与恢复落实并通过相关验证。
+- [ ] Codex/Claude、本机与远端服务、cc-switch 库复用、持久化与恢复落实并通过相关验证。
 - [ ] Electron macOS 版本完成人工验收，Windows/Linux 按确认后的范围推进。
 
 ## Evidence
@@ -22,11 +22,12 @@ status: in_progress
 - docs/product/gugu-feature-confirmation.md：稳定 ID 的功能取舍。
 - docs/product/requirements-round-2.md：第二轮讨论；R01/R03/R06 的三项核心结论已确认，其余建议仍待确认。
 - docs/product/README.md：阶段与执行证据入口。
-- docs/product/demo-implementation.md：首版 Demo 覆盖、验证和限制；实现提交 639e769。
+- docs/product/demo-implementation.md：Demo 覆盖、验证和限制；首版 639e769，本轮 6d78e1a。
+- docs/product/decisions-2026-11-04.md：最新界面、服务端职责、身份/引擎固定、上下文后置与连接方式比较。
 
 ## Next Step
 
-用户已授权纯界面 Demo，首版已实现。启动 `pnpm --filter @cwb/web dev:demo`，打开 `/demo.html` 评审助理、项目、会话、群聊、只读文件、cron、审批及三列布局。根据用户实际体验继续细化需求；自动跨会话近期背景注入保持后置。模型、远端 CLI 服务与 Electron 尚未接入，不把测试通过视为用户验收。
+本轮界面反馈已落实：中央 Agent 配置、右侧文件/Git、SSH 目录选择演示。用户继续评审 `/demo.html`；远端传输可选 SSH stdio、SSH 转发回环 API 或额外 HTTPS/WSS 端口，推荐 SSH 转发但尚未决定。后端阶段复用 cc-switch 库，先验证无 GUI 的服务端绑定可行性。保持会话 Agent 和 Agent 引擎固定，目录更新创建新会话；上下文暂不做额外处理。未接入真实后端，不把自动检查通过当作用户验收。
 
 ## Change History
 
@@ -39,3 +40,5 @@ status: in_progress
 - 2026-11-02：用户明确暂不加入近期跨会话背景注入，实际出现记忆同步问题后再选择方法；相关提取与摘要方案不进入当前实现范围。既有 Agent memory.md 和 cron 整理方向保留。依据见 docs/product/requirements-round-2.md R01。
 
 - 2026-11-02：用户指示“现在开始实现纯界面demo”。完成首版交互界面并提交 639e769，39 项前端测试、生产构建、全仓类型与格式检查通过；浏览器验证见 Demo 说明。阶段进入界面评审，未确认细节继续讨论，后端和 Electron 保留后续阶段。
+
+- 2026-11-04：用户确认前后端分离、所有业务服务端执行、离线定义、cc-switch 直接库复用、会话/引擎固定、无目录快照、禁止原会话在新目录恢复及不做额外上下文处理，覆盖此前本机 cron 由 Electron 执行等冲突建议。需求提交 60cb36d；界面提交 6d78e1a，42 项前端测试、构建、全仓类型与浏览器验证通过。SSH 传输方案仍在讨论，其余未决事项保留。
