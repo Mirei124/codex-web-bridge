@@ -23,11 +23,12 @@ status: in_progress
 - docs/product/requirements-round-2.md：第二轮讨论；R01/R03/R06 的三项核心结论已确认，其余建议仍待确认。
 - docs/product/README.md：阶段与执行证据入口。
 - docs/product/demo-implementation.md：Demo 覆盖、验证和限制；首版 639e769，本轮 6d78e1a。
-- docs/product/decisions-2026-11-04.md：最新界面、服务端职责、身份/引擎固定、上下文后置与连接方式比较。
+- docs/product/decisions-2026-11-04.md：最新界面、服务端职责、身份/引擎固定、上下文后置与已确认的 SSH 转发。
+- docs/product/desktop-runtime-evaluation.md：Tauri/Electron 调研与验证门槛，非迁移决定。
 
 ## Next Step
 
-本轮界面反馈已落实：中央 Agent 配置、右侧文件/Git、SSH 目录选择演示。用户继续评审 `/demo.html`；远端传输可选 SSH stdio、SSH 转发回环 API 或额外 HTTPS/WSS 端口，推荐 SSH 转发但尚未决定。后端阶段复用 cc-switch 库，先验证无 GUI 的服务端绑定可行性。保持会话 Agent 和 Agent 引擎固定，目录更新创建新会话；上下文暂不做额外处理。未接入真实后端，不把自动检查通过当作用户验收。
+本轮界面反馈已落实：中央 Agent 配置、右侧文件/Git、SSH 目录选择演示。用户继续评审 `/demo.html`；远端传输已确认回环 API + SSH 转发。用户正在评估 Tauri 与 Electron，尚未决定迁移或授权安装桌面壳；先讨论内嵌浏览器、TUI、多窗口和平台适配边界。后端阶段复用 cc-switch 库，先验证无 GUI 的服务端绑定可行性。保持会话 Agent 和 Agent 引擎固定，目录更新创建新会话；上下文暂不做额外处理。未接入真实后端，不把自动检查通过当作用户验收。
 
 ## Change History
 
@@ -42,3 +43,5 @@ status: in_progress
 - 2026-11-02：用户指示“现在开始实现纯界面demo”。完成首版交互界面并提交 639e769，39 项前端测试、生产构建、全仓类型与格式检查通过；浏览器验证见 Demo 说明。阶段进入界面评审，未确认细节继续讨论，后端和 Electron 保留后续阶段。
 
 - 2026-11-04：用户确认前后端分离、所有业务服务端执行、离线定义、cc-switch 直接库复用、会话/引擎固定、无目录快照、禁止原会话在新目录恢复及不做额外上下文处理，覆盖此前本机 cron 由 Electron 执行等冲突建议。需求提交 60cb36d；界面提交 6d78e1a，42 项前端测试、构建、全仓类型与浏览器验证通过。SSH 传输方案仍在讨论，其余未决事项保留。
+
+- 2026-11-04：用户确认服务监听远端回环地址，通过 SSH 转发访问；提出 Tauri 适用性与兼容性问题，新增官方来源调研，保留 Electron 目标直到用户决定替换。未开始桌面壳安装或迁移。

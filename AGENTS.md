@@ -51,6 +51,8 @@ Web request, packaging, deployment, or settings behavior.
 
 ## Target Product Architecture
 
+- Remote services listen on the remote loopback interface and are accessed through
+  SSH forwarding; do not expose an extra public application API port by default.
 - The target Electron frontend owns presentation and interaction. Corresponding local
   or remote servers own execution, queues, cron, SSH, file/Git access, and cc-switch
   integration. The interface Demo may simulate these operations until backend work.
