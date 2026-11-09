@@ -7,7 +7,7 @@ status: in_progress
 
 ## Objective
 
-将 Codex Web Bridge 演进为单用户、多机多 Agent 协作 Electron 应用。先确认需求，再做 Web Demo，体验确认后完善后端、远端 CLI 服务与桌面集成。macOS 优先。项目下直接管理会话，不设置任务实体；个人助理负责协调。目标采用前后端分离，执行与 cron 等业务由本机/远端服务端承担，Electron 负责界面；配置切换复用 cc-switch 相关库。
+将 Codex Web Bridge 演进为单用户、多机多 Agent 协作 Electron 应用。需求讨论与 Web Demo 已建立，用户后续授权真实重写，按检查点完善后端、远端 CLI 服务与桌面集成。macOS 优先。项目下直接管理会话，不设置任务实体；个人助理负责协调。目标采用前后端分离，执行与 cron 等业务由本机/远端服务端承担，Electron 负责界面；配置切换复用 cc-switch 相关库。
 
 ## Acceptance
 
@@ -27,9 +27,12 @@ status: in_progress
 - docs/product/desktop-runtime-evaluation.md：Tauri/Electron 取舍依据，用户已决定沿用 Electron。
 - docs/product/pending-decisions.md：去除已确认和已后置内容后的剩余需求索引。
 
+- docs/implementation/runtime-rewrite.md：模块化实施方案及检查点证据；核心 1fc68a4，本机适配 24411ef，持久服务 506026f。
+- docs/implementation/local-runtime.md：真实本机服务启动、API、恢复策略、验证与能力边界。
+
 ## Next Step
 
-用户已授权真实重写并由子 Agent 编码。按 docs/implementation/runtime-rewrite.md 串行完成核心运行时、Codex 本机真实链路和 Electron 集成；保留旧 Bridge，检查通过后分批提交。遇到影响已确认需求的能力差异再讨论，不把测试替身当作真实验证。
+核心调度、本机 Codex、SQLite 和鉴权 HTTP/SSE 已完成首批实现。下一批由子 Agent 串行接 Electron 启动本机服务与 shadcn 最小真实界面；按 docs/implementation/runtime-rewrite.md 推进，保留旧 Bridge。目录切换、等待释放、工具边界插入、后台资源退出与真实审批/中断仍需验证；Claude、远端和 cc-switch 尚未接入，不提前宣称完成。
 
 ## Change History
 
@@ -56,3 +59,5 @@ status: in_progress
 - 2026-11-09：用户进一步确定 cron 启动稳定后重试、知识库基础编辑与关键词检索、agent-browser 内嵌网页接管流程，以及 shadcn/ui。详见本日需求决定；当前只同步文档，后续按新范围迭代 Demo。
 
 - 2026-11-09：用户授权记录模块化重写方案并让子 Agent 实际编码，覆盖此前纯界面阶段限制；按 docs/implementation/runtime-rewrite.md 推进真实实现，未决范围继续保留。
+
+- 2026-11-09：用户要求继续，子 Agent 完成本机适配 24411ef 与持久服务 506026f；主 Agent 评审并独立验证真实 HTTP 模型执行、优雅停止后新进程读回、同会话原生续聊。详细检查与限制保存在实现文档，目标仍未完成，不勾选完整后端/Electron 验收。
