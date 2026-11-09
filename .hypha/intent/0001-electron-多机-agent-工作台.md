@@ -29,7 +29,7 @@ status: in_progress
 
 ## Next Step
 
-以 docs/product/decisions-2026-11-09.md 为最新需求：切换目录保留会话、失败重试 3 次、互等随机执行、子话题完成总结与独立授权管理页面。继续细化 cron 合并重试时机、授权作用域及 P09–P12，再按确认规则迭代纯界面 Demo。原生引擎能力后续验证，当前不接真实后端；子话题完成总结是上下文处理后置的局部例外。
+用户已授权真实重写并由子 Agent 编码。按 docs/implementation/runtime-rewrite.md 串行完成核心运行时、Codex 本机真实链路和 Electron 集成；保留旧 Bridge，检查通过后分批提交。遇到影响已确认需求的能力差异再讨论，不把测试替身当作真实验证。
 
 ## Change History
 
@@ -54,3 +54,5 @@ status: in_progress
 - 2026-11-09：用户修订目录切换及 cron 去重策略，补充执行失败/总结重试、互等选择、50 回合暂停、授权管理和重连检查。最新决定见 docs/product/decisions-2026-11-09.md，覆盖此前冲突规则；尚未修改界面或接入后端。
 
 - 2026-11-09：用户进一步确定 cron 启动稳定后重试、知识库基础编辑与关键词检索、agent-browser 内嵌网页接管流程，以及 shadcn/ui。详见本日需求决定；当前只同步文档，后续按新范围迭代 Demo。
+
+- 2026-11-09：用户授权记录模块化重写方案并让子 Agent 实际编码，覆盖此前纯界面阶段限制；按 docs/implementation/runtime-rewrite.md 推进真实实现，未决范围继续保留。
