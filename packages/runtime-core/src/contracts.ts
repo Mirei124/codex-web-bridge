@@ -46,8 +46,8 @@ export interface EngineStartRequest {
 }
 
 export interface EngineExecution {
-  /** Settles only after this attempt has stopped, with no remaining side effects. */
-  readonly completion: Promise<{ output?: string }>;
+  /** Settles only after this model attempt has stopped. Background resources have a separate explicit lifecycle. */
+  readonly completion: Promise<{ output?: string; cancelled?: boolean }>;
   /** Resolve only after execution is actually stopped; reject if stop cannot be confirmed. */
   cancel(): Promise<void>;
 }

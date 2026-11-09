@@ -200,7 +200,8 @@ export class Runtime {
       entry.handle = handle;
       void handle.completion.then(
         (result) => {
-          if (!this.terminal(entry)) this.finish(entry, { status: "completed", output: result.output });
+          if (!this.terminal(entry))
+            this.finish(entry, { status: result.cancelled ? "cancelled" : "completed", output: result.output });
         },
         (error) => this.failed(entry, error),
       );

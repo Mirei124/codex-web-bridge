@@ -1,0 +1,58 @@
+import { createInterface } from "node:readline";
+const mode = process.argv[2] ?? "complete";
+const input = createInterface({ input: process.stdin });
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\n");
+const result = (id, value) => send({ id, result: value });
+const notify = (method, params) => send({ method, params });
+let threadId = "native-thread";
+const turnId = "native-turn";
+const complete = (status = "completed") =>
+  notify("turn/completed", { threadId, turn: { id: turnId, status, error: null } });
+input.on("line", (line) => {
+  const rpc = JSON.parse(line);
+  if (rpc.method === "initialize") {
+    if (mode !== "no-init") result(rpc.id, {});
+  }
+  if (["thread/start", "thread/resume"].includes(rpc.method)) {
+    if (rpc.params.threadId) threadId = rpc.params.threadId;
+    result(rpc.id, { thread: { id: threadId } });
+  }
+  if (rpc.method === "turn/start") {
+    if (mode === "exit") {
+      process.exit(1);
+      return;
+    }
+    notify("turn/started", { threadId, turn: { id: turnId } });
+    if (mode === "early-complete") {
+      notify("item/agentMessage/delta", { threadId, turnId, delta: "early" });
+      complete();
+      result(rpc.id, { turn: { id: turnId } });
+      return;
+    }
+    result(rpc.id, { turn: { id: turnId } });
+    notify("item/agentMessage/delta", { threadId, turnId: "wrong", delta: "wrong" });
+    if (mode === "final-only") {
+      notify("item/completed", {
+        threadId,
+        turnId,
+        item: { id: "message", type: "agentMessage", text: "final answer" },
+      });
+      complete();
+    } else notify("item/agentMessage/delta", { threadId, turnId, delta: "hello" });
+    if (mode === "approval" || mode === "input") {
+      send({
+        id: 77,
+        method: mode === "approval" ? "item/commandExecution/requestApproval" : "item/tool/requestUserInput",
+        params: { threadId, turnId, command: "fixture-only" },
+      });
+    } else if (mode === "complete") complete();
+  }
+  if (rpc.method === "turn/interrupt") {
+    result(rpc.id, {});
+    if (mode !== "no-interrupt-confirm") setTimeout(() => complete("interrupted"), 100);
+  }
+  if (rpc.id === 77 && rpc.result) {
+    notify("serverRequest/resolved", { threadId, requestId: 77 });
+    complete();
+  }
+});

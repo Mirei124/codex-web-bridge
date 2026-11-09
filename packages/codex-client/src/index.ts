@@ -15,17 +15,25 @@ export interface ThreadSummary {
   [key: string]: unknown;
 }
 
+/** A JSON-RPC message transport. Existing WebSocket transports also satisfy this contract. */
+export interface CodexTransport extends Pick<EventEmitter, "on" | "once"> {
+  readonly readyState: number;
+  send(data: string, callback?: (error?: Error) => void): void;
+  close(): void;
+}
+
 export interface CodexClientOptions {
   url: string;
   connectTimeoutMs?: number;
   requestTimeoutMs?: number;
   webSocketFactory?: (url: string) => WebSocket;
+  transportFactory?: (url: string) => CodexTransport;
   clientInfo?: { name: string; version: string; title?: string };
 }
 
 /** Thin, version-pinned client for the Codex app-server v2 JSON-RPC protocol. */
 export class CodexClient extends EventEmitter {
-  private socket?: WebSocket;
+  private socket?: CodexTransport;
   private sequence = 0;
   private readonly pending = new Map<
     number,
@@ -37,7 +45,9 @@ export class CodexClient extends EventEmitter {
 
   async connect(): Promise<void> {
     if (this.socket?.readyState === WebSocket.OPEN) return;
-    const socket = (this.options.webSocketFactory ?? ((url) => new WebSocket(url)))(this.options.url);
+    const socket = (this.options.transportFactory ?? this.options.webSocketFactory ?? ((url) => new WebSocket(url)))(
+      this.options.url,
+    );
     this.socket = socket;
     socket.on("message", (bytes) => this.receive(String(bytes)));
     socket.on("close", (code, reason) => {
@@ -141,6 +151,11 @@ export class CodexClient extends EventEmitter {
   respond(requestId: string | number, result: Json): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) throw new Error("Codex app-server is not connected");
     this.socket.send(JSON.stringify({ id: requestId, result }));
+  }
+
+  rejectRequest(requestId: string | number, message: string): void {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) throw new Error("Codex app-server is not connected");
+    this.socket.send(JSON.stringify({ id: requestId, error: { code: -32601, message } }));
   }
 
   private receive(raw: string): void {

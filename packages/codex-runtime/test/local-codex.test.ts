@@ -1,0 +1,244 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CodexClient } from "@cwb/codex-client";
+import { Runtime } from "@cwb/runtime-core";
+import { LocalCodexAdapter, StdioCodexTransport, resolveCodexExecutable } from "../src/index.js";
+import type { CodexPendingRequest } from "../src/index.js";
+
+const fixture = fileURLToPath(new URL("./fixtures/app-server.mjs", import.meta.url));
+const transports: StdioCodexTransport[] = [];
+const directories: string[] = [];
+const submitted: Array<{ runtime: Runtime; id: string }> = [];
+afterEach(async () => {
+  for (const { runtime, id } of submitted.splice(0)) {
+    if (runtime.getExecution(id).status === "queued") await runtime.cancel(id);
+  }
+  while (transports.length) await Promise.all(transports.splice(0).map((transport) => transport.stop()));
+  await Promise.all(directories.splice(0).map((path) => rm(path, { recursive: true, force: true })));
+});
+
+async function setup(mode = "complete", save?: () => Promise<void>) {
+  const cwd = await mkdtemp(join(tmpdir(), "cwb-runtime-fixture-"));
+  directories.push(cwd);
+  const sessions = new Map<string, string>();
+  const pending: CodexPendingRequest[] = [];
+  const saved: string[] = [];
+  const resolved: Array<string | number> = [];
+  const adapter = new LocalCodexAdapter({
+    executable: process.execPath,
+    sessions: {
+      load: async (id) => sessions.get(id),
+      save: async (id, native) => {
+        await save?.();
+        sessions.set(id, native);
+        saved.push(native);
+      },
+    },
+    onPendingRequest: async (request) => {
+      pending.push(request);
+    },
+    onRequestResolved: async (_executionId, requestId) => {
+      resolved.push(requestId);
+    },
+    requestTimeoutMs: 500,
+    interruptTimeoutMs: 250,
+    transportFactory: (directory) => {
+      const transport = new StdioCodexTransport(process.execPath, directory, [fixture, mode]);
+      transports.push(transport);
+      return transport;
+    },
+  });
+  const output: string[] = [];
+  const runtime = new Runtime({
+    authorize: () => {},
+    onEvent: (event) => {
+      if (event.type === "execution.output") output.push(event.text);
+    },
+  });
+  runtime.registerEngine(adapter);
+  runtime.createAgent({ id: "a", engine: "codex" });
+  runtime.createConversation({ id: "c", agentId: "a", cwd });
+  const submit = (id: string) => {
+    submitted.push({ runtime, id });
+    return runtime.submit({ id, conversationId: "c", input: "fixture" });
+  };
+  return { adapter, runtime, submit, pending, saved, output, resolved };
+}
+
+describe("local Codex subprocess adapter (controlled fixture, no model)", () => {
+  it("reuses the shared client for handshake, native session binding, output and completion", async () => {
+    const { runtime, submit, saved, output } = await setup();
+    submit("first");
+    await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
+    expect(saved).toEqual(["native-thread"]);
+    expect(output).toEqual(["hello"]);
+    expect(runtime.getExecution("first").output).toBe("hello");
+    submit("next");
+    await vi.waitFor(() => expect(runtime.getExecution("next").status).toBe("completed"));
+    expect(saved).toEqual(["native-thread", "native-thread"]);
+  });
+
+  it("handles completion and output arriving before the turn/start response", async () => {
+    const { runtime, submit, output } = await setup("early-complete");
+    submit("first");
+    await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
+    expect(output).toEqual(["early"]);
+  });
+
+  it("preserves a final-only assistant message without requiring delta notifications", async () => {
+    const { runtime, submit, output } = await setup("final-only");
+    submit("first");
+    await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
+    expect(output).toEqual(["final answer"]);
+    expect(runtime.getExecution("first").output).toBe("final answer");
+  });
+
+  it("invalidates persisted pending requests after interruption", async () => {
+    const { runtime, submit, pending, resolved } = await setup("approval");
+    submit("first");
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    await runtime.cancel("first");
+    expect(resolved).toContain(77);
+    expect(runtime.getExecution("first").status).toBe("cancelled");
+  });
+
+  it("does not submit a turn before native session mapping has been saved", async () => {
+    let release!: () => void;
+    const persisted = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { runtime, submit, output, saved } = await setup("complete", () => persisted);
+    submit("first");
+    await vi.waitFor(() => expect(transports[0]?.readyState).toBe(1));
+    expect(saved).toEqual([]);
+    expect(output).toEqual([]);
+    release();
+    await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
+  });
+
+  it("forwards pending approval and resumes only after an explicit response", async () => {
+    const { adapter, runtime, submit, pending, resolved } = await setup("approval");
+    submit("first");
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    expect(runtime.getExecution("first").status).toBe("running");
+    await adapter.respondApproval("first", pending[0].requestId, "decline");
+    await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
+    await expect(adapter.respondApproval("first", 77, "accept")).rejects.toThrow("not active");
+    expect(resolved).toContain(77);
+  });
+
+  it("forwards structured user input through the shared client", async () => {
+    const { adapter, runtime, submit, pending } = await setup("input");
+    submit("first");
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    await adapter.respondUserInput("first", 77, { question: ["answer"] });
+    await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
+  });
+
+  it("waits for the matching interrupted event rather than the interrupt RPC acknowledgement", async () => {
+    const { runtime, submit, output } = await setup("wait");
+    submit("first");
+    submit("next");
+    await vi.waitFor(() => expect(output).toHaveLength(1));
+    const stop = runtime.cancel("first");
+    expect(runtime.getExecution("first").status).toBe("running");
+    expect(runtime.getExecution("next").status).toBe("queued");
+    await stop;
+    expect(runtime.getExecution("first").status).toBe("cancelled");
+  });
+
+  it("propagates unconfirmed interruption and keeps the Agent slot occupied", async () => {
+    const { runtime, submit, output } = await setup("no-interrupt-confirm");
+    submit("first");
+    submit("next");
+    await vi.waitFor(() => expect(output).toHaveLength(1));
+    await expect(runtime.cancel("first")).rejects.toThrow("not confirmed");
+    expect(runtime.getExecution("first").status).toBe("running");
+    expect(runtime.getExecution("next").status).toBe("queued");
+  });
+
+  it("stops an owned process when initialization fails, without retrying an unknown failure", async () => {
+    const { runtime, submit } = await setup("no-init");
+    submit("first");
+    await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("failed"));
+    expect(runtime.getExecution("first").attempts).toBe(1);
+    expect(transports[0].readyState).toBe(3);
+  });
+});
+
+describe.skipIf(process.env.CWB_CODEX_STDIO_SMOKE !== "1")("installed Codex stdio smoke (no model turn)", () => {
+  it("initializes and lists threads with the production transport", async () => {
+    const executable = await resolveCodexExecutable();
+    const cwd = await mkdtemp(join(tmpdir(), "cwb-stdio-smoke-"));
+    directories.push(cwd);
+    const transport = new StdioCodexTransport(executable, cwd);
+    transports.push(transport);
+    const client = new CodexClient({ url: "stdio://", transportFactory: () => transport });
+    try {
+      await client.connect();
+      const result = await client.listThreads({ limit: 1 });
+      expect(Array.isArray(result.data)).toBe(true);
+    } finally {
+      client.close();
+      await transport.stop();
+    }
+  }, 20_000);
+});
+
+describe.skipIf(process.env.CWB_CODEX_MODEL_SMOKE !== "1")("installed Codex model smoke (explicit opt-in)", () => {
+  it("executes one real turn in a temporary empty directory without requesting tools", async () => {
+    const executable = await resolveCodexExecutable();
+    const cwd = await mkdtemp(join(tmpdir(), "cwb-model-smoke-"));
+    directories.push(cwd);
+    let nativeThreadId: string | undefined;
+    const adapter = new LocalCodexAdapter({
+      executable,
+      sessions: {
+        load: async () => nativeThreadId,
+        save: async (_id, native) => {
+          await writeFile(join(cwd, "native-session.json"), JSON.stringify({ nativeThreadId: native }), {
+            mode: 0o600,
+          });
+          nativeThreadId = native;
+        },
+      },
+      onPendingRequest: async () => {
+        throw new Error("Unexpected approval in no-tools smoke; stopping without approval");
+      },
+      transportFactory: (directory) => {
+        const transport = new StdioCodexTransport(executable, directory);
+        transports.push(transport);
+        return transport;
+      },
+    });
+    const handle = adapter.start({
+      execution: {
+        id: "model-smoke",
+        conversationId: "smoke",
+        agentId: "smoke-agent",
+        input: "Respond with exactly CWB_RUNTIME_OK. Do not call tools, browse, read files, or execute commands.",
+        status: "running",
+        attempts: 1,
+      },
+      conversation: { id: "smoke", agentId: "smoke-agent", cwd },
+      emitOutput: () => {},
+    });
+    // Cleanup is owned by afterEach even on authentication, network or timeout failure.
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const result = await Promise.race([
+        handle.completion,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Real Codex model smoke exceeded 45 seconds")), 45_000);
+        }),
+      ]);
+      expect(result.cancelled).not.toBe(true);
+      expect(result.output?.trim()).toBe("CWB_RUNTIME_OK");
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }, 55_000);
+});

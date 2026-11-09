@@ -1,0 +1,19 @@
+{
+  "name": "@cwb/codex-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cwb/codex-client": "workspace:*",
+    "@cwb/runtime-core": "workspace:*"
+  }
+}

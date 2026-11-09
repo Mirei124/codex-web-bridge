@@ -1,0 +1,333 @@
+import {
+  CodexClient,
+  type ApprovalDecision,
+  type Json,
+  type RpcNotification,
+  type RpcServerRequest,
+} from "@cwb/codex-client";
+import { EngineFailure, type EngineAdapter, type EngineExecution, type EngineStartRequest } from "@cwb/runtime-core";
+import { StdioCodexTransport } from "./stdio-transport.js";
+
+export interface CodexSessionStore {
+  load(conversationId: string): Promise<string | undefined>;
+  /** Must durably save the native ID before any turn is submitted. */
+  save(conversationId: string, nativeThreadId: string): Promise<void>;
+}
+
+export interface CodexPendingRequest {
+  readonly executionId: string;
+  readonly conversationId: string;
+  readonly requestId: string | number;
+  readonly method: string;
+  readonly params: Json;
+}
+
+export interface LocalCodexOptions {
+  executable: string;
+  sessions: CodexSessionStore;
+  /** Must durably save the pending request before publishing it to an interface. */
+  onPendingRequest(request: CodexPendingRequest): Promise<void>;
+  onRequestResolved?(executionId: string, requestId: string | number): Promise<void>;
+  onLifecycleError?(executionId: string, error: unknown): void;
+  /** Test seam for an actual JSONL fixture subprocess; production uses Codex's stdio transport. */
+  transportFactory?: (cwd: string) => StdioCodexTransport;
+  requestTimeoutMs?: number;
+  interruptTimeoutMs?: number;
+}
+
+interface Active {
+  client: CodexClient;
+  transport: StdioCodexTransport;
+  requests: Map<string | number, { request: CodexPendingRequest; ready: Promise<void>; submitted: boolean }>;
+  cancel(): Promise<void>;
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+/** One owned app-server per attempt, reusing native history by durable thread ID. */
+export class LocalCodexAdapter implements EngineAdapter {
+  readonly id = "codex";
+  readonly capabilities = Object.freeze({
+    changeDirectoryInSession: false,
+    insertAtToolBoundary: false,
+    releaseExecutionWhileWaiting: false,
+  });
+  private readonly active = new Map<string, Active>();
+
+  constructor(private readonly options: LocalCodexOptions) {}
+
+  start(request: EngineStartRequest): EngineExecution {
+    if (this.active.has(request.execution.id)) throw new Error("Execution is already active");
+    const transport =
+      this.options.transportFactory?.(request.conversation.cwd) ??
+      new StdioCodexTransport(this.options.executable, request.conversation.cwd);
+    const client = new CodexClient({
+      url: "stdio://",
+      transportFactory: () => transport,
+      requestTimeoutMs: this.options.requestTimeoutMs ?? 30_000,
+      connectTimeoutMs: this.options.requestTimeoutMs ?? 10_000,
+      clientInfo: { name: "cwb-runtime", version: "0.1.0" },
+    });
+    const done = deferred<{ output?: string; cancelled?: boolean }>();
+    const ready = deferred<void>();
+    // A start failure can happen without anyone awaiting cancellation readiness.
+    void ready.promise.catch(() => {});
+    let nativeThreadId: string | undefined;
+    let turnId: string | undefined;
+    let output = "";
+    const messages = new Map<string, string>();
+    let finishing = false;
+    let stopFailure: unknown;
+    let pendingOutcome: { result?: { output?: string; cancelled?: boolean }; error?: unknown } = {};
+    let startingTurn = false;
+    const earlyNotifications: RpcNotification[] = [];
+    const earlyRequests: RpcServerRequest[] = [];
+    const resolutions = new Map<string | number, Promise<void>>();
+    const requests: Active["requests"] = new Map();
+    const finish = async (result?: { output?: string; cancelled?: boolean }, error?: unknown) => {
+      if (finishing) return;
+      finishing = true;
+      pendingOutcome = { result, error };
+      stopFailure = undefined;
+      try {
+        client.close();
+        await transport.stop();
+        for (const [id, pending] of requests) {
+          // If initial persistence failed there is no valid pending request to resolve.
+          try {
+            await pending.ready;
+          } catch {
+            requests.delete(id);
+            continue;
+          }
+          await resolved(id);
+        }
+        this.active.delete(request.execution.id);
+        if (error) done.reject(error);
+        else done.resolve(result ?? {});
+      } catch (failure) {
+        // Never claim a stopped attempt if its owned process cannot be stopped.
+        stopFailure = failure;
+        finishing = false;
+        try {
+          this.options.onLifecycleError?.(request.execution.id, failure);
+        } catch {
+          /* Diagnostic failure cannot confirm a stop. */
+        }
+      }
+    };
+    const fail = (error: unknown) => {
+      ready.reject(error);
+      void finish(undefined, error);
+    };
+    const resolved = (id: string | number): Promise<void> => {
+      const existing = resolutions.get(id);
+      if (existing) return existing;
+      const pending = requests.get(id);
+      if (!pending) return Promise.resolve();
+      const resolution = (async () => {
+        await pending.ready;
+        await this.options.onRequestResolved?.(request.execution.id, id);
+        requests.delete(id);
+      })().finally(() => {
+        resolutions.delete(id);
+      });
+      resolutions.set(id, resolution);
+      return resolution;
+    };
+    const onNotification = (notification: RpcNotification) => {
+      const params = notification.params as Record<string, Json> | undefined;
+      if (!params || params.threadId !== nativeThreadId || finishing) return;
+      if (startingTurn) {
+        earlyNotifications.push(notification);
+        return;
+      }
+      if (
+        notification.method === "item/agentMessage/delta" &&
+        params.turnId === turnId &&
+        typeof params.delta === "string"
+      ) {
+        const id = typeof params.itemId === "string" ? params.itemId : "message";
+        messages.set(id, (messages.get(id) ?? "") + params.delta);
+        output = [...messages.values()].join("\n");
+        request.emitOutput(params.delta);
+      }
+      if (notification.method === "item/completed" && params.turnId === turnId) {
+        const item = params.item as Record<string, Json> | undefined;
+        if (item?.type === "agentMessage" && typeof item.id === "string" && typeof item.text === "string") {
+          const previous = messages.get(item.id) ?? "";
+          messages.set(item.id, item.text);
+          output = [...messages.values()].join("\n");
+          if (item.text.startsWith(previous) && item.text.length > previous.length)
+            request.emitOutput(item.text.slice(previous.length));
+        }
+      }
+      if (
+        notification.method === "serverRequest/resolved" &&
+        (typeof params.requestId === "string" || typeof params.requestId === "number")
+      )
+        void resolved(params.requestId).catch(fail);
+      if (notification.method === "turn/completed") {
+        const turn = params.turn as Record<string, Json> | undefined;
+        if (!turn || turn.id !== turnId) return;
+        if (turn.status === "failed") {
+          const error = turn.error as Record<string, Json> | undefined;
+          fail(new EngineFailure(typeof error?.message === "string" ? error.message : "Codex turn failed"));
+        } else if (turn.status === "completed" || turn.status === "interrupted") {
+          void finish({ output, cancelled: turn.status === "interrupted" });
+        }
+      }
+    };
+    const onRequest = (rpc: RpcServerRequest) => {
+      const params = rpc.params as Record<string, Json> | undefined;
+      if (startingTurn) {
+        earlyRequests.push(rpc);
+        return;
+      }
+      if (!params || params.threadId !== nativeThreadId || params.turnId !== turnId || finishing) {
+        client.rejectRequest(rpc.id, "Request does not belong to the active execution");
+        return;
+      }
+      if (
+        ![
+          "item/commandExecution/requestApproval",
+          "item/fileChange/requestApproval",
+          "item/tool/requestUserInput",
+        ].includes(rpc.method)
+      ) {
+        client.rejectRequest(rpc.id, "This server request is not supported by the local runtime yet");
+        return;
+      }
+      const pending = Object.freeze({
+        executionId: request.execution.id,
+        conversationId: request.conversation.id,
+        requestId: rpc.id,
+        method: rpc.method,
+        params: rpc.params ?? null,
+      });
+      // Install synchronously to permit a service to resolve immediately after publishing.
+      const stored = Promise.resolve().then(() => this.options.onPendingRequest(pending));
+      requests.set(rpc.id, { request: pending, ready: stored, submitted: false });
+      void stored.catch(fail);
+    };
+    client.on("notification", onNotification);
+    client.on("request", onRequest);
+    client.on("transportClose", () => {
+      if (!finishing) fail(new EngineFailure("Codex transport closed; execution outcome requires review"));
+    });
+    client.on("transportError", (error) => {
+      if (!finishing) fail(error);
+    });
+    client.on("protocolError", (error) => {
+      if (!finishing) fail(error);
+    });
+    let cancellation: Promise<void> | undefined;
+    const cancel = () => {
+      if (cancellation) return cancellation;
+      cancellation = (async () => {
+        if (stopFailure) {
+          await finish(pendingOutcome.result, pendingOutcome.error);
+          if (stopFailure) throw stopFailure;
+          await done.promise;
+          return;
+        }
+        await ready.promise;
+        if (finishing) {
+          await done.promise;
+          return;
+        }
+        await client.interruptTurn(nativeThreadId!, turnId!);
+        // RPC acknowledgement is not confirmation. Only the matching terminal turn event is.
+        await withTimeout(done.promise, this.options.interruptTimeoutMs ?? 10_000, "Codex interrupt was not confirmed");
+      })().finally(() => {
+        cancellation = undefined;
+      });
+      return cancellation;
+    };
+    this.active.set(request.execution.id, { client, transport, requests, cancel });
+    void (async () => {
+      await client.connect();
+      const existing = await this.options.sessions.load(request.conversation.id);
+      const response = await client.request<{ thread: { id: string } }>(existing ? "thread/resume" : "thread/start", {
+        ...(existing ? { threadId: existing } : { ephemeral: false, serviceName: "cwb-runtime" }),
+        cwd: request.conversation.cwd,
+        approvalPolicy: "on-request",
+        approvalsReviewer: "user",
+        sandbox: "workspace-write",
+      });
+      if (typeof response.thread?.id !== "string") throw new Error("Codex returned no native thread ID");
+      nativeThreadId = response.thread.id;
+      await this.options.sessions.save(request.conversation.id, nativeThreadId);
+      startingTurn = true;
+      const started = (await client.startTurn(nativeThreadId, request.execution.input, request.execution.id)) as {
+        turn: { id: string };
+      };
+      if (typeof started.turn?.id !== "string") throw new Error("Codex returned no turn ID");
+      turnId = started.turn.id;
+      startingTurn = false;
+      ready.resolve();
+      for (const notification of earlyNotifications) onNotification(notification);
+      earlyNotifications.length = 0;
+      for (const rpc of earlyRequests) onRequest(rpc);
+      earlyRequests.length = 0;
+    })().catch(fail);
+    return { completion: done.promise, cancel };
+  }
+
+  async respondApproval(executionId: string, requestId: string | number, decision: ApprovalDecision): Promise<void> {
+    const active = this.requireActive(executionId);
+    const pending = active.requests.get(requestId);
+    if (
+      !pending ||
+      !["item/commandExecution/requestApproval", "item/fileChange/requestApproval"].includes(pending.request.method)
+    )
+      throw new Error("Approval request is no longer pending");
+    await pending.ready;
+    if (pending.submitted) throw new Error("Approval response has already been submitted");
+    active.client.respondToApproval(requestId, decision);
+    pending.submitted = true;
+  }
+
+  async respondUserInput(
+    executionId: string,
+    requestId: string | number,
+    answers: Record<string, string[]>,
+  ): Promise<void> {
+    const active = this.requireActive(executionId);
+    const pending = active.requests.get(requestId);
+    if (!pending || pending.request.method !== "item/tool/requestUserInput")
+      throw new Error("Input request is no longer pending");
+    await pending.ready;
+    if (pending.submitted) throw new Error("Input response has already been submitted");
+    active.client.respondToUserInput(requestId, answers);
+    pending.submitted = true;
+  }
+
+  private requireActive(id: string): Active {
+    const active = this.active.get(id);
+    if (!active) throw new Error("Execution is not active");
+    return active;
+  }
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

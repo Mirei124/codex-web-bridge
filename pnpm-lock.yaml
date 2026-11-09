@@ -132,6 +132,15 @@ importers:
         specifier: ^2.1.8
         version: 2.1.8(@types/node@22.20.1)(jsdom@26.1.0)
 
+  packages/codex-runtime:
+    dependencies:
+      '@cwb/codex-client':
+        specifier: workspace:*
+        version: link:../codex-client
+      '@cwb/runtime-core':
+        specifier: workspace:*
+        version: link:../runtime-core
+
   packages/config:
     dependencies:
       zod:
