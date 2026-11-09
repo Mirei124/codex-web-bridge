@@ -12,7 +12,9 @@
     "test": "vitest run",
     "test:integration": "pnpm --filter @cwb/web build && pnpm --filter @cwb/server build && vitest run --config vitest.integration.config.ts",
     "dev": "tsx src/cli.ts start --foreground",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "dev:runtime": "tsx src/runtime/cli.ts",
+    "runtime": "node dist/runtime/cli.js"
   },
   "dependencies": {
     "@cwb/config": "workspace:*",
@@ -23,7 +25,9 @@
     "@fastify/cookie": "^11.0.2",
     "@node-rs/argon2": "^2.0.2",
     "fastify": "^5.3.2",
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "@cwb/runtime-core": "workspace:*",
+    "@cwb/codex-runtime": "workspace:*"
   },
   "devDependencies": {
     "@types/ws": "^8.5.13",

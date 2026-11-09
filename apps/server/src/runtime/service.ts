@@ -1,0 +1,295 @@
+import {
+  EngineFailure,
+  EngineOutcomeUnknown,
+  Runtime,
+  type Agent,
+  type Conversation,
+  type EngineAdapter,
+  type EngineStartRequest,
+  type Execution,
+  type RuntimeEventEnvelope,
+  type StoredExecution,
+} from "@cwb/runtime-core";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { LocalCodexAdapter, type LocalCodexOptions } from "@cwb/codex-runtime";
+import type { ApprovalDecision } from "@cwb/codex-client";
+
+export class RuntimeServiceError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode = 409,
+  ) {
+    super(message);
+  }
+}
+interface NativeAdapter extends EngineAdapter {
+  inspectTurn?(
+    conversationId: string,
+    cwd: string,
+    nativeTurnId: string,
+  ): Promise<{ status: string; output?: string } | undefined>;
+  respondApproval(executionId: string, requestId: string | number, decision: ApprovalDecision): Promise<void>;
+  respondUserInput(executionId: string, requestId: string | number, answers: Record<string, string[]>): Promise<void>;
+}
+export interface RuntimeServiceOptions {
+  store: RuntimeStorage;
+  executable: string;
+  adapterFactory?: (callbacks: LocalCodexOptions) => NativeAdapter;
+}
+
+/** Service composition owns durable state. Core observer callbacks never perform persistence. */
+export class RuntimeService {
+  readonly store: RuntimeStorage;
+  private readonly runtime: Runtime;
+  private readonly adapter: NativeAdapter;
+  private readonly listeners = new Set<(event: RuntimeEventEnvelope) => void>();
+  private readonly liveIds = new Set<string>();
+  private fault?: unknown;
+  private closing = false;
+
+  constructor(options: RuntimeServiceOptions) {
+    this.store = options.store;
+    this.store.recover();
+    this.runtime = new Runtime({
+      authorize: (execution) => {
+        this.assertHealthy();
+        if (this.store.hasUnknown(execution.agentId)) {
+          const current = this.store.execution(execution.id)!;
+          this.commit(() =>
+            this.store.saveExecution({
+              ...current,
+              status: "paused",
+              error: "Agent has an unresolved previous execution",
+            }),
+          );
+          throw new RuntimeServiceError("Agent requires native state review");
+        }
+      },
+    });
+    const callbacks: LocalCodexOptions = {
+      executable: options.executable,
+      beforeTurn: (id) => {
+        this.assertHealthy();
+        const execution = this.store.execution(id)!;
+        if (this.store.hasUnknown(execution.agentId)) throw new RuntimeServiceError("Agent requires review");
+      },
+      sessions: {
+        load: async (id) => this.store.nativeThreadId(id),
+        save: async (id, nativeId) => this.write(() => this.store.bindNativeThread(id, nativeId)),
+      },
+      onTurnStarted: async (id, _nativeThreadId, nativeTurnId) =>
+        this.commit(() => this.store.bindNativeTurn(id, nativeTurnId)),
+      onPendingRequest: async (request) => this.commit(() => this.store.savePending(request)),
+      onRequestResolved: async (id, requestId) => this.commit(() => this.store.resolvePending(id, requestId)),
+      onLifecycleError: (_id, error) => {
+        this.fault = error;
+      },
+    };
+    this.adapter = options.adapterFactory?.(callbacks) ?? new LocalCodexAdapter(callbacks);
+    const durable: EngineAdapter = {
+      id: this.adapter.id,
+      capabilities: this.adapter.capabilities,
+      start: (request) => this.startDurable(request),
+    };
+    this.runtime.registerEngine(durable);
+    for (const agent of this.store.agents()) this.runtime.createAgent(agent);
+    for (const conversation of this.store.conversations()) this.runtime.createConversation(conversation);
+  }
+
+  health(): { healthy: boolean; closing: boolean } {
+    return { healthy: !this.fault, closing: this.closing };
+  }
+  subscribe(listener: (event: RuntimeEventEnvelope) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  createAgent(agent: Agent): Agent {
+    this.assertWritable();
+    if (agent.engine !== this.adapter.id) throw new RuntimeServiceError("Engine is not available", 400);
+    if (this.store.agents().some((value) => value.id === agent.id))
+      throw new RuntimeServiceError("Agent already exists");
+    this.commit(() => this.store.createAgent(agent));
+    return this.runtime.createAgent(agent);
+  }
+  createConversation(conversation: Conversation): Conversation {
+    this.assertWritable();
+    if (!this.store.agents().some((value) => value.id === conversation.agentId))
+      throw new RuntimeServiceError("Agent does not exist", 404);
+    if (this.store.conversations().some((value) => value.id === conversation.id))
+      throw new RuntimeServiceError("Conversation already exists");
+    this.commit(() => this.store.createConversation(conversation));
+    return this.runtime.createConversation(conversation);
+  }
+  submit(request: { id: string; conversationId: string; input: string }): StoredExecution {
+    this.assertWritable();
+    const conversation = this.store.conversations().find((value) => value.id === request.conversationId);
+    if (!conversation) throw new RuntimeServiceError("Conversation does not exist", 404);
+    if (this.store.hasUnknown(conversation.agentId))
+      throw new RuntimeServiceError("Agent has an unknown previous execution; reconcile before executing again");
+    if (this.store.execution(request.id)) throw new RuntimeServiceError("Execution already exists");
+    const execution: Execution = { ...request, agentId: conversation.agentId, status: "queued", attempts: 0 };
+    this.commit(() => this.store.createExecution(execution));
+    this.liveIds.add(execution.id);
+    this.runtime.submit(request);
+    return this.store.execution(execution.id)!;
+  }
+  async cancel(id: string): Promise<StoredExecution> {
+    const stored = this.store.execution(id);
+    if (!stored) throw new RuntimeServiceError("Execution does not exist", 404);
+    if (stored.status === "unknown")
+      throw new RuntimeServiceError("No live handle proves this execution can be stopped; native review is required");
+    if (["completed", "failed", "cancelled"].includes(stored.status)) return stored;
+    if (this.liveIds.has(id)) await this.runtime.cancel(id);
+    const latest = this.store.execution(id)!;
+    if (latest.status === "unknown")
+      throw new RuntimeServiceError("Stop is unconfirmed; native execution outcome requires review");
+    if (["completed", "failed", "cancelled"].includes(latest.status)) return latest;
+    if (this.liveIds.has(id) && this.runtime.getExecution(id).status !== "cancelled")
+      throw new RuntimeServiceError("Execution cancellation was not confirmed");
+    this.commit(() => this.store.saveExecution({ ...latest, status: "cancelled" }));
+    return this.store.execution(id)!;
+  }
+  async reconcile(id: string): Promise<StoredExecution> {
+    this.assertWritable();
+    const current = this.store.execution(id);
+    if (!current) throw new RuntimeServiceError("Execution does not exist", 404);
+    if (current.status !== "unknown") return current;
+    if (!current.nativeTurnId || !this.adapter.inspectTurn) return current;
+    const conversation = this.store.conversations().find((value) => value.id === current.conversationId)!;
+    const observed = await this.adapter.inspectTurn(conversation.id, conversation.cwd, current.nativeTurnId);
+    if (!observed || !["completed", "interrupted", "failed"].includes(observed.status)) return current;
+    this.commit(() =>
+      this.store.saveExecution({
+        ...current,
+        status: observed.status === "interrupted" ? "cancelled" : (observed.status as "completed" | "failed"),
+        output: observed.output,
+        error: observed.status === "failed" ? "Native history confirms failed turn" : undefined,
+      }),
+    );
+    for (const pending of this.store.pending().filter((value) => value.executionId === id))
+      this.commit(() => this.store.resolvePending(id, pending.requestId));
+    return this.store.execution(id)!;
+  }
+
+  async respond(
+    id: string,
+    requestId: string | number,
+    response: { decision?: ApprovalDecision; answers?: Record<string, string[]> },
+  ): Promise<void> {
+    this.assertWritable();
+    const pending = this.store
+      .pending()
+      .find((value) => value.executionId === id && value.requestId === requestId && value.state === "pending");
+    if (!pending) throw new RuntimeServiceError("Request is stale or requires review");
+    if (response.decision) await this.adapter.respondApproval(id, requestId, response.decision);
+    else if (response.answers) await this.adapter.respondUserInput(id, requestId, response.answers);
+    else throw new RuntimeServiceError("No supported response supplied", 400);
+  }
+
+  /** Confirm all owned execution stops before the API/DB owner closes those resources. */
+  async stopOwnedExecutions(): Promise<void> {
+    this.closing = true;
+    const failures: unknown[] = [];
+    const ids = [...this.liveIds];
+    for (const states of [["queued"], ["running", "retrying"]]) {
+      for (const id of ids) {
+        if (!states.includes(this.runtime.getExecution(id).status)) continue;
+        try {
+          await this.cancel(id);
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+    }
+    if (failures.length) {
+      this.closing = false;
+      throw new AggregateError(failures, "Could not confirm shutdown of all owned executions");
+    }
+  }
+
+  private startDurable(request: EngineStartRequest) {
+    this.assertHealthy();
+    if (this.store.hasUnknown(request.execution.agentId)) throw new RuntimeServiceError("Agent requires review");
+    this.commit(() =>
+      this.store.saveExecution({
+        ...this.store.execution(request.execution.id)!,
+        status: "running",
+        attempts: request.execution.attempts,
+        error: undefined,
+      }),
+    );
+    let handle;
+    try {
+      handle = this.adapter.start({
+        ...request,
+        emitOutput: (text) => {
+          this.commit(() => this.store.appendOutput(request.execution.id, text));
+          request.emitOutput(text);
+        },
+      });
+    } catch (error) {
+      this.persistFailure(request.execution.id, error);
+      throw error;
+    }
+    return {
+      cancel: () => handle.cancel(),
+      completion: handle.completion.then(
+        (result) => {
+          this.commit(() =>
+            this.store.saveExecution({
+              ...this.store.execution(request.execution.id)!,
+              status: result.cancelled ? "cancelled" : "completed",
+              output: result.output,
+              error: undefined,
+            }),
+          );
+          return result;
+        },
+        (error) => {
+          this.persistFailure(request.execution.id, error);
+          throw error;
+        },
+      ),
+    };
+  }
+  private persistFailure(id: string, error: unknown): void {
+    const current = this.store.execution(id)!;
+    const retryable = error instanceof EngineFailure && error.safeToRetry && current.attempts <= 3;
+    const status = error instanceof EngineOutcomeUnknown ? "unknown" : retryable ? "retrying" : "failed";
+    this.commit(() =>
+      this.store.saveExecution({ ...current, status, error: error instanceof Error ? error.message : String(error) }),
+    );
+  }
+  private assertHealthy(): void {
+    if (this.fault)
+      throw new RuntimeServiceError(
+        "Runtime persistence/lifecycle is faulted; execution is disabled until state is reviewed",
+        503,
+      );
+  }
+  private assertWritable(): void {
+    this.assertHealthy();
+    if (this.closing) throw new RuntimeServiceError("Runtime is shutting down", 503);
+  }
+  private write<T>(operation: () => T): T {
+    try {
+      return operation();
+    } catch (error) {
+      this.fault = error;
+      throw error;
+    }
+  }
+  private commit(operation: () => RuntimeEventEnvelope | undefined): void {
+    const event = this.write(operation);
+    if (!event) return;
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+        /* Observation is outside the commit. */
+      }
+    }
+  }
+}

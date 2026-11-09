@@ -70,6 +70,14 @@ export class EngineFailure extends Error {
   }
 }
 
+/** The engine could not prove whether a submitted attempt reached a terminal state. */
+export class EngineOutcomeUnknown extends EngineFailure {
+  constructor(message: string) {
+    super(message, false);
+    this.name = "EngineOutcomeUnknown";
+  }
+}
+
 export interface ExecutionHook {
   readonly id: string;
   beforeExecution?(execution: Execution): void | Promise<void>;

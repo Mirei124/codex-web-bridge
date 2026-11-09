@@ -1,0 +1,223 @@
+import type {
+  Agent,
+  Conversation,
+  Execution,
+  RuntimeServiceEvent,
+  RuntimeEventEnvelope,
+  StoredExecution,
+  StoredPendingRequest,
+} from "@cwb/runtime-core";
+import { Storage } from "./index.js";
+
+/** Namespaced rewrite tables; legacy bridge tables and records remain intact. */
+export class RuntimeStorage {
+  private readonly storage: Storage;
+  constructor(path: string) {
+    this.storage = new Storage(path);
+    this.storage.db.exec(`
+      CREATE TABLE IF NOT EXISTS runtime_agents(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_conversations(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL, native_thread_id TEXT);
+      CREATE TABLE IF NOT EXISTS runtime_executions(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES runtime_conversations(id), agent_id TEXT NOT NULL REFERENCES runtime_agents(id), status TEXT NOT NULL, payload TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS runtime_executions_agent_status ON runtime_executions(agent_id,status);
+      CREATE TABLE IF NOT EXISTS runtime_pending(execution_id TEXT NOT NULL REFERENCES runtime_executions(id), rpc_id TEXT NOT NULL, state TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(execution_id,rpc_id));
+      CREATE TABLE IF NOT EXISTS runtime_events(sequence INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);
+    `);
+  }
+
+  agents(): Agent[] {
+    return this.payloads<Agent>("SELECT payload FROM runtime_agents ORDER BY rowid");
+  }
+  conversations(): Conversation[] {
+    return this.payloads<Conversation>("SELECT payload FROM runtime_conversations ORDER BY rowid");
+  }
+  executions(): StoredExecution[] {
+    return this.payloads<StoredExecution>("SELECT payload FROM runtime_executions ORDER BY rowid");
+  }
+  execution(id: string): StoredExecution | undefined {
+    return this.payload<StoredExecution>("SELECT payload FROM runtime_executions WHERE id=?", id);
+  }
+  hasUnknown(agentId: string): boolean {
+    return !!this.storage.db
+      .prepare("SELECT id FROM runtime_executions WHERE agent_id=? AND status='unknown' LIMIT 1")
+      .get(agentId);
+  }
+  pending(): StoredPendingRequest[] {
+    return this.payloads<StoredPendingRequest>(
+      "SELECT payload FROM runtime_pending WHERE state!='resolved' ORDER BY rowid",
+    );
+  }
+
+  createAgent(agent: Agent): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      this.storage.db
+        .prepare("INSERT INTO runtime_agents(id,payload) VALUES(?,?)")
+        .run(agent.id, JSON.stringify(agent));
+      return this.event({ type: "agent.created", agent });
+    });
+  }
+  createConversation(conversation: Conversation): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      this.storage.db
+        .prepare("INSERT INTO runtime_conversations(id,agent_id,payload) VALUES(?,?,?)")
+        .run(conversation.id, conversation.agentId, JSON.stringify(conversation));
+      return this.event({ type: "conversation.created", conversation });
+    });
+  }
+  createExecution(execution: Execution): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      this.storage.db
+        .prepare("INSERT INTO runtime_executions(id,conversation_id,agent_id,status,payload) VALUES(?,?,?,?,?)")
+        .run(execution.id, execution.conversationId, execution.agentId, execution.status, JSON.stringify(execution));
+      return this.event({ type: "execution.stored", conversationId: execution.conversationId, execution });
+    });
+  }
+  saveExecution(execution: StoredExecution): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      if (
+        this.storage.db
+          .prepare("UPDATE runtime_executions SET status=?,payload=? WHERE id=?")
+          .run(execution.status, JSON.stringify(execution), execution.id).changes !== 1
+      )
+        throw new Error("Execution does not exist");
+      return this.event({ type: "execution.stored", conversationId: execution.conversationId, execution });
+    });
+  }
+  appendOutput(id: string, text: string): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      const execution = this.execution(id);
+      if (!execution) throw new Error("Execution does not exist");
+      this.storage.db
+        .prepare("UPDATE runtime_executions SET payload=? WHERE id=?")
+        .run(JSON.stringify({ ...execution, output: (execution.output ?? "") + text }), id);
+      return this.event({ type: "execution.output", conversationId: execution.conversationId, executionId: id, text });
+    });
+  }
+  nativeThreadId(id: string): string | undefined {
+    const row = this.storage.db
+      .prepare("SELECT native_thread_id AS id FROM runtime_conversations WHERE id=?")
+      .get(id) as { id: string | null } | undefined;
+    return row?.id ?? undefined;
+  }
+  bindNativeThread(id: string, nativeId: string): void {
+    if (
+      this.storage.db.prepare("UPDATE runtime_conversations SET native_thread_id=? WHERE id=?").run(nativeId, id)
+        .changes !== 1
+    )
+      throw new Error("Conversation does not exist");
+  }
+  bindNativeTurn(id: string, nativeTurnId: string): RuntimeEventEnvelope {
+    const execution = this.execution(id);
+    if (!execution) throw new Error("Execution does not exist");
+    return this.saveExecution({ ...execution, nativeTurnId });
+  }
+  savePending(request: Omit<StoredPendingRequest, "state">): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      const pending: StoredPendingRequest = { ...request, state: "pending" };
+      this.storage.db
+        .prepare("INSERT INTO runtime_pending(execution_id,rpc_id,state,payload) VALUES(?,?,'pending',?)")
+        .run(request.executionId, JSON.stringify(request.requestId), JSON.stringify(pending));
+      return this.event({ type: "request.pending", conversationId: request.conversationId, request: pending });
+    });
+  }
+  resolvePending(executionId: string, requestId: string | number): RuntimeEventEnvelope | undefined {
+    return this.transaction(() => {
+      const pending = this.payload<StoredPendingRequest>(
+        "SELECT payload FROM runtime_pending WHERE execution_id=? AND rpc_id=? AND state!='resolved'",
+        executionId,
+        JSON.stringify(requestId),
+      );
+      if (!pending) return undefined;
+      this.storage.db
+        .prepare("UPDATE runtime_pending SET state='resolved',payload=? WHERE execution_id=? AND rpc_id=?")
+        .run(JSON.stringify({ ...pending, state: "resolved" }), executionId, JSON.stringify(requestId));
+      return this.event({ type: "request.resolved", conversationId: pending.conversationId, executionId, requestId });
+    });
+  }
+  /** Conservative startup projection, not proof of native process termination. */
+  recover(): RuntimeEventEnvelope[] {
+    return this.transaction(() => {
+      const events: RuntimeEventEnvelope[] = [];
+      for (const execution of this.executions()) {
+        if (!["running", "retrying", "queued"].includes(execution.status)) continue;
+        const recovered: StoredExecution = {
+          ...execution,
+          status: execution.status === "queued" ? "paused" : "unknown",
+          error:
+            execution.status === "queued"
+              ? "Not started; paused after service restart"
+              : "Native execution outcome requires read-only reconciliation",
+        };
+        this.storage.db
+          .prepare("UPDATE runtime_executions SET status=?,payload=? WHERE id=?")
+          .run(recovered.status, JSON.stringify(recovered), recovered.id);
+        events.push(
+          this.event({ type: "execution.stored", conversationId: recovered.conversationId, execution: recovered }),
+        );
+      }
+      for (const pending of this.pending()) {
+        if (pending.state !== "pending") continue;
+        this.storage.db
+          .prepare("UPDATE runtime_pending SET state='unknown',payload=? WHERE execution_id=? AND rpc_id=?")
+          .run(
+            JSON.stringify({ ...pending, state: "unknown" }),
+            pending.executionId,
+            JSON.stringify(pending.requestId),
+          );
+        events.push(
+          this.event({
+            type: "request.updated",
+            conversationId: pending.conversationId,
+            request: { ...pending, state: "unknown" },
+          }),
+        );
+      }
+      return events;
+    });
+  }
+  eventsAfter(sequence = 0, limit = 200): RuntimeEventEnvelope[] {
+    const rows = this.storage.db
+      .prepare("SELECT sequence,payload FROM runtime_events WHERE sequence>? ORDER BY sequence LIMIT ?")
+      .all(sequence, limit) as Array<{ sequence: number; payload: string }>;
+    return rows.map((row) => ({ sequence: row.sequence, event: JSON.parse(row.payload) as RuntimeServiceEvent }));
+  }
+  latestSequence(): number {
+    return (
+      this.storage.db.prepare("SELECT COALESCE(MAX(sequence),0) AS sequence FROM runtime_events").get() as {
+        sequence: number;
+      }
+    ).sequence;
+  }
+  close(): void {
+    this.storage.close();
+  }
+
+  private event(event: RuntimeServiceEvent): RuntimeEventEnvelope {
+    this.storage.db.prepare("INSERT INTO runtime_events(payload) VALUES(?)").run(JSON.stringify(event));
+    const row = this.storage.db.prepare("SELECT last_insert_rowid() AS sequence").get() as { sequence: number };
+    return { sequence: row.sequence, event };
+  }
+  private transaction<T>(operation: () => T): T {
+    this.storage.db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = operation();
+      this.storage.db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      try {
+        this.storage.db.exec("ROLLBACK");
+      } catch {
+        /* Rollback cleanup must preserve original failure. */
+      }
+      throw error;
+    }
+  }
+  private payload<T>(sql: string, ...args: unknown[]): T | undefined {
+    const row = this.storage.db.prepare(sql).get(...args) as { payload: string } | undefined;
+    return row ? (JSON.parse(row.payload) as T) : undefined;
+  }
+  private payloads<T>(sql: string): T[] {
+    return (this.storage.db.prepare(sql).all() as Array<{ payload: string }>).map(
+      (row) => JSON.parse(row.payload) as T,
+    );
+  }
+}

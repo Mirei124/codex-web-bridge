@@ -1,0 +1,189 @@
+import Fastify from "fastify";
+import { randomUUID } from "node:crypto";
+import { isAbsolute } from "node:path";
+import { stat } from "node:fs/promises";
+import type { RuntimeEventEnvelope } from "@cwb/runtime-core";
+import { sameToken } from "../auth.js";
+import { RuntimeService, RuntimeServiceError } from "./service.js";
+
+export interface RuntimeApiOptions {
+  service: RuntimeService;
+  token: string;
+  allowedOrigins?: readonly string[];
+}
+const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
+const text = { type: "string", minLength: 1, maxLength: 1_000_000 } as const;
+const objectBody = (properties: object, required: string[]) => ({
+  type: "object",
+  additionalProperties: false,
+  properties,
+  required,
+});
+
+/** Local authenticated API; callers must bind this instance only to loopback. */
+export function buildRuntimeApi({ service, token, allowedOrigins = [] }: RuntimeApiOptions) {
+  if (token.length < 32) throw new Error("A local runtime token must contain at least 32 characters");
+  const app = Fastify({ logger: false, bodyLimit: 1_100_000, ajv: { customOptions: { allowUnionTypes: true } } });
+  const streams = new Set<() => void>();
+  app.addHook("onRequest", async (request, reply) => {
+    const host = request.headers.host ?? "";
+    if (!/^(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?$/i.test(host))
+      return reply.code(403).send({ message: "Invalid local Host" });
+    const origin = request.headers.origin;
+    if (origin && !allowedOrigins.includes(origin)) return reply.code(403).send({ message: "Origin is not permitted" });
+    const authorization = request.headers.authorization;
+    if (!authorization?.startsWith("Bearer ") || !sameToken(authorization.slice(7), token))
+      return reply.code(401).send({ message: "Local runtime authentication required" });
+    reply.header("Cache-Control", "no-store");
+  });
+  app.setErrorHandler<Error & { statusCode?: number; validation?: unknown }>((error, _request, reply) => {
+    const code =
+      error instanceof RuntimeServiceError ? error.statusCode : error.validation ? 400 : (error.statusCode ?? 500);
+    reply.code(code).send({
+      message: code >= 500 ? "Runtime operation failed; inspect health and persisted execution state" : error.message,
+    });
+  });
+  app.get("/health", async () => service.health());
+  app.get("/snapshot", async () => ({
+    ...service.health(),
+    agents: service.store.agents(),
+    conversations: service.store.conversations(),
+    executions: service.store.executions(),
+    pending: service.store.pending(),
+    sequence: service.store.latestSequence(),
+  }));
+  app.post<{ Body: { id?: string; engine?: string } }>(
+    "/agents",
+    { schema: { body: objectBody({ id, engine: { type: "string", enum: ["codex"] } }, []) } },
+    async (request, reply) => {
+      return reply
+        .code(201)
+        .send(service.createAgent({ id: request.body.id ?? randomUUID(), engine: request.body.engine ?? "codex" }));
+    },
+  );
+  app.post<{ Body: { id?: string; agentId: string; cwd: string } }>(
+    "/conversations",
+    {
+      schema: {
+        body: objectBody({ id, agentId: id, cwd: { type: "string", minLength: 1, maxLength: 4096 } }, [
+          "agentId",
+          "cwd",
+        ]),
+      },
+    },
+    async (request, reply) => {
+      if (!isAbsolute(request.body.cwd)) throw new RuntimeServiceError("Working directory must be absolute", 400);
+      const directory = await stat(request.body.cwd).catch(() => undefined);
+      if (!directory?.isDirectory()) throw new RuntimeServiceError("Working directory does not exist", 400);
+      return reply.code(201).send(service.createConversation({ ...request.body, id: request.body.id ?? randomUUID() }));
+    },
+  );
+  app.post<{ Body: { id?: string; conversationId: string; input: string } }>(
+    "/executions",
+    { schema: { body: objectBody({ id, conversationId: id, input: text }, ["conversationId", "input"]) } },
+    async (request, reply) => {
+      return reply.code(202).send(service.submit({ ...request.body, id: request.body.id ?? randomUUID() }));
+    },
+  );
+  app.get<{ Params: { id: string } }>("/executions/:id", async (request, reply) => {
+    const execution = service.store.execution(request.params.id);
+    return execution ?? reply.code(404).send({ message: "Execution does not exist" });
+  });
+  app.post<{ Params: { id: string } }>("/executions/:id/reconcile", async (request) =>
+    service.reconcile(request.params.id),
+  );
+  app.post<{ Params: { id: string } }>("/executions/:id/cancel", async (request) => service.cancel(request.params.id));
+  app.post<{
+    Body: {
+      executionId: string;
+      requestId: string | number;
+      decision?: "accept" | "acceptForSession" | "decline" | "cancel";
+      answers?: Record<string, string[]>;
+    };
+  }>(
+    "/requests/respond",
+    {
+      schema: {
+        body: objectBody(
+          {
+            executionId: id,
+            requestId: { type: ["string", "integer"], maxLength: 200 },
+            decision: { type: "string", enum: ["accept", "acceptForSession", "decline", "cancel"] },
+            answers: {
+              type: "object",
+              additionalProperties: { type: "array", items: { type: "string", maxLength: 10000 }, maxItems: 100 },
+              maxProperties: 100,
+            },
+          },
+          ["executionId", "requestId"],
+        ),
+      },
+    },
+    async (request) => {
+      if (!!request.body.decision === !!request.body.answers)
+        throw new RuntimeServiceError("Supply exactly one of decision or answers", 400);
+      await service.respond(request.body.executionId, request.body.requestId, request.body);
+      return { submitted: true };
+    },
+  );
+  const eventQuery = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      after: { type: "integer", minimum: 0, default: 0 },
+      limit: { type: "integer", minimum: 1, maximum: 500, default: 200 },
+    },
+  };
+  app.get<{ Querystring: { after: number; limit: number } }>(
+    "/events",
+    { schema: { querystring: eventQuery } },
+    async (request) => ({ events: service.store.eventsAfter(request.query.after, request.query.limit) }),
+  );
+  app.get<{ Querystring: { after: number; limit: number } }>(
+    "/events/stream",
+    { schema: { querystring: eventQuery } },
+    async (request, reply) => {
+      reply.hijack();
+      reply.raw.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-store",
+        Connection: "keep-alive",
+      });
+      let unsubscribe = () => {};
+      let closed = false;
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        unsubscribe();
+        streams.delete(cleanup);
+        reply.raw.end();
+      };
+      const send = (event: RuntimeEventEnvelope) => {
+        if (reply.raw.writableLength > 1_000_000) {
+          cleanup();
+          return;
+        }
+        reply.raw.write(`id: ${event.sequence}\ndata: ${JSON.stringify(event)}\n\n`);
+      };
+      let cursor = request.query.after;
+      while (!reply.raw.writableEnded) {
+        const batch = service.store.eventsAfter(cursor, 200);
+        for (const event of batch) {
+          send(event);
+          cursor = event.sequence;
+        }
+        if (batch.length < 200) break;
+      }
+      if (!reply.raw.writableEnded) unsubscribe = service.subscribe(send);
+      if (!reply.raw.writableEnded) {
+        streams.add(cleanup);
+        reply.raw.once("close", cleanup);
+        reply.raw.flushHeaders();
+      }
+    },
+  );
+  app.addHook("preClose", async () => {
+    for (const close of streams) close();
+  });
+  return app;
+}

@@ -58,6 +58,14 @@
 
 新增 `packages/codex-runtime`；复用 CodexClient 的 RPC/握手/审批逻辑，增加可选 transport 接口与 stdio JSONL 进程传输。适配器在会话原生 ID 保存后才提交 turn，将审批/输入交给服务层，等待匹配的原生完成事件确认中断；不把结果未知的失败标记为可安全重试。
 
-验证包含真实子进程 fixture 的输出、会话映射保存门禁、最终消息、早到完成事件、审批/输入、中断确认、审批失效与初始化失败清理；安装的 `codex-cli 0.166.0` stdio 握手/线程列表 smoke 已通过。真实模型 turn smoke 为显式 opt-in，默认不执行；尚未作为本检查点完成证据。共享 WebSocket 客户端与核心测试继续通过。
+验证包含真实子进程 fixture 的输出、会话映射保存门禁、最终消息、早到完成事件、审批/输入、中断确认、审批失效与初始化失败清理；安装的 `codex-cli 0.166.0` stdio 握手/线程列表 smoke 已通过。真实模型 turn smoke 为显式 opt-in，默认不执行；主 Agent 已独立运行通过（约 13 秒返回固定标记），这是适配器证据，不等于 SQLite/API 整链路验证。共享 WebSocket 客户端与核心测试继续通过。
 
 服务端 SQLite、write-before-execute 事务和 API 在下一检查点接入。后台终端仍需单独生命周期管理；不能把模型 turn 完成或 app-server 退出等同于所有后台资源已停止。目录切换/等待释放/工具边界插入能力仍保守声明未验证。
+
+### 检查点 3：SQLite 与本机 HTTP/SSE
+
+服务层通过持久化装饰器保证执行意图及 running 状态先落库再启动引擎，输出/终态先落库再发布事件，不使用会吞错的观察者写数据库。写库故障使服务关闭执行入口，unknown 执行锁住所属 Agent，重启不自动重放。原生 turn ID 会持久化；提供只读 thread/read 核对指定 turn 的接口。
+
+新增独立 CLI，只绑定回环、使用 0600 token 文件与 Host/Origin 防护，不引入产品账号。单实例锁通过原子 guard 处理并发 stale 回收。事件支持持久游标回放与 SSE；取消保留自然终态并对未知结果报错，显式退出尝试所有 owned 停止并传播失败。
+
+操作与边界见 [本机真实运行时](local-runtime.md)。受控验证包括 12 项服务测试、3 项服务锁测试、13 项核心测试、8 项存储测试和适配器回归；主 Agent 已独立通过真实 HTTP 模型链路：HTTP→Codex→SQLite、SIGTERM 优雅退出后新进程同库读回 completed 且无 pending、同一会话续聊能回忆首次标记。该验证使用临时目录与 token，已清理 owned 服务。原生真实审批/中断目前仍是 fixture 证据，不夸大为已实测。

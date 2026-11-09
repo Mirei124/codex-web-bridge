@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { runtimeServiceEventConversationId, type RuntimeServiceEvent } from "./service-contracts.js";
+const execution = { id: "e", conversationId: "c", agentId: "a", input: "x", status: "queued", attempts: 0 } as const;
+const pending = {
+  executionId: "e",
+  conversationId: "c",
+  requestId: 1,
+  method: "approval",
+  params: {},
+  state: "pending",
+} as const;
+describe("rewrite event routing", () => {
+  it("routes every service event variant through one helper", () => {
+    const cases: Array<[RuntimeServiceEvent, string | undefined]> = [
+      [{ type: "agent.created", agent: { id: "a", engine: "codex" } }, undefined],
+      [{ type: "conversation.created", conversation: { id: "c", agentId: "a", cwd: "/tmp" } }, "c"],
+      [{ type: "execution.updated", conversationId: "c", execution }, "c"],
+      [{ type: "execution.stored", conversationId: "c", execution }, "c"],
+      [{ type: "execution.output", conversationId: "c", executionId: "e", text: "hello" }, "c"],
+      [{ type: "request.pending", conversationId: "c", request: pending }, "c"],
+      [{ type: "request.updated", conversationId: "c", request: { ...pending, state: "unknown" } }, "c"],
+      [{ type: "request.resolved", conversationId: "c", executionId: "e", requestId: 1 }, "c"],
+    ];
+    for (const [event, id] of cases) expect(runtimeServiceEventConversationId(event)).toBe(id);
+  });
+});

@@ -18,8 +18,8 @@ Protocol fields were checked against installed `codex-cli 0.166.0` generated typ
 - `CWB_CODEX_STDIO_SMOKE=1 pnpm --filter @cwb/codex-runtime test`: additionally verifies the installed executable, initialization and thread listing; no model turn.
 - `CWB_CODEX_MODEL_SMOKE=1 pnpm --filter @cwb/codex-runtime test`: explicitly opts into one real model turn using the existing Codex account/configuration, with a temporary directory, fixed response request, no requested tools and a 45-second timeout. It creates native Codex history and may consume model usage. No credentials or provider configuration are changed. Tool approval requests fail the smoke without granting them.
 
-The installed stdio handshake/list smoke has passed in this workspace. Model execution evidence is tracked separately; fixture output is not model output.
+The installed stdio handshake/list smoke has passed in this workspace. On 2026-11-09 the parent agent independently ran the explicit model smoke successfully: one real turn returned the fixed marker in about 13 seconds. This validates the adapter, not the HTTP/SQLite end-to-end chain; fixture output is not model output.
 
 ## Remaining integration
 
-No HTTP service or SQLite implementation is included in this package checkpoint. Service composition must persist execution intent before calling the adapter, expose pending requests behind local authentication, and reconcile unknown state after restart without replay. Directory changes in existing sessions, waiting-slot release, tool-boundary insertion, background-terminal cleanup and full MCP elicitations are explicitly not verified/supported yet.
+HTTP/SQLite service composition is provided separately by `apps/server/src/runtime`; see `docs/implementation/local-runtime.md`. This package remains independent of persistence and HTTP. Directory changes in existing sessions, waiting-slot release, tool-boundary insertion, background-terminal cleanup and full MCP elicitations are explicitly not verified/supported yet.

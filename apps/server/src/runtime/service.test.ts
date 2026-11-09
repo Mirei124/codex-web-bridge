@@ -1,0 +1,387 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { LocalCodexAdapter, StdioCodexTransport } from "@cwb/codex-runtime";
+import { RuntimeService } from "./service.js";
+import { buildRuntimeApi } from "./api.js";
+
+const secret = "local-test-token-at-least-thirty-two-characters";
+const headers = { authorization: `Bearer ${secret}` };
+function deferred<T>() {
+  let resolve!: (value: T) => void, reject!: (error: unknown) => void;
+  const promise = new Promise<T>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+const cleanup: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  for (const close of cleanup.splice(0).reverse()) await close();
+});
+const flush = async () => {
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+};
+
+async function setup(seed?: (store: RuntimeStorage) => void) {
+  const directory = await mkdtemp(join(tmpdir(), "cwb-runtime-service-"));
+  const path = join(directory, "runtime.sqlite");
+  const store = new RuntimeStorage(path);
+  seed?.(store);
+  const starts: Array<{
+    request: EngineStartRequest;
+    result: ReturnType<typeof deferred<{ output?: string; cancelled?: boolean }>>;
+    stopped: ReturnType<typeof deferred<void>>;
+  }> = [];
+  let inspection: { status: string; output?: string } | undefined;
+  const service = new RuntimeService({
+    store,
+    executable: process.execPath,
+    adapterFactory: () => ({
+      id: "codex",
+      capabilities: {
+        changeDirectoryInSession: false,
+        insertAtToolBoundary: false,
+        releaseExecutionWhileWaiting: false,
+      },
+      start(request) {
+        expect(store.execution(request.execution.id)).toMatchObject({
+          status: "running",
+          attempts: request.execution.attempts,
+        });
+        const result = deferred<{ output?: string; cancelled?: boolean }>();
+        const stopped = deferred<void>();
+        starts.push({ request, result, stopped });
+        return { completion: result.promise, cancel: () => stopped.promise };
+      },
+      async respondApproval() {},
+      async respondUserInput() {},
+      async inspectTurn() {
+        return inspection;
+      },
+    }),
+  });
+  const app = buildRuntimeApi({ service, token: secret });
+  cleanup.push(async () => {
+    for (const start of starts) {
+      start.result.resolve({});
+      start.stopped.resolve();
+    }
+    await flush();
+    await service.stopOwnedExecutions();
+    await app.close();
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const post = (url: string, payload?: object) =>
+    app.inject({ method: "POST", url, headers, ...(payload ? { payload } : {}) });
+  const create = async (agentId = "a", conversationId = "c") => {
+    expect((await post("/agents", { id: agentId, engine: "codex" })).statusCode).toBe(201);
+    expect((await post("/conversations", { id: conversationId, agentId, cwd: directory })).statusCode).toBe(201);
+  };
+  return {
+    app,
+    service,
+    store,
+    starts,
+    post,
+    create,
+    path,
+    directory,
+    setInspection: (value: typeof inspection) => {
+      inspection = value;
+    },
+  };
+}
+
+function seedUnknown(store: RuntimeStorage) {
+  store.createAgent({ id: "a", engine: "codex" });
+  store.createConversation({ id: "c", agentId: "a", cwd: "/tmp" });
+  store.bindNativeThread("c", "native-thread");
+  store.createExecution({ id: "old", conversationId: "c", agentId: "a", input: "old", status: "running", attempts: 1 });
+  store.bindNativeTurn("old", "native-turn");
+  store.createExecution({
+    id: "queued",
+    conversationId: "c",
+    agentId: "a",
+    input: "queued",
+    status: "queued",
+    attempts: 0,
+  });
+  store.savePending({ executionId: "old", conversationId: "c", requestId: 77, method: "approval", params: {} });
+}
+
+describe("rewrite runtime HTTP service", () => {
+  it("requires local authentication and rejects foreign Origin/Host headers", async () => {
+    const { app } = await setup();
+    expect((await app.inject({ url: "/snapshot" })).statusCode).toBe(401);
+    expect(
+      (await app.inject({ url: "/snapshot", headers: { ...headers, origin: "https://example.com" } })).statusCode,
+    ).toBe(403);
+    expect((await app.inject({ url: "/snapshot", headers: { ...headers, host: "attacker.invalid" } })).statusCode).toBe(
+      403,
+    );
+    expect((await app.inject({ url: "/snapshot", headers })).statusCode).toBe(200);
+  });
+
+  it("keeps a real loopback SSE response open and delivers later committed events", async () => {
+    const { app, service } = await setup();
+    const originalSubscribe = service.subscribe.bind(service);
+    const unsubscribed = vi.fn();
+    vi.spyOn(service, "subscribe").mockImplementation((listener) => {
+      const dispose = originalSubscribe(listener);
+      return () => {
+        unsubscribed();
+        dispose();
+      };
+    });
+    const address = await app.listen({ host: "127.0.0.1", port: 0 });
+    const abort = new AbortController();
+    const response = await fetch(address + "/events/stream?after=0", { headers, signal: abort.signal });
+    expect(response.status).toBe(200);
+    const reader = response.body!.getReader();
+    const received = reader.read();
+    const created = await fetch(address + "/agents", {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "stream-agent" }),
+    });
+    expect(created.status).toBe(201);
+    await created.json();
+    const chunk = await received;
+    expect(chunk.done).toBe(false);
+    expect(new TextDecoder().decode(chunk.value)).toContain("agent.created");
+    abort.abort();
+    await reader.cancel().catch(() => {});
+    await vi.waitFor(() => expect(unsubscribed).toHaveBeenCalledTimes(1));
+  });
+
+  it("persists intent and each start before invoking the engine, and publishes replayable output", async () => {
+    const { post, app, create, starts, store } = await setup();
+    await create();
+    expect((await post("/executions", { id: "e", conversationId: "c", input: "hello" })).statusCode).toBe(202);
+    await flush();
+    expect(starts).toHaveLength(1);
+    starts[0].request.emitOutput("chunk");
+    starts[0].result.resolve({ output: "chunk" });
+    await flush();
+    expect(store.execution("e")).toMatchObject({ status: "completed", output: "chunk" });
+    const events = (await app.inject({ url: "/events?after=0", headers })).json().events;
+    expect(events.some((row: { event: { type: string } }) => row.event.type === "execution.output")).toBe(true);
+    expect(events.map((row: { sequence: number }) => row.sequence)).toEqual(
+      [...events.map((row: { sequence: number }) => row.sequence)].sort((a, b) => a - b),
+    );
+  });
+
+  it("preserves a natural completion which wins a cancellation race", async () => {
+    const { post, create, starts, store } = await setup();
+    await create();
+    await post("/executions", { id: "e", conversationId: "c", input: "hello" });
+    await flush();
+    const stop = post("/executions/e/cancel");
+    await flush();
+    starts[0].result.resolve({ output: "finished naturally" });
+    await flush();
+    starts[0].stopped.resolve();
+    expect((await stop).statusCode).toBe(200);
+    expect(store.execution("e")).toMatchObject({ status: "completed", output: "finished naturally" });
+  });
+
+  it("does not let an unconfirmed cancel overwrite unknown outcome", async () => {
+    const { post, create, starts, store } = await setup();
+    await create();
+    await post("/executions", { id: "e", conversationId: "c", input: "hello" });
+    await flush();
+    const stop = post("/executions/e/cancel");
+    await flush();
+    starts[0].result.reject(new EngineOutcomeUnknown("transport lost"));
+    await flush();
+    starts[0].stopped.resolve();
+    expect((await stop).statusCode).toBe(409);
+    expect(store.execution("e")?.status).toBe("unknown");
+  });
+
+  it("marks interrupted startup state conservatively and locks only the affected Agent", async () => {
+    const { post, create, starts, store, app } = await setup(seedUnknown);
+    expect(store.execution("old")?.status).toBe("unknown");
+    expect(store.execution("queued")?.status).toBe("paused");
+    expect(store.pending()[0].state).toBe("unknown");
+    expect((await post("/executions", { id: "new-a", conversationId: "c", input: "no" })).statusCode).toBe(409);
+    expect(
+      (await post("/requests/respond", { executionId: "old", requestId: 77, decision: "accept" })).statusCode,
+    ).toBe(409);
+    await create("b", "other");
+    expect((await post("/executions", { id: "new-b", conversationId: "other", input: "yes" })).statusCode).toBe(202);
+    await flush();
+    expect(starts.map((start) => start.request.execution.id)).toEqual(["new-b"]);
+    const events = (await app.inject({ url: "/events", headers })).json().events;
+    expect(events.some((row: { event: { type: string } }) => row.event.type === "request.updated")).toBe(true);
+  });
+
+  it("unlocks unknown work only after read-only history proves the exact native turn terminal", async () => {
+    const { post, setInspection, store } = await setup(seedUnknown);
+    expect((await post("/executions/old/reconcile")).json().status).toBe("unknown");
+    setInspection({ status: "completed", output: "verified history" });
+    expect((await post("/executions/old/reconcile")).json().status).toBe("completed");
+    expect(store.pending()).toEqual([]);
+    expect((await post("/executions", { id: "new", conversationId: "c", input: "continue" })).statusCode).toBe(202);
+  });
+
+  it("fails closed on a start transaction failure without invoking the engine", async () => {
+    const { post, create, starts, store, service } = await setup();
+    await create();
+    const failure = vi.spyOn(store, "saveExecution").mockImplementation(() => {
+      throw new Error("database unavailable");
+    });
+    await post("/executions", { id: "e", conversationId: "c", input: "hello" });
+    await flush();
+    expect(starts).toHaveLength(0);
+    expect(service.health().healthy).toBe(false);
+    expect((await post("/executions", { id: "another", conversationId: "c", input: "no" })).statusCode).toBe(503);
+    failure.mockRestore();
+  });
+
+  it("attempts other owned stops even when one execution cannot confirm cancellation", async () => {
+    const { service, post, create, starts } = await setup();
+    await create();
+    await create("b", "other");
+    await post("/executions", { id: "first", conversationId: "c", input: "one" });
+    await post("/executions", { id: "second", conversationId: "other", input: "two" });
+    await flush();
+    const stopping = service.stopOwnedExecutions();
+    const rejected = expect(stopping).rejects.toThrow("Could not confirm shutdown");
+    starts[0].stopped.reject(new Error("unconfirmed"));
+    await flush();
+    starts[1].stopped.resolve();
+    await rejected;
+    expect(service.store.execution("second")?.status).toBe("cancelled");
+    expect(service.health().closing).toBe(false);
+  });
+
+  it("reads durable completed data from a second SQLite connection without replay", async () => {
+    const { post, create, starts, store, path } = await setup();
+    await create();
+    await post("/executions", { id: "e", conversationId: "c", input: "hello" });
+    await flush();
+    starts[0].result.resolve({ output: "durable" });
+    await flush();
+    const reopened = new RuntimeStorage(path);
+    try {
+      expect(reopened.execution("e")).toMatchObject({ status: "completed", output: "durable" });
+    } finally {
+      reopened.close();
+    }
+  });
+});
+
+describe("HTTP to owned JSONL subprocess fixture", () => {
+  it("runs HTTP creation through durable native binding, approval, output and completion", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "cwb-api-fixture-"));
+    const store = new RuntimeStorage(join(directory, "runtime.sqlite"));
+    const transports: StdioCodexTransport[] = [];
+    const fixture = fileURLToPath(
+      new URL("../../../../packages/codex-runtime/test/fixtures/app-server.mjs", import.meta.url),
+    );
+    const service = new RuntimeService({
+      store,
+      executable: process.execPath,
+      adapterFactory: (options) =>
+        new LocalCodexAdapter({
+          ...options,
+          transportFactory: (cwd) => {
+            const transport = new StdioCodexTransport(process.execPath, cwd, [fixture, "approval"]);
+            transports.push(transport);
+            return transport;
+          },
+        }),
+    });
+    const app = buildRuntimeApi({ service, token: secret });
+    cleanup.push(async () => {
+      for (const transport of transports) await transport.stop();
+      await flush();
+      await service.stopOwnedExecutions();
+      await app.close();
+      store.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const post = (url: string, payload: object) => app.inject({ method: "POST", url, headers, payload });
+    expect((await post("/agents", { id: "a" })).statusCode).toBe(201);
+    expect((await post("/conversations", { id: "c", agentId: "a", cwd: directory })).statusCode).toBe(201);
+    expect((await post("/executions", { id: "e", conversationId: "c", input: "hello" })).statusCode).toBe(202);
+    await vi.waitFor(() => expect(store.pending()).toHaveLength(1));
+    expect(store.execution("e")).toMatchObject({ status: "running", nativeTurnId: "native-turn" });
+    expect(store.nativeThreadId("c")).toBe("native-thread");
+    expect((await post("/requests/respond", { executionId: "e", requestId: 77, decision: "decline" })).statusCode).toBe(
+      200,
+    );
+    await vi.waitFor(() => expect(store.execution("e")?.status).toBe("completed"));
+    expect(store.execution("e")?.output).toBe("hello");
+    expect(store.pending()).toEqual([]);
+    const events = (await app.inject({ url: "/events", headers })).json().events;
+    expect(events.some((row: { event: { type: string } }) => row.event.type === "request.pending")).toBe(true);
+    expect(events.some((row: { event: { type: string } }) => row.event.type === "request.resolved")).toBe(true);
+  });
+
+  it("contains an output persistence error, stops the native process and disables later execution", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "cwb-api-fixture-"));
+    const store = new RuntimeStorage(join(directory, "runtime.sqlite"));
+    const transports: StdioCodexTransport[] = [];
+    const fixture = fileURLToPath(
+      new URL("../../../../packages/codex-runtime/test/fixtures/app-server.mjs", import.meta.url),
+    );
+    const service = new RuntimeService({
+      store,
+      executable: process.execPath,
+      adapterFactory: (options) =>
+        new LocalCodexAdapter({
+          ...options,
+          transportFactory: (cwd) => {
+            const transport = new StdioCodexTransport(process.execPath, cwd, [fixture, "complete"]);
+            transports.push(transport);
+            return transport;
+          },
+        }),
+    });
+    const app = buildRuntimeApi({ service, token: secret });
+    const failure = vi.spyOn(store, "appendOutput").mockImplementation(() => {
+      throw new Error("disk full");
+    });
+    cleanup.push(async () => {
+      failure.mockRestore();
+      for (const transport of transports) await transport.stop();
+      await flush();
+      await app.close();
+      store.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    await app.inject({ method: "POST", url: "/agents", headers, payload: { id: "a" } });
+    await app.inject({
+      method: "POST",
+      url: "/conversations",
+      headers,
+      payload: { id: "c", agentId: "a", cwd: directory },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/executions",
+      headers,
+      payload: { id: "e", conversationId: "c", input: "test" },
+    });
+    await vi.waitFor(() => expect(service.health().healthy).toBe(false));
+    await vi.waitFor(() => expect(transports[0].readyState).toBe(3));
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/executions",
+          headers,
+          payload: { id: "next", conversationId: "c", input: "no" },
+        })
+      ).statusCode,
+    ).toBe(503);
+  });
+});

@@ -1,0 +1,37 @@
+import type { Agent, Conversation, Execution, ExecutionStatus, RuntimeEvent } from "./contracts.js";
+
+export interface StoredExecution extends Omit<Execution, "status"> {
+  readonly status: ExecutionStatus | "unknown" | "paused";
+  readonly nativeTurnId?: string;
+}
+export interface StoredPendingRequest {
+  readonly executionId: string;
+  readonly conversationId: string;
+  readonly requestId: string | number;
+  readonly method: string;
+  readonly params: unknown;
+  readonly state: "pending" | "resolved" | "unknown";
+}
+export type RuntimeServiceEvent =
+  | RuntimeEvent
+  | { readonly type: "agent.created"; readonly agent: Agent }
+  | { readonly type: "conversation.created"; readonly conversation: Conversation }
+  | { readonly type: "execution.stored"; readonly conversationId: string; readonly execution: StoredExecution }
+  | { readonly type: "request.updated"; readonly conversationId: string; readonly request: StoredPendingRequest }
+  | { readonly type: "request.pending"; readonly conversationId: string; readonly request: StoredPendingRequest }
+  | {
+      readonly type: "request.resolved";
+      readonly conversationId: string;
+      readonly executionId: string;
+      readonly requestId: string | number;
+    };
+export interface RuntimeEventEnvelope {
+  readonly sequence: number;
+  readonly event: RuntimeServiceEvent;
+}
+/** Central routing for the rewrite protocol, independent of legacy bridge ServerEvent. */
+export function runtimeServiceEventConversationId(event: RuntimeServiceEvent): string | undefined {
+  if (event.type === "agent.created") return undefined;
+  if (event.type === "conversation.created") return event.conversation.id;
+  return event.conversationId;
+}

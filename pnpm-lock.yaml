@@ -35,6 +35,12 @@ importers:
 
   apps/server:
     dependencies:
+      '@cwb/codex-runtime':
+        specifier: workspace:*
+        version: link:../../packages/codex-runtime
+      '@cwb/runtime-core':
+        specifier: workspace:*
+        version: link:../../packages/runtime-core
       '@cwb/codex-client':
         specifier: workspace:*
         version: link:../../packages/codex-client
@@ -179,6 +185,9 @@ importers:
 
   packages/storage:
     dependencies:
+      '@cwb/runtime-core':
+        specifier: workspace:*
+        version: link:../runtime-core
       '@types/better-sqlite3':
         specifier: ^7.6.13
         version: 7.6.13

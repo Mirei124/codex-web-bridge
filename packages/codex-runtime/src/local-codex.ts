@@ -5,7 +5,13 @@ import {
   type RpcNotification,
   type RpcServerRequest,
 } from "@cwb/codex-client";
-import { EngineFailure, type EngineAdapter, type EngineExecution, type EngineStartRequest } from "@cwb/runtime-core";
+import {
+  EngineFailure,
+  EngineOutcomeUnknown,
+  type EngineAdapter,
+  type EngineExecution,
+  type EngineStartRequest,
+} from "@cwb/runtime-core";
 import { StdioCodexTransport } from "./stdio-transport.js";
 
 export interface CodexSessionStore {
@@ -27,6 +33,9 @@ export interface LocalCodexOptions {
   sessions: CodexSessionStore;
   /** Must durably save the pending request before publishing it to an interface. */
   onPendingRequest(request: CodexPendingRequest): Promise<void>;
+  /** Synchronous final service/policy check immediately before submitting a native turn. */
+  beforeTurn?(executionId: string): void;
+  onTurnStarted?(executionId: string, nativeThreadId: string, nativeTurnId: string): Promise<void>;
   onRequestResolved?(executionId: string, requestId: string | number): Promise<void>;
   onLifecycleError?(executionId: string, error: unknown): void;
   /** Test seam for an actual JSONL fixture subprocess; production uses Codex's stdio transport. */
@@ -88,6 +97,8 @@ export class LocalCodexAdapter implements EngineAdapter {
     let stopFailure: unknown;
     let pendingOutcome: { result?: { output?: string; cancelled?: boolean }; error?: unknown } = {};
     let startingTurn = false;
+    let turnSubmitted = false;
+    let terminalConfirmed = false;
     const earlyNotifications: RpcNotification[] = [];
     const earlyRequests: RpcServerRequest[] = [];
     const resolutions = new Map<string | number, Promise<void>>();
@@ -125,8 +136,12 @@ export class LocalCodexAdapter implements EngineAdapter {
       }
     };
     const fail = (error: unknown) => {
-      ready.reject(error);
-      void finish(undefined, error);
+      const failure =
+        turnSubmitted && !terminalConfirmed
+          ? new EngineOutcomeUnknown(error instanceof Error ? error.message : String(error))
+          : error;
+      ready.reject(failure);
+      void finish(undefined, failure);
     };
     const resolved = (id: string | number): Promise<void> => {
       const existing = resolutions.get(id);
@@ -178,6 +193,7 @@ export class LocalCodexAdapter implements EngineAdapter {
       if (notification.method === "turn/completed") {
         const turn = params.turn as Record<string, Json> | undefined;
         if (!turn || turn.id !== turnId) return;
+        terminalConfirmed = ["completed", "interrupted", "failed"].includes(String(turn.status));
         if (turn.status === "failed") {
           const error = turn.error as Record<string, Json> | undefined;
           fail(new EngineFailure(typeof error?.message === "string" ? error.message : "Codex turn failed"));
@@ -218,8 +234,20 @@ export class LocalCodexAdapter implements EngineAdapter {
       requests.set(rpc.id, { request: pending, ready: stored, submitted: false });
       void stored.catch(fail);
     };
-    client.on("notification", onNotification);
-    client.on("request", onRequest);
+    client.on("notification", (notification) => {
+      try {
+        onNotification(notification);
+      } catch (error) {
+        fail(error);
+      }
+    });
+    client.on("request", (rpc) => {
+      try {
+        onRequest(rpc);
+      } catch (error) {
+        fail(error);
+      }
+    });
     client.on("transportClose", () => {
       if (!finishing) fail(new EngineFailure("Codex transport closed; execution outcome requires review"));
     });
@@ -266,12 +294,15 @@ export class LocalCodexAdapter implements EngineAdapter {
       if (typeof response.thread?.id !== "string") throw new Error("Codex returned no native thread ID");
       nativeThreadId = response.thread.id;
       await this.options.sessions.save(request.conversation.id, nativeThreadId);
+      this.options.beforeTurn?.(request.execution.id);
       startingTurn = true;
+      turnSubmitted = true;
       const started = (await client.startTurn(nativeThreadId, request.execution.input, request.execution.id)) as {
         turn: { id: string };
       };
       if (typeof started.turn?.id !== "string") throw new Error("Codex returned no turn ID");
       turnId = started.turn.id;
+      await this.options.onTurnStarted?.(request.execution.id, nativeThreadId, turnId);
       startingTurn = false;
       ready.resolve();
       for (const notification of earlyNotifications) onNotification(notification);
@@ -309,6 +340,40 @@ export class LocalCodexAdapter implements EngineAdapter {
     if (pending.submitted) throw new Error("Input response has already been submitted");
     active.client.respondToUserInput(requestId, answers);
     pending.submitted = true;
+  }
+
+  /** Read history only: no thread/resume and no model turn. Undefined is not evidence of termination. */
+  async inspectTurn(
+    conversationId: string,
+    cwd: string,
+    nativeTurnId: string,
+  ): Promise<{ status: string; output?: string } | undefined> {
+    const nativeId = await this.options.sessions.load(conversationId);
+    if (!nativeId) return undefined;
+    const transport = this.options.transportFactory?.(cwd) ?? new StdioCodexTransport(this.options.executable, cwd);
+    const client = new CodexClient({
+      url: "stdio://",
+      transportFactory: () => transport,
+      requestTimeoutMs: this.options.requestTimeoutMs ?? 30_000,
+    });
+    try {
+      await client.connect();
+      const result = await client.request<{
+        thread: { turns: Array<{ id: string; status: string; items?: Array<{ type: string; text?: string }> }> };
+      }>("thread/read", { threadId: nativeId, includeTurns: true });
+      const turn = result.thread.turns.find((value) => value.id === nativeTurnId);
+      if (!turn) return undefined;
+      return {
+        status: turn.status,
+        output: turn.items
+          ?.filter((item) => item.type === "agentMessage")
+          .map((item) => item.text ?? "")
+          .join("\n"),
+      };
+    } finally {
+      client.close();
+      await transport.stop();
+    }
   }
 
   private requireActive(id: string): Active {
