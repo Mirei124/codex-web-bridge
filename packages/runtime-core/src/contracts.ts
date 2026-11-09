@@ -1,0 +1,97 @@
+export interface EngineCapabilities {
+  readonly changeDirectoryInSession: boolean;
+  readonly insertAtToolBoundary: boolean;
+  readonly releaseExecutionWhileWaiting: boolean;
+}
+
+export interface Agent {
+  readonly id: string;
+  readonly engine: string;
+}
+
+export interface Conversation {
+  readonly id: string;
+  readonly agentId: string;
+  readonly cwd: string;
+}
+
+export type ExecutionStatus = "queued" | "running" | "retrying" | "completed" | "failed" | "cancelled";
+
+/** Internal execution record, not a product-level task entity. */
+export interface Execution {
+  readonly id: string;
+  readonly conversationId: string;
+  readonly agentId: string;
+  readonly input: string;
+  readonly status: ExecutionStatus;
+  /** Initial attempt plus at most three explicitly safe retries. */
+  readonly attempts: number;
+  readonly output?: string;
+  readonly error?: string;
+}
+
+export type RuntimeEvent =
+  | { readonly type: "execution.updated"; readonly conversationId: string; readonly execution: Execution }
+  | {
+      readonly type: "execution.output";
+      readonly conversationId: string;
+      readonly executionId: string;
+      readonly text: string;
+    };
+
+export interface EngineStartRequest {
+  readonly execution: Execution;
+  readonly conversation: Conversation;
+  readonly emitOutput: (text: string) => void;
+}
+
+export interface EngineExecution {
+  /** Settles only after this attempt has stopped, with no remaining side effects. */
+  readonly completion: Promise<{ output?: string }>;
+  /** Resolve only after execution is actually stopped; reject if stop cannot be confirmed. */
+  cancel(): Promise<void>;
+}
+
+export interface EngineAdapter {
+  readonly id: string;
+  readonly capabilities: EngineCapabilities;
+  /** Must return a handle synchronously; asynchronous startup belongs in completion. */
+  start(request: EngineStartRequest): EngineExecution;
+}
+
+/** Only adapters which know that replay cannot duplicate side effects may mark a failure safe. */
+export class EngineFailure extends Error {
+  constructor(
+    message: string,
+    readonly safeToRetry = false,
+  ) {
+    super(message);
+    this.name = "EngineFailure";
+  }
+}
+
+export interface ExecutionHook {
+  readonly id: string;
+  beforeExecution?(execution: Execution): void | Promise<void>;
+}
+
+export interface RuntimeOptions {
+  /** Mandatory policy boundary, also used by submissions from built-in modules. */
+  authorize(execution: Execution, conversation: Conversation): void | Promise<void>;
+  /** Observation only, not a transactional persistence boundary. */
+  onEvent?(event: RuntimeEvent): void;
+  /** Observability failures must not change already-committed execution state. */
+  onObserverError?(error: unknown): void;
+}
+
+/** Trusted built-in module, not a sandbox for third-party JavaScript. */
+export interface BuiltInModule {
+  readonly id: string;
+  setup(context: BuiltInModuleContext): void;
+}
+
+export interface BuiltInModuleContext {
+  submit(request: { id: string; conversationId: string; input: string }): Execution;
+  subscribe(listener: (event: RuntimeEvent) => void): () => void;
+  beforeExecution(hook: NonNullable<ExecutionHook["beforeExecution"]>): void;
+}
