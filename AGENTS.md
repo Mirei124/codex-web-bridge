@@ -58,7 +58,9 @@ Web request, packaging, deployment, or settings behavior.
   integration. The interface Demo may simulate these operations until backend work.
 - Reuse cc-switch library logic for engine configuration switching; do not build a
   second provider configuration switcher.
-- Fix each conversation's Agent and each Agent's engine at creation. Never resume an
-  existing engine session in a new working directory; do not add directory snapshots.
+- Fix each conversation's Agent and each Agent's engine at creation. Directory changes
+  preserve the conversation under the 2026-11-09 product decision; validate engine
+  support before claiming runtime support. Do not add directory snapshots.
 - Defer extra Agent context processing and cross-conversation background injection
-  until actual usage demonstrates a need. See `docs/product/decisions-2026-11-04.md`.
+  until actual usage demonstrates a need, except the explicitly approved subtopic
+  completion summary. See `docs/product/decisions-2026-11-09.md`.
