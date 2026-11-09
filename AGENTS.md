@@ -44,8 +44,8 @@ Web request, packaging, deployment, or settings behavior.
 ## Frontend Theme
 
 - Product direction: replace `animal-island`; use GuGu as the interaction/layout
-  reference, with desktop-first light and dark themes. Component library and visual
-  details remain under discussion in `docs/product/requirements-round-2.md`.
+  reference, with desktop-first light and dark themes. Use shadcn/ui as the
+  component library; visual details are refined through the Web Demo.
 - Confirm scope and interactions through `docs/product` before implementing the Web
   Demo. The final product targets Electron; the Web Demo validates the experience.
 
