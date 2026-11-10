@@ -60,7 +60,8 @@ Web request, packaging, deployment, or settings behavior.
   import existing native Codex/Claude configuration; later changes affect only
   application-managed data, without continuous synchronization or native config
   write-back. This supersedes the earlier cc-switch reuse requirement under the
-  2026-11-10 product decision.
+  2026-11-10 product decision. The user does not require compatibility or history
+  migration for the old application data; do not add a legacy execution path.
 - Fix each conversation's Agent and each Agent's engine at creation. Directory changes
   preserve the conversation under the 2026-11-09 product decision; validate engine
   support before claiming runtime support. Do not add directory snapshots.

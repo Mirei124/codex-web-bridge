@@ -14,7 +14,7 @@
 
 ## 代码边界
 
-保留旧 Bridge 和 Demo 可运行，新增实现逐步替代，不做一次性删除。
+保留旧 Bridge 和 Demo 入口可构建，新增实现逐步替代。2026-11-10 用户明确不要求旧版应用数据兼容；自主配置版本不迁移旧会话/原生历史，也不建设 legacy 执行分支。原生 CLI 的其他数据不在删除范围。
 
 - `packages/runtime-core`：引擎接口、Agent/会话/执行模型、调度及扩展契约；不依赖 Electron、Fastify 或具体引擎。
 - `packages/codex-client`：复用已有原生协议客户端；Codex 适配与进程管理通过独立边界接入。
