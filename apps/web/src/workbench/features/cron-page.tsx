@@ -4,6 +4,9 @@ import type { CronPlan, CronRun } from "@cwb/runtime-core";
 import { CronClient } from "./cron/client";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
+import { Input } from "../components/ui/input";
+import { Textarea } from "../components/ui/textarea";
+import { Label } from "../components/ui/label";
 const unfinished = (run: CronRun) => ["pending", "dispatching", "active", "unknown"].includes(run.state);
 const states: Record<CronRun["state"], string> = {
   pending: "合并待执行",
@@ -247,19 +250,22 @@ export function CronPage({
             }}
           >
             <h2 id="cron-form-title">新建计划</h2>
-            <label className="field">
-              名称
-              <input
+            <div className="field">
+              <Label htmlFor="cron-name">名称</Label>
+              <Input
+                id="cron-name"
                 name="name"
                 required
                 maxLength={200}
                 value={draft.name}
                 onChange={(event) => change("name", event.target.value)}
               />
-            </label>
-            <label className="field">
-              绑定会话
+            </div>
+            <div className="field">
+              <Label htmlFor="cron-conversation">绑定会话</Label>
               <select
+                className="cron-select"
+                id="cron-conversation"
                 name="conversation"
                 required
                 value={draft.conversationId}
@@ -273,11 +279,12 @@ export function CronPage({
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
             {!snapshot?.conversations.length && <p className="muted">请先创建 Agent 和会话，再创建计划。</p>}
-            <label className="field">
-              Cron 表达式
-              <input
+            <div className="field">
+              <Label htmlFor="cron-expression">Cron 表达式</Label>
+              <Input
+                id="cron-expression"
                 name="expression"
                 required
                 maxLength={200}
@@ -286,13 +293,14 @@ export function CronPage({
                 aria-describedby="cron-expression-help"
                 onChange={(event) => change("expression", event.target.value)}
               />
-            </label>
+            </div>
             <p className="muted" id="cron-expression-help">
               5 或 6 字段。例如 0 9 * * * 为设备本地时间每天 09:00；不支持随机 H 字段。
             </p>
-            <label className="field">
-              发送消息
-              <textarea
+            <div className="field">
+              <Label htmlFor="cron-message">发送消息</Label>
+              <Textarea
+                id="cron-message"
                 name="message"
                 required
                 maxLength={1_000_000}
@@ -300,9 +308,9 @@ export function CronPage({
                 value={draft.input}
                 onChange={(event) => change("input", event.target.value)}
               />
-            </label>
+            </div>
             <Button type="submit" disabled={!ready || !!busy}>
-              {busy === "create" ? "正在创建…" : client.unconfirmedCreate ? "核对创建结果" : "创建计划"}
+              {busy === "create" ? "正在创建…" : client.unconfirmedCreate ? "核对创建结果" : "创建并启用"}
             </Button>
           </form>
           {editing && (
@@ -329,36 +337,39 @@ export function CronPage({
             >
               <h2 id="cron-edit-title">编辑 {editing.plan.name}</h2>
               <p className="muted">绑定会话保持不变；保存后重新计算下次时间。</p>
-              <label className="field">
-                计划名称
-                <input
+              <div className="field">
+                <Label htmlFor="cron-edit-name">计划名称</Label>
+                <Input
+                  id="cron-edit-name"
                   name="edit-name"
                   required
                   maxLength={200}
                   value={editing.name}
                   onChange={(event) => setEditing({ ...editing, name: event.target.value })}
                 />
-              </label>
-              <label className="field">
-                计划表达式
-                <input
+              </div>
+              <div className="field">
+                <Label htmlFor="cron-edit-expression">计划表达式</Label>
+                <Input
+                  id="cron-edit-expression"
                   name="edit-expression"
                   required
                   maxLength={200}
                   value={editing.expression}
                   onChange={(event) => setEditing({ ...editing, expression: event.target.value })}
                 />
-              </label>
-              <label className="field">
-                计划消息
-                <textarea
+              </div>
+              <div className="field">
+                <Label htmlFor="cron-edit-message">计划消息</Label>
+                <Textarea
+                  id="cron-edit-message"
                   name="edit-message"
                   required
                   rows={4}
                   value={editing.input}
                   onChange={(event) => setEditing({ ...editing, input: event.target.value })}
                 />
-              </label>
+              </div>
               <Button type="submit" disabled={!ready || !!busy}>
                 保存修改
               </Button>
