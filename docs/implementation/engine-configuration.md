@@ -44,6 +44,7 @@
 ## 配置管理与服务端执行接入
 
 配置管理检查点 `4191192` 提供手动创建、带 expectedRevision 的版本编辑和删除保护。
+`dbecef1` 补充编辑省略地址时保留完整原路径；根独立文件验收确认自定义路径不被猜写成`/v1`。
 省略认证字段保留旧密钥，修改产生新版本；相同创建意图重试只读返回，ID/内容不匹配返回409。
 删除移除对应的私密版本和密钥，保留无秘密身份 tombstone；旧导入确认返回410，不复活配置。
 
@@ -56,7 +57,7 @@
 - `POST /engine-configurations/codex/import-preview`：`{configPath,authPath?}`。
 - `POST /engine-configurations/codex/import-confirm`：`{previewId}`。
 - `POST /engine-configurations/codex`：创建，接收UUID、name/model/baseUrl、认证和可选推理档位。
-- `POST /engine-configurations/codex/:id`：expectedRevision及新字段；认证省略表示保留。
+- `POST /engine-configurations/codex/:id`：expectedRevision及新字段；认证或baseUrl省略表示保留。
 - `DELETE /engine-configurations/codex/:id`：被Agent选择或未完成执行引用时409。
 - `GET/POST /agents/:id/engine-configuration`：读取/设置显式选择，POST为`{configurationId}`，null表示解绑。
 
@@ -92,8 +93,54 @@
 - 回环上游401错误体刻意包含测试密钥，原生执行明确failed；执行、snapshot、持久事件均不包含密钥。
 - 每轮测试正常SIGTERM退出0、runtime锁释放，临时目录及自有监听/进程均清理。
 
-## 尚待接通
+## Electron 中央配置界面
 
-Electron窄接口与初始化导入/配置选择页面尚未接入，不将服务端API验收表述为桌面已可操作。
-推理档位正式默认规则已实现并通过真实原生回环验证。OAuth/Keyring和Claude导入执行需分别验证，
-不自动使用原目录兜底；更多模型目录/原生profile字段仍在阶段范围之外。
+桌面检查点`7cc843c`提供9项具名能力；原生文件选择器分别授权config/auth路径，主进程
+拒绝未选择的路径与未获得的预览ID。确认和CRUD仍由服务端执行，renderer不持有本机token、
+任意URL/IPC或文件系统能力。内部默认服务目录为`runtime-owned-v1`，保留旧目录不读不删；
+CLI显式数据目录不变，遇旧数据库明确要求重新初始化。
+
+界面检查点`968445f`提供独立中央“引擎配置”页，零Agent也可导入或手动新建；Agent创建后
+进入中央配置页显式选择，不自动绑定首个配置。未绑定会话显示配置入口并禁用发送。已保存
+密钥不回传，编辑可保留、替换或改为无认证；地址留空保留完整路径，草稿跨页面保留。
+明确400/409保稿可编辑，确认成功后的列表读取失败不伪标为保存未知；丢ACK保留固定意图。
+默认档位与显式档位分别展示，未来支持的Claude/OAuth不以假控件冒充已接通。
+
+前端实施和验收先使用modern-web-guidance检索，完整读取forms与accessible-error-announcement，
+根侧指南在`/tmp/cwb-config-ui-guidance.md`；沿用现有GuGu中性浅深主题与真实shadcn控件。
+Web检查点全量88/88、Desktop23/23及构建通过。最终目录门禁修复另通过19项相关回归，
+所有提交的全仓格式/类型检查通过，不把这些不同阶段的计数简单累加。
+
+### 真实Electron验收与收尾修复
+
+主Agent使用隔离profile、原生文件/目录选择器及受控JSONL引擎fixture，不使用外部模型或
+用户原生凭据。此处验证桌面交互和实际进程配置；真实Codex语义由前述回环HTTP探针独立证明。
+
+- 未经选择器授权的导入路径及空白名称在真实隔离世界返回structured400；导入确认幂等，
+  删除后的原确认structured410，已存密钥没有进入公开结果。
+- 零Agent可选文件预览；预览后修改源，确认409并保留路径，重新预览后成功。重启读回配置。
+- 编辑草稿跨知识库页面保留。实际GUI保存省略地址/认证时，私密记录保留原`/isolated/v1`
+  路径及密钥；选择引擎默认后，下一轮使用low。替换Key、改为无认证均在下一轮实际生效。
+- 新Agent进入中央配置页且初始未选择。未绑定时消息/发送禁用，有明确去配置入口；显式
+  保存选择后可发送。受控审计四轮为high/low/low/low，密钥类别a/a/b/none，同一native ID。
+- 已绑定配置二次确认删除后返回409并保留；手动新建的未绑定临时配置可确认删除。
+- 未绑定时仍可原生选择第二工作目录，会话数量保持1；未放宽忙时目录限制。
+- 最终490 CSSpx高窗口的主题切换及Tab到退出按钮只滚动侧栏：根scrollTop=0，主区top=0。
+  浅色、深色axe均35 passes、0 violations、0 incomplete，截图逐张人工查看。
+- 两次均从退出入口及原生确认正常退出，launcher退出码0；最终runtime-owned-v1锁不存在，
+  自有fixture/profile/工作目录已清理。
+
+实机发现并修复三个遗漏：`6000bb2`移除HTTP编辑schema中遗留的baseUrl必填，并补真实
+HTTP省略字段后实际启动仍保留完整路径/密钥的回归（配置/API12项通过）；`81279e0`将目录
+操作从发送配置门禁中分离；`aeb8e67`将根改为不可程序滚动的clip、侧栏自身滚动，避免
+默认小高度窗口点击底部主题按钮时裁掉整个工作区顶部。没有只靠JSDOM断言CSS属性代替视觉验收。
+
+最终截图：[浅色配置页](../../assets/desktop-engine-configuration-light.png)、
+[深色配置页](../../assets/desktop-engine-configuration-dark.png)、
+[Agent显式选择](../../assets/desktop-agent-engine-selection.png)。
+
+## 后续范围
+
+当前实际支持Codex Responses的API Key/无认证配置；OAuth/Keyring及Claude原生认证/执行
+需分别接入验证。更多原生profile、模型目录定制与其他字段仍在阶段范围之外，不自动使用
+原目录兜底。远端执行设备接入、其他资源工具与macOS安装包验收仍由后续独立检查点承担。

@@ -48,6 +48,10 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 - Create-thread defaults belong on the server, not in browser-local storage.
 - Runtime settings changed through the running server must be persisted and marked as restart-required; the request handler must not try to replace its own daemon process.
 
+- An optional edit field must also be optional in the HTTP validation schema. When the
+  renderer omits a private address or credential to preserve it, verify the actual HTTP
+  request; a TypeScript optional property or service-only test does not prove this works.
+
 ## Detailed Notes Moved From AGENTS.md
 
 These notes are not required for every task, but they should be checked when touching
@@ -117,6 +121,11 @@ the related subsystem.
 - A Codex `thread/start` ID has no resumable rollout until its first accepted turn.
   Persist rollout availability and do not launch the terminal viewer with
   `codex resume` for a fresh empty thread.
+
+- Persisted native thread settings can override a new process configuration. Codex
+  `turn/start.effort=null` inherits the old value; it does not clear it. Resolve an
+  unspecified effort from the model catalog, persist it before the turn, and pass it
+  explicitly. Test the actual model request when changing a saved engine setting.
 
 ### Deployment And Packaging
 
