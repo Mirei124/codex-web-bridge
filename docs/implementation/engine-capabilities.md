@@ -63,3 +63,5 @@
 相同 ID 再次 POST 只读原记录，snapshot 仅一个 steering 与一个 execution。
 父执行 completed，SIGTERM 后服务退出 0，临时数据库/token 与 owned 进程已清理。
 该证据证明本机原生追加链路，不保证固定在每个工具调用边界消费。
+
+后续私有 RPC 阻塞、模型流/并行工具竞态与显式 opt-in 探针，见[等待 lease 调查](waiting-lease-investigation.md)。
