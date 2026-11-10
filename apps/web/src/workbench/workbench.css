@@ -1240,3 +1240,131 @@ p {
   list-style: decimal;
   padding-inline-start: 1.5rem;
 }
+
+.cron-page {
+  overflow: auto;
+  padding: 32px 36px;
+  min-width: 0;
+  height: 100%;
+}
+.cron-page[hidden] {
+  display: none;
+}
+.cron-page h1 {
+  font-size: 25px;
+  font-weight: 600;
+}
+.cron-page h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.cron-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  gap: 28px;
+  margin-top: 24px;
+}
+.cron-plans,
+.cron-editor {
+  min-width: 0;
+}
+.cron-plan,
+.cron-editor {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 22px;
+  background: var(--background);
+}
+.cron-plan + .cron-plan {
+  margin-top: 18px;
+}
+.cron-plan-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cron-plan-heading h2 {
+  overflow-wrap: anywhere;
+}
+.cron-plan p {
+  margin-top: 12px;
+}
+.cron-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 150px;
+  overflow: auto;
+}
+.cron-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.cron-editor {
+  align-self: start;
+}
+.cron-editor h2 {
+  margin-bottom: 20px;
+}
+.cron-editor .field input,
+.cron-editor .field select,
+.cron-editor .field textarea {
+  width: 100%;
+}
+.cron-editor .field textarea {
+  resize: vertical;
+  min-height: 100px;
+}
+.cron-editor .muted {
+  margin-bottom: 18px;
+}
+.cron-runs {
+  margin-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.cron-runs li {
+  padding-top: 12px;
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cron-runs li p {
+  width: 100%;
+  overflow-wrap: anywhere;
+  margin-top: 0;
+}
+.cron-runs time {
+  color: var(--muted-foreground);
+}
+.cron-edit,
+.cron-confirm {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.cron-confirm p {
+  margin-bottom: 12px;
+}
+@media (max-width: 1050px) {
+  .cron-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cron-page {
+    padding: 24px;
+  }
+}
+
+.cron-page .feature-page-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+.cron-page .feature-page-header .muted {
+  margin-top: 10px;
+}

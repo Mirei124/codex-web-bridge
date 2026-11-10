@@ -8,6 +8,8 @@ import { ConversationView } from "./features/conversation";
 import { AgentConfiguration, type AgentDrafts } from "./features/agent-configuration";
 import { KnowledgeClient } from "./features/knowledge/client";
 import { KnowledgePage } from "./features/knowledge-page";
+import { CronClient } from "./features/cron/client";
+import { CronPage } from "./features/cron-page";
 import { AuthorizationPage } from "./features/authorization-page";
 import { ActivityPanel } from "./features/requests";
 
@@ -22,6 +24,7 @@ export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
   return <ConnectedWorkbench bridge={bridge} />;
 }
 function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
+  const cronClient = useMemo(() => new CronClient(bridge), [bridge]);
   const knowledgeClient = useMemo(() => new KnowledgeClient(bridge), [bridge]);
   const agentDrafts = useRef<AgentDrafts>(new Map());
   const { desktop, snapshot, error, refresh } = useWorkbench(bridge);
@@ -35,6 +38,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
     | "agent-configuration"
     | "authorizations"
     | "knowledge"
+    | "cron"
   >("welcome");
   useEffect(() => {
     if (!selectedAgent && snapshot?.agents[0]) setSelectedAgent(snapshot.agents[0].id);
@@ -84,6 +88,21 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         >
           授权管理{snapshot?.pending.length ? ` (${snapshot.pending.length})` : ""}
         </Button>
+        <Button type="button" variant={mode === "cron" ? "secondary" : "ghost"} onClick={() => setMode("cron")}>
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          >
+            <circle cx="12" cy="12" r="8" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+          计划任务
+        </Button>
         <Button
           type="button"
           variant={mode === "knowledge" ? "secondary" : "ghost"}
@@ -109,7 +128,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                     setSelectedAgent(value.id);
                     setSelectedConversation(undefined);
                     setMode((current) =>
-                      current === "authorizations" || current === "knowledge" ? current : "welcome",
+                      current === "authorizations" || current === "knowledge" || current === "cron"
+                        ? current
+                        : "welcome",
                     );
                   }}
                 >
@@ -216,7 +237,21 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             </Button>
           </div>
         )}
-        {mode === "knowledge" ? (
+        <CronPage
+          client={cronClient}
+          snapshot={snapshot}
+          active={mode === "cron"}
+          ready={ready}
+          onConversation={(id) => {
+            const value = snapshot?.conversations.find((conversation) => conversation.id === id);
+            if (value) {
+              setSelectedAgent(value.agentId);
+              setSelectedConversation(value.id);
+              setMode("conversation");
+            }
+          }}
+        />
+        {mode === "cron" ? null : mode === "knowledge" ? (
           <KnowledgePage client={knowledgeClient} ready={ready} onServiceCheck={() => void refresh()} />
         ) : mode === "authorizations" && snapshot ? (
           <AuthorizationPage

@@ -15,19 +15,28 @@ export function makeBridge(snapshot = emptySnapshot()) {
   const events = new Set<(event: RuntimeEventEnvelope) => void>();
   const states = new Set<(state: DesktopState) => void>();
   const bridge = {
-    cronSnapshot: vi.fn(async () => ({ timezone: "Asia/Shanghai", ready: true, plans: [], runs: [] })),
-    createCronPlan: vi.fn(async () => {
-      throw new Error("not configured");
-    }),
+    cronSnapshot: vi.fn(async (): ReturnType<DesktopBridge["cronSnapshot"]> => ({
+      timezone: "Asia/Shanghai",
+      ready: true,
+      plans: [],
+      runs: [],
+    })),
+    createCronPlan: vi.fn(
+      async (_input: Parameters<DesktopBridge["createCronPlan"]>[0]): ReturnType<DesktopBridge["createCronPlan"]> => {
+        throw new Error("not configured");
+      },
+    ),
     editCronPlan: vi.fn(async () => {
       throw new Error("not configured");
     }),
     enableCronPlan: vi.fn(async () => {
       throw new Error("not configured");
     }),
-    runCronPlan: vi.fn(async () => {
-      throw new Error("not configured");
-    }),
+    runCronPlan: vi.fn(
+      async (_input: Parameters<DesktopBridge["runCronPlan"]>[0]): ReturnType<DesktopBridge["runCronPlan"]> => {
+        throw new Error("not configured");
+      },
+    ),
     cancelCronPending: vi.fn(async () => {}),
     deleteCronPlan: vi.fn(async () => {}),
     state: vi.fn(async (): Promise<DesktopState> => ({ status: "ready" })),

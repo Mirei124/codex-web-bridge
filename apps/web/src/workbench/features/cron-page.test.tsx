@@ -1,0 +1,83 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { CronPlan } from "@cwb/runtime-core";
+import { makeBridge, emptySnapshot } from "../test-bridge";
+import { CronClient } from "./cron/client";
+import { CronPage } from "./cron-page";
+afterEach(cleanup);
+const plan: CronPlan = {
+  id: "plan",
+  name: "每日检查",
+  expression: "0 9 * * *",
+  action: { type: "agent.message", payload: { conversationId: "conversation", input: "检查进度" } },
+  enabled: true,
+  revision: 1,
+  createdAt: "2026-11-10T00:00:00Z",
+  updatedAt: "2026-11-10T00:00:00Z",
+  nextDue: "2026-11-11T01:00:00Z",
+  cursorTimezone: "Asia/Shanghai",
+};
+it("opens without an Agent and retains create fields across rejected submission", async () => {
+  const { bridge } = makeBridge(),
+    client = new CronClient(bridge);
+  const view = render(<CronPage client={client} snapshot={emptySnapshot()} active ready onConversation={() => {}} />);
+  await screen.findByText("Asia/Shanghai");
+  expect(screen.getByText("请先创建 Agent 和会话，再创建计划。")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("名称"), { target: { value: "中文任务" } });
+  fireEvent.change(screen.getByLabelText("发送消息"), { target: { value: "中文内容" } });
+  // Exercise the submit handler with controlled service validation; native required constraints remain on real controls.
+  fireEvent.submit(screen.getByRole("form", { name: "新建计划" }));
+  await screen.findByRole("alert");
+  expect(screen.getByLabelText("名称")).toHaveValue("中文任务");
+  view.rerender(<CronPage client={client} snapshot={emptySnapshot()} active={false} ready onConversation={() => {}} />);
+  expect(screen.queryByRole("heading", { name: "计划任务" })).toBeNull();
+  view.rerender(<CronPage client={client} snapshot={emptySnapshot()} active ready onConversation={() => {}} />);
+  expect(screen.getByLabelText("发送消息")).toHaveValue("中文内容");
+});
+it("shows device timezone, fixed conversation and unknown state without allowing busy edits", async () => {
+  const { bridge } = makeBridge(),
+    client = new CronClient(bridge),
+    open = vi.fn();
+  bridge.cronSnapshot.mockResolvedValue({
+    timezone: "Asia/Shanghai",
+    ready: true,
+    plans: [plan],
+    runs: [
+      {
+        id: "run",
+        executionId: "execution",
+        planId: plan.id,
+        planRevision: 1,
+        action: plan.action,
+        state: "unknown",
+        source: "manual",
+        scheduledAt: plan.createdAt,
+        coveredThrough: plan.createdAt,
+        createdAt: plan.createdAt,
+        updatedAt: plan.createdAt,
+      },
+    ],
+  });
+  render(
+    <CronPage
+      client={client}
+      snapshot={{
+        ...emptySnapshot(),
+        agents: [{ id: "a", name: "助理", engine: "codex" }],
+        conversations: [{ id: "conversation", title: "项目", agentId: "a", cwd: "/tmp" }],
+      }}
+      active
+      ready
+      onConversation={open}
+    />,
+  );
+  await screen.findByRole("heading", { name: "每日检查" });
+  expect(screen.getByText("存在结果未确认的执行，请回到会话核对。不会自动重发。")).toBeVisible();
+  expect(screen.getByRole("button", { name: "编辑" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "打开会话" }));
+  expect(open).toHaveBeenCalledWith("conversation");
+  expect(screen.getByText(/下次：2026年11月11日 09:00/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "立即触发" }));
+  await waitFor(() => expect(bridge.runCronPlan).toHaveBeenCalledTimes(1));
+  await screen.findByRole("button", { name: "核对本次触发" });
+});
