@@ -7,6 +7,7 @@ import {
   agentInput,
   applicationUrl,
   conversationInput,
+  directoryInput,
   executionId,
   messageInput,
   responseInput,
@@ -162,6 +163,7 @@ else {
       handle("workbench:create-conversation", (value) =>
         host.createConversation(conversationInput(value, selectedDirectories)),
       );
+      handle("workbench:change-directory", (value) => host.changeDirectory(directoryInput(value, selectedDirectories)));
       handle("workbench:send-message", (value) => host.sendMessage(messageInput(value)));
       handle("workbench:cancel-execution", (value) => host.cancelExecution(executionId(value)));
       handle("workbench:reconcile-execution", (value) => host.reconcileExecution(executionId(value)));

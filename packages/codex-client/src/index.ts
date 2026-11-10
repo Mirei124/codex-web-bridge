@@ -127,11 +127,12 @@ export class CodexClient extends EventEmitter {
   ): Promise<{ data: ThreadSummary[]; nextCursor?: string | null }> {
     return this.request("thread/list", params);
   }
-  async startTurn(threadId: string, text: string, clientUserMessageId?: string): Promise<unknown> {
+  async startTurn(threadId: string, text: string, clientUserMessageId?: string, cwd?: string): Promise<unknown> {
     return this.request("turn/start", {
       threadId,
       input: [{ type: "text", text, text_elements: [] }],
       ...(clientUserMessageId ? { clientUserMessageId } : {}),
+      ...(cwd ? { cwd } : {}),
     });
   }
   async steerTurn(threadId: string, text: string): Promise<unknown> {

@@ -44,7 +44,7 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
     adapterFactory: () => ({
       id: "codex",
       capabilities: {
-        changeDirectoryInSession: false,
+        changeDirectoryInSession: true,
         insertAtToolBoundary: false,
         releaseExecutionWhileWaiting: false,
       },
@@ -394,5 +394,48 @@ describe("HTTP to owned JSONL subprocess fixture", () => {
         })
       ).statusCode,
     ).toBe(503);
+  });
+});
+
+describe("durable conversation directory", () => {
+  it("preserves identity and native binding, rejects busy/unknown and applies the new directory to future starts", async () => {
+    const { service, store, post, create, starts, directory, path } = await setup();
+    await create();
+    store.bindNativeThread("c", "native-existing");
+    expect((await post("/conversations/c/directory", { cwd: "relative" })).statusCode).toBe(400);
+    expect((await post("/conversations/c/directory", { cwd: join(directory, "missing") })).statusCode).toBe(400);
+    const changed = await post("/conversations/c/directory", { cwd: tmpdir() });
+    expect(changed.statusCode).toBe(200);
+    expect(changed.json()).toMatchObject({ id: "c", agentId: "a", cwd: tmpdir() });
+    expect(store.nativeThreadId("c")).toBe("native-existing");
+    const reader = new RuntimeStorage(path);
+    try {
+      expect(reader.conversations()[0]).toMatchObject({ id: "c", agentId: "a", cwd: tmpdir() });
+      expect(reader.nativeThreadId("c")).toBe("native-existing");
+    } finally {
+      reader.close();
+    }
+    expect(store.eventsAfter(0).at(-1)?.event.type).toBe("conversation.updated");
+    service.submit({ id: "e", conversationId: "c", input: "go" });
+    expect((await post("/conversations/c/directory", { cwd: directory })).statusCode).toBe(409);
+    await flush();
+    expect(starts[0]!.request.conversation.cwd).toBe(tmpdir());
+    starts[0]!.result.reject(new EngineOutcomeUnknown("unconfirmed"));
+    await flush();
+    expect((await post("/conversations/c/directory", { cwd: directory })).statusCode).toBe(409);
+    expect(store.conversations()[0]!.cwd).toBe(tmpdir());
+  });
+  it("does not update the core projection or start an engine after a directory persistence failure", async () => {
+    const { service, store, create, directory, starts } = await setup();
+    await create();
+    const failure = vi.spyOn(store, "updateConversation").mockImplementation(() => {
+      throw new Error("disk failure");
+    });
+    expect(() => service.changeDirectory("c", tmpdir())).toThrow("disk failure");
+    failure.mockRestore();
+    expect(store.conversations()[0]!.cwd).toBe(directory);
+    expect(() => service.submit({ id: "e", conversationId: "c", input: "go" })).toThrow();
+    await flush();
+    expect(starts).toHaveLength(0);
   });
 });

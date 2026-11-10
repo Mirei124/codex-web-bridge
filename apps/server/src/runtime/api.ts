@@ -94,6 +94,16 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
       return reply.code(201).send(service.createConversation({ ...request.body, id: request.body.id ?? randomUUID() }));
     },
   );
+  app.post<{ Params: { id: string }; Body: { cwd: string } }>(
+    "/conversations/:id/directory",
+    { schema: { body: objectBody({ cwd: { type: "string", minLength: 1, maxLength: 4096 } }, ["cwd"]) } },
+    async (request) => {
+      if (!isAbsolute(request.body.cwd)) throw new RuntimeServiceError("Working directory must be absolute", 400);
+      const directory = await stat(request.body.cwd).catch(() => undefined);
+      if (!directory?.isDirectory()) throw new RuntimeServiceError("Working directory does not exist", 400);
+      return service.changeDirectory(request.params.id, request.body.cwd);
+    },
+  );
   app.post<{ Body: { id?: string; conversationId: string; input: string } }>(
     "/executions",
     { schema: { body: objectBody({ id, conversationId: id, input: text }, ["conversationId", "input"]) } },

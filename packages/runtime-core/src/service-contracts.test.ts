@@ -14,6 +14,7 @@ describe("rewrite event routing", () => {
     const cases: Array<[RuntimeServiceEvent, string | undefined]> = [
       [{ type: "agent.created", agent: { id: "a", engine: "codex" } }, undefined],
       [{ type: "conversation.created", conversation: { id: "c", agentId: "a", cwd: "/tmp" } }, "c"],
+      [{ type: "conversation.updated", conversation: { id: "c", agentId: "a", cwd: "/new" } }, "c"],
       [{ type: "execution.updated", conversationId: "c", execution }, "c"],
       [{ type: "execution.stored", conversationId: "c", execution }, "c"],
       [{ type: "execution.output", conversationId: "c", executionId: "e", text: "hello" }, "c"],

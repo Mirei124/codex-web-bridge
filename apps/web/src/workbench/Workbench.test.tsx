@@ -129,3 +129,43 @@ describe("real workbench forms", () => {
     );
   });
 });
+
+describe("conversation directory switch", () => {
+  it("explains why directory switching waits for unfinished work", () => {
+    const { bridge } = makeBridge();
+    render(
+      <ConversationView
+        bridge={bridge}
+        agent={agent}
+        conversation={conversation}
+        executions={[{ id: "e", conversationId: "c", agentId: "a", input: "x", status: "unknown", attempts: 1 }]}
+        canSend
+        agentBlocked
+      />,
+    );
+    expect(screen.getByRole("button", { name: "切换目录" })).toBeDisabled();
+    expect(screen.getByText("执行结束后可切换目录，会话记录将保留。")).toBeVisible();
+  });
+  it("uses native selection and targets the existing conversation; a cancelled picker changes nothing", async () => {
+    const { bridge } = makeBridge();
+    render(
+      <ConversationView
+        bridge={bridge}
+        agent={agent}
+        conversation={conversation}
+        executions={[]}
+        canSend
+        agentBlocked={false}
+      />,
+    );
+    bridge.chooseDirectory.mockResolvedValueOnce(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "切换目录" }));
+    await waitFor(() => expect(bridge.chooseDirectory).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "切换目录" })).not.toBeDisabled());
+    expect(bridge.changeDirectory).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "切换目录" }));
+    await waitFor(() =>
+      expect(bridge.changeDirectory).toHaveBeenCalledWith({ conversationId: "c", cwd: "/tmp/chosen" }),
+    );
+  });
+});

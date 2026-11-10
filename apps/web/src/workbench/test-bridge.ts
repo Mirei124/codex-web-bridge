@@ -19,6 +19,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
     chooseDirectory: vi.fn(async (): Promise<string | undefined> => "/tmp/chosen"),
     createAgent: vi.fn(async (input) => input),
     createConversation: vi.fn(async (input) => input),
+    changeDirectory: vi.fn(async (input) => ({ id: input.conversationId, agentId: "a", cwd: input.cwd })),
     sendMessage: vi.fn(async (input) => ({ ...input, agentId: "a", status: "queued", attempts: 0 }) as StoredExecution),
     cancelExecution: vi.fn(
       async (id: string) =>

@@ -34,6 +34,8 @@ export function ConversationView({
   const [message, setMessage] = useState("");
   const { run, busy, error } = useAction();
   const blocked = agentBlocked;
+  const directoryAction = useAction();
+  const unfinished = executions.some((item) => !["completed", "failed", "cancelled"].includes(item.status));
   const scroll = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   useEffect(() => {
@@ -47,8 +49,27 @@ export function ConversationView({
           <h1>{conversation.title ?? "会话"}</h1>
           <p title={conversation.cwd}>{conversation.cwd}</p>
         </div>
-        <span className="engine-label">Codex</span>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!canSend || unfinished || directoryAction.busy}
+          title={unfinished ? "请等待未完成的执行结束后切换" : "保留当前会话并切换工作目录"}
+          onClick={() =>
+            void directoryAction.run(async () => {
+              const cwd = await bridge.chooseDirectory();
+              if (cwd) await bridge.changeDirectory({ conversationId: conversation.id, cwd });
+            })
+          }
+        >
+          {directoryAction.busy ? "选择目录中…" : "切换目录"}
+        </Button>
       </header>
+      {directoryAction.error && (
+        <p role="alert" className="execution-error">
+          {directoryAction.error}
+        </p>
+      )}
+      {unfinished && <p className="muted">执行结束后可切换目录，会话记录将保留。</p>}
       <div
         className="message-scroll"
         role="region"

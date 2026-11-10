@@ -65,7 +65,7 @@ function deferred<T>() {
 export class LocalCodexAdapter implements EngineAdapter {
   readonly id = "codex";
   readonly capabilities = Object.freeze({
-    changeDirectoryInSession: false,
+    changeDirectoryInSession: true,
     insertAtToolBoundary: false,
     releaseExecutionWhileWaiting: false,
   });
@@ -297,7 +297,12 @@ export class LocalCodexAdapter implements EngineAdapter {
       this.options.beforeTurn?.(request.execution.id);
       startingTurn = true;
       turnSubmitted = true;
-      const started = (await client.startTurn(nativeThreadId, request.execution.input, request.execution.id)) as {
+      const started = (await client.startTurn(
+        nativeThreadId,
+        request.execution.input,
+        request.execution.id,
+        request.conversation.cwd,
+      )) as {
         turn: { id: string };
       };
       if (typeof started.turn?.id !== "string") throw new Error("Codex returned no turn ID");

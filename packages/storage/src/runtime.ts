@@ -63,6 +63,17 @@ export class RuntimeStorage {
       return this.event({ type: "conversation.created", conversation });
     });
   }
+  updateConversation(conversation: Conversation): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      if (
+        this.storage.db
+          .prepare("UPDATE runtime_conversations SET payload=? WHERE id=? AND agent_id=?")
+          .run(JSON.stringify(conversation), conversation.id, conversation.agentId).changes !== 1
+      )
+        throw new Error("Conversation does not exist or Agent differs");
+      return this.event({ type: "conversation.updated", conversation });
+    });
+  }
   createExecution(execution: Execution): RuntimeEventEnvelope {
     return this.transaction(() => {
       this.storage.db

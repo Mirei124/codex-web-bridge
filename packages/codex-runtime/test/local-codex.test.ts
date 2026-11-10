@@ -81,6 +81,22 @@ describe("local Codex subprocess adapter (controlled fixture, no model)", () => 
     expect(saved).toEqual(["native-thread", "native-thread"]);
   });
 
+  it("keeps the native thread when an idle conversation changes directory and sends explicit turn cwd", async () => {
+    const { runtime, submit, saved } = await setup("directory");
+    submit("first");
+    await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
+    const nextDirectory = await mkdtemp(join(tmpdir(), "cwb-directory-next-"));
+    directories.push(nextDirectory);
+    runtime.changeDirectory("c", nextDirectory);
+    submit("second");
+    await vi.waitFor(() => expect(runtime.getExecution("second").status).toBe("completed"));
+    expect(JSON.parse(runtime.getExecution("second").output!)).toEqual({
+      threadId: "native-thread",
+      cwd: nextDirectory,
+    });
+    expect(saved).toEqual(["native-thread", "native-thread"]);
+  });
+
   it("handles completion and output arriving before the turn/start response", async () => {
     const { runtime, submit, output } = await setup("early-complete");
     submit("first");

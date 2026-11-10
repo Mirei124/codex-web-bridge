@@ -102,15 +102,21 @@ export class Runtime {
 
   /** Directory changes preserve identity, but require an explicitly capable adapter. */
   changeDirectory(conversationId: string, cwd: string): Conversation {
+    this.validateDirectoryChange(conversationId);
+    const conversation = this.requireConversation(conversationId);
+    const value = Object.freeze({ ...conversation, cwd });
+    this.conversations.set(conversationId, value);
+    return value;
+  }
+
+  /** Side-effect-free validation lets services persist before changing the in-memory projection. */
+  validateDirectoryChange(conversationId: string): void {
     const conversation = this.requireConversation(conversationId);
     const agent = this.agents.get(conversation.agentId)!;
     if (!this.engines.get(agent.engine)!.capabilities.changeDirectoryInSession)
       throw new Error("Engine has not verified directory changes in an existing conversation");
     if ([...this.executions.values()].some((e) => e.value.conversationId === conversationId && !this.terminal(e)))
       throw new Error("Cannot change directory while conversation has unfinished executions");
-    const value = Object.freeze({ ...conversation, cwd });
-    this.conversations.set(conversationId, value);
-    return value;
   }
 
   submit(request: { id: string; conversationId: string; input: string }): Execution {

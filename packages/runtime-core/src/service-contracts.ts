@@ -16,6 +16,7 @@ export type RuntimeServiceEvent =
   | RuntimeEvent
   | { readonly type: "agent.created"; readonly agent: Agent }
   | { readonly type: "conversation.created"; readonly conversation: Conversation }
+  | { readonly type: "conversation.updated"; readonly conversation: Conversation }
   | { readonly type: "execution.stored"; readonly conversationId: string; readonly execution: StoredExecution }
   | { readonly type: "request.updated"; readonly conversationId: string; readonly request: StoredPendingRequest }
   | { readonly type: "request.pending"; readonly conversationId: string; readonly request: StoredPendingRequest }
@@ -32,6 +33,6 @@ export interface RuntimeEventEnvelope {
 /** Central routing for the rewrite protocol, independent of legacy bridge ServerEvent. */
 export function runtimeServiceEventConversationId(event: RuntimeServiceEvent): string | undefined {
   if (event.type === "agent.created") return undefined;
-  if (event.type === "conversation.created") return event.conversation.id;
+  if (event.type === "conversation.created" || event.type === "conversation.updated") return event.conversation.id;
   return event.conversationId;
 }

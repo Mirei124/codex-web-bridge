@@ -31,6 +31,7 @@ export interface DesktopBridge {
   chooseDirectory(): Promise<string | undefined>;
   createAgent(input: { id: string; engine: "codex"; name?: string }): Promise<Agent>;
   createConversation(input: { id: string; agentId: string; cwd: string; title?: string }): Promise<Conversation>;
+  changeDirectory(input: { conversationId: string; cwd: string }): Promise<Conversation>;
   sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution>;
   cancelExecution(id: string): Promise<StoredExecution>;
   reconcileExecution(id: string): Promise<StoredExecution>;

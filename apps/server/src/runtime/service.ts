@@ -122,6 +122,34 @@ export class RuntimeService {
     this.commit(() => this.store.createConversation(conversation));
     return this.runtime.createConversation(conversation);
   }
+  changeDirectory(conversationId: string, cwd: string): Conversation {
+    this.assertWritable();
+    const conversation = this.store.conversations().find((item) => item.id === conversationId);
+    if (!conversation) throw new RuntimeServiceError("Conversation does not exist", 404);
+    if (
+      this.store
+        .executions()
+        .some(
+          (item) =>
+            item.conversationId === conversationId && !["completed", "failed", "cancelled"].includes(item.status),
+        )
+    )
+      throw new RuntimeServiceError("Wait until unfinished executions have ended before changing directory");
+    try {
+      this.runtime.validateDirectoryChange(conversationId);
+    } catch (error) {
+      throw new RuntimeServiceError(error instanceof Error ? error.message : "Directory change unavailable");
+    }
+    const updated = { ...conversation, cwd };
+    let value!: Conversation;
+    this.commit(() => {
+      const event = this.store.updateConversation(updated);
+      // No observer may enqueue work between durable update and core projection.
+      value = this.runtime.changeDirectory(conversationId, cwd);
+      return event;
+    });
+    return value;
+  }
   submit(request: { id: string; conversationId: string; input: string }): StoredExecution {
     this.assertWritable();
     const conversation = this.store.conversations().find((value) => value.id === request.conversationId);

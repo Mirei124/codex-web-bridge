@@ -25,6 +25,7 @@ export function applyRuntimeEvent(snapshot: RuntimeSnapshot, envelope: RuntimeEv
       next.agents = replace(snapshot.agents, event.agent);
       break;
     case "conversation.created":
+    case "conversation.updated":
       next.conversations = replace(snapshot.conversations, event.conversation);
       break;
     case "execution.updated":

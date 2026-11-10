@@ -3,6 +3,7 @@ import {
   agentInput,
   applicationUrl,
   conversationInput,
+  directoryInput,
   messageInput,
   responseInput,
   trustedFrame,
@@ -20,6 +21,11 @@ describe("desktop capability policy", () => {
     expect(conversationInput({ id: "c", agentId: "a", cwd: "/selected" }, new Set(["/selected"])).cwd).toBe(
       "/selected",
     );
+    expect(() => directoryInput({ conversationId: "c", cwd: "/private" }, new Set())).toThrow("native picker");
+    expect(directoryInput({ conversationId: "c", cwd: "/selected" }, new Set(["/selected"]))).toEqual({
+      conversationId: "c",
+      cwd: "/selected",
+    });
     expect(() => agentInput({ id: "a", engine: "claude" })).toThrow("Only Codex");
     expect(() => messageInput({ id: "e", conversationId: "c", input: "hello", url: "http://evil" })).toThrow(
       "Invalid desktop",

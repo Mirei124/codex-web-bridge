@@ -26,6 +26,15 @@ describe("workbench snapshot and lifecycle", () => {
     expect(result).toBe(snapshot);
     expect(result.executions[0].output).toBe("hello");
   });
+  it("replaces a conversation cwd from a durable update without changing its identity", () => {
+    const snapshot = { ...emptySnapshot(), conversations: [{ id: "c", agentId: "a", cwd: "/old" }] };
+    const next = applyRuntimeEvent(snapshot, {
+      sequence: 1,
+      event: { type: "conversation.updated", conversation: { id: "c", agentId: "a", cwd: "/new" } },
+    });
+    expect(next.conversations).toEqual([{ id: "c", agentId: "a", cwd: "/new" }]);
+    expect(snapshot.conversations[0].cwd).toBe("/old");
+  });
   it("folds events which arrive during snapshot loading exactly once", async () => {
     const { bridge, emit } = makeBridge();
     const loading = deferred<RuntimeSnapshot>();

@@ -31,6 +31,11 @@ input.on("line", (line) => {
     }
     result(rpc.id, { turn: { id: turnId } });
     notify("item/agentMessage/delta", { threadId, turnId: "wrong", delta: "wrong" });
+    if (mode === "directory") {
+      notify("item/agentMessage/delta", { threadId, turnId, delta: JSON.stringify({ threadId, cwd: rpc.params.cwd }) });
+      complete();
+      return;
+    }
     if (mode === "final-only") {
       notify("item/completed", {
         threadId,

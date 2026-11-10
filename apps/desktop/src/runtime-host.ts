@@ -113,6 +113,11 @@ export class RuntimeHost extends EventEmitter {
   createConversation(input: { id: string; agentId: string; cwd: string; title?: string }): Promise<Conversation> {
     return this.call("POST", "/conversations", input);
   }
+  changeDirectory(input: { conversationId: string; cwd: string }): Promise<Conversation> {
+    return this.call("POST", `/conversations/${encodeURIComponent(input.conversationId)}/directory`, {
+      cwd: input.cwd,
+    });
+  }
   sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution> {
     return this.call("POST", "/executions", input);
   }
