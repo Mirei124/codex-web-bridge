@@ -65,3 +65,16 @@
 该证据证明本机原生追加链路，不保证固定在每个工具调用边界消费。
 
 后续私有 RPC 阻塞、模型流/并行工具竞态与显式 opt-in 探针，见[等待 lease 调查](waiting-lease-investigation.md)。
+
+### 稳定供应商 ID 的隔离路由补证
+
+2026-11-10 主 Agent 使用本机 Codex 0.166.0、独立临时 `CODEX_HOME` 与两个回环
+Responses SSE fixture 完成两次原生 turn；没有调用外部模型或读取用户认证配置。
+第一进程以 `model_provider=custom` 请求端点 A，正常停止后，第二冷进程仍使用
+`custom`，改为端点 B 与另一进程环境密钥，恢复同一 native thread 后完成下一轮。
+断言两次请求分别仅到 A/B、使用对应测试 Bearer、第二轮请求包含第一轮助手历史，全部通过。
+脚本 `/tmp/cwb-native-route-probe.mjs` 结束时停止 owned 进程/监听并删除临时目录。
+
+此证据说明固定 native provider ID 时可保留历史并更换进程路由，不代表已经接入 cc-switch，
+不证明不同真实供应商接受彼此的加密推理或特有消息，也未验证官方 OAuth 与第三方之间切换。
+更改 native provider ID 的不匹配限制仍保留。
