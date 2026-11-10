@@ -70,9 +70,23 @@ export function ConversationView({
         </Button>
       </header>
       {unconfirmedSteer && (
-        <p role="alert" className="form-error">
-          追加确认中断，请先核对记录，不要重复追加：{unconfirmedSteer.input}
-        </p>
+        <div role="alert" className="form-error">
+          <p>追加确认中断，请先核对记录，不要重复追加：{unconfirmedSteer.input}</p>
+          <p>继续会话不会取消原生操作，也不表示追加成功；已记录的未知结果仍保留供核对。</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={steerAction.busy}
+            onClick={() => {
+              const abandoned = unconfirmedSteer.input;
+              setMessage((current) => (current === abandoned ? "" : current));
+              setUnconfirmedSteer(undefined);
+            }}
+          >
+            不再重发此条，继续会话
+          </Button>
+        </div>
       )}
       {directoryAction.error && (
         <p role="alert" className="execution-error">
@@ -146,7 +160,7 @@ export function ConversationView({
         aria-label="发送消息"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!message.trim() || !canSend || blocked) return;
+          if (!message.trim() || !canSend || blocked || unconfirmedSteer) return;
           const text = message;
           follow.current = true;
           void run(async () => {
@@ -197,8 +211,10 @@ export function ConversationView({
                 void steerAction.run(async () => {
                   const text = message;
                   const id = crypto.randomUUID();
+                  let result: StoredSteering | undefined;
+                  let uncertainFailure: unknown;
                   try {
-                    await bridge.steerMessage({
+                    result = await bridge.steerMessage({
                       id,
                       conversationId: conversation.id,
                       executionId: target.id,
@@ -206,25 +222,31 @@ export function ConversationView({
                       nativeTurnId: target.nativeTurnId!,
                       input: text,
                     });
-                    setMessage((current) => (current === text ? "" : current));
                   } catch (failure) {
                     const status =
                       failure && typeof failure === "object" && "statusCode" in failure
                         ? failure.statusCode
                         : undefined;
-                    // An explicit 4xx rejection proves this request did not append; preserve the editable draft.
                     if (typeof status === "number" && status >= 400 && status < 500) throw failure;
-                    // A lost host response must not turn a second click into another native message.
+                    uncertainFailure = failure;
                     setUnconfirmedSteer({ id, input: text });
-                    setMessage((current) => (current === text ? "" : current));
                     try {
-                      const snapshot = await bridge.snapshot();
-                      const recorded = snapshot.steering.find((item) => item.id === id);
-                      if (recorded && recorded.state !== "sending") setUnconfirmedSteer(undefined);
+                      result = (await bridge.snapshot()).steering.find((item) => item.id === id);
                     } catch {
-                      /* Remain blocked until the persisted result can be inspected. */
+                      /* Keep this precise intent blocked until its recorded result can be inspected. */
                     }
-                    throw failure;
+                  }
+                  if (result?.state === "accepted") {
+                    setUnconfirmedSteer(undefined);
+                    setMessage((current) => (current === text ? "" : current));
+                  } else if (result?.state === "rejected") {
+                    setUnconfirmedSteer(undefined);
+                    throw new Error(result.error ?? "引擎未接受追加，请修改后再试。");
+                  } else {
+                    setUnconfirmedSteer({ id, input: text });
+                    throw (
+                      uncertainFailure ?? new Error(result?.error ?? "追加结果尚未确认，请先核对记录，不要重复发送。")
+                    );
                   }
                 })
               }
@@ -232,7 +254,7 @@ export function ConversationView({
               追加到当前回合
             </Button>
           )}
-          <Button type="submit" disabled={busy || steerAction.busy || !canSend || blocked}>
+          <Button type="submit" disabled={!!unconfirmedSteer || busy || steerAction.busy || !canSend || blocked}>
             {busy ? "正在提交…" : "发送"}
           </Button>
         </div>

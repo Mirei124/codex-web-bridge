@@ -226,6 +226,63 @@ describe("native steering composer", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "追加到当前回合" })).not.toBeDisabled());
     expect(screen.getByLabelText("消息")).toHaveValue("新草稿");
   });
+  it("keeps a draft after HTTP succeeds but the native steering result is rejected", async () => {
+    const { bridge } = makeBridge();
+    bridge.steerMessage.mockImplementation(async (input) => ({
+      ...input,
+      nativeThreadId: "native",
+      state: "rejected",
+      error: "Native rejected append",
+    }));
+    render(
+      <ConversationView
+        bridge={bridge}
+        agent={agent}
+        conversation={conversation}
+        executions={[running]}
+        canSend
+        agentBlocked={false}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "保留的补充" } });
+    fireEvent.click(screen.getByRole("button", { name: "追加到当前回合" }));
+    await screen.findByText("Native rejected append");
+    expect(screen.getByLabelText("消息")).toHaveValue("保留的补充");
+    expect(screen.getByRole("button", { name: "追加到当前回合" })).not.toBeDisabled();
+    expect(screen.queryByText(/追加确认中断/)).not.toBeInTheDocument();
+  });
+  it.each(["unknown", "sending"] as const)(
+    "preserves the draft and blocks duplicate submission for a resolved %s steering result",
+    async (state) => {
+      const { bridge } = makeBridge();
+      bridge.steerMessage.mockImplementation(async (input) => ({ ...input, nativeThreadId: "native", state }));
+      render(
+        <ConversationView
+          bridge={bridge}
+          agent={agent}
+          conversation={conversation}
+          executions={[running]}
+          canSend
+          agentBlocked={false}
+        />,
+      );
+      fireEvent.change(screen.getByLabelText("消息"), { target: { value: "不重复发送" } });
+      fireEvent.click(screen.getByRole("button", { name: "追加到当前回合" }));
+      await screen.findByText(/追加确认中断/);
+      expect(screen.getByLabelText("消息")).toHaveValue("不重复发送");
+      expect(screen.getByRole("button", { name: "追加到当前回合" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
+      fireEvent.submit(screen.getByRole("form", { name: "发送消息" }));
+      expect(bridge.sendMessage).not.toHaveBeenCalled();
+      expect(bridge.steerMessage).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.getByRole("button", { name: "不再重发此条，继续会话" })).not.toBeDisabled());
+      fireEvent.click(screen.getByRole("button", { name: "不再重发此条，继续会话" }));
+      expect(screen.getByLabelText("消息")).toHaveValue("");
+      expect(bridge.steerMessage).toHaveBeenCalledTimes(1);
+      expect(bridge.sendMessage).not.toHaveBeenCalled();
+      expect(screen.queryByText(/追加确认中断/)).not.toBeInTheDocument();
+    },
+  );
   it("keeps the draft editable after an explicit ended-turn rejection", async () => {
     const { bridge } = makeBridge();
     bridge.steerMessage.mockRejectedValue(Object.assign(new Error("Target turn ended"), { statusCode: 409 }));

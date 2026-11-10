@@ -36,6 +36,10 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
   `statusCode`. Return a safe structured result through preload and reconstruct
   classified errors inside the renderer world. A JSON-envelope unit test does not
   prove classification survives the actual isolated-world boundary.
+- Successful HTTP/RPC transport does not imply an accepted engine action. Inspect
+  persisted result states such as steering `accepted` / `rejected` / `unknown` before
+  clearing a draft or allowing retries; exercise resolved rejection results as well
+  as rejected Promises in regression tests.
 
 - Empty-body web requests must not send `Content-Type: application/json`, or Fastify can reject them before lifecycle handlers run.
 - Create-thread defaults belong on the server, not in browser-local storage.
