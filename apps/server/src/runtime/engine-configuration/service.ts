@@ -3,7 +3,12 @@ import { isAbsolute } from "node:path";
 import { readMarkdown } from "../markdown-files.js";
 import { parseNativeCodex, type ParsedImport } from "./parse.js";
 import { EngineConfigurationStore } from "./store.js";
-import { EngineConfigurationError, type ConfigurationSummary, type ImportPreview } from "./types.js";
+import {
+  EngineConfigurationError,
+  type CodexConfiguration,
+  type ConfigurationSummary,
+  type ImportPreview,
+} from "./types.js";
 export interface NativeImportSource {
   readonly configPath: string;
   readonly authPath?: string;
@@ -21,8 +26,43 @@ export class EngineConfigurationService {
     directory: string,
     private readonly environment: () => Readonly<Record<string, string | undefined>> = () => process.env,
     private readonly now = Date.now,
+    private readonly beforeDelete: (id: string) => void = () => {},
   ) {
     this.store = new EngineConfigurationStore(directory);
+  }
+  list(): ConfigurationSummary[] {
+    return this.store.list();
+  }
+  create(input: Omit<CodexConfiguration, "revision" | "engine">): ConfigurationSummary {
+    return this.store.save({ ...input, engine: "codex", revision: 1 });
+  }
+  update(
+    id: string,
+    input: Omit<CodexConfiguration, "id" | "revision" | "engine" | "authentication"> & {
+      expectedRevision: number;
+      authentication?: CodexConfiguration["authentication"];
+    },
+  ): ConfigurationSummary {
+    const current = this.store.list().find((value) => value.id === id);
+    if (!current) throw new EngineConfigurationError("配置不存在。", 404);
+    if (current.revision !== input.expectedRevision)
+      throw new EngineConfigurationError("配置已变化，请重新读取后保存。", 409);
+    const old = this.store.resolve(id, current.revision);
+    const { expectedRevision, ...fields } = input;
+    return this.store.save(
+      {
+        ...fields,
+        id,
+        engine: "codex",
+        revision: expectedRevision + 1,
+        authentication: fields.authentication ?? old.authentication,
+      },
+      expectedRevision,
+    );
+  }
+  remove(id: string): void {
+    this.beforeDelete(id);
+    this.store.remove(id);
   }
   previewNativeImport(source: NativeImportSource): ImportPreview {
     for (const [id, preview] of this.previews) if (preview.expiresAt <= this.now()) this.previews.delete(id);

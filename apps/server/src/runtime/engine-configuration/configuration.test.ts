@@ -1,5 +1,6 @@
 import { mkdtemp, writeFile, readFile, stat, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { EngineConfigurationService } from "./service.js";
@@ -168,4 +169,62 @@ it("fails closed on malformed private revisions or receipts without returning th
       expect(String(error)).not.toContain("private-secret");
     }
   }
+});
+
+it("versions owned edits with optimistic concurrency and preserves in-flight credential revisions", async () => {
+  const { service } = await setup();
+  const input = {
+    id: randomUUID(),
+    name: "Managed",
+    model: "fixture-model",
+    baseUrl: "http://127.0.0.1:4567/v1",
+    authentication: { kind: "api-key" as const, key: "old-private-key" },
+  };
+  const created = service.create(input);
+  expect(service.create({ ...input })).toEqual(created);
+  const updated = service.update(created.id, {
+    expectedRevision: 1,
+    name: "Changed",
+    model: "new-model",
+    baseUrl: input.baseUrl,
+    authentication: { kind: "api-key", key: "new-private-key" },
+  });
+  expect(updated.revision).toBe(2);
+  expect(service.store.resolve(created.id, 1).authentication).toEqual(input.authentication);
+  expect(service.store.resolve(created.id, 2).authentication).toEqual({ kind: "api-key", key: "new-private-key" });
+  expect(() =>
+    service.update(created.id, { expectedRevision: 1, name: "stale", model: "stale-model", baseUrl: input.baseUrl }),
+  ).toThrow("已变化");
+  expect(JSON.stringify(service.list())).not.toMatch(/old-private-key|new-private-key/);
+});
+it("requires a deletion guard, removes all private revisions and never recreates a deleted import", async () => {
+  const { directory, source, environment } = await setup();
+  let referenced = true;
+  const service = new EngineConfigurationService(
+    directory,
+    () => environment,
+    Date.now,
+    () => {
+      if (referenced) throw new Error("referenced");
+    },
+  );
+  const preview = service.previewNativeImport(source),
+    imported = service.confirmNativeImport(preview.id);
+  expect(() => service.remove(imported.id)).toThrow("referenced");
+  expect(service.list()).toHaveLength(1);
+  referenced = false;
+  service.remove(imported.id);
+  service.remove(imported.id);
+  expect(service.list()).toEqual([]);
+  expect(await readFile(join(directory, "codex-configurations.json"), "utf8")).not.toContain(environment.FIXTURE_KEY);
+  expect(() => service.confirmNativeImport(preview.id)).toThrow("已删除");
+  expect(() =>
+    service.create({
+      id: imported.id,
+      name: "Reused",
+      model: "fixture",
+      baseUrl: "http://127.0.0.1/v1",
+      authentication: { kind: "none" },
+    }),
+  ).toThrow("已删除");
 });

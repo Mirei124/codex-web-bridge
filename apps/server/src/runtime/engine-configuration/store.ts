@@ -1,4 +1,5 @@
 import { chmodSync, closeSync, constants, fsyncSync, lstatSync, openSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { join } from "node:path";
 import { ensurePrivateDirectory, readMarkdown, saveMarkdown } from "../markdown-files.js";
 import { EngineConfigurationError, summarize, type CodexConfiguration, type ConfigurationSummary } from "./types.js";
@@ -6,6 +7,7 @@ interface Document {
   version: 1;
   configurations: CodexConfiguration[];
   receipts: Record<string, { id: string; revision: number }>;
+  deletedIds?: string[];
 }
 const uuid = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
@@ -64,10 +66,13 @@ function validDocument(value: unknown): value is Document {
     value.version !== 1 ||
     !Array.isArray(value.configurations) ||
     !object(value.receipts) ||
-    Object.keys(value).some((key) => !["version", "configurations", "receipts"].includes(key)) ||
+    Object.keys(value).some((key) => !["version", "configurations", "receipts", "deletedIds"].includes(key)) ||
     !value.configurations.every(validConfiguration)
   )
     return false;
+  if (value.deletedIds !== undefined && (!Array.isArray(value.deletedIds) || !value.deletedIds.every(uuid)))
+    return false;
+  if (value.configurations.some((item) => (value.deletedIds as string[] | undefined)?.includes(item.id))) return false;
   const identities = new Set(value.configurations.map((item) => `${item.id}:${item.revision}`));
   if (identities.size !== value.configurations.length) return false;
   return Object.entries(value.receipts).every(
@@ -77,7 +82,9 @@ function validDocument(value: unknown): value is Document {
       Object.keys(receipt).every((key) => ["id", "revision"].includes(key)) &&
       uuid(receipt.id) &&
       Number.isSafeInteger(receipt.revision) &&
-      identities.has(`${receipt.id}:${receipt.revision}`),
+      (receipt.revision as number) >= 1 &&
+      (identities.has(`${receipt.id}:${receipt.revision}`) ||
+        (Array.isArray(value.deletedIds) && value.deletedIds.includes(receipt.id))),
   );
 }
 /** File authority, private atomic replacement; no credential is copied into SQLite/events. */
@@ -125,6 +132,8 @@ export class EngineConfigurationStore {
       receipt = Object.hasOwn(document.receipts, previewId) ? document.receipts[previewId] : undefined;
     if (!receipt) return undefined;
     const value = document.configurations.find((item) => item.id === receipt.id && item.revision === receipt.revision);
+    if (!value && document.deletedIds?.includes(receipt.id))
+      throw new EngineConfigurationError("该导入配置已删除，不会重复导入。", 410);
     if (!value) throw new EngineConfigurationError("配置确认记录不完整，需要检查。", 422);
     return summarize(value);
   }
@@ -134,14 +143,54 @@ export class EngineConfigurationStore {
     const previous = this.confirmed(previewId);
     if (previous) return previous;
     const { document, hash } = this.load();
+    if (document.deletedIds?.includes(value.id)) throw new EngineConfigurationError("配置 ID 已删除，不能复用。", 410);
     if (document.configurations.some((item) => item.id === value.id && item.revision === value.revision))
       throw new EngineConfigurationError("配置版本已存在。", 409);
     const updated: Document = {
       version: 1,
       configurations: [...document.configurations, value],
       receipts: { ...document.receipts, [previewId]: { id: value.id, revision: value.revision } },
+      deletedIds: document.deletedIds,
     };
-    saveMarkdown(this.path, hash, JSON.stringify(updated), () => this.checkDirectory());
+    this.persist(updated, hash);
+    return summarize(value);
+  }
+  save(value: CodexConfiguration, expectedRevision?: number): ConfigurationSummary {
+    if (!validConfiguration(value)) throw new EngineConfigurationError("应用配置格式无效，未保存。");
+    const { document, hash } = this.load();
+    if (document.deletedIds?.includes(value.id)) throw new EngineConfigurationError("配置 ID 已删除，不能复用。", 410);
+    const versions = document.configurations.filter((item) => item.id === value.id),
+      previous = versions.sort((a, b) => b.revision - a.revision)[0];
+    if (expectedRevision === undefined && previous) {
+      if (isDeepStrictEqual(previous, value)) return summarize(previous);
+      throw new EngineConfigurationError("配置 ID 已存在且内容不同。", 409);
+    }
+    if (
+      expectedRevision !== undefined &&
+      (!previous || previous.revision !== expectedRevision || value.revision !== expectedRevision + 1)
+    )
+      throw new EngineConfigurationError("配置已变化，请重新读取后保存。", 409);
+    if (expectedRevision === undefined && value.revision !== 1)
+      throw new EngineConfigurationError("新配置版本必须为 1。");
+    this.persist({ ...document, configurations: [...document.configurations, value] }, hash);
+    return summarize(value);
+  }
+  remove(id: string): void {
+    const { document, hash } = this.load();
+    if (document.deletedIds?.includes(id)) return;
+    if (!document.configurations.some((value) => value.id === id))
+      throw new EngineConfigurationError("配置不存在。", 404);
+    this.persist(
+      {
+        ...document,
+        configurations: document.configurations.filter((value) => value.id !== id),
+        deletedIds: [...(document.deletedIds ?? []), id],
+      },
+      hash,
+    );
+  }
+  private persist(document: Document, hash: string | null): void {
+    saveMarkdown(this.path, hash, JSON.stringify(document), () => this.checkDirectory());
     chmodSync(this.path, 0o600);
     if (process.platform !== "win32") {
       const fd = openSync(this.directory, constants.O_RDONLY | constants.O_DIRECTORY);
@@ -151,6 +200,5 @@ export class EngineConfigurationStore {
         closeSync(fd);
       }
     }
-    return summarize(value);
   }
 }
