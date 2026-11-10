@@ -1,5 +1,7 @@
 import type {
   Agent,
+  CronPlan,
+  CronRun,
   AgentFileWrite,
   KnowledgeFileWrite,
   Conversation,
@@ -27,7 +29,92 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_pending(execution_id TEXT NOT NULL REFERENCES runtime_executions(id), rpc_id TEXT NOT NULL, state TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(execution_id,rpc_id));
       CREATE TABLE IF NOT EXISTS runtime_steering(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES runtime_conversations(id), execution_id TEXT NOT NULL REFERENCES runtime_executions(id), payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_events(sequence INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_cron_plans(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_cron_runs(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES runtime_cron_plans(id), execution_id TEXT NOT NULL UNIQUE, state TEXT NOT NULL, payload TEXT NOT NULL);
+      CREATE UNIQUE INDEX IF NOT EXISTS runtime_cron_pending_slot ON runtime_cron_runs(plan_id) WHERE state='pending';
+      CREATE UNIQUE INDEX IF NOT EXISTS runtime_cron_active_slot ON runtime_cron_runs(plan_id) WHERE state IN ('dispatching','active','unknown');
+      CREATE TABLE IF NOT EXISTS runtime_cron_manual_requests(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES runtime_cron_plans(id), run_id TEXT NOT NULL REFERENCES runtime_cron_runs(id));
     `);
+  }
+
+  cronPlans(): CronPlan[] {
+    return this.payloads<CronPlan>("SELECT payload FROM runtime_cron_plans ORDER BY rowid");
+  }
+  cronRuns(planId?: string): CronRun[] {
+    return planId
+      ? this.payloads<CronRun>("SELECT payload FROM runtime_cron_runs WHERE plan_id=? ORDER BY rowid", planId)
+      : this.payloads<CronRun>("SELECT payload FROM runtime_cron_runs ORDER BY rowid");
+  }
+  createCronPlan(plan: CronPlan): void {
+    this.storage.db
+      .prepare("INSERT INTO runtime_cron_plans(id,payload) VALUES(?,?)")
+      .run(plan.id, JSON.stringify(plan));
+  }
+  saveCronPlan(plan: CronPlan): void {
+    if (
+      this.storage.db.prepare("UPDATE runtime_cron_plans SET payload=? WHERE id=?").run(JSON.stringify(plan), plan.id)
+        .changes !== 1
+    )
+      throw new Error("Cron plan does not exist");
+  }
+  saveCronRun(run: CronRun): void {
+    if (
+      this.storage.db
+        .prepare("UPDATE runtime_cron_runs SET state=?,payload=? WHERE id=? AND plan_id=? AND execution_id=?")
+        .run(run.state, JSON.stringify(run), run.id, run.planId, run.executionId).changes !== 1
+    )
+      throw new Error("Cron run identity does not match");
+  }
+  cronManualRequest(id: string): { planId: string; runId: string } | undefined {
+    return this.storage.db
+      .prepare("SELECT plan_id AS planId,run_id AS runId FROM runtime_cron_manual_requests WHERE id=?")
+      .get(id) as { planId: string; runId: string } | undefined;
+  }
+  /** Cursor, one coalesced unsent slot and manual ACK identity commit together. */
+  triggerCron(plan: CronPlan, candidate: CronRun, requestId?: string): CronRun {
+    return this.transaction(() => {
+      if (requestId) {
+        const previous = this.cronManualRequest(requestId);
+        if (previous) {
+          if (previous.planId !== plan.id) throw new Error("Manual request belongs to another plan");
+          return this.cronRuns(plan.id).find((run) => run.id === previous.runId)!;
+        }
+      }
+      const stored = this.cronPlans().find((value) => value.id === plan.id);
+      if (!stored || stored.revision !== plan.revision || !stored.enabled)
+        throw new Error("Cron plan is disabled or changed");
+      if (
+        candidate.planId !== plan.id ||
+        candidate.planRevision !== plan.revision ||
+        candidate.state !== "pending" ||
+        JSON.stringify(candidate.action) !== JSON.stringify(plan.action)
+      )
+        throw new Error("Cron trigger identity does not match plan");
+      const pending = this.cronRuns(plan.id).find((run) => run.state === "pending");
+      if (pending && pending.planRevision !== plan.revision)
+        throw new Error("Pending cron action has another revision");
+      const run = pending
+        ? { ...pending, coveredThrough: candidate.coveredThrough, updatedAt: candidate.updatedAt }
+        : candidate;
+      if (pending) this.saveCronRun(run);
+      else
+        this.storage.db
+          .prepare("INSERT INTO runtime_cron_runs(id,plan_id,execution_id,state,payload) VALUES(?,?,?,?,?)")
+          .run(run.id, run.planId, run.executionId, run.state, JSON.stringify(run));
+      this.saveCronPlan(plan);
+      if (requestId)
+        this.storage.db
+          .prepare("INSERT INTO runtime_cron_manual_requests(id,plan_id,run_id) VALUES(?,?,?)")
+          .run(requestId, plan.id, run.id);
+      return run;
+    });
+  }
+  /** A failed run and the plan pause must be indivisible before another dispatch. */
+  finishCronRun(run: CronRun, plan?: CronPlan): void {
+    this.transaction(() => {
+      this.saveCronRun(run);
+      if (plan) this.saveCronPlan(plan);
+    });
   }
 
   agents(): Agent[] {
