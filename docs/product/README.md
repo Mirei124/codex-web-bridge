@@ -52,3 +52,5 @@
 - 2026-11-09：已实现核心、Codex 本机适配器及独立 SQLite/HTTP/SSE 服务原型；入口与已验证边界见 [本机真实运行时](../implementation/local-runtime.md)。旧 Demo 尚未连接此服务。
 
 - 2026-11-10：新增隔离 Electron 宿主与真实 shadcn 工作区；本机 Codex 的创建、消息、原生目录与取消已在真实桌面验证。旧 Demo 未被删除；完整产品功能、macOS 发布验收与安装包仍在后续阶段。见 [桌面说明](../implementation/desktop-runtime.md)。
+
+- 2026-11-10：用户确认引擎配置改为初始化可导入原生配置、之后应用自主维护，覆盖 cc-switch 必须复用约束；见[本日决定](decisions-2026-11-10.md)。

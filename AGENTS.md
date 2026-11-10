@@ -54,10 +54,13 @@ Web request, packaging, deployment, or settings behavior.
 - Remote services listen on the remote loopback interface and are accessed through
   SSH forwarding; do not expose an extra public application API port by default.
 - The target Electron frontend owns presentation and interaction. Corresponding local
-  or remote servers own execution, queues, cron, SSH, file/Git access, and cc-switch
-  integration. The interface Demo may simulate these operations until backend work.
-- Reuse cc-switch library logic for engine configuration switching; do not build a
-  second provider configuration switcher.
+  or remote servers own execution, queues, cron, SSH, file/Git access, and engine configuration
+  management. The interface Demo may simulate these operations until backend work.
+- Engine configuration is owned by the application. Initialization may explicitly
+  import existing native Codex/Claude configuration; later changes affect only
+  application-managed data, without continuous synchronization or native config
+  write-back. This supersedes the earlier cc-switch reuse requirement under the
+  2026-11-10 product decision.
 - Fix each conversation's Agent and each Agent's engine at creation. Directory changes
   preserve the conversation under the 2026-11-09 product decision; validate engine
   support before claiming runtime support. Do not add directory snapshots.
