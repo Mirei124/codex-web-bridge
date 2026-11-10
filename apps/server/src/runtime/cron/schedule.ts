@@ -8,7 +8,7 @@ export function deviceTimezone(): string {
 function parse(expression: string, currentDate: Date, timezone: string) {
   const fields = expression.trim().split(/\s+/);
   if (fields.length !== 5 && fields.length !== 6) throw new Error("Cron 表达式必须包含 5 或 6 个字段");
-  if (/H/i.test(expression)) throw new Error("当前不支持随机 H 字段");
+  if (/\bH\b/i.test(expression)) throw new Error("当前不支持随机 H 字段");
   if (!Number.isFinite(currentDate.getTime())) throw new Error("无效的计划时间");
   return CronExpressionParser.parse(expression, { currentDate, tz: timezone });
 }

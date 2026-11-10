@@ -6,6 +6,12 @@ describe("device-local cron cursor", () => {
     expect(nextOccurrence("0 9 * * *", "2026-11-10T00:00:00Z", "Asia/Shanghai")).toBe("2026-11-10T01:00:00.000Z");
     expect(nextOccurrence("0 0 9 * * *", "2026-11-10T00:00:00Z", "UTC")).toBe("2026-11-10T09:00:00.000Z");
     expect(() => nextOccurrence("H * * * *", "2026-11-10T00:00:00Z", "UTC")).toThrow("H");
+    for (const expression of ["H(0-10) * * * *", "H/5 * * * *"]) {
+      expect(() => nextOccurrence(expression, "2026-11-10T00:00:00Z", "UTC")).toThrow("H");
+    }
+    for (const expression of ["0 9 * * THU", "0 9 * * MON,THU"]) {
+      expect(nextOccurrence(expression, "2026-11-10T00:00:00Z", "UTC")).toBe("2026-11-12T09:00:00.000Z");
+    }
     expect(() => nextOccurrence("* * *", "2026-11-10T00:00:00Z", "UTC")).toThrow("5 或 6");
   });
   it("preserves an existing future cursor, including across restart during a DST fold", () => {
