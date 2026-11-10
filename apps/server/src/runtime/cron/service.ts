@@ -133,9 +133,7 @@ export class CronService {
     );
   }
   private assertIdle(id: string): void {
-    if (
-      this.options.store.cronRuns(id).some((run) => ["pending", "dispatching", "active", "unknown"].includes(run.state))
-    )
+    if (this.options.store.cronHasUnfinished(id))
       throw new RuntimeServiceError("计划仍有未完成项；请先处理执行或显式取消未入队合并项");
   }
   setEnabled(id: string, enabled: boolean): CronPlan {
@@ -160,18 +158,18 @@ export class CronService {
     const previous = this.options.store.cronManualRequest(requestId);
     if (previous) {
       if (previous.planId !== id) throw new RuntimeServiceError("触发请求 ID 已属于其他计划");
-      return this.options.store.cronRuns(id).find((run) => run.id === previous.runId)!;
+      return this.options.store.cronRun(previous.runId)!;
     }
     const plan = this.plan(id);
     if (!plan.enabled) throw new RuntimeServiceError("请先启用计划");
     const run = this.trigger(plan, "manual", this.clock().toISOString(), requestId);
     this.tick();
-    return this.options.store.cronRuns(id).find((item) => item.id === run.id)!;
+    return this.options.store.cronRun(run.id)!;
   }
   cancelPending(id: string): void {
     this.options.assertWritable();
     this.plan(id);
-    const run = this.options.store.cronRuns(id).find((item) => item.state === "pending");
+    const run = this.options.store.cronPending(id);
     if (!run) throw new RuntimeServiceError("没有未入队的合并待执行项");
     this.options.write(() =>
       this.options.store.saveCronRun({
@@ -189,9 +187,7 @@ export class CronService {
       timezone = this.timezone();
     for (let plan of this.options.store.cronPlans().filter((item) => !item.deletedAt)) {
       try {
-        const active = this.options.store
-          .cronRuns(plan.id)
-          .find((run) => ["dispatching", "active", "unknown"].includes(run.state));
+        const active = this.options.store.cronActive(plan.id);
         if (active) {
           const observation = this.options.registry.require(active.action).inspect(active);
           if (observation.state !== "absent" && observation.state !== "deferred") {
@@ -226,9 +222,8 @@ export class CronService {
           };
           this.options.write(() => this.options.store.saveCronPlan(plan));
         }
-        const runs = this.options.store.cronRuns(plan.id);
-        if (runs.some((run) => ["dispatching", "active", "unknown"].includes(run.state))) continue;
-        const pending = runs.find((run) => run.state === "pending");
+        if (this.options.store.cronActive(plan.id)) continue;
+        const pending = this.options.store.cronPending(plan.id);
         if (!pending) continue;
         const handler = this.options.registry.require(pending.action);
         if (!handler.canDispatch(pending)) continue;

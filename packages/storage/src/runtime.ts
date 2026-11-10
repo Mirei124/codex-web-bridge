@@ -45,6 +45,24 @@ export class RuntimeStorage {
       ? this.payloads<CronRun>("SELECT payload FROM runtime_cron_runs WHERE plan_id=? ORDER BY rowid", planId)
       : this.payloads<CronRun>("SELECT payload FROM runtime_cron_runs ORDER BY rowid");
   }
+  cronRun(id: string): CronRun | undefined {
+    return this.payload<CronRun>("SELECT payload FROM runtime_cron_runs WHERE id=?", id);
+  }
+  cronRunForExecution(id: string): CronRun | undefined {
+    return this.payload<CronRun>("SELECT payload FROM runtime_cron_runs WHERE execution_id=?", id);
+  }
+  cronActive(planId: string): CronRun | undefined {
+    return this.payload<CronRun>(
+      "SELECT payload FROM runtime_cron_runs WHERE plan_id=? AND state IN ('dispatching','active','unknown')",
+      planId,
+    );
+  }
+  cronPending(planId: string): CronRun | undefined {
+    return this.payload<CronRun>("SELECT payload FROM runtime_cron_runs WHERE plan_id=? AND state='pending'", planId);
+  }
+  cronHasUnfinished(planId: string): boolean {
+    return !!this.cronActive(planId) || !!this.cronPending(planId);
+  }
   createCronPlan(plan: CronPlan): void {
     this.storage.db
       .prepare("INSERT INTO runtime_cron_plans(id,payload) VALUES(?,?)")
@@ -77,7 +95,7 @@ export class RuntimeStorage {
         const previous = this.cronManualRequest(requestId);
         if (previous) {
           if (previous.planId !== plan.id) throw new Error("Manual request belongs to another plan");
-          return this.cronRuns(plan.id).find((run) => run.id === previous.runId)!;
+          return this.cronRun(previous.runId)!;
         }
       }
       const stored = this.cronPlans().find((value) => value.id === plan.id);
@@ -90,7 +108,7 @@ export class RuntimeStorage {
         JSON.stringify(candidate.action) !== JSON.stringify(plan.action)
       )
         throw new Error("Cron trigger identity does not match plan");
-      const pending = this.cronRuns(plan.id).find((run) => run.state === "pending");
+      const pending = this.cronPending(plan.id);
       if (pending && pending.planRevision !== plan.revision)
         throw new Error("Pending cron action has another revision");
       const run = pending

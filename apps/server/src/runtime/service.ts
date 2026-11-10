@@ -493,7 +493,7 @@ export class RuntimeService {
         if (!states.includes(this.runtime.getExecution(id).status)) continue;
         try {
           const before = this.store.execution(id)!;
-          const cronRun = this.store.cronRuns().find((run) => run.executionId === id);
+          const cronRun = this.store.cronRunForExecution(id);
           if (cronRun && before.attempts === 0 && this.runtime.getExecution(id).status === "queued") {
             await this.runtime.cancel(id);
             if (this.runtime.getExecution(id).status !== "cancelled")

@@ -65,6 +65,23 @@ function setup() {
   };
 }
 describe("durable general cron dispatch", () => {
+  it("schedules and replays manual ACKs without scanning accumulated run history", () => {
+    const { service, store, dispatch } = setup();
+    const history = vi.spyOn(store, "cronRuns").mockImplementation(() => {
+      throw new Error("history scan forbidden in scheduler");
+    });
+    service.start();
+    const first = service.runNow("plan", "first");
+    service.runNow("plan", "next");
+    service.tick();
+    expect(service.runNow("plan", "first").id).toBe(first.id);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(history).not.toHaveBeenCalled();
+    service.cancelPending("plan");
+    expect(() =>
+      service.edit("plan", { expectedRevision: 1, name: "test", expression: "0 10 * * *", input: "new" }),
+    ).toThrow("未完成");
+  });
   it("start is idempotent and unchanged observations do not rewrite a long run", () => {
     const { service, store } = setup();
     service.start();
