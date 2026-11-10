@@ -13,10 +13,12 @@ export function AgentConfiguration({
   bridge,
   agent,
   drafts,
+  connection,
 }: {
   bridge: DesktopBridge;
   agent: Agent;
   drafts: AgentDrafts;
+  connection?: React.ReactNode;
 }) {
   const [documents, setDocuments] = useState<AgentDocuments>();
   const [error, setError] = useState<string>();
@@ -54,6 +56,7 @@ export function AgentConfiguration({
         </Button>
       </header>
       <div className="agent-configuration-content">
+        {connection}
         <p className="muted">文件独立保存在这个 Agent 下，切换工作目录不会搬动。外部修改会在重新读取时显示。</p>
         {error && (
           <p role="alert" className="form-error">

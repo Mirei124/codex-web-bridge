@@ -1,0 +1,557 @@
+import { useEffect, useRef, useState } from "react";
+import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type {
+  EngineConfigurationInput,
+  EngineConfigurationSummary,
+  EngineConfigurationUpdate,
+  EngineImportPreview,
+} from "@cwb/runtime-core";
+import { Button } from "../components/ui/button";
+import { Badge } from "../components/ui/badge";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { errorMessage } from "../client";
+
+interface Draft {
+  id: string;
+  revision?: number;
+  name: string;
+  model: string;
+  baseUrl: string;
+  effort: string;
+  auth: "keep" | "api-key" | "none";
+  key: string;
+}
+const fresh = (): Draft => ({
+  id: crypto.randomUUID(),
+  name: "",
+  model: "",
+  baseUrl: "",
+  effort: "",
+  auth: "api-key",
+  key: "",
+});
+const edit = (value: EngineConfigurationSummary): Draft => ({
+  id: value.id,
+  revision: value.revision,
+  name: value.name,
+  model: value.model,
+  baseUrl: "",
+  effort: value.reasoningEffort ?? "",
+  auth: "keep",
+  key: "",
+});
+const knownRejection = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "statusCode" in error &&
+  typeof error.statusCode === "number" &&
+  error.statusCode >= 400 &&
+  error.statusCode < 500;
+export function EngineConfigurations({
+  bridge,
+  active,
+  ready,
+  onChanged,
+}: {
+  bridge: DesktopBridge;
+  active: boolean;
+  ready: boolean;
+  onChanged: () => void;
+}) {
+  const [profiles, setProfiles] = useState<EngineConfigurationSummary[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [draft, setDraft] = useState<Draft>(fresh);
+  const [tab, setTab] = useState<"manual" | "import">("manual");
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState<string>(),
+    [notice, setNotice] = useState<string>();
+  const [latest, setLatest] = useState<EngineConfigurationSummary>();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [uncertain, setUncertain] = useState<EngineConfigurationInput | EngineConfigurationUpdate>();
+  const [configPath, setConfigPath] = useState<string>(),
+    [authPath, setAuthPath] = useState<string>();
+  const [preview, setPreview] = useState<EngineImportPreview>();
+  const [importUnknown, setImportUnknown] = useState(false);
+  const lifecycle = useRef(0),
+    reads = useRef(0);
+  useEffect(() => {
+    const current = ++lifecycle.current;
+    return () => {
+      if (lifecycle.current === current) lifecycle.current++;
+    };
+  }, [bridge]);
+  const refresh = async () => {
+    const generation = lifecycle.current,
+      read = ++reads.current;
+    const values = await bridge.engineConfigurations();
+    if (generation === lifecycle.current && read === reads.current) setProfiles(values);
+    return values;
+  };
+  useEffect(() => {
+    if (active && ready) void refresh().catch((failure) => setError(errorMessage(failure, "无法读取引擎配置")));
+  }, [active, ready, bridge]);
+  const change = (field: keyof Draft, value: string) => {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setNotice(undefined);
+  };
+  const select = (value?: EngineConfigurationSummary) => {
+    if (value?.id === draft.id || (!value && draft.revision === undefined)) return;
+    setDrafts((current) => ({ ...current, [draft.id]: draft }));
+    setDraft(
+      value
+        ? (drafts[value.id] ?? edit(value))
+        : (Object.values(drafts).find((item) => item.revision === undefined) ?? fresh()),
+    );
+    setError(undefined);
+    setNotice(undefined);
+    setLatest(undefined);
+    setConfirmDelete(false);
+  };
+  const operation = async (action: () => Promise<void>) => {
+    const generation = lifecycle.current;
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      await action();
+    } catch (failure) {
+      if (generation === lifecycle.current) setError(errorMessage(failure, "操作未完成，请核对状态"));
+    } finally {
+      if (generation === lifecycle.current) setBusy(false);
+    }
+  };
+  const save = async () => {
+    const authentication =
+      draft.auth === "keep"
+        ? undefined
+        : draft.auth === "none"
+          ? { kind: "none" as const }
+          : { kind: "api-key" as const, key: draft.key };
+    const payload =
+      uncertain ??
+      (draft.revision === undefined
+        ? {
+            id: draft.id,
+            name: draft.name,
+            model: draft.model,
+            baseUrl: draft.baseUrl,
+            reasoningEffort: draft.effort || undefined,
+            authentication: authentication!,
+          }
+        : {
+            id: draft.id,
+            expectedRevision: draft.revision,
+            name: draft.name,
+            model: draft.model,
+            baseUrl: draft.baseUrl || undefined,
+            reasoningEffort: draft.effort || undefined,
+            authentication,
+          });
+    await operation(async () => {
+      try {
+        const result =
+          "expectedRevision" in payload
+            ? await bridge.updateEngineConfiguration(payload)
+            : await bridge.createEngineConfiguration(payload);
+        setUncertain(undefined);
+        setLatest(undefined);
+        setDraft(edit(result));
+        setDrafts((current) => {
+          const next = { ...current };
+          delete next[result.id];
+          return next;
+        });
+        setNotice("已保存，下一轮执行使用新配置。");
+        onChanged();
+      } catch (failure) {
+        if (!knownRejection(failure)) setUncertain(payload);
+        else {
+          setUncertain(undefined);
+          if ("expectedRevision" in payload && (failure as { statusCode?: number }).statusCode === 409) {
+            const values = await refresh();
+            setLatest(values.find((value) => value.id === payload.id));
+          }
+        }
+        throw failure;
+      }
+      await refresh();
+    });
+  };
+  const current = profiles.find((value) => value.id === draft.id);
+  const locked = busy || !!uncertain;
+  return (
+    <section className="engine-configurations" hidden={!active} aria-label="引擎配置">
+      <header className="workspace-header">
+        <div>
+          <h1>引擎配置</h1>
+          <p>当前执行设备的连接配置 · Codex</p>
+        </div>
+        <div className="form-actions">
+          <Badge variant="outline">本机保存</Badge>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy || !ready}
+            onClick={() =>
+              void operation(async () => {
+                await refresh();
+              })
+            }
+          >
+            重新读取配置
+          </Button>
+        </div>
+      </header>
+      <div className="engine-settings-content">
+        <p className="muted">配置由应用独立管理。模型与供应商的更改在下一轮执行生效，不影响正在运行的任务。</p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        <div className="engine-settings-layout">
+          <aside className="engine-profile-list" aria-label="已保存的引擎配置">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={locked || importUnknown}
+              onClick={() => {
+                select();
+                setTab("manual");
+              }}
+            >
+              新建配置
+            </Button>
+            <Button type="button" variant="ghost" disabled={locked || importUnknown} onClick={() => setTab("import")}>
+              从原生配置导入
+            </Button>
+            {profiles.length === 0 && <p className="muted">还没有连接配置。可以手动创建，或一次性导入。</p>}
+            {profiles.map((value) => (
+              <button
+                type="button"
+                key={value.id}
+                className={`engine-profile ${tab === "manual" && draft.id === value.id ? "selected" : ""}`}
+                disabled={locked || importUnknown}
+                onClick={() => {
+                  select(value);
+                  setTab("manual");
+                }}
+              >
+                <strong>{value.name}</strong>
+                <span>{value.model}</span>
+                <small>{value.endpointOrigin}</small>
+                <small>
+                  {value.authentication === "none" ? "无认证" : "API Key"} · {value.reasoningEffort ?? "引擎模型默认"}
+                </small>
+              </button>
+            ))}
+          </aside>
+          {tab === "manual" ? (
+            <form
+              className="engine-profile-form"
+              aria-label={draft.revision === undefined ? "新建引擎配置" : "编辑引擎配置"}
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+              }}
+            >
+              <h2>{draft.revision === undefined ? "新建配置" : (current?.name ?? "编辑配置")}</h2>
+              {uncertain && (
+                <p role="status">保存结果尚未确认。草稿已锁定，核对时仅重试同一个保存请求，不会新建另一份配置。</p>
+              )}
+              <fieldset disabled={locked || !ready}>
+                <div className="field">
+                  <Label htmlFor="engine-name">配置名称</Label>
+                  <Input
+                    id="engine-name"
+                    required
+                    maxLength={120}
+                    value={draft.name}
+                    onChange={(event) => change("name", event.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <Label htmlFor="engine-model">模型</Label>
+                  <Input
+                    id="engine-model"
+                    required
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={draft.model}
+                    onChange={(event) => change("model", event.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <Label htmlFor="engine-url">Responses 接口地址</Label>
+                  <Input
+                    id="engine-url"
+                    type="url"
+                    required={draft.revision === undefined}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder={draft.revision === undefined ? "https://api.openai.com/v1" : "留空以保留原完整地址"}
+                    value={draft.baseUrl}
+                    onChange={(event) => change("baseUrl", event.target.value)}
+                    aria-describedby="engine-url-hint"
+                  />
+                  <p id="engine-url-hint" className="muted">
+                    {current
+                      ? `当前站点：${current.endpointOrigin}。留空保留完整接口路径。`
+                      : "填写完整接口地址，不包含查询参数或用户凭据。"}
+                  </p>
+                </div>
+                <div className="field">
+                  <Label htmlFor="engine-effort">推理档位</Label>
+                  <select
+                    id="engine-effort"
+                    value={draft.effort}
+                    onChange={(event) => change("effort", event.target.value)}
+                  >
+                    <option value="">引擎模型默认</option>
+                    {["none", "minimal", "low", "medium", "high", "xhigh"].map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="muted">使用引擎返回的模型默认档位；模型不在目录中时，需要手动选择。</p>
+                </div>
+                <div className="field">
+                  <Label htmlFor="engine-auth">认证方式</Label>
+                  <select id="engine-auth" value={draft.auth} onChange={(event) => change("auth", event.target.value)}>
+                    {draft.revision !== undefined && <option value="keep">保留现有认证</option>}
+                    <option value="api-key">{draft.revision === undefined ? "API Key" : "替换 API Key"}</option>
+                    <option value="none">无认证</option>
+                  </select>
+                </div>
+                {draft.auth === "api-key" && (
+                  <div className="field">
+                    <Label htmlFor="engine-key">API Key</Label>
+                    <Input
+                      id="engine-key"
+                      type="password"
+                      required
+                      autoComplete="new-password"
+                      value={draft.key}
+                      onChange={(event) => change("key", event.target.value)}
+                    />
+                    <p className="muted">密钥仅写入，不会从服务回传或在配置列表中显示。</p>
+                  </div>
+                )}
+              </fieldset>
+              {latest && (
+                <div className="engine-conflict" role="status">
+                  <p>
+                    服务中已有版本 {latest.revision}：{latest.name} · {latest.model} · {latest.endpointOrigin}
+                    。当前草稿未丢弃。
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setDraft((value) => ({ ...value, revision: latest.revision }));
+                      setLatest(undefined);
+                      setError(undefined);
+                    }}
+                  >
+                    已比较，保留草稿
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setDraft(edit(latest));
+                      setLatest(undefined);
+                      setError(undefined);
+                    }}
+                  >
+                    放弃草稿，读取最新配置
+                  </Button>
+                </div>
+              )}
+              <div className="form-actions">
+                <Button type="submit" disabled={busy || !ready || !!latest}>
+                  {busy ? "正在保存…" : uncertain ? "核对保存结果" : "保存配置"}
+                </Button>
+                {draft.revision !== undefined && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={locked || !ready || !!latest}
+                    onClick={() => setConfirmDelete(!confirmDelete)}
+                  >
+                    删除配置
+                  </Button>
+                )}
+              </div>
+              {confirmDelete && (
+                <div className="engine-conflict">
+                  <p>确认删除这份连接配置？已绑定 Agent 或有未结束执行时，服务会拒绝删除。</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      void operation(async () => {
+                        await bridge.deleteEngineConfiguration(draft.id);
+                        setDraft(fresh());
+                        setConfirmDelete(false);
+                        setNotice("配置已删除。");
+                        onChanged();
+                        await refresh();
+                      })
+                    }
+                  >
+                    确认删除
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setConfirmDelete(false)}>
+                    保留配置
+                  </Button>
+                </div>
+              )}
+            </form>
+          ) : (
+            <div className="engine-profile-form">
+              <h2>一次性导入</h2>
+              <p className="muted">
+                只读选择的原生文件，预览后确认导入。之后不再跟踪或覆盖原生配置。当前支持 Responses 与 API Key /
+                无认证，OAuth 和系统钥匙串暂不支持。
+              </p>
+              <div className="field">
+                <Label htmlFor="native-config-path">Codex config.toml</Label>
+                <Input id="native-config-path" readOnly value={configPath ?? ""} />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || importUnknown || !ready}
+                  onClick={() =>
+                    void operation(async () => {
+                      const path = await bridge.chooseNativeEngineFile("config");
+                      if (path) {
+                        setConfigPath(path);
+                        setPreview(undefined);
+                      }
+                    })
+                  }
+                >
+                  选择配置文件
+                </Button>
+              </div>
+              <div className="field">
+                <Label htmlFor="native-auth-path">auth.json（可选）</Label>
+                <Input id="native-auth-path" readOnly value={authPath ?? ""} />
+                <div className="form-actions">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy || importUnknown || !ready}
+                    onClick={() =>
+                      void operation(async () => {
+                        const path = await bridge.chooseNativeEngineFile("auth");
+                        if (path) {
+                          setAuthPath(path);
+                          setPreview(undefined);
+                        }
+                      })
+                    }
+                  >
+                    选择认证文件
+                  </Button>
+                  {authPath && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={busy || importUnknown}
+                      onClick={() => {
+                        setAuthPath(undefined);
+                        setPreview(undefined);
+                      }}
+                    >
+                      不使用认证文件
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!configPath || busy || importUnknown || !ready}
+                onClick={() =>
+                  void operation(async () => {
+                    setPreview(await bridge.previewCodexImport({ configPath: configPath!, authPath }));
+                  })
+                }
+              >
+                预览导入
+              </Button>
+              {preview && (
+                <section className="engine-import-preview" aria-label="导入预览">
+                  <h3>{preview.supported ? "可以导入" : "当前无法导入"}</h3>
+                  <dl>
+                    <dt>模型</dt>
+                    <dd>{preview.model ?? "未识别"}</dd>
+                    <dt>接口站点</dt>
+                    <dd>{preview.endpointOrigin ?? "未识别"}</dd>
+                    <dt>认证</dt>
+                    <dd>
+                      {
+                        { "api-key": "API Key", none: "无认证", missing: "缺少凭据", unsupported: "暂不支持" }[
+                          preview.authentication
+                        ]
+                      }
+                    </dd>
+                  </dl>
+                  {preview.issues.length > 0 && (
+                    <ul>
+                      {preview.issues.map((value, index) => (
+                        <li key={index}>{value}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {preview.exclusions.length > 0 && (
+                    <>
+                      <h4>不会导入的设置</h4>
+                      <ul>
+                        {preview.exclusions.map((value, index) => (
+                          <li key={index}>{value}</li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  {importUnknown && <p role="status">导入结果未确认，重试会核对同一个导入，不会重复创建。</p>}
+                  <Button
+                    type="button"
+                    disabled={!preview.supported || busy || !ready}
+                    onClick={() =>
+                      void operation(async () => {
+                        try {
+                          const value = await bridge.confirmCodexImport(preview.id);
+                          setImportUnknown(false);
+                          setPreview(undefined);
+                          setDrafts((current) => ({ ...current, [draft.id]: draft }));
+                          setDraft(edit(value));
+                          setTab("manual");
+                          setNotice("已导入为应用独立配置。请在 Agent 配置中显式选择。");
+                          onChanged();
+                        } catch (failure) {
+                          setImportUnknown(!knownRejection(failure));
+                          throw failure;
+                        }
+                        await refresh();
+                      })
+                    }
+                  >
+                    {busy ? "正在导入…" : importUnknown ? "核对导入结果" : "确认导入"}
+                  </Button>
+                </section>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

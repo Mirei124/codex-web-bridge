@@ -11,6 +11,8 @@ import { KnowledgePage } from "./features/knowledge-page";
 import { CronClient } from "./features/cron/client";
 import { CronPage } from "./features/cron-page";
 import { AuthorizationPage } from "./features/authorization-page";
+import { EngineConfigurations } from "./features/engine-configurations";
+import { EngineBinding, type BindingDrafts } from "./features/engine-binding";
 import { ActivityPanel } from "./features/requests";
 
 export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
@@ -26,6 +28,9 @@ export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
 function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const cronClient = useMemo(() => new CronClient(bridge), [bridge]);
   const knowledgeClient = useMemo(() => new KnowledgeClient(bridge), [bridge]);
+  const bindingDrafts = useRef<BindingDrafts>(new Map());
+  const [configurationEpoch, setConfigurationEpoch] = useState(0);
+  const [agentBinding, setAgentBinding] = useState<{ agentId: string; configurationId: string | null }>();
   const agentDrafts = useRef<AgentDrafts>(new Map());
   const { desktop, snapshot, error, refresh } = useWorkbench(bridge);
   const [selectedAgent, setSelectedAgent] = useState<string>();
@@ -39,6 +44,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
     | "authorizations"
     | "knowledge"
     | "cron"
+    | "engine-configurations"
   >("welcome");
   useEffect(() => {
     if (!selectedAgent && snapshot?.agents[0]) setSelectedAgent(snapshot.agents[0].id);
@@ -54,6 +60,21 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
   const requests = snapshot?.pending.filter((value) => value.conversationId === selectedConversation) ?? [];
   const ready = desktop.status === "ready" && !!snapshot?.healthy && !snapshot.closing;
+  useEffect(() => {
+    let active = true;
+    setAgentBinding(undefined);
+    if (ready && selectedAgent)
+      void bridge.agentEngineConfiguration(selectedAgent).then(
+        (value) => {
+          if (active) setAgentBinding(value);
+        },
+        () => {},
+      );
+    return () => {
+      active = false;
+    };
+  }, [bridge, ready, selectedAgent, configurationEpoch]);
+  const configurationChanged = () => setConfigurationEpoch((value) => value + 1);
   const status =
     desktop.status === "starting"
       ? "正在连接"
@@ -110,6 +131,13 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         >
           知识库
         </Button>
+        <Button
+          type="button"
+          variant={mode === "engine-configurations" ? "secondary" : "ghost"}
+          onClick={() => setMode("engine-configurations")}
+        >
+          引擎配置
+        </Button>
         <div className="navigation-section">
           <div className="navigation-heading">
             <h2>Agent</h2>
@@ -128,7 +156,10 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                     setSelectedAgent(value.id);
                     setSelectedConversation(undefined);
                     setMode((current) =>
-                      current === "authorizations" || current === "knowledge" || current === "cron"
+                      current === "authorizations" ||
+                      current === "knowledge" ||
+                      current === "cron" ||
+                      current === "engine-configurations"
                         ? current
                         : "welcome",
                     );
@@ -237,6 +268,12 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             </Button>
           </div>
         )}
+        <EngineConfigurations
+          bridge={bridge}
+          active={mode === "engine-configurations"}
+          ready={ready}
+          onChanged={configurationChanged}
+        />
         <CronPage
           client={cronClient}
           snapshot={snapshot}
@@ -251,7 +288,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             }
           }}
         />
-        {mode === "cron" ? null : mode === "knowledge" ? (
+        {mode === "cron" || mode === "engine-configurations" ? null : mode === "knowledge" ? (
           <KnowledgePage client={knowledgeClient} ready={ready} onServiceCheck={() => void refresh()} />
         ) : mode === "authorizations" && snapshot ? (
           <AuthorizationPage
@@ -269,7 +306,22 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             }}
           />
         ) : mode === "agent-configuration" && agent ? (
-          <AgentConfiguration key={agent.id} bridge={bridge} agent={agent} drafts={agentDrafts.current} />
+          <AgentConfiguration
+            key={agent.id}
+            bridge={bridge}
+            agent={agent}
+            drafts={agentDrafts.current}
+            connection={
+              <EngineBinding
+                bridge={bridge}
+                agentId={agent.id}
+                ready={ready}
+                drafts={bindingDrafts.current}
+                onManage={() => setMode("engine-configurations")}
+                onBound={configurationChanged}
+              />
+            }
+          />
         ) : mode === "create-agent" ? (
           <CreateAgent
             bridge={bridge}
@@ -277,7 +329,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             onCreated={(value) => {
               setSelectedAgent(value.id);
               setSelectedConversation(undefined);
-              setMode("welcome");
+              setMode("agent-configuration");
               void refresh();
             }}
           />
@@ -293,25 +345,36 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             }}
           />
         ) : mode === "conversation" && conversation && agent ? (
-          <div className="conversation-layout">
-            <ConversationView
-              key={conversation.id}
-              bridge={bridge}
-              agent={agent}
-              conversation={conversation}
-              executions={executions}
-              canSend={ready}
-              steering={snapshot?.steering.filter((item) => item.conversationId === conversation.id) ?? []}
-              agentBlocked={
-                snapshot?.executions.some((value) => value.agentId === agent.id && value.status === "unknown") ?? false
-              }
-            />
-            <ActivityPanel
-              bridge={bridge}
-              executions={snapshot?.executions.filter((value) => value.agentId === agent.id) ?? []}
-              requests={requests}
-            />
-          </div>
+          <>
+            {!agentBinding?.configurationId && (
+              <div className="connection-banner" role="status">
+                {agentBinding ? "此 Agent 还未选择连接配置，暂时不能发送消息。" : "正在核对 Agent 的连接配置。"}
+                <Button type="button" size="sm" variant="outline" onClick={() => setMode("agent-configuration")}>
+                  配置 Agent
+                </Button>
+              </div>
+            )}
+            <div className="conversation-layout">
+              <ConversationView
+                key={conversation.id}
+                bridge={bridge}
+                agent={agent}
+                conversation={conversation}
+                executions={executions}
+                canSend={ready && agentBinding?.agentId === agent.id && !!agentBinding.configurationId}
+                steering={snapshot?.steering.filter((item) => item.conversationId === conversation.id) ?? []}
+                agentBlocked={
+                  snapshot?.executions.some((value) => value.agentId === agent.id && value.status === "unknown") ??
+                  false
+                }
+              />
+              <ActivityPanel
+                bridge={bridge}
+                executions={snapshot?.executions.filter((value) => value.agentId === agent.id) ?? []}
+                requests={requests}
+              />
+            </div>
+          </>
         ) : (
           <section className="welcome">
             <div className="welcome-top">
