@@ -75,7 +75,11 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
   );
   app.post<{
     Params: { id: string };
-    Body: Omit<Input, "id" | "authentication"> & { expectedRevision: number; authentication?: Input["authentication"] };
+    Body: Omit<Input, "id" | "authentication" | "baseUrl"> & {
+      baseUrl?: string;
+      expectedRevision: number;
+      authentication?: Input["authentication"];
+    };
   }>(
     "/engine-configurations/codex/:id",
     {

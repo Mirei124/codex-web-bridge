@@ -38,7 +38,8 @@ export class EngineConfigurationService {
   }
   update(
     id: string,
-    input: Omit<CodexConfiguration, "id" | "revision" | "engine" | "authentication"> & {
+    input: Omit<CodexConfiguration, "id" | "revision" | "engine" | "authentication" | "baseUrl"> & {
+      baseUrl?: string;
       expectedRevision: number;
       authentication?: CodexConfiguration["authentication"];
     },
@@ -56,6 +57,7 @@ export class EngineConfigurationService {
         engine: "codex",
         revision: expectedRevision + 1,
         authentication: fields.authentication ?? old.authentication,
+        baseUrl: fields.baseUrl ?? old.baseUrl,
       },
       expectedRevision,
     );

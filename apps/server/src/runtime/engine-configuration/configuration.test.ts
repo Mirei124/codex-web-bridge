@@ -196,6 +196,11 @@ it("versions owned edits with optimistic concurrency and preserves in-flight cre
     service.update(created.id, { expectedRevision: 1, name: "stale", model: "stale-model", baseUrl: input.baseUrl }),
   ).toThrow("已变化");
   expect(JSON.stringify(service.list())).not.toMatch(/old-private-key|new-private-key/);
+  const modelOnly = service.update(created.id, { expectedRevision: 2, name: "Model only", model: "third-model" });
+  expect(service.store.resolve(created.id, modelOnly.revision)).toMatchObject({
+    baseUrl: input.baseUrl,
+    authentication: { kind: "api-key", key: "new-private-key" },
+  });
 });
 it("requires a deletion guard, removes all private revisions and never recreates a deleted import", async () => {
   const { directory, source, environment } = await setup();
