@@ -23,16 +23,19 @@ status: in_progress
 - docs/product/requirements-round-2.md：第二轮讨论；R01/R03/R06 的三项核心结论已确认，其余建议仍待确认。
 - docs/product/README.md：阶段与执行证据入口。
 - docs/product/demo-implementation.md：Demo 覆盖、验证和限制；首版 639e769，本轮 6d78e1a。
-- docs/product/decisions-2026-11-04.md：最新界面、服务端职责、身份/引擎固定、上下文后置与已确认的 SSH 转发。
+- docs/product/decisions-2026-11-04.md：早期界面、服务端职责、身份/引擎固定、上下文后置与已确认的 SSH 转发。
 - docs/product/desktop-runtime-evaluation.md：Tauri/Electron 取舍依据，用户已决定沿用 Electron。
 - docs/product/pending-decisions.md：去除已确认和已后置内容后的剩余需求索引。
 
 - docs/implementation/runtime-rewrite.md：模块化实施方案及检查点证据；核心 1fc68a4，本机适配 24411ef，持久服务 506026f。
 - docs/implementation/local-runtime.md：真实本机服务启动、API、恢复策略、验证与能力边界。
 
+- docs/product/decisions-2026-11-09.md：后续目录连续会话、重试、知识库、浏览器与组件库修订。
+- docs/implementation/desktop-runtime.md：Electron/shadcn 真实开发入口、凭据边界及独立桌面验证。
+
 ## Next Step
 
-核心调度、本机 Codex、SQLite 和鉴权 HTTP/SSE 已完成首批实现。下一批由子 Agent 串行接 Electron 启动本机服务与 shadcn 最小真实界面；按 docs/implementation/runtime-rewrite.md 推进，保留旧 Bridge。目录切换、等待释放、工具边界插入、后台资源退出与真实审批/中断仍需验证；Claude、远端和 cc-switch 尚未接入，不提前宣称完成。
+核心、本机 Codex/SQLite/API 与 Electron/shadcn 最小真实链路已接通；用户尚未完成最终界面或 macOS 验收。按 docs/implementation/runtime-rewrite.md 继续验证引擎能力与 cc-switch 隔离，再分批扩展 Claude、远端及功能模块。原生审批、目录连续切换、等待释放、工具边界插入、后台资源退出仍需验证；安装包与 macOS 窗口行为后续实机验收。详细测试和截图仅保存在实现文档，不把首条链路当作完整产品交付。
 
 ## Change History
 
@@ -61,3 +64,5 @@ status: in_progress
 - 2026-11-09：用户授权记录模块化重写方案并让子 Agent 实际编码，覆盖此前纯界面阶段限制；按 docs/implementation/runtime-rewrite.md 推进真实实现，未决范围继续保留。
 
 - 2026-11-09：用户要求继续，子 Agent 完成本机适配 24411ef 与持久服务 506026f；主 Agent 评审并独立验证真实 HTTP 模型执行、优雅停止后新进程读回、同会话原生续聊。详细检查与限制保存在实现文档，目标仍未完成，不勾选完整后端/Electron 验收。
+
+- 2026-11-10：用户要求继续，子 Agent 接入独立 Electron 宿主与 shadcn 真实工作台。主 Agent 独立验证原生目录选择、真实模型输出、原生取消、重启读回和确认退出；边界与证据见 docs/implementation/desktop-runtime.md，整体任务仍 in_progress。

@@ -50,3 +50,13 @@ QA 可设置 `CWB_DESKTOP_DATA_DIR=/tmp/独立测试目录`，同时隔离 Elect
 验证：完整 Web 50 项（含新 8 项）、桌面 9 项、相关服务 16 项通过；三入口 Web 与桌面构建通过。主 Agent 在系统 Electron 44、临时隔离 profile 与真实显示环境独立验证了安全隔离、中文 Agent 创建、原生文件夹选择、中文会话、UI 发送真实 Codex 后得到固定标记 completed/pending0，以及 UI 取消一项真实原生执行后得到 cancelled/pending0/healthy。没有修改用户模型/供应商凭据。
 
 初次扫描发现消息区域角色与装饰字形待核对，已补 region 角色并替换为 SVG；主 Agent 对稳定状态的浅深主题最终复查均为 0 个违规、0 个待判断项。窗口 close 后应用与服务仍存活已验证；当前 Wayfire 环境尚未证实实际最小化状态，不能把标准 minimize 调用当作跨平台手工验收。主 Agent 也通过了同 profile 重启后名称/标题/终态保留，以及确认原生退出对话框后 launcher 退出 0、runtime.lock 释放的正常退出。真实原生审批仍未触发实测。
+
+## 独立验收截图
+
+2026-11-10，系统 Electron 44、Node 22.23.4。原生控件自动化使用独立临时 profile，并在 Linux/Wayfire 下选择 X11/GTK 后端；应用保留 sandbox 与 contextIsolation。测试目录、令牌和 owned 服务在确认正常退出后已清理。
+
+截图来自真实 Electron 会话，包含已完成的模型回复和已取消的原生调用。目录选择经过原生选择器授权；未用前端模拟替代。稳定主题下的最终 axe WCAG 2A/2AA 扫描为 0 个违规、0 个待判断项；主题动画中间色不作为稳定状态的对比度结论。
+
+![浅色真实工作台](../../assets/desktop-workbench-light.png)
+
+![深色真实工作台](../../assets/desktop-workbench-dark.png)
