@@ -44,6 +44,96 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     });
   });
   app.get("/health", async () => service.health());
+  app.addHook("preValidation", async (request) => {
+    if (
+      request.url.startsWith("/cron/") &&
+      request.body &&
+      typeof request.body === "object" &&
+      "timezone" in request.body
+    )
+      throw new RuntimeServiceError("计划统一使用执行设备本地时区，不支持计划时区覆盖", 400);
+  });
+  app.get("/cron/snapshot", async () => service.cron.snapshot());
+  app.post<{
+    Params: { id: string };
+    Body: { expectedRevision: number; name: string; expression: string; input: string };
+  }>(
+    "/cron/plans/:id/edit",
+    {
+      schema: {
+        params: objectBody({ id }, ["id"]),
+        body: objectBody(
+          {
+            expectedRevision: { type: "integer", minimum: 1 },
+            name: { type: "string", minLength: 1, maxLength: 200 },
+            expression: { type: "string", minLength: 1, maxLength: 200 },
+            input: text,
+          },
+          ["expectedRevision", "name", "expression", "input"],
+        ),
+      },
+    },
+    async (request) => service.cron.edit(request.params.id, request.body),
+  );
+  app.delete<{ Params: { id: string } }>(
+    "/cron/plans/:id",
+    { schema: { params: objectBody({ id }, ["id"]) } },
+    async (request) => {
+      service.cron.delete(request.params.id);
+      return { deleted: true };
+    },
+  );
+  app.post<{
+    Body: { id: string; name: string; expression: string; action: { type: string; payload: Record<string, unknown> } };
+  }>(
+    "/cron/plans",
+    {
+      schema: {
+        body: objectBody(
+          {
+            id,
+            name: { type: "string", minLength: 1, maxLength: 200 },
+            expression: { type: "string", minLength: 1, maxLength: 200 },
+            action: {
+              type: "object",
+              additionalProperties: false,
+              required: ["type", "payload"],
+              properties: {
+                type: { type: "string", minLength: 1, maxLength: 100 },
+                payload: { type: "object", additionalProperties: true },
+              },
+            },
+          },
+          ["id", "name", "expression", "action"],
+        ),
+      },
+    },
+    async (request, reply) => reply.code(201).send(service.cron.create(request.body)),
+  );
+  app.post<{ Params: { id: string }; Body: { enabled: boolean } }>(
+    "/cron/plans/:id/enabled",
+    {
+      schema: { params: objectBody({ id }, ["id"]), body: objectBody({ enabled: { type: "boolean" } }, ["enabled"]) },
+    },
+    async (request) => service.cron.setEnabled(request.params.id, request.body.enabled),
+  );
+  app.post<{ Params: { id: string }; Body: { requestId: string } }>(
+    "/cron/plans/:id/run",
+    {
+      schema: { params: objectBody({ id }, ["id"]), body: objectBody({ requestId: id }, ["requestId"]) },
+    },
+    async (request) => service.cron.runNow(request.params.id, request.body.requestId),
+  );
+  app.post<{ Params: { id: string } }>(
+    "/cron/plans/:id/cancel-pending",
+    {
+      schema: { params: objectBody({ id }, ["id"]) },
+    },
+    async (request) => {
+      service.cron.cancelPending(request.params.id);
+      return { cancelled: true };
+    },
+  );
   app.get("/snapshot", async () => ({
     ...service.health(),
     agents: service.store.agents(),

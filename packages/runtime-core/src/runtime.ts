@@ -135,6 +135,16 @@ export class Runtime {
     return entry.value;
   }
 
+  /** Explicit recovery for a proven never-started entry; never resets a model retry budget. */
+  resumeUnstarted(id: string): Execution {
+    const entry = this.requireEntry(id);
+    if (entry.value.attempts !== 0 || !this.terminal(entry) || this.owners.get(entry.value.agentId) === entry)
+      throw new Error("Execution is not a settled never-started entry");
+    const request = { id, conversationId: entry.value.conversationId, input: entry.value.input };
+    this.executions.delete(id);
+    return this.submit(request);
+  }
+
   getExecution(id: string): Execution {
     return this.requireEntry(id).value;
   }

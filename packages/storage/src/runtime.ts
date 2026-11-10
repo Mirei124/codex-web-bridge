@@ -239,8 +239,14 @@ export class RuntimeStorage {
       return this.event({ type: "execution.stored", conversationId: execution.conversationId, execution });
     });
   }
-  saveExecution(execution: StoredExecution): RuntimeEventEnvelope {
+  saveExecution(execution: StoredExecution, shutdownDeferredRun?: CronRun): RuntimeEventEnvelope {
+    if (
+      shutdownDeferredRun &&
+      (execution.id !== shutdownDeferredRun.executionId || execution.status !== "cancelled" || execution.attempts !== 0)
+    )
+      throw new Error("Shutdown deferral requires a confirmed never-started cancellation");
     return this.transaction(() => {
+      if (shutdownDeferredRun) this.saveCronRun({ ...shutdownDeferredRun, shutdownDeferred: true });
       if (
         this.storage.db
           .prepare("UPDATE runtime_executions SET status=?,payload=? WHERE id=?")

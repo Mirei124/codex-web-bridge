@@ -28,7 +28,7 @@ export class CronService {
     return {
       timezone: this.timezone(),
       ready: this.ready && !this.sealed,
-      plans: this.options.store.cronPlans(),
+      plans: this.options.store.cronPlans().filter((plan) => !plan.deletedAt),
       runs: this.options.store.cronRuns(),
     };
   }
@@ -71,11 +71,50 @@ export class CronService {
       enabled: true,
       createdAt: now,
       updatedAt: now,
-      nextDue: nextOccurrence(input.expression, now, timezone),
+      nextDue: this.validateNext(input.expression, now, timezone),
       cursorTimezone: timezone,
     };
     this.options.write(() => this.options.store.createCronPlan(plan));
     return plan;
+  }
+  edit(id: string, input: { expectedRevision: number; name: string; expression: string; input: string }): CronPlan {
+    this.options.assertWritable();
+    const plan = this.plan(id);
+    this.assertIdle(id);
+    if (plan.revision !== input.expectedRevision) throw new RuntimeServiceError("计划已变化，请重新读取");
+    if (plan.action.type !== "agent.message") throw new RuntimeServiceError("该动作不支持此编辑入口", 400);
+    const action = { ...plan.action, payload: { ...plan.action.payload, input: input.input } };
+    this.options.registry.require(action);
+    const now = this.clock().toISOString(),
+      timezone = this.timezone();
+    const updated = {
+      ...plan,
+      name: input.name,
+      expression: input.expression,
+      action,
+      revision: plan.revision + 1,
+      updatedAt: now,
+      nextDue: this.validateNext(input.expression, now, timezone),
+      cursorTimezone: timezone,
+    };
+    this.options.write(() => this.options.store.saveCronPlan(updated));
+    return updated;
+  }
+  delete(id: string): void {
+    this.options.assertWritable();
+    const plan = this.plan(id);
+    this.assertIdle(id);
+    const now = this.clock().toISOString();
+    // Keep a tombstone and run history so lost manual ACKs remain idempotent.
+    this.options.write(() =>
+      this.options.store.saveCronPlan({ ...plan, enabled: false, deletedAt: now, updatedAt: now }),
+    );
+  }
+  private assertIdle(id: string): void {
+    if (
+      this.options.store.cronRuns(id).some((run) => ["pending", "dispatching", "active", "unknown"].includes(run.state))
+    )
+      throw new RuntimeServiceError("计划仍有未完成项；请先处理执行或显式取消未入队合并项");
   }
   setEnabled(id: string, enabled: boolean): CronPlan {
     this.options.assertWritable();
@@ -126,19 +165,19 @@ export class CronService {
     this.options.assertWritable();
     const now = this.clock().toISOString(),
       timezone = this.timezone();
-    for (let plan of this.options.store.cronPlans()) {
+    for (let plan of this.options.store.cronPlans().filter((item) => !item.deletedAt)) {
       const active = this.options.store
         .cronRuns(plan.id)
         .find((run) => ["dispatching", "active", "unknown"].includes(run.state));
       if (active) {
         const observation = this.options.registry.require(active.action).inspect(active);
-        if (observation.state !== "absent") {
+        if (observation.state !== "absent" && observation.state !== "deferred") {
           const updated = { ...active, state: observation.state, error: observation.error, updatedAt: now };
           if (observation.state === "failed") plan = { ...plan, enabled: false, pauseReason: "failed", updatedAt: now };
           this.options.write(() =>
             this.options.store.finishCronRun(updated, observation.state === "failed" ? plan : undefined),
           );
-        } else if (active.state === "dispatching") {
+        } else if (observation.state === "deferred" || active.state === "dispatching") {
           // No runtime row means write-before-execute submit never committed. Keep
           // this identity separate from the newer coalesced pending slot.
           const handler = this.options.registry.require(active.action);
@@ -206,9 +245,16 @@ export class CronService {
     };
     return this.options.write(() => this.options.store.triggerCron(plan, run, requestId));
   }
+  private validateNext(expression: string, now: string, timezone: string): string {
+    try {
+      return nextOccurrence(expression, now, timezone);
+    } catch (error) {
+      throw new RuntimeServiceError(error instanceof Error ? error.message : "无效 Cron 表达式", 400);
+    }
+  }
   private plan(id: string): CronPlan {
     const plan = this.options.store.cronPlans().find((item) => item.id === id);
-    if (!plan) throw new RuntimeServiceError("计划不存在", 404);
+    if (!plan || plan.deletedAt) throw new RuntimeServiceError("计划不存在", 404);
     return plan;
   }
 }

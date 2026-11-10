@@ -1,7 +1,9 @@
 import type { CronAction, CronRun } from "@cwb/runtime-core";
+import { RuntimeServiceError } from "../service-errors.js";
 
 export type CronActionObservation =
   | { readonly state: "absent" }
+  | { readonly state: "deferred" }
   | { readonly state: "active" | "unknown" | "completed" | "failed" | "cancelled"; readonly error?: string };
 
 /** Registration is server-owned, not a renderer/plugin escape hatch around authorization. */
@@ -22,7 +24,7 @@ export class CronActionRegistry {
   }
   require(action: CronAction): CronActionHandler {
     const handler = this.handlers.get(action.type);
-    if (!handler) throw new Error(`Unsupported cron action: ${action.type}`);
+    if (!handler) throw new RuntimeServiceError(`Unsupported cron action: ${action.type}`, 400);
     handler.validate(action.payload);
     return handler;
   }

@@ -22,6 +22,8 @@ import { CodexRpcError, type ApprovalDecision } from "@cwb/codex-client";
 import { RuntimeServiceError } from "./service-errors.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { resolve } from "node:path";
+import { CronService } from "./cron/service.js";
+import { CronActionRegistry } from "./cron/actions.js";
 export { RuntimeServiceError };
 interface NativeAdapter extends EngineAdapter {
   steerExecution?(executionId: string, attempt: number, nativeTurnId: string, text: string): Promise<void>;
@@ -55,6 +57,7 @@ export interface RuntimeServiceOptions {
 export class RuntimeService {
   readonly store: RuntimeStorage;
   readonly knowledge: KnowledgeService;
+  readonly cron: CronService;
   private readonly runtime: Runtime;
   private readonly files: AgentFiles;
   private readonly documentErrors = new Map<string, string>();
@@ -139,6 +142,73 @@ export class RuntimeService {
     this.runtime.registerEngine(durable);
     for (const agent of this.store.agents()) this.runtime.createAgent(agent);
     for (const conversation of this.store.conversations()) this.runtime.createConversation(conversation);
+    const registry = new CronActionRegistry();
+    registry.register({
+      type: "agent.message",
+      retryOwner: "runtime",
+      validate: (payload) => {
+        if (
+          typeof payload.conversationId !== "string" ||
+          typeof payload.input !== "string" ||
+          !payload.input.trim() ||
+          payload.input.length > 1_000_000 ||
+          Object.keys(payload).some((key) => !["conversationId", "input"].includes(key))
+        )
+          throw new RuntimeServiceError("Agent 定时动作需要已有会话与非空消息", 400);
+        if (!this.store.conversations().some((item) => item.id === payload.conversationId))
+          throw new RuntimeServiceError("绑定会话不存在", 404);
+      },
+      canDispatch: (run) => {
+        this.assertWritable();
+        const conversation = this.store.conversations().find((item) => item.id === run.action.payload.conversationId)!;
+        return !this.store.hasUnknown(conversation.agentId);
+      },
+      inspect: (run) => {
+        const execution = this.store.execution(run.executionId);
+        if (!execution) return { state: "absent" };
+        if (
+          execution.attempts === 0 &&
+          (execution.status === "paused" || (execution.status === "cancelled" && run.shutdownDeferred))
+        )
+          return { state: "deferred" };
+        if (["queued", "running", "retrying", "paused"].includes(execution.status)) return { state: "active" };
+        return { state: execution.status as "completed" | "failed" | "cancelled" | "unknown", error: execution.error };
+      },
+      dispatch: (run) => {
+        const request = {
+          id: run.executionId,
+          conversationId: run.action.payload.conversationId as string,
+          input: run.action.payload.input as string,
+        };
+        const previous = this.store.execution(run.executionId);
+        if (!previous) this.submit(request);
+        else {
+          if (
+            previous.attempts !== 0 ||
+            !(previous.status === "paused" || (previous.status === "cancelled" && run.shutdownDeferred))
+          )
+            throw new RuntimeServiceError("该执行不满足安全未开始恢复条件");
+          this.assertWritable();
+          if (
+            this.liveIds.has(previous.id) &&
+            !["failed", "cancelled"].includes(this.runtime.getExecution(previous.id).status)
+          )
+            throw new RuntimeServiceError("未开始执行仍在收尾，请稍后核对");
+          this.commit(() => this.store.saveExecution({ ...previous, status: "queued", error: undefined }));
+          if (this.liveIds.has(previous.id)) this.runtime.resumeUnstarted(previous.id);
+          else {
+            this.liveIds.add(previous.id);
+            this.runtime.submit(request);
+          }
+        }
+      },
+    });
+    this.cron = new CronService({
+      store: this.store,
+      registry,
+      assertWritable: () => this.assertWritable(),
+      write: (operation) => this.write(operation),
+    });
   }
 
   health(): { healthy: boolean; closing: boolean } {
@@ -414,6 +484,7 @@ export class RuntimeService {
 
   /** Confirm all owned execution stops before the API/DB owner closes those resources. */
   async stopOwnedExecutions(): Promise<void> {
+    this.cron.seal();
     this.closing = true;
     const failures: unknown[] = [];
     const ids = [...this.liveIds];
@@ -421,7 +492,14 @@ export class RuntimeService {
       for (const id of ids) {
         if (!states.includes(this.runtime.getExecution(id).status)) continue;
         try {
-          await this.cancel(id);
+          const before = this.store.execution(id)!;
+          const cronRun = this.store.cronRuns().find((run) => run.executionId === id);
+          if (cronRun && before.attempts === 0 && this.runtime.getExecution(id).status === "queued") {
+            await this.runtime.cancel(id);
+            if (this.runtime.getExecution(id).status !== "cancelled")
+              throw new RuntimeServiceError("未开始执行未确认停止");
+            this.commit(() => this.store.saveExecution({ ...before, status: "cancelled" }, cronRun));
+          } else await this.cancel(id);
         } catch (error) {
           failures.push(error);
         }

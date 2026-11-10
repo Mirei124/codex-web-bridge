@@ -43,6 +43,25 @@ function fixture(options: Partial<RuntimeOptions> = {}) {
 }
 
 describe("Runtime scheduling", () => {
+  it("resumes only settled never-started entries without resetting an attempted execution", async () => {
+    let deny = true;
+    const { runtime, submit, starts } = fixture({
+      authorize: () => {
+        if (deny) throw new Error("temporarily blocked");
+      },
+    });
+    submit("blocked");
+    await flush();
+    expect(runtime.getExecution("blocked")).toMatchObject({ status: "failed", attempts: 0 });
+    deny = false;
+    runtime.resumeUnstarted("blocked");
+    await flush();
+    expect(starts).toHaveLength(1);
+    expect(() => runtime.resumeUnstarted("blocked")).toThrow("never-started");
+    starts[0]!.result.resolve({ output: "done" });
+    await flush();
+    expect(() => runtime.resumeUnstarted("blocked")).toThrow("never-started");
+  });
   it("serializes an Agent across conversations while other Agents advance independently", async () => {
     const { runtime, starts, submit } = fixture();
     submit("first");

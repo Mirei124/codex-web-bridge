@@ -16,6 +16,7 @@ export interface CronPlan {
   /** Absolute cursor computed using the execution device timezone. Not a user setting. */
   readonly nextDue: string;
   readonly cursorTimezone: string;
+  readonly deletedAt?: string;
 }
 export type CronRunState = "pending" | "dispatching" | "active" | "unknown" | "completed" | "failed" | "cancelled";
 export interface CronRun {

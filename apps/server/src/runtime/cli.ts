@@ -74,9 +74,14 @@ async function main() {
   }
   try {
     const address = await app.listen({ host: "127.0.0.1", port });
+    service.cron.start();
     console.info(`Runtime listening at ${address}; local token file: ${tokenFile}`);
     notifyParent({ type: "cwb.runtime.ready", address });
   } catch (error) {
+    // Cron may have dispatched only after listen succeeded; confirm owned shutdown
+    // before releasing durable state or its single-owner lock.
+    await service.stopOwnedExecutions();
+    await app.close();
     store.close();
     await releaseLock();
     throw error;
