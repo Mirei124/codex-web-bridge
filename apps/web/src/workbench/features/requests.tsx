@@ -35,7 +35,15 @@ function parseQuestions(params: Record<string, unknown>): Question[] {
     ];
   });
 }
-export function PendingRequest({ bridge, request }: { bridge: DesktopBridge; request: StoredPendingRequest }) {
+export function PendingRequest({
+  bridge,
+  request,
+  disabled = false,
+}: {
+  bridge: DesktopBridge;
+  request: StoredPendingRequest;
+  disabled?: boolean;
+}) {
   const { run, busy, error } = useAction();
   const formId = useId();
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -75,7 +83,17 @@ export function PendingRequest({ bridge, request }: { bridge: DesktopBridge; req
   );
   return (
     <section className="request-block">
-      <h3>{request.state === "unknown" ? "请求需要重新核对" : isApproval ? "等待你的批准" : "需要你的回答"}</h3>
+      <h3>
+        {request.state === "unknown" || responseUnknown
+          ? "请求需要重新核对"
+          : request.state === "responding"
+            ? "正在发送回答"
+            : request.state === "submitted" || locallySubmitted
+              ? "等待原生确认"
+              : isApproval
+                ? "等待你的批准"
+                : "需要你的回答"}
+      </h3>
       {typeof params.reason === "string" && <p>{params.reason}</p>}
       {typeof params.command === "string" && <pre className="command-preview">{params.command}</pre>}
       {typeof params.cwd === "string" && <p className="field-hint">工作目录：{params.cwd}</p>}
@@ -97,6 +115,7 @@ export function PendingRequest({ bridge, request }: { bridge: DesktopBridge; req
               disabled={
                 busy ||
                 submitted ||
+                disabled ||
                 (params.networkApprovalContext != null && !networkScope) ||
                 (request.method === "item/fileChange/requestApproval" && params.grantRoot != null)
               }
@@ -121,7 +140,7 @@ export function PendingRequest({ bridge, request }: { bridge: DesktopBridge; req
               type="button"
               size="sm"
               variant="outline"
-              disabled={busy || submitted}
+              disabled={busy || submitted || disabled}
               onClick={() => {
                 void run(() =>
                   submit({
@@ -142,7 +161,7 @@ export function PendingRequest({ bridge, request }: { bridge: DesktopBridge; req
               type="button"
               size="sm"
               variant="ghost"
-              disabled={busy || submitted}
+              disabled={busy || submitted || disabled}
               onClick={() => {
                 void run(() =>
                   submit({
@@ -193,6 +212,7 @@ export function PendingRequest({ bridge, request }: { bridge: DesktopBridge; req
                   name={question.id}
                   value={answers[question.id] ?? ""}
                   required
+                  disabled={busy || submitted || disabled}
                   onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value })}
                 >
                   <option value="" disabled>
@@ -213,6 +233,7 @@ export function PendingRequest({ bridge, request }: { bridge: DesktopBridge; req
                   type={question.isSecret ? "password" : "text"}
                   value={answers[question.id] ?? ""}
                   required
+                  disabled={busy || submitted || disabled}
                   autoComplete={question.isSecret ? "off" : undefined}
                   onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value })}
                 />
@@ -224,6 +245,7 @@ export function PendingRequest({ bridge, request }: { bridge: DesktopBridge; req
                     id={`question-${formId}-${index}-other`}
                     name={`${question.id}-other`}
                     required
+                    disabled={busy || submitted || disabled}
                     type={question.isSecret ? "password" : "text"}
                     value={answers[question.id + "-other"] ?? ""}
                     onChange={(event) => setAnswers({ ...answers, [question.id + "-other"]: event.target.value })}
@@ -232,7 +254,7 @@ export function PendingRequest({ bridge, request }: { bridge: DesktopBridge; req
               )}
             </div>
           ))}
-          <Button type="submit" size="sm" disabled={busy || submitted}>
+          <Button type="submit" size="sm" disabled={busy || submitted || disabled}>
             {busy ? "正在提交…" : "提交回答"}
           </Button>
         </form>

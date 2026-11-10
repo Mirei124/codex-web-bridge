@@ -6,6 +6,7 @@ import { useWorkbench } from "./use-workbench";
 import { CreateAgent, CreateConversation } from "./features/create-forms";
 import { ConversationView } from "./features/conversation";
 import { AgentConfiguration, type AgentDrafts } from "./features/agent-configuration";
+import { AuthorizationPage } from "./features/authorization-page";
 import { ActivityPanel } from "./features/requests";
 
 export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
@@ -24,7 +25,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const [selectedAgent, setSelectedAgent] = useState<string>();
   const [selectedConversation, setSelectedConversation] = useState<string>();
   const [mode, setMode] = useState<
-    "welcome" | "create-agent" | "create-conversation" | "conversation" | "agent-configuration"
+    "welcome" | "create-agent" | "create-conversation" | "conversation" | "agent-configuration" | "authorizations"
   >("welcome");
   useEffect(() => {
     if (!selectedAgent && snapshot?.agents[0]) setSelectedAgent(snapshot.agents[0].id);
@@ -67,6 +68,13 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             <span>本机工作区</span>
           </div>
         </header>
+        <Button
+          type="button"
+          variant={mode === "authorizations" ? "secondary" : "ghost"}
+          onClick={() => setMode("authorizations")}
+        >
+          授权管理{snapshot?.pending.length ? ` (${snapshot.pending.length})` : ""}
+        </Button>
         <div className="navigation-section">
           <div className="navigation-heading">
             <h2>Agent</h2>
@@ -84,7 +92,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                   onClick={() => {
                     setSelectedAgent(value.id);
                     setSelectedConversation(undefined);
-                    setMode("welcome");
+                    setMode((current) => (current === "authorizations" ? current : "welcome"));
                   }}
                 >
                   <span className="agent-avatar" aria-hidden="true">
@@ -190,7 +198,22 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             </Button>
           </div>
         )}
-        {mode === "agent-configuration" && agent ? (
+        {mode === "authorizations" && snapshot ? (
+          <AuthorizationPage
+            bridge={bridge}
+            snapshot={snapshot}
+            ready={ready}
+            onRefresh={() => void refresh()}
+            onOpenConversation={(conversationId) => {
+              const value = snapshot.conversations.find((item) => item.id === conversationId);
+              if (value) {
+                setSelectedAgent(value.agentId);
+                setSelectedConversation(value.id);
+                setMode("conversation");
+              }
+            }}
+          />
+        ) : mode === "agent-configuration" && agent ? (
           <AgentConfiguration key={agent.id} bridge={bridge} agent={agent} drafts={agentDrafts.current} />
         ) : mode === "create-agent" ? (
           <CreateAgent

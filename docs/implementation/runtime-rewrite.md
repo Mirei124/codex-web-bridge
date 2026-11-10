@@ -155,3 +155,12 @@ Codex developerInstructions，不替换 baseInstructions；memory 只保存不�
 
 验证：服务33、适配器15（2 opt-in 跳过）、存储10、Web59、桌面17项测试通过，
 服务/桌面/Web构建通过。新授权管理整页在下一独立检查点接入。
+
+### 检查点 10：独立授权管理整页
+
+桌面全局待授权/待回答工作区复用检查点9的精确目标与持久响应状态；按Agent与状态显式
+筛选，切左侧Agent不改变全局列表，隐藏卡片保留草稿。支持单次原生决策、问题回答、跳回
+会话与unknown只读核对；不呈现尚未生效的本会话/永久授权或撤销管理控件。
+
+Web63项及全部Web入口构建通过，具体范围与独立HTTP/native能力证据见
+[授权管理说明](authorization-management.md)。主Agent已独立通过真实Electron全局筛选、拒绝/允许、会话终态与浅深主题axe0/0验收（受控fixture，无外部模型调用）。

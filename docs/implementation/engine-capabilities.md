@@ -40,8 +40,8 @@
 
 [Hooks 文档](https://learn.chatgpt.com/docs/hooks)中的模型请求前后 Hook 输出仅作诊断，
 不能阻止模型请求；工具 Hook 亦非所有执行路径的全局屏障。当前不声称已证明安全释放
-执行位，继续保留原 slot。后续正在验证私有 stdio blocking 请求的 lease 释放、
-回答持久化后重获 slot 再回原生 RPC 的方案；未证明前不宣称完成。
+执行位，继续保留原 slot。私有 stdio blocking 请求及并行收尾已实测；
+用户确认保留严格串行、暂缓等待释放。未来若继续该能力，仍需可靠静止屏障，不能仅凭 pending 释放。
 
 ## 供应商与原生历史
 
