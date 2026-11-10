@@ -213,6 +213,49 @@ it("guards referenced deletion, unknown fields and credential readback through t
   );
 });
 
+it("preserves the complete private endpoint and authentication when omitted from an HTTP edit", async () => {
+  const { post, createAgent, starts } = await setup();
+  const id = randomUUID(),
+    baseUrl = "http://127.0.0.1:4567/provider/custom/v1",
+    key = "fixture-key-preserved-on-edit";
+  expect(
+    (
+      await post("/engine-configurations/codex", {
+        id,
+        name: "Original",
+        model: "model-one",
+        baseUrl,
+        reasoningEffort: "high",
+        authentication: { kind: "api-key", key },
+      })
+    ).statusCode,
+  ).toBe(201);
+  const response = await post(`/engine-configurations/codex/${id}`, {
+    expectedRevision: 1,
+    name: "Edited",
+    model: "model-two",
+    reasoningEffort: "low",
+  });
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toMatchObject({
+    id,
+    revision: 2,
+    model: "model-two",
+    endpointOrigin: "http://127.0.0.1:4567",
+    authentication: "api-key",
+  });
+  expect(response.body).not.toContain(key);
+  expect(response.body).not.toContain("/provider/custom/v1");
+  await createAgent("a", id);
+  expect(
+    (await post("/executions", { id: "edited-profile", conversationId: "conversation-a", input: "hello" })).statusCode,
+  ).toBe(202);
+  await vi.waitFor(() => expect(starts).toHaveLength(1));
+  expect(starts[0]!.launch.model).toBe("model-two");
+  expect(starts[0]!.launch.environment.CWB_CODEX_API_KEY).toBe(key);
+  expect(await readFile(join(starts[0]!.launch.environment.CODEX_HOME!, "config.toml"), "utf8")).toContain(baseUrl);
+});
+
 it("rejects old application databases without falling back to a native home", async () => {
   const directory = await mkdtemp(join(tmpdir(), "cwb-old-runtime-")),
     store = new RuntimeStorage(":memory:");

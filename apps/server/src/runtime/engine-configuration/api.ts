@@ -89,7 +89,6 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
           "expectedRevision",
           "name",
           "model",
-          "baseUrl",
         ]),
       },
     },
