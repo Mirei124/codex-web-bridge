@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import {
+  agentInput,
+  applicationUrl,
+  conversationInput,
+  messageInput,
+  responseInput,
+  trustedFrame,
+} from "./bridge-policy.js";
+describe("desktop capability policy", () => {
+  it("accepts only the exact application main frame from the owned webContents", () => {
+    expect(trustedFrame({ url: applicationUrl, parent: null }, 1, 1)).toBe(true);
+    expect(trustedFrame({ url: applicationUrl, parent: {} }, 1, 1)).toBe(false);
+    expect(trustedFrame({ url: "https://example.com", parent: null }, 1, 1)).toBe(false);
+    expect(trustedFrame({ url: applicationUrl + "?other", parent: null }, 1, 1)).toBe(false);
+    expect(trustedFrame({ url: applicationUrl, parent: null }, 1, 2)).toBe(false);
+  });
+  it("rejects arbitrary paths, extra request keys and unavailable engines", () => {
+    expect(() => conversationInput({ id: "c", agentId: "a", cwd: "/private" }, new Set())).toThrow("native picker");
+    expect(conversationInput({ id: "c", agentId: "a", cwd: "/selected" }, new Set(["/selected"])).cwd).toBe(
+      "/selected",
+    );
+    expect(() => agentInput({ id: "a", engine: "claude" })).toThrow("Only Codex");
+    expect(() => messageInput({ id: "e", conversationId: "c", input: "hello", url: "http://evil" })).toThrow(
+      "Invalid desktop",
+    );
+    expect(() => messageInput({ id: "../escape", conversationId: "c", input: "hello" })).toThrow("identifier");
+  });
+  it("preserves native RPC identifier types and permits no ambiguous response", () => {
+    expect(responseInput({ executionId: "e", requestId: 77, decision: "decline" }).requestId).toBe(77);
+    expect(responseInput({ executionId: "e", requestId: "77", answers: { q: ["answer"] } }).requestId).toBe("77");
+    expect(() => responseInput({ executionId: "e", requestId: 77, decision: "accept", answers: {} })).toThrow(
+      "one response",
+    );
+  });
+});

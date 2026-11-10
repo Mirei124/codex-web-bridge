@@ -1,0 +1,270 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+import { EventEmitter } from "node:events";
+import type { Agent, Conversation, RuntimeEventEnvelope, StoredExecution } from "@cwb/runtime-core";
+import type { DesktopState, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
+
+export interface RuntimeHostOptions {
+  nodeExecutable: string;
+  serverEntry: string;
+  dataDirectory: string;
+  tokenFile: string;
+  startupTimeoutMs?: number;
+  stopTimeoutMs?: number;
+}
+/** Owns an independent system-Node service. No native SQLite module is loaded by Electron. */
+export class RuntimeHost extends EventEmitter {
+  private child?: ChildProcess;
+  private base?: string;
+  private token?: string;
+  private abort?: AbortController;
+  private stopping?: Promise<void>;
+  private status: DesktopState = { status: "starting" };
+  constructor(private readonly options: RuntimeHostOptions) {
+    super();
+  }
+  state(): DesktopState {
+    return { ...this.status };
+  }
+
+  async start(): Promise<void> {
+    if (!isAbsolute(this.options.nodeExecutable)) {
+      const error = new Error("请设置 CWB_NODE_EXECUTABLE 为系统 Node 的绝对路径。");
+      this.setState({ status: "failed", message: error.message });
+      throw error;
+    }
+    this.setState({ status: "starting" });
+    const child = spawn(
+      this.options.nodeExecutable,
+      [
+        this.options.serverEntry,
+        "--data-dir",
+        this.options.dataDirectory,
+        "--token-file",
+        this.options.tokenFile,
+        "--port",
+        "0",
+      ],
+      {
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
+        windowsHide: true,
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined },
+      },
+    );
+    this.child = child;
+    child.once("exit", () => {
+      this.abort?.abort();
+      if (this.status.status !== "stopping")
+        this.setState({ status: "failed", message: "本机服务已断开，请重新启动应用并核对未完成的执行。" });
+    });
+    try {
+      const address = await new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("本机服务启动超时。请检查 Node 与 Codex 安装。")),
+          this.options.startupTimeoutMs ?? 20_000,
+        );
+        const failed = () => {
+          clearTimeout(timer);
+          reject(new Error("本机服务启动失败。请检查系统 Node 版本、Codex 与数据目录。"));
+        };
+        child.once("error", failed);
+        child.once("exit", failed);
+        child.on("message", (message) => {
+          const value = message as { type?: string; address?: string };
+          if (value.type !== "cwb.runtime.ready" || typeof value.address !== "string") return;
+          let url: URL;
+          try {
+            url = new URL(value.address);
+          } catch {
+            failed();
+            return;
+          }
+          if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port) {
+            failed();
+            return;
+          }
+          clearTimeout(timer);
+          child.removeListener("error", failed);
+          child.removeListener("exit", failed);
+          resolve(url.origin);
+        });
+      });
+      this.base = address;
+      this.token = (await readFile(this.options.tokenFile, "utf8")).trim();
+      const snapshot = await this.snapshot();
+      this.setState({ status: "ready" });
+      this.abort = new AbortController();
+      void this.events(this.abort.signal, snapshot.sequence);
+    } catch (error) {
+      this.setState({ status: "failed", message: error instanceof Error ? error.message : "本机服务不可用" });
+      // Startup rollback may terminate this newly owned child, never an unrelated daemon.
+      await this.rollback(child);
+      throw error;
+    }
+  }
+
+  snapshot(): Promise<RuntimeSnapshot> {
+    return this.call("GET", "/snapshot");
+  }
+  createAgent(input: { id: string; engine: "codex" }): Promise<Agent> {
+    return this.call("POST", "/agents", input);
+  }
+  createConversation(input: { id: string; agentId: string; cwd: string }): Promise<Conversation> {
+    return this.call("POST", "/conversations", input);
+  }
+  sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution> {
+    return this.call("POST", "/executions", input);
+  }
+  cancelExecution(id: string): Promise<StoredExecution> {
+    return this.call("POST", `/executions/${encodeURIComponent(id)}/cancel`);
+  }
+  reconcileExecution(id: string): Promise<StoredExecution> {
+    return this.call("POST", `/executions/${encodeURIComponent(id)}/reconcile`);
+  }
+  async respond(input: NativeResponse): Promise<void> {
+    await this.call("POST", "/requests/respond", input);
+  }
+
+  stop(): Promise<void> {
+    return (this.stopping ??= this.stopOwned().catch((error) => {
+      this.stopping = undefined;
+      throw error;
+    }));
+  }
+  private async stopOwned(): Promise<void> {
+    const child = this.child;
+    if (!child || child.exitCode !== null || child.signalCode !== null) {
+      this.abort?.abort();
+      return;
+    }
+    this.setState({ status: "stopping" });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const cleanup = () => {
+          clearTimeout(timer);
+          child.removeListener("exit", exited);
+          child.removeListener("message", message);
+        };
+        const fail = (error: Error) => {
+          cleanup();
+          reject(error);
+        };
+        const exited = (code: number | null) => {
+          cleanup();
+          code === 0 ? resolve() : reject(new Error("服务异常退出，未完成的执行需要核对。"));
+        };
+        const message = (value: unknown) => {
+          if ((value as { type?: string })?.type === "cwb.runtime.shutdownFailed")
+            fail(new Error("服务无法确认所有执行已停止，请检查状态后重试。"));
+        };
+        const timer = setTimeout(
+          () => fail(new Error("无法确认本机服务停止。应用将保持打开，请检查执行状态后重试。")),
+          this.options.stopTimeoutMs ?? 20_000,
+        );
+        child.once("exit", exited);
+        child.on("message", message);
+        child.send?.({ type: "cwb.runtime.shutdown" }, (error) => {
+          if (error) fail(error);
+        });
+      });
+      this.abort?.abort();
+    } catch (error) {
+      this.setState({ status: "failed", message: error instanceof Error ? error.message : "停止失败" });
+      throw error;
+    }
+  }
+
+  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    if (!this.base || !this.token) throw new Error("本机服务尚未就绪");
+    const response = await fetch(this.base + path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const result = (await response.json()) as T & { message?: string };
+    if (!response.ok) throw new Error(result.message ?? "本机服务操作失败");
+    return result;
+  }
+
+  private async events(signal: AbortSignal, sequence: number): Promise<void> {
+    while (!signal.aborted) {
+      try {
+        const response = await fetch(`${this.base}/events/stream?after=${sequence}`, {
+          headers: { Authorization: `Bearer ${this.token}` },
+          signal,
+        });
+        if (!response.ok || !response.body) throw new Error("事件连接不可用");
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        try {
+          while (!signal.aborted) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            buffer += decoder.decode(chunk.value, { stream: true });
+            let boundary: number;
+            while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+              const frame = buffer.slice(0, boundary);
+              buffer = buffer.slice(boundary + 2);
+              const data = frame
+                .split("\n")
+                .find((line) => line.startsWith("data: "))
+                ?.slice(6);
+              if (!data) continue;
+              const event = JSON.parse(data) as RuntimeEventEnvelope;
+              if (!Number.isSafeInteger(event.sequence) || event.sequence <= sequence) continue;
+              sequence = event.sequence;
+              this.emit("runtime-event", event);
+            }
+          }
+        } finally {
+          await reader.cancel().catch(() => {});
+          reader.releaseLock();
+        }
+      } catch {
+        /* The child's exit event reports lifecycle failure; stream reconnect retains its cursor. */
+      }
+      if (!signal.aborted)
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", done);
+            resolve();
+          };
+          const timer = setTimeout(done, 500);
+          signal.addEventListener("abort", done, { once: true });
+        });
+    }
+  }
+  private async rollback(child: ChildProcess): Promise<void> {
+    const wait = (timeout: number) =>
+      new Promise<boolean>((resolve) => {
+        if (child.exitCode !== null || child.signalCode !== null) {
+          resolve(true);
+          return;
+        }
+        const finish = (result: boolean) => {
+          clearTimeout(timer);
+          child.removeListener("exit", exited);
+          resolve(result);
+        };
+        const exited = () => finish(true);
+        const timer = setTimeout(() => finish(false), timeout);
+        child.once("exit", exited);
+      });
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    child.kill("SIGTERM");
+    if (await wait(2000)) return;
+    child.kill("SIGKILL");
+    if (!(await wait(2000))) throw new Error("启动失败且无法确认新服务进程已退出，请检查本机进程。");
+  }
+  private setState(state: DesktopState): void {
+    this.status = state;
+    this.emit("state", this.state());
+  }
+}

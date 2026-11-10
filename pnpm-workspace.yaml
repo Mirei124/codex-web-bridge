@@ -5,4 +5,5 @@ allowBuilds:
   better-sqlite3: true
   cpu-features: true
   esbuild: true
+  electron: true
   ssh2: true

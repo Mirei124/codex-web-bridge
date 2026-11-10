@@ -1,0 +1,50 @@
+import { createServer } from "node:http";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+const args = process.argv.slice(2);
+const directory = args[args.indexOf("--data-dir") + 1];
+const tokenFile = args[args.indexOf("--token-file") + 1];
+const rejectOnce = directory.includes("reject-stop");
+const slow = directory.includes("slow-start");
+await writeFile(tokenFile, "fixture-token-not-a-user-secret", { mode: 0o600 });
+await writeFile(join(directory, "owned.pid"), String(process.pid));
+const streams = new Set();
+const server = createServer((request, response) => {
+  if (request.url.startsWith("/events/stream")) {
+    response.writeHead(200, { "Content-Type": "text/event-stream" });
+    response.write(
+      'id: 8\ndata: {"sequence":8,"event":{"type":"agent.created","agent":{"id":"fixture","engine":"codex"}}}\n\n',
+    );
+    streams.add(response);
+    response.on("close", () => streams.delete(response));
+  } else {
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(
+      JSON.stringify({
+        healthy: true,
+        closing: false,
+        agents: [],
+        conversations: [],
+        executions: [],
+        pending: [],
+        sequence: 7,
+      }),
+    );
+  }
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+if (!slow) process.send({ type: "cwb.runtime.ready", address: `http://127.0.0.1:${server.address().port}` });
+let stops = 0;
+const stop = async () => {
+  for (const response of streams) response.end();
+  await new Promise((resolve) => server.close(resolve));
+  process.disconnect();
+};
+process.on("message", (message) => {
+  if (message.type !== "cwb.runtime.shutdown") return;
+  if (rejectOnce && stops++ === 0) process.send({ type: "cwb.runtime.shutdownFailed" });
+  else void stop();
+});
+process.on("SIGTERM", () => {
+  void stop();
+});

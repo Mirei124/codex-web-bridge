@@ -1,0 +1,77 @@
+import type { NativeResponse } from "@cwb/desktop-contracts";
+
+export const applicationUrl = "cwb://workbench/index.html";
+export function trustedFrame(
+  frame: { url: string; parent: unknown } | null,
+  expectedWebContentsId: number,
+  senderId: number,
+): boolean {
+  return !!frame && frame.parent === null && frame.url === applicationUrl && senderId === expectedWebContentsId;
+}
+const identifier = (value: unknown): string => {
+  if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(value)) throw new Error("Invalid identifier");
+  return value;
+};
+function record(value: unknown, keys: string[]): Record<string, unknown> {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).some((key) => !keys.includes(key))
+  )
+    throw new Error("Invalid desktop request");
+  return value as Record<string, unknown>;
+}
+export function agentInput(value: unknown) {
+  const input = record(value, ["id", "engine"]);
+  if (input.engine !== "codex") throw new Error("Only Codex is available");
+  return { id: identifier(input.id), engine: "codex" as const };
+}
+export function conversationInput(value: unknown, selectedDirectories: ReadonlySet<string>) {
+  const input = record(value, ["id", "agentId", "cwd"]);
+  if (typeof input.cwd !== "string" || !selectedDirectories.has(input.cwd))
+    throw new Error("Choose the working directory with the native picker first");
+  return { id: identifier(input.id), agentId: identifier(input.agentId), cwd: input.cwd };
+}
+export function messageInput(value: unknown) {
+  const input = record(value, ["id", "conversationId", "input"]);
+  if (typeof input.input !== "string" || !input.input.trim() || input.input.length > 1_000_000)
+    throw new Error("Message is empty or exceeds the size limit");
+  return { id: identifier(input.id), conversationId: identifier(input.conversationId), input: input.input };
+}
+export function executionId(value: unknown): string {
+  return identifier(value);
+}
+export function responseInput(value: unknown): NativeResponse {
+  const input = record(value, ["executionId", "requestId", "decision", "answers"]);
+  if (
+    !(typeof input.requestId === "string" && input.requestId.length <= 200) &&
+    !(typeof input.requestId === "number" && Number.isSafeInteger(input.requestId))
+  )
+    throw new Error("Invalid native request ID");
+  if (input.decision !== undefined && input.answers !== undefined) throw new Error("Supply one response type");
+  const executionId = identifier(input.executionId);
+  if (
+    typeof input.decision === "string" &&
+    ["accept", "acceptForSession", "decline", "cancel"].includes(input.decision)
+  )
+    return {
+      executionId,
+      requestId: input.requestId as string | number,
+      decision: input.decision as NativeResponse["decision"],
+    };
+  if (!input.answers || typeof input.answers !== "object" || Array.isArray(input.answers))
+    throw new Error("Invalid response");
+  const answers = input.answers as Record<string, unknown>;
+  if (
+    Object.keys(answers).length > 100 ||
+    Object.values(answers).some(
+      (value) =>
+        !Array.isArray(value) ||
+        value.length > 100 ||
+        value.some((answer) => typeof answer !== "string" || answer.length > 10_000),
+    )
+  )
+    throw new Error("Invalid answers");
+  return { executionId, requestId: input.requestId as string | number, answers: answers as Record<string, string[]> };
+}

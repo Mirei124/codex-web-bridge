@@ -1,0 +1,195 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol } from "electron";
+import { mkdirSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { dirname, join, relative, resolve } from "node:path";
+import { RuntimeHost } from "./runtime-host.js";
+import {
+  agentInput,
+  applicationUrl,
+  conversationInput,
+  executionId,
+  messageInput,
+  responseInput,
+  trustedFrame,
+} from "./bridge-policy.js";
+import { QuitController } from "./quit-controller.js";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+protocol.registerSchemesAsPrivileged([
+  { scheme: "cwb", privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+app.setName("CWB Workbench");
+if (process.env.CWB_DESKTOP_DATA_DIR) {
+  const path = resolve(process.env.CWB_DESKTOP_DATA_DIR);
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  app.setPath("userData", path);
+}
+let window: BrowserWindow | undefined;
+let mayExit = false;
+let host: RuntimeHost;
+let quit: QuitController;
+const selectedDirectories = new Set<string>();
+const contentSecurityPolicy =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'";
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on("second-instance", () => {
+    window?.restore();
+    window?.show();
+    window?.focus();
+  });
+  app.on("before-quit", (event) => {
+    if (!mayExit) {
+      event.preventDefault();
+      void quit?.request();
+    }
+  });
+  app.on("window-all-closed", () => {
+    /* The application owns the service until explicit quit. */
+  });
+  app.on("activate", () => {
+    window?.restore();
+    window?.show();
+  });
+  void app
+    .whenReady()
+    .then(async () => {
+      protocol.handle("cwb", async (request) => {
+        const url = new URL(request.url);
+        if (url.hostname !== "workbench") return new Response("Not found", { status: 404 });
+        const assetRoot = join(root, "apps/desktop/renderer");
+        const path = resolve(assetRoot, "." + decodeURIComponent(url.pathname));
+        const subpath = relative(assetRoot, path);
+        if (subpath.startsWith("..") || !subpath) return new Response("Not found", { status: 404 });
+        const response = await net.fetch(pathToFileURL(path).href);
+        const headers = new Headers(response.headers);
+        headers.set("Content-Security-Policy", contentSecurityPolicy);
+        return new Response(response.body, { status: response.status, headers });
+      });
+      window = new BrowserWindow({
+        width: 1320,
+        height: 900,
+        minWidth: 720,
+        minHeight: 560,
+        title: "CWB Workbench",
+        backgroundColor: "#f7f7f8",
+        webPreferences: {
+          preload: join(dirname(fileURLToPath(import.meta.url)), "preload.cjs"),
+          contextIsolation: true,
+          sandbox: true,
+          nodeIntegration: false,
+          webviewTag: false,
+        },
+      });
+      window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      window.webContents.on("will-navigate", (event) => event.preventDefault());
+      window.webContents.on("will-attach-webview", (event) => event.preventDefault());
+      window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+      window.webContents.session.setPermissionCheckHandler(() => false);
+      window.on("close", (event) => {
+        if (!mayExit) {
+          event.preventDefault();
+          window?.minimize();
+        }
+      });
+      host = new RuntimeHost({
+        nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
+        serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
+        dataDirectory: join(app.getPath("userData"), "runtime"),
+        tokenFile: join(app.getPath("userData"), "runtime", "local-token"),
+      });
+      host.on("runtime-event", (event) => {
+        if (!window?.isDestroyed()) window?.webContents.send("workbench:runtime-event", event);
+      });
+      host.on("state", (state) => {
+        if (!window?.isDestroyed()) window?.webContents.send("workbench:state-event", state);
+      });
+      quit = new QuitController({
+        confirm: async () => {
+          const snapshot = await host.snapshot().catch(() => undefined);
+          const active =
+            snapshot?.executions.filter((value) => ["queued", "running", "retrying"].includes(value.status)).length ??
+            0;
+          const answer = await dialog.showMessageBox(window!, {
+            type: "question",
+            buttons: ["取消", "退出"],
+            defaultId: 0,
+            cancelId: 0,
+            message:
+              host.state().status === "failed"
+                ? "本机服务异常，仅退出工作台界面？"
+                : active
+                  ? `仍有 ${active} 项执行。停止执行并退出？`
+                  : "退出工作台？",
+            detail:
+              host.state().status === "failed"
+                ? "未完成的执行状态需要在下次启动后核对；退出界面不表示这些执行已停止。"
+                : "本机服务停止确认后关闭应用。关闭窗口只会最小化。",
+          });
+          return answer.response === 1;
+        },
+        stop: () => host.stop(),
+        exit: () => {
+          mayExit = true;
+          app.quit();
+        },
+        failed: async (error) => {
+          window?.restore();
+          await dialog.showMessageBox(window!, {
+            type: "error",
+            message: "未能确认服务已停止",
+            detail: error instanceof Error ? error.message : "请检查执行状态后重试。",
+            buttons: ["保持打开"],
+          });
+        },
+      });
+      const handle = (channel: string, action: (value: unknown) => unknown) =>
+        ipcMain.handle(channel, (event, value) => {
+          if (!window || !trustedFrame(event.senderFrame, window.webContents.id, event.sender.id))
+            throw new Error("Untrusted desktop sender");
+          return action(value);
+        });
+      handle("workbench:state", () => host.state());
+      handle("workbench:snapshot", () => host.snapshot());
+      handle("workbench:create-agent", (value) => host.createAgent(agentInput(value)));
+      handle("workbench:create-conversation", (value) =>
+        host.createConversation(conversationInput(value, selectedDirectories)),
+      );
+      handle("workbench:send-message", (value) => host.sendMessage(messageInput(value)));
+      handle("workbench:cancel-execution", (value) => host.cancelExecution(executionId(value)));
+      handle("workbench:reconcile-execution", (value) => host.reconcileExecution(executionId(value)));
+      handle("workbench:respond", (value) => host.respond(responseInput(value)));
+      handle("workbench:quit", () => quit.request());
+      handle("workbench:choose-directory", async () => {
+        const result = await dialog.showOpenDialog(window!, { title: "选择工作目录", properties: ["openDirectory"] });
+        if (result.canceled || !result.filePaths[0]) return undefined;
+        selectedDirectories.add(result.filePaths[0]);
+        return result.filePaths[0];
+      });
+      Menu.setApplicationMenu(
+        Menu.buildFromTemplate([
+          { role: "editMenu", label: "编辑" },
+          {
+            label: "工作台",
+            submenu: [
+              {
+                label: "退出工作台",
+                accelerator: "CmdOrCtrl+Q",
+                click: () => {
+                  void quit.request();
+                },
+              },
+            ],
+          },
+        ]),
+      );
+      await window.loadURL(applicationUrl);
+      await host.start().catch(() => {}); // Status is visible; keep the window available after startup failure.
+    })
+    .catch((error) => {
+      dialog.showErrorBox("无法启动工作台", error instanceof Error ? error.message : "桌面初始化失败");
+      mayExit = true;
+      app.quit();
+    });
+}

@@ -7,6 +7,13 @@ import { RuntimeService } from "./service.js";
 import { buildRuntimeApi } from "./api.js";
 import { acquireRuntimeLock } from "./instance-lock.js";
 
+function notifyParent(message: { type: string; address?: string }): void {
+  if (process.connected)
+    process.send?.(message, () => {
+      /* Parent disconnect cleanup is handled separately. */
+    });
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const values = new Map<string, string>();
@@ -63,6 +70,7 @@ async function main() {
   try {
     const address = await app.listen({ host: "127.0.0.1", port });
     console.info(`Runtime listening at ${address}; local token file: ${tokenFile}`);
+    notifyParent({ type: "cwb.runtime.ready", address });
   } catch (error) {
     store.close();
     await releaseLock();
@@ -77,13 +85,22 @@ async function main() {
       await app.close();
       store.close();
       await releaseLock();
+      if (process.connected) process.disconnect();
     } catch {
       stopping = false;
+      notifyParent({ type: "cwb.runtime.shutdownFailed" });
       console.error(
         "Shutdown could not confirm all owned executions stopped; service remains available for inspection",
       );
     }
   };
+  process.on("disconnect", () => {
+    void stop();
+  });
+  if (process.send && !process.connected) void stop();
+  process.on("message", (message) => {
+    if ((message as { type?: string })?.type === "cwb.runtime.shutdown") void stop();
+  });
   process.on("SIGINT", () => {
     void stop();
   });
@@ -95,4 +112,5 @@ async function main() {
 main().catch((error) => {
   console.error(error instanceof Error ? error.message : "Runtime startup failed");
   process.exitCode = 1;
+  if (process.connected) process.disconnect();
 });
