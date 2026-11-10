@@ -169,3 +169,66 @@ describe("conversation directory switch", () => {
     );
   });
 });
+
+describe("native steering composer", () => {
+  const running: StoredExecution = {
+    id: "e",
+    conversationId: "c",
+    agentId: "a",
+    input: "original",
+    status: "running",
+    attempts: 1,
+    nativeTurnId: "turn",
+  };
+  it("offers an explicit action for only the selected running turn and preserves newer typing", async () => {
+    const { bridge } = makeBridge();
+    const accepted = deferred<Awaited<ReturnType<typeof bridge.steerMessage>>>();
+    bridge.steerMessage.mockReturnValue(accepted.promise);
+    render(
+      <ConversationView
+        bridge={bridge}
+        agent={agent}
+        conversation={conversation}
+        executions={[running]}
+        canSend
+        agentBlocked={false}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "补充" } });
+    fireEvent.click(screen.getByRole("button", { name: "追加到当前回合" }));
+    await waitFor(() => expect(bridge.steerMessage).toHaveBeenCalledTimes(1));
+    expect(bridge.steerMessage.mock.calls[0][0]).toMatchObject({
+      executionId: "e",
+      conversationId: "c",
+      attempt: 1,
+      nativeTurnId: "turn",
+      input: "补充",
+    });
+    expect(bridge.sendMessage).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "新草稿" } });
+    accepted.resolve({ ...bridge.steerMessage.mock.calls[0][0], nativeThreadId: "native", state: "accepted" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "追加到当前回合" })).not.toBeDisabled());
+    expect(screen.getByLabelText("消息")).toHaveValue("新草稿");
+  });
+  it("does not resend under a new UUID after a lost host response", async () => {
+    const { bridge } = makeBridge();
+    bridge.steerMessage.mockRejectedValue(new Error("response lost"));
+    render(
+      <ConversationView
+        bridge={bridge}
+        agent={agent}
+        conversation={conversation}
+        executions={[running]}
+        canSend
+        agentBlocked={false}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "可能已追加" } });
+    fireEvent.click(screen.getByRole("button", { name: "追加到当前回合" }));
+    await screen.findByText(/追加确认中断/);
+    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "可能已追加" } });
+    expect(screen.getByRole("button", { name: "追加到当前回合" })).toBeDisabled();
+    expect(bridge.steerMessage).toHaveBeenCalledTimes(1);
+    expect(bridge.snapshot).toHaveBeenCalled();
+  });
+});

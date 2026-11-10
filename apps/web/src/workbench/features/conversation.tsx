@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { Agent, Conversation, StoredExecution } from "@cwb/runtime-core";
+import type { Agent, Conversation, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
 import { Label } from "../components/ui/label";
@@ -23,6 +23,7 @@ export function ConversationView({
   executions,
   canSend,
   agentBlocked,
+  steering = [],
 }: {
   bridge: DesktopBridge;
   agent: Agent;
@@ -30,11 +31,15 @@ export function ConversationView({
   executions: StoredExecution[];
   canSend: boolean;
   agentBlocked: boolean;
+  steering?: StoredSteering[];
 }) {
   const [message, setMessage] = useState("");
   const { run, busy, error } = useAction();
   const blocked = agentBlocked;
   const directoryAction = useAction();
+  const steerAction = useAction();
+  const [unconfirmedSteer, setUnconfirmedSteer] = useState<{ id: string; input: string }>();
+  const target = executions.find((item) => item.status === "running" && item.nativeTurnId);
   const unfinished = executions.some((item) => !["completed", "failed", "cancelled"].includes(item.status));
   const scroll = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -64,6 +69,11 @@ export function ConversationView({
           {directoryAction.busy ? "选择目录中…" : "切换目录"}
         </Button>
       </header>
+      {unconfirmedSteer && (
+        <p role="alert" className="form-error">
+          追加确认中断，请先核对记录，不要重复追加：{unconfirmedSteer.input}
+        </p>
+      )}
       {directoryAction.error && (
         <p role="alert" className="execution-error">
           {directoryAction.error}
@@ -107,6 +117,25 @@ export function ConversationView({
                   正在处理…
                 </p>
               ) : null}
+              {steering
+                .filter((item) => item.executionId === execution.id)
+                .map((item) => (
+                  <div className="message steering-message" key={item.id}>
+                    <span className="speaker">你 · 追加到当前回合</span>
+                    <div className="message-text">{item.input}</div>
+                    <p className="muted">
+                      {
+                        {
+                          sending: "正在追加…",
+                          accepted: "引擎已接受，按原生时机处理",
+                          rejected: "未追加",
+                          unknown: "追加结果未知，请勿自动重发",
+                        }[item.state]
+                      }
+                    </p>
+                    {item.error && <p className="execution-error">{item.error}</p>}
+                  </div>
+                ))}
               {execution.error && <p className="execution-error">{execution.error}</p>}
             </div>
           </article>
@@ -145,6 +174,11 @@ export function ConversationView({
             }
           }}
         />
+        {steerAction.error && (
+          <p role="alert" className="form-error">
+            {steerAction.error}
+          </p>
+        )}
         {error && (
           <p role="alert" className="form-error">
             {error}
@@ -154,7 +188,45 @@ export function ConversationView({
           <span id="composer-hint">
             {blocked ? "先在右侧核对未确认的执行，再继续工作。" : "Enter 发送，Shift+Enter 换行"}
           </span>
-          <Button type="submit" disabled={busy || !canSend || blocked}>
+          {target && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!!unconfirmedSteer || steerAction.busy || busy || !canSend || blocked || !message.trim()}
+              onClick={() =>
+                void steerAction.run(async () => {
+                  const text = message;
+                  const id = crypto.randomUUID();
+                  try {
+                    await bridge.steerMessage({
+                      id,
+                      conversationId: conversation.id,
+                      executionId: target.id,
+                      attempt: target.attempts,
+                      nativeTurnId: target.nativeTurnId!,
+                      input: text,
+                    });
+                    setMessage((current) => (current === text ? "" : current));
+                  } catch (failure) {
+                    // A lost host response must not turn a second click into another native message.
+                    setUnconfirmedSteer({ id, input: text });
+                    setMessage((current) => (current === text ? "" : current));
+                    try {
+                      const snapshot = await bridge.snapshot();
+                      const recorded = snapshot.steering.find((item) => item.id === id);
+                      if (recorded && recorded.state !== "sending") setUnconfirmedSteer(undefined);
+                    } catch {
+                      /* Remain blocked until the persisted result can be inspected. */
+                    }
+                    throw failure;
+                  }
+                })
+              }
+            >
+              追加到当前回合
+            </Button>
+          )}
+          <Button type="submit" disabled={busy || steerAction.busy || !canSend || blocked}>
             {busy ? "正在提交…" : "发送"}
           </Button>
         </div>

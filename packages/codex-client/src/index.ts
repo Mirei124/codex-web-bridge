@@ -31,6 +31,17 @@ export interface CodexClientOptions {
   clientInfo?: { name: string; version: string; title?: string };
 }
 
+/** A server response proves the RPC was rejected, unlike a timeout/disconnect. */
+export class CodexRpcError extends Error {
+  constructor(
+    message: string,
+    readonly code?: number,
+    readonly data?: Json,
+  ) {
+    super(message);
+  }
+}
+
 /** Thin, version-pinned client for the Codex app-server v2 JSON-RPC protocol. */
 export class CodexClient extends EventEmitter {
   private socket?: CodexTransport;
@@ -135,8 +146,9 @@ export class CodexClient extends EventEmitter {
       ...(cwd ? { cwd } : {}),
     });
   }
-  async steerTurn(threadId: string, text: string): Promise<unknown> {
-    return this.request("turn/steer", { threadId, input: [{ type: "text", text, text_elements: [] }] });
+  async steerTurn(threadId: string, text: string, expectedTurnId?: string): Promise<unknown> {
+    if (!expectedTurnId) throw new Error("Steering requires an explicit expectedTurnId");
+    return this.request("turn/steer", { threadId, expectedTurnId, input: [{ type: "text", text, text_elements: [] }] });
   }
   async interruptTurn(threadId: string, turnId: string): Promise<void> {
     await this.request("turn/interrupt", { threadId, turnId });
@@ -172,7 +184,14 @@ export class CodexClient extends EventEmitter {
       if (!entry) return;
       clearTimeout(entry.timer);
       this.pending.delete(Number(message.id));
-      if (message.error) entry.reject(new Error(message.error.message ?? JSON.stringify(message.error)));
+      if (message.error)
+        entry.reject(
+          new CodexRpcError(
+            message.error.message ?? JSON.stringify(message.error),
+            message.error.code,
+            message.error.data,
+          ),
+        );
       else entry.resolve(message.result);
       return;
     }

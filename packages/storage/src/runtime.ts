@@ -6,6 +6,7 @@ import type {
   RuntimeEventEnvelope,
   StoredExecution,
   StoredPendingRequest,
+  StoredSteering,
 } from "@cwb/runtime-core";
 import { Storage } from "./index.js";
 
@@ -20,6 +21,7 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_executions(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES runtime_conversations(id), agent_id TEXT NOT NULL REFERENCES runtime_agents(id), status TEXT NOT NULL, payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS runtime_executions_agent_status ON runtime_executions(agent_id,status);
       CREATE TABLE IF NOT EXISTS runtime_pending(execution_id TEXT NOT NULL REFERENCES runtime_executions(id), rpc_id TEXT NOT NULL, state TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(execution_id,rpc_id));
+      CREATE TABLE IF NOT EXISTS runtime_steering(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES runtime_conversations(id), execution_id TEXT NOT NULL REFERENCES runtime_executions(id), payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_events(sequence INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);
     `);
   }
@@ -40,6 +42,27 @@ export class RuntimeStorage {
     return !!this.storage.db
       .prepare("SELECT id FROM runtime_executions WHERE agent_id=? AND status='unknown' LIMIT 1")
       .get(agentId);
+  }
+  steering(): StoredSteering[] {
+    return this.payloads<StoredSteering>("SELECT payload FROM runtime_steering ORDER BY rowid");
+  }
+  createSteering(value: StoredSteering): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      this.storage.db
+        .prepare("INSERT INTO runtime_steering(id,conversation_id,execution_id,payload) VALUES(?,?,?,?)")
+        .run(value.id, value.conversationId, value.executionId, JSON.stringify(value));
+      return this.event({ type: "steering.updated", conversationId: value.conversationId, steering: value });
+    });
+  }
+  saveSteering(value: StoredSteering): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      if (
+        this.storage.db.prepare("UPDATE runtime_steering SET payload=? WHERE id=?").run(JSON.stringify(value), value.id)
+          .changes !== 1
+      )
+        throw new Error("Steering record does not exist");
+      return this.event({ type: "steering.updated", conversationId: value.conversationId, steering: value });
+    });
   }
   pending(): StoredPendingRequest[] {
     return this.payloads<StoredPendingRequest>(
@@ -164,6 +187,18 @@ export class RuntimeStorage {
         events.push(
           this.event({ type: "execution.stored", conversationId: recovered.conversationId, execution: recovered }),
         );
+      }
+      for (const steering of this.steering()) {
+        if (steering.state !== "sending") continue;
+        const value: StoredSteering = {
+          ...steering,
+          state: "unknown",
+          error: "Service restarted before steering acknowledgement; do not resend automatically",
+        };
+        this.storage.db
+          .prepare("UPDATE runtime_steering SET payload=? WHERE id=?")
+          .run(JSON.stringify(value), value.id);
+        events.push(this.event({ type: "steering.updated", conversationId: value.conversationId, steering: value }));
       }
       for (const pending of this.pending()) {
         if (pending.state !== "pending") continue;

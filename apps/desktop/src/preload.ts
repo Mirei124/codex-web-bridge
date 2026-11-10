@@ -14,6 +14,7 @@ const bridge: DesktopBridge = {
   createConversation: (input) => invoke("workbench:create-conversation", input),
   changeDirectory: (input) => invoke("workbench:change-directory", input),
   sendMessage: (input) => invoke("workbench:send-message", input),
+  steerMessage: (input) => invoke("workbench:steer-message", input),
   cancelExecution: (id) => invoke("workbench:cancel-execution", id),
   reconcileExecution: (id) => invoke("workbench:reconcile-execution", id),
   respond: (input) => invoke("workbench:respond", input),

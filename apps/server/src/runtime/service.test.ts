@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, StdioCodexTransport } from "@cwb/codex-runtime";
+import { CodexRpcError } from "@cwb/codex-client";
 import { RuntimeService } from "./service.js";
 import { buildRuntimeApi } from "./api.js";
 
@@ -37,6 +38,7 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
     result: ReturnType<typeof deferred<{ output?: string; cancelled?: boolean }>>;
     stopped: ReturnType<typeof deferred<void>>;
   }> = [];
+  let onSteer: () => Promise<void> = async () => {};
   let inspection: { status: string; output?: string } | undefined;
   const service = new RuntimeService({
     store,
@@ -57,6 +59,10 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
         const stopped = deferred<void>();
         starts.push({ request, result, stopped });
         return { completion: result.promise, cancel: () => stopped.promise };
+      },
+      async steerExecution() {
+        expect(store.steering().at(-1)?.state).toBe("sending");
+        await onSteer();
       },
       async respondApproval() {},
       async respondUserInput() {},
@@ -92,6 +98,9 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
     create,
     path,
     directory,
+    setSteer: (value: () => Promise<void>) => {
+      onSteer = value;
+    },
     setInspection: (value: typeof inspection) => {
       inspection = value;
     },
@@ -437,5 +446,108 @@ describe("durable conversation directory", () => {
     expect(() => service.submit({ id: "e", conversationId: "c", input: "go" })).toThrow();
     await flush();
     expect(starts).toHaveLength(0);
+  });
+});
+
+describe("durable native steering", () => {
+  it("persists exact targets before RPC, keeps original input and refuses cross-conversation/stale/duplicate attempts", async () => {
+    const { service, store, create, setSteer, starts } = await setup();
+    await create();
+    service.createConversation({ id: "other", agentId: "a", cwd: tmpdir() });
+    service.submit({ id: "e", conversationId: "c", input: "original" });
+    await flush();
+    store.bindNativeThread("c", "native");
+    store.bindNativeTurn("e", "turn");
+    const input = { id: "s", conversationId: "c", executionId: "e", attempt: 1, nativeTurnId: "turn", input: "append" };
+    await expect(service.steer({ ...input, conversationId: "other" })).rejects.toThrow("no longer running");
+    await expect(service.steer({ ...input, attempt: 2 })).rejects.toThrow("no longer running");
+    const gate = deferred<void>();
+    setSteer(() => gate.promise);
+    const pending = service.steer(input);
+    expect(store.steering()[0]?.state).toBe("sending");
+    starts[0]!.result.resolve({ output: "natural" });
+    await flush();
+    gate.resolve();
+    expect((await pending).state).toBe("accepted");
+    expect(store.execution("e")).toMatchObject({ input: "original", status: "completed" });
+    expect((await service.steer(input)).state).toBe("accepted");
+    await expect(service.steer({ ...input, input: "different" })).rejects.toThrow("another message");
+    expect(store.steering()[0]).toMatchObject({
+      nativeThreadId: "native",
+      nativeTurnId: "turn",
+      attempt: 1,
+      input: "append",
+    });
+  });
+  it.each(["rejected", "unknown"])("records %s without retry or failing the parent execution", async (state) => {
+    const { service, store, create, setSteer } = await setup();
+    await create();
+    service.submit({ id: "e", conversationId: "c", input: "original" });
+    await flush();
+    store.bindNativeThread("c", "native");
+    store.bindNativeTurn("e", "turn");
+    const called = vi.fn(async () => {
+      throw state === "rejected" ? new CodexRpcError("ended", -32600) : new Error("timed out");
+    });
+    setSteer(called);
+    expect(
+      (
+        await service.steer({
+          id: "s",
+          conversationId: "c",
+          executionId: "e",
+          attempt: 1,
+          nativeTurnId: "turn",
+          input: "append",
+        })
+      ).state,
+    ).toBe(state);
+    expect(called).toHaveBeenCalledTimes(1);
+    expect(store.execution("e")?.status).toBe("running");
+  });
+  it("keeps sending observable and does not resend when recording an accepted result fails", async () => {
+    const { service, store, create, setSteer } = await setup();
+    await create();
+    service.submit({ id: "e", conversationId: "c", input: "original" });
+    await flush();
+    store.bindNativeThread("c", "native");
+    store.bindNativeTurn("e", "turn");
+    const called = vi.fn(async () => {});
+    setSteer(called);
+    vi.spyOn(store, "saveSteering").mockImplementation(() => {
+      throw new Error("disk failure after accepted");
+    });
+    const input = { id: "s", conversationId: "c", executionId: "e", attempt: 1, nativeTurnId: "turn", input: "append" };
+    await expect(service.steer(input)).rejects.toThrow("disk failure after accepted");
+    expect(store.steering()[0]?.state).toBe("sending");
+    expect((await service.steer(input)).state).toBe("sending");
+    expect(called).toHaveBeenCalledTimes(1);
+    expect(service.health().healthy).toBe(false);
+    expect(store.execution("e")?.status).toBe("running");
+  });
+  it("does not invoke steering if writing the intent fails", async () => {
+    const { service, store, create, setSteer } = await setup();
+    await create();
+    service.submit({ id: "e", conversationId: "c", input: "original" });
+    await flush();
+    store.bindNativeThread("c", "native");
+    store.bindNativeTurn("e", "turn");
+    const called = vi.fn(async () => {});
+    setSteer(called);
+    vi.spyOn(store, "createSteering").mockImplementation(() => {
+      throw new Error("disk failure");
+    });
+    await expect(
+      service.steer({
+        id: "s",
+        conversationId: "c",
+        executionId: "e",
+        attempt: 1,
+        nativeTurnId: "turn",
+        input: "append",
+      }),
+    ).rejects.toThrow("disk failure");
+    expect(called).not.toHaveBeenCalled();
+    expect(service.health().healthy).toBe(false);
   });
 });

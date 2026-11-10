@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { EventEmitter } from "node:events";
 import type { Agent, Conversation, RuntimeEventEnvelope, StoredExecution } from "@cwb/runtime-core";
-import type { DesktopState, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
+import type { DesktopBridge, DesktopState, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
 
 export interface RuntimeHostOptions {
   nodeExecutable: string;
@@ -120,6 +120,9 @@ export class RuntimeHost extends EventEmitter {
   }
   sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution> {
     return this.call("POST", "/executions", input);
+  }
+  steerMessage(input: Parameters<DesktopBridge["steerMessage"]>[0]): ReturnType<DesktopBridge["steerMessage"]> {
+    return this.call("POST", "/steering", input);
   }
   cancelExecution(id: string): Promise<StoredExecution> {
     return this.call("POST", `/executions/${encodeURIComponent(id)}/cancel`);

@@ -58,6 +58,25 @@ export function messageInput(value: unknown) {
     throw new Error("Message is empty or exceeds the size limit");
   return { id: identifier(input.id), conversationId: identifier(input.conversationId), input: input.input };
 }
+export function steeringInput(value: unknown) {
+  const input = record(value, ["id", "conversationId", "executionId", "attempt", "nativeTurnId", "input"]);
+  const message = messageInput({ id: input.id, conversationId: input.conversationId, input: input.input });
+  if (
+    !Number.isInteger(input.attempt) ||
+    (input.attempt as number) < 1 ||
+    (input.attempt as number) > 4 ||
+    typeof input.nativeTurnId !== "string" ||
+    !input.nativeTurnId ||
+    input.nativeTurnId.length > 200
+  )
+    throw new Error("Invalid native steering target");
+  return {
+    ...message,
+    executionId: identifier(input.executionId),
+    attempt: input.attempt as number,
+    nativeTurnId: input.nativeTurnId,
+  };
+}
 export function executionId(value: unknown): string {
   return identifier(value);
 }

@@ -12,8 +12,20 @@ export interface StoredPendingRequest {
   readonly params: unknown;
   readonly state: "pending" | "resolved" | "unknown";
 }
+export interface StoredSteering {
+  readonly id: string;
+  readonly conversationId: string;
+  readonly executionId: string;
+  readonly attempt: number;
+  readonly nativeThreadId: string;
+  readonly nativeTurnId: string;
+  readonly input: string;
+  readonly state: "sending" | "accepted" | "rejected" | "unknown";
+  readonly error?: string;
+}
 export type RuntimeServiceEvent =
   | RuntimeEvent
+  | { readonly type: "steering.updated"; readonly conversationId: string; readonly steering: StoredSteering }
   | { readonly type: "agent.created"; readonly agent: Agent }
   | { readonly type: "conversation.created"; readonly conversation: Conversation }
   | { readonly type: "conversation.updated"; readonly conversation: Conversation }

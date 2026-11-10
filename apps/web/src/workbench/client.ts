@@ -21,6 +21,9 @@ export function applyRuntimeEvent(snapshot: RuntimeSnapshot, envelope: RuntimeEv
   const next = { ...snapshot, sequence: envelope.sequence };
   const event = envelope.event;
   switch (event.type) {
+    case "steering.updated":
+      next.steering = replace(snapshot.steering, event.steering);
+      break;
     case "agent.created":
       next.agents = replace(snapshot.agents, event.agent);
       break;

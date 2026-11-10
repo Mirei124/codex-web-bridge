@@ -9,10 +9,11 @@ import {
   type Execution,
   type RuntimeEventEnvelope,
   type StoredExecution,
+  type StoredSteering,
 } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, type LocalCodexOptions } from "@cwb/codex-runtime";
-import type { ApprovalDecision } from "@cwb/codex-client";
+import { CodexRpcError, type ApprovalDecision } from "@cwb/codex-client";
 
 export class RuntimeServiceError extends Error {
   constructor(
@@ -23,6 +24,7 @@ export class RuntimeServiceError extends Error {
   }
 }
 interface NativeAdapter extends EngineAdapter {
+  steerExecution?(executionId: string, attempt: number, nativeTurnId: string, text: string): Promise<void>;
   inspectTurn?(
     conversationId: string,
     cwd: string,
@@ -162,6 +164,58 @@ export class RuntimeService {
     this.liveIds.add(execution.id);
     this.runtime.submit(request);
     return this.store.execution(execution.id)!;
+  }
+  async steer(input: {
+    id: string;
+    conversationId: string;
+    executionId: string;
+    attempt: number;
+    nativeTurnId: string;
+    input: string;
+  }): Promise<StoredSteering> {
+    const existing = this.store.steering().find((item) => item.id === input.id);
+    if (existing) {
+      if (
+        existing.conversationId !== input.conversationId ||
+        existing.executionId !== input.executionId ||
+        existing.attempt !== input.attempt ||
+        existing.nativeTurnId !== input.nativeTurnId ||
+        existing.input !== input.input
+      )
+        throw new RuntimeServiceError("Steering ID already belongs to another message");
+      return existing; // Read-only idempotency: never resubmit a previously recorded intent.
+    }
+    this.assertWritable();
+    const execution = this.store.execution(input.executionId);
+    if (
+      !execution ||
+      execution.conversationId !== input.conversationId ||
+      execution.attempts !== input.attempt ||
+      execution.nativeTurnId !== input.nativeTurnId ||
+      execution.status !== "running" ||
+      !this.liveIds.has(execution.id)
+    )
+      throw new RuntimeServiceError("Target turn is no longer running; message was not appended");
+    if (this.store.hasUnknown(execution.agentId) || !this.adapter.steerExecution)
+      throw new RuntimeServiceError("Native steering is unavailable");
+    const nativeThreadId = this.store.nativeThreadId(input.conversationId);
+    if (!nativeThreadId) throw new RuntimeServiceError("Native thread is not ready");
+    const value: StoredSteering = { ...input, nativeThreadId, state: "sending" };
+    this.commit(() => this.store.createSteering(value));
+    let result: StoredSteering;
+    try {
+      this.assertWritable();
+      await this.adapter.steerExecution(execution.id, input.attempt, input.nativeTurnId, input.input);
+      result = { ...value, state: "accepted" };
+    } catch (error) {
+      result = {
+        ...value,
+        state: error instanceof CodexRpcError ? "rejected" : "unknown",
+        error: error instanceof Error ? error.message : "Steering outcome requires review",
+      };
+    }
+    this.commit(() => this.store.saveSteering(result));
+    return result;
   }
   async cancel(id: string): Promise<StoredExecution> {
     const stored = this.store.execution(id);

@@ -1,6 +1,6 @@
 # 本机真实运行时原型
 
-这是模块化重写的服务端入口，与旧 Bridge、纯界面 Demo 并存。当前支持本机 Codex 的 Agent/会话创建、真实执行、原生审批/输入、取消、SQLite 持久化、HTTP 查询与 SSE 事件流。尚未接 Electron 界面、Claude 或远端服务。
+这是模块化重写的服务端入口，与旧 Bridge、纯界面 Demo 并存。当前支持本机 Codex 的 Agent/会话创建、真实执行、原生审批/输入、取消、SQLite 持久化、HTTP 查询与 SSE 事件流。Electron 工作区已接入，见[桌面说明](desktop-runtime.md)；Claude 与远端服务尚未接入。
 
 ## 启动
 
@@ -64,19 +64,27 @@ PY
 
 ## API 与事件
 
-| 路由                             | 用途                                                      |
-| -------------------------------- | --------------------------------------------------------- |
-| GET `/health`                    | 持久化/生命周期健康状态                                   |
-| GET `/snapshot`                  | Agent、会话、执行、待处理请求与一致的事件游标             |
-| POST `/agents`                   | 创建固定引擎的 Agent，目前只支持 codex                    |
-| POST `/conversations`            | 创建固定 Agent 的会话与绝对工作目录                       |
-| POST `/executions`               | 持久化意图后排队执行                                      |
-| GET `/executions/:id`            | 查询持久状态及回复                                        |
-| POST `/executions/:id/cancel`    | 确认取消；未能确认时返回错误                              |
-| POST `/executions/:id/reconcile` | 只读查询原生历史，核对指定 native turn，绝不启动新回合    |
-| POST `/requests/respond`         | 提交原生审批或用户输入；requestId 保留数值/字符串原始类型 |
-| GET `/events?after=N&limit=200`  | 按持久化序号回放事件                                      |
-| GET `/events/stream?after=N`     | 带鉴权 header 的 SSE，先回放后持续输出                    |
+| 路由                                | 用途                                                      |
+| ----------------------------------- | --------------------------------------------------------- |
+| GET `/health`                       | 持久化/生命周期健康状态                                   |
+| GET `/snapshot`                     | Agent、会话、执行、待处理请求与一致的事件游标             |
+| POST `/agents`                      | 创建固定引擎的 Agent，目前只支持 codex                    |
+| POST `/conversations`               | 创建固定 Agent 的会话与绝对工作目录                       |
+| POST `/conversations/:id/directory` | 空闲时切换已有目录，保留原会话与 native thread            |
+| POST `/steering`                    | 记录并追加到指定 active turn；重复相同 ID 只读返回        |
+| POST `/executions`                  | 持久化意图后排队执行                                      |
+| GET `/executions/:id`               | 查询持久状态及回复                                        |
+| POST `/executions/:id/cancel`       | 确认取消；未能确认时返回错误                              |
+| POST `/executions/:id/reconcile`    | 只读查询原生历史，核对指定 native turn，绝不启动新回合    |
+| POST `/requests/respond`            | 提交原生审批或用户输入；requestId 保留数值/字符串原始类型 |
+| GET `/events?after=N&limit=200`     | 按持久化序号回放事件                                      |
+| GET `/events/stream?after=N`        | 带鉴权 header 的 SSE，先回放后持续输出                    |
+
+目录切换 body 为 `{cwd}`，要求绝对且已存在；未完成执行存在时返回 409。
+插话 body 为 `{id, conversationId, executionId, attempt, nativeTurnId, input}`，目标字段取 snapshot
+当前 running 执行。`accepted` 仅表示原生接受，不表示已经消费；`rejected` 明确未接受，
+`sending`/`unknown` 不得自动用新 ID 重发。相同 ID/内容重复请求只读返回原记录。
+追加记录在 snapshot.steering 和 steering.updated 事件中，原 execution.input 不变。
 
 审批 body 为 `{executionId, requestId, decision}`，decision 支持 accept、acceptForSession、decline、cancel。用户输入使用 `{executionId, requestId, answers}`，answers 为问题 ID 到字符串数组的映射。接口返回 submitted 表示已发送，不代表原生操作已执行成功；原生确认或执行结束后使待处理项失效。未知/过期请求不能继续批准。
 

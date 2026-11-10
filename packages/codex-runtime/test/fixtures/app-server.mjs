@@ -52,6 +52,19 @@ input.on("line", (line) => {
       });
     } else if (mode === "complete") complete();
   }
+  if (rpc.method === "turn/steer") {
+    if (mode === "steer-timeout") return;
+    if (mode === "steer-reject" || rpc.params.expectedTurnId !== turnId) {
+      send({
+        id: rpc.id,
+        error: { code: -32600, message: "Target turn is no longer active", data: { type: "turnNotActive" } },
+      });
+    } else {
+      result(rpc.id, { turnId });
+      notify("item/agentMessage/delta", { threadId, turnId, delta: rpc.params.input[0].text });
+      complete();
+    }
+  }
   if (rpc.method === "turn/interrupt") {
     result(rpc.id, {});
     if (mode !== "no-interrupt-confirm") setTimeout(() => complete("interrupted"), 100);

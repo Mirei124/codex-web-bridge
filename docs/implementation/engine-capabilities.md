@@ -51,4 +51,6 @@
 随后使用新 owned app-server 冷进程、仅进程级参数及临时无凭据 provider 定义（指向
 回环不可用端口），恢复本次验证自建的历史：在任何模型请求前返回 JSON-RPC
 `-32600`，`data.type=modelProviderMismatch`。未修改用户 provider 配置，也未 fork。
-因此不能静默实现“换 provider 且保持原 native 会话”；如需 fork 必须另行明确产品语义。
+因此不能静默实现“更改 native provider ID 且保持原 native 会话”；如需 fork 必须另行明确产品语义。
+这不证明 cc-switch 的所有逻辑供应商切换都会改变 native provider ID；稳定 ID 下的代理路由
+切换需结合 cc-switch 实际映射另行验证，不能泛化为所有供应商切换都需要 fork。

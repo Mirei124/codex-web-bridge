@@ -15,6 +15,23 @@ describe("rewrite event routing", () => {
       [{ type: "agent.created", agent: { id: "a", engine: "codex" } }, undefined],
       [{ type: "conversation.created", conversation: { id: "c", agentId: "a", cwd: "/tmp" } }, "c"],
       [{ type: "conversation.updated", conversation: { id: "c", agentId: "a", cwd: "/new" } }, "c"],
+      [
+        {
+          type: "steering.updated",
+          conversationId: "c",
+          steering: {
+            id: "s",
+            conversationId: "c",
+            executionId: "e",
+            attempt: 1,
+            nativeThreadId: "n",
+            nativeTurnId: "t",
+            input: "x",
+            state: "sending",
+          },
+        },
+        "c",
+      ],
       [{ type: "execution.updated", conversationId: "c", execution }, "c"],
       [{ type: "execution.stored", conversationId: "c", execution }, "c"],
       [{ type: "execution.output", conversationId: "c", executionId: "e", text: "hello" }, "c"],

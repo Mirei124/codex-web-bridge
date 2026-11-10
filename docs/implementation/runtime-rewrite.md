@@ -94,3 +94,26 @@ Codex 0.166.0 已通过两次无工具真实模型请求验证跨 owned 进程�
 未来 turn.cwd、未完成及 unknown 拒绝、写库失败门禁、picker 取消与忙时界面。
 服务、桌面与全部 Web 入口构建通过。真实目录能力探针已执行，但本检查点桌面原生
 picker 切目录后的真实模型全链路仍由主 Agent 单独验收，不把 fixture 当真实模型证据。
+
+### 检查点 7：同会话 Codex 原生插话
+
+普通发送保持队列语义；运行中同会话可明确选择“追加到当前回合”，通过原生 turn/steer，
+不再要求严格工具边界。服务校验 conversation、execution、attempt、nativeTurnId，
+适配器再校验 active attempt/turn，并发送 expectedTurnId；不向其他会话或已结束轮次重放。
+原始 execution.input 保持不变，追加消息另有持久记录与事件，重启可见。
+
+写入 sending 意图先于 RPC；原生接受仅标 accepted，不声称已消费。明确 JSON-RPC 拒绝
+标 rejected，超时/断连标 unknown，不重发，也不把追加失败当父执行失败。
+服务重启把未获确认的 sending 转 unknown。相同 ID 和内容再次请求只读返回原记录，
+不再次调用引擎；不同内容复用 ID 拒绝。宿主确认丢失后界面查 snapshot、保留提示并防止
+误点产生新 ID 重发。记录最终状态失败时故障门禁关闭新执行，原意图仍可查。
+
+前端检索并读取 modern-web-guidance 的 forms/IME 指南，追加使用独立具名按钮，保留
+普通 Enter 发送、中文组合输入保护和新草稿。原生时机及能力边界见能力核对文档。
+
+验证：20 项服务、14 项 adapter（2 opt-in 跳过）、55 项 Web、9 项桌面、9 项存储、
+13 项核心与 2 项共享客户端（1 opt-in 跳过）默认测试通过；全 workspace 类型检查、
+服务/桌面/全部 Web 入口构建通过。覆盖精确 turn/attempt、跨会话拒绝、terminal 竞态、
+明确拒绝/超时、write-before-RPC、接受后写失败、重复 ID 只读、重启未知、丢确认与新草稿。
+旧 Web 滚动提示测试在一次并行执行中超时，完整重跑 55 项通过，未修改旧代码。
+真实原生 steer 模型链路由主 Agent 独立验收后补证据，当前不把 fixture 当真实模型验证。

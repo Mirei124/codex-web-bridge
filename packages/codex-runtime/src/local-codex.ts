@@ -1,5 +1,6 @@
 import {
   CodexClient,
+  CodexRpcError,
   type ApprovalDecision,
   type Json,
   type RpcNotification,
@@ -49,6 +50,7 @@ interface Active {
   transport: StdioCodexTransport;
   requests: Map<string | number, { request: CodexPendingRequest; ready: Promise<void>; submitted: boolean }>;
   cancel(): Promise<void>;
+  steer(attempt: number, nativeTurnId: string, text: string): Promise<void>;
 }
 
 function deferred<T>() {
@@ -72,6 +74,12 @@ export class LocalCodexAdapter implements EngineAdapter {
   private readonly active = new Map<string, Active>();
 
   constructor(private readonly options: LocalCodexOptions) {}
+
+  async steerExecution(executionId: string, attempt: number, nativeTurnId: string, text: string): Promise<void> {
+    const active = this.active.get(executionId);
+    if (!active) throw new CodexRpcError("Target execution is no longer active", -32600);
+    await active.steer(attempt, nativeTurnId, text);
+  }
 
   start(request: EngineStartRequest): EngineExecution {
     if (this.active.has(request.execution.id)) throw new Error("Execution is already active");
@@ -280,7 +288,26 @@ export class LocalCodexAdapter implements EngineAdapter {
       });
       return cancellation;
     };
-    this.active.set(request.execution.id, { client, transport, requests, cancel });
+    this.active.set(request.execution.id, {
+      client,
+      transport,
+      requests,
+      cancel,
+      steer: async (attempt, expectedTurnId, text) => {
+        if (
+          finishing ||
+          cancellation ||
+          !turnId ||
+          !nativeThreadId ||
+          turnId !== expectedTurnId ||
+          request.execution.attempts !== attempt
+        )
+          throw new CodexRpcError("Target turn is no longer available for steering", -32600);
+        const response = (await client.steerTurn(nativeThreadId, text, expectedTurnId)) as { turnId?: string };
+        if (response.turnId !== expectedTurnId)
+          throw new Error("Codex steering acknowledgement has an unexpected turn ID");
+      },
+    });
     void (async () => {
       await client.connect();
       const existing = await this.options.sessions.load(request.conversation.id);

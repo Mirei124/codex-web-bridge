@@ -4,6 +4,7 @@ import type {
   RuntimeEventEnvelope,
   StoredExecution,
   StoredPendingRequest,
+  StoredSteering,
 } from "@cwb/runtime-core";
 export interface RuntimeSnapshot {
   healthy: boolean;
@@ -12,6 +13,7 @@ export interface RuntimeSnapshot {
   conversations: Conversation[];
   executions: StoredExecution[];
   pending: StoredPendingRequest[];
+  steering: StoredSteering[];
   sequence: number;
 }
 export interface DesktopState {
@@ -33,6 +35,14 @@ export interface DesktopBridge {
   createConversation(input: { id: string; agentId: string; cwd: string; title?: string }): Promise<Conversation>;
   changeDirectory(input: { conversationId: string; cwd: string }): Promise<Conversation>;
   sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution>;
+  steerMessage(input: {
+    id: string;
+    conversationId: string;
+    executionId: string;
+    attempt: number;
+    nativeTurnId: string;
+    input: string;
+  }): Promise<StoredSteering>;
   cancelExecution(id: string): Promise<StoredExecution>;
   reconcileExecution(id: string): Promise<StoredExecution>;
   respond(input: NativeResponse): Promise<void>;

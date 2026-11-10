@@ -11,6 +11,7 @@ import {
   executionId,
   messageInput,
   responseInput,
+  steeringInput,
   trustedFrame,
 } from "./bridge-policy.js";
 import { QuitController } from "./quit-controller.js";
@@ -165,6 +166,7 @@ else {
       );
       handle("workbench:change-directory", (value) => host.changeDirectory(directoryInput(value, selectedDirectories)));
       handle("workbench:send-message", (value) => host.sendMessage(messageInput(value)));
+      handle("workbench:steer-message", (value) => host.steerMessage(steeringInput(value)));
       handle("workbench:cancel-execution", (value) => host.cancelExecution(executionId(value)));
       handle("workbench:reconcile-execution", (value) => host.reconcileExecution(executionId(value)));
       handle("workbench:respond", (value) => host.respond(responseInput(value)));

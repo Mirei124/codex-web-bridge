@@ -50,6 +50,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     conversations: service.store.conversations(),
     executions: service.store.executions(),
     pending: service.store.pending(),
+    steering: service.store.steering(),
     sequence: service.store.latestSequence(),
   }));
   app.post<{ Body: { id?: string; engine?: string; name?: string } }>(
@@ -110,6 +111,34 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     async (request, reply) => {
       return reply.code(202).send(service.submit({ ...request.body, id: request.body.id ?? randomUUID() }));
     },
+  );
+  app.post<{
+    Body: {
+      id: string;
+      conversationId: string;
+      executionId: string;
+      attempt: number;
+      nativeTurnId: string;
+      input: string;
+    };
+  }>(
+    "/steering",
+    {
+      schema: {
+        body: objectBody(
+          {
+            id,
+            conversationId: id,
+            executionId: id,
+            attempt: { type: "integer", minimum: 1, maximum: 4 },
+            nativeTurnId: { type: "string", minLength: 1, maxLength: 200 },
+            input: text,
+          },
+          ["id", "conversationId", "executionId", "attempt", "nativeTurnId", "input"],
+        ),
+      },
+    },
+    async (request) => service.steer(request.body),
   );
   app.get<{ Params: { id: string } }>("/executions/:id", async (request, reply) => {
     const execution = service.store.execution(request.params.id);

@@ -212,6 +212,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
               conversation={conversation}
               executions={executions}
               canSend={ready}
+              steering={snapshot?.steering.filter((item) => item.conversationId === conversation.id) ?? []}
               agentBlocked={
                 snapshot?.executions.some((value) => value.agentId === agent.id && value.status === "unknown") ?? false
               }

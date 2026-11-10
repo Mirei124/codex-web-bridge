@@ -8,6 +8,7 @@ export const emptySnapshot = (): RuntimeSnapshot => ({
   conversations: [],
   executions: [],
   pending: [],
+  steering: [],
   sequence: 0,
 });
 export function makeBridge(snapshot = emptySnapshot()) {
@@ -21,6 +22,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
     createConversation: vi.fn(async (input) => input),
     changeDirectory: vi.fn(async (input) => ({ id: input.conversationId, agentId: "a", cwd: input.cwd })),
     sendMessage: vi.fn(async (input) => ({ ...input, agentId: "a", status: "queued", attempts: 0 }) as StoredExecution),
+    steerMessage: vi.fn(async (input) => ({ ...input, nativeThreadId: "n", state: "accepted" as const })),
     cancelExecution: vi.fn(
       async (id: string) =>
         ({ id, conversationId: "c", agentId: "a", input: "", status: "cancelled", attempts: 1 }) as StoredExecution,
