@@ -83,12 +83,16 @@ p {
 .workbench {
   display: flex;
   height: 100dvh;
-  min-height: 480px;
-  overflow: hidden;
+  min-height: 0;
+  /* Focus may scroll a nested pane, but must never move the entire desktop shell. */
+  overflow: clip;
 }
 .workspace-nav {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   width: 246px;
   flex-shrink: 0;
   background: var(--nav);
@@ -268,6 +272,8 @@ p {
 .workspace-body {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow: clip;
   display: flex;
   flex-direction: column;
 }
