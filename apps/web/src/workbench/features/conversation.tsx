@@ -1,0 +1,143 @@
+import { useEffect, useRef, useState } from "react";
+import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type { Agent, Conversation, StoredExecution } from "@cwb/runtime-core";
+import { Button } from "../components/ui/button";
+import { Textarea } from "../components/ui/textarea";
+import { Label } from "../components/ui/label";
+import { useAction } from "../use-workbench";
+
+export const executionLabels: Record<StoredExecution["status"], string> = {
+  queued: "等待执行",
+  running: "正在执行",
+  retrying: "正在重试",
+  completed: "已完成",
+  failed: "执行失败",
+  cancelled: "已取消",
+  unknown: "需要核对",
+  paused: "已暂停",
+};
+export function ConversationView({
+  bridge,
+  agent,
+  conversation,
+  executions,
+  canSend,
+  agentBlocked,
+}: {
+  bridge: DesktopBridge;
+  agent: Agent;
+  conversation: Conversation;
+  executions: StoredExecution[];
+  canSend: boolean;
+  agentBlocked: boolean;
+}) {
+  const [message, setMessage] = useState("");
+  const { run, busy, error } = useAction();
+  const blocked = agentBlocked;
+  const scroll = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  useEffect(() => {
+    const element = scroll.current;
+    if (element && follow.current) element.scrollTop = element.scrollHeight;
+  }, [executions]);
+  return (
+    <section className="conversation-view">
+      <header className="workspace-header">
+        <div>
+          <h1>{conversation.title ?? "会话"}</h1>
+          <p title={conversation.cwd}>{conversation.cwd}</p>
+        </div>
+        <span className="engine-label">Codex</span>
+      </header>
+      <div
+        className="message-scroll"
+        role="region"
+        ref={scroll}
+        onScroll={() => {
+          const element = scroll.current;
+          if (element) follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 90;
+        }}
+        aria-label="会话消息"
+      >
+        {executions.length === 0 && (
+          <div className="conversation-empty">
+            <div className="agent-mark">{(agent.name ?? "A").slice(0, 1)}</div>
+            <h2>与 {agent.name ?? "Agent"} 开始工作</h2>
+            <p>发送消息，工作记录会保存在这个会话中。</p>
+          </div>
+        )}
+        {executions.map((execution) => (
+          <article className="exchange" key={execution.id}>
+            <div className="message user-message">
+              <span className="speaker">你</span>
+              <div className="message-text">{execution.input}</div>
+            </div>
+            <div className="message agent-message">
+              <div className="speaker-row">
+                <span className="speaker">{agent.name ?? "Agent"}</span>
+                <span className={`execution-status status-${execution.status}`}>
+                  {executionLabels[execution.status]}
+                </span>
+              </div>
+              {execution.output ? (
+                <div className="message-text">{execution.output}</div>
+              ) : ["running", "retrying"].includes(execution.status) ? (
+                <p className="muted" role="status">
+                  正在处理…
+                </p>
+              ) : null}
+              {execution.error && <p className="execution-error">{execution.error}</p>}
+            </div>
+          </article>
+        ))}
+      </div>
+      <form
+        className="composer"
+        aria-label="发送消息"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!message.trim() || !canSend || blocked) return;
+          const text = message;
+          follow.current = true;
+          void run(async () => {
+            await bridge.sendMessage({ id: crypto.randomUUID(), conversationId: conversation.id, input: text });
+            setMessage((current) => (current === text ? "" : current));
+          });
+        }}
+      >
+        <Label htmlFor="message-input">消息</Label>
+        <Textarea
+          id="message-input"
+          name="message"
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          placeholder="描述你想完成的工作…"
+          maxLength={1_000_000}
+          required
+          aria-describedby="composer-hint"
+          disabled={!canSend || blocked}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+        {error && (
+          <p role="alert" className="form-error">
+            {error}
+          </p>
+        )}
+        <div className="composer-footer">
+          <span id="composer-hint">
+            {blocked ? "先在右侧核对未确认的执行，再继续工作。" : "Enter 发送，Shift+Enter 换行"}
+          </span>
+          <Button type="submit" disabled={busy || !canSend || blocked}>
+            {busy ? "正在提交…" : "发送"}
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+}

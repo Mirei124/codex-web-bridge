@@ -107,10 +107,10 @@ export class RuntimeHost extends EventEmitter {
   snapshot(): Promise<RuntimeSnapshot> {
     return this.call("GET", "/snapshot");
   }
-  createAgent(input: { id: string; engine: "codex" }): Promise<Agent> {
+  createAgent(input: { id: string; engine: "codex"; name?: string }): Promise<Agent> {
     return this.call("POST", "/agents", input);
   }
-  createConversation(input: { id: string; agentId: string; cwd: string }): Promise<Conversation> {
+  createConversation(input: { id: string; agentId: string; cwd: string; title?: string }): Promise<Conversation> {
     return this.call("POST", "/conversations", input);
   }
   sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution> {

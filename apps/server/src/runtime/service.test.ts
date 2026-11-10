@@ -160,6 +160,17 @@ describe("rewrite runtime HTTP service", () => {
     await vi.waitFor(() => expect(unsubscribed).toHaveBeenCalledTimes(1));
   });
 
+  it("persists human-readable Unicode Agent and conversation names independently from immutable IDs", async () => {
+    const { post, store, directory } = await setup();
+    expect((await post("/agents", { id: "named", name: "中文助理", engine: "codex" })).statusCode).toBe(201);
+    expect(
+      (await post("/conversations", { id: "named-conversation", agentId: "named", cwd: directory, title: "研究讨论" }))
+        .statusCode,
+    ).toBe(201);
+    expect(store.agents()[0]).toMatchObject({ id: "named", name: "中文助理", engine: "codex" });
+    expect(store.conversations()[0]).toMatchObject({ id: "named-conversation", title: "研究讨论", agentId: "named" });
+  });
+
   it("persists intent and each start before invoking the engine, and publishes replayable output", async () => {
     const { post, app, create, starts, store } = await setup();
     await create();

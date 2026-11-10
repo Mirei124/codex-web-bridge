@@ -23,15 +23,28 @@ function record(value: unknown, keys: string[]): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 export function agentInput(value: unknown) {
-  const input = record(value, ["id", "engine"]);
+  const input = record(value, ["id", "engine", "name"]);
   if (input.engine !== "codex") throw new Error("Only Codex is available");
-  return { id: identifier(input.id), engine: "codex" as const };
+  if (input.name !== undefined && (typeof input.name !== "string" || !input.name.trim() || input.name.length > 100))
+    throw new Error("Invalid Agent name");
+  return {
+    id: identifier(input.id),
+    engine: "codex" as const,
+    ...(typeof input.name === "string" ? { name: input.name } : {}),
+  };
 }
 export function conversationInput(value: unknown, selectedDirectories: ReadonlySet<string>) {
-  const input = record(value, ["id", "agentId", "cwd"]);
+  const input = record(value, ["id", "agentId", "cwd", "title"]);
   if (typeof input.cwd !== "string" || !selectedDirectories.has(input.cwd))
     throw new Error("Choose the working directory with the native picker first");
-  return { id: identifier(input.id), agentId: identifier(input.agentId), cwd: input.cwd };
+  if (input.title !== undefined && (typeof input.title !== "string" || !input.title.trim() || input.title.length > 100))
+    throw new Error("Invalid conversation title");
+  return {
+    id: identifier(input.id),
+    agentId: identifier(input.agentId),
+    cwd: input.cwd,
+    ...(typeof input.title === "string" ? { title: input.title } : {}),
+  };
 }
 export function messageInput(value: unknown) {
   const input = record(value, ["id", "conversationId", "input"]);

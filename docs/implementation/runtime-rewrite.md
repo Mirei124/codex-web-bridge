@@ -69,3 +69,9 @@
 新增独立 CLI，只绑定回环、使用 0600 token 文件与 Host/Origin 防护，不引入产品账号。单实例锁通过原子 guard 处理并发 stale 回收。事件支持持久游标回放与 SSE；取消保留自然终态并对未知结果报错，显式退出尝试所有 owned 停止并传播失败。
 
 操作与边界见 [本机真实运行时](local-runtime.md)。受控验证包括 12 项服务测试、3 项服务锁测试、13 项核心测试、8 项存储测试和适配器回归；主 Agent 已独立通过真实 HTTP 模型链路：HTTP→Codex→SQLite、SIGTERM 优雅退出后新进程同库读回 completed 且无 pending、同一会话续聊能回忆首次标记。该验证使用临时目录与 token，已清理 owned 服务。原生真实审批/中断目前仍是 fixture 证据，不夸大为已实测。
+
+### 检查点 4–5：桌面宿主与真实 shadcn 工作区
+
+宿主检查点 `8e2e71d` 提供隔离 preload、固定能力 IPC、原生目录授权、独立 Node 服务管理与严格退出确认。真实界面通过 `apps/web/desktop.html` 构建并由自定义协议加载，按 features/client/state 分拆，不继续扩展大型 Demo 组件；采用官方 shadcn 源码与独立 Tailwind 入口。
+
+桌面 UI 已真实跑通创建 Agent/目录/会话、模型回复与原生取消；旧 Bridge/Demo 保持可构建、原 42 项前端回归仍通过。工作区新增 8 项异步状态/IME/草稿/原生输入测试，桌面 9 项及服务 16 项检查通过。操作、当前打包边界、原生验收限制见 [桌面说明](desktop-runtime.md)。这不是全部产品功能或 macOS 安装包已完成。

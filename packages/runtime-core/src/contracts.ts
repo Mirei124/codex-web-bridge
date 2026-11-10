@@ -7,12 +7,14 @@ export interface EngineCapabilities {
 export interface Agent {
   readonly id: string;
   readonly engine: string;
+  readonly name?: string;
 }
 
 export interface Conversation {
   readonly id: string;
   readonly agentId: string;
   readonly cwd: string;
+  readonly title?: string;
 }
 
 export type ExecutionStatus = "queued" | "running" | "retrying" | "completed" | "failed" | "cancelled";

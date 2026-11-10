@@ -1,6 +1,6 @@
 # Electron 桌面检查点
 
-2026-11-10：新增 `apps/desktop`，独立于旧 Bridge 与 Demo。首个检查点验证桌面宿主、进程边界与 IPC，暂用连接状态页；真实 React/shadcn 工作区在下一检查点接入。
+2026-11-10：新增 `apps/desktop`，独立于旧 Bridge 与 Demo。首个检查点 `8e2e71d` 验证桌面宿主、进程边界与 IPC；随后接入独立的真实 React/shadcn 工作区，应用 URL 为 `cwb://workbench/index.html`，映射 Web 构建的 desktop.html。旧 Bridge 与 Demo 保留各自入口。
 
 ## 进程与权限边界
 
@@ -15,9 +15,12 @@
 ```sh
 pnpm --filter @cwb/server... build
 pnpm --filter @cwb/desktop-contracts build
+pnpm --filter @cwb/web build
 pnpm --filter @cwb/desktop build
 CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm --filter @cwb/desktop dev
 ```
+
+也可直接执行 `CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm desktop:dev`，会先构建服务、契约、Web 和桌面宿主。
 
 开发启动脚本从系统 Node 下运行，将当前 Node 绝对路径通过 `CWB_NODE_EXECUTABLE` 显式传给宿主。直接启动 Electron 时也必须指定该变量；应使用与工作区原生依赖安装时兼容的系统 Node。系统 Electron 可通过 CWB_ELECTRON_EXECUTABLE 显式选择；否则使用锁定的 electron npm 依赖。当前环境为减少下载复用了系统 Electron，npm 包只安装了类型；需要使用 npm 二进制时先完成 Electron 自身的二进制安装。
 
@@ -34,3 +37,16 @@ QA 可设置 `CWB_DESKTOP_DATA_DIR=/tmp/独立测试目录`，同时隔离 Elect
 ## 证据
 
 首批 9 项测试覆盖 main-frame/输入/目录授权边界、退出去重与失败重试、真实外部 Node fixture 进程的 IPC 就绪、SSE 转发、中断失败传播和启动回滚。宿主、preload 与服务构建通过。真实 Electron QA 与真实工作区界面另行记录，不以 Node/jsdom 测试代替桌面验收。
+
+## 真实工作区
+
+- shadcn Button/Input/Textarea/Label/Badge 来自官方 registry，来源与 MIT 文本保存在 `apps/web/src/workbench/components`；`apps/web/components.json` 记录后续生成配置。Tailwind 仅由 desktop 入口引入；旧 Bridge/Demo 构建仍使用自己的 CSS。
+- UI 分为 Agent/会话导航、消息区与待处理请求/执行动态；支持浅深主题、中文显示名称、会话标题、原生目录选择、真实提交/流输出、取消、未知状态核对与原生结构化回答。
+- Agent 引擎及会话 Agent 不提供变更入口。UI 仅展示当前真正接入的本机 Codex，不展示可点击的假 Claude、SSH、供应商切换或长期授权页。
+- 原生审批当前只展示可用的本次允许、拒绝、取消；不把 acceptForSession 错标为仅一轮授权。更长期授权与管理页面仍待后续实现。请求的工作目录、写入目录与网络目标按可读范围显示。
+- `WorkbenchClient` 用生命周期 generation 防止 StrictMode/卸载后的旧请求写回；先订阅再读取 snapshot，按持久化 sequence 合并，历史 delta 不重复追加。同 Agent 的未知执行跨会话禁发，右侧可核对该 Agent 的未完成执行。
+- 发送遵守中文 IME 确认与 Shift+Enter；服务确认前继续输入的新草稿不会被旧提交清空。流式输出仅在用户接近底部时跟随滚动。
+
+验证：完整 Web 50 项（含新 8 项）、桌面 9 项、相关服务 16 项通过；三入口 Web 与桌面构建通过。主 Agent 在系统 Electron 44、临时隔离 profile 与真实显示环境独立验证了安全隔离、中文 Agent 创建、原生文件夹选择、中文会话、UI 发送真实 Codex 后得到固定标记 completed/pending0，以及 UI 取消一项真实原生执行后得到 cancelled/pending0/healthy。没有修改用户模型/供应商凭据。
+
+初次扫描发现消息区域角色与装饰字形待核对，已补 region 角色并替换为 SVG；主 Agent 对稳定状态的浅深主题最终复查均为 0 个违规、0 个待判断项。窗口 close 后应用与服务仍存活已验证；当前 Wayfire 环境尚未证实实际最小化状态，不能把标准 minimize 调用当作跨平台手工验收。主 Agent 也通过了同 profile 重启后名称/标题/终态保留，以及确认原生退出对话框后 launcher 退出 0、runtime.lock 释放的正常退出。真实原生审批仍未触发实测。

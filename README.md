@@ -1,5 +1,7 @@
 # Codex Web Bridge
 
+The modular Electron workbench is now available as a development entry alongside the existing bridge. See [desktop runtime](docs/implementation/desktop-runtime.md) for setup, process boundaries, and current scope. With a system Electron executable: `CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm desktop:dev`.
+
 Codex Web Bridge is a single-user bridge daemon, web dashboard, and CLI for running Codex sessions on local or remote machines over SSH.
 
 It keeps Codex running inside persistent `tmux` sessions, exposes structured conversation events in the browser, and lets you manage threads without moving your code or Codex credentials onto the bridge host.

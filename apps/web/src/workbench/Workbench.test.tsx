@@ -1,0 +1,131 @@
+import React from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ConversationView } from "./features/conversation";
+import { CreateAgent, CreateConversation } from "./features/create-forms";
+import { ActivityPanel } from "./features/requests";
+import { Workbench } from "./Workbench";
+import { deferred, emptySnapshot, makeBridge } from "./test-bridge";
+import type { StoredExecution } from "@cwb/runtime-core";
+const agent = { id: "a", engine: "codex", name: "研究助理" };
+const conversation = { id: "c", agentId: "a", cwd: "/tmp/work", title: "项目讨论" };
+afterEach(cleanup);
+describe("real workbench forms", () => {
+  it("creates a named Agent with a fixed engine and a conversation with a native-picked directory", async () => {
+    const { bridge } = makeBridge();
+    const created = vi.fn();
+    const first = render(<CreateAgent bridge={bridge} onCreated={created} onCancel={() => {}} />);
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "中文助理" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
+    await waitFor(() =>
+      expect(bridge.createAgent).toHaveBeenCalledWith(expect.objectContaining({ engine: "codex", name: "中文助理" })),
+    );
+    first.unmount();
+    render(<CreateConversation bridge={bridge} agent={agent} onCreated={() => {}} onCancel={() => {}} />);
+    expect(screen.getByLabelText("Agent")).toHaveAttribute("readonly");
+    fireEvent.click(screen.getByRole("button", { name: "选择文件夹" }));
+    await waitFor(() => expect(screen.getByLabelText("工作目录")).toHaveValue("/tmp/chosen"));
+    fireEvent.change(screen.getByLabelText("会话名称"), { target: { value: "新讨论" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建会话" }));
+    await waitFor(() =>
+      expect(bridge.createConversation).toHaveBeenCalledWith(
+        expect.objectContaining({ agentId: "a", cwd: "/tmp/chosen", title: "新讨论" }),
+      ),
+    );
+  });
+  it("does not send IME confirmation or Shift+Enter and preserves new typing while a message is submitting", async () => {
+    const { bridge } = makeBridge();
+    const sent = deferred<StoredExecution>();
+    bridge.sendMessage.mockReturnValue(sent.promise);
+    render(
+      <ConversationView
+        bridge={bridge}
+        agent={agent}
+        conversation={conversation}
+        executions={[]}
+        canSend
+        agentBlocked={false}
+      />,
+    );
+    const input = screen.getByLabelText("消息");
+    fireEvent.change(input, { target: { value: "正在输入中文" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true, keyCode: 229 });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(bridge.sendMessage).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+    await waitFor(() => expect(bridge.sendMessage).toHaveBeenCalledTimes(1));
+    fireEvent.change(input, { target: { value: "下一条消息" } });
+    sent.resolve({ id: "e", conversationId: "c", agentId: "a", input: "正在输入中文", status: "queued", attempts: 0 });
+    await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).not.toBeDisabled());
+    expect(input).toHaveValue("下一条消息");
+  });
+  it("blocks sending across the same Agent's conversations when another execution is unknown", async () => {
+    const { bridge } = makeBridge({
+      ...emptySnapshot(),
+      agents: [agent],
+      conversations: [conversation, { id: "other", agentId: "a", cwd: "/tmp" }],
+      executions: [
+        { id: "unknown", conversationId: "other", agentId: "a", input: "旧工作", status: "unknown", attempts: 1 },
+      ],
+    });
+    render(
+      <React.StrictMode>
+        <Workbench bridge={bridge} />
+      </React.StrictMode>,
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "新建会话" })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "创建第一个 Agent" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /研究助理/ }));
+    fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
+    expect(screen.getByLabelText("消息")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "核对状态" })).toBeInTheDocument();
+  });
+  it("filters native approval choices and submits structured input without raw JSON editing", async () => {
+    const { bridge } = makeBridge();
+    const rendered = render(
+      <ActivityPanel
+        bridge={bridge}
+        executions={[]}
+        requests={[
+          {
+            executionId: "e",
+            conversationId: "c",
+            requestId: 77,
+            method: "item/commandExecution/requestApproval",
+            params: { command: "echo hello", cwd: "/tmp", availableDecisions: ["decline", "cancel"] },
+            state: "pending",
+          },
+        ]}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "允许本次" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
+    await waitFor(() =>
+      expect(bridge.respond).toHaveBeenCalledWith({ executionId: "e", requestId: 77, decision: "decline" }),
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "拒绝" })).toBeDisabled());
+    rendered.unmount();
+    render(
+      <ActivityPanel
+        bridge={bridge}
+        executions={[]}
+        requests={[
+          {
+            executionId: "e",
+            conversationId: "c",
+            requestId: "77",
+            method: "item/tool/requestUserInput",
+            params: { questions: [{ id: "q", question: "选择方向", isOther: true, options: [{ label: "继续" }] }] },
+            state: "pending",
+          },
+        ]}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("选择方向"), { target: { value: "__custom__" } });
+    fireEvent.change(screen.getByLabelText("其他回答"), { target: { value: "新的方向" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交回答" }));
+    await waitFor(() =>
+      expect(bridge.respond).toHaveBeenCalledWith({ executionId: "e", requestId: "77", answers: { q: ["新的方向"] } }),
+    );
+  });
+});

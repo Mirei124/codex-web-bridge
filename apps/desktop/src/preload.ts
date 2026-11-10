@@ -1,17 +1,22 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
 import type { RuntimeEventEnvelope } from "@cwb/runtime-core";
+async function invoke<T>(channel: string, input?: unknown): Promise<T> {
+  const result = (await ipcRenderer.invoke(channel, input)) as { ok: boolean; value?: T; message?: string };
+  if (!result.ok) throw new Error(result.message ?? "操作失败，请重试");
+  return result.value as T;
+}
 const bridge: DesktopBridge = {
-  state: () => ipcRenderer.invoke("workbench:state"),
-  snapshot: () => ipcRenderer.invoke("workbench:snapshot"),
-  chooseDirectory: () => ipcRenderer.invoke("workbench:choose-directory"),
-  createAgent: (input) => ipcRenderer.invoke("workbench:create-agent", input),
-  createConversation: (input) => ipcRenderer.invoke("workbench:create-conversation", input),
-  sendMessage: (input) => ipcRenderer.invoke("workbench:send-message", input),
-  cancelExecution: (id) => ipcRenderer.invoke("workbench:cancel-execution", id),
-  reconcileExecution: (id) => ipcRenderer.invoke("workbench:reconcile-execution", id),
-  respond: (input) => ipcRenderer.invoke("workbench:respond", input),
-  requestQuit: () => ipcRenderer.invoke("workbench:quit"),
+  state: () => invoke("workbench:state"),
+  snapshot: () => invoke("workbench:snapshot"),
+  chooseDirectory: () => invoke("workbench:choose-directory"),
+  createAgent: (input) => invoke("workbench:create-agent", input),
+  createConversation: (input) => invoke("workbench:create-conversation", input),
+  sendMessage: (input) => invoke("workbench:send-message", input),
+  cancelExecution: (id) => invoke("workbench:cancel-execution", id),
+  reconcileExecution: (id) => invoke("workbench:reconcile-execution", id),
+  respond: (input) => invoke("workbench:respond", input),
+  requestQuit: () => invoke("workbench:quit"),
   onRuntimeEvent: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, data: RuntimeEventEnvelope) => listener(data);
     ipcRenderer.on("workbench:runtime-event", handler);

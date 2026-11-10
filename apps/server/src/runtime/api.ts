@@ -52,23 +52,39 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     pending: service.store.pending(),
     sequence: service.store.latestSequence(),
   }));
-  app.post<{ Body: { id?: string; engine?: string } }>(
+  app.post<{ Body: { id?: string; engine?: string; name?: string } }>(
     "/agents",
-    { schema: { body: objectBody({ id, engine: { type: "string", enum: ["codex"] } }, []) } },
+    {
+      schema: {
+        body: objectBody(
+          { id, name: { type: "string", minLength: 1, maxLength: 100 }, engine: { type: "string", enum: ["codex"] } },
+          [],
+        ),
+      },
+    },
     async (request, reply) => {
-      return reply
-        .code(201)
-        .send(service.createAgent({ id: request.body.id ?? randomUUID(), engine: request.body.engine ?? "codex" }));
+      return reply.code(201).send(
+        service.createAgent({
+          id: request.body.id ?? randomUUID(),
+          engine: request.body.engine ?? "codex",
+          ...(request.body.name ? { name: request.body.name } : {}),
+        }),
+      );
     },
   );
-  app.post<{ Body: { id?: string; agentId: string; cwd: string } }>(
+  app.post<{ Body: { id?: string; agentId: string; cwd: string; title?: string } }>(
     "/conversations",
     {
       schema: {
-        body: objectBody({ id, agentId: id, cwd: { type: "string", minLength: 1, maxLength: 4096 } }, [
-          "agentId",
-          "cwd",
-        ]),
+        body: objectBody(
+          {
+            id,
+            agentId: id,
+            cwd: { type: "string", minLength: 1, maxLength: 4096 },
+            title: { type: "string", minLength: 1, maxLength: 100 },
+          },
+          ["agentId", "cwd"],
+        ),
       },
     },
     async (request, reply) => {

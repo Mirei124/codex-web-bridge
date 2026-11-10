@@ -50,3 +50,5 @@
 - 2026-11-09：用户授权记录实现方案并由子 Agent 编码，进入真实实现阶段；先建立核心运行时和本机 Codex 纵向链路，保留旧 Bridge，按小步提交推进。
 
 - 2026-11-09：已实现核心、Codex 本机适配器及独立 SQLite/HTTP/SSE 服务原型；入口与已验证边界见 [本机真实运行时](../implementation/local-runtime.md)。旧 Demo 尚未连接此服务。
+
+- 2026-11-10：新增隔离 Electron 宿主与真实 shadcn 工作区；本机 Codex 的创建、消息、原生目录与取消已在真实桌面验证。旧 Demo 未被删除；完整产品功能、macOS 发布验收与安装包仍在后续阶段。见 [桌面说明](../implementation/desktop-runtime.md)。

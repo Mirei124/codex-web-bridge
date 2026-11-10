@@ -29,8 +29,8 @@ export interface DesktopBridge {
   state(): Promise<DesktopState>;
   snapshot(): Promise<RuntimeSnapshot>;
   chooseDirectory(): Promise<string | undefined>;
-  createAgent(input: { id: string; engine: "codex" }): Promise<Agent>;
-  createConversation(input: { id: string; agentId: string; cwd: string }): Promise<Conversation>;
+  createAgent(input: { id: string; engine: "codex"; name?: string }): Promise<Agent>;
+  createConversation(input: { id: string; agentId: string; cwd: string; title?: string }): Promise<Conversation>;
   sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution>;
   cancelExecution(id: string): Promise<StoredExecution>;
   reconcileExecution(id: string): Promise<StoredExecution>;

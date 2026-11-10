@@ -1,0 +1,275 @@
+import { useEffect, useState } from "react";
+import type { DesktopBridge } from "@cwb/desktop-contracts";
+import { Button } from "./components/ui/button";
+import { Badge } from "./components/ui/badge";
+import { useWorkbench } from "./use-workbench";
+import { CreateAgent, CreateConversation } from "./features/create-forms";
+import { ConversationView } from "./features/conversation";
+import { ActivityPanel } from "./features/requests";
+
+export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
+  if (!bridge)
+    return (
+      <main className="desktop-required">
+        <h1>工作台</h1>
+        <p>请通过桌面应用打开此工作区。</p>
+      </main>
+    );
+  return <ConnectedWorkbench bridge={bridge} />;
+}
+function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
+  const { desktop, snapshot, error, refresh } = useWorkbench(bridge);
+  const [selectedAgent, setSelectedAgent] = useState<string>();
+  const [selectedConversation, setSelectedConversation] = useState<string>();
+  const [mode, setMode] = useState<"welcome" | "create-agent" | "create-conversation" | "conversation">("welcome");
+  useEffect(() => {
+    if (!selectedAgent && snapshot?.agents[0]) setSelectedAgent(snapshot.agents[0].id);
+  }, [selectedAgent, snapshot?.agents]);
+  const [dark, setDark] = useState(() => localStorage.getItem("cwb-workbench-theme") === "dark");
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("cwb-workbench-theme", dark ? "dark" : "light");
+  }, [dark]);
+  const agent = snapshot?.agents.find((value) => value.id === selectedAgent);
+  const conversation = snapshot?.conversations.find((value) => value.id === selectedConversation);
+  const conversations = snapshot?.conversations.filter((value) => value.agentId === selectedAgent) ?? [];
+  const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
+  const requests = snapshot?.pending.filter((value) => value.conversationId === selectedConversation) ?? [];
+  const ready = desktop.status === "ready" && !!snapshot?.healthy && !snapshot.closing;
+  const status =
+    desktop.status === "starting"
+      ? "正在连接"
+      : desktop.status === "stopping"
+        ? "正在停止"
+        : desktop.status === "failed"
+          ? "连接已断开"
+          : snapshot?.healthy === false
+            ? "服务需要检查"
+            : "本机服务已连接";
+  return (
+    <div className="workbench">
+      <aside className="workspace-nav" aria-label="工作区导航">
+        <header className="brand">
+          <div className="brand-mark" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <rect x="4" y="4" width="7" height="7" rx="1.5" />
+              <rect x="15" y="4" width="7" height="7" rx="1.5" />
+              <rect x="4" y="15" width="7" height="7" rx="1.5" />
+              <path d="M15 15h7v7h-7z" />
+            </svg>
+          </div>
+          <div>
+            <strong>工作台</strong>
+            <span>本机工作区</span>
+          </div>
+        </header>
+        <div className="navigation-section">
+          <div className="navigation-heading">
+            <h2>Agent</h2>
+            <Button variant="ghost" size="sm" type="button" disabled={!ready} onClick={() => setMode("create-agent")}>
+              新建
+            </Button>
+          </div>
+          {snapshot?.agents.length ? (
+            <div className="agent-list">
+              {snapshot.agents.map((value) => (
+                <button
+                  type="button"
+                  className={`agent-nav-item ${selectedAgent === value.id ? "selected" : ""}`}
+                  key={value.id}
+                  onClick={() => {
+                    setSelectedAgent(value.id);
+                    setSelectedConversation(undefined);
+                    setMode("welcome");
+                  }}
+                >
+                  <span className="agent-avatar" aria-hidden="true">
+                    {(value.name ?? "A").slice(0, 1)}
+                  </span>
+                  <span>
+                    <strong>{value.name ?? value.id}</strong>
+                    <small>Codex</small>
+                  </span>
+                  {selectedAgent === value.id && <span className="selected-marker" aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="nav-empty">还没有 Agent</p>
+          )}
+        </div>
+        <div className="navigation-section conversation-navigation">
+          <div className="navigation-heading">
+            <h2>会话</h2>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!ready || !agent}
+              onClick={() => setMode("create-conversation")}
+            >
+              新建
+            </Button>
+          </div>
+          {conversations.length ? (
+            conversations.map((value) => (
+              <button
+                type="button"
+                className={`conversation-nav-item ${selectedConversation === value.id && mode === "conversation" ? "selected" : ""}`}
+                key={value.id}
+                onClick={() => {
+                  setSelectedConversation(value.id);
+                  setMode("conversation");
+                }}
+              >
+                <svg
+                  aria-hidden="true"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                >
+                  <path d="M4 3h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H6l-4 2V5a2 2 0 0 1 2-2Z" />
+                </svg>
+                <span>{value.title ?? "会话"}</span>
+                {snapshot?.pending.some((request) => request.conversationId === value.id) && (
+                  <span className="request-indicator" aria-label="有待处理请求" />
+                )}
+              </button>
+            ))
+          ) : (
+            <p className="nav-empty">{agent ? "创建会话，开始工作" : "先选择一个 Agent"}</p>
+          )}
+        </div>
+        <footer className="nav-footer">
+          <p role="status">
+            <span className={`connection-dot ${ready ? "connected" : ""}`} />
+            {status}
+          </p>
+          <div>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setDark(!dark)}>
+              {dark ? "浅色外观" : "深色外观"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                void bridge.requestQuit();
+              }}
+            >
+              退出
+            </Button>
+          </div>
+        </footer>
+      </aside>
+      <main className="workspace-body">
+        {(desktop.message || error || snapshot?.healthy === false) && (
+          <div role="alert" className="connection-banner">
+            {desktop.message ?? error ?? "本机服务需要检查，暂时不能开始新的执行。请重新启动后核对状态。"}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                void refresh();
+              }}
+            >
+              检查连接
+            </Button>
+          </div>
+        )}
+        {mode === "create-agent" ? (
+          <CreateAgent
+            bridge={bridge}
+            onCancel={() => setMode("welcome")}
+            onCreated={(value) => {
+              setSelectedAgent(value.id);
+              setSelectedConversation(undefined);
+              setMode("welcome");
+              void refresh();
+            }}
+          />
+        ) : mode === "create-conversation" && agent ? (
+          <CreateConversation
+            bridge={bridge}
+            agent={agent}
+            onCancel={() => setMode("welcome")}
+            onCreated={(value) => {
+              setSelectedConversation(value.id);
+              setMode("conversation");
+              void refresh();
+            }}
+          />
+        ) : mode === "conversation" && conversation && agent ? (
+          <div className="conversation-layout">
+            <ConversationView
+              key={conversation.id}
+              bridge={bridge}
+              agent={agent}
+              conversation={conversation}
+              executions={executions}
+              canSend={ready}
+              agentBlocked={
+                snapshot?.executions.some((value) => value.agentId === agent.id && value.status === "unknown") ?? false
+              }
+            />
+            <ActivityPanel
+              bridge={bridge}
+              executions={snapshot?.executions.filter((value) => value.agentId === agent.id) ?? []}
+              requests={requests}
+            />
+          </div>
+        ) : (
+          <section className="welcome">
+            <div className="welcome-top">
+              <Badge variant="outline">本机</Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  void refresh();
+                }}
+                disabled={desktop.status === "starting"}
+              >
+                刷新
+              </Button>
+            </div>
+            <div className="welcome-content">
+              <svg
+                className="welcome-symbol"
+                aria-hidden="true"
+                viewBox="0 0 40 40"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                <path d="M20 5v30M5 20h30M9.5 9.5l21 21M9.5 30.5l21-21" />
+                <circle cx="20" cy="20" r="5" fill="var(--background)" />
+              </svg>
+              <h1>{agent ? (agent.name ?? "Agent") : "开始你的工作"}</h1>
+              <p>
+                {agent ? "选择已有会话，或为新的工作开启一段会话。" : "创建一个 Agent，在自己的工作目录中开始会话。"}
+              </p>
+              <Button
+                type="button"
+                disabled={!ready}
+                onClick={() => setMode(agent ? "create-conversation" : "create-agent")}
+              >
+                {agent ? "新建会话" : "创建第一个 Agent"}
+              </Button>
+            </div>
+            <div className="welcome-footer">
+              <span>工作记录保存在本机</span>
+              <span>{snapshot?.agents.length ?? 0} 个 Agent</span>
+            </div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}

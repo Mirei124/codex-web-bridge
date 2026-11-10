@@ -58,8 +58,9 @@ else {
       protocol.handle("cwb", async (request) => {
         const url = new URL(request.url);
         if (url.hostname !== "workbench") return new Response("Not found", { status: 404 });
-        const assetRoot = join(root, "apps/desktop/renderer");
-        const path = resolve(assetRoot, "." + decodeURIComponent(url.pathname));
+        const assetRoot = join(root, "apps/web/dist");
+        const pathname = url.pathname === "/index.html" ? "/desktop.html" : url.pathname;
+        const path = resolve(assetRoot, "." + decodeURIComponent(pathname));
         const subpath = relative(assetRoot, path);
         if (subpath.startsWith("..") || !subpath) return new Response("Not found", { status: 404 });
         const response = await net.fetch(pathToFileURL(path).href);
@@ -111,19 +112,20 @@ else {
           const active =
             snapshot?.executions.filter((value) => ["queued", "running", "retrying"].includes(value.status)).length ??
             0;
+          const unknown = snapshot?.executions.filter((value) => value.status === "unknown").length ?? 0;
           const answer = await dialog.showMessageBox(window!, {
             type: "question",
             buttons: ["取消", "退出"],
             defaultId: 0,
             cancelId: 0,
             message:
-              host.state().status === "failed"
+              host.state().status === "failed" || unknown
                 ? "本机服务异常，仅退出工作台界面？"
                 : active
                   ? `仍有 ${active} 项执行。停止执行并退出？`
                   : "退出工作台？",
             detail:
-              host.state().status === "failed"
+              host.state().status === "failed" || unknown
                 ? "未完成的执行状态需要在下次启动后核对；退出界面不表示这些执行已停止。"
                 : "本机服务停止确认后关闭应用。关闭窗口只会最小化。",
           });
@@ -145,10 +147,14 @@ else {
         },
       });
       const handle = (channel: string, action: (value: unknown) => unknown) =>
-        ipcMain.handle(channel, (event, value) => {
+        ipcMain.handle(channel, async (event, value) => {
           if (!window || !trustedFrame(event.senderFrame, window.webContents.id, event.sender.id))
             throw new Error("Untrusted desktop sender");
-          return action(value);
+          try {
+            return { ok: true, value: await action(value) };
+          } catch (error) {
+            return { ok: false, message: error instanceof Error ? error.message : "操作失败，请重试" };
+          }
         });
       handle("workbench:state", () => host.state());
       handle("workbench:snapshot", () => host.snapshot());
@@ -169,7 +175,6 @@ else {
       });
       Menu.setApplicationMenu(
         Menu.buildFromTemplate([
-          { role: "editMenu", label: "编辑" },
           {
             label: "工作台",
             submenu: [
@@ -182,6 +187,7 @@ else {
               },
             ],
           },
+          { role: "editMenu", label: "编辑" },
         ]),
       );
       await window.loadURL(applicationUrl);
