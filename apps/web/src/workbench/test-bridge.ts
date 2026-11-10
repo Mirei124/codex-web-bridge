@@ -15,6 +15,21 @@ export function makeBridge(snapshot = emptySnapshot()) {
   const events = new Set<(event: RuntimeEventEnvelope) => void>();
   const states = new Set<(state: DesktopState) => void>();
   const bridge = {
+    cronSnapshot: vi.fn(async () => ({ timezone: "Asia/Shanghai", ready: true, plans: [], runs: [] })),
+    createCronPlan: vi.fn(async () => {
+      throw new Error("not configured");
+    }),
+    editCronPlan: vi.fn(async () => {
+      throw new Error("not configured");
+    }),
+    enableCronPlan: vi.fn(async () => {
+      throw new Error("not configured");
+    }),
+    runCronPlan: vi.fn(async () => {
+      throw new Error("not configured");
+    }),
+    cancelCronPending: vi.fn(async () => {}),
+    deleteCronPlan: vi.fn(async () => {}),
     state: vi.fn(async (): Promise<DesktopState> => ({ status: "ready" })),
     snapshot: vi.fn(async () => snapshot),
     chooseDirectory: vi.fn(async (): Promise<string | undefined> => "/tmp/chosen"),

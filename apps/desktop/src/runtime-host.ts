@@ -108,6 +108,33 @@ export class RuntimeHost extends EventEmitter {
   snapshot(): Promise<RuntimeSnapshot> {
     return this.call("GET", "/snapshot");
   }
+  cronSnapshot(): ReturnType<DesktopBridge["cronSnapshot"]> {
+    return this.call("GET", "/cron/snapshot");
+  }
+  createCronPlan(input: Parameters<DesktopBridge["createCronPlan"]>[0]): ReturnType<DesktopBridge["createCronPlan"]> {
+    return this.call("POST", "/cron/plans", {
+      id: input.id,
+      name: input.name,
+      expression: input.expression,
+      action: { type: "agent.message", payload: { conversationId: input.conversationId, input: input.input } },
+    });
+  }
+  editCronPlan(input: Parameters<DesktopBridge["editCronPlan"]>[0]): ReturnType<DesktopBridge["editCronPlan"]> {
+    const { id, ...body } = input;
+    return this.call("POST", `/cron/plans/${encodeURIComponent(id)}/edit`, body);
+  }
+  enableCronPlan(input: Parameters<DesktopBridge["enableCronPlan"]>[0]): ReturnType<DesktopBridge["enableCronPlan"]> {
+    return this.call("POST", `/cron/plans/${encodeURIComponent(input.id)}/enabled`, { enabled: input.enabled });
+  }
+  runCronPlan(input: Parameters<DesktopBridge["runCronPlan"]>[0]): ReturnType<DesktopBridge["runCronPlan"]> {
+    return this.call("POST", `/cron/plans/${encodeURIComponent(input.id)}/run`, { requestId: input.requestId });
+  }
+  async cancelCronPending(id: string): Promise<void> {
+    await this.call("POST", `/cron/plans/${encodeURIComponent(id)}/cancel-pending`);
+  }
+  async deleteCronPlan(id: string): Promise<void> {
+    await this.call("DELETE", `/cron/plans/${encodeURIComponent(id)}`);
+  }
   knowledgeList(input: Parameters<DesktopBridge["knowledgeList"]>[0] = {}): ReturnType<DesktopBridge["knowledgeList"]> {
     const query = new URLSearchParams();
     if (input?.query !== undefined) query.set("query", input.query);

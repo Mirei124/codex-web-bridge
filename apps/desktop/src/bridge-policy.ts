@@ -173,3 +173,44 @@ export function knowledgeWriteInput(value: unknown, editing: boolean) {
     ...(editing ? { expectedHash: input.expectedHash as string } : {}),
   };
 }
+
+export function cronPlanInput(value: unknown, editing: boolean) {
+  const input = record(
+    value,
+    editing
+      ? ["id", "expectedRevision", "name", "expression", "input"]
+      : ["id", "name", "expression", "conversationId", "input"],
+  );
+  if (
+    typeof input.name !== "string" ||
+    !input.name.trim() ||
+    input.name.length > 200 ||
+    typeof input.expression !== "string" ||
+    !input.expression.trim() ||
+    input.expression.length > 200 ||
+    typeof input.input !== "string" ||
+    !input.input.trim() ||
+    input.input.length > 1_000_000
+  )
+    throw new Error("Invalid cron plan");
+  if (editing && (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 1))
+    throw new Error("Invalid cron revision");
+  return {
+    id: identifier(input.id),
+    name: input.name,
+    expression: input.expression,
+    input: input.input,
+    ...(editing
+      ? { expectedRevision: input.expectedRevision as number }
+      : { conversationId: identifier(input.conversationId) }),
+  };
+}
+export function cronEnabledInput(value: unknown) {
+  const input = record(value, ["id", "enabled"]);
+  if (typeof input.enabled !== "boolean") throw new Error("Invalid cron enabled state");
+  return { id: identifier(input.id), enabled: input.enabled };
+}
+export function cronRunInput(value: unknown) {
+  const input = record(value, ["id", "requestId"]);
+  return { id: identifier(input.id), requestId: identifier(input.requestId) };
+}

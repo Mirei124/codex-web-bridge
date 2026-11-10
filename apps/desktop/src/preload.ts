@@ -13,6 +13,13 @@ async function invoke<T>(channel: string, input?: unknown): Promise<T> {
   return result.value as T;
 }
 const bridge: DesktopBridge = {
+  cronSnapshot: () => invoke("workbench:cron-snapshot"),
+  createCronPlan: (input) => invoke("workbench:create-cron-plan", input),
+  editCronPlan: (input) => invoke("workbench:edit-cron-plan", input),
+  enableCronPlan: (input) => invoke("workbench:enable-cron-plan", input),
+  runCronPlan: (input) => invoke("workbench:run-cron-plan", input),
+  cancelCronPending: (id) => invoke("workbench:cancel-cron-pending", id),
+  deleteCronPlan: (id) => invoke("workbench:delete-cron-plan", id),
   state: () => invoke("workbench:state"),
   snapshot: () => invoke("workbench:snapshot"),
   chooseDirectory: () => invoke("workbench:choose-directory"),

@@ -1,5 +1,8 @@
 import type {
   Agent,
+  CronPlan,
+  CronRun,
+  CronSnapshot,
   KnowledgeDocument,
   KnowledgeList,
   AgentDocument,
@@ -42,6 +45,25 @@ export interface AgentDocuments {
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
 export interface DesktopBridge {
+  cronSnapshot(): Promise<CronSnapshot>;
+  createCronPlan(input: {
+    id: string;
+    name: string;
+    expression: string;
+    conversationId: string;
+    input: string;
+  }): Promise<CronPlan>;
+  editCronPlan(input: {
+    id: string;
+    expectedRevision: number;
+    name: string;
+    expression: string;
+    input: string;
+  }): Promise<CronPlan>;
+  enableCronPlan(input: { id: string; enabled: boolean }): Promise<CronPlan>;
+  runCronPlan(input: { id: string; requestId: string }): Promise<CronRun>;
+  cancelCronPending(id: string): Promise<void>;
+  deleteCronPlan(id: string): Promise<void>;
   state(): Promise<DesktopState>;
   snapshot(): Promise<RuntimeSnapshot>;
   knowledgeList(input?: { query?: string; offset?: number; limit?: number }): Promise<KnowledgeList>;

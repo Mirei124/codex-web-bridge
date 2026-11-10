@@ -5,6 +5,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { RuntimeHost } from "./runtime-host.js";
 import {
   agentInput,
+  cronPlanInput,
+  cronEnabledInput,
+  cronRunInput,
   knowledgeDocumentId,
   knowledgeListInput,
   knowledgeWriteInput,
@@ -169,6 +172,21 @@ else {
         });
       handle("workbench:state", () => host.state());
       handle("workbench:snapshot", () => host.snapshot());
+      handle("workbench:cron-snapshot", () => host.cronSnapshot());
+      handle("workbench:create-cron-plan", (value) => {
+        const input = cronPlanInput(value, false);
+        if (!("conversationId" in input)) throw new Error("Invalid cron create request");
+        return host.createCronPlan(input);
+      });
+      handle("workbench:edit-cron-plan", (value) => {
+        const input = cronPlanInput(value, true);
+        if (!("expectedRevision" in input)) throw new Error("Invalid cron edit request");
+        return host.editCronPlan(input);
+      });
+      handle("workbench:enable-cron-plan", (value) => host.enableCronPlan(cronEnabledInput(value)));
+      handle("workbench:run-cron-plan", (value) => host.runCronPlan(cronRunInput(value)));
+      handle("workbench:cancel-cron-pending", (value) => host.cancelCronPending(executionId(value)));
+      handle("workbench:delete-cron-plan", (value) => host.deleteCronPlan(executionId(value)));
       handle("workbench:knowledge-list", (value) => host.knowledgeList(knowledgeListInput(value)));
       handle("workbench:knowledge-document", (value) => host.knowledgeDocument(knowledgeDocumentId(value)));
       handle("workbench:create-knowledge-document", (value) =>

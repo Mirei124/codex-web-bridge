@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   agentInput,
+  cronPlanInput,
+  cronEnabledInput,
+  cronRunInput,
   knowledgeDocumentId,
   knowledgeListInput,
   knowledgeWriteInput,
@@ -81,4 +84,20 @@ it("limits knowledge capabilities to canonical IDs, bounded search and text/hash
   expect(knowledgeListInput({ query: "中文", limit: 20 })).toMatchObject({ query: "中文", limit: 20 });
   expect(() => knowledgeWriteInput({ id, text: "body", path: "/tmp/escape" }, false)).toThrow();
   expect(() => knowledgeWriteInput({ id, text: "body", expectedHash: "bad" }, true)).toThrow("hash");
+});
+
+it("limits cron capabilities to bound conversations and fixed trigger identities", () => {
+  const input = {
+    id: "plan",
+    name: "中文计划",
+    expression: "0 9 * * *",
+    conversationId: "conversation",
+    input: "hello",
+  };
+  expect(cronPlanInput(input, false)).toEqual(input);
+  expect(() => cronPlanInput({ ...input, timezone: "UTC" }, false)).toThrow("desktop");
+  expect(() => cronPlanInput({ ...input, conversationId: "../escape" }, false)).toThrow("identifier");
+  expect(() => cronRunInput({ id: "plan", requestId: "request", url: "http://example.com" })).toThrow();
+  expect(cronRunInput({ id: "plan", requestId: "fixed" })).toEqual({ id: "plan", requestId: "fixed" });
+  expect(() => cronEnabledInput({ id: "plan", enabled: "false" })).toThrow();
 });
