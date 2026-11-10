@@ -121,3 +121,7 @@ picker 切目录后的真实模型全链路仍由主 Agent 单独验收，不把
 主 Agent 独立真实插话验证已通过：单 execution/同 nativeTurn 内 accepted 并实际消费
 `CWB_STEER_OK`；重复相同 ID 无二次追加；父执行 completed，正常 SIGTERM 退出 0，
 临时数据库/token 已清理。详见能力核对记录。
+
+插话错误分类补充：本机 HTTP 4xx 拒绝通过宿主 IPC 保留受限 statusCode，不透传原生
+payload；已知未追加时保留可编辑草稿，不进入未知结果防重发状态。超时/断连仍按未知处理。
+桌面 16 项、工作区 14 项测试及桌面/Web 构建通过。

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
+import { operationError } from "./operation-errors.js";
 import { EventEmitter } from "node:events";
 import type { Agent, Conversation, RuntimeEventEnvelope, StoredExecution } from "@cwb/runtime-core";
 import type { DesktopBridge, DesktopState, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -195,7 +196,7 @@ export class RuntimeHost extends EventEmitter {
       signal: AbortSignal.timeout(30_000),
     });
     const result = (await response.json()) as T & { message?: string };
-    if (!response.ok) throw new Error(result.message ?? "本机服务操作失败");
+    if (!response.ok) throw operationError(result.message ?? "本机服务操作失败", response.status);
     return result;
   }
 

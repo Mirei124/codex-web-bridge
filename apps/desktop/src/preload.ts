@@ -1,9 +1,15 @@
+import { operationError } from "./operation-errors.js";
 import { contextBridge, ipcRenderer } from "electron";
 import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
 import type { RuntimeEventEnvelope } from "@cwb/runtime-core";
 async function invoke<T>(channel: string, input?: unknown): Promise<T> {
-  const result = (await ipcRenderer.invoke(channel, input)) as { ok: boolean; value?: T; message?: string };
-  if (!result.ok) throw new Error(result.message ?? "操作失败，请重试");
+  const result = (await ipcRenderer.invoke(channel, input)) as {
+    ok: boolean;
+    value?: T;
+    message?: string;
+    statusCode?: number;
+  };
+  if (!result.ok) throw operationError(result.message ?? "操作失败，请重试", result.statusCode);
   return result.value as T;
 }
 const bridge: DesktopBridge = {

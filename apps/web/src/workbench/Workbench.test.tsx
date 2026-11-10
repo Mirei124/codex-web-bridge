@@ -210,6 +210,26 @@ describe("native steering composer", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "追加到当前回合" })).not.toBeDisabled());
     expect(screen.getByLabelText("消息")).toHaveValue("新草稿");
   });
+  it("keeps the draft editable after an explicit ended-turn rejection", async () => {
+    const { bridge } = makeBridge();
+    bridge.steerMessage.mockRejectedValue(Object.assign(new Error("Target turn ended"), { statusCode: 409 }));
+    render(
+      <ConversationView
+        bridge={bridge}
+        agent={agent}
+        conversation={conversation}
+        executions={[running]}
+        canSend
+        agentBlocked={false}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "补充" } });
+    fireEvent.click(screen.getByRole("button", { name: "追加到当前回合" }));
+    await screen.findByText("Target turn ended");
+    expect(screen.getByLabelText("消息")).toHaveValue("补充");
+    expect(screen.getByRole("button", { name: "追加到当前回合" })).not.toBeDisabled();
+    expect(screen.queryByText(/追加确认中断/)).not.toBeInTheDocument();
+  });
   it("does not resend under a new UUID after a lost host response", async () => {
     const { bridge } = makeBridge();
     bridge.steerMessage.mockRejectedValue(new Error("response lost"));

@@ -208,6 +208,12 @@ export function ConversationView({
                     });
                     setMessage((current) => (current === text ? "" : current));
                   } catch (failure) {
+                    const status =
+                      failure && typeof failure === "object" && "statusCode" in failure
+                        ? failure.statusCode
+                        : undefined;
+                    // An explicit 4xx rejection proves this request did not append; preserve the editable draft.
+                    if (typeof status === "number" && status >= 400 && status < 500) throw failure;
                     // A lost host response must not turn a second click into another native message.
                     setUnconfirmedSteer({ id, input: text });
                     setMessage((current) => (current === text ? "" : current));

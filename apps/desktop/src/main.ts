@@ -14,6 +14,7 @@ import {
   steeringInput,
   trustedFrame,
 } from "./bridge-policy.js";
+import { operationStatus } from "./operation-errors.js";
 import { QuitController } from "./quit-controller.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -155,7 +156,11 @@ else {
           try {
             return { ok: true, value: await action(value) };
           } catch (error) {
-            return { ok: false, message: error instanceof Error ? error.message : "操作失败，请重试" };
+            return {
+              ok: false,
+              message: error instanceof Error ? error.message : "操作失败，请重试",
+              statusCode: operationStatus(error),
+            };
           }
         });
       handle("workbench:state", () => host.state());
