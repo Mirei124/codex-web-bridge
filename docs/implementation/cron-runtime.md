@@ -6,7 +6,7 @@
 
 固定使用执行设备的 `Intl` 本地时区；客户端没有计划时区覆盖。API 返回设备时区供界面明确格式化。表达式使用精确固定的 cron-parser 5.10.4，支持 5/6 字段，当前拒绝随机 H 字段。新建计划只计算创建时间之后的第一次触发。
 
-绝对 `nextDue` 持久保存，未来游标在重启时复用。到期或长期离线只补一次，下一次计算先从原游标推进，长缺口用最近候选快进并最多修正 8 次；不能推进时停止调度而非无限循环。设备时区改变后重新计算未来游标，已有到期待补项仍保留。DST 按解析器实际行为处理，不宣称所有时区/历史规则下都不存在重复壁钟时刻。根侧独立脚本对 3 时区 × 4 表达式 × 4 春秋/长缺口窗口共 48 例与连续迭代核对通过，也验证 6 年秒级计划的单次快进。
+绝对 `nextDue` 持久保存，未来游标在重启时复用。到期或长期离线只补一次，下一次计算先从原游标推进，长缺口用最近候选快进并最多修正 8 次；不能推进时记录该计划诊断并停止其本次调度，不影响其他计划，也不进入无限循环。设备时区改变后重新计算未来游标，已有到期待补项仍保留。DST 按解析器实际行为处理，不宣称所有时区/历史规则下都不存在重复壁钟时刻。根侧独立脚本对 3 时区 × 4 表达式 × 4 春秋/长缺口窗口共 48 例与连续迭代核对通过，也验证 6 年秒级计划的单次快进。
 
 同一计划最多一个已派发运行与一个未入队合并槽，SQLite partial UNIQUE 强制约束。计划动作与 revision 冻结在运行记录中。定时触发与手动触发共用事务入口：运行身份、合并项、时间游标、手动 requestId 映射一起提交。手动丢 ACK 后复用 requestId 只读原记录，不二次派发。合并覆盖时间取最大值，设备时间回拨不使它倒退。
 
@@ -36,10 +36,26 @@
 
 ## 验证
 
-受控 fixture 不调用真实模型：核心 15 项，Cron 16 项与既有服务 33 项、存储新旧 7 项通过。覆盖严格 FIFO、创建绑定、明确就绪、退出未开始项恢复原身份、失败暂停、禁用保留槽、未知不重发、手动幂等、忙时编辑冲突、时区覆盖拒绝和认证。存储/服务已实际构建；真实 HTTP 独立验收另记结果。
+受控 fixture 不调用真实模型：核心 15 项，Cron 18 项与既有服务 33 项、存储新旧 7 项通过。覆盖严格 FIFO、创建绑定、明确就绪、退出未开始项恢复原身份、失败暂停、禁用保留槽、未知不重发、手动幂等、忙时编辑冲突、时区覆盖拒绝和认证。存储/服务已实际构建；独立 HTTP 验收结果如下。
 
 根侧独立 HTTP 脚本 `/tmp/cwb-cron-http-smoke.mjs` 全部通过：共享 FIFO、暂停后已 queued 继续、合并槽启用才派发、手动固定 ID 幂等、忙编辑 409/空闲编辑与 stale409、删除保留历史、真实计时器触发、明确失败自动暂停、正常 SIGTERM0 后新进程同 executionId 恢复 attempts0 项。受控 Codex fixture 审计只有 1 次 thread/start，其余均 resume 同 nativeID/会话；独立 UTC 设备配置返回 UTC 且 09 点计划为 09Z。全部 owned 临时数据清理，未调用外部模型。initialize RPC 的明确错误按当前保守分类不自动安全重试；4 次总尝试预算由核心受控测试另行证明，Cron 不扩大适配器错误重试范围。
 
-前端实施先执行 modern-web-guidance search，完整读取 forms、coordinate-global-events、efficient-background-processing，记录在 `/tmp/cwb-cron-web-guidance.md`。使用语义 form/label、服务器校验错误、显式 Intl 时区和离页清理；无需浏览器计算 cron 或引入时间 polyfill。真实 Electron 视觉/可访问性验收另记，不以 DOM 测试替代。
+前端实施先执行 modern-web-guidance search，完整读取 forms、coordinate-global-events、efficient-background-processing，记录在 `/tmp/cwb-cron-web-guidance.md`。使用语义 form/label、服务器校验错误、显式 Intl 时区和离页清理；无需浏览器计算 cron 或引入时间 polyfill。以下真实 Electron 验收与 DOM 回归分别记录，未用 DOM 测试替代桌面验证。
 
-桌面 capability 19 项测试与 build、完整 Web 76 项测试与 build 已通过。客户端回归覆盖 StrictMode 迟到快照、手动丢 ACK 固定身份、创建丢 ACK 后保留原提交意图、提交期间继续编辑的草稿保留、离页草稿、空 Agent 入口、设备时区显示及 unknown 禁止忙编辑。恢复清除 shutdownDeferred 与重入 queued 同事务，回归验证恢复后用户主动取消仍未开始项不会被旧退出标记重放。真实 Electron 验收尚待完成。
+桌面 capability 21 项测试与 build、完整 Web 82 项测试与 build 已通过；全仓格式与类型检查通过。客户端回归覆盖 StrictMode 迟到快照、手动丢 ACK 固定身份、创建丢 ACK 后保留原提交意图、提交期间继续编辑的草稿保留、离页草稿、空 Agent 入口、设备时区显示及 unknown 禁止忙编辑。恢复清除 shutdownDeferred 与重入 queued 同事务，回归验证恢复后用户主动取消仍未开始项不会被旧退出标记重放。
+
+索引槽查询使用 SQLite state 过滤与既有 partial indexes，调度、触发、手动 ACK 核对与忙闲检查不再扫描累计运行历史；回归禁止调度调用全量历史查询。snapshot 历史分页不在本批范围。根侧 `/tmp/cwb-cron-cancel-after-resume-smoke.mjs` 再次验证恢复后被忙 Agent 阻挡的 attempts0 项：用户明确取消后旧退出标记已清，后续正常退出/启动仍 cancelled0、无 pending、无重放。
+
+### 真实 Electron 独立验收
+
+根侧使用隔离 profile、原生目录选择与受控引擎 fixture 验证，不调用外部模型：
+
+- 原生选择目录、创建会话后绑定 Cron；创建草稿跨知识库页面保留；设备为 UTC 时显示 UTC，09 点计划的下次时间准确。
+- 创建并启用、立即触发、再次触发合并、暂停、授权页拒绝本轮完成；合并项保持 pending。重新启用后合并项进入同一会话，之后暂停仍不取消已入队本轮；两次均 completed，重新加载后记录正确。初始化明确失败后计划自动显示“失败后暂停”。
+- 精确取消旧槽 A 返回 409，新槽 B 保留；界面取消 B 成功，已 active 的 A 不受影响。
+- 无效表达式 `0 9` 返回明确 400，按钮保持“创建并启用”，直接纠正后可成功创建。main 中空白名称的预校验以 wire400 返回，纠正后同样可创建。
+- contextBridge 通过结构化 result 保留原生 409；错误在 renderer 内重建，不依赖跨世界复制 Error 自定义字段。
+- HTTP 成功但原生 steering 返回 rejected 时保留可编辑草稿；unknown 时保留稿、阻止重复追加与发送。人工“不再重发此条，继续会话”清原稿与 UI 锁；前后 executions 均 5、unknown steering 均 1，没有新 RPC/执行，也未伪标成功或取消。随后拒绝 pending 请求，原回合正常结束。
+- 最终浅色与深色 axe 均为 0 violations / 0 incomplete，截图均已人工视觉检查；归档文件名为 `assets/desktop-cron-light.png`、`assets/desktop-cron-dark.png`，由主线程加入。
+
+此次实机发现的跨 contextBridge 错误分类丢失、HTTP 成功结果误清稿均已修复，并在 `docs/engineering-conventions.md` 记录；回归覆盖结构化 400 纠正流程、resolved rejected/unknown/sending 以及人工放弃不触发新执行。
