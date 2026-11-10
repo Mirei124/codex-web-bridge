@@ -117,3 +117,7 @@ picker 切目录后的真实模型全链路仍由主 Agent 单独验收，不把
 明确拒绝/超时、write-before-RPC、接受后写失败、重复 ID 只读、重启未知、丢确认与新草稿。
 旧 Web 滚动提示测试在一次并行执行中超时，完整重跑 55 项通过，未修改旧代码。
 真实原生 steer 模型链路由主 Agent 独立验收后补证据，当前不把 fixture 当真实模型验证。
+
+主 Agent 独立真实插话验证已通过：单 execution/同 nativeTurn 内 accepted 并实际消费
+`CWB_STEER_OK`；重复相同 ID 无二次追加；父执行 completed，正常 SIGTERM 退出 0，
+临时数据库/token 已清理。详见能力核对记录。

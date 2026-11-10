@@ -54,3 +54,11 @@
 因此不能静默实现“更改 native provider ID 且保持原 native 会话”；如需 fork 必须另行明确产品语义。
 这不证明 cc-switch 的所有逻辑供应商切换都会改变 native provider ID；稳定 ID 下的代理路由
 切换需结合 cc-switch 实际映射另行验证，不能泛化为所有供应商切换都需要 fork。
+
+### 原生插话实测补证
+
+2026-11-10 主 Agent 独立运行真实 HTTP→Codex→SQLite 探针通过：单个 execution、
+相同 nativeTurnId 内追加后返回 accepted，模型实际消费并输出 `CWB_STEER_OK`；
+相同 ID 再次 POST 只读原记录，snapshot 仅一个 steering 与一个 execution。
+父执行 completed，SIGTERM 后服务退出 0，临时数据库/token 与 owned 进程已清理。
+该证据证明本机原生追加链路，不保证固定在每个工具调用边界消费。
