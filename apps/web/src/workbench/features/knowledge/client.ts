@@ -1,0 +1,202 @@
+import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type { KnowledgeDocument, KnowledgeList } from "@cwb/runtime-core";
+import { errorMessage } from "../../client";
+export interface KnowledgeDraft {
+  id: string;
+  base?: KnowledgeDocument;
+  text: string;
+  latest?: KnowledgeDocument;
+  mode: "read" | "edit";
+  saving: boolean;
+  error?: string;
+  notice?: string;
+}
+export interface KnowledgeState {
+  listing?: KnowledgeList;
+  query: string;
+  searchDraft: string;
+  offset: number;
+  selectedId?: string;
+  drafts: ReadonlyMap<string, KnowledgeDraft>;
+  loadingList: boolean;
+  loadingDocument: boolean;
+  error?: string;
+  documentError?: string;
+}
+/** Page-independent draft ownership; readonly responses are generation-fenced, saves keep their fixed IDs. */
+export class KnowledgeClient {
+  private state: KnowledgeState = {
+    query: "",
+    searchDraft: "",
+    offset: 0,
+    drafts: new Map(),
+    loadingList: false,
+    loadingDocument: false,
+  };
+  private listeners = new Set<() => void>();
+  private active = false;
+  private listGeneration = 0;
+  private lifecycle = 0;
+  private loads = new Map<string, number>();
+  constructor(private readonly bridge: DesktopBridge) {}
+  getState = () => this.state;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  start = () => {
+    this.active = true;
+    const lifecycle = ++this.lifecycle;
+    void this.refresh();
+    return () => {
+      if (lifecycle !== this.lifecycle) return;
+      this.active = false;
+      this.lifecycle++;
+      this.listGeneration++;
+      this.set({ loadingList: false, loadingDocument: false });
+    };
+  };
+  async refresh() {
+    if (!this.active) return;
+    await Promise.all([
+      this.refreshList(),
+      this.state.selectedId && this.state.drafts.get(this.state.selectedId)?.base
+        ? this.load(this.state.selectedId)
+        : Promise.resolve(),
+    ]);
+  }
+  setSearchDraft(text: string) {
+    this.set({ searchDraft: text });
+  }
+  search() {
+    this.set({ query: this.state.searchDraft.trim(), offset: 0 });
+    void this.refreshList();
+  }
+  page(offset: number) {
+    this.set({ offset: Math.max(0, offset) });
+    void this.refreshList();
+  }
+  select(id: string) {
+    this.set({ selectedId: id, loadingDocument: false, documentError: undefined });
+    if (!this.state.drafts.has(id) || this.state.drafts.get(id)?.base) void this.load(id);
+  }
+  createDraft() {
+    const id = crypto.randomUUID();
+    this.put({ id, text: "# 新文档\n\n", mode: "edit", saving: false });
+    this.set({ selectedId: id, loadingDocument: false, documentError: undefined });
+  }
+  edit(text: string) {
+    const draft = this.selected();
+    if (draft) this.put({ ...draft, text, notice: undefined, error: undefined });
+  }
+  mode(mode: "read" | "edit") {
+    const draft = this.selected();
+    if (draft) this.put({ ...draft, mode });
+  }
+  useLatest(keepDraft: boolean) {
+    const draft = this.selected();
+    if (draft?.latest)
+      this.put({
+        ...draft,
+        base: draft.latest,
+        text: keepDraft ? draft.text : draft.latest.text,
+        latest: undefined,
+        error: undefined,
+        notice: undefined,
+      });
+  }
+  async save(): Promise<void> {
+    const draft = this.selected();
+    if (!draft || draft.saving || draft.latest || (draft.base && draft.text === draft.base.text)) return;
+    const { id, text } = draft;
+    this.loads.set(id, (this.loads.get(id) ?? 0) + 1);
+    this.set({ loadingDocument: false });
+    this.put({ ...draft, saving: true, error: undefined, notice: undefined });
+    try {
+      const result = draft.base
+        ? await this.bridge.saveKnowledgeDocument({ id, expectedHash: draft.base.hash, text })
+        : await this.bridge.createKnowledgeDocument({ id, text });
+      this.loads.set(id, (this.loads.get(id) ?? 0) + 1);
+      if (this.state.selectedId === id) this.set({ loadingDocument: false });
+      const current = this.state.drafts.get(id)!;
+      this.put({
+        ...current,
+        base: result,
+        saving: false,
+        latest: undefined,
+        notice: current.text === text ? "已保存" : "已保存提交时的内容，当前还有未保存修改。",
+      });
+      if (this.active) void this.refreshList();
+    } catch (error) {
+      const current = this.state.drafts.get(id)!;
+      this.put({ ...current, saving: false, error: errorMessage(error, "保存未确认，请重新读取核对。") });
+      // Read and compare after conflicts/lost acknowledgement. Never generate another creation ID or auto-save.
+      await this.load(id, true);
+    }
+  }
+  private selected() {
+    return this.state.selectedId ? this.state.drafts.get(this.state.selectedId) : undefined;
+  }
+  private async refreshList() {
+    if (!this.active) return;
+    const generation = ++this.listGeneration;
+    const { query, offset } = this.state;
+    this.set({ loadingList: true });
+    try {
+      const listing = await this.bridge.knowledgeList({ query, offset, limit: 20 });
+      if (!this.active || generation !== this.listGeneration) return;
+      this.set({ listing, loadingList: false, error: undefined });
+      if (!this.state.selectedId && listing.documents[0]) this.select(listing.documents[0].id);
+    } catch (error) {
+      if (this.active && generation === this.listGeneration)
+        this.set({ loadingList: false, error: errorMessage(error, "无法读取知识库") });
+    }
+  }
+  private async load(id: string, afterSave = false) {
+    if (!this.active && !afterSave) return;
+    const generation = (this.loads.get(id) ?? 0) + 1;
+    this.loads.set(id, generation);
+    const lifecycle = this.lifecycle;
+    if (this.state.selectedId === id) this.set({ loadingDocument: true });
+    try {
+      const document = await this.bridge.knowledgeDocument(id);
+      if (generation !== this.loads.get(id)) return;
+      if (!afterSave && (!this.active || lifecycle !== this.lifecycle || this.state.selectedId !== id)) return;
+      if (this.state.selectedId === id) this.set({ documentError: undefined });
+      const draft = this.state.drafts.get(id);
+      if (draft?.saving) return;
+      const cleared = afterSave ? {} : { error: undefined };
+      if (!draft) this.put({ id, base: document, text: document.text, mode: "read", saving: false });
+      else if (draft.text === document.text)
+        this.put({
+          ...draft,
+          base: document,
+          latest: undefined,
+          error: undefined,
+          notice: afterSave ? "已读取并确认保存内容" : draft.notice,
+        });
+      else if (document.hash === draft.base?.hash) this.put({ ...draft, ...cleared, latest: undefined });
+      else if (draft.base && draft.text === draft.base.text)
+        this.put({ ...draft, ...cleared, base: document, text: document.text, latest: undefined });
+      else this.put({ ...draft, ...cleared, latest: document });
+    } catch (error) {
+      if (generation !== this.loads.get(id) || (!afterSave && (!this.active || lifecycle !== this.lifecycle))) return;
+      const draft = this.state.drafts.get(id);
+      if (draft) this.put({ ...draft, error: draft.error ?? errorMessage(error, "无法读取文档") });
+      else if (this.state.selectedId === id) this.set({ documentError: errorMessage(error, "无法读取文档") });
+    } finally {
+      if (generation === this.loads.get(id) && this.state.selectedId === id) this.set({ loadingDocument: false });
+    }
+  }
+  private put(draft: KnowledgeDraft) {
+    const drafts = new Map(this.state.drafts);
+    drafts.set(draft.id, draft);
+    this.set({ drafts });
+  }
+  private set(patch: Partial<KnowledgeState>) {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+}

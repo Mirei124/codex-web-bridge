@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { DesktopBridge, DesktopState, RuntimeSnapshot } from "@cwb/desktop-contracts";
-import type { RuntimeEventEnvelope, StoredExecution } from "@cwb/runtime-core";
+import type { RuntimeEventEnvelope, StoredExecution, KnowledgeList } from "@cwb/runtime-core";
 export const emptySnapshot = (): RuntimeSnapshot => ({
   healthy: true,
   closing: false,
@@ -18,17 +18,19 @@ export function makeBridge(snapshot = emptySnapshot()) {
     state: vi.fn(async (): Promise<DesktopState> => ({ status: "ready" })),
     snapshot: vi.fn(async () => snapshot),
     chooseDirectory: vi.fn(async (): Promise<string | undefined> => "/tmp/chosen"),
-    knowledgeList: vi.fn(async (input?: { query?: string; offset?: number; limit?: number }) => ({
-      root: "/data/knowledge",
-      query: input?.query ?? "",
-      documents: [],
-      diagnostics: [],
-      total: 0,
-      matched: 0,
-      offset: input?.offset ?? 0,
-      limit: input?.limit ?? 50,
-      hasMore: false,
-    })),
+    knowledgeList: vi.fn(
+      async (input?: { query?: string; offset?: number; limit?: number }): Promise<KnowledgeList> => ({
+        root: "/data/knowledge",
+        query: input?.query ?? "",
+        documents: [],
+        diagnostics: [],
+        total: 0,
+        matched: 0,
+        offset: input?.offset ?? 0,
+        limit: input?.limit ?? 50,
+        hasMore: false,
+      }),
+    ),
     knowledgeDocument: vi.fn(async (id: string) => ({
       id,
       title: "文档",

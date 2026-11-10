@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
@@ -6,6 +6,8 @@ import { useWorkbench } from "./use-workbench";
 import { CreateAgent, CreateConversation } from "./features/create-forms";
 import { ConversationView } from "./features/conversation";
 import { AgentConfiguration, type AgentDrafts } from "./features/agent-configuration";
+import { KnowledgeClient } from "./features/knowledge/client";
+import { KnowledgePage } from "./features/knowledge-page";
 import { AuthorizationPage } from "./features/authorization-page";
 import { ActivityPanel } from "./features/requests";
 
@@ -20,12 +22,19 @@ export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
   return <ConnectedWorkbench bridge={bridge} />;
 }
 function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
+  const knowledgeClient = useMemo(() => new KnowledgeClient(bridge), [bridge]);
   const agentDrafts = useRef<AgentDrafts>(new Map());
   const { desktop, snapshot, error, refresh } = useWorkbench(bridge);
   const [selectedAgent, setSelectedAgent] = useState<string>();
   const [selectedConversation, setSelectedConversation] = useState<string>();
   const [mode, setMode] = useState<
-    "welcome" | "create-agent" | "create-conversation" | "conversation" | "agent-configuration" | "authorizations"
+    | "welcome"
+    | "create-agent"
+    | "create-conversation"
+    | "conversation"
+    | "agent-configuration"
+    | "authorizations"
+    | "knowledge"
   >("welcome");
   useEffect(() => {
     if (!selectedAgent && snapshot?.agents[0]) setSelectedAgent(snapshot.agents[0].id);
@@ -75,6 +84,13 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         >
           授权管理{snapshot?.pending.length ? ` (${snapshot.pending.length})` : ""}
         </Button>
+        <Button
+          type="button"
+          variant={mode === "knowledge" ? "secondary" : "ghost"}
+          onClick={() => setMode("knowledge")}
+        >
+          知识库
+        </Button>
         <div className="navigation-section">
           <div className="navigation-heading">
             <h2>Agent</h2>
@@ -92,7 +108,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                   onClick={() => {
                     setSelectedAgent(value.id);
                     setSelectedConversation(undefined);
-                    setMode((current) => (current === "authorizations" ? current : "welcome"));
+                    setMode((current) =>
+                      current === "authorizations" || current === "knowledge" ? current : "welcome",
+                    );
                   }}
                 >
                   <span className="agent-avatar" aria-hidden="true">
@@ -198,7 +216,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             </Button>
           </div>
         )}
-        {mode === "authorizations" && snapshot ? (
+        {mode === "knowledge" ? (
+          <KnowledgePage client={knowledgeClient} ready={ready} onServiceCheck={() => void refresh()} />
+        ) : mode === "authorizations" && snapshot ? (
           <AuthorizationPage
             bridge={bridge}
             snapshot={snapshot}

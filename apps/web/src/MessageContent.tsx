@@ -41,7 +41,7 @@ function isTableDivider(line: string, columns: number): boolean {
   return cells.length === columns && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
 }
 
-function inline(text: string): ReactNode[] {
+function inline(text: string, links = true): ReactNode[] {
   const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\[[^\]]+\]\([^\s)]+\))/g);
   return parts.filter(Boolean).map((part, index) => {
     if (part.startsWith("`") && part.endsWith("`")) return <code key={index}>{part.slice(1, -1)}</code>;
@@ -49,7 +49,7 @@ function inline(text: string): ReactNode[] {
       return <strong key={index}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("~~") && part.endsWith("~~")) return <del key={index}>{part.slice(2, -2)}</del>;
     const link = /^\[([^\]]+)\]\(([^\s)]+)\)$/.exec(part);
-    if (link && /^(https?:|mailto:)/i.test(link[2]))
+    if (links && link && /^(https?:|mailto:)/i.test(link[2]))
       return (
         <a key={index} href={link[2]} target="_blank" rel="noreferrer">
           {link[1]}
@@ -59,7 +59,15 @@ function inline(text: string): ReactNode[] {
   });
 }
 
-function Markdown({ text }: { text: string }) {
+export function MarkdownContent({
+  text,
+  headingOffset = 0,
+  links = true,
+}: {
+  text: string;
+  headingOffset?: number;
+  links?: boolean;
+}) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let index = 0;
@@ -99,7 +107,7 @@ function Markdown({ text }: { text: string }) {
             <thead>
               <tr>
                 {tableHeader.map((cell, cellIndex) => (
-                  <th key={cellIndex}>{inline(cell)}</th>
+                  <th key={cellIndex}>{inline(cell, links)}</th>
                 ))}
               </tr>
             </thead>
@@ -107,7 +115,7 @@ function Markdown({ text }: { text: string }) {
               {rows.map((row, rowIndex) => (
                 <tr key={rowIndex}>
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex}>{inline(cell)}</td>
+                    <td key={cellIndex}>{inline(cell, links)}</td>
                   ))}
                 </tr>
               ))}
@@ -119,8 +127,9 @@ function Markdown({ text }: { text: string }) {
     }
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
     if (heading) {
-      const Tag = `h${heading[1].length}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
-      blocks.push(<Tag key={blocks.length}>{inline(heading[2])}</Tag>);
+      const Tag = `h${Math.max(1, Math.min(6, heading[1].length + headingOffset))}` as
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+      blocks.push(<Tag key={blocks.length}>{inline(heading[2], links)}</Tag>);
       index++;
       continue;
     }
@@ -136,7 +145,7 @@ function Markdown({ text }: { text: string }) {
       blocks.push(
         <ul key={blocks.length}>
           {items.map((item, itemIndex) => (
-            <li key={itemIndex}>{inline(item)}</li>
+            <li key={itemIndex}>{inline(item, links)}</li>
           ))}
         </ul>,
       );
@@ -156,7 +165,7 @@ function Markdown({ text }: { text: string }) {
         {paragraph.map((part, partIndex) => (
           <Fragment key={partIndex}>
             {partIndex > 0 && <br />}
-            {inline(part)}
+            {inline(part, links)}
           </Fragment>
         ))}
       </p>,
@@ -213,5 +222,5 @@ function PlanCard({ plan }: { plan: Plan }) {
 
 export function MessageContent({ text }: { text: string }) {
   const plan = parsePlan(text.trim());
-  return plan ? <PlanCard plan={plan} /> : <Markdown text={text} />;
+  return plan ? <PlanCard plan={plan} /> : <MarkdownContent text={text} />;
 }
