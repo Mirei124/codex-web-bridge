@@ -166,11 +166,11 @@ export class CronService {
     this.tick();
     return this.options.store.cronRun(run.id)!;
   }
-  cancelPending(id: string): void {
+  cancelPending(id: string, runId: string): void {
     this.options.assertWritable();
     this.plan(id);
     const run = this.options.store.cronPending(id);
-    if (!run) throw new RuntimeServiceError("没有未入队的合并待执行项");
+    if (!run || run.id !== runId) throw new RuntimeServiceError("目标合并项已变化或已入队，请刷新后核对");
     this.options.write(() =>
       this.options.store.saveCronRun({
         ...run,

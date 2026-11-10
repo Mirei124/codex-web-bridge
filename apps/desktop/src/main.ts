@@ -6,6 +6,7 @@ import { RuntimeHost } from "./runtime-host.js";
 import {
   agentInput,
   cronPlanInput,
+  cronPendingInput,
   cronEnabledInput,
   cronRunInput,
   knowledgeDocumentId,
@@ -185,7 +186,7 @@ else {
       });
       handle("workbench:enable-cron-plan", (value) => host.enableCronPlan(cronEnabledInput(value)));
       handle("workbench:run-cron-plan", (value) => host.runCronPlan(cronRunInput(value)));
-      handle("workbench:cancel-cron-pending", (value) => host.cancelCronPending(executionId(value)));
+      handle("workbench:cancel-cron-pending", (value) => host.cancelCronPending(cronPendingInput(value)));
       handle("workbench:delete-cron-plan", (value) => host.deleteCronPlan(executionId(value)));
       handle("workbench:knowledge-list", (value) => host.knowledgeList(knowledgeListInput(value)));
       handle("workbench:knowledge-document", (value) => host.knowledgeDocument(knowledgeDocumentId(value)));

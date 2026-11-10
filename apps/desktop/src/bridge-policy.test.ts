@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   agentInput,
   cronPlanInput,
+  cronPendingInput,
   cronEnabledInput,
   cronRunInput,
   knowledgeDocumentId,
@@ -100,4 +101,10 @@ it("limits cron capabilities to bound conversations and fixed trigger identities
   expect(() => cronRunInput({ id: "plan", requestId: "request", url: "http://example.com" })).toThrow();
   expect(cronRunInput({ id: "plan", requestId: "fixed" })).toEqual({ id: "plan", requestId: "fixed" });
   expect(() => cronEnabledInput({ id: "plan", enabled: "false" })).toThrow();
+});
+
+it("requires an exact pending run target for cancellation", () => {
+  expect(cronPendingInput({ id: "plan", runId: "run" })).toEqual({ id: "plan", runId: "run" });
+  expect(() => cronPendingInput({ id: "plan" })).toThrow();
+  expect(() => cronPendingInput({ id: "plan", runId: "../escape" })).toThrow();
 });

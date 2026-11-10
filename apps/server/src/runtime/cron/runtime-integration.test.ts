@@ -124,7 +124,11 @@ it("guards cron API auth/timezone, binds existing conversations and preserves ma
       })
     ).statusCode,
   ).toBe(409);
-  expect((await post("/cron/plans/plan/cancel-pending")).statusCode).toBe(200);
+  expect((await post("/cron/plans/plan/cancel-pending", { runId: first.id })).statusCode).toBe(200);
+  const second = (await post("/cron/plans/plan/run", { requestId: "second" })).json();
+  expect((await post("/cron/plans/plan/cancel-pending", { runId: first.id })).statusCode).toBe(409);
+  expect(service.cron.snapshot().runs.find((run) => run.id === second.id)?.state).toBe("pending");
+  expect((await post("/cron/plans/plan/cancel-pending", { runId: second.id })).statusCode).toBe(200);
   expect(
     (
       await post("/cron/plans/plan/edit", {

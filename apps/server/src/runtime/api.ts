@@ -124,13 +124,13 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     },
     async (request) => service.cron.runNow(request.params.id, request.body.requestId),
   );
-  app.post<{ Params: { id: string } }>(
+  app.post<{ Params: { id: string }; Body: { runId: string } }>(
     "/cron/plans/:id/cancel-pending",
     {
-      schema: { params: objectBody({ id }, ["id"]) },
+      schema: { params: objectBody({ id }, ["id"]), body: objectBody({ runId: id }, ["runId"]) },
     },
     async (request) => {
-      service.cron.cancelPending(request.params.id);
+      service.cron.cancelPending(request.params.id, request.body.runId);
       return { cancelled: true };
     },
   );

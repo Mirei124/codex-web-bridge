@@ -65,6 +65,17 @@ function setup() {
   };
 }
 describe("durable general cron dispatch", () => {
+  it("rejects a stale pending target after A dispatches and a new slot B appears", () => {
+    const { service, store } = setup();
+    const first = service.runNow("plan", "first");
+    service.start();
+    const second = service.runNow("plan", "second");
+    expect(second.id).not.toBe(first.id);
+    expect(() => service.cancelPending("plan", first.id)).toThrow("已变化");
+    expect(store.cronPending("plan")?.id).toBe(second.id);
+    service.cancelPending("plan", second.id);
+    expect(store.cronPending("plan")).toBeUndefined();
+  });
   it("schedules and replays manual ACKs without scanning accumulated run history", () => {
     const { service, store, dispatch } = setup();
     const history = vi.spyOn(store, "cronRuns").mockImplementation(() => {
@@ -77,7 +88,7 @@ describe("durable general cron dispatch", () => {
     expect(service.runNow("plan", "first").id).toBe(first.id);
     expect(dispatch).toHaveBeenCalledTimes(1);
     expect(history).not.toHaveBeenCalled();
-    service.cancelPending("plan");
+    service.cancelPending("plan", store.cronPending("plan")!.id);
     expect(() =>
       service.edit("plan", { expectedRevision: 1, name: "test", expression: "0 10 * * *", input: "new" }),
     ).toThrow("未完成");
@@ -190,8 +201,8 @@ describe("durable general cron dispatch", () => {
   it("explicitly cancels only unsent pending work", () => {
     const { service, store } = setup();
     service.runNow("plan", "first");
-    service.cancelPending("plan");
+    service.cancelPending("plan", store.cronPending("plan")!.id);
     expect(store.cronRuns()[0]).toMatchObject({ state: "cancelled", error: "用户取消未入队的合并待执行项" });
-    expect(() => service.cancelPending("plan")).toThrow("没有");
+    expect(() => service.cancelPending("plan", "old-run")).toThrow("已变化");
   });
 });

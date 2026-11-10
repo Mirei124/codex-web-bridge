@@ -189,7 +189,11 @@ export function CronPage({
                     size="sm"
                     disabled={!ready || !!busy}
                     onClick={() =>
-                      void act(plan.id, () => client.bridge.cancelCronPending(plan.id), "已取消未入队合并项")
+                      void act(
+                        plan.id,
+                        () => client.bridge.cancelCronPending({ id: plan.id, runId: pending.id }),
+                        "已取消未入队合并项",
+                      )
                     }
                   >
                     取消未入队的合并待执行项

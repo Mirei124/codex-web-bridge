@@ -214,3 +214,8 @@ export function cronRunInput(value: unknown) {
   const input = record(value, ["id", "requestId"]);
   return { id: identifier(input.id), requestId: identifier(input.requestId) };
 }
+
+export function cronPendingInput(value: unknown) {
+  const input = record(value, ["id", "runId"]);
+  return { id: identifier(input.id), runId: identifier(input.runId) };
+}

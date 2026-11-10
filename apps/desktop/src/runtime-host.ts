@@ -129,8 +129,8 @@ export class RuntimeHost extends EventEmitter {
   runCronPlan(input: Parameters<DesktopBridge["runCronPlan"]>[0]): ReturnType<DesktopBridge["runCronPlan"]> {
     return this.call("POST", `/cron/plans/${encodeURIComponent(input.id)}/run`, { requestId: input.requestId });
   }
-  async cancelCronPending(id: string): Promise<void> {
-    await this.call("POST", `/cron/plans/${encodeURIComponent(id)}/cancel-pending`);
+  async cancelCronPending(input: Parameters<DesktopBridge["cancelCronPending"]>[0]): Promise<void> {
+    await this.call("POST", `/cron/plans/${encodeURIComponent(input.id)}/cancel-pending`, { runId: input.runId });
   }
   async deleteCronPlan(id: string): Promise<void> {
     await this.call("DELETE", `/cron/plans/${encodeURIComponent(id)}`);

@@ -62,7 +62,7 @@ export interface DesktopBridge {
   }): Promise<CronPlan>;
   enableCronPlan(input: { id: string; enabled: boolean }): Promise<CronPlan>;
   runCronPlan(input: { id: string; requestId: string }): Promise<CronRun>;
-  cancelCronPending(id: string): Promise<void>;
+  cancelCronPending(input: { id: string; runId: string }): Promise<void>;
   deleteCronPlan(id: string): Promise<void>;
   state(): Promise<DesktopState>;
   snapshot(): Promise<RuntimeSnapshot>;

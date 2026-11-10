@@ -28,7 +28,7 @@
 - `POST /cron/plans` 接受 `{ id, name, expression, action: { type: "agent.message", payload: { conversationId, input } } }`。
 - `POST /cron/plans/:id/enabled` 接受 `{ enabled }`。
 - `POST /cron/plans/:id/run` 接受固定 `{ requestId }`；禁用时要求先启用。
-- `POST /cron/plans/:id/cancel-pending` 不带 JSON 空请求体。
+- `POST /cron/plans/:id/cancel-pending` 接受 `{ runId }`，仅取消该精确 ID 仍未入队的槽；旧目标返回 409，不影响后来出现的合并项。
 - `POST /cron/plans/:id/edit` 接受 `{ expectedRevision, name, expression, input }`。
 - `DELETE /cron/plans/:id` 仅允许无未完成项。
 
