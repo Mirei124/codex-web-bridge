@@ -10,6 +10,15 @@ async function invoke<T>(channel: string, input?: unknown): Promise<DesktopResul
   }
 }
 const bridge: DesktopBridgeWire = {
+  chooseNativeEngineFile: (kind) => invoke("workbench:choose-native-engine-file", kind),
+  engineConfigurations: () => invoke("workbench:engine-configurations"),
+  previewCodexImport: (input) => invoke("workbench:preview-codex-import", input),
+  confirmCodexImport: (id) => invoke("workbench:confirm-codex-import", id),
+  createEngineConfiguration: (input) => invoke("workbench:create-engine-configuration", input),
+  updateEngineConfiguration: (input) => invoke("workbench:update-engine-configuration", input),
+  deleteEngineConfiguration: (id) => invoke("workbench:delete-engine-configuration", id),
+  agentEngineConfiguration: (id) => invoke("workbench:agent-engine-configuration", id),
+  selectAgentEngineConfiguration: (input) => invoke("workbench:select-agent-engine-configuration", input),
   cronSnapshot: () => invoke("workbench:cron-snapshot"),
   createCronPlan: (input) => invoke("workbench:create-cron-plan", input),
   editCronPlan: (input) => invoke("workbench:edit-cron-plan", input),

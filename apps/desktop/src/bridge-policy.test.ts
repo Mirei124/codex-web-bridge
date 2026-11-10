@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   agentInput,
+  desktopRuntimeDirectory,
+  engineConfigurationInput,
+  nativeImportInput,
+  nativeImportPreviewId,
   cronPlanInput,
   cronPendingInput,
   cronEnabledInput,
@@ -119,4 +123,52 @@ it("classifies preflight validation as a definite rejection before any host call
   } catch (error) {
     expect(error).toMatchObject({ message: "Invalid cron plan", statusCode: 400 });
   }
+});
+
+it("restricts native imports to picker-authorized file kinds and previews", () => {
+  const configPath = "/tmp/selected.toml",
+    authPath = "/tmp/selected.json",
+    id = "abcdef12-1234-4123-8123-abcdef123456";
+  expect(nativeImportInput({ configPath, authPath }, new Set([configPath]), new Set([authPath]))).toEqual({
+    configPath,
+    authPath,
+  });
+  expect(() => nativeImportInput({ configPath: "/tmp/arbitrary" }, new Set([configPath]), new Set())).toThrow("picker");
+  expect(() => nativeImportInput({ configPath, authPath }, new Set([configPath]), new Set())).toThrow("picker");
+  expect(nativeImportPreviewId(id, new Set([id]))).toBe(id);
+  expect(() => nativeImportPreviewId(id, new Set())).toThrow("预览");
+  expect(desktopRuntimeDirectory).not.toBe("runtime");
+});
+it("keeps configuration credentials write-only and permits preserving a private endpoint on update", () => {
+  const id = "abcdef12-1234-4123-8123-abcdef123456";
+  expect(
+    engineConfigurationInput({
+      id,
+      name: "Owned",
+      model: "model",
+      baseUrl: "https://api.example.com/v1",
+      authentication: { kind: "api-key", key: "fixture-private-key" },
+    }),
+  ).toMatchObject({ authentication: { kind: "api-key" } });
+  expect(
+    engineConfigurationInput({ id, expectedRevision: 1, name: "Owned", model: "new-model" }, true),
+  ).not.toHaveProperty("authentication");
+  expect(() =>
+    engineConfigurationInput({
+      id,
+      name: "Owned",
+      model: "model",
+      baseUrl: "https://user:key@example.com",
+      authentication: { kind: "none" },
+    }),
+  ).toThrow("服务地址");
+  expect(() =>
+    engineConfigurationInput({
+      id,
+      name: "Owned",
+      model: "model",
+      baseUrl: "https://api.example.com",
+      authentication: { kind: "api-key", key: "fixture", command: "never run" },
+    }),
+  ).toThrow("desktop");
 });

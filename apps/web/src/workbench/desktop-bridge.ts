@@ -12,6 +12,15 @@ async function unwrap<T>(promise: Promise<DesktopResult<T>>): Promise<T> {
 }
 export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
   return {
+    chooseNativeEngineFile: (...args) => unwrap(wire.chooseNativeEngineFile(...args)),
+    engineConfigurations: (...args) => unwrap(wire.engineConfigurations(...args)),
+    previewCodexImport: (...args) => unwrap(wire.previewCodexImport(...args)),
+    confirmCodexImport: (...args) => unwrap(wire.confirmCodexImport(...args)),
+    createEngineConfiguration: (...args) => unwrap(wire.createEngineConfiguration(...args)),
+    updateEngineConfiguration: (...args) => unwrap(wire.updateEngineConfiguration(...args)),
+    deleteEngineConfiguration: (...args) => unwrap(wire.deleteEngineConfiguration(...args)),
+    agentEngineConfiguration: (...args) => unwrap(wire.agentEngineConfiguration(...args)),
+    selectAgentEngineConfiguration: (...args) => unwrap(wire.selectAgentEngineConfiguration(...args)),
     cronSnapshot: (...args) => unwrap(wire.cronSnapshot(...args)),
     createCronPlan: (...args) => unwrap(wire.createCronPlan(...args)),
     editCronPlan: (...args) => unwrap(wire.editCronPlan(...args)),

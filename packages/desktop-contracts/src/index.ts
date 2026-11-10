@@ -1,5 +1,10 @@
 import type {
   Agent,
+  AgentEngineConfiguration,
+  EngineConfigurationInput,
+  EngineConfigurationUpdate,
+  EngineConfigurationSummary,
+  EngineImportPreview,
   CronPlan,
   CronRun,
   CronSnapshot,
@@ -45,6 +50,18 @@ export interface AgentDocuments {
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
 export interface DesktopBridge {
+  chooseNativeEngineFile(kind: "config" | "auth"): Promise<string | undefined>;
+  engineConfigurations(): Promise<EngineConfigurationSummary[]>;
+  previewCodexImport(input: { configPath: string; authPath?: string }): Promise<EngineImportPreview>;
+  confirmCodexImport(previewId: string): Promise<EngineConfigurationSummary>;
+  createEngineConfiguration(input: EngineConfigurationInput): Promise<EngineConfigurationSummary>;
+  updateEngineConfiguration(input: EngineConfigurationUpdate): Promise<EngineConfigurationSummary>;
+  deleteEngineConfiguration(id: string): Promise<void>;
+  agentEngineConfiguration(agentId: string): Promise<AgentEngineConfiguration>;
+  selectAgentEngineConfiguration(input: {
+    agentId: string;
+    configurationId: string | null;
+  }): Promise<AgentEngineConfiguration>;
   cronSnapshot(): Promise<CronSnapshot>;
   createCronPlan(input: {
     id: string;

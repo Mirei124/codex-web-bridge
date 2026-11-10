@@ -15,6 +15,35 @@ export function makeBridge(snapshot = emptySnapshot()) {
   const events = new Set<(event: RuntimeEventEnvelope) => void>();
   const states = new Set<(state: DesktopState) => void>();
   const bridge = {
+    chooseNativeEngineFile: vi.fn(async (_kind: "config" | "auth"): Promise<string | undefined> => undefined),
+    engineConfigurations: vi.fn(async (): ReturnType<DesktopBridge["engineConfigurations"]> => []),
+    previewCodexImport: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["previewCodexImport"]>[0],
+      ): ReturnType<DesktopBridge["previewCodexImport"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    confirmCodexImport: vi.fn(async (_id: string): ReturnType<DesktopBridge["confirmCodexImport"]> => {
+      throw new Error("not configured");
+    }),
+    createEngineConfiguration: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["createEngineConfiguration"]>[0],
+      ): ReturnType<DesktopBridge["createEngineConfiguration"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    updateEngineConfiguration: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["updateEngineConfiguration"]>[0],
+      ): ReturnType<DesktopBridge["updateEngineConfiguration"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    deleteEngineConfiguration: vi.fn(async (_id: string) => {}),
+    agentEngineConfiguration: vi.fn(async (agentId: string) => ({ agentId, configurationId: null as string | null })),
+    selectAgentEngineConfiguration: vi.fn(async (input: { agentId: string; configurationId: string | null }) => input),
     cronSnapshot: vi.fn(async (): ReturnType<DesktopBridge["cronSnapshot"]> => ({
       timezone: "Asia/Shanghai",
       ready: true,

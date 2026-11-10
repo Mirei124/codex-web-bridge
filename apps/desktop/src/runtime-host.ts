@@ -108,6 +108,41 @@ export class RuntimeHost extends EventEmitter {
   snapshot(): Promise<RuntimeSnapshot> {
     return this.call("GET", "/snapshot");
   }
+  engineConfigurations(): ReturnType<DesktopBridge["engineConfigurations"]> {
+    return this.call("GET", "/engine-configurations");
+  }
+  previewCodexImport(
+    input: Parameters<DesktopBridge["previewCodexImport"]>[0],
+  ): ReturnType<DesktopBridge["previewCodexImport"]> {
+    return this.call("POST", "/engine-configurations/codex/import-preview", input);
+  }
+  confirmCodexImport(previewId: string): ReturnType<DesktopBridge["confirmCodexImport"]> {
+    return this.call("POST", "/engine-configurations/codex/import-confirm", { previewId });
+  }
+  createEngineConfiguration(
+    input: Parameters<DesktopBridge["createEngineConfiguration"]>[0],
+  ): ReturnType<DesktopBridge["createEngineConfiguration"]> {
+    return this.call("POST", "/engine-configurations/codex", input);
+  }
+  updateEngineConfiguration(
+    input: Parameters<DesktopBridge["updateEngineConfiguration"]>[0],
+  ): ReturnType<DesktopBridge["updateEngineConfiguration"]> {
+    const { id, ...body } = input;
+    return this.call("POST", `/engine-configurations/codex/${encodeURIComponent(id)}`, body);
+  }
+  async deleteEngineConfiguration(id: string): Promise<void> {
+    await this.call("DELETE", `/engine-configurations/codex/${encodeURIComponent(id)}`);
+  }
+  agentEngineConfiguration(id: string): ReturnType<DesktopBridge["agentEngineConfiguration"]> {
+    return this.call("GET", `/agents/${encodeURIComponent(id)}/engine-configuration`);
+  }
+  selectAgentEngineConfiguration(
+    input: Parameters<DesktopBridge["selectAgentEngineConfiguration"]>[0],
+  ): ReturnType<DesktopBridge["selectAgentEngineConfiguration"]> {
+    return this.call("POST", `/agents/${encodeURIComponent(input.agentId)}/engine-configuration`, {
+      configurationId: input.configurationId,
+    });
+  }
   cronSnapshot(): ReturnType<DesktopBridge["cronSnapshot"]> {
     return this.call("GET", "/cron/snapshot");
   }

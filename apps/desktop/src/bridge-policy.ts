@@ -1,4 +1,5 @@
 import { isKnowledgeDocumentId } from "@cwb/runtime-core";
+import type { EngineConfigurationInput, EngineConfigurationUpdate } from "@cwb/runtime-core";
 import type { NativeResponse } from "@cwb/desktop-contracts";
 
 /** Rejected before any host operation, unlike an unknown transport outcome. */
@@ -226,4 +227,111 @@ export function cronRunInput(value: unknown) {
 export function cronPendingInput(value: unknown) {
   const input = record(value, ["id", "runId"]);
   return { id: identifier(input.id), runId: identifier(input.runId) };
+}
+
+export const desktopRuntimeDirectory = "runtime-owned-v1";
+export function engineConfigurationId(value: unknown): string {
+  if (typeof value !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value))
+    throw new DesktopValidationError("Invalid configuration identifier");
+  return value;
+}
+export function engineFileKind(value: unknown): "config" | "auth" {
+  if (value !== "config" && value !== "auth")
+    throw new DesktopValidationError("Invalid native configuration file kind");
+  return value;
+}
+export function nativeImportInput(value: unknown, configFiles: ReadonlySet<string>, authFiles: ReadonlySet<string>) {
+  const input = record(value, ["configPath", "authPath"]);
+  if (
+    typeof input.configPath !== "string" ||
+    !configFiles.has(input.configPath) ||
+    (input.authPath !== undefined && (typeof input.authPath !== "string" || !authFiles.has(input.authPath)))
+  )
+    throw new DesktopValidationError("Choose native configuration files with the picker first");
+  return { configPath: input.configPath, ...(typeof input.authPath === "string" ? { authPath: input.authPath } : {}) };
+}
+export function engineConfigurationInput(value: unknown): EngineConfigurationInput;
+export function engineConfigurationInput(value: unknown, editing: true): EngineConfigurationUpdate;
+export function engineConfigurationInput(
+  value: unknown,
+  editing = false,
+): EngineConfigurationInput | EngineConfigurationUpdate {
+  const input = record(value, [
+    "id",
+    "name",
+    "model",
+    "baseUrl",
+    "reasoningEffort",
+    "authentication",
+    ...(editing ? ["expectedRevision"] : []),
+  ]);
+  const id = engineConfigurationId(input.id);
+  if (
+    typeof input.name !== "string" ||
+    !input.name.trim() ||
+    input.name.length > 200 ||
+    typeof input.model !== "string" ||
+    !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(input.model)
+  )
+    throw new DesktopValidationError("配置名称或模型格式无效。");
+  if (
+    (!editing && typeof input.baseUrl !== "string") ||
+    (input.baseUrl !== undefined &&
+      (typeof input.baseUrl !== "string" || input.baseUrl.length > 2000 || !input.baseUrl))
+  )
+    throw new DesktopValidationError("服务地址格式无效。");
+  if (input.baseUrl !== undefined) {
+    try {
+      const url = new URL(input.baseUrl as string);
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash)
+        throw new Error();
+    } catch {
+      throw new DesktopValidationError("服务地址不能包含认证、查询或片段信息。");
+    }
+  }
+  if (
+    input.reasoningEffort !== undefined &&
+    !["none", "minimal", "low", "medium", "high", "xhigh"].includes(input.reasoningEffort as string)
+  )
+    throw new DesktopValidationError("推理档位格式无效。");
+  let authentication: EngineConfigurationInput["authentication"] | undefined;
+  if (input.authentication !== undefined) {
+    const auth = record(input.authentication, ["kind", "key"]);
+    if (auth.kind === "none" && auth.key === undefined) authentication = { kind: "none" };
+    else if (
+      auth.kind === "api-key" &&
+      typeof auth.key === "string" &&
+      auth.key.trim() &&
+      auth.key.length <= 16384 &&
+      !/[\r\n\0]/.test(auth.key)
+    )
+      authentication = { kind: "api-key", key: auth.key };
+    else throw new DesktopValidationError("认证密钥格式无效。");
+  } else if (!editing) throw new DesktopValidationError("请明确选择认证方式。");
+  const fields = {
+    id,
+    name: input.name,
+    model: input.model,
+    ...(typeof input.baseUrl === "string" ? { baseUrl: input.baseUrl } : {}),
+    ...(typeof input.reasoningEffort === "string" ? { reasoningEffort: input.reasoningEffort } : {}),
+    ...(authentication ? { authentication } : {}),
+  };
+  if (editing) {
+    if (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 1)
+      throw new DesktopValidationError("配置版本无效。");
+    return { ...fields, expectedRevision: input.expectedRevision as number };
+  }
+  return { ...fields, baseUrl: input.baseUrl as string, authentication: authentication! };
+}
+export function agentEngineConfigurationInput(value: unknown) {
+  const input = record(value, ["agentId", "configurationId"]);
+  return {
+    agentId: identifier(input.agentId),
+    configurationId: input.configurationId === null ? null : engineConfigurationId(input.configurationId),
+  };
+}
+export function nativeImportPreviewId(value: unknown, authorized: ReadonlySet<string>): string {
+  const id = engineConfigurationId(value);
+  if (!authorized.has(id)) throw new DesktopValidationError("请先预览已选择的原生配置文件。");
+  return id;
 }

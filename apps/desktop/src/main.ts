@@ -5,6 +5,13 @@ import { dirname, join, relative, resolve } from "node:path";
 import { RuntimeHost } from "./runtime-host.js";
 import {
   agentInput,
+  desktopRuntimeDirectory,
+  engineConfigurationId,
+  engineConfigurationInput,
+  engineFileKind,
+  nativeImportInput,
+  nativeImportPreviewId,
+  agentEngineConfigurationInput,
   cronPlanInput,
   cronPendingInput,
   cronEnabledInput,
@@ -40,6 +47,9 @@ let mayExit = false;
 let host: RuntimeHost;
 let quit: QuitController;
 const selectedDirectories = new Set<string>();
+const selectedNativeConfigs = new Set<string>(),
+  selectedNativeAuthFiles = new Set<string>(),
+  authorizedImportPreviews = new Set<string>();
 const contentSecurityPolicy =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'";
 
@@ -108,8 +118,8 @@ else {
       host = new RuntimeHost({
         nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
         serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
-        dataDirectory: join(app.getPath("userData"), "runtime"),
-        tokenFile: join(app.getPath("userData"), "runtime", "local-token"),
+        dataDirectory: join(app.getPath("userData"), desktopRuntimeDirectory),
+        tokenFile: join(app.getPath("userData"), desktopRuntimeDirectory, "local-token"),
       });
       host.on("runtime-event", (event) => {
         if (!window?.isDestroyed()) window?.webContents.send("workbench:runtime-event", event);
@@ -173,6 +183,44 @@ else {
         });
       handle("workbench:state", () => host.state());
       handle("workbench:snapshot", () => host.snapshot());
+      handle("workbench:choose-native-engine-file", async (value) => {
+        const kind = engineFileKind(value);
+        const result = await dialog.showOpenDialog(window!, {
+          title: kind === "config" ? "选择原生 Codex config.toml" : "选择原生 Codex auth.json",
+          properties: ["openFile"],
+          filters: [
+            { name: kind === "config" ? "TOML 配置" : "JSON 认证", extensions: [kind === "config" ? "toml" : "json"] },
+          ],
+        });
+        const path = result.filePaths[0];
+        if (result.canceled || !path) return undefined;
+        (kind === "config" ? selectedNativeConfigs : selectedNativeAuthFiles).add(path);
+        return path;
+      });
+      handle("workbench:engine-configurations", () => host.engineConfigurations());
+      handle("workbench:preview-codex-import", async (value) => {
+        const preview = await host.previewCodexImport(
+          nativeImportInput(value, selectedNativeConfigs, selectedNativeAuthFiles),
+        );
+        authorizedImportPreviews.add(engineConfigurationId(preview.id));
+        return preview;
+      });
+      handle("workbench:confirm-codex-import", (value) =>
+        host.confirmCodexImport(nativeImportPreviewId(value, authorizedImportPreviews)),
+      );
+      handle("workbench:create-engine-configuration", (value) =>
+        host.createEngineConfiguration(engineConfigurationInput(value)),
+      );
+      handle("workbench:update-engine-configuration", (value) =>
+        host.updateEngineConfiguration(engineConfigurationInput(value, true)),
+      );
+      handle("workbench:delete-engine-configuration", (value) =>
+        host.deleteEngineConfiguration(engineConfigurationId(value)),
+      );
+      handle("workbench:agent-engine-configuration", (value) => host.agentEngineConfiguration(executionId(value)));
+      handle("workbench:select-agent-engine-configuration", (value) =>
+        host.selectAgentEngineConfiguration(agentEngineConfigurationInput(value)),
+      );
       handle("workbench:cron-snapshot", () => host.cronSnapshot());
       handle("workbench:create-cron-plan", (value) => {
         const input = cronPlanInput(value, false);

@@ -26,3 +26,23 @@ export interface EngineImportPreview {
   readonly issues: readonly string[];
   readonly exclusions: readonly string[];
 }
+
+/** Credential fields are write-only inputs; summaries never contain these values. */
+export type EngineAuthenticationInput = { readonly kind: "api-key"; readonly key: string } | { readonly kind: "none" };
+export interface EngineConfigurationInput {
+  readonly id: string;
+  readonly name: string;
+  readonly model: string;
+  readonly baseUrl: string;
+  readonly reasoningEffort?: string;
+  readonly authentication: EngineAuthenticationInput;
+}
+export interface EngineConfigurationUpdate {
+  readonly id: string;
+  readonly expectedRevision: number;
+  readonly name: string;
+  readonly model: string;
+  readonly baseUrl?: string;
+  readonly reasoningEffort?: string;
+  readonly authentication?: EngineAuthenticationInput;
+}
