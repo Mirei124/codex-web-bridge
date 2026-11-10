@@ -39,7 +39,7 @@ status: in_progress
 
 ## Next Step
 
-核心、本机 Codex/SQLite/API 与 Electron/shadcn 真实链路、保留会话切目录及原生插话已接通。Agent 文件配置已通过真实模型提示词快照与外部修改冲突验证，详见 docs/implementation/agent-configuration.md；memory 不自动注入。用户已选择保留严格串行并暂缓等待释放（原生 pending 不能证明模型流/并行工具静止）。授权管理基础整页与精确目标响应已接通，单次允许/拒绝、筛选及浅深主题经独立 Electron 验证。每执行设备全局知识库的本机浏览/编辑/关键词搜索真实链路也已接通并独立验收；受控工具引用仍待后续实现，不自动注入或同步。cc-switch 进程隔离、Claude、远端及其他模块仍按独立检查点推进。Skills/MCP 为全局登记、各 Agent 显式选择，不加项目覆盖；实际引擎应用仍待实现。用户尚未完成最终界面或 macOS 验收，后台资源退出、安装包与平台窗口行为仍待验收。
+核心、本机 Codex/SQLite/API 与 Electron/shadcn 真实链路、保留会话切目录及原生插话已接通。Agent 文件配置已通过真实模型提示词快照与外部修改冲突验证，详见 docs/implementation/agent-configuration.md；memory 不自动注入。用户已选择保留严格串行并暂缓等待释放（原生 pending 不能证明模型流/并行工具静止）。授权管理基础整页与精确目标响应已接通，单次允许/拒绝、筛选及浅深主题经独立 Electron 验证。每执行设备全局知识库的本机浏览/编辑/关键词搜索真实链路也已接通并独立验收；受控工具引用仍待后续实现，不自动注入或同步。下一批实现服务端通用 cron：Agent 计划绑定已有会话并持续复用，所有计划统一使用执行设备本地时区，不提供每计划时区覆盖。错过补一次与未完成合并按此前决定落实，未知副作用不盲重放。cc-switch 进程隔离、Claude、远端及其他模块仍按独立检查点推进。Skills/MCP 为全局登记、各 Agent 显式选择，不加项目覆盖；实际引擎应用仍待实现。用户尚未完成最终界面或 macOS 验收，后台资源退出、安装包与平台窗口行为仍待验收。
 
 ## Change History
 
@@ -78,3 +78,5 @@ status: in_progress
 - 2026-11-10：授权安全21be948与管理整页63e266c完成，证据见 docs/implementation/authorization-management.md；本会话/永久授权范围和撤销仍未实现。用户确认每台执行设备一份全局知识库，项目和 Agent 按需引用，后续基础文档功能继续串行实施。
 
 - 2026-11-10：设备全局知识库共享文件层841a4da、后端95f9b98和真实界面bd4c46d完成；独立HTTP与空Agent Electron验证创建、字面搜索、外改冲突、重启读回、安全预览及正常退出。具体证据见 knowledge-base.md；未添加自动引用/注入、同步或删除。Claude预研仅官方文档核对，仍无真实适配器；整体目标继续 in_progress。
+
+- 2026-11-10：用户确认 cron 的 Agent 触发绑定已有会话持续复用，所有 cron 统一按执行设备本地时区运行；覆盖问题中每计划可指定时区的建议。具体决定已写 docs/product/decisions-2026-11-10.md，开始服务端统一调度、持久化和真实界面的下一批实现。
