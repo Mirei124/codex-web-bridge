@@ -10,11 +10,26 @@ export interface Agent {
   readonly name?: string;
 }
 
+export type AgentDocumentField = "prompt" | "memory";
+export interface AgentDocument {
+  readonly field: AgentDocumentField;
+  readonly text: string;
+  readonly hash: string;
+}
+export interface AgentFileWrite {
+  readonly id: string;
+  readonly agentId: string;
+  readonly field: AgentDocumentField;
+  readonly beforeHash: string;
+  readonly afterHash: string;
+  readonly state: "pending" | "applied" | "not_applied" | "conflict";
+}
 export interface Conversation {
   readonly id: string;
   readonly agentId: string;
   readonly cwd: string;
   readonly title?: string;
+  readonly promptSnapshot?: { readonly hash: string; readonly text: string };
 }
 
 export type ExecutionStatus = "queued" | "running" | "retrying" | "completed" | "failed" | "cancelled";

@@ -172,6 +172,14 @@ describe("Runtime scheduling", () => {
     expect(onObserverError).toHaveBeenCalled();
   });
 
+  it("copies and freezes a conversation prompt snapshot independently from the caller", () => {
+    const { runtime } = fixture();
+    const promptSnapshot = { hash: "h", text: "original" };
+    const value = runtime.createConversation({ id: "frozen", agentId: "a", cwd: "/tmp", promptSnapshot });
+    promptSnapshot.text = "changed by caller";
+    expect(value.promptSnapshot?.text).toBe("original");
+    expect(Object.isFrozen(value.promptSnapshot)).toBe(true);
+  });
   it("rejects duplicate identities and unverified directory changes", () => {
     const { runtime, engine } = fixture();
     expect(() => runtime.registerEngine(engine)).toThrow("already registered");

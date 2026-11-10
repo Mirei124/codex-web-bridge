@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import { EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, StdioCodexTransport } from "@cwb/codex-runtime";
 import { CodexRpcError } from "@cwb/codex-client";
+import { AgentFiles, contentHash } from "./agent-files.js";
 import { RuntimeService } from "./service.js";
 import { buildRuntimeApi } from "./api.js";
 
@@ -43,6 +44,7 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
   const service = new RuntimeService({
     store,
     executable: process.execPath,
+    agentDataDirectory: join(directory, "agents"),
     adapterFactory: () => ({
       id: "codex",
       capabilities: {
@@ -309,6 +311,7 @@ describe("HTTP to owned JSONL subprocess fixture", () => {
     const service = new RuntimeService({
       store,
       executable: process.execPath,
+      agentDataDirectory: join(directory, "agents"),
       adapterFactory: (options) =>
         new LocalCodexAdapter({
           ...options,
@@ -356,6 +359,7 @@ describe("HTTP to owned JSONL subprocess fixture", () => {
     const service = new RuntimeService({
       store,
       executable: process.execPath,
+      agentDataDirectory: join(directory, "agents"),
       adapterFactory: (options) =>
         new LocalCodexAdapter({
           ...options,
@@ -549,5 +553,130 @@ describe("durable native steering", () => {
     ).rejects.toThrow("disk failure");
     expect(called).not.toHaveBeenCalled();
     expect(service.health().healthy).toBe(false);
+  });
+});
+
+describe("Agent document configuration", () => {
+  it("exposes bounded document HTTP operations with hashes and rejects arbitrary paths", async () => {
+    const { app, post, create } = await setup();
+    await create();
+    const documents = (await app.inject({ method: "GET", url: "/agents/a/documents", headers })).json();
+    expect(documents.paths.memory).toMatch(/agents\/a\/memory.md$/);
+    expect(
+      (await post("/agents/a/documents/memory", { expectedHash: documents.memory.hash, text: "笔记" })).statusCode,
+    ).toBe(200);
+    expect(
+      (await post("/agents/a/documents/memory", { expectedHash: documents.memory.hash, text: "old" })).statusCode,
+    ).toBe(409);
+    expect(
+      (await post("/agents/a/documents/other", { expectedHash: documents.memory.hash, text: "" })).statusCode,
+    ).toBe(400);
+    const current = (await app.inject({ method: "GET", url: "/agents/a/documents", headers })).json();
+    expect((await post("/agents/a/documents/memory", { expectedHash: current.memory.hash, text: "" })).statusCode).toBe(
+      200,
+    );
+  });
+  it("freezes prompt when a conversation is created, reads external memory, and keeps files outside cwd", async () => {
+    const { service, store, create, directory, starts } = await setup();
+    await create();
+    const first = service.agentDocuments("a");
+    service.saveAgentDocument("a", "prompt", first.prompt.hash, "new prompt");
+    service.createConversation({ id: "new", agentId: "a", cwd: directory });
+    expect(store.conversations().find((item) => item.id === "c")?.promptSnapshot?.text).toBe("");
+    expect(store.conversations().find((item) => item.id === "new")?.promptSnapshot?.text).toBe("new prompt");
+    await writeFile(first.paths.memory, "external memory");
+    expect(service.agentDocuments("a").memory.text).toBe("external memory");
+    const stale = await (async () => {
+      try {
+        service.saveAgentDocument("a", "memory", first.memory.hash, "draft");
+        return undefined;
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(stale).toMatchObject({ statusCode: 409 });
+    expect(await readFile(first.paths.memory, "utf8")).toBe("external memory");
+    service.changeDirectory("new", tmpdir());
+    expect(service.agentDocuments("a").paths).toEqual(first.paths);
+    service.submit({ id: "e", conversationId: "c", input: "start late" });
+    await flush();
+    expect(starts[0]!.request.conversation.promptSnapshot?.text).toBe("");
+    expect(store.fileWrites()[0]).not.toHaveProperty("text");
+  });
+  it("isolates invalid Agent files and observes an external repair without restarting", async () => {
+    const { service, store, create, directory } = await setup();
+    await create();
+    await create("b", "other");
+    const path = service.agentDocuments("a").paths.memory;
+    await writeFile(path, "x".repeat(1_000_001));
+    expect(() => service.agentDocuments("a")).toThrow("size limit");
+    expect(() => service.createConversation({ id: "bad", agentId: "a", cwd: directory })).toThrow("size limit");
+    expect(service.agentDocuments("b").memory.text).toBe("");
+    expect(service.health().healthy).toBe(true);
+    await writeFile(path, "repaired");
+    expect(service.agentDocuments("a").memory.text).toBe("repaired");
+  });
+  it.each(["before-file", "after-file"])("keeps a recoverable intent after %s failure", async (stage) => {
+    const { service, store, create, directory, path } = await setup();
+    await create();
+    const previous = service.agentDocuments("a").prompt;
+    const failure =
+      stage === "before-file"
+        ? vi.spyOn(AgentFiles.prototype, "save").mockImplementation(() => {
+            throw new Error("write failed");
+          })
+        : vi.spyOn(store, "finishFileWrite").mockImplementation(() => {
+            throw new Error("finalize failed");
+          });
+    try {
+      expect(() => service.saveAgentDocument("a", "prompt", previous.hash, "new")).toThrow();
+    } finally {
+      failure.mockRestore();
+    }
+    expect(store.fileWrites()[0]?.state).toBe("pending");
+    expect(service.health().healthy).toBe(false);
+    const reopened = new RuntimeStorage(path);
+    try {
+      const recovered = new RuntimeService({
+        store: reopened,
+        executable: process.execPath,
+        agentDataDirectory: join(directory, "agents"),
+      });
+      expect(recovered.agentDocuments("a").prompt.text).toBe(stage === "before-file" ? "" : "new");
+      expect(reopened.fileWrites()[0]?.state).toBe(stage === "before-file" ? "not_applied" : "applied");
+      expect(recovered.health().healthy).toBe(true);
+    } finally {
+      reopened.close();
+    }
+  });
+  it.each(["before", "after", "third"])("recovers a pending file intent at %s without overwriting it", async (kind) => {
+    const { store, path, directory, create } = await setup();
+    await create();
+    const files = new AgentFiles(join(directory, "agents"));
+    const previous = files.read("a", "memory");
+    const text = kind === "before" ? "" : kind === "after" ? "intended" : "external third";
+    await writeFile(files.paths("a").memory, text);
+    store.createFileWrite({
+      id: "intent",
+      agentId: "a",
+      field: "memory",
+      beforeHash: previous.hash,
+      afterHash: contentHash("intended"),
+      state: "pending",
+    });
+    const recoveredStore = new RuntimeStorage(path);
+    try {
+      const restarted = new RuntimeService({
+        store: recoveredStore,
+        executable: process.execPath,
+        agentDataDirectory: join(directory, "agents"),
+      });
+      expect(restarted.agentDocuments("a").memory.text).toBe(text);
+      expect(recoveredStore.fileWrites()[0]?.state).toBe(
+        kind === "before" ? "not_applied" : kind === "after" ? "applied" : "conflict",
+      );
+    } finally {
+      recoveredStore.close();
+    }
   });
 });

@@ -20,7 +20,7 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
-async function setup(mode = "complete", save?: () => Promise<void>) {
+async function setup(mode = "complete", save?: () => Promise<void>, promptSnapshot?: { text: string; hash: string }) {
   const cwd = await mkdtemp(join(tmpdir(), "cwb-runtime-fixture-"));
   directories.push(cwd);
   const sessions = new Map<string, string>();
@@ -60,7 +60,7 @@ async function setup(mode = "complete", save?: () => Promise<void>) {
   });
   runtime.registerEngine(adapter);
   runtime.createAgent({ id: "a", engine: "codex" });
-  runtime.createConversation({ id: "c", agentId: "a", cwd });
+  runtime.createConversation({ id: "c", agentId: "a", cwd, ...(promptSnapshot ? { promptSnapshot } : {}) });
   const submit = (id: string) => {
     submitted.push({ runtime, id });
     return runtime.submit({ id, conversationId: "c", input: "fixture" });
@@ -120,6 +120,18 @@ describe("local Codex subprocess adapter (controlled fixture, no model)", () => 
     await runtime.cancel("first");
   });
 
+  it("passes frozen developer instructions on both start and resume without replacing base instructions", async () => {
+    const { runtime, submit } = await setup("configuration", undefined, { text: "frozen prompt", hash: "hash" });
+    submit("first");
+    await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
+    submit("second");
+    await vi.waitFor(() => expect(runtime.getExecution("second").status).toBe("completed"));
+    for (const id of ["first", "second"])
+      expect(JSON.parse(runtime.getExecution(id).output!)).toEqual({
+        developerInstructions: "frozen prompt",
+        hasBaseOverride: false,
+      });
+  });
   it("handles completion and output arriving before the turn/start response", async () => {
     const { runtime, submit, output } = await setup("early-complete");
     submit("first");

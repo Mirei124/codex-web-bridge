@@ -314,6 +314,9 @@ export class LocalCodexAdapter implements EngineAdapter {
       const response = await client.request<{ thread: { id: string } }>(existing ? "thread/resume" : "thread/start", {
         ...(existing ? { threadId: existing } : { ephemeral: false, serviceName: "cwb-runtime" }),
         cwd: request.conversation.cwd,
+        ...(request.conversation.promptSnapshot
+          ? { developerInstructions: request.conversation.promptSnapshot.text }
+          : {}),
         approvalPolicy: "on-request",
         approvalsReviewer: "user",
         sandbox: "workspace-write",

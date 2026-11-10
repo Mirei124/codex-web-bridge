@@ -1,5 +1,8 @@
 import type {
   Agent,
+  AgentDocument,
+  AgentDocumentField,
+  AgentFileWrite,
   Conversation,
   RuntimeEventEnvelope,
   StoredExecution,
@@ -26,11 +29,25 @@ export interface NativeResponse {
   decision?: "accept" | "acceptForSession" | "decline" | "cancel";
   answers?: Record<string, string[]>;
 }
+export interface AgentDocuments {
+  agentId: string;
+  prompt: AgentDocument;
+  memory: AgentDocument;
+  paths: { prompt: string; memory: string };
+  writes: AgentFileWrite[];
+}
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
 export interface DesktopBridge {
   state(): Promise<DesktopState>;
   snapshot(): Promise<RuntimeSnapshot>;
   chooseDirectory(): Promise<string | undefined>;
+  agentDocuments(agentId: string): Promise<AgentDocuments>;
+  saveAgentDocument(input: {
+    agentId: string;
+    field: AgentDocumentField;
+    expectedHash: string;
+    text: string;
+  }): Promise<AgentDocument>;
   createAgent(input: { id: string; engine: "codex"; name?: string }): Promise<Agent>;
   createConversation(input: { id: string; agentId: string; cwd: string; title?: string }): Promise<Conversation>;
   changeDirectory(input: { conversationId: string; cwd: string }): Promise<Conversation>;

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
 import { useWorkbench } from "./use-workbench";
 import { CreateAgent, CreateConversation } from "./features/create-forms";
 import { ConversationView } from "./features/conversation";
+import { AgentConfiguration, type AgentDrafts } from "./features/agent-configuration";
 import { ActivityPanel } from "./features/requests";
 
 export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
@@ -18,10 +19,13 @@ export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
   return <ConnectedWorkbench bridge={bridge} />;
 }
 function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
+  const agentDrafts = useRef<AgentDrafts>(new Map());
   const { desktop, snapshot, error, refresh } = useWorkbench(bridge);
   const [selectedAgent, setSelectedAgent] = useState<string>();
   const [selectedConversation, setSelectedConversation] = useState<string>();
-  const [mode, setMode] = useState<"welcome" | "create-agent" | "create-conversation" | "conversation">("welcome");
+  const [mode, setMode] = useState<
+    "welcome" | "create-agent" | "create-conversation" | "conversation" | "agent-configuration"
+  >("welcome");
   useEffect(() => {
     if (!selectedAgent && snapshot?.agents[0]) setSelectedAgent(snapshot.agents[0].id);
   }, [selectedAgent, snapshot?.agents]);
@@ -98,6 +102,11 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             <p className="nav-empty">还没有 Agent</p>
           )}
         </div>
+        {agent && (
+          <Button type="button" variant="ghost" disabled={!ready} onClick={() => setMode("agent-configuration")}>
+            Agent 配置
+          </Button>
+        )}
         <div className="navigation-section conversation-navigation">
           <div className="navigation-heading">
             <h2>会话</h2>
@@ -181,7 +190,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             </Button>
           </div>
         )}
-        {mode === "create-agent" ? (
+        {mode === "agent-configuration" && agent ? (
+          <AgentConfiguration key={agent.id} bridge={bridge} agent={agent} drafts={agentDrafts.current} />
+        ) : mode === "create-agent" ? (
           <CreateAgent
             bridge={bridge}
             onCancel={() => setMode("welcome")}

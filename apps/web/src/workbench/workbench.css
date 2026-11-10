@@ -765,3 +765,49 @@ p {
     scroll-behavior: auto !important;
   }
 }
+
+.agent-configuration {
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+}
+.agent-configuration-content {
+  max-width: 58rem;
+  padding: 1.5rem 2rem;
+  margin-inline: auto;
+}
+.agent-document-editor {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 2rem;
+}
+.agent-document-editor textarea {
+  min-height: 8rem;
+  resize: vertical;
+  font-family: var(--font-mono, monospace);
+}
+.agent-document-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.agent-document-actions > span {
+  margin-inline-end: auto;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+.agent-file-conflict {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.agent-document-path {
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}

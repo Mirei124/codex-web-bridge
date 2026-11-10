@@ -95,7 +95,10 @@ export class Runtime {
   createConversation(conversation: Conversation): Conversation {
     if (!this.agents.has(conversation.agentId)) throw new Error(`Unknown Agent: ${conversation.agentId}`);
     if (this.conversations.has(conversation.id)) throw new Error(`Conversation already exists: ${conversation.id}`);
-    const value = Object.freeze({ ...conversation });
+    const value = Object.freeze({
+      ...conversation,
+      ...(conversation.promptSnapshot ? { promptSnapshot: Object.freeze({ ...conversation.promptSnapshot }) } : {}),
+    });
     this.conversations.set(value.id, value);
     return value;
   }

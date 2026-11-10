@@ -1,5 +1,6 @@
 import type {
   Agent,
+  AgentFileWrite,
   Conversation,
   Execution,
   RuntimeServiceEvent,
@@ -17,6 +18,7 @@ export class RuntimeStorage {
     this.storage = new Storage(path);
     this.storage.db.exec(`
       CREATE TABLE IF NOT EXISTS runtime_agents(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_agent_file_writes(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_conversations(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL, native_thread_id TEXT);
       CREATE TABLE IF NOT EXISTS runtime_executions(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES runtime_conversations(id), agent_id TEXT NOT NULL REFERENCES runtime_agents(id), status TEXT NOT NULL, payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS runtime_executions_agent_status ON runtime_executions(agent_id,status);
@@ -28,6 +30,27 @@ export class RuntimeStorage {
 
   agents(): Agent[] {
     return this.payloads<Agent>("SELECT payload FROM runtime_agents ORDER BY rowid");
+  }
+  fileWrites(agentId?: string): AgentFileWrite[] {
+    return agentId
+      ? this.payloads<AgentFileWrite>(
+          "SELECT payload FROM runtime_agent_file_writes WHERE agent_id=? ORDER BY rowid",
+          agentId,
+        )
+      : this.payloads<AgentFileWrite>("SELECT payload FROM runtime_agent_file_writes ORDER BY rowid");
+  }
+  createFileWrite(value: AgentFileWrite): void {
+    this.storage.db
+      .prepare("INSERT INTO runtime_agent_file_writes(id,agent_id,payload) VALUES(?,?,?)")
+      .run(value.id, value.agentId, JSON.stringify(value));
+  }
+  finishFileWrite(value: AgentFileWrite): void {
+    if (
+      this.storage.db
+        .prepare("UPDATE runtime_agent_file_writes SET payload=? WHERE id=?")
+        .run(JSON.stringify(value), value.id).changes !== 1
+    )
+      throw new Error("Agent file intent does not exist");
   }
   conversations(): Conversation[] {
     return this.payloads<Conversation>("SELECT payload FROM runtime_conversations ORDER BY rowid");
@@ -261,8 +284,8 @@ export class RuntimeStorage {
     const row = this.storage.db.prepare(sql).get(...args) as { payload: string } | undefined;
     return row ? (JSON.parse(row.payload) as T) : undefined;
   }
-  private payloads<T>(sql: string): T[] {
-    return (this.storage.db.prepare(sql).all() as Array<{ payload: string }>).map(
+  private payloads<T>(sql: string, ...args: unknown[]): T[] {
+    return (this.storage.db.prepare(sql).all(...args) as Array<{ payload: string }>).map(
       (row) => JSON.parse(row.payload) as T,
     );
   }

@@ -60,7 +60,7 @@ async function main() {
   let service: RuntimeService;
   let app: ReturnType<typeof buildRuntimeApi>;
   try {
-    service = new RuntimeService({ store, executable });
+    service = new RuntimeService({ store, executable, agentDataDirectory: resolve(dataDir, "agents") });
     app = buildRuntimeApi({ service, token });
   } catch (error) {
     store.close();

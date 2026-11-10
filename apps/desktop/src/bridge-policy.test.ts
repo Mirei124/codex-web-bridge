@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   agentInput,
+  agentDocumentInput,
   applicationUrl,
   conversationInput,
   directoryInput,
@@ -31,6 +32,20 @@ describe("desktop capability policy", () => {
       "Invalid desktop",
     );
     expect(() => messageInput({ id: "../escape", conversationId: "c", input: "hello" })).toThrow("identifier");
+  });
+  it("limits Agent document requests to a fixed identity, field, hash and bounded text", () => {
+    expect(
+      agentDocumentInput({ agentId: "a", field: "memory", expectedHash: "a".repeat(64), text: "中文" }).field,
+    ).toBe("memory");
+    expect(() =>
+      agentDocumentInput({ agentId: "../escape", field: "memory", expectedHash: "a".repeat(64), text: "" }),
+    ).toThrow("identifier");
+    expect(() =>
+      agentDocumentInput({ agentId: "a", field: "/tmp/path", expectedHash: "a".repeat(64), text: "" }),
+    ).toThrow("document");
+    expect(() =>
+      agentDocumentInput({ agentId: "a", field: "memory", expectedHash: "a".repeat(64), text: "", path: "/tmp" }),
+    ).toThrow("desktop");
   });
   it("preserves native RPC identifier types and permits no ambiguous response", () => {
     expect(responseInput({ executionId: "e", requestId: 77, decision: "decline" }).requestId).toBe(77);

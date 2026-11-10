@@ -108,6 +108,17 @@ export class RuntimeHost extends EventEmitter {
   snapshot(): Promise<RuntimeSnapshot> {
     return this.call("GET", "/snapshot");
   }
+  agentDocuments(agentId: string): ReturnType<DesktopBridge["agentDocuments"]> {
+    return this.call("GET", `/agents/${encodeURIComponent(agentId)}/documents`);
+  }
+  saveAgentDocument(
+    input: Parameters<DesktopBridge["saveAgentDocument"]>[0],
+  ): ReturnType<DesktopBridge["saveAgentDocument"]> {
+    return this.call("POST", `/agents/${encodeURIComponent(input.agentId)}/documents/${input.field}`, {
+      expectedHash: input.expectedHash,
+      text: input.text,
+    });
+  }
   createAgent(input: { id: string; engine: "codex"; name?: string }): Promise<Agent> {
     return this.call("POST", "/agents", input);
   }

@@ -77,6 +77,23 @@ export function steeringInput(value: unknown) {
     nativeTurnId: input.nativeTurnId,
   };
 }
+export function agentDocumentInput(value: unknown) {
+  const input = record(value, ["agentId", "field", "expectedHash", "text"]);
+  if (
+    (input.field !== "prompt" && input.field !== "memory") ||
+    typeof input.expectedHash !== "string" ||
+    !/^[a-f0-9]{64}$/.test(input.expectedHash) ||
+    typeof input.text !== "string" ||
+    input.text.length > 1_000_000
+  )
+    throw new Error("Invalid Agent document request");
+  return {
+    agentId: identifier(input.agentId),
+    field: input.field as "prompt" | "memory",
+    expectedHash: input.expectedHash,
+    text: input.text,
+  };
+}
 export function executionId(value: unknown): string {
   return identifier(value);
 }

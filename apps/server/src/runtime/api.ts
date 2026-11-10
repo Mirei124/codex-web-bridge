@@ -73,6 +73,26 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
       );
     },
   );
+  app.get<{ Params: { id: string } }>("/agents/:id/documents", async (request) =>
+    service.agentDocuments(request.params.id),
+  );
+  app.post<{ Params: { id: string; field: "prompt" | "memory" }; Body: { expectedHash: string; text: string } }>(
+    "/agents/:id/documents/:field",
+    {
+      schema: {
+        params: objectBody({ id, field: { type: "string", enum: ["prompt", "memory"] } }, ["id", "field"]),
+        body: objectBody(
+          {
+            expectedHash: { type: "string", pattern: "^[a-f0-9]{64}$" },
+            text: { type: "string", maxLength: 1_000_000 },
+          },
+          ["expectedHash", "text"],
+        ),
+      },
+    },
+    async (request) =>
+      service.saveAgentDocument(request.params.id, request.params.field, request.body.expectedHash, request.body.text),
+  );
   app.post<{ Body: { id?: string; agentId: string; cwd: string; title?: string } }>(
     "/conversations",
     {

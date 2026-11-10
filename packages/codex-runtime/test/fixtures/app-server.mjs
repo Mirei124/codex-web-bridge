@@ -5,6 +5,8 @@ const send = (message) => process.stdout.write(JSON.stringify(message) + "\n");
 const result = (id, value) => send({ id, result: value });
 const notify = (method, params) => send({ method, params });
 let threadId = "native-thread";
+let developerInstructions;
+let hasBaseOverride;
 const turnId = "native-turn";
 const complete = (status = "completed") =>
   notify("turn/completed", { threadId, turn: { id: turnId, status, error: null } });
@@ -14,6 +16,8 @@ input.on("line", (line) => {
     if (mode !== "no-init") result(rpc.id, {});
   }
   if (["thread/start", "thread/resume"].includes(rpc.method)) {
+    developerInstructions = rpc.params.developerInstructions;
+    hasBaseOverride = Object.hasOwn(rpc.params, "baseInstructions");
     if (rpc.params.threadId) threadId = rpc.params.threadId;
     result(rpc.id, { thread: { id: threadId } });
   }
@@ -31,6 +35,15 @@ input.on("line", (line) => {
     }
     result(rpc.id, { turn: { id: turnId } });
     notify("item/agentMessage/delta", { threadId, turnId: "wrong", delta: "wrong" });
+    if (mode === "configuration") {
+      notify("item/agentMessage/delta", {
+        threadId,
+        turnId,
+        delta: JSON.stringify({ developerInstructions, hasBaseOverride }),
+      });
+      complete();
+      return;
+    }
     if (mode === "directory") {
       notify("item/agentMessage/delta", { threadId, turnId, delta: JSON.stringify({ threadId, cwd: rpc.params.cwd }) });
       complete();

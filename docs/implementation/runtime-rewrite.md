@@ -125,3 +125,19 @@ picker 切目录后的真实模型全链路仍由主 Agent 单独验收，不把
 插话错误分类补充：本机 HTTP 4xx 拒绝通过宿主 IPC 保留受限 statusCode，不透传原生
 payload；已知未追加时保留可编辑草稿，不进入未知结果防重发状态。超时/断连仍按未知处理。
 桌面 16 项、工作区 14 项测试及桌面/Web 构建通过。
+
+### 检查点 8：Agent 提示词与 Memory 真实文件配置
+
+每 Agent 固定应用数据目录 Markdown 文件为内容权威，提供受限 HTTP/桌面读写与中央配置页，
+允许外部修改并读回。单字段 SHA-256 冲突检测、临时文件原子替换、仅哈希 journal 与非重放恢复，
+不从 SQLite 覆盖外改。文件非法隔离到对应 Agent；显示固定只读路径供定位。保存冲突保留草稿，
+可比较最新内容，工作区内切换 Agent 后草稿保留。
+
+创建 conversation 时冻结 prompt 内容与 hash，之后首次执行或恢复都传同一快照到
+Codex developerInstructions，不替换 baseInstructions；memory 只保存不自动注入。
+旧版本会话无快照时保留既有原生默认行为。未接 Skills/MCP 假勾选。
+
+操作、API、恢复与外部编辑器极小 CAS 竞态边界见[Agent 配置说明](agent-configuration.md)。
+验证：31 项文件/服务测试、15 项 adapter（2 opt-in 跳过）、58 项 Web、17 项桌面、
+9 项存储通过；服务/桌面/Web 构建通过。真实 prompt 新旧会话与恢复行为由主 Agent
+独立验收后补记录，本条不把 fixture 映射断言当真实模型证据。
