@@ -108,6 +108,29 @@ export class RuntimeHost extends EventEmitter {
   snapshot(): Promise<RuntimeSnapshot> {
     return this.call("GET", "/snapshot");
   }
+  knowledgeList(input: Parameters<DesktopBridge["knowledgeList"]>[0] = {}): ReturnType<DesktopBridge["knowledgeList"]> {
+    const query = new URLSearchParams();
+    if (input?.query !== undefined) query.set("query", input.query);
+    if (input?.offset !== undefined) query.set("offset", String(input.offset));
+    if (input?.limit !== undefined) query.set("limit", String(input.limit));
+    return this.call("GET", `/knowledge/documents?${query}`);
+  }
+  knowledgeDocument(id: string): ReturnType<DesktopBridge["knowledgeDocument"]> {
+    return this.call("GET", `/knowledge/documents/${encodeURIComponent(id)}`);
+  }
+  createKnowledgeDocument(
+    input: Parameters<DesktopBridge["createKnowledgeDocument"]>[0],
+  ): ReturnType<DesktopBridge["createKnowledgeDocument"]> {
+    return this.call("POST", "/knowledge/documents", input);
+  }
+  saveKnowledgeDocument(
+    input: Parameters<DesktopBridge["saveKnowledgeDocument"]>[0],
+  ): ReturnType<DesktopBridge["saveKnowledgeDocument"]> {
+    return this.call("POST", `/knowledge/documents/${encodeURIComponent(input.id)}`, {
+      expectedHash: input.expectedHash,
+      text: input.text,
+    });
+  }
   agentDocuments(agentId: string): ReturnType<DesktopBridge["agentDocuments"]> {
     return this.call("GET", `/agents/${encodeURIComponent(agentId)}/documents`);
   }

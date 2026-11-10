@@ -5,6 +5,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { RuntimeHost } from "./runtime-host.js";
 import {
   agentInput,
+  knowledgeDocumentId,
+  knowledgeListInput,
+  knowledgeWriteInput,
   agentDocumentInput,
   applicationUrl,
   conversationInput,
@@ -166,6 +169,15 @@ else {
         });
       handle("workbench:state", () => host.state());
       handle("workbench:snapshot", () => host.snapshot());
+      handle("workbench:knowledge-list", (value) => host.knowledgeList(knowledgeListInput(value)));
+      handle("workbench:knowledge-document", (value) => host.knowledgeDocument(knowledgeDocumentId(value)));
+      handle("workbench:create-knowledge-document", (value) =>
+        host.createKnowledgeDocument(knowledgeWriteInput(value, false)),
+      );
+      handle("workbench:save-knowledge-document", (value) => {
+        const input = knowledgeWriteInput(value, true);
+        return host.saveKnowledgeDocument({ ...input, expectedHash: input.expectedHash! });
+      });
       handle("workbench:agent-documents", (value) => host.agentDocuments(executionId(value)));
       handle("workbench:save-agent-document", (value) => host.saveAgentDocument(agentDocumentInput(value)));
       handle("workbench:create-agent", (value) => host.createAgent(agentInput(value)));

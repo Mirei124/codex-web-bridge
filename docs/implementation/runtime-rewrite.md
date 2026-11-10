@@ -164,3 +164,13 @@ Codex developerInstructions，不替换 baseInstructions；memory 只保存不�
 
 Web63项及全部Web入口构建通过，具体范围与独立HTTP/native能力证据见
 [授权管理说明](authorization-management.md)。主Agent已独立通过真实Electron全局筛选、拒绝/允许、会话终态与浅深主题axe0/0验收（受控fixture，无外部模型调用）。
+
+### 检查点 11–12：共享 Markdown IO 与知识库真实后端
+
+共享IO重构841a4da通过旧Agent/服务38项回归。知识库固定执行设备dataDir/knowledge，
+小写UUID文件身份、文件权威、单文件hash冲突、仅hash journal、坏文件/根目录隔离。
+真实HTTP列表/创建/编辑/字面搜索与受限桌面四项能力接通，不提供假引用或自动上下文注入。
+
+文件/知识库/服务45、桌面18项通过，server/desktop构建及全仓类型检查通过；主Agent独立
+HTTP涵盖幂等/分页/中英搜索/外改冲突/symlink隔离/重启验收全通过。
+具体API与边界见[知识库说明](knowledge-base.md)，页面在下一独立检查点接入。

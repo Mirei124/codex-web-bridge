@@ -19,14 +19,10 @@ import { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, type LocalCodexOptions, type NativeRequestTarget } from "@cwb/codex-runtime";
 import { CodexRpcError, type ApprovalDecision } from "@cwb/codex-client";
 
-export class RuntimeServiceError extends Error {
-  constructor(
-    message: string,
-    readonly statusCode = 409,
-  ) {
-    super(message);
-  }
-}
+import { RuntimeServiceError } from "./service-errors.js";
+import { KnowledgeService } from "./knowledge-service.js";
+import { resolve } from "node:path";
+export { RuntimeServiceError };
 interface NativeAdapter extends EngineAdapter {
   steerExecution?(executionId: string, attempt: number, nativeTurnId: string, text: string): Promise<void>;
   inspectTurn?(
@@ -51,12 +47,14 @@ export interface RuntimeServiceOptions {
   store: RuntimeStorage;
   executable: string;
   agentDataDirectory: string;
+  knowledgeDirectory?: string;
   adapterFactory?: (callbacks: LocalCodexOptions) => NativeAdapter;
 }
 
 /** Service composition owns durable state. Core observer callbacks never perform persistence. */
 export class RuntimeService {
   readonly store: RuntimeStorage;
+  readonly knowledge: KnowledgeService;
   private readonly runtime: Runtime;
   private readonly files: AgentFiles;
   private readonly documentErrors = new Map<string, string>();
@@ -68,6 +66,12 @@ export class RuntimeService {
 
   constructor(options: RuntimeServiceOptions) {
     this.store = options.store;
+    this.knowledge = new KnowledgeService({
+      directory: options.knowledgeDirectory ?? resolve(options.agentDataDirectory, "../knowledge"),
+      store: this.store,
+      assertWritable: () => this.assertWritable(),
+      write: (operation) => this.write(operation),
+    });
     this.files = new AgentFiles(options.agentDataDirectory);
     for (const agent of this.store.agents()) {
       try {

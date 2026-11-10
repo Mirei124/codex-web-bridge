@@ -1,3 +1,4 @@
+import { isKnowledgeDocumentId } from "@cwb/runtime-core";
 import type { NativeResponse } from "@cwb/desktop-contracts";
 
 export const applicationUrl = "cwb://workbench/index.html";
@@ -141,5 +142,34 @@ export function responseInput(value: unknown): NativeResponse {
     executionId,
     requestId: input.requestId as string | number,
     answers: answers as Record<string, string[]>,
+  };
+}
+
+export function knowledgeDocumentId(value: unknown): string {
+  if (!isKnowledgeDocumentId(value)) throw new Error("Invalid knowledge document ID");
+  return value;
+}
+export function knowledgeListInput(value: unknown) {
+  const input = record(value ?? {}, ["query", "offset", "limit"]);
+  if (input.query !== undefined && (typeof input.query !== "string" || input.query.length > 200))
+    throw new Error("Invalid knowledge query");
+  if (input.offset !== undefined && (!Number.isInteger(input.offset) || (input.offset as number) < 0))
+    throw new Error("Invalid knowledge offset");
+  if (
+    input.limit !== undefined &&
+    (!Number.isInteger(input.limit) || (input.limit as number) < 1 || (input.limit as number) > 100)
+  )
+    throw new Error("Invalid knowledge limit");
+  return input as { query?: string; offset?: number; limit?: number };
+}
+export function knowledgeWriteInput(value: unknown, editing: boolean) {
+  const input = record(value, editing ? ["id", "text", "expectedHash"] : ["id", "text"]);
+  if (typeof input.text !== "string" || input.text.length > 1_000_000) throw new Error("Invalid knowledge text");
+  if (editing && (typeof input.expectedHash !== "string" || !/^[a-f0-9]{64}$/.test(input.expectedHash)))
+    throw new Error("Invalid knowledge hash");
+  return {
+    id: knowledgeDocumentId(input.id),
+    text: input.text,
+    ...(editing ? { expectedHash: input.expectedHash as string } : {}),
   };
 }

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   agentInput,
+  knowledgeDocumentId,
+  knowledgeListInput,
+  knowledgeWriteInput,
   agentDocumentInput,
   applicationUrl,
   conversationInput,
@@ -67,4 +70,15 @@ describe("desktop capability policy", () => {
       }),
     ).toThrow("one response");
   });
+});
+
+it("limits knowledge capabilities to canonical IDs, bounded search and text/hash bodies", () => {
+  const id = "abcdef12-1234-4123-8123-abcdef123456";
+  expect(knowledgeDocumentId(id)).toBe(id);
+  expect(() => knowledgeDocumentId(id.toUpperCase())).toThrow();
+  expect(() => knowledgeDocumentId("../../escape")).toThrow();
+  expect(() => knowledgeListInput({ url: "https://example.com" })).toThrow();
+  expect(knowledgeListInput({ query: "中文", limit: 20 })).toMatchObject({ query: "中文", limit: 20 });
+  expect(() => knowledgeWriteInput({ id, text: "body", path: "/tmp/escape" }, false)).toThrow();
+  expect(() => knowledgeWriteInput({ id, text: "body", expectedHash: "bad" }, true)).toThrow("hash");
 });

@@ -1,6 +1,7 @@
 import type {
   Agent,
   AgentFileWrite,
+  KnowledgeFileWrite,
   Conversation,
   Execution,
   RuntimeServiceEvent,
@@ -19,6 +20,7 @@ export class RuntimeStorage {
     this.storage.db.exec(`
       CREATE TABLE IF NOT EXISTS runtime_agents(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agent_file_writes(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_knowledge_file_writes(id TEXT PRIMARY KEY, document_id TEXT NOT NULL, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_conversations(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL, native_thread_id TEXT);
       CREATE TABLE IF NOT EXISTS runtime_executions(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES runtime_conversations(id), agent_id TEXT NOT NULL REFERENCES runtime_agents(id), status TEXT NOT NULL, payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS runtime_executions_agent_status ON runtime_executions(agent_id,status);
@@ -51,6 +53,22 @@ export class RuntimeStorage {
         .run(JSON.stringify(value), value.id).changes !== 1
     )
       throw new Error("Agent file intent does not exist");
+  }
+  knowledgeWrites(): KnowledgeFileWrite[] {
+    return this.payloads<KnowledgeFileWrite>("SELECT payload FROM runtime_knowledge_file_writes ORDER BY rowid");
+  }
+  createKnowledgeWrite(value: KnowledgeFileWrite): void {
+    this.storage.db
+      .prepare("INSERT INTO runtime_knowledge_file_writes(id,document_id,payload) VALUES(?,?,?)")
+      .run(value.id, value.documentId, JSON.stringify(value));
+  }
+  finishKnowledgeWrite(value: KnowledgeFileWrite): void {
+    if (
+      this.storage.db
+        .prepare("UPDATE runtime_knowledge_file_writes SET payload=? WHERE id=?")
+        .run(JSON.stringify(value), value.id).changes !== 1
+    )
+      throw new Error("Knowledge write intent does not exist");
   }
   conversations(): Conversation[] {
     return this.payloads<Conversation>("SELECT payload FROM runtime_conversations ORDER BY rowid");

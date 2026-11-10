@@ -1,5 +1,7 @@
 import type {
   Agent,
+  KnowledgeDocument,
+  KnowledgeList,
   AgentDocument,
   AgentDocumentField,
   AgentFileWrite,
@@ -42,6 +44,10 @@ export interface AgentDocuments {
 export interface DesktopBridge {
   state(): Promise<DesktopState>;
   snapshot(): Promise<RuntimeSnapshot>;
+  knowledgeList(input?: { query?: string; offset?: number; limit?: number }): Promise<KnowledgeList>;
+  knowledgeDocument(id: string): Promise<KnowledgeDocument>;
+  createKnowledgeDocument(input: { id: string; text: string }): Promise<KnowledgeDocument>;
+  saveKnowledgeDocument(input: { id: string; expectedHash: string; text: string }): Promise<KnowledgeDocument>;
   chooseDirectory(): Promise<string | undefined>;
   agentDocuments(agentId: string): Promise<AgentDocuments>;
   saveAgentDocument(input: {

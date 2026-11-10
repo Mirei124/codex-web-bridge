@@ -1,0 +1,166 @@
+import { mkdtemp, readFile, writeFile, rm, symlink, rename } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { RuntimeService } from "./service.js";
+import { buildRuntimeApi } from "./api.js";
+import { KnowledgeFiles } from "./knowledge-files.js";
+import { contentHash } from "./markdown-files.js";
+const closes: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  for (const close of closes.splice(0).reverse()) await close();
+});
+async function setup() {
+  const directory = await mkdtemp(join(tmpdir(), "cwb-knowledge-")),
+    path = join(directory, "runtime.sqlite"),
+    root = join(directory, "knowledge");
+  const store = new RuntimeStorage(path),
+    starts = vi.fn(() => ({ completion: Promise.resolve({ output: "ok" }), cancel: async () => {} }));
+  const service = new RuntimeService({
+    store,
+    executable: process.execPath,
+    agentDataDirectory: join(directory, "agents"),
+    knowledgeDirectory: root,
+    adapterFactory: () => ({
+      id: "codex",
+      capabilities: {
+        changeDirectoryInSession: true,
+        insertAtToolBoundary: false,
+        releaseExecutionWhileWaiting: false,
+      },
+      start: starts,
+      respondApproval: async () => {},
+      respondUserInput: async () => {},
+    }),
+  });
+  const token = "local-knowledge-test-token-at-least-thirty-two-chars",
+    headers = { authorization: `Bearer ${token}` },
+    app = buildRuntimeApi({ service, token });
+  closes.push(async () => {
+    await service.stopOwnedExecutions();
+    await app.close();
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload, headers });
+  const get = (url: string) => app.inject({ method: "GET", url, headers });
+  return { service, store, starts, app, post, get, root, path, directory };
+}
+describe("device-global knowledge", () => {
+  it("creates idempotently, searches literal body/title case-insensitively and paginates", async () => {
+    const { post, get } = await setup();
+    const first = randomUUID(),
+      second = randomUUID();
+    expect((await post("/knowledge/documents", { id: first, text: "# Alpha\nHello 中文说明 .*" })).statusCode).toBe(
+      201,
+    );
+    expect((await post("/knowledge/documents", { id: first, text: "# Alpha\nHello 中文说明 .*" })).statusCode).toBe(
+      201,
+    );
+    expect((await post("/knowledge/documents", { id: first, text: "different" })).statusCode).toBe(409);
+    await post("/knowledge/documents", { id: second, text: "# Beta\nother" });
+    const all = (await get("/knowledge/documents?limit=1")).json();
+    expect(all).toMatchObject({ total: 2, matched: 2, hasMore: true });
+    expect(all.documents).toHaveLength(1);
+    const next = (await get("/knowledge/documents?offset=1&limit=1")).json();
+    expect(next.documents[0].id).not.toBe(all.documents[0].id);
+    for (const query of ["HELLO", "中文说明", ".*"]) {
+      const result = (await get(`/knowledge/documents?query=${encodeURIComponent(query)}`)).json();
+      expect(result.matched).toBe(1);
+      expect(result.documents[0].id).toBe(first);
+    }
+    expect((await get("/knowledge/documents?query=beta")).json().documents[0].id).toBe(second);
+    expect((await get("/knowledge/documents?query=absent")).json().matched).toBe(0);
+    expect((await post("/knowledge/documents", { id: first.toUpperCase(), text: "bad case" })).statusCode).toBe(400);
+    expect((await get("/knowledge/documents?limit=101")).statusCode).toBe(400);
+  });
+  it("reads external changes and rejects stale saves without overwriting, while retaining only hash metadata", async () => {
+    const { post, get, store } = await setup(),
+      id = randomUUID();
+    const created = (await post("/knowledge/documents", { id, text: "# original" })).json();
+    await writeFile(created.path, "# external\ncurrent");
+    expect((await get(`/knowledge/documents/${id}`)).json().text).toBe("# external\ncurrent");
+    expect(
+      (await post(`/knowledge/documents/${id}`, { expectedHash: created.hash, text: "overwrite" })).statusCode,
+    ).toBe(409);
+    const current = (await get(`/knowledge/documents/${id}`)).json();
+    expect((await post(`/knowledge/documents/${id}`, { expectedHash: current.hash, text: "# saved" })).statusCode).toBe(
+      200,
+    );
+    expect(await readFile(created.path, "utf8")).toBe("# saved");
+    expect(store.knowledgeWrites().every((item) => !("text" in item))).toBe(true);
+  });
+  it("isolates bad/symlink/oversized files and a broken root from Agent execution", async () => {
+    const { service, root, directory, starts } = await setup(),
+      id = randomUUID();
+    service.knowledge.create(id, "# usable");
+    await writeFile(join(root, `${randomUUID()}.md`), "x".repeat(1_000_001));
+    await symlink(join(directory, "runtime.sqlite"), join(root, `${randomUUID()}.md`));
+    await writeFile(join(root, "not-a-uuid.md"), "# invalid identity");
+    const listed = await service.knowledge.list("usable");
+    expect(listed.documents).toHaveLength(1);
+    expect(listed.diagnostics).toHaveLength(3);
+    await rename(root, root + "-preserved");
+    await symlink(root + "-preserved", root);
+    await expect(service.knowledge.list()).rejects.toMatchObject({ statusCode: 422 });
+    expect(service.health().healthy).toBe(true);
+    service.createAgent({ id: "a", engine: "codex" });
+    service.createConversation({ id: "c", agentId: "a", cwd: directory });
+    service.submit({ id: "e", conversationId: "c", input: "still runs" });
+    await vi.waitFor(() => expect(starts).toHaveBeenCalledOnce());
+  });
+  it.each(["before", "after", "third"])(
+    "recovers pending edits at %s without rewriting external content",
+    async (kind) => {
+      const { store, service, root, path, directory } = await setup(),
+        id = randomUUID();
+      const created = service.knowledge.create(id, "# before");
+      const actual = kind === "before" ? "# before" : kind === "after" ? "# after" : "# external";
+      await writeFile(created.path, actual);
+      store.createKnowledgeWrite({
+        id: "pending",
+        documentId: id,
+        beforeHash: created.hash,
+        afterHash: contentHash("# after"),
+        state: "pending",
+      });
+      const reader = new RuntimeStorage(path);
+      try {
+        const restarted = new RuntimeService({
+          store: reader,
+          executable: process.execPath,
+          agentDataDirectory: join(directory, "agents"),
+          knowledgeDirectory: root,
+        });
+        expect(restarted.knowledge.read(id).text).toBe(actual);
+        expect(reader.knowledgeWrites().find((item) => item.id === "pending")?.state).toBe(
+          kind === "before" ? "not_applied" : kind === "after" ? "applied" : "conflict",
+        );
+      } finally {
+        reader.close();
+      }
+    },
+  );
+  it("blocks engine starts on database intent failure but isolates file write failure to knowledge", async () => {
+    const { service, store, starts } = await setup();
+    const failedFile = vi.spyOn(KnowledgeFiles.prototype, "save").mockImplementation(() => {
+      throw new Error("file IO failed");
+    });
+    try {
+      expect(() => service.knowledge.create(randomUUID(), "# unknown")).toThrow("保存结果未确认");
+    } finally {
+      failedFile.mockRestore();
+    }
+    expect(service.health().healthy).toBe(true);
+    await service.knowledge.list();
+    expect(store.knowledgeWrites()[0]?.state).toBe("not_applied");
+    vi.spyOn(store, "createKnowledgeWrite").mockImplementation(() => {
+      throw new Error("database failed");
+    });
+    expect(() => service.knowledge.create(randomUUID(), "# not written")).toThrow("database failed");
+    expect(service.health().healthy).toBe(false);
+    expect(starts).not.toHaveBeenCalled();
+  });
+});

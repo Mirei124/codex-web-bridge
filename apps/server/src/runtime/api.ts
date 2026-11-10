@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
-import type { RuntimeEventEnvelope } from "@cwb/runtime-core";
+import { knowledgeIdPattern, type RuntimeEventEnvelope } from "@cwb/runtime-core";
 import { sameToken } from "../auth.js";
 import { RuntimeService, RuntimeServiceError } from "./service.js";
 
@@ -53,6 +53,56 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     steering: service.store.steering(),
     sequence: service.store.latestSequence(),
   }));
+  app.get<{ Querystring: { query?: string; offset?: number; limit?: number } }>(
+    "/knowledge/documents",
+    {
+      schema: {
+        querystring: objectBody(
+          {
+            query: { type: "string", maxLength: 200 },
+            offset: { type: "integer", minimum: 0 },
+            limit: { type: "integer", minimum: 1, maximum: 100 },
+          },
+          [],
+        ),
+      },
+    },
+    async (request) =>
+      service.knowledge.list(request.query.query ?? "", request.query.offset ?? 0, request.query.limit ?? 50),
+  );
+  app.get<{ Params: { id: string } }>(
+    "/knowledge/documents/:id",
+    { schema: { params: objectBody({ id: { type: "string", pattern: knowledgeIdPattern } }, ["id"]) } },
+    async (request) => service.knowledge.read(request.params.id),
+  );
+  app.post<{ Body: { id: string; text: string } }>(
+    "/knowledge/documents",
+    {
+      schema: {
+        body: objectBody(
+          { id: { type: "string", pattern: knowledgeIdPattern }, text: { type: "string", maxLength: 1_000_000 } },
+          ["id", "text"],
+        ),
+      },
+    },
+    async (request, reply) => reply.code(201).send(service.knowledge.create(request.body.id, request.body.text)),
+  );
+  app.post<{ Params: { id: string }; Body: { expectedHash: string; text: string } }>(
+    "/knowledge/documents/:id",
+    {
+      schema: {
+        params: objectBody({ id: { type: "string", pattern: knowledgeIdPattern } }, ["id"]),
+        body: objectBody(
+          {
+            expectedHash: { type: "string", pattern: "^[a-f0-9]{64}$" },
+            text: { type: "string", maxLength: 1_000_000 },
+          },
+          ["expectedHash", "text"],
+        ),
+      },
+    },
+    async (request) => service.knowledge.save(request.params.id, request.body.expectedHash, request.body.text),
+  );
   app.post<{ Body: { id?: string; engine?: string; name?: string } }>(
     "/agents",
     {
