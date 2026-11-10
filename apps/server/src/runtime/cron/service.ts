@@ -43,8 +43,14 @@ export class CronService {
     this.options.assertWritable();
     this.error = undefined;
     this.ready = true;
-    this.tick();
-    this.arm();
+    try {
+      this.tick();
+      this.arm();
+    } catch (error) {
+      this.ready = false;
+      this.error = error instanceof Error ? error.message : "调度启动失败";
+      throw error;
+    }
   }
   seal(): void {
     this.sealed = true;

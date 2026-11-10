@@ -67,9 +67,15 @@ it("uses the real Agent FIFO, defers only confirmed never-started shutdown work,
   const restarted = new RuntimeService(options);
   restarted.cron.start();
   expect(starts).toHaveBeenCalledTimes(1);
-  restarted.cron.setEnabled("plan", true);
+  restarted.submit({ id: "second-interactive", conversationId: "conversation", input: "hold FIFO" });
   await vi.waitFor(() => expect(starts).toHaveBeenCalledTimes(2));
-  expect(store.execution(run.executionId)?.attempts).toBe(1);
+  restarted.cron.setEnabled("plan", true);
+  expect(store.execution(run.executionId)).toMatchObject({ status: "queued", attempts: 0 });
+  expect(store.cronRuns()[0]?.shutdownDeferred).toBe(false);
+  await restarted.cancel(run.executionId);
+  restarted.cron.tick();
+  expect(store.cronRuns()[0]?.state).toBe("cancelled");
+  expect(starts).toHaveBeenCalledTimes(2);
   expect(store.cronRuns()).toHaveLength(1);
   await restarted.stopOwnedExecutions();
 });

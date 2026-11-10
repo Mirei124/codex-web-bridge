@@ -194,7 +194,7 @@ export class RuntimeService {
             !["failed", "cancelled"].includes(this.runtime.getExecution(previous.id).status)
           )
             throw new RuntimeServiceError("未开始执行仍在收尾，请稍后核对");
-          this.commit(() => this.store.saveExecution({ ...previous, status: "queued", error: undefined }));
+          this.commit(() => this.store.resumeCronExecution({ ...previous, status: "queued", error: undefined }, run));
           if (this.liveIds.has(previous.id)) this.runtime.resumeUnstarted(previous.id);
           else {
             this.liveIds.add(previous.id);

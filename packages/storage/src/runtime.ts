@@ -256,6 +256,20 @@ export class RuntimeStorage {
       return this.event({ type: "execution.stored", conversationId: execution.conversationId, execution });
     });
   }
+  resumeCronExecution(execution: StoredExecution, run: CronRun): RuntimeEventEnvelope {
+    if (execution.id !== run.executionId || execution.status !== "queued" || execution.attempts !== 0)
+      throw new Error("Cron resume requires a never-started execution");
+    return this.transaction(() => {
+      this.saveCronRun({ ...run, shutdownDeferred: false });
+      if (
+        this.storage.db
+          .prepare("UPDATE runtime_executions SET status=?,payload=? WHERE id=?")
+          .run(execution.status, JSON.stringify(execution), execution.id).changes !== 1
+      )
+        throw new Error("Execution does not exist");
+      return this.event({ type: "execution.stored", conversationId: execution.conversationId, execution });
+    });
+  }
   appendOutput(id: string, text: string): RuntimeEventEnvelope {
     return this.transaction(() => {
       const execution = this.execution(id);
