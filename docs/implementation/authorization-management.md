@@ -40,3 +40,7 @@ hold 期间只有一次模型请求，拒绝后第二次请求并 completed，ow
 触发请求后管理页显示1项；待回答筛选使审批卡片退出可访问树，清除后恢复；拒绝后请求归零，
 原会话 completed/pending0；第二次单次允许亦归零。浅深主题最终 axe 扫描均为0违规、0待判断，
 截图已人工视觉检查。配置页此前真实外部文件冲突链路另有独立记录。
+
+最终构建截图：[浅色](../../assets/desktop-authorization-light.png)、
+[深色](../../assets/desktop-authorization-dark.png)。最后一次拒绝后通过原生对话框确认退出，
+启动器退出0、runtime.lock释放；独立profile、token、fixture包装器与工作目录已清理。
