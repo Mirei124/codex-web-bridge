@@ -1,6 +1,11 @@
 import { isKnowledgeDocumentId } from "@cwb/runtime-core";
 import type { NativeResponse } from "@cwb/desktop-contracts";
 
+/** Rejected before any host operation, unlike an unknown transport outcome. */
+class DesktopValidationError extends Error {
+  readonly statusCode = 400;
+}
+
 export const applicationUrl = "cwb://workbench/index.html";
 export function trustedFrame(
   frame: { url: string; parent: unknown } | null,
@@ -10,7 +15,8 @@ export function trustedFrame(
   return !!frame && frame.parent === null && frame.url === applicationUrl && senderId === expectedWebContentsId;
 }
 const identifier = (value: unknown): string => {
-  if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(value)) throw new Error("Invalid identifier");
+  if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(value))
+    throw new DesktopValidationError("Invalid identifier");
   return value;
 };
 function record(value: unknown, keys: string[]): Record<string, unknown> {
@@ -20,14 +26,14 @@ function record(value: unknown, keys: string[]): Record<string, unknown> {
     Array.isArray(value) ||
     Object.keys(value).some((key) => !keys.includes(key))
   )
-    throw new Error("Invalid desktop request");
+    throw new DesktopValidationError("Invalid desktop request");
   return value as Record<string, unknown>;
 }
 export function agentInput(value: unknown) {
   const input = record(value, ["id", "engine", "name"]);
-  if (input.engine !== "codex") throw new Error("Only Codex is available");
+  if (input.engine !== "codex") throw new DesktopValidationError("Only Codex is available");
   if (input.name !== undefined && (typeof input.name !== "string" || !input.name.trim() || input.name.length > 100))
-    throw new Error("Invalid Agent name");
+    throw new DesktopValidationError("Invalid Agent name");
   return {
     id: identifier(input.id),
     engine: "codex" as const,
@@ -37,9 +43,9 @@ export function agentInput(value: unknown) {
 export function conversationInput(value: unknown, selectedDirectories: ReadonlySet<string>) {
   const input = record(value, ["id", "agentId", "cwd", "title"]);
   if (typeof input.cwd !== "string" || !selectedDirectories.has(input.cwd))
-    throw new Error("Choose the working directory with the native picker first");
+    throw new DesktopValidationError("Choose the working directory with the native picker first");
   if (input.title !== undefined && (typeof input.title !== "string" || !input.title.trim() || input.title.length > 100))
-    throw new Error("Invalid conversation title");
+    throw new DesktopValidationError("Invalid conversation title");
   return {
     id: identifier(input.id),
     agentId: identifier(input.agentId),
@@ -50,13 +56,13 @@ export function conversationInput(value: unknown, selectedDirectories: ReadonlyS
 export function directoryInput(value: unknown, selectedDirectories: ReadonlySet<string>) {
   const input = record(value, ["conversationId", "cwd"]);
   if (typeof input.cwd !== "string" || !selectedDirectories.has(input.cwd))
-    throw new Error("Choose the working directory with the native picker first");
+    throw new DesktopValidationError("Choose the working directory with the native picker first");
   return { conversationId: identifier(input.conversationId), cwd: input.cwd };
 }
 export function messageInput(value: unknown) {
   const input = record(value, ["id", "conversationId", "input"]);
   if (typeof input.input !== "string" || !input.input.trim() || input.input.length > 1_000_000)
-    throw new Error("Message is empty or exceeds the size limit");
+    throw new DesktopValidationError("Message is empty or exceeds the size limit");
   return { id: identifier(input.id), conversationId: identifier(input.conversationId), input: input.input };
 }
 export function steeringInput(value: unknown) {
@@ -70,7 +76,7 @@ export function steeringInput(value: unknown) {
     !input.nativeTurnId ||
     input.nativeTurnId.length > 200
   )
-    throw new Error("Invalid native steering target");
+    throw new DesktopValidationError("Invalid native steering target");
   return {
     ...message,
     executionId: identifier(input.executionId),
@@ -87,7 +93,7 @@ export function agentDocumentInput(value: unknown) {
     typeof input.text !== "string" ||
     input.text.length > 1_000_000
   )
-    throw new Error("Invalid Agent document request");
+    throw new DesktopValidationError("Invalid Agent document request");
   return {
     agentId: identifier(input.agentId),
     field: input.field as "prompt" | "memory",
@@ -108,14 +114,15 @@ export function responseInput(value: unknown): NativeResponse {
     !input.nativeTurnId ||
     input.nativeTurnId.length > 200
   )
-    throw new Error("Invalid native request target");
+    throw new DesktopValidationError("Invalid native request target");
   const target = { attempt: input.attempt as number, nativeTurnId: input.nativeTurnId };
   if (
     !(typeof input.requestId === "string" && input.requestId.length <= 200) &&
     !(typeof input.requestId === "number" && Number.isSafeInteger(input.requestId))
   )
-    throw new Error("Invalid native request ID");
-  if (input.decision !== undefined && input.answers !== undefined) throw new Error("Supply one response type");
+    throw new DesktopValidationError("Invalid native request ID");
+  if (input.decision !== undefined && input.answers !== undefined)
+    throw new DesktopValidationError("Supply one response type");
   const executionId = identifier(input.executionId);
   if (typeof input.decision === "string" && ["accept", "decline", "cancel"].includes(input.decision))
     return {
@@ -125,7 +132,7 @@ export function responseInput(value: unknown): NativeResponse {
       decision: input.decision as NativeResponse["decision"],
     };
   if (!input.answers || typeof input.answers !== "object" || Array.isArray(input.answers))
-    throw new Error("Invalid response");
+    throw new DesktopValidationError("Invalid response");
   const answers = input.answers as Record<string, unknown>;
   if (
     Object.keys(answers).length > 100 ||
@@ -136,7 +143,7 @@ export function responseInput(value: unknown): NativeResponse {
         value.some((answer) => typeof answer !== "string" || answer.length > 10_000),
     )
   )
-    throw new Error("Invalid answers");
+    throw new DesktopValidationError("Invalid answers");
   return {
     ...target,
     executionId,
@@ -146,27 +153,28 @@ export function responseInput(value: unknown): NativeResponse {
 }
 
 export function knowledgeDocumentId(value: unknown): string {
-  if (!isKnowledgeDocumentId(value)) throw new Error("Invalid knowledge document ID");
+  if (!isKnowledgeDocumentId(value)) throw new DesktopValidationError("Invalid knowledge document ID");
   return value;
 }
 export function knowledgeListInput(value: unknown) {
   const input = record(value ?? {}, ["query", "offset", "limit"]);
   if (input.query !== undefined && (typeof input.query !== "string" || input.query.length > 200))
-    throw new Error("Invalid knowledge query");
+    throw new DesktopValidationError("Invalid knowledge query");
   if (input.offset !== undefined && (!Number.isInteger(input.offset) || (input.offset as number) < 0))
-    throw new Error("Invalid knowledge offset");
+    throw new DesktopValidationError("Invalid knowledge offset");
   if (
     input.limit !== undefined &&
     (!Number.isInteger(input.limit) || (input.limit as number) < 1 || (input.limit as number) > 100)
   )
-    throw new Error("Invalid knowledge limit");
+    throw new DesktopValidationError("Invalid knowledge limit");
   return input as { query?: string; offset?: number; limit?: number };
 }
 export function knowledgeWriteInput(value: unknown, editing: boolean) {
   const input = record(value, editing ? ["id", "text", "expectedHash"] : ["id", "text"]);
-  if (typeof input.text !== "string" || input.text.length > 1_000_000) throw new Error("Invalid knowledge text");
+  if (typeof input.text !== "string" || input.text.length > 1_000_000)
+    throw new DesktopValidationError("Invalid knowledge text");
   if (editing && (typeof input.expectedHash !== "string" || !/^[a-f0-9]{64}$/.test(input.expectedHash)))
-    throw new Error("Invalid knowledge hash");
+    throw new DesktopValidationError("Invalid knowledge hash");
   return {
     id: knowledgeDocumentId(input.id),
     text: input.text,
@@ -192,9 +200,9 @@ export function cronPlanInput(value: unknown, editing: boolean) {
     !input.input.trim() ||
     input.input.length > 1_000_000
   )
-    throw new Error("Invalid cron plan");
+    throw new DesktopValidationError("Invalid cron plan");
   if (editing && (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 1))
-    throw new Error("Invalid cron revision");
+    throw new DesktopValidationError("Invalid cron revision");
   return {
     id: identifier(input.id),
     name: input.name,
@@ -207,7 +215,7 @@ export function cronPlanInput(value: unknown, editing: boolean) {
 }
 export function cronEnabledInput(value: unknown) {
   const input = record(value, ["id", "enabled"]);
-  if (typeof input.enabled !== "boolean") throw new Error("Invalid cron enabled state");
+  if (typeof input.enabled !== "boolean") throw new DesktopValidationError("Invalid cron enabled state");
   return { id: identifier(input.id), enabled: input.enabled };
 }
 export function cronRunInput(value: unknown) {

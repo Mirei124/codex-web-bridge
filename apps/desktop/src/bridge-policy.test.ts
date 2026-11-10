@@ -108,3 +108,15 @@ it("requires an exact pending run target for cancellation", () => {
   expect(() => cronPendingInput({ id: "plan" })).toThrow();
   expect(() => cronPendingInput({ id: "plan", runId: "../escape" })).toThrow();
 });
+
+it("classifies preflight validation as a definite rejection before any host call", () => {
+  try {
+    cronPlanInput(
+      { id: "plan", name: "   ", expression: "0 9 * * *", conversationId: "conversation", input: "hello" },
+      false,
+    );
+    throw new Error("expected validation rejection");
+  } catch (error) {
+    expect(error).toMatchObject({ message: "Invalid cron plan", statusCode: 400 });
+  }
+});

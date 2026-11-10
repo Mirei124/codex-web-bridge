@@ -40,6 +40,9 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
   persisted result states such as steering `accepted` / `rejected` / `unknown` before
   clearing a draft or allowing retries; exercise resolved rejection results as well
   as rejected Promises in regression tests.
+- Desktop argument validation rejects before host dispatch and must carry an explicit
+  400 classification. Preserve unknown classification for host/transport failures;
+  do not blanket-convert arbitrary errors into safe validation rejections.
 
 - Empty-body web requests must not send `Content-Type: application/json`, or Fastify can reject them before lifecycle handlers run.
 - Create-thread defaults belong on the server, not in browser-local storage.
