@@ -73,3 +73,6 @@ raw script未执行、外链为0；草稿跨授权页返回保留；外部修改
 最终CSS重载后浅深截图均人工检查通过、axe均0/0。原生确认退出后launcher退出0、
 runtime.lock释放，临时profile/token已清理；实际知识文件仅1份且合并文本正确。
 本次桌面验收全程没有Agent/模型执行。
+
+最终构建截图：[浅色](../../assets/desktop-knowledge-light.png)、
+[深色](../../assets/desktop-knowledge-dark.png)。
