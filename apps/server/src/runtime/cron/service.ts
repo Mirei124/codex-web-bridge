@@ -17,6 +17,8 @@ interface CronOptions {
 export class CronService {
   private ready = false;
   private sealed = false;
+  private error?: string;
+  private readonly planErrors = new Map<string, string>();
   private timer?: ReturnType<typeof setTimeout>;
   private readonly clock: () => Date;
   private readonly timezone: () => string;
@@ -30,12 +32,16 @@ export class CronService {
       ready: this.ready && !this.sealed,
       plans: this.options.store.cronPlans().filter((plan) => !plan.deletedAt),
       runs: this.options.store.cronRuns(),
+      error: this.error,
+      planErrors: Object.fromEntries(this.planErrors),
     };
   }
   /** Called only after storage recovery, handler registration and loopback listen succeed. */
   start(): void {
     if (this.sealed) throw new Error("Cron is sealed for shutdown");
+    if (this.ready) return;
     this.options.assertWritable();
+    this.error = undefined;
     this.ready = true;
     this.tick();
     this.arm();
@@ -51,7 +57,8 @@ export class CronService {
     this.timer = setTimeout(() => {
       try {
         this.tick();
-      } catch {
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : "调度故障，需要核对服务状态";
         this.ready = false;
       }
       this.arm();
@@ -60,8 +67,17 @@ export class CronService {
   }
   create(input: { id: string; name: string; expression: string; action: CronPlan["action"] }): CronPlan {
     this.options.assertWritable();
-    if (this.options.store.cronPlans().some((item) => item.id === input.id))
-      throw new RuntimeServiceError("计划 ID 已存在");
+    const existing = this.options.store.cronPlans().find((item) => item.id === input.id);
+    if (existing) {
+      if (
+        !existing.deletedAt &&
+        existing.name === input.name &&
+        existing.expression === input.expression &&
+        JSON.stringify(existing.action) === JSON.stringify(input.action)
+      )
+        return existing;
+      throw new RuntimeServiceError("计划 ID 已存在且内容不同");
+    }
     this.options.registry.require(input.action);
     const now = this.clock().toISOString(),
       timezone = this.timezone();
@@ -166,51 +182,60 @@ export class CronService {
     const now = this.clock().toISOString(),
       timezone = this.timezone();
     for (let plan of this.options.store.cronPlans().filter((item) => !item.deletedAt)) {
-      const active = this.options.store
-        .cronRuns(plan.id)
-        .find((run) => ["dispatching", "active", "unknown"].includes(run.state));
-      if (active) {
-        const observation = this.options.registry.require(active.action).inspect(active);
-        if (observation.state !== "absent" && observation.state !== "deferred") {
-          const updated = { ...active, state: observation.state, error: observation.error, updatedAt: now };
-          if (observation.state === "failed") plan = { ...plan, enabled: false, pauseReason: "failed", updatedAt: now };
-          this.options.write(() =>
-            this.options.store.finishCronRun(updated, observation.state === "failed" ? plan : undefined),
-          );
-        } else if (observation.state === "deferred" || active.state === "dispatching") {
-          // No runtime row means write-before-execute submit never committed. Keep
-          // this identity separate from the newer coalesced pending slot.
-          const handler = this.options.registry.require(active.action);
-          if (plan.enabled && handler.canDispatch(active)) this.dispatch(active);
+      try {
+        const active = this.options.store
+          .cronRuns(plan.id)
+          .find((run) => ["dispatching", "active", "unknown"].includes(run.state));
+        if (active) {
+          const observation = this.options.registry.require(active.action).inspect(active);
+          if (observation.state !== "absent" && observation.state !== "deferred") {
+            const updated = { ...active, state: observation.state, error: observation.error, updatedAt: now };
+            if (observation.state === "failed")
+              plan = { ...plan, enabled: false, pauseReason: "failed", updatedAt: now };
+            if (active.state !== updated.state || active.error !== updated.error)
+              this.options.write(() =>
+                this.options.store.finishCronRun(updated, observation.state === "failed" ? plan : undefined),
+              );
+          } else if (observation.state === "deferred" || active.state === "dispatching") {
+            // No runtime row means write-before-execute submit never committed. Keep
+            // this identity separate from the newer coalesced pending slot.
+            const handler = this.options.registry.require(active.action);
+            if (plan.enabled && handler.canDispatch(active)) this.dispatch(active);
+          }
         }
+        if (!plan.enabled) continue;
+        // A device timezone change affects future occurrences, not an already due catch-up.
+        const advancement = advanceSchedule(plan.expression, plan.nextDue, now, plan.cursorTimezone);
+        if (advancement.due) {
+          const nextDue =
+            timezone === plan.cursorTimezone ? advancement.nextDue : nextOccurrence(plan.expression, now, timezone);
+          plan = { ...plan, nextDue, cursorTimezone: timezone, updatedAt: now };
+          this.trigger(plan, "schedule", now);
+        } else if (timezone !== plan.cursorTimezone) {
+          plan = {
+            ...plan,
+            nextDue: nextOccurrence(plan.expression, now, timezone),
+            cursorTimezone: timezone,
+            updatedAt: now,
+          };
+          this.options.write(() => this.options.store.saveCronPlan(plan));
+        }
+        const runs = this.options.store.cronRuns(plan.id);
+        if (runs.some((run) => ["dispatching", "active", "unknown"].includes(run.state))) continue;
+        const pending = runs.find((run) => run.state === "pending");
+        if (!pending) continue;
+        const handler = this.options.registry.require(pending.action);
+        if (!handler.canDispatch(pending)) continue;
+        this.options.write(() => this.options.store.saveCronRun({ ...pending, state: "dispatching", updatedAt: now }));
+        // Handler must use the fixed durable execution identity and the normal runtime queue.
+        // If it throws, the dispatch intent remains visible and is inspected before any retry.
+        this.dispatch(pending);
+        this.planErrors.delete(plan.id);
+      } catch (error) {
+        // Persistence faults are global; ordinary invalid handler/cursor data is isolated.
+        this.options.assertWritable();
+        this.planErrors.set(plan.id, error instanceof Error ? error.message : "计划调度失败");
       }
-      if (!plan.enabled) continue;
-      // A device timezone change affects future occurrences, not an already due catch-up.
-      const advancement = advanceSchedule(plan.expression, plan.nextDue, now, plan.cursorTimezone);
-      if (advancement.due) {
-        const nextDue =
-          timezone === plan.cursorTimezone ? advancement.nextDue : nextOccurrence(plan.expression, now, timezone);
-        plan = { ...plan, nextDue, cursorTimezone: timezone, updatedAt: now };
-        this.trigger(plan, "schedule", now);
-      } else if (timezone !== plan.cursorTimezone) {
-        plan = {
-          ...plan,
-          nextDue: nextOccurrence(plan.expression, now, timezone),
-          cursorTimezone: timezone,
-          updatedAt: now,
-        };
-        this.options.write(() => this.options.store.saveCronPlan(plan));
-      }
-      const runs = this.options.store.cronRuns(plan.id);
-      if (runs.some((run) => ["dispatching", "active", "unknown"].includes(run.state))) continue;
-      const pending = runs.find((run) => run.state === "pending");
-      if (!pending) continue;
-      const handler = this.options.registry.require(pending.action);
-      if (!handler.canDispatch(pending)) continue;
-      this.options.write(() => this.options.store.saveCronRun({ ...pending, state: "dispatching", updatedAt: now }));
-      // Handler must use the fixed durable execution identity and the normal runtime queue.
-      // If it throws, the dispatch intent remains visible and is inspected before any retry.
-      this.dispatch(pending);
     }
   }
   private dispatch(run: CronRun): void {

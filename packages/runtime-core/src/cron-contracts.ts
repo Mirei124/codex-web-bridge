@@ -39,6 +39,8 @@ export interface CronRun {
 export interface CronSnapshot {
   readonly timezone: string;
   readonly ready: boolean;
+  readonly error?: string;
+  readonly planErrors?: Readonly<Record<string, string>>;
   readonly plans: readonly CronPlan[];
   readonly runs: readonly CronRun[];
 }

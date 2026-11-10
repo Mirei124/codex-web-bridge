@@ -65,6 +65,26 @@ function setup() {
   };
 }
 describe("durable general cron dispatch", () => {
+  it("start is idempotent and unchanged observations do not rewrite a long run", () => {
+    const { service, store } = setup();
+    service.start();
+    service.start();
+    service.runNow("plan", "first");
+    service.tick();
+    const save = vi.spyOn(store, "finishCronRun");
+    service.tick();
+    service.tick();
+    expect(save).not.toHaveBeenCalled();
+  });
+  it("isolates malformed plan handlers with a visible diagnostic", () => {
+    const { service, store } = setup();
+    const plan = store.cronPlans()[0]!;
+    store.saveCronPlan({ ...plan, action: { type: "missing", payload: {} } });
+    service.runNow("plan", "first");
+    service.start();
+    expect(service.snapshot().ready).toBe(true);
+    expect(service.snapshot().planErrors?.plan).toContain("Unsupported");
+  });
   it("does not execute before readiness; repeated triggers coalesce while active", () => {
     const { service, dispatch, store, setTime } = setup();
     service.runNow("plan", "first");
