@@ -1,0 +1,29 @@
+import type { CronAction, CronRun } from "@cwb/runtime-core";
+
+export type CronActionObservation =
+  | { readonly state: "absent" }
+  | { readonly state: "active" | "unknown" | "completed" | "failed" | "cancelled"; readonly error?: string };
+
+/** Registration is server-owned, not a renderer/plugin escape hatch around authorization. */
+export interface CronActionHandler {
+  readonly type: string;
+  /** Retry budget belongs to the execution owner, never multiplied by cron. */
+  readonly retryOwner: "runtime";
+  validate(payload: Readonly<Record<string, unknown>>): void;
+  inspect(run: CronRun): CronActionObservation;
+  canDispatch(run: CronRun): boolean;
+  dispatch(run: CronRun): void;
+}
+export class CronActionRegistry {
+  private readonly handlers = new Map<string, CronActionHandler>();
+  register(handler: CronActionHandler): void {
+    if (this.handlers.has(handler.type)) throw new Error(`Cron handler already registered: ${handler.type}`);
+    this.handlers.set(handler.type, handler);
+  }
+  require(action: CronAction): CronActionHandler {
+    const handler = this.handlers.get(action.type);
+    if (!handler) throw new Error(`Unsupported cron action: ${action.type}`);
+    handler.validate(action.payload);
+    return handler;
+  }
+}

@@ -52,6 +52,8 @@ describe("durable cron identities and coalescing", () => {
     expect(store.cronRuns()).toHaveLength(1);
     expect(store.cronPlans()[0].nextDue).toBe(nextPlan.nextDue);
     expect(store.cronManualRequest("request-2")?.runId).toBe(first.id);
+    const rollback = store.triggerCron(nextPlan, { ...run("rollback"), coveredThrough: "2026-11-09T00:00:00.000Z" });
+    expect(rollback.coveredThrough).toBe(second.coveredThrough);
     store.saveCronPlan({ ...nextPlan, enabled: false });
     expect(store.triggerCron(plan, run("third"), "request-1").id).toBe(first.id);
   });

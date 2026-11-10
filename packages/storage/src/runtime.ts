@@ -94,7 +94,12 @@ export class RuntimeStorage {
       if (pending && pending.planRevision !== plan.revision)
         throw new Error("Pending cron action has another revision");
       const run = pending
-        ? { ...pending, coveredThrough: candidate.coveredThrough, updatedAt: candidate.updatedAt }
+        ? {
+            ...pending,
+            coveredThrough:
+              pending.coveredThrough > candidate.coveredThrough ? pending.coveredThrough : candidate.coveredThrough,
+            updatedAt: candidate.updatedAt,
+          }
         : candidate;
       if (pending) this.saveCronRun(run);
       else
@@ -111,6 +116,7 @@ export class RuntimeStorage {
   }
   /** A failed run and the plan pause must be indivisible before another dispatch. */
   finishCronRun(run: CronRun, plan?: CronPlan): void {
+    if (plan && plan.id !== run.planId) throw new Error("Cron run belongs to another plan");
     this.transaction(() => {
       this.saveCronRun(run);
       if (plan) this.saveCronPlan(plan);

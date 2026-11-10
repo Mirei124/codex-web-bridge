@@ -1,0 +1,160 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { CronActionRegistry, type CronActionObservation } from "./actions.js";
+import { CronService } from "./service.js";
+const closes: Array<() => void> = [];
+afterEach(() => {
+  closes.splice(0).forEach((close) => close());
+});
+function setup() {
+  const store = new RuntimeStorage(":memory:"),
+    registry = new CronActionRegistry();
+  let now = new Date("2026-11-10T00:00:00Z"),
+    writable = true,
+    allowed = true;
+  const observations = new Map<string, CronActionObservation>();
+  const dispatch = vi.fn((run: { executionId: string }) => {
+    observations.set(run.executionId, { state: "active" });
+  });
+  registry.register({
+    type: "test",
+    retryOwner: "runtime",
+    validate: () => {},
+    inspect: (run) => observations.get(run.executionId) ?? { state: "absent" },
+    canDispatch: () => allowed,
+    dispatch,
+  });
+  const service = new CronService({
+    store,
+    registry,
+    clock: () => now,
+    timezone: () => "UTC",
+    assertWritable: () => {
+      if (!writable) throw new Error("faulted");
+    },
+    write: (operation) => {
+      if (!writable) throw new Error("faulted");
+      return operation();
+    },
+  });
+  closes.push(() => {
+    service.seal();
+    store.close();
+  });
+  const plan = service.create({
+    id: "plan",
+    name: "test",
+    expression: "* * * * *",
+    action: { type: "test", payload: {} },
+  });
+  return {
+    store,
+    service,
+    dispatch,
+    observations,
+    plan,
+    setTime: (value: string) => {
+      now = new Date(value);
+    },
+    setWritable: (value: boolean) => {
+      writable = value;
+    },
+    setAllowed: (value: boolean) => {
+      allowed = value;
+    },
+  };
+}
+describe("durable general cron dispatch", () => {
+  it("does not execute before readiness; repeated triggers coalesce while active", () => {
+    const { service, dispatch, store, setTime } = setup();
+    service.runNow("plan", "first");
+    expect(dispatch).not.toHaveBeenCalled();
+    service.start();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    service.runNow("plan", "next");
+    service.runNow("plan", "more");
+    setTime("2026-11-11T00:00:00Z");
+    service.tick();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(store.cronRuns().map((run) => run.state)).toEqual(["active", "pending"]);
+    const first = store.cronRuns()[0]!;
+    expect(service.runNow("plan", "first").executionId).toBe(first.executionId);
+  });
+  it("pauses failures before considering the merged slot; enabling does not replay failed run", () => {
+    const { service, store, observations, dispatch } = setup();
+    service.start();
+    const first = service.runNow("plan", "first");
+    service.runNow("plan", "next");
+    observations.set(first.executionId, { state: "failed", error: "safe retries exhausted" });
+    service.tick();
+    expect(store.cronPlans()[0]).toMatchObject({ enabled: false, pauseReason: "failed" });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    service.setEnabled("plan", true);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(dispatch.mock.calls[1]![0].executionId).not.toBe(first.executionId);
+  });
+  it("disabling leaves dispatched work alone and preserves pending until re-enabled", () => {
+    const { service, observations, store, dispatch } = setup();
+    service.start();
+    const first = service.runNow("plan", "first");
+    service.runNow("plan", "next");
+    service.setEnabled("plan", false);
+    observations.set(first.executionId, { state: "completed" });
+    service.tick();
+    expect(store.cronRuns().map((run) => run.state)).toEqual(["completed", "pending"]);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    service.setEnabled("plan", true);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+  it("holds unknown outcomes and recovers an absent dispatch identity without duplicating its merged slot", () => {
+    const { service, observations, store, dispatch } = setup();
+    service.start();
+    const first = service.runNow("plan", "first");
+    service.runNow("plan", "next");
+    observations.set(first.executionId, { state: "unknown" });
+    service.tick();
+    service.tick();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    // Simulate recovery of a durable dispatch intent whose runtime transaction never committed.
+    store.saveCronRun({ ...store.cronRuns()[0]!, state: "dispatching" });
+    observations.delete(first.executionId);
+    service.tick();
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(dispatch.mock.calls[1]![0].executionId).toBe(first.executionId);
+    expect(store.cronRuns()).toHaveLength(2);
+  });
+  it("seals before stop, and write failure or Agent admission prevents new dispatch", () => {
+    const { service, dispatch, setWritable, setAllowed } = setup();
+    setAllowed(false);
+    service.start();
+    service.runNow("plan", "first");
+    expect(dispatch).not.toHaveBeenCalled();
+    setAllowed(true);
+    setWritable(false);
+    expect(() => service.tick()).toThrow("faulted");
+    expect(dispatch).not.toHaveBeenCalled();
+    setWritable(true);
+    service.seal();
+    service.tick();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(() => service.start()).toThrow("sealed");
+  });
+  it("never blindly redispatches an unexpected dispatch error", () => {
+    const { service, dispatch, store } = setup();
+    dispatch.mockImplementation(() => {
+      throw new Error("lost ACK");
+    });
+    service.start();
+    service.runNow("plan", "first");
+    service.tick();
+    expect(store.cronRuns()[0]?.state).toBe("unknown");
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+  it("explicitly cancels only unsent pending work", () => {
+    const { service, store } = setup();
+    service.runNow("plan", "first");
+    service.cancelPending("plan");
+    expect(store.cronRuns()[0]).toMatchObject({ state: "cancelled", error: "用户取消未入队的合并待执行项" });
+    expect(() => service.cancelPending("plan")).toThrow("没有");
+  });
+});
