@@ -7,6 +7,7 @@ const notify = (method, params) => send({ method, params });
 let threadId = "native-thread";
 let developerInstructions;
 let hasBaseOverride;
+let catalogRequests = 0;
 const turnId = "native-turn";
 const complete = (status = "completed") =>
   notify("turn/completed", { threadId, turn: { id: turnId, status, error: null } });
@@ -14,6 +15,13 @@ input.on("line", (line) => {
   const rpc = JSON.parse(line);
   if (rpc.method === "initialize") {
     if (mode !== "no-init") result(rpc.id, {});
+  }
+  if (rpc.method === "model/list") {
+    catalogRequests++;
+    result(rpc.id, {
+      data: [{ id: "catalog-model", model: "catalog-model", defaultReasoningEffort: process.argv[3] ?? "low" }],
+      nextCursor: null,
+    });
   }
   if (["thread/start", "thread/resume"].includes(rpc.method)) {
     developerInstructions = rpc.params.developerInstructions;
@@ -35,6 +43,15 @@ input.on("line", (line) => {
     }
     result(rpc.id, { turn: { id: turnId } });
     notify("item/agentMessage/delta", { threadId, turnId: "wrong", delta: "wrong" });
+    if (mode === "catalog") {
+      notify("item/agentMessage/delta", {
+        threadId,
+        turnId,
+        delta: JSON.stringify({ model: rpc.params.model, effort: rpc.params.effort, catalogRequests }),
+      });
+      complete();
+      return;
+    }
     if (mode === "configuration") {
       notify("item/agentMessage/delta", {
         threadId,

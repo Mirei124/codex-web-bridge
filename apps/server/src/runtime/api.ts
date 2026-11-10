@@ -1,3 +1,4 @@
+import { registerEngineConfigurationApi } from "./engine-configuration/api.js";
 import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
@@ -43,6 +44,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
       message: code >= 500 ? "Runtime operation failed; inspect health and persisted execution state" : error.message,
     });
   });
+  registerEngineConfigurationApi(app, service);
   app.get("/health", async () => service.health());
   app.addHook("preValidation", async (request) => {
     if (

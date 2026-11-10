@@ -36,13 +36,21 @@ export interface CodexPendingRequest {
   readonly params: Json;
 }
 
+export interface CodexLaunchOptions {
+  readonly environment: NodeJS.ProcessEnv;
+  readonly model: string;
+  readonly reasoningEffort?: string;
+}
 export interface LocalCodexOptions {
   executable: string;
+  prepareLaunch?(request: EngineStartRequest): CodexLaunchOptions;
+  prepareInspection?(conversationId: string, nativeTurnId: string): CodexLaunchOptions;
   sessions: CodexSessionStore;
   /** Must durably save the pending request before publishing it to an interface. */
   onPendingRequest(request: CodexPendingRequest): Promise<void>;
   /** Synchronous final service/policy check immediately before submitting a native turn. */
   beforeTurn?(executionId: string): void;
+  onReasoningEffortResolved?(executionId: string, effort: string): Promise<void>;
   onTurnStarted?(executionId: string, nativeThreadId: string, nativeTurnId: string): Promise<void>;
   onRequestResolved?(executionId: string, requestId: string | number, target: NativeRequestTarget): Promise<void>;
   onLifecycleError?(executionId: string, error: unknown): void;
@@ -81,7 +89,10 @@ export class LocalCodexAdapter implements EngineAdapter {
   });
   private readonly active = new Map<string, Active>();
 
-  constructor(private readonly options: LocalCodexOptions) {}
+  constructor(private readonly options: LocalCodexOptions) {
+    if (!options.transportFactory && (!options.prepareLaunch || !options.prepareInspection))
+      throw new Error("App-owned launch and inspection configuration are required");
+  }
 
   async steerExecution(executionId: string, attempt: number, nativeTurnId: string, text: string): Promise<void> {
     const active = this.active.get(executionId);
@@ -91,9 +102,10 @@ export class LocalCodexAdapter implements EngineAdapter {
 
   start(request: EngineStartRequest): EngineExecution {
     if (this.active.has(request.execution.id)) throw new Error("Execution is already active");
+    const launch = this.options.prepareLaunch?.(request);
     const transport =
       this.options.transportFactory?.(request.conversation.cwd) ??
-      new StdioCodexTransport(this.options.executable, request.conversation.cwd);
+      new StdioCodexTransport(this.options.executable, request.conversation.cwd, undefined, launch!.environment);
     const client = new CodexClient({
       url: "stdio://",
       transportFactory: () => transport,
@@ -333,10 +345,41 @@ export class LocalCodexAdapter implements EngineAdapter {
     });
     void (async () => {
       await client.connect();
+      let effort = launch?.reasoningEffort;
+      if (launch && !effort) {
+        const cursors = new Set<string>();
+        let cursor: string | undefined;
+        do {
+          const catalog = await client.request<{
+            data: Array<{ id: string; model: string; defaultReasoningEffort: string }>;
+            nextCursor?: string | null;
+          }>("model/list", { includeHidden: true, limit: 100, ...(cursor ? { cursor } : {}) });
+          const entry = catalog.data?.find((item) => item.model === launch.model || item.id === launch.model);
+          if (entry) {
+            effort = entry.defaultReasoningEffort;
+            break;
+          }
+          const next = catalog.nextCursor;
+          if (!next) break;
+          if (cursors.has(next)) throw new EngineFailure("引擎模型目录分页无效，尚未提交模型回合。");
+          if (cursors.size >= 100) throw new EngineFailure("引擎模型目录过大，请手动选择推理档位。");
+          cursors.add(next);
+          cursor = next;
+        } while (true);
+        if (!effort) throw new EngineFailure("模型不在引擎目录中，请手动选择推理档位后执行。", false);
+      }
+      if (launch) {
+        if (!effort || !["none", "minimal", "low", "medium", "high", "xhigh"].includes(effort))
+          throw new EngineFailure("引擎返回了不支持的默认推理档位，尚未提交模型回合。");
+        if (!this.options.onReasoningEffortResolved)
+          throw new EngineFailure("缺少推理档位持久化边界，尚未提交模型回合。");
+        await this.options.onReasoningEffortResolved(request.execution.id, effort);
+      }
       const existing = await this.options.sessions.load(request.conversation.id);
       const response = await client.request<{ thread: { id: string } }>(existing ? "thread/resume" : "thread/start", {
         ...(existing ? { threadId: existing } : { ephemeral: false, serviceName: "cwb-runtime" }),
         cwd: request.conversation.cwd,
+        ...(launch ? { model: launch.model, modelProvider: "custom" } : {}),
         ...(request.conversation.promptSnapshot
           ? { developerInstructions: request.conversation.promptSnapshot.text }
           : {}),
@@ -355,6 +398,7 @@ export class LocalCodexAdapter implements EngineAdapter {
         request.execution.input,
         request.execution.id,
         request.conversation.cwd,
+        launch ? { model: launch.model, effort: effort! } : undefined,
       )) as {
         turn: { id: string };
       };
@@ -418,7 +462,10 @@ export class LocalCodexAdapter implements EngineAdapter {
   ): Promise<{ status: string; output?: string } | undefined> {
     const nativeId = await this.options.sessions.load(conversationId);
     if (!nativeId) return undefined;
-    const transport = this.options.transportFactory?.(cwd) ?? new StdioCodexTransport(this.options.executable, cwd);
+    const launch = this.options.prepareInspection?.(conversationId, nativeTurnId);
+    const transport =
+      this.options.transportFactory?.(cwd) ??
+      new StdioCodexTransport(this.options.executable, cwd, undefined, launch!.environment);
     const client = new CodexClient({
       url: "stdio://",
       transportFactory: () => transport,

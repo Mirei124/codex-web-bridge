@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../service.js";
+import { configureFixtureAgent } from "../engine-configuration/test-fixture.js";
 import { buildRuntimeApi } from "../api.js";
 const closes: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -47,6 +48,7 @@ it("uses the real Agent FIFO, defers only confirmed never-started shutdown work,
     await rm(directory, { recursive: true, force: true });
   });
   service.createAgent({ id: "agent", engine: "codex" });
+  configureFixtureAgent(service, "agent");
   service.createConversation({ id: "conversation", agentId: "agent", cwd: directory });
   service.submit({ id: "interactive", conversationId: "conversation", input: "first" });
   await vi.waitFor(() => expect(starts).toHaveBeenCalledTimes(1));
@@ -97,6 +99,7 @@ it("guards cron API auth/timezone, binds existing conversations and preserves ma
     await rm(directory, { recursive: true, force: true });
   });
   service.createAgent({ id: "agent", engine: "codex" });
+  configureFixtureAgent(service, "agent");
   service.createConversation({ id: "conversation", agentId: "agent", cwd: directory });
   const body = {
     id: "plan",

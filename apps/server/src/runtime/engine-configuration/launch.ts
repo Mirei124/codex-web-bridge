@@ -1,0 +1,93 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+import { stringify } from "smol-toml";
+import { ensurePrivateDirectory, readMarkdown, saveMarkdown } from "../markdown-files.js";
+import type { CodexConfiguration } from "./types.js";
+import { EngineConfigurationError } from "./types.js";
+export function agentCodexHome(root: string, agentId: string, create = true): string {
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(agentId)) throw new EngineConfigurationError("Agent 标识无效。");
+  const home = join(root, agentId);
+  for (const directory of [root, home]) {
+    if (create) ensurePrivateDirectory(directory);
+    else {
+      const info = lstatSync(directory);
+      if (!info.isDirectory() || info.isSymbolicLink())
+        throw new EngineConfigurationError("原生历史目录无效，不能核对。", 422);
+    }
+  }
+  return home;
+}
+export function ownedEnvironment(
+  home: string,
+  profile: CodexConfiguration,
+  knownSecrets: readonly string[] = [],
+): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of Object.keys(environment))
+    if (
+      /^(CODEX_(HOME|SQLITE_HOME|API_KEY|ACCESS_TOKEN|REFRESH_TOKEN|CONFIG|PROFILE)|OPENAI_(API_KEY|BASE_URL|IDENTITY_.*|TOKEN_EXCHANGE_.*)|CHATGPT_BASE_URL|CWB_CODEX_API_KEY)$/.test(
+        name,
+      ) ||
+      (profile.authentication.kind === "api-key" && environment[name] === profile.authentication.key) ||
+      knownSecrets.some((secret) => environment[name] === secret)
+    )
+      delete environment[name];
+  environment.CODEX_HOME = home;
+  if (profile.authentication.kind === "api-key") environment.CWB_CODEX_API_KEY = profile.authentication.key;
+  return environment;
+}
+export function prepareOwnedHome(home: string, profile: CodexConfiguration): void {
+  const document = {
+    model: profile.model,
+    model_provider: "custom",
+    cli_auth_credentials_store: "ephemeral",
+    check_for_update_on_startup: false,
+    ...(profile.reasoningEffort ? { model_reasoning_effort: profile.reasoningEffort } : {}),
+    model_providers: {
+      custom: {
+        name: "Application-managed",
+        base_url: profile.baseUrl,
+        wire_api: "responses",
+        requires_openai_auth: false,
+        supports_websockets: false,
+        ...(profile.authentication.kind === "api-key" ? { env_key: "CWB_CODEX_API_KEY" } : {}),
+      },
+    },
+    shell_environment_policy: { exclude: ["CWB_CODEX_API_KEY"] },
+  };
+  const path = join(home, "config.toml");
+  let hash: string | null = null;
+  try {
+    hash = readMarkdown(path).hash;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  saveMarkdown(path, hash, stringify(document));
+}
+export function redact(text: string, profile: CodexConfiguration): string {
+  return profile.authentication.kind === "api-key" ? text.split(profile.authentication.key).join("[REDACTED]") : text;
+}
+/** Buffer only potential secret prefixes so delta boundaries cannot expose a key. */
+export class SecretOutput {
+  private pending = "";
+  constructor(private readonly key?: string) {}
+  push(text: string, final = false): string {
+    this.pending += text;
+    if (!this.key) {
+      const result = this.pending;
+      this.pending = "";
+      return result;
+    }
+    let result = "",
+      position = 0;
+    while (position < this.pending.length) {
+      if (this.pending.startsWith(this.key, position)) {
+        result += "[REDACTED]";
+        position += this.key.length;
+      } else if (!final && this.key.startsWith(this.pending.slice(position))) break;
+      else result += this.pending[position++];
+    }
+    this.pending = this.pending.slice(position);
+    return result;
+  }
+}

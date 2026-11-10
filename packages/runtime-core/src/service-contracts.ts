@@ -1,8 +1,11 @@
+import type { EngineConfigurationReference } from "./engine-configuration-contracts.js";
 import type { Agent, Conversation, Execution, ExecutionStatus, RuntimeEvent } from "./contracts.js";
 
 export interface StoredExecution extends Omit<Execution, "status"> {
   readonly status: ExecutionStatus | "unknown" | "paused";
   readonly nativeTurnId?: string;
+  readonly configuration?: EngineConfigurationReference;
+  readonly resolvedReasoningEffort?: string;
 }
 export interface StoredPendingRequest {
   readonly executionId: string;

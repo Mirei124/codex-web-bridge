@@ -115,6 +115,16 @@ export class EngineConfigurationStore {
       throw new EngineConfigurationError("应用引擎配置无法安全读取，请检查文件与权限。", 422);
     }
   }
+  /** Server-only values for removing inherited credentials; never expose through a public DTO. */
+  secretValues(): readonly string[] {
+    return [
+      ...new Set(
+        this.load().document.configurations.flatMap((value) =>
+          value.authentication.kind === "api-key" ? [value.authentication.key] : [],
+        ),
+      ),
+    ];
+  }
   list(): ConfigurationSummary[] {
     const latest = new Map<string, CodexConfiguration>();
     for (const value of this.load().document.configurations)

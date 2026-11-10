@@ -20,6 +20,8 @@ export class RuntimeStorage {
   constructor(path: string) {
     this.storage = new Storage(path);
     this.storage.db.exec(`
+      CREATE TABLE IF NOT EXISTS runtime_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_agent_engine_configuration(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id), configuration_id TEXT);
       CREATE TABLE IF NOT EXISTS runtime_agents(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agent_file_writes(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_knowledge_file_writes(id TEXT PRIMARY KEY, document_id TEXT NOT NULL, payload TEXT NOT NULL);
@@ -141,6 +143,31 @@ export class RuntimeStorage {
     });
   }
 
+  initializeOwnedEngineConfiguration(): void {
+    if (this.storage.db.prepare("SELECT value FROM runtime_metadata WHERE key='owned-engine-configuration'").get())
+      return;
+    if (this.storage.db.prepare("SELECT id FROM runtime_agents LIMIT 1").get())
+      throw new Error("旧版应用数据不兼容，请使用新的应用数据目录重新初始化；不会读取或迁移原生历史。");
+    this.storage.db.prepare("INSERT INTO runtime_metadata(key,value) VALUES('owned-engine-configuration','1')").run();
+  }
+  agentEngineConfiguration(agentId: string): { agentId: string; configurationId: string | null } {
+    const row = this.storage.db
+      .prepare("SELECT configuration_id AS configurationId FROM runtime_agent_engine_configuration WHERE agent_id=?")
+      .get(agentId) as { configurationId: string | null } | undefined;
+    return { agentId, configurationId: row?.configurationId ?? null };
+  }
+  setAgentEngineConfiguration(agentId: string, configurationId: string | null): void {
+    this.storage.db
+      .prepare(
+        "INSERT INTO runtime_agent_engine_configuration(agent_id,configuration_id) VALUES(?,?) ON CONFLICT(agent_id) DO UPDATE SET configuration_id=excluded.configuration_id",
+      )
+      .run(agentId, configurationId);
+  }
+  configurationBound(id: string): boolean {
+    return !!this.storage.db
+      .prepare("SELECT agent_id FROM runtime_agent_engine_configuration WHERE configuration_id=? LIMIT 1")
+      .get(id);
+  }
   agents(): Agent[] {
     return this.payloads<Agent>("SELECT payload FROM runtime_agents ORDER BY rowid");
   }

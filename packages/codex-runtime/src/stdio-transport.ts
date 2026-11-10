@@ -35,11 +35,12 @@ export class StdioCodexTransport extends EventEmitter implements CodexTransport 
     executable: string,
     cwd: string,
     args = ["-c", "check_for_update_on_startup=false", "app-server", "--listen", "stdio://"],
+    environment?: NodeJS.ProcessEnv,
   ) {
     super();
     if (!isAbsolute(executable) || !isAbsolute(cwd))
       throw new Error("Executable and working directory must be absolute paths");
-    this.child = spawn(executable, args, { cwd, stdio: "pipe", windowsHide: true });
+    this.child = spawn(executable, args, { cwd, stdio: "pipe", windowsHide: true, env: environment });
     // Drain diagnostics without logging account paths or approval payloads.
     this.child.stderr.resume();
     this.exited = new Promise((resolve) => this.child.once("close", () => resolve()));

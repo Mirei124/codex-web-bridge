@@ -9,6 +9,7 @@ import { LocalCodexAdapter, StdioCodexTransport } from "@cwb/codex-runtime";
 import { CodexRpcError } from "@cwb/codex-client";
 import { AgentFiles, contentHash } from "./agent-files.js";
 import { RuntimeService } from "./service.js";
+import { configureFixtureAgent } from "./engine-configuration/test-fixture.js";
 import { buildRuntimeApi } from "./api.js";
 
 const secret = "local-test-token-at-least-thirty-two-characters";
@@ -33,6 +34,7 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
   const directory = await mkdtemp(join(tmpdir(), "cwb-runtime-service-"));
   const path = join(directory, "runtime.sqlite");
   const store = new RuntimeStorage(path);
+  store.initializeOwnedEngineConfiguration();
   seed?.(store);
   const starts: Array<{
     request: EngineStartRequest;
@@ -78,6 +80,11 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
       },
     }),
   });
+  for (const agent of store.agents()) {
+    const profile = configureFixtureAgent(service, agent.id, "fixture-reconcile-secret");
+    for (const execution of store.executions().filter((value) => value.agentId === agent.id))
+      store.saveExecution({ ...execution, configuration: { id: profile.id, revision: profile.revision } });
+  }
   const app = buildRuntimeApi({ service, token: secret });
   cleanup.push(async () => {
     for (const start of starts) {
@@ -94,6 +101,7 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
     app.inject({ method: "POST", url, headers, ...(payload ? { payload } : {}) });
   const create = async (agentId = "a", conversationId = "c") => {
     expect((await post("/agents", { id: agentId, engine: "codex" })).statusCode).toBe(201);
+    configureFixtureAgent(service, agentId);
     expect((await post("/conversations", { id: conversationId, agentId, cwd: directory })).statusCode).toBe(201);
   };
   return {
@@ -263,9 +271,10 @@ describe("rewrite runtime HTTP service", () => {
   it("unlocks unknown work only after read-only history proves the exact native turn terminal", async () => {
     const { post, setInspection, store } = await setup(seedUnknown);
     expect((await post("/executions/old/reconcile")).json().status).toBe("unknown");
-    setInspection({ status: "completed", output: "verified history" });
+    setInspection({ status: "completed", output: "verified history fixture-reconcile-secret" });
     expect((await post("/executions/old/reconcile")).json().status).toBe("completed");
     expect(store.pending()).toEqual([]);
+    expect(store.execution("old")?.output).toBe("verified history [REDACTED]");
     expect((await post("/executions", { id: "new", conversationId: "c", input: "continue" })).statusCode).toBe(202);
   });
 
@@ -349,6 +358,7 @@ describe("HTTP to owned JSONL subprocess fixture", () => {
     });
     const post = (url: string, payload: object) => app.inject({ method: "POST", url, headers, payload });
     expect((await post("/agents", { id: "a" })).statusCode).toBe(201);
+    configureFixtureAgent(service, "a");
     expect((await post("/conversations", { id: "c", agentId: "a", cwd: directory })).statusCode).toBe(201);
     expect((await post("/executions", { id: "e", conversationId: "c", input: "hello" })).statusCode).toBe(202);
     await vi.waitFor(() => expect(store.pending()).toHaveLength(1));
@@ -407,6 +417,7 @@ describe("HTTP to owned JSONL subprocess fixture", () => {
       await rm(directory, { recursive: true, force: true });
     });
     await app.inject({ method: "POST", url: "/agents", headers, payload: { id: "a" } });
+    configureFixtureAgent(service, "a");
     await app.inject({
       method: "POST",
       url: "/conversations",

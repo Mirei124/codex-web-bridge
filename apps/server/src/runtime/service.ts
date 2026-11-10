@@ -21,7 +21,17 @@ import { CodexRpcError, type ApprovalDecision } from "@cwb/codex-client";
 
 import { RuntimeServiceError } from "./service-errors.js";
 import { KnowledgeService } from "./knowledge-service.js";
-import { resolve } from "node:path";
+import { resolve, join } from "node:path";
+import { EngineConfigurationService } from "./engine-configuration/service.js";
+import { EngineConfigurationError, type CodexConfiguration } from "./engine-configuration/types.js";
+import {
+  agentCodexHome,
+  ownedEnvironment,
+  prepareOwnedHome,
+  redact,
+  SecretOutput,
+} from "./engine-configuration/launch.js";
+import { readMarkdown } from "./markdown-files.js";
 import { CronService } from "./cron/service.js";
 import { CronActionRegistry } from "./cron/actions.js";
 export { RuntimeServiceError };
@@ -50,6 +60,8 @@ export interface RuntimeServiceOptions {
   executable: string;
   agentDataDirectory: string;
   knowledgeDirectory?: string;
+  engineConfigurationDirectory?: string;
+  codexHomeDirectory?: string;
   adapterFactory?: (callbacks: LocalCodexOptions) => NativeAdapter;
 }
 
@@ -58,6 +70,8 @@ export class RuntimeService {
   readonly store: RuntimeStorage;
   readonly knowledge: KnowledgeService;
   readonly cron: CronService;
+  readonly engineConfigurations: EngineConfigurationService;
+  private readonly codexHomeDirectory: string;
   private readonly runtime: Runtime;
   private readonly files: AgentFiles;
   private readonly documentErrors = new Map<string, string>();
@@ -69,6 +83,26 @@ export class RuntimeService {
 
   constructor(options: RuntimeServiceOptions) {
     this.store = options.store;
+    this.store.initializeOwnedEngineConfiguration();
+    this.codexHomeDirectory = options.codexHomeDirectory ?? resolve(options.agentDataDirectory, "../codex-homes");
+    this.engineConfigurations = new EngineConfigurationService(
+      options.engineConfigurationDirectory ?? resolve(options.agentDataDirectory, "../engine-configuration"),
+      () => process.env,
+      Date.now,
+      (id) => {
+        this.assertWritable();
+        if (
+          this.store.configurationBound(id) ||
+          this.store
+            .executions()
+            .some(
+              (execution) =>
+                execution.configuration?.id === id && !["completed", "failed", "cancelled"].includes(execution.status),
+            )
+        )
+          throw new EngineConfigurationError("配置仍被 Agent 或未完成执行引用，不能删除。", 409);
+      },
+    );
     this.knowledge = new KnowledgeService({
       directory: options.knowledgeDirectory ?? resolve(options.agentDataDirectory, "../knowledge"),
       store: this.store,
@@ -100,6 +134,18 @@ export class RuntimeService {
     this.runtime = new Runtime({
       authorize: (execution) => {
         this.assertHealthy();
+        try {
+          this.executionConfiguration(execution.id);
+        } catch (error) {
+          this.commit(() =>
+            this.store.saveExecution({
+              ...this.store.execution(execution.id)!,
+              status: "failed",
+              error: "Agent 未选择可用的应用配置，请重新配置后继续。",
+            }),
+          );
+          throw error;
+        }
         if (this.store.hasUnknown(execution.agentId)) {
           const current = this.store.execution(execution.id)!;
           this.commit(() =>
@@ -115,6 +161,42 @@ export class RuntimeService {
     });
     const callbacks: LocalCodexOptions = {
       executable: options.executable,
+      prepareLaunch: (request) => {
+        const profile = this.executionConfiguration(request.execution.id),
+          home = agentCodexHome(this.codexHomeDirectory, request.execution.agentId);
+        prepareOwnedHome(home, profile);
+        return {
+          environment: ownedEnvironment(home, profile, this.engineConfigurations.store.secretValues()),
+          model: profile.model,
+          reasoningEffort:
+            this.store.execution(request.execution.id)?.resolvedReasoningEffort ?? profile.reasoningEffort,
+        };
+      },
+      onReasoningEffortResolved: async (id, effort) => {
+        const current = this.store.execution(id)!;
+        if (current.resolvedReasoningEffort && current.resolvedReasoningEffort !== effort)
+          throw new EngineFailure("执行的已冻结推理档位不匹配，尚未提交新回合。");
+        if (!current.resolvedReasoningEffort)
+          this.commit(() => this.store.saveExecution({ ...current, resolvedReasoningEffort: effort }));
+      },
+      prepareInspection: (conversationId, nativeTurnId) => {
+        const execution = this.store
+          .executions()
+          .find((value) => value.conversationId === conversationId && value.nativeTurnId === nativeTurnId);
+        if (!execution?.configuration)
+          throw new EngineConfigurationError("缺少应用配置版本，不能核对旧版原生会话。", 409);
+        const profile = this.engineConfigurations.store.resolve(
+            execution.configuration.id,
+            execution.configuration.revision,
+          ),
+          home = agentCodexHome(this.codexHomeDirectory, execution.agentId, false);
+        readMarkdown(join(home, "config.toml"));
+        return {
+          environment: ownedEnvironment(home, profile, this.engineConfigurations.store.secretValues()),
+          model: profile.model,
+          reasoningEffort: profile.reasoningEffort,
+        };
+      },
       beforeTurn: (id) => {
         this.assertHealthy();
         const execution = this.store.execution(id)!;
@@ -126,7 +208,13 @@ export class RuntimeService {
       },
       onTurnStarted: async (id, _nativeThreadId, nativeTurnId) =>
         this.commit(() => this.store.bindNativeTurn(id, nativeTurnId)),
-      onPendingRequest: async (request) => this.commit(() => this.store.savePending(request)),
+      onPendingRequest: async (request) =>
+        this.commit(() =>
+          this.store.savePending({
+            ...request,
+            params: this.redactValue(request.executionId, request.params) as typeof request.params,
+          }),
+        ),
       onRequestResolved: async (id, requestId, target) =>
         this.commit(() => this.store.resolvePending(id, requestId, target)),
       onLifecycleError: (_id, error) => {
@@ -161,6 +249,7 @@ export class RuntimeService {
       canDispatch: (run) => {
         this.assertWritable();
         const conversation = this.store.conversations().find((item) => item.id === run.action.payload.conversationId)!;
+        this.agentConfiguration(conversation.agentId);
         return !this.store.hasUnknown(conversation.agentId);
       },
       inspect: (run) => {
@@ -219,6 +308,64 @@ export class RuntimeService {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+  mutateEngineConfiguration<T>(operation: () => T): T {
+    this.assertWritable();
+    try {
+      return operation();
+    } catch (error) {
+      if (!(error instanceof EngineConfigurationError)) this.fault = error;
+      throw error;
+    }
+  }
+  getAgentConfiguration(agentId: string) {
+    if (!this.store.agents().some((agent) => agent.id === agentId))
+      throw new EngineConfigurationError("Agent 不存在。", 404);
+    return this.store.agentEngineConfiguration(agentId);
+  }
+  setAgentConfiguration(agentId: string, configurationId: string | null) {
+    this.assertWritable();
+    if (!this.store.agents().some((agent) => agent.id === agentId && agent.engine === "codex"))
+      throw new EngineConfigurationError("Agent 不存在或引擎不匹配。", 404);
+    if (configurationId !== null && !this.engineConfigurations.list().some((value) => value.id === configurationId))
+      throw new EngineConfigurationError("配置不存在。", 404);
+    this.write(() => this.store.setAgentEngineConfiguration(agentId, configurationId));
+    return this.store.agentEngineConfiguration(agentId);
+  }
+  private agentConfiguration(agentId: string): CodexConfiguration {
+    const id = this.store.agentEngineConfiguration(agentId).configurationId;
+    const summary = id ? this.engineConfigurations.list().find((value) => value.id === id) : undefined;
+    if (!summary) throw new EngineConfigurationError("Agent 尚未选择可用的应用引擎配置。", 409);
+    return this.engineConfigurations.store.resolve(summary.id, summary.revision);
+  }
+  private executionConfiguration(id: string): CodexConfiguration {
+    const execution = this.store.execution(id);
+    if (!execution) throw new EngineConfigurationError("执行不存在。", 404);
+    return execution.configuration
+      ? this.engineConfigurations.store.resolve(execution.configuration.id, execution.configuration.revision)
+      : this.agentConfiguration(execution.agentId);
+  }
+  private redactValue(id: string, value: unknown): unknown {
+    if (typeof value === "string") return redact(value, this.executionConfiguration(id));
+    if (Array.isArray(value)) return value.map((item) => this.redactValue(id, item));
+    if (value && typeof value === "object")
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [this.redactValue(id, key), this.redactValue(id, item)]),
+      );
+    return value;
+  }
+  private safeFailure(id: string, error: unknown): Error {
+    const message = this.safeMessage(id, error);
+    if (error instanceof EngineOutcomeUnknown) return new EngineOutcomeUnknown(message);
+    if (error instanceof EngineFailure) return new EngineFailure(message, error.safeToRetry);
+    return new Error(message);
+  }
+  private safeMessage(id: string, error: unknown): string {
+    try {
+      return redact(error instanceof Error ? error.message : String(error), this.executionConfiguration(id));
+    } catch {
+      return "执行失败，请核对应用配置与执行状态。";
+    }
   }
   createAgent(agent: Agent): Agent {
     this.assertWritable();
@@ -321,6 +468,7 @@ export class RuntimeService {
     this.assertWritable();
     const conversation = this.store.conversations().find((value) => value.id === request.conversationId);
     if (!conversation) throw new RuntimeServiceError("Conversation does not exist", 404);
+    this.agentConfiguration(conversation.agentId);
     if (this.store.hasUnknown(conversation.agentId))
       throw new RuntimeServiceError("Agent has an unknown previous execution; reconcile before executing again");
     if (this.store.execution(request.id)) throw new RuntimeServiceError("Execution already exists");
@@ -376,7 +524,7 @@ export class RuntimeService {
       result = {
         ...value,
         state: error instanceof CodexRpcError ? "rejected" : "unknown",
-        error: error instanceof Error ? error.message : "Steering outcome requires review",
+        error: this.safeMessage(input.executionId, error),
       };
     }
     this.commit(() => this.store.saveSteering(result));
@@ -411,7 +559,7 @@ export class RuntimeService {
       this.store.saveExecution({
         ...current,
         status: observed.status === "interrupted" ? "cancelled" : (observed.status as "completed" | "failed"),
-        output: observed.output,
+        output: observed.output === undefined ? undefined : redact(observed.output, this.executionConfiguration(id)),
         error: observed.status === "failed" ? "Native history confirms failed turn" : undefined,
       }),
     );
@@ -514,9 +662,25 @@ export class RuntimeService {
   private startDurable(request: EngineStartRequest) {
     this.assertHealthy();
     if (this.store.hasUnknown(request.execution.agentId)) throw new RuntimeServiceError("Agent requires review");
+    let profile: CodexConfiguration;
+    try {
+      profile = this.executionConfiguration(request.execution.id);
+    } catch {
+      const failure = new EngineFailure("应用引擎配置不可用，尚未启动原生执行。", false);
+      this.commit(() =>
+        this.store.saveExecution({
+          ...this.store.execution(request.execution.id)!,
+          status: "failed",
+          error: failure.message,
+        }),
+      );
+      throw failure;
+    }
+    const output = new SecretOutput(profile.authentication.kind === "api-key" ? profile.authentication.key : undefined);
     this.commit(() =>
       this.store.saveExecution({
         ...this.store.execution(request.execution.id)!,
+        configuration: { id: profile.id, revision: profile.revision },
         status: "running",
         attempts: request.execution.attempts,
         error: undefined,
@@ -527,31 +691,50 @@ export class RuntimeService {
       handle = this.adapter.start({
         ...request,
         emitOutput: (text) => {
-          this.commit(() => this.store.appendOutput(request.execution.id, text));
-          request.emitOutput(text);
+          const safe = output.push(text);
+          if (safe) {
+            this.commit(() => this.store.appendOutput(request.execution.id, safe));
+            request.emitOutput(safe);
+          }
         },
       });
     } catch (error) {
-      this.persistFailure(request.execution.id, error);
-      throw error;
+      const safe = this.safeFailure(request.execution.id, error);
+      this.persistFailure(request.execution.id, safe);
+      throw safe;
     }
     return {
       cancel: () => handle.cancel(),
       completion: handle.completion.then(
         (result) => {
+          const tail = output.push("", true);
+          if (tail) {
+            this.commit(() => this.store.appendOutput(request.execution.id, tail));
+            request.emitOutput(tail);
+          }
+          const safeResult = {
+            ...result,
+            ...(result.output !== undefined ? { output: redact(result.output, profile) } : {}),
+          };
           this.commit(() =>
             this.store.saveExecution({
               ...this.store.execution(request.execution.id)!,
               status: result.cancelled ? "cancelled" : "completed",
-              output: result.output,
+              output: safeResult.output,
               error: undefined,
             }),
           );
-          return result;
+          return safeResult;
         },
         (error) => {
-          this.persistFailure(request.execution.id, error);
-          throw error;
+          const tail = output.push("", true);
+          if (tail) {
+            this.commit(() => this.store.appendOutput(request.execution.id, tail));
+            request.emitOutput(tail);
+          }
+          const safe = this.safeFailure(request.execution.id, error);
+          this.persistFailure(request.execution.id, safe);
+          throw safe;
         },
       ),
     };
@@ -560,9 +743,7 @@ export class RuntimeService {
     const current = this.store.execution(id)!;
     const retryable = error instanceof EngineFailure && error.safeToRetry && current.attempts <= 3;
     const status = error instanceof EngineOutcomeUnknown ? "unknown" : retryable ? "retrying" : "failed";
-    this.commit(() =>
-      this.store.saveExecution({ ...current, status, error: error instanceof Error ? error.message : String(error) }),
-    );
+    this.commit(() => this.store.saveExecution({ ...current, status, error: this.safeMessage(id, error) }));
   }
   private assertHealthy(): void {
     if (this.fault)

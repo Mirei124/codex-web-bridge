@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RuntimeStorage } from "@cwb/storage/runtime";
+import { configureFixtureAgent } from "./engine-configuration/test-fixture.js";
 import { RuntimeService } from "./service.js";
 import { buildRuntimeApi } from "./api.js";
 import { KnowledgeFiles } from "./knowledge-files.js";
@@ -107,6 +108,7 @@ describe("device-global knowledge", () => {
     await expect(service.knowledge.list()).rejects.toMatchObject({ statusCode: 422 });
     expect(service.health().healthy).toBe(true);
     service.createAgent({ id: "a", engine: "codex" });
+    configureFixtureAgent(service, "a");
     service.createConversation({ id: "c", agentId: "a", cwd: directory });
     service.submit({ id: "e", conversationId: "c", input: "still runs" });
     await vi.waitFor(() => expect(starts).toHaveBeenCalledOnce());
