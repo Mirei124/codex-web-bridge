@@ -35,7 +35,7 @@ status: in_progress
 
 ## Next Step
 
-核心、本机 Codex/SQLite/API 与 Electron/shadcn 最小真实链路已接通；用户尚未完成最终界面或 macOS 验收。按 docs/implementation/runtime-rewrite.md 继续验证引擎能力与 cc-switch 隔离，再分批扩展 Claude、远端及功能模块。原生审批、目录连续切换、等待释放、工具边界插入、后台资源退出仍需验证；安装包与 macOS 窗口行为后续实机验收。详细测试和截图仅保存在实现文档，不把首条链路当作完整产品交付。
+核心、本机 Codex/SQLite/API 与 Electron/shadcn 真实链路、保留会话切目录及原生插话已接通。Agent 文件配置已通过真实模型提示词快照与外部修改冲突验证，详见 docs/implementation/agent-configuration.md；memory 不自动注入。继续验证等待审批释放执行位与 cc-switch 进程隔离，再分批扩展 Claude、远端及功能模块。Skills/MCP 为全局登记、各 Agent 显式选择，不加项目覆盖；实际引擎应用仍待实现。用户尚未完成最终界面或 macOS 验收，后台资源退出、安装包与平台窗口行为仍待验收。
 
 ## Change History
 
@@ -66,3 +66,5 @@ status: in_progress
 - 2026-11-09：用户要求继续，子 Agent 完成本机适配 24411ef 与持久服务 506026f；主 Agent 评审并独立验证真实 HTTP 模型执行、优雅停止后新进程读回、同会话原生续聊。详细检查与限制保存在实现文档，目标仍未完成，不勾选完整后端/Electron 验收。
 
 - 2026-11-10：用户要求继续，子 Agent 接入独立 Electron 宿主与 shadcn 真实工作台。主 Agent 独立验证原生目录选择、真实模型输出、原生取消、重启读回和确认退出；边界与证据见 docs/implementation/desktop-runtime.md，整体任务仍 in_progress。
+
+- 2026-11-10：用户确认各 Agent 文件独立保存于执行设备应用数据目录、全局 Skills/MCP 资源各 Agent 选择、允许外部修改 memory 并检测冲突；原生插话跟随 Codex 原生时机。实现与验证证据见 docs/product/decisions-2026-11-10.md 和 docs/implementation/agent-configuration.md，整体任务保持 in_progress。
