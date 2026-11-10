@@ -43,3 +43,14 @@ memory 后 API 读回真实内容，旧 hash 保存返回 409 且不覆盖；提
 改为 B→创建 new 会话，old 首次执行仍使用 A、new 首次执行使用 B、old 再次恢复仍使用 A。
 真实 HTTP→Codex→SQLite 与 Markdown 文件链路通过；owned 服务正常退出，临时文件已清理。
 主 Agent 另独立复核了当时文件/服务 30/30 测试；后续新增 HTTP 字段边界检查单独验证。
+
+## 独立桌面验证补证
+
+2026-11-10，主 Agent 使用独立 Electron profile 和临时 Agent 实测：通过界面创建中文
+Agent，在 Memory 输入未保存草稿，外部编辑对应 memory.md 后点击保存；界面展示冲突，
+原草稿和最新文件内容同时保留。显式选择“已比较，保留草稿”后再次保存成功，
+未发生静默覆盖。配置页 axe WCAG 2A/2AA 检查为 0 violations、0 incomplete。
+截图见 [Memory 冲突界面](../../assets/desktop-agent-memory-conflict.png)。
+
+该次桌面测试使用审批协议 fixture，不调用外部模型；前述真实 Codex prompt A/B/A
+测试单独证明提示词生效。此补证不代表 macOS 安装包或 Skills/MCP 已验收。

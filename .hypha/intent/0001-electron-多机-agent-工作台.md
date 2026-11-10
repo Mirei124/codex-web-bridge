@@ -35,7 +35,7 @@ status: in_progress
 
 ## Next Step
 
-核心、本机 Codex/SQLite/API 与 Electron/shadcn 真实链路、保留会话切目录及原生插话已接通。Agent 文件配置已通过真实模型提示词快照与外部修改冲突验证，详见 docs/implementation/agent-configuration.md；memory 不自动注入。继续验证等待审批释放执行位与 cc-switch 进程隔离，再分批扩展 Claude、远端及功能模块。Skills/MCP 为全局登记、各 Agent 显式选择，不加项目覆盖；实际引擎应用仍待实现。用户尚未完成最终界面或 macOS 验收，后台资源退出、安装包与平台窗口行为仍待验收。
+核心、本机 Codex/SQLite/API 与 Electron/shadcn 真实链路、保留会话切目录及原生插话已接通。Agent 文件配置已通过真实模型提示词快照与外部修改冲突验证，详见 docs/implementation/agent-configuration.md；memory 不自动注入。用户已选择保留严格串行并暂缓等待释放（原生 pending 不能证明模型流/并行工具静止）。继续完善授权管理、验证 cc-switch 进程隔离，再分批扩展 Claude、远端及功能模块。Skills/MCP 为全局登记、各 Agent 显式选择，不加项目覆盖；实际引擎应用仍待实现。用户尚未完成最终界面或 macOS 验收，后台资源退出、安装包与平台窗口行为仍待验收。
 
 ## Change History
 
@@ -68,3 +68,5 @@ status: in_progress
 - 2026-11-10：用户要求继续，子 Agent 接入独立 Electron 宿主与 shadcn 真实工作台。主 Agent 独立验证原生目录选择、真实模型输出、原生取消、重启读回和确认退出；边界与证据见 docs/implementation/desktop-runtime.md，整体任务仍 in_progress。
 
 - 2026-11-10：用户确认各 Agent 文件独立保存于执行设备应用数据目录、全局 Skills/MCP 资源各 Agent 选择、允许外部修改 memory 并检测冲突；原生插话跟随 Codex 原生时机。实现与验证证据见 docs/product/decisions-2026-11-10.md 和 docs/implementation/agent-configuration.md，整体任务保持 in_progress。
+
+- 2026-11-10：受控本机 Codex 探针确认 pending 审批期间当前模型流及并行工具仍可能活动；用户明确选择“保留严格串行，等待释放暂缓实现”。等待时继续占用同 Agent 执行位，后续需可靠引擎屏障才能重启该能力。证据见 docs/implementation/waiting-lease-investigation.md；授权管理独立推进。
