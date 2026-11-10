@@ -1,0 +1,54 @@
+# Codex 引擎能力核对
+
+核对版本：本机 `codex-cli 0.166.0`，2026-11-10。协议来自本机
+`codex app-server generate-ts`；在线文档可能随版本变化。
+
+## 保留会话切换目录
+
+`ThreadResumeParams.cwd` 与 `TurnStartParams.cwd` 支持指定工作目录。官方
+[App Server 文档](https://learn.chatgpt.com/docs/app-server)说明 turn 的 cwd
+覆盖会用于后续轮次。
+
+真实验证使用两个临时空目录、独立 owned app-server 进程及两次无工具模型请求：
+先在 A 记住随机标记，结束进程后在 B 恢复同一 native thread，再询问标记及当前目录。
+同一 native ID、恢复及最终 metadata.cwd 为 B、历史标记保留、模型报告 B 全部通过，
+两次请求均未调用工具。临时目录及 owned 进程已清理；没有修改用户全局配置。
+
+产品保持原会话与 native ID，仅允许没有未完成执行时切目录；忙时等待，不隐式中断、
+迁移排队任务或创建目录快照。本验证不承诺历史目录持续具有写权限。
+
+## 原生插话
+
+使用 `turn/steer`，必须提供匹配当前轮的 `expectedTurnId`。它是追加当前轮输入，
+不是新 turn，也不是立即取消当前工具。
+
+同版本官方源码
+[turn.rs](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core/src/session/turn.rs#L465)
+在下一次模型请求构建前消费 pending input；当前采样及其工具完成后检查是否需继续。
+首步输入及自动压缩的某些续步会延后消费。因此不能承诺每次工具调用后立即插入。
+该时机来自版本固定源码核对，尚未进行真实 steer 时序实验。
+
+2026-11-10 用户确认跟随原生插话时机，替代严格工具调用边界插入要求。
+只允许追加同一个 active conversation；其他会话继续排队，不混入上下文。
+目标 turn 已结束的竞态不得静默重放为旧 turn 或其他会话输入。
+
+## 等待时释放 Agent 执行位
+
+本机协议有 `waitingOnApproval`、`waitingOnUserInput` 状态标记；user-input 请求还有
+`isBlocking`，因此存在待回答请求本身不证明整个引擎已暂停。
+未发现暂停/恢复当前 turn 的 RPC。`turn/interrupt` 是中断，不等于可恢复暂停。
+
+[Hooks 文档](https://learn.chatgpt.com/docs/hooks)中的模型请求前后 Hook 输出仅作诊断，
+不能阻止模型请求；工具 Hook 亦非所有执行路径的全局屏障。当前不声称已证明安全释放
+执行位，继续保留原 slot；需要产品另行讨论可接受的等待语义。
+
+## 供应商与原生历史
+
+官方 App Server 文档说明 provider 与历史不匹配时应返回 `modelProviderMismatch`。
+本机 schema 包含此类型。仅对已 loaded thread 调用 resume 的覆盖尝试未拒绝，
+不能据此认定支持切换。
+
+随后使用新 owned app-server 冷进程、仅进程级参数及临时无凭据 provider 定义（指向
+回环不可用端口），恢复本次验证自建的历史：在任何模型请求前返回 JSON-RPC
+`-32600`，`data.type=modelProviderMismatch`。未修改用户 provider 配置，也未 fork。
+因此不能静默实现“换 provider 且保持原 native 会话”；如需 fork 必须另行明确产品语义。
