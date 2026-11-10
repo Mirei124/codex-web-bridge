@@ -37,9 +37,11 @@ status: in_progress
 - docs/implementation/authorization-management.md：全局授权页及精确目标响应验收。
 - docs/implementation/claude-adapter-notes.md：Claude 官方接口预研，尚未安装或接入。
 
+- docs/implementation/cron-runtime.md：统一调度、持久化与真实 HTTP/Electron 受控验收。
+
 ## Next Step
 
-核心、本机 Codex/SQLite/API 与 Electron/shadcn 真实链路、保留会话切目录及原生插话已接通。Agent 文件配置已通过真实模型提示词快照与外部修改冲突验证，详见 docs/implementation/agent-configuration.md；memory 不自动注入。用户已选择保留严格串行并暂缓等待释放（原生 pending 不能证明模型流/并行工具静止）。授权管理基础整页与精确目标响应已接通，单次允许/拒绝、筛选及浅深主题经独立 Electron 验证。每执行设备全局知识库的本机浏览/编辑/关键词搜索真实链路也已接通并独立验收；受控工具引用仍待后续实现，不自动注入或同步。下一批实现服务端通用 cron：Agent 计划绑定已有会话并持续复用，所有计划统一使用执行设备本地时区，不提供每计划时区覆盖。错过补一次与未完成合并按此前决定落实；明确失败耗尽重试后自动暂停，未入队合并项保留到重新启用，已入队本轮继续。未知副作用不盲重放。cc-switch 进程隔离、Claude、远端及其他模块仍按独立检查点推进。Skills/MCP 为全局登记、各 Agent 显式选择，不加项目覆盖；实际引擎应用仍待实现。用户尚未完成最终界面或 macOS 验收，后台资源退出、安装包与平台窗口行为仍待验收。
+核心、本机 Codex/SQLite/API 与 Electron/shadcn 真实链路、保留会话切目录及原生插话已接通。Agent 文件配置已通过真实模型提示词快照与外部修改冲突验证，详见 docs/implementation/agent-configuration.md；memory 不自动注入。用户已选择保留严格串行并暂缓等待释放（原生 pending 不能证明模型流/并行工具静止）。授权管理基础整页与精确目标响应已接通，单次允许/拒绝、筛选及浅深主题经独立 Electron 验证。每执行设备全局知识库的本机浏览/编辑/关键词搜索真实链路也已接通并独立验收；受控工具引用仍待后续实现，不自动注入或同步。服务端通用 cron 与真实桌面计划页已实现：绑定已有会话持续复用，使用执行设备本地时区；暂停时已入队本轮继续、未入队合并项保留，明确失败耗尽安全重试后自动暂停。未知副作用不盲重放。HTTP 与真实 Electron 受控验收通过，详见 docs/implementation/cron-runtime.md。cc-switch 进程隔离、Claude、远端及其他模块仍按独立检查点推进。Skills/MCP 为全局登记、各 Agent 显式选择，不加项目覆盖；实际引擎应用仍待实现。用户尚未完成最终界面或 macOS 验收，后台资源退出、安装包与平台窗口行为仍待验收。
 
 ## Change History
 
@@ -82,3 +84,5 @@ status: in_progress
 - 2026-11-10：用户确认 cron 的 Agent 触发绑定已有会话持续复用，所有 cron 统一按执行设备本地时区运行；覆盖问题中每计划可指定时区的建议。具体决定已写 docs/product/decisions-2026-11-10.md，开始服务端统一调度、持久化和真实界面的下一批实现。
 
 - 2026-11-10：用户补充 cron 明确失败耗尽重试后自动暂停计划、合并未入队项暂停保留；最终改为已入队本轮继续执行，只暂停后续触发。最终语义见 decisions-2026-11-10.md，覆盖同轮先前一并暂停入队项的选择。
+
+- 2026-11-10：统一 cron 服务、持久化、窄桌面接口与真实计划页完成；独立验收确认暂停不撤回已入队本轮、合并保留、失败暂停、精确取消及重启恢复。跨 Electron 世界错误分类和插话拒绝/未知状态回归同时修复；浅深主题可访问性检查通过，正常退出码0且锁已清理。具体证据见 cron-runtime.md；尚未完成远端、Claude、cc-switch 或 macOS 最终验收。
