@@ -1,0 +1,87 @@
+---
+id: 0001
+status: in_progress
+kind: task-update
+base_revision: 53b7852d555dfc70a63d41a7e19e7e560e2b58c740f58f24158f6528fd29fac1
+target: intent/0001-electron-多机-agent-工作台
+---
+
+# Electron 多机 Agent 工作台
+
+## Objective
+
+将 Codex Web Bridge 演进为单用户、多机多 Agent 协作 Electron 应用。需求讨论与 Web Demo 已建立，用户后续授权真实重写，按检查点完善后端、远端 CLI 服务与桌面集成。macOS 优先。项目下直接管理会话，不设置任务实体；个人助理负责协调。目标采用前后端分离，执行与 cron 等业务由本机/远端服务端承担，Electron 负责界面；配置切换复用 cc-switch 相关库。
+
+## Acceptance
+
+- [ ] 用户确认对象关系、协作、记忆、运行与退出等关键语义及首批 Demo 验收范围。
+- [ ] Web Demo 跑通已确认流程，并由用户确认交互细节。
+- [ ] Codex/Claude、本机与远端服务、cc-switch 库复用、持久化与恢复落实并通过相关验证。
+- [ ] Electron macOS 版本完成人工验收，Windows/Linux 按确认后的范围推进。
+
+## Evidence
+
+- docs/product/background.md：用户回答与背景。
+- docs/product/gugu-feature-confirmation.md：稳定 ID 的功能取舍。
+- docs/product/requirements-round-2.md：第二轮讨论；R01/R03/R06 的三项核心结论已确认，其余建议仍待确认。
+- docs/product/README.md：阶段与执行证据入口。
+- docs/product/demo-implementation.md：Demo 覆盖、验证和限制；首版 639e769，本轮 6d78e1a。
+- docs/product/decisions-2026-11-04.md：早期界面、服务端职责、身份/引擎固定、上下文后置与已确认的 SSH 转发。
+- docs/product/desktop-runtime-evaluation.md：Tauri/Electron 取舍依据，用户已决定沿用 Electron。
+- docs/product/pending-decisions.md：去除已确认和已后置内容后的剩余需求索引。
+
+- docs/implementation/runtime-rewrite.md：模块化实施方案及检查点证据；核心 1fc68a4，本机适配 24411ef，持久服务 506026f。
+- docs/implementation/local-runtime.md：真实本机服务启动、API、恢复策略、验证与能力边界。
+
+- docs/product/decisions-2026-11-09.md：后续目录连续会话、重试、知识库、浏览器与组件库修订。
+- docs/implementation/desktop-runtime.md：Electron/shadcn 真实开发入口、凭据边界及独立桌面验证。
+
+- docs/implementation/knowledge-base.md：全局 Markdown 库、文件冲突和真实 HTTP/Electron 验收。
+- docs/implementation/authorization-management.md：全局授权页及精确目标响应验收。
+- docs/implementation/claude-adapter-notes.md：Claude 官方接口预研，尚未安装或接入。
+
+## Next Step
+
+核心、本机 Codex/SQLite/API 与 Electron/shadcn 真实链路、保留会话切目录及原生插话已接通。Agent 文件配置已通过真实模型提示词快照与外部修改冲突验证，详见 docs/implementation/agent-configuration.md；memory 不自动注入。用户已选择保留严格串行并暂缓等待释放（原生 pending 不能证明模型流/并行工具静止）。授权管理基础整页与精确目标响应已接通，单次允许/拒绝、筛选及浅深主题经独立 Electron 验证。每执行设备全局知识库的本机浏览/编辑/关键词搜索真实链路也已接通并独立验收；受控工具引用仍待后续实现，不自动注入或同步。下一批实现服务端通用 cron：Agent 计划绑定已有会话并持续复用，所有计划统一使用执行设备本地时区，不提供每计划时区覆盖。错过补一次与未完成合并按此前决定落实；明确失败耗尽重试后自动暂停，未入队合并项保留到重新启用，已入队本轮继续。未知副作用不盲重放。cc-switch 进程隔离、Claude、远端及其他模块仍按独立检查点推进。Skills/MCP 为全局登记、各 Agent 显式选择，不加项目覆盖；实际引擎应用仍待实现。用户尚未完成最终界面或 macOS 验收，后台资源退出、安装包与平台窗口行为仍待验收。
+
+## Change History
+
+- 2026-11-02：依据用户填写的 Markdown 建立长期任务；替换 animal-island、取消任务层级、不再支持最终独立 daemon/浏览器产品。自动化、移动端等条目存在差异，保留在第二轮讨论，不自行取消或扩张。
+
+- 2026-11-02：用户确认同一 Agent 先串行执行、群聊可设置两种回应模式、所有定时能力统一接入通用 cron；覆盖早期“不做自动化”与仅保留两种定时场景的建议。队列、模式默认值、调度执行策略等仍留在第二轮讨论。
+
+- 2026-11-02：用户确认 cron 本机由 Electron、远端由服务执行，错过默认补一次，未完成时合并重复触发。新增上下文隔离讨论，尚未确认共享记忆与严格隔离边界。
+
+- 2026-11-02：用户明确暂不加入近期跨会话背景注入，实际出现记忆同步问题后再选择方法；相关提取与摘要方案不进入当前实现范围。既有 Agent memory.md 和 cron 整理方向保留。依据见 docs/product/requirements-round-2.md R01。
+
+- 2026-11-02：用户指示“现在开始实现纯界面demo”。完成首版交互界面并提交 639e769，39 项前端测试、生产构建、全仓类型与格式检查通过；浏览器验证见 Demo 说明。阶段进入界面评审，未确认细节继续讨论，后端和 Electron 保留后续阶段。
+
+- 2026-11-04：用户确认前后端分离、所有业务服务端执行、离线定义、cc-switch 直接库复用、会话/引擎固定、无目录快照、禁止原会话在新目录恢复及不做额外上下文处理，覆盖此前本机 cron 由 Electron 执行等冲突建议。需求提交 60cb36d；界面提交 6d78e1a，42 项前端测试、构建、全仓类型与浏览器验证通过。SSH 传输方案仍在讨论，其余未决事项保留。
+
+- 2026-11-04：用户确认服务监听远端回环地址，通过 SSH 转发访问；提出 Tauri 适用性与兼容性问题，新增官方来源调研，保留 Electron 目标直到用户决定替换。未开始桌面壳安装或迁移。
+
+- 2026-11-04：用户确认“好的仍用electron”，结束本轮桌面壳选型讨论。根据当前需求文件整理 P01–P12 未决事项，区分需用户决定的行为与工程需验证的能力，不重新提出已确定或已后置功能。
+
+- 2026-11-05：用户更新 P01–P08，确认 Agent/群聊全局化、跨设备群聊、等待释放队列、三档审批、应用启动本机服务、手动恢复远端会话、cron 去重丢弃及配置分阶段生效。详见 docs/product/decisions-2026-11-05.md；原回答未覆盖的边界保留，不扩大为已确认能力。
+
+- 2026-11-09：用户修订目录切换及 cron 去重策略，补充执行失败/总结重试、互等选择、50 回合暂停、授权管理和重连检查。最新决定见 docs/product/decisions-2026-11-09.md，覆盖此前冲突规则；尚未修改界面或接入后端。
+
+- 2026-11-09：用户进一步确定 cron 启动稳定后重试、知识库基础编辑与关键词检索、agent-browser 内嵌网页接管流程，以及 shadcn/ui。详见本日需求决定；当前只同步文档，后续按新范围迭代 Demo。
+
+- 2026-11-09：用户授权记录模块化重写方案并让子 Agent 实际编码，覆盖此前纯界面阶段限制；按 docs/implementation/runtime-rewrite.md 推进真实实现，未决范围继续保留。
+
+- 2026-11-09：用户要求继续，子 Agent 完成本机适配 24411ef 与持久服务 506026f；主 Agent 评审并独立验证真实 HTTP 模型执行、优雅停止后新进程读回、同会话原生续聊。详细检查与限制保存在实现文档，目标仍未完成，不勾选完整后端/Electron 验收。
+
+- 2026-11-10：用户要求继续，子 Agent 接入独立 Electron 宿主与 shadcn 真实工作台。主 Agent 独立验证原生目录选择、真实模型输出、原生取消、重启读回和确认退出；边界与证据见 docs/implementation/desktop-runtime.md，整体任务仍 in_progress。
+
+- 2026-11-10：用户确认各 Agent 文件独立保存于执行设备应用数据目录、全局 Skills/MCP 资源各 Agent 选择、允许外部修改 memory 并检测冲突；原生插话跟随 Codex 原生时机。实现与验证证据见 docs/product/decisions-2026-11-10.md 和 docs/implementation/agent-configuration.md，整体任务保持 in_progress。
+
+- 2026-11-10：受控本机 Codex 探针确认 pending 审批期间当前模型流及并行工具仍可能活动；用户明确选择“保留严格串行，等待释放暂缓实现”。等待时继续占用同 Agent 执行位，后续需可靠引擎屏障才能重启该能力。证据见 docs/implementation/waiting-lease-investigation.md；授权管理独立推进。
+
+- 2026-11-10：授权安全21be948与管理整页63e266c完成，证据见 docs/implementation/authorization-management.md；本会话/永久授权范围和撤销仍未实现。用户确认每台执行设备一份全局知识库，项目和 Agent 按需引用，后续基础文档功能继续串行实施。
+
+- 2026-11-10：设备全局知识库共享文件层841a4da、后端95f9b98和真实界面bd4c46d完成；独立HTTP与空Agent Electron验证创建、字面搜索、外改冲突、重启读回、安全预览及正常退出。具体证据见 knowledge-base.md；未添加自动引用/注入、同步或删除。Claude预研仅官方文档核对，仍无真实适配器；整体目标继续 in_progress。
+
+- 2026-11-10：用户确认 cron 的 Agent 触发绑定已有会话持续复用，所有 cron 统一按执行设备本地时区运行；覆盖问题中每计划可指定时区的建议。具体决定已写 docs/product/decisions-2026-11-10.md，开始服务端统一调度、持久化和真实界面的下一批实现。
+
+- 2026-11-10：用户补充 cron 明确失败耗尽重试后自动暂停计划、合并未入队项暂停保留；最终改为已入队本轮继续执行，只暂停后续触发。最终语义见 decisions-2026-11-10.md，覆盖同轮先前一并暂停入队项的选择。
