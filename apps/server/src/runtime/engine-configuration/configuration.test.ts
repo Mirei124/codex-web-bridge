@@ -1,0 +1,171 @@
+import { mkdtemp, writeFile, readFile, stat, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, it } from "vitest";
+import { EngineConfigurationService } from "./service.js";
+import { parseNativeCodex } from "./parse.js";
+const directories: string[] = [];
+afterEach(async () => {
+  for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true });
+});
+const config =
+  'model="fixture-model"\nmodel_provider="fixture"\n[model_providers.fixture]\nname="Fixture"\nbase_url="http://127.0.0.1:4567/v1"\nwire_api="responses"\nenv_key="FIXTURE_KEY"\n';
+async function setup() {
+  const root = await mkdtemp(join(tmpdir(), "cwb-config-"));
+  directories.push(root);
+  const configPath = join(root, "native.toml"),
+    directory = join(root, "owned");
+  await writeFile(configPath, config);
+  const environment: Record<string, string> = { FIXTURE_KEY: "fixture-secret-never-public" };
+  let now = 0;
+  const service = new EngineConfigurationService(
+    directory,
+    () => environment,
+    () => now,
+  );
+  return {
+    root,
+    directory,
+    configPath,
+    environment,
+    service,
+    source: { configPath },
+    setTime: (value: number) => {
+      now = value;
+    },
+  };
+}
+it("explicitly confirms a private snapshot, survives restart and never rereads its native source afterwards", async () => {
+  const { service, source, directory, environment, configPath } = await setup();
+  expect(service.store.list()).toEqual([]);
+  const preview = service.previewNativeImport(source);
+  expect(preview).toMatchObject({
+    supported: true,
+    authentication: "api-key",
+    endpointOrigin: "http://127.0.0.1:4567",
+  });
+  expect(JSON.stringify(preview)).not.toContain(environment.FIXTURE_KEY);
+  const saved = service.confirmNativeImport(preview.id);
+  expect(JSON.stringify(saved)).not.toContain(environment.FIXTURE_KEY);
+  expect(await readFile(configPath, "utf8")).toBe(config);
+  await writeFile(configPath, "not a valid native document");
+  environment.FIXTURE_KEY = "new-external-value";
+  const restarted = new EngineConfigurationService(directory, () => {
+    throw new Error("must not read native environment");
+  });
+  expect(restarted.store.list()).toEqual([saved]);
+  expect(restarted.confirmNativeImport(preview.id)).toEqual(saved);
+  expect(restarted.store.resolve(saved.id, saved.revision).authentication).toEqual({
+    kind: "api-key",
+    key: "fixture-secret-never-public",
+  });
+  if (process.platform !== "win32") {
+    expect((await stat(directory)).mode & 0o777).toBe(0o700);
+    expect((await stat(join(directory, "codex-configurations.json"))).mode & 0o777).toBe(0o600);
+  }
+});
+it("requires re-preview after credential/source changes or expiration, without persisting a partial import", async () => {
+  const { service, source, environment, configPath, setTime } = await setup();
+  const first = service.previewNativeImport(source);
+  environment.FIXTURE_KEY = "changed";
+  expect(() => service.confirmNativeImport(first.id)).toThrow("已变化");
+  const second = service.previewNativeImport(source);
+  await writeFile(configPath, config.replace("fixture-model", "other-model"));
+  expect(() => service.confirmNativeImport(second.id)).toThrow("已变化");
+  const third = service.previewNativeImport(source);
+  setTime(5 * 60_000);
+  expect(() => service.confirmNativeImport(third.id)).toThrow("已过期");
+  expect(service.store.list()).toEqual([]);
+});
+it("rejects unsupported connection semantics rather than importing a different route or credential", () => {
+  for (const text of [
+    'openai_base_url="http://127.0.0.1:9999/v1"\nmodel="fixture"',
+    'model="fixture"\nmodel_providers=42',
+    config.replace('base_url="http://127.0.0.1:4567/v1"', "base_url=42"),
+    config + "requires_openai_auth=true\n",
+    config
+      .replace('model_provider="fixture"', 'model_provider="openai"')
+      .replace("[model_providers.fixture]", "[model_providers.openai]"),
+    'profile="work"\n' + config,
+    "model_context_window=1000\n" + config,
+    'model_catalog_json="private-path"\n' + config,
+  ])
+    expect(parseNativeCodex(text, undefined, { FIXTURE_KEY: "key" }).preview.supported).toBe(false);
+  expect(parseNativeCodex(config, undefined, { FIXTURE_KEY: "   " }).preview).toMatchObject({
+    supported: false,
+    authentication: "missing",
+  });
+  expect(parseNativeCodex('model="fixture"', '{"tokens":{"access_token":"oauth-secret"}}', {}).preview).toMatchObject({
+    supported: false,
+    authentication: "unsupported",
+  });
+  expect(
+    parseNativeCodex('model="fixture"\ncli_auth_credentials_store="keyring"', '{"OPENAI_API_KEY":"key"}', {}).preview,
+  ).toMatchObject({ supported: false, authentication: "unsupported" });
+  expect(parseNativeCodex('model="fixture"', '{"OPENAI_API_KEY":"api-secret"}', {}).preview).toMatchObject({
+    supported: true,
+    authentication: "api-key",
+  });
+});
+it("excludes tool/policy configuration explicitly and sanitizes parser errors, URLs and credential-bearing metadata", () => {
+  const parsed = parseNativeCodex(
+    'approval_policy="never"\n' + config + '\n[mcp_servers.unapproved]\ncommand="secret-command"',
+    undefined,
+    { FIXTURE_KEY: "private-key" },
+  );
+  expect(parsed.preview.supported).toBe(true);
+  expect(parsed.preview.exclusions.length).toBeGreaterThan(0);
+  expect(JSON.stringify(parsed.value)).not.toContain("secret-command");
+  for (const text of ['key="unclosed-private-key', '__proto__.secret="private-key"']) {
+    try {
+      parseNativeCodex(text, undefined, {});
+      throw new Error("expected parsing rejection");
+    } catch (error) {
+      expect(String(error)).not.toContain("private-key");
+    }
+  }
+  const hidden = parseNativeCodex(config.replace("fixture-model", "private-key"), undefined, {
+    FIXTURE_KEY: "private-key",
+  });
+  expect(hidden.preview.supported).toBe(false);
+  expect(JSON.stringify(hidden.preview)).not.toContain("private-key");
+  const url = parseNativeCodex(
+    config.replace("http://127.0.0.1:4567/v1", "https://user:private-key@example.com/v1?key=private-key"),
+    undefined,
+    { FIXTURE_KEY: "private-key" },
+  );
+  expect(url.preview.endpointOrigin).toBeUndefined();
+  expect(JSON.stringify(url.preview)).not.toContain("private-key");
+});
+it("fails closed on malformed private revisions or receipts without returning their values", async () => {
+  const { service, source, directory } = await setup(),
+    preview = service.previewNativeImport(source);
+  service.confirmNativeImport(preview.id);
+  const path = join(directory, "codex-configurations.json"),
+    original = JSON.parse(await readFile(path, "utf8"));
+  for (const change of [
+    (value: typeof original) => {
+      value.configurations[0].model = "private-secret-in-corrupt-file\n";
+    },
+    (value: typeof original) => {
+      value.configurations[0].authentication.kind = "oauth-unimplemented";
+    },
+    (value: typeof original) => {
+      value.receipts[preview.id].id = "missing-private-profile";
+    },
+    (value: typeof original) => {
+      value.configurations[0].reasoningEffort = ["high"];
+    },
+  ]) {
+    const altered = structuredClone(original);
+    change(altered);
+    await writeFile(path, JSON.stringify(altered), { mode: 0o600 });
+    try {
+      service.store.list();
+      throw new Error("expected private file rejection");
+    } catch (error) {
+      expect(error).toMatchObject({ statusCode: 422 });
+      expect(String(error)).not.toContain("private-secret");
+    }
+  }
+});
