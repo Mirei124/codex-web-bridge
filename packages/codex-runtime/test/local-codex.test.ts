@@ -175,9 +175,17 @@ describe("local Codex subprocess adapter (controlled fixture, no model)", () => 
     submit("first");
     await vi.waitFor(() => expect(pending).toHaveLength(1));
     expect(runtime.getExecution("first").status).toBe("running");
-    await adapter.respondApproval("first", pending[0].requestId, "decline");
+    await expect(
+      adapter.respondApproval("first", pending[0].requestId, "decline", { attempt: 2, nativeTurnId: "native-turn" }),
+    ).rejects.toThrow("target");
+    await adapter.respondApproval("first", pending[0].requestId, "decline", {
+      attempt: 1,
+      nativeTurnId: "native-turn",
+    });
     await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
-    await expect(adapter.respondApproval("first", 77, "accept")).rejects.toThrow("not active");
+    await expect(
+      adapter.respondApproval("first", 77, "accept", { attempt: 1, nativeTurnId: "native-turn" }),
+    ).rejects.toThrow("not active");
     expect(resolved).toContain(77);
   });
 
@@ -185,7 +193,7 @@ describe("local Codex subprocess adapter (controlled fixture, no model)", () => 
     const { adapter, runtime, submit, pending } = await setup("input");
     submit("first");
     await vi.waitFor(() => expect(pending).toHaveLength(1));
-    await adapter.respondUserInput("first", 77, { question: ["answer"] });
+    await adapter.respondUserInput("first", 77, { question: ["answer"] }, { attempt: 1, nativeTurnId: "native-turn" });
     await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
   });
 

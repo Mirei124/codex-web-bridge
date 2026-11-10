@@ -172,7 +172,9 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     Body: {
       executionId: string;
       requestId: string | number;
-      decision?: "accept" | "acceptForSession" | "decline" | "cancel";
+      attempt: number;
+      nativeTurnId: string;
+      decision?: "accept" | "decline" | "cancel";
       answers?: Record<string, string[]>;
     };
   }>(
@@ -183,14 +185,16 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
           {
             executionId: id,
             requestId: { type: ["string", "integer"], maxLength: 200 },
-            decision: { type: "string", enum: ["accept", "acceptForSession", "decline", "cancel"] },
+            attempt: { type: "integer", minimum: 1, maximum: 4 },
+            nativeTurnId: { type: "string", minLength: 1, maxLength: 200 },
+            decision: { type: "string", enum: ["accept", "decline", "cancel"] },
             answers: {
               type: "object",
               additionalProperties: { type: "array", items: { type: "string", maxLength: 10000 }, maxItems: 100 },
               maxProperties: 100,
             },
           },
-          ["executionId", "requestId"],
+          ["executionId", "requestId", "attempt", "nativeTurnId"],
         ),
       },
     },

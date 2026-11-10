@@ -94,6 +94,8 @@ describe("real workbench forms", () => {
             method: "item/commandExecution/requestApproval",
             params: { command: "echo hello", cwd: "/tmp", availableDecisions: ["decline", "cancel"] },
             state: "pending",
+            attempt: 1,
+            nativeTurnId: "turn",
           },
         ]}
       />,
@@ -101,7 +103,13 @@ describe("real workbench forms", () => {
     expect(screen.queryByRole("button", { name: "允许本次" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
     await waitFor(() =>
-      expect(bridge.respond).toHaveBeenCalledWith({ executionId: "e", requestId: 77, decision: "decline" }),
+      expect(bridge.respond).toHaveBeenCalledWith({
+        executionId: "e",
+        requestId: 77,
+        attempt: 1,
+        nativeTurnId: "turn",
+        decision: "decline",
+      }),
     );
     await waitFor(() => expect(screen.getByRole("button", { name: "拒绝" })).toBeDisabled());
     rendered.unmount();
@@ -117,6 +125,8 @@ describe("real workbench forms", () => {
             method: "item/tool/requestUserInput",
             params: { questions: [{ id: "q", question: "选择方向", isOther: true, options: [{ label: "继续" }] }] },
             state: "pending",
+            attempt: 1,
+            nativeTurnId: "turn",
           },
         ]}
       />,
@@ -125,7 +135,13 @@ describe("real workbench forms", () => {
     fireEvent.change(screen.getByLabelText("其他回答"), { target: { value: "新的方向" } });
     fireEvent.click(screen.getByRole("button", { name: "提交回答" }));
     await waitFor(() =>
-      expect(bridge.respond).toHaveBeenCalledWith({ executionId: "e", requestId: "77", answers: { q: ["新的方向"] } }),
+      expect(bridge.respond).toHaveBeenCalledWith({
+        executionId: "e",
+        requestId: "77",
+        attempt: 1,
+        nativeTurnId: "turn",
+        answers: { q: ["新的方向"] },
+      }),
     );
   });
 });
@@ -250,5 +266,41 @@ describe("native steering composer", () => {
     expect(screen.getByRole("button", { name: "追加到当前回合" })).toBeDisabled();
     expect(bridge.steerMessage).toHaveBeenCalledTimes(1);
     expect(bridge.snapshot).toHaveBeenCalled();
+  });
+});
+
+describe("persisted pending response state", () => {
+  it("keeps submitted responses disabled on a new view and blocks session directory grants", () => {
+    const { bridge } = makeBridge();
+    const pending = {
+      executionId: "e",
+      conversationId: "c",
+      requestId: 77,
+      method: "item/commandExecution/requestApproval",
+      params: { command: "printf" },
+      attempt: 1,
+      nativeTurnId: "turn",
+      state: "submitted" as const,
+    };
+    const view = render(<ActivityPanel bridge={bridge} executions={[]} requests={[pending]} />);
+    expect(screen.getByRole("button", { name: "允许本次" })).toBeDisabled();
+    view.unmount();
+    render(
+      <ActivityPanel
+        bridge={bridge}
+        executions={[]}
+        requests={[
+          {
+            ...pending,
+            state: "pending",
+            method: "item/fileChange/requestApproval",
+            params: { grantRoot: "/private" },
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "允许本次" })).toBeDisabled();
+    expect(screen.getByText("该申请涉及会话目录授权，当前尚不支持批准。")).toBeVisible();
+    expect(screen.getByRole("button", { name: "拒绝" })).not.toBeDisabled();
   });
 });

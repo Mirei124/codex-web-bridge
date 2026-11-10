@@ -48,10 +48,23 @@ describe("desktop capability policy", () => {
     ).toThrow("desktop");
   });
   it("preserves native RPC identifier types and permits no ambiguous response", () => {
-    expect(responseInput({ executionId: "e", requestId: 77, decision: "decline" }).requestId).toBe(77);
-    expect(responseInput({ executionId: "e", requestId: "77", answers: { q: ["answer"] } }).requestId).toBe("77");
-    expect(() => responseInput({ executionId: "e", requestId: 77, decision: "accept", answers: {} })).toThrow(
-      "one response",
-    );
+    expect(
+      responseInput({ attempt: 1, nativeTurnId: "turn", executionId: "e", requestId: 77, decision: "decline" })
+        .requestId,
+    ).toBe(77);
+    expect(
+      responseInput({ attempt: 1, nativeTurnId: "turn", executionId: "e", requestId: "77", answers: { q: ["answer"] } })
+        .requestId,
+    ).toBe("77");
+    expect(() =>
+      responseInput({
+        attempt: 1,
+        nativeTurnId: "turn",
+        executionId: "e",
+        requestId: 77,
+        decision: "accept",
+        answers: {},
+      }),
+    ).toThrow("one response");
   });
 });

@@ -86,7 +86,7 @@ PY
 `sending`/`unknown` 不得自动用新 ID 重发。相同 ID/内容重复请求只读返回原记录。
 追加记录在 snapshot.steering 和 steering.updated 事件中，原 execution.input 不变。
 
-审批 body 为 `{executionId, requestId, decision}`，decision 支持 accept、acceptForSession、decline、cancel。用户输入使用 `{executionId, requestId, answers}`，answers 为问题 ID 到字符串数组的映射。接口返回 submitted 表示已发送，不代表原生操作已执行成功；原生确认或执行结束后使待处理项失效。未知/过期请求不能继续批准。
+审批 body 为 `{executionId, requestId, attempt, nativeTurnId, decision}`，decision 仅支持 accept、decline、cancel。用户输入使用 `{executionId, requestId, attempt, nativeTurnId, answers}`，answers 为问题 ID 到字符串数组的映射。接口返回 submitted 表示已发送，不代表原生操作已执行成功；原生确认或执行结束后使待处理项失效。未知/过期请求不能继续批准。
 
 客户端可先读取 snapshot，再从 snapshot.sequence 开始接 SSE；中断后按最后处理的 sequence 恢复。事件归属统一通过 `runtimeServiceEventConversationId` 处理，与旧 Bridge 的 ServerEvent 协议分开。SSE 使用 fetch 流传递鉴权 header，token 不放 URL。慢消费者连接会结束，可通过游标回放。
 
@@ -112,3 +112,9 @@ pnpm --filter @cwb/codex-runtime test
 ```
 
 2026-11-09 主 Agent 独立验证通过：真实 HTTP→Codex→SQLite 输出与终态；优雅退出后新服务进程读回相同数据库；同 conversation 的第二个真实模型回合能回忆第一个回合的固定标记。临时数据库/token 与 owned 服务已清理。真实原生审批与中断尚未实测，当前对应证据来自受控子进程 fixture。
+
+审批目标取当前 pending 的 attempt/nativeTurnId。服务先持久化 responding 意图再发送，
+submitted 仅表示已发送，等待 native resolved；发送结果未知标 unknown，不自动重发。
+旧 attempt 的相同 RPC ID、缺目标、请求已提交或失效均拒绝。重启 pending/responding/submitted
+转 unknown，不自动批准。当前不支持本会话/永久授权；file-change grantRoot 涉及会话目录
+授权，批准操作拒绝，仍可拒绝或取消。

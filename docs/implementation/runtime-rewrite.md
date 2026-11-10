@@ -141,3 +141,17 @@ Codex developerInstructions，不替换 baseInstructions；memory 只保存不�
 验证：31 项文件/服务测试、15 项 adapter（2 opt-in 跳过）、58 项 Web、17 项桌面、
 9 项存储通过；服务/桌面/Web 构建通过。真实 prompt 新旧会话与恢复行为由主 Agent
 独立验收后补记录，本条不把 fixture 映射断言当真实模型证据。
+
+### 检查点 9：原生审批响应的持久意图与精确目标
+
+待处理请求绑定 execution attempt/native turn；API 和桌面 IPC 回答必须携带相同目标，
+服务/适配器发送前校验。相同数值/字符串 RPC ID 独立；后续 attempt 重用 ID 只允许替换
+已 resolved 的旧记录，旧完成回调不得解决新请求。发送前落 responding 意图，发送后 submitted
+不等于原生完成；未知标 unknown，不自动重发，重启未决状态亦保守转 unknown。
+
+当前只允许 accept/decline/cancel 单次决策，服务端拒绝本会话/永久扩权；grantRoot 请求涉及
+会话目录授权，本批不支持批准，仍可拒绝/取消。已有侧栏按持久状态跨视图禁用重复操作，
+未知提示不伪称一定因为重连。用户已决定保留严格串行、暂缓等待释放，未改调度。
+
+验证：服务33、适配器15（2 opt-in 跳过）、存储10、Web59、桌面17项测试通过，
+服务/桌面/Web构建通过。新授权管理整页在下一独立检查点接入。

@@ -10,7 +10,10 @@ export interface StoredPendingRequest {
   readonly requestId: string | number;
   readonly method: string;
   readonly params: unknown;
-  readonly state: "pending" | "resolved" | "unknown";
+  readonly attempt?: number;
+  readonly nativeTurnId?: string;
+  readonly responseIntent?: { readonly kind: "approval" | "input"; readonly decision?: string };
+  readonly state: "pending" | "responding" | "submitted" | "resolved" | "unknown";
 }
 export interface StoredSteering {
   readonly id: string;

@@ -16,7 +16,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { AgentFiles, AgentFileConflict, contentHash, agentDocumentLimit } from "./agent-files.js";
 import { RuntimeStorage } from "@cwb/storage/runtime";
-import { LocalCodexAdapter, type LocalCodexOptions } from "@cwb/codex-runtime";
+import { LocalCodexAdapter, type LocalCodexOptions, type NativeRequestTarget } from "@cwb/codex-runtime";
 import { CodexRpcError, type ApprovalDecision } from "@cwb/codex-client";
 
 export class RuntimeServiceError extends Error {
@@ -34,8 +34,18 @@ interface NativeAdapter extends EngineAdapter {
     cwd: string,
     nativeTurnId: string,
   ): Promise<{ status: string; output?: string } | undefined>;
-  respondApproval(executionId: string, requestId: string | number, decision: ApprovalDecision): Promise<void>;
-  respondUserInput(executionId: string, requestId: string | number, answers: Record<string, string[]>): Promise<void>;
+  respondApproval(
+    executionId: string,
+    requestId: string | number,
+    decision: ApprovalDecision,
+    target: NativeRequestTarget,
+  ): Promise<void>;
+  respondUserInput(
+    executionId: string,
+    requestId: string | number,
+    answers: Record<string, string[]>,
+    target: NativeRequestTarget,
+  ): Promise<void>;
 }
 export interface RuntimeServiceOptions {
   store: RuntimeStorage;
@@ -110,7 +120,8 @@ export class RuntimeService {
       onTurnStarted: async (id, _nativeThreadId, nativeTurnId) =>
         this.commit(() => this.store.bindNativeTurn(id, nativeTurnId)),
       onPendingRequest: async (request) => this.commit(() => this.store.savePending(request)),
-      onRequestResolved: async (id, requestId) => this.commit(() => this.store.resolvePending(id, requestId)),
+      onRequestResolved: async (id, requestId, target) =>
+        this.commit(() => this.store.resolvePending(id, requestId, target)),
       onLifecycleError: (_id, error) => {
         this.fault = error;
       },
@@ -338,16 +349,63 @@ export class RuntimeService {
   async respond(
     id: string,
     requestId: string | number,
-    response: { decision?: ApprovalDecision; answers?: Record<string, string[]> },
+    response: { decision?: ApprovalDecision; answers?: Record<string, string[]> } & NativeRequestTarget,
   ): Promise<void> {
     this.assertWritable();
     const pending = this.store
       .pending()
       .find((value) => value.executionId === id && value.requestId === requestId && value.state === "pending");
-    if (!pending) throw new RuntimeServiceError("Request is stale or requires review");
-    if (response.decision) await this.adapter.respondApproval(id, requestId, response.decision);
-    else if (response.answers) await this.adapter.respondUserInput(id, requestId, response.answers);
-    else throw new RuntimeServiceError("No supported response supplied", 400);
+    const execution = this.store.execution(id);
+    if (
+      !pending ||
+      !execution ||
+      !this.liveIds.has(id) ||
+      execution.status !== "running" ||
+      pending.attempt !== response.attempt ||
+      pending.nativeTurnId !== response.nativeTurnId ||
+      execution.attempts !== response.attempt ||
+      execution.nativeTurnId !== response.nativeTurnId
+    )
+      throw new RuntimeServiceError("Request is stale or belongs to another execution attempt");
+    if (response.decision && !["accept", "decline", "cancel"].includes(response.decision))
+      throw new RuntimeServiceError("当前仅支持单次原生审批，不支持本会话或永久授权。", 400);
+    const approval = ["item/commandExecution/requestApproval", "item/fileChange/requestApproval"].includes(
+      pending.method,
+    );
+    if (
+      approval
+        ? !response.decision || !!response.answers
+        : pending.method !== "item/tool/requestUserInput" || !response.answers || !!response.decision
+    )
+      throw new RuntimeServiceError("Response type does not match the pending request", 400);
+    const params =
+      pending.params && typeof pending.params === "object" ? (pending.params as Record<string, unknown>) : {};
+    if (
+      response.decision &&
+      Array.isArray(params.availableDecisions) &&
+      !params.availableDecisions.includes(response.decision)
+    )
+      throw new RuntimeServiceError("Decision is not available for this native request", 400);
+    if (
+      response.decision?.startsWith("accept") &&
+      pending.method === "item/fileChange/requestApproval" &&
+      params.grantRoot != null
+    )
+      throw new RuntimeServiceError("该申请涉及会话目录授权，当前尚不支持批准。", 409);
+    this.commit(() =>
+      this.store.transitionPending(id, requestId, ["pending"], "responding", {
+        kind: approval ? "approval" : "input",
+        ...(response.decision ? { decision: response.decision } : {}),
+      }),
+    );
+    try {
+      if (response.decision) await this.adapter.respondApproval(id, requestId, response.decision, response);
+      else await this.adapter.respondUserInput(id, requestId, response.answers!, response);
+    } catch (error) {
+      this.commit(() => this.store.transitionPending(id, requestId, ["responding"], "unknown"));
+      throw new RuntimeServiceError("回答发送结果未知，请核对执行状态，不要重复发送。", 502);
+    }
+    this.commit(() => this.store.transitionPending(id, requestId, ["responding"], "submitted"));
   }
 
   /** Confirm all owned execution stops before the API/DB owner closes those resources. */

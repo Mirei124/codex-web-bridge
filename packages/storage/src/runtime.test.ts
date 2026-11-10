@@ -50,3 +50,33 @@ describe("namespaced runtime storage", () => {
     }
   });
 });
+
+it("reuses resolved RPC IDs only for a later attempt and fences late old resolutions", () => {
+  const store = new RuntimeStorage(":memory:");
+  try {
+    store.createAgent({ id: "a", engine: "codex" });
+    store.createConversation({ id: "c", agentId: "a", cwd: "/tmp" });
+    store.createExecution({ id: "e", conversationId: "c", agentId: "a", input: "go", status: "running", attempts: 1 });
+    const pending = {
+      executionId: "e",
+      conversationId: "c",
+      requestId: 77,
+      method: "approval",
+      params: {},
+      attempt: 1,
+      nativeTurnId: "first",
+    };
+    store.savePending(pending);
+    expect(() => store.savePending({ ...pending, attempt: 2, nativeTurnId: "second" })).toThrow("unresolved");
+    store.resolvePending("e", 77, { attempt: 1, nativeTurnId: "first" });
+    store.savePending({ ...pending, attempt: 2, nativeTurnId: "second" });
+    expect(store.resolvePending("e", 77, { attempt: 1, nativeTurnId: "first" })).toBeUndefined();
+    expect(store.pending()[0]).toMatchObject({ state: "pending", attempt: 2, nativeTurnId: "second" });
+    store.transitionPending("e", 77, ["pending"], "responding");
+    store.transitionPending("e", 77, ["responding"], "submitted");
+    store.recover();
+    expect(store.pending()[0]?.state).toBe("unknown");
+  } finally {
+    store.close();
+  }
+});

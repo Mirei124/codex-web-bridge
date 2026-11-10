@@ -63,3 +63,12 @@ CWB_CODEX_WAIT_PROBE=1 node packages/codex-runtime/scripts/probe-waiting.mjs app
 
 当前保留串行 slot 是未验证能力的工程边界，不是撤销产品的等待释放要求。下一步需选择
 并验证可证明静止的引擎边界，再实现 lease 状态机；尚未选择修改原生引擎或放宽串行语义。
+
+## 用户确认的当前范围
+
+2026-11-10 用户选择保留严格串行，等待释放暂缓实现。当前保持 slot，不允许 pending 后
+另一个会话与当前模型流/工具收尾重叠。此决定覆盖此前“等待释放仍需继续工程实现”的当前
+推进要求；未来有可靠引擎边界后再评估。
+
+主 Agent 已独立重跑本机 approval 探针通过：pending 时流/并行工具仍未结束，hold 期间
+仅一次请求，拒绝后第二次请求并 completed，owned 资源确认清理。

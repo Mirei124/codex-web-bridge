@@ -39,6 +39,7 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
     result: ReturnType<typeof deferred<{ output?: string; cancelled?: boolean }>>;
     stopped: ReturnType<typeof deferred<void>>;
   }> = [];
+  let onRespond: () => Promise<void> = async () => {};
   let onSteer: () => Promise<void> = async () => {};
   let inspection: { status: string; output?: string } | undefined;
   const service = new RuntimeService({
@@ -66,8 +67,12 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
         expect(store.steering().at(-1)?.state).toBe("sending");
         await onSteer();
       },
-      async respondApproval() {},
-      async respondUserInput() {},
+      async respondApproval() {
+        await onRespond();
+      },
+      async respondUserInput() {
+        await onRespond();
+      },
       async inspectTurn() {
         return inspection;
       },
@@ -100,6 +105,9 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
     create,
     path,
     directory,
+    setRespond: (value: () => Promise<void>) => {
+      onRespond = value;
+    },
     setSteer: (value: () => Promise<void>) => {
       onSteer = value;
     },
@@ -234,7 +242,15 @@ describe("rewrite runtime HTTP service", () => {
     expect(store.pending()[0].state).toBe("unknown");
     expect((await post("/executions", { id: "new-a", conversationId: "c", input: "no" })).statusCode).toBe(409);
     expect(
-      (await post("/requests/respond", { executionId: "old", requestId: 77, decision: "accept" })).statusCode,
+      (
+        await post("/requests/respond", {
+          executionId: "old",
+          requestId: 77,
+          attempt: 1,
+          nativeTurnId: "native-turn",
+          decision: "accept",
+        })
+      ).statusCode,
     ).toBe(409);
     await create("b", "other");
     expect((await post("/executions", { id: "new-b", conversationId: "other", input: "yes" })).statusCode).toBe(202);
@@ -338,9 +354,17 @@ describe("HTTP to owned JSONL subprocess fixture", () => {
     await vi.waitFor(() => expect(store.pending()).toHaveLength(1));
     expect(store.execution("e")).toMatchObject({ status: "running", nativeTurnId: "native-turn" });
     expect(store.nativeThreadId("c")).toBe("native-thread");
-    expect((await post("/requests/respond", { executionId: "e", requestId: 77, decision: "decline" })).statusCode).toBe(
-      200,
-    );
+    expect(
+      (
+        await post("/requests/respond", {
+          executionId: "e",
+          requestId: 77,
+          attempt: 1,
+          nativeTurnId: "native-turn",
+          decision: "decline",
+        })
+      ).statusCode,
+    ).toBe(200);
     await vi.waitFor(() => expect(store.execution("e")?.status).toBe("completed"));
     expect(store.execution("e")?.output).toBe("hello");
     expect(store.pending()).toEqual([]);
@@ -678,5 +702,119 @@ describe("Agent document configuration", () => {
     } finally {
       recoveredStore.close();
     }
+  });
+});
+
+describe("exact-target durable responses", () => {
+  const target = { attempt: 1, nativeTurnId: "turn" };
+  async function prepare() {
+    const context = await setup();
+    await context.create();
+    context.service.submit({ id: "e", conversationId: "c", input: "go" });
+    await flush();
+    context.store.bindNativeTurn("e", "turn");
+    context.store.bindNativeThread("c", "native");
+    context.store.savePending({
+      executionId: "e",
+      conversationId: "c",
+      requestId: 77,
+      method: "item/commandExecution/requestApproval",
+      params: { command: "printf test" },
+      ...target,
+    });
+    return context;
+  }
+  it("records response intent before native send and prevents duplicate submissions across views", async () => {
+    const { service, store, setRespond } = await prepare();
+    const gate = deferred<void>();
+    const calls = vi.fn(async () => {
+      expect(store.pending()[0]).toMatchObject({
+        state: "responding",
+        responseIntent: { kind: "approval", decision: "decline" },
+      });
+      await gate.promise;
+    });
+    setRespond(calls);
+    const response = service.respond("e", 77, { ...target, decision: "decline" });
+    await expect(service.respond("e", 77, { ...target, decision: "decline" })).rejects.toThrow("stale");
+    gate.resolve();
+    await response;
+    expect(store.pending()[0]?.state).toBe("submitted");
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+  it("rejects stale targets and unsupported scope before changing pending state", async () => {
+    const { service, store, setRespond } = await prepare();
+    const calls = vi.fn(async () => {});
+    setRespond(calls);
+    await expect(service.respond("e", 77, { ...target, attempt: 2, decision: "accept" })).rejects.toThrow("stale");
+    await expect(service.respond("e", 77, { ...target, nativeTurnId: "old", decision: "accept" })).rejects.toThrow(
+      "stale",
+    );
+    await expect(service.respond("e", 77, { ...target, decision: "acceptForSession" })).rejects.toThrow("单次");
+    expect(store.pending()[0]?.state).toBe("pending");
+    expect(calls).not.toHaveBeenCalled();
+  });
+  it("preserves numeric/string IDs and terminal resolution which wins the response race", async () => {
+    const { service, store, setRespond } = await prepare();
+    store.savePending({
+      executionId: "e",
+      conversationId: "c",
+      requestId: "77",
+      method: "item/tool/requestUserInput",
+      params: {},
+      ...target,
+    });
+    setRespond(async () => {
+      store.resolvePending("e", 77, target);
+    });
+    await service.respond("e", 77, { ...target, decision: "decline" });
+    expect(store.pending()).toHaveLength(1);
+    expect(store.pending()[0]?.requestId).toBe("77");
+    setRespond(async () => {});
+    await service.respond("e", "77", { ...target, answers: { q: ["secret answer"] } });
+    expect(store.pending()[0]).toMatchObject({ state: "submitted", responseIntent: { kind: "input" } });
+    expect(JSON.stringify(store.pending()[0])).not.toContain("secret answer");
+  });
+  it("keeps unknown sends blocked without retry and does not send after a write failure", async () => {
+    const { service, store, setRespond } = await prepare();
+    const calls = vi.fn(async () => {
+      throw new Error("transport write unknown");
+    });
+    setRespond(calls);
+    await expect(service.respond("e", 77, { ...target, decision: "decline" })).rejects.toMatchObject({
+      statusCode: 502,
+    });
+    expect(store.pending()[0]?.state).toBe("unknown");
+    await expect(service.respond("e", 77, { ...target, decision: "decline" })).rejects.toThrow("stale");
+    expect(calls).toHaveBeenCalledTimes(1);
+    store.savePending({
+      executionId: "e",
+      conversationId: "c",
+      requestId: 78,
+      method: "item/commandExecution/requestApproval",
+      params: {},
+      ...target,
+    });
+    vi.spyOn(store, "transitionPending").mockImplementation(() => {
+      throw new Error("disk failed");
+    });
+    await expect(service.respond("e", 78, { ...target, decision: "decline" })).rejects.toThrow("disk failed");
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+  it("refuses a grantRoot expansion while keeping refusal available", async () => {
+    const { service, store, setRespond } = await prepare();
+    store.resolvePending("e", 77, target);
+    store.savePending({
+      executionId: "e",
+      conversationId: "c",
+      requestId: 78,
+      method: "item/fileChange/requestApproval",
+      params: { grantRoot: "/tmp" },
+      ...target,
+    });
+    await expect(service.respond("e", 78, { ...target, decision: "accept" })).rejects.toThrow("会话目录授权");
+    expect(store.pending()[0]?.state).toBe("pending");
+    setRespond(async () => {});
+    await service.respond("e", 78, { ...target, decision: "decline" });
   });
 });

@@ -21,7 +21,14 @@ export interface CodexSessionStore {
   save(conversationId: string, nativeThreadId: string): Promise<void>;
 }
 
+export interface NativeRequestTarget {
+  attempt: number;
+  nativeTurnId: string;
+}
+
 export interface CodexPendingRequest {
+  readonly attempt: number;
+  readonly nativeTurnId: string;
   readonly executionId: string;
   readonly conversationId: string;
   readonly requestId: string | number;
@@ -37,7 +44,7 @@ export interface LocalCodexOptions {
   /** Synchronous final service/policy check immediately before submitting a native turn. */
   beforeTurn?(executionId: string): void;
   onTurnStarted?(executionId: string, nativeThreadId: string, nativeTurnId: string): Promise<void>;
-  onRequestResolved?(executionId: string, requestId: string | number): Promise<void>;
+  onRequestResolved?(executionId: string, requestId: string | number, target: NativeRequestTarget): Promise<void>;
   onLifecycleError?(executionId: string, error: unknown): void;
   /** Test seam for an actual JSONL fixture subprocess; production uses Codex's stdio transport. */
   transportFactory?: (cwd: string) => StdioCodexTransport;
@@ -50,6 +57,7 @@ interface Active {
   transport: StdioCodexTransport;
   requests: Map<string | number, { request: CodexPendingRequest; ready: Promise<void>; submitted: boolean }>;
   cancel(): Promise<void>;
+  assertTarget(target: NativeRequestTarget): void;
   steer(attempt: number, nativeTurnId: string, text: string): Promise<void>;
 }
 
@@ -158,7 +166,10 @@ export class LocalCodexAdapter implements EngineAdapter {
       if (!pending) return Promise.resolve();
       const resolution = (async () => {
         await pending.ready;
-        await this.options.onRequestResolved?.(request.execution.id, id);
+        await this.options.onRequestResolved?.(request.execution.id, id, {
+          attempt: pending.request.attempt,
+          nativeTurnId: pending.request.nativeTurnId,
+        });
         requests.delete(id);
       })().finally(() => {
         resolutions.delete(id);
@@ -231,6 +242,8 @@ export class LocalCodexAdapter implements EngineAdapter {
         return;
       }
       const pending = Object.freeze({
+        attempt: request.execution.attempts,
+        nativeTurnId: turnId!,
         executionId: request.execution.id,
         conversationId: request.conversation.id,
         requestId: rpc.id,
@@ -293,6 +306,16 @@ export class LocalCodexAdapter implements EngineAdapter {
       transport,
       requests,
       cancel,
+      assertTarget: (target) => {
+        if (
+          finishing ||
+          cancellation ||
+          !turnId ||
+          target.attempt !== request.execution.attempts ||
+          target.nativeTurnId !== turnId
+        )
+          throw new Error("Native request target is no longer active");
+      },
       steer: async (attempt, expectedTurnId, text) => {
         if (
           finishing ||
@@ -348,8 +371,14 @@ export class LocalCodexAdapter implements EngineAdapter {
     return { completion: done.promise, cancel };
   }
 
-  async respondApproval(executionId: string, requestId: string | number, decision: ApprovalDecision): Promise<void> {
+  async respondApproval(
+    executionId: string,
+    requestId: string | number,
+    decision: ApprovalDecision,
+    target: NativeRequestTarget,
+  ): Promise<void> {
     const active = this.requireActive(executionId);
+    active.assertTarget(target);
     const pending = active.requests.get(requestId);
     if (
       !pending ||
@@ -357,6 +386,7 @@ export class LocalCodexAdapter implements EngineAdapter {
     )
       throw new Error("Approval request is no longer pending");
     await pending.ready;
+    active.assertTarget(target);
     if (pending.submitted) throw new Error("Approval response has already been submitted");
     active.client.respondToApproval(requestId, decision);
     pending.submitted = true;
@@ -366,12 +396,15 @@ export class LocalCodexAdapter implements EngineAdapter {
     executionId: string,
     requestId: string | number,
     answers: Record<string, string[]>,
+    target: NativeRequestTarget,
   ): Promise<void> {
     const active = this.requireActive(executionId);
+    active.assertTarget(target);
     const pending = active.requests.get(requestId);
     if (!pending || pending.request.method !== "item/tool/requestUserInput")
       throw new Error("Input request is no longer pending");
     await pending.ready;
+    active.assertTarget(target);
     if (pending.submitted) throw new Error("Input response has already been submitted");
     active.client.respondToUserInput(requestId, answers);
     pending.submitted = true;

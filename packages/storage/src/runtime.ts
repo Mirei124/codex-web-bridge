@@ -170,20 +170,51 @@ export class RuntimeStorage {
   savePending(request: Omit<StoredPendingRequest, "state">): RuntimeEventEnvelope {
     return this.transaction(() => {
       const pending: StoredPendingRequest = { ...request, state: "pending" };
-      this.storage.db
-        .prepare("INSERT INTO runtime_pending(execution_id,rpc_id,state,payload) VALUES(?,?,'pending',?)")
-        .run(request.executionId, JSON.stringify(request.requestId), JSON.stringify(pending));
+      const changes = this.storage.db
+        .prepare(
+          `INSERT INTO runtime_pending(execution_id,rpc_id,state,payload) VALUES(?,?,'pending',?)
+          ON CONFLICT(execution_id,rpc_id) DO UPDATE SET state='pending',payload=excluded.payload
+          WHERE runtime_pending.state='resolved' AND COALESCE(json_extract(runtime_pending.payload,'$.attempt'),0)<COALESCE(json_extract(excluded.payload,'$.attempt'),0)`,
+        )
+        .run(request.executionId, JSON.stringify(request.requestId), JSON.stringify(pending)).changes;
+      if (changes !== 1) throw new Error("Native request ID already belongs to an unresolved or identical attempt");
       return this.event({ type: "request.pending", conversationId: request.conversationId, request: pending });
     });
   }
-  resolvePending(executionId: string, requestId: string | number): RuntimeEventEnvelope | undefined {
+  transitionPending(
+    executionId: string,
+    requestId: string | number,
+    expected: StoredPendingRequest["state"][],
+    state: StoredPendingRequest["state"],
+    responseIntent?: StoredPendingRequest["responseIntent"],
+  ): RuntimeEventEnvelope | undefined {
+    return this.transaction(() => {
+      const pending = this.payload<StoredPendingRequest>(
+        "SELECT payload FROM runtime_pending WHERE execution_id=? AND rpc_id=?",
+        executionId,
+        JSON.stringify(requestId),
+      );
+      if (!pending || !expected.includes(pending.state)) return undefined;
+      const updated = { ...pending, state, ...(responseIntent ? { responseIntent } : {}) };
+      this.storage.db
+        .prepare("UPDATE runtime_pending SET state=?,payload=? WHERE execution_id=? AND rpc_id=?")
+        .run(state, JSON.stringify(updated), executionId, JSON.stringify(requestId));
+      return this.event({ type: "request.updated", conversationId: pending.conversationId, request: updated });
+    });
+  }
+  resolvePending(
+    executionId: string,
+    requestId: string | number,
+    target?: { attempt: number; nativeTurnId: string },
+  ): RuntimeEventEnvelope | undefined {
     return this.transaction(() => {
       const pending = this.payload<StoredPendingRequest>(
         "SELECT payload FROM runtime_pending WHERE execution_id=? AND rpc_id=? AND state!='resolved'",
         executionId,
         JSON.stringify(requestId),
       );
-      if (!pending) return undefined;
+      if (!pending || (target && (pending.attempt !== target.attempt || pending.nativeTurnId !== target.nativeTurnId)))
+        return undefined;
       this.storage.db
         .prepare("UPDATE runtime_pending SET state='resolved',payload=? WHERE execution_id=? AND rpc_id=?")
         .run(JSON.stringify({ ...pending, state: "resolved" }), executionId, JSON.stringify(requestId));
@@ -224,7 +255,7 @@ export class RuntimeStorage {
         events.push(this.event({ type: "steering.updated", conversationId: value.conversationId, steering: value }));
       }
       for (const pending of this.pending()) {
-        if (pending.state !== "pending") continue;
+        if (!["pending", "responding", "submitted"].includes(pending.state)) continue;
         this.storage.db
           .prepare("UPDATE runtime_pending SET state='unknown',payload=? WHERE execution_id=? AND rpc_id=?")
           .run(

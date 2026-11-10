@@ -24,9 +24,11 @@ export interface DesktopState {
   message?: string;
 }
 export interface NativeResponse {
+  attempt: number;
+  nativeTurnId: string;
   executionId: string;
   requestId: string | number;
-  decision?: "accept" | "acceptForSession" | "decline" | "cancel";
+  decision?: "accept" | "decline" | "cancel";
   answers?: Record<string, string[]>;
 }
 export interface AgentDocuments {

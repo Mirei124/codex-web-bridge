@@ -35,11 +35,14 @@ function parseQuestions(params: Record<string, unknown>): Question[] {
     ];
   });
 }
-function PendingRequest({ bridge, request }: { bridge: DesktopBridge; request: StoredPendingRequest }) {
+export function PendingRequest({ bridge, request }: { bridge: DesktopBridge; request: StoredPendingRequest }) {
   const { run, busy, error } = useAction();
   const formId = useId();
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [submitted, setSubmitted] = useState(false);
+  const [locallySubmitted, setSubmitted] = useState(false);
+  const [responseUnknown, setResponseUnknown] = useState(false);
+  const submitted =
+    locallySubmitted || request.state !== "pending" || request.attempt === undefined || !request.nativeTurnId;
   const params =
     request.params && typeof request.params === "object" ? (request.params as Record<string, unknown>) : {};
   const questions = parseQuestions(params);
@@ -55,8 +58,17 @@ function PendingRequest({ bridge, request }: { bridge: DesktopBridge; request: S
       ? `${typeof network.protocol === "string" ? network.protocol + "://" : ""}${network.host}${typeof network.port === "number" || typeof network.port === "string" ? ":" + network.port : ""}`
       : undefined;
   const submit = async (response: Parameters<DesktopBridge["respond"]>[0]) => {
-    await bridge.respond(response);
-    setSubmitted(true);
+    try {
+      await bridge.respond(response);
+      setSubmitted(true);
+    } catch (failure) {
+      const status = failure && typeof failure === "object" && "statusCode" in failure ? failure.statusCode : undefined;
+      if (!(typeof status === "number" && status >= 400 && status < 500)) {
+        setSubmitted(true);
+        setResponseUnknown(true);
+      }
+      throw failure;
+    }
   };
   const isApproval = ["item/commandExecution/requestApproval", "item/fileChange/requestApproval"].includes(
     request.method,
@@ -71,18 +83,28 @@ function PendingRequest({ bridge, request }: { bridge: DesktopBridge; request: S
       {params.networkApprovalContext != null && (
         <div className="field-hint">网络访问范围：{networkScope ?? "未提供可识别的访问目标"}</div>
       )}
-      {request.state === "unknown" ? (
-        <p className="field-hint">服务已重新连接，旧请求不会自动批准。请先核对执行状态。</p>
+      {request.method === "item/fileChange/requestApproval" && params.grantRoot != null && (
+        <p className="field-hint">该申请涉及会话目录授权，当前尚不支持批准。</p>
+      )}
+      {request.state === "unknown" || request.attempt === undefined || !request.nativeTurnId ? (
+        <p className="field-hint">请求状态未确认，不能重复回答。请先核对执行状态。</p>
       ) : isApproval ? (
         <div className="approval-actions">
           {supported.includes("accept") && (
             <Button
               type="button"
               size="sm"
-              disabled={busy || submitted || (params.networkApprovalContext != null && !networkScope)}
+              disabled={
+                busy ||
+                submitted ||
+                (params.networkApprovalContext != null && !networkScope) ||
+                (request.method === "item/fileChange/requestApproval" && params.grantRoot != null)
+              }
               onClick={() => {
                 void run(() =>
                   submit({
+                    attempt: request.attempt!,
+                    nativeTurnId: request.nativeTurnId!,
                     executionId: request.executionId,
                     requestId: request.requestId,
                     decision: "accept",
@@ -103,6 +125,8 @@ function PendingRequest({ bridge, request }: { bridge: DesktopBridge; request: S
               onClick={() => {
                 void run(() =>
                   submit({
+                    attempt: request.attempt!,
+                    nativeTurnId: request.nativeTurnId!,
                     executionId: request.executionId,
                     requestId: request.requestId,
                     decision: "decline",
@@ -122,6 +146,8 @@ function PendingRequest({ bridge, request }: { bridge: DesktopBridge; request: S
               onClick={() => {
                 void run(() =>
                   submit({
+                    attempt: request.attempt!,
+                    nativeTurnId: request.nativeTurnId!,
                     executionId: request.executionId,
                     requestId: request.requestId,
                     decision: "cancel",
@@ -140,6 +166,8 @@ function PendingRequest({ bridge, request }: { bridge: DesktopBridge; request: S
             event.preventDefault();
             void run(() =>
               submit({
+                attempt: request.attempt!,
+                nativeTurnId: request.nativeTurnId!,
                 executionId: request.executionId,
                 requestId: request.requestId,
                 answers: Object.fromEntries(
@@ -211,9 +239,9 @@ function PendingRequest({ bridge, request }: { bridge: DesktopBridge; request: S
       ) : (
         <p className="field-hint">此请求暂不能在界面中回答，可取消当前执行后重试。</p>
       )}
-      {submitted && (
+      {(request.state === "responding" || request.state === "submitted" || locallySubmitted) && (
         <p role="status" className="field-hint">
-          已提交，等待 Agent 继续。
+          {responseUnknown ? "发送结果未知，请核对执行状态，不要重复发送。" : "已提交，等待 Agent 继续。"}
         </p>
       )}
       {error && (
@@ -247,7 +275,7 @@ export function ActivityPanel({
       <div className="activity-scroll">
         {requests.map((request) => (
           <PendingRequest
-            key={`${request.executionId}-${typeof request.requestId}-${request.requestId}`}
+            key={`${request.executionId}-${request.attempt}-${request.nativeTurnId}-${typeof request.requestId}-${request.requestId}`}
             bridge={bridge}
             request={request}
           />

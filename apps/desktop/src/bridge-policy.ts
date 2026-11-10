@@ -98,7 +98,17 @@ export function executionId(value: unknown): string {
   return identifier(value);
 }
 export function responseInput(value: unknown): NativeResponse {
-  const input = record(value, ["executionId", "requestId", "decision", "answers"]);
+  const input = record(value, ["executionId", "requestId", "decision", "answers", "attempt", "nativeTurnId"]);
+  if (
+    !Number.isInteger(input.attempt) ||
+    (input.attempt as number) < 1 ||
+    (input.attempt as number) > 4 ||
+    typeof input.nativeTurnId !== "string" ||
+    !input.nativeTurnId ||
+    input.nativeTurnId.length > 200
+  )
+    throw new Error("Invalid native request target");
+  const target = { attempt: input.attempt as number, nativeTurnId: input.nativeTurnId };
   if (
     !(typeof input.requestId === "string" && input.requestId.length <= 200) &&
     !(typeof input.requestId === "number" && Number.isSafeInteger(input.requestId))
@@ -106,11 +116,9 @@ export function responseInput(value: unknown): NativeResponse {
     throw new Error("Invalid native request ID");
   if (input.decision !== undefined && input.answers !== undefined) throw new Error("Supply one response type");
   const executionId = identifier(input.executionId);
-  if (
-    typeof input.decision === "string" &&
-    ["accept", "acceptForSession", "decline", "cancel"].includes(input.decision)
-  )
+  if (typeof input.decision === "string" && ["accept", "decline", "cancel"].includes(input.decision))
     return {
+      ...target,
       executionId,
       requestId: input.requestId as string | number,
       decision: input.decision as NativeResponse["decision"],
@@ -128,5 +136,10 @@ export function responseInput(value: unknown): NativeResponse {
     )
   )
     throw new Error("Invalid answers");
-  return { executionId, requestId: input.requestId as string | number, answers: answers as Record<string, string[]> };
+  return {
+    ...target,
+    executionId,
+    requestId: input.requestId as string | number,
+    answers: answers as Record<string, string[]>,
+  };
 }
