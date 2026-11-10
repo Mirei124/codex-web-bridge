@@ -41,9 +41,59 @@
 [引擎能力记录](engine-capabilities.md)：冷进程恢复同一 native ID、切换路由/密钥、原生历史
 保留已通过；它不代表本配置模块已经接入执行层，也不证明不同真实供应商接受加密推理内容。
 
+## 配置管理与服务端执行接入
+
+配置管理检查点 `4191192` 提供手动创建、带 expectedRevision 的版本编辑和删除保护。
+省略认证字段保留旧密钥，修改产生新版本；相同创建意图重试只读返回，ID/内容不匹配返回409。
+删除移除对应的私密版本和密钥，保留无秘密身份 tombstone；旧导入确认返回410，不复活配置。
+
+执行接入检查点`7d2df3b`：服务端71、共享客户端2、Codex适配器15、核心15、存储14，
+合计117项相关测试通过，3个显式opt-in跳过；各后端包构建、全仓格式/类型检查通过。
+
+服务端接口：
+
+- `GET /engine-configurations`：非秘密配置摘要。
+- `POST /engine-configurations/codex/import-preview`：`{configPath,authPath?}`。
+- `POST /engine-configurations/codex/import-confirm`：`{previewId}`。
+- `POST /engine-configurations/codex`：创建，接收UUID、name/model/baseUrl、认证和可选推理档位。
+- `POST /engine-configurations/codex/:id`：expectedRevision及新字段；认证省略表示保留。
+- `DELETE /engine-configurations/codex/:id`：被Agent选择或未完成执行引用时409。
+- `GET/POST /agents/:id/engine-configuration`：读取/设置显式选择，POST为`{configurationId}`，null表示解绑。
+
+首次实际开始执行时持久化配置`{id,revision}`，排队期间的变更在开始时生效；活动回合和安全
+重试继续原版本。密钥不进入该引用、SQLite或公开事件。未选择配置时在提交前拒绝；默认档位无法解析时在模型回合前明确失败并要求手选。
+
+每Agent使用固定`codex-homes/<agentId>`，与供应商无关，不继承原生CODEX_HOME/SQLite/auth
+控制变量，不改普通Git/SSH工具环境。启动前写受控原生config，密钥只通过进程环境传入并从
+模型工具的shell环境排除。固定custom原生provider ID；模型与明确推理档位通过原生请求显式传递。
+只读核对使用原执行配置和同一应用历史目录，不改当前运行配置，不恢复到原生用户目录。
+
+错误、分块输出、最终输出、待授权参数及只读核对结果按执行固定密钥脱敏。保持原生未知结果
+及安全重试分类，不用脱敏掩盖失败或伪造成功。新初始化标记在已有旧版应用记录时拒绝启动，
+明确要求新数据目录；不静默迁移、删除旧记录或fork历史。
+
+2026-11-11 已确认[未指定档位的正式规则](../product/decisions-2026-11-11.md)：使用引擎模型目录的
+对应默认值，未知模型要求手动选择；模型请求前保存解析值到`resolvedReasoningEffort`，安全重试复用。
+原生模型目录按精确model/id匹配并处理分页，不擅自选替代模型或硬编码medium；实际turn显式传档位。
+此前仅明确选择可执行的409临时边界已被正式规则替换，不以null静默沿用历史。
+
+## HTTP与真实Codex独立验收
+
+主Agent `/tmp/cwb-owned-config-http-native.mjs` 使用真实runtime CLI、SQLite和本机Codex
+0.166.0，模型仅为自有回环Responses SSE fixture，不调用外部模型、不读取用户原生凭据：
+
+- 不同Agent可并行使用不同配置，也可同时使用相同供应商，不引入供应商全局锁。
+- A当前轮使用版本1时编辑到C，当前轮仍走A，已排队下一轮走C/版本2；实际请求档位high→low。
+- 同一native ID、原生历史、服务正常退出后冷恢复均保持；SQLite身份与实际请求历史分别核对。
+- 已知目录模型`gpt-6.1-sol`显式high后取消设置，下一次实际请求恢复模型默认low，解析值已持久化；未知模型没有发出推理请求，手选low后可在同native ID继续。
+- 每次请求使用对应测试密钥；无认证模式不继承前轮密钥或父进程的假OPENAI_KEY。
+- HTTP导入源变化409，确认幂等且不修改源；确认后将源变为无效内容，仍可独立执行。
+- 绑定配置删除409，解绑后删除、旧确认410，私密文档中该密钥已清除。
+- 回环上游401错误体刻意包含测试密钥，原生执行明确failed；执行、snapshot、持久事件均不包含密钥。
+- 每轮测试正常SIGTERM退出0、runtime锁释放，临时目录及自有监听/进程均清理。
+
 ## 尚待接通
 
-当前基础模块尚未连入 Runtime、HTTP API 或 Electron，不能称为已可在桌面导入和切换。
-后续需接应用内配置编辑、Agent 显式选择、执行首次尝试的版本冻结与重试复用、稳定应用
-私有 Codex 历史目录、只读核对和窄桌面接口。模型/供应商按下一轮生效，不改活动回合；
-Agent 引擎、会话 Agent 固定。OAuth/Keyring 和 Claude 导入执行需分别验证，不自动使用原目录兜底。
+Electron窄接口与初始化导入/配置选择页面尚未接入，不将服务端API验收表述为桌面已可操作。
+推理档位正式默认规则已实现并通过真实原生回环验证。OAuth/Keyring和Claude导入执行需分别验证，
+不自动使用原目录兜底；更多模型目录/原生profile字段仍在阶段范围之外。

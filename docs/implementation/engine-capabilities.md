@@ -78,3 +78,28 @@ Responses SSE fixture 完成两次原生 turn；没有调用外部模型或读�
 此证据说明固定 native provider ID 时可保留历史并更换进程路由，不代表已经接入 cc-switch，
 不证明不同真实供应商接受彼此的加密推理或特有消息，也未验证官方 OAuth 与第三方之间切换。
 更改 native provider ID 的不匹配限制仍保留。
+
+### 环境密钥与 OpenAI 认证标志的版本差异
+
+同日主 Agent 另跑 `/tmp/cwb-native-auth-priority-probe.mjs`：本机 0.166.0、独立临时
+`CODEX_HOME`、强制 `cli_auth_credentials_store="file"`，并在 owned 子进程中移除
+`OPENAI_API_KEY` / `CODEX_API_KEY`。供应商同时设置 `requires_openai_auth=true` 与
+`env_key` 时，两次回环请求仍分别使用指定环境密钥，冷恢复同 native ID 及历史通过。
+全程仅回环 SSE fixture，没有用户认证文件、外部模型或真实 Keyring 操作。
+
+这与核对时[官方认证文档](https://learn.chatgpt.com/docs/auth)中该标志忽略 env_key 的
+描述不同；此处只记录已安装版本的受控行为，不推广到其他版本，也不把现有保守导入器
+已拒绝的组合表述为支持。后续放宽导入须明确所支持版本与认证优先级，避免换错密钥。
+
+### 恢复会话的推理档位
+
+同日独立回环探针验证：第一进程设置 high，第二冷进程改进程配置为 low 后恢复同一会话，
+`thread/resume.reasoningEffort` 与第二次模型请求仍是 high。`turn/start.effort=null`
+同样保留 high；`thread/resume.config.model_reasoning_effort=null` 则在模型请求前被明确拒绝。
+只有在下一次 `turn/start` 显式传 low 时，两次实际请求才分别为 high / low。
+对应 `/tmp/cwb-native-effort-{probe,null-probe,config-null-probe,explicit-probe}.mjs`，
+全部使用独立临时历史目录、回环 SSE fixture，未调用外部模型；owned 资源已清理。
+
+`model/list` 提供 `defaultReasoningEffort`，但自定义模型可能不在目录中。本次目录含 12 项，
+`gpt-6.1-sol` 默认 low，测试自定义模型无条目。2026-11-11 用户确认未设置时采用引擎目录的模型默认值，未知模型要求手动选择；
+不能用 null、沿用旧值或 medium 硬编码来假称已经恢复模型默认。见本日产品决定。
