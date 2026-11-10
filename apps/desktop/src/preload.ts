@@ -1,18 +1,15 @@
-import { operationError } from "./operation-errors.js";
 import { contextBridge, ipcRenderer } from "electron";
-import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
+import type { DesktopBridgeWire, DesktopResult, DesktopState } from "@cwb/desktop-contracts";
 import type { RuntimeEventEnvelope } from "@cwb/runtime-core";
-async function invoke<T>(channel: string, input?: unknown): Promise<T> {
-  const result = (await ipcRenderer.invoke(channel, input)) as {
-    ok: boolean;
-    value?: T;
-    message?: string;
-    statusCode?: number;
-  };
-  if (!result.ok) throw operationError(result.message ?? "操作失败，请重试", result.statusCode);
-  return result.value as T;
+async function invoke<T>(channel: string, input?: unknown): Promise<DesktopResult<T>> {
+  try {
+    return (await ipcRenderer.invoke(channel, input)) as DesktopResult<T>;
+  } catch {
+    // Transport failure has an unknown outcome; never misclassify it as a rejection.
+    return { ok: false, message: "与本机服务的连接中断，请核对操作结果。" };
+  }
 }
-const bridge: DesktopBridge = {
+const bridge: DesktopBridgeWire = {
   cronSnapshot: () => invoke("workbench:cron-snapshot"),
   createCronPlan: (input) => invoke("workbench:create-cron-plan", input),
   editCronPlan: (input) => invoke("workbench:edit-cron-plan", input),

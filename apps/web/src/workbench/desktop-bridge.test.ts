@@ -1,0 +1,52 @@
+import { expect, it, vi } from "vitest";
+import type { DesktopBridgeWire, DesktopResult } from "@cwb/desktop-contracts";
+import type { CronPlan } from "@cwb/runtime-core";
+import { connectDesktopBridge } from "./desktop-bridge";
+import { CronClient } from "./features/cron/client";
+const copied = <T>(value: DesktopResult<T>): DesktopResult<T> => JSON.parse(JSON.stringify(value));
+it("reconstructs classification in the renderer after plain data crosses the bridge", async () => {
+  const wire = {
+    steerMessage: vi.fn(async () => copied({ ok: false, message: "Target ended", statusCode: 409 })),
+  } as unknown as DesktopBridgeWire;
+  const bridge = connectDesktopBridge(wire);
+  await expect(
+    bridge.steerMessage({
+      id: "s",
+      conversationId: "c",
+      executionId: "e",
+      attempt: 1,
+      nativeTurnId: "t",
+      input: "hello",
+    }),
+  ).rejects.toMatchObject({ message: "Target ended", statusCode: 409 });
+  const unknown = connectDesktopBridge({
+    steerMessage: async () => copied({ ok: false, message: "Unknown transport outcome" }),
+  } as unknown as DesktopBridgeWire);
+  await expect(unknown.steerMessage({} as never)).rejects.not.toHaveProperty("statusCode");
+});
+it("allows correction after a serialized 400 without pinning the invalid Cron intent", async () => {
+  const create = vi.fn(async (input: { id: string; expression: string }): Promise<DesktopResult<CronPlan>> =>
+    input.expression === "0 9"
+      ? copied({ ok: false, message: "Cron 表达式必须包含 5 或 6 个字段", statusCode: 400 })
+      : copied({ ok: true, value: { id: input.id } as CronPlan }),
+  );
+  const wire = {
+    createCronPlan: create,
+    cronSnapshot: async () => copied({ ok: true, value: { timezone: "UTC", ready: true, plans: [], runs: [] } }),
+  } as unknown as DesktopBridgeWire;
+  const client = new CronClient(connectDesktopBridge(wire));
+  client.draft = { ...client.draft, expression: "0 9" };
+  await expect(client.create()).rejects.toMatchObject({ statusCode: 400 });
+  expect(client.unconfirmedCreate).toBeUndefined();
+  client.draft = { ...client.draft, expression: "0 9 * * *" };
+  await client.create();
+  expect(create.mock.calls[1]![0].expression).toBe("0 9 * * *");
+});
+it("passes event subscriptions through without treating cleanup as a Promise result", () => {
+  const cleanup = vi.fn(),
+    subscribe = vi.fn(() => cleanup),
+    listener = vi.fn();
+  const bridge = connectDesktopBridge({ onState: subscribe } as unknown as DesktopBridgeWire);
+  expect(bridge.onState(listener)).toBe(cleanup);
+  expect(subscribe).toHaveBeenCalledWith(listener);
+});

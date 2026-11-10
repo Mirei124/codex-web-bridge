@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { operationError, operationStatus } from "./operation-errors.js";
-it("preserves only valid failure status through a serialized IPC envelope", () => {
+it("preserves valid HTTP status in the main-process IPC envelope (before contextBridge)", () => {
   const native = Object.assign(new Error("Target turn ended"), { statusCode: 409, token: "never propagate" });
   const envelope = JSON.parse(JSON.stringify({ message: native.message, statusCode: operationStatus(native) }));
   const renderer = operationError(envelope.message, envelope.statusCode);

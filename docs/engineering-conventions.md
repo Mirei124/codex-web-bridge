@@ -32,6 +32,11 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 
 ## Web And Settings Pitfalls
 
+- Electron `contextBridge` copies Error values without custom properties such as
+  `statusCode`. Return a safe structured result through preload and reconstruct
+  classified errors inside the renderer world. A JSON-envelope unit test does not
+  prove classification survives the actual isolated-world boundary.
+
 - Empty-body web requests must not send `Content-Type: application/json`, or Fastify can reject them before lifecycle handlers run.
 - Create-thread defaults belong on the server, not in browser-local storage.
 - Runtime settings changed through the running server must be persisted and marked as restart-required; the request handler must not try to replace its own daemon process.

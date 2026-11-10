@@ -1,7 +1,7 @@
-import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type { DesktopBridgeWire } from "@cwb/desktop-contracts";
 declare global {
   interface Window {
-    workbench?: DesktopBridge;
+    workbench?: DesktopBridgeWire;
   }
 }
 export {};

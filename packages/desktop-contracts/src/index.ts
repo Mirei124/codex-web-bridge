@@ -97,3 +97,13 @@ export interface DesktopBridge {
   onRuntimeEvent(listener: (event: RuntimeEventEnvelope) => void): () => void;
   onState(listener: (state: DesktopState) => void): () => void;
 }
+
+/** Data crosses contextBridge; Error custom properties do not survive its world boundary. */
+export type DesktopResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly message: string; readonly statusCode?: number };
+export type DesktopBridgeWire = {
+  [K in keyof DesktopBridge]: DesktopBridge[K] extends (...args: infer A) => Promise<infer R>
+    ? (...args: A) => Promise<DesktopResult<R>>
+    : DesktopBridge[K];
+};
