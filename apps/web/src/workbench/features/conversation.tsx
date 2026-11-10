@@ -22,6 +22,7 @@ export function ConversationView({
   conversation,
   executions,
   canSend,
+  canChangeDirectory,
   agentBlocked,
   steering = [],
 }: {
@@ -30,6 +31,7 @@ export function ConversationView({
   conversation: Conversation;
   executions: StoredExecution[];
   canSend: boolean;
+  canChangeDirectory: boolean;
   agentBlocked: boolean;
   steering?: StoredSteering[];
 }) {
@@ -57,7 +59,7 @@ export function ConversationView({
         <Button
           type="button"
           variant="outline"
-          disabled={!canSend || unfinished || directoryAction.busy}
+          disabled={!canChangeDirectory || unfinished || directoryAction.busy}
           title={unfinished ? "请等待未完成的执行结束后切换" : "保留当前会话并切换工作目录"}
           onClick={() =>
             void directoryAction.run(async () => {

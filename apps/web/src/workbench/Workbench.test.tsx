@@ -44,6 +44,7 @@ describe("real workbench forms", () => {
         conversation={conversation}
         executions={[]}
         canSend
+        canChangeDirectory
         agentBlocked={false}
       />,
     );
@@ -156,6 +157,7 @@ describe("conversation directory switch", () => {
         conversation={conversation}
         executions={[{ id: "e", conversationId: "c", agentId: "a", input: "x", status: "unknown", attempts: 1 }]}
         canSend
+        canChangeDirectory
         agentBlocked
       />,
     );
@@ -171,6 +173,7 @@ describe("conversation directory switch", () => {
         conversation={conversation}
         executions={[]}
         canSend
+        canChangeDirectory
         agentBlocked={false}
       />,
     );
@@ -207,6 +210,7 @@ describe("native steering composer", () => {
         conversation={conversation}
         executions={[running]}
         canSend
+        canChangeDirectory
         agentBlocked={false}
       />,
     );
@@ -241,6 +245,7 @@ describe("native steering composer", () => {
         conversation={conversation}
         executions={[running]}
         canSend
+        canChangeDirectory
         agentBlocked={false}
       />,
     );
@@ -263,6 +268,7 @@ describe("native steering composer", () => {
           conversation={conversation}
           executions={[running]}
           canSend
+          canChangeDirectory
           agentBlocked={false}
         />,
       );
@@ -293,6 +299,7 @@ describe("native steering composer", () => {
         conversation={conversation}
         executions={[running]}
         canSend
+        canChangeDirectory
         agentBlocked={false}
       />,
     );
@@ -313,6 +320,7 @@ describe("native steering composer", () => {
         conversation={conversation}
         executions={[running]}
         canSend
+        canChangeDirectory
         agentBlocked={false}
       />,
     );
