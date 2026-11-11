@@ -12,6 +12,7 @@ import { CronClient } from "./features/cron/client";
 import { CronPage } from "./features/cron-page";
 import { AuthorizationPage } from "./features/authorization-page";
 import { EngineConfigurations } from "./features/engine-configurations";
+import { engineName } from "./features/engine-label";
 import { EngineBinding, type BindingDrafts } from "./features/engine-binding";
 import { ActivityPanel } from "./features/requests";
 
@@ -55,6 +56,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
     localStorage.setItem("cwb-workbench-theme", dark ? "dark" : "light");
   }, [dark]);
   const agent = snapshot?.agents.find((value) => value.id === selectedAgent);
+  const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
   const conversation = snapshot?.conversations.find((value) => value.id === selectedConversation);
   const conversations = snapshot?.conversations.filter((value) => value.agentId === selectedAgent) ?? [];
   const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
@@ -170,7 +172,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                   </span>
                   <span>
                     <strong>{value.name ?? value.id}</strong>
-                    <small>Codex</small>
+                    <small>{engineName(value.engine)}</small>
                   </span>
                   {selectedAgent === value.id && <span className="selected-marker" aria-hidden="true" />}
                 </button>
@@ -315,6 +317,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
               <EngineBinding
                 bridge={bridge}
                 agentId={agent.id}
+                engine={agent.engine}
                 ready={ready}
                 drafts={bindingDrafts.current}
                 onManage={() => setMode("engine-configurations")}
@@ -325,6 +328,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         ) : mode === "create-agent" ? (
           <CreateAgent
             bridge={bridge}
+            engines={snapshot?.engines ?? []}
             onCancel={() => setMode("welcome")}
             onCreated={(value) => {
               setSelectedAgent(value.id);
@@ -346,6 +350,11 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
           />
         ) : mode === "conversation" && conversation && agent ? (
           <>
+            {!agentEngine?.available && (
+              <div className="connection-banner" role="status">
+                {engineName(agent.engine)} 当前未安装或不可用。配置和文档仍可编辑，发送与原生操作暂不可用。
+              </div>
+            )}
             {!agentBinding?.configurationId && (
               <div className="connection-banner" role="status">
                 {agentBinding ? "此 Agent 还未选择连接配置，暂时不能发送消息。" : "正在核对 Agent 的连接配置。"}
@@ -361,8 +370,17 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                 agent={agent}
                 conversation={conversation}
                 executions={executions}
-                canSend={ready && agentBinding?.agentId === agent.id && !!agentBinding.configurationId}
-                canChangeDirectory={ready}
+                canSend={
+                  ready &&
+                  !!agentEngine?.available &&
+                  agentBinding?.agentId === agent.id &&
+                  !!agentBinding.configurationId
+                }
+                canChangeDirectory={
+                  ready && !!agentEngine?.available && !!agentEngine.capabilities.changeDirectoryInSession
+                }
+                canSteer={!!agentEngine?.nativeSteering}
+                canReconcile={!!agentEngine?.readOnlyReconciliation}
                 steering={snapshot?.steering.filter((item) => item.conversationId === conversation.id) ?? []}
                 agentBlocked={
                   snapshot?.executions.some((value) => value.agentId === agent.id && value.status === "unknown") ??
@@ -371,6 +389,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
               />
               <ActivityPanel
                 bridge={bridge}
+                canReconcile={!!agentEngine?.readOnlyReconciliation}
                 executions={snapshot?.executions.filter((value) => value.agentId === agent.id) ?? []}
                 requests={requests}
               />

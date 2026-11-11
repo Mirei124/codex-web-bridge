@@ -14,7 +14,9 @@ describe("real workbench forms", () => {
   it("creates a named Agent with a fixed engine and a conversation with a native-picked directory", async () => {
     const { bridge } = makeBridge();
     const created = vi.fn();
-    const first = render(<CreateAgent bridge={bridge} onCreated={created} onCancel={() => {}} />);
+    const first = render(
+      <CreateAgent bridge={bridge} engines={emptySnapshot().engines} onCreated={created} onCancel={() => {}} />,
+    );
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "中文助理" } });
     fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
     await waitFor(() =>

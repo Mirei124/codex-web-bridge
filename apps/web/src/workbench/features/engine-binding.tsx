@@ -8,6 +8,7 @@ export type BindingDrafts = Map<string, string>;
 export function EngineBinding({
   bridge,
   agentId,
+  engine = "codex",
   ready,
   onManage,
   onBound,
@@ -15,6 +16,7 @@ export function EngineBinding({
 }: {
   bridge: DesktopBridge;
   agentId: string;
+  engine?: string;
   ready: boolean;
   onManage: () => void;
   onBound: () => void;
@@ -33,7 +35,7 @@ export function EngineBinding({
     void Promise.all([bridge.engineConfigurations(), bridge.agentEngineConfiguration(agentId)]).then(
       ([values, binding]) => {
         if (current !== generation.current) return;
-        setProfiles(values);
+        setProfiles(values.filter((value) => value.engine === engine));
         setSaved(binding.configurationId ?? "");
         setSelected(drafts.get(agentId) ?? binding.configurationId ?? "");
         setLoaded(true);
@@ -45,7 +47,7 @@ export function EngineBinding({
     return () => {
       generation.current++;
     };
-  }, [bridge, agentId, reloadToken]);
+  }, [bridge, agentId, engine, reloadToken]);
   return (
     <form
       className="agent-document-editor"

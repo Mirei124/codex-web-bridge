@@ -12,7 +12,10 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { errorMessage } from "../client";
 
+type Engine = "codex" | "claude";
+const engineLabel = (engine: Engine) => (engine === "claude" ? "Claude" : "Codex");
 interface Draft {
+  engine: Engine;
   id: string;
   revision?: number;
   name: string;
@@ -22,7 +25,8 @@ interface Draft {
   auth: "keep" | "api-key" | "none";
   key: string;
 }
-const fresh = (): Draft => ({
+const fresh = (engine: Engine = "codex"): Draft => ({
+  engine,
   id: crypto.randomUUID(),
   name: "",
   model: "",
@@ -32,6 +36,7 @@ const fresh = (): Draft => ({
   key: "",
 });
 const edit = (value: EngineConfigurationSummary): Draft => ({
+  engine: value.engine,
   id: value.id,
   revision: value.revision,
   name: value.name,
@@ -69,8 +74,11 @@ export function EngineConfigurations({
   const [latest, setLatest] = useState<EngineConfigurationSummary>();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [uncertain, setUncertain] = useState<EngineConfigurationInput | EngineConfigurationUpdate>();
-  const [configPath, setConfigPath] = useState<string>(),
-    [authPath, setAuthPath] = useState<string>();
+  const [importEngine, setImportEngine] = useState<Engine>("codex");
+  const [importPaths, setImportPaths] = useState<Partial<Record<Engine, string>>>({});
+  const configPath = importPaths[importEngine];
+  const setConfigPath = (path: string) => setImportPaths((current) => ({ ...current, [importEngine]: path }));
+  const [authPath, setAuthPath] = useState<string>();
   const [preview, setPreview] = useState<EngineImportPreview>();
   const [importUnknown, setImportUnknown] = useState(false);
   const lifecycle = useRef(0),
@@ -93,6 +101,15 @@ export function EngineConfigurations({
   }, [active, ready, bridge]);
   const change = (field: keyof Draft, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));
+    setNotice(undefined);
+  };
+  const chooseEngine = (engine: Engine) => {
+    if (engine === draft.engine) return;
+    setDrafts((current) => ({ ...current, [draft.id]: draft }));
+    setDraft(
+      Object.values(drafts).find((value) => value.revision === undefined && value.engine === engine) ?? fresh(engine),
+    );
+    setError(undefined);
     setNotice(undefined);
   };
   const select = (value?: EngineConfigurationSummary) => {
@@ -133,19 +150,21 @@ export function EngineConfigurations({
       (draft.revision === undefined
         ? {
             id: draft.id,
+            engine: draft.engine,
             name: draft.name,
             model: draft.model,
             baseUrl: draft.baseUrl,
-            reasoningEffort: draft.effort || undefined,
+            ...(draft.engine === "codex" ? { reasoningEffort: draft.effort || undefined } : {}),
             authentication: authentication!,
           }
         : {
             id: draft.id,
+            engine: draft.engine,
             expectedRevision: draft.revision,
             name: draft.name,
             model: draft.model,
             baseUrl: draft.baseUrl || undefined,
-            reasoningEffort: draft.effort || undefined,
+            ...(draft.engine === "codex" ? { reasoningEffort: draft.effort || undefined } : {}),
             authentication,
           });
     await operation(async () => {
@@ -185,7 +204,7 @@ export function EngineConfigurations({
       <header className="workspace-header">
         <div>
           <h1>引擎配置</h1>
-          <p>当前执行设备的连接配置 · Codex</p>
+          <p>当前执行设备的连接配置 · Codex 与 Claude</p>
         </div>
         <div className="form-actions">
           <Badge variant="outline">本机保存</Badge>
@@ -243,7 +262,8 @@ export function EngineConfigurations({
                 <span>{value.model}</span>
                 <small>{value.endpointOrigin}</small>
                 <small>
-                  {value.authentication === "none" ? "无认证" : "API Key"} · {value.reasoningEffort ?? "引擎模型默认"}
+                  {engineLabel(value.engine)} · {value.authentication === "none" ? "无认证" : "API Key"}
+                  {value.engine === "codex" ? ` · ${value.reasoningEffort ?? "引擎模型默认"}` : ""}
                 </small>
               </button>
             ))}
@@ -262,6 +282,19 @@ export function EngineConfigurations({
                 <p role="status">保存结果尚未确认。草稿已锁定，核对时仅重试同一个保存请求，不会新建另一份配置。</p>
               )}
               <fieldset disabled={locked || !ready}>
+                <div className="field">
+                  <Label htmlFor="profile-engine">配置引擎</Label>
+                  <select
+                    id="profile-engine"
+                    value={draft.engine}
+                    disabled={draft.revision !== undefined}
+                    onChange={(event) => chooseEngine(event.target.value as Engine)}
+                  >
+                    <option value="codex">Codex</option>
+                    <option value="claude">Claude</option>
+                  </select>
+                  <p className="muted">保存后引擎固定，Agent 只能选择相同引擎的配置。</p>
+                </div>
                 <div className="field">
                   <Label htmlFor="engine-name">配置名称</Label>
                   <Input
@@ -285,14 +318,22 @@ export function EngineConfigurations({
                   />
                 </div>
                 <div className="field">
-                  <Label htmlFor="engine-url">Responses 接口地址</Label>
+                  <Label htmlFor="engine-url">
+                    {draft.engine === "claude" ? "Messages 服务地址" : "Responses 接口地址"}
+                  </Label>
                   <Input
                     id="engine-url"
                     type="url"
                     required={draft.revision === undefined}
                     autoCapitalize="none"
                     spellCheck={false}
-                    placeholder={draft.revision === undefined ? "https://api.openai.com/v1" : "留空以保留原完整地址"}
+                    placeholder={
+                      draft.revision === undefined
+                        ? draft.engine === "claude"
+                          ? "https://api.anthropic.com"
+                          : "https://api.openai.com/v1"
+                        : "留空以保留原完整地址"
+                    }
                     value={draft.baseUrl}
                     onChange={(event) => change("baseUrl", event.target.value)}
                     aria-describedby="engine-url-hint"
@@ -303,30 +344,37 @@ export function EngineConfigurations({
                       : "填写完整接口地址，不包含查询参数或用户凭据。"}
                   </p>
                 </div>
-                <div className="field">
-                  <Label htmlFor="engine-effort">推理档位</Label>
-                  <select
-                    id="engine-effort"
-                    value={draft.effort}
-                    onChange={(event) => change("effort", event.target.value)}
-                  >
-                    <option value="">引擎模型默认</option>
-                    {["none", "minimal", "low", "medium", "high", "xhigh"].map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="muted">使用引擎返回的模型默认档位；模型不在目录中时，需要手动选择。</p>
-                </div>
+                {draft.engine === "codex" && (
+                  <div className="field">
+                    <Label htmlFor="engine-effort">推理档位</Label>
+                    <select
+                      id="engine-effort"
+                      value={draft.effort}
+                      onChange={(event) => change("effort", event.target.value)}
+                    >
+                      <option value="">引擎模型默认</option>
+                      {["none", "minimal", "low", "medium", "high", "xhigh"].map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="muted">使用引擎返回的模型默认档位；模型不在目录中时，需要手动选择。</p>
+                  </div>
+                )}
                 <div className="field">
                   <Label htmlFor="engine-auth">认证方式</Label>
                   <select id="engine-auth" value={draft.auth} onChange={(event) => change("auth", event.target.value)}>
                     {draft.revision !== undefined && <option value="keep">保留现有认证</option>}
                     <option value="api-key">{draft.revision === undefined ? "API Key" : "替换 API Key"}</option>
-                    <option value="none">无认证</option>
+                    {draft.engine === "codex" && <option value="none">无认证</option>}
                   </select>
                 </div>
+                {draft.engine === "claude" && (
+                  <p className="muted">
+                    Claude 使用 API Key 原生直连，工具环境可继承所选密钥。暂不支持 Bearer、OAuth 或无认证。
+                  </p>
+                )}
                 {draft.auth === "api-key" && (
                   <div className="field">
                     <Label htmlFor="engine-key">API Key</Label>
@@ -396,7 +444,7 @@ export function EngineConfigurations({
                     disabled={busy}
                     onClick={() =>
                       void operation(async () => {
-                        await bridge.deleteEngineConfiguration(draft.id);
+                        await bridge.deleteEngineConfiguration({ id: draft.id, engine: draft.engine });
                         setDraft(fresh());
                         setConfirmDelete(false);
                         setNotice("配置已删除。");
@@ -417,11 +465,29 @@ export function EngineConfigurations({
             <div className="engine-profile-form">
               <h2>一次性导入</h2>
               <p className="muted">
-                只读选择的原生文件，预览后确认导入。之后不再跟踪或覆盖原生配置。当前支持 Responses 与 API Key /
-                无认证，OAuth 和系统钥匙串暂不支持。
+                只读选择的原生文件，预览后确认导入。之后不再跟踪或覆盖原生配置。Claude 只读导入 settings.json
+                中明确的模型、服务地址与 API Key，不读取登录认证文件。
               </p>
               <div className="field">
-                <Label htmlFor="native-config-path">Codex config.toml</Label>
+                <Label htmlFor="import-engine">导入引擎</Label>
+                <select
+                  id="import-engine"
+                  value={importEngine}
+                  disabled={busy || importUnknown}
+                  onChange={(event) => {
+                    setImportEngine(event.target.value as Engine);
+                    setPreview(undefined);
+                    setError(undefined);
+                  }}
+                >
+                  <option value="codex">Codex</option>
+                  <option value="claude">Claude</option>
+                </select>
+              </div>
+              <div className="field">
+                <Label htmlFor="native-config-path">
+                  {importEngine === "claude" ? "Claude settings.json" : "Codex config.toml"}
+                </Label>
                 <Input id="native-config-path" readOnly value={configPath ?? ""} />
                 <Button
                   type="button"
@@ -429,7 +495,9 @@ export function EngineConfigurations({
                   disabled={busy || importUnknown || !ready}
                   onClick={() =>
                     void operation(async () => {
-                      const path = await bridge.chooseNativeEngineFile("config");
+                      const path = await bridge.chooseNativeEngineFile(
+                        importEngine === "claude" ? "claude-config" : "config",
+                      );
                       if (path) {
                         setConfigPath(path);
                         setPreview(undefined);
@@ -440,48 +508,54 @@ export function EngineConfigurations({
                   选择配置文件
                 </Button>
               </div>
-              <div className="field">
-                <Label htmlFor="native-auth-path">auth.json（可选）</Label>
-                <Input id="native-auth-path" readOnly value={authPath ?? ""} />
-                <div className="form-actions">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy || importUnknown || !ready}
-                    onClick={() =>
-                      void operation(async () => {
-                        const path = await bridge.chooseNativeEngineFile("auth");
-                        if (path) {
-                          setAuthPath(path);
-                          setPreview(undefined);
-                        }
-                      })
-                    }
-                  >
-                    选择认证文件
-                  </Button>
-                  {authPath && (
+              {importEngine === "codex" && (
+                <div className="field">
+                  <Label htmlFor="native-auth-path">auth.json（可选）</Label>
+                  <Input id="native-auth-path" readOnly value={authPath ?? ""} />
+                  <div className="form-actions">
                     <Button
                       type="button"
-                      variant="ghost"
-                      disabled={busy || importUnknown}
-                      onClick={() => {
-                        setAuthPath(undefined);
-                        setPreview(undefined);
-                      }}
+                      variant="outline"
+                      disabled={busy || importUnknown || !ready}
+                      onClick={() =>
+                        void operation(async () => {
+                          const path = await bridge.chooseNativeEngineFile("auth");
+                          if (path) {
+                            setAuthPath(path);
+                            setPreview(undefined);
+                          }
+                        })
+                      }
                     >
-                      不使用认证文件
+                      选择认证文件
                     </Button>
-                  )}
+                    {authPath && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={busy || importUnknown}
+                        onClick={() => {
+                          setAuthPath(undefined);
+                          setPreview(undefined);
+                        }}
+                      >
+                        不使用认证文件
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
               <Button
                 type="button"
                 variant="outline"
                 disabled={!configPath || busy || importUnknown || !ready}
                 onClick={() =>
                   void operation(async () => {
-                    setPreview(await bridge.previewCodexImport({ configPath: configPath!, authPath }));
+                    setPreview(
+                      importEngine === "claude"
+                        ? await bridge.previewClaudeImport({ configPath: configPath! })
+                        : await bridge.previewCodexImport({ configPath: configPath!, authPath }),
+                    );
                   })
                 }
               >
@@ -528,7 +602,10 @@ export function EngineConfigurations({
                     onClick={() =>
                       void operation(async () => {
                         try {
-                          const value = await bridge.confirmCodexImport(preview.id);
+                          const value =
+                            importEngine === "claude"
+                              ? await bridge.confirmClaudeImport(preview.id)
+                              : await bridge.confirmCodexImport(preview.id);
                           setImportUnknown(false);
                           setPreview(undefined);
                           setDrafts((current) => ({ ...current, [draft.id]: draft }));

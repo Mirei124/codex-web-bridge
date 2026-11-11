@@ -4,6 +4,7 @@ import type { Agent, AgentDocument, AgentDocumentField } from "@cwb/runtime-core
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
+import { engineName } from "./engine-label";
 import { errorMessage } from "../client";
 import { useAction } from "../use-workbench";
 
@@ -49,7 +50,7 @@ export function AgentConfiguration({
       <header className="workspace-header">
         <div>
           <h1>{agent.name ?? "Agent"} 的配置</h1>
-          <p>Codex · 引擎固定</p>
+          <p>{engineName(agent.engine)} · 引擎固定</p>
         </div>
         <Button type="button" variant="outline" onClick={() => void reload()}>
           读取最新文件

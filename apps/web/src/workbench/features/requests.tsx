@@ -5,6 +5,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { useAction } from "../use-workbench";
+import { requestKind } from "./request-kind";
 import { executionLabels } from "./conversation";
 
 interface Question {
@@ -12,9 +13,10 @@ interface Question {
   question: string;
   isSecret?: boolean;
   isOther?: boolean;
+  multiSelect?: boolean;
   options?: Array<{ label: string; description?: string }>;
 }
-function parseQuestions(params: Record<string, unknown>): Question[] {
+function parseQuestions(params: Record<string, unknown>, allowOther = false): Question[] {
   if (!Array.isArray(params.questions)) return [];
   return params.questions.flatMap((value) => {
     if (!value || typeof value !== "object" || typeof value.id !== "string" || typeof value.question !== "string")
@@ -24,7 +26,8 @@ function parseQuestions(params: Record<string, unknown>): Question[] {
         id: value.id,
         question: value.question,
         isSecret: value.isSecret === true,
-        isOther: value.isOther === true,
+        isOther: allowOther || value.isOther === true,
+        multiSelect: value.multiSelect === true,
         options: Array.isArray(value.options)
           ? value.options.filter(
               (option: unknown): option is { label: string; description?: string } =>
@@ -46,14 +49,16 @@ export function PendingRequest({
 }) {
   const { run, busy, error } = useAction();
   const formId = useId();
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [custom, setCustom] = useState<Record<string, boolean>>({});
+  const [other, setOther] = useState<Record<string, string>>({});
   const [locallySubmitted, setSubmitted] = useState(false);
   const [responseUnknown, setResponseUnknown] = useState(false);
   const submitted =
     locallySubmitted || request.state !== "pending" || request.attempt === undefined || !request.nativeTurnId;
   const params =
     request.params && typeof request.params === "object" ? (request.params as Record<string, unknown>) : {};
-  const questions = parseQuestions(params);
+  const questions = parseQuestions(params, request.engine === "claude" || request.method === "user.questions");
   const supported = Array.isArray(params.availableDecisions)
     ? params.availableDecisions.filter((value): value is string => typeof value === "string")
     : ["accept", "decline", "cancel"];
@@ -78,9 +83,7 @@ export function PendingRequest({
       throw failure;
     }
   };
-  const isApproval = ["item/commandExecution/requestApproval", "item/fileChange/requestApproval"].includes(
-    request.method,
-  );
+  const isApproval = requestKind(request) === "approval";
   return (
     <section className="request-block">
       <h3>
@@ -94,6 +97,14 @@ export function PendingRequest({
                 ? "等待你的批准"
                 : "需要你的回答"}
       </h3>
+      {request.engine === "claude" && typeof params.toolName === "string" && (
+        <p className="field-hint">Claude 工具：{params.toolName}</p>
+      )}
+      {request.engine === "claude" && isApproval && params.input != null && typeof params.input === "object" && (
+        <pre className="command-preview" aria-label="工具操作内容">
+          {JSON.stringify(params.input, null, 2)}
+        </pre>
+      )}
       {typeof params.reason === "string" && <p>{params.reason}</p>}
       {typeof params.command === "string" && <pre className="command-preview">{params.command}</pre>}
       {typeof params.cwd === "string" && <p className="field-hint">工作目录：{params.cwd}</p>}
@@ -174,7 +185,7 @@ export function PendingRequest({
                 );
               }}
             >
-              取消调用
+              {request.engine === "claude" ? "取消执行" : "取消调用"}
             </Button>
           )}
         </div>
@@ -192,11 +203,7 @@ export function PendingRequest({
                 answers: Object.fromEntries(
                   questions.map((question) => [
                     question.id,
-                    [
-                      answers[question.id] === "__custom__"
-                        ? (answers[question.id + "-other"] ?? "")
-                        : (answers[question.id] ?? ""),
-                    ],
+                    [...(answers[question.id] ?? []), ...(custom[question.id] ? [other[question.id] ?? ""] : [])],
                   ]),
                 ),
               }),
@@ -204,55 +211,21 @@ export function PendingRequest({
           }}
         >
           {questions.map((question, index) => (
-            <div className="field" key={question.id}>
-              <Label htmlFor={`question-${formId}-${index}`}>{question.question}</Label>
-              {question.options?.length ? (
-                <select
-                  id={`question-${formId}-${index}`}
-                  name={question.id}
-                  value={answers[question.id] ?? ""}
-                  required
-                  disabled={busy || submitted || disabled}
-                  onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value })}
-                >
-                  <option value="" disabled>
-                    选择一个回答
-                  </option>
-                  {question.options.map((option) => (
-                    <option value={option.label} key={option.label}>
-                      {option.label}
-                      {typeof option.description === "string" ? `：${option.description}` : ""}
-                    </option>
-                  ))}
-                  {question.isOther && <option value="__custom__">其他回答</option>}
-                </select>
-              ) : (
-                <Input
-                  id={`question-${formId}-${index}`}
-                  name={question.id}
-                  type={question.isSecret ? "password" : "text"}
-                  value={answers[question.id] ?? ""}
-                  required
-                  disabled={busy || submitted || disabled}
-                  autoComplete={question.isSecret ? "off" : undefined}
-                  onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value })}
-                />
-              )}
-              {question.isOther && answers[question.id] === "__custom__" && (
-                <>
-                  <Label htmlFor={`question-${formId}-${index}-other`}>其他回答</Label>
-                  <Input
-                    id={`question-${formId}-${index}-other`}
-                    name={`${question.id}-other`}
-                    required
-                    disabled={busy || submitted || disabled}
-                    type={question.isSecret ? "password" : "text"}
-                    value={answers[question.id + "-other"] ?? ""}
-                    onChange={(event) => setAnswers({ ...answers, [question.id + "-other"]: event.target.value })}
-                  />
-                </>
-              )}
-            </div>
+            <QuestionFields
+              key={question.id}
+              question={question}
+              id={`question-${formId}-${index}`}
+              values={answers[question.id] ?? []}
+              custom={!!custom[question.id]}
+              other={other[question.id] ?? ""}
+              disabled={busy || submitted || disabled}
+              onValues={(values) => setAnswers((current) => ({ ...current, [question.id]: values }))}
+              onCustom={(value) => {
+                setCustom((current) => ({ ...current, [question.id]: value }));
+                if (value && !question.multiSelect) setAnswers((current) => ({ ...current, [question.id]: [] }));
+              }}
+              onOther={(value) => setOther((current) => ({ ...current, [question.id]: value }))}
+            />
           ))}
           <Button type="submit" size="sm" disabled={busy || submitted || disabled}>
             {busy ? "正在提交…" : "提交回答"}
@@ -274,12 +247,135 @@ export function PendingRequest({
     </section>
   );
 }
+function QuestionFields({
+  question,
+  id,
+  values,
+  custom,
+  other,
+  disabled,
+  onValues,
+  onCustom,
+  onOther,
+}: {
+  question: Question;
+  id: string;
+  values: string[];
+  custom: boolean;
+  other: string;
+  disabled: boolean;
+  onValues: (values: string[]) => void;
+  onCustom: (value: boolean) => void;
+  onOther: (value: string) => void;
+}) {
+  let token = "__custom__";
+  while (question.options?.some((option) => option.label === token)) token += "_";
+  return (
+    <div className="field">
+      {question.multiSelect && question.options?.length ? (
+        <fieldset className="question-choices">
+          <legend>{question.question}（可多选）</legend>
+          {question.options.map((option, index) => (
+            <label key={index}>
+              <input
+                type="checkbox"
+                name={question.id}
+                value={option.label}
+                checked={values.includes(option.label)}
+                disabled={disabled}
+                required={index === 0 && values.length === 0 && !custom}
+                onChange={(event) =>
+                  onValues(
+                    event.target.checked ? [...values, option.label] : values.filter((value) => value !== option.label),
+                  )
+                }
+              />
+              <span>
+                {option.label}
+                {typeof option.description === "string" && <small>{option.description}</small>}
+              </span>
+            </label>
+          ))}
+          {question.isOther && (
+            <label>
+              <input
+                type="checkbox"
+                checked={custom}
+                disabled={disabled}
+                onChange={(event) => onCustom(event.target.checked)}
+              />
+              <span>其他回答</span>
+            </label>
+          )}
+        </fieldset>
+      ) : (
+        <>
+          <Label htmlFor={id}>{question.question}</Label>
+          {question.options?.length ? (
+            <select
+              id={id}
+              name={question.id}
+              value={custom ? token : (values[0] ?? "")}
+              required
+              disabled={disabled}
+              onChange={(event) => {
+                if (event.target.value === token) onCustom(true);
+                else {
+                  onCustom(false);
+                  onValues([event.target.value]);
+                }
+              }}
+            >
+              <option value="" disabled>
+                选择一个回答
+              </option>
+              {question.options.map((option) => (
+                <option value={option.label} key={option.label}>
+                  {option.label}
+                  {typeof option.description === "string" ? `：${option.description}` : ""}
+                </option>
+              ))}
+              {question.isOther && <option value={token}>其他回答</option>}
+            </select>
+          ) : (
+            <Input
+              id={id}
+              name={question.id}
+              type={question.isSecret ? "password" : "text"}
+              value={values[0] ?? ""}
+              required
+              disabled={disabled}
+              autoComplete={question.isSecret ? "off" : undefined}
+              onChange={(event) => onValues([event.target.value])}
+            />
+          )}
+        </>
+      )}
+      {question.isOther && custom && (
+        <>
+          <Label htmlFor={`${id}-other`}>其他回答</Label>
+          <Input
+            id={`${id}-other`}
+            aria-label={`其他回答：${question.question}`}
+            value={other}
+            required
+            disabled={disabled}
+            type={question.isSecret ? "password" : "text"}
+            onChange={(event) => onOther(event.target.value)}
+          />
+        </>
+      )}
+    </div>
+  );
+}
 export function ActivityPanel({
   bridge,
   executions,
   requests,
+  canReconcile = true,
 }: {
   bridge: DesktopBridge;
+  canReconcile?: boolean;
   executions: StoredExecution[];
   requests: StoredPendingRequest[];
 }) {
@@ -313,7 +409,9 @@ export function ActivityPanel({
                 <div>
                   <p>{execution.input.slice(0, 80)}</p>
                   <span className="field-hint">{executionLabels[execution.status]}</span>
-                  {execution.status === "unknown" ? (
+                  {execution.status === "unknown" && !canReconcile ? (
+                    <p className="field-hint">当前引擎暂不支持原生历史核对。未知执行保持暂停，不会自动重试。</p>
+                  ) : execution.status === "unknown" ? (
                     <Button
                       type="button"
                       variant="outline"

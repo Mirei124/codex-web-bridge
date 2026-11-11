@@ -3,6 +3,7 @@ import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { StoredExecution, StoredPendingRequest } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
+import { requestKind } from "./request-kind";
 import { PendingRequest } from "./requests";
 import { useAction } from "../use-workbench";
 
@@ -17,9 +18,7 @@ type Category = keyof typeof categories;
 function category(request: StoredPendingRequest): Category {
   if (request.state === "unknown" || request.attempt === undefined || !request.nativeTurnId) return "review";
   if (request.state === "responding" || request.state === "submitted") return "submitted";
-  if (["item/commandExecution/requestApproval", "item/fileChange/requestApproval"].includes(request.method))
-    return "approval";
-  return request.method === "item/tool/requestUserInput" ? "input" : "review";
+  return requestKind(request) ?? "review";
 }
 export function AuthorizationPage({
   bridge,
@@ -158,7 +157,14 @@ export function AuthorizationPage({
                     </header>
                     <PendingRequest bridge={bridge} request={request} disabled={!ready} />
                     {kind === "review" && execution && (
-                      <ReviewExecution bridge={bridge} execution={execution} ready={ready} />
+                      <ReviewExecution
+                        bridge={bridge}
+                        execution={execution}
+                        ready={ready}
+                        canReconcile={
+                          !!snapshot.engines.find((value) => value.id === agent?.engine)?.readOnlyReconciliation
+                        }
+                      />
                     )}
                   </li>
                 );
@@ -174,8 +180,10 @@ function ReviewExecution({
   bridge,
   execution,
   ready,
+  canReconcile,
 }: {
   bridge: DesktopBridge;
+  canReconcile: boolean;
   execution: StoredExecution;
   ready: boolean;
 }) {
@@ -183,7 +191,9 @@ function ReviewExecution({
   const [notice, setNotice] = useState<string>();
   return (
     <div className="authorization-review">
-      {execution.status === "unknown" ? (
+      {execution.status === "unknown" && !canReconcile ? (
+        <p className="field-hint">当前引擎暂不支持原生历史核对，未知执行仍保持暂停，不会重发。</p>
+      ) : execution.status === "unknown" ? (
         <Button
           type="button"
           variant="outline"

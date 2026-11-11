@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { Agent, Conversation } from "@cwb/runtime-core";
+import type { Agent, Conversation, EngineAvailability } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -10,12 +10,23 @@ export function CreateAgent({
   bridge,
   onCreated,
   onCancel,
+  engines,
 }: {
   bridge: DesktopBridge;
+  engines: readonly EngineAvailability[];
   onCreated: (agent: Agent) => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState("");
+  const [id] = useState(() => crypto.randomUUID());
+  const [engine, setEngine] = useState<"codex" | "claude" | "">(() =>
+    engines.some((value) => value.id === "codex" && value.available)
+      ? "codex"
+      : engines.some((value) => value.id === "claude" && value.available)
+        ? "claude"
+        : "",
+  );
+  const available = engines.some((value) => value.id === engine && value.available);
   const { run, busy, error, isMounted } = useAction();
   return (
     <section className="creation-pane">
@@ -25,9 +36,9 @@ export function CreateAgent({
         aria-labelledby="agent-form-title"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!name.trim()) return;
+          if (!name.trim() || !engine || !available) return;
           void run(async () => {
-            const agent = await bridge.createAgent({ id: crypto.randomUUID(), engine: "codex", name: name.trim() });
+            const agent = await bridge.createAgent({ id, engine, name: name.trim() });
             if (isMounted()) onCreated(agent);
           });
         }}
@@ -47,7 +58,26 @@ export function CreateAgent({
         </div>
         <div className="field">
           <Label htmlFor="agent-engine">执行引擎</Label>
-          <Input id="agent-engine" value="Codex" readOnly aria-describedby="engine-hint" />
+          <select
+            id="agent-engine"
+            value={engine}
+            required
+            disabled={busy}
+            aria-describedby="engine-hint"
+            onChange={(event) => setEngine(event.target.value as "codex" | "claude")}
+          >
+            {!engine && (
+              <option value="" disabled>
+                选择已安装的引擎
+              </option>
+            )}
+            {(["codex", "claude"] as const).map((value) => (
+              <option key={value} value={value} disabled={!engines.some((item) => item.id === value && item.available)}>
+                {value === "claude" ? "Claude" : "Codex"}
+                {engines.some((item) => item.id === value && item.available) ? "" : "（未安装）"}
+              </option>
+            ))}
+          </select>
           <p id="engine-hint" className="field-hint">
             创建后固定使用此引擎。
           </p>
@@ -61,7 +91,7 @@ export function CreateAgent({
           <Button type="button" variant="ghost" onClick={onCancel}>
             返回
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy || !available}>
             {busy ? "正在创建…" : "创建 Agent"}
           </Button>
         </div>

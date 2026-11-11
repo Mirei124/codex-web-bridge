@@ -23,6 +23,8 @@ export function ConversationView({
   executions,
   canSend,
   canChangeDirectory,
+  canSteer = agent.engine === "codex",
+  canReconcile = agent.engine === "codex",
   agentBlocked,
   steering = [],
 }: {
@@ -32,6 +34,8 @@ export function ConversationView({
   executions: StoredExecution[];
   canSend: boolean;
   canChangeDirectory: boolean;
+  canSteer?: boolean;
+  canReconcile?: boolean;
   agentBlocked: boolean;
   steering?: StoredSteering[];
 }) {
@@ -200,11 +204,18 @@ export function ConversationView({
             {error}
           </p>
         )}
+        {!canSteer && agent.engine === "claude" && (
+          <p className="field-hint">Claude 暂不支持在运行回合中追加消息。普通消息仍按顺序执行。</p>
+        )}
         <div className="composer-footer">
           <span id="composer-hint">
-            {blocked ? "先在右侧核对未确认的执行，再继续工作。" : "Enter 发送，Shift+Enter 换行"}
+            {blocked
+              ? canReconcile
+                ? "先在右侧核对未确认的执行，再继续工作。"
+                : "当前引擎暂不能核对未知执行，Agent 仍保持暂停。"
+              : "Enter 发送，Shift+Enter 换行"}
           </span>
-          {target && (
+          {target && canSteer && (
             <Button
               type="button"
               variant="outline"
