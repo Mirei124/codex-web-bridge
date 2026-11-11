@@ -137,6 +137,9 @@ the related subsystem.
   snapshot entries while formatting and type checks still passed. Do not extract
   lockfile blocks with a parser that assumes every entry has an indented body;
   verify existing resolved versions remain unchanged after a narrow dependency edit.
+  Also validate the snapshot dependency-reference closure: preserving old mapping
+  values does not catch missing leaf snapshots. A later frozen installation exposed
+  35 missing leaves and caused pnpm to re-resolve unrelated optional peer variants.
 - When using Caddy on non-standard HTTPS ports, remember that `https_port` changes the
   listener port but does not by itself guarantee a `Location` header with `:8443`. If a
   deployment must redirect clients to the explicit HTTPS port, add an `http://`

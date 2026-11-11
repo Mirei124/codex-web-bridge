@@ -1,7 +1,7 @@
 # 全局 Skills/MCP 资源库
 
-2026-11-11 开始本批实现。MCP 登记、Agent 选择与真实本机执行已接通；Skill 来源引用及
-资源界面尚待实现，不把原生探测当作这些部分已经完成。
+2026-11-11 开始本批实现。MCP 登记、Agent 选择与真实本机执行已接通；Skill 来源引用
+接口已实现，Skill 原生执行接入和资源界面仍在推进。
 
 ## 已确认范围
 
@@ -115,6 +115,36 @@ Claude SDK 会将直接传入的 MCP 配置序列化到命令行。本实现改�
 通过；Claude 包 11 项通过、1 项 opt-in 跳过，Codex 包 21 项通过、2 项 opt-in 跳过。
 这些检查不构成文件系统沙箱或任意历史内容清洗保证。Codex MCP elicitation 表单/URL
 尚不支持并明确拒绝；普通 MCP 工具沿用各引擎原生授权语义。
+
+## Skill 来源接口检查点
+
+来源登记检查点为 `0e75699`。
+
+`GET/POST /resources/skills` 提供目录引用列表与登记；`GET /resources/skills/:id/source`
+每次重新读取来源，返回正文、名称、描述、树内容 hash 和文件清单。
+`POST /resources/skills/:id/edit` 用 expectedRevision 检测保存冲突；省略 sourceRoot
+保留引用，`DELETE /resources/skills/:id` 仅删除登记，不删除原目录。
+
+登记保留用户选择的绝对路径，另在读取结果中报告 canonicalRoot。根目录为符号链接时，
+后续读取仍跟随所选路径；目录内部链接只允许指向来源树内，读取后作为普通文件内容
+用于运行准备。循环、越界链接、非常规文件或读取期间变化均明确拒绝。
+目录列表不读取各来源，因此某个来源缺失不会让整个资源库不可浏览或无法修复引用。
+
+首批限制为 1000 文件、2000 个目录项、20 层目录、总 16 MiB、单文件 2 MiB。
+SKILL.md 使用严格 YAML 解析，支持 name、description 和 metadata/license/compatibility
+等元数据；工具预授权、hooks、分叉、模型覆盖及加载前动态命令等扩展尚不支持，明确
+报错而不静默剥离。原目录中的可执行文件保留可执行标记，不在登记或查看时执行。
+
+主 Agent 的独立真实 HTTP 验收覆盖只读登记、多行 YAML、支持文件与内部链接、外部
+修改、过期保存、跨 MCP/Skill 的 ID 冲突、未知字段与重复 YAML 拒绝、缺失来源、链接
+目标更新、重启及幂等删除，16 项均通过，期间零模型请求。检查点本身不代表 Skill
+已经进入原生执行；该部分单独验收。
+
+本批增加固定 yaml 依赖时发现旧锁已有 35 个缺失的叶子 snapshot。修复保留原有映射值，
+补全依赖引用闭包；不能只用旧值深度比较作为锁文件完整性证明。对应工程约定已更新。
+主 Agent 独立核对重复映射为零、旧 packages/snapshots 与其他 importer 值不变；新增
+一项 yaml package 和 36 项 snapshot。冻结安装通过，无无关依赖重解析。资源相关
+19 项、服务 runtime 106 项回归及 core/server 构建通过。
 
 ## 实施分批
 
