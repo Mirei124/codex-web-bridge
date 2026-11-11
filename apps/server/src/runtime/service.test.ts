@@ -761,6 +761,7 @@ describe("exact-target durable responses", () => {
     await expect(service.respond("e", 77, { ...target, nativeTurnId: "old", decision: "accept" })).rejects.toThrow(
       "stale",
     );
+    // @ts-expect-error Persistent native grants must also be rejected at the runtime boundary.
     await expect(service.respond("e", 77, { ...target, decision: "acceptForSession" })).rejects.toThrow("单次");
     expect(store.pending()[0]?.state).toBe("pending");
     expect(calls).not.toHaveBeenCalled();

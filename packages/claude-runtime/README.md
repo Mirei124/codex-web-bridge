@@ -26,11 +26,13 @@ Windows process-tree cleanup is explicitly unsupported.
 ## Credential boundary
 
 All checks use disposable loopback fixture keys. Claude's Bash tool was independently
-observed to inherit `ANTHROPIC_API_KEY`; therefore this package must not yet receive
-real product credentials. The product service integration is paused until that
-credential boundary is decided and implemented. OAuth, keyring and unauthenticated
-providers have not been verified and are rejected. No user native configuration,
-credential files or external model endpoint is used by these tests.
+observed to inherit `ANTHROPIC_API_KEY`. On 2026-11-11 the user explicitly chose native
+direct connections and accepted this tool-environment boundary; no internal credential
+gateway is introduced. Host DTOs, events and errors still redact known credentials.
+OAuth, keyring and unauthenticated providers have not been verified and are rejected.
+Static `ANTHROPIC_AUTH_TOKEN` Bearer authentication is also not yet supported; it is
+distinct from OAuth. No user native configuration, credential files or external model
+endpoint is used by these tests.
 
 ## Verification
 

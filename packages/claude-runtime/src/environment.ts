@@ -7,7 +7,7 @@ export interface ClaudeLaunchOptions {
   readonly environment: NodeJS.ProcessEnv;
   readonly model: string;
   readonly baseUrl: string;
-  /** Transport probe only: use disposable fixture credentials until the product credential boundary is implemented. */
+  /** Native direct API-key authentication; tools may inherit the key under the 2026-11-11 decision. */
   readonly authentication: { readonly kind: "api-key"; readonly key: string };
 }
 export function claudeEnvironment(launch: ClaudeLaunchOptions): NodeJS.ProcessEnv {

@@ -12,6 +12,7 @@ import {
   type EngineAdapter,
   type EngineExecution,
   type EngineStartRequest,
+  type NativeRequestTarget,
 } from "@cwb/runtime-core";
 import { StdioCodexTransport } from "./stdio-transport.js";
 
@@ -21,10 +22,7 @@ export interface CodexSessionStore {
   save(conversationId: string, nativeThreadId: string): Promise<void>;
 }
 
-export interface NativeRequestTarget {
-  attempt: number;
-  nativeTurnId: string;
-}
+export type { NativeRequestTarget } from "@cwb/runtime-core";
 
 export interface CodexPendingRequest {
   readonly attempt: number;

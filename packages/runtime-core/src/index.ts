@@ -5,3 +5,5 @@ export * from "./service-contracts.js";
 export * from "./knowledge-contracts.js";
 export * from "./cron-contracts.js";
 export * from "./engine-configuration-contracts.js";
+
+export * from "./native-contracts.js";

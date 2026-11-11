@@ -1,0 +1,37 @@
+import type { EngineAdapter } from "./contracts.js";
+
+/** Host decisions describe a single request; persistent native permission changes are not implied. */
+export type NativeApprovalDecision = "accept" | "decline" | "cancel";
+export type NativePendingKind = "approval" | "input";
+export type NativeUserAnswers = Record<string, string[]>;
+export interface NativeRequestTarget {
+  readonly attempt: number;
+  readonly nativeTurnId: string;
+}
+/** Server composition boundary, independent of any engine's RPC names or wire payloads. */
+export interface NativeAdapter extends EngineAdapter {
+  steerExecution?(executionId: string, attempt: number, nativeTurnId: string, text: string): Promise<void>;
+  inspectTurn?(
+    conversationId: string,
+    cwd: string,
+    nativeTurnId: string,
+  ): Promise<{ status: string; output?: string } | undefined>;
+  /** Optional pure preflight; validation failures must precede the durable response intent. */
+  validateResponse?(
+    executionId: string,
+    requestId: string | number,
+    response: NativeRequestTarget & { decision?: NativeApprovalDecision; answers?: NativeUserAnswers },
+  ): void;
+  respondApproval(
+    executionId: string,
+    requestId: string | number,
+    decision: NativeApprovalDecision,
+    target: NativeRequestTarget,
+  ): Promise<void>;
+  respondUserInput(
+    executionId: string,
+    requestId: string | number,
+    answers: NativeUserAnswers,
+    target: NativeRequestTarget,
+  ): Promise<void>;
+}

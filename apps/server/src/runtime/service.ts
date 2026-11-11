@@ -12,12 +12,15 @@ import {
   type RuntimeEventEnvelope,
   type StoredExecution,
   type StoredSteering,
+  type NativeAdapter,
+  type NativeRequestTarget,
+  type NativeApprovalDecision as ApprovalDecision,
 } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
 import { AgentFiles, AgentFileConflict, contentHash, agentDocumentLimit } from "./agent-files.js";
 import { RuntimeStorage } from "@cwb/storage/runtime";
-import { LocalCodexAdapter, type LocalCodexOptions, type NativeRequestTarget } from "@cwb/codex-runtime";
-import { CodexRpcError, type ApprovalDecision } from "@cwb/codex-client";
+import { LocalCodexAdapter, type LocalCodexOptions } from "@cwb/codex-runtime";
+import { CodexRpcError } from "@cwb/codex-client";
 
 import { RuntimeServiceError } from "./service-errors.js";
 import { KnowledgeService } from "./knowledge-service.js";
@@ -35,26 +38,6 @@ import { readMarkdown } from "./markdown-files.js";
 import { CronService } from "./cron/service.js";
 import { CronActionRegistry } from "./cron/actions.js";
 export { RuntimeServiceError };
-interface NativeAdapter extends EngineAdapter {
-  steerExecution?(executionId: string, attempt: number, nativeTurnId: string, text: string): Promise<void>;
-  inspectTurn?(
-    conversationId: string,
-    cwd: string,
-    nativeTurnId: string,
-  ): Promise<{ status: string; output?: string } | undefined>;
-  respondApproval(
-    executionId: string,
-    requestId: string | number,
-    decision: ApprovalDecision,
-    target: NativeRequestTarget,
-  ): Promise<void>;
-  respondUserInput(
-    executionId: string,
-    requestId: string | number,
-    answers: Record<string, string[]>,
-    target: NativeRequestTarget,
-  ): Promise<void>;
-}
 export interface RuntimeServiceOptions {
   store: RuntimeStorage;
   executable: string;
