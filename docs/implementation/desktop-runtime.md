@@ -84,3 +84,11 @@ Claude 沿用用户已确认的原生 API Key 直连，不增加内部转发。
 ![浅色真实工作台](../../assets/desktop-workbench-light.png)
 
 ![深色真实工作台](../../assets/desktop-workbench-dark.png)
+
+## 资源库与 Agent 资源选择
+
+中央资源库及 Agent 配置已接通真实 Skill/MCP 登记与显式选择。Skill 通过独立原生目录
+选择授权引用来源，Markdown 安全预览与缺源修复不执行脚本；MCP 私密字段不回填。
+版本冲突保留草稿，未知保存先读回核对。两引擎正文/脚本/工具调用、活动轮固定与排队更新、
+重启后原生身份和历史保持均经独立 Electron 验收。Web 105、desktop 30 项回归通过，
+测试实例正常退出并清理。支持字段、可访问性范围与截图见[资源库实现](resource-library.md)。
