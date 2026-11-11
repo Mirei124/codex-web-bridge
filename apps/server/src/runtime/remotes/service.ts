@@ -1,3 +1,4 @@
+import { redactRemotePayload as redact } from "./redaction.js";
 import type {
   RemoteAction,
   RemoteDirectoryListing,
@@ -34,6 +35,7 @@ interface Session {
   forward?: { port: number; close(): Promise<void> };
   token?: string;
   secrets: string[];
+  password?: string;
   generation: string;
   instanceBound?: boolean;
   unsubscribe: () => void;
@@ -52,16 +54,6 @@ interface RemoteOptions {
   sshFactory?: (config: ConstructorParameters<typeof SshConnection>[0]) => SshConnection;
   hostVerifier?: typeof verifyHostKey;
   clock?: () => number;
-}
-function redact(value: unknown, secrets: readonly string[]): unknown {
-  if (typeof value === "string")
-    return secrets.reduce((text, secret) => (secret ? text.replaceAll(secret, "[已隐藏]") : text), value);
-  if (Array.isArray(value)) return value.map((item) => redact(item, secrets));
-  if (record(value))
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [redact(key, secrets) as string, redact(item, secrets)]),
-    );
-  return value;
 }
 /** Server-side only: public state never includes SSH credentials, bearer tokens or a forwarded URL. */
 export class RemoteHostService {
@@ -209,7 +201,7 @@ export class RemoteHostService {
     )
       throw new RemoteError("SSH 密码仅用于密码认证，且不能为空或超限。", 400);
     const active = this.sessions.get(host.id);
-    if (active && password !== undefined && !active.secrets.includes(password))
+    if (active && password !== undefined && active.password !== password)
       throw new RemoteError("已有 SSH 连接使用不同凭据；请先断开再重新认证。", 409);
   }
   private makeSession(host: RemoteHost, password?: string): Session {
@@ -284,7 +276,8 @@ export class RemoteHostService {
       ssh,
       hostId: host.id,
       generation: randomUUID(),
-      secrets: password ? [password] : [],
+      secrets: [],
+      password,
       unsubscribe: () => {},
     };
     session.unsubscribe = ssh.onDisconnect(() => {
@@ -292,6 +285,7 @@ export class RemoteHostService {
       this.sessions.delete(host.id);
       this.clearSelections(host.id, session.generation);
       session.token = undefined;
+      session.password = undefined;
       session.secrets = [];
       session.unsubscribe();
       void session.forward?.close().catch(() => {});
@@ -311,6 +305,7 @@ export class RemoteHostService {
     session.unsubscribe();
     this.clearSelections(id, session.generation);
     session.token = undefined;
+    session.password = undefined;
     session.secrets = [];
     await session.forward?.close();
     session.forward = undefined;
@@ -913,6 +908,7 @@ export class RemoteHostService {
         session.unsubscribe();
         this.clearSelections(id, session.generation);
         session.token = undefined;
+        session.password = undefined;
         session.secrets = [];
         session.ssh.destroyTransport();
         await session.forward?.close();

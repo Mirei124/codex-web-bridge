@@ -15,7 +15,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   for (const close of cleanup.splice(0).reverse()) await close();
 });
-async function setup() {
+async function setup(password = "fixture-ssh-password") {
   const root = await mkdtemp(join(tmpdir(), "cwb-vertical-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
   const remoteDir = join(root, "remote"),
@@ -104,7 +104,7 @@ async function setup() {
     tokenFile: "/token",
   });
   await manager.confirm(preview.previewId, preview.fingerprint);
-  await manager.connect(hostId, "fixture-ssh-password");
+  await manager.connect(hostId, password);
   cleanup.push(() => manager.sealAndStop());
   return { root, directory, store, service, app, manager, managerDir, hostId, instanceId, token, forwardClose };
 }
@@ -253,4 +253,23 @@ it("seals every new remote IO while a detached transport is finishing, including
   expect(manager.runtimeOperations(hostId, instanceId)).toEqual([]);
   resolve();
   await detaching;
+});
+
+it("preserves snapshot schema, IDs, engines and directory grants with a legitimate single-character SSH password", async () => {
+  const { manager, hostId, instanceId, directory } = await setup("a");
+  const created = await manager.mutateRuntime(hostId, instanceId, randomUUID(), "createAgent", {
+    agent: { id: "alpha-agent", engine: "codex", name: "a" },
+  });
+  expect(created.operation.state).toBe("accepted");
+  expect(created.result).toMatchObject({ id: "alpha-agent", engine: "codex", name: "a" });
+  const snapshot = await manager.runtimeSnapshot(hostId, instanceId);
+  expect(snapshot.snapshot).toMatchObject({
+    instanceId,
+    agents: [{ id: "alpha-agent", name: "a" }],
+    engines: expect.arrayContaining([expect.objectContaining({ id: "claude" })]),
+  });
+  expect((await manager.directoryList(hostId, instanceId, directory)).path).toBe(directory);
+  const selected = await manager.selectDirectory(hostId, instanceId, directory);
+  expect(selected.path).toBe(directory);
+  expect(selected.instanceId).toBe(instanceId);
 });
