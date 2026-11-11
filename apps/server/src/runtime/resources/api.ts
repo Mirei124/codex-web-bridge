@@ -29,11 +29,15 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
     const path = request.url.split("?")[0]!;
     if (!path.startsWith("/resources/") && !/^\/agents\/[^/]+\/resources$/.test(path)) return;
     if (!request.body || typeof request.body !== "object" || Array.isArray(request.body)) return;
-    const allowed = path.startsWith("/agents/")
-      ? ["expectedRevision", "resourceIds"]
-      : path.endsWith("/edit")
-        ? ["expectedRevision", ...Object.keys(fields)]
-        : ["id", "transport", ...Object.keys(fields)];
+    const allowed = path.startsWith("/resources/skills")
+      ? path.endsWith("/edit")
+        ? ["expectedRevision", "name", "sourceRoot"]
+        : ["id", "name", "sourceRoot"]
+      : path.startsWith("/agents/")
+        ? ["expectedRevision", "resourceIds"]
+        : path.endsWith("/edit")
+          ? ["expectedRevision", ...Object.keys(fields)]
+          : ["id", "transport", ...Object.keys(fields)];
     if (Object.keys(request.body).some((key) => !allowed.includes(key)))
       throw new ResourceError("资源请求包含当前不支持的字段，未忽略或应用。");
     for (const key of ["env", "headers"]) {
@@ -48,6 +52,39 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
     }
   });
   app.get("/resources/mcp", async () => service.resources.store.list());
+  const skillFields = { name: fields.name, sourceRoot: { type: "string", minLength: 1, maxLength: 8192 } };
+  app.get("/resources/skills", async () => service.resources.skills.list());
+  app.post<{ Body: Record<string, unknown> }>(
+    "/resources/skills",
+    { schema: { body: object({ id, ...skillFields }, ["id", "name", "sourceRoot"]) } },
+    async (request) => service.resources.createSkill(request.body),
+  );
+  app.get<{ Params: { id: string } }>(
+    "/resources/skills/:id/source",
+    { schema: { params: object({ id }, ["id"]) } },
+    async (request) => service.resources.inspectSkill(request.params.id),
+  );
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>(
+    "/resources/skills/:id/edit",
+    {
+      schema: {
+        params: object({ id }, ["id"]),
+        body: object({ ...skillFields, expectedRevision: { type: "integer", minimum: 1 } }, [
+          "expectedRevision",
+          "name",
+        ]),
+      },
+    },
+    async (request) => service.resources.editSkill(request.params.id, request.body),
+  );
+  app.delete<{ Params: { id: string } }>(
+    "/resources/skills/:id",
+    { schema: { params: object({ id }, ["id"]) } },
+    async (request) => {
+      service.resources.removeSkill(request.params.id);
+      return { deleted: true };
+    },
+  );
   app.post<{ Body: Record<string, unknown> }>(
     "/resources/mcp",
     {

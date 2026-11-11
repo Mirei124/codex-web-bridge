@@ -1,14 +1,6 @@
-import { lstatSync } from "node:fs";
-import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { McpResourceSummary } from "@cwb/runtime-core";
-import {
-  documentLimit,
-  ensurePrivateDirectory,
-  MarkdownConflict,
-  readMarkdown,
-  saveMarkdown,
-} from "../markdown-files.js";
+import { PrivateResourceFile } from "./private-file.js";
 import {
   record,
   resourceId,
@@ -48,35 +40,23 @@ function validDocument(value: unknown): value is Document {
 /** Private immutable revisions, atomic file authority. Registration never launches a server. */
 export class McpResourceStore {
   readonly path: string;
+  private readonly file: PrivateResourceFile<Document>;
   constructor(readonly directory: string) {
-    this.path = join(directory, "mcp-resources.json");
-  }
-  private checkDirectory(): void {
-    ensurePrivateDirectory(this.directory);
-    if (process.platform !== "win32" && lstatSync(this.directory).mode & 0o077)
-      throw new ResourceError("资源目录权限过宽，请修复后重试。", 422);
+    this.file = new PrivateResourceFile(directory, "mcp-resources.json", validDocument);
+    this.path = this.file.path;
   }
   private load(): { document: Document; hash: string | null } {
-    try {
-      this.checkDirectory();
-      const info = lstatSync(this.path);
-      if (!info.isFile() || info.isSymbolicLink() || (process.platform !== "win32" && info.mode & 0o077))
-        throw new Error();
-      const file = readMarkdown(this.path),
-        value: unknown = JSON.parse(file.text);
-      if (!validDocument(value)) throw new Error();
-      return { document: value, hash: file.hash };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT")
-        return { document: { version: 1, resources: [], deletedIds: [] }, hash: null };
-      throw new ResourceError("MCP 资源无法安全读取，请检查文件、格式与权限。", 422);
-    }
+    return this.file.load(() => ({ version: 1, resources: [], deletedIds: [] }));
   }
   list(): McpResourceSummary[] {
     const latest = new Map<string, McpDefinition>();
     for (const value of this.load().document.resources)
       if (!latest.has(value.id) || latest.get(value.id)!.revision < value.revision) latest.set(value.id, value);
     return [...latest.values()].map(summarizeMcp);
+  }
+  hasIdentity(id: string): boolean {
+    const { document } = this.load();
+    return document.deletedIds.includes(id) || document.resources.some((item) => item.id === id);
   }
   /** Server-private only; callers must never emit this object as public state. */
   resolve(id: string, revision: number): McpDefinition {
@@ -129,15 +109,6 @@ export class McpResourceStore {
     );
   }
   private persist(document: Document, hash: string | null): void {
-    const serialized = JSON.stringify(document);
-    if (Buffer.byteLength(serialized, "utf8") > documentLimit)
-      throw new ResourceError("资源库容量超过当前限制，未写入；请减少资源或私密字段内容。", 413);
-    try {
-      saveMarkdown(this.path, hash, serialized, () => this.checkDirectory());
-    } catch (error) {
-      if (error instanceof MarkdownConflict) throw new ResourceError("资源文件已变化，请重新读取并核对。", 409);
-      // A write may already have completed: do not misclassify unknown I/O as a safe retry.
-      throw new ResourceError("资源保存结果未确认，请重新读取核对，不要重复创建。", 503);
-    }
+    this.file.save(document, hash);
   }
 }

@@ -9,6 +9,14 @@ export interface McpResourceSummary {
   readonly environmentKeys: readonly string[];
   readonly headerNames: readonly string[];
 }
+export interface SkillResourceSummary {
+  readonly id: string;
+  readonly revision: number;
+  readonly name: string;
+  readonly kind: "skill";
+  /** Read-only authoritative directory reference; the app never writes back to it. */
+  readonly sourceRoot: string;
+}
 
 /** The immutable resource version selected for an execution; contains no credentials. */
 export interface ResourceVersion {

@@ -1,6 +1,8 @@
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import type { AgentResourceSelection, NativeMcpServer, ResourceVersion } from "@cwb/runtime-core";
 import { McpResourceStore } from "./mcp-store.js";
+import { SkillResourceStore } from "./skill-store.js";
+import { readSkillSource } from "./skill-source.js";
 import {
   mcpSecretValues,
   record,
@@ -12,6 +14,7 @@ import {
 
 export class ResourceService {
   readonly store: McpResourceStore;
+  readonly skills: SkillResourceStore;
   constructor(
     directory: string,
     private readonly runtime: RuntimeStorage,
@@ -19,10 +22,13 @@ export class ResourceService {
     private readonly write: <T>(operation: () => T) => T,
   ) {
     this.store = new McpResourceStore(directory);
+    this.skills = new SkillResourceStore(directory);
   }
   create(body: unknown) {
     this.assertWritable();
     if (!record(body)) throw new ResourceError("资源请求格式无效。");
+    if (typeof body.id === "string" && this.skills.hasIdentity(body.id))
+      throw new ResourceError("该资源 ID 已用于 Skill，不能用于 MCP。", 409);
     if (
       Object.keys(body).some(
         (key) => !["id", "name", "transport", "command", "args", "env", "url", "headers"].includes(key),
@@ -99,6 +105,8 @@ export class ResourceService {
       throw new ResourceError("Agent 资源清单已变化，请重新读取后保存。", 409);
     if (!Array.isArray(ids) || ids.length > 100 || !ids.every(resourceId) || new Set(ids).size !== ids.length)
       throw new ResourceError("Agent 资源清单格式无效。");
+    if (ids.some((id) => this.skills.hasIdentity(id)))
+      throw new ResourceError("Skill 原生运行加载尚未接入，本检查点暂不能启用。", 409);
     const known = new Set(this.store.list().map((item) => item.id));
     if (ids.some((id) => !known.has(id))) throw new ResourceError("选中的资源不存在。", 404);
     if (!this.write(() => this.runtime.saveAgentResources(agentId, expectedRevision, ids)))
@@ -150,5 +158,73 @@ export class ResourceService {
     } catch (error) {
       if (error instanceof ResourceError) throw error;
     }
+  }
+  createSkill(body: unknown) {
+    this.assertWritable();
+    if (
+      !record(body) ||
+      Object.keys(body).some((key) => !["id", "name", "sourceRoot"].includes(key)) ||
+      typeof body.sourceRoot !== "string" ||
+      !resourceId(body.id) ||
+      typeof body.name !== "string" ||
+      !body.name.trim() ||
+      body.name.length > 200
+    )
+      throw new ResourceError("Skill 登记请求格式无效。");
+    if (typeof body.id === "string" && this.store.hasIdentity(body.id))
+      throw new ResourceError("该资源 ID 已用于 MCP，不能用于 Skill。", 409);
+    if (this.skills.isDeleted(body.id)) throw new ResourceError("资源 ID 已删除，不能复用。", 410);
+    const source = readSkillSource(body.sourceRoot).inspection;
+    return this.skills.save({
+      id: body.id as string,
+      name: body.name as string,
+      kind: "skill",
+      revision: 1,
+      sourceRoot: source.sourceRoot,
+    });
+  }
+  editSkill(id: string, body: unknown) {
+    this.assertWritable();
+    if (
+      !record(body) ||
+      Object.keys(body).some((key) => !["expectedRevision", "name", "sourceRoot"].includes(key)) ||
+      !Number.isSafeInteger(body.expectedRevision) ||
+      (body.expectedRevision as number) < 1 ||
+      typeof body.name !== "string" ||
+      !body.name.trim() ||
+      body.name.length > 200
+    )
+      throw new ResourceError("Skill 更新请求格式无效。");
+    const previous = this.skills.resolve(id);
+    if (previous.revision !== body.expectedRevision) throw new ResourceError("资源版本已变化，请重新读取后保存。", 409);
+    const root = body.sourceRoot ?? previous.sourceRoot;
+    if (typeof root !== "string") throw new ResourceError("Skill 来源目录格式无效。");
+    const source = readSkillSource(root).inspection;
+    return this.skills.save(
+      {
+        ...previous,
+        name: body.name as string,
+        revision: (body.expectedRevision as number) + 1,
+        sourceRoot: source.sourceRoot,
+      },
+      body.expectedRevision as number,
+    );
+  }
+  inspectSkill(id: string) {
+    return readSkillSource(this.skills.resolve(id).sourceRoot).inspection;
+  }
+  removeSkill(id: string): void {
+    this.assertWritable();
+    this.skills.remove(id, () => {
+      if (
+        this.runtime.resourceBound(id) ||
+        this.runtime
+          .executions()
+          .some(
+            (e) => e.resources?.some((r) => r.id === id) && !["completed", "failed", "cancelled"].includes(e.status),
+          )
+      )
+        throw new ResourceError("Skill 仍被 Agent 或未完成执行引用，不能删除。", 409);
+    });
   }
 }

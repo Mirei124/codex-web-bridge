@@ -30,7 +30,8 @@
     "@cwb/codex-runtime": "workspace:*",
     "cron-parser": "5.10.4",
     "smol-toml": "1.9.1",
-    "@cwb/claude-runtime": "workspace:*"
+    "@cwb/claude-runtime": "workspace:*",
+    "yaml": "2.8.3"
   },
   "devDependencies": {
     "@types/ws": "^8.5.13",
