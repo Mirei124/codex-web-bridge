@@ -43,7 +43,11 @@ status: in_progress
 
 ## Next Step
 
-核心、本机 Codex/SQLite/API 与 Electron/shadcn 真实链路、保留会话切目录及原生插话已接通。Agent 文件配置已通过真实模型提示词快照与外部修改冲突验证，详见 docs/implementation/agent-configuration.md；memory 不自动注入。用户已选择保留严格串行并暂缓等待释放（原生 pending 不能证明模型流/并行工具静止）。授权管理基础整页与精确目标响应已接通，单次允许/拒绝、筛选及浅深主题经独立 Electron 验证。每执行设备全局知识库的本机浏览/编辑/关键词搜索真实链路也已接通并独立验收；受控工具引用仍待后续实现，不自动注入或同步。服务端通用 cron 与真实桌面计划页已实现：绑定已有会话持续复用，使用执行设备本地时区；暂停时已入队本轮继续、未入队合并项保留，明确失败耗尽安全重试后自动暂停。未知副作用不盲重放。HTTP 与真实 Electron 受控验收通过，详见 docs/implementation/cron-runtime.md。用户已确认配置改为初始化可导入原生配置、后续自主维护；自有 Codex 配置的显式导入/私密存储基础 cfd8c3c 已完成并通过独立文件验收；配置CRUD4191192、Agent选择/实际执行与模型默认档位7d2df3b已完成并通过真实Codex回环验收；Electron初始化导入、中央配置管理与Agent显式选择968445f也已完成，并经真实窗口/原生选择器/重启验收；当前支持Codex API Key/无认证。后续逐引擎接认证兼容与Claude、Skills/MCP真实应用、远端等模块。不持续同步或写回原生配置。用户明确旧版数据丢弃、不做兼容，因此不建设历史迁移或 legacy 执行分支；新会话直接使用应用私有历史目录，不删除原生 CLI 数据。Claude、远端及其他模块仍待独立检查点推进。Skills/MCP 为全局登记、各 Agent 显式选择，不加项目覆盖；实际引擎应用仍待实现。用户尚未完成最终界面或 macOS 验收，后台资源退出、安装包与平台窗口行为仍待验收。
+核心严格串行、SQLite/API、Codex 与 Electron/shadcn 实际工作区、Agent 文件、全局知识库、授权管理和通用 cron 的本机基础均已完成相应检查点，详细范围与限制以 Evidence 文档为准。自有 Codex 配置的服务/桌面链路及模型默认档位已独立验收。
+
+Claude 独立适配器01dbff3、共享契约f3e85c8、多引擎配置85c13c7及本机服务装配已完成；主Agent独立验证真实CLI回环的配置版本冻结、同原生ID换Key/切目录/重启、审批/提问、无效答案保留pending、引擎缺失及明确路径校验。用户确认原生直连，接受Claude Bash继承所选Key，不增加内部转发。具体证据及154项相关回归见claude-adapter-notes.md、engine-configuration.md。Claude只读终态核对与插话、Windows进程树退出尚未支持；unknown不重放。
+
+下一批串行接入Claude的窄Electron能力、中央配置界面与固定引擎Agent创建，按真实可用能力显示入口并独立桌面验收。随后继续资源库/Skills/MCP、远端服务、群聊与内嵌浏览器等既定功能。macOS原生账户隔离、安装包与最终人工验收尚未完成。四项Acceptance保持未勾选，不将本机后端检查点当作全部产品完成。
 
 ## Change History
 
@@ -106,3 +110,5 @@ status: in_progress
 - 2026-11-11：用户同意继续 Claude 执行层；固定 SDK0.3.321/CLI2.1.321 的会话恢复、切目录、提示词、审批/问答与加载隔离受控探测通过独立复跑。开始独立适配器检查点，尚未接入服务或桌面，不改变严格串行和未知结果不重放规则。详见claude-adapter-notes.md。
 
 - 2026-11-11：独立Claude适配器与生命周期检查点已实现，主Agent独立运行8项回归及1项真实CLI回环验收全部通过。实际发现Claude Bash继承供应商Key，已请用户选择内部转发或接受原生环境可见；在答复前不接通真实密钥产品入口，服务/桌面尚未注册。具体能力、验证及Windows限制见claude-adapter-notes.md。
+
+- 2026-11-11：用户确认“沿用原生直连方式”，解除Claude凭据转发待定项；配置与多引擎服务继续串行实现。独立HTTP/真实CLI验收及既有Codex回归通过，下一步为Claude桌面链路；密钥进入本Claude工具环境是已接受行为，其他配置/引擎密钥仍隔离，公开展示脱敏。154项相关回归通过、3项opt-in跳过；锁文件重复项已修复且独立语义比对确认未改变旧依赖解析。详见engine-configuration.md与工程约定。

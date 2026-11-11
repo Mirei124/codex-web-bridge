@@ -129,6 +129,11 @@ the related subsystem.
 
 ### Deployment And Packaging
 
+- When editing `pnpm-lock.yaml`, validate YAML mapping keys for duplicates as well
+  as frozen installation. A manual block merge once duplicated inline `name: {}`
+  snapshot entries while formatting and type checks still passed. Do not extract
+  lockfile blocks with a parser that assumes every entry has an indented body;
+  verify existing resolved versions remain unchanged after a narrow dependency edit.
 - When using Caddy on non-standard HTTPS ports, remember that `https_port` changes the
   listener port but does not by itself guarantee a `Location` header with `:8443`. If a
   deployment must redirect clients to the explicit HTTPS port, add an `http://`

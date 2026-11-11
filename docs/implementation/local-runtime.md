@@ -1,6 +1,6 @@
 # 本机真实运行时原型
 
-这是模块化重写的服务端入口，与旧 Bridge、纯界面 Demo 并存。当前支持本机 Codex 的 Agent/会话创建、真实执行、原生审批/输入、取消、SQLite 持久化、HTTP 查询与 SSE 事件流。Electron 工作区已接入，见[桌面说明](desktop-runtime.md)；Claude 与远端服务尚未接入。
+这是模块化重写的服务端入口，与旧 Bridge、纯界面 Demo 并存。当前支持本机 Codex/Claude 的 Agent/会话创建、真实执行、原生审批/输入、取消、SQLite 持久化、HTTP 查询与 SSE 事件流。Electron 的 Codex 工作区已接入，见[桌面说明](desktop-runtime.md)；Claude 桌面入口与远端服务尚未接入。
 
 ## 启动
 
@@ -11,7 +11,7 @@ pnpm --filter @cwb/server... build
 node apps/server/dist/runtime/cli.js --data-dir /tmp/cwb-product-runtime --token-file /tmp/cwb-product-runtime/local-token --port 0
 ```
 
-也可使用 `pnpm --filter @cwb/server run dev:runtime` 加相同参数。`--codex` 可指定绝对可执行路径；省略时从绝对 PATH 目录解析。不会改写用户的模型、供应商或登录配置。真实执行沿用本机 Codex 认证与配置，会产生原生会话历史和模型用量。
+也可使用 `pnpm --filter @cwb/server run dev:runtime` 加相同参数。`--codex` / `--claude` 可指定绝对可执行路径；省略时从 PATH 的绝对目录发现，缺少一个引擎不阻止其他引擎启动，显式无效路径则报错。执行使用应用自有配置，必须先创建或显式导入配置并绑定到同引擎 Agent，不自动沿用原生登录态或改写原生用户配置。真实执行会产生应用管理的原生会话历史和模型用量。配置 API 见[自有引擎配置](engine-configuration.md)。
 
 服务只绑定 `127.0.0.1`，启动日志输出实际端口与 token 文件路径，不输出 token。新 token 文件权限为 0600；已有 token 文件权限过宽会报错。所有 API 都要求 `Authorization: Bearer <文件中的值>`，不提供产品账号注册。
 
@@ -19,7 +19,7 @@ node apps/server/dist/runtime/cli.js --data-dir /tmp/cwb-product-runtime --token
 
 ## 最小调用示例
 
-把 `CWB_RUNTIME_URL` 改为启动时打印的地址。以下代码在临时目录启动一个真实模型回合，只要求回复固定字符串，不请求工具；它不是默认测试的一部分。
+把 `CWB_RUNTIME_URL` 改为启动时打印的地址。先通过配置 API 或桌面建立一份可用的 Codex 应用配置；以下代码选择已存在的配置，在临时目录启动一个真实模型回合，只要求回复固定字符串，不请求工具；它不是默认测试的一部分。
 
 ```sh
 CWB_RUNTIME_URL=http://127.0.0.1:实际端口 CWB_RUNTIME_TOKEN_FILE=/tmp/cwb-product-runtime/local-token python3 - <<'PY'
@@ -41,8 +41,12 @@ def api(method, path, payload=None):
         return json.load(response)
 
 agent_id, conversation_id, execution_id = [str(uuid.uuid4()) for _ in range(3)]
+profiles = api('GET', '/engine-configurations?engine=codex')
+if not profiles:
+    raise RuntimeError('Create or import an application-managed Codex configuration first')
 with tempfile.TemporaryDirectory(prefix='cwb-http-smoke-') as cwd:
     api('POST', '/agents', {'id': agent_id, 'engine': 'codex'})
+    api('POST', '/agents/' + agent_id + '/engine-configuration', {'configurationId': profiles[0]['id']})
     api('POST', '/conversations', {'id': conversation_id, 'agentId': agent_id, 'cwd': cwd})
     api('POST', '/executions', {
         'id': execution_id, 'conversationId': conversation_id,
@@ -67,8 +71,9 @@ PY
 | 路由                                | 用途                                                      |
 | ----------------------------------- | --------------------------------------------------------- |
 | GET `/health`                       | 持久化/生命周期健康状态                                   |
+| GET `/engines`                      | 引擎可用状态与能力                                        |
 | GET `/snapshot`                     | Agent、会话、执行、待处理请求与一致的事件游标             |
-| POST `/agents`                      | 创建固定引擎的 Agent，目前只支持 codex                    |
+| POST `/agents`                      | 创建固定引擎的 Agent，支持可用的 codex / claude           |
 | POST `/conversations`               | 创建固定 Agent 的会话与绝对工作目录                       |
 | POST `/conversations/:id/directory` | 空闲时切换已有目录，保留原会话与 native thread            |
 | POST `/steering`                    | 记录并追加到指定 active turn；重复相同 ID 只读返回        |
@@ -84,7 +89,8 @@ PY
 插话 body 为 `{id, conversationId, executionId, attempt, nativeTurnId, input}`，目标字段取 snapshot
 当前 running 执行。`accepted` 仅表示原生接受，不表示已经消费；`rejected` 明确未接受，
 `sending`/`unknown` 不得自动用新 ID 重发。相同 ID/内容重复请求只读返回原记录。
-追加记录在 snapshot.steering 和 steering.updated 事件中，原 execution.input 不变。
+追加记录在 snapshot.steering 和 steering.updated 事件中，原 execution.input 不变。该能力当前
+仅支持 Codex；Claude 明确拒绝，不将插话变成新的模型回合。
 
 审批 body 为 `{executionId, requestId, attempt, nativeTurnId, decision}`，decision 仅支持 accept、decline、cancel。用户输入使用 `{executionId, requestId, attempt, nativeTurnId, answers}`，answers 为问题 ID 到字符串数组的映射。接口返回 submitted 表示已发送，不代表原生操作已执行成功；原生确认或执行结束后使待处理项失效。未知/过期请求不能继续批准。
 
@@ -95,10 +101,10 @@ PY
 - 执行意图、running/attempt 状态、输出和终态均先写 SQLite，再启动底层或发布事件。观察者不是数据库提交路径。
 - 写入失败使服务 faulted，阻止新执行以及已排队项绕过；不会把内存状态当作已落库。输出保存失败会停止当前 owned app-server，而不是让异常穿透协议回调杀死 daemon。
 - 重启不重放：原 running/retrying 变为 unknown，queued 变为 paused；unknown 锁住对应 Agent，其他 Agent 可运行。此状态投影不等于已核实原生停止。
-- 只有找到对应 native turn 的明确终态，核对接口才能解除 unknown；历史不可读、没有 turn ID 或仍运行时保持 unknown。读取完整历史是当前原型限制，后续可分页。
+- Codex 只有找到对应 native turn 的明确终态，核对接口才能解除 unknown；历史不可读、没有 turn ID 或仍运行时保持 unknown。Claude 只读终态核对尚未实现，保持 unknown，不借用 Codex 历史处理。
 - SIGINT/SIGTERM 先尝试取消所有本服务拥有的运行与排队项，停止失败会传播并保留 API/数据库用于检查。自然完成与取消竞态以实际终态为准，不把 completed/unknown 覆盖为 cancelled。
 - 模型回合与后台终端资源不是同一生命周期。此原型尚未实现所有后台终端的清理确认，不能声称关闭服务等于所有 detached 工具进程停止。
-- 切目录保留会话、等待时释放执行位、工具边界插入、长期授权管理、完整配置与插件工具注册尚未接入。cc-switch/Claude、远端 SSH 与 Electron 集成仍属后续检查点。
+- 两引擎均已验证保留原生身份切目录；等待不释放 Agent 执行位。应用自主配置管理已替代 cc-switch。长期授权、资源工具启用、Claude 桌面入口和远端 SSH 等仍属后续检查点。
 
 ## 检查
 

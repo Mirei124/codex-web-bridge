@@ -2,7 +2,8 @@
 
 依据 [2026-11-10 产品决定](../product/decisions-2026-11-10.md)：初始化允许导入已有原生配置，
 之后由应用自主维护，覆盖 cc-switch 必须复用约束。旧版应用数据无需兼容，不迁移旧会话；
-不删除或持续修改原生 CLI 文件。当前实现先覆盖已有真实适配器 Codex，不声称 Claude 已接入。
+不删除或持续修改原生 CLI 文件。Codex 的服务与桌面配置已接通；Claude 的本机服务接入
+进展见文末，桌面入口仍待后续实现。各引擎的认证及控制能力分别验证，不共用能力声明。
 
 ## 检查点：受控导入与私密存储
 
@@ -10,7 +11,7 @@
 `smol-toml` 解析 TOML，不复制 cc-switch 算法、不引入 Rust。构造服务或读取已保存配置时
 不会检查原生目录；只有显式预览请求才读取指定的常规 UTF-8 配置/认证文件。
 
-当前导入顶层选中的单个 Responses 供应商、模型与推理档位。支持进程环境变量 `env_key`
+Codex 导入顶层选中的单个 Responses 供应商、模型与推理档位。支持进程环境变量 `env_key`
 的一次性密钥导入、内联 Bearer，以及原生文件中的官方 API Key；环境缺失明确不可确认。
 无认证配置保留为无认证。选中 profile、OAuth、Keyring、认证命令及未支持的路由/模型字段
 阻止确认，不能默认为可执行。此为阶段支持范围，后续认证和更多原生格式仍需接入。
@@ -139,8 +140,48 @@ HTTP省略字段后实际启动仍保留完整路径/密钥的回归（配置/AP
 [深色配置页](../../assets/desktop-engine-configuration-dark.png)、
 [Agent显式选择](../../assets/desktop-agent-engine-selection.png)。
 
+## Claude 本机服务与多引擎配置
+
+2026-11-11 用户选择原生直连；应用不增加内部凭据转发，接受 Claude Bash 可继承所选
+API Key，公开结果仍脱敏。共享契约检查点 `f3e85c8` 将原生执行目标、单次授权决定及
+答案接口移入 runtime-core，业务层不依赖 Codex RPC 类型。配置检查点 `85c13c7` 扩展
+私密文档为按 engine 区分的配置；同一 ID 的 engine 不可跨版本更改，Agent 只能选择
+与自身引擎一致的配置，错误引擎路径不能编辑或删除另一引擎配置。
+
+Claude 配置 API 使用 `/engine-configurations/claude` 及其 `/:id`、`/import-preview`、
+`/import-confirm` 路径，编辑省略地址或认证时仍保留完整私密值。导入只读取显式选择的
+settings.json：提取明确模型及 env 内 API Key、可选 API 地址；未指定地址使用 Anthropic
+原生默认端点。执行策略、Hook、MCP、插件等显示排除说明且不执行。不同来源的模型冲突、
+尚未支持的路由或认证字段会阻止确认；不执行 helper、不读取登录认证文件。
+静态 `ANTHROPIC_AUTH_TOKEN` Bearer 与 OAuth 分别说明，当前均不转换成 API Key。
+
+两类配置共用私有文档 `engine-configuration/codex-configurations.json`；文件名保留，
+其中 engine 字段是实际类型依据。删除同时清理私密版本及密钥，保留无秘密的引擎身份
+tombstone，保证同引擎重复删除幂等、错误引擎路径拒绝、旧导入确认返回 410。
+`GET /engine-configurations?engine=claude` 可按引擎筛选摘要。
+
+服务检查点 `ea66438` 按 Agent.engine 注册执行层。`GET /engines` 和 snapshot.engines 提供可用状态与
+能力；CLI 支持 `--claude ABSOLUTE_PATH`，也可从 PATH 的绝对目录发现引擎。显式无效路径
+在创建运行数据前报错。只安装 Claude 时仍可启动，已有缺失引擎的 Agent 保留可见，其
+执行入口明确拒绝。Claude 使用稳定的 `claude-homes/<agentId>`，不因模型、供应商、项目
+或工作目录改变而移动；启动环境去除其他引擎控制变量及其他配置密钥。
+
+Claude 沿用配置版本在开始执行时冻结的规则，不套用 Codex 推理档位。授权原生方法保留
+`tool.approval` / `user.questions`，附带 engine、kind 及精确执行目标；问题公开 ID 为
+q0/q1 等，回答在持久化发送意图前校验，再映射回原题。等待时不释放 Agent 执行位。
+原生插话与只读终态核对暂未支持，unknown 保留并阻止重放。
+
+独立配置验收通过 17 项相关回归及真实 HTTP schema 检查，覆盖省略字段、源文件独立、
+权限、删除幂等和不复活。真实服务 CLI → Claude Code `2.1.321` → 回环 Messages SSE
+验证活动配置固定、排队采用新版本、换 Key/切目录/服务重启后同原生 ID 与历史保留，
+以及多题回答、无效答案 400 保持 pending、公开参数脱敏后批准仍使用原始 Write 输入。
+另以仅 node 的 PATH 加显式 Claude 路径验证缺失 Codex 不阻止启动；无效显式路径退出 1
+且未创建数据。既有真实 Codex 回环全链路回归通过。测试均使用临时 fixture，无用户原生
+凭据或外部模型请求；owned 服务退出 0、锁和临时目录已清理。
+
 ## 后续范围
 
-当前实际支持Codex Responses的API Key/无认证配置；OAuth/Keyring及Claude原生认证/执行
-需分别接入验证。更多原生profile、模型目录定制与其他字段仍在阶段范围之外，不自动使用
-原目录兜底。远端执行设备接入、其他资源工具与macOS安装包验收仍由后续独立检查点承担。
+当前 Codex 支持 Responses API Key/无认证，Claude 本机服务支持 API Key；Claude 桌面
+入口、OAuth/Keyring/静态 Bearer、只读历史核对与插话仍待后续验证。更多原生 profile、
+模型目录定制与其他字段不自动使用原目录兜底。远端执行设备、其他资源工具与 macOS
+安装包验收仍由后续独立检查点承担。Claude 在 Windows 上尚不支持确认进程树退出。
