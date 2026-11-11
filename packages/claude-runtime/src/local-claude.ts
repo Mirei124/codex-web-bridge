@@ -14,7 +14,7 @@ import {
 } from "@cwb/runtime-core";
 import { claudeEnvironment, redactClaude, type ClaudeLaunchOptions } from "./environment.js";
 import { OwnedClaudeProcess } from "./owned-process.js";
-import { assertClaudeMcpReady, claudeMcpConfiguration } from "./mcp.js";
+import { assertClaudeMcpReady, writeClaudeMcpFile } from "./mcp.js";
 export type ClaudeRequestTarget = NativeRequestTarget;
 export interface ClaudePendingRequest extends ClaudeRequestTarget {
   readonly executionId: string;
@@ -214,6 +214,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
     let finishPromise: Promise<void> | undefined,
       outcome: { result?: { output?: string; cancelled?: boolean }; error?: unknown } | undefined;
     let releasePrompt = () => {};
+    let mcpFile: ReturnType<typeof writeClaudeMcpFile>;
     const diagnostic = (failure: unknown) => {
       try {
         this.options.onLifecycleError?.(id, failure);
@@ -246,6 +247,8 @@ export class LocalClaudeAdapter implements NativeAdapter {
         try {
           handle?.close();
           await owner.stop();
+          mcpFile?.remove();
+          mcpFile = undefined;
           for (const [requestId, pending] of active.pending) {
             pending.resolve({ behavior: "deny", message: "The execution has ended" });
             try {
@@ -273,6 +276,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
         launch = await this.options.prepareLaunch(request);
         if (cancelled || closed) return;
         const environment = claudeEnvironment(launch);
+        mcpFile = writeClaudeMcpFile(launch.homeDirectory, launch.mcpServers ?? {});
         const previous = await this.options.sessions.load(request.conversation.id);
         if (cancelled || closed) return;
         const sessionId = previous ?? randomUUID();
@@ -312,7 +316,8 @@ export class LocalClaudeAdapter implements NativeAdapter {
             },
             settingSources: [],
             strictMcpConfig: true,
-            mcpServers: claudeMcpConfiguration(launch.mcpServers ?? {}),
+            mcpServers: {},
+            ...(mcpFile ? { extraArgs: { "mcp-config": mcpFile.path } } : {}),
             plugins: [],
             skills: [],
             tools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "AskUserQuestion"],

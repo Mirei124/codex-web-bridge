@@ -2,7 +2,7 @@
 
 A real, isolated TypeScript Agent SDK adapter, pinned to SDK `0.3.321` / Claude Code
 `2.1.321`. The local server now registers Codex and Claude independently; the
-Claude desktop interface is the next checkpoint. Missing engines remain visible
+desktop uses the same service through its narrow bridge. Missing engines remain visible
 as unavailable without preventing the other engine or stored projections loading.
 
 The adapter commits native session/user-message identity through awaited callbacks
@@ -11,15 +11,22 @@ and cancellation wait for confirmed process-group exit. Failed shutdown holds th
 execution open for an explicit stop retry. Missing terminal results remain unknown,
 with no automatic replay. Waiting for native approval or input keeps the Agent slot.
 
-Native settings sources, skills, plugins and MCP discovery are disabled. A fixed
+Native settings sources, skills, plugins and automatic MCP discovery are disabled. A fixed
 built-in tool roster excludes native scheduling and extra Agent/Skill tools. Native
 permissions still decide which ordinary tools require a callback: safe commands can
 be approved by the engine without `canUseTool`. The callback is not a universal
 sandbox. Machine-managed policy is outside this application's control.
 
+Explicit application-selected MCP stdio and Streamable HTTP servers are supported.
+The prompt generator stays held until every selected server is connected; an empty
+tool catalog is valid, while failed/unknown/missing connections prevent model input.
+MCP credentials use a unique 0600 file under the Agent's private home instead of
+SDK `--mcp-config` JSON arguments. That file is removed only after confirmed owned
+process-group exit. Failed first initialization does not pin an empty native session.
+
 Frozen conversation instructions append to the `claude_code` system preset on
 start and resume. Terminal text and pending display data redact the configured
-fixture credential. Native responses use the original in-memory tool parameters;
+provider credential; the service also protects selected MCP secret values. Native responses use the original in-memory tool parameters;
 answers use host IDs (`q0`, `q1`, …), validate all questions and single/multiple
 selections in a pure preflight before the durable response intent, then convert back
 to the SDK's original-question string map. Duplicate question text is refused rather

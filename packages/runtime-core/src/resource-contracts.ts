@@ -15,6 +15,11 @@ export interface ResourceVersion {
   readonly id: string;
   readonly revision: number;
 }
+export interface AgentResourceSelection {
+  readonly agentId: string;
+  readonly revision: number;
+  readonly resourceIds: readonly string[];
+}
 
 /** Server-to-adapter launch input only; never a public DTO. Command is already resolved. */
 export type NativeMcpServer =

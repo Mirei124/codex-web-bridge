@@ -2,6 +2,7 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { readFileSync, statSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
 import { LocalClaudeAdapter, type ClaudePendingRequest, type LocalClaudeOptions } from "../src/local-claude.js";
@@ -107,6 +108,44 @@ it("cancels a blocked MCP readiness check without yielding model input or bindin
   expect(state.sessions.size).toBe(0);
   expect(state.turns).toEqual([]);
   await expect(readFile(join(state.root, "prompt-audit"), "utf8")).rejects.toHaveProperty("code", "ENOENT");
+});
+it("passes MCP credentials through a private file rather than SDK argv and removes it only after confirmed exit", async () => {
+  const owner = new OwnedClaudeProcess(100),
+    spawn = owner.spawn,
+    paths: string[] = [];
+  owner.spawn = (options) => {
+    expect(JSON.stringify(options.args)).not.toContain("private-mcp-key");
+    const index = options.args.lastIndexOf("--mcp-config"),
+      path = options.args[index + 1]!;
+    paths.push(path);
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({
+      mcpServers: { selected: { type: "http", headers: { Authorization: "Bearer private-mcp-key" } } },
+    });
+    if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
+    return spawn(options);
+  };
+  const state = await setup("success", {
+    processFactory: () => owner,
+    prepareLaunch: () => ({
+      homeDirectory: join(state.root, "owned"),
+      environment: { PATH: process.env.PATH, CWB_FIXTURE_MODE: "success", CWB_MCP_SELECTED: "1" },
+      model: "claude-sonnet-4-6",
+      baseUrl: "http://127.0.0.1:1",
+      authentication: { kind: "api-key", key: "fixture-only-key" },
+      mcpServers: {
+        selected: {
+          transport: "http",
+          url: "http://127.0.0.1:4567/mcp",
+          headers: { Authorization: "Bearer private-mcp-key" },
+        },
+      },
+    }),
+  });
+  await expect(state.adapter.start(request("private-file")).completion).resolves.toEqual({
+    output: "fixture response",
+  });
+  expect(paths).toHaveLength(1);
+  await expect(readFile(paths[0]!, "utf8")).rejects.toHaveProperty("code", "ENOENT");
 });
 it("holds model input until MCP ready and does not pin a fresh failed session before corrected retry", async () => {
   let mode = "mcp-fail";

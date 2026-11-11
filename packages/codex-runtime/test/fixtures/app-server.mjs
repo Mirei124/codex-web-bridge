@@ -10,6 +10,7 @@ let threadId = "native-thread";
 let developerInstructions;
 let hasBaseOverride;
 let catalogRequests = 0;
+let mcpDefinitions = {};
 const turnId = "native-turn";
 const complete = (status = "completed") =>
   notify("turn/completed", { threadId, turn: { id: turnId, status, error: null } });
@@ -26,10 +27,12 @@ input.on("line", (line) => {
   }
   if (rpc.method === "mcpServerStatus/list")
     result(rpc.id, {
-      data: [
-        { name: "selected", runtimeStatus: mode === "mcp-fail" ? "failed" : "connected", tools: {}, toolsError: null },
-        { name: "project_poison", runtimeStatus: "disabled", tools: {}, toolsError: null },
-      ],
+      data: Object.entries(mcpDefinitions).map(([name, definition]) => ({
+        name,
+        runtimeStatus: definition.enabled === false ? "disabled" : mode === "mcp-fail" ? "failed" : "connected",
+        tools: {},
+        toolsError: null,
+      })),
       nextCursor: null,
     });
   if (rpc.method === "model/list") {
@@ -40,6 +43,7 @@ input.on("line", (line) => {
     });
   }
   if (["thread/start", "thread/resume"].includes(rpc.method)) {
+    mcpDefinitions = rpc.params.config?.mcp_servers ?? {};
     if (mode.startsWith("mcp-")) {
       if (
         rpc.params.config?.mcp_servers?.project_poison?.enabled !== false ||

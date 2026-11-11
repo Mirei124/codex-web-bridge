@@ -1,5 +1,34 @@
 import type { McpServerConfig, Query } from "@anthropic-ai/claude-agent-sdk";
 import { EngineFailure, type NativeMcpServer } from "@cwb/runtime-core";
+import { closeSync, fsyncSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+
+/** SDK mcpServers serializes credentials into --mcp-config argv; pass a private file instead. */
+export function writeClaudeMcpFile(
+  home: string,
+  selected: Readonly<Record<string, NativeMcpServer>>,
+): { path: string; remove(): void } | undefined {
+  if (!Object.keys(selected).length) return undefined;
+  const path = join(home, ".claude", `.cwb-mcp-${randomUUID()}.json`);
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, "wx", 0o600);
+    writeFileSync(fd, JSON.stringify({ mcpServers: claudeMcpConfiguration(selected) }), "utf8");
+    fsyncSync(fd);
+    closeSync(fd);
+    fd = undefined;
+    return { path, remove: () => rmSync(path, { force: true }) };
+  } catch {
+    if (fd !== undefined) closeSync(fd);
+    try {
+      rmSync(path, { force: true });
+    } catch {
+      /* Rollback only; no native process received this file. */
+    }
+    throw new EngineFailure("无法创建私有 MCP 运行配置，尚未提交模型回合。");
+  }
+}
 
 export function claudeMcpConfiguration(
   selected: Readonly<Record<string, NativeMcpServer>>,

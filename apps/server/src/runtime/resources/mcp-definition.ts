@@ -1,5 +1,4 @@
-import { constants } from "node:fs";
-import { access, realpath, stat } from "node:fs/promises";
+import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import type { McpResourceSummary } from "@cwb/runtime-core";
 
@@ -79,7 +78,7 @@ export function validMcpDefinition(value: unknown): value is McpDefinition {
       !stringMap(value.env, false)
     )
       return false;
-    secrets = Object.values(value.env);
+    secrets = mcpSecretValues(value as McpDefinition);
   } else if (value.transport === "http") {
     if (
       Object.keys(value).some((key) => ![...common, "url", "headers"].includes(key)) ||
@@ -94,7 +93,7 @@ export function validMcpDefinition(value: unknown): value is McpDefinition {
     } catch {
       return false;
     }
-    secrets = Object.values(value.headers);
+    secrets = mcpSecretValues(value as McpDefinition);
   } else return false;
   // Names are public; users must not accidentally place a private value in them.
   const name = value.name;
@@ -116,6 +115,10 @@ export function summarizeMcp(value: McpDefinition): McpResourceSummary {
 
 /** Resolve at execution start; PATH entries are literal absolute directories, never shell commands. */
 export async function resolveMcpCommand(command: string, path: string): Promise<string> {
+  return resolveMcpCommandSync(command, path);
+}
+
+export function resolveMcpCommandSync(command: string, path: string): string {
   if (!text(command, 4096) || !(isAbsolute(command) || commandName(command)))
     throw new ResourceError("MCP 命令必须是绝对路径或简单命令名称。");
   const candidates = isAbsolute(command)
@@ -126,12 +129,35 @@ export async function resolveMcpCommand(command: string, path: string): Promise<
         .map((dir) => join(dir, command));
   for (const candidate of candidates) {
     try {
-      await access(candidate, constants.X_OK);
-      const resolved = await realpath(candidate);
-      if ((await stat(resolved)).isFile()) return resolved;
+      accessSync(candidate, constants.X_OK);
+      const resolved = realpathSync(candidate);
+      if (statSync(resolved).isFile()) return resolved;
     } catch {
       /* Continue literal PATH lookup. */
     }
   }
   throw new ResourceError("MCP 可执行文件不存在或不可执行，请检查命令与设备 PATH。", 422);
+}
+
+/** Output protection, not a filesystem/permission boundary. Header values are always private. */
+export function mcpSecretValues(value: McpDefinition): string[] {
+  if (value.transport === "http")
+    return [
+      ...new Set(
+        [
+          value.url,
+          ...Object.values(value.headers),
+          ...Object.entries(value.headers).flatMap(([name, item]) =>
+            name.toLowerCase() === "authorization" && /^Bearer\s+/i.test(item) ? [item.replace(/^Bearer\s+/i, "")] : [],
+          ),
+        ].filter(Boolean),
+      ),
+    ];
+  return Object.entries(value.env)
+    .filter(
+      ([name, item]) =>
+        item &&
+        (/(?:KEY|TOKEN|SECRET|PASS|AUTH|CREDENTIAL)/i.test(name) || !/^(?:0|1|true|false|on|off|yes|no)$/i.test(item)),
+    )
+    .map(([, item]) => item);
 }

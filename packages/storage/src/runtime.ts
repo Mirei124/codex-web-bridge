@@ -11,6 +11,7 @@ import type {
   StoredExecution,
   StoredPendingRequest,
   StoredSteering,
+  AgentResourceSelection,
 } from "@cwb/runtime-core";
 import { Storage } from "./index.js";
 
@@ -22,6 +23,7 @@ export class RuntimeStorage {
     this.storage.db.exec(`
       CREATE TABLE IF NOT EXISTS runtime_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agent_engine_configuration(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id), configuration_id TEXT);
+      CREATE TABLE IF NOT EXISTS runtime_agent_resources(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id),revision INTEGER NOT NULL,resource_ids TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agents(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agent_file_writes(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_knowledge_file_writes(id TEXT PRIMARY KEY, document_id TEXT NOT NULL, payload TEXT NOT NULL);
@@ -166,6 +168,26 @@ export class RuntimeStorage {
   configurationBound(id: string): boolean {
     return !!this.storage.db
       .prepare("SELECT agent_id FROM runtime_agent_engine_configuration WHERE configuration_id=? LIMIT 1")
+      .get(id);
+  }
+  agentResources(agentId: string): AgentResourceSelection {
+    const row = this.storage.db
+      .prepare("SELECT revision,resource_ids AS resourceIds FROM runtime_agent_resources WHERE agent_id=?")
+      .get(agentId) as { revision: number; resourceIds: string } | undefined;
+    return { agentId, revision: row?.revision ?? 0, resourceIds: row ? JSON.parse(row.resourceIds) : [] };
+  }
+  saveAgentResources(agentId: string, expectedRevision: number, resourceIds: readonly string[]): boolean {
+    return (
+      this.storage.db
+        .prepare(
+          "INSERT INTO runtime_agent_resources(agent_id,revision,resource_ids) VALUES(?,?,?) ON CONFLICT(agent_id) DO UPDATE SET revision=excluded.revision,resource_ids=excluded.resource_ids WHERE runtime_agent_resources.revision=?",
+        )
+        .run(agentId, expectedRevision + 1, JSON.stringify(resourceIds), expectedRevision).changes === 1
+    );
+  }
+  resourceBound(id: string): boolean {
+    return !!this.storage.db
+      .prepare("SELECT agent_id FROM runtime_agent_resources,json_each(resource_ids) WHERE json_each.value=? LIMIT 1")
       .get(id);
   }
   agents(): Agent[] {

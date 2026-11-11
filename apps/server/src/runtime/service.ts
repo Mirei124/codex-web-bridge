@@ -43,6 +43,7 @@ import {
 import { readMarkdown } from "./markdown-files.js";
 import { CronService } from "./cron/service.js";
 import { CronActionRegistry } from "./cron/actions.js";
+import { ResourceService } from "./resources/service.js";
 export { RuntimeServiceError };
 export interface RuntimeServiceOptions {
   store: RuntimeStorage;
@@ -53,6 +54,7 @@ export interface RuntimeServiceOptions {
   engineConfigurationDirectory?: string;
   codexHomeDirectory?: string;
   claudeHomeDirectory?: string;
+  resourceDirectory?: string;
   adapterFactory?: (callbacks: LocalCodexOptions) => NativeAdapter;
 }
 
@@ -62,6 +64,7 @@ export class RuntimeService {
   readonly knowledge: KnowledgeService;
   readonly cron: CronService;
   readonly engineConfigurations: EngineConfigurationService;
+  readonly resources: ResourceService;
   private readonly codexHomeDirectory: string;
   private readonly claudeHomeDirectory: string;
   private readonly runtime: Runtime;
@@ -96,6 +99,12 @@ export class RuntimeService {
         )
           throw new EngineConfigurationError("配置仍被 Agent 或未完成执行引用，不能删除。", 409);
       },
+    );
+    this.resources = new ResourceService(
+      options.resourceDirectory ?? resolve(options.agentDataDirectory, "../resources"),
+      this.store,
+      () => this.assertWritable(),
+      (operation) => this.write(operation),
     );
     this.knowledge = new KnowledgeService({
       directory: options.knowledgeDirectory ?? resolve(options.agentDataDirectory, "../knowledge"),
@@ -161,7 +170,11 @@ export class RuntimeService {
         if (profile.engine !== "codex") throw new EngineConfigurationError("执行引擎与配置不匹配。", 409);
         prepareOwnedHome(home, profile);
         return {
-          environment: ownedEnvironment(home, profile, this.engineConfigurations.store.secretValues()),
+          environment: ownedEnvironment(home, profile, [
+            ...this.engineConfigurations.store.secretValues(),
+            ...this.resources.secrets(),
+          ]),
+          mcpServers: this.resources.native(this.store.execution(request.execution.id)?.resources ?? []),
           model: profile.model,
           reasoningEffort:
             this.store.execution(request.execution.id)?.resolvedReasoningEffort ?? profile.reasoningEffort,
@@ -236,7 +249,11 @@ export class RuntimeService {
           if (profile.engine !== "claude") throw new EngineConfigurationError("执行引擎与配置不匹配。", 409);
           return {
             homeDirectory: agentNativeHome(this.claudeHomeDirectory, request.execution.agentId),
-            environment: sanitizedEngineEnvironment(this.engineConfigurations.store.secretValues()),
+            environment: sanitizedEngineEnvironment([
+              ...this.engineConfigurations.store.secretValues(),
+              ...this.resources.secrets(),
+            ]),
+            mcpServers: this.resources.native(this.store.execution(request.execution.id)?.resources ?? []),
             model: profile.model,
             baseUrl: profile.baseUrl,
             authentication: profile.authentication,
@@ -445,7 +462,12 @@ export class RuntimeService {
     return profile;
   }
   private redactValue(id: string, value: unknown): unknown {
-    if (typeof value === "string") return redact(value, this.executionConfiguration(id));
+    if (typeof value === "string")
+      return redact(
+        value,
+        this.executionConfiguration(id),
+        this.resources.secrets(this.store.execution(id)?.resources ?? []),
+      );
     if (Array.isArray(value)) return value.map((item) => this.redactValue(id, item));
     if (value && typeof value === "object")
       return Object.fromEntries(
@@ -461,7 +483,11 @@ export class RuntimeService {
   }
   private safeMessage(id: string, error: unknown): string {
     try {
-      return redact(error instanceof Error ? error.message : String(error), this.executionConfiguration(id));
+      return redact(
+        error instanceof Error ? error.message : String(error),
+        this.executionConfiguration(id),
+        this.resources.secrets(this.store.execution(id)?.resources ?? []),
+      );
     } catch {
       return "执行失败，请核对应用配置与执行状态。";
     }
@@ -660,7 +686,10 @@ export class RuntimeService {
       this.store.saveExecution({
         ...current,
         status: observed.status === "interrupted" ? "cancelled" : (observed.status as "completed" | "failed"),
-        output: observed.output === undefined ? undefined : redact(observed.output, this.executionConfiguration(id)),
+        output:
+          observed.output === undefined
+            ? undefined
+            : redact(observed.output, this.executionConfiguration(id), this.resources.secrets(current.resources ?? [])),
         error: observed.status === "failed" ? "Native history confirms failed turn" : undefined,
       }),
     );
@@ -778,10 +807,15 @@ export class RuntimeService {
     this.assertHealthy();
     if (this.store.hasUnknown(request.execution.agentId)) throw new RuntimeServiceError("Agent requires review");
     let profile: EngineConfiguration;
+    let resources: ReturnType<ResourceService["freeze"]>;
     try {
       profile = this.executionConfiguration(request.execution.id);
+      resources = this.resources.freeze(
+        request.execution.agentId,
+        this.store.execution(request.execution.id)?.resources,
+      );
     } catch {
-      const failure = new EngineFailure("应用引擎配置不可用，尚未启动原生执行。", false);
+      const failure = new EngineFailure("应用引擎或资源配置不可用，尚未启动原生执行。", false);
       this.commit(() =>
         this.store.saveExecution({
           ...this.store.execution(request.execution.id)!,
@@ -791,11 +825,16 @@ export class RuntimeService {
       );
       throw failure;
     }
-    const output = new SecretOutput(profile.authentication.kind === "api-key" ? profile.authentication.key : undefined);
+    const resourceSecrets = this.resources.secrets(resources);
+    const output = new SecretOutput([
+      ...(profile.authentication.kind === "api-key" ? [profile.authentication.key] : []),
+      ...resourceSecrets,
+    ]);
     this.commit(() =>
       this.store.saveExecution({
         ...this.store.execution(request.execution.id)!,
         configuration: { id: profile.id, revision: profile.revision },
+        resources,
         status: "running",
         attempts: request.execution.attempts,
         error: undefined,
@@ -829,7 +868,7 @@ export class RuntimeService {
           }
           const safeResult = {
             ...result,
-            ...(result.output !== undefined ? { output: redact(result.output, profile) } : {}),
+            ...(result.output !== undefined ? { output: redact(result.output, profile, resourceSecrets) } : {}),
           };
           this.commit(() =>
             this.store.saveExecution({

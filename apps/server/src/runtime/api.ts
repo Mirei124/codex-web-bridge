@@ -1,4 +1,5 @@
 import { registerEngineConfigurationApi } from "./engine-configuration/api.js";
+import { registerResourceApi } from "./resources/api.js";
 import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
@@ -45,6 +46,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     });
   });
   registerEngineConfigurationApi(app, service);
+  registerResourceApi(app, service);
   app.get("/health", async () => service.health());
   app.addHook("preValidation", async (request) => {
     if (
@@ -141,6 +143,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     ...service.health(),
     engines: service.engines(),
     agents: service.store.agents(),
+    resourceSelections: service.store.agents().map((agent) => service.resources.selection(agent.id)),
     conversations: service.store.conversations(),
     executions: service.store.executions(),
     pending: service.store.pending(),

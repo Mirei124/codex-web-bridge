@@ -71,16 +71,24 @@ export function prepareOwnedHome(home: string, profile: CodexConfiguration): voi
   }
   saveMarkdown(path, hash, stringify(document));
 }
-export function redact(text: string, profile: EngineConfiguration): string {
-  return profile.authentication.kind === "api-key" ? text.split(profile.authentication.key).join("[REDACTED]") : text;
+export function redact(text: string, profile: EngineConfiguration, additional: readonly string[] = []): string {
+  const keys = [...(profile.authentication.kind === "api-key" ? [profile.authentication.key] : []), ...additional]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  return new SecretOutput(keys).push(text, true);
 }
 /** Buffer only potential secret prefixes so delta boundaries cannot expose a key. */
 export class SecretOutput {
   private pending = "";
-  constructor(private readonly key?: string) {}
+  private readonly keys: readonly string[];
+  constructor(key?: string | readonly string[]) {
+    this.keys = [...new Set(typeof key === "string" ? [key] : (key ?? []))]
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length);
+  }
   push(text: string, final = false): string {
     this.pending += text;
-    if (!this.key) {
+    if (!this.keys.length) {
       const result = this.pending;
       this.pending = "";
       return result;
@@ -88,11 +96,18 @@ export class SecretOutput {
     let result = "",
       position = 0;
     while (position < this.pending.length) {
-      if (this.pending.startsWith(this.key, position)) {
+      if (
+        !final &&
+        this.keys.some(
+          (key) => key.length > this.pending.length - position && key.startsWith(this.pending.slice(position)),
+        )
+      )
+        break;
+      const key = this.keys.find((key) => this.pending.startsWith(key, position));
+      if (key) {
         result += "[REDACTED]";
-        position += this.key.length;
-      } else if (!final && this.key.startsWith(this.pending.slice(position))) break;
-      else result += this.pending[position++];
+        position += key.length;
+      } else result += this.pending[position++];
     }
     this.pending = this.pending.slice(position);
     return result;

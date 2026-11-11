@@ -2,9 +2,18 @@
 
 This checkpoint provides an actual owned `codex app-server --listen stdio://` process and an engine adapter. It reuses `@cwb/codex-client` for initialization, RPC correlation, request timeouts, approvals and user input; `StdioCodexTransport` only adds JSONL framing and process lifecycle. Existing WebSocket callers are unchanged.
 
-Start arguments include `-c check_for_update_on_startup=false`. The executable and working directory must be absolute paths; `resolveCodexExecutable` searches literal absolute PATH entries and resolves the installed executable. Credentials and model/provider settings are inherited from the user's existing Codex installation without rewriting them.
+Start arguments include `-c check_for_update_on_startup=false`. The executable and working directory must be absolute paths; `resolveCodexExecutable` searches literal absolute PATH entries and resolves the installed executable. Production receives application-owned launch configuration and a stable private native home; it does not use the user's native credentials/configuration as a runtime fallback.
 
-Each attempt owns an app-server process, uses a native thread ID saved by the supplied session store, and resumes that native thread on later attempts. `sessions.save` must finish durably before `turn/start`; pending approval/input callbacks must also persist before publishing. Native command/file approvals and structured user input require explicit responses. Unsupported request types are rejected, never silently approved. Pending requests are invalidated on terminal completion or interruption.
+Each attempt owns a POSIX app-server process group, uses a native thread ID saved by the supplied session store, and resumes that native thread on later attempts. `sessions.save` must finish durably before `turn/start`; pending approval/input callbacks must also persist before publishing. Native command/file approvals and structured user input require explicit responses. Unsupported request types are rejected, never silently approved. Pending requests are invalidated on terminal completion or interruption. Windows process-tree confirmation is not implemented and the service reports this engine unavailable there.
+
+Explicit selected MCP stdio/Streamable HTTP definitions are applied through native
+thread configuration. `config/read(cwd)` first enumerates inherited servers and
+disables unselected entries before thread startup, then paginated native status
+must confirm every selected server is connected without tools/list errors. Empty
+tool catalogs are valid. Failed readiness sends no model input and does not save a
+fresh empty thread binding. Pre-turn cancellation confirms owned group exit without
+waiting for a model turn; running-turn cancellation still requires native terminal
+confirmation.
 
 An interrupt RPC acknowledgement is not a stopped execution: cancellation waits for the matching `turn/completed` event. A missing confirmation rejects cancellation and keeps the core slot occupied. Initialization failure stops the owned process. Stop waits are bounded and unsuccessful confirmation is surfaced through `onLifecycleError`; a subsequent cancellation can retry cleanup. No failure is classified safe for automatic replay by this adapter.
 
@@ -22,4 +31,4 @@ The installed stdio handshake/list smoke has passed in this workspace. On 2026-1
 
 ## Remaining integration
 
-HTTP/SQLite service composition is provided separately by `apps/server/src/runtime`; see `docs/implementation/local-runtime.md`. This package remains independent of persistence and HTTP. Directory changes in existing sessions, waiting-slot release, tool-boundary insertion, background-terminal cleanup and full MCP elicitations are explicitly not verified/supported yet.
+HTTP/SQLite service composition is provided separately by `apps/server/src/runtime`; see `docs/implementation/local-runtime.md`. This package remains independent of persistence and HTTP. Same-thread directory changes and native steering are supported. Waiting-slot release, strict tool-boundary insertion, deliberately detached/background-terminal cleanup and full MCP elicitations remain outside the accepted capability boundary.

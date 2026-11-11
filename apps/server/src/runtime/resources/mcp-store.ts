@@ -2,7 +2,13 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { McpResourceSummary } from "@cwb/runtime-core";
-import { ensurePrivateDirectory, MarkdownConflict, readMarkdown, saveMarkdown } from "../markdown-files.js";
+import {
+  documentLimit,
+  ensurePrivateDirectory,
+  MarkdownConflict,
+  readMarkdown,
+  saveMarkdown,
+} from "../markdown-files.js";
 import {
   record,
   resourceId,
@@ -123,8 +129,11 @@ export class McpResourceStore {
     );
   }
   private persist(document: Document, hash: string | null): void {
+    const serialized = JSON.stringify(document);
+    if (Buffer.byteLength(serialized, "utf8") > documentLimit)
+      throw new ResourceError("资源库容量超过当前限制，未写入；请减少资源或私密字段内容。", 413);
     try {
-      saveMarkdown(this.path, hash, JSON.stringify(document), () => this.checkDirectory());
+      saveMarkdown(this.path, hash, serialized, () => this.checkDirectory());
     } catch (error) {
       if (error instanceof MarkdownConflict) throw new ResourceError("资源文件已变化，请重新读取并核对。", 409);
       // A write may already have completed: do not misclassify unknown I/O as a safe retry.

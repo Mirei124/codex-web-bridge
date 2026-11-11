@@ -131,6 +131,23 @@ it("validates every saved private revision rather than trusting the JSON shell",
   await writeFile(store.path, JSON.stringify(value));
   expect(() => store.resolve(first.id, 1)).toThrow("无法安全读取");
 });
+it("reports deterministic total-vault capacity before writing and preserves existing revisions", async () => {
+  const { store } = await setup(),
+    first = {
+      ...definition(),
+      env: Object.fromEntries(Array.from({ length: 40 }, (_, n) => ["VALUE_" + n, "opaque-" + "x".repeat(15000)])),
+    };
+  store.save(first);
+  const before = await readFile(store.path, "utf8");
+  try {
+    store.save({ ...first, revision: 2 }, 1);
+    throw new Error("Expected capacity rejection");
+  } catch (error) {
+    expect(error).toMatchObject({ statusCode: 413 });
+  }
+  expect(await readFile(store.path, "utf8")).toBe(before);
+  expect(store.list()).toMatchObject([{ revision: 1 }]);
+});
 
 it("resolves only a simple executable name in literal absolute PATH directories at execution time", async () => {
   const { root } = await setup(),
