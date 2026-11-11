@@ -1,0 +1,115 @@
+import { mkdir, readFile, writeFile, chmod, lstat } from "node:fs/promises";
+import { dirname, isAbsolute, resolve } from "node:path";
+import { randomBytes } from "node:crypto";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { resolveClaudeExecutable } from "@cwb/claude-runtime";
+import { resolveCodexExecutable } from "@cwb/codex-runtime";
+import { RuntimeService } from "./service.js";
+import { buildRuntimeApi } from "./api.js";
+import { acquireRuntimeLock } from "./instance-lock.js";
+
+export interface RuntimeOptions {
+  dataDir: string;
+  tokenFile: string;
+  port: number;
+  executable?: string;
+  claudeExecutable?: string;
+}
+/** Validate every explicit option before creating files or inspecting an existing service. */
+export async function runtimeOptions(args: readonly string[], absolute = false): Promise<RuntimeOptions> {
+  const values = new Map<string, string>();
+  const allowed = new Set(["--data-dir", "--token-file", "--codex", "--claude", "--port"]);
+  for (let index = 0; index < args.length; index += 2) {
+    const key = args[index],
+      value = args[index + 1];
+    if (!allowed.has(key) || !value || values.has(key))
+      throw new Error(
+        "Expected --data-dir PATH --token-file PATH [--codex ABSOLUTE_PATH] [--claude ABSOLUTE_PATH] [--port PORT]",
+      );
+    values.set(key, value);
+  }
+  if (!values.has("--data-dir") || !values.has("--token-file"))
+    throw new Error("--data-dir and --token-file are required");
+  if (absolute && (!isAbsolute(values.get("--data-dir")!) || !isAbsolute(values.get("--token-file")!)))
+    throw new Error("Managed service paths must be absolute");
+  const port = Number(values.get("--port") ?? "0");
+  if (!/^[0-9]+$/.test(values.get("--port") ?? "0") || !Number.isInteger(port) || port < 0 || port > 65535)
+    throw new Error("Invalid port");
+  for (const name of ["--codex", "--claude"])
+    if (values.has(name) && !isAbsolute(values.get(name)!))
+      throw new Error(`${name} must be an absolute executable path`);
+  return {
+    dataDir: resolve(values.get("--data-dir")!),
+    tokenFile: resolve(values.get("--token-file")!),
+    port,
+    executable: values.has("--codex")
+      ? await resolveCodexExecutable(values.get("--codex")!)
+      : await resolveCodexExecutable().catch(() => undefined),
+    claudeExecutable: values.has("--claude")
+      ? await resolveClaudeExecutable(values.get("--claude")!)
+      : await resolveClaudeExecutable().catch(() => undefined),
+  };
+}
+export async function startRuntime(options: RuntimeOptions, cron = true) {
+  const { dataDir, tokenFile, port, executable, claudeExecutable } = options;
+  await mkdir(dataDir, { recursive: true, mode: 0o700 });
+  await mkdir(dirname(tokenFile), { recursive: true, mode: 0o700 });
+  let token: string;
+  try {
+    const info = await lstat(tokenFile);
+    if (!info.isFile() || info.isSymbolicLink()) throw new Error("Token path must be a regular file");
+    if ((info.mode & 0o077) !== 0) throw new Error("Existing token file must have owner-only permissions");
+    token = (await readFile(tokenFile, "utf8")).trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    token = randomBytes(32).toString("base64url");
+    await writeFile(tokenFile, token + "\n", { flag: "wx", mode: 0o600 });
+  }
+  if (token.length < 32) throw new Error("Token file does not contain a valid local secret");
+  await chmod(tokenFile, 0o600);
+  const releaseLock = await acquireRuntimeLock(dataDir);
+  let store: RuntimeStorage;
+  try {
+    store = new RuntimeStorage(resolve(dataDir, "runtime.sqlite"));
+  } catch (error) {
+    await releaseLock();
+    throw error;
+  }
+  let shutdown = false;
+  let service: RuntimeService;
+  let app: ReturnType<typeof buildRuntimeApi>;
+  try {
+    service = new RuntimeService({
+      store,
+      executable,
+      claudeExecutable,
+      agentDataDirectory: resolve(dataDir, "agents"),
+      knowledgeDirectory: resolve(dataDir, "knowledge"),
+    });
+    app = buildRuntimeApi({ service, token, acceptsMutations: () => !shutdown });
+  } catch (error) {
+    store.close();
+    await releaseLock();
+    throw error;
+  }
+  let stopping: Promise<void> | undefined;
+  const stop = () =>
+    (stopping ??= (async () => {
+      shutdown = true;
+      await service.stopOwnedExecutions();
+      await app.close();
+      store.close();
+      await releaseLock();
+    })().catch((error) => {
+      stopping = undefined;
+      throw error;
+    }));
+  try {
+    const address = await app.listen({ host: "127.0.0.1", port });
+    if (cron) service.cron.start();
+    return { address, service, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}

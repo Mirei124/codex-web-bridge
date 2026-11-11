@@ -12,6 +12,7 @@ export interface RuntimeApiOptions {
   service: RuntimeService;
   token: string;
   allowedOrigins?: readonly string[];
+  acceptsMutations?: () => boolean;
 }
 const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
 const text = { type: "string", minLength: 1, maxLength: 1_000_000 } as const;
@@ -23,7 +24,7 @@ const objectBody = (properties: object, required: string[]) => ({
 });
 
 /** Local authenticated API; callers must bind this instance only to loopback. */
-export function buildRuntimeApi({ service, token, allowedOrigins = [] }: RuntimeApiOptions) {
+export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMutations }: RuntimeApiOptions) {
   if (token.length < 32) throw new Error("A local runtime token must contain at least 32 characters");
   const app = Fastify({ logger: false, bodyLimit: 1_100_000, ajv: { customOptions: { allowUnionTypes: true } } });
   const streams = new Set<() => void>();
@@ -37,6 +38,8 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     if (!authorization?.startsWith("Bearer ") || !sameToken(authorization.slice(7), token))
       return reply.code(401).send({ message: "Local runtime authentication required" });
     reply.header("Cache-Control", "no-store");
+    if (acceptsMutations && !acceptsMutations() && !["GET", "HEAD"].includes(request.method))
+      return reply.code(503).send({ message: "Runtime shutdown requires review; new operations are disabled" });
   });
   app.setErrorHandler<Error & { statusCode?: number; validation?: unknown }>((error, _request, reply) => {
     const code =

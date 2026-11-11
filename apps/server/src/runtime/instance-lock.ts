@@ -3,9 +3,12 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
 /** Prevent two local service processes from recovering/executing the same database simultaneously. */
-export async function acquireRuntimeLock(dataDirectory: string): Promise<() => Promise<void>> {
-  const path = join(dataDirectory, "runtime.lock");
-  const reaperPath = join(dataDirectory, "runtime-reaper.lock");
+export async function acquireRuntimeLock(
+  dataDirectory: string,
+  namespace: "runtime" | "runtime-service" = "runtime",
+): Promise<() => Promise<void>> {
+  const path = join(dataDirectory, `${namespace}.lock`);
+  const reaperPath = join(dataDirectory, `${namespace}-reaper.lock`);
   const identity = JSON.stringify({ pid: process.pid, nonce: randomUUID() });
   const acquire = async () => {
     const file = await open(path, "wx", 0o600);
