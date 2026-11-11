@@ -2,6 +2,10 @@
 
 这是模块化重写的服务端入口，与旧 Bridge、纯界面 Demo 并存。当前支持本机 Codex/Claude 的 Agent/会话创建、真实执行、原生审批/输入、取消、SQLite 持久化、HTTP 查询与 SSE 事件流。Electron 的 Codex/Claude 工作区已接入，见[桌面说明](desktop-runtime.md)；远端服务尚未接入。
 
+服务端现支持设备全局 Skills/MCP 登记、各 Agent 显式启用和执行版本固定。Skill 引用
+原目录，外部修改在下一轮读取；两引擎实际加载、混选 MCP 与重启恢复已验证。API、
+支持范围和证据见[资源库实现](resource-library.md)，资源桌面界面仍待接入。
+
 ## 启动
 
 先构建服务及依赖：
