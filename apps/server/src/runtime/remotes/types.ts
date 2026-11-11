@@ -1,0 +1,164 @@
+import { isAbsolute } from "node:path";
+export class RemoteError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode = 409,
+  ) {
+    super(message);
+  }
+}
+export const uuid = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
+export const record = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+export const fingerprint = (value: unknown): value is string =>
+  typeof value === "string" && /^SHA256:[A-Za-z0-9+/]{43}$/.test(value);
+const text = (value: unknown, max: number): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= max && !/[\r\n\0]/.test(value);
+const path = (value: unknown): value is string => text(value, 4096) && isAbsolute(value);
+export interface RemoteHostInput {
+  id: string;
+  name: string;
+  hostname: string;
+  port: number;
+  username: string;
+  authentication: "ssh-agent" | "identity-file" | "password";
+  identityFile?: string;
+  node: string;
+  serverEntry: string;
+  dataDir: string;
+  tokenFile: string;
+  codex?: string;
+  claude?: string;
+  remotePort?: number;
+}
+export interface RemoteHost extends RemoteHostInput {
+  revision: 1;
+  hostKeySha256: string;
+}
+const fields = [
+  "id",
+  "name",
+  "hostname",
+  "port",
+  "username",
+  "authentication",
+  "identityFile",
+  "node",
+  "serverEntry",
+  "dataDir",
+  "tokenFile",
+  "codex",
+  "claude",
+  "remotePort",
+];
+export function validHostInput(value: unknown): value is RemoteHostInput {
+  if (
+    !record(value) ||
+    Object.keys(value).some((key) => !fields.includes(key)) ||
+    !uuid(value.id) ||
+    !text(value.name, 200) ||
+    !value.name.trim() ||
+    !text(value.hostname, 253) ||
+    !/^[A-Za-z0-9:][A-Za-z0-9.:-]*$/.test(value.hostname) ||
+    !Number.isInteger(value.port) ||
+    (value.port as number) < 1 ||
+    (value.port as number) > 65535 ||
+    !text(value.username, 128) ||
+    !value.username.trim() ||
+    !["ssh-agent", "identity-file", "password"].includes(value.authentication as string)
+  )
+    return false;
+  if (value.authentication === "identity-file" ? !path(value.identityFile) : value.identityFile !== undefined)
+    return false;
+  if (
+    ![value.node, value.serverEntry, value.dataDir, value.tokenFile].every(path) ||
+    [value.codex, value.claude].some((value) => value !== undefined && !path(value))
+  )
+    return false;
+  return (
+    value.remotePort === undefined ||
+    (Number.isInteger(value.remotePort) && (value.remotePort as number) >= 0 && (value.remotePort as number) <= 65535)
+  );
+}
+export function validHost(value: unknown): value is RemoteHost {
+  if (!record(value) || value.revision !== 1 || !fingerprint(value.hostKeySha256)) return false;
+  const { revision: _revision, hostKeySha256: _fingerprint, ...input } = value;
+  return validHostInput(input);
+}
+export interface RemoteRuntime {
+  instanceId: string;
+  phase: string;
+  healthy: boolean;
+  cron: "suspended";
+}
+export interface RemoteState {
+  hostId: string;
+  phase: "disconnected" | "connecting" | "connected" | "unknown" | "stopped";
+  runtime?: RemoteRuntime;
+  checkedAt?: string;
+  error?: string;
+}
+export interface RemoteOperation {
+  operationId: string;
+  hostId: string;
+  hostRevision: number;
+  type: "start" | "stop";
+  instanceId?: string;
+  state: "sending" | "accepted" | "rejected" | "unknown";
+  createdAt: string;
+  updatedAt: string;
+  error?: string;
+  runtime?: RemoteRuntime;
+}
+export interface OperationInput {
+  operationId: string;
+  expectedRevision: number;
+  instanceId?: string;
+  password?: string;
+}
+export function validOperation(value: unknown): value is RemoteOperation {
+  return (
+    record(value) &&
+    Object.keys(value).every((key) =>
+      [
+        "operationId",
+        "hostId",
+        "hostRevision",
+        "type",
+        "instanceId",
+        "state",
+        "createdAt",
+        "updatedAt",
+        "error",
+        "runtime",
+      ].includes(key),
+    ) &&
+    uuid(value.operationId) &&
+    uuid(value.hostId) &&
+    value.hostRevision === 1 &&
+    ["start", "stop"].includes(value.type as string) &&
+    (value.type === "stop" ? uuid(value.instanceId) : value.instanceId === undefined) &&
+    ["sending", "accepted", "rejected", "unknown"].includes(value.state as string) &&
+    text(value.createdAt, 40) &&
+    Number.isFinite(Date.parse(value.createdAt)) &&
+    text(value.updatedAt, 40) &&
+    Number.isFinite(Date.parse(value.updatedAt)) &&
+    (value.error === undefined || text(value.error, 1000)) &&
+    (value.state === "accepted"
+      ? validRuntime(value.runtime) &&
+        value.runtime.phase === (value.type === "start" ? "ready" : "stopped") &&
+        (value.type !== "stop" || value.runtime.instanceId === value.instanceId)
+      : value.runtime === undefined)
+  );
+}
+export function validRuntime(value: unknown): value is RemoteRuntime {
+  return (
+    record(value) &&
+    Object.keys(value).every((key) => ["instanceId", "phase", "healthy", "cron"].includes(key)) &&
+    uuid(value.instanceId) &&
+    ["ready", "stopping", "stop_failed", "stopped"].includes(value.phase as string) &&
+    typeof value.healthy === "boolean" &&
+    value.cron === "suspended"
+  );
+}

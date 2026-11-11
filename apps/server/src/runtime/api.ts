@@ -1,3 +1,4 @@
+import { registerRemoteApi } from "./remotes/api.js";
 import { registerEngineConfigurationApi } from "./engine-configuration/api.js";
 import { registerResourceApi } from "./resources/api.js";
 import Fastify from "fastify";
@@ -12,7 +13,7 @@ export interface RuntimeApiOptions {
   service: RuntimeService;
   token: string;
   allowedOrigins?: readonly string[];
-  acceptsMutations?: () => boolean;
+  acceptsMutations?: (method: string, url: string) => boolean;
 }
 const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
 const text = { type: "string", minLength: 1, maxLength: 1_000_000 } as const;
@@ -38,7 +39,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
     if (!authorization?.startsWith("Bearer ") || !sameToken(authorization.slice(7), token))
       return reply.code(401).send({ message: "Local runtime authentication required" });
     reply.header("Cache-Control", "no-store");
-    if (acceptsMutations && !acceptsMutations() && !["GET", "HEAD"].includes(request.method))
+    if (acceptsMutations && !acceptsMutations(request.method, request.url) && !["GET", "HEAD"].includes(request.method))
       return reply.code(503).send({ message: "Runtime shutdown requires review; new operations are disabled" });
   });
   app.setErrorHandler<Error & { statusCode?: number; validation?: unknown }>((error, _request, reply) => {
@@ -50,6 +51,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
   });
   registerEngineConfigurationApi(app, service);
   registerResourceApi(app, service);
+  registerRemoteApi(app, service.remotes);
   app.get("/health", async () => service.health());
   app.addHook("preValidation", async (request) => {
     if (

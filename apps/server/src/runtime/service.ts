@@ -1,3 +1,4 @@
+import { RemoteHostService } from "./remotes/service.js";
 import {
   EngineFailure,
   NativeActionRejected,
@@ -56,6 +57,7 @@ export interface RuntimeServiceOptions {
   codexHomeDirectory?: string;
   claudeHomeDirectory?: string;
   resourceDirectory?: string;
+  remoteDirectory?: string;
   adapterFactory?: (callbacks: LocalCodexOptions) => NativeAdapter;
 }
 
@@ -66,6 +68,7 @@ export class RuntimeService {
   readonly cron: CronService;
   readonly engineConfigurations: EngineConfigurationService;
   readonly resources: ResourceService;
+  readonly remotes: RemoteHostService;
   private readonly codexHomeDirectory: string;
   private readonly claudeHomeDirectory: string;
   private readonly runtime: Runtime;
@@ -80,6 +83,7 @@ export class RuntimeService {
 
   constructor(options: RuntimeServiceOptions) {
     this.store = options.store;
+    this.remotes = new RemoteHostService(options.remoteDirectory ?? resolve(options.agentDataDirectory, "../remotes"));
     this.store.initializeOwnedEngineConfiguration();
     this.claudeHomeDirectory = options.claudeHomeDirectory ?? resolve(options.agentDataDirectory, "../claude-homes");
     this.codexHomeDirectory = options.codexHomeDirectory ?? resolve(options.agentDataDirectory, "../codex-homes");
@@ -787,6 +791,10 @@ export class RuntimeService {
 
   /** Confirm all owned execution stops before the API/DB owner closes those resources. */
   async stopOwnedExecutions(): Promise<void> {
+    const remoteStop = this.remotes.sealAndStop().then(
+      () => undefined,
+      (error) => error as unknown,
+    );
     this.cron.seal();
     this.closing = true;
     const failures: unknown[] = [];
@@ -808,6 +816,8 @@ export class RuntimeService {
         }
       }
     }
+    const remoteFailure = await remoteStop;
+    if (remoteFailure) failures.push(remoteFailure);
     if (failures.length) {
       this.closing = false;
       throw new AggregateError(failures, "Could not confirm shutdown of all owned executions");

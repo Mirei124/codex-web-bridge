@@ -86,7 +86,11 @@ export async function startRuntime(options: RuntimeOptions, cron = true) {
       agentDataDirectory: resolve(dataDir, "agents"),
       knowledgeDirectory: resolve(dataDir, "knowledge"),
     });
-    app = buildRuntimeApi({ service, token, acceptsMutations: () => !shutdown });
+    app = buildRuntimeApi({
+      service,
+      token,
+      acceptsMutations: (_method, url) => !shutdown || /^\/remote-hosts\/[0-9a-f-]{36}\/(?:connect|stop)$/.test(url),
+    });
   } catch (error) {
     store.close();
     await releaseLock();
