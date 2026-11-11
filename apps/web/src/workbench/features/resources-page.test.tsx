@@ -8,6 +8,25 @@ import { makeBridge } from "../test-bridge";
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 afterEach(cleanup);
 describe("real resource management forms", () => {
+  it("switches empty MCP transport without accumulating blank drafts and preserves edited drafts", async () => {
+    const { bridge } = makeBridge(),
+      client = new ResourceClient(bridge);
+    render(<ResourcesPage client={client} ready />);
+    fireEvent.click(screen.getByRole("button", { name: "登记 MCP" }));
+    fireEvent.click(screen.getByRole("radio", { name: "HTTP 服务" }));
+    expect(client.getState().drafts.size).toBe(1);
+    expect(screen.getByRole("button", { name: "未命名 MCP · HTTP" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "未命名 MCP · stdio" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "HTTP 草稿" } });
+    fireEvent.click(screen.getByRole("radio", { name: "本地进程（stdio）" }));
+    expect(client.getState().drafts.size).toBe(2);
+    expect(screen.getByRole("button", { name: "HTTP 草稿" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "未命名 MCP · stdio" })).toBeVisible();
+    fireEvent.click(screen.getByRole("radio", { name: "HTTP 服务" }));
+    expect(client.getState().drafts.size).toBe(1);
+    expect(screen.getByLabelText("名称")).toHaveValue("HTTP 草稿");
+  });
+
   it("registers an original Skill reference without an Agent and keeps a draft across navigation", async () => {
     const { bridge } = makeBridge(),
       client = new ResourceClient(bridge);

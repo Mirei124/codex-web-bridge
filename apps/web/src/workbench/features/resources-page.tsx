@@ -92,7 +92,8 @@ export function ResourcesPage({ client, ready }: { client: ResourceClient; ready
                         variant={state.selected === item.id ? "secondary" : "ghost"}
                         onClick={() => client.selectDraft(item.id)}
                       >
-                        {item.name || `未命名 ${item.kind === "skill" ? "Skill" : "MCP"}`}
+                        {item.name ||
+                          `未命名 ${item.kind === "skill" ? "Skill" : `MCP · ${item.transport === "stdio" ? "stdio" : "HTTP"}`}`}
                         {item.unknown ? " · 需核对" : ""}
                       </Button>
                     </li>

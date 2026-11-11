@@ -228,6 +228,14 @@ export class ResourceClient {
       this.set({ selected: uncertain.id });
       return;
     }
+    if (kind === "mcp") {
+      const drafts = new Map(this.state.drafts);
+      for (const [id, value] of drafts) {
+        if (value.kind === "mcp" && value.transport !== transport && !value.revision && !value.dirty && !value.busy)
+          drafts.delete(id);
+      }
+      this.set({ drafts });
+    }
     const previous = [...this.state.drafts.values()].find(
       (draft) =>
         !draft.revision && !draft.unknown && draft.kind === kind && (kind === "skill" || draft.transport === transport),
