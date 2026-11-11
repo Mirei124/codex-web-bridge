@@ -40,10 +40,21 @@ export class StdioCodexTransport extends EventEmitter implements CodexTransport 
     super();
     if (!isAbsolute(executable) || !isAbsolute(cwd))
       throw new Error("Executable and working directory must be absolute paths");
-    this.child = spawn(executable, args, { cwd, stdio: "pipe", windowsHide: true, env: environment });
+    if (process.platform === "win32")
+      throw new Error("Confirmed Codex process-tree shutdown is not yet supported on Windows");
+    this.child = spawn(executable, args, {
+      cwd,
+      stdio: "pipe",
+      detached: true,
+      windowsHide: true,
+      env: environment,
+    });
     // Drain diagnostics without logging account paths or approval payloads.
     this.child.stderr.resume();
-    this.exited = new Promise((resolve) => this.child.once("close", () => resolve()));
+    this.exited = new Promise((resolve) => {
+      this.child.once("exit", () => resolve());
+      this.child.once("error", () => resolve());
+    });
     this.child.once("spawn", () => {
       this.readyState = 1;
       this.emit("open");
@@ -80,12 +91,11 @@ export class StdioCodexTransport extends EventEmitter implements CodexTransport 
   }
 
   close(): void {
-    if (this.readyState === 3) return;
-    this.readyState = 2;
-    this.child.kill("SIGTERM");
+    if (this.readyState !== 3) this.readyState = 2;
+    this.signalGroup("SIGTERM");
   }
 
-  /** Explicitly wait for owned app-server exit. Background terminal resources need separate lifecycle management. */
+  /** Confirm the owned POSIX group, including inherited MCP children, has exited. */
   stop(): Promise<void> {
     if (this.stopping) return this.stopping;
     this.stopping = this.stopOwned().catch((error) => {
@@ -96,25 +106,39 @@ export class StdioCodexTransport extends EventEmitter implements CodexTransport 
   }
 
   private async stopOwned(): Promise<void> {
-    if (this.readyState === 3) return;
     this.close();
     if (await this.waitForExit(3000)) return;
-    if (!this.child.kill("SIGKILL") && this.readyState !== 3)
-      throw new Error("Could not signal owned Codex process; stop is unconfirmed");
-    if (!(await this.waitForExit(3000))) throw new Error("Timed out confirming owned Codex process exit");
+    this.signalGroup("SIGKILL");
+    if (!(await this.waitForExit(3000))) throw new Error("Timed out confirming owned Codex process group exit");
+  }
+
+  private signalGroup(signal: NodeJS.Signals): void {
+    if (!this.child.pid) return;
+    try {
+      process.kill(-this.child.pid, signal);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  }
+
+  private groupAlive(): boolean {
+    if (!this.child.pid) return false;
+    try {
+      process.kill(-this.child.pid, 0);
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+      throw error;
+    }
   }
 
   private async waitForExit(timeoutMs: number): Promise<boolean> {
-    let timer: NodeJS.Timeout | undefined;
-    try {
-      return await Promise.race([
-        this.exited.then(() => true),
-        new Promise<boolean>((resolve) => {
-          timer = setTimeout(() => resolve(false), timeoutMs);
-        }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
+    const deadline = Date.now() + timeoutMs;
+    while (this.groupAlive()) {
+      if (Date.now() >= deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, 20));
     }
+    await this.exited;
+    return true;
   }
 }
