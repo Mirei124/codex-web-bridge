@@ -128,3 +128,7 @@ submitted 仅表示已发送，等待 native resolved；发送结果未知标 un
 旧 attempt 的相同 RPC ID、缺目标、请求已提交或失效均拒绝。重启 pending/responding/submitted
 转 unknown，不自动批准。当前不支持本会话/永久授权；file-change grantRoot 涉及会话目录
 授权，批准操作拒绝，仍可拒绝或取消。
+
+远端阶段新增显式托管 service start/status/stop，沿用相同运行时基础但保持 cron 暂停；
+本机前台命令与 Electron IPC 行为不变。当前支持范围与后续 SSH 集成见
+[远端运行时](remote-runtime.md)。

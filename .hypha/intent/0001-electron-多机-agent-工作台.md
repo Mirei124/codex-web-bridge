@@ -43,6 +43,8 @@ status: in_progress
 
 - docs/implementation/resource-library.md：Skill 原目录引用决定、原生资源边界和 MCP 实际服务验收。
 
+- docs/implementation/remote-runtime.md：远端托管服务生命周期、协议边界和独立进程/SSH传输验收。
+
 ## Next Step
 
 核心严格串行、SQLite/API、Codex 与 Electron/shadcn 实际工作区、Agent 文件、全局知识库、授权管理和通用 cron 的本机基础均已完成相应检查点，详细范围与限制以 Evidence 文档为准。自有 Codex 配置的服务/桌面链路及模型默认档位已独立验收。
@@ -51,7 +53,7 @@ Claude 独立适配器01dbff3、共享契约f3e85c8、多引擎配置85c13c7及�
 
 Claude桌面窄桥dcf7b12、实际界面b184973、参数语义修复7156d44已完成，真实Electron原生选择器/固定引擎Agent/绑定/审批与多题Other/取消和排队/切目录/Key更新/仅Claude重启均独立验收。浅深axe0/0、两次正常退出0及临时数据清理完成，详见desktop-runtime.md与engine-configuration.md。
 
-Skills/MCP 服务端登记与真实双引擎执行已完成本机检查点。Skill 原目录引用0e75699、稳定运行文件24b585b及原生加载b51e982已独立验收：正文/脚本/MCP组合调用、活动轮固定与排队更新、缺源零模型且不兜底、停用、含空格路径及重启后同原生ID/历史。详细证据与支持边界见 resource-library.md。资源窄桥6b36a79、中央界面2a01b1e和草稿修复e828390/03a3f74已独立Electron验收，支持范围、截图与回归证据见资源库文档。下一步继续远端服务、群聊与内嵌浏览器等既定功能。Claude插话/未知终态核对、macOS原生账户隔离、Windows进程树退出和安装包人工验收仍有明确限制；不增加跨会话背景注入。四项Acceptance保持未勾选，不将本机桌面检查点当作全部产品完成。
+Skills/MCP 服务端登记与真实双引擎执行已完成本机检查点。Skill 原目录引用0e75699、稳定运行文件24b585b及原生加载b51e982已独立验收：正文/脚本/MCP组合调用、活动轮固定与排队更新、缺源零模型且不兜底、停用、含空格路径及重启后同原生ID/历史。详细证据与支持边界见 resource-library.md。资源窄桥6b36a79、中央界面2a01b1e和草稿修复e828390/03a3f74已独立Electron验收，支持范围、截图与回归证据见资源库文档。远端托管服务第一检查点已完成显式start/status/stop、严格停止与窄条件崩溃恢复，托管cron保持暂停；121项runtime回归和独立真实进程/并发/SSH传输验收通过，详见remote-runtime.md。下一步接本机服务端SSH编排和设备界面，再继续群聊与内嵌浏览器等既定功能。Claude插话/未知终态核对、macOS原生账户隔离、Windows进程树退出和安装包人工验收仍有明确限制；不增加跨会话背景注入。四项Acceptance保持未勾选，不将本机桌面检查点当作全部产品完成。
 
 ## Change History
 
@@ -124,3 +126,5 @@ Skills/MCP 服务端登记与真实双引擎执行已完成本机检查点。Ski
 - 2026-11-11：用户继续授权，完成Skill来源登记0e75699、稳定运行文件24b585b与Codex/Claude真实加载b51e982；活动轮固定、外改下一轮读取，安全重试校验原内容且来源缺失新轮明确失败。主Agent独立真实HTTP/文件与双引擎回环验收通过，细节归resource-library.md；UI仍待接通。修复原有依赖锁35个缺失叶子snapshot，旧解析映射不变并通过冻结安装与闭包审计；不新增上下文处理、工作目录快照或历史迁移。
 
 - 2026-11-11：资源桌面接口与中央界面完成，真实Electron验证目录授权、私密配置、409/未知保护、双引擎实际Skill/脚本/MCP、源外改排队更新及重启身份/历史。Web105、desktop30、MCP store8相关回归通过，两次正常退出与临时数据清理完成；详细证据归resource-library.md。长期目标保持in_progress，不将本机检查点视为完整产品完成。
+
+- 2026-11-11：用户继续下一步，远端基础采用独立托管服务CLI与私有控制协议，保留本机行为；实例核对、严格停止、owner清理隔离及显式窄恢复经独立进程与回环SSH传输验收。托管cron暂停，产品SSH配置/编排、设备页面和部署仍待后续；证据归remote-runtime.md，不扩大为远端整体可用。
