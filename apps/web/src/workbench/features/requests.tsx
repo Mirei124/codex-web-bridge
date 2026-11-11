@@ -43,7 +43,7 @@ export function PendingRequest({
   request,
   disabled = false,
 }: {
-  bridge: DesktopBridge;
+  bridge: Pick<DesktopBridge, "respond">;
   request: StoredPendingRequest;
   disabled?: boolean;
 }) {
@@ -373,9 +373,11 @@ export function ActivityPanel({
   executions,
   requests,
   canReconcile = true,
+  disabled = false,
 }: {
-  bridge: DesktopBridge;
+  bridge: Pick<DesktopBridge, "respond" | "cancelExecution" | "reconcileExecution">;
   canReconcile?: boolean;
+  disabled?: boolean;
   executions: StoredExecution[];
   requests: StoredPendingRequest[];
 }) {
@@ -396,6 +398,7 @@ export function ActivityPanel({
             key={`${request.executionId}-${request.attempt}-${request.nativeTurnId}-${typeof request.requestId}-${request.requestId}`}
             bridge={bridge}
             request={request}
+            disabled={disabled}
           />
         ))}
         <section className="execution-panel">
@@ -416,7 +419,7 @@ export function ActivityPanel({
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={busy}
+                      disabled={busy || disabled}
                       onClick={() => {
                         void run(async () => {
                           const result = await bridge.reconcileExecution(execution.id);
@@ -433,7 +436,7 @@ export function ActivityPanel({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={busy}
+                      disabled={busy || disabled}
                       onClick={() => {
                         void run(async () => {
                           await bridge.cancelExecution(execution.id);

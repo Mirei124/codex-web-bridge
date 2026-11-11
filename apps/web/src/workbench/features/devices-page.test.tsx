@@ -1,0 +1,239 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { DevicesPage } from "./devices-page";
+import { DevicesClient } from "./devices/client";
+import { RemoteWorkspace } from "./devices/workspace";
+import { RemoteProfileForm } from "./devices/profile-form";
+import { DirectoryPicker } from "./devices/directory-picker";
+import { makeBridge, emptySnapshot, deferred } from "../test-bridge";
+import type { RemoteHost, RemoteState, RemoteMutation, RemoteDirectoryListing } from "@cwb/runtime-core";
+const target = { hostId: "host", instanceId: "instance" };
+const host: RemoteHost = {
+  id: "host",
+  name: "工作设备",
+  hostname: "example.test",
+  port: 22,
+  username: "user",
+  authentication: "password",
+  node: "/usr/bin/node",
+  serverEntry: "/service/cli.js",
+  dataDir: "/data",
+  tokenFile: "/token",
+  revision: 1,
+  hostKeySha256: "SHA256:fixture",
+};
+const connected: RemoteState = {
+  hostId: "host",
+  phase: "connected",
+  runtime: { instanceId: "instance", phase: "ready", healthy: true, cron: "suspended" },
+};
+const operation = (state: RemoteMutation["state"], requestId: string): RemoteMutation => ({
+  ...target,
+  requestId,
+  action: "createEngineConfiguration",
+  target: "configuration",
+  requestHash: "hash",
+  state,
+  createdAt: "now",
+  updatedAt: "now",
+});
+afterEach(cleanup);
+function fixture() {
+  const { bridge } = makeBridge();
+  bridge.remoteHosts.mockResolvedValue([host]);
+  bridge.remoteHostState.mockResolvedValue(connected);
+  bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: emptySnapshot() });
+  return { bridge, client: new DevicesClient(bridge) };
+}
+function fillProfile() {
+  fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "远端配置" } });
+  fireEvent.change(screen.getByLabelText("模型"), { target: { value: "fixture-model" } });
+  fireEvent.change(screen.getByLabelText("API 地址"), { target: { value: "http://127.0.0.1:1234/v1" } });
+  fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "write-only-key" } });
+}
+describe("remote device workbench", () => {
+  it("opens from an empty local Agent list, keeps registration drafts across pages and never connects implicitly", async () => {
+    const { bridge, client } = fixture();
+    const view = render(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "登记远端设备" }));
+    fireEvent.change(screen.getByLabelText("设备名称"), { target: { value: "保留的设备草稿" } });
+    view.rerender(<DevicesPage client={client} desktop={{ status: "ready" }} active={false} onLocal={() => {}} />);
+    view.rerender(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
+    expect(screen.getByLabelText("设备名称")).toHaveValue("保留的设备草稿");
+    expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+    expect(bridge.startRemoteHost).not.toHaveBeenCalled();
+  });
+  it("does not let connecting device A open device B or clear B's credential draft", async () => {
+    const { bridge, client } = fixture();
+    bridge.remoteHosts.mockResolvedValue([host, { ...host, id: "other", name: "另一设备" }]);
+    bridge.remoteHostState.mockImplementation(async (id) => ({ hostId: id, phase: "disconnected" }));
+    const connecting = deferred<RemoteState>();
+    bridge.connectRemoteHost.mockReturnValue(connecting.promise);
+    render(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /工作设备/ }));
+    fireEvent.change(screen.getByLabelText("本次 SSH 密码"), { target: { value: "password-A" } });
+    fireEvent.click(screen.getByRole("button", { name: "连接并核对" }));
+    await waitFor(() => expect(bridge.connectRemoteHost).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: /另一设备/ }));
+    fireEvent.change(screen.getByLabelText("本次 SSH 密码"), { target: { value: "password-B" } });
+    connecting.resolve(connected);
+    await waitFor(() => expect(client.getSnapshot().states.host?.phase).toBe("connected"));
+    expect(screen.getByLabelText("本次 SSH 密码")).toHaveValue("password-B");
+    expect(screen.getByRole("button", { name: "打开远端工作区" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "另一设备" })).toBeInTheDocument();
+  });
+  it("allows recovery connection/stop after local shutdown failed, but gates new work", async () => {
+    const { client } = fixture();
+    render(
+      <DevicesPage
+        client={client}
+        desktop={{ status: "failed", serviceOnline: true, remoteRecoveryOnly: true }}
+        active
+        onLocal={() => {}}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /工作设备/ }));
+    expect(screen.getByRole("button", { name: "登记远端设备" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "显式启动远端" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "连接并核对" })).not.toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "确认停止此远端实例" })).not.toBeDisabled());
+  });
+  it("keeps the entity ID but changes a rejected mutation ID before submitting corrected profile fields", async () => {
+    const { bridge, client } = fixture();
+    const done = vi.fn();
+    bridge.createRemoteEngineConfiguration
+      .mockImplementationOnce(async (input) => ({
+        operation: operation("rejected", input.requestId),
+        state: connected,
+      }))
+      .mockImplementationOnce(async (input) => ({
+        operation: operation("accepted", input.requestId),
+        state: connected,
+      }));
+    render(<RemoteProfileForm client={client} target={target} disabled={false} onDone={done} />);
+    fillProfile();
+    fireEvent.click(screen.getByRole("button", { name: "创建远端配置" }));
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByLabelText("模型"), { target: { value: "corrected-model" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建远端配置" }));
+    await waitFor(() => expect(done).toHaveBeenCalledOnce());
+    const [first, second] = bridge.createRemoteEngineConfiguration.mock.calls.map((call) => call[0]);
+    expect(first.requestId).not.toBe(second.requestId);
+    expect(first.configuration.id).toBe(second.configuration.id);
+    expect(second.configuration.model).toBe("corrected-model");
+    expect(bridge.createRemoteEngineConfiguration).toHaveBeenCalledTimes(2);
+  });
+  it("allows correcting a rejected Agent request without changing its fixed engine or entity identity", async () => {
+    const { bridge, client } = fixture();
+    bridge.createRemoteAgent
+      .mockImplementationOnce(async (input) => ({
+        operation: { ...operation("rejected", input.requestId), action: "createAgent" },
+        state: connected,
+      }))
+      .mockImplementationOnce(async (input) => ({
+        operation: { ...operation("accepted", input.requestId), action: "createAgent" },
+        state: connected,
+      }));
+    render(
+      <RemoteWorkspace
+        client={client}
+        workspace={{ target, snapshot: emptySnapshot(), profiles: [], bindings: {} }}
+        connected
+        connectionGeneration={1}
+        writable
+        busy={false}
+        pollPaused={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "新建 Agent" }));
+    fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "被拒绝的名称" } });
+    fireEvent.change(screen.getByLabelText("执行引擎"), { target: { value: "claude" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "修正后名称" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
+    await waitFor(() => expect(bridge.createRemoteAgent).toHaveBeenCalledTimes(2));
+    const [first, second] = bridge.createRemoteAgent.mock.calls.map((call) => call[0]);
+    expect(second.requestId).not.toBe(first.requestId);
+    expect(second.agent).toEqual({ ...first.agent, name: "修正后名称", engine: "claude" });
+  });
+  it("locks an unknown profile result and does not treat a failed readonly check as evidence", async () => {
+    const { bridge, client } = fixture();
+    bridge.createRemoteEngineConfiguration.mockImplementation(async (input) => ({
+      operation: operation("unknown", input.requestId),
+      state: connected,
+    }));
+    bridge.remoteSnapshot.mockRejectedValue(new Error("offline"));
+    render(<RemoteProfileForm client={client} target={target} disabled={false} onDone={() => {}} />);
+    fillProfile();
+    fireEvent.click(screen.getByRole("button", { name: "创建远端配置" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "创建远端配置" })).toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "只读核对配置" }));
+    await screen.findByText("offline");
+    expect(screen.queryByRole("button", { name: "不再提交此草稿，保留未知记录" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("API Key")).toHaveValue("write-only-key");
+    expect(bridge.createRemoteEngineConfiguration).toHaveBeenCalledTimes(1);
+  });
+  it("uses a remote directory capability and never the local filesystem picker", async () => {
+    const { bridge, client } = fixture();
+    const list: RemoteDirectoryListing = { ...target, path: "/remote/a", parent: "/remote", entries: [] };
+    bridge.remoteDirectoryList.mockResolvedValue(list);
+    bridge.selectRemoteDirectory.mockResolvedValue({
+      ...target,
+      path: "/remote/a",
+      selectionId: "remote-grant",
+      expiresAt: "future",
+    });
+    const select = vi.fn();
+    const show = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    try {
+      render(<DirectoryPicker client={client} target={target} onSelect={select} onClose={() => {}} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "选择此目录", hidden: true })).not.toBeDisabled());
+      fireEvent.click(screen.getByRole("button", { name: "选择此目录", hidden: true }));
+      await waitFor(() =>
+        expect(select).toHaveBeenCalledWith(expect.objectContaining({ selectionId: "remote-grant" })),
+      );
+      expect(bridge.selectRemoteDirectory).toHaveBeenCalledWith({ ...target, path: "/remote/a" });
+      expect(bridge.chooseDirectory).not.toHaveBeenCalled();
+    } finally {
+      HTMLDialogElement.prototype.showModal = show;
+    }
+  });
+  it("preserves a submitted message as unknown and does not replay after changing views", async () => {
+    const { bridge, client } = fixture();
+    const snapshot = {
+      ...emptySnapshot(),
+      agents: [{ id: "agent", engine: "codex", name: "远端助理" }],
+      conversations: [{ id: "conversation", agentId: "agent", cwd: "/remote", title: "远端讨论" }],
+    };
+    bridge.sendRemoteMessage.mockImplementation(async (input) => ({
+      operation: { ...operation("unknown", input.requestId), action: "sendMessage" },
+      state: connected,
+    }));
+    render(
+      <RemoteWorkspace
+        client={client}
+        workspace={{ target, snapshot, profiles: [], bindings: { agent: "configuration" } }}
+        connected
+        connectionGeneration={1}
+        writable
+        busy={false}
+        pollPaused={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("远端 Agent"), { target: { value: "agent" } });
+    fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: "conversation" } });
+    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "不可重复的提问" } });
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeDisabled());
+    fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: "conversation" } });
+    expect(screen.getByLabelText("消息")).toHaveValue("不可重复的提问");
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "不再重发此条，继续会话" }));
+    expect(screen.getByLabelText("消息")).toHaveValue("");
+    expect(bridge.sendRemoteMessage).toHaveBeenCalledTimes(1);
+    expect(client.getSnapshot().mutations.host[0].state).toBe("unknown");
+  });
+});

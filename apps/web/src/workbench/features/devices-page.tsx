@@ -1,0 +1,403 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { DesktopState } from "@cwb/desktop-contracts";
+import { Button } from "../components/ui/button";
+import { Badge } from "../components/ui/badge";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { errorMessage } from "../client";
+import { DevicesClient, knownRejection } from "./devices/client";
+import { HostForm } from "./devices/host-form";
+import { RemoteWorkspace } from "./devices/workspace";
+const ignorePause = (_value: boolean) => {};
+const phases = {
+  disconnected: "未连接",
+  connecting: "正在连接",
+  connected: "已连接",
+  unknown: "需要核对",
+  stopped: "已停止",
+};
+const outcomes = { sending: "正在提交", accepted: "已确认", rejected: "未接受", unknown: "结果未确认" };
+export function DevicesPage({
+  client,
+  active,
+  desktop,
+  onLocal,
+}: {
+  client: DevicesClient;
+  active: boolean;
+  desktop: DesktopState;
+  onLocal: () => void;
+}) {
+  const viewGeneration = useRef(0);
+  const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
+  const [selected, setSelected] = useState<string>();
+  const [register, setRegister] = useState(false),
+    [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string>(),
+    [notice, setNotice] = useState<string>();
+  const [paused, setPaused] = useState(false);
+  const pausePoll = useCallback((value: boolean) => setPaused(value), []);
+  const host = state.hosts.find((value) => value.id === selected);
+  const remote = selected ? state.states[selected] : undefined;
+  const workspace = selected ? state.workspaces[selected] : undefined;
+  const connected =
+    remote?.phase === "connected" && !!remote.runtime && workspace?.target.instanceId === remote.runtime.instanceId;
+  const online = desktop.status === "ready" || desktop.serviceOnline === true;
+  const writable = desktop.status === "ready" && !desktop.remoteRecoveryOnly;
+  const busy = !!(selected && state.busy[selected]);
+  useEffect(() => {
+    if (active && online) void client.inventory();
+  }, [client, active, online]);
+  useEffect(() => {
+    if (!active || !online || !selected) return;
+    let live = true;
+    void client.inspect(selected).catch((failure) => {
+      if (live) setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。"));
+    });
+    return () => {
+      live = false;
+    };
+  }, [client, selected, active, online]);
+  useEffect(() => {
+    if (!active || !workspaceOpen || !connected || !workspace || paused || !writable) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        await client.refresh(workspace.target);
+      } catch {
+        /* Explicit reconnect only. */
+      } finally {
+        if (live) timer = setTimeout(() => void poll(), 1200);
+      }
+    };
+    timer = setTimeout(() => void poll(), 1200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [client, active, workspaceOpen, connected, workspace?.target.instanceId, selected, paused, writable]);
+  useEffect(() => {
+    viewGeneration.current++;
+    if (!active) setPassword("");
+  }, [active]);
+  const choose = (id: string) => {
+    viewGeneration.current++;
+    setSelected(id);
+    setRegister(false);
+    setWorkspaceOpen(false);
+    setPassword("");
+    setError(undefined);
+    setNotice(undefined);
+  };
+  const act = async (action: (current: () => boolean) => Promise<void>) => {
+    const generation = viewGeneration.current;
+    const current = () => generation === viewGeneration.current;
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      await action(current);
+    } catch (failure) {
+      if (current())
+        setError(
+          knownRejection(failure)
+            ? errorMessage(failure, "设备操作未完成，请核对连接与记录。")
+            : "操作结果或连接状态未确认。请显式重新连接并核对，不会自动重试。",
+        );
+      if (selected) await client.inspect(selected).catch(() => {});
+    }
+  };
+  const lifecycle = async (type: "start" | "stop", current: () => boolean) => {
+    if (!host) return;
+    const operationId = crypto.randomUUID();
+    const result = await client.run(host.id, () =>
+      type === "start"
+        ? client.bridge.startRemoteHost({
+            hostId: host.id,
+            operationId,
+            expectedRevision: host.revision,
+            ...(password ? { password } : {}),
+          })
+        : client.bridge.stopRemoteHost({
+            hostId: host.id,
+            operationId,
+            expectedRevision: host.revision,
+            instanceId: remote!.runtime!.instanceId,
+            ...(password ? { password } : {}),
+          }),
+    );
+    client.setState(result.state);
+    await client.inspect(host.id);
+    if (result.operation.state !== "accepted")
+      throw new Error(result.operation.error ?? "生命周期操作尚未确认，请只读核对。");
+    if (current()) setNotice(type === "start" ? "远端已启动。请点击连接工作区。" : "已确认远端服务停止。");
+  };
+  return (
+    <section className="devices-page" hidden={!active} aria-labelledby="devices-heading">
+      <header className="workspace-header">
+        <div>
+          <h1 id="devices-heading">设备</h1>
+          <p>通过 SSH 连接执行设备，工作记录分别保存在各设备。</p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!online}
+          onClick={() =>
+            void act(async () => {
+              await client.inventory();
+              if (selected) await client.inspect(selected);
+            })
+          }
+        >
+          刷新设备状态
+        </Button>
+      </header>
+      {desktop.remoteRecoveryOnly && (
+        <div role="alert" className="connection-banner">
+          本机执行已停止，仍需核对远端。可重新连接或明确停止已管理的远端；新工作暂不可用。再次退出可选择仅断开并保留待核对记录。
+        </div>
+      )}
+      <div className="devices-layout">
+        <aside className="device-list" aria-label="执行设备">
+          <Button type="button" variant="ghost" onClick={onLocal}>
+            本机工作区
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!writable || register}
+            onClick={() => {
+              viewGeneration.current++;
+              setRegister(true);
+              setWorkspaceOpen(false);
+              setPassword("");
+            }}
+          >
+            登记远端设备
+          </Button>
+          {state.hosts.map((value) => (
+            <Button
+              type="button"
+              key={value.id}
+              variant={selected === value.id && !register ? "secondary" : "ghost"}
+              aria-current={selected === value.id && !register ? "page" : undefined}
+              onClick={() => choose(value.id)}
+            >
+              <span>
+                <strong>{value.name}</strong>
+                <small>{phases[state.states[value.id]?.phase ?? "disconnected"]}</small>
+              </span>
+            </Button>
+          ))}
+        </aside>
+        <div className="device-detail">
+          {state.error && (
+            <p role="alert" className="form-error">
+              {state.error}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="form-error">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="device-notice">
+              {notice}
+            </p>
+          )}
+          {register ? (
+            <HostForm
+              client={client}
+              bridge={client.bridge}
+              ready={writable}
+              onCreated={choose}
+              onCancel={() => setRegister(false)}
+            />
+          ) : host ? (
+            <>
+              <header className="device-summary">
+                <div>
+                  <h2>{host.name}</h2>
+                  <p>
+                    {host.username}@{host.hostname}:{host.port}
+                  </p>
+                </div>
+                <Badge variant="outline">{phases[remote?.phase ?? "disconnected"]}</Badge>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    viewGeneration.current++;
+                    setWorkspaceOpen((value) => !value);
+                    setPassword("");
+                  }}
+                >
+                  {workspaceOpen ? "设备连接与记录" : "打开远端工作区"}
+                </Button>
+              </header>
+              {!workspaceOpen ? (
+                <div className="device-overview">
+                  <dl>
+                    <dt>SSH 主机指纹</dt>
+                    <dd>
+                      <code>{host.hostKeySha256}</code>
+                    </dd>
+                    <dt>远端数据目录</dt>
+                    <dd>{host.dataDir}</dd>
+                    <dt>服务实例</dt>
+                    <dd>{remote?.runtime?.instanceId ?? "尚未核对"}</dd>
+                    <dt>远端计划任务</dt>
+                    <dd>保持暂停，本页不会恢复</dd>
+                  </dl>
+                  {remote?.review?.needsReview && (
+                    <div className="connection-banner" role="status">
+                      上次仅断开退出，远端停止与计划暂停尚未确认。请重新连接核对，再明确停止。
+                    </div>
+                  )}
+                  {remote?.error && <p className="form-error">{remote.error}</p>}
+                  {host.authentication === "password" && (
+                    <div className="field">
+                      <Label htmlFor="remote-password">本次 SSH 密码</Label>
+                      <Input
+                        id="remote-password"
+                        type="password"
+                        autoComplete="off"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                      />
+                      <p className="field-hint">仅用于本次 SSH 认证，不保存到磁盘，离开设备连接页后清除。</p>
+                    </div>
+                  )}
+                  <div className="device-actions">
+                    <Button
+                      type="button"
+                      disabled={
+                        !writable ||
+                        busy ||
+                        state.operations[host.id]?.some(
+                          (value) => value.type === "start" && ["sending", "unknown"].includes(value.state),
+                        )
+                      }
+                      variant="outline"
+                      onClick={() => void act((current) => lifecycle("start", current))}
+                    >
+                      显式启动远端
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={!online || busy}
+                      onClick={() =>
+                        void act(async (current) => {
+                          const result = await client.connect(host.id, password || undefined);
+                          if (!current()) return;
+                          setPassword("");
+                          if (result.phase === "connected") setWorkspaceOpen(true);
+                          else setNotice("已核对设备状态，服务尚未运行。连接不会自动启动服务。");
+                        })
+                      }
+                    >
+                      连接并核对
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!online || busy || remote?.phase !== "connected"}
+                      onClick={() =>
+                        void act(async (current) => {
+                          client.setState(await client.run(host.id, () => client.bridge.disconnectRemoteHost(host.id)));
+                          if (!current()) return;
+                          setPassword("");
+                          setNotice("连接已断开，未停止远端服务。");
+                        })
+                      }
+                    >
+                      仅断开连接
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!online || busy || !remote?.runtime?.instanceId}
+                      onClick={() => void act((current) => lifecycle("stop", current))}
+                    >
+                      确认停止此远端实例
+                    </Button>
+                  </div>
+                  <section className="device-records">
+                    <h3>生命周期记录</h3>
+                    {!state.operations[host.id]?.length && <p className="muted">尚无启动或停止操作。</p>}
+                    {state.operations[host.id]?.map((value) => (
+                      <div key={value.operationId}>
+                        <strong>
+                          {value.type === "start" ? "启动" : "停止"} · {outcomes[value.state]}
+                        </strong>
+                        <small>{new Date(value.createdAt).toLocaleString()}</small>
+                        {value.error && <p>{value.error}</p>}
+                      </div>
+                    ))}
+                    <h3>远端操作记录</h3>
+                    {!state.mutations[host.id]?.length && <p className="muted">尚无执行操作。</p>}
+                    {state.mutations[host.id]
+                      ?.slice(-20)
+                      .reverse()
+                      .map((value) => (
+                        <div key={value.requestId}>
+                          <strong>
+                            {value.action} · {outcomes[value.state]}
+                          </strong>
+                          <small>{value.target}</small>
+                          {value.error && <p>{value.error}</p>}
+                        </div>
+                      ))}
+                  </section>
+                </div>
+              ) : (
+                <>
+                  {!connected && (
+                    <div role="status" className="connection-banner">
+                      连接尚未确认或已断开。保留的记录仅供浏览，请返回“设备连接与记录”显式重新连接。不会自动重发消息。
+                    </div>
+                  )}
+                  {workspace ? null : (
+                    <div className="remote-empty">
+                      <h2>先连接此设备</h2>
+                      <p>返回设备连接页，核对远端服务后读取该设备的配置与会话。</p>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          ) : (
+            <div className="remote-empty">
+              <h2>连接你的执行设备</h2>
+              <p>登记 SSH 主机，核对指纹后显式启动或连接服务。服务只监听远端回环地址，通过 SSH 转发访问。</p>
+              <p className="muted">远端需预先具备 Node、服务入口与执行引擎；应用不会自动安装。</p>
+            </div>
+          )}
+          {Object.entries(state.workspaces).map(([hostId, value]) => (
+            <div
+              className="remote-workspace-shell"
+              key={`${hostId}:${value.target.instanceId}`}
+              hidden={register || !workspaceOpen || selected !== hostId}
+            >
+              <RemoteWorkspace
+                client={client}
+                workspace={value}
+                connected={
+                  state.states[hostId]?.phase === "connected" &&
+                  state.states[hostId]?.runtime?.instanceId === value.target.instanceId
+                }
+                connectionGeneration={state.connections[hostId] ?? 0}
+                writable={writable}
+                busy={!!state.busy[hostId]}
+                pollPaused={selected === hostId && workspaceOpen ? pausePoll : ignorePause}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

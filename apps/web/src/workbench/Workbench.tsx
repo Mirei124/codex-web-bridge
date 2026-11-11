@@ -17,6 +17,8 @@ import { EngineBinding, type BindingDrafts } from "./features/engine-binding";
 import { ResourceClient } from "./features/resources/client";
 import { ResourcesPage } from "./features/resources-page";
 import { AgentResources } from "./features/agent-resources";
+import { DevicesClient } from "./features/devices/client";
+import { DevicesPage } from "./features/devices-page";
 import { ActivityPanel } from "./features/requests";
 
 export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
@@ -30,6 +32,7 @@ export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
   return <ConnectedWorkbench bridge={bridge} />;
 }
 function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
+  const devicesClient = useMemo(() => new DevicesClient(bridge), [bridge]);
   const resourceClient = useMemo(() => new ResourceClient(bridge), [bridge]);
   useEffect(() => resourceClient.start(), [resourceClient]);
   const cronClient = useMemo(() => new CronClient(bridge), [bridge]);
@@ -42,6 +45,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const [selectedAgent, setSelectedAgent] = useState<string>();
   const [selectedConversation, setSelectedConversation] = useState<string>();
   const [mode, setMode] = useState<
+    | "devices"
     | "welcome"
     | "create-agent"
     | "create-conversation"
@@ -153,6 +157,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         >
           资源库
         </Button>
+        <Button type="button" variant={mode === "devices" ? "secondary" : "ghost"} onClick={() => setMode("devices")}>
+          设备
+        </Button>
         <div className="navigation-section">
           <div className="navigation-heading">
             <h2>Agent</h2>
@@ -171,6 +178,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                     setSelectedAgent(value.id);
                     setSelectedConversation(undefined);
                     setMode((current) =>
+                      current === "devices" ||
                       current === "resources" ||
                       current === "authorizations" ||
                       current === "knowledge" ||
@@ -284,6 +292,12 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             </Button>
           </div>
         )}
+        <DevicesPage
+          client={devicesClient}
+          active={mode === "devices"}
+          desktop={desktop}
+          onLocal={() => setMode("welcome")}
+        />
         <EngineConfigurations
           bridge={bridge}
           active={mode === "engine-configurations"}
@@ -304,7 +318,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             }
           }}
         />
-        {mode === "cron" || mode === "engine-configurations" ? null : mode === "knowledge" ? (
+        {mode === "devices" || mode === "cron" || mode === "engine-configurations" ? null : mode === "knowledge" ? (
           <KnowledgePage client={knowledgeClient} ready={ready} onServiceCheck={() => void refresh()} />
         ) : mode === "resources" ? (
           <ResourcesPage client={resourceClient} ready={ready} />

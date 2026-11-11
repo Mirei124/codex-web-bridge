@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
@@ -27,8 +27,14 @@ export function ConversationView({
   canReconcile = agent.engine === "codex",
   agentBlocked,
   steering = [],
+  onChangeDirectory,
+  draft,
+  headingLevel = 1,
+  steeringDraft,
 }: {
-  bridge: DesktopBridge;
+  bridge: Pick<DesktopBridge, "steerMessage" | "snapshot"> & {
+    sendMessage: (input: Parameters<DesktopBridge["sendMessage"]>[0]) => Promise<unknown>;
+  } & Partial<Pick<DesktopBridge, "chooseDirectory" | "changeDirectory">>;
   agent: Agent;
   conversation: Conversation;
   executions: StoredExecution[];
@@ -38,13 +44,25 @@ export function ConversationView({
   canReconcile?: boolean;
   agentBlocked: boolean;
   steering?: StoredSteering[];
+  onChangeDirectory?: () => Promise<void>;
+  headingLevel?: 1 | 2;
+  draft?: { text: string; set: Dispatch<SetStateAction<string>> };
+  steeringDraft?: {
+    value?: { id: string; input: string };
+    set: Dispatch<SetStateAction<{ id: string; input: string } | undefined>>;
+  };
 }) {
-  const [message, setMessage] = useState("");
+  const [localMessage, setLocalMessage] = useState("");
+  const message = draft?.text ?? localMessage;
+  const setMessage = draft?.set ?? setLocalMessage;
+  const Heading = headingLevel === 1 ? "h1" : "h2";
   const { run, busy, error } = useAction();
   const blocked = agentBlocked;
   const directoryAction = useAction();
   const steerAction = useAction();
-  const [unconfirmedSteer, setUnconfirmedSteer] = useState<{ id: string; input: string }>();
+  const [localSteer, setLocalSteer] = useState<{ id: string; input: string }>();
+  const unconfirmedSteer = steeringDraft ? steeringDraft.value : localSteer;
+  const setUnconfirmedSteer = steeringDraft?.set ?? setLocalSteer;
   const target = executions.find((item) => item.status === "running" && item.nativeTurnId);
   const unfinished = executions.some((item) => !["completed", "failed", "cancelled"].includes(item.status));
   const scroll = useRef<HTMLDivElement>(null);
@@ -57,7 +75,7 @@ export function ConversationView({
     <section className="conversation-view">
       <header className="workspace-header">
         <div>
-          <h1>{conversation.title ?? "会话"}</h1>
+          <Heading>{conversation.title ?? "会话"}</Heading>
           <p title={conversation.cwd}>{conversation.cwd}</p>
         </div>
         <Button
@@ -67,8 +85,9 @@ export function ConversationView({
           title={unfinished ? "请等待未完成的执行结束后切换" : "保留当前会话并切换工作目录"}
           onClick={() =>
             void directoryAction.run(async () => {
-              const cwd = await bridge.chooseDirectory();
-              if (cwd) await bridge.changeDirectory({ conversationId: conversation.id, cwd });
+              if (onChangeDirectory) return onChangeDirectory();
+              const cwd = await bridge.chooseDirectory?.();
+              if (cwd) await bridge.changeDirectory?.({ conversationId: conversation.id, cwd });
             })
           }
         >

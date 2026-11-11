@@ -1,0 +1,614 @@
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
+import type { RemoteDirectorySelection, StoredExecution, StoredSteering } from "@cwb/runtime-core";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
+import { Label } from "../../components/ui/label";
+import { errorMessage } from "../../client";
+import { ConversationView } from "../conversation";
+import { ActivityPanel } from "../requests";
+import { engineName } from "../engine-label";
+import { DirectoryPicker } from "./directory-picker";
+import { RemoteProfileForm } from "./profile-form";
+import { knownRejection, type DevicesClient, type DeviceWorkspace } from "./client";
+type Panel = "conversation" | "agent" | "new-agent" | "new-conversation" | "profile";
+interface Unconfirmed {
+  input: string;
+  id: string;
+}
+export function RemoteWorkspace({
+  client,
+  workspace,
+  connected,
+  connectionGeneration,
+  writable,
+  busy,
+  pollPaused,
+}: {
+  client: DevicesClient;
+  workspace: DeviceWorkspace;
+  connected: boolean;
+  connectionGeneration: number;
+  writable: boolean;
+  busy: boolean;
+  pollPaused: (value: boolean) => void;
+}) {
+  const { target, snapshot } = workspace;
+  const [agentId, setAgentId] = useState<string>();
+  const [conversationId, setConversationId] = useState<string>();
+  const [panel, setPanel] = useState<Panel>("conversation");
+  const [name, setName] = useState(""),
+    [engine, setEngine] = useState<"codex" | "claude">(() =>
+      snapshot.engines.find((item) => item.available)?.id === "claude" ? "claude" : "codex",
+    ),
+    [title, setTitle] = useState("");
+  const [newId, setNewId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [selection, setSelection] = useState<RemoteDirectorySelection>();
+  const [bindingDrafts, setBindingDrafts] = useState<Record<string, string>>({});
+  const [messages, setMessages] = useState<Record<string, string>>({});
+  const [uncertainSends, setUncertainSends] = useState<Record<string, Unconfirmed>>({});
+  const [uncertainSteers, setUncertainSteers] = useState<Record<string, Unconfirmed | undefined>>({});
+  const [selectionGeneration, setSelectionGeneration] = useState(connectionGeneration);
+  const [profileLocked, setProfileLocked] = useState(false);
+  const [formReviewed, setFormReviewed] = useState(false);
+  const [uncertainActions, setUncertainActions] = useState<Record<string, boolean>>({});
+  const [unknownForm, setUnknownForm] = useState(false);
+  const [formBusy, setFormBusy] = useState(false),
+    [error, setError] = useState<string>();
+  const [directoryFor, setDirectoryFor] = useState<"new" | string>();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    pollPaused(!!directoryFor);
+    return () => pollPaused(false);
+  }, [directoryFor, pollPaused]);
+  // Grants belong to a transport generation: disconnect always invalidates a selected receipt.
+  useEffect(() => {
+    if (!connected) {
+      setSelection(undefined);
+      setDirectoryFor(undefined);
+    }
+  }, [connected]);
+  useEffect(() => {
+    setSelection(undefined);
+    setDirectoryFor(undefined);
+    setSelectionGeneration(connectionGeneration);
+  }, [connectionGeneration]);
+  const agent = snapshot.agents.find((value) => value.id === agentId);
+  const conversation = snapshot.conversations.find((value) => value.id === conversationId && value.agentId === agentId);
+  const engineInfo = snapshot.engines.find((value) => value.id === agent?.engine);
+  const canWrite = writable && connected && snapshot.healthy && !snapshot.closing;
+  const unavailable = !engineInfo?.available;
+  const selectAgent = (id: string) => {
+    setAgentId(id || undefined);
+    setConversationId(undefined);
+    setPanel("conversation");
+    setError(undefined);
+  };
+  const begin = (next: Panel) => {
+    if (unknownForm || profileLocked || formBusy) return;
+    setFormReviewed(false);
+    setPanel(next);
+    setNewId(crypto.randomUUID());
+    setRequestId(crypto.randomUUID());
+    setName("");
+    setTitle("");
+    setSelection(undefined);
+    setError(undefined);
+  };
+  const formAction = (call: () => Promise<unknown>, after: () => void) => {
+    if (formBusy || unknownForm) return;
+    setFormBusy(true);
+    setError(undefined);
+    void call()
+      .then(
+        () => {
+          if (mounted.current) after();
+        },
+        (failure) => {
+          if (mounted.current) {
+            setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。"));
+            if (!knownRejection(failure)) setUnknownForm(true);
+            else setRequestId(crypto.randomUUID());
+          }
+        },
+      )
+      .finally(() => {
+        if (mounted.current) setFormBusy(false);
+      });
+  };
+  const checkedExecution = async (id: string, action: "cancel" | "reconcile") => {
+    const requestId = crypto.randomUUID();
+    let value: StoredExecution | undefined;
+    try {
+      value = await client.mutation(target, () =>
+        action === "cancel"
+          ? client.bridge.cancelRemoteExecution({ ...target, requestId, executionId: id })
+          : client.bridge.reconcileRemoteExecution({ ...target, requestId, executionId: id }),
+      );
+    } catch (failure) {
+      if (!knownRejection(failure)) setUncertainActions((current) => ({ ...current, [id]: true }));
+      throw failure;
+    }
+    return value ?? client.run(target.hostId, () => client.bridge.remoteExecution({ ...target, executionId: id }));
+  };
+  const conversationBridge = useMemo(
+    () => ({
+      snapshot: async () => {
+        const result = await client.run(target.hostId, () => client.bridge.remoteSnapshot(target));
+        return result.snapshot;
+      },
+      sendMessage: async (input: Parameters<DesktopBridge["sendMessage"]>[0]) => {
+        try {
+          return await client.mutation(target, () =>
+            client.bridge.sendRemoteMessage({ ...target, requestId: input.id, execution: input }),
+          );
+        } catch (failure) {
+          if (!knownRejection(failure) && mounted.current)
+            setUncertainSends((values) => ({
+              ...values,
+              [input.conversationId]: { input: input.input, id: input.id },
+            }));
+          throw failure;
+        }
+      },
+      steerMessage: async (steering: Parameters<DesktopBridge["steerMessage"]>[0]): Promise<StoredSteering> => {
+        const result = await client.mutation(target, () =>
+          client.bridge.steerRemoteMessage({ ...target, requestId: steering.id, steering }),
+        );
+        if (result) return result;
+        const latest = await client.run(target.hostId, () => client.bridge.remoteSnapshot(target));
+        const stored = latest.snapshot.steering.find((item) => item.id === steering.id);
+        if (!stored) throw new Error("追加记录尚未确认，请先核对，不能重复提交。");
+        return stored;
+      },
+    }),
+    [client, target.hostId, target.instanceId],
+  );
+  const activityBridge = {
+    respond: async (response: Parameters<DesktopBridge["respond"]>[0]) => {
+      await client.mutation(target, () =>
+        client.bridge.respondRemote({ ...target, requestId: crypto.randomUUID(), response }),
+      );
+    },
+    cancelExecution: (id: string) => checkedExecution(id, "cancel"),
+    reconcileExecution: (id: string) => checkedExecution(id, "reconcile"),
+  };
+  const setMessage: Dispatch<SetStateAction<string>> = (value) => {
+    if (!conversation) return;
+    const id = conversation.id;
+    setMessages((current) => ({ ...current, [id]: typeof value === "function" ? value(current[id] ?? "") : value }));
+  };
+  const setSteer: Dispatch<SetStateAction<Unconfirmed | undefined>> = (value) => {
+    if (!conversation) return;
+    const id = conversation.id;
+    setUncertainSteers((current) => ({ ...current, [id]: typeof value === "function" ? value(current[id]) : value }));
+  };
+  return (
+    <div className="remote-workspace">
+      <div className="remote-workspace-toolbar">
+        <div>
+          <Label htmlFor="remote-agent">远端 Agent</Label>
+          <select
+            disabled={unknownForm || profileLocked || formBusy}
+            id="remote-agent"
+            value={agentId ?? ""}
+            onChange={(event) => selectAgent(event.target.value)}
+          >
+            <option value="">选择 Agent</option>
+            {snapshot.agents.map((value) => (
+              <option key={value.id} value={value.id}>
+                {value.name ?? value.id} · {engineName(value.engine)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="remote-conversation">远端会话</Label>
+          <select
+            disabled={unknownForm || profileLocked || formBusy}
+            id="remote-conversation"
+            value={conversationId ?? ""}
+            onChange={(event) => {
+              setConversationId(event.target.value || undefined);
+              setPanel("conversation");
+            }}
+          >
+            <option value="">选择会话</option>
+            {snapshot.conversations
+              .filter((value) => value.agentId === agentId)
+              .map((value) => (
+                <option key={value.id} value={value.id}>
+                  {value.title ?? "会话"}
+                </option>
+              ))}
+          </select>
+        </div>
+        <div className="device-actions">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!canWrite || unknownForm || profileLocked || formBusy}
+            onClick={() => begin("profile")}
+          >
+            新建连接配置
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!canWrite || unknownForm || profileLocked || formBusy}
+            onClick={() => begin("new-agent")}
+          >
+            新建 Agent
+          </Button>
+          {agent && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canWrite || unknownForm || profileLocked || formBusy}
+                onClick={() => begin("agent")}
+              >
+                配置 Agent
+              </Button>
+              <Button
+                type="button"
+                disabled={!canWrite || unavailable || unknownForm || profileLocked || formBusy}
+                onClick={() => begin("new-conversation")}
+              >
+                新建会话
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+      {unknownForm && (
+        <div className="connection-banner" role="alert">
+          <p>此操作结果未确认。请先在设备页重新连接并核对远端记录，不会自动重发。</p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!connected || busy || formBusy}
+            onClick={() => {
+              setFormBusy(true);
+              void client
+                .refresh(target)
+                .then(
+                  (ok) => {
+                    if (!ok) return;
+                    setFormReviewed(true);
+                    const current = client.getSnapshot().workspaces[target.hostId];
+                    const found =
+                      panel === "new-agent"
+                        ? current?.snapshot.agents.some((value) => value.id === newId)
+                        : panel === "new-conversation"
+                          ? current?.snapshot.conversations.some((value) => value.id === newId)
+                          : panel === "agent" && agentId
+                            ? current?.bindings[agentId] === (bindingDrafts[agentId] || null)
+                            : false;
+                    if (found) {
+                      setUnknownForm(false);
+                      setError(undefined);
+                      setPanel("conversation");
+                    } else setError("已读取远端状态，仍不能确认原操作。保留记录，不会重新提交。");
+                  },
+                  (failure) => setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。")),
+                )
+                .finally(() => setFormBusy(false));
+            }}
+          >
+            只读核对
+          </Button>
+          {formReviewed && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setUnknownForm(false);
+                setFormReviewed(false);
+                setError(undefined);
+                setPanel("conversation");
+              }}
+            >
+              不再提交此草稿，保留未知记录
+            </Button>
+          )}
+        </div>
+      )}
+      {panel === "profile" ? (
+        <RemoteProfileForm
+          onLock={setProfileLocked}
+          client={client}
+          target={target}
+          disabled={!canWrite || busy}
+          onDone={() => setPanel("conversation")}
+        />
+      ) : panel === "new-agent" ? (
+        <form
+          className="device-form"
+          aria-label="创建远端 Agent"
+          onSubmit={(event) => {
+            event.preventDefault();
+            formAction(
+              () =>
+                client.mutation(target, () =>
+                  client.bridge.createRemoteAgent({ ...target, requestId, agent: { id: newId, name, engine } }),
+                ),
+              () => {
+                setAgentId(newId);
+                setPanel("agent");
+              },
+            );
+          }}
+        >
+          <h2>创建远端 Agent</h2>
+          <fieldset disabled={!canWrite || formBusy || unknownForm}>
+            <legend>身份在创建后固定</legend>
+            <div className="field">
+              <Label htmlFor="remote-agent-name">Agent 名称</Label>
+              <Input id="remote-agent-name" required value={name} onChange={(event) => setName(event.target.value)} />
+            </div>
+            <div className="field">
+              <Label htmlFor="remote-agent-engine">执行引擎</Label>
+              <select
+                id="remote-agent-engine"
+                value={engine}
+                onChange={(event) => setEngine(event.target.value as typeof engine)}
+              >
+                {["codex", "claude"].map((value) => (
+                  <option
+                    key={value}
+                    value={value}
+                    disabled={!snapshot.engines.find((item) => item.id === value)?.available}
+                  >
+                    {engineName(value)}
+                    {!snapshot.engines.find((item) => item.id === value)?.available ? "（不可用）" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button type="submit" disabled={!snapshot.engines.find((value) => value.id === engine)?.available}>
+              创建 Agent
+            </Button>
+          </fieldset>
+        </form>
+      ) : panel === "agent" && agent ? (
+        <form
+          className="device-form"
+          aria-label="配置远端 Agent"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const selected = bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "";
+            formAction(
+              () =>
+                client.mutation(target, () =>
+                  client.bridge.selectRemoteEngineConfiguration({
+                    ...target,
+                    requestId: crypto.randomUUID(),
+                    agentId: agent.id,
+                    configurationId: selected || null,
+                  }),
+                ),
+              () => setError(undefined),
+            );
+          }}
+        >
+          <h2>{agent.name ?? "Agent"} 的连接配置</h2>
+          <p className="muted">{engineName(agent.engine)} · 引擎身份固定。修改在下一执行轮生效。</p>
+          <div className="field">
+            <Label htmlFor="remote-binding">连接配置</Label>
+            <select
+              id="remote-binding"
+              disabled={!canWrite || formBusy || unknownForm}
+              value={bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? ""}
+              onChange={(event) => setBindingDrafts((values) => ({ ...values, [agent.id]: event.target.value }))}
+            >
+              <option value="">未选择</option>
+              {workspace.profiles
+                .filter((value) => value.engine === agent.engine)
+                .map((value) => (
+                  <option key={value.id} value={value.id}>
+                    {value.name} · {value.model}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <p className="field-hint">
+            当前保存：
+            {workspace.profiles.find((value) => value.id === workspace.bindings[agent.id])?.name ?? "未选择配置"}
+          </p>
+          <Button type="submit" disabled={!canWrite || formBusy || unknownForm}>
+            保存 Agent 连接
+          </Button>
+        </form>
+      ) : panel === "new-conversation" && agent ? (
+        <form
+          className="device-form"
+          aria-label="创建远端会话"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!selection || selectionGeneration !== connectionGeneration) return;
+            formAction(
+              () =>
+                client.mutation(target, () =>
+                  client.bridge.createRemoteConversation({
+                    ...target,
+                    requestId,
+                    conversation: { id: newId, agentId: agent.id, selectionId: selection.selectionId, title },
+                  }),
+                ),
+              () => {
+                setConversationId(newId);
+                setPanel("conversation");
+                setSelection(undefined);
+              },
+            );
+          }}
+        >
+          <h2>新建远端会话</h2>
+          <p className="muted">此会话固定使用 {agent.name ?? agent.id}。</p>
+          <div className="field">
+            <Label htmlFor="remote-title">会话名称</Label>
+            <Input
+              id="remote-title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              disabled={formBusy || unknownForm}
+            />
+          </div>
+          <div className="field">
+            <Label htmlFor="remote-cwd">远端工作目录</Label>
+            <Input id="remote-cwd" readOnly value={selection?.path ?? ""} />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!canWrite || formBusy || unknownForm || busy}
+              onClick={() => setDirectoryFor("new")}
+            >
+              浏览远端目录
+            </Button>
+          </div>
+          <Button type="submit" disabled={!canWrite || !selection || formBusy || unknownForm}>
+            创建会话
+          </Button>
+        </form>
+      ) : conversation && agent ? (
+        <>
+          {!workspace.bindings[agent.id] && (
+            <div className="connection-banner" role="status">
+              此 Agent 尚未选择连接配置。
+              <Button type="button" variant="outline" onClick={() => begin("agent")}>
+                配置 Agent
+              </Button>
+            </div>
+          )}
+          {unavailable && (
+            <p role="status" className="connection-banner">
+              此执行设备上的 {engineName(agent.engine)} 未安装或不可用。
+            </p>
+          )}
+          {snapshot.executions.some(
+            (value) => uncertainActions[value.id] && !["completed", "failed", "cancelled"].includes(value.status),
+          ) && (
+            <p role="alert" className="connection-banner">
+              执行操作的响应未确认。请重新连接核对状态；当前不重复发出停止或核对指令。
+            </p>
+          )}
+          {uncertainSends[conversation.id] && (
+            <div role="alert" className="connection-banner">
+              <div>
+                <p>发送结果未确认，请重新连接后核对会话，不能重复发送：{uncertainSends[conversation.id].input}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const item = uncertainSends[conversation.id];
+                    setMessages((values) => ({
+                      ...values,
+                      [conversation.id]: values[conversation.id] === item.input ? "" : (values[conversation.id] ?? ""),
+                    }));
+                    setUncertainSends((values) => {
+                      const next = { ...values };
+                      delete next[conversation.id];
+                      return next;
+                    });
+                  }}
+                >
+                  不再重发此条，继续会话
+                </Button>
+              </div>
+            </div>
+          )}
+          <div className="conversation-layout remote-conversation-layout">
+            <ConversationView
+              key={conversation.id}
+              bridge={conversationBridge}
+              agent={agent}
+              conversation={conversation}
+              executions={snapshot.executions.filter((value) => value.conversationId === conversation.id)}
+              steering={snapshot.steering.filter((value) => value.conversationId === conversation.id)}
+              canSend={canWrite && !unavailable && !!workspace.bindings[agent.id] && !uncertainSends[conversation.id]}
+              canChangeDirectory={canWrite && !unavailable && !!engineInfo?.capabilities.changeDirectoryInSession}
+              canSteer={!!engineInfo?.nativeSteering}
+              canReconcile={!!engineInfo?.readOnlyReconciliation}
+              agentBlocked={snapshot.executions.some(
+                (value) => value.agentId === agent.id && value.status === "unknown",
+              )}
+              headingLevel={2}
+              draft={{ text: messages[conversation.id] ?? "", set: setMessage }}
+              steeringDraft={{ value: uncertainSteers[conversation.id], set: setSteer }}
+              onChangeDirectory={async () => {
+                setDirectoryFor(conversation.id);
+              }}
+            />
+            <ActivityPanel
+              disabled={
+                !canWrite ||
+                snapshot.executions.some(
+                  (value) => uncertainActions[value.id] && !["completed", "failed", "cancelled"].includes(value.status),
+                )
+              }
+              bridge={activityBridge}
+              canReconcile={!!engineInfo?.readOnlyReconciliation}
+              executions={snapshot.executions.filter((value) => value.agentId === agent.id)}
+              requests={snapshot.pending.filter((value) => value.conversationId === conversation.id)}
+            />
+          </div>
+        </>
+      ) : (
+        <section className="remote-empty">
+          <h2>{snapshot.agents.length ? "选择远端会话" : "在此设备开始工作"}</h2>
+          <p>先创建连接配置与 Agent，再选择远端目录开启会话。所有执行与记录保存在此设备。</p>
+          <p className="muted">远端计划任务保持暂停；本页通过定时读取更新状态，不会自动重连或重发操作。</p>
+          {workspace.profiles.length > 0 && (
+            <ul>
+              {workspace.profiles.map((value) => (
+                <li key={value.id}>
+                  {value.name} · {engineName(value.engine)} · {value.model}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {directoryFor && connected && (
+        <DirectoryPicker
+          key={`${target.instanceId}:${directoryFor}`}
+          client={client}
+          target={target}
+          onClose={() => setDirectoryFor(undefined)}
+          onSelect={(value) => {
+            const destination = directoryFor;
+            setDirectoryFor(undefined);
+            if (destination === "new") setSelection(value);
+            else {
+              setFormBusy(true);
+              void client
+                .mutation(target, () =>
+                  client.bridge.changeRemoteDirectory({
+                    ...target,
+                    requestId: crypto.randomUUID(),
+                    conversationId: destination,
+                    selectionId: value.selectionId,
+                  }),
+                )
+                .catch((failure) => setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。")))
+                .finally(() => setFormBusy(false));
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}
