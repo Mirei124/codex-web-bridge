@@ -1,3 +1,4 @@
+import { remoteTestBridge } from "./remote-test-bridge";
 import { vi } from "vitest";
 import type { DesktopBridge, DesktopState, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { RuntimeEventEnvelope, StoredExecution, KnowledgeList } from "@cwb/runtime-core";
@@ -39,6 +40,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
   const events = new Set<(event: RuntimeEventEnvelope) => void>();
   const states = new Set<(state: DesktopState) => void>();
   const bridge = {
+    ...remoteTestBridge(),
     chooseSkillDirectory: vi.fn(async (): Promise<string | undefined> => undefined),
     skillResources: vi.fn(async (): ReturnType<DesktopBridge["skillResources"]> => []),
     skillSource: vi.fn(async (_id: string): ReturnType<DesktopBridge["skillSource"]> => {

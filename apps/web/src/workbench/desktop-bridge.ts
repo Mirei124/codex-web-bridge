@@ -1,17 +1,10 @@
-import type { DesktopBridge, DesktopBridgeWire, DesktopResult } from "@cwb/desktop-contracts";
+import { unwrap } from "./wire-result";
+import { connectRemoteDesktopBridge } from "./remote-bridge";
+import type { DesktopBridge, DesktopBridgeWire } from "@cwb/desktop-contracts";
 
-/** Reconstruct failures in the renderer world, after copying only safe data across contextBridge. */
-async function unwrap<T>(promise: Promise<DesktopResult<T>>): Promise<T> {
-  const result = await promise;
-  if (result.ok) return result.value;
-  const error = new Error(result.message);
-  const status = result.statusCode;
-  if (typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599)
-    Object.assign(error, { statusCode: status });
-  throw error;
-}
 export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
   return {
+    ...connectRemoteDesktopBridge(wire),
     chooseSkillDirectory: (...args) => unwrap(wire.chooseSkillDirectory(...args)),
     skillResources: (...args) => unwrap(wire.skillResources(...args)),
     skillSource: (...args) => unwrap(wire.skillSource(...args)),

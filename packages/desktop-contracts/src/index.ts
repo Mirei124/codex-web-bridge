@@ -1,3 +1,5 @@
+import type { RemoteDesktopBridge } from "./remotes.js";
+export * from "./remotes.js";
 import type {
   Agent,
   EngineAvailability,
@@ -60,7 +62,7 @@ export interface AgentDocuments {
   writes: AgentFileWrite[];
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
-export interface DesktopBridge {
+export interface DesktopBridge extends RemoteDesktopBridge {
   chooseSkillDirectory(): Promise<string | undefined>;
   skillResources(): Promise<SkillResourceSummary[]>;
   skillSource(id: string): Promise<SkillSourceInspection>;

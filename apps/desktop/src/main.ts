@@ -1,3 +1,4 @@
+import { registerRemoteHandlers } from "./remote-handlers.js";
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol } from "electron";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -189,6 +190,13 @@ else {
             };
           }
         });
+      registerRemoteHandlers(handle, host, async () => {
+        const result = await dialog.showOpenDialog(window!, {
+          title: "选择 SSH 本机身份文件",
+          properties: ["openFile", "showHiddenFiles"],
+        });
+        return result.canceled ? undefined : result.filePaths[0];
+      });
       handle("workbench:state", () => host.state());
       handle("workbench:snapshot", () => host.snapshot());
       handle("workbench:choose-skill-directory", async () => {

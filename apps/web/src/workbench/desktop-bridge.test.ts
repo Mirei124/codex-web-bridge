@@ -63,3 +63,34 @@ it("keeps resource CAS failures classified across the wire and retains unknown I
     bridge.createSkillResource({ id: "fixture", name: "Skill", sourceRoot: "/selected" }),
   ).rejects.toMatchObject({ statusCode: 503 });
 });
+
+it("preserves remote outcome envelopes and isolated-world rejection classification without parsing messages", async () => {
+  const input = {
+      hostId: "h",
+      instanceId: "i",
+      requestId: "r",
+      execution: { id: "e", conversationId: "c", input: "body" },
+    },
+    operation = {
+      requestId: "r",
+      hostId: "h",
+      instanceId: "i",
+      action: "sendMessage",
+      target: "e",
+      requestHash: "a".repeat(64),
+      state: "unknown",
+      createdAt: "2026-11-11T00:00:00.000Z",
+      updatedAt: "2026-11-11T00:00:00.000Z",
+    };
+  const send = vi.fn(async () =>
+      copied({ ok: true as const, value: { operation, state: { hostId: "h", phase: "unknown" } } }),
+    ),
+    bridge = connectDesktopBridge({
+      sendRemoteMessage: send,
+      previewRemoteHost: async () =>
+        copied({ ok: false, message: "Choose the SSH identity with its dedicated picker", statusCode: 400 }),
+    } as unknown as DesktopBridgeWire);
+  expect(await bridge.sendRemoteMessage(input)).toMatchObject({ operation: { state: "unknown" } });
+  expect(send).toHaveBeenCalledWith(input);
+  await expect(bridge.previewRemoteHost({} as never)).rejects.toMatchObject({ statusCode: 400 });
+});

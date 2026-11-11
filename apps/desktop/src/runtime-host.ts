@@ -118,6 +118,172 @@ export class RuntimeHost extends EventEmitter {
     }
   }
 
+  remoteHosts(): ReturnType<DesktopBridge["remoteHosts"]> {
+    return this.call("GET", "/remote-hosts");
+  }
+  previewRemoteHost(
+    input: Parameters<DesktopBridge["previewRemoteHost"]>[0],
+  ): ReturnType<DesktopBridge["previewRemoteHost"]> {
+    return this.call("POST", "/remote-hosts/preview", input);
+  }
+  confirmRemoteHost(
+    input: Parameters<DesktopBridge["confirmRemoteHost"]>[0],
+  ): ReturnType<DesktopBridge["confirmRemoteHost"]> {
+    return this.call("POST", "/remote-hosts/confirm", input);
+  }
+  remoteHostState(hostId: string): ReturnType<DesktopBridge["remoteHostState"]> {
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(hostId)}/state`);
+  }
+  remoteHostOperations(hostId: string): ReturnType<DesktopBridge["remoteHostOperations"]> {
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(hostId)}/operations`);
+  }
+  disconnectRemoteHost(hostId: string): ReturnType<DesktopBridge["disconnectRemoteHost"]> {
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/disconnect`);
+  }
+  connectRemoteHost(
+    input: Parameters<DesktopBridge["connectRemoteHost"]>[0],
+  ): ReturnType<DesktopBridge["connectRemoteHost"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/connect`, body);
+  }
+  startRemoteHost(
+    input: Parameters<DesktopBridge["startRemoteHost"]>[0],
+  ): ReturnType<DesktopBridge["startRemoteHost"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/start`, body);
+  }
+  stopRemoteHost(input: Parameters<DesktopBridge["stopRemoteHost"]>[0]): ReturnType<DesktopBridge["stopRemoteHost"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/stop`, body);
+  }
+  remoteSnapshot(input: Parameters<DesktopBridge["remoteSnapshot"]>[0]): ReturnType<DesktopBridge["remoteSnapshot"]> {
+    const query = new URLSearchParams();
+    if (input.instanceId !== undefined) query.set("instanceId", input.instanceId);
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/snapshot?${query}`);
+  }
+  remoteDirectoryList(
+    input: Parameters<DesktopBridge["remoteDirectoryList"]>[0],
+  ): ReturnType<DesktopBridge["remoteDirectoryList"]> {
+    const query = new URLSearchParams();
+    if (input.instanceId !== undefined) query.set("instanceId", input.instanceId);
+    for (const key of ["path", "cursor"] as const) if (input[key] !== undefined) query.set(key, input[key]);
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/directories?${query}`);
+  }
+  remoteEngineConfigurations(
+    input: Parameters<DesktopBridge["remoteEngineConfigurations"]>[0],
+  ): ReturnType<DesktopBridge["remoteEngineConfigurations"]> {
+    const query = new URLSearchParams();
+    if (input.instanceId !== undefined) query.set("instanceId", input.instanceId);
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/engine-configurations?${query}`);
+  }
+  remoteAgentEngineConfiguration(
+    input: Parameters<DesktopBridge["remoteAgentEngineConfiguration"]>[0],
+  ): ReturnType<DesktopBridge["remoteAgentEngineConfiguration"]> {
+    const query = new URLSearchParams();
+    if (input.instanceId !== undefined) query.set("instanceId", input.instanceId);
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/agents/${encodeURIComponent(input.agentId)}/engine-configuration?${query}`,
+    );
+  }
+  remoteExecution(
+    input: Parameters<DesktopBridge["remoteExecution"]>[0],
+  ): ReturnType<DesktopBridge["remoteExecution"]> {
+    const query = new URLSearchParams();
+    if (input.instanceId !== undefined) query.set("instanceId", input.instanceId);
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/executions/${encodeURIComponent(input.executionId)}?${query}`,
+    );
+  }
+  remoteRuntimeOperations(
+    input: Parameters<DesktopBridge["remoteRuntimeOperations"]>[0],
+  ): ReturnType<DesktopBridge["remoteRuntimeOperations"]> {
+    const query = new URLSearchParams();
+    if (input.instanceId !== undefined) query.set("instanceId", input.instanceId);
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/operations?${query}`);
+  }
+  selectRemoteDirectory(
+    input: Parameters<DesktopBridge["selectRemoteDirectory"]>[0],
+  ): ReturnType<DesktopBridge["selectRemoteDirectory"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/directories/select`, body);
+  }
+  createRemoteEngineConfiguration(
+    input: Parameters<DesktopBridge["createRemoteEngineConfiguration"]>[0],
+  ): ReturnType<DesktopBridge["createRemoteEngineConfiguration"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/engine-configurations`, body);
+  }
+  createRemoteAgent(
+    input: Parameters<DesktopBridge["createRemoteAgent"]>[0],
+  ): ReturnType<DesktopBridge["createRemoteAgent"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/agents`, body);
+  }
+  selectRemoteEngineConfiguration(
+    input: Parameters<DesktopBridge["selectRemoteEngineConfiguration"]>[0],
+  ): ReturnType<DesktopBridge["selectRemoteEngineConfiguration"]> {
+    const { hostId, agentId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/agents/${encodeURIComponent(agentId)}/engine-configuration`,
+      body,
+    );
+  }
+  createRemoteConversation(
+    input: Parameters<DesktopBridge["createRemoteConversation"]>[0],
+  ): ReturnType<DesktopBridge["createRemoteConversation"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/conversations`, body);
+  }
+  changeRemoteDirectory(
+    input: Parameters<DesktopBridge["changeRemoteDirectory"]>[0],
+  ): ReturnType<DesktopBridge["changeRemoteDirectory"]> {
+    const { hostId, conversationId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/conversations/${encodeURIComponent(conversationId)}/directory`,
+      body,
+    );
+  }
+  sendRemoteMessage(
+    input: Parameters<DesktopBridge["sendRemoteMessage"]>[0],
+  ): ReturnType<DesktopBridge["sendRemoteMessage"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/executions`, body);
+  }
+  cancelRemoteExecution(
+    input: Parameters<DesktopBridge["cancelRemoteExecution"]>[0],
+  ): ReturnType<DesktopBridge["cancelRemoteExecution"]> {
+    const { hostId, executionId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/executions/${encodeURIComponent(executionId)}/cancel`,
+      body,
+    );
+  }
+  reconcileRemoteExecution(
+    input: Parameters<DesktopBridge["reconcileRemoteExecution"]>[0],
+  ): ReturnType<DesktopBridge["reconcileRemoteExecution"]> {
+    const { hostId, executionId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/executions/${encodeURIComponent(executionId)}/reconcile`,
+      body,
+    );
+  }
+  steerRemoteMessage(
+    input: Parameters<DesktopBridge["steerRemoteMessage"]>[0],
+  ): ReturnType<DesktopBridge["steerRemoteMessage"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/steering`, body);
+  }
+  respondRemote(input: Parameters<DesktopBridge["respondRemote"]>[0]): ReturnType<DesktopBridge["respondRemote"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/requests/respond`, body);
+  }
+
   snapshot(): Promise<RuntimeSnapshot> {
     return this.call("GET", "/snapshot");
   }

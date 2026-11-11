@@ -153,3 +153,46 @@ it("rejects explicitly empty or relative engine settings before spawning the ser
     await expect(readFile(join(directory, "owned.pid"))).rejects.toThrow();
   }
 });
+
+it("keeps remote instance and fixed operation IDs in named HTTP requests without a generic remote URL channel", async () => {
+  const { host, directory } = await fixture();
+  await host.start();
+  const hostId = "12345678-1234-4234-8234-123456789abc",
+    instanceId = "abcdef12-1234-4123-8123-abcdef123456",
+    requestId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  await host.remoteDirectoryList({ hostId, instanceId, path: "/remote folder", cursor: "cursor" });
+  await host.sendRemoteMessage({
+    hostId,
+    instanceId,
+    requestId,
+    execution: { id: "e", conversationId: "c", input: "remote input" },
+  });
+  await host.cancelRemoteExecution({ hostId, instanceId, requestId, executionId: "e" });
+  await host.selectRemoteEngineConfiguration({
+    hostId,
+    instanceId,
+    requestId,
+    agentId: "agent",
+    configurationId: null,
+  });
+  await host.disconnectRemoteHost(hostId);
+  const requests = JSON.parse(await readFile(join(directory, "requests.json"), "utf8"));
+  const dirs = requests.find((request: { url: string }) =>
+      request.url.startsWith(`/remote-hosts/${hostId}/runtime/directories?`),
+    ),
+    query = new URL(dirs.url, "http://localhost").searchParams;
+  expect(query.get("instanceId")).toBe(instanceId);
+  expect(query.get("path")).toBe("/remote folder");
+  expect(dirs.method).toBe("GET");
+  expect(
+    requests.find((request: { url: string }) => request.url === `/remote-hosts/${hostId}/runtime/executions`).body,
+  ).toEqual({ instanceId, requestId, execution: { id: "e", conversationId: "c", input: "remote input" } });
+  expect(
+    requests.find((request: { url: string }) => request.url.endsWith("/runtime/executions/e/cancel")).body,
+  ).toEqual({ instanceId, requestId });
+  expect(
+    requests.find((request: { url: string }) => request.url.endsWith("/runtime/agents/agent/engine-configuration"))
+      .body,
+  ).toEqual({ instanceId, requestId, configurationId: null });
+  expect(requests.find((request: { url: string }) => request.url.endsWith("/disconnect")).body).toBeUndefined();
+});
