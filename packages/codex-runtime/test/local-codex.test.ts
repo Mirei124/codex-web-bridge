@@ -1,5 +1,5 @@
-import { NativeActionRejected, type NativeMcpServer } from "@cwb/runtime-core";
-import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
+import { NativeActionRejected, type NativeMcpServer, type NativeSkill } from "@cwb/runtime-core";
+import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,7 @@ async function setup(
   save?: () => Promise<void>,
   promptSnapshot?: { text: string; hash: string },
   mcpServers?: Record<string, NativeMcpServer>,
+  skills?: readonly NativeSkill[],
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "cwb-runtime-fixture-"));
   directories.push(cwd);
@@ -35,9 +36,9 @@ async function setup(
   const resolved: Array<string | number> = [];
   const adapter = new LocalCodexAdapter({
     executable: process.execPath,
-    ...(mcpServers
+    ...(mcpServers || skills
       ? {
-          prepareLaunch: () => ({ environment: {}, model: "fixture", reasoningEffort: "low", mcpServers }),
+          prepareLaunch: () => ({ environment: {}, model: "fixture", reasoningEffort: "low", mcpServers, skills }),
           onReasoningEffortResolved: async () => {},
         }
       : {}),
@@ -93,6 +94,30 @@ async function setup(
 }
 
 describe("local Codex subprocess adapter (controlled fixture, no model)", () => {
+  it("checks the exact plugin-qualified Skill path before binding a fresh session and allows correction after native load failure", async () => {
+    const pluginPath = await mkdtemp(join(tmpdir(), "cwb-codex-skill-container-"));
+    directories.push(pluginPath);
+    const root = join(pluginPath, "skills"),
+      path = join(root, "fixture-skill/SKILL.md");
+    await mkdir(join(root, "fixture-skill"), { recursive: true });
+    await mkdir(join(pluginPath, ".claude-plugin"));
+    await writeFile(
+      join(pluginPath, ".claude-plugin/plugin.json"),
+      JSON.stringify({ name: "fixture-plugin", version: "1.0.0" }),
+    );
+    await writeFile(path, "fixture");
+    const state = await setup("skill-missing", undefined, undefined, undefined, [
+      { name: "fixture-skill", root, path, pluginPath, pluginName: "fixture-plugin" },
+    ]);
+    state.submit("missing-skill");
+    await vi.waitFor(() => expect(state.runtime.getExecution("missing-skill").status).toBe("failed"));
+    expect(state.saved).toEqual([]);
+    expect(state.output).toEqual([]);
+    state.setMode("skill-ready");
+    state.submit("corrected-skill");
+    await vi.waitFor(() => expect(state.runtime.getExecution("corrected-skill").status).toBe("completed"));
+    expect(state.saved).toEqual(["native-thread"]);
+  });
   it("cancels a blocked MCP preflight without waiting for or submitting a model turn", async () => {
     const state = await setup("mcp-hang", undefined, undefined, {
       selected: { transport: "stdio", command: process.execPath, args: [], env: {} },

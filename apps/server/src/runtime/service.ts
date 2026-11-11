@@ -44,6 +44,7 @@ import { readMarkdown } from "./markdown-files.js";
 import { CronService } from "./cron/service.js";
 import { CronActionRegistry } from "./cron/actions.js";
 import { ResourceService } from "./resources/service.js";
+import { ResourceError } from "./resources/mcp-definition.js";
 export { RuntimeServiceError };
 export interface RuntimeServiceOptions {
   store: RuntimeStorage;
@@ -175,6 +176,11 @@ export class RuntimeService {
             ...this.resources.secrets(),
           ]),
           mcpServers: this.resources.native(this.store.execution(request.execution.id)?.resources ?? []),
+          skills: this.resources.nativeSkills(
+            request.execution.agentId,
+            request.execution.id,
+            this.store.execution(request.execution.id)?.resources ?? [],
+          ),
           model: profile.model,
           reasoningEffort:
             this.store.execution(request.execution.id)?.resolvedReasoningEffort ?? profile.reasoningEffort,
@@ -254,6 +260,11 @@ export class RuntimeService {
               ...this.resources.secrets(),
             ]),
             mcpServers: this.resources.native(this.store.execution(request.execution.id)?.resources ?? []),
+            skills: this.resources.nativeSkills(
+              request.execution.agentId,
+              request.execution.id,
+              this.store.execution(request.execution.id)?.resources ?? [],
+            ),
             model: profile.model,
             baseUrl: profile.baseUrl,
             authentication: profile.authentication,
@@ -813,9 +824,13 @@ export class RuntimeService {
       resources = this.resources.freeze(
         request.execution.agentId,
         this.store.execution(request.execution.id)?.resources,
+        request.execution.id,
       );
-    } catch {
-      const failure = new EngineFailure("应用引擎或资源配置不可用，尚未启动原生执行。", false);
+    } catch (error) {
+      const failure = new EngineFailure(
+        error instanceof ResourceError ? error.message : "应用引擎或资源配置不可用，尚未启动原生执行。",
+        false,
+      );
       this.commit(() =>
         this.store.saveExecution({
           ...this.store.execution(request.execution.id)!,

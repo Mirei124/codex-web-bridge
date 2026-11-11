@@ -175,6 +175,42 @@ it("holds model input until MCP ready and does not pin a fresh failed session be
   expect(state.turns).toHaveLength(1);
   expect(await readFile(join(state.root, "prompt-audit"), "utf8")).toBe("user\n");
 });
+it("requires the selected Skill to appear as an actual native command before any prompt or fresh session binding", async () => {
+  let mode = "skill-missing";
+  const state = await setup("success", {
+    prepareLaunch: () => ({
+      homeDirectory: join(state.root, "owned"),
+      environment: {
+        PATH: process.env.PATH,
+        CWB_FIXTURE_MODE: mode,
+        CWB_SKILL_COMMAND: "fixture-plugin:fixture-skill",
+        CWB_MCP_PROMPT_AUDIT: join(state.root, "prompt-audit"),
+      },
+      model: "claude-sonnet-4-6",
+      baseUrl: "http://127.0.0.1:1",
+      authentication: { kind: "api-key", key: "fixture-only-key" },
+      skills: [
+        {
+          name: "fixture-skill",
+          path: join(state.root, "skill/SKILL.md"),
+          root: join(state.root, "skill"),
+          pluginPath: join(state.root, "plugin"),
+          pluginName: "fixture-plugin",
+        },
+      ],
+    }),
+  });
+  await expect(state.adapter.start(request("missing-skill")).completion).rejects.toThrow("Skill 未被原生引擎正确加载");
+  expect(state.sessions.size).toBe(0);
+  expect(state.turns).toEqual([]);
+  await expect(readFile(join(state.root, "prompt-audit"), "utf8")).rejects.toHaveProperty("code", "ENOENT");
+  mode = "success";
+  await expect(state.adapter.start(request("corrected-skill")).completion).resolves.toEqual({
+    output: "fixture response",
+  });
+  expect(state.sessions.size).toBe(1);
+  expect(state.turns).toHaveLength(1);
+});
 it("waits for durable pending persistence, rejects stale targets and leaves submitted requests disabled until native resolution", async () => {
   const stored = deferred<void>();
   const state = await setup("approval", {

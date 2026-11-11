@@ -7,6 +7,7 @@ import {
   ResourceError,
   summarizeMcp,
   validMcpDefinition,
+  mcpSecretValues,
   type McpDefinition,
 } from "./mcp-definition.js";
 
@@ -65,13 +66,7 @@ export class McpResourceStore {
     return structuredClone(value);
   }
   secretValues(): string[] {
-    return [
-      ...new Set(
-        this.load()
-          .document.resources.flatMap((value) => Object.values(value.transport === "stdio" ? value.env : value.headers))
-          .filter(Boolean),
-      ),
-    ];
+    return [...new Set(this.load().document.resources.flatMap(mcpSecretValues))];
   }
   save(value: McpDefinition, expectedRevision?: number): McpResourceSummary {
     if (!validMcpDefinition(value)) throw new ResourceError("MCP 资源格式无效，或包含当前不支持的字段，未保存。");

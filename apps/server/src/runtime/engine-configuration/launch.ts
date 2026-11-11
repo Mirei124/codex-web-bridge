@@ -40,6 +40,7 @@ export function ownedEnvironment(
     ...(profile.authentication.kind === "api-key" ? [profile.authentication.key] : []),
   ]);
   environment.CODEX_HOME = home;
+  environment.HOME = home;
   if (profile.authentication.kind === "api-key") environment.CWB_CODEX_API_KEY = profile.authentication.key;
   return environment;
 }
@@ -60,7 +61,11 @@ export function prepareOwnedHome(home: string, profile: CodexConfiguration): voi
         ...(profile.authentication.kind === "api-key" ? { env_key: "CWB_CODEX_API_KEY" } : {}),
       },
     },
-    shell_environment_policy: { exclude: ["CWB_CODEX_API_KEY"] },
+    shell_environment_policy: {
+      exclude: ["CWB_CODEX_API_KEY"],
+      ...(process.env.HOME ? { set: { HOME: process.env.HOME } } : {}),
+    },
+    skills: { bundled: { enabled: false } },
   };
   const path = join(home, "config.toml");
   let hash: string | null = null;

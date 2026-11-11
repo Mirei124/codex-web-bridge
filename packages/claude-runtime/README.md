@@ -11,8 +11,9 @@ and cancellation wait for confirmed process-group exit. Failed shutdown holds th
 execution open for an explicit stop retry. Missing terminal results remain unknown,
 with no automatic replay. Waiting for native approval or input keeps the Agent slot.
 
-Native settings sources, skills, plugins and automatic MCP discovery are disabled. A fixed
-built-in tool roster excludes native scheduling and extra Agent/Skill tools. Native
+Native settings sources and automatic Skill/plugin/MCP discovery are disabled. A fixed
+built-in tool roster excludes native scheduling and extra Agent tools; the Skill tool
+is available only with explicitly selected Skills. Native
 permissions still decide which ordinary tools require a callback: safe commands can
 be approved by the engine without `canUseTool`. The callback is not a universal
 sandbox. Machine-managed policy is outside this application's control.
@@ -23,6 +24,16 @@ tool catalog is valid, while failed/unknown/missing connections prevent model in
 MCP credentials use a unique 0600 file under the Agent's private home instead of
 SDK `--mcp-config` JSON arguments. That file is removed only after confirmed owned
 process-group exit. Failed first initialization does not pin an empty native session.
+
+Selected application Skills use generated minimal local plugin containers and the
+SDK's explicit Skill allowlist. Before yielding input, `supportedCommands()` must
+confirm each selected qualified command exists. Original registered directories
+remain authoritative: the service refreshes stable per-Agent stages only at a new
+execution's start and pins hashes across safe retries. Unsupported frontmatter
+execution overrides, hooks, forked agents and loading-time dynamic commands are
+rejected. New executions never fall back to an old stage after source failure.
+This controls native discovery/invocation, not filesystem access by permitted
+Read/Bash tools. Existing native conversation history is retained.
 
 Frozen conversation instructions append to the `claude_code` system preset on
 start and resume. Terminal text and pending display data redact the configured

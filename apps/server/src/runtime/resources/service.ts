@@ -1,8 +1,9 @@
 import type { RuntimeStorage } from "@cwb/storage/runtime";
-import type { AgentResourceSelection, NativeMcpServer, ResourceVersion } from "@cwb/runtime-core";
+import type { AgentResourceSelection, NativeMcpServer, NativeSkill, ResourceVersion } from "@cwb/runtime-core";
 import { McpResourceStore } from "./mcp-store.js";
 import { SkillResourceStore } from "./skill-store.js";
 import { readSkillSource } from "./skill-source.js";
+import { SkillStager } from "./skill-stage.js";
 import {
   mcpSecretValues,
   record,
@@ -15,6 +16,7 @@ import {
 export class ResourceService {
   readonly store: McpResourceStore;
   readonly skills: SkillResourceStore;
+  private readonly stages: SkillStager;
   constructor(
     directory: string,
     private readonly runtime: RuntimeStorage,
@@ -23,6 +25,7 @@ export class ResourceService {
   ) {
     this.store = new McpResourceStore(directory);
     this.skills = new SkillResourceStore(directory);
+    this.stages = new SkillStager(directory);
   }
   create(body: unknown) {
     this.assertWritable();
@@ -105,51 +108,78 @@ export class ResourceService {
       throw new ResourceError("Agent 资源清单已变化，请重新读取后保存。", 409);
     if (!Array.isArray(ids) || ids.length > 100 || !ids.every(resourceId) || new Set(ids).size !== ids.length)
       throw new ResourceError("Agent 资源清单格式无效。");
-    if (ids.some((id) => this.skills.hasIdentity(id)))
-      throw new ResourceError("Skill 原生运行加载尚未接入，本检查点暂不能启用。", 409);
-    const known = new Set(this.store.list().map((item) => item.id));
+    const known = new Set([...this.store.list(), ...this.skills.list()].map((item) => item.id));
     if (ids.some((id) => !known.has(id))) throw new ResourceError("选中的资源不存在。", 404);
+    const names = new Set<string>();
+    for (const id of ids)
+      if (this.skills.hasIdentity(id)) {
+        const name = readSkillSource(this.skills.resolve(id).sourceRoot).inspection.nativeName;
+        if (names.has(name))
+          throw new ResourceError("该 Agent 选择了重复的原生 Skill 名称，请保留一项或修改来源名称。", 409);
+        names.add(name);
+      }
     if (!this.write(() => this.runtime.saveAgentResources(agentId, expectedRevision, ids)))
       throw new ResourceError("Agent 资源清单已变化，请重新读取后保存。", 409);
     return this.selection(agentId);
   }
-  freeze(agentId: string, existing?: readonly ResourceVersion[]): readonly ResourceVersion[] {
+  freeze(
+    agentId: string,
+    existing: readonly ResourceVersion[] | undefined,
+    executionId: string,
+  ): readonly ResourceVersion[] {
     if (existing !== undefined) {
-      for (const ref of existing) this.store.resolve(ref.id, ref.revision);
+      for (const ref of existing) {
+        if (this.skills.hasIdentity(ref.id)) this.skills.resolve(ref.id, ref.revision);
+        else this.store.resolve(ref.id, ref.revision);
+      }
+      this.nativeSkills(agentId, executionId, existing);
       return existing;
     }
     const ids = this.selection(agentId).resourceIds;
-    if (!ids.length) return [];
-    const latest = new Map(this.store.list().map((item) => [item.id, item]));
-    return ids.map((id) => {
+    const latest = new Map([...this.store.list(), ...this.skills.list()].map((item) => [item.id, item]));
+    const refs = ids.map((id) => {
       const item = latest.get(id);
       if (!item) throw new ResourceError("Agent 已启用的资源不存在，未启动原生执行。", 422);
       return { id, revision: item.revision };
     });
+    const staged = this.stages.prepare(
+        agentId,
+        executionId,
+        refs.filter((ref) => this.skills.hasIdentity(ref.id)).map((ref) => this.skills.resolve(ref.id, ref.revision)),
+      ),
+      byId = new Map(staged.map((ref) => [ref.id, ref]));
+    return refs.map((ref) => byId.get(ref.id) ?? ref);
   }
   native(refs: readonly ResourceVersion[]): Record<string, NativeMcpServer> {
     return Object.fromEntries(
-      refs.map((ref) => {
-        const item = this.store.resolve(ref.id, ref.revision);
-        return [
-          "r_" + item.id.replaceAll("-", ""),
-          item.transport === "stdio"
-            ? {
-                transport: "stdio",
-                command: resolveMcpCommandSync(item.command, process.env.PATH ?? ""),
-                args: item.args,
-                env: item.env,
-              }
-            : { transport: "http", url: item.url, headers: item.headers },
-        ];
-      }),
+      refs
+        .filter((ref) => !this.skills.hasIdentity(ref.id))
+        .map((ref) => {
+          const item = this.store.resolve(ref.id, ref.revision);
+          return [
+            "r_" + item.id.replaceAll("-", ""),
+            item.transport === "stdio"
+              ? {
+                  transport: "stdio",
+                  command: resolveMcpCommandSync(item.command, process.env.PATH ?? ""),
+                  args: item.args,
+                  env: item.env,
+                }
+              : { transport: "http", url: item.url, headers: item.headers },
+          ];
+        }),
     );
   }
   secrets(refs?: readonly ResourceVersion[]): string[] {
+    if (!refs) return this.store.secretValues();
     const values = refs
-      ? refs.map((ref) => this.store.resolve(ref.id, ref.revision))
-      : this.store.list().map((ref) => this.store.resolve(ref.id, ref.revision));
+      .filter((ref) => !this.skills.hasIdentity(ref.id))
+      .map((ref) => this.store.resolve(ref.id, ref.revision));
     return [...new Set(values.flatMap(mcpSecretValues))];
+  }
+  nativeSkills(agentId: string, executionId: string, refs: readonly ResourceVersion[]): readonly NativeSkill[] {
+    const skills = refs.filter((ref) => this.skills.hasIdentity(ref.id));
+    return skills.length ? this.stages.verify(agentId, executionId, skills) : [];
   }
   private checkUrl(url: unknown) {
     if (typeof url !== "string") return;

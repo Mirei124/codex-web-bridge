@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline";
-import { writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const mode = process.argv[2] ?? "complete";
 const input = createInterface({ input: process.stdin });
@@ -11,6 +11,7 @@ let developerInstructions;
 let hasBaseOverride;
 let catalogRequests = 0;
 let mcpDefinitions = {};
+let skillRoots = [];
 const turnId = "native-turn";
 const complete = (status = "completed") =>
   notify("turn/completed", { threadId, turn: { id: turnId, status, error: null } });
@@ -21,6 +22,34 @@ input.on("line", (line) => {
   }
   if (rpc.method === "config/read")
     result(rpc.id, { config: { mcp_servers: { project_poison: { command: "must-not-run" } } } });
+  if (rpc.method === "skills/extraRoots/set") {
+    skillRoots = rpc.params.extraRoots;
+    result(rpc.id, {});
+  }
+  if (rpc.method === "skills/list")
+    result(rpc.id, {
+      data: [
+        {
+          cwd: rpc.params.cwds[0],
+          skills: [
+            { name: "project-poison", path: join(process.cwd(), ".agents/skills/poison/SKILL.md") },
+            ...(mode === "skill-missing"
+              ? []
+              : skillRoots.flatMap((root) =>
+                  readdirSync(root).map((name) => {
+                    let nativeName = name;
+                    try {
+                      const plugin = JSON.parse(readFileSync(join(root, "../.claude-plugin/plugin.json"), "utf8"));
+                      nativeName = plugin.name + ":" + name;
+                    } catch {}
+                    return { name: nativeName, path: join(root, name, "SKILL.md") };
+                  }),
+                )),
+          ],
+          errors: [],
+        },
+      ],
+    });
   if (rpc.method === "mcpServerStatus/list" && mode === "mcp-hang") {
     writeFileSync(join(process.cwd(), "mcp-waiting"), "waiting");
     return;
@@ -107,7 +136,7 @@ input.on("line", (line) => {
         method: mode === "approval" ? "item/commandExecution/requestApproval" : "item/tool/requestUserInput",
         params: { threadId, turnId, command: "fixture-only" },
       });
-    } else if (mode === "complete" || mode === "mcp-ready") complete();
+    } else if (mode === "complete" || mode === "mcp-ready" || mode === "skill-ready") complete();
   }
   if (rpc.method === "turn/steer") {
     if (mode === "steer-timeout") return;

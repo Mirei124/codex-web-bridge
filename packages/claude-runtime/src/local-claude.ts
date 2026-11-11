@@ -15,6 +15,7 @@ import {
 import { claudeEnvironment, redactClaude, type ClaudeLaunchOptions } from "./environment.js";
 import { OwnedClaudeProcess } from "./owned-process.js";
 import { assertClaudeMcpReady, writeClaudeMcpFile } from "./mcp.js";
+import { assertClaudeSkillsReady } from "./skills.js";
 export type ClaudeRequestTarget = NativeRequestTarget;
 export interface ClaudePendingRequest extends ClaudeRequestTarget {
   readonly executionId: string;
@@ -275,16 +276,15 @@ export class LocalClaudeAdapter implements NativeAdapter {
       try {
         launch = await this.options.prepareLaunch(request);
         if (cancelled || closed) return;
+        const resourcesControlled = launch.mcpServers !== undefined || launch.skills !== undefined;
         const environment = claudeEnvironment(launch);
         mcpFile = writeClaudeMcpFile(launch.homeDirectory, launch.mcpServers ?? {});
         const previous = await this.options.sessions.load(request.conversation.id);
         if (cancelled || closed) return;
         const sessionId = previous ?? randomUUID();
-        if (!previous && launch.mcpServers === undefined)
-          await this.options.sessions.save(request.conversation.id, sessionId);
+        if (!previous && !resourcesControlled) await this.options.sessions.save(request.conversation.id, sessionId);
         if (cancelled || closed) return;
-        if (launch.mcpServers === undefined)
-          await this.options.onTurnStarted(id, sessionId, active.target.nativeTurnId);
+        if (!resourcesControlled) await this.options.onTurnStarted(id, sessionId, active.target.nativeTurnId);
         if (cancelled || closed) return;
         this.options.beforeTurn?.(id);
         const admission = deferred<void>();
@@ -318,9 +318,18 @@ export class LocalClaudeAdapter implements NativeAdapter {
             strictMcpConfig: true,
             mcpServers: {},
             ...(mcpFile ? { extraArgs: { "mcp-config": mcpFile.path } } : {}),
-            plugins: [],
-            skills: [],
-            tools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "AskUserQuestion"],
+            plugins: (launch.skills ?? []).map((skill) => ({ type: "local", path: skill.pluginPath })),
+            skills: (launch.skills ?? []).map((skill) => skill.pluginName + ":" + skill.name),
+            tools: [
+              "Bash",
+              "Read",
+              "Write",
+              "Edit",
+              "Glob",
+              "Grep",
+              "AskUserQuestion",
+              ...(launch.skills?.length ? ["Skill"] : []),
+            ],
             enableFileCheckpointing: false,
             settings: { disableAllHooks: true, autoMemoryEnabled: false },
             spawnClaudeCodeProcess: owner.spawn,
@@ -379,8 +388,10 @@ export class LocalClaudeAdapter implements NativeAdapter {
             },
           },
         });
-        if (launch.mcpServers !== undefined) {
-          await assertClaudeMcpReady(handle, launch.mcpServers);
+        if (resourcesControlled) {
+          await assertClaudeMcpReady(handle, launch.mcpServers ?? {});
+          if (cancelled || closed || active.finishing) return;
+          await assertClaudeSkillsReady(handle, launch.skills ?? []);
           if (cancelled || closed || active.finishing) return;
           if (!previous) await this.options.sessions.save(request.conversation.id, sessionId);
           if (cancelled || closed || active.finishing) return;

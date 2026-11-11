@@ -15,9 +15,11 @@ import {
   type EngineStartRequest,
   type NativeRequestTarget,
   type NativeMcpServer,
+  type NativeSkill,
 } from "@cwb/runtime-core";
 import { StdioCodexTransport } from "./stdio-transport.js";
 import { assertMcpReady, mcpThreadConfiguration } from "./mcp.js";
+import { skillThreadConfiguration } from "./skills.js";
 
 export interface CodexSessionStore {
   load(conversationId: string): Promise<string | undefined>;
@@ -42,6 +44,7 @@ export interface CodexLaunchOptions {
   readonly model: string;
   readonly reasoningEffort?: string;
   readonly mcpServers?: Readonly<Record<string, NativeMcpServer>>;
+  readonly skills?: readonly NativeSkill[];
 }
 export interface LocalCodexOptions {
   executable: string;
@@ -399,11 +402,22 @@ export class LocalCodexAdapter implements EngineAdapter {
         launch?.mcpServers !== undefined
           ? await mcpThreadConfiguration(client, request.conversation.cwd, launch.mcpServers)
           : undefined;
+      const skillConfig =
+        launch?.skills !== undefined
+          ? await skillThreadConfiguration(client, request.conversation.cwd, launch.skills)
+          : undefined;
       if (stopping()) return;
       const response = await client.request<{ thread: { id: string } }>(existing ? "thread/resume" : "thread/start", {
         ...(existing ? { threadId: existing } : { ephemeral: false, serviceName: "cwb-runtime" }),
         cwd: request.conversation.cwd,
-        ...(resourceConfig ? { config: resourceConfig } : {}),
+        ...(resourceConfig || skillConfig
+          ? {
+              config: {
+                ...((resourceConfig as Record<string, Json>) ?? {}),
+                ...((skillConfig as Record<string, Json>) ?? {}),
+              },
+            }
+          : {}),
         ...(launch ? { model: launch.model, modelProvider: "custom" } : {}),
         ...(request.conversation.promptSnapshot
           ? { developerInstructions: request.conversation.promptSnapshot.text }

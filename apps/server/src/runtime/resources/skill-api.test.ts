@@ -79,7 +79,7 @@ it("registers a reference, reads external updates without cached fallback and ke
   expect((await remove(id)).statusCode).toBe(200);
   expect((await post("/resources/skills", body)).statusCode).toBe(410);
 });
-it("shares resource identity across kinds, rejects unknown fields and does not claim Skill execution before its native slice", async () => {
+it("shares resource identity across kinds, rejects unknown fields and requires explicit Agent selection", async () => {
   const { sourceRoot, service, post, get, remove } = await setup(),
     id = randomUUID();
   await post("/resources/skills", { id, name: "Skill", sourceRoot });
@@ -92,8 +92,8 @@ it("shares resource identity across kinds, rejects unknown fields and does not c
   const selectable = randomUUID();
   await post("/resources/skills", { id: selectable, name: "Selected", sourceRoot });
   service.createAgent({ id: "a", engine: "codex" });
-  expect((await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [selectable] })).statusCode).toBe(409);
-  expect((await get("/agents/a/resources")).json()).toMatchObject({ revision: 0, resourceIds: [] });
+  expect((await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [selectable] })).statusCode).toBe(200);
+  expect((await get("/agents/a/resources")).json()).toMatchObject({ revision: 1, resourceIds: [selectable] });
   expect(
     (await post("/resources/skills", { id: randomUUID(), name: "Unsafe", sourceRoot, hooks: {} })).statusCode,
   ).toBe(400);

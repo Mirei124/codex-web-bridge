@@ -15,6 +15,16 @@ fresh empty thread binding. Pre-turn cancellation confirms owned group exit with
 waiting for a model turn; running-turn cancellation still requires native terminal
 confirmation.
 
+Application-selected Skills use explicit extra roots and per-thread path enablement;
+every discovered unselected path is disabled. The selected path must be present
+under its exact frontmatter name or verified generated-plugin-qualified name before
+any model input. The engine HOME is private; native shell policy restores the
+original tool HOME for ordinary Git/SSH command behavior. The service prepares
+stable per-Agent Skill containers from authoritative source directories, freezes
+content hashes before execution, and verifies the same files across safe retries.
+Missing sources fail new executions without old-stage fallback. No additional
+cross-conversation context or memory injection is introduced.
+
 An interrupt RPC acknowledgement is not a stopped execution: cancellation waits for the matching `turn/completed` event. A missing confirmation rejects cancellation and keeps the core slot occupied. Initialization failure stops the owned process. Stop waits are bounded and unsuccessful confirmation is surfaced through `onLifecycleError`; a subsequent cancellation can retry cleanup. No failure is classified safe for automatic replay by this adapter.
 
 `completion` concerns the model attempt, not every background resource created by tools. Background terminals and explicit resource exit need separate lifecycle implementation; stopping this owned app-server must not be advertised as proof that all detached tools have stopped.

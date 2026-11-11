@@ -48,7 +48,10 @@ input.on("line", (line) => {
         response:
           value.request.subtype === "initialize"
             ? {
-                commands: [],
+                commands:
+                  process.env.CWB_SKILL_COMMAND && mode !== "skill-missing"
+                    ? [{ name: process.env.CWB_SKILL_COMMAND, description: "Fixture", argumentHint: "" }]
+                    : [],
                 agents: [],
                 models: [],
                 account: {},

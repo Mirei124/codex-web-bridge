@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
@@ -238,4 +238,60 @@ it("protects all header values and opaque env values without masking ordinary en
   expect(output.push("que-pri")).toBe("");
   expect(output.push("vate hea")).toBe("[REDACTED] ");
   expect(output.push("der-private end", true)).toBe("[REDACTED] end");
+});
+it("pins active Skill content while a queued execution refreshes the authoritative source at the same runtime path", async () => {
+  const { root, service, store, post, starts } = await setup(),
+    sourceRoot = join(root, "source"),
+    id = randomUUID();
+  await mkdir(sourceRoot);
+  const original = "---\nname: fixture-skill\ndescription: Fixture\n---\nOriginal body\n";
+  await writeFile(join(sourceRoot, "SKILL.md"), original);
+  await post("/resources/skills", { id, name: "Skill", sourceRoot });
+  await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [id] });
+  service.submit({ id: "first", conversationId: "c", input: "first" });
+  await vi.waitFor(() => expect(starts).toHaveLength(1));
+  const first = store.execution("first")!.resources![0]!,
+    path = starts[0]!.launch.skills![0]!.path;
+  expect(first.contentHash).toMatch(/^[a-f0-9]{64}$/);
+  await writeFile(join(sourceRoot, "SKILL.md"), original.replace("Original body", "Updated body"));
+  service.submit({ id: "cancelled-queued", conversationId: "c", input: "cancel" });
+  await service.cancel("cancelled-queued");
+  service.submit({ id: "second", conversationId: "c", input: "second" });
+  expect(await readFile(path, "utf8")).toContain("Original body");
+  starts[0]!.resolve({});
+  await vi.waitFor(() => expect(starts).toHaveLength(2));
+  expect(starts[1]!.launch.skills![0]!.path).toBe(path);
+  expect(await readFile(path, "utf8")).toContain("Updated body");
+  expect(store.execution("second")!.resources![0]!.contentHash).not.toBe(first.contentHash);
+  starts[1]!.resolve({});
+  await vi.waitFor(() => expect(store.execution("second")?.status).toBe("completed"));
+  await rm(sourceRoot, { recursive: true });
+  service.submit({ id: "missing-source", conversationId: "c", input: "no fallback" });
+  await vi.waitFor(() => expect(store.execution("missing-source")?.status).toBe("failed"));
+  expect(starts).toHaveLength(2);
+  expect(store.execution("missing-source")?.error).toMatch(/Skill.*来源|Skill 来源/);
+});
+it("keeps a safe retry on its original Skill hash even after source deletion, and rejects duplicate native names before selection", async () => {
+  const { root, service, store, post, starts } = await setup(),
+    sourceRoot = join(root, "source"),
+    id = randomUUID(),
+    duplicate = randomUUID();
+  await mkdir(sourceRoot);
+  await writeFile(join(sourceRoot, "SKILL.md"), "---\nname: fixture-skill\ndescription: Fixture\n---\nPinned body\n");
+  await post("/resources/skills", { id, name: "Skill", sourceRoot });
+  await post("/resources/skills", { id: duplicate, name: "Duplicate", sourceRoot });
+  expect((await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [id, duplicate] })).statusCode).toBe(
+    409,
+  );
+  await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [id] });
+  service.submit({ id: "skill-retry", conversationId: "c", input: "retry" });
+  await vi.waitFor(() => expect(starts).toHaveLength(1));
+  const original = store.execution("skill-retry")!.resources;
+  await rm(sourceRoot, { recursive: true });
+  starts[0]!.reject(new EngineFailure("Controlled safe preflight retry", true));
+  await vi.waitFor(() => expect(starts).toHaveLength(2));
+  expect(store.execution("skill-retry")?.resources).toEqual(original);
+  expect(await readFile(starts[1]!.launch.skills![0]!.path, "utf8")).toContain("Pinned body");
+  starts[1]!.resolve({});
+  await vi.waitFor(() => expect(store.execution("skill-retry")?.status).toBe("completed"));
 });
