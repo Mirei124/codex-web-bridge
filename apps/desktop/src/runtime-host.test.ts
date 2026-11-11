@@ -26,6 +26,38 @@ async function fixture(mode = "normal", options: Partial<RuntimeHostOptions> = {
   return { host, directory };
 }
 describe("owned external-Node service", () => {
+  it("routes resource mutations only to fixed endpoints while preserving private omission and exact Agent revisions", async () => {
+    const { host, directory } = await fixture();
+    await host.start();
+    const id = "12345678-1234-4234-8234-123456789abc";
+    await host.updateMcpResource({ id, expectedRevision: 2, name: "MCP", headers: { Authorization: null } });
+    await host.updateSkillResource({ id, expectedRevision: 1, name: "Rename" });
+    await host.selectAgentResources({ agentId: "a", expectedRevision: 3, resourceIds: [id] });
+    await host.skillSource(id);
+    await host.deleteSkillResource(id);
+    const requests = JSON.parse(await readFile(join(directory, "requests.json"), "utf8"));
+    expect(requests.find((request: { url: string }) => request.url === `/resources/mcp/${id}/edit`)).toMatchObject({
+      method: "POST",
+      body: { expectedRevision: 2, name: "MCP", headers: { Authorization: null } },
+    });
+    expect(requests.find((request: { url: string }) => request.url === `/resources/skills/${id}/edit`).body).toEqual({
+      expectedRevision: 1,
+      name: "Rename",
+    });
+    expect(requests.find((request: { url: string }) => request.url === "/agents/a/resources").body).toEqual({
+      expectedRevision: 3,
+      resourceIds: [id],
+    });
+    expect(requests.find((request: { url: string }) => request.url === `/resources/skills/${id}/source`)).toMatchObject(
+      { method: "GET" },
+    );
+    expect(
+      requests.find(
+        (request: { url: string; method: string }) =>
+          request.url === `/resources/skills/${id}` && request.method === "DELETE",
+      ).body,
+    ).toBeUndefined();
+  });
   it("starts over process IPC and relays only application state/events", async () => {
     const { host } = await fixture();
     const events = vi.fn();

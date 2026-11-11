@@ -19,6 +19,14 @@ import type {
   StoredExecution,
   StoredPendingRequest,
   StoredSteering,
+  AgentResourceSelection,
+  McpResourceInput,
+  McpResourceUpdate,
+  McpResourceSummary,
+  SkillResourceInput,
+  SkillResourceUpdate,
+  SkillResourceSummary,
+  SkillSourceInspection,
 } from "@cwb/runtime-core";
 export interface RuntimeSnapshot {
   engines: EngineAvailability[];
@@ -30,6 +38,7 @@ export interface RuntimeSnapshot {
   pending: StoredPendingRequest[];
   steering: StoredSteering[];
   sequence: number;
+  resourceSelections?: AgentResourceSelection[];
 }
 export interface DesktopState {
   status: "starting" | "ready" | "failed" | "stopping";
@@ -52,6 +61,22 @@ export interface AgentDocuments {
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
 export interface DesktopBridge {
+  chooseSkillDirectory(): Promise<string | undefined>;
+  skillResources(): Promise<SkillResourceSummary[]>;
+  skillSource(id: string): Promise<SkillSourceInspection>;
+  createSkillResource(input: SkillResourceInput): Promise<SkillResourceSummary>;
+  updateSkillResource(input: SkillResourceUpdate): Promise<SkillResourceSummary>;
+  deleteSkillResource(id: string): Promise<void>;
+  mcpResources(): Promise<McpResourceSummary[]>;
+  createMcpResource(input: McpResourceInput): Promise<McpResourceSummary>;
+  updateMcpResource(input: McpResourceUpdate): Promise<McpResourceSummary>;
+  deleteMcpResource(id: string): Promise<void>;
+  agentResources(agentId: string): Promise<AgentResourceSelection>;
+  selectAgentResources(input: {
+    agentId: string;
+    expectedRevision: number;
+    resourceIds: string[];
+  }): Promise<AgentResourceSelection>;
   chooseNativeEngineFile(kind: "config" | "auth" | "claude-config"): Promise<string | undefined>;
   engineConfigurations(): Promise<EngineConfigurationSummary[]>;
   previewClaudeImport(input: { configPath: string }): Promise<EngineImportPreview>;

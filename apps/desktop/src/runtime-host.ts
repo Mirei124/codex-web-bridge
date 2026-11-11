@@ -124,6 +124,52 @@ export class RuntimeHost extends EventEmitter {
   engineConfigurations(): ReturnType<DesktopBridge["engineConfigurations"]> {
     return this.call("GET", "/engine-configurations");
   }
+  skillResources(): ReturnType<DesktopBridge["skillResources"]> {
+    return this.call("GET", "/resources/skills");
+  }
+  skillSource(id: string): ReturnType<DesktopBridge["skillSource"]> {
+    return this.call("GET", `/resources/skills/${encodeURIComponent(id)}/source`);
+  }
+  createSkillResource(
+    input: Parameters<DesktopBridge["createSkillResource"]>[0],
+  ): ReturnType<DesktopBridge["createSkillResource"]> {
+    return this.call("POST", "/resources/skills", input);
+  }
+  updateSkillResource(
+    input: Parameters<DesktopBridge["updateSkillResource"]>[0],
+  ): ReturnType<DesktopBridge["updateSkillResource"]> {
+    const { id, ...body } = input;
+    return this.call("POST", `/resources/skills/${encodeURIComponent(id)}/edit`, body);
+  }
+  async deleteSkillResource(id: string): Promise<void> {
+    await this.call("DELETE", `/resources/skills/${encodeURIComponent(id)}`);
+  }
+  mcpResources(): ReturnType<DesktopBridge["mcpResources"]> {
+    return this.call("GET", "/resources/mcp");
+  }
+  createMcpResource(
+    input: Parameters<DesktopBridge["createMcpResource"]>[0],
+  ): ReturnType<DesktopBridge["createMcpResource"]> {
+    return this.call("POST", "/resources/mcp", input);
+  }
+  updateMcpResource(
+    input: Parameters<DesktopBridge["updateMcpResource"]>[0],
+  ): ReturnType<DesktopBridge["updateMcpResource"]> {
+    const { id, ...body } = input;
+    return this.call("POST", `/resources/mcp/${encodeURIComponent(id)}/edit`, body);
+  }
+  async deleteMcpResource(id: string): Promise<void> {
+    await this.call("DELETE", `/resources/mcp/${encodeURIComponent(id)}`);
+  }
+  agentResources(id: string): ReturnType<DesktopBridge["agentResources"]> {
+    return this.call("GET", `/agents/${encodeURIComponent(id)}/resources`);
+  }
+  selectAgentResources(
+    input: Parameters<DesktopBridge["selectAgentResources"]>[0],
+  ): ReturnType<DesktopBridge["selectAgentResources"]> {
+    const { agentId, ...body } = input;
+    return this.call("POST", `/agents/${encodeURIComponent(agentId)}/resources`, body);
+  }
   previewClaudeImport(
     input: Parameters<DesktopBridge["previewClaudeImport"]>[0],
   ): ReturnType<DesktopBridge["previewClaudeImport"]> {

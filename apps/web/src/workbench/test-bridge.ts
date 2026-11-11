@@ -39,6 +39,48 @@ export function makeBridge(snapshot = emptySnapshot()) {
   const events = new Set<(event: RuntimeEventEnvelope) => void>();
   const states = new Set<(state: DesktopState) => void>();
   const bridge = {
+    chooseSkillDirectory: vi.fn(async (): Promise<string | undefined> => undefined),
+    skillResources: vi.fn(async (): ReturnType<DesktopBridge["skillResources"]> => []),
+    skillSource: vi.fn(async (_id: string): ReturnType<DesktopBridge["skillSource"]> => {
+      throw new Error("not configured");
+    }),
+    createSkillResource: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["createSkillResource"]>[0],
+      ): ReturnType<DesktopBridge["createSkillResource"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    updateSkillResource: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["updateSkillResource"]>[0],
+      ): ReturnType<DesktopBridge["updateSkillResource"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    deleteSkillResource: vi.fn(async (_id: string) => {}),
+    mcpResources: vi.fn(async (): ReturnType<DesktopBridge["mcpResources"]> => []),
+    createMcpResource: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["createMcpResource"]>[0],
+      ): ReturnType<DesktopBridge["createMcpResource"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    updateMcpResource: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["updateMcpResource"]>[0],
+      ): ReturnType<DesktopBridge["updateMcpResource"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    deleteMcpResource: vi.fn(async (_id: string) => {}),
+    agentResources: vi.fn(async (agentId: string) => ({ agentId, revision: 0, resourceIds: [] as string[] })),
+    selectAgentResources: vi.fn(async (input: Parameters<DesktopBridge["selectAgentResources"]>[0]) => ({
+      agentId: input.agentId,
+      revision: input.expectedRevision + 1,
+      resourceIds: input.resourceIds,
+    })),
     chooseNativeEngineFile: vi.fn(
       async (_kind: "config" | "auth" | "claude-config"): Promise<string | undefined> => undefined,
     ),

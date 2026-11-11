@@ -33,6 +33,7 @@ import {
 } from "./bridge-policy.js";
 import { operationStatus } from "./operation-errors.js";
 import { QuitController } from "./quit-controller.js";
+import { mcpResourceInput, skillResourceInput, resourceSelectionInput } from "./resource-policy.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 protocol.registerSchemesAsPrivileged([
@@ -49,6 +50,7 @@ let mayExit = false;
 let host: RuntimeHost;
 let quit: QuitController;
 const selectedDirectories = new Set<string>();
+const selectedSkillDirectories = new Set<string>();
 const selectedNativeConfigs = new Set<string>(),
   selectedNativeAuthFiles = new Set<string>(),
   authorizedImportPreviews = new Set<string>();
@@ -189,6 +191,31 @@ else {
         });
       handle("workbench:state", () => host.state());
       handle("workbench:snapshot", () => host.snapshot());
+      handle("workbench:choose-skill-directory", async () => {
+        const result = await dialog.showOpenDialog(window!, {
+          title: "选择 Skill 原目录",
+          properties: ["openDirectory"],
+        });
+        const path = result.filePaths[0];
+        if (result.canceled || !path) return undefined;
+        selectedSkillDirectories.add(path);
+        return path;
+      });
+      handle("workbench:skill-resources", () => host.skillResources());
+      handle("workbench:skill-source", (value) => host.skillSource(engineConfigurationId(value)));
+      handle("workbench:create-skill-resource", (value) =>
+        host.createSkillResource(skillResourceInput(value, selectedSkillDirectories)),
+      );
+      handle("workbench:update-skill-resource", (value) =>
+        host.updateSkillResource(skillResourceInput(value, selectedSkillDirectories, true)),
+      );
+      handle("workbench:delete-skill-resource", (value) => host.deleteSkillResource(engineConfigurationId(value)));
+      handle("workbench:mcp-resources", () => host.mcpResources());
+      handle("workbench:create-mcp-resource", (value) => host.createMcpResource(mcpResourceInput(value)));
+      handle("workbench:update-mcp-resource", (value) => host.updateMcpResource(mcpResourceInput(value, true)));
+      handle("workbench:delete-mcp-resource", (value) => host.deleteMcpResource(engineConfigurationId(value)));
+      handle("workbench:agent-resources", (value) => host.agentResources(executionId(value)));
+      handle("workbench:select-agent-resources", (value) => host.selectAgentResources(resourceSelectionInput(value)));
       handle("workbench:choose-native-engine-file", async (value) => {
         const kind = engineFileKind(value);
         const result = await dialog.showOpenDialog(window!, {

@@ -50,3 +50,16 @@ it("passes event subscriptions through without treating cleanup as a Promise res
   expect(bridge.onState(listener)).toBe(cleanup);
   expect(subscribe).toHaveBeenCalledWith(listener);
 });
+it("keeps resource CAS failures classified across the wire and retains unknown I/O outcomes", async () => {
+  const wire = {
+    selectAgentResources: async () => copied({ ok: false, message: "清单已变化", statusCode: 409 }),
+    createSkillResource: async () => copied({ ok: false, message: "结果未确认", statusCode: 503 }),
+  } as unknown as DesktopBridgeWire;
+  const bridge = connectDesktopBridge(wire);
+  await expect(
+    bridge.selectAgentResources({ agentId: "a", expectedRevision: 0, resourceIds: [] }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  await expect(
+    bridge.createSkillResource({ id: "fixture", name: "Skill", sourceRoot: "/selected" }),
+  ).rejects.toMatchObject({ statusCode: 503 });
+});

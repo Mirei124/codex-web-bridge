@@ -12,6 +12,18 @@ async function unwrap<T>(promise: Promise<DesktopResult<T>>): Promise<T> {
 }
 export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
   return {
+    chooseSkillDirectory: (...args) => unwrap(wire.chooseSkillDirectory(...args)),
+    skillResources: (...args) => unwrap(wire.skillResources(...args)),
+    skillSource: (...args) => unwrap(wire.skillSource(...args)),
+    createSkillResource: (...args) => unwrap(wire.createSkillResource(...args)),
+    updateSkillResource: (...args) => unwrap(wire.updateSkillResource(...args)),
+    deleteSkillResource: (...args) => unwrap(wire.deleteSkillResource(...args)),
+    mcpResources: (...args) => unwrap(wire.mcpResources(...args)),
+    createMcpResource: (...args) => unwrap(wire.createMcpResource(...args)),
+    updateMcpResource: (...args) => unwrap(wire.updateMcpResource(...args)),
+    deleteMcpResource: (...args) => unwrap(wire.deleteMcpResource(...args)),
+    agentResources: (...args) => unwrap(wire.agentResources(...args)),
+    selectAgentResources: (...args) => unwrap(wire.selectAgentResources(...args)),
     chooseNativeEngineFile: (...args) => unwrap(wire.chooseNativeEngineFile(...args)),
     engineConfigurations: (...args) => unwrap(wire.engineConfigurations(...args)),
     previewClaudeImport: (...args) => unwrap(wire.previewClaudeImport(...args)),

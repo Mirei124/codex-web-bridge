@@ -10,6 +10,18 @@ async function invoke<T>(channel: string, input?: unknown): Promise<DesktopResul
   }
 }
 const bridge: DesktopBridgeWire = {
+  chooseSkillDirectory: () => invoke("workbench:choose-skill-directory"),
+  skillResources: () => invoke("workbench:skill-resources"),
+  skillSource: (id) => invoke("workbench:skill-source", id),
+  createSkillResource: (input) => invoke("workbench:create-skill-resource", input),
+  updateSkillResource: (input) => invoke("workbench:update-skill-resource", input),
+  deleteSkillResource: (id) => invoke("workbench:delete-skill-resource", id),
+  mcpResources: () => invoke("workbench:mcp-resources"),
+  createMcpResource: (input) => invoke("workbench:create-mcp-resource", input),
+  updateMcpResource: (input) => invoke("workbench:update-mcp-resource", input),
+  deleteMcpResource: (id) => invoke("workbench:delete-mcp-resource", id),
+  agentResources: (id) => invoke("workbench:agent-resources", id),
+  selectAgentResources: (input) => invoke("workbench:select-agent-resources", input),
   chooseNativeEngineFile: (kind) => invoke("workbench:choose-native-engine-file", kind),
   engineConfigurations: () => invoke("workbench:engine-configurations"),
   previewClaudeImport: (input) => invoke("workbench:preview-claude-import", input),

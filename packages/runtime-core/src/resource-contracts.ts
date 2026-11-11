@@ -17,6 +17,43 @@ export interface SkillResourceSummary {
   /** Read-only authoritative directory reference; the app never writes back to it. */
   readonly sourceRoot: string;
 }
+export interface SkillSourceInspection {
+  readonly sourceRoot: string;
+  readonly canonicalRoot: string;
+  readonly hash: string;
+  readonly nativeName: string;
+  readonly description: string;
+  readonly markdown: string;
+  readonly files: readonly { path: string; hash: string; bytes: number; executable: boolean }[];
+  readonly directories: readonly string[];
+  readonly bytes: number;
+}
+export interface SkillResourceInput {
+  id: string;
+  name: string;
+  sourceRoot: string;
+}
+export interface SkillResourceUpdate {
+  id: string;
+  expectedRevision: number;
+  name: string;
+  sourceRoot?: string;
+}
+export type McpResourceInput = { id: string; name: string } & (
+  | { transport: "stdio"; command: string; args?: string[]; env?: Record<string, string> }
+  | { transport: "http"; url: string; headers?: Record<string, string> }
+);
+/** Omitted private fields retain their values; null removes one map key. */
+export interface McpResourceUpdate {
+  id: string;
+  expectedRevision: number;
+  name: string;
+  command?: string;
+  args?: string[];
+  env?: Record<string, string | null>;
+  url?: string;
+  headers?: Record<string, string | null>;
+}
 
 /** The immutable resource version selected for an execution; contains no credentials. */
 export interface ResourceVersion {
