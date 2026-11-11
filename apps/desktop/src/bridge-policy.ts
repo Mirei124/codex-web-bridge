@@ -32,12 +32,13 @@ function record(value: unknown, keys: string[]): Record<string, unknown> {
 }
 export function agentInput(value: unknown) {
   const input = record(value, ["id", "engine", "name"]);
-  if (input.engine !== "codex") throw new DesktopValidationError("Only Codex is available");
+  if (input.engine !== "codex" && input.engine !== "claude")
+    throw new DesktopValidationError("Unsupported Agent engine");
   if (input.name !== undefined && (typeof input.name !== "string" || !input.name.trim() || input.name.length > 100))
     throw new DesktopValidationError("Invalid Agent name");
   return {
     id: identifier(input.id),
-    engine: "codex" as const,
+    engine: input.engine as "codex" | "claude",
     ...(typeof input.name === "string" ? { name: input.name } : {}),
   };
 }
@@ -235,8 +236,8 @@ export function engineConfigurationId(value: unknown): string {
     throw new DesktopValidationError("Invalid configuration identifier");
   return value;
 }
-export function engineFileKind(value: unknown): "config" | "auth" {
-  if (value !== "config" && value !== "auth")
+export function engineFileKind(value: unknown): "config" | "auth" | "claude-config" {
+  if (value !== "config" && value !== "auth" && value !== "claude-config")
     throw new DesktopValidationError("Invalid native configuration file kind");
   return value;
 }
@@ -250,6 +251,17 @@ export function nativeImportInput(value: unknown, configFiles: ReadonlySet<strin
     throw new DesktopValidationError("Choose native configuration files with the picker first");
   return { configPath: input.configPath, ...(typeof input.authPath === "string" ? { authPath: input.authPath } : {}) };
 }
+export function claudeImportInput(value: unknown, files: ReadonlySet<string>) {
+  const input = record(value, ["configPath"]);
+  return nativeImportInput(input, files, new Set());
+}
+export function engineConfigurationTarget(value: unknown): { id: string; engine: "codex" | "claude" } {
+  if (typeof value === "string") return { id: engineConfigurationId(value), engine: "codex" as const };
+  const input = record(value, ["id", "engine"]);
+  if (input.engine !== "codex" && input.engine !== "claude")
+    throw new DesktopValidationError("Invalid configuration engine");
+  return { id: engineConfigurationId(input.id), engine: input.engine };
+}
 export function engineConfigurationInput(value: unknown): EngineConfigurationInput;
 export function engineConfigurationInput(value: unknown, editing: true): EngineConfigurationUpdate;
 export function engineConfigurationInput(
@@ -258,6 +270,7 @@ export function engineConfigurationInput(
 ): EngineConfigurationInput | EngineConfigurationUpdate {
   const input = record(value, [
     "id",
+    "engine",
     "name",
     "model",
     "baseUrl",
@@ -266,6 +279,16 @@ export function engineConfigurationInput(
     ...(editing ? ["expectedRevision"] : []),
   ]);
   const id = engineConfigurationId(input.id);
+  if (input.engine !== undefined && input.engine !== "codex" && input.engine !== "claude")
+    throw new DesktopValidationError("Invalid configuration engine");
+  if (
+    input.engine === "claude" &&
+    (Object.hasOwn(input, "reasoningEffort") ||
+      (input.authentication &&
+        typeof input.authentication === "object" &&
+        (input.authentication as Record<string, unknown>).kind !== "api-key"))
+  )
+    throw new DesktopValidationError("Claude 当前仅支持 API Key，不支持 Codex 推理档位或无认证。");
   if (
     typeof input.name !== "string" ||
     !input.name.trim() ||
@@ -274,6 +297,8 @@ export function engineConfigurationInput(
     !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(input.model)
   )
     throw new DesktopValidationError("配置名称或模型格式无效。");
+  if (input.engine === "claude" && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(input.model))
+    throw new DesktopValidationError("Claude 模型格式无效。");
   if (
     (!editing && typeof input.baseUrl !== "string") ||
     (input.baseUrl !== undefined &&
@@ -310,6 +335,7 @@ export function engineConfigurationInput(
   } else if (!editing) throw new DesktopValidationError("请明确选择认证方式。");
   const fields = {
     id,
+    ...(input.engine !== undefined ? { engine: input.engine as "codex" | "claude" } : {}),
     name: input.name,
     model: input.model,
     ...(typeof input.baseUrl === "string" ? { baseUrl: input.baseUrl } : {}),

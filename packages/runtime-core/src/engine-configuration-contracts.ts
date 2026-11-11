@@ -30,6 +30,7 @@ export interface EngineImportPreview {
 /** Credential fields are write-only inputs; summaries never contain these values. */
 export type EngineAuthenticationInput = { readonly kind: "api-key"; readonly key: string } | { readonly kind: "none" };
 export interface EngineConfigurationInput {
+  readonly engine?: "codex" | "claude";
   readonly id: string;
   readonly name: string;
   readonly model: string;
@@ -38,6 +39,7 @@ export interface EngineConfigurationInput {
   readonly authentication: EngineAuthenticationInput;
 }
 export interface EngineConfigurationUpdate {
+  readonly engine?: "codex" | "claude";
   readonly id: string;
   readonly expectedRevision: number;
   readonly name: string;

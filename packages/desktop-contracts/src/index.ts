@@ -1,5 +1,6 @@
 import type {
   Agent,
+  EngineAvailability,
   AgentEngineConfiguration,
   EngineConfigurationInput,
   EngineConfigurationUpdate,
@@ -20,6 +21,7 @@ import type {
   StoredSteering,
 } from "@cwb/runtime-core";
 export interface RuntimeSnapshot {
+  engines: EngineAvailability[];
   healthy: boolean;
   closing: boolean;
   agents: Agent[];
@@ -50,13 +52,15 @@ export interface AgentDocuments {
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
 export interface DesktopBridge {
-  chooseNativeEngineFile(kind: "config" | "auth"): Promise<string | undefined>;
+  chooseNativeEngineFile(kind: "config" | "auth" | "claude-config"): Promise<string | undefined>;
   engineConfigurations(): Promise<EngineConfigurationSummary[]>;
+  previewClaudeImport(input: { configPath: string }): Promise<EngineImportPreview>;
+  confirmClaudeImport(previewId: string): Promise<EngineConfigurationSummary>;
   previewCodexImport(input: { configPath: string; authPath?: string }): Promise<EngineImportPreview>;
   confirmCodexImport(previewId: string): Promise<EngineConfigurationSummary>;
   createEngineConfiguration(input: EngineConfigurationInput): Promise<EngineConfigurationSummary>;
   updateEngineConfiguration(input: EngineConfigurationUpdate): Promise<EngineConfigurationSummary>;
-  deleteEngineConfiguration(id: string): Promise<void>;
+  deleteEngineConfiguration(id: string | { id: string; engine: "codex" | "claude" }): Promise<void>;
   agentEngineConfiguration(agentId: string): Promise<AgentEngineConfiguration>;
   selectAgentEngineConfiguration(input: {
     agentId: string;
@@ -95,7 +99,7 @@ export interface DesktopBridge {
     expectedHash: string;
     text: string;
   }): Promise<AgentDocument>;
-  createAgent(input: { id: string; engine: "codex"; name?: string }): Promise<Agent>;
+  createAgent(input: { id: string; engine: "codex" | "claude"; name?: string }): Promise<Agent>;
   createConversation(input: { id: string; agentId: string; cwd: string; title?: string }): Promise<Conversation>;
   changeDirectory(input: { conversationId: string; cwd: string }): Promise<Conversation>;
   sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution>;

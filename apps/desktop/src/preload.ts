@@ -12,6 +12,8 @@ async function invoke<T>(channel: string, input?: unknown): Promise<DesktopResul
 const bridge: DesktopBridgeWire = {
   chooseNativeEngineFile: (kind) => invoke("workbench:choose-native-engine-file", kind),
   engineConfigurations: () => invoke("workbench:engine-configurations"),
+  previewClaudeImport: (input) => invoke("workbench:preview-claude-import", input),
+  confirmClaudeImport: (id) => invoke("workbench:confirm-claude-import", id),
   previewCodexImport: (input) => invoke("workbench:preview-codex-import", input),
   confirmCodexImport: (id) => invoke("workbench:confirm-codex-import", id),
   createEngineConfiguration: (input) => invoke("workbench:create-engine-configuration", input),

@@ -8,8 +8,16 @@ const rejectOnce = directory.includes("reject-stop");
 const slow = directory.includes("slow-start");
 await writeFile(tokenFile, "fixture-token-not-a-user-secret", { mode: 0o600 });
 await writeFile(join(directory, "owned.pid"), String(process.pid));
+await writeFile(join(directory, "launch.json"), JSON.stringify(args), { mode: 0o600 });
 const streams = new Set();
-const server = createServer((request, response) => {
+const requests = [];
+const server = createServer(async (request, response) => {
+  if (!request.url.startsWith("/events/stream")) {
+    let body = "";
+    for await (const part of request) body += part;
+    requests.push({ method: request.method, url: request.url, body: body ? JSON.parse(body) : undefined });
+    await writeFile(join(directory, "requests.json"), JSON.stringify(requests), { mode: 0o600 });
+  }
   if (request.url.startsWith("/events/stream")) {
     response.writeHead(200, { "Content-Type": "text/event-stream" });
     response.write(

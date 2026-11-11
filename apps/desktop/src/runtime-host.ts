@@ -11,6 +11,8 @@ export interface RuntimeHostOptions {
   serverEntry: string;
   dataDirectory: string;
   tokenFile: string;
+  codexExecutable?: string;
+  claudeExecutable?: string;
   startupTimeoutMs?: number;
   stopTimeoutMs?: number;
 }
@@ -35,6 +37,15 @@ export class RuntimeHost extends EventEmitter {
       this.setState({ status: "failed", message: error.message });
       throw error;
     }
+    for (const [name, value] of [
+      ["CWB_CODEX_EXECUTABLE", this.options.codexExecutable],
+      ["CWB_CLAUDE_EXECUTABLE", this.options.claudeExecutable],
+    ])
+      if (value !== undefined && (!value || !isAbsolute(value))) {
+        const message = `请设置 ${name} 为引擎的绝对可执行路径。`;
+        this.setState({ status: "failed", message });
+        throw new Error(message);
+      }
     this.setState({ status: "starting" });
     const child = spawn(
       this.options.nodeExecutable,
@@ -46,6 +57,8 @@ export class RuntimeHost extends EventEmitter {
         this.options.tokenFile,
         "--port",
         "0",
+        ...(this.options.codexExecutable !== undefined ? ["--codex", this.options.codexExecutable] : []),
+        ...(this.options.claudeExecutable !== undefined ? ["--claude", this.options.claudeExecutable] : []),
       ],
       {
         stdio: ["ignore", "ignore", "ignore", "ipc"],
@@ -62,12 +75,12 @@ export class RuntimeHost extends EventEmitter {
     try {
       const address = await new Promise<string>((resolve, reject) => {
         const timer = setTimeout(
-          () => reject(new Error("本机服务启动超时。请检查 Node 与 Codex 安装。")),
+          () => reject(new Error("本机服务启动超时。请检查 Node 与引擎安装。")),
           this.options.startupTimeoutMs ?? 20_000,
         );
         const failed = () => {
           clearTimeout(timer);
-          reject(new Error("本机服务启动失败。请检查系统 Node 版本、Codex 与数据目录。"));
+          reject(new Error("本机服务启动失败。请检查系统 Node 版本、引擎与数据目录。"));
         };
         child.once("error", failed);
         child.once("exit", failed);
@@ -111,6 +124,14 @@ export class RuntimeHost extends EventEmitter {
   engineConfigurations(): ReturnType<DesktopBridge["engineConfigurations"]> {
     return this.call("GET", "/engine-configurations");
   }
+  previewClaudeImport(
+    input: Parameters<DesktopBridge["previewClaudeImport"]>[0],
+  ): ReturnType<DesktopBridge["previewClaudeImport"]> {
+    return this.call("POST", "/engine-configurations/claude/import-preview", input);
+  }
+  confirmClaudeImport(previewId: string): ReturnType<DesktopBridge["confirmClaudeImport"]> {
+    return this.call("POST", "/engine-configurations/claude/import-confirm", { previewId });
+  }
   previewCodexImport(
     input: Parameters<DesktopBridge["previewCodexImport"]>[0],
   ): ReturnType<DesktopBridge["previewCodexImport"]> {
@@ -122,16 +143,18 @@ export class RuntimeHost extends EventEmitter {
   createEngineConfiguration(
     input: Parameters<DesktopBridge["createEngineConfiguration"]>[0],
   ): ReturnType<DesktopBridge["createEngineConfiguration"]> {
-    return this.call("POST", "/engine-configurations/codex", input);
+    const { engine = "codex", ...body } = input;
+    return this.call("POST", `/engine-configurations/${engine}`, body);
   }
   updateEngineConfiguration(
     input: Parameters<DesktopBridge["updateEngineConfiguration"]>[0],
   ): ReturnType<DesktopBridge["updateEngineConfiguration"]> {
-    const { id, ...body } = input;
-    return this.call("POST", `/engine-configurations/codex/${encodeURIComponent(id)}`, body);
+    const { id, engine = "codex", ...body } = input;
+    return this.call("POST", `/engine-configurations/${engine}/${encodeURIComponent(id)}`, body);
   }
-  async deleteEngineConfiguration(id: string): Promise<void> {
-    await this.call("DELETE", `/engine-configurations/codex/${encodeURIComponent(id)}`);
+  async deleteEngineConfiguration(input: Parameters<DesktopBridge["deleteEngineConfiguration"]>[0]): Promise<void> {
+    const { id, engine } = typeof input === "string" ? { id: input, engine: "codex" } : input;
+    await this.call("DELETE", `/engine-configurations/${engine}/${encodeURIComponent(id)}`);
   }
   agentEngineConfiguration(id: string): ReturnType<DesktopBridge["agentEngineConfiguration"]> {
     return this.call("GET", `/agents/${encodeURIComponent(id)}/engine-configuration`);
@@ -204,7 +227,7 @@ export class RuntimeHost extends EventEmitter {
       text: input.text,
     });
   }
-  createAgent(input: { id: string; engine: "codex"; name?: string }): Promise<Agent> {
+  createAgent(input: { id: string; engine: "codex" | "claude"; name?: string }): Promise<Agent> {
     return this.call("POST", "/agents", input);
   }
   createConversation(input: { id: string; agentId: string; cwd: string; title?: string }): Promise<Conversation> {

@@ -9,6 +9,8 @@ import {
   engineConfigurationId,
   engineConfigurationInput,
   engineFileKind,
+  claudeImportInput,
+  engineConfigurationTarget,
   nativeImportInput,
   nativeImportPreviewId,
   agentEngineConfigurationInput,
@@ -120,6 +122,8 @@ else {
         serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
         dataDirectory: join(app.getPath("userData"), desktopRuntimeDirectory),
         tokenFile: join(app.getPath("userData"), desktopRuntimeDirectory, "local-token"),
+        codexExecutable: process.env.CWB_CODEX_EXECUTABLE,
+        claudeExecutable: process.env.CWB_CLAUDE_EXECUTABLE,
       });
       host.on("runtime-event", (event) => {
         if (!window?.isDestroyed()) window?.webContents.send("workbench:runtime-event", event);
@@ -167,6 +171,8 @@ else {
           });
         },
       });
+      const selectedClaudeConfigs = new Set<string>(),
+        authorizedClaudePreviews = new Set<string>();
       const handle = (channel: string, action: (value: unknown) => unknown) =>
         ipcMain.handle(channel, async (event, value) => {
           if (!window || !trustedFrame(event.senderFrame, window.webContents.id, event.sender.id))
@@ -186,18 +192,39 @@ else {
       handle("workbench:choose-native-engine-file", async (value) => {
         const kind = engineFileKind(value);
         const result = await dialog.showOpenDialog(window!, {
-          title: kind === "config" ? "选择原生 Codex config.toml" : "选择原生 Codex auth.json",
+          title:
+            kind === "claude-config"
+              ? "选择原生 Claude settings.json"
+              : kind === "config"
+                ? "选择原生 Codex config.toml"
+                : "选择原生 Codex auth.json",
           properties: ["openFile"],
           filters: [
-            { name: kind === "config" ? "TOML 配置" : "JSON 认证", extensions: [kind === "config" ? "toml" : "json"] },
+            {
+              name: kind === "claude-config" ? "JSON 配置" : kind === "config" ? "TOML 配置" : "JSON 认证",
+              extensions: [kind === "config" ? "toml" : "json"],
+            },
           ],
         });
         const path = result.filePaths[0];
         if (result.canceled || !path) return undefined;
-        (kind === "config" ? selectedNativeConfigs : selectedNativeAuthFiles).add(path);
+        (kind === "claude-config"
+          ? selectedClaudeConfigs
+          : kind === "config"
+            ? selectedNativeConfigs
+            : selectedNativeAuthFiles
+        ).add(path);
         return path;
       });
       handle("workbench:engine-configurations", () => host.engineConfigurations());
+      handle("workbench:preview-claude-import", async (value) => {
+        const preview = await host.previewClaudeImport(claudeImportInput(value, selectedClaudeConfigs));
+        authorizedClaudePreviews.add(engineConfigurationId(preview.id));
+        return preview;
+      });
+      handle("workbench:confirm-claude-import", (value) =>
+        host.confirmClaudeImport(nativeImportPreviewId(value, authorizedClaudePreviews)),
+      );
       handle("workbench:preview-codex-import", async (value) => {
         const preview = await host.previewCodexImport(
           nativeImportInput(value, selectedNativeConfigs, selectedNativeAuthFiles),
@@ -215,7 +242,7 @@ else {
         host.updateEngineConfiguration(engineConfigurationInput(value, true)),
       );
       handle("workbench:delete-engine-configuration", (value) =>
-        host.deleteEngineConfiguration(engineConfigurationId(value)),
+        host.deleteEngineConfiguration(engineConfigurationTarget(value)),
       );
       handle("workbench:agent-engine-configuration", (value) => host.agentEngineConfiguration(executionId(value)));
       handle("workbench:select-agent-engine-configuration", (value) =>

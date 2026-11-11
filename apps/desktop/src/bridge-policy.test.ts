@@ -1,3 +1,4 @@
+import { claudeImportInput, engineConfigurationTarget } from "./bridge-policy.js";
 import { describe, expect, it } from "vitest";
 import {
   agentInput,
@@ -28,7 +29,7 @@ describe("desktop capability policy", () => {
     expect(trustedFrame({ url: applicationUrl + "?other", parent: null }, 1, 1)).toBe(false);
     expect(trustedFrame({ url: applicationUrl, parent: null }, 1, 2)).toBe(false);
   });
-  it("rejects arbitrary paths, extra request keys and unavailable engines", () => {
+  it("rejects arbitrary paths, extra request keys and unsupported engines", () => {
     expect(() => conversationInput({ id: "c", agentId: "a", cwd: "/private" }, new Set())).toThrow("native picker");
     expect(conversationInput({ id: "c", agentId: "a", cwd: "/selected" }, new Set(["/selected"])).cwd).toBe(
       "/selected",
@@ -38,7 +39,7 @@ describe("desktop capability policy", () => {
       conversationId: "c",
       cwd: "/selected",
     });
-    expect(() => agentInput({ id: "a", engine: "claude" })).toThrow("Only Codex");
+    expect(() => agentInput({ id: "a", engine: "unsupported" })).toThrow("Unsupported");
     expect(() => messageInput({ id: "e", conversationId: "c", input: "hello", url: "http://evil" })).toThrow(
       "Invalid desktop",
     );
@@ -171,4 +172,32 @@ it("keeps configuration credentials write-only and permits preserving a private 
       authentication: { kind: "api-key", key: "fixture", command: "never run" },
     }),
   ).toThrow("desktop");
+});
+
+it("keeps Claude settings capabilities separate and rejects Codex-only or credential-helper inputs", () => {
+  const configPath = "/tmp/settings.json",
+    id = "abcdef12-1234-4123-8123-abcdef123456";
+  expect(claudeImportInput({ configPath }, new Set([configPath]))).toEqual({ configPath });
+  expect(() => claudeImportInput({ configPath, authPath: "/tmp/oauth.json" }, new Set([configPath]))).toThrow();
+  expect(() => claudeImportInput({ configPath }, new Set())).toThrow("picker");
+  const input = {
+    id,
+    engine: "claude",
+    name: "Claude",
+    model: "claude-sonnet-4-6",
+    baseUrl: "https://provider.example",
+    authentication: { kind: "api-key", key: "fixture-key" },
+  };
+  expect(engineConfigurationInput(input)).toMatchObject({ engine: "claude" });
+  expect(() => engineConfigurationInput({ ...input, reasoningEffort: "high" })).toThrow("Claude");
+  expect(() => engineConfigurationInput({ ...input, authentication: { kind: "none" } })).toThrow("Claude");
+  expect(
+    engineConfigurationInput(
+      { id, engine: "claude", name: "Claude", model: "claude-opus-4-6", expectedRevision: 1 },
+      true,
+    ),
+  ).not.toHaveProperty("authentication");
+  expect(engineConfigurationTarget({ id, engine: "claude" })).toEqual({ id, engine: "claude" });
+  expect(() => engineConfigurationTarget({ id, engine: "other" })).toThrow();
+  expect(agentInput({ id: "claude", engine: "claude" }).engine).toBe("claude");
 });

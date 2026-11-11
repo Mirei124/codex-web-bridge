@@ -3,6 +3,30 @@ import type { DesktopBridge, DesktopState, RuntimeSnapshot } from "@cwb/desktop-
 import type { RuntimeEventEnvelope, StoredExecution, KnowledgeList } from "@cwb/runtime-core";
 export const emptySnapshot = (): RuntimeSnapshot => ({
   healthy: true,
+  engines: [
+    {
+      id: "codex",
+      available: true,
+      capabilities: {
+        changeDirectoryInSession: true,
+        insertAtToolBoundary: false,
+        releaseExecutionWhileWaiting: false,
+      },
+      readOnlyReconciliation: true,
+      nativeSteering: true,
+    },
+    {
+      id: "claude",
+      available: true,
+      capabilities: {
+        changeDirectoryInSession: true,
+        insertAtToolBoundary: false,
+        releaseExecutionWhileWaiting: false,
+      },
+      readOnlyReconciliation: false,
+      nativeSteering: false,
+    },
+  ],
   closing: false,
   agents: [],
   conversations: [],
@@ -15,8 +39,20 @@ export function makeBridge(snapshot = emptySnapshot()) {
   const events = new Set<(event: RuntimeEventEnvelope) => void>();
   const states = new Set<(state: DesktopState) => void>();
   const bridge = {
-    chooseNativeEngineFile: vi.fn(async (_kind: "config" | "auth"): Promise<string | undefined> => undefined),
+    chooseNativeEngineFile: vi.fn(
+      async (_kind: "config" | "auth" | "claude-config"): Promise<string | undefined> => undefined,
+    ),
     engineConfigurations: vi.fn(async (): ReturnType<DesktopBridge["engineConfigurations"]> => []),
+    previewClaudeImport: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["previewClaudeImport"]>[0],
+      ): ReturnType<DesktopBridge["previewClaudeImport"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    confirmClaudeImport: vi.fn(async (_id: string): ReturnType<DesktopBridge["confirmClaudeImport"]> => {
+      throw new Error("not configured");
+    }),
     previewCodexImport: vi.fn(
       async (
         _input: Parameters<DesktopBridge["previewCodexImport"]>[0],
@@ -41,7 +77,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
-    deleteEngineConfiguration: vi.fn(async (_id: string) => {}),
+    deleteEngineConfiguration: vi.fn(async (_id: Parameters<DesktopBridge["deleteEngineConfiguration"]>[0]) => {}),
     agentEngineConfiguration: vi.fn(async (agentId: string) => ({ agentId, configurationId: null as string | null })),
     selectAgentEngineConfiguration: vi.fn(async (input: { agentId: string; configurationId: string | null }) => input),
     cronSnapshot: vi.fn(async (): ReturnType<DesktopBridge["cronSnapshot"]> => ({

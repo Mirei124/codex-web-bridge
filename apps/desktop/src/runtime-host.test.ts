@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RuntimeHost } from "./runtime-host.js";
+import { RuntimeHost, type RuntimeHostOptions } from "./runtime-host.js";
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
-async function fixture(mode = "normal") {
+async function fixture(mode = "normal", options: Partial<RuntimeHostOptions> = {}) {
   const directory = await mkdtemp(join(tmpdir(), `cwb-desktop-${mode}-`));
   const host = new RuntimeHost({
     nodeExecutable: process.execPath,
@@ -17,6 +17,7 @@ async function fixture(mode = "normal") {
     tokenFile: join(directory, "token"),
     startupTimeoutMs: 500,
     stopTimeoutMs: 1000,
+    ...options,
   });
   cleanup.push(async () => {
     await host.stop();
@@ -61,4 +62,62 @@ describe("owned external-Node service", () => {
     await expect(host.start()).rejects.toThrow("CWB_NODE_EXECUTABLE");
     expect(host.state().status).toBe("failed");
   });
+});
+
+it("forwards explicit engine paths independently and keeps engine selection out of private HTTP bodies", async () => {
+  const { host, directory } = await fixture("dual-engine", { claudeExecutable: "/tmp/owned-claude" });
+  await host.start();
+  const args = JSON.parse(await readFile(join(directory, "launch.json"), "utf8"));
+  expect(args).toContain("--claude");
+  expect(args).toContain("/tmp/owned-claude");
+  expect(args).not.toContain("--codex");
+  const id = "abcdef12-1234-4123-8123-abcdef123456";
+  await host.createEngineConfiguration({
+    id,
+    engine: "claude",
+    name: "fixture",
+    model: "claude-sonnet-4-6",
+    baseUrl: "https://provider.example",
+    authentication: { kind: "api-key", key: "fixture-key" },
+  });
+  await host.updateEngineConfiguration({
+    id,
+    engine: "claude",
+    expectedRevision: 1,
+    name: "edited",
+    model: "claude-opus-4-6",
+  });
+  await host.deleteEngineConfiguration({ id, engine: "claude" });
+  const requests = JSON.parse(await readFile(join(directory, "requests.json"), "utf8"));
+  expect(
+    requests.find(
+      (value: { url: string; method: string }) =>
+        value.url === "/engine-configurations/claude" && value.method === "POST",
+    ).body,
+  ).not.toHaveProperty("engine");
+  const edit = requests.find(
+    (value: { url: string; method: string }) =>
+      value.url === `/engine-configurations/claude/${id}` && value.method === "POST",
+  );
+  expect(edit.body).not.toHaveProperty("baseUrl");
+  expect(edit.body).not.toHaveProperty("authentication");
+  expect(
+    requests.some(
+      (value: { url: string; method: string }) =>
+        value.method === "DELETE" && value.url === `/engine-configurations/claude/${id}`,
+    ),
+  ).toBe(true);
+});
+it("rejects explicitly empty or relative engine settings before spawning the service", async () => {
+  for (const options of [
+    { claudeExecutable: "" },
+    { claudeExecutable: "claude" },
+    { codexExecutable: "" },
+    { codexExecutable: "codex" },
+  ]) {
+    const { host, directory } = await fixture("invalid-engine", options);
+    await expect(host.start()).rejects.toThrow("EXECUTABLE");
+    expect(host.state().status).toBe("failed");
+    await expect(readFile(join(directory, "owned.pid"))).rejects.toThrow();
+  }
 });

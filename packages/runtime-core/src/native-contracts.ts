@@ -1,4 +1,4 @@
-import type { EngineAdapter } from "./contracts.js";
+import type { EngineAdapter, EngineCapabilities } from "./contracts.js";
 
 /** Host decisions describe a single request; persistent native permission changes are not implied. */
 export type NativeApprovalDecision = "accept" | "decline" | "cancel";
@@ -42,4 +42,12 @@ export class NativeActionRejected extends Error {
     super(message);
     this.name = "NativeActionRejected";
   }
+}
+
+export interface EngineAvailability {
+  readonly id: string;
+  readonly available: boolean;
+  readonly capabilities: EngineCapabilities;
+  readonly readOnlyReconciliation: boolean;
+  readonly nativeSteering: boolean;
 }

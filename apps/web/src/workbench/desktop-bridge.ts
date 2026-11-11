@@ -14,6 +14,8 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
   return {
     chooseNativeEngineFile: (...args) => unwrap(wire.chooseNativeEngineFile(...args)),
     engineConfigurations: (...args) => unwrap(wire.engineConfigurations(...args)),
+    previewClaudeImport: (...args) => unwrap(wire.previewClaudeImport(...args)),
+    confirmClaudeImport: (...args) => unwrap(wire.confirmClaudeImport(...args)),
     previewCodexImport: (...args) => unwrap(wire.previewCodexImport(...args)),
     confirmCodexImport: (...args) => unwrap(wire.confirmCodexImport(...args)),
     createEngineConfiguration: (...args) => unwrap(wire.createEngineConfiguration(...args)),
