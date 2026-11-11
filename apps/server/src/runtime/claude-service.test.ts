@@ -180,3 +180,34 @@ it("preserves Claude projections and unknown state when the executable is later 
   expect(() => reopened.submit({ id: "new", conversationId: "c", input: "no replay" })).toThrow("未安装");
   expect(store.execution("new")).toBeUndefined();
 });
+
+it("reports native engines unavailable on a platform without confirmed process-tree shutdown", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cwb-unavailable-platform-")),
+    store = new RuntimeStorage(join(root, "runtime.sqlite"));
+  store.initializeOwnedEngineConfiguration();
+  store.createAgent({ id: "stored", engine: "codex" });
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  let service!: RuntimeService;
+  try {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    service = new RuntimeService({
+      store,
+      executable: process.execPath,
+      claudeExecutable: process.execPath,
+      agentDataDirectory: join(root, "agents"),
+    });
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+    cleanup.push(async () => {
+      await service?.stopOwnedExecutions();
+      store.close();
+      await rm(root, { recursive: true, force: true });
+    });
+  }
+  expect(service.engines().map(({ id, available }) => ({ id, available }))).toEqual([
+    { id: "codex", available: false },
+    { id: "claude", available: false },
+  ]);
+  expect(store.agents()).toEqual([{ id: "stored", engine: "codex" }]);
+  expect(() => service.createAgent({ id: "new", engine: "claude" })).toThrow("Engine is not available");
+});

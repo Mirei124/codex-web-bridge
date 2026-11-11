@@ -219,11 +219,11 @@ export class RuntimeService {
         this.fault = error;
       },
     };
-    if (options.adapterFactory || options.executable) {
+    if (options.adapterFactory || (options.executable && process.platform !== "win32")) {
       this.adapters.set("codex", options.adapterFactory?.(callbacks) ?? new LocalCodexAdapter(callbacks));
       this.available.add("codex");
     }
-    if (options.claudeExecutable) {
+    if (options.claudeExecutable && process.platform !== "win32") {
       const claude: LocalClaudeOptions = {
         executable: options.claudeExecutable,
         sessions: callbacks.sessions,
