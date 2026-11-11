@@ -60,4 +60,31 @@ describe.skipIf(process.platform === "win32")("owned Codex process group", () =>
       await transport.stop();
     }
   }, 10000);
+
+  it("reports a signal failure after an oversized frame without throwing out of the stream callback", async () => {
+    const transport = new StdioCodexTransport(process.execPath, tmpdir(), ["-e", "setInterval(() => {}, 1000)"]);
+    const errors: Error[] = [];
+    transport.on("error", (error) => errors.push(error));
+    try {
+      await once(transport, "open");
+      const actualKill = process.kill.bind(process);
+      const kill = vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+        if (pid === -transport.child.pid! && signal === "SIGTERM")
+          throw Object.assign(new Error("Controlled signal rejection"), { code: "EPERM" });
+        return actualKill(pid, signal);
+      });
+      try {
+        expect(() => transport.child.stdout.emit("data", "x".repeat(8 * 1024 * 1024 + 1))).not.toThrow();
+        expect(errors.map((error) => error.message)).toEqual([
+          "Codex stdio frame exceeds size limit",
+          "Controlled signal rejection",
+        ]);
+        await expect(transport.stop()).rejects.toThrow("Controlled signal rejection");
+      } finally {
+        kill.mockRestore();
+      }
+    } finally {
+      await transport.stop();
+    }
+  });
 });

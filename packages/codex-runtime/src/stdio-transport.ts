@@ -69,7 +69,13 @@ export class StdioCodexTransport extends EventEmitter implements CodexTransport 
       this.buffer += chunk;
       if (this.buffer.length > 8 * 1024 * 1024) {
         this.emit("error", new Error("Codex stdio frame exceeds size limit"));
-        this.close();
+        try {
+          this.close();
+        } catch (error) {
+          // An untrusted frame must not throw a signal failure out of the stream callback.
+          // Explicit stop() still propagates the failure and retains execution ownership.
+          this.emit("error", error);
+        }
         return;
       }
       let newline: number;
