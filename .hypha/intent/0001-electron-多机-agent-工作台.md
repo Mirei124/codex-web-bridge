@@ -35,7 +35,7 @@ status: in_progress
 
 - docs/implementation/knowledge-base.md：全局 Markdown 库、文件冲突和真实 HTTP/Electron 验收。
 - docs/implementation/authorization-management.md：全局授权页及精确目标响应验收。
-- docs/implementation/claude-adapter-notes.md：Claude 官方接口预研，尚未安装或接入。
+- docs/implementation/claude-adapter-notes.md：Claude 官方接口预研与固定版本的受控原生探测；产品接入状态以该文档为准。
 
 - docs/implementation/cron-runtime.md：统一调度、持久化与真实 HTTP/Electron 受控验收。
 
@@ -102,3 +102,7 @@ status: in_progress
 - 2026-11-11：自有配置版本管理4191192、服务端执行接入7d2df3b完成；117相关回归及构建检查通过。主Agent独立验证真实Codex回环请求的并发、版本冻结、默认档位、未知模型手选、源不追踪、密钥隔离/脱敏与重启历史。细节见engine-configuration.md；Electron配置界面、OAuth/Keyring及Claude仍待接入，不将此检查点视为全部产品完成。
 
 - 2026-11-11：自有配置桌面桥7cc843c与中央页968445f完成，实机发现的HTTP省略地址/目录门禁/侧栏根滚动分别以6000bb2、81279e0、aeb8e67修复；独立Electron验收、浅深axe0/0、退出0及锁/临时数据清理通过。详见engine-configuration.md及截图，OAuth/Keyring、Claude、远端及macOS仍未完成，Acceptance保持未勾选。
+
+- 2026-11-11：用户同意继续 Claude 执行层；固定 SDK0.3.321/CLI2.1.321 的会话恢复、切目录、提示词、审批/问答与加载隔离受控探测通过独立复跑。开始独立适配器检查点，尚未接入服务或桌面，不改变严格串行和未知结果不重放规则。详见claude-adapter-notes.md。
+
+- 2026-11-11：独立Claude适配器与生命周期检查点已实现，主Agent独立运行8项回归及1项真实CLI回环验收全部通过。实际发现Claude Bash继承供应商Key，已请用户选择内部转发或接受原生环境可见；在答复前不接通真实密钥产品入口，服务/桌面尚未注册。具体能力、验证及Windows限制见claude-adapter-notes.md。
