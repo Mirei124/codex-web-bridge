@@ -244,6 +244,13 @@ export class ResourceClient {
     if (!previous) this.draft(draft);
     this.set({ selected: draft.id });
   }
+  discard(id: string) {
+    const draft = this.state.drafts.get(id);
+    if (!draft || draft.revision || draft.busy || draft.picking || draft.unknown) return;
+    const drafts = new Map(this.state.drafts);
+    drafts.delete(id);
+    this.set({ drafts, selected: this.state.selected === id ? undefined : this.state.selected });
+  }
   selectDraft(id: string) {
     if (this.state.drafts.has(id)) this.set({ selected: id });
   }

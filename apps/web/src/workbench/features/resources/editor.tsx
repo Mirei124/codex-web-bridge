@@ -238,6 +238,11 @@ export function ResourceEditor({
             <Button type="submit" disabled={locked || !!draft.latest}>
               {draft.busy ? "正在保存…" : draft.revision ? "保存登记" : "完成登记"}
             </Button>
+            {!draft.revision && (
+              <Button type="button" variant="ghost" disabled={locked} onClick={() => client.discard(draft.id)}>
+                丢弃草稿
+              </Button>
+            )}
           </div>
         )}
         {draft.notice && (

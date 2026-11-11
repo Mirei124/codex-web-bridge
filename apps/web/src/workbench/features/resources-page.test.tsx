@@ -8,6 +8,33 @@ import { makeBridge } from "../test-bridge";
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 afterEach(cleanup);
 describe("real resource management forms", () => {
+  it("discards only the selected unregistered draft without a server deletion and cannot bypass an unknown result", async () => {
+    const { bridge } = makeBridge(),
+      client = new ResourceClient(bridge);
+    render(<ResourcesPage client={client} ready />);
+    fireEvent.click(screen.getByRole("button", { name: "登记 Skill" }));
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "保留的 Skill" } });
+    const kept = client.getState().selected!;
+    fireEvent.click(screen.getByRole("button", { name: "登记 MCP" }));
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "丢弃的 MCP" } });
+    fireEvent.click(screen.getByRole("button", { name: "丢弃草稿" }));
+    expect(client.getState().drafts.size).toBe(1);
+    expect(client.getState().drafts.get(kept)?.name).toBe("保留的 Skill");
+    expect(bridge.deleteMcpResource).not.toHaveBeenCalled();
+    expect(bridge.deleteSkillResource).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "保留的 Skill" }));
+    bridge.chooseSkillDirectory.mockResolvedValue("/selected/skill");
+    fireEvent.click(screen.getByRole("button", { name: "选择 Skill 目录" }));
+    await waitFor(() => expect(screen.getByLabelText("来源目录")).toHaveValue("/selected/skill"));
+    bridge.createSkillResource.mockRejectedValue(new Error("lost reply"));
+    fireEvent.submit(screen.getByRole("form", { name: "登记 Skill" }));
+    await screen.findByText("操作结果未确认");
+    expect(screen.queryByRole("button", { name: "丢弃草稿" })).not.toBeInTheDocument();
+    client.discard(kept);
+    expect(client.getState().drafts.get(kept)?.unknown).toBe("save");
+    expect(screen.getByRole("button", { name: "结束本次未确认编辑" })).toBeDisabled();
+  });
+
   it("switches empty MCP transport without accumulating blank drafts and preserves edited drafts", async () => {
     const { bridge } = makeBridge(),
       client = new ResourceClient(bridge);
