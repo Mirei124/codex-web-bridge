@@ -213,7 +213,7 @@ describe("remote device workbench", () => {
       HTMLDialogElement.prototype.showModal = show;
     }
   });
-  it("preserves a submitted message as unknown and does not replay after changing views", async () => {
+  it("preserves an unknown message and clears its obsolete warning only after explicit acknowledgement", async () => {
     const { bridge, client } = fixture();
     const snapshot = {
       ...emptySnapshot(),
@@ -240,12 +240,15 @@ describe("remote device workbench", () => {
     fireEvent.change(screen.getByLabelText("消息"), { target: { value: "不可重复的提问" } });
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeDisabled());
-    fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: "" } });
-    fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: "conversation" } });
+    await screen.findByText("操作结果未确认。请重新连接并只读核对，不要重复提交。");
+    expect(screen.getByRole("region", { name: "会话消息" })).toHaveAttribute("tabindex", "0");
     expect(screen.getByLabelText("消息")).toHaveValue("不可重复的提问");
     expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "不再重发此条，继续会话" }));
     expect(screen.getByLabelText("消息")).toHaveValue("");
+    await waitFor(() =>
+      expect(screen.queryByText("操作结果未确认。请重新连接并只读核对，不要重复提交。")).not.toBeInTheDocument(),
+    );
     expect(bridge.sendRemoteMessage).toHaveBeenCalledTimes(1);
     expect(client.getSnapshot().mutations.host[0].state).toBe("unknown");
   });

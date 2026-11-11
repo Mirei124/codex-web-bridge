@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { errorMessage, WorkbenchClient } from "./client";
 export function useWorkbench(bridge: DesktopBridge) {
@@ -31,5 +31,6 @@ export function useAction() {
       if (mounted.current) setBusy(false);
     }
   };
-  return { run, busy, error, isMounted: () => mounted.current };
+  const clearError = useCallback(() => setError(undefined), []);
+  return { run, busy, error, clearError, isMounted: () => mounted.current };
 }

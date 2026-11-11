@@ -31,6 +31,7 @@ export function ConversationView({
   draft,
   headingLevel = 1,
   steeringDraft,
+  sendErrorResetKey,
 }: {
   bridge: Pick<DesktopBridge, "steerMessage" | "snapshot"> & {
     sendMessage: (input: Parameters<DesktopBridge["sendMessage"]>[0]) => Promise<unknown>;
@@ -44,6 +45,7 @@ export function ConversationView({
   canReconcile?: boolean;
   agentBlocked: boolean;
   steering?: StoredSteering[];
+  sendErrorResetKey?: number;
   onChangeDirectory?: () => Promise<void>;
   headingLevel?: 1 | 2;
   draft?: { text: string; set: Dispatch<SetStateAction<string>> };
@@ -56,7 +58,10 @@ export function ConversationView({
   const message = draft?.text ?? localMessage;
   const setMessage = draft?.set ?? setLocalMessage;
   const Heading = headingLevel === 1 ? "h1" : "h2";
-  const { run, busy, error } = useAction();
+  const { run, busy, error, clearError } = useAction();
+  useEffect(() => {
+    clearError();
+  }, [sendErrorResetKey, clearError]);
   const blocked = agentBlocked;
   const directoryAction = useAction();
   const steerAction = useAction();
@@ -122,6 +127,7 @@ export function ConversationView({
       <div
         className="message-scroll"
         role="region"
+        tabIndex={0}
         ref={scroll}
         onScroll={() => {
           const element = scroll.current;

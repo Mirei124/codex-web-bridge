@@ -47,6 +47,7 @@ export function RemoteWorkspace({
   const [selection, setSelection] = useState<RemoteDirectorySelection>();
   const [bindingDrafts, setBindingDrafts] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, string>>({});
+  const [sendErrorResets, setSendErrorResets] = useState<Record<string, number>>({});
   const [uncertainSends, setUncertainSends] = useState<Record<string, Unconfirmed>>({});
   const [uncertainSteers, setUncertainSteers] = useState<Record<string, Unconfirmed | undefined>>({});
   const [selectionGeneration, setSelectionGeneration] = useState(connectionGeneration);
@@ -514,6 +515,10 @@ export function RemoteWorkspace({
                   variant="outline"
                   onClick={() => {
                     const item = uncertainSends[conversation.id];
+                    setSendErrorResets((values) => ({
+                      ...values,
+                      [conversation.id]: (values[conversation.id] ?? 0) + 1,
+                    }));
                     setMessages((values) => ({
                       ...values,
                       [conversation.id]: values[conversation.id] === item.input ? "" : (values[conversation.id] ?? ""),
@@ -546,6 +551,7 @@ export function RemoteWorkspace({
                 (value) => value.agentId === agent.id && value.status === "unknown",
               )}
               headingLevel={2}
+              sendErrorResetKey={sendErrorResets[conversation.id] ?? 0}
               draft={{ text: messages[conversation.id] ?? "", set: setMessage }}
               steeringDraft={{ value: uncertainSteers[conversation.id], set: setSteer }}
               onChangeDirectory={async () => {

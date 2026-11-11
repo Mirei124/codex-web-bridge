@@ -2142,3 +2142,24 @@ p {
     flex: none;
   }
 }
+.remote-workspace-shell,
+.remote-workspace {
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .remote-conversation-layout {
+    margin-inline: 0;
+    width: 100%;
+  }
+  .remote-conversation-layout .workspace-header {
+    padding-inline: 0;
+    flex-wrap: wrap;
+  }
+  .remote-conversation-layout .message-scroll,
+  .remote-conversation-layout .composer {
+    padding-inline: 12px;
+  }
+  .remote-conversation-layout .composer-footer {
+    flex-wrap: wrap;
+  }
+}
