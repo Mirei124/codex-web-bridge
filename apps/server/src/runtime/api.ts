@@ -136,8 +136,10 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
       return { cancelled: true };
     },
   );
+  app.get("/engines", async () => service.engines());
   app.get("/snapshot", async () => ({
     ...service.health(),
+    engines: service.engines(),
     agents: service.store.agents(),
     conversations: service.store.conversations(),
     executions: service.store.executions(),
@@ -200,7 +202,11 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [] }: Runtime
     {
       schema: {
         body: objectBody(
-          { id, name: { type: "string", minLength: 1, maxLength: 100 }, engine: { type: "string", enum: ["codex"] } },
+          {
+            id,
+            name: { type: "string", minLength: 1, maxLength: 100 },
+            engine: { type: "string", enum: ["codex", "claude"] },
+          },
           [],
         ),
       },

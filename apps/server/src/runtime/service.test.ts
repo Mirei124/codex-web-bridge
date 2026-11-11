@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, StdioCodexTransport } from "@cwb/codex-runtime";
-import { CodexRpcError } from "@cwb/codex-client";
+import { NativeActionRejected } from "@cwb/runtime-core";
 import { AgentFiles, contentHash } from "./agent-files.js";
 import { RuntimeService } from "./service.js";
 import { configureFixtureAgent } from "./engine-configuration/test-fixture.js";
@@ -526,7 +526,7 @@ describe("durable native steering", () => {
     store.bindNativeThread("c", "native");
     store.bindNativeTurn("e", "turn");
     const called = vi.fn(async () => {
-      throw state === "rejected" ? new CodexRpcError("ended", -32600) : new Error("timed out");
+      throw state === "rejected" ? new NativeActionRejected("ended") : new Error("timed out");
     });
     setSteer(called);
     expect(

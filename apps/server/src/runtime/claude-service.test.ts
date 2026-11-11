@@ -1,0 +1,182 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { afterEach, it, expect, vi } from "vitest";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { RuntimeService } from "./service.js";
+import { buildRuntimeApi } from "./api.js";
+import type { NativeAdapter } from "@cwb/runtime-core";
+const cleanup: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  for (const close of cleanup.splice(0).reverse()) await close();
+  vi.unstubAllEnvs();
+});
+async function setup(mode = "success") {
+  vi.stubEnv("CWB_FIXTURE_MODE", mode);
+  vi.stubEnv("CWB_EXPECT_CREDENTIAL_ISOLATION", "1");
+  vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "parent-anthropic-token");
+  vi.stubEnv("OPENAI_API_KEY", "parent-openai-key");
+  vi.stubEnv("CWB_CODEX_API_KEY", "parent-codex-key");
+  const root = await mkdtemp(join(tmpdir(), "cwb-claude-http-")),
+    store = new RuntimeStorage(join(root, "runtime.sqlite"));
+  const codexStarted = vi.fn();
+  const service = new RuntimeService({
+    store,
+    executable: process.execPath,
+    claudeExecutable: fileURLToPath(
+      new URL("../../../../packages/claude-runtime/test/fixtures/claude.mjs", import.meta.url),
+    ),
+    agentDataDirectory: join(root, "agents"),
+    adapterFactory: (callbacks) =>
+      ({
+        id: "codex",
+        capabilities: {
+          changeDirectoryInSession: true,
+          insertAtToolBoundary: false,
+          releaseExecutionWhileWaiting: false,
+        },
+        start(request) {
+          const launch = callbacks.prepareLaunch!(request);
+          expect(launch.environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
+          codexStarted();
+          return { completion: Promise.resolve({ output: "codex fixture" }), cancel: async () => {} };
+        },
+        respondApproval: async () => {},
+        respondUserInput: async () => {},
+      }) satisfies NativeAdapter,
+  });
+  const token = "local-claude-runtime-http-fixture-token-at-least-thirty-two",
+    headers = { authorization: `Bearer ${token}` },
+    app = buildRuntimeApi({ service, token });
+  cleanup.push(async () => {
+    await service.stopOwnedExecutions();
+    await app.close();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload, headers });
+  const profileId = randomUUID();
+  expect(
+    (
+      await post("/engine-configurations/claude", {
+        id: profileId,
+        name: "Claude",
+        model: "claude-sonnet-4-6",
+        baseUrl: "http://127.0.0.1:1",
+        authentication: { kind: "api-key", key: "private-claude-service-fixture-key" },
+      })
+    ).statusCode,
+  ).toBe(201);
+  expect((await post("/agents", { id: "claude", engine: "claude" })).statusCode).toBe(201);
+  expect((await post("/agents/claude/engine-configuration", { configurationId: profileId })).statusCode).toBe(200);
+  expect((await post("/conversations", { id: "c", agentId: "claude", cwd: root })).statusCode).toBe(201);
+  return { root, store, service, app, headers, post, profileId, codexStarted };
+}
+it("routes native approval by immutable Agent engine and exact target while retaining same-Agent FIFO and Codex independence", async () => {
+  const state = await setup("approval"),
+    { post, store, profileId } = state;
+  await post("/executions", { id: "first", conversationId: "c", input: "first" });
+  await vi.waitFor(() => expect(store.pending()).toHaveLength(1));
+  const pending = store.pending()[0]!;
+  expect(pending).toMatchObject({ engine: "claude", kind: "approval", method: "tool.approval", attempt: 1 });
+  await post("/executions", { id: "second", conversationId: "c", input: "second" });
+  expect(store.execution("second")?.status).toBe("queued");
+  await post(`/engine-configurations/claude/${profileId}`, {
+    expectedRevision: 1,
+    name: "Updated",
+    model: "claude-opus-4-6",
+  });
+  const codex = randomUUID();
+  await post("/engine-configurations/codex", {
+    id: codex,
+    name: "Codex",
+    model: "model",
+    baseUrl: "http://127.0.0.1:1",
+    reasoningEffort: "low",
+    authentication: { kind: "none" },
+  });
+  await post("/agents", { id: "codex", engine: "codex" });
+  await post("/agents/codex/engine-configuration", { configurationId: codex });
+  await post("/conversations", { id: "codex-c", agentId: "codex", cwd: state.root });
+  await post("/executions", { id: "codex-e", conversationId: "codex-c", input: "independent" });
+  await vi.waitFor(() => expect(state.codexStarted).toHaveBeenCalledOnce());
+  const response = {
+    executionId: "first",
+    requestId: pending.requestId,
+    attempt: pending.attempt!,
+    nativeTurnId: pending.nativeTurnId!,
+    decision: "decline",
+  };
+  expect((await post("/requests/respond", { ...response, attempt: 2 })).statusCode).toBe(409);
+  expect(store.pending()[0]?.state).toBe("pending");
+  expect((await post("/requests/respond", response)).statusCode).toBe(200);
+  await vi.waitFor(() => expect(store.execution("first")?.status).toBe("completed"));
+  await vi.waitFor(() => expect(store.pending().some((value) => value.executionId === "second")).toBe(true));
+  expect(store.execution("first")?.configuration).toEqual({ id: profileId, revision: 1 });
+  expect(store.execution("second")?.configuration).toEqual({ id: profileId, revision: 2 });
+  const next = store.pending().find((value) => value.executionId === "second")!;
+  expect(
+    (
+      await post("/requests/respond", {
+        ...response,
+        executionId: "second",
+        requestId: next.requestId,
+        attempt: next.attempt,
+        nativeTurnId: next.nativeTurnId,
+        decision: "cancel",
+      })
+    ).statusCode,
+  ).toBe(200);
+  await vi.waitFor(() => expect(store.execution("second")?.status).toBe("cancelled"));
+  expect(store.pending()).toHaveLength(0);
+  expect((await post("/requests/respond", response)).statusCode).toBe(409);
+  const snapshot = (await state.app.inject({ url: "/snapshot", headers: state.headers })).body;
+  expect(snapshot).not.toContain("private-claude-service-fixture-key");
+  expect(JSON.stringify(store.eventsAfter())).not.toContain("private-claude-service-fixture-key");
+});
+it("validates native question IDs and selection mode before durable response intent, then sends all native answers", async () => {
+  const { post, store } = await setup("questions");
+  await post("/executions", { id: "question", conversationId: "c", input: "ask" });
+  await vi.waitFor(() => expect(store.pending()).toHaveLength(1));
+  const pending = store.pending()[0]!;
+  expect(pending.method).toBe("user.questions");
+  expect((pending.params as { questions: Array<{ id: string }> }).questions.map((question) => question.id)).toEqual([
+    "q0",
+    "q1",
+  ]);
+  const response = {
+    executionId: "question",
+    requestId: pending.requestId,
+    attempt: pending.attempt,
+    nativeTurnId: pending.nativeTurnId,
+  };
+  expect(
+    (await post("/requests/respond", { ...response, answers: { q0: ["Alpha", "Beta"], q1: ["Gamma"] } })).statusCode,
+  ).toBe(400);
+  expect(store.pending()[0]?.state).toBe("pending");
+  expect(store.pending()[0]?.responseIntent).toBeUndefined();
+  expect(
+    (await post("/requests/respond", { ...response, answers: { q0: ["Alpha"], q1: ["Gamma", "Delta"] } })).statusCode,
+  ).toBe(200);
+  await vi.waitFor(() => expect(store.execution("question")?.status).toBe("completed"));
+  expect(store.pending()).toHaveLength(0);
+});
+it("preserves Claude projections and unknown state when the executable is later unavailable", async () => {
+  const { store, service, root } = await setup();
+  const id = "unknown";
+  await service.stopOwnedExecutions();
+  store.createExecution({ id, conversationId: "c", agentId: "claude", input: "old", status: "queued", attempts: 0 });
+  store.saveExecution({ ...store.execution(id)!, status: "unknown", attempts: 1, nativeTurnId: "native-turn" });
+  const reopened = new RuntimeService({
+    store,
+    executable: process.execPath,
+    agentDataDirectory: join(root, "agents"),
+  });
+  expect(reopened.engines().find((value) => value.id === "claude")?.available).toBe(false);
+  expect(store.agents().some((value) => value.engine === "claude")).toBe(true);
+  expect((await reopened.reconcile(id)).status).toBe("unknown");
+  expect(() => reopened.submit({ id: "new", conversationId: "c", input: "no replay" })).toThrow("未安装");
+  expect(store.execution("new")).toBeUndefined();
+});

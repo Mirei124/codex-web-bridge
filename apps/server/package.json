@@ -29,7 +29,8 @@
     "@cwb/runtime-core": "workspace:*",
     "@cwb/codex-runtime": "workspace:*",
     "cron-parser": "5.10.4",
-    "smol-toml": "1.9.1"
+    "smol-toml": "1.9.1",
+    "@cwb/claude-runtime": "workspace:*"
   },
   "devDependencies": {
     "@types/ws": "^8.5.13",

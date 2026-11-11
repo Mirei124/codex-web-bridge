@@ -35,3 +35,11 @@ export interface NativeAdapter extends EngineAdapter {
     target: NativeRequestTarget,
   ): Promise<void>;
 }
+
+/** The adapter proves this action was refused before it could be accepted; transport uncertainty is a different error. */
+export class NativeActionRejected extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NativeActionRejected";
+  }
+}

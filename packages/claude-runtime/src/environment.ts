@@ -44,7 +44,7 @@ export function claudeEnvironment(launch: ClaudeLaunchOptions): NodeJS.ProcessEn
   const environment: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(launch.environment))
     if (
-      !/^(ANTHROPIC_|CLAUDE_|CWB_CLAUDE_|ENABLE_CLAUDEAI_)/.test(key) &&
+      !/^(ANTHROPIC_|CLAUDE_|CWB_CLAUDE_|CWB_CODEX_|CODEX_|OPENAI_|CHATGPT_BASE_URL|ENABLE_CLAUDEAI_)/.test(key) &&
       !["NODE_OPTIONS", "NODE_PATH", "BUN_OPTIONS"].includes(key) &&
       value !== launch.authentication.key
     )

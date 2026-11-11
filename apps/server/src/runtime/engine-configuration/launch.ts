@@ -2,9 +2,9 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "smol-toml";
 import { ensurePrivateDirectory, readMarkdown, saveMarkdown } from "../markdown-files.js";
-import type { CodexConfiguration } from "./types.js";
+import type { CodexConfiguration, EngineConfiguration } from "./types.js";
 import { EngineConfigurationError } from "./types.js";
-export function agentCodexHome(root: string, agentId: string, create = true): string {
+export function agentNativeHome(root: string, agentId: string, create = true): string {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(agentId)) throw new EngineConfigurationError("Agent 标识无效。");
   const home = join(root, agentId);
   for (const directory of [root, home]) {
@@ -17,21 +17,28 @@ export function agentCodexHome(root: string, agentId: string, create = true): st
   }
   return home;
 }
-export function ownedEnvironment(
-  home: string,
-  profile: CodexConfiguration,
-  knownSecrets: readonly string[] = [],
-): NodeJS.ProcessEnv {
+export function sanitizedEngineEnvironment(knownSecrets: readonly string[] = []): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = { ...process.env };
   for (const name of Object.keys(environment))
     if (
       /^(CODEX_(HOME|SQLITE_HOME|API_KEY|ACCESS_TOKEN|REFRESH_TOKEN|CONFIG|PROFILE)|OPENAI_(API_KEY|BASE_URL|IDENTITY_.*|TOKEN_EXCHANGE_.*)|CHATGPT_BASE_URL|CWB_CODEX_API_KEY)$/.test(
         name,
       ) ||
-      (profile.authentication.kind === "api-key" && environment[name] === profile.authentication.key) ||
+      /^(ANTHROPIC_|CLAUDE_|CWB_CLAUDE_|ENABLE_CLAUDEAI_)/.test(name) ||
       knownSecrets.some((secret) => environment[name] === secret)
     )
       delete environment[name];
+  return environment;
+}
+export function ownedEnvironment(
+  home: string,
+  profile: CodexConfiguration,
+  knownSecrets: readonly string[] = [],
+): NodeJS.ProcessEnv {
+  const environment = sanitizedEngineEnvironment([
+    ...knownSecrets,
+    ...(profile.authentication.kind === "api-key" ? [profile.authentication.key] : []),
+  ]);
   environment.CODEX_HOME = home;
   if (profile.authentication.kind === "api-key") environment.CWB_CODEX_API_KEY = profile.authentication.key;
   return environment;
@@ -64,7 +71,7 @@ export function prepareOwnedHome(home: string, profile: CodexConfiguration): voi
   }
   saveMarkdown(path, hash, stringify(document));
 }
-export function redact(text: string, profile: CodexConfiguration): string {
+export function redact(text: string, profile: EngineConfiguration): string {
   return profile.authentication.kind === "api-key" ? text.split(profile.authentication.key).join("[REDACTED]") : text;
 }
 /** Buffer only potential secret prefixes so delta boundaries cannot expose a key. */

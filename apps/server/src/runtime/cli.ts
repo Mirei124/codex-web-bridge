@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile, chmod, lstat } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { RuntimeStorage } from "@cwb/storage/runtime";
+import { resolveClaudeExecutable } from "@cwb/claude-runtime";
 import { resolveCodexExecutable } from "@cwb/codex-runtime";
 import { RuntimeService } from "./service.js";
 import { buildRuntimeApi } from "./api.js";
@@ -17,12 +18,14 @@ function notifyParent(message: { type: string; address?: string }): void {
 async function main() {
   const args = process.argv.slice(2);
   const values = new Map<string, string>();
-  const allowed = new Set(["--data-dir", "--token-file", "--codex", "--port"]);
+  const allowed = new Set(["--data-dir", "--token-file", "--codex", "--claude", "--port"]);
   for (let index = 0; index < args.length; index += 2) {
     const key = args[index],
       value = args[index + 1];
     if (!allowed.has(key) || !value || values.has(key))
-      throw new Error("Usage: runtime --data-dir PATH --token-file PATH [--codex ABSOLUTE_PATH] [--port PORT]");
+      throw new Error(
+        "Usage: runtime --data-dir PATH --token-file PATH [--codex ABSOLUTE_PATH] [--claude ABSOLUTE_PATH] [--port PORT]",
+      );
     values.set(key, value);
   }
   if (!values.has("--data-dir") || !values.has("--token-file"))
@@ -33,7 +36,15 @@ async function main() {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid port");
   const codexOption = values.get("--codex");
   if (codexOption && !isAbsolute(codexOption)) throw new Error("--codex must be an absolute executable path");
-  const executable = await resolveCodexExecutable(codexOption);
+  const claudeOption = values.get("--claude");
+  if (claudeOption && !isAbsolute(claudeOption)) throw new Error("--claude must be an absolute executable path");
+  // Explicit paths are strict; optional discovery must not disable an unrelated installed engine.
+  const executable = codexOption
+    ? await resolveCodexExecutable(codexOption)
+    : await resolveCodexExecutable().catch(() => undefined);
+  const claudeExecutable = claudeOption
+    ? await resolveClaudeExecutable(claudeOption)
+    : await resolveClaudeExecutable().catch(() => undefined);
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   await mkdir(dirname(tokenFile), { recursive: true, mode: 0o700 });
   let token: string;
@@ -63,6 +74,7 @@ async function main() {
     service = new RuntimeService({
       store,
       executable,
+      claudeExecutable,
       agentDataDirectory: resolve(dataDir, "agents"),
       knowledgeDirectory: resolve(dataDir, "knowledge"),
     });

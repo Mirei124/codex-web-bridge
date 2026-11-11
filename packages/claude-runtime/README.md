@@ -1,7 +1,9 @@
 # Claude runtime checkpoint
 
 A real, isolated TypeScript Agent SDK adapter, pinned to SDK `0.3.321` / Claude Code
-`2.1.321`. It is **not registered in the product service or desktop UI** yet.
+`2.1.321`. The local server now registers Codex and Claude independently; the
+Claude desktop interface is the next checkpoint. Missing engines remain visible
+as unavailable without preventing the other engine or stored projections loading.
 
 The adapter commits native session/user-message identity through awaited callbacks
 before submitting a prompt. Each attempt owns one POSIX process group; completion
@@ -18,8 +20,10 @@ sandbox. Machine-managed policy is outside this application's control.
 Frozen conversation instructions append to the `claude_code` system preset on
 start and resume. Terminal text and pending display data redact the configured
 fixture credential. Native responses use the original in-memory tool parameters;
-answers validate all questions and single/multiple selections before conversion to
-the SDK's string map. Output is delivered on a terminal result in this checkpoint.
+answers use host IDs (`q0`, `q1`, …), validate all questions and single/multiple
+selections in a pure preflight before the durable response intent, then convert back
+to the SDK's original-question string map. Duplicate question text is refused rather
+than overwritten. Clear rejection and uncertain transport remain distinct. Output is delivered on a terminal result in this checkpoint.
 Readonly native-history reconciliation and native steering are not implemented.
 Windows process-tree cleanup is explicitly unsupported.
 
@@ -33,6 +37,22 @@ OAuth, keyring and unauthenticated providers have not been verified and are reje
 Static `ANTHROPIC_AUTH_TOKEN` Bearer authentication is also not yet supported; it is
 distinct from OAuth. No user native configuration, credential files or external model
 endpoint is used by these tests.
+
+## Service boundary
+
+`@cwb/server` supports `--claude /absolute/path` and `--codex /absolute/path`.
+Explicit invalid paths fail before runtime data or token creation; absent optional
+PATH discovery does not stop the other engine. `/engines` and snapshot metadata
+report availability. Only API-key Claude profiles are accepted; Codex effort values
+and no-auth settings are rejected for Claude. Model/provider changes freeze at the
+next attempt start, with immutable configuration revisions across safe retries.
+
+Native Claude pending methods remain `tool.approval` and `user.questions`, with
+shared `kind`, `engine`, attempt, user-message UUID and tool-use ID metadata. Approval
+`cancel` uses strict execution shutdown. Unknown results are never replayed; native
+Claude history inspection is not implemented, so restart unknowns stay locked. All
+current native acceptance is on Linux; macOS keychain isolation and Windows owned
+process-tree support have not been accepted.
 
 ## Verification
 

@@ -1,9 +1,10 @@
+import { NativeActionRejected } from "@cwb/runtime-core";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CodexClient, CodexRpcError } from "@cwb/codex-client";
+import { CodexClient } from "@cwb/codex-client";
 import { Runtime } from "@cwb/runtime-core";
 import { LocalCodexAdapter, StdioCodexTransport, resolveCodexExecutable } from "../src/index.js";
 import type { CodexPendingRequest } from "../src/index.js";
@@ -101,20 +102,26 @@ describe("local Codex subprocess adapter (controlled fixture, no model)", () => 
     const { adapter, runtime, submit, output } = await setup("steer");
     submit("first");
     await vi.waitFor(() => expect(output).toEqual(["hello"]));
-    await expect(adapter.steerExecution("first", 2, "native-turn", "wrong")).rejects.toBeInstanceOf(CodexRpcError);
-    await expect(adapter.steerExecution("first", 1, "other-turn", "wrong")).rejects.toBeInstanceOf(CodexRpcError);
+    await expect(adapter.steerExecution("first", 2, "native-turn", "wrong")).rejects.toBeInstanceOf(
+      NativeActionRejected,
+    );
+    await expect(adapter.steerExecution("first", 1, "other-turn", "wrong")).rejects.toBeInstanceOf(
+      NativeActionRejected,
+    );
     await adapter.steerExecution("first", 1, "native-turn", "append");
     await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
     expect(runtime.getExecution("first").input).toBe("fixture");
     expect(runtime.getExecution("first").output).toBe("helloappend");
-    await expect(adapter.steerExecution("first", 1, "native-turn", "late")).rejects.toBeInstanceOf(CodexRpcError);
+    await expect(adapter.steerExecution("first", 1, "native-turn", "late")).rejects.toBeInstanceOf(
+      NativeActionRejected,
+    );
   });
   it.each(["steer-reject", "steer-timeout"])("does not fail the parent turn after %s", async (mode) => {
     const { adapter, runtime, submit, output } = await setup(mode);
     submit("first");
     await vi.waitFor(() => expect(output).toEqual(["hello"]));
     const attempt = adapter.steerExecution("first", 1, "native-turn", "append");
-    if (mode === "steer-reject") await expect(attempt).rejects.toBeInstanceOf(CodexRpcError);
+    if (mode === "steer-reject") await expect(attempt).rejects.toBeInstanceOf(NativeActionRejected);
     else await expect(attempt).rejects.toThrow("timed out");
     expect(runtime.getExecution("first").status).toBe("running");
     await runtime.cancel("first");

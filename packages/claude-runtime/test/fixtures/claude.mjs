@@ -2,6 +2,13 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 const mode = process.env.CWB_FIXTURE_MODE;
+if (
+  process.env.CWB_EXPECT_CREDENTIAL_ISOLATION === "1" &&
+  ["ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CWB_CODEX_API_KEY", "CODEX_HOME", "CLAUDE_CODE_OAUTH_TOKEN"].some(
+    (name) => process.env[name] !== undefined,
+  )
+)
+  throw new Error("Unselected engine credential leaked into fixture process");
 let session, background;
 const send = (value) => process.stdout.write(JSON.stringify(value) + "\n");
 const result = () => {

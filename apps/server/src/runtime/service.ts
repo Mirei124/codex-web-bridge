@@ -1,5 +1,6 @@
 import {
   EngineFailure,
+  NativeActionRejected,
   EngineOutcomeUnknown,
   Runtime,
   type Agent,
@@ -20,16 +21,21 @@ import { randomUUID } from "node:crypto";
 import { AgentFiles, AgentFileConflict, contentHash, agentDocumentLimit } from "./agent-files.js";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, type LocalCodexOptions } from "@cwb/codex-runtime";
-import { CodexRpcError } from "@cwb/codex-client";
+import { LocalClaudeAdapter, type LocalClaudeOptions, type ClaudePendingRequest } from "@cwb/claude-runtime";
 
 import { RuntimeServiceError } from "./service-errors.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { resolve, join } from "node:path";
 import { EngineConfigurationService } from "./engine-configuration/service.js";
-import { EngineConfigurationError, type CodexConfiguration } from "./engine-configuration/types.js";
 import {
-  agentCodexHome,
+  EngineConfigurationError,
+  type CodexConfiguration,
+  type EngineConfiguration,
+} from "./engine-configuration/types.js";
+import {
+  agentNativeHome,
   ownedEnvironment,
+  sanitizedEngineEnvironment,
   prepareOwnedHome,
   redact,
   SecretOutput,
@@ -40,11 +46,13 @@ import { CronActionRegistry } from "./cron/actions.js";
 export { RuntimeServiceError };
 export interface RuntimeServiceOptions {
   store: RuntimeStorage;
-  executable: string;
+  executable?: string;
+  claudeExecutable?: string;
   agentDataDirectory: string;
   knowledgeDirectory?: string;
   engineConfigurationDirectory?: string;
   codexHomeDirectory?: string;
+  claudeHomeDirectory?: string;
   adapterFactory?: (callbacks: LocalCodexOptions) => NativeAdapter;
 }
 
@@ -55,10 +63,12 @@ export class RuntimeService {
   readonly cron: CronService;
   readonly engineConfigurations: EngineConfigurationService;
   private readonly codexHomeDirectory: string;
+  private readonly claudeHomeDirectory: string;
   private readonly runtime: Runtime;
   private readonly files: AgentFiles;
   private readonly documentErrors = new Map<string, string>();
-  private readonly adapter: NativeAdapter;
+  private readonly adapters = new Map<string, NativeAdapter>();
+  private readonly available = new Set<string>();
   private readonly listeners = new Set<(event: RuntimeEventEnvelope) => void>();
   private readonly liveIds = new Set<string>();
   private fault?: unknown;
@@ -67,6 +77,7 @@ export class RuntimeService {
   constructor(options: RuntimeServiceOptions) {
     this.store = options.store;
     this.store.initializeOwnedEngineConfiguration();
+    this.claudeHomeDirectory = options.claudeHomeDirectory ?? resolve(options.agentDataDirectory, "../claude-homes");
     this.codexHomeDirectory = options.codexHomeDirectory ?? resolve(options.agentDataDirectory, "../codex-homes");
     this.engineConfigurations = new EngineConfigurationService(
       options.engineConfigurationDirectory ?? resolve(options.agentDataDirectory, "../engine-configuration"),
@@ -143,10 +154,11 @@ export class RuntimeService {
       },
     });
     const callbacks: LocalCodexOptions = {
-      executable: options.executable,
+      executable: options.executable ?? "",
       prepareLaunch: (request) => {
         const profile = this.executionConfiguration(request.execution.id),
-          home = agentCodexHome(this.codexHomeDirectory, request.execution.agentId);
+          home = agentNativeHome(this.codexHomeDirectory, request.execution.agentId);
+        if (profile.engine !== "codex") throw new EngineConfigurationError("执行引擎与配置不匹配。", 409);
         prepareOwnedHome(home, profile);
         return {
           environment: ownedEnvironment(home, profile, this.engineConfigurations.store.secretValues()),
@@ -172,7 +184,7 @@ export class RuntimeService {
             execution.configuration.id,
             execution.configuration.revision,
           ),
-          home = agentCodexHome(this.codexHomeDirectory, execution.agentId, false);
+          home = agentNativeHome(this.codexHomeDirectory, execution.agentId, false);
         if (profile.engine !== "codex") throw new EngineConfigurationError("核对引擎不匹配。", 409);
         readMarkdown(join(home, "config.toml"));
         return {
@@ -196,6 +208,8 @@ export class RuntimeService {
         this.commit(() =>
           this.store.savePending({
             ...request,
+            engine: "codex",
+            kind: request.method === "item/tool/requestUserInput" ? "input" : "approval",
             params: this.redactValue(request.executionId, request.params) as typeof request.params,
           }),
         ),
@@ -205,13 +219,60 @@ export class RuntimeService {
         this.fault = error;
       },
     };
-    this.adapter = options.adapterFactory?.(callbacks) ?? new LocalCodexAdapter(callbacks);
-    const durable: EngineAdapter = {
-      id: this.adapter.id,
-      capabilities: this.adapter.capabilities,
-      start: (request) => this.startDurable(request),
-    };
-    this.runtime.registerEngine(durable);
+    if (options.adapterFactory || options.executable) {
+      this.adapters.set("codex", options.adapterFactory?.(callbacks) ?? new LocalCodexAdapter(callbacks));
+      this.available.add("codex");
+    }
+    if (options.claudeExecutable) {
+      const claude: LocalClaudeOptions = {
+        executable: options.claudeExecutable,
+        sessions: callbacks.sessions,
+        beforeTurn: callbacks.beforeTurn,
+        onTurnStarted: callbacks.onTurnStarted!,
+        onRequestResolved: callbacks.onRequestResolved,
+        onLifecycleError: callbacks.onLifecycleError,
+        prepareLaunch: (request) => {
+          const profile = this.executionConfiguration(request.execution.id);
+          if (profile.engine !== "claude") throw new EngineConfigurationError("执行引擎与配置不匹配。", 409);
+          return {
+            homeDirectory: agentNativeHome(this.claudeHomeDirectory, request.execution.agentId),
+            environment: sanitizedEngineEnvironment(this.engineConfigurations.store.secretValues()),
+            model: profile.model,
+            baseUrl: profile.baseUrl,
+            authentication: profile.authentication,
+          };
+        },
+        onPendingRequest: async (request) => this.persistClaudeRequest(request),
+      };
+      this.adapters.set("claude", new LocalClaudeAdapter(claude));
+      this.available.add("claude");
+    }
+    for (const engine of ["codex", "claude"]) {
+      if (!this.adapters.has(engine))
+        this.adapters.set(engine, {
+          id: engine,
+          capabilities: {
+            changeDirectoryInSession: false,
+            insertAtToolBoundary: false,
+            releaseExecutionWhileWaiting: false,
+          },
+          start: () => {
+            throw new EngineFailure(`${engine} executable is unavailable`);
+          },
+          respondApproval: async () => {
+            throw new EngineFailure(`${engine} executable is unavailable`);
+          },
+          respondUserInput: async () => {
+            throw new EngineFailure(`${engine} executable is unavailable`);
+          },
+        });
+      const adapter = this.adapters.get(engine)!;
+      this.runtime.registerEngine({
+        id: engine,
+        capabilities: adapter.capabilities,
+        start: (request) => this.startDurable(request, adapter),
+      });
+    }
     for (const agent of this.store.agents()) this.runtime.createAgent(agent);
     for (const conversation of this.store.conversations()) this.runtime.createConversation(conversation);
     const registry = new CronActionRegistry();
@@ -284,6 +345,48 @@ export class RuntimeService {
     });
   }
 
+  engines() {
+    return [...this.adapters].map(([id, adapter]) => ({
+      id,
+      available: this.available.has(id),
+      capabilities: adapter.capabilities,
+      readOnlyReconciliation: typeof adapter.inspectTurn === "function",
+      nativeSteering: typeof adapter.steerExecution === "function",
+    }));
+  }
+  private adapterForAgent(agentId: string): NativeAdapter {
+    const agent = this.store.agents().find((value) => value.id === agentId);
+    const adapter = agent ? this.adapters.get(agent.engine) : undefined;
+    if (!adapter) throw new RuntimeServiceError("Agent 引擎不可用。", 409);
+    return adapter;
+  }
+  private persistClaudeRequest(request: ClaudePendingRequest): void {
+    const questions = Array.isArray(request.input.questions)
+      ? request.input.questions.map((question, index) => {
+          const value = question && typeof question === "object" ? (question as Record<string, unknown>) : {};
+          return { ...value, id: `q${index}` };
+        })
+      : undefined;
+    const params = {
+      toolName: request.toolName,
+      input: request.input,
+      ...(questions ? { questions } : {}),
+      ...(request.method === "tool.approval" ? { availableDecisions: ["accept", "decline", "cancel"] } : {}),
+    };
+    this.commit(() =>
+      this.store.savePending({
+        executionId: request.executionId,
+        conversationId: request.conversationId,
+        requestId: request.requestId,
+        attempt: request.attempt,
+        nativeTurnId: request.nativeTurnId,
+        method: request.method,
+        engine: "claude",
+        kind: request.method === "user.questions" ? "input" : "approval",
+        params: this.redactValue(request.executionId, params),
+      }),
+    );
+  }
   health(): { healthy: boolean; closing: boolean } {
     return { healthy: !this.fault, closing: this.closing };
   }
@@ -309,7 +412,7 @@ export class RuntimeService {
   }
   setAgentConfiguration(agentId: string, configurationId: string | null) {
     this.assertWritable();
-    if (!this.store.agents().some((agent) => agent.id === agentId && agent.engine === "codex"))
+    if (!this.store.agents().some((agent) => agent.id === agentId))
       throw new EngineConfigurationError("Agent 不存在或引擎不匹配。", 404);
     if (configurationId !== null) {
       const profile = this.engineConfigurations.list().find((value) => value.id === configurationId);
@@ -320,21 +423,25 @@ export class RuntimeService {
     this.write(() => this.store.setAgentEngineConfiguration(agentId, configurationId));
     return this.store.agentEngineConfiguration(agentId);
   }
-  private agentConfiguration(agentId: string): CodexConfiguration {
+  private agentConfiguration(agentId: string): EngineConfiguration {
+    const agent = this.store.agents().find((value) => value.id === agentId);
+    if (!agent || !this.available.has(agent.engine))
+      throw new EngineConfigurationError("该 Agent 引擎未安装或不可用，请配置绝对可执行路径后重启服务。", 409);
     const id = this.store.agentEngineConfiguration(agentId).configurationId;
     const summary = id ? this.engineConfigurations.list().find((value) => value.id === id) : undefined;
     if (!summary) throw new EngineConfigurationError("Agent 尚未选择可用的应用引擎配置。", 409);
     const profile = this.engineConfigurations.store.resolve(summary.id, summary.revision);
-    if (profile.engine !== "codex") throw new EngineConfigurationError("当前 Agent 与配置引擎不匹配。", 409);
+    if (profile.engine !== agent.engine) throw new EngineConfigurationError("当前 Agent 与配置引擎不匹配。", 409);
     return profile;
   }
-  private executionConfiguration(id: string): CodexConfiguration {
+  private executionConfiguration(id: string): EngineConfiguration {
     const execution = this.store.execution(id);
     if (!execution) throw new EngineConfigurationError("执行不存在。", 404);
     const profile = execution.configuration
       ? this.engineConfigurations.store.resolve(execution.configuration.id, execution.configuration.revision)
       : this.agentConfiguration(execution.agentId);
-    if (profile.engine !== "codex") throw new EngineConfigurationError("执行与配置引擎不匹配。", 409);
+    if (profile.engine !== this.store.agents().find((agent) => agent.id === execution.agentId)?.engine)
+      throw new EngineConfigurationError("执行与配置引擎不匹配。", 409);
     return profile;
   }
   private redactValue(id: string, value: unknown): unknown {
@@ -361,7 +468,7 @@ export class RuntimeService {
   }
   createAgent(agent: Agent): Agent {
     this.assertWritable();
-    if (agent.engine !== this.adapter.id) throw new RuntimeServiceError("Engine is not available", 400);
+    if (!this.available.has(agent.engine)) throw new RuntimeServiceError("Engine is not available", 400);
     if (this.store.agents().some((value) => value.id === agent.id))
       throw new RuntimeServiceError("Agent already exists");
     this.files.ensure(agent.id);
@@ -501,7 +608,8 @@ export class RuntimeService {
       !this.liveIds.has(execution.id)
     )
       throw new RuntimeServiceError("Target turn is no longer running; message was not appended");
-    if (this.store.hasUnknown(execution.agentId) || !this.adapter.steerExecution)
+    const adapter = this.adapterForAgent(execution.agentId);
+    if (this.store.hasUnknown(execution.agentId) || !adapter.steerExecution)
       throw new RuntimeServiceError("Native steering is unavailable");
     const nativeThreadId = this.store.nativeThreadId(input.conversationId);
     if (!nativeThreadId) throw new RuntimeServiceError("Native thread is not ready");
@@ -510,12 +618,12 @@ export class RuntimeService {
     let result: StoredSteering;
     try {
       this.assertWritable();
-      await this.adapter.steerExecution(execution.id, input.attempt, input.nativeTurnId, input.input);
+      await adapter.steerExecution(execution.id, input.attempt, input.nativeTurnId, input.input);
       result = { ...value, state: "accepted" };
     } catch (error) {
       result = {
         ...value,
-        state: error instanceof CodexRpcError ? "rejected" : "unknown",
+        state: error instanceof NativeActionRejected ? "rejected" : "unknown",
         error: this.safeMessage(input.executionId, error),
       };
     }
@@ -543,9 +651,10 @@ export class RuntimeService {
     const current = this.store.execution(id);
     if (!current) throw new RuntimeServiceError("Execution does not exist", 404);
     if (current.status !== "unknown") return current;
-    if (!current.nativeTurnId || !this.adapter.inspectTurn) return current;
+    const adapter = this.adapterForAgent(current.agentId);
+    if (!current.nativeTurnId || !adapter.inspectTurn) return current;
     const conversation = this.store.conversations().find((value) => value.id === current.conversationId)!;
-    const observed = await this.adapter.inspectTurn(conversation.id, conversation.cwd, current.nativeTurnId);
+    const observed = await adapter.inspectTurn(conversation.id, conversation.cwd, current.nativeTurnId);
     if (!observed || !["completed", "interrupted", "failed"].includes(observed.status)) return current;
     this.commit(() =>
       this.store.saveExecution({
@@ -583,13 +692,17 @@ export class RuntimeService {
       throw new RuntimeServiceError("Request is stale or belongs to another execution attempt");
     if (response.decision && !["accept", "decline", "cancel"].includes(response.decision))
       throw new RuntimeServiceError("当前仅支持单次原生审批，不支持本会话或永久授权。", 400);
-    const approval = ["item/commandExecution/requestApproval", "item/fileChange/requestApproval"].includes(
-      pending.method,
-    );
+    const approval =
+      pending.kind === "approval" ||
+      ["tool.approval", "item/commandExecution/requestApproval", "item/fileChange/requestApproval"].includes(
+        pending.method,
+      );
     if (
       approval
         ? !response.decision || !!response.answers
-        : pending.method !== "item/tool/requestUserInput" || !response.answers || !!response.decision
+        : !(pending.kind === "input" || ["user.questions", "item/tool/requestUserInput"].includes(pending.method)) ||
+          !response.answers ||
+          !!response.decision
     )
       throw new RuntimeServiceError("Response type does not match the pending request", 400);
     const params =
@@ -606,6 +719,12 @@ export class RuntimeService {
       params.grantRoot != null
     )
       throw new RuntimeServiceError("该申请涉及会话目录授权，当前尚不支持批准。", 409);
+    const adapter = this.adapterForAgent(execution.agentId);
+    try {
+      adapter.validateResponse?.(id, requestId, response);
+    } catch (error) {
+      throw new RuntimeServiceError(this.safeMessage(id, error), 400);
+    }
     this.commit(() =>
       this.store.transitionPending(id, requestId, ["pending"], "responding", {
         kind: approval ? "approval" : "input",
@@ -613,9 +732,13 @@ export class RuntimeService {
       }),
     );
     try {
-      if (response.decision) await this.adapter.respondApproval(id, requestId, response.decision, response);
-      else await this.adapter.respondUserInput(id, requestId, response.answers!, response);
+      if (response.decision) await adapter.respondApproval(id, requestId, response.decision, response);
+      else await adapter.respondUserInput(id, requestId, response.answers!, response);
     } catch (error) {
+      if (error instanceof NativeActionRejected) {
+        this.commit(() => this.store.transitionPending(id, requestId, ["responding"], "pending"));
+        throw new RuntimeServiceError(this.safeMessage(id, error), 409);
+      }
       this.commit(() => this.store.transitionPending(id, requestId, ["responding"], "unknown"));
       throw new RuntimeServiceError("回答发送结果未知，请核对执行状态，不要重复发送。", 502);
     }
@@ -651,10 +774,10 @@ export class RuntimeService {
     }
   }
 
-  private startDurable(request: EngineStartRequest) {
+  private startDurable(request: EngineStartRequest, adapter: NativeAdapter) {
     this.assertHealthy();
     if (this.store.hasUnknown(request.execution.agentId)) throw new RuntimeServiceError("Agent requires review");
-    let profile: CodexConfiguration;
+    let profile: EngineConfiguration;
     try {
       profile = this.executionConfiguration(request.execution.id);
     } catch {
@@ -680,7 +803,7 @@ export class RuntimeService {
     );
     let handle;
     try {
-      handle = this.adapter.start({
+      handle = adapter.start({
         ...request,
         emitOutput: (text) => {
           const safe = output.push(text);

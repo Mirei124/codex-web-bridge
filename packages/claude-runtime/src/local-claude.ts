@@ -3,17 +3,18 @@ import { isAbsolute } from "node:path";
 import { query, type Query, type PermissionResult, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
   EngineFailure,
+  NativeActionRejected,
   EngineOutcomeUnknown,
-  type EngineAdapter,
+  type NativeAdapter,
+  type NativeApprovalDecision,
+  type NativeUserAnswers,
+  type NativeRequestTarget,
   type EngineExecution,
   type EngineStartRequest,
 } from "@cwb/runtime-core";
 import { claudeEnvironment, redactClaude, type ClaudeLaunchOptions } from "./environment.js";
 import { OwnedClaudeProcess } from "./owned-process.js";
-export interface ClaudeRequestTarget {
-  readonly attempt: number;
-  readonly nativeTurnId: string;
-}
+export type ClaudeRequestTarget = NativeRequestTarget;
 export interface ClaudePendingRequest extends ClaudeRequestTarget {
   readonly executionId: string;
   readonly conversationId: string;
@@ -21,10 +22,6 @@ export interface ClaudePendingRequest extends ClaudeRequestTarget {
   readonly method: "tool.approval" | "user.questions";
   readonly toolName: string;
   readonly input: Readonly<Record<string, unknown>>;
-}
-export interface ClaudeAnswer {
-  readonly selected: readonly string[];
-  readonly freeText?: string;
 }
 export interface LocalClaudeOptions {
   executable: string;
@@ -53,6 +50,7 @@ interface Active {
   target: ClaudeRequestTarget;
   pending: Map<string, Pending>;
   finishing: boolean;
+  cancel(): Promise<void>;
 }
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (error: unknown) => void;
@@ -63,7 +61,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 /** One owned SDK process per attempt; session identity is committed before sending its user message. */
-export class LocalClaudeAdapter implements EngineAdapter {
+export class LocalClaudeAdapter implements NativeAdapter {
   readonly id = "claude";
   readonly capabilities = Object.freeze({
     changeDirectoryInSession: true,
@@ -74,9 +72,9 @@ export class LocalClaudeAdapter implements EngineAdapter {
   constructor(private readonly options: LocalClaudeOptions) {
     if (!isAbsolute(options.executable)) throw new Error("Claude executable must be absolute");
   }
-  private target(executionId: string, requestId: string, target: ClaudeRequestTarget): Pending {
+  private target(executionId: string, requestId: string | number, target: ClaudeRequestTarget): Pending {
     const active = this.active.get(executionId),
-      pending = active?.pending.get(requestId);
+      pending = typeof requestId === "string" ? active?.pending.get(requestId) : undefined;
     if (
       !active ||
       active.finishing ||
@@ -85,73 +83,111 @@ export class LocalClaudeAdapter implements EngineAdapter {
       active.target.attempt !== target.attempt ||
       active.target.nativeTurnId !== target.nativeTurnId
     )
-      throw new EngineFailure("Native request is no longer pending for this attempt");
+      throw new NativeActionRejected("Native request is no longer pending for this attempt");
     return pending;
+  }
+  validateResponse(
+    executionId: string,
+    requestId: string | number,
+    response: ClaudeRequestTarget & { decision?: NativeApprovalDecision; answers?: NativeUserAnswers },
+  ): void {
+    const pending = this.target(executionId, requestId, response);
+    if (response.decision !== undefined) {
+      if (
+        response.answers !== undefined ||
+        pending.request.method !== "tool.approval" ||
+        !["accept", "decline", "cancel"].includes(response.decision)
+      )
+        throw new NativeActionRejected("Invalid one-time native approval response");
+    } else {
+      if (pending.request.method !== "user.questions" || !response.answers)
+        throw new NativeActionRejected("This native request requires answers");
+      this.nativeAnswers(pending, response.answers);
+    }
+  }
+  private nativeAnswers(pending: Pending, answers: NativeUserAnswers): Record<string, string> {
+    const questions = pending.input.questions;
+    if (
+      !answers ||
+      typeof answers !== "object" ||
+      Array.isArray(answers) ||
+      !Array.isArray(questions) ||
+      questions.length === 0
+    )
+      throw new NativeActionRejected("Invalid native user answers");
+    const native: Record<string, string> = Object.create(null),
+      titles = new Set<string>();
+    for (let index = 0; index < questions.length; index++) {
+      const question = questions[index],
+        id = `q${index}`,
+        values = answers[id];
+      if (
+        !question ||
+        typeof question.question !== "string" ||
+        titles.has(question.question) ||
+        !Array.isArray(question.options) ||
+        question.options.some(
+          (option: unknown) =>
+            !option || typeof option !== "object" || typeof (option as Record<string, unknown>).label !== "string",
+        )
+      )
+        throw new NativeActionRejected("Native questions are malformed or have duplicate text");
+      titles.add(question.question);
+      const labels = question.options.map((option: Record<string, string>) => option.label);
+      if (
+        new Set(labels).size !== labels.length ||
+        !Object.hasOwn(answers, id) ||
+        !Array.isArray(values) ||
+        !values.length ||
+        values.length > 64 ||
+        new Set(values).size !== values.length ||
+        values.some((value) => typeof value !== "string" || !value.trim() || value.length > 8000) ||
+        (question.multiSelect !== true && values.length !== 1) ||
+        values.filter((value) => !labels.includes(value)).length > 1
+      )
+        throw new NativeActionRejected("Answers must cover every native question and its selection mode");
+      native[question.question] = values.join(", ");
+    }
+    if (Object.keys(answers).some((id) => !/^q(0|[1-9][0-9]*)$/.test(id) || Number(id.slice(1)) >= questions.length))
+      throw new NativeActionRejected("Unknown native question ID");
+    return native;
   }
   async respondApproval(
     executionId: string,
-    requestId: string,
-    decision: "allow" | "deny",
+    requestId: string | number,
+    decision: NativeApprovalDecision,
     target: ClaudeRequestTarget,
   ): Promise<void> {
+    this.validateResponse(executionId, requestId, { ...target, decision });
     let pending = this.target(executionId, requestId, target);
     await pending.ready;
+    this.validateResponse(executionId, requestId, { ...target, decision });
     pending = this.target(executionId, requestId, target);
-    if (pending.request.method !== "tool.approval") throw new EngineFailure("This request requires user answers");
-    if (decision !== "allow" && decision !== "deny")
-      throw new EngineFailure("Only one-time allow or deny is supported");
+    if (decision === "cancel") {
+      await this.active.get(executionId)!.cancel();
+      return;
+    }
     pending.submitted = true;
     pending.resolve(
-      decision === "allow"
+      decision === "accept"
         ? { behavior: "allow", updatedInput: pending.input }
         : { behavior: "deny", message: "The user denied this operation" },
     );
   }
   async respondUserInput(
     executionId: string,
-    requestId: string,
-    answers: Record<string, ClaudeAnswer>,
+    requestId: string | number,
+    answers: NativeUserAnswers,
     target: ClaudeRequestTarget,
   ): Promise<void> {
+    this.validateResponse(executionId, requestId, { ...target, answers });
     let pending = this.target(executionId, requestId, target);
     await pending.ready;
+    this.validateResponse(executionId, requestId, { ...target, answers });
     pending = this.target(executionId, requestId, target);
-    if (pending.request.method !== "user.questions" || !answers || typeof answers !== "object")
-      throw new EngineFailure("Invalid native user answers");
-    const questions = pending.input.questions;
-    if (!Array.isArray(questions) || questions.length === 0) throw new EngineFailure("Invalid native questions");
-    const nativeAnswers: Record<string, string> = {};
-    for (const question of questions) {
-      if (
-        !question ||
-        typeof question !== "object" ||
-        typeof question.question !== "string" ||
-        !Array.isArray(question.options)
-      )
-        throw new EngineFailure("Invalid native questions");
-      const answer = answers[question.question];
-      if (
-        !Object.hasOwn(answers, question.question) ||
-        !answer ||
-        !Array.isArray(answer.selected) ||
-        new Set(answer.selected).size !== answer.selected.length ||
-        answer.selected.some(
-          (value: unknown) =>
-            typeof value !== "string" ||
-            !question.options.some((option: Record<string, unknown>) => option?.label === value),
-        ) ||
-        (question.multiSelect !== true && answer.selected.length > 1) ||
-        (answer.freeText !== undefined &&
-          (typeof answer.freeText !== "string" || !answer.freeText.trim() || answer.freeText.length > 8000)) ||
-        (answer.selected.length === 0 && !answer.freeText)
-      )
-        throw new EngineFailure("Answers must match every native question and its selection mode");
-      nativeAnswers[question.question] = [...answer.selected, ...(answer.freeText ? [answer.freeText] : [])].join(", ");
-    }
-    if (Object.keys(answers).some((key) => !Object.hasOwn(nativeAnswers, key)))
-      throw new EngineFailure("Unknown native question");
+    const native = this.nativeAnswers(pending, answers);
     pending.submitted = true;
-    pending.resolve({ behavior: "allow", updatedInput: { ...pending.input, answers: nativeAnswers } });
+    pending.resolve({ behavior: "allow", updatedInput: { ...pending.input, answers: native } });
   }
   start(request: EngineStartRequest): EngineExecution {
     const id = request.execution.id;
@@ -159,10 +195,12 @@ export class LocalClaudeAdapter implements EngineAdapter {
     const done = deferred<{ output?: string; cancelled?: boolean }>(),
       owner = this.options.processFactory?.() ?? new OwnedClaudeProcess(this.options.stopTimeoutMs);
     const nativeTurnId = randomUUID();
+    let cancelNative!: () => Promise<void>;
     const active: Active = {
       target: { attempt: request.execution.attempts, nativeTurnId },
       pending: new Map(),
       finishing: false,
+      cancel: () => cancelNative(),
     };
     this.active.set(id, active);
     let handle: Query | undefined,
@@ -307,8 +345,12 @@ export class LocalClaudeAdapter implements EngineAdapter {
               };
               active.pending.set(context.toolUseID, pending);
               pending.ready = Promise.resolve().then(() => this.options.onPendingRequest(pendingRequest));
-              const abort = () => answer.resolve({ behavior: "deny", message: "Native request was cancelled" });
+              const abort = () => {
+                pending.submitted = true;
+                answer.resolve({ behavior: "deny", message: "Native request was cancelled" });
+              };
               context.signal.addEventListener("abort", abort, { once: true });
+              if (context.signal.aborted) abort();
               try {
                 await pending.ready;
                 if (cancelled || active.finishing) abort();
@@ -351,29 +393,27 @@ export class LocalClaudeAdapter implements EngineAdapter {
           );
       }
     })();
-    return {
-      completion: done.promise,
-      cancel: async () => {
-        if (closed) return;
-        cancelled = true;
-        // The interrupt receipt is not completion. A confirmed owned-process stop is mandatory.
-        if (handle && !active.finishing) {
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          try {
-            await Promise.race([
-              handle.interrupt(),
-              new Promise<void>((resolve) => {
-                timer = setTimeout(resolve, this.options.stopTimeoutMs ?? 3000);
-              }),
-            ]);
-          } catch {
-            /* Stop the owned process even if native control is unavailable. */
-          } finally {
-            clearTimeout(timer);
-          }
+    cancelNative = async () => {
+      if (closed) return;
+      cancelled = true;
+      // The interrupt receipt is not completion. A confirmed owned-process stop is mandatory.
+      if (handle && !active.finishing) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            handle.interrupt(),
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, this.options.stopTimeoutMs ?? 3000);
+            }),
+          ]);
+        } catch {
+          /* Stop the owned process even if native control is unavailable. */
+        } finally {
+          clearTimeout(timer);
         }
-        await finish({ cancelled: true });
-      },
+      }
+      await finish({ cancelled: true });
     };
+    return { completion: done.promise, cancel: cancelNative };
   }
 }

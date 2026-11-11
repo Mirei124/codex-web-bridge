@@ -8,6 +8,7 @@ import {
 } from "@cwb/codex-client";
 import {
   EngineFailure,
+  NativeActionRejected,
   EngineOutcomeUnknown,
   type EngineAdapter,
   type EngineExecution,
@@ -93,9 +94,14 @@ export class LocalCodexAdapter implements EngineAdapter {
   }
 
   async steerExecution(executionId: string, attempt: number, nativeTurnId: string, text: string): Promise<void> {
-    const active = this.active.get(executionId);
-    if (!active) throw new CodexRpcError("Target execution is no longer active", -32600);
-    await active.steer(attempt, nativeTurnId, text);
+    try {
+      const active = this.active.get(executionId);
+      if (!active) throw new NativeActionRejected("Target execution is no longer active");
+      await active.steer(attempt, nativeTurnId, text);
+    } catch (error) {
+      if (error instanceof CodexRpcError) throw new NativeActionRejected(error.message);
+      throw error;
+    }
   }
 
   start(request: EngineStartRequest): EngineExecution {

@@ -96,9 +96,9 @@ it("waits for durable pending persistence, rejects stale targets and leaves subm
   const target = state.pending[0]!;
   expect(JSON.stringify(target.input)).not.toContain("fixture-only-key");
   await expect(
-    state.adapter.respondApproval("e", target.requestId, "allow", { ...target, attempt: 2 }),
+    state.adapter.respondApproval("e", target.requestId, "accept", { ...target, attempt: 2 }),
   ).rejects.toThrow("no longer pending");
-  const answer = state.adapter.respondApproval("e", target.requestId, "deny", target);
+  const answer = state.adapter.respondApproval("e", target.requestId, "decline", target);
   let finished = false;
   void answer.then(() => {
     finished = true;
@@ -107,7 +107,7 @@ it("waits for durable pending persistence, rejects stale targets and leaves subm
   expect(finished).toBe(false);
   stored.resolve();
   await answer;
-  await expect(state.adapter.respondApproval("e", target.requestId, "allow", target)).rejects.toThrow(
+  await expect(state.adapter.respondApproval("e", target.requestId, "accept", target)).rejects.toThrow(
     "no longer pending",
   );
   await run.completion;
@@ -119,22 +119,12 @@ it("validates all native question selections and sends multi-question answers wi
   await vi.waitFor(() => expect(state.pending).toHaveLength(1));
   const target = state.pending[0]!;
   await expect(
-    state.adapter.respondUserInput("e", target.requestId, { "Choose one": { selected: ["Alpha", "Beta"] } }, target),
+    state.adapter.respondUserInput("e", target.requestId, { q0: ["Alpha", "Beta"], q1: ["Gamma"] }, target),
   ).rejects.toThrow();
   await expect(
-    state.adapter.respondUserInput(
-      "e",
-      target.requestId,
-      { "Choose one": { selected: ["Alpha"] }, "Choose many": { selected: ["Unknown"] } },
-      target,
-    ),
+    state.adapter.respondUserInput("e", target.requestId, { q0: ["Alpha"], q1: [] }, target),
   ).rejects.toThrow();
-  await state.adapter.respondUserInput(
-    "e",
-    target.requestId,
-    { "Choose one": { selected: ["Alpha"] }, "Choose many": { selected: ["Gamma", "Delta"] } },
-    target,
-  );
+  await state.adapter.respondUserInput("e", target.requestId, { q0: ["Alpha"], q1: ["Gamma", "Delta"] }, target);
   await run.completion;
 });
 it("cannot run a prompt after cancellation while launch or session persistence is pending", async () => {
