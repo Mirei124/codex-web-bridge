@@ -23,6 +23,11 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 - Some SSH servers omit `exit-status` on exec close. Treat a non-empty absolute result from discovery commands such as `command -v` as usable, and recover final status at the `SshConnection.execute` boundary.
 - SSH host-key confirmation for Web flows must not persist the host or stash the host password in daemon memory until the fingerprint is explicitly accepted.
 
+- Keep SSH authentication separate from remote HTTP payload redaction. Recursively
+  replacing secrets across an entire DTO can corrupt keys, IDs, engine enums and
+  directory paths when an SSH password is short. Filter only text payload fields;
+  preserve protocol/control fields and verify short credentials through real HTTP.
+
 ## Terminal Pitfalls
 
 - Fresh threads can stay headless. Screenshot, terminal input, and takeover flows must prepare the viewer lazily.
