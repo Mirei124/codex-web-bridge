@@ -82,6 +82,19 @@ describe("remote device workbench", () => {
     expect(screen.getByRole("button", { name: "打开远端工作区" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "另一设备" })).toBeInTheDocument();
   });
+  it("loads an already-connected workspace after reload using readonly requests without reconnecting or starting", async () => {
+    const { bridge, client } = fixture();
+    render(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /工作设备/ }));
+    await waitFor(() => expect(client.getSnapshot().states.host?.phase).toBe("connected"));
+    fireEvent.click(screen.getByRole("button", { name: "打开远端工作区" }));
+    await screen.findByLabelText("远端 Agent");
+    expect(bridge.remoteSnapshot).toHaveBeenCalledWith(target);
+    expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+    expect(bridge.startRemoteHost).not.toHaveBeenCalled();
+    expect(bridge.sendRemoteMessage).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "先连接此设备" })).not.toBeInTheDocument();
+  });
   it("allows recovery connection/stop after local shutdown failed, but gates new work", async () => {
     const { client } = fixture();
     render(

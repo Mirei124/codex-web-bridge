@@ -33,6 +33,7 @@ export function DevicesPage({
   const [selected, setSelected] = useState<string>();
   const [register, setRegister] = useState(false),
     [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [readingWorkspace, setReadingWorkspace] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>(),
     [notice, setNotice] = useState<string>();
@@ -87,6 +88,7 @@ export function DevicesPage({
     setSelected(id);
     setRegister(false);
     setWorkspaceOpen(false);
+    setReadingWorkspace(false);
     setPassword("");
     setError(undefined);
     setNotice(undefined);
@@ -229,13 +231,38 @@ export function DevicesPage({
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={readingWorkspace}
                   onClick={() => {
                     viewGeneration.current++;
-                    setWorkspaceOpen((value) => !value);
                     setPassword("");
+                    if (workspaceOpen) {
+                      setWorkspaceOpen(false);
+                      return;
+                    }
+                    if (
+                      remote?.phase !== "connected" ||
+                      !remote.runtime ||
+                      workspace?.target.instanceId === remote.runtime.instanceId
+                    ) {
+                      setWorkspaceOpen(true);
+                      return;
+                    }
+                    setReadingWorkspace(true);
+                    void act(async (current) => {
+                      try {
+                        const loaded = await client.refresh({
+                          hostId: host.id,
+                          instanceId: remote.runtime!.instanceId,
+                        });
+                        if (!loaded) throw new Error("远端工作区尚未读取，请稍后重试。");
+                        if (current()) setWorkspaceOpen(true);
+                      } finally {
+                        if (current()) setReadingWorkspace(false);
+                      }
+                    });
                   }}
                 >
-                  {workspaceOpen ? "设备连接与记录" : "打开远端工作区"}
+                  {readingWorkspace ? "正在读取工作区…" : workspaceOpen ? "设备连接与记录" : "打开远端工作区"}
                 </Button>
               </header>
               {!workspaceOpen ? (
