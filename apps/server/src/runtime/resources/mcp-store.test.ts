@@ -161,3 +161,19 @@ it("resolves only a simple executable name in literal absolute PATH directories 
   await expect(resolveMcpCommand("missing", root)).rejects.toThrow("不存在");
   await expect(resolveMcpCommand(root, "")).rejects.toThrow("不存在");
 });
+
+it("preserves case-sensitive environment names while rejecting case-insensitive duplicate HTTP headers", () => {
+  const value = { ...definition(), env: { FOO: "upper", foo: "lower" } };
+  expect(validMcpDefinition(value)).toBe(true);
+  expect(
+    validMcpDefinition({
+      id: value.id,
+      revision: 1,
+      kind: "mcp",
+      name: "H",
+      transport: "http",
+      url: "http://localhost:3000/mcp",
+      headers: { Token: "a", token: "b" },
+    }),
+  ).toBe(false);
+});

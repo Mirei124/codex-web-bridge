@@ -22,10 +22,13 @@ it("preserves private omission/null deletion, multiline native arguments and hea
       transport: "stdio",
       command: "node",
       args: ["-e", "line1\nline2"],
-      env: { TOKEN: "private-key" },
+      env: { TOKEN: "private-key", FOO: "upper", foo: "lower" },
     }),
   ).toMatchObject({ args: ["-e", "line1\nline2"] });
   const update = mcpResourceInput({ id, name: "MCP", expectedRevision: 2, headers: { Authorization: null } }, true);
+  expect(
+    mcpResourceInput({ id, name: "MCP", expectedRevision: 2, env: { FOO: "upper", foo: "lower" } }, true).env,
+  ).toEqual({ FOO: "upper", foo: "lower" });
   expect(update.headers).toEqual({ Authorization: null });
   expect(update).not.toHaveProperty("url");
   for (const extra of [

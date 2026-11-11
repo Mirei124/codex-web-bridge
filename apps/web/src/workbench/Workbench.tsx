@@ -14,6 +14,9 @@ import { AuthorizationPage } from "./features/authorization-page";
 import { EngineConfigurations } from "./features/engine-configurations";
 import { engineName } from "./features/engine-label";
 import { EngineBinding, type BindingDrafts } from "./features/engine-binding";
+import { ResourceClient } from "./features/resources/client";
+import { ResourcesPage } from "./features/resources-page";
+import { AgentResources } from "./features/agent-resources";
 import { ActivityPanel } from "./features/requests";
 
 export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
@@ -27,6 +30,8 @@ export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
   return <ConnectedWorkbench bridge={bridge} />;
 }
 function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
+  const resourceClient = useMemo(() => new ResourceClient(bridge), [bridge]);
+  useEffect(() => resourceClient.start(), [resourceClient]);
   const cronClient = useMemo(() => new CronClient(bridge), [bridge]);
   const knowledgeClient = useMemo(() => new KnowledgeClient(bridge), [bridge]);
   const bindingDrafts = useRef<BindingDrafts>(new Map());
@@ -43,6 +48,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
     | "conversation"
     | "agent-configuration"
     | "authorizations"
+    | "resources"
     | "knowledge"
     | "cron"
     | "engine-configurations"
@@ -140,6 +146,13 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         >
           引擎配置
         </Button>
+        <Button
+          type="button"
+          variant={mode === "resources" ? "secondary" : "ghost"}
+          onClick={() => setMode("resources")}
+        >
+          资源库
+        </Button>
         <div className="navigation-section">
           <div className="navigation-heading">
             <h2>Agent</h2>
@@ -158,6 +171,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                     setSelectedAgent(value.id);
                     setSelectedConversation(undefined);
                     setMode((current) =>
+                      current === "resources" ||
                       current === "authorizations" ||
                       current === "knowledge" ||
                       current === "cron" ||
@@ -292,6 +306,8 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         />
         {mode === "cron" || mode === "engine-configurations" ? null : mode === "knowledge" ? (
           <KnowledgePage client={knowledgeClient} ready={ready} onServiceCheck={() => void refresh()} />
+        ) : mode === "resources" ? (
+          <ResourcesPage client={resourceClient} ready={ready} />
         ) : mode === "authorizations" && snapshot ? (
           <AuthorizationPage
             bridge={bridge}
@@ -314,15 +330,23 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             agent={agent}
             drafts={agentDrafts.current}
             connection={
-              <EngineBinding
-                bridge={bridge}
-                agentId={agent.id}
-                engine={agent.engine}
-                ready={ready}
-                drafts={bindingDrafts.current}
-                onManage={() => setMode("engine-configurations")}
-                onBound={configurationChanged}
-              />
+              <>
+                <EngineBinding
+                  bridge={bridge}
+                  agentId={agent.id}
+                  engine={agent.engine}
+                  ready={ready}
+                  drafts={bindingDrafts.current}
+                  onManage={() => setMode("engine-configurations")}
+                  onBound={configurationChanged}
+                />
+                <AgentResources
+                  client={resourceClient}
+                  agentId={agent.id}
+                  ready={ready}
+                  onManage={() => setMode("resources")}
+                />
+              </>
             }
           />
         ) : mode === "create-agent" ? (

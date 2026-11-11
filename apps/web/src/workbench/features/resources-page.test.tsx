@@ -1,0 +1,58 @@
+import { describe, it, expect } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { afterEach } from "vitest";
+import { ResourceClient } from "./resources/client";
+import { ResourcesPage } from "./resources-page";
+import { AgentResources } from "./agent-resources";
+import { makeBridge } from "../test-bridge";
+const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+afterEach(cleanup);
+describe("real resource management forms", () => {
+  it("registers an original Skill reference without an Agent and keeps a draft across navigation", async () => {
+    const { bridge } = makeBridge(),
+      client = new ResourceClient(bridge);
+    bridge.chooseSkillDirectory.mockResolvedValue("/selected/skill");
+    bridge.createSkillResource.mockImplementation(async (input) => ({ ...input, revision: 1, kind: "skill" }));
+    bridge.skillSource.mockRejectedValue(Object.assign(new Error("Skill source is missing"), { statusCode: 422 }));
+    const view = render(<ResourcesPage client={client} ready />);
+    fireEvent.click(screen.getByRole("button", { name: "登记 Skill" }));
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "我的 Skill" } });
+    fireEvent.click(screen.getByRole("button", { name: "选择 Skill 目录" }));
+    await waitFor(() => expect(screen.getByLabelText("来源目录")).toHaveValue("/selected/skill"));
+    view.unmount();
+    render(<ResourcesPage client={client} ready />);
+    expect(screen.getByLabelText("名称")).toHaveValue("我的 Skill");
+    fireEvent.submit(screen.getByRole("form", { name: /登记 Skill/ }));
+    await waitFor(() =>
+      expect(bridge.createSkillResource).toHaveBeenCalledWith({
+        id: expect.any(String),
+        name: "我的 Skill",
+        sourceRoot: "/selected/skill",
+      }),
+    );
+    await waitFor(() => expect(screen.getByText("Skill source is missing")).toBeVisible());
+    expect(screen.queryByText("读取来源后显示正文。")).not.toBeInTheDocument();
+  });
+  it("preserves explicit Agent selection on CAS conflict until the user compares", async () => {
+    const { bridge } = makeBridge(),
+      client = new ResourceClient(bridge);
+    bridge.skillResources.mockResolvedValue([
+      { id, name: "选中 Skill", kind: "skill", revision: 1, sourceRoot: "/skill" },
+    ]);
+    bridge.agentResources.mockResolvedValue({ agentId: "agent", revision: 0, resourceIds: [] });
+    bridge.selectAgentResources.mockRejectedValue(Object.assign(new Error("清单已改变"), { statusCode: 409 }));
+    render(<AgentResources client={client} agentId="agent" ready onManage={() => {}} />);
+    const checkbox = await screen.findByRole("checkbox", { name: /选中 Skill/ });
+    await waitFor(() => expect(checkbox).toBeEnabled());
+    fireEvent.click(checkbox);
+    bridge.agentResources.mockResolvedValue({ agentId: "agent", revision: 1, resourceIds: [] });
+    fireEvent.click(screen.getByRole("button", { name: "保存启用清单" }));
+    await screen.findByText("清单已改变");
+    expect(checkbox).toBeChecked();
+    expect(screen.getByRole("button", { name: "保存启用清单" })).toBeDisabled();
+    fireEvent.click(await screen.findByRole("button", { name: "已比较，保留选择" }));
+    expect(checkbox).toBeChecked();
+    expect(screen.getByRole("button", { name: "保存启用清单" })).toBeEnabled();
+    expect(bridge.selectAgentResources).toHaveBeenCalledTimes(1);
+  });
+});

@@ -49,14 +49,14 @@ function privateMap(value: unknown, headers: boolean, editing: boolean): Record<
   const names = new Set<string>();
   for (const [key, item] of Object.entries(value)) {
     if (
-      names.has(key.toLowerCase()) ||
+      names.has(headers ? key.toLowerCase() : key) ||
       !(headers ? /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,200}$/ : /^[A-Za-z_][A-Za-z0-9_]{0,199}$/).test(key) ||
       ["__proto__", "constructor", "prototype"].includes(key) ||
       (!(editing && item === null) &&
         (typeof item !== "string" || item.length > 16384 || (headers ? /[\r\n\0]/ : /\0/).test(item)))
     )
       throw new InvalidResourceRequest("资源私密字段名称或值无效。");
-    names.add(key.toLowerCase());
+    names.add(headers ? key.toLowerCase() : key);
   }
   return value as Record<string, string | null>;
 }

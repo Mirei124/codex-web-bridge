@@ -40,7 +40,7 @@ function stringMap(value: unknown, headers: boolean): value is Record<string, st
   if (!record(value) || Object.keys(value).length > 100) return false;
   const names = new Set<string>();
   return Object.entries(value).every(([key, item]) => {
-    const normalized = key.toLowerCase();
+    const normalized = headers ? key.toLowerCase() : key;
     if (
       names.has(normalized) ||
       !(headers ? text(item, 16_384) : nativeText(item, 16_384)) ||

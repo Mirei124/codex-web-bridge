@@ -75,7 +75,11 @@ export function makeBridge(snapshot = emptySnapshot()) {
       },
     ),
     deleteMcpResource: vi.fn(async (_id: string) => {}),
-    agentResources: vi.fn(async (agentId: string) => ({ agentId, revision: 0, resourceIds: [] as string[] })),
+    agentResources: vi.fn(async (agentId: string): ReturnType<DesktopBridge["agentResources"]> => ({
+      agentId,
+      revision: 0,
+      resourceIds: [],
+    })),
     selectAgentResources: vi.fn(async (input: Parameters<DesktopBridge["selectAgentResources"]>[0]) => ({
       agentId: input.agentId,
       revision: input.expectedRevision + 1,
