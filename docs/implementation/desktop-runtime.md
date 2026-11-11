@@ -42,14 +42,37 @@ QA 可设置 `CWB_DESKTOP_DATA_DIR=/tmp/独立测试目录`，同时隔离 Elect
 
 - shadcn Button/Input/Textarea/Label/Badge 来自官方 registry，来源与 MIT 文本保存在 `apps/web/src/workbench/components`；`apps/web/components.json` 记录后续生成配置。Tailwind 仅由 desktop 入口引入；旧 Bridge/Demo 构建仍使用自己的 CSS。
 - UI 分为 Agent/会话导航、消息区与待处理请求/执行动态；支持浅深主题、中文显示名称、会话标题、原生目录选择、真实提交/流输出、取消、未知状态核对与原生结构化回答。
-- Agent 引擎及会话 Agent 不提供变更入口。UI 仅展示当前真正接入的本机 Codex，不展示可点击的假 Claude、SSH、供应商切换或长期授权页。
-- 原生审批当前只展示可用的本次允许、拒绝、取消；不把 acceptForSession 错标为仅一轮授权。更长期授权与管理页面仍待后续实现。请求的工作目录、写入目录与网络目标按可读范围显示。
+- Agent 引擎及会话 Agent 不提供变更入口。UI 支持本机 Codex/Claude，按执行设备的可用状态创建固定引擎 Agent，按引擎筛选连接配置；不展示可点击的假 SSH 或不支持的引擎能力。
+- 原生审批当前只展示可用的本次允许、拒绝、取消；不把 acceptForSession 错标为仅一轮授权。全局授权页已接通，更长期授权与撤销管理仍待后续实现。请求的工作目录、写入目录与网络目标按可读范围显示。
 - `WorkbenchClient` 用生命周期 generation 防止 StrictMode/卸载后的旧请求写回；先订阅再读取 snapshot，按持久化 sequence 合并，历史 delta 不重复追加。同 Agent 的未知执行跨会话禁发，右侧可核对该 Agent 的未完成执行。
 - 发送遵守中文 IME 确认与 Shift+Enter；服务确认前继续输入的新草稿不会被旧提交清空。流式输出仅在用户接近底部时跟随滚动。
 
 验证：完整 Web 50 项（含新 8 项）、桌面 9 项、相关服务 16 项通过；三入口 Web 与桌面构建通过。主 Agent 在系统 Electron 44、临时隔离 profile 与真实显示环境独立验证了安全隔离、中文 Agent 创建、原生文件夹选择、中文会话、UI 发送真实 Codex 后得到固定标记 completed/pending0，以及 UI 取消一项真实原生执行后得到 cancelled/pending0/healthy。没有修改用户模型/供应商凭据。
 
-初次扫描发现消息区域角色与装饰字形待核对，已补 region 角色并替换为 SVG；主 Agent 对稳定状态的浅深主题最终复查均为 0 个违规、0 个待判断项。窗口 close 后应用与服务仍存活已验证；当前 Wayfire 环境尚未证实实际最小化状态，不能把标准 minimize 调用当作跨平台手工验收。主 Agent 也通过了同 profile 重启后名称/标题/终态保留，以及确认原生退出对话框后 launcher 退出 0、runtime.lock 释放的正常退出。真实原生审批仍未触发实测。
+初次扫描发现消息区域角色与装饰字形待核对，已补 region 角色并替换为 SVG；主 Agent 对稳定状态的浅深主题最终复查均为 0 个违规、0 个待判断项。窗口 close 后应用与服务仍存活已验证；当前 Wayfire 环境尚未证实实际最小化状态，不能把标准 minimize 调用当作跨平台手工验收。主 Agent 也通过了同 profile 重启后名称/标题/终态保留，以及确认原生退出对话框后 launcher 退出 0、runtime.lock 释放的正常退出。该首版验收时真实原生审批尚未触发，后续 Claude 原生审批证据见下文。
+
+## Claude 与多引擎桌面检查点
+
+2026-11-11：桌面窄接口 `dcf7b12`、多引擎界面 `b184973` 与参数块命名区域修复
+`7156d44` 已完成。可创建固定 Codex/Claude 引擎的 Agent、管理各自配置及显式导入；
+Claude 的审批、多选及自由文本问题、取消与串行排队已接通。初始化导入后应用自主维护，
+Claude 沿用用户已确认的原生 API Key 直连，不增加内部转发。
+
+新建 Agent 根据 snapshot.engines 选择可用引擎；已存在但不可用的引擎不影响服务启动，
+其文件和配置仍可编辑。可通过 `CWB_CODEX_EXECUTABLE` / `CWB_CLAUDE_EXECUTABLE`
+显式指定绝对可执行路径，空值/相对值不会静默忽略。Claude 的插话与原生终态核对不显示
+为可执行操作，未知结果继续保留。
+
+主 Agent 独立通过真实 Electron → 服务 → Claude CLI → 回环模型验收，覆盖原生文件/
+目录选择、配置来源冲突、同引擎绑定、Key 替换、冻结提示词而不注入 Memory、多题数组
+答案、脱敏授权展示与原始 Write 参数、取消后执行排队项、切目录和重启后同原生身份。
+仅 Claude 可用的重启环境仍能续聊，缺失 Codex 的 Agent 文档可实际保存。
+
+完整 Web 95 项、桌面 26 项测试及构建通过；实机参数语义修复另通过 11 项相关回归。
+最终浅色问答与深色待审批 axe 均 0 violations / 0 incomplete，两次原生确认退出码 0
+且锁释放，owned 临时服务/profile/目录已清理。详细范围和截图见
+[多引擎配置桌面验收](engine-configuration.md#claude-桌面接入与独立验收)。这不代替 macOS
+账户/钥匙串隔离或安装包人工验收，Windows Claude 进程树退出仍未支持。
 
 ## 独立验收截图
 

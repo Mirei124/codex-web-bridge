@@ -2,8 +2,8 @@
 
 依据 [2026-11-10 产品决定](../product/decisions-2026-11-10.md)：初始化允许导入已有原生配置，
 之后由应用自主维护，覆盖 cc-switch 必须复用约束。旧版应用数据无需兼容，不迁移旧会话；
-不删除或持续修改原生 CLI 文件。Codex 的服务与桌面配置已接通；Claude 的本机服务接入
-进展见文末，桌面入口仍待后续实现。各引擎的认证及控制能力分别验证，不共用能力声明。
+不删除或持续修改原生 CLI 文件。Codex/Claude 的本机服务与桌面配置已接通，Claude 桌面
+验收见文末。各引擎的认证及控制能力分别验证，不共用能力声明。
 
 ## 检查点：受控导入与私密存储
 
@@ -179,9 +179,53 @@ q0/q1 等，回答在持久化发送意图前校验，再映射回原题。等�
 且未创建数据。既有真实 Codex 回环全链路回归通过。测试均使用临时 fixture，无用户原生
 凭据或外部模型请求；owned 服务退出 0、锁和临时目录已清理。
 
+## Claude 桌面接入与独立验收
+
+桌面桥检查点 `dcf7b12` 新增 Claude 单文件选择、具名预览/确认以及按引擎路由的配置操作。
+配置路径和预览 ID 按引擎独立授权，Claude 入口拒绝额外认证文件、无认证和 Codex 推理
+档位；结构化 400/409 等错误穿过 Electron 隔离世界后仍可分类。宿主支持显式
+`CWB_CODEX_EXECUTABLE` / `CWB_CLAUDE_EXECUTABLE`，空或相对值明确拒绝，不覆盖为默认值。
+
+界面检查点 `b184973` 接通两引擎的创建/编辑/导入草稿、固定引擎 Agent 创建和同引擎
+配置绑定。Claude 使用 Messages 地址与 API Key 字段，不显示 Codex 档位或无认证选项。
+创建后引擎只读；缺失引擎不能用于创建新 Agent，已有 Agent 仍能编辑文件和配置，执行
+入口解释不可用原因。Claude 插话与原生终态核对按服务真实能力隐藏并说明，不静默改成
+新回合。多题回答支持单选、多选和自由文本，提交为稳定问题 ID 到字符串数组的映射。
+
+独立实机使用系统 Electron 44、Claude Code `2.1.321` 与 SDK `0.3.321`，模型只请求临时
+回环 Messages SSE 服务，不读取用户原生账号或真实密钥。Wayfire 通过用户指定的
+`~/.pyvenv/bin/python3` / wayfire 模块按 PID 和对话框身份聚焦；本轮原生选择器自动化使用
+GTK/X11 测试启动参数，不将门户自动化限制改成产品启动默认值。
+
+- 原生选择器导入 Claude；预览后修改来源返回冲突，路径保留，重新预览后确认成功。
+  Claude 的路径和预览 ID 均不能用于 Codex 导入。未选择路径和无认证配置在真实隔离
+  世界返回结构化 400。
+- 编辑草稿跨知识库页面保留；省略私密地址和认证保存后，实际请求仍使用完整 `/claude`
+  路径及原 Key。界面替换为测试 Key B 后下一轮实际生效。
+- 新建固定 Claude Agent、保存提示词及 Memory、原生选目录创建会话并发送真实 CLI
+  请求。全部 11 次受控请求包含冻结提示词，均未自动注入 Memory。
+- 单题自由文本与多选标签加自由文本实际进入原生后续请求；全局授权页公开参数脱敏，
+  批准 Write 后原始内容写入临时文件，拒绝也能正常完成。
+- 运行中第二条消息保持 queued，不显示原生插话；确认取消首轮后排队项才开始并完成。
+  通过原生选择器切目录、更新配置和正常退出重启，原 conversation/native ID 均不变，
+  受控请求历史增至 21 条。
+- 仅 node 的 PATH 加显式 Claude 路径启动桌面：Claude 可用，Codex 不可用；新建 Agent
+  默认 Claude、Codex 选项禁用。已有 Codex Agent 的提示词仍能实际保存。已绑定 Claude
+  配置确认删除返回 409 并保留，不误路由到 Codex。
+- 浅色问答页 axe 34 passes、深色待审批页 36 passes，最终均 0 violations / 0 incomplete。
+  实机发现参数 pre 只有 aria-label 缺少有效命名角色，由 `7156d44` 补 region 后复验通过。
+  主题过渡中的瞬态对比度结果不作为稳定界面结论；截图逐张人工核对。
+- 两轮均经原生退出确认后退出 0、runtime 锁释放。测试回环服务、专属浏览器会话和
+  owned profile/工作目录均已清理。
+
+桌面 26 项、完整 Web 95 项回归及构建通过；语义修复另通过 11 项相关回归，不将不同阶段
+重复测试相加。全仓格式与类型检查通过。截图：
+[浅色问答](../../assets/desktop-claude-questions-light.png)、
+[深色审批](../../assets/desktop-claude-approval-dark.png)。
+
 ## 后续范围
 
-当前 Codex 支持 Responses API Key/无认证，Claude 本机服务支持 API Key；Claude 桌面
-入口、OAuth/Keyring/静态 Bearer、只读历史核对与插话仍待后续验证。更多原生 profile、
+当前 Codex 支持 Responses API Key/无认证，Claude 的本机服务和桌面支持 API Key；Claude
+OAuth/Keyring/静态 Bearer、只读历史核对与插话仍待后续验证。更多原生 profile、
 模型目录定制与其他字段不自动使用原目录兜底。远端执行设备、其他资源工具与 macOS
 安装包验收仍由后续独立检查点承担。Claude 在 Windows 上尚不支持确认进程树退出。

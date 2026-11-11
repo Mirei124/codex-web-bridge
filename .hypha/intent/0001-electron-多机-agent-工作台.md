@@ -47,7 +47,9 @@ status: in_progress
 
 Claude 独立适配器01dbff3、共享契约f3e85c8、多引擎配置85c13c7及本机服务装配已完成；主Agent独立验证真实CLI回环的配置版本冻结、同原生ID换Key/切目录/重启、审批/提问、无效答案保留pending、引擎缺失及明确路径校验。用户确认原生直连，接受Claude Bash继承所选Key，不增加内部转发。具体证据及154项相关回归见claude-adapter-notes.md、engine-configuration.md。Claude只读终态核对与插话、Windows进程树退出尚未支持；unknown不重放。
 
-下一批串行接入Claude的窄Electron能力、中央配置界面与固定引擎Agent创建，按真实可用能力显示入口并独立桌面验收。随后继续资源库/Skills/MCP、远端服务、群聊与内嵌浏览器等既定功能。macOS原生账户隔离、安装包与最终人工验收尚未完成。四项Acceptance保持未勾选，不将本机后端检查点当作全部产品完成。
+Claude桌面窄桥dcf7b12、实际界面b184973、参数语义修复7156d44已完成，真实Electron原生选择器/固定引擎Agent/绑定/审批与多题Other/取消和排队/切目录/Key更新/仅Claude重启均独立验收。浅深axe0/0、两次正常退出0及临时数据清理完成，详见desktop-runtime.md与engine-configuration.md。
+
+下一批串行实现全局资源库登记、各Agent显式Skills/MCP启用与服务端真实生效，再继续远端服务、群聊与内嵌浏览器等既定功能。Claude插话/未知终态核对、macOS原生账户隔离、Windows进程树退出和安装包人工验收仍有明确限制；不增加跨会话背景注入。四项Acceptance保持未勾选，不将本机桌面检查点当作全部产品完成。
 
 ## Change History
 
@@ -112,3 +114,5 @@ Claude 独立适配器01dbff3、共享契约f3e85c8、多引擎配置85c13c7及�
 - 2026-11-11：独立Claude适配器与生命周期检查点已实现，主Agent独立运行8项回归及1项真实CLI回环验收全部通过。实际发现Claude Bash继承供应商Key，已请用户选择内部转发或接受原生环境可见；在答复前不接通真实密钥产品入口，服务/桌面尚未注册。具体能力、验证及Windows限制见claude-adapter-notes.md。
 
 - 2026-11-11：用户确认“沿用原生直连方式”，解除Claude凭据转发待定项；配置与多引擎服务继续串行实现。独立HTTP/真实CLI验收及既有Codex回归通过，下一步为Claude桌面链路；密钥进入本Claude工具环境是已接受行为，其他配置/引擎密钥仍隔离，公开展示脱敏。154项相关回归通过、3项opt-in跳过；锁文件重复项已修复且独立语义比对确认未改变旧依赖解析。详见engine-configuration.md与工程约定。
+
+- 2026-11-11：用户继续授权Claude桌面实现，并提供Wayfire Python环境用于操作测试窗口。窄桥dcf7b12、界面b184973和实机axe发现的参数区域语义修复7156d44完成；Web95/桌面26及修复相关11项分别通过。主Agent独立验证真实CLI/回环供应商的桌面全链路、Memory不注入、原生身份与历史保留、缺失引擎门禁及正常退出清理；证据与截图归档于engine-configuration.md，不另建知识记录重复测试日志。下一步转资源库/Skills/MCP，Acceptance保持未勾选。

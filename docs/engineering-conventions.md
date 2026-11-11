@@ -43,6 +43,9 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 - Desktop argument validation rejects before host dispatch and must carry an explicit
   400 classification. Preserve unknown classification for host/transport failures;
   do not blanket-convert arbitrary errors into safe validation rejections.
+- A tool preview with an `aria-label` needs a nameable semantic role. A bare `pre`
+  with that attribute passed component tests but failed the real Electron axe audit;
+  use a named region when the preview needs its own accessible name.
 
 - Empty-body web requests must not send `Content-Type: application/json`, or Fastify can reject them before lifecycle handlers run.
 - Create-thread defaults belong on the server, not in browser-local storage.

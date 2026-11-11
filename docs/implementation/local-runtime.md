@@ -1,6 +1,6 @@
 # 本机真实运行时原型
 
-这是模块化重写的服务端入口，与旧 Bridge、纯界面 Demo 并存。当前支持本机 Codex/Claude 的 Agent/会话创建、真实执行、原生审批/输入、取消、SQLite 持久化、HTTP 查询与 SSE 事件流。Electron 的 Codex 工作区已接入，见[桌面说明](desktop-runtime.md)；Claude 桌面入口与远端服务尚未接入。
+这是模块化重写的服务端入口，与旧 Bridge、纯界面 Demo 并存。当前支持本机 Codex/Claude 的 Agent/会话创建、真实执行、原生审批/输入、取消、SQLite 持久化、HTTP 查询与 SSE 事件流。Electron 的 Codex/Claude 工作区已接入，见[桌面说明](desktop-runtime.md)；远端服务尚未接入。
 
 ## 启动
 
@@ -104,7 +104,7 @@ PY
 - Codex 只有找到对应 native turn 的明确终态，核对接口才能解除 unknown；历史不可读、没有 turn ID 或仍运行时保持 unknown。Claude 只读终态核对尚未实现，保持 unknown，不借用 Codex 历史处理。
 - SIGINT/SIGTERM 先尝试取消所有本服务拥有的运行与排队项，停止失败会传播并保留 API/数据库用于检查。自然完成与取消竞态以实际终态为准，不把 completed/unknown 覆盖为 cancelled。
 - 模型回合与后台终端资源不是同一生命周期。此原型尚未实现所有后台终端的清理确认，不能声称关闭服务等于所有 detached 工具进程停止。
-- 两引擎均已验证保留原生身份切目录；等待不释放 Agent 执行位。应用自主配置管理已替代 cc-switch。长期授权、资源工具启用、Claude 桌面入口和远端 SSH 等仍属后续检查点。
+- 两引擎均已验证保留原生身份切目录；等待不释放 Agent 执行位。应用自主配置管理已替代 cc-switch。长期授权、资源工具启用和远端 SSH 等仍属后续检查点。
 
 ## 检查
 

@@ -104,7 +104,11 @@ Codex/Claude，新增引擎可用状态、Claude 配置 CRUD/显式 JSON 导入�
 执行位。具体 API、受控 HTTP/原生验收与限制见
 [多引擎配置与服务记录](engine-configuration.md#claude-本机服务与多引擎配置)。
 
-Claude 当前不支持原生插话或只读终态核对，不把未知结果自动改为失败或重放；桌面入口
-仍未接入。Linux 受控验证不代表 macOS 原生账户/钥匙串隔离或安装包已完成验收，Windows
+桌面桥 `dcf7b12`、实际界面 `b184973` 与参数块语义修复 `7156d44` 已完成，并通过真实
+Electron 原生选择器、配置/固定引擎 Agent、审批/提问/取消、切目录与重启验收，详见
+[桌面验证记录](engine-configuration.md#claude-桌面接入与独立验收)。
+
+Claude 当前不支持原生插话或只读终态核对，不把未知结果自动改为失败或重放。
+Linux 受控验证不代表 macOS 原生账户/钥匙串隔离或安装包已完成验收，Windows
 进程树退出仍明确不支持。后续 macOS 接入需验证原生精简模式与显式 preset/工具配置的组合，
 不从临时 HOME 单独推断操作系统凭据存储已经隔离。
