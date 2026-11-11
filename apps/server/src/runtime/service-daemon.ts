@@ -258,7 +258,7 @@ export async function runManagedService(
   process.on("SIGINT", earlyStop);
   let runtime: ManagedRuntime;
   try {
-    runtime = await (hooks.boot ?? startRuntime)(options, false);
+    runtime = await (hooks.boot ?? ((value, cron) => startRuntime(value, cron, instanceId)))(options, false);
   } catch (error) {
     process.removeListener("SIGTERM", earlyStop);
     process.removeListener("SIGINT", earlyStop);

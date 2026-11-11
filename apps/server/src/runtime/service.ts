@@ -58,11 +58,13 @@ export interface RuntimeServiceOptions {
   claudeHomeDirectory?: string;
   resourceDirectory?: string;
   remoteDirectory?: string;
+  instanceId?: string;
   adapterFactory?: (callbacks: LocalCodexOptions) => NativeAdapter;
 }
 
 /** Service composition owns durable state. Core observer callbacks never perform persistence. */
 export class RuntimeService {
+  readonly instanceId: string;
   readonly store: RuntimeStorage;
   readonly knowledge: KnowledgeService;
   readonly cron: CronService;
@@ -82,6 +84,7 @@ export class RuntimeService {
   private closing = false;
 
   constructor(options: RuntimeServiceOptions) {
+    this.instanceId = options.instanceId ?? randomUUID();
     this.store = options.store;
     this.remotes = new RemoteHostService(options.remoteDirectory ?? resolve(options.agentDataDirectory, "../remotes"));
     this.store.initializeOwnedEngineConfiguration();

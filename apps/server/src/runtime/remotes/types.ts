@@ -1,3 +1,5 @@
+import type { RemoteHostInput, RemoteHost, RemoteRuntime, RemoteState, RemoteOperation } from "@cwb/runtime-core";
+export type { RemoteHostInput, RemoteHost, RemoteRuntime, RemoteState, RemoteOperation } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 export class RemoteError extends Error {
   constructor(
@@ -16,26 +18,7 @@ export const fingerprint = (value: unknown): value is string =>
 const text = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\r\n\0]/.test(value);
 const path = (value: unknown): value is string => text(value, 4096) && isAbsolute(value);
-export interface RemoteHostInput {
-  id: string;
-  name: string;
-  hostname: string;
-  port: number;
-  username: string;
-  authentication: "ssh-agent" | "identity-file" | "password";
-  identityFile?: string;
-  node: string;
-  serverEntry: string;
-  dataDir: string;
-  tokenFile: string;
-  codex?: string;
-  claude?: string;
-  remotePort?: number;
-}
-export interface RemoteHost extends RemoteHostInput {
-  revision: 1;
-  hostKeySha256: string;
-}
+
 const fields = [
   "id",
   "name",
@@ -86,31 +69,7 @@ export function validHost(value: unknown): value is RemoteHost {
   const { revision: _revision, hostKeySha256: _fingerprint, ...input } = value;
   return validHostInput(input);
 }
-export interface RemoteRuntime {
-  instanceId: string;
-  phase: string;
-  healthy: boolean;
-  cron: "suspended";
-}
-export interface RemoteState {
-  hostId: string;
-  phase: "disconnected" | "connecting" | "connected" | "unknown" | "stopped";
-  runtime?: RemoteRuntime;
-  checkedAt?: string;
-  error?: string;
-}
-export interface RemoteOperation {
-  operationId: string;
-  hostId: string;
-  hostRevision: number;
-  type: "start" | "stop";
-  instanceId?: string;
-  state: "sending" | "accepted" | "rejected" | "unknown";
-  createdAt: string;
-  updatedAt: string;
-  error?: string;
-  runtime?: RemoteRuntime;
-}
+
 export interface OperationInput {
   operationId: string;
   expectedRevision: number;
@@ -161,4 +120,85 @@ export function validRuntime(value: unknown): value is RemoteRuntime {
     typeof value.healthy === "boolean" &&
     value.cron === "suspended"
   );
+}
+
+export const remoteActions = [
+  "createAgent",
+  "createEngineConfiguration",
+  "bindEngineConfiguration",
+  "createConversation",
+  "changeDirectory",
+  "sendMessage",
+  "cancelExecution",
+  "reconcileExecution",
+  "steerMessage",
+  "respond",
+] as const;
+export function validMutation(value: unknown): value is import("@cwb/runtime-core").RemoteMutation {
+  if (
+    !record(value) ||
+    Object.keys(value).some(
+      (key) =>
+        ![
+          "requestId",
+          "hostId",
+          "instanceId",
+          "action",
+          "target",
+          "requestHash",
+          "state",
+          "createdAt",
+          "updatedAt",
+          "error",
+          "resultRef",
+        ].includes(key),
+    ) ||
+    !uuid(value.requestId) ||
+    !uuid(value.hostId) ||
+    !uuid(value.instanceId) ||
+    !remoteActions.includes(value.action as (typeof remoteActions)[number]) ||
+    !text(value.target, 100) ||
+    !/^[-_A-Za-z0-9]+$/.test(value.target) ||
+    typeof value.requestHash !== "string" ||
+    !/^[a-f0-9]{64}$/.test(value.requestHash) ||
+    !["sending", "accepted", "rejected", "unknown"].includes(value.state as string) ||
+    !text(value.createdAt, 40) ||
+    !text(value.updatedAt, 40) ||
+    !Number.isFinite(Date.parse(value.createdAt)) ||
+    !Number.isFinite(Date.parse(value.updatedAt)) ||
+    (value.error !== undefined && !text(value.error, 1000))
+  )
+    return false;
+  if (value.resultRef === undefined) return true;
+  if (!record(value.resultRef)) return false;
+  return Object.entries(value.resultRef).every(([key, value]) => {
+    if (["id", "agentId", "conversationId", "configurationId"].includes(key))
+      return (
+        (key === "configurationId" && value === null) ||
+        (typeof value === "string" && /^[-_A-Za-z0-9]{1,100}$/.test(value))
+      );
+    if (key === "revision") return Number.isSafeInteger(value) && (value as number) > 0;
+    if (key === "responded") return typeof value === "boolean";
+    if (key === "state" || key === "status")
+      return (
+        typeof value === "string" &&
+        [
+          "queued",
+          "running",
+          "retrying",
+          "completed",
+          "failed",
+          "cancelled",
+          "unknown",
+          "paused",
+          "sending",
+          "accepted",
+          "rejected",
+          "responding",
+          "submitted",
+          "resolved",
+        ].includes(value)
+      );
+    return false;
+  });
 }

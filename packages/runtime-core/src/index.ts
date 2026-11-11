@@ -8,3 +8,5 @@ export * from "./engine-configuration-contracts.js";
 
 export * from "./native-contracts.js";
 export * from "./resource-contracts.js";
+
+export * from "./remote-contracts.js";

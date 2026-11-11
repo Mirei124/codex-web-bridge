@@ -1,0 +1,233 @@
+import { afterEach, it, expect, vi } from "vitest";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import type { SshConnection, CommandResult } from "@cwb/remote-runtime";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { RuntimeService } from "../service.js";
+import { buildRuntimeApi } from "../api.js";
+import { HostKeyError } from "../../host-key.js";
+import { RemoteHostService } from "./service.js";
+import { RemoteHostStore } from "./store.js";
+const cleanup: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const close of cleanup.splice(0).reverse()) await close();
+});
+async function setup() {
+  const root = await mkdtemp(join(tmpdir(), "cwb-vertical-"));
+  cleanup.push(() => rm(root, { recursive: true, force: true }));
+  const remoteDir = join(root, "remote"),
+    directory = join(root, "working space");
+  await mkdir(remoteDir);
+  await mkdir(directory);
+  const store = new RuntimeStorage(join(remoteDir, "runtime.sqlite")),
+    instanceId = randomUUID(),
+    token = "controlled-bearer-" + "a".repeat(40),
+    service = new RuntimeService({
+      store,
+      instanceId,
+      agentDataDirectory: join(remoteDir, "agents"),
+      adapterFactory: () => ({
+        id: "codex",
+        capabilities: {
+          changeDirectoryInSession: true,
+          insertAtToolBoundary: false,
+          releaseExecutionWhileWaiting: false,
+        },
+        start: () => ({ completion: Promise.resolve({ output: "fixture-completed" }), cancel: async () => {} }),
+        respondApproval: async () => {},
+        respondUserInput: async () => {},
+      }),
+    }),
+    app = buildRuntimeApi({ service, token });
+  const address = await app.listen({ host: "127.0.0.1", port: 0 });
+  cleanup.push(async () => {
+    await service.stopOwnedExecutions();
+    await app.close();
+    store.close();
+  });
+  class FakeSsh {
+    onDisconnect() {
+      return () => {};
+    }
+    async connect() {}
+    async disconnect() {}
+    async forwardRemotePort() {
+      return { port: Number(new URL(address).port), close: async () => {} };
+    }
+    async execute(_program: string, args: string[]): Promise<CommandResult> {
+      if (args[0] === "-e") return { stdout: JSON.stringify({ token }), stderr: "", code: 0 };
+      const op = args[2];
+      return {
+        stdout: JSON.stringify({
+          protocolVersion: 1,
+          operation: op,
+          ok: true,
+          status: {
+            instanceId,
+            pid: 1,
+            address,
+            phase: op === "stop" ? "stopped" : "ready",
+            healthy: op !== "stop",
+            cron: "suspended",
+          },
+        }),
+        stderr: "",
+        code: 0,
+      };
+    }
+  }
+  const managerDir = join(root, "local-remotes"),
+    manager = new RemoteHostService(managerDir, {
+      sshFactory: () => new FakeSsh() as unknown as SshConnection,
+      hostVerifier: async (_host, accept) => {
+        if (!accept)
+          throw new HostKeyError("HOST_KEY_UNKNOWN", "confirm", false, { fingerprint: "SHA256:" + "a".repeat(43) });
+        return { fingerprint: "SHA256:" + "a".repeat(43) };
+      },
+    }),
+    hostId = randomUUID();
+  const preview = await manager.preview({
+    id: hostId,
+    name: "remote",
+    hostname: "127.0.0.1",
+    port: 22,
+    username: "fixture",
+    authentication: "password",
+    node: "/node",
+    serverEntry: "/entry",
+    dataDir: "/data",
+    tokenFile: "/token",
+  });
+  await manager.confirm(preview.previewId, preview.fingerprint);
+  await manager.connect(hostId, "fixture-ssh-password");
+  cleanup.push(() => manager.sealAndStop());
+  return { root, directory, store, service, app, manager, managerDir, hostId, instanceId, token };
+}
+it("enforces the exact runtime instance before native mutations even with the right bearer token", async () => {
+  const { app, service, token, store } = await setup();
+  const input = { id: randomUUID(), engine: "codex" };
+  const bad = await app.inject({
+    method: "POST",
+    url: "/agents",
+    headers: { authorization: `Bearer ${token}`, "x-cwb-runtime-instance": randomUUID() },
+    payload: input,
+  });
+  expect(bad.statusCode).toBe(409);
+  expect(store.agents()).toEqual([]);
+  expect(
+    (
+      await app.inject({
+        url: "/snapshot",
+        headers: { authorization: `Bearer ${token}`, "x-cwb-runtime-instance": service.instanceId },
+      })
+    ).json().instanceId,
+  ).toBe(service.instanceId);
+});
+it("runs a real HTTP directory-granted workspace while keeping credentials and message bodies off the local journal", async () => {
+  const { manager, hostId, instanceId, directory, store, managerDir } = await setup(),
+    agentId = randomUUID(),
+    profileId = randomUUID();
+  const mutate = (
+    requestId: string,
+    action: Parameters<typeof manager.mutateRuntime>[3],
+    input: unknown,
+    parameter?: string,
+  ) => manager.mutateRuntime(hostId, instanceId, requestId, action, input, parameter);
+  expect(
+    (
+      await mutate(randomUUID(), "createEngineConfiguration", {
+        configuration: {
+          id: profileId,
+          engine: "codex",
+          name: "remote profile",
+          model: "fixture-model",
+          baseUrl: "http://127.0.0.1:12345/v1",
+          reasoningEffort: "low",
+          authentication: { kind: "api-key", key: "fixture-provider-secret-unique" },
+        },
+      })
+    ).operation.state,
+  ).toBe("accepted");
+  expect(
+    (await mutate(randomUUID(), "createAgent", { agent: { id: agentId, engine: "codex", name: "远端" } })).operation
+      .state,
+  ).toBe("accepted");
+  await mutate(randomUUID(), "bindEngineConfiguration", { configurationId: profileId }, agentId);
+  const selection = await manager.selectDirectory(hostId, instanceId, directory),
+    conversationId = randomUUID();
+  expect(
+    (
+      await mutate(randomUUID(), "createConversation", {
+        conversation: { id: conversationId, agentId, selectionId: selection.selectionId },
+      })
+    ).operation.state,
+  ).toBe("accepted");
+  const requestId = randomUUID(),
+    executionId = randomUUID(),
+    input = { execution: { id: executionId, conversationId, input: "private-user-message-unique" } },
+    first = await mutate(requestId, "sendMessage", input);
+  expect(first.operation.state).toBe("accepted");
+  const repeated = await mutate(requestId, "sendMessage", input);
+  expect(repeated.operation).toEqual(first.operation);
+  expect(repeated.result).toBeUndefined();
+  expect(store.executions()).toHaveLength(1);
+  const snapshot = await manager.runtimeSnapshot(hostId, instanceId);
+  expect(snapshot).toMatchObject({ hostId, instanceId, snapshot: { instanceId } });
+  expect(store.conversations()[0].cwd).toBe(directory);
+  const local = await readFile(join(managerDir, "hosts.json"), "utf8");
+  for (const secret of ["fixture-provider-secret-unique", "fixture-ssh-password", "private-user-message-unique"])
+    expect(local).not.toContain(secret);
+  expect(manager.runtimeOperations(hostId)[0].requestHash).toMatch(/^[a-f0-9]{64}$/);
+  await expect(
+    mutate(requestId, "sendMessage", { execution: { ...input.execution, input: "different" } }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  await manager.disconnect(hostId);
+  await manager.connect(hostId, "fixture-ssh-password");
+  await expect(
+    mutate(randomUUID(), "createConversation", {
+      conversation: { id: randomUUID(), agentId, selectionId: selection.selectionId },
+    }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+});
+it("never repeats a mutation after a lost HTTP acknowledgement and recovers only sending journal rows as unknown", async () => {
+  const { manager, hostId, instanceId, store, managerDir } = await setup(),
+    requestId = randomUUID(),
+    agentId = randomUUID(),
+    native = globalThis.fetch;
+  let calls = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const response = await native(input, init);
+    if (String(input).endsWith("/agents") && init?.method === "POST") {
+      calls++;
+      throw new Error("lost acknowledgement");
+    }
+    return response;
+  });
+  const payload = { agent: { id: agentId, engine: "codex", name: "owned" } };
+  expect((await manager.mutateRuntime(hostId, instanceId, requestId, "createAgent", payload)).operation.state).toBe(
+    "unknown",
+  );
+  expect(store.agents()).toHaveLength(1);
+  expect((await manager.mutateRuntime(hostId, instanceId, requestId, "createAgent", payload)).operation.state).toBe(
+    "unknown",
+  );
+  expect(calls).toBe(1);
+  vi.restoreAllMocks();
+  await manager.connect(hostId, "fixture-ssh-password");
+  expect((await manager.runtimeSnapshot(hostId, instanceId)).snapshot).toMatchObject({ agents: [{ id: agentId }] });
+  expect(manager.runtimeOperations(hostId).find((op) => op.requestId === requestId)?.state).toBe("unknown");
+  const pendingId = randomUUID();
+  manager.store.beginRuntime({
+    requestId: pendingId,
+    hostId,
+    instanceId,
+    action: "sendMessage",
+    target: "future",
+    requestHash: "b".repeat(64),
+  });
+  const reopened = new RemoteHostStore(managerDir);
+  expect(reopened.runtimeOperations(hostId).find((op) => op.requestId === pendingId)?.state).toBe("unknown");
+});

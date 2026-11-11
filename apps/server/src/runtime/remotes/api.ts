@@ -81,4 +81,101 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
         } satisfies OperationInput);
       },
     );
+  const instanceQuery = {
+    type: "object",
+    additionalProperties: false,
+    required: ["instanceId"],
+    properties: { instanceId: params.properties.id },
+  };
+  const resourceId = { type: "string", pattern: "^[-_A-Za-z0-9]{1,100}$" };
+  const targetParams = (key: string) => ({
+    type: "object",
+    additionalProperties: false,
+    required: ["id", key],
+    properties: { id: params.properties.id, [key]: resourceId },
+  });
+  app.get<{ Params: { id: string }; Querystring: { instanceId: string } }>(
+    "/remote-hosts/:id/runtime/snapshot",
+    { schema: { params, querystring: instanceQuery } },
+    async (request) => remotes.runtimeSnapshot(request.params.id, request.query.instanceId),
+  );
+  app.get<{ Params: { id: string }; Querystring: { instanceId: string; path?: string; cursor?: string } }>(
+    "/remote-hosts/:id/runtime/directories",
+    {
+      schema: {
+        params,
+        querystring: {
+          ...instanceQuery,
+          properties: {
+            ...instanceQuery.properties,
+            path: { type: "string", maxLength: 4096 },
+            cursor: { type: "string", maxLength: 8192 },
+          },
+        },
+      },
+    },
+    async (request) =>
+      remotes.directoryList(request.params.id, request.query.instanceId, request.query.path, request.query.cursor),
+  );
+  app.post<{ Params: { id: string }; Body: unknown }>(
+    "/remote-hosts/:id/runtime/directories/select",
+    { schema: { params } },
+    async (request) => {
+      const input = body(request.body, ["instanceId", "path"]);
+      if (!uuid(input.instanceId) || typeof input.path !== "string" || input.path.length > 4096)
+        throw new RemoteError("实例或目录路径无效。", 400);
+      return remotes.selectDirectory(request.params.id, input.instanceId, input.path);
+    },
+  );
+  app.get<{ Params: { id: string }; Querystring: { instanceId: string } }>(
+    "/remote-hosts/:id/runtime/engine-configurations",
+    { schema: { params, querystring: instanceQuery } },
+    async (request) => remotes.runtimeProfiles(request.params.id, request.query.instanceId),
+  );
+  app.get<{ Params: { id: string; agentId: string }; Querystring: { instanceId: string } }>(
+    "/remote-hosts/:id/runtime/agents/:agentId/engine-configuration",
+    { schema: { params: targetParams("agentId"), querystring: instanceQuery } },
+    async (request) => remotes.runtimeBinding(request.params.id, request.query.instanceId, request.params.agentId),
+  );
+  app.get<{ Params: { id: string; executionId: string }; Querystring: { instanceId: string } }>(
+    "/remote-hosts/:id/runtime/executions/:executionId",
+    { schema: { params: targetParams("executionId"), querystring: instanceQuery } },
+    async (request) =>
+      remotes.runtimeExecution(request.params.id, request.query.instanceId, request.params.executionId),
+  );
+  app.get<{ Params: { id: string }; Querystring: { instanceId?: string } }>(
+    "/remote-hosts/:id/runtime/operations",
+    { schema: { params, querystring: { ...instanceQuery, required: [] } } },
+    async (request) => remotes.runtimeOperations(request.params.id, request.query.instanceId),
+  );
+  const mutations = [
+    ["/agents", "createAgent", ["agent"]],
+    ["/engine-configurations", "createEngineConfiguration", ["configuration"]],
+    ["/agents/:agentId/engine-configuration", "bindEngineConfiguration", ["configurationId"], "agentId"],
+    ["/conversations", "createConversation", ["conversation"]],
+    ["/conversations/:conversationId/directory", "changeDirectory", ["selectionId"], "conversationId"],
+    ["/executions", "sendMessage", ["execution"]],
+    ["/executions/:executionId/cancel", "cancelExecution", [], "executionId"],
+    ["/executions/:executionId/reconcile", "reconcileExecution", [], "executionId"],
+    ["/steering", "steerMessage", ["steering"]],
+    ["/requests/respond", "respond", ["response"]],
+  ] as const;
+  for (const [path, action, keys, target] of mutations)
+    app.post<{ Params: Record<string, string>; Body: unknown }>(
+      `/remote-hosts/:id/runtime${path}`,
+      { schema: { params: target ? targetParams(target) : params } },
+      async (request) => {
+        const input = body(request.body, ["instanceId", "requestId", ...keys]);
+        if (!uuid(input.instanceId) || !uuid(input.requestId)) throw new RemoteError("请提供实例与固定请求 ID。", 400);
+        const { instanceId, requestId, ...payload } = input;
+        return remotes.mutateRuntime(
+          request.params.id,
+          instanceId,
+          requestId,
+          action,
+          payload,
+          target ? request.params[target] : undefined,
+        );
+      },
+    );
 }

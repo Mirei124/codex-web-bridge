@@ -1,3 +1,10 @@
+import type {
+  RemoteAction,
+  RemoteDirectoryListing,
+  RemoteDirectorySelection,
+  RemoteMutationResult,
+} from "@cwb/runtime-core";
+import { nativeAction, requestHash, resultRef, validNativeResult } from "./runtime-actions.js";
 import { randomUUID } from "node:crypto";
 import { constants, closeSync, fstatSync, openSync, readSync, lstatSync } from "node:fs";
 import { join } from "node:path";
@@ -21,11 +28,14 @@ import {
 // Static, argument-based remote reader: never send authentication content as an SSH command argument.
 const readTokenScript = String.raw`try{const fs=require('node:fs'),path=require('node:path'),p=process.argv[1];let part=path.parse(p).root;for(const item of p.slice(part.length).split('/').filter(Boolean)){part=path.join(part,item);if(fs.lstatSync(part).isSymbolicLink())throw Error();}const fd=fs.openSync(p,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);try{const a=fs.fstatSync(fd);if(!a.isFile()||(a.mode&63)||a.uid!==process.getuid()||a.size>16384)throw Error();const b=Buffer.alloc(16385);let n=0,k;while(n<b.length&&(k=fs.readSync(fd,b,n,b.length-n,null))>0)n+=k;const z=fs.fstatSync(fd);if(n>16384||z.size!==a.size||z.mtimeMs!==a.mtimeMs||z.ctimeMs!==a.ctimeMs)throw Error();const token=b.subarray(0,n).toString('utf8').trim();if(!/^[A-Za-z0-9_-]{32,16384}$/.test(token))throw Error();process.stdout.write(JSON.stringify({token}));}finally{fs.closeSync(fd);}}catch{process.stderr.write('Private runtime credential could not be read safely');process.exitCode=1;}`;
 interface Session {
+  hostId: string;
   ssh: SshConnection;
   runtime?: RemoteRuntime;
   forward?: { port: number; close(): Promise<void> };
   token?: string;
   secrets: string[];
+  generation: string;
+  instanceBound?: boolean;
   unsubscribe: () => void;
 }
 interface Owned {
@@ -58,6 +68,10 @@ export class RemoteHostService {
   readonly store: RemoteHostStore;
   private readonly previews = new Map<string, { host: RemoteHostInput; fingerprint: string; expiresAt: number }>();
   private readonly sessions = new Map<string, Session>();
+  private readonly selections = new Map<
+    string,
+    { hostId: string; instanceId: string; generation: string; path: string; expiresAt: number }
+  >();
   private readonly owned = new Map<string, Owned>();
   private readonly states = new Map<string, RemoteState>();
   private readonly tasks = new Map<string, Promise<unknown>>();
@@ -260,10 +274,17 @@ export class RemoteHostService {
     } catch {
       throw new RemoteError("SSH 身份配置不受支持。", 422);
     }
-    const session: Session = { ssh, secrets: password ? [password] : [], unsubscribe: () => {} };
+    const session: Session = {
+      ssh,
+      hostId: host.id,
+      generation: randomUUID(),
+      secrets: password ? [password] : [],
+      unsubscribe: () => {},
+    };
     session.unsubscribe = ssh.onDisconnect(() => {
       if (this.sessions.get(host.id) !== session) return;
       this.sessions.delete(host.id);
+      this.clearSelections(host.id, session.generation);
       session.token = undefined;
       session.secrets = [];
       session.unsubscribe();
@@ -282,6 +303,7 @@ export class RemoteHostService {
     const session = this.sessions.get(id);
     if (!session) return;
     session.unsubscribe();
+    this.clearSelections(id, session.generation);
     session.token = undefined;
     session.secrets = [];
     await session.forward?.close();
@@ -375,8 +397,9 @@ export class RemoteHostService {
       address: url.origin,
     };
   }
-  private async body(response: Response) {
-    if (!response.ok || !response.body) throw new RemoteError("远端鉴权或只读状态请求失败，请重新连接核对。", 502);
+  private async body(response: Response, requireOk = true) {
+    if ((requireOk && !response.ok) || !response.body)
+      throw new RemoteError("远端鉴权或只读状态请求失败，请重新连接核对。", 502);
     const reader = response.body.getReader(),
       chunks: Uint8Array[] = [];
     let bytes = 0;
@@ -398,8 +421,10 @@ export class RemoteHostService {
   }
   private async fetchSnapshot(session: Session) {
     if (!session.token || !session.forward) throw new RemoteError("远端尚未完成连接。", 409);
+    const secrets = [...session.secrets];
     const response = await fetch(`http://127.0.0.1:${session.forward.port}/snapshot`, {
-        headers: { Authorization: `Bearer ${session.token}` },
+        redirect: "error",
+        headers: { Authorization: `Bearer ${session.token}`, "x-cwb-runtime-instance": session.runtime!.instanceId },
         signal: AbortSignal.timeout(10_000),
       }),
       value = await this.body(response);
@@ -413,7 +438,10 @@ export class RemoteHostService {
       )
     )
       throw new RemoteError("远端 snapshot 协议不兼容。", 502);
-    return redact(value, session.secrets);
+    session.instanceBound = value.instanceId === session.runtime?.instanceId;
+    if (value.instanceId !== undefined && !session.instanceBound)
+      throw new RemoteError("远端 HTTP 与托管实例身份不一致。", 409);
+    return redact(value, secrets);
   }
   connect(id: string, password?: string) {
     const host = this.store.host(id);
@@ -586,6 +614,271 @@ export class RemoteHostService {
             : "远端操作在提交前被拒绝，请核对凭据、指纹及实例。";
         if (dispatched) this.setState(id, { phase: "unknown", runtime: this.owned.get(id)?.runtime, error: message });
         return { operation: this.store.finish(input.operationId, state, message), state: this.state(id) };
+      }
+    });
+  }
+
+  private clearSelections(hostId: string, generation: string) {
+    for (const [id, value] of this.selections)
+      if (value.hostId === hostId && value.generation === generation) this.selections.delete(id);
+  }
+  private connectedSession(hostId: string, instanceId: string) {
+    this.store.host(hostId);
+    const session = this.sessions.get(hostId);
+    if (
+      !uuid(instanceId) ||
+      !session ||
+      this.states.get(hostId)?.phase !== "connected" ||
+      session.runtime?.instanceId !== instanceId
+    )
+      throw new RemoteError("设备已断开或实例已变化，请重新连接核对。", 409);
+    if (!session.instanceBound)
+      throw new RemoteError("远端服务版本尚不支持实例绑定，请明确升级并重新启动远端服务。", 422);
+    return session;
+  }
+  async runtimeSnapshot(hostId: string, instanceId: string) {
+    this.connectedSession(hostId, instanceId);
+    const value = await this.snapshot(hostId);
+    if (!record(value.snapshot) || value.snapshot.instanceId !== instanceId)
+      throw new RemoteError("远端 snapshot 实例不一致。", 409);
+    return { hostId, instanceId, snapshot: value.snapshot };
+  }
+  private async forward(
+    session: Session,
+    instanceId: string,
+    path: string,
+    method: "GET" | "POST" = "GET",
+    body?: unknown,
+  ) {
+    if (!session.forward || !session.token) throw new RemoteError("远端转发尚未就绪。", 409);
+    try {
+      const response = await fetch(`http://127.0.0.1:${session.forward.port}${path}`, {
+        method,
+        redirect: "error",
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          "x-cwb-runtime-instance": instanceId,
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      return { response, value: await this.body(response, false) };
+    } catch {
+      this.setState(session.hostId, {
+        phase: "unknown",
+        runtime: session.runtime,
+        error: "远端连接或回执失效，请重新连接核对。",
+      });
+      throw new RemoteError("远端连接或响应未确认，请只读核对。", 502);
+    }
+  }
+  private readRuntime<T>(
+    hostId: string,
+    instanceId: string,
+    path: string,
+    transform: (value: unknown, session: Session) => T,
+    method: "GET" | "POST" = "GET",
+    body?: unknown,
+  ) {
+    const session = this.connectedSession(hostId, instanceId),
+      secrets = [...session.secrets];
+    return this.run(hostId, true, async () => {
+      const result = await this.forward(session, instanceId, path, method, body);
+      if (!result.response.ok)
+        throw new RemoteError(
+          "远端读取被拒绝，请核对实例、路径或服务版本。",
+          result.response.status >= 500 ? 502 : result.response.status,
+        );
+      if (this.sessions.get(hostId) !== session) throw new RemoteError("读取期间连接已失效，请重新连接。", 409);
+      return transform(redact(result.value, secrets), session);
+    });
+  }
+  directoryList(hostId: string, instanceId: string, path?: string, cursor?: string) {
+    const query = new URLSearchParams();
+    if (path !== undefined) query.set("path", path);
+    if (cursor !== undefined) query.set("cursor", cursor);
+    return this.readRuntime(hostId, instanceId, `/directories?${query}`, (value): RemoteDirectoryListing => {
+      if (
+        !record(value) ||
+        value.instanceId !== instanceId ||
+        typeof value.path !== "string" ||
+        !(value.parent === null || typeof value.parent === "string") ||
+        !Array.isArray(value.entries) ||
+        value.entries.length > 200 ||
+        !value.entries.every(
+          (entry) =>
+            record(entry) &&
+            typeof entry.name === "string" &&
+            typeof entry.path === "string" &&
+            typeof entry.symlink === "boolean",
+        ) ||
+        (value.cursor !== undefined && typeof value.cursor !== "string")
+      )
+        throw new RemoteError("远端目录协议无效。", 502);
+      return {
+        hostId,
+        instanceId,
+        path: value.path,
+        parent: value.parent,
+        entries: value.entries,
+        ...(value.cursor ? { cursor: value.cursor } : {}),
+      } as RemoteDirectoryListing;
+    });
+  }
+  selectDirectory(hostId: string, instanceId: string, path: string) {
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      "/directories/select",
+      (value, session): RemoteDirectorySelection => {
+        if (
+          !record(value) ||
+          value.instanceId !== instanceId ||
+          typeof value.path !== "string" ||
+          !value.path.startsWith("/")
+        )
+          throw new RemoteError("远端目录选择回执无效。", 502);
+        for (const [id, selection] of this.selections)
+          if (selection.expiresAt <= this.now()) this.selections.delete(id);
+        if (this.selections.size >= 200) throw new RemoteError("目录选择过多，请稍后重试。", 429);
+        const selectionId = randomUUID(),
+          expiresAt = this.now() + 10 * 60_000;
+        this.selections.set(selectionId, {
+          hostId,
+          instanceId,
+          generation: session.generation,
+          path: value.path,
+          expiresAt,
+        });
+        return { selectionId, hostId, instanceId, path: value.path, expiresAt: new Date(expiresAt).toISOString() };
+      },
+      "POST",
+      { path },
+    );
+  }
+  runtimeProfiles(hostId: string, instanceId: string) {
+    return this.readRuntime(hostId, instanceId, "/engine-configurations", (value) => {
+      if (!Array.isArray(value)) throw new RemoteError("远端配置目录格式无效。", 502);
+      return value;
+    });
+  }
+  runtimeBinding(hostId: string, instanceId: string, agentId: string) {
+    if (!/^[-_A-Za-z0-9]{1,100}$/.test(agentId)) throw new RemoteError("Agent ID 无效。", 400);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/agents/${encodeURIComponent(agentId)}/engine-configuration`,
+      (value) => {
+        if (
+          !record(value) ||
+          value.agentId !== agentId ||
+          !(value.configurationId === null || uuid(value.configurationId))
+        )
+          throw new RemoteError("远端配置绑定格式无效。", 502);
+        return value;
+      },
+    );
+  }
+  runtimeExecution(hostId: string, instanceId: string, executionId: string) {
+    if (!/^[-_A-Za-z0-9]{1,100}$/.test(executionId)) throw new RemoteError("执行 ID 无效。", 400);
+    return this.readRuntime(hostId, instanceId, `/executions/${encodeURIComponent(executionId)}`, (value) => {
+      if (!validNativeResult("reconcileExecution", executionId, value))
+        throw new RemoteError("远端执行状态格式无效。", 502);
+      return value;
+    });
+  }
+  runtimeOperations(hostId: string, instanceId?: string) {
+    if (instanceId !== undefined && !uuid(instanceId)) throw new RemoteError("实例 ID 无效。", 400);
+    return this.store.runtimeOperations(hostId, instanceId);
+  }
+  async mutateRuntime(
+    hostId: string,
+    instanceId: string,
+    requestId: string,
+    action: RemoteAction,
+    input: unknown,
+    parameter?: string,
+  ): Promise<RemoteMutationResult> {
+    if (!uuid(instanceId) || !uuid(requestId)) throw new RemoteError("远端实例或请求 ID 无效。", 400);
+    const shape = nativeAction(action, input, parameter),
+      hash = requestHash({ action, parameter: parameter ?? null, input }),
+      intent = { requestId, hostId, instanceId, action, target: shape.target, requestHash: hash };
+    if (this.store.runtimeOperation(requestId)) {
+      const { operation } = this.store.beginRuntime(intent);
+      return { operation, state: this.state(hostId) };
+    }
+    this.assertOpen();
+    const session = this.connectedSession(hostId, instanceId),
+      secrets = [...session.secrets];
+    return this.run(hostId, false, async () => {
+      this.assertOpen();
+      if (this.sessions.get(hostId) !== session) throw new RemoteError("连接已变化，请重新核对。", 409);
+      const native = nativeAction(action, input, parameter, (selectionId) => {
+        const selected = this.selections.get(selectionId);
+        if (
+          !selected ||
+          selected.hostId !== hostId ||
+          selected.instanceId !== instanceId ||
+          selected.generation !== session.generation ||
+          selected.expiresAt <= this.now()
+        )
+          throw new RemoteError("目录选择已失效或属于其他设备，请重新选择。", 409);
+        return selected.path;
+      });
+      const { operation, fresh } = this.store.beginRuntime(intent);
+      if (!fresh) return { operation, state: this.state(hostId) };
+      try {
+        const result = await this.forward(session, instanceId, native.path, "POST", native.body);
+        if (!result.response.ok) {
+          if (record(result.value) && result.value.code === "INSTANCE_MISMATCH") {
+            session.instanceBound = false;
+            this.setState(hostId, {
+              phase: "unknown",
+              runtime: session.runtime,
+              error: "远端实例已变化，请重新连接核对。",
+            });
+          }
+          const known = result.response.status >= 400 && result.response.status < 500;
+          return {
+            operation: this.store.finishRuntime(
+              requestId,
+              known ? "rejected" : "unknown",
+              known ? "远端请求被明确拒绝，请核对目标与输入。" : "远端请求结果未确认，请读取状态核对；不会自动重发。",
+            ),
+            state: this.state(hostId),
+          };
+        }
+        if (!validNativeResult(action, native.target, result.value))
+          throw new RemoteError("远端动作回执格式无效。", 502);
+        const value = result.value as Record<string, unknown>,
+          state =
+            action === "steerMessage"
+              ? value.state === "accepted"
+                ? "accepted"
+                : value.state === "rejected"
+                  ? "rejected"
+                  : "unknown"
+              : "accepted";
+        return {
+          operation: this.store.finishRuntime(
+            requestId,
+            state,
+            state === "accepted"
+              ? undefined
+              : state === "rejected"
+                ? "原生引擎明确未追加这条插话。"
+                : "原生插话结果未确认，请读取状态核对。",
+            resultRef(value),
+          ),
+          result: redact(value, secrets),
+          state: this.state(hostId),
+        };
+      } catch {
+        return {
+          operation: this.store.finishRuntime(requestId, "unknown", "远端请求结果未确认，请只读核对；不会自动重发。"),
+          state: this.state(hostId),
+        };
       }
     });
   }

@@ -50,7 +50,7 @@ export async function runtimeOptions(args: readonly string[], absolute = false):
       : await resolveClaudeExecutable().catch(() => undefined),
   };
 }
-export async function startRuntime(options: RuntimeOptions, cron = true) {
+export async function startRuntime(options: RuntimeOptions, cron = true, instanceId?: string) {
   const { dataDir, tokenFile, port, executable, claudeExecutable } = options;
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   await mkdir(dirname(tokenFile), { recursive: true, mode: 0o700 });
@@ -81,6 +81,7 @@ export async function startRuntime(options: RuntimeOptions, cron = true) {
   try {
     service = new RuntimeService({
       store,
+      instanceId,
       executable,
       claudeExecutable,
       agentDataDirectory: resolve(dataDir, "agents"),

@@ -1,0 +1,100 @@
+/** All device addressing is server-owned. No token, forwarded URL or SSH secret is public. */
+export interface RemoteHostInput {
+  id: string;
+  name: string;
+  hostname: string;
+  port: number;
+  username: string;
+  authentication: "ssh-agent" | "identity-file" | "password";
+  identityFile?: string;
+  node: string;
+  serverEntry: string;
+  dataDir: string;
+  tokenFile: string;
+  codex?: string;
+  claude?: string;
+  remotePort?: number;
+}
+export interface RemoteHost extends RemoteHostInput {
+  revision: 1;
+  hostKeySha256: string;
+}
+export interface RemoteRuntime {
+  instanceId: string;
+  phase: string;
+  healthy: boolean;
+  cron: "suspended";
+}
+export interface RemoteState {
+  hostId: string;
+  phase: "disconnected" | "connecting" | "connected" | "unknown" | "stopped";
+  runtime?: RemoteRuntime;
+  checkedAt?: string;
+  error?: string;
+}
+export interface RemoteOperation {
+  operationId: string;
+  hostId: string;
+  hostRevision: number;
+  type: "start" | "stop";
+  instanceId?: string;
+  state: "sending" | "accepted" | "rejected" | "unknown";
+  createdAt: string;
+  updatedAt: string;
+  error?: string;
+  runtime?: RemoteRuntime;
+}
+export type RemoteAction =
+  | "createAgent"
+  | "createEngineConfiguration"
+  | "bindEngineConfiguration"
+  | "createConversation"
+  | "changeDirectory"
+  | "sendMessage"
+  | "cancelExecution"
+  | "reconcileExecution"
+  | "steerMessage"
+  | "respond";
+export interface RemoteResultRef {
+  id?: string;
+  revision?: number;
+  agentId?: string;
+  conversationId?: string;
+  configurationId?: string | null;
+  status?: string;
+  state?: string;
+  responded?: boolean;
+}
+export interface RemoteMutation {
+  requestId: string;
+  hostId: string;
+  instanceId: string;
+  action: RemoteAction;
+  target: string;
+  requestHash: string;
+  state: "sending" | "accepted" | "rejected" | "unknown";
+  createdAt: string;
+  updatedAt: string;
+  error?: string;
+  resultRef?: RemoteResultRef;
+}
+export interface RemoteMutationResult<T = unknown> {
+  operation: RemoteMutation;
+  result?: T;
+  state: RemoteState;
+}
+export interface RemoteDirectoryListing {
+  hostId: string;
+  instanceId: string;
+  path: string;
+  parent: string | null;
+  entries: Array<{ name: string; path: string; symlink: boolean }>;
+  cursor?: string;
+}
+export interface RemoteDirectorySelection {
+  selectionId: string;
+  hostId: string;
+  instanceId: string;
+  path: string;
+  expiresAt: string;
+}

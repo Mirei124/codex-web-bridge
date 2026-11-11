@@ -1,3 +1,4 @@
+import { listRuntimeDirectories, selectRuntimeDirectory } from "./directories.js";
 import { registerRemoteApi } from "./remotes/api.js";
 import { registerEngineConfigurationApi } from "./engine-configuration/api.js";
 import { registerResourceApi } from "./resources/api.js";
@@ -38,6 +39,11 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
     const authorization = request.headers.authorization;
     if (!authorization?.startsWith("Bearer ") || !sameToken(authorization.slice(7), token))
       return reply.code(401).send({ message: "Local runtime authentication required" });
+    const instance = request.headers["x-cwb-runtime-instance"];
+    if (instance !== undefined && instance !== service.instanceId)
+      return reply
+        .code(409)
+        .send({ code: "INSTANCE_MISMATCH", message: "Runtime instance changed; no operation was applied" });
     reply.header("Cache-Control", "no-store");
     if (acceptsMutations && !acceptsMutations(request.method, request.url) && !["GET", "HEAD"].includes(request.method))
       return reply.code(503).send({ message: "Runtime shutdown requires review; new operations are disabled" });
@@ -143,8 +149,29 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
       return { cancelled: true };
     },
   );
+  app.get<{ Querystring: { path?: string; cursor?: string } }>(
+    "/directories",
+    {
+      schema: {
+        querystring: objectBody(
+          { path: { type: "string", maxLength: 4096 }, cursor: { type: "string", maxLength: 8192 } },
+          [],
+        ),
+      },
+    },
+    async (request) => ({
+      instanceId: service.instanceId,
+      ...(await listRuntimeDirectories(request.query.path, request.query.cursor)),
+    }),
+  );
+  app.post<{ Body: { path: string } }>(
+    "/directories/select",
+    { schema: { body: objectBody({ path: { type: "string", minLength: 1, maxLength: 4096 } }, ["path"]) } },
+    async (request) => ({ instanceId: service.instanceId, ...(await selectRuntimeDirectory(request.body.path)) }),
+  );
   app.get("/engines", async () => service.engines());
   app.get("/snapshot", async () => ({
+    instanceId: service.instanceId,
     ...service.health(),
     engines: service.engines(),
     agents: service.store.agents(),

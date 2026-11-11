@@ -1,15 +1,25 @@
+import type { RemoteMutation, RemoteResultRef } from "@cwb/runtime-core";
 import { isDeepStrictEqual } from "node:util";
 import { PrivateResourceFile } from "../resources/private-file.js";
-import { RemoteError, validHost, validOperation, record, type RemoteHost, type RemoteOperation } from "./types.js";
+import {
+  RemoteError,
+  validMutation,
+  validHost,
+  validOperation,
+  record,
+  type RemoteHost,
+  type RemoteOperation,
+} from "./types.js";
 interface Document {
   version: 1;
   hosts: RemoteHost[];
   operations: RemoteOperation[];
+  runtimeOperations?: RemoteMutation[];
 }
 function valid(value: unknown): value is Document {
   return (
     record(value) &&
-    Object.keys(value).sort().join(",") === "hosts,operations,version" &&
+    Object.keys(value).every((key) => ["hosts", "operations", "version", "runtimeOperations"].includes(key)) &&
     value.version === 1 &&
     Array.isArray(value.hosts) &&
     value.hosts.every(validHost) &&
@@ -17,7 +27,16 @@ function valid(value: unknown): value is Document {
     Array.isArray(value.operations) &&
     value.operations.every(validOperation) &&
     new Set(value.operations.map((op) => op.operationId)).size === value.operations.length &&
-    value.operations.every((op) => (value.hosts as RemoteHost[]).some((host) => host.id === op.hostId))
+    value.operations.every((op) => (value.hosts as RemoteHost[]).some((host) => host.id === op.hostId)) &&
+    (value.runtimeOperations === undefined ||
+      (Array.isArray(value.runtimeOperations) &&
+        value.runtimeOperations.every(validMutation) &&
+        new Set(value.runtimeOperations.map((op) => op.requestId)).size === value.runtimeOperations.length &&
+        value.runtimeOperations.every(
+          (op) =>
+            (value.hosts as RemoteHost[]).some((host) => host.id === op.hostId) &&
+            !(value.operations as RemoteOperation[]).some((old) => old.operationId === op.requestId),
+        )))
   );
 }
 /** Only nonsecret registration metadata and write-before-dispatch lifecycle intentions live here. */
@@ -30,7 +49,9 @@ export class RemoteHostStore {
   private load() {
     const loaded = this.file.load(() => ({ version: 1, hosts: [], operations: [] }));
     if (!this.recovered) {
-      const sending = loaded.document.operations.some((op) => op.state === "sending");
+      const sending =
+        loaded.document.operations.some((op) => op.state === "sending") ||
+        loaded.document.runtimeOperations?.some((op) => op.state === "sending");
       if (sending) {
         loaded.document.operations = loaded.document.operations.map((op) =>
           op.state === "sending"
@@ -42,6 +63,17 @@ export class RemoteHostStore {
               }
             : op,
         );
+        if (loaded.document.runtimeOperations)
+          loaded.document.runtimeOperations = loaded.document.runtimeOperations.map((op) =>
+            op.state === "sending"
+              ? {
+                  ...op,
+                  state: "unknown",
+                  updatedAt: new Date().toISOString(),
+                  error: "本机服务已重启，远端请求结果需核对；不会自动重发。",
+                }
+              : op,
+          );
         this.file.save(loaded.document, loaded.hash);
         loaded.hash = this.file.load(() => loaded.document).hash;
       }
@@ -76,6 +108,8 @@ export class RemoteHostStore {
   begin(intent: Omit<RemoteOperation, "state" | "createdAt" | "updatedAt">) {
     const { document, hash } = this.load(),
       existing = document.operations.find((op) => op.operationId === intent.operationId);
+    if (document.runtimeOperations?.some((op) => op.requestId === intent.operationId))
+      throw new RemoteError("操作 ID 已用于远端业务请求。", 409);
     if (existing) {
       if (
         existing.hostId !== intent.hostId ||
@@ -113,6 +147,63 @@ export class RemoteHostStore {
     };
     if (!validOperation(operation)) throw new RemoteError("远端操作结果无效。", 422);
     document.operations[index] = operation;
+    this.file.save(document, hash);
+    return operation;
+  }
+  runtimeOperations(hostId: string, instanceId?: string) {
+    this.host(hostId);
+    return (this.load().document.runtimeOperations ?? []).filter(
+      (op) => op.hostId === hostId && (!instanceId || op.instanceId === instanceId),
+    );
+  }
+  runtimeOperation(requestId: string) {
+    return this.load().document.runtimeOperations?.find((op) => op.requestId === requestId);
+  }
+  beginRuntime(
+    intent: Pick<RemoteMutation, "requestId" | "hostId" | "instanceId" | "action" | "target" | "requestHash">,
+  ) {
+    const { document, hash } = this.load();
+    if (document.operations.some((op) => op.operationId === intent.requestId))
+      throw new RemoteError("请求 ID 已用于远端生命周期操作。", 409);
+    const existing = document.runtimeOperations?.find((op) => op.requestId === intent.requestId);
+    if (existing) {
+      if (
+        existing.hostId !== intent.hostId ||
+        existing.instanceId !== intent.instanceId ||
+        existing.action !== intent.action ||
+        existing.target !== intent.target ||
+        existing.requestHash !== intent.requestHash
+      )
+        throw new RemoteError("请求 ID 已用于不同的远端请求。", 409);
+      return { operation: existing, fresh: false };
+    }
+    const now = new Date().toISOString(),
+      operation: RemoteMutation = { ...intent, state: "sending", createdAt: now, updatedAt: now };
+    if (!validMutation(operation)) throw new RemoteError("远端请求意图无效。", 400);
+    (document.runtimeOperations ??= []).push(operation);
+    this.file.save(document, hash);
+    return { operation, fresh: true };
+  }
+  finishRuntime(
+    requestId: string,
+    state: "accepted" | "rejected" | "unknown",
+    error?: string,
+    resultRef?: RemoteResultRef,
+  ) {
+    const { document, hash } = this.load(),
+      index = document.runtimeOperations?.findIndex((op) => op.requestId === requestId) ?? -1;
+    if (index < 0) throw new RemoteError("远端请求意图不存在。", 404);
+    const current = document.runtimeOperations![index];
+    if (current.state !== "sending") return current;
+    const operation: RemoteMutation = {
+      ...current,
+      state,
+      updatedAt: new Date().toISOString(),
+      ...(error ? { error } : {}),
+      ...(resultRef ? { resultRef } : {}),
+    };
+    if (!validMutation(operation)) throw new RemoteError("远端请求结果格式无效。", 422);
+    document.runtimeOperations![index] = operation;
     this.file.save(document, hash);
     return operation;
   }
