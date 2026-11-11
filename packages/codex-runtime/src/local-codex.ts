@@ -14,8 +14,10 @@ import {
   type EngineExecution,
   type EngineStartRequest,
   type NativeRequestTarget,
+  type NativeMcpServer,
 } from "@cwb/runtime-core";
 import { StdioCodexTransport } from "./stdio-transport.js";
+import { assertMcpReady, mcpThreadConfiguration } from "./mcp.js";
 
 export interface CodexSessionStore {
   load(conversationId: string): Promise<string | undefined>;
@@ -39,6 +41,7 @@ export interface CodexLaunchOptions {
   readonly environment: NodeJS.ProcessEnv;
   readonly model: string;
   readonly reasoningEffort?: string;
+  readonly mcpServers?: Readonly<Record<string, NativeMcpServer>>;
 }
 export interface LocalCodexOptions {
   executable: string;
@@ -304,6 +307,13 @@ export class LocalCodexAdapter implements EngineAdapter {
           await done.promise;
           return;
         }
+        if (!turnSubmitted) {
+          ready.resolve();
+          await finish({ cancelled: true });
+          if (stopFailure) throw stopFailure;
+          await done.promise;
+          return;
+        }
         await ready.promise;
         if (finishing) {
           await done.promise;
@@ -347,8 +357,10 @@ export class LocalCodexAdapter implements EngineAdapter {
           throw new Error("Codex steering acknowledgement has an unexpected turn ID");
       },
     });
+    const stopping = () => finishing || !!stopFailure || !!cancellation;
     void (async () => {
       await client.connect();
+      if (stopping()) return;
       let effort = launch?.reasoningEffort;
       if (launch && !effort) {
         const cursors = new Set<string>();
@@ -358,6 +370,7 @@ export class LocalCodexAdapter implements EngineAdapter {
             data: Array<{ id: string; model: string; defaultReasoningEffort: string }>;
             nextCursor?: string | null;
           }>("model/list", { includeHidden: true, limit: 100, ...(cursor ? { cursor } : {}) });
+          if (stopping()) return;
           const entry = catalog.data?.find((item) => item.model === launch.model || item.id === launch.model);
           if (entry) {
             effort = entry.defaultReasoningEffort;
@@ -378,11 +391,19 @@ export class LocalCodexAdapter implements EngineAdapter {
         if (!this.options.onReasoningEffortResolved)
           throw new EngineFailure("缺少推理档位持久化边界，尚未提交模型回合。");
         await this.options.onReasoningEffortResolved(request.execution.id, effort);
+        if (stopping()) return;
       }
       const existing = await this.options.sessions.load(request.conversation.id);
+      if (stopping()) return;
+      const resourceConfig =
+        launch?.mcpServers !== undefined
+          ? await mcpThreadConfiguration(client, request.conversation.cwd, launch.mcpServers)
+          : undefined;
+      if (stopping()) return;
       const response = await client.request<{ thread: { id: string } }>(existing ? "thread/resume" : "thread/start", {
         ...(existing ? { threadId: existing } : { ephemeral: false, serviceName: "cwb-runtime" }),
         cwd: request.conversation.cwd,
+        ...(resourceConfig ? { config: resourceConfig } : {}),
         ...(launch ? { model: launch.model, modelProvider: "custom" } : {}),
         ...(request.conversation.promptSnapshot
           ? { developerInstructions: request.conversation.promptSnapshot.text }
@@ -391,9 +412,14 @@ export class LocalCodexAdapter implements EngineAdapter {
         approvalsReviewer: "user",
         sandbox: "workspace-write",
       });
+      if (stopping()) return;
       if (typeof response.thread?.id !== "string") throw new Error("Codex returned no native thread ID");
       nativeThreadId = response.thread.id;
+      if (launch?.mcpServers !== undefined) await assertMcpReady(client, nativeThreadId, launch.mcpServers);
+      if (stopping()) return;
+      // A new thread that failed readiness has no model history and may have no resumable rollout.
       await this.options.sessions.save(request.conversation.id, nativeThreadId);
+      if (stopping()) return;
       this.options.beforeTurn?.(request.execution.id);
       startingTurn = true;
       turnSubmitted = true;

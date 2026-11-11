@@ -1,5 +1,5 @@
-import { NativeActionRejected } from "@cwb/runtime-core";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { NativeActionRejected, type NativeMcpServer } from "@cwb/runtime-core";
+import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +21,12 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
-async function setup(mode = "complete", save?: () => Promise<void>, promptSnapshot?: { text: string; hash: string }) {
+async function setup(
+  mode = "complete",
+  save?: () => Promise<void>,
+  promptSnapshot?: { text: string; hash: string },
+  mcpServers?: Record<string, NativeMcpServer>,
+) {
   const cwd = await mkdtemp(join(tmpdir(), "cwb-runtime-fixture-"));
   directories.push(cwd);
   const sessions = new Map<string, string>();
@@ -30,6 +35,12 @@ async function setup(mode = "complete", save?: () => Promise<void>, promptSnapsh
   const resolved: Array<string | number> = [];
   const adapter = new LocalCodexAdapter({
     executable: process.execPath,
+    ...(mcpServers
+      ? {
+          prepareLaunch: () => ({ environment: {}, model: "fixture", reasoningEffort: "low", mcpServers }),
+          onReasoningEffortResolved: async () => {},
+        }
+      : {}),
     sessions: {
       load: async (id) => sessions.get(id),
       save: async (id, native) => {
@@ -66,10 +77,47 @@ async function setup(mode = "complete", save?: () => Promise<void>, promptSnapsh
     submitted.push({ runtime, id });
     return runtime.submit({ id, conversationId: "c", input: "fixture" });
   };
-  return { adapter, runtime, submit, pending, saved, output, resolved };
+  return {
+    adapter,
+    runtime,
+    submit,
+    pending,
+    saved,
+    output,
+    resolved,
+    cwd,
+    setMode: (value: string) => {
+      mode = value;
+    },
+  };
 }
 
 describe("local Codex subprocess adapter (controlled fixture, no model)", () => {
+  it("cancels a blocked MCP preflight without waiting for or submitting a model turn", async () => {
+    const state = await setup("mcp-hang", undefined, undefined, {
+      selected: { transport: "stdio", command: process.execPath, args: [], env: {} },
+    });
+    state.submit("preflight-cancel");
+    await vi.waitFor(async () => expect(await readFile(join(state.cwd, "mcp-waiting"), "utf8")).toBe("waiting"));
+    await state.runtime.cancel("preflight-cancel");
+    expect(state.runtime.getExecution("preflight-cancel").status).toBe("cancelled");
+    expect(state.saved).toEqual([]);
+    expect(state.output).toEqual([]);
+  });
+  it("disables inherited MCP before connection, accepts empty connected catalogs and does not bind a fresh failed thread", async () => {
+    const state = await setup("mcp-fail", undefined, undefined, {
+      selected: { transport: "stdio", command: process.execPath, args: [], env: {} },
+    });
+    state.submit("failed-preflight");
+    await vi.waitFor(() => expect(state.runtime.getExecution("failed-preflight").status).toBe("failed"));
+    expect(state.saved).toEqual([]);
+    expect(state.output).toEqual([]);
+    state.setMode("mcp-ready");
+    state.submit("corrected");
+    await vi.waitFor(() => expect(state.runtime.getExecution("corrected").status).toBe("completed"));
+    expect(state.saved).toEqual(["native-thread"]);
+    expect(state.output).toEqual(["hello"]);
+  });
   it("reuses the shared client for handshake, native session binding, output and completion", async () => {
     const { runtime, submit, saved, output } = await setup();
     submit("first");

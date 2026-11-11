@@ -15,3 +15,13 @@ export interface ResourceVersion {
   readonly id: string;
   readonly revision: number;
 }
+
+/** Server-to-adapter launch input only; never a public DTO. Command is already resolved. */
+export type NativeMcpServer =
+  | {
+      readonly transport: "stdio";
+      readonly command: string;
+      readonly args: readonly string[];
+      readonly env: Readonly<Record<string, string>>;
+    }
+  | { readonly transport: "http"; readonly url: string; readonly headers: Readonly<Record<string, string>> };

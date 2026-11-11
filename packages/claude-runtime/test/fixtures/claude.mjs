@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { appendFileSync } from "node:fs";
 const mode = process.env.CWB_FIXTURE_MODE;
 if (
   process.env.CWB_EXPECT_CREDENTIAL_ISOLATION === "1" &&
@@ -35,6 +36,10 @@ const input = createInterface({ input: process.stdin });
 input.on("line", (line) => {
   const value = JSON.parse(line);
   if (value.type === "control_request") {
+    if (value.request.subtype === "mcp_status" && mode === "mcp-hang") {
+      if (process.env.CWB_MCP_GATE_AUDIT) appendFileSync(process.env.CWB_MCP_GATE_AUDIT, "waiting\n");
+      return;
+    }
     send({
       type: "control_response",
       response: {
@@ -50,10 +55,18 @@ input.on("line", (line) => {
                 output_style: "default",
                 available_output_styles: [],
               }
-            : {},
+            : value.request.subtype === "mcp_status"
+              ? {
+                  mcpServers:
+                    process.env.CWB_MCP_SELECTED === "1"
+                      ? [{ name: "selected", status: mode === "mcp-fail" ? "failed" : "connected", tools: [] }]
+                      : [],
+                }
+              : {},
       },
     });
   } else if (value.type === "user") {
+    if (process.env.CWB_MCP_PROMPT_AUDIT) appendFileSync(process.env.CWB_MCP_PROMPT_AUDIT, "user\n");
     session = value.session_id;
     send({ type: "system", subtype: "init", session_id: session, tools: ["Bash", "AskUserQuestion"], mcp_servers: [] });
     if (mode === "hang") return;

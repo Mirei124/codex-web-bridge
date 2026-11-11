@@ -83,6 +83,59 @@ it("commits the session and turn before SDK prompt, retains per-attempt identity
   expect(state.sessions.get("c")).toBe(previous);
   expect(new Set(state.turns).size).toBe(2);
 });
+it("cancels a blocked MCP readiness check without yielding model input or binding a fresh session", async () => {
+  const state = await setup("success", {
+    prepareLaunch: () => ({
+      homeDirectory: join(state.root, "owned"),
+      environment: {
+        PATH: process.env.PATH,
+        CWB_FIXTURE_MODE: "mcp-hang",
+        CWB_MCP_SELECTED: "1",
+        CWB_MCP_GATE_AUDIT: join(state.root, "gate-audit"),
+        CWB_MCP_PROMPT_AUDIT: join(state.root, "prompt-audit"),
+      },
+      model: "claude-sonnet-4-6",
+      baseUrl: "http://127.0.0.1:1",
+      authentication: { kind: "api-key", key: "fixture-only-key" },
+      mcpServers: { selected: { transport: "stdio", command: process.execPath, args: [], env: {} } },
+    }),
+  });
+  const run = state.adapter.start(request("gate-cancel"));
+  await vi.waitFor(async () => expect(await readFile(join(state.root, "gate-audit"), "utf8")).toBe("waiting\n"));
+  await run.cancel();
+  await expect(run.completion).resolves.toEqual({ cancelled: true });
+  expect(state.sessions.size).toBe(0);
+  expect(state.turns).toEqual([]);
+  await expect(readFile(join(state.root, "prompt-audit"), "utf8")).rejects.toHaveProperty("code", "ENOENT");
+});
+it("holds model input until MCP ready and does not pin a fresh failed session before corrected retry", async () => {
+  let mode = "mcp-fail";
+  const state = await setup("success", {
+    prepareLaunch: () => ({
+      homeDirectory: join(state.root, "owned"),
+      environment: {
+        PATH: process.env.PATH,
+        CWB_FIXTURE_MODE: mode,
+        CWB_MCP_SELECTED: "1",
+        CWB_MCP_PROMPT_AUDIT: join(state.root, "prompt-audit"),
+      },
+      model: "claude-sonnet-4-6",
+      baseUrl: "http://127.0.0.1:1",
+      authentication: { kind: "api-key", key: "fixture-only-key" },
+      mcpServers: { selected: { transport: "stdio", command: process.execPath, args: [], env: {} } },
+    }),
+  });
+  const failed = state.adapter.start(request("failed-preflight"));
+  await expect(failed.completion).rejects.toThrow("MCP 未连接");
+  expect(state.sessions.size).toBe(0);
+  expect(state.turns).toEqual([]);
+  await expect(readFile(join(state.root, "prompt-audit"), "utf8")).rejects.toHaveProperty("code", "ENOENT");
+  mode = "success";
+  await expect(state.adapter.start(request("corrected")).completion).resolves.toEqual({ output: "fixture response" });
+  expect(state.sessions.size).toBe(1);
+  expect(state.turns).toHaveLength(1);
+  expect(await readFile(join(state.root, "prompt-audit"), "utf8")).toBe("user\n");
+});
 it("waits for durable pending persistence, rejects stale targets and leaves submitted requests disabled until native resolution", async () => {
   const stored = deferred<void>();
   const state = await setup("approval", {

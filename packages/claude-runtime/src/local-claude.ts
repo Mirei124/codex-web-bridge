@@ -14,6 +14,7 @@ import {
 } from "@cwb/runtime-core";
 import { claudeEnvironment, redactClaude, type ClaudeLaunchOptions } from "./environment.js";
 import { OwnedClaudeProcess } from "./owned-process.js";
+import { assertClaudeMcpReady, claudeMcpConfiguration } from "./mcp.js";
 export type ClaudeRequestTarget = NativeRequestTarget;
 export interface ClaudePendingRequest extends ClaudeRequestTarget {
   readonly executionId: string;
@@ -212,6 +213,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
       output = "";
     let finishPromise: Promise<void> | undefined,
       outcome: { result?: { output?: string; cancelled?: boolean }; error?: unknown } | undefined;
+    let releasePrompt = () => {};
     const diagnostic = (failure: unknown) => {
       try {
         this.options.onLifecycleError?.(id, failure);
@@ -239,6 +241,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
       outcome ??= { result, error };
       if (finishPromise) return finishPromise;
       active.finishing = true;
+      releasePrompt();
       finishPromise = (async () => {
         try {
           handle?.close();
@@ -273,12 +276,19 @@ export class LocalClaudeAdapter implements NativeAdapter {
         const previous = await this.options.sessions.load(request.conversation.id);
         if (cancelled || closed) return;
         const sessionId = previous ?? randomUUID();
-        if (!previous) await this.options.sessions.save(request.conversation.id, sessionId);
+        if (!previous && launch.mcpServers === undefined)
+          await this.options.sessions.save(request.conversation.id, sessionId);
         if (cancelled || closed) return;
-        await this.options.onTurnStarted(id, sessionId, active.target.nativeTurnId);
+        if (launch.mcpServers === undefined)
+          await this.options.onTurnStarted(id, sessionId, active.target.nativeTurnId);
         if (cancelled || closed) return;
         this.options.beforeTurn?.(id);
+        const admission = deferred<void>();
+        releasePrompt = admission.resolve;
         async function* prompt(): AsyncGenerator<SDKUserMessage> {
+          await admission.promise;
+          if (cancelled || closed || active.finishing) return;
+          submitted = true;
           yield {
             type: "user",
             uuid: nativeTurnId,
@@ -302,7 +312,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
             },
             settingSources: [],
             strictMcpConfig: true,
-            mcpServers: {},
+            mcpServers: claudeMcpConfiguration(launch.mcpServers ?? {}),
             plugins: [],
             skills: [],
             tools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "AskUserQuestion"],
@@ -364,7 +374,16 @@ export class LocalClaudeAdapter implements NativeAdapter {
             },
           },
         });
-        submitted = true;
+        if (launch.mcpServers !== undefined) {
+          await assertClaudeMcpReady(handle, launch.mcpServers);
+          if (cancelled || closed || active.finishing) return;
+          if (!previous) await this.options.sessions.save(request.conversation.id, sessionId);
+          if (cancelled || closed || active.finishing) return;
+          await this.options.onTurnStarted(id, sessionId, active.target.nativeTurnId);
+          if (cancelled || closed || active.finishing) return;
+          this.options.beforeTurn?.(id);
+        }
+        admission.resolve();
         for await (const message of handle) {
           if (message.type === "assistant")
             for (const block of message.message.content) if (block.type === "text") output += block.text;

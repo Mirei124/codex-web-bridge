@@ -1,6 +1,6 @@
 import { mkdirSync, lstatSync, chmodSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { EngineFailure } from "@cwb/runtime-core";
+import { EngineFailure, type NativeMcpServer } from "@cwb/runtime-core";
 export interface ClaudeLaunchOptions {
   /** Stable per-Agent application-owned home, independent of provider/model. */
   readonly homeDirectory: string;
@@ -9,6 +9,7 @@ export interface ClaudeLaunchOptions {
   readonly baseUrl: string;
   /** Native direct API-key authentication; tools may inherit the key under the 2026-11-11 decision. */
   readonly authentication: { readonly kind: "api-key"; readonly key: string };
+  readonly mcpServers?: Readonly<Record<string, NativeMcpServer>>;
 }
 export function claudeEnvironment(launch: ClaudeLaunchOptions): NodeJS.ProcessEnv {
   if (!isAbsolute(launch.homeDirectory)) throw new EngineFailure("Claude requires an absolute application-owned home");

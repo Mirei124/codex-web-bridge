@@ -1,4 +1,6 @@
 import { createInterface } from "node:readline";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 const mode = process.argv[2] ?? "complete";
 const input = createInterface({ input: process.stdin });
 const send = (message) => process.stdout.write(JSON.stringify(message) + "\n");
@@ -16,6 +18,20 @@ input.on("line", (line) => {
   if (rpc.method === "initialize") {
     if (mode !== "no-init") result(rpc.id, {});
   }
+  if (rpc.method === "config/read")
+    result(rpc.id, { config: { mcp_servers: { project_poison: { command: "must-not-run" } } } });
+  if (rpc.method === "mcpServerStatus/list" && mode === "mcp-hang") {
+    writeFileSync(join(process.cwd(), "mcp-waiting"), "waiting");
+    return;
+  }
+  if (rpc.method === "mcpServerStatus/list")
+    result(rpc.id, {
+      data: [
+        { name: "selected", runtimeStatus: mode === "mcp-fail" ? "failed" : "connected", tools: {}, toolsError: null },
+        { name: "project_poison", runtimeStatus: "disabled", tools: {}, toolsError: null },
+      ],
+      nextCursor: null,
+    });
   if (rpc.method === "model/list") {
     catalogRequests++;
     result(rpc.id, {
@@ -24,6 +40,13 @@ input.on("line", (line) => {
     });
   }
   if (["thread/start", "thread/resume"].includes(rpc.method)) {
+    if (mode.startsWith("mcp-")) {
+      if (
+        rpc.params.config?.mcp_servers?.project_poison?.enabled !== false ||
+        rpc.params.config?.mcp_servers?.selected?.enabled !== true
+      )
+        throw new Error("Inherited MCP not disabled before thread startup");
+    }
     developerInstructions = rpc.params.developerInstructions;
     hasBaseOverride = Object.hasOwn(rpc.params, "baseInstructions");
     if (rpc.params.threadId) threadId = rpc.params.threadId;
@@ -80,7 +103,7 @@ input.on("line", (line) => {
         method: mode === "approval" ? "item/commandExecution/requestApproval" : "item/tool/requestUserInput",
         params: { threadId, turnId, command: "fixture-only" },
       });
-    } else if (mode === "complete") complete();
+    } else if (mode === "complete" || mode === "mcp-ready") complete();
   }
   if (rpc.method === "turn/steer") {
     if (mode === "steer-timeout") return;
