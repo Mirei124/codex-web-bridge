@@ -108,5 +108,109 @@ cron 恢复命令，不能通过再次 start 绕过。现有本机前台仍在�
 
 本检查点未接产品 SSH 主机登记/指纹确认、凭据存储、转发编排、设备目录选择或桌面页；
 不验证真实远端机器、macOS 进程或安装包。远端仍需兼容的 Node、服务构建产物及 SQLite
-原生依赖，不能把当前 workspace 启动方式当作可分发的单文件安装器。下一检查点接入
-本机服务端 SSH 编排，再补设备界面；cron 分批恢复待需求细化后实现。
+原生依赖，不能把当前 workspace 启动方式当作可分发的单文件安装器。SSH 编排的后续
+实现与证据见下节；设备界面和 cron 分批恢复仍需继续。
+
+## SSH 编排服务端检查点
+
+代码检查点 `be2dbe0` 把 SSH 管理放在本机服务内，新增私有主机登记与有限 API，不接旧 Bridge 的
+主机表或执行路径。远端 node、服务入口、数据/token 路径和可选引擎路径均由用户明确
+配置，不自动安装。先不做主机编辑/删除、Electron 设备页、目录选择或 cron 恢复。
+
+- 指纹预览只接主机配置，不接受密码；确认绑定 previewId、主机/端口和用户确认指纹，
+  重新核对后才登记。统一 host-key 规则支持新版私有 known-hosts 路径，保留旧入口行为。
+- 密码只由 connect/start/stop 显式提交，不落盘；关闭连接后丢弃。也可显式选择 SSH agent
+  或本机 identity 文件，不隐式探测用户私钥。连接实际始终核对已确认主机指纹。
+- connect 只读远端服务 status，建立回环转发后用私密 token 核对健康和 snapshot；
+  不隐式启动服务。公开回复不含 token 或本地转发 URL。disconnect 不代表远端已停止。
+- start/stop 先持久化操作意图；同 operationId 重复请求只读原结果，异内容拒绝。
+  超时/断线或重启时未确认的操作保留 unknown，不自动重放；后来的状态查询不冒充
+  原操作成功。远端 stop 明确绑定已核对的 instanceId，避免误停后来替换的新实例。
+- 远端状态与数据通过固定只读入口查询，不给 renderer 通用远端请求代理。
+  服务退出还需确认所管理的远端停止，失败保留检查入口，不能仅关闭隧道就报告全部停止。
+
+独立验收使用隔离本机服务、临时 SSH 主机密钥与真实 SSH exec/转发、同一新版远端
+托管服务。覆盖指纹确认前无登记或凭据留存、指纹变化拒绝、断连不改 stopped、显式
+生命周期幂等与 unknown、重连同实例/持久状态、错误 stop 身份不影响新实例和数据隔离。
+本段为本批边界，实际接口与独立验收如下。
+
+### 接口与持久状态
+
+共享准备检查点 `c93ed6e` 保持旧入口兼容，增加有界 SSH 命令、断连观察和严格
+传输关闭；旧 client 的迟到 close 不影响新连接。`service stop` 可加
+`--instance-id UUID`，在控制 RPC 前核对，错目标返回 INSTANCE_MISMATCH。
+
+主机元数据和操作 journal 位于本机运行数据目录的 `remotes/hosts.json`，0700/0600
+新建私有目录/文件并使用版本冲突检查；`remotes/known_hosts` 与旧 Bridge 分开。
+密码与远端 token 不落入这些记录。首批不支持加密身份文件口令、主机编辑、删除或安装。
+
+| API                               | 行为                                                                         |
+| --------------------------------- | ---------------------------------------------------------------------------- |
+| POST /remote-hosts/preview        | 验证完整主机配置并读取指纹，返回 previewId/fingerprint/expiresAt；不接受密码 |
+| POST /remote-hosts/confirm        | 仅 previewId/fingerprint，重新核对后登记                                     |
+| GET /remote-hosts                 | 已确认主机列表                                                               |
+| POST /remote-hosts/:id/connect    | 可提供本次 password，只查状态并连接，不启动服务                              |
+| POST /remote-hosts/:id/disconnect | 无请求体，严格释放 SSH/转发；不停止远端服务                                  |
+| GET /remote-hosts/:id/state       | 无凭据的连接状态和已核对实例信息                                             |
+| GET /remote-hosts/:id/snapshot    | 固定只读远端 snapshot 与本机连接状态                                         |
+| POST /remote-hosts/:id/start      | operationId、expectedRevision、可选 password；显式启动                       |
+| POST /remote-hosts/:id/stop       | 同上且必须 instanceId；显式停止目标实例                                      |
+| GET /remote-hosts/:id/operations  | 非私密操作意图与 sending/accepted/rejected/unknown 结果                      |
+
+preview 配置字段为 id/name/hostname/port/username/authentication、可选 identityFile，
+远端 node/serverEntry/dataDir/tokenFile、可选 codex/claude/remotePort。id 为 UUID，
+路径必须绝对，hostname 不允许命令选项或控制字符；认证显式选择 password、identity-file
+或 ssh-agent，不探测用户默认私钥。确认有效期为一分钟，实际连接仍强制校验登记指纹。
+
+生命周期 RPC 返回 `{operation, state}`；HTTP 200 本身不表示动作 accepted。
+同 ID 同意图只返回已有结果，不重新认证或执行；同 ID 异意图拒绝。发送前校验/认证
+拒绝与已发送后不明结果分开，启动/停止回执缺失时不重试。进程重启将 sending 标为
+unknown；不会因为后来查到服务存在或已停止，就改写原操作为 accepted。
+
+同主机的连接/生命周期操作互斥，防止晚到结果覆盖新状态。token 经已校验指纹的 SSH
+执行固定 Node 读取脚本获取：常规文件、owner 与私有权限、NOFOLLOW/NONBLOCK、有界读取及
+读前后元数据检查；本机身份文件同样避免 FIFO/链接替换造成阻塞。snapshot 有大小/时间
+限制，并在读取前后核对控制实例，不能把固定端口上的新服务当成旧实例。
+
+### 退出与故障恢复
+
+本机关闭先同步封闭新远端工作，等待在途连接/生命周期操作收尾，再逐个严格停止当前
+管理的实例；本机执行也尝试停止，合并报告失败。未获启动确认的主机同样保留为待核对，
+不能因为尚无 instanceId 就漏掉可能已启动的服务。SSH 丢失或显式 disconnect 只影响传输，
+不把远端标作 stopped；密码不保留到下次连接。
+
+停止失败时本机保留 API/控制面与只读查询，禁止新业务写入；仅放行已管理主机的 connect
+核对和绑定实例的 stop，用于重新提供密码并恢复。权威 status 确认无服务时可释放待核对
+owner，原 unknown journal 仍保留。用户核对、停止后可再次退出。
+
+本机服务重启不自动连接主机清单、启动服务或重放 journal。用户必须重新认证和连接，
+再读取远端持久状态；本批没有实现 Electron 的离线“仅断开退出”对话框与用户授权入口。
+因此不能把服务端保护已实现视为完整桌面退出流程已完成。
+
+### 本批独立验收
+
+主 Agent 另写脚本，使用隔离本机服务、临时回环 SSH 主机、真实 SSH exec/转发和真实
+新版托管服务完成 35 项场景检查，全部通过：
+
+- 主流程 11 项：预览拒绝密码、确认前无登记/认证、指纹确认、connect 不启动、启动意图
+  幂等、实际鉴权 snapshot、公开/磁盘无 SSH 密码或远端 token、错实例拒停、严格断开、
+  SSH 断线后同实例重连、丢停止回执 unknown 不重放与后续核对不改 journal、正常退出。
+- 主机密钥 5 项：登记后同端口换真实密钥，连接在发送密码或远端命令前被拒；状态不伪装
+  stopped，未接管的握手失败不阻塞正常本机退出。
+- 退出竞态 4 项：扣住已完成远端启动的回执后请求本机退出，确认本机等待收尾、纳入 owner，
+  停止该实例后才退出 0，两端运行锁均释放。
+- 丢启动回执 7 项：unknown 后退出失败保留检查入口、禁止新工作、允许已管理主机重新
+  认证/核对及显式停止；原 journal 不升级，重试退出正常。
+- 本机崩溃重启 8 项：仅终止本次隔离服务，sending 恢复为 unknown；登记保留、无自动
+  SSH/启动或同 ID 重发，密码未持久化，重新认证恢复相同远端实例，显式停止后原 journal
+  仍 unknown，最终正常退出 0。
+
+另独立验证旧实例停止请求不会停止替换后的新实例，以及正确实例停止确认，两项均通过。
+所有 owned fixture、服务、连接和临时数据已清理；没有请求外部模型或用户远端主机。
+共享 SSH 25 项及旧 runtime-manager/control/server/daemon 54 项回归通过，构建与全仓检查
+通过。新编排完整 runtime 127 项回归通过，覆盖持久化失败不发送 SSH、意图幂等与冲突、
+退出竞态、unknown 启动核对 stopped 后释放退出保护、unknown 停止及进程重启恢复。
+服务构建通过；不以受控 fixture 当作真实远端部署。
+
+下一步接设备窄桌面接口、界面和远端目录查询/选择；远端会话执行入口、SSE 聚合、
+离线退出对话框、cron 分批恢复及安装包/真实远端部署仍需各自验收。

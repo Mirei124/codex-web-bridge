@@ -132,3 +132,7 @@ submitted 仅表示已发送，等待 native resolved；发送结果未知标 un
 远端阶段新增显式托管 service start/status/stop，沿用相同运行时基础但保持 cron 暂停；
 本机前台命令与 Electron IPC 行为不变。当前支持范围与后续 SSH 集成见
 [远端运行时](remote-runtime.md)。
+
+本机服务已新增 /remote-hosts 主机指纹预览/确认、显式 SSH 连接/转发、固定 snapshot
+和持久化 start/stop 意图。超时/断线不重放，退出需严格确认已管理远端停止；
+恢复入口及尚未接通的设备 UI/目录/执行范围见[远端运行时](remote-runtime.md)。
