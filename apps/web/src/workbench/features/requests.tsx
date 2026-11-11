@@ -101,7 +101,7 @@ export function PendingRequest({
         <p className="field-hint">Claude 工具：{params.toolName}</p>
       )}
       {request.engine === "claude" && isApproval && params.input != null && typeof params.input === "object" && (
-        <pre className="command-preview" aria-label="工具操作内容">
+        <pre className="command-preview" role="region" aria-label="工具操作内容">
           {JSON.stringify(params.input, null, 2)}
         </pre>
       )}

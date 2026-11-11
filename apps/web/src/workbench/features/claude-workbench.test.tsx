@@ -175,7 +175,7 @@ it("classifies native Claude approvals in the global page and displays original 
   );
   fireEvent.click(screen.getByRole("radio", { name: "待批准" }));
   expect(screen.getByRole("button", { name: "允许本次" })).toBeVisible();
-  expect(screen.getByLabelText("工具操作内容")).toHaveTextContent("/tmp/file.md");
+  expect(screen.getByRole("region", { name: "工具操作内容" })).toHaveTextContent("/tmp/file.md");
   fireEvent.click(screen.getByRole("button", { name: "允许本次" }));
   await waitFor(() =>
     expect(bridge.respond).toHaveBeenCalledWith(
