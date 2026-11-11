@@ -57,6 +57,7 @@ async function setup() {
       context.connectCalls++;
     }
     async disconnect() {}
+    destroyTransport() {}
     async execute(_program: string, args: string[]): Promise<CommandResult> {
       const op = args[2];
       if (op === "start") {
@@ -225,4 +226,42 @@ it("recovers sending intents as unknown and preserves intent identity without cr
   expect(reopened.operations(host.id)[0]).toMatchObject({ operationId, state: "unknown" });
   expect(reopened.begin({ operationId, hostId: host.id, hostRevision: 1, type: "start" }).fresh).toBe(false);
   await manager.sealAndStop();
+});
+
+it("persists offline-exit evidence before releasing transport and restores it without auto-connecting", async () => {
+  const { manager, host, context, root } = await setup();
+  await manager.lifecycle(host.id, "start", {
+    operationId: randomUUID(),
+    expectedRevision: 1,
+    password: "fixture-password",
+  });
+  await manager.detachForExit();
+  expect(manager.state(host.id).review).toMatchObject({
+    needsReview: true,
+    instanceId: context.current,
+    cronPause: "unconfirmed",
+    reason: "offline-exit",
+  });
+  expect(context.stopCalls).toBe(0);
+  const factory = vi.fn(),
+    reopened = new RemoteHostService(root, { sshFactory: factory });
+  expect(reopened.state(host.id)).toMatchObject({ phase: "disconnected", review: { needsReview: true } });
+  expect(factory).not.toHaveBeenCalled();
+  const disk = await readFile(join(root, "hosts.json"), "utf8");
+  expect(disk).not.toContain("fixture-password");
+});
+it("retains owned targets when offline-exit evidence cannot be persisted", async () => {
+  const { manager, host, context } = await setup();
+  await manager.lifecycle(host.id, "start", {
+    operationId: randomUUID(),
+    expectedRevision: 1,
+    password: "fixture-password",
+  });
+  const failure = vi.spyOn(manager.store, "recordReviews").mockImplementation(() => {
+    throw new RemoteError("disk full", 503);
+  });
+  await expect(manager.detachForExit()).rejects.toMatchObject({ statusCode: 503 });
+  failure.mockRestore();
+  await manager.sealAndStop();
+  expect(context.stopCalls).toBe(1);
 });

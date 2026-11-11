@@ -3,7 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol } from "electr
 import { mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve } from "node:path";
-import { RuntimeHost } from "./runtime-host.js";
+import { RuntimeHost, isRemoteOnlyShutdownError } from "./runtime-host.js";
 import {
   agentInput,
   desktopRuntimeDirectory,
@@ -146,14 +146,16 @@ else {
             buttons: ["取消", "退出"],
             defaultId: 0,
             cancelId: 0,
-            message:
-              host.state().status === "failed" || unknown
+            message: host.state().remoteRecoveryOnly
+              ? "本机执行已停止，仍有远端待核对。继续退出？"
+              : host.state().status === "failed" || unknown
                 ? "本机服务异常，仅退出工作台界面？"
                 : active
                   ? `仍有 ${active} 项执行。停止执行并退出？`
                   : "退出工作台？",
-            detail:
-              host.state().status === "failed" || unknown
+            detail: host.state().remoteRecoveryOnly
+              ? "将再次尝试确认远端停止；若仍无法确认，可继续核对或明确选择仅断开并退出。"
+              : host.state().status === "failed" || unknown
                 ? "未完成的执行状态需要在下次启动后核对；退出界面不表示这些执行已停止。"
                 : "本机服务停止确认后关闭应用。关闭窗口只会最小化。",
           });
@@ -163,6 +165,22 @@ else {
         exit: () => {
           mayExit = true;
           app.quit();
+        },
+        recover: async (error) => {
+          if (!isRemoteOnlyShutdownError(error)) return "unhandled";
+          window?.restore();
+          const choice = await dialog.showMessageBox(window!, {
+            type: "warning",
+            message: "远端服务停止尚未确认",
+            detail:
+              "本机执行已确认停止。仅断开并退出会留下远端待核对记录；远端任务可能继续运行，下次连接后需要检查执行与自动计划状态。",
+            buttons: ["继续核对", "仅断开并退出"],
+            defaultId: 0,
+            cancelId: 0,
+          });
+          if (choice.response !== 1) return "stay";
+          await host.detachRemotesAndStop();
+          return "exit";
         },
         failed: async (error) => {
           window?.restore();

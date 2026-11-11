@@ -1,9 +1,10 @@
-import type { RemoteMutation, RemoteResultRef } from "@cwb/runtime-core";
+import type { RemoteMutation, RemoteResultRef, RemoteReview } from "@cwb/runtime-core";
 import { isDeepStrictEqual } from "node:util";
 import { PrivateResourceFile } from "../resources/private-file.js";
 import {
   RemoteError,
   validMutation,
+  validReview,
   validHost,
   validOperation,
   record,
@@ -15,11 +16,20 @@ interface Document {
   hosts: RemoteHost[];
   operations: RemoteOperation[];
   runtimeOperations?: RemoteMutation[];
+  reviews?: RemoteReview[];
 }
 function valid(value: unknown): value is Document {
   return (
     record(value) &&
-    Object.keys(value).every((key) => ["hosts", "operations", "version", "runtimeOperations"].includes(key)) &&
+    Object.keys(value).every((key) =>
+      ["hosts", "operations", "version", "runtimeOperations", "reviews"].includes(key),
+    ) &&
+    (value.reviews === undefined ||
+      (Array.isArray(value.reviews) &&
+        value.reviews.every(validReview) &&
+        new Set(value.reviews.map((review) => review.hostId)).size === value.reviews.length &&
+        Array.isArray(value.hosts) &&
+        value.reviews.every((review) => (value.hosts as RemoteHost[]).some((host) => host.id === review.hostId)))) &&
     value.version === 1 &&
     Array.isArray(value.hosts) &&
     value.hosts.every(validHost) &&
@@ -206,5 +216,26 @@ export class RemoteHostStore {
     document.runtimeOperations![index] = operation;
     this.file.save(document, hash);
     return operation;
+  }
+  pendingReview(hostId: string) {
+    return this.load().document.reviews?.find((review) => review.hostId === hostId && review.needsReview);
+  }
+  recordReviews(reviews: RemoteReview[]) {
+    if (!reviews.length) return;
+    const { document, hash } = this.load();
+    if (!reviews.every(validReview)) throw new RemoteError("待核对记录格式无效。", 422);
+    document.reviews = [
+      ...(document.reviews ?? []).filter((old) => !reviews.some((review) => review.hostId === old.hostId)),
+      ...reviews,
+    ];
+    this.file.save(document, hash);
+  }
+  resolveReview(hostId: string) {
+    const { document, hash } = this.load(),
+      review = document.reviews?.find((review) => review.hostId === hostId && review.needsReview);
+    if (!review) return;
+    review.needsReview = false;
+    review.resolvedAt = new Date().toISOString();
+    this.file.save(document, hash);
   }
 }

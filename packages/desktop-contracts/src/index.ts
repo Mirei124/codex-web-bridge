@@ -45,6 +45,8 @@ export interface RuntimeSnapshot {
 export interface DesktopState {
   status: "starting" | "ready" | "failed" | "stopping";
   message?: string;
+  serviceOnline?: boolean;
+  remoteRecoveryOnly?: boolean;
 }
 export interface NativeResponse {
   attempt: number;

@@ -111,6 +111,12 @@ export class SshConnection implements RemoteExecutor {
     this.client?.end();
     this.client = undefined;
   }
+  /** Explicitly abandon only this local SSH transport; this is never remote stop confirmation. */
+  destroyTransport(): void {
+    const client = this.client;
+    this.client = undefined;
+    client?.destroy();
+  }
   async disconnect(timeoutMs = 5000): Promise<void> {
     const client = this.client;
     if (!client) return;

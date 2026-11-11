@@ -196,3 +196,17 @@ it("keeps remote instance and fixed operation IDs in named HTTP requests without
   ).toEqual({ instanceId, requestId, configurationId: null });
   expect(requests.find((request: { url: string }) => request.url.endsWith("/disconnect")).body).toBeUndefined();
 });
+
+it("exposes recovery only for the owned server's typed remote-only stop failure and guards native detach", async () => {
+  const { host, directory } = await fixture("remote-only-stop");
+  await host.start();
+  await expect(host.detachRemotesAndStop()).rejects.toThrow("本机执行停止尚未确认");
+  await expect(host.stop()).rejects.toMatchObject({ remoteOnly: true });
+  expect(host.state()).toMatchObject({ status: "failed", serviceOnline: true, remoteRecoveryOnly: true });
+  expect(await host.snapshot()).toMatchObject({ healthy: true });
+  await host.detachRemotesAndStop();
+  expect(JSON.parse(await readFile(join(directory, "detached.json"), "utf8"))).toEqual({
+    type: "cwb.runtime.shutdown",
+    detachRemotes: true,
+  });
+});

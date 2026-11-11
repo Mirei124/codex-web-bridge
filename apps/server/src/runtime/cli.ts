@@ -1,7 +1,8 @@
+import { RuntimeShutdownError } from "./service-errors.js";
 import { runtimeOptions, startRuntime } from "./bootstrap.js";
 import { serviceCommand } from "./service-daemon.js";
 
-function notifyParent(message: { type: string; address?: string }) {
+function notifyParent(message: { type: string; address?: string; remoteOnly?: boolean }) {
   if (process.connected) process.send?.(message, () => {});
 }
 async function foreground(args: string[]) {
@@ -10,15 +11,18 @@ async function foreground(args: string[]) {
   console.info(`Runtime listening at ${runtime.address}; local token file: ${options.tokenFile}`);
   notifyParent({ type: "cwb.runtime.ready", address: runtime.address });
   let stopping = false;
-  const stop = async () => {
+  const stop = async (detachRemotes = false) => {
     if (stopping) return;
     stopping = true;
     try {
-      await runtime.stop();
+      await runtime.stop(detachRemotes);
       if (process.connected) process.disconnect();
-    } catch {
+    } catch (error) {
       stopping = false;
-      notifyParent({ type: "cwb.runtime.shutdownFailed" });
+      notifyParent({
+        type: "cwb.runtime.shutdownFailed",
+        remoteOnly: error instanceof RuntimeShutdownError && error.remoteOnly,
+      });
       console.error(
         "Shutdown could not confirm all owned executions stopped; service remains available for inspection",
       );
@@ -27,7 +31,8 @@ async function foreground(args: string[]) {
   process.on("disconnect", () => void stop());
   if (process.send && !process.connected) void stop();
   process.on("message", (message) => {
-    if ((message as { type?: string })?.type === "cwb.runtime.shutdown") void stop();
+    if ((message as { type?: string })?.type === "cwb.runtime.shutdown")
+      void stop((message as { detachRemotes?: boolean }).detachRemotes === true);
   });
   process.on("SIGINT", () => void stop());
   process.on("SIGTERM", () => void stop());

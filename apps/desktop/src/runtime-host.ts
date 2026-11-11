@@ -6,6 +6,17 @@ import { EventEmitter } from "node:events";
 import type { Agent, Conversation, RuntimeEventEnvelope, StoredExecution } from "@cwb/runtime-core";
 import type { DesktopBridge, DesktopState, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
 
+/** Created only from the owned server's typed IPC stop acknowledgement. */
+export class RuntimeStopError extends Error {
+  constructor(
+    message: string,
+    readonly remoteOnly = false,
+  ) {
+    super(message);
+  }
+}
+export const isRemoteOnlyShutdownError = (error: unknown): error is RuntimeStopError =>
+  error instanceof RuntimeStopError && error.remoteOnly;
 export interface RuntimeHostOptions {
   nodeExecutable: string;
   serverEntry: string;
@@ -472,7 +483,15 @@ export class RuntimeHost extends EventEmitter {
       throw error;
     }));
   }
-  private async stopOwned(): Promise<void> {
+  detachRemotesAndStop(): Promise<void> {
+    if (!this.status.serviceOnline || !this.status.remoteRecoveryOnly)
+      return Promise.reject(new Error("本机执行停止尚未确认，不能仅断开退出。"));
+    return (this.stopping ??= this.stopOwned(true).catch((error) => {
+      this.stopping = undefined;
+      throw error;
+    }));
+  }
+  private async stopOwned(detachRemotes = false): Promise<void> {
     const child = this.child;
     if (!child || child.exitCode !== null || child.signalCode !== null) {
       this.abort?.abort();
@@ -496,7 +515,12 @@ export class RuntimeHost extends EventEmitter {
         };
         const message = (value: unknown) => {
           if ((value as { type?: string })?.type === "cwb.runtime.shutdownFailed")
-            fail(new Error("服务无法确认所有执行已停止，请检查状态后重试。"));
+            fail(
+              new RuntimeStopError(
+                "服务无法确认所有执行已停止，请检查状态后重试。",
+                (value as { remoteOnly?: boolean }).remoteOnly === true,
+              ),
+            );
         };
         const timer = setTimeout(
           () => fail(new Error("无法确认本机服务停止。应用将保持打开，请检查执行状态后重试。")),
@@ -504,13 +528,17 @@ export class RuntimeHost extends EventEmitter {
         );
         child.once("exit", exited);
         child.on("message", message);
-        child.send?.({ type: "cwb.runtime.shutdown" }, (error) => {
+        child.send?.({ type: "cwb.runtime.shutdown", ...(detachRemotes ? { detachRemotes: true } : {}) }, (error) => {
           if (error) fail(error);
         });
       });
       this.abort?.abort();
     } catch (error) {
-      this.setState({ status: "failed", message: error instanceof Error ? error.message : "停止失败" });
+      this.setState({
+        status: "failed",
+        message: error instanceof Error ? error.message : "停止失败",
+        ...(error instanceof RuntimeStopError ? { serviceOnline: true, remoteRecoveryOnly: error.remoteOnly } : {}),
+      });
       throw error;
     }
   }

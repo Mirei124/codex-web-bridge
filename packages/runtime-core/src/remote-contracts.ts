@@ -26,6 +26,7 @@ export interface RemoteRuntime {
   cron: "suspended";
 }
 export interface RemoteState {
+  review?: RemoteReview;
   hostId: string;
   phase: "disconnected" | "connecting" | "connected" | "unknown" | "stopped";
   runtime?: RemoteRuntime;
@@ -97,4 +98,15 @@ export interface RemoteDirectorySelection {
   instanceId: string;
   path: string;
   expiresAt: string;
+}
+
+export interface RemoteReview {
+  hostId: string;
+  instanceId?: string;
+  unconfirmedStart: boolean;
+  needsReview: boolean;
+  reason: "offline-exit";
+  cronPause: "unconfirmed";
+  recordedAt: string;
+  resolvedAt?: string;
 }

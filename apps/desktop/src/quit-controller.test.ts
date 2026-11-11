@@ -39,3 +39,38 @@ describe("explicit desktop quit", () => {
     expect(operations.exit).toHaveBeenCalledTimes(1);
   });
 });
+
+it("keeps remote recovery cancellation open and exits only after the confirmed native recovery path succeeds", async () => {
+  const failure = new Error("remote-only proof supplied by host"),
+    operations = {
+      confirm: vi.fn(async () => true),
+      stop: vi.fn(async () => {
+        throw failure;
+      }),
+      recover: vi.fn().mockResolvedValueOnce("stay").mockResolvedValueOnce("exit"),
+      failed: vi.fn(async () => {}),
+      exit: vi.fn(),
+    },
+    controller = new QuitController(operations);
+  await controller.request();
+  expect(operations.exit).not.toHaveBeenCalled();
+  expect(operations.failed).not.toHaveBeenCalled();
+  await controller.request();
+  expect(operations.exit).toHaveBeenCalledTimes(1);
+});
+it("does not exit when saving offline evidence or server-side proof revalidation fails", async () => {
+  const operations = {
+    confirm: vi.fn(async () => true),
+    stop: vi.fn(async () => {
+      throw new Error("remote offline");
+    }),
+    recover: vi.fn(async () => {
+      throw new Error("review evidence not saved");
+    }),
+    failed: vi.fn(async () => {}),
+    exit: vi.fn(),
+  };
+  await new QuitController(operations).request();
+  expect(operations.exit).not.toHaveBeenCalled();
+  expect(operations.failed).toHaveBeenCalledWith(expect.objectContaining({ message: "review evidence not saved" }));
+});

@@ -202,3 +202,30 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
     return false;
   });
 }
+
+export function validReview(value: unknown): value is import("@cwb/runtime-core").RemoteReview {
+  return (
+    record(value) &&
+    Object.keys(value).every((key) =>
+      [
+        "hostId",
+        "instanceId",
+        "unconfirmedStart",
+        "needsReview",
+        "reason",
+        "cronPause",
+        "recordedAt",
+        "resolvedAt",
+      ].includes(key),
+    ) &&
+    uuid(value.hostId) &&
+    (value.instanceId === undefined || uuid(value.instanceId)) &&
+    typeof value.unconfirmedStart === "boolean" &&
+    typeof value.needsReview === "boolean" &&
+    value.reason === "offline-exit" &&
+    value.cronPause === "unconfirmed" &&
+    text(value.recordedAt, 40) &&
+    Number.isFinite(Date.parse(value.recordedAt)) &&
+    (value.resolvedAt === undefined || (text(value.resolvedAt, 40) && Number.isFinite(Date.parse(value.resolvedAt))))
+  );
+}

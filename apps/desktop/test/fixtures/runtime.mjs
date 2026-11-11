@@ -5,6 +5,7 @@ const args = process.argv.slice(2);
 const directory = args[args.indexOf("--data-dir") + 1];
 const tokenFile = args[args.indexOf("--token-file") + 1];
 const rejectOnce = directory.includes("reject-stop");
+const remoteFailure = directory.includes("remote-only-stop");
 const slow = directory.includes("slow-start");
 await writeFile(tokenFile, "fixture-token-not-a-user-secret", { mode: 0o600 });
 await writeFile(join(directory, "owned.pid"), String(process.pid));
@@ -50,6 +51,11 @@ const stop = async () => {
 };
 process.on("message", (message) => {
   if (message.type !== "cwb.runtime.shutdown") return;
+  if (remoteFailure && !message.detachRemotes) {
+    process.send({ type: "cwb.runtime.shutdownFailed", remoteOnly: true });
+    return;
+  }
+  if (message.detachRemotes) void writeFile(join(directory, "detached.json"), JSON.stringify(message), { mode: 0o600 });
   if (rejectOnce && stops++ === 0) process.send({ type: "cwb.runtime.shutdownFailed" });
   else void stop();
 });

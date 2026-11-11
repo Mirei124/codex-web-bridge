@@ -76,6 +76,7 @@ export class RemoteHostService {
   private readonly states = new Map<string, RemoteState>();
   private readonly tasks = new Map<string, Promise<unknown>>();
   private sealed = false;
+  private detaching = false;
   private confirmation = Promise.resolve();
   private readonly now: () => number;
   constructor(
@@ -172,7 +173,11 @@ export class RemoteHostService {
   }
   state(hostId: string): RemoteState {
     this.store.host(hostId);
-    return structuredClone(this.states.get(hostId) ?? { hostId, phase: "disconnected" });
+    const review = this.store.pendingReview(hostId);
+    return structuredClone({
+      ...(this.states.get(hostId) ?? { hostId, phase: "disconnected" }),
+      ...(review ? { review } : {}),
+    });
   }
   operations(hostId: string) {
     return this.store.operations(hostId);
@@ -180,9 +185,10 @@ export class RemoteHostService {
   private setState(hostId: string, patch: Omit<RemoteState, "hostId">) {
     const value = { hostId, ...patch };
     this.states.set(hostId, value);
-    return structuredClone(value);
+    return this.state(hostId);
   }
   private run<T>(id: string, recovery: boolean, action: () => Promise<T>): Promise<T> {
+    if (this.detaching) throw new RemoteError("正在保存退出状态并释放远端连接，不能开始新的远端请求。", 503);
     if (this.sealed && (!recovery || !this.owned.has(id)))
       throw new RemoteError("本机服务正在停止，仅允许核对并停止已管理的远端。", 503);
     if (this.tasks.has(id)) throw new RemoteError("该主机已有连接或生命周期操作，请等待完成后核对。", 409);
@@ -455,6 +461,7 @@ export class RemoteHostService {
         if (!result.runtime || result.runtime.phase === "stopped") {
           await this.closeSession(id);
           this.owned.delete(id);
+          this.store.resolveReview(id);
           return this.setState(id, { phase: "stopped", checkedAt: new Date().toISOString() });
         }
         if (result.runtime.phase !== "ready" || !result.runtime.healthy)
@@ -600,6 +607,7 @@ export class RemoteHostService {
           if (!result.runtime || result.runtime.instanceId !== input.instanceId || result.runtime.phase !== "stopped")
             throw new RemoteError("远端停止回执未确认。", 502);
           this.owned.delete(id);
+          this.store.resolveReview(id);
           await this.closeSession(id);
           this.setState(id, { phase: "stopped", runtime: result.runtime, checkedAt: new Date().toISOString() });
         }
@@ -881,6 +889,45 @@ export class RemoteHostService {
         };
       }
     });
+  }
+
+  /** Explicit offline exit: persist unresolved facts before abandoning transport, never call them stopped. */
+  async detachForExit() {
+    if (this.detaching) throw new RemoteError("远端连接正在断开退出。", 409);
+    this.detaching = true;
+    this.sealed = true;
+    try {
+      await Promise.allSettled([...this.tasks.values()]);
+      this.store.recordReviews(
+        [...this.owned].map(([hostId, value]) => ({
+          hostId,
+          ...(value.runtime ? { instanceId: value.runtime.instanceId } : {}),
+          unconfirmedStart: value.unconfirmedStart,
+          needsReview: true,
+          reason: "offline-exit",
+          cronPause: "unconfirmed",
+          recordedAt: new Date().toISOString(),
+        })),
+      );
+      for (const [id, session] of this.sessions) {
+        session.unsubscribe();
+        this.clearSelections(id, session.generation);
+        session.token = undefined;
+        session.secrets = [];
+        session.ssh.destroyTransport();
+        await session.forward?.close();
+        this.sessions.delete(id);
+        this.setState(id, {
+          phase: "unknown",
+          runtime: session.runtime,
+          error: "已按确认仅断开退出；远端执行及最新暂停状态需要重新连接核对。",
+        });
+      }
+      this.owned.clear();
+    } catch (error) {
+      this.detaching = false;
+      throw error;
+    }
   }
   /** Seal synchronously, await all in-flight receipts, then stop every still-owned target strictly. */
   async sealAndStop() {

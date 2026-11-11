@@ -3,6 +3,7 @@ export interface QuitOperations {
   stop(): Promise<void>;
   exit(): void;
   failed(error: unknown): Promise<void>;
+  recover?(error: unknown): Promise<"exit" | "stay" | "unhandled">;
 }
 /** One in-flight explicit quit; rejection never changes close/minimize into successful exit. */
 export class QuitController {
@@ -18,6 +19,17 @@ export class QuitController {
     try {
       await this.operations.stop();
     } catch (error) {
+      try {
+        const recovery = await this.operations.recover?.(error);
+        if (recovery === "exit") {
+          this.operations.exit();
+          return;
+        }
+        if (recovery === "stay") return;
+      } catch (recoveryError) {
+        await this.operations.failed(recoveryError);
+        return;
+      }
       await this.operations.failed(error);
       return;
     }

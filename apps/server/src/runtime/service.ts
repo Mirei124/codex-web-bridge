@@ -1,3 +1,4 @@
+import { RuntimeShutdownError } from "./service-errors.js";
 import { RemoteHostService } from "./remotes/service.js";
 import {
   EngineFailure,
@@ -82,6 +83,7 @@ export class RuntimeService {
   private readonly liveIds = new Set<string>();
   private fault?: unknown;
   private closing = false;
+  private remoteDetachAllowed = false;
 
   constructor(options: RuntimeServiceOptions) {
     this.instanceId = options.instanceId ?? randomUUID();
@@ -793,7 +795,17 @@ export class RuntimeService {
   }
 
   /** Confirm all owned execution stops before the API/DB owner closes those resources. */
-  async stopOwnedExecutions(): Promise<void> {
+  async stopOwnedExecutions(detachRemotes = false): Promise<void> {
+    if (detachRemotes) {
+      if (!this.canDetachRemotes())
+        throw new RuntimeShutdownError([new Error("Local owned shutdown is not confirmed")], false);
+      await this.remotes.detachForExit();
+      if (!this.canDetachRemotes()) throw new RuntimeShutdownError([new Error("Local shutdown proof changed")], false);
+      this.remoteDetachAllowed = false;
+      this.closing = true;
+      return;
+    }
+    this.remoteDetachAllowed = false;
     const remoteStop = this.remotes.sealAndStop().then(
       () => undefined,
       (error) => error as unknown,
@@ -819,12 +831,28 @@ export class RuntimeService {
         }
       }
     }
+    const stillOwned = [...this.liveIds].some(
+      (id) => !["completed", "failed", "cancelled"].includes(this.runtime.getExecution(id).status),
+    );
+    if (stillOwned) failures.push(new Error("Local owned process or persistence/lifecycle state is unconfirmed"));
+    const localConfirmed = failures.length === 0 && !this.fault;
     const remoteFailure = await remoteStop;
     if (remoteFailure) failures.push(remoteFailure);
     if (failures.length) {
       this.closing = false;
-      throw new AggregateError(failures, "Could not confirm shutdown of all owned executions");
+      this.remoteDetachAllowed = localConfirmed && !!remoteFailure;
+      throw new RuntimeShutdownError(failures, this.canDetachRemotes());
     }
+  }
+
+  private canDetachRemotes() {
+    return (
+      this.remoteDetachAllowed &&
+      !this.fault &&
+      ![...this.liveIds].some(
+        (id) => !["completed", "failed", "cancelled"].includes(this.runtime.getExecution(id).status),
+      )
+    );
   }
 
   private startDurable(request: EngineStartRequest, adapter: NativeAdapter) {

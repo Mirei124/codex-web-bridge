@@ -98,10 +98,10 @@ export async function startRuntime(options: RuntimeOptions, cron = true, instanc
     throw error;
   }
   let stopping: Promise<void> | undefined;
-  const stop = () =>
+  const stop = (detachRemotes = false) =>
     (stopping ??= (async () => {
       shutdown = true;
-      await service.stopOwnedExecutions();
+      await service.stopOwnedExecutions(detachRemotes);
       await app.close();
       store.close();
       await releaseLock();

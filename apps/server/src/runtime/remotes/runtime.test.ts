@@ -48,14 +48,16 @@ async function setup() {
     await app.close();
     store.close();
   });
+  const forwardClose = vi.fn(async () => {});
   class FakeSsh {
     onDisconnect() {
       return () => {};
     }
     async connect() {}
     async disconnect() {}
+    destroyTransport() {}
     async forwardRemotePort() {
-      return { port: Number(new URL(address).port), close: async () => {} };
+      return { port: Number(new URL(address).port), close: forwardClose };
     }
     async execute(_program: string, args: string[]): Promise<CommandResult> {
       if (args[0] === "-e") return { stdout: JSON.stringify({ token }), stderr: "", code: 0 };
@@ -104,7 +106,7 @@ async function setup() {
   await manager.confirm(preview.previewId, preview.fingerprint);
   await manager.connect(hostId, "fixture-ssh-password");
   cleanup.push(() => manager.sealAndStop());
-  return { root, directory, store, service, app, manager, managerDir, hostId, instanceId, token };
+  return { root, directory, store, service, app, manager, managerDir, hostId, instanceId, token, forwardClose };
 }
 it("enforces the exact runtime instance before native mutations even with the right bearer token", async () => {
   const { app, service, token, store } = await setup();
@@ -230,4 +232,25 @@ it("never repeats a mutation after a lost HTTP acknowledgement and recovers only
   });
   const reopened = new RemoteHostStore(managerDir);
   expect(reopened.runtimeOperations(hostId).find((op) => op.requestId === pendingId)?.state).toBe("unknown");
+});
+
+it("seals every new remote IO while a detached transport is finishing, including recovery connect", async () => {
+  const { manager, hostId, instanceId, forwardClose } = await setup();
+  let resolve!: () => void;
+  const closed = new Promise<void>((yes) => {
+    resolve = yes;
+  });
+  forwardClose.mockReturnValue(closed);
+  const detaching = manager.detachForExit();
+  await vi.waitFor(() => expect(forwardClose).toHaveBeenCalled());
+  await expect(Promise.resolve().then(() => manager.connect(hostId, "fixture-ssh-password"))).rejects.toMatchObject({
+    statusCode: 503,
+  });
+  await expect(Promise.resolve().then(() => manager.directoryList(hostId, instanceId, "/tmp"))).rejects.toMatchObject({
+    statusCode: 503,
+  });
+  expect(manager.state(hostId).review?.needsReview).toBe(true);
+  expect(manager.runtimeOperations(hostId, instanceId)).toEqual([]);
+  resolve();
+  await detaching;
 });
