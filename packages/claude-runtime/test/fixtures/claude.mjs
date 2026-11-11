@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+const mode = process.env.CWB_FIXTURE_MODE;
+let session, background;
+const send = (value) => process.stdout.write(JSON.stringify(value) + "\n");
+const result = () => {
+  send({
+    type: "assistant",
+    session_id: session,
+    uuid: "assistant",
+    message: { role: "assistant", content: [{ type: "text", text: "fixture response" }] },
+  });
+  if (mode === "unknown") {
+    process.exit(1);
+    return;
+  }
+  send({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    session_id: session,
+    result: "fixture response",
+    uuid: "result",
+  });
+};
+const input = createInterface({ input: process.stdin });
+input.on("line", (line) => {
+  const value = JSON.parse(line);
+  if (value.type === "control_request") {
+    send({
+      type: "control_response",
+      response: {
+        subtype: "success",
+        request_id: value.request_id,
+        response:
+          value.request.subtype === "initialize"
+            ? {
+                commands: [],
+                agents: [],
+                models: [],
+                account: {},
+                output_style: "default",
+                available_output_styles: [],
+              }
+            : {},
+      },
+    });
+  } else if (value.type === "user") {
+    session = value.session_id;
+    send({ type: "system", subtype: "init", session_id: session, tools: ["Bash", "AskUserQuestion"], mcp_servers: [] });
+    if (mode === "hang") return;
+    if (mode === "background") {
+      background = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], {
+        stdio: ["ignore", "inherit", "inherit"],
+      });
+      send({
+        type: "assistant",
+        session_id: session,
+        uuid: "background-id",
+        message: { role: "assistant", content: [{ type: "text", text: `child:${background.pid} ` }] },
+      });
+      process.on("SIGTERM", () => {});
+    }
+    if (mode === "approval" || mode === "questions")
+      send({
+        type: "control_request",
+        request_id: "permission-1",
+        request: {
+          subtype: "can_use_tool",
+          tool_name: mode === "approval" ? "Bash" : "AskUserQuestion",
+          tool_use_id: "tool-1",
+          input:
+            mode === "approval"
+              ? { command: "printf fixture-only-key" }
+              : {
+                  questions: [
+                    { question: "Choose one", multiSelect: false, options: [{ label: "Alpha" }, { label: "Beta" }] },
+                    { question: "Choose many", multiSelect: true, options: [{ label: "Gamma" }, { label: "Delta" }] },
+                  ],
+                },
+        },
+      });
+    else result();
+  } else if (value.type === "control_response") {
+    if (
+      mode === "questions" &&
+      JSON.stringify(value.response.response.updatedInput?.answers) !==
+        JSON.stringify({ "Choose one": "Alpha", "Choose many": "Gamma, Delta" })
+    )
+      throw new Error("Expected flattened native question answers");
+    if (
+      mode === "approval" &&
+      value.response.response.behavior === "allow" &&
+      value.response.response.updatedInput?.command !== "printf fixture-only-key"
+    )
+      throw new Error("Approval must retain the exact original private command");
+    send({
+      type: "user",
+      session_id: session,
+      uuid: "tool-result",
+      parent_tool_use_id: null,
+      message: {
+        role: "user",
+        content: [{ type: "tool_result", tool_use_id: "tool-1", content: JSON.stringify(value.response.response) }],
+      },
+    });
+    result();
+  }
+});
+input.on("close", () => {
+  if (background && background.exitCode === null) background.once("exit", () => process.exit(0));
+  else process.exit(0);
+});

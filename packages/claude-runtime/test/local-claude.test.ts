@@ -1,0 +1,226 @@
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { afterEach, expect, it, vi } from "vitest";
+import { EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
+import { LocalClaudeAdapter, type ClaudePendingRequest, type LocalClaudeOptions } from "../src/local-claude.js";
+import { OwnedClaudeProcess } from "../src/owned-process.js";
+const cleanup: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  for (const close of cleanup.splice(0).reverse()) await close();
+});
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((ok) => {
+    resolve = ok;
+  });
+  return { resolve, promise };
+}
+const request = (id = "e", attempts = 1): EngineStartRequest => ({
+  execution: { id, conversationId: "c", agentId: "a", status: "running", attempts, input: "fixture prompt" },
+  conversation: { id: "c", agentId: "a", cwd: process.cwd(), promptSnapshot: { text: "frozen prompt", hash: "hash" } },
+  emitOutput: vi.fn(),
+});
+async function setup(mode = "success", overrides: Partial<LocalClaudeOptions> = {}) {
+  const root = await mkdtemp(join(tmpdir(), "cwb-claude-test-"));
+  cleanup.push(() => rm(root, { recursive: true, force: true }));
+  const sessions = new Map<string, string>(),
+    pending: ClaudePendingRequest[] = [],
+    turns: string[] = [],
+    resolved = vi.fn(async () => {}),
+    lifecycle = vi.fn();
+  const adapter = new LocalClaudeAdapter({
+    executable: fileURLToPath(new URL("./fixtures/claude.mjs", import.meta.url)),
+    sessions: {
+      load: async (id) => sessions.get(id),
+      save: async (id, native) => {
+        sessions.set(id, native);
+      },
+    },
+    prepareLaunch: () => ({
+      homeDirectory: join(root, "a"),
+      environment: {
+        PATH: process.env.PATH,
+        CWB_FIXTURE_MODE: mode,
+        ANTHROPIC_AUTH_TOKEN: "must-not-inherit",
+        CLAUDE_CODE_OAUTH_TOKEN: "must-not-inherit",
+        SSH_AUTH_SOCK: "/tmp/agent-sock",
+      },
+      model: "claude-sonnet-4-6",
+      baseUrl: "http://127.0.0.1:1",
+      authentication: { kind: "api-key", key: "fixture-only-key" },
+    }),
+    onTurnStarted: async (_id, _session, turn) => {
+      turns.push(turn);
+    },
+    onPendingRequest: async (value) => {
+      pending.push(value);
+    },
+    onRequestResolved: resolved,
+    onLifecycleError: lifecycle,
+    stopTimeoutMs: 100,
+    ...overrides,
+  });
+  const start = adapter.start.bind(adapter);
+  adapter.start = (request) => {
+    const run = start(request);
+    cleanup.push(() => run.cancel());
+    return run;
+  };
+  return { root, adapter, sessions, pending, turns, resolved, lifecycle };
+}
+it("commits the session and turn before SDK prompt, retains per-attempt identity and maps real SDK output", async () => {
+  const state = await setup();
+  const req = request();
+  const run = state.adapter.start(req);
+  expect(await run.completion).toEqual({ output: "fixture response" });
+  expect(req.emitOutput).toHaveBeenCalledWith("fixture response");
+  expect(state.sessions.get("c")).toMatch(/^[\da-f-]{36}$/);
+  expect(state.turns).toHaveLength(1);
+  const previous = state.sessions.get("c");
+  expect(await state.adapter.start(request("next")).completion).toEqual({ output: "fixture response" });
+  expect(state.sessions.get("c")).toBe(previous);
+  expect(new Set(state.turns).size).toBe(2);
+});
+it("waits for durable pending persistence, rejects stale targets and leaves submitted requests disabled until native resolution", async () => {
+  const stored = deferred<void>();
+  const state = await setup("approval", {
+    onPendingRequest: async (value) => {
+      state.pending.push(value);
+      await stored.promise;
+    },
+  });
+  const run = state.adapter.start(request());
+  await vi.waitFor(() => expect(state.pending).toHaveLength(1));
+  const target = state.pending[0]!;
+  expect(JSON.stringify(target.input)).not.toContain("fixture-only-key");
+  await expect(
+    state.adapter.respondApproval("e", target.requestId, "allow", { ...target, attempt: 2 }),
+  ).rejects.toThrow("no longer pending");
+  const answer = state.adapter.respondApproval("e", target.requestId, "deny", target);
+  let finished = false;
+  void answer.then(() => {
+    finished = true;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  expect(finished).toBe(false);
+  stored.resolve();
+  await answer;
+  await expect(state.adapter.respondApproval("e", target.requestId, "allow", target)).rejects.toThrow(
+    "no longer pending",
+  );
+  await run.completion;
+  expect(state.resolved).toHaveBeenCalledWith("e", target.requestId, { attempt: 1, nativeTurnId: target.nativeTurnId });
+});
+it("validates all native question selections and sends multi-question answers without changing the original tool input", async () => {
+  const state = await setup("questions");
+  const run = state.adapter.start(request());
+  await vi.waitFor(() => expect(state.pending).toHaveLength(1));
+  const target = state.pending[0]!;
+  await expect(
+    state.adapter.respondUserInput("e", target.requestId, { "Choose one": { selected: ["Alpha", "Beta"] } }, target),
+  ).rejects.toThrow();
+  await expect(
+    state.adapter.respondUserInput(
+      "e",
+      target.requestId,
+      { "Choose one": { selected: ["Alpha"] }, "Choose many": { selected: ["Unknown"] } },
+      target,
+    ),
+  ).rejects.toThrow();
+  await state.adapter.respondUserInput(
+    "e",
+    target.requestId,
+    { "Choose one": { selected: ["Alpha"] }, "Choose many": { selected: ["Gamma", "Delta"] } },
+    target,
+  );
+  await run.completion;
+});
+it("cannot run a prompt after cancellation while launch or session persistence is pending", async () => {
+  for (const phase of ["launch", "session"]) {
+    const gate = deferred<void>();
+    const state = await setup(
+      "success",
+      phase === "launch"
+        ? {
+            prepareLaunch: async () => {
+              await gate.promise;
+              throw new Error("late configuration");
+            },
+          }
+        : {
+            sessions: {
+              load: async () => undefined,
+              save: async () => {
+                await gate.promise;
+              },
+            },
+          },
+    );
+    const run = state.adapter.start(request());
+    if (phase === "session") await new Promise((resolve) => setTimeout(resolve, 15));
+    await run.cancel();
+    expect(await run.completion).toEqual({ cancelled: true });
+    gate.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(state.turns).toHaveLength(0);
+  }
+});
+it("stops native requests after pending persistence fails and classifies a missing result as unknown without replay", async () => {
+  const state = await setup("approval", {
+    onPendingRequest: async () => {
+      throw new Error("storage write failed");
+    },
+  });
+  await expect(state.adapter.start(request()).completion).rejects.toBeInstanceOf(EngineOutcomeUnknown);
+  const lost = await setup("unknown");
+  await expect(lost.adapter.start(request()).completion).rejects.toBeInstanceOf(EngineOutcomeUnknown);
+  expect(lost.turns).toHaveLength(1);
+});
+it("does not release completion after a failed close; explicit stop can retry and preserves the terminal result that won", async () => {
+  class FailsOnce extends OwnedClaudeProcess {
+    calls = 0;
+    override async stop() {
+      if (this.calls++ === 0) throw new Error("stop not confirmed");
+      await super.stop();
+    }
+  }
+  const owner = new FailsOnce(100),
+    state = await setup("success", { processFactory: () => owner });
+  const run = state.adapter.start(request());
+  let settled = false;
+  void run.completion.then(() => {
+    settled = true;
+  });
+  await vi.waitFor(() => expect(state.lifecycle).toHaveBeenCalledOnce());
+  expect(settled).toBe(false);
+  await run.cancel();
+  expect(await run.completion).toEqual({ output: "fixture response" });
+});
+it("confirms interruption by process exit and escalates a real SIGTERM-resistant owned process", async () => {
+  const state = await setup("hang"),
+    run = state.adapter.start(request());
+  await vi.waitFor(() => expect(state.turns).toHaveLength(1));
+  await run.cancel();
+  expect(await run.completion).toEqual({ cancelled: true });
+  const owner = new OwnedClaudeProcess(30),
+    controller = new AbortController();
+  const child = owner.spawn({
+    command: process.execPath,
+    args: ["-e", "process.on('SIGTERM',()=>{});console.log('ready');setInterval(()=>{},1000)"],
+    env: {},
+    signal: controller.signal,
+  });
+  await new Promise((resolve) => child.stdout.once("data", resolve));
+  await owner.stop();
+  expect(child.signalCode).toBe("SIGKILL");
+});
+
+it("natural completion also stops a descendant that holds the native stdout pipe", async () => {
+  const state = await setup("background");
+  const result = await state.adapter.start(request()).completion;
+  const child = Number(result.output?.match(/child:(\d+)/)?.[1]);
+  expect(child).toBeGreaterThan(0);
+  expect(() => process.kill(child, 0)).toThrow();
+});

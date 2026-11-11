@@ -1,0 +1,59 @@
+# Claude runtime checkpoint
+
+A real, isolated TypeScript Agent SDK adapter, pinned to SDK `0.3.321` / Claude Code
+`2.1.321`. It is **not registered in the product service or desktop UI** yet.
+
+The adapter commits native session/user-message identity through awaited callbacks
+before submitting a prompt. Each attempt owns one POSIX process group; completion
+and cancellation wait for confirmed process-group exit. Failed shutdown holds the
+execution open for an explicit stop retry. Missing terminal results remain unknown,
+with no automatic replay. Waiting for native approval or input keeps the Agent slot.
+
+Native settings sources, skills, plugins and MCP discovery are disabled. A fixed
+built-in tool roster excludes native scheduling and extra Agent/Skill tools. Native
+permissions still decide which ordinary tools require a callback: safe commands can
+be approved by the engine without `canUseTool`. The callback is not a universal
+sandbox. Machine-managed policy is outside this application's control.
+
+Frozen conversation instructions append to the `claude_code` system preset on
+start and resume. Terminal text and pending display data redact the configured
+fixture credential. Native responses use the original in-memory tool parameters;
+answers validate all questions and single/multiple selections before conversion to
+the SDK's string map. Output is delivered on a terminal result in this checkpoint.
+Readonly native-history reconciliation and native steering are not implemented.
+Windows process-tree cleanup is explicitly unsupported.
+
+## Credential boundary
+
+All checks use disposable loopback fixture keys. Claude's Bash tool was independently
+observed to inherit `ANTHROPIC_API_KEY`; therefore this package must not yet receive
+real product credentials. The product service integration is paused until that
+credential boundary is decided and implemented. OAuth, keyring and unauthenticated
+providers have not been verified and are rejected. No user native configuration,
+credential files or external model endpoint is used by these tests.
+
+## Verification
+
+```sh
+pnpm --filter @cwb/claude-runtime test
+pnpm --filter @cwb/claude-runtime build
+CWB_CLAUDE_NATIVE_SMOKE=1 pnpm --filter @cwb/claude-runtime test
+```
+
+Default tests use the real SDK with a controlled JSONL child fixture, including
+persistence errors, early cancellation, stale approval targets, failed shutdown and
+a descendant holding stdio. The opt-in smoke resolves `claude` from absolute PATH
+entries (or `CWB_CLAUDE_EXECUTABLE`) and runs it only against a temporary loopback
+Messages fixture. It verifies same-ID history/cwd recovery, frozen instructions,
+hostile fixture settings isolation and active-request interruption. It makes no
+external model request and removes owned temporary data after confirmed cleanup.
+
+Official sources:
+
+- [TypeScript SDK](https://code.claude.com/docs/en/agent-sdk/typescript)
+- [Settings isolation](https://code.claude.com/docs/en/agent-sdk/claude-code-features)
+- [Native permission flow](https://code.claude.com/docs/en/agent-sdk/permissions)
+- [SDK source and license](https://github.com/anthropics/claude-agent-sdk-typescript)
+
+The upstream package and installed Claude Code retain their own licenses. No
+upstream algorithm or native binary is copied into this repository.

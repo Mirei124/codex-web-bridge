@@ -1,0 +1,379 @@
+import { randomUUID } from "node:crypto";
+import { isAbsolute } from "node:path";
+import { query, type Query, type PermissionResult, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import {
+  EngineFailure,
+  EngineOutcomeUnknown,
+  type EngineAdapter,
+  type EngineExecution,
+  type EngineStartRequest,
+} from "@cwb/runtime-core";
+import { claudeEnvironment, redactClaude, type ClaudeLaunchOptions } from "./environment.js";
+import { OwnedClaudeProcess } from "./owned-process.js";
+export interface ClaudeRequestTarget {
+  readonly attempt: number;
+  readonly nativeTurnId: string;
+}
+export interface ClaudePendingRequest extends ClaudeRequestTarget {
+  readonly executionId: string;
+  readonly conversationId: string;
+  readonly requestId: string;
+  readonly method: "tool.approval" | "user.questions";
+  readonly toolName: string;
+  readonly input: Readonly<Record<string, unknown>>;
+}
+export interface ClaudeAnswer {
+  readonly selected: readonly string[];
+  readonly freeText?: string;
+}
+export interface LocalClaudeOptions {
+  executable: string;
+  prepareLaunch(request: EngineStartRequest): ClaudeLaunchOptions | Promise<ClaudeLaunchOptions>;
+  sessions: {
+    load(conversationId: string): Promise<string | undefined>;
+    save(conversationId: string, nativeSessionId: string): Promise<void>;
+  };
+  onTurnStarted(executionId: string, nativeSessionId: string, nativeTurnId: string): Promise<void>;
+  onPendingRequest(request: ClaudePendingRequest): Promise<void>;
+  onRequestResolved?(executionId: string, requestId: string, target: ClaudeRequestTarget): Promise<void>;
+  beforeTurn?(executionId: string): void;
+  onLifecycleError?(executionId: string, error: unknown): void;
+  stopTimeoutMs?: number;
+  /** Controlled test seam; production uses the owned POSIX process group. */
+  processFactory?: () => OwnedClaudeProcess;
+}
+interface Pending {
+  request: ClaudePendingRequest;
+  ready: Promise<void>;
+  submitted: boolean;
+  resolve(value: PermissionResult): void;
+  input: Record<string, unknown>;
+}
+interface Active {
+  target: ClaudeRequestTarget;
+  pending: Map<string, Pending>;
+  finishing: boolean;
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void, reject!: (error: unknown) => void;
+  const promise = new Promise<T>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+/** One owned SDK process per attempt; session identity is committed before sending its user message. */
+export class LocalClaudeAdapter implements EngineAdapter {
+  readonly id = "claude";
+  readonly capabilities = Object.freeze({
+    changeDirectoryInSession: true,
+    insertAtToolBoundary: false,
+    releaseExecutionWhileWaiting: false,
+  });
+  private readonly active = new Map<string, Active>();
+  constructor(private readonly options: LocalClaudeOptions) {
+    if (!isAbsolute(options.executable)) throw new Error("Claude executable must be absolute");
+  }
+  private target(executionId: string, requestId: string, target: ClaudeRequestTarget): Pending {
+    const active = this.active.get(executionId),
+      pending = active?.pending.get(requestId);
+    if (
+      !active ||
+      active.finishing ||
+      !pending ||
+      pending.submitted ||
+      active.target.attempt !== target.attempt ||
+      active.target.nativeTurnId !== target.nativeTurnId
+    )
+      throw new EngineFailure("Native request is no longer pending for this attempt");
+    return pending;
+  }
+  async respondApproval(
+    executionId: string,
+    requestId: string,
+    decision: "allow" | "deny",
+    target: ClaudeRequestTarget,
+  ): Promise<void> {
+    let pending = this.target(executionId, requestId, target);
+    await pending.ready;
+    pending = this.target(executionId, requestId, target);
+    if (pending.request.method !== "tool.approval") throw new EngineFailure("This request requires user answers");
+    if (decision !== "allow" && decision !== "deny")
+      throw new EngineFailure("Only one-time allow or deny is supported");
+    pending.submitted = true;
+    pending.resolve(
+      decision === "allow"
+        ? { behavior: "allow", updatedInput: pending.input }
+        : { behavior: "deny", message: "The user denied this operation" },
+    );
+  }
+  async respondUserInput(
+    executionId: string,
+    requestId: string,
+    answers: Record<string, ClaudeAnswer>,
+    target: ClaudeRequestTarget,
+  ): Promise<void> {
+    let pending = this.target(executionId, requestId, target);
+    await pending.ready;
+    pending = this.target(executionId, requestId, target);
+    if (pending.request.method !== "user.questions" || !answers || typeof answers !== "object")
+      throw new EngineFailure("Invalid native user answers");
+    const questions = pending.input.questions;
+    if (!Array.isArray(questions) || questions.length === 0) throw new EngineFailure("Invalid native questions");
+    const nativeAnswers: Record<string, string> = {};
+    for (const question of questions) {
+      if (
+        !question ||
+        typeof question !== "object" ||
+        typeof question.question !== "string" ||
+        !Array.isArray(question.options)
+      )
+        throw new EngineFailure("Invalid native questions");
+      const answer = answers[question.question];
+      if (
+        !Object.hasOwn(answers, question.question) ||
+        !answer ||
+        !Array.isArray(answer.selected) ||
+        new Set(answer.selected).size !== answer.selected.length ||
+        answer.selected.some(
+          (value: unknown) =>
+            typeof value !== "string" ||
+            !question.options.some((option: Record<string, unknown>) => option?.label === value),
+        ) ||
+        (question.multiSelect !== true && answer.selected.length > 1) ||
+        (answer.freeText !== undefined &&
+          (typeof answer.freeText !== "string" || !answer.freeText.trim() || answer.freeText.length > 8000)) ||
+        (answer.selected.length === 0 && !answer.freeText)
+      )
+        throw new EngineFailure("Answers must match every native question and its selection mode");
+      nativeAnswers[question.question] = [...answer.selected, ...(answer.freeText ? [answer.freeText] : [])].join(", ");
+    }
+    if (Object.keys(answers).some((key) => !Object.hasOwn(nativeAnswers, key)))
+      throw new EngineFailure("Unknown native question");
+    pending.submitted = true;
+    pending.resolve({ behavior: "allow", updatedInput: { ...pending.input, answers: nativeAnswers } });
+  }
+  start(request: EngineStartRequest): EngineExecution {
+    const id = request.execution.id;
+    if (this.active.has(id)) throw new EngineFailure("Execution is already active");
+    const done = deferred<{ output?: string; cancelled?: boolean }>(),
+      owner = this.options.processFactory?.() ?? new OwnedClaudeProcess(this.options.stopTimeoutMs);
+    const nativeTurnId = randomUUID();
+    const active: Active = {
+      target: { attempt: request.execution.attempts, nativeTurnId },
+      pending: new Map(),
+      finishing: false,
+    };
+    this.active.set(id, active);
+    let handle: Query | undefined,
+      launch: ClaudeLaunchOptions | undefined,
+      cancelled = false,
+      closed = false,
+      submitted = false,
+      terminal = false,
+      output = "";
+    let finishPromise: Promise<void> | undefined,
+      outcome: { result?: { output?: string; cancelled?: boolean }; error?: unknown } | undefined;
+    const diagnostic = (failure: unknown) => {
+      try {
+        this.options.onLifecycleError?.(id, failure);
+      } catch {
+        /* Observation cannot confirm a stop. */
+      }
+    };
+    const safeFailure = (failure: unknown) => {
+      const message = launch
+        ? redactClaude(failure instanceof Error ? failure.message : "Claude execution failed", launch)
+        : "Claude configuration preparation failed";
+      return submitted && !terminal
+        ? new EngineOutcomeUnknown(message)
+        : new EngineFailure(message, failure instanceof EngineFailure && failure.safeToRetry);
+    };
+    const resolved = async (requestId: string) => {
+      const pending = active.pending.get(requestId);
+      if (!pending) return;
+      await pending.ready;
+      await this.options.onRequestResolved?.(id, requestId, active.target);
+      active.pending.delete(requestId);
+    };
+    const finish = (result?: { output?: string; cancelled?: boolean }, error?: unknown): Promise<void> => {
+      if (closed) return Promise.resolve();
+      outcome ??= { result, error };
+      if (finishPromise) return finishPromise;
+      active.finishing = true;
+      finishPromise = (async () => {
+        try {
+          handle?.close();
+          await owner.stop();
+          for (const [requestId, pending] of active.pending) {
+            pending.resolve({ behavior: "deny", message: "The execution has ended" });
+            try {
+              await pending.ready;
+            } catch {
+              active.pending.delete(requestId);
+              continue;
+            }
+            await resolved(requestId);
+          }
+          closed = true;
+          this.active.delete(id);
+          if (outcome!.error) done.reject(outcome!.error);
+          else done.resolve(outcome!.result ?? {});
+        } catch (failure) {
+          finishPromise = undefined;
+          diagnostic(safeFailure(failure));
+          throw safeFailure(failure);
+        }
+      })();
+      return finishPromise;
+    };
+    void (async () => {
+      try {
+        launch = await this.options.prepareLaunch(request);
+        if (cancelled || closed) return;
+        const environment = claudeEnvironment(launch);
+        const previous = await this.options.sessions.load(request.conversation.id);
+        if (cancelled || closed) return;
+        const sessionId = previous ?? randomUUID();
+        if (!previous) await this.options.sessions.save(request.conversation.id, sessionId);
+        if (cancelled || closed) return;
+        await this.options.onTurnStarted(id, sessionId, active.target.nativeTurnId);
+        if (cancelled || closed) return;
+        this.options.beforeTurn?.(id);
+        async function* prompt(): AsyncGenerator<SDKUserMessage> {
+          yield {
+            type: "user",
+            uuid: nativeTurnId,
+            session_id: sessionId,
+            parent_tool_use_id: null,
+            message: { role: "user", content: request.execution.input },
+          };
+        }
+        handle = query({
+          prompt: prompt(),
+          options: {
+            pathToClaudeCodeExecutable: this.options.executable,
+            cwd: request.conversation.cwd,
+            env: environment,
+            model: launch.model,
+            ...(previous ? { resume: sessionId } : { sessionId }),
+            systemPrompt: {
+              type: "preset",
+              preset: "claude_code",
+              append: request.conversation.promptSnapshot?.text ?? "",
+            },
+            settingSources: [],
+            strictMcpConfig: true,
+            mcpServers: {},
+            plugins: [],
+            skills: [],
+            tools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "AskUserQuestion"],
+            enableFileCheckpointing: false,
+            settings: { disableAllHooks: true, autoMemoryEnabled: false },
+            spawnClaudeCodeProcess: owner.spawn,
+            canUseTool: async (toolName, input, context) => {
+              if (cancelled || active.finishing) return { behavior: "deny", message: "Execution is stopping" };
+              const answer = deferred<PermissionResult>();
+              const redactInput = (value: unknown): unknown =>
+                typeof value === "string"
+                  ? redactClaude(value, launch!)
+                  : Array.isArray(value)
+                    ? value.map(redactInput)
+                    : value && typeof value === "object"
+                      ? Object.fromEntries(
+                          Object.entries(value).map(([key, item]) => [redactClaude(key, launch!), redactInput(item)]),
+                        )
+                      : value;
+              if (
+                context.toolUseID.includes(launch!.authentication.key) ||
+                toolName.includes(launch!.authentication.key)
+              )
+                throw new EngineFailure("Invalid sensitive native request identity");
+              const pendingRequest: ClaudePendingRequest = {
+                ...active.target,
+                executionId: id,
+                conversationId: request.conversation.id,
+                requestId: context.toolUseID,
+                method: toolName === "AskUserQuestion" ? "user.questions" : "tool.approval",
+                toolName,
+                input: redactInput(input) as Record<string, unknown>,
+              };
+              const pending: Pending = {
+                request: pendingRequest,
+                input,
+                resolve: answer.resolve,
+                submitted: false,
+                ready: Promise.resolve(),
+              };
+              active.pending.set(context.toolUseID, pending);
+              pending.ready = Promise.resolve().then(() => this.options.onPendingRequest(pendingRequest));
+              const abort = () => answer.resolve({ behavior: "deny", message: "Native request was cancelled" });
+              context.signal.addEventListener("abort", abort, { once: true });
+              try {
+                await pending.ready;
+                if (cancelled || active.finishing) abort();
+                return await answer.promise;
+              } catch (failure) {
+                void finish(undefined, safeFailure(failure)).catch(() => {});
+                return { behavior: "deny", message: "Unable to persist the permission request" };
+              } finally {
+                context.signal.removeEventListener("abort", abort);
+              }
+            },
+          },
+        });
+        submitted = true;
+        for await (const message of handle) {
+          if (message.type === "assistant")
+            for (const block of message.message.content) if (block.type === "text") output += block.text;
+          if (message.type === "user" && Array.isArray(message.message.content))
+            for (const block of message.message.content)
+              if (block.type === "tool_result") await resolved(block.tool_use_id);
+          if (message.type === "result") {
+            terminal = true;
+            if (message.subtype !== "success" || message.is_error)
+              throw new EngineFailure("Claude reported a failed execution");
+            const text = redactClaude(output || message.result, launch);
+            if (text) request.emitOutput(text);
+            await finish({ output: text });
+            return;
+          }
+        }
+        if (!closed)
+          await finish(
+            cancelled ? { cancelled: true } : undefined,
+            cancelled ? undefined : new EngineOutcomeUnknown("Claude ended without a confirmed turn result"),
+          );
+      } catch (failure) {
+        if (!closed && !active.finishing)
+          await finish(cancelled ? { cancelled: true } : undefined, cancelled ? undefined : safeFailure(failure)).catch(
+            () => {},
+          );
+      }
+    })();
+    return {
+      completion: done.promise,
+      cancel: async () => {
+        if (closed) return;
+        cancelled = true;
+        // The interrupt receipt is not completion. A confirmed owned-process stop is mandatory.
+        if (handle && !active.finishing) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            await Promise.race([
+              handle.interrupt(),
+              new Promise<void>((resolve) => {
+                timer = setTimeout(resolve, this.options.stopTimeoutMs ?? 3000);
+              }),
+            ]);
+          } catch {
+            /* Stop the owned process even if native control is unavailable. */
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+        await finish({ cancelled: true });
+      },
+    };
+  }
+}
