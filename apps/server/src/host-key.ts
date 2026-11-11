@@ -20,6 +20,7 @@ export async function verifyHostKey(
   host: Record<string, unknown>,
   accept: boolean,
   requireConfirmation = false,
+  options: { knownHostsPath?: string } = {},
 ): Promise<{ fingerprint: string }> {
   const supplied =
     typeof host.hostKeySha256 === "string" && /^SHA256:[A-Za-z0-9+/]{43}=?$/.test(host.hostKeySha256)
@@ -51,9 +52,10 @@ export async function verifyHostKey(
     );
   }
 
+  const knownHostsPath = options.knownHostsPath ?? paths().knownHosts;
   let existing = "";
   try {
-    existing = await readFile(paths().knownHosts, "utf8");
+    existing = await readFile(knownHostsPath, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
@@ -66,8 +68,8 @@ export async function verifyHostKey(
     });
   }
   if (!known) {
-    await appendFile(paths().knownHosts, `${entry}\n`, { mode: 0o600 });
-    await chmod(paths().knownHosts, 0o600);
+    await appendFile(knownHostsPath, `${entry}\n`, { mode: 0o600 });
+    await chmod(knownHostsPath, 0o600);
   }
   return { fingerprint };
 }
@@ -96,4 +98,14 @@ function scan(hostname: string, port: number): Promise<string> {
           ),
     );
   });
+}
+
+/** Shared by both legacy and app-owned SSH consumers. */
+export function opensshSha256ToHex(value: string): string {
+  if (!value.startsWith("SHA256:")) throw new Error("host key fingerprint must use OpenSSH SHA256:base64 format");
+  const encoded = value.slice(7);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error("invalid OpenSSH host key fingerprint");
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.length !== 32) throw new Error("invalid SHA256 host key fingerprint length");
+  return bytes.toString("hex");
 }

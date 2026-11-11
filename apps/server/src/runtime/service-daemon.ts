@@ -553,10 +553,33 @@ export async function serviceCommand(args: string[]) {
     console.info(JSON.stringify({ protocolVersion: 1, operation, ok: true, status }));
     return;
   }
-  if (rest.length !== 2 || rest[0] !== "--data-dir") throw new Error("Expected only --data-dir ABSOLUTE_PATH");
+  const expectedInstance =
+    operation === "stop" && rest.length === 4 && rest[2] === "--instance-id" ? rest[3] : undefined;
+  if (
+    (rest.length !== 2 && !expectedInstance) ||
+    rest[0] !== "--data-dir" ||
+    (expectedInstance &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(expectedInstance))
+  )
+    throw new Error("Expected --data-dir ABSOLUTE_PATH [--instance-id UUID for stop]");
   const dataDir = rest[1];
   servicePaths(dataDir);
   const discovery = await readServiceDiscovery(dataDir);
+  if (expectedInstance && discovery?.instanceId !== expectedInstance) {
+    console.info(
+      JSON.stringify({
+        protocolVersion: 1,
+        operation,
+        ok: false,
+        error: {
+          code: "INSTANCE_MISMATCH",
+          message: "Expected service instance is no longer current; no stop was sent",
+        },
+      }),
+    );
+    process.exitCode = 1;
+    return;
+  }
   if (!discovery) {
     console.info(
       JSON.stringify({ protocolVersion: 1, operation, ok: true, status: { phase: "stopped", cron: "suspended" } }),

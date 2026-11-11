@@ -1,3 +1,4 @@
+import { opensshSha256ToHex } from "./host-key.js";
 import { readFile } from "node:fs/promises";
 import { EventEmitter } from "node:events";
 import { randomInt, randomUUID } from "node:crypto";
@@ -513,14 +514,7 @@ export class HostRuntimeManager implements RuntimeManager {
   }
 }
 
-export function opensshSha256ToHex(value: string): string {
-  if (!value.startsWith("SHA256:")) throw new Error("host key fingerprint must use OpenSSH SHA256:base64 format");
-  const encoded = value.slice(7);
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error("invalid OpenSSH host key fingerprint");
-  const bytes = Buffer.from(encoded, "base64");
-  if (bytes.length !== 32) throw new Error("invalid SHA256 host key fingerprint length");
-  return bytes.toString("hex");
-}
+export { opensshSha256ToHex } from "./host-key.js";
 function combinedPrependPath(host: HostRecord, thread: ThreadRecord): string | undefined {
   return [thread.prependPath, host.prependPath].filter(Boolean).join(":") || undefined;
 }

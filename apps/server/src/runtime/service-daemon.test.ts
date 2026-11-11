@@ -8,6 +8,7 @@ import {
   readServiceDiscovery,
   runManagedService,
   servicePaths,
+  serviceCommand,
   serviceRequest,
   type Discovery,
 } from "./service-daemon.js";
@@ -124,6 +125,17 @@ it("keeps the private control plane after a failed strict stop, rejects a wrong 
   await runManagedService({ dataDir: root, tokenFile: join(root, "token"), port: 0 }, record.instanceId, { boot });
   expect(boot).toHaveBeenCalledWith(expect.anything(), false);
   const found = (await readServiceDiscovery(root))!;
+  const output = vi.spyOn(console, "info").mockImplementation(() => {}),
+    previousExit = process.exitCode;
+  try {
+    await serviceCommand(["stop", "--data-dir", root, "--instance-id", randomUUID()]);
+    expect(output).toHaveBeenCalledWith(expect.stringContaining("INSTANCE_MISMATCH"));
+    expect(stop).not.toHaveBeenCalled();
+  } finally {
+    output.mockRestore();
+    process.exitCode = previousExit;
+  }
+
   const malformed = createConnection(servicePaths(root).socket);
   malformed.on("error", () => {});
   malformed.end("null\n");
