@@ -2,24 +2,25 @@ import { chmodSync, closeSync, constants, fsyncSync, lstatSync, openSync } from 
 import { isDeepStrictEqual } from "node:util";
 import { join } from "node:path";
 import { ensurePrivateDirectory, readMarkdown, saveMarkdown } from "../markdown-files.js";
-import { EngineConfigurationError, summarize, type CodexConfiguration, type ConfigurationSummary } from "./types.js";
+import { EngineConfigurationError, summarize, type EngineConfiguration, type ConfigurationSummary } from "./types.js";
 interface Document {
   version: 1;
-  configurations: CodexConfiguration[];
+  configurations: EngineConfiguration[];
   receipts: Record<string, { id: string; revision: number }>;
   deletedIds?: string[];
+  deletedEngines?: Record<string, "codex" | "claude">;
 }
 const uuid = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
-function validConfiguration(value: unknown): value is CodexConfiguration {
+function validConfiguration(value: unknown): value is EngineConfiguration {
   if (
     !object(value) ||
     !uuid(value.id) ||
     !Number.isSafeInteger(value.revision) ||
     (value.revision as number) < 1 ||
-    value.engine !== "codex" ||
+    !["codex", "claude"].includes(value.engine as string) ||
     typeof value.name !== "string" ||
     !value.name.trim() ||
     value.name.length > 200 ||
@@ -35,6 +36,13 @@ function validConfiguration(value: unknown): value is CodexConfiguration {
     value.reasoningEffort !== undefined &&
     (typeof value.reasoningEffort !== "string" ||
       !["none", "minimal", "low", "medium", "high", "xhigh"].includes(value.reasoningEffort))
+  )
+    return false;
+  if (
+    value.engine === "claude" &&
+    (value.reasoningEffort !== undefined ||
+      value.authentication.kind !== "api-key" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(value.model))
   )
     return false;
   const auth = value.authentication;
@@ -66,13 +74,31 @@ function validDocument(value: unknown): value is Document {
     value.version !== 1 ||
     !Array.isArray(value.configurations) ||
     !object(value.receipts) ||
-    Object.keys(value).some((key) => !["version", "configurations", "receipts", "deletedIds"].includes(key)) ||
+    Object.keys(value).some(
+      (key) => !["version", "configurations", "receipts", "deletedIds", "deletedEngines"].includes(key),
+    ) ||
     !value.configurations.every(validConfiguration)
   )
     return false;
   if (value.deletedIds !== undefined && (!Array.isArray(value.deletedIds) || !value.deletedIds.every(uuid)))
     return false;
+  if (
+    value.deletedEngines !== undefined &&
+    (!object(value.deletedEngines) ||
+      Object.entries(value.deletedEngines).some(
+        ([id, engine]) =>
+          !uuid(id) ||
+          !["codex", "claude"].includes(engine as string) ||
+          !(value.deletedIds as string[] | undefined)?.includes(id),
+      ))
+  )
+    return false;
   if (value.configurations.some((item) => (value.deletedIds as string[] | undefined)?.includes(item.id))) return false;
+  const engines = new Map<string, string>();
+  for (const config of value.configurations) {
+    if (engines.has(config.id) && engines.get(config.id) !== config.engine) return false;
+    engines.set(config.id, config.engine);
+  }
   const identities = new Set(value.configurations.map((item) => `${item.id}:${item.revision}`));
   if (identities.size !== value.configurations.length) return false;
   return Object.entries(value.receipts).every(
@@ -126,16 +152,20 @@ export class EngineConfigurationStore {
     ];
   }
   list(): ConfigurationSummary[] {
-    const latest = new Map<string, CodexConfiguration>();
+    const latest = new Map<string, EngineConfiguration>();
     for (const value of this.load().document.configurations)
       if (!latest.has(value.id) || latest.get(value.id)!.revision < value.revision) latest.set(value.id, value);
     return [...latest.values()].map(summarize);
   }
   /** Server-only secret resolution; never return this value from API, snapshot or observer. */
-  resolve(id: string, revision: number): CodexConfiguration {
+  resolve(id: string, revision: number): EngineConfiguration {
     const value = this.load().document.configurations.find((item) => item.id === id && item.revision === revision);
     if (!value) throw new EngineConfigurationError("配置版本不存在。", 404);
     return value;
+  }
+  engine(id: string): EngineConfiguration["engine"] | undefined {
+    const { document } = this.load();
+    return document.configurations.find((value) => value.id === id)?.engine ?? document.deletedEngines?.[id];
   }
   confirmed(previewId: string): ConfigurationSummary | undefined {
     const { document } = this.load(),
@@ -147,7 +177,7 @@ export class EngineConfigurationStore {
     if (!value) throw new EngineConfigurationError("配置确认记录不完整，需要检查。", 422);
     return summarize(value);
   }
-  confirm(previewId: string, value: CodexConfiguration): ConfigurationSummary {
+  confirm(previewId: string, value: EngineConfiguration): ConfigurationSummary {
     if (!uuid(previewId) || !validConfiguration(value))
       throw new EngineConfigurationError("应用配置格式无效，未保存。");
     const previous = this.confirmed(previewId);
@@ -161,16 +191,18 @@ export class EngineConfigurationStore {
       configurations: [...document.configurations, value],
       receipts: { ...document.receipts, [previewId]: { id: value.id, revision: value.revision } },
       deletedIds: document.deletedIds,
+      deletedEngines: document.deletedEngines,
     };
     this.persist(updated, hash);
     return summarize(value);
   }
-  save(value: CodexConfiguration, expectedRevision?: number): ConfigurationSummary {
+  save(value: EngineConfiguration, expectedRevision?: number): ConfigurationSummary {
     if (!validConfiguration(value)) throw new EngineConfigurationError("应用配置格式无效，未保存。");
     const { document, hash } = this.load();
     if (document.deletedIds?.includes(value.id)) throw new EngineConfigurationError("配置 ID 已删除，不能复用。", 410);
     const versions = document.configurations.filter((item) => item.id === value.id),
       previous = versions.sort((a, b) => b.revision - a.revision)[0];
+    if (previous && previous.engine !== value.engine) throw new EngineConfigurationError("配置的引擎不能更改。", 409);
     if (expectedRevision === undefined && previous) {
       if (isDeepStrictEqual(previous, value)) return summarize(previous);
       throw new EngineConfigurationError("配置 ID 已存在且内容不同。", 409);
@@ -195,6 +227,10 @@ export class EngineConfigurationStore {
         ...document,
         configurations: document.configurations.filter((value) => value.id !== id),
         deletedIds: [...(document.deletedIds ?? []), id],
+        deletedEngines: {
+          ...document.deletedEngines,
+          [id]: document.configurations.find((value) => value.id === id)!.engine,
+        },
       },
       hash,
     );

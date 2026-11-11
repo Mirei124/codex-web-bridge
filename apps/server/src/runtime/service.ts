@@ -173,6 +173,7 @@ export class RuntimeService {
             execution.configuration.revision,
           ),
           home = agentCodexHome(this.codexHomeDirectory, execution.agentId, false);
+        if (profile.engine !== "codex") throw new EngineConfigurationError("核对引擎不匹配。", 409);
         readMarkdown(join(home, "config.toml"));
         return {
           environment: ownedEnvironment(home, profile, this.engineConfigurations.store.secretValues()),
@@ -310,8 +311,12 @@ export class RuntimeService {
     this.assertWritable();
     if (!this.store.agents().some((agent) => agent.id === agentId && agent.engine === "codex"))
       throw new EngineConfigurationError("Agent 不存在或引擎不匹配。", 404);
-    if (configurationId !== null && !this.engineConfigurations.list().some((value) => value.id === configurationId))
-      throw new EngineConfigurationError("配置不存在。", 404);
+    if (configurationId !== null) {
+      const profile = this.engineConfigurations.list().find((value) => value.id === configurationId);
+      if (!profile) throw new EngineConfigurationError("配置不存在。", 404);
+      if (profile.engine !== this.store.agents().find((agent) => agent.id === agentId)!.engine)
+        throw new EngineConfigurationError("Agent 与配置引擎不匹配。", 409);
+    }
     this.write(() => this.store.setAgentEngineConfiguration(agentId, configurationId));
     return this.store.agentEngineConfiguration(agentId);
   }
@@ -319,14 +324,18 @@ export class RuntimeService {
     const id = this.store.agentEngineConfiguration(agentId).configurationId;
     const summary = id ? this.engineConfigurations.list().find((value) => value.id === id) : undefined;
     if (!summary) throw new EngineConfigurationError("Agent 尚未选择可用的应用引擎配置。", 409);
-    return this.engineConfigurations.store.resolve(summary.id, summary.revision);
+    const profile = this.engineConfigurations.store.resolve(summary.id, summary.revision);
+    if (profile.engine !== "codex") throw new EngineConfigurationError("当前 Agent 与配置引擎不匹配。", 409);
+    return profile;
   }
   private executionConfiguration(id: string): CodexConfiguration {
     const execution = this.store.execution(id);
     if (!execution) throw new EngineConfigurationError("执行不存在。", 404);
-    return execution.configuration
+    const profile = execution.configuration
       ? this.engineConfigurations.store.resolve(execution.configuration.id, execution.configuration.revision)
       : this.agentConfiguration(execution.agentId);
+    if (profile.engine !== "codex") throw new EngineConfigurationError("执行与配置引擎不匹配。", 409);
+    return profile;
   }
   private redactValue(id: string, value: unknown): unknown {
     if (typeof value === "string") return redact(value, this.executionConfiguration(id));

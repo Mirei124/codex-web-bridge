@@ -14,6 +14,12 @@ export interface CodexConfiguration {
   /** Secrets never leave this private server-side representation. */
   readonly authentication: { readonly kind: "api-key"; readonly key: string } | { readonly kind: "none" };
 }
+export interface ClaudeConfiguration extends Omit<CodexConfiguration, "engine" | "reasoningEffort" | "authentication"> {
+  readonly engine: "claude";
+  readonly reasoningEffort?: never;
+  readonly authentication: { readonly kind: "api-key"; readonly key: string };
+}
+export type EngineConfiguration = CodexConfiguration | ClaudeConfiguration;
 export class EngineConfigurationError extends Error {
   constructor(
     message: string,
@@ -22,7 +28,7 @@ export class EngineConfigurationError extends Error {
     super(message);
   }
 }
-export function summarize(value: CodexConfiguration): ConfigurationSummary {
+export function summarize(value: EngineConfiguration): ConfigurationSummary {
   return {
     id: value.id,
     revision: value.revision,

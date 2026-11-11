@@ -33,9 +33,14 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
         ? ["previewId"]
         : path.startsWith("/agents/")
           ? ["configurationId"]
-          : path === "/engine-configurations/codex"
+          : /^\/engine-configurations\/(codex|claude)$/.test(path)
             ? ["id", ...Object.keys(fields)]
             : ["expectedRevision", ...Object.keys(fields)];
+    if (
+      path.startsWith("/engine-configurations/claude") &&
+      (Object.hasOwn(body, "reasoningEffort") || Object.hasOwn(body, "authPath"))
+    )
+      throw new EngineConfigurationError("Claude 首阶段不支持该配置字段。", 400);
     if (Object.keys(body).some((key) => !allowed.includes(key)))
       throw new EngineConfigurationError("配置请求包含不支持的字段，未忽略或应用。", 400);
     if (
@@ -45,64 +50,93 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
     )
       throw new EngineConfigurationError("认证请求包含不支持的字段。", 400);
   });
-  app.get("/engine-configurations", async () => service.engineConfigurations.list());
-  app.post<{ Body: { configPath: string; authPath?: string } }>(
-    "/engine-configurations/codex/import-preview",
-    {
-      schema: {
-        body: object(
-          {
-            configPath: { type: "string", minLength: 1, maxLength: 4096 },
-            authPath: { type: "string", minLength: 1, maxLength: 4096 },
-          },
-          ["configPath"],
+  app.get<{ Querystring: { engine?: "codex" | "claude" } }>(
+    "/engine-configurations",
+    { schema: { querystring: object({ engine: { type: "string", enum: ["codex", "claude"] } }, []) } },
+    async (request) =>
+      service.engineConfigurations
+        .list()
+        .filter((value) => !request.query.engine || value.engine === request.query.engine),
+  );
+  for (const engine of ["codex", "claude"] as const) {
+    const { reasoningEffort, ...commonFields } = fields;
+    const properties =
+      engine === "codex"
+        ? fields
+        : {
+            ...commonFields,
+            authentication: object(
+              { kind: { type: "string", enum: ["api-key"] }, key: { type: "string", minLength: 1, maxLength: 16384 } },
+              ["kind", "key"],
+            ),
+          };
+    const prefix = `/engine-configurations/${engine}`;
+    app.post<{ Body: { configPath: string; authPath?: string } }>(
+      `${prefix}/import-preview`,
+      {
+        schema: {
+          body: object(
+            {
+              configPath: { type: "string", minLength: 1, maxLength: 4096 },
+              ...(engine === "codex" ? { authPath: { type: "string", minLength: 1, maxLength: 4096 } } : {}),
+            },
+            ["configPath"],
+          ),
+        },
+      },
+      async (request) => service.engineConfigurations.previewNativeImport(request.body, engine),
+    );
+    app.post<{ Body: { previewId: string } }>(
+      `${prefix}/import-confirm`,
+      { schema: { body: object({ previewId: uuid }, ["previewId"]) } },
+      async (request) =>
+        service.mutateEngineConfiguration(() =>
+          service.engineConfigurations.confirmNativeImport(request.body.previewId, engine),
         ),
+    );
+    app.post<{ Body: Input }>(
+      prefix,
+      { schema: { body: object({ id: uuid, ...properties }, ["id", "name", "model", "baseUrl", "authentication"]) } },
+      async (request, reply) =>
+        reply
+          .code(201)
+          .send(service.mutateEngineConfiguration(() => service.engineConfigurations.create(request.body, engine))),
+    );
+    app.post<{
+      Params: { id: string };
+      Body: Omit<Input, "id" | "authentication" | "baseUrl"> & {
+        baseUrl?: string;
+        expectedRevision: number;
+        authentication?: Input["authentication"];
+      };
+    }>(
+      `${prefix}/:id`,
+      {
+        schema: {
+          params: object({ id: uuid }, ["id"]),
+          body: object({ ...properties, expectedRevision: { type: "integer", minimum: 1 } }, [
+            "expectedRevision",
+            "name",
+            "model",
+          ]),
+        },
       },
-    },
-    async (request) => service.engineConfigurations.previewNativeImport(request.body),
-  );
-  app.post<{ Body: { previewId: string } }>(
-    "/engine-configurations/codex/import-confirm",
-    { schema: { body: object({ previewId: uuid }, ["previewId"]) } },
-    async (request) =>
-      service.mutateEngineConfiguration(() => service.engineConfigurations.confirmNativeImport(request.body.previewId)),
-  );
-  app.post<{ Body: Input }>(
-    "/engine-configurations/codex",
-    { schema: { body: object({ id: uuid, ...fields }, ["id", "name", "model", "baseUrl", "authentication"]) } },
-    async (request, reply) =>
-      reply.code(201).send(service.mutateEngineConfiguration(() => service.engineConfigurations.create(request.body))),
-  );
-  app.post<{
-    Params: { id: string };
-    Body: Omit<Input, "id" | "authentication" | "baseUrl"> & {
-      baseUrl?: string;
-      expectedRevision: number;
-      authentication?: Input["authentication"];
-    };
-  }>(
-    "/engine-configurations/codex/:id",
-    {
-      schema: {
-        params: object({ id: uuid }, ["id"]),
-        body: object({ ...fields, expectedRevision: { type: "integer", minimum: 1 } }, [
-          "expectedRevision",
-          "name",
-          "model",
-        ]),
+      async (request) =>
+        service.mutateEngineConfiguration(() =>
+          service.engineConfigurations.update(request.params.id, request.body, engine),
+        ),
+    );
+    app.delete<{ Params: { id: string } }>(
+      `${prefix}/:id`,
+      { schema: { params: object({ id: uuid }, ["id"]) } },
+      async (request) => {
+        if (service.engineConfigurations.store.engine(request.params.id) !== engine)
+          throw new EngineConfigurationError("配置不存在或引擎不匹配。", 404);
+        service.mutateEngineConfiguration(() => service.engineConfigurations.remove(request.params.id));
+        return { deleted: true };
       },
-    },
-    async (request) =>
-      service.mutateEngineConfiguration(() => service.engineConfigurations.update(request.params.id, request.body)),
-  );
-  app.delete<{ Params: { id: string } }>(
-    "/engine-configurations/codex/:id",
-    { schema: { params: object({ id: uuid }, ["id"]) } },
-    async (request) => {
-      service.mutateEngineConfiguration(() => service.engineConfigurations.remove(request.params.id));
-      return { deleted: true };
-    },
-  );
+    );
+  }
   const agentParams = object({ id: { type: "string", pattern: "^[A-Za-z0-9_-]{1,100}$" } }, ["id"]);
   app.get<{ Params: { id: string } }>(
     "/agents/:id/engine-configuration",

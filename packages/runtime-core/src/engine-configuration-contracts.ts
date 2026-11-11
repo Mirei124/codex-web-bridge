@@ -10,7 +10,7 @@ export interface AgentEngineConfiguration {
 export interface EngineConfigurationSummary {
   readonly id: string;
   readonly revision: number;
-  readonly engine: "codex";
+  readonly engine: "codex" | "claude";
   readonly name: string;
   readonly model: string;
   readonly endpointOrigin: string;

@@ -12,6 +12,8 @@ export interface StoredPendingRequest {
   readonly conversationId: string;
   readonly requestId: string | number;
   readonly method: string;
+  readonly kind?: "approval" | "input";
+  readonly engine?: string;
   readonly params: unknown;
   readonly attempt?: number;
   readonly nativeTurnId?: string;
