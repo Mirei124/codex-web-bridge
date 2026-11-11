@@ -41,6 +41,8 @@ status: in_progress
 
 - docs/implementation/engine-configuration.md：自有配置、显式导入、私密存储与分阶段真实接入。
 
+- docs/implementation/resource-library.md：Skill 原目录引用决定、原生资源边界和 MCP 实际服务验收。
+
 ## Next Step
 
 核心严格串行、SQLite/API、Codex 与 Electron/shadcn 实际工作区、Agent 文件、全局知识库、授权管理和通用 cron 的本机基础均已完成相应检查点，详细范围与限制以 Evidence 文档为准。自有 Codex 配置的服务/桌面链路及模型默认档位已独立验收。
@@ -49,7 +51,7 @@ Claude 独立适配器01dbff3、共享契约f3e85c8、多引擎配置85c13c7及�
 
 Claude桌面窄桥dcf7b12、实际界面b184973、参数语义修复7156d44已完成，真实Electron原生选择器/固定引擎Agent/绑定/审批与多题Other/取消和排队/切目录/Key更新/仅Claude重启均独立验收。浅深axe0/0、两次正常退出0及临时数据清理完成，详见desktop-runtime.md与engine-configuration.md。
 
-下一批串行实现全局资源库登记、各Agent显式Skills/MCP启用与服务端真实生效，再继续远端服务、群聊与内嵌浏览器等既定功能。Claude插话/未知终态核对、macOS原生账户隔离、Windows进程树退出和安装包人工验收仍有明确限制；不增加跨会话背景注入。四项Acceptance保持未勾选，不将本机桌面检查点当作全部产品完成。
+MCP 全局私密登记、每 Agent 显式启用、执行版本冻结和真实双引擎连接门禁已完成本机服务检查点；主 Agent 独立验证实际工具调用、失败零模型请求、活动/排队版本、停用、脱敏和正常退出。详见 resource-library.md。用户确认 Skill 引用原目录，外部修改下一轮读取；接下来串行实现 Skill 来源读取/隔离和资源桌面界面，再继续远端服务、群聊与内嵌浏览器等既定功能。Claude插话/未知终态核对、macOS原生账户隔离、Windows进程树退出和安装包人工验收仍有明确限制；不增加跨会话背景注入。四项Acceptance保持未勾选，不将本机桌面检查点当作全部产品完成。
 
 ## Change History
 
@@ -116,3 +118,5 @@ Claude桌面窄桥dcf7b12、实际界面b184973、参数语义修复7156d44已�
 - 2026-11-11：用户确认“沿用原生直连方式”，解除Claude凭据转发待定项；配置与多引擎服务继续串行实现。独立HTTP/真实CLI验收及既有Codex回归通过，下一步为Claude桌面链路；密钥进入本Claude工具环境是已接受行为，其他配置/引擎密钥仍隔离，公开展示脱敏。154项相关回归通过、3项opt-in跳过；锁文件重复项已修复且独立语义比对确认未改变旧依赖解析。详见engine-configuration.md与工程约定。
 
 - 2026-11-11：用户继续授权Claude桌面实现，并提供Wayfire Python环境用于操作测试窗口。窄桥dcf7b12、界面b184973和实机axe发现的参数区域语义修复7156d44完成；Web95/桌面26及修复相关11项分别通过。主Agent独立验证真实CLI/回环供应商的桌面全链路、Memory不注入、原生身份与历史保留、缺失引擎门禁及正常退出清理；证据与截图归档于engine-configuration.md，不另建知识记录重复测试日志。下一步转资源库/Skills/MCP，Acceptance保持未勾选。
+
+- 2026-11-11：用户确认 Skill 持续引用原目录，外部修改在下一轮读取，不建立独立维护的导入副本。MCP 私密资源库、显式选择与原生连接门禁完成；主 Agent 独立验证真实双引擎回环工具调用、连接失败不提交输入、资源版本冻结/更新/停用和私密配置文件不暴露命令行认证值。详细证据保存在 resource-library.md；Skill 产品接入与桌面仍待完成，不扩张为上下文注入或历史清洗。

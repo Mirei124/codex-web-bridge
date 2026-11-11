@@ -72,7 +72,8 @@ Claude 沿用用户已确认的原生 API Key 直连，不增加内部转发。
 最终浅色问答与深色待审批 axe 均 0 violations / 0 incomplete，两次原生确认退出码 0
 且锁释放，owned 临时服务/profile/目录已清理。详细范围和截图见
 [多引擎配置桌面验收](engine-configuration.md#claude-桌面接入与独立验收)。这不代替 macOS
-账户/钥匙串隔离或安装包人工验收，Windows Claude 进程树退出仍未支持。
+账户/钥匙串隔离或安装包人工验收。Windows 可靠进程树退出仍未支持，生产服务将 Codex
+和 Claude 均报告为不可用，不接受真实执行；配置和既有会话仍可浏览。
 
 ## 独立验收截图
 
