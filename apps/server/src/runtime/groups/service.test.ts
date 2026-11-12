@@ -1106,4 +1106,63 @@ describe("local persistent group coordination", () => {
       false,
     );
   });
+  it("projects every dedicated group/worker conversation as read-only in snapshots and live/replayed events and refuses cron binding", async () => {
+    const f = await setup(),
+      events: import("@cwb/runtime-core").RuntimeEventEnvelope[] = [];
+    f.service.subscribe((event) => events.push(event));
+    await f.create();
+    f.service.groupWorkers.create({
+      id: "worker-binding",
+      coordinatorId: "other-coordinator",
+      groupId: "foreign-group",
+      memberId: "worker-member",
+      agentId: "a",
+      conversationId: "worker-conversation",
+      cwd: f.dir,
+    });
+    const headers = { authorization: "Bearer group-test-token-at-least-thirty-two-characters" };
+    const snapshot = (await f.app.inject({ method: "GET", url: "/snapshot", headers })).json();
+    expect(
+      snapshot.conversations.find((conversation: { id: string }) => conversation.id === "private").purpose,
+    ).toBeUndefined();
+    expect(
+      snapshot.conversations.find((conversation: { id: string }) => conversation.id === "group-conv").purpose,
+    ).toEqual({ kind: "group-member", groupId: "g", memberId: "m" });
+    expect(
+      snapshot.conversations.find((conversation: { id: string }) => conversation.id === "worker-conversation").purpose,
+    ).toEqual({ kind: "group-worker", groupId: "foreign-group", memberId: "worker-member" });
+    for (const id of ["group-conv", "worker-conversation"]) {
+      const live = events.find(
+        ({ event }) => event.type === "conversation.created" && event.conversation.id === id,
+      )!.event;
+      if (live.type !== "conversation.created") throw new Error("Unexpected event");
+      expect(live.conversation.purpose).toBeDefined();
+      const raw = f.store.conversations().find((conversation) => conversation.id === id)!;
+      f.store.updateConversation({ ...raw, title: "updated" });
+      const replay = (await f.app.inject({ method: "GET", url: "/events?after=0", headers })).json().events;
+      expect(
+        replay
+          .filter(
+            ({ event }: import("@cwb/runtime-core").RuntimeEventEnvelope) =>
+              (event.type === "conversation.created" || event.type === "conversation.updated") &&
+              event.conversation.id === id,
+          )
+          .every(
+            ({ event }: { event: { conversation: import("@cwb/runtime-core").Conversation } }) =>
+              !!event.conversation.purpose,
+          ),
+      ).toBe(true);
+      expect(
+        (
+          await f.post("/cron/plans", {
+            id: "cron-" + id,
+            name: "bad group cron",
+            expression: "0 9 * * *",
+            action: { type: "agent.message", payload: { conversationId: id, input: "bypass" } },
+          })
+        ).statusCode,
+      ).toBe(409);
+    }
+    expect(f.service.health().healthy).toBe(true);
+  });
 });

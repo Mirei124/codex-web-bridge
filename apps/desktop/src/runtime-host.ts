@@ -298,6 +298,49 @@ export class RuntimeHost extends EventEmitter {
   snapshot(): Promise<RuntimeSnapshot> {
     return this.call("GET", "/snapshot");
   }
+  groups(): ReturnType<DesktopBridge["groups"]> {
+    return this.call("GET", "/groups");
+  }
+  groupSnapshot(id: string): ReturnType<DesktopBridge["groupSnapshot"]> {
+    return this.call("GET", `/groups/${encodeURIComponent(id)}/snapshot`);
+  }
+  createGroup(input: Parameters<DesktopBridge["createGroup"]>[0]): ReturnType<DesktopBridge["createGroup"]> {
+    return this.call("POST", "/groups", input);
+  }
+  postGroupMessage(
+    input: Parameters<DesktopBridge["postGroupMessage"]>[0],
+  ): ReturnType<DesktopBridge["postGroupMessage"]> {
+    const { groupId, ...body } = input;
+    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/messages`, body);
+  }
+  setGroupPaused(input: Parameters<DesktopBridge["setGroupPaused"]>[0]): ReturnType<DesktopBridge["setGroupPaused"]> {
+    const { groupId, ...body } = input;
+    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/paused`, body);
+  }
+  continueGroup(input: Parameters<DesktopBridge["continueGroup"]>[0]): ReturnType<DesktopBridge["continueGroup"]> {
+    const { groupId, ...body } = input;
+    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/continue`, body);
+  }
+  configureGroupRouting(
+    input: Parameters<DesktopBridge["configureGroupRouting"]>[0],
+  ): ReturnType<DesktopBridge["configureGroupRouting"]> {
+    const { groupId, ...body } = input;
+    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/routing`, body);
+  }
+  addRemoteGroupMember(
+    input: Parameters<DesktopBridge["addRemoteGroupMember"]>[0],
+  ): ReturnType<DesktopBridge["addRemoteGroupMember"]> {
+    const { groupId, ...body } = input;
+    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/remote-members`, body);
+  }
+  reconcileRemoteGroupMember(
+    input: Parameters<DesktopBridge["reconcileRemoteGroupMember"]>[0],
+  ): ReturnType<DesktopBridge["reconcileRemoteGroupMember"]> {
+    return this.call(
+      "POST",
+      `/groups/${encodeURIComponent(input.groupId)}/members/${encodeURIComponent(input.memberId)}/reconcile`,
+    );
+  }
   engineConfigurations(): ReturnType<DesktopBridge["engineConfigurations"]> {
     return this.call("GET", "/engine-configurations");
   }

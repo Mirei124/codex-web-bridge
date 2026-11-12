@@ -90,6 +90,55 @@ export function makeBridge(snapshot = emptySnapshot()) {
     chooseNativeEngineFile: vi.fn(
       async (_kind: "config" | "auth" | "claude-config"): Promise<string | undefined> => undefined,
     ),
+    groups: vi.fn(async (..._args: Parameters<DesktopBridge["groups"]>): ReturnType<DesktopBridge["groups"]> => []),
+    groupSnapshot: vi.fn(
+      async (..._args: Parameters<DesktopBridge["groupSnapshot"]>): ReturnType<DesktopBridge["groupSnapshot"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    createGroup: vi.fn(
+      async (..._args: Parameters<DesktopBridge["createGroup"]>): ReturnType<DesktopBridge["createGroup"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    postGroupMessage: vi.fn(
+      async (
+        ..._args: Parameters<DesktopBridge["postGroupMessage"]>
+      ): ReturnType<DesktopBridge["postGroupMessage"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    setGroupPaused: vi.fn(
+      async (..._args: Parameters<DesktopBridge["setGroupPaused"]>): ReturnType<DesktopBridge["setGroupPaused"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    continueGroup: vi.fn(
+      async (..._args: Parameters<DesktopBridge["continueGroup"]>): ReturnType<DesktopBridge["continueGroup"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    configureGroupRouting: vi.fn(
+      async (
+        ..._args: Parameters<DesktopBridge["configureGroupRouting"]>
+      ): ReturnType<DesktopBridge["configureGroupRouting"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    addRemoteGroupMember: vi.fn(
+      async (
+        ..._args: Parameters<DesktopBridge["addRemoteGroupMember"]>
+      ): ReturnType<DesktopBridge["addRemoteGroupMember"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    reconcileRemoteGroupMember: vi.fn(
+      async (
+        ..._args: Parameters<DesktopBridge["reconcileRemoteGroupMember"]>
+      ): ReturnType<DesktopBridge["reconcileRemoteGroupMember"]> => {
+        throw new Error("not configured");
+      },
+    ),
     engineConfigurations: vi.fn(async (): ReturnType<DesktopBridge["engineConfigurations"]> => []),
     previewClaudeImport: vi.fn(
       async (

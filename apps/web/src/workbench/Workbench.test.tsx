@@ -371,3 +371,28 @@ describe("persisted pending response state", () => {
     expect(screen.getByRole("button", { name: "拒绝" })).not.toBeDisabled();
   });
 });
+it("keeps server-projected group and worker conversations out of ordinary private chat navigation", async () => {
+  const { bridge } = makeBridge({
+    ...emptySnapshot(),
+    agents: [agent],
+    conversations: [
+      conversation,
+      {
+        ...conversation,
+        id: "group",
+        title: "群专用不可写",
+        purpose: { kind: "group-member", groupId: "g", memberId: "m" },
+      },
+      {
+        ...conversation,
+        id: "worker",
+        title: "远端worker不可写",
+        purpose: { kind: "group-worker", groupId: "foreign", memberId: "worker" },
+      },
+    ],
+  });
+  render(<Workbench bridge={bridge} />);
+  await screen.findByRole("button", { name: "项目讨论" });
+  expect(screen.queryByRole("button", { name: "群专用不可写" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "远端worker不可写" })).not.toBeInTheDocument();
+});

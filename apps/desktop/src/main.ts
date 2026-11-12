@@ -1,3 +1,14 @@
+import {
+  groupId,
+  createGroupInput,
+  groupMessageInput,
+  groupPauseInput,
+  groupContinueInput,
+  groupRoutingInput,
+  remoteGroupMemberInput,
+  groupMemberInput,
+} from "./group-policy.js";
+import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import { registerRemoteHandlers } from "./remote-handlers.js";
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol } from "electron";
 import { mkdirSync } from "node:fs";
@@ -52,6 +63,7 @@ let window: BrowserWindow | undefined;
 let mayExit = false;
 let host: RuntimeHost;
 let quit: QuitController;
+const groupRemoteSelections = new Map<string, RemoteDirectorySelection>();
 const selectedDirectories = new Set<string>();
 const selectedSkillDirectories = new Set<string>();
 const selectedNativeConfigs = new Set<string>(),
@@ -211,13 +223,24 @@ else {
             };
           }
         });
-      registerRemoteHandlers(handle, host, async () => {
-        const result = await dialog.showOpenDialog(window!, {
-          title: "选择 SSH 本机身份文件",
-          properties: ["openFile", "showHiddenFiles"],
-        });
-        return result.canceled ? undefined : result.filePaths[0];
-      });
+      registerRemoteHandlers(
+        handle,
+        host,
+        async () => {
+          const result = await dialog.showOpenDialog(window!, {
+            title: "选择 SSH 本机身份文件",
+            properties: ["openFile", "showHiddenFiles"],
+          });
+          return result.canceled ? undefined : result.filePaths[0];
+        },
+        (selection) => {
+          for (const [id, value] of groupRemoteSelections)
+            if (Date.parse(value.expiresAt) <= Date.now()) groupRemoteSelections.delete(id);
+          if (groupRemoteSelections.size >= 200)
+            groupRemoteSelections.delete(groupRemoteSelections.keys().next().value!);
+          groupRemoteSelections.set(selection.selectionId, selection);
+        },
+      );
       handle("workbench:state", () => host.state());
       handle("workbench:snapshot", () => host.snapshot());
       handle("workbench:choose-skill-directory", async () => {
@@ -272,6 +295,19 @@ else {
         ).add(path);
         return path;
       });
+      handle("workbench:groups", () => host.groups());
+      handle("workbench:group-snapshot", (value) => host.groupSnapshot(groupId(value)));
+      handle("workbench:create-group", (value) => host.createGroup(createGroupInput(value, selectedDirectories)));
+      handle("workbench:post-group-message", (value) => host.postGroupMessage(groupMessageInput(value)));
+      handle("workbench:set-group-paused", (value) => host.setGroupPaused(groupPauseInput(value)));
+      handle("workbench:continue-group", (value) => host.continueGroup(groupContinueInput(value)));
+      handle("workbench:configure-group-routing", (value) => host.configureGroupRouting(groupRoutingInput(value)));
+      handle("workbench:add-remote-group-member", (value) =>
+        host.addRemoteGroupMember(remoteGroupMemberInput(value, groupRemoteSelections)),
+      );
+      handle("workbench:reconcile-remote-group-member", (value) =>
+        host.reconcileRemoteGroupMember(groupMemberInput(value)),
+      );
       handle("workbench:engine-configurations", () => host.engineConfigurations());
       handle("workbench:preview-claude-import", async (value) => {
         const preview = await host.previewClaudeImport(claudeImportInput(value, selectedClaudeConfigs));

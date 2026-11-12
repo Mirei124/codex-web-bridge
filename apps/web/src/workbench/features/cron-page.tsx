@@ -276,15 +276,19 @@ export function CronPage({
                 onChange={(event) => change("conversationId", event.target.value)}
               >
                 <option value="">选择已有会话</option>
-                {snapshot?.conversations.map((conversation) => (
-                  <option key={conversation.id} value={conversation.id}>
-                    {snapshot.agents.find((agent) => agent.id === conversation.agentId)?.name ?? conversation.agentId} /{" "}
-                    {conversation.title ?? conversation.id}
-                  </option>
-                ))}
+                {snapshot?.conversations
+                  .filter((conversation) => !conversation.purpose)
+                  .map((conversation) => (
+                    <option key={conversation.id} value={conversation.id}>
+                      {snapshot.agents.find((agent) => agent.id === conversation.agentId)?.name ?? conversation.agentId}{" "}
+                      / {conversation.title ?? conversation.id}
+                    </option>
+                  ))}
               </select>
             </div>
-            {!snapshot?.conversations.length && <p className="muted">请先创建 Agent 和会话，再创建计划。</p>}
+            {!snapshot?.conversations.some((conversation) => !conversation.purpose) && (
+              <p className="muted">请先创建 Agent 和会话，再创建计划。</p>
+            )}
             <div className="field">
               <Label htmlFor="cron-expression">Cron 表达式</Label>
               <Input

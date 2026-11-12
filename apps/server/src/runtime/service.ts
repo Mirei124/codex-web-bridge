@@ -356,6 +356,11 @@ export class RuntimeService {
           throw new RuntimeServiceError("Agent 定时动作需要已有会话与非空消息", 400);
         if (!this.store.conversations().some((item) => item.id === payload.conversationId))
           throw new RuntimeServiceError("绑定会话不存在", 404);
+        if (
+          this.store.groups.conversation(payload.conversationId) ||
+          this.store.groups.workerConversation(payload.conversationId)
+        )
+          throw new RuntimeServiceError("群专用会话不能绑定普通定时消息，请通过群消息分派。", 409);
       },
       canDispatch: (run) => {
         this.assertWritable();
@@ -593,6 +598,30 @@ export class RuntimeService {
     } catch {
       return "执行失败，请核对应用配置与执行状态。";
     }
+  }
+  private projectConversation({ purpose: _untrusted, ...conversation }: Conversation): Conversation {
+    const member = this.store.groups.conversation(conversation.id),
+      worker = this.store.groups.workerConversation(conversation.id);
+    return {
+      ...conversation,
+      ...(member
+        ? { purpose: { kind: "group-member" as const, groupId: member.groupId, memberId: member.id } }
+        : worker
+          ? { purpose: { kind: "group-worker" as const, groupId: worker.groupId, memberId: worker.memberId } }
+          : {}),
+    };
+  }
+  conversationProjection(): Conversation[] {
+    return this.store.conversations().map((conversation) => this.projectConversation(conversation));
+  }
+  private projectEvent(envelope: RuntimeEventEnvelope): RuntimeEventEnvelope {
+    const event = envelope.event;
+    return event.type === "conversation.created" || event.type === "conversation.updated"
+      ? { ...envelope, event: { ...event, conversation: this.projectConversation(event.conversation) } }
+      : envelope;
+  }
+  runtimeEvents(after: number, limit: number) {
+    return this.store.eventsAfter(after, limit).map((event) => this.projectEvent(event));
   }
   createAgent(agent: Agent): Agent {
     this.assertWritable();
@@ -1175,8 +1204,9 @@ export class RuntimeService {
     }
   }
   private commit(operation: () => RuntimeEventEnvelope | undefined): void {
-    const event = this.write(operation);
-    if (!event) return;
+    const persisted = this.write(operation);
+    if (!persisted) return;
+    const event = this.write(() => this.projectEvent(persisted));
     for (const listener of this.listeners) {
       try {
         listener(event);

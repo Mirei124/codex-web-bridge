@@ -82,7 +82,9 @@ export function RemoteWorkspace({
     setSelectionGeneration(connectionGeneration);
   }, [connectionGeneration]);
   const agent = snapshot.agents.find((value) => value.id === agentId);
-  const conversation = snapshot.conversations.find((value) => value.id === conversationId && value.agentId === agentId);
+  const conversation = snapshot.conversations.find(
+    (value) => !value.purpose && value.id === conversationId && value.agentId === agentId,
+  );
   const engineInfo = snapshot.engines.find((value) => value.id === agent?.engine);
   const canWrite = writable && connected && snapshot.healthy && !snapshot.closing;
   const unavailable = !engineInfo?.available;
@@ -223,7 +225,7 @@ export function RemoteWorkspace({
           >
             <option value="">选择会话</option>
             {snapshot.conversations
-              .filter((value) => value.agentId === agentId)
+              .filter((value) => !value.purpose && value.agentId === agentId)
               .map((value) => (
                 <option key={value.id} value={value.id}>
                   {value.title ?? "会话"}

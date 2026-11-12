@@ -81,3 +81,33 @@ it("shows device timezone, fixed conversation and unknown state without allowing
   await waitFor(() => expect(bridge.runCronPlan).toHaveBeenCalledTimes(1));
   await screen.findByRole("button", { name: "核对本次触发" });
 });
+it("excludes all dedicated member/worker conversations from new cron targets", async () => {
+  const { bridge } = makeBridge(),
+    client = new CronClient(bridge),
+    snapshot = {
+      ...emptySnapshot(),
+      agents: [{ id: "a", engine: "codex" }],
+      conversations: [
+        { id: "private", agentId: "a", cwd: "/tmp", title: "普通私聊" },
+        {
+          id: "group",
+          agentId: "a",
+          cwd: "/tmp",
+          title: "群专用",
+          purpose: { kind: "group-member" as const, groupId: "g", memberId: "m" },
+        },
+        {
+          id: "worker",
+          agentId: "a",
+          cwd: "/tmp",
+          title: "worker专用",
+          purpose: { kind: "group-worker" as const, groupId: "other", memberId: "worker" },
+        },
+      ],
+    };
+  render(<CronPage client={client} snapshot={snapshot} active ready onConversation={() => {}} />);
+  await screen.findByText("Asia/Shanghai");
+  expect(screen.getByRole("option", { name: /普通私聊/ })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /群专用/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /worker专用/ })).not.toBeInTheDocument();
+});

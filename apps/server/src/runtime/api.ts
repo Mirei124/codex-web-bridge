@@ -180,7 +180,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
     engines: service.engines(),
     agents: service.store.agents(),
     resourceSelections: service.store.agents().map((agent) => service.resources.selection(agent.id)),
-    conversations: service.store.conversations(),
+    conversations: service.conversationProjection(),
     executions: service.store.executions(),
     pending: service.store.pending(),
     steering: service.store.steering(),
@@ -403,7 +403,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
   app.get<{ Querystring: { after: number; limit: number } }>(
     "/events",
     { schema: { querystring: eventQuery } },
-    async (request) => ({ events: service.store.eventsAfter(request.query.after, request.query.limit) }),
+    async (request) => ({ events: service.runtimeEvents(request.query.after, request.query.limit) }),
   );
   app.get<{ Querystring: { after: number; limit: number } }>(
     "/events/stream",
@@ -433,7 +433,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
       };
       let cursor = request.query.after;
       while (!reply.raw.writableEnded) {
-        const batch = service.store.eventsAfter(cursor, 200);
+        const batch = service.runtimeEvents(cursor, 200);
         for (const event of batch) {
           send(event);
           cursor = event.sequence;

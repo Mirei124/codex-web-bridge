@@ -1,3 +1,4 @@
+import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { RuntimeHost } from "./runtime-host.js";
 import {
   remoteHostId,
@@ -13,6 +14,7 @@ export function registerRemoteHandlers(
   handle: (channel: string, action: (value: unknown) => unknown) => void,
   host: RuntimeHost,
   chooseIdentity: () => Promise<string | undefined>,
+  onDirectorySelected?: (selection: RemoteDirectorySelection) => void,
 ) {
   const identities = new Set<string>(),
     previews = new Map<string, { fingerprint: string; expiresAt: number }>();
@@ -46,9 +48,18 @@ export function registerRemoteHandlers(
   handle("workbench:remote-directory-list", (value) =>
     host.remoteDirectoryList(remoteTargetInput(value, "directories")),
   );
-  handle("workbench:select-remote-directory", (value) =>
-    host.selectRemoteDirectory(remoteTargetInput(value, "select")),
-  );
+  handle("workbench:select-remote-directory", async (value) => {
+    const target = remoteTargetInput(value, "select"),
+      selection = await host.selectRemoteDirectory(target);
+    if (
+      selection.hostId !== target.hostId ||
+      selection.instanceId !== target.instanceId ||
+      !Number.isFinite(Date.parse(selection.expiresAt))
+    )
+      throw Object.assign(new Error("远端目录选择回执不匹配。"), { statusCode: 502 });
+    onDirectorySelected?.(selection);
+    return selection;
+  });
   handle("workbench:remote-engine-configurations", (value) =>
     host.remoteEngineConfigurations(remoteTargetInput(value, "profiles")),
   );

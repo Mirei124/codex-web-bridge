@@ -29,6 +29,12 @@ export interface Conversation {
   readonly agentId: string;
   readonly cwd: string;
   readonly title?: string;
+  /** Server-derived read-only ownership; dedicated group conversations are not private chat targets. */
+  readonly purpose?: {
+    readonly kind: "group-member" | "group-worker";
+    readonly groupId: string;
+    readonly memberId: string;
+  };
   readonly promptSnapshot?: { readonly hash: string; readonly text: string };
 }
 

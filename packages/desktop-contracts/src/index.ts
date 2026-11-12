@@ -1,6 +1,11 @@
 import type { RemoteDesktopBridge } from "./remotes.js";
 export * from "./remotes.js";
 import type {
+  Group,
+  GroupSnapshot,
+  CreateGroupInput,
+  GroupMessage,
+  RemoteGroupMemberInput,
   Agent,
   EngineAvailability,
   AgentEngineConfiguration,
@@ -65,6 +70,26 @@ export interface AgentDocuments {
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
 export interface DesktopBridge extends RemoteDesktopBridge {
+  groups(): Promise<Group[]>;
+  groupSnapshot(id: string): Promise<GroupSnapshot>;
+  createGroup(input: CreateGroupInput): Promise<GroupSnapshot>;
+  postGroupMessage(input: { groupId: string; id: string; text: string; mentions: string[] }): Promise<GroupMessage>;
+  setGroupPaused(input: { groupId: string; expectedRevision: number; paused: boolean }): Promise<Group>;
+  continueGroup(input: { groupId: string; expectedRevision: number }): Promise<Group>;
+  configureGroupRouting(input: {
+    groupId: string;
+    expectedRevision: number;
+    mode: "mentions" | "assistant";
+    assistantMemberId?: string;
+  }): Promise<Group>;
+  addRemoteGroupMember(
+    input: RemoteGroupMemberInput & { groupId: string },
+  ): Promise<import("@cwb/runtime-core").GroupMember>;
+  reconcileRemoteGroupMember(input: {
+    groupId: string;
+    memberId: string;
+  }): Promise<import("@cwb/runtime-core").GroupMember>;
+
   chooseSkillDirectory(): Promise<string | undefined>;
   skillResources(): Promise<SkillResourceSummary[]>;
   skillSource(id: string): Promise<SkillSourceInspection>;

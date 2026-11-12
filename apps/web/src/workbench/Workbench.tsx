@@ -68,7 +68,8 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const agent = snapshot?.agents.find((value) => value.id === selectedAgent);
   const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
   const conversation = snapshot?.conversations.find((value) => value.id === selectedConversation);
-  const conversations = snapshot?.conversations.filter((value) => value.agentId === selectedAgent) ?? [];
+  const conversations =
+    snapshot?.conversations.filter((value) => !value.purpose && value.agentId === selectedAgent) ?? [];
   const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
   const requests = snapshot?.pending.filter((value) => value.conversationId === selectedConversation) ?? [];
   const ready = desktop.status === "ready" && !!snapshot?.healthy && !snapshot.closing;
@@ -329,7 +330,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             ready={ready}
             onRefresh={() => void refresh()}
             onOpenConversation={(conversationId) => {
-              const value = snapshot.conversations.find((item) => item.id === conversationId);
+              const value = snapshot.conversations.find((item) => !item.purpose && item.id === conversationId);
               if (value) {
                 setSelectedAgent(value.agentId);
                 setSelectedConversation(value.id);
