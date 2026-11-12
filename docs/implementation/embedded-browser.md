@@ -213,3 +213,19 @@ message:<trigger>，续行使用browser:<intent>。迁移同事务重建deliveri
 才减used和解除自动上限暂停，manual不变；旧epoch不影响新计数，已有attempt/unknown不退。
 router来源保留原human trigger，同根执行链共享一个不可变dispatch决定，不能换执行ID或
 requestId再造outbox。普通send仍各执行独立，持久上下文和hash校验保持。
+
+## 普通会话持久续行验收（2B 第一检查点）
+
+服务端现已实现稳定 finish 意图、人工结束证明、普通会话续行和取消抑制；群聊分支在后续
+检查点完成，不将本段验证当作群聊或 Electron 浏览器端到端验收。
+
+主 Agent 独立运行真实 HTTP/SQLite、受控 HostPort 与引擎适配器验证：同 Agent FIFO 与
+原会话归属；同/不同请求 ID 唯一续行；HTTP 不能伪造系统来源；入队未开始时取消；finish
+进行中取消失败仍抑制续行且不伪报原执行停止；原执行 unknown 等待只读证明；finish 丢回执
+只核对同动作；旧宿主停止证明允许原 finish ID 在重启后完成；已取消/未知执行不自动重放；
+系统来源随事件读回。以上均通过。
+
+另使用实际 Codex 与 Claude CLI、隔离的应用配置和受控本地模型服务，分别确认原生会话 ID
+保持、接管后仅收到一次系统继续消息；接管期间取消均返回 cancelled，随后 finish 没有
+发送续行。宿主仍为受控 HostPort，并非真实 Electron/agent-browser 联调。两引擎正常退出，
+临时配置及进程清理完成。群聊、main IPC、桌面接管按钮和模型浏览器工具仍待后续接通。

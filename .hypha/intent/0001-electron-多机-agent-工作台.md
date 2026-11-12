@@ -61,7 +61,7 @@ status: in_progress
 
 群聊窄桥、中央群页及回执提示完成；主Agent真实Electron验证双引擎/SSH、助理分派、50回合暂停继续、未知不重放、重启、720px、浅深axe及离线入口，详细证据归group-desktop.md。
 
-同设备内嵌浏览器宿主1267553/5592f7e与服务端占用/接管148261b已完成，尚未接main/UI/MCP或自动继续。65项desktop及本轮203项runtime、21项storage、15项core检查和独立HTTP/SQLite/严格收尾验收通过；最终dist真实双CLI群11组回归通过，证据归embedded-browser.md。下一步2B持久finish/继续意图与私聊FIFO、群自动投递/root dispatch去重；接管期间原任务被用户取消后是否仍自动继续已提问待答，不能代选默认。随后才接真实宿主IPC、桌面与双引擎。每Agent共享浏览器与登录态、旗下会话串行，接管完成自动向原会话发送继续消息的既有决定保持；取消分支除外尚待细化。跨设备浏览器不做，真实部署和macOS最终验收继续承接。
+同设备内嵌浏览器宿主1267553/5592f7e与服务端占用/接管148261b完成；用户已确认接管期间原任务取消后不再发送继续消息，决定归decisions-2026-11-12.md。2B普通会话持久finish、严格FIFO、取消抑制及未知不重放已通过受控HTTP/SQLite和实际Codex/Claude CLI独立验证，详见embedded-browser.md；群自动投递/root dispatch去重继续实施。尚未接main/UI/MCP，不能宣称产品浏览器端到端完成。之后接真实宿主IPC、桌面与双引擎工具。每Agent共享页面/登录态，旗下会话串行；跨设备浏览器不做，真实部署和macOS最终验收继续承接。
 
 核心严格串行、SQLite/API、Codex 与 Electron/shadcn 实际工作区、Agent 文件、全局知识库、授权管理和通用 cron 的本机基础均已完成相应检查点，详细范围与限制以 Evidence 文档为准。自有 Codex 配置的服务/桌面链路及模型默认档位已独立验收。
 
@@ -164,3 +164,5 @@ Skills/MCP 服务端登记与真实双引擎执行已完成本机检查点。Ski
 - 2026-11-12：用户继续授权，群聊剩余真实桌面验收收尾；内嵌浏览器完成跨源iframe确定握手、限定CDP、独立宿主与关闭协议检查点，未接产品UI或模型工具。每Agent共享和接管后自动继续的用户决定已记录；详细验证归embedded-browser.md，下一步服务端占用/持久继续，再接桌面双引擎，Acceptance保持未勾选。
 
 - 2026-11-12：用户继续授权，完成服务端浏览器占用/接管检查点148261b；严格FIFO、写前意图、只读核对、断线/晚回执、停止证明和收尾窗口经过独立验收。详细证据归embedded-browser.md，真实桌面宿主/MCP与自动继续仍未接入。原任务取消后的finish行为已异步提问待答，2B不代选策略；下一阶段继续由本任务承接，Acceptance不勾选。
+
+- 2026-11-12：用户确认“接管期间被取消就不再发送继续消息”，结束取消分支待答；取消意图先抑制续行，原生停止状态仍需真实证明。2B普通会话持久finish、唯一续行、FIFO与重启边界经独立HTTP/SQLite及实际双CLI验证通过；群续行和root dispatch去重继续实施。详细证据归embedded-browser.md，不提前接main/UI/MCP或勾选整体验收。
