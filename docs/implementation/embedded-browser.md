@@ -214,7 +214,7 @@ message:<trigger>，续行使用browser:<intent>。迁移同事务重建deliveri
 router来源保留原human trigger，同根执行链共享一个不可变dispatch决定，不能换执行ID或
 requestId再造outbox。普通send仍各执行独立，持久上下文和hash校验保持。
 
-## 普通会话持久续行验收（2B 第一检查点）
+## 普通会话持久续行验收（2B 第一检查点，e2f6c92）
 
 服务端现已实现稳定 finish 意图、人工结束证明、普通会话续行和取消抑制；群聊分支在后续
 检查点完成，不将本段验证当作群聊或 Electron 浏览器端到端验收。
@@ -229,3 +229,43 @@ requestId再造outbox。普通send仍各执行独立，持久上下文和hash校
 保持、接管后仅收到一次系统继续消息；接管期间取消均返回 cancelled，随后 finish 没有
 发送续行。宿主仍为受控 HostPort，并非真实 Electron/agent-browser 联调。两引擎正常退出，
 临时配置及进程清理完成。群聊、main IPC、桌面接管按钮和模型浏览器工具仍待后续接通。
+
+## 群聊持久续行验收（2B 第二检查点，98cc43d）
+
+本机群续行现已使用独立 admission_key 和系统来源，不插入伪真人/成员触发消息；保留
+原投递、成员专用会话和 reply/router 目的。输入包含接管结束通知、完整原触发消息及固定
+消息上界；已有接收边界不使原请求消失，也不回退 cursor 或吞掉稍后的消息。
+
+- 自动续行按一次 Agent 回复计回合，不重置 epoch；未入队时遵守手动/50 回合暂停，
+  已入队本轮保持执行。退出时可证明从未开始的续行保存原执行、投递与已占回合，重启
+  按同 ID 继续，不重复计数；已有 attempt/nativeTurn 或 unknown 不自动重放。
+- 接管来源取消或待确认取消均抑制续行。仅本机、已抑制、attempt0、无 nativeTurn 且
+  可证明尚未进入适配器的续行退款一次；旧 epoch 不改新计数，保留手动暂停，已尝试或
+  unknown 不退款。安全重试准备边界的取消保持原 attempt/nativeTurn。
+- 助理续行沿用原路由任务唯一分派决定；roster.previousDispatch 和 receipt 可读原
+  回执，换执行 ID/请求 ID 不能再次分派。root 身份从本机持久续行链核对，不接受调用方
+  任意指定；远端 worker 不接受这一浏览器续行 root 范围，普通群 send 仍按执行独立。
+- SQLite 同事务演进投递及回合槽位表，保留原 ID、rowid 相对顺序、槽位、索引及外键；
+  普通投递键为 message:<trigger>，续行为 browser:<intent>。迁移失败保留旧表/数据，
+  初始化失败关闭存储连接，不增加旧版执行兼容路径。
+
+主 Agent 独立验收全部通过：旧 2A 实库迁移及故意引入外键错误后的回滚，逐字段检查
+旧投递、FIFO、原生身份、cursor、暂停、回合槽位及 foreign_key_check；真实 HTTP/SQLite
+验证手动暂停后恢复、原请求不受 cursor 推进影响、50 回合处取消只退款一次且保留手动
+暂停、旧 epoch 退款及已入队续行在手动暂停状态下退出/重启恢复且不重复计数；冻结上界后的
+新群消息单独投递，没有被续行吞掉。
+
+实际 Codex/Claude CLI + 原生 scoped MCP + 受控模型分别验证：原助理 dispatch 后接管，
+在原生同会话续行，读取旧分派回执，使用新请求 ID 再分派被拒绝；只有一次目标投递，
+原助理/目标成员/续行合计 3 次自动回复，没有伪真人消息。Claude 的原生审批仅由测试
+夹具对本次 router 执行、固定 roster/receipt/dispatch 参数逐项核对后接受，没有通用
+自动审批。两引擎正常退出及临时数据清理完成。
+
+最终群构建另复验普通会话 HTTP 9 类边界、实际双 CLI 同会话唯一续行/取消不补发，及
+既有真实双 CLI 群聊 11 类回归，全部通过。这里使用受控 HostPort；真实 Electron 宿主
+IPC、产品接管按钮和浏览器模型工具尚未接入，下一检查点继续实现这些部分。跨设备
+浏览器、子话题、Memory 整理/背景注入范围保持既定后置决定。
+
+最终检查：server-runtime 221/221、storage 25/25、runtime-core 16/16，core/storage/server
+构建及全仓格式/类型检查均通过。新增永久回归包含连续 router 续行根身份、worker
+拒绝本机 root、严格退款/unknown 不退、已入队暂停跨重启，以及迁移成功和失败回滚。
