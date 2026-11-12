@@ -29,7 +29,7 @@
 
 ## 工具边界
 
-计划工具为roster、send_to_members、router专用dispatch和按requestId只读查receipt。
+已提供工具roster、send_to_members、router专用dispatch和按requestId只读查receipt。
 动作包含稳定requestId，同身份同内容只读，内容冲突拒绝。正文里的@不构成路由，不能
 由模型传自由author/群/执行/epoch冒充身份，不允许把自己作为@目标；不提供wait。
 
@@ -60,3 +60,41 @@ roster/purpose等由受控投递上下文固定，其hash纳入幂等身份。
 验收覆盖稳定requestId、回执丢失、取消/旧cap、跨成员越权、坏roster/context、outbox导入
 去重与ACK丢失、模式快照、两种暂停、50边界、旧epoch、同AgentFIFO及不同Agent独立执行。
 子话题、Memory整理/额外背景注入、浏览器跨设备调用均不在本批。
+
+## 已实现及独立验收
+
+2026-11-12：预算基础e938738、受限群工具ac4ffec与助理路由cddc7e5完成本批后端链路。
+群API提供routing配置、continue和原有暂停入口，Electron窄桥及群聊界面尚未接入。
+真人显式@不消耗自动额度；助理处理未@真人消息、工具@和助理分派后的目标回复各计1次，
+工具调用本身不另计。普通reply无dispatch权限；router每次执行只允许一个不可变分派决定。
+
+分派写入新的群转交消息，包含原真人消息ID与正文；目标已经处理过更新消息时，仍能收到
+迟到分派的原任务，不回退completedThrough。消息的mode/助理选择在保存时冻结，后改配置
+不改变已保存的router授权。外发动作先持久outbox，协调端原子导入后确认，ACK丢失只重核
+同一回执，不重放业务；已结束源会话的outbox也继续回收。远端同步错误通过成员outboxError
+显示，不静默伪装同步成功，也不让单个成员故障拖垮整个运行时。
+
+主Agent使用独立临时HOME/dataDir、真实Codex/Claude CLI与本地受控模型完成以下验收，
+模型不访问公共供应商，正常IPC退出均为0，owned进程和数据清理：
+
+- 本机9组：两种引擎均原生调用群MCP并让另一引擎实际回复；相同requestId去重，内容冲突
+  拒绝且运行时健康；真人@不扣自动预算。真实Claude的私密运行配置取得测试cap后，验证
+  错误Origin/协议版本、主API复用、自己/外部成员/自由author均拒绝；取消后旧cap为401。
+  cap不在应用SQLite/WAL、公开snapshot或受控模型请求中。Claude临时私密MCP文件在运行中
+  包含header属原生传输需要；不承诺同OS账户的任意shell无法读取该账户自己的文件。
+- 远端5组：真实SSH转发的远端Codex已开始后断SSH，原生群工具仍在远端落盘；源结束后
+  显式重连，手动暂停期间只导入不派发；恢复后远端Claude仅执行一次，退出严格停止远端。
+- 助理5组：真人未@只交Codex助理直接答，正文普通@不路由；原生dispatch使Claude实际
+  回复一次且不再唤醒助理；真人显式@绕过助理且不扣自动预算；模式变更只影响新消息。
+- 额度4组：实际双引擎连续协作完成1次真人显式@及50次自动回复，第51个自动项保持pending；
+  continue后使用新epoch完成余下2次，没有重放旧回复；新真人消息清零但保留manual暂停，
+  重复真人消息ID不重复重置epoch；正常严格退出。
+
+子Agent定向回归另外覆盖已应用ACK丢失、旧epoch退款、未知结果不退款、消息模式快照、
+迟到dispatch与游标、body解析期间取消、内置资源命名冲突及普通资源合并。本批不声称已完成
+Electron群聊交互或物理设备部署，下一步接桌面窄桥、中央群聊页面及真实桌面验收。
+
+最终回归：子Agent运行194/194项（运行时174、存储20，共30文件），依赖/服务构建及
+全仓类型、格式检查通过。主Agent另在最终dist复跑既有14组真实SSH回归，覆盖应用后丢
+投递/绑定回执、显式重连/重启、原native身份、严格FIFO、同设备不同Agent独立执行及
+换空远端dataDir拒绝自动重绑，全部通过。未增加远端自动连接、未知业务重放或cron恢复。

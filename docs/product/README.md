@@ -25,8 +25,9 @@
 [远端运行时](../implementation/remote-runtime.md)及[设备桌面证据](../implementation/remote-desktop.md)。
 后续继续群聊、同设备内嵌浏览器等；子话题本版推迟，浏览器跨设备调用不做。远端 cron 分批恢复、部署与安装包验收仍未完成。
 
-本机与 SSH 跨设备显式 @ 群聊后端已完成受控真实双引擎验证；受限群工具、助理分派
-和群聊页面仍在后续阶段，见[群聊实施记录](../implementation/group-chat.md)。
+本机与 SSH 跨设备群聊、受限群工具、助理分派和50回合门禁后端已完成受控真实双引擎验证；
+Electron群聊页面尚待接入，见[群聊实施记录](../implementation/group-chat.md)及
+[群工具与助理分派](../implementation/group-collaboration.md)。
 
 需求与详细执行证据以此目录为准；Hypha 长期任务 `0001` 链接本目录，维护总体阶段和验收。原始用户决策保留在背景和确认清单，第二轮中标为建议的部分仍待确认，不另建重复知识条目。
 
