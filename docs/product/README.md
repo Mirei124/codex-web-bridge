@@ -31,7 +31,8 @@ Electron中央群聊页、本机/远端成员选择及执行授权入口已接�
 [群聊实施记录](../implementation/group-chat.md)及[群工具与助理分派](../implementation/group-collaboration.md)。
 
 同设备内嵌浏览器已完成独立宿主检查点及真实Electron原生操作、接管收尾和Agent数据隔离
-验证；尚未接入产品界面或模型工具。下一步为服务端占用、持久继续消息，再接桌面和双引擎，
+验证；服务端持久占用、接管和显式核对也已完成。尚未接入产品界面或模型工具，下一步为
+持久继续消息（取消原任务后的策略待答），再接桌面和双引擎，
 见[内嵌浏览器实施记录](../implementation/embedded-browser.md)。
 
 Codex另已支持显式导入ChatGPT登录auth.json、失效提醒和同配置重新导入，真实CLI及

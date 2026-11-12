@@ -144,3 +144,39 @@ GET只读持久投影；显式核对只查询原action，不重发操作。重�
 已向用户询问：人工接管期间原任务被用户取消后，finish是否仍自动继续。答复前只实现与
 该取舍无关的占用/接管部分，不把推荐选项当作确认。现有每Agent归属、自动继续、严格串行、
 群暂停/预算及上下文后置等已确认决定不重新询问。
+
+## 服务端占用/接管检查点（2A）
+
+148261b完成共享browser契约、SQLite BrowserLedger、BrowserService与固定HTTP接口。
+宿主通过RuntimeServiceOptions.browserHost可信注入；默认未注入时写入返回503，未接入
+Electron父子IPC、主界面或模型MCP。本批也未实现finish、自动继续或群续行，不宣称
+浏览器端到端产品已可用。
+
+- 内部claim仅接受实际core与持久记录均为running的同Agent/会话/attempt；HTTP没有claim、
+  host注册或任意URL/CDP入口。每Agent控制串行、不同Agent独立，人工接管保留原来源。
+- GET /browsers、Agent快照和operation只读；takeovers写前意图，宿主确认后human。
+  显式POST reconcile只inspect原action，不重复grant/fence，不复活旧grant租约。
+  同ID先回读原operation再CAS；历史ID在后续动作后也返回自身回执，不冒充最新动作。
+- 宿主断线立即撤销可用性并持久fenced/unknown，晚到ACK不恢复leased/human。
+  已结束执行的迟到grant同样不能恢复租约。未确认控制动作不允许换ID盲重发。
+- receipt严格校验身份及字段白名单，额外secret字段拒绝，不进入DB或DTO。持久的
+  host/runtime/generation是非秘密关联ID，不是宿主认证凭据。
+- 严格退出记录同宿主stopProof；缺失或不同宿主不能替历史资源宣称停止成功。
+  已确认关闭、没有未完接管来源的浏览器，重启可为新的active执行授予全新lease；
+  不是恢复旧租约。人工接管来源跨重启保留，继续流程待2B。
+
+native completion新增浏览器清理后，发现持久终态与核心队列终态之间存在收尾窗口。
+最终同时追踪wrapperSettled/coreTerminal，匹配当前attempt记录，完成/取消均需实际收尾；
+停止有界等待10秒，超时明确失败、数据连接保留，不削弱stillOwned或远端仅断开退出证明。
+
+验证：server-runtime203/203（browser22）、storage21/21、core15/15，相关构建和全仓
+类型/格式检查通过。未变更旧ServerEvent或新增RuntimeServiceEvent，既有共享路由保持。
+主Agent独立真实HTTP/SQLite验证占用、FIFO、幂等、丢回执只读恢复、断线晚ACK、停止失败
+重试、无宿主重启不伪造证明及确认停止后的新lease；这些使用受控HostPort和引擎适配器，
+不是Electron/nativeMCP端到端验收。另独立延迟完成/取消wrapper均验证严格等待且退出0。
+最终dist复跑原有11组真实Codex/Claude群回归，含未收消息、排队、暂停、重启原生身份及
+严格退出0，全部通过；fixture临时HOME与模型回环独立，不访问公共模型服务。
+
+下一步2B：持久finish/继续意图、私聊FIFO及群自动投递/root dispatch去重。
+“接管期间原任务已被用户取消后，接管完成是否仍自动继续”尚待用户答复，当前没有选择
+默认策略。其后再接真实宿主IPC、桌面及双引擎工具，仍不扩张跨设备浏览器或Memory注入。
