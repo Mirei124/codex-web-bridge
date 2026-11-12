@@ -29,6 +29,10 @@
 Electron群聊页面尚待接入，见[群聊实施记录](../implementation/group-chat.md)及
 [群工具与助理分派](../implementation/group-collaboration.md)。
 
+Codex另已支持显式导入ChatGPT登录auth.json、失效提醒和同配置重新导入，真实CLI及
+Electron链路见[ChatGPT登录导入](../implementation/chatgpt-auth-import.md)。不自动登录、
+刷新或写回原生配置。
+
 需求与详细执行证据以此目录为准；Hypha 长期任务 `0001` 链接本目录，维护总体阶段和验收。原始用户决策保留在背景和确认清单，第二轮中标为建议的部分仍待确认，不另建重复知识条目。
 
 ## 变更记录

@@ -5,6 +5,10 @@
 不删除或持续修改原生 CLI 文件。Codex/Claude 的本机服务与桌面配置已接通，Claude 桌面
 验收见文末。各引擎的认证及控制能力分别验证，不共用能力声明。
 
+2026-11-12更新：已增加Codex ChatGPT登录文件导入与显式重新导入，失效后提醒用户原生登录，
+不实现自动刷新。最新实现和验收见[ChatGPT登录导入](chatgpt-auth-import.md)；下文首阶段
+“OAuth不支持”描述保留为历史检查点，不代表当前ChatGPT支持范围。Keyring等其他来源仍未接通。
+
 ## 检查点：受控导入与私密存储
 
 服务端 feature 位于 `apps/server/src/runtime/engine-configuration`，使用固定版本

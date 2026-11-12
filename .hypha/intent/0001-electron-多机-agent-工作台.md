@@ -51,6 +51,8 @@ status: in_progress
 
 - docs/implementation/group-collaboration.md：受限群工具、持久outbox、助理分派与50回合门禁后端及真实双引擎/SSH验收；群聊界面待接入。
 
+- docs/implementation/chatgpt-auth-import.md：Codex ChatGPT文件导入、失效停止、同配置重新导入和真实CLI/Electron验收，覆盖原首阶段OAuth未支持限制。
+
 ## Next Step
 
 群聊后端已完成本机/SSH跨设备、受限MCP/Skill、outbox恢复、助理分派与50回合门禁。194项运行时/存储回归及主Agent独立双CLI/SSH、实际50次自动回复验收通过；证据归group-collaboration.md。下一步为Electron窄桥与中央群聊页面，然后继续同设备内嵌浏览器等既定模块。当前不需要新增设备阻塞开发，真实物理机部署验收另行推进。
@@ -148,3 +150,5 @@ Skills/MCP 服务端登记与真实双引擎执行已完成本机检查点。Ski
 - 2026-11-12：用户继续并询问是否需要新设备；当前使用隔离SSH、真实回环与双CLI调试，真实设备部署仍单独验收。跨设备后端f5070f6完成持久worker绑定/投递receipt、同数据新实例核对、未知不重发、设备作用域成员、暂停/退出在途门禁及公平调度。179项运行时/18项存储、构建/全仓检查、独立SSH14组和原本机11组全部通过，owned临时资源清理。细节归group-chat.md；受限工具、助理分派与界面继续承接，不将本批当作群聊整体完成。
 
 - 2026-11-12：用户确认自动Agent回复计回合、助理可直接答或显式工具分派、普通回复不唤醒助理、新真人消息解除上限暂停但保留手动暂停。预算e938738、工具ac4ffec及助理路由后端完成；194项相关回归、真实双CLI双向工具/助理分派、断SSH后outbox恢复与连续50次自动回复验收通过。细节归group-collaboration.md，下一步Electron群聊窄桥及界面；不新增Memory注入、子话题或跨设备浏览器，Acceptance保持未勾选。
+
+- 2026-11-12：用户要求导入ChatGPT账号登录，失效后提醒其在原生Codex重新登录再读取auth.json。后端6c8da4e与桌面e8b193c完成外部访问凭据、官方路由锁、失效门禁及同配置重新导入，不复制刷新令牌、不自动刷新或重放未知执行。主Agent真实CLI8组、实际Electron原生文件选择/401状态/冲突恢复/同ID更新/隔离世界400/浅深axe及正常退出验收通过，证据归chatgpt-auth-import.md。仍继续既定群聊界面等阶段，Acceptance保持未勾选。
