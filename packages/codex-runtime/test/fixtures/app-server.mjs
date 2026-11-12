@@ -6,6 +6,7 @@ const input = createInterface({ input: process.stdin });
 const send = (message) => process.stdout.write(JSON.stringify(message) + "\n");
 const result = (id, value) => send({ id, result: value });
 const notify = (method, params) => send({ method, params });
+let externalLogin = false;
 let threadId = "native-thread";
 let developerInstructions;
 let hasBaseOverride;
@@ -17,6 +18,18 @@ const complete = (status = "completed") =>
   notify("turn/completed", { threadId, turn: { id: turnId, status, error: null } });
 input.on("line", (line) => {
   const rpc = JSON.parse(line);
+  if (rpc.id === "refresh-1" && rpc.error) writeFileSync(join(process.cwd(), "refresh-rejected"), "rejected");
+  if (rpc.method === "account/login/start") {
+    if (
+      rpc.params.type !== "chatgptAuthTokens" ||
+      rpc.params.accessToken !== "external-fake-token" ||
+      rpc.params.chatgptAccountId !== "qa-account" ||
+      rpc.params.chatgptPlanType !== "plus"
+    )
+      throw new Error("External login fields wrong");
+    externalLogin = true;
+    result(rpc.id, { type: "chatgptAuthTokens" });
+  }
   if (rpc.method === "initialize") {
     if (mode !== "no-init") result(rpc.id, {});
   }
@@ -98,6 +111,17 @@ input.on("line", (line) => {
       return;
     }
     result(rpc.id, { turn: { id: turnId } });
+    if (mode === "auth-complete" || mode === "auth-refresh") {
+      if (!externalLogin) throw new Error("Turn before external login");
+      writeFileSync(join(process.cwd(), "auth-turn-count"), "1");
+      if (mode === "auth-refresh") {
+        send({ id: "refresh-1", method: "account/chatgptAuthTokens/refresh", params: { reason: "unauthorized" } });
+        return;
+      }
+      notify("item/agentMessage/delta", { threadId, turnId, delta: "external-authenticated" });
+      complete();
+      return;
+    }
     notify("item/agentMessage/delta", { threadId, turnId: "wrong", delta: "wrong" });
     if (mode === "catalog") {
       notify("item/agentMessage/delta", {

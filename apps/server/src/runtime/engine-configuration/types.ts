@@ -2,6 +2,7 @@ import type {
   EngineConfigurationSummary as ConfigurationSummary,
   EngineImportPreview as ImportPreview,
 } from "@cwb/runtime-core";
+import type { ChatgptAuthentication } from "./chatgpt-auth.js";
 export type { ConfigurationSummary, ImportPreview };
 export interface CodexConfiguration {
   readonly id: string;
@@ -12,7 +13,8 @@ export interface CodexConfiguration {
   readonly baseUrl: string;
   readonly reasoningEffort?: string;
   /** Secrets never leave this private server-side representation. */
-  readonly authentication: { readonly kind: "api-key"; readonly key: string } | { readonly kind: "none" };
+  readonly authentication:
+    { readonly kind: "api-key"; readonly key: string } | { readonly kind: "none" } | ChatgptAuthentication;
 }
 export interface ClaudeConfiguration extends Omit<CodexConfiguration, "engine" | "reasoningEffort" | "authentication"> {
   readonly engine: "claude";

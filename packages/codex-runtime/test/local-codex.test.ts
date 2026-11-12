@@ -1,4 +1,4 @@
-import { NativeActionRejected, type NativeMcpServer, type NativeSkill } from "@cwb/runtime-core";
+import { EngineOutcomeUnknown, NativeActionRejected, type NativeMcpServer, type NativeSkill } from "@cwb/runtime-core";
 import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +27,7 @@ async function setup(
   promptSnapshot?: { text: string; hash: string },
   mcpServers?: Record<string, NativeMcpServer>,
   skills?: readonly NativeSkill[],
+  chatgpt = false,
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "cwb-runtime-fixture-"));
   directories.push(cwd);
@@ -34,11 +35,28 @@ async function setup(
   const pending: CodexPendingRequest[] = [];
   const saved: string[] = [];
   const resolved: Array<string | number> = [];
+  const authenticationRequired: string[] = [];
   const adapter = new LocalCodexAdapter({
     executable: process.execPath,
-    ...(mcpServers || skills
+    ...(mcpServers || skills || chatgpt
       ? {
-          prepareLaunch: () => ({ environment: {}, model: "fixture", reasoningEffort: "low", mcpServers, skills }),
+          prepareLaunch: () => ({
+            environment: {},
+            model: "fixture",
+            reasoningEffort: "low",
+            mcpServers,
+            skills,
+            ...(chatgpt
+              ? {
+                  chatgptAuth: {
+                    accessToken: "external-fake-token",
+                    accountId: "qa-account",
+                    planType: "plus",
+                    expiresAt: Date.now() + 3600000,
+                  },
+                }
+              : {}),
+          }),
           onReasoningEffortResolved: async () => {},
         }
       : {}),
@@ -49,6 +67,9 @@ async function setup(
         sessions.set(id, native);
         saved.push(native);
       },
+    },
+    onAuthenticationRequired: (id) => {
+      authenticationRequired.push(id);
     },
     onPendingRequest: async (request) => {
       pending.push(request);
@@ -83,6 +104,7 @@ async function setup(
     runtime,
     submit,
     pending,
+    authenticationRequired,
     saved,
     output,
     resolved,
@@ -94,6 +116,40 @@ async function setup(
 }
 
 describe("local Codex subprocess adapter (controlled fixture, no model)", () => {
+  it("logs in with external tokens before any turn without persisting credentials", async () => {
+    const { runtime, submit, output } = await setup("auth-complete", undefined, undefined, undefined, undefined, true);
+    submit("external");
+    await vi.waitFor(() => expect(runtime.getExecution("external").status).toBe("completed"));
+    expect(output.join("")).toBe("external-authenticated");
+  });
+  it("stops on the first host refresh request, marks authentication invalid and preserves unknown without retrying", async () => {
+    const { adapter, runtime, submit, authenticationRequired, cwd } = await setup(
+      "auth-refresh",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    const failures: unknown[] = [],
+      start = adapter.start.bind(adapter);
+    vi.spyOn(adapter, "start").mockImplementation((request) => {
+      const handle = start(request);
+      void handle.completion.catch((error) => {
+        failures.push(error);
+      });
+      return handle;
+    });
+    submit("expired");
+    await vi.waitFor(() => expect(failures[0]).toBeInstanceOf(EngineOutcomeUnknown));
+    expect(runtime.getExecution("expired").status).toBe("failed"); // The service owns durable unknown projection.
+
+    expect(authenticationRequired).toEqual(["expired"]);
+    expect(runtime.getExecution("expired").attempts).toBe(1);
+    expect(runtime.getExecution("expired").error).toContain("重新导入");
+    expect(await readFile(join(cwd, "auth-turn-count"), "utf8")).toBe("1");
+    await expect(readFile(join(cwd, "refresh-rejected"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
   it("checks the exact plugin-qualified Skill path before binding a fresh session and allows correction after native load failure", async () => {
     const pluginPath = await mkdtemp(join(tmpdir(), "cwb-codex-skill-container-"));
     directories.push(pluginPath);

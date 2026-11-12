@@ -1,3 +1,9 @@
+import {
+  chatgptEndpoint,
+  readChatgptAuthentication,
+  safeFieldNames,
+  type ChatgptAuthentication,
+} from "./chatgpt-auth.js";
 import { parse } from "smol-toml";
 import type { CodexConfiguration, ImportPreview } from "./types.js";
 import { EngineConfigurationError } from "./types.js";
@@ -39,6 +45,14 @@ export function parseNativeCodex(
     "cli_auth_credentials_store",
   ]);
   const excluded = new Set([
+    "model_context_window",
+    "model_auto_compact_token_limit",
+    "tui",
+    "status_line",
+    "analytics",
+    "feedback",
+    "windows",
+    "shell_environment_policy",
     "sandbox_mode",
     "sandbox_workspace_write",
     "approval_policy",
@@ -63,7 +77,9 @@ export function parseNativeCodex(
     "hide_agent_reasoning",
   ]);
   if (Object.keys(config).some((key) => excluded.has(key)))
-    exclusions.push("已排除执行策略、提示词、hooks、MCP、skills 等非连接配置，不会执行或启用其中内容。");
+    exclusions.push(
+      `已排除非连接配置字段：${safeFieldNames(Object.keys(config).filter((key) => excluded.has(key)))}；不会执行或启用其中内容。`,
+    );
   if (config.profile !== undefined) issues.push("当前选中了原生 profile，首阶段尚不支持其合并语义。");
   if (config.profiles !== undefined) exclusions.push("未导入未选中的原生 profiles；首阶段仅识别当前顶层配置。");
   if (
@@ -71,7 +87,9 @@ export function parseNativeCodex(
       (key) => !relevant.has(key) && !excluded.has(key) && !["profile", "profiles"].includes(key),
     )
   )
-    issues.push("存在首阶段未支持的模型、路由、认证或其他顶层字段，不能忽略后导入。");
+    issues.push(
+      `存在未支持的顶层字段：${safeFieldNames(Object.keys(config).filter((key) => !relevant.has(key) && !excluded.has(key) && !["profile", "profiles"].includes(key)))}；不能忽略后导入。`,
+    );
   if (
     config.cli_auth_credentials_store !== undefined &&
     (typeof config.cli_auth_credentials_store !== "string" ||
@@ -141,6 +159,7 @@ export function parseNativeCodex(
   } catch {
     issues.push("供应商地址无效或含认证/查询信息；未回显地址。");
   }
+  let chatgpt: ChatgptAuthentication | undefined;
   let key: string | undefined,
     authentication: ImportPreview["authentication"] = "none";
   const officialAuth = providerId === "openai" || provider.requires_openai_auth === true;
@@ -157,7 +176,22 @@ export function parseNativeCodex(
   } else if (officialAuth) {
     if (config.cli_auth_credentials_store === "keyring" || config.cli_auth_credentials_store === "ephemeral")
       authentication = "unsupported";
-    else if (
+    else if (auth.tokens !== undefined && (auth.auth_mode === undefined || auth.auth_mode === "chatgpt")) {
+      try {
+        chatgpt = readChatgptAuthentication(authText!);
+        authentication = "chatgpt";
+        if (providerId !== "openai" || provider.base_url !== undefined) {
+          issues.push("ChatGPT登录仅支持官方内置路由，不能发送到自定义地址。");
+        } else {
+          baseUrl = chatgptEndpoint;
+          endpointOrigin = new URL(chatgptEndpoint).origin;
+        }
+        exclusions.push("仅导入当前access token及必要账号/到期信息；不保存id_token、refresh_token或执行自动刷新。");
+      } catch (error) {
+        issues.push(error instanceof EngineConfigurationError ? error.message : "ChatGPT登录信息不可用。");
+        authentication = "unsupported";
+      }
+    } else if (
       auth.tokens !== undefined ||
       (auth.auth_mode !== undefined &&
         (typeof auth.auth_mode !== "string" || !["apikey", "api_key"].includes(auth.auth_mode)))
@@ -173,7 +207,8 @@ export function parseNativeCodex(
     authentication = "unsupported";
   }
   if (authentication === "missing") issues.push("所需认证密钥缺失，不能将该配置标为可执行。");
-  if (authentication === "unsupported") issues.push("首阶段未支持此认证来源（OAuth、Keyring 或其他认证格式）。");
+  if (authentication === "unsupported")
+    issues.push("当前认证来源或格式不受支持；支持API Key或有效的ChatGPT登录文件，尚不支持Keyring等来源。");
   const tokens = record(auth.tokens) ? auth.tokens : {};
   const headers = record(provider.http_headers) ? Object.values(provider.http_headers) : [];
   const envHeaders = record(provider.env_http_headers)
@@ -207,7 +242,7 @@ export function parseNativeCodex(
     model: safeModel,
     endpointOrigin,
     authentication,
-    issues,
+    issues: issues.map((issue) => secrets.reduce((text, secret) => text.replaceAll(secret, "[已隐藏字段]"), issue)),
     exclusions,
   };
   return {
@@ -219,7 +254,7 @@ export function parseNativeCodex(
             model,
             baseUrl,
             ...(typeof effort === "string" ? { reasoningEffort: effort } : {}),
-            authentication: key ? { kind: "api-key" as const, key } : { kind: "none" as const },
+            authentication: chatgpt ?? (key ? { kind: "api-key" as const, key } : { kind: "none" as const }),
           },
         }
       : {}),

@@ -56,7 +56,7 @@ export function prepareOwnedHome(home: string, profile: CodexConfiguration): voi
         name: "Application-managed",
         base_url: profile.baseUrl,
         wire_api: "responses",
-        requires_openai_auth: false,
+        requires_openai_auth: profile.authentication.kind === "chatgpt",
         supports_websockets: false,
         ...(profile.authentication.kind === "api-key" ? { env_key: "CWB_CODEX_API_KEY" } : {}),
       },
@@ -66,6 +66,7 @@ export function prepareOwnedHome(home: string, profile: CodexConfiguration): voi
       ...(process.env.HOME ? { set: { HOME: process.env.HOME } } : {}),
     },
     skills: { bundled: { enabled: false } },
+    features: { apps: false },
   };
   const path = join(home, "config.toml");
   let hash: string | null = null;
@@ -77,7 +78,14 @@ export function prepareOwnedHome(home: string, profile: CodexConfiguration): voi
   saveMarkdown(path, hash, stringify(document));
 }
 export function redact(text: string, profile: EngineConfiguration, additional: readonly string[] = []): string {
-  const keys = [...(profile.authentication.kind === "api-key" ? [profile.authentication.key] : []), ...additional]
+  const keys = [
+    ...(profile.authentication.kind === "api-key"
+      ? [profile.authentication.key]
+      : profile.authentication.kind === "chatgpt"
+        ? [profile.authentication.accessToken]
+        : []),
+    ...additional,
+  ]
     .filter(Boolean)
     .sort((a, b) => b.length - a.length);
   return new SecretOutput(keys).push(text, true);

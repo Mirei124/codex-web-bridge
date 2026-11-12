@@ -43,6 +43,12 @@ export interface CodexLaunchOptions {
   readonly environment: NodeJS.ProcessEnv;
   readonly model: string;
   readonly reasoningEffort?: string;
+  readonly chatgptAuth?: {
+    readonly accessToken: string;
+    readonly accountId: string;
+    readonly planType?: string;
+    readonly expiresAt: number;
+  };
   readonly mcpServers?: Readonly<Record<string, NativeMcpServer>>;
   readonly skills?: readonly NativeSkill[];
 }
@@ -59,6 +65,7 @@ export interface LocalCodexOptions {
   onTurnStarted?(executionId: string, nativeThreadId: string, nativeTurnId: string): Promise<void>;
   onRequestResolved?(executionId: string, requestId: string | number, target: NativeRequestTarget): Promise<void>;
   onLifecycleError?(executionId: string, error: unknown): void;
+  onAuthenticationRequired?(executionId: string): void;
   /** Test seam for an actual JSONL fixture subprocess; production uses Codex's stdio transport. */
   transportFactory?: (cwd: string) => StdioCodexTransport;
   requestTimeoutMs?: number;
@@ -244,6 +251,21 @@ export class LocalCodexAdapter implements EngineAdapter {
       }
     };
     const onRequest = (rpc: RpcServerRequest) => {
+      if (rpc.method === "account/chatgptAuthTokens/refresh" && launch?.chatgptAuth) {
+        if (finishing) return;
+        let failure: unknown = new EngineFailure(
+          "ChatGPT 登录已失效，请在原生 Codex 重新登录，再显式重新导入 auth.json；应用不会自动刷新。",
+          false,
+        );
+        try {
+          this.options.onAuthenticationRequired?.(request.execution.id);
+        } catch (error) {
+          failure = error;
+        }
+        // Do not reject-and-continue: the native client otherwise retries refresh/model requests.
+        fail(failure);
+        return;
+      }
       const params = rpc.params as Record<string, Json> | undefined;
       if (startingTurn) {
         earlyRequests.push(rpc);
@@ -364,6 +386,29 @@ export class LocalCodexAdapter implements EngineAdapter {
     void (async () => {
       await client.connect();
       if (stopping()) return;
+      if (launch?.chatgptAuth) {
+        if (launch.chatgptAuth.expiresAt <= Date.now()) {
+          this.options.onAuthenticationRequired?.(request.execution.id);
+          throw new EngineFailure("ChatGPT 登录已过期，请在原生 Codex 重新登录后重新导入 auth.json。", false);
+        }
+        try {
+          await client.request("account/login/start", {
+            type: "chatgptAuthTokens",
+            accessToken: launch.chatgptAuth.accessToken,
+            chatgptAccountId: launch.chatgptAuth.accountId,
+            ...(launch.chatgptAuth.planType ? { chatgptPlanType: launch.chatgptAuth.planType } : {}),
+          });
+        } catch (error) {
+          if (error instanceof CodexRpcError) {
+            if (error.code === -32601)
+              throw new EngineFailure("当前Codex不支持外部ChatGPT登录，请升级原生Codex后重试。", false);
+            this.options.onAuthenticationRequired?.(request.execution.id);
+            throw new EngineFailure("ChatGPT登录被拒绝，请在原生Codex重新登录后显式重新导入auth.json。", false);
+          }
+          throw error;
+        }
+        if (stopping()) return;
+      }
       let effort = launch?.reasoningEffort;
       if (launch && !effort) {
         const cursors = new Set<string>();

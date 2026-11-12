@@ -1,3 +1,4 @@
+import { reimportChatgptMessage } from "./engine-configuration/chatgpt-auth.js";
 import { RuntimeShutdownError } from "./service-errors.js";
 import { RemoteHostService } from "./remotes/service.js";
 import {
@@ -209,10 +210,16 @@ export class RuntimeService {
               this.store.execution(request.execution.id)?.resources ?? [],
             ),
           ),
+          ...(profile.authentication.kind === "chatgpt" ? { chatgptAuth: profile.authentication } : {}),
           model: profile.model,
           reasoningEffort:
             this.store.execution(request.execution.id)?.resolvedReasoningEffort ?? profile.reasoningEffort,
         };
+      },
+      onAuthenticationRequired: (id) => {
+        const profile = this.executionConfiguration(id);
+        if (profile.authentication.kind === "chatgpt")
+          this.write(() => this.engineConfigurations.store.invalidate(profile.id, profile.revision));
       },
       onReasoningEffortResolved: async (id, effort) => {
         const current = this.store.execution(id)!;
@@ -1035,6 +1042,12 @@ export class RuntimeService {
     let resources: ReturnType<ResourceService["freeze"]>;
     try {
       profile = this.executionConfiguration(request.execution.id);
+      if (
+        profile.authentication.kind === "chatgpt" &&
+        (profile.authentication.expiresAt <= Date.now() ||
+          this.engineConfigurations.store.invalidated(profile.id, profile.revision))
+      )
+        throw new EngineConfigurationError(reimportChatgptMessage, 422);
       resources = this.resources.freeze(
         request.execution.agentId,
         this.store.execution(request.execution.id)?.resources,
@@ -1044,7 +1057,9 @@ export class RuntimeService {
     } catch (error) {
       this.groupTools.release(request.execution.id, request.execution.attempts);
       const failure = new EngineFailure(
-        error instanceof ResourceError ? error.message : "应用引擎或资源配置不可用，尚未启动原生执行。",
+        error instanceof ResourceError || error instanceof EngineConfigurationError
+          ? error.message
+          : "应用引擎或资源配置不可用，尚未启动原生执行。",
         false,
       );
       this.commit(() =>
@@ -1058,7 +1073,11 @@ export class RuntimeService {
     }
     const resourceSecrets = [...this.resources.secrets(resources), ...this.groupTools.secrets(request.execution.id)];
     const output = new SecretOutput([
-      ...(profile.authentication.kind === "api-key" ? [profile.authentication.key] : []),
+      ...(profile.authentication.kind === "api-key"
+        ? [profile.authentication.key]
+        : profile.authentication.kind === "chatgpt"
+          ? [profile.authentication.accessToken]
+          : []),
       ...resourceSecrets,
     ]);
     this.commit(() =>

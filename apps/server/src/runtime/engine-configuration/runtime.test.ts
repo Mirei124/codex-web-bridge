@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -267,4 +267,77 @@ it("rejects old application databases without falling back to a native home", as
   expect(
     () => new RuntimeService({ store, executable: process.execPath, agentDataDirectory: join(directory, "agents") }),
   ).toThrow("旧版应用数据不兼容");
+});
+
+it("exposes safe ChatGPT auth import/update over HTTP and rejects expired auth before native/model launch", async () => {
+  const f = await setup(),
+    configPath = join(f.directory, "source.toml"),
+    authPath = join(f.directory, "source-auth.json");
+  const token = (exp: number) =>
+    Buffer.from("{}").toString("base64url") +
+    "." +
+    Buffer.from(
+      JSON.stringify({
+        exp,
+        "https://api.openai.com/auth": { chatgpt_account_id: "test-account", chatgpt_plan_type: "plus" },
+      }),
+    ).toString("base64url") +
+    ".signature";
+  const expiry = Math.floor(Date.now() / 1000) + 3600,
+    firstToken = token(expiry);
+  const source = (accessToken: string) =>
+    JSON.stringify({
+      auth_mode: "chatgpt",
+      OPENAI_API_KEY: null,
+      tokens: { access_token: accessToken, account_id: "test-account", refresh_token: "do-not-store-refresh" },
+    });
+  await writeFile(configPath, 'model="model-one"\nmodel_reasoning_effort="high"');
+  await writeFile(authPath, source(firstToken));
+  const preview = await f.post("/engine-configurations/codex/import-preview", { configPath, authPath });
+  expect(preview.statusCode).toBe(200);
+  expect(preview.json().authentication).toBe("chatgpt");
+  const confirmed = await f.post("/engine-configurations/codex/import-confirm", { previewId: preview.json().id });
+  expect(confirmed.statusCode).toBe(200);
+  const id = confirmed.json().id;
+  await f.createAgent("login", id);
+  f.store.bindNativeThread("conversation-login", "unchanged-native-thread");
+  const clock = vi.spyOn(Date, "now").mockReturnValue((expiry + 1) * 1000);
+  try {
+    await f.post("/executions", { id: "expired-auth", conversationId: "conversation-login", input: "must not launch" });
+    await vi.waitFor(() => expect(f.store.execution("expired-auth")?.status).toBe("failed"));
+    expect(f.starts).toHaveLength(0);
+    expect(f.store.execution("expired-auth")?.error).toContain("重新登录");
+    expect(f.service.engineConfigurations.list()[0].needsReimport).toBe(true);
+  } finally {
+    clock.mockRestore();
+  }
+  f.service.engineConfigurations.store.invalidate(id, 1);
+  await writeFile(authPath, source(token(expiry + 3600)));
+  const updatedPreview = await f.post(`/engine-configurations/codex/${id}/auth-import-preview`, {
+    authPath,
+    expectedRevision: 1,
+  });
+  expect(updatedPreview.statusCode).toBe(200);
+  const updated = await f.post(`/engine-configurations/codex/${id}/auth-import-confirm`, {
+    previewId: updatedPreview.json().id,
+  });
+  expect(updated.statusCode).toBe(200);
+  expect(updated.json()).toMatchObject({ id, revision: 2, needsReimport: false });
+  expect(updated.body).not.toContain(firstToken);
+  expect(f.store.nativeThreadId("conversation-login")).toBe("unchanged-native-thread");
+  expect(
+    (
+      await f.post(`/engine-configurations/codex/${id}`, {
+        expectedRevision: 2,
+        name: "Keep login",
+        model: "model-one",
+        baseUrl: "https://third-party.invalid",
+      })
+    ).statusCode,
+  ).toBe(400);
+  await f.post("/executions", { id: "new-auth", conversationId: "conversation-login", input: "new input" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(1));
+  expect(f.starts[0].launch.chatgptAuth?.accountId).toBe("test-account");
+  expect(f.store.execution("new-auth")?.configuration).toEqual({ id, revision: 2 });
+  f.starts[0].resolve({ output: "logged in" });
 });

@@ -572,9 +572,13 @@ export function EngineConfigurations({
                     <dt>认证</dt>
                     <dd>
                       {
-                        { "api-key": "API Key", none: "无认证", missing: "缺少凭据", unsupported: "暂不支持" }[
-                          preview.authentication
-                        ]
+                        {
+                          "api-key": "API Key",
+                          chatgpt: "ChatGPT 登录",
+                          none: "无认证",
+                          missing: "缺少凭据",
+                          unsupported: "暂不支持",
+                        }[preview.authentication]
                       }
                     </dd>
                   </dl>

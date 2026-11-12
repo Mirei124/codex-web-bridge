@@ -15,14 +15,16 @@ export interface EngineConfigurationSummary {
   readonly model: string;
   readonly endpointOrigin: string;
   readonly reasoningEffort?: string;
-  readonly authentication: "api-key" | "none";
+  readonly authentication: "api-key" | "none" | "chatgpt";
+  readonly needsReimport?: boolean;
+  readonly expiresAt?: number;
 }
 export interface EngineImportPreview {
   readonly id: string;
   readonly supported: boolean;
   readonly model?: string;
   readonly endpointOrigin?: string;
-  readonly authentication: "api-key" | "none" | "missing" | "unsupported";
+  readonly authentication: "api-key" | "none" | "chatgpt" | "missing" | "unsupported";
   readonly issues: readonly string[];
   readonly exclusions: readonly string[];
 }

@@ -1,3 +1,4 @@
+import { chatgptEndpoint } from "./chatgpt-auth.js";
 import { chmodSync, closeSync, constants, fsyncSync, lstatSync, openSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { join } from "node:path";
@@ -7,6 +8,7 @@ interface Document {
   version: 1;
   configurations: EngineConfiguration[];
   receipts: Record<string, { id: string; revision: number }>;
+  invalidated?: Record<string, true>;
   deletedIds?: string[];
   deletedEngines?: Record<string, "codex" | "claude">;
 }
@@ -60,6 +62,23 @@ function validConfiguration(value: unknown): value is EngineConfiguration {
       value.baseUrl.includes(auth.key)
     )
       return false;
+  } else if (auth.kind === "chatgpt") {
+    if (
+      value.engine !== "codex" ||
+      value.baseUrl !== chatgptEndpoint ||
+      Object.keys(auth).some((key) => !["kind", "accessToken", "accountId", "expiresAt", "planType"].includes(key)) ||
+      typeof auth.accessToken !== "string" ||
+      auth.accessToken.length > 32768 ||
+      !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(auth.accessToken) ||
+      typeof auth.accountId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,200}$/.test(auth.accountId) ||
+      !Number.isSafeInteger(auth.expiresAt) ||
+      (auth.expiresAt as number) <= 0 ||
+      (auth.planType !== undefined &&
+        (typeof auth.planType !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(auth.planType))) ||
+      [value.name, value.model, value.baseUrl].some((field) => (field as string).includes(auth.accessToken as string))
+    )
+      return false;
   } else return false;
   try {
     const url = new URL(value.baseUrl);
@@ -75,7 +94,7 @@ function validDocument(value: unknown): value is Document {
     !Array.isArray(value.configurations) ||
     !object(value.receipts) ||
     Object.keys(value).some(
-      (key) => !["version", "configurations", "receipts", "deletedIds", "deletedEngines"].includes(key),
+      (key) => !["version", "configurations", "receipts", "deletedIds", "deletedEngines", "invalidated"].includes(key),
     ) ||
     !value.configurations.every(validConfiguration)
   )
@@ -101,6 +120,12 @@ function validDocument(value: unknown): value is Document {
   }
   const identities = new Set(value.configurations.map((item) => `${item.id}:${item.revision}`));
   if (identities.size !== value.configurations.length) return false;
+  if (
+    value.invalidated !== undefined &&
+    (!object(value.invalidated) ||
+      Object.entries(value.invalidated).some(([key, flag]) => flag !== true || !identities.has(key)))
+  )
+    return false;
   return Object.entries(value.receipts).every(
     ([id, receipt]) =>
       uuid(id) &&
@@ -146,7 +171,11 @@ export class EngineConfigurationStore {
     return [
       ...new Set(
         this.load().document.configurations.flatMap((value) =>
-          value.authentication.kind === "api-key" ? [value.authentication.key] : [],
+          value.authentication.kind === "api-key"
+            ? [value.authentication.key]
+            : value.authentication.kind === "chatgpt"
+              ? [value.authentication.accessToken]
+              : [],
         ),
       ),
     ];
@@ -155,7 +184,53 @@ export class EngineConfigurationStore {
     const latest = new Map<string, EngineConfiguration>();
     for (const value of this.load().document.configurations)
       if (!latest.has(value.id) || latest.get(value.id)!.revision < value.revision) latest.set(value.id, value);
-    return [...latest.values()].map(summarize);
+    return [...latest.values()].map((value) => this.summary(value));
+  }
+  private summary(value: EngineConfiguration): ConfigurationSummary {
+    return {
+      ...summarize(value),
+      ...(value.authentication.kind === "chatgpt"
+        ? {
+            expiresAt: value.authentication.expiresAt,
+            needsReimport: this.invalidated(value.id, value.revision) || value.authentication.expiresAt <= Date.now(),
+          }
+        : {}),
+    };
+  }
+  invalidatedToken(accessToken: string): boolean {
+    const { document } = this.load();
+    return document.configurations.some(
+      (value) =>
+        value.authentication.kind === "chatgpt" &&
+        value.authentication.accessToken === accessToken &&
+        document.invalidated?.[`${value.id}:${value.revision}`],
+    );
+  }
+  invalidated(id: string, revision: number) {
+    const { document } = this.load();
+    const value = document.configurations.find((item) => item.id === id && item.revision === revision);
+    return (
+      document.invalidated?.[`${id}:${revision}`] === true ||
+      (value?.authentication.kind === "chatgpt" && this.invalidatedToken(value.authentication.accessToken))
+    );
+  }
+  invalidate(id: string, revision: number) {
+    const { document, hash } = this.load(),
+      value = document.configurations.find((item) => item.id === id && item.revision === revision);
+    if (!value || value.authentication.kind !== "chatgpt")
+      throw new EngineConfigurationError("ChatGPT配置版本不存在。", 404);
+    const accessToken = value.authentication.accessToken,
+      invalidated = { ...document.invalidated };
+    for (const profile of document.configurations)
+      if (profile.authentication.kind === "chatgpt" && profile.authentication.accessToken === accessToken)
+        invalidated[`${profile.id}:${profile.revision}`] = true;
+    if (isDeepStrictEqual(invalidated, document.invalidated)) return;
+    this.persist({ ...document, invalidated }, hash);
+  }
+  private inheritedInvalidated(document: Document, value: EngineConfiguration) {
+    return value.authentication.kind === "chatgpt" && this.invalidatedToken(value.authentication.accessToken)
+      ? { ...document.invalidated, [`${value.id}:${value.revision}`]: true as const }
+      : document.invalidated;
   }
   /** Server-only secret resolution; never return this value from API, snapshot or observer. */
   resolve(id: string, revision: number): EngineConfiguration {
@@ -175,9 +250,9 @@ export class EngineConfigurationStore {
     if (!value && document.deletedIds?.includes(receipt.id))
       throw new EngineConfigurationError("该导入配置已删除，不会重复导入。", 410);
     if (!value) throw new EngineConfigurationError("配置确认记录不完整，需要检查。", 422);
-    return summarize(value);
+    return this.summary(value);
   }
-  confirm(previewId: string, value: EngineConfiguration): ConfigurationSummary {
+  confirm(previewId: string, value: EngineConfiguration, expectedRevision?: number): ConfigurationSummary {
     if (!uuid(previewId) || !validConfiguration(value))
       throw new EngineConfigurationError("应用配置格式无效，未保存。");
     const previous = this.confirmed(previewId);
@@ -186,15 +261,29 @@ export class EngineConfigurationStore {
     if (document.deletedIds?.includes(value.id)) throw new EngineConfigurationError("配置 ID 已删除，不能复用。", 410);
     if (document.configurations.some((item) => item.id === value.id && item.revision === value.revision))
       throw new EngineConfigurationError("配置版本已存在。", 409);
+    const latest = document.configurations
+      .filter((item) => item.id === value.id)
+      .sort((a, b) => b.revision - a.revision)[0];
+    if (
+      expectedRevision !== undefined &&
+      (!latest ||
+        latest.engine !== value.engine ||
+        latest.revision !== expectedRevision ||
+        value.revision !== expectedRevision + 1)
+    )
+      throw new EngineConfigurationError("配置已变化，请重新预览登录信息。", 409);
+    if (expectedRevision === undefined && (latest || value.revision !== 1))
+      throw new EngineConfigurationError("导入配置身份已存在。", 409);
     const updated: Document = {
       version: 1,
+      invalidated: this.inheritedInvalidated(document, value),
       configurations: [...document.configurations, value],
       receipts: { ...document.receipts, [previewId]: { id: value.id, revision: value.revision } },
       deletedIds: document.deletedIds,
       deletedEngines: document.deletedEngines,
     };
     this.persist(updated, hash);
-    return summarize(value);
+    return this.summary(value);
   }
   save(value: EngineConfiguration, expectedRevision?: number): ConfigurationSummary {
     if (!validConfiguration(value)) throw new EngineConfigurationError("应用配置格式无效，未保存。");
@@ -204,7 +293,7 @@ export class EngineConfigurationStore {
       previous = versions.sort((a, b) => b.revision - a.revision)[0];
     if (previous && previous.engine !== value.engine) throw new EngineConfigurationError("配置的引擎不能更改。", 409);
     if (expectedRevision === undefined && previous) {
-      if (isDeepStrictEqual(previous, value)) return summarize(previous);
+      if (isDeepStrictEqual(previous, value)) return this.summary(previous);
       throw new EngineConfigurationError("配置 ID 已存在且内容不同。", 409);
     }
     if (
@@ -214,8 +303,15 @@ export class EngineConfigurationStore {
       throw new EngineConfigurationError("配置已变化，请重新读取后保存。", 409);
     if (expectedRevision === undefined && value.revision !== 1)
       throw new EngineConfigurationError("新配置版本必须为 1。");
-    this.persist({ ...document, configurations: [...document.configurations, value] }, hash);
-    return summarize(value);
+    this.persist(
+      {
+        ...document,
+        invalidated: this.inheritedInvalidated(document, value),
+        configurations: [...document.configurations, value],
+      },
+      hash,
+    );
+    return this.summary(value);
   }
   remove(id: string): void {
     const { document, hash } = this.load();
@@ -227,6 +323,9 @@ export class EngineConfigurationStore {
         ...document,
         configurations: document.configurations.filter((value) => value.id !== id),
         deletedIds: [...(document.deletedIds ?? []), id],
+        invalidated: Object.fromEntries(
+          Object.entries(document.invalidated ?? {}).filter(([key]) => !key.startsWith(id + ":")),
+        ),
         deletedEngines: {
           ...document.deletedEngines,
           [id]: document.configurations.find((value) => value.id === id)!.engine,

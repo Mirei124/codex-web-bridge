@@ -27,15 +27,19 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
     if (!path.startsWith("/engine-configurations") && !/^\/agents\/[^/]+\/engine-configuration$/.test(path)) return;
     if (!request.body || typeof request.body !== "object" || Array.isArray(request.body)) return;
     const body = request.body as Record<string, unknown>;
-    const allowed = path.endsWith("/import-preview")
-      ? ["configPath", "authPath"]
-      : path.endsWith("/import-confirm")
+    const allowed = path.endsWith("/auth-import-preview")
+      ? ["authPath", "expectedRevision"]
+      : path.endsWith("/auth-import-confirm")
         ? ["previewId"]
-        : path.startsWith("/agents/")
-          ? ["configurationId"]
-          : /^\/engine-configurations\/(codex|claude)$/.test(path)
-            ? ["id", ...Object.keys(fields)]
-            : ["expectedRevision", ...Object.keys(fields)];
+        : path.endsWith("/import-preview")
+          ? ["configPath", "authPath"]
+          : path.endsWith("/import-confirm")
+            ? ["previewId"]
+            : path.startsWith("/agents/")
+              ? ["configurationId"]
+              : /^\/engine-configurations\/(codex|claude)$/.test(path)
+                ? ["id", ...Object.keys(fields)]
+                : ["expectedRevision", ...Object.keys(fields)];
     if (
       path.startsWith("/engine-configurations/claude") &&
       (Object.hasOwn(body, "reasoningEffort") || Object.hasOwn(body, "authPath"))
@@ -50,6 +54,35 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
     )
       throw new EngineConfigurationError("认证请求包含不支持的字段。", 400);
   });
+  app.post<{ Params: { id: string }; Body: { authPath: string; expectedRevision: number } }>(
+    "/engine-configurations/codex/:id/auth-import-preview",
+    {
+      schema: {
+        params: object({ id: uuid }, ["id"]),
+        body: object(
+          {
+            authPath: { type: "string", minLength: 1, maxLength: 4096 },
+            expectedRevision: { type: "integer", minimum: 1 },
+          },
+          ["authPath", "expectedRevision"],
+        ),
+      },
+    },
+    async (request) =>
+      service.engineConfigurations.previewChatgptAuth(
+        request.params.id,
+        request.body.expectedRevision,
+        request.body.authPath,
+      ),
+  );
+  app.post<{ Params: { id: string }; Body: { previewId: string } }>(
+    "/engine-configurations/codex/:id/auth-import-confirm",
+    { schema: { params: object({ id: uuid }, ["id"]), body: object({ previewId: uuid }, ["previewId"]) } },
+    async (request) =>
+      service.mutateEngineConfiguration(() =>
+        service.engineConfigurations.confirmChatgptAuth(request.params.id, request.body.previewId),
+      ),
+  );
   app.get<{ Querystring: { engine?: "codex" | "claude" } }>(
     "/engine-configurations",
     { schema: { querystring: object({ engine: { type: "string", enum: ["codex", "claude"] } }, []) } },

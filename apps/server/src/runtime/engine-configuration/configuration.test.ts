@@ -88,7 +88,6 @@ it("rejects unsupported connection semantics rather than importing a different r
       .replace('model_provider="fixture"', 'model_provider="openai"')
       .replace("[model_providers.fixture]", "[model_providers.openai]"),
     'profile="work"\n' + config,
-    "model_context_window=1000\n" + config,
     'model_catalog_json="private-path"\n' + config,
   ])
     expect(parseNativeCodex(text, undefined, { FIXTURE_KEY: "key" }).preview.supported).toBe(false);
