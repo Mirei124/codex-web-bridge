@@ -22,6 +22,7 @@ import {
   type NativeAdapter,
   type NativeRequestTarget,
   type NativeApprovalDecision as ApprovalDecision,
+  type BrowserHostPort,
 } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
 import { AgentFiles, AgentFileConflict, contentHash, agentDocumentLimit } from "./agent-files.js";
@@ -54,6 +55,7 @@ import { GroupWorkerService } from "./groups/worker.js";
 import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
 import { ResourceError } from "./resources/mcp-definition.js";
+import { BrowserService } from "./browser/service.js";
 export { RuntimeServiceError };
 export interface RuntimeServiceOptions {
   store: RuntimeStorage;
@@ -69,6 +71,7 @@ export interface RuntimeServiceOptions {
   instanceId?: string;
   groupCoordinator?: boolean;
   adapterFactory?: (callbacks: LocalCodexOptions) => NativeAdapter;
+  browserHost?: BrowserHostPort;
 }
 
 /** Service composition owns durable state. Core observer callbacks never perform persistence. */
@@ -83,6 +86,7 @@ export class RuntimeService {
   readonly engineConfigurations: EngineConfigurationService;
   readonly resources: ResourceService;
   readonly remotes: RemoteHostService;
+  readonly browsers: BrowserService;
   private readonly codexHomeDirectory: string;
   private readonly claudeHomeDirectory: string;
   private readonly runtime: Runtime;
@@ -92,6 +96,10 @@ export class RuntimeService {
   private readonly available = new Set<string>();
   private readonly listeners = new Set<(event: RuntimeEventEnvelope) => void>();
   private readonly liveIds = new Set<string>();
+  private readonly nativeCompletions = new Map<
+    string,
+    { completion: Promise<unknown>; attempt: number; settled: boolean; coreTerminal: boolean }
+  >();
   private fault?: unknown;
   private closing = false;
   private remoteDetachAllowed = false;
@@ -162,6 +170,18 @@ export class RuntimeService {
     }
     this.store.recover();
     this.runtime = new Runtime({
+      onEvent: (event) => {
+        if (
+          event.type === "execution.updated" &&
+          ["completed", "failed", "cancelled"].includes(event.execution.status)
+        ) {
+          const record = this.nativeCompletions.get(event.execution.id);
+          if (record?.attempt === event.execution.attempts) {
+            record.coreTerminal = true;
+            if (record.settled) this.nativeCompletions.delete(event.execution.id);
+          }
+        }
+      },
       authorize: (execution) => {
         this.assertHealthy();
         try {
@@ -468,6 +488,25 @@ export class RuntimeService {
         for (const event of events) this.commit(() => event);
       },
       admit: (delivery) => this.admitGroupDelivery(delivery),
+    });
+    this.browsers = new BrowserService({
+      store: this.store,
+      instanceId: this.instanceId,
+      host: options.browserHost,
+      assertWritable: () => this.assertWritable(),
+      write: (operation) => this.write(operation),
+      activeOwner: (agentId, owner) => {
+        const execution = this.store.execution(owner.executionId);
+        return (
+          !!execution &&
+          this.liveIds.has(execution.id) &&
+          execution.agentId === agentId &&
+          execution.conversationId === owner.conversationId &&
+          execution.attempts === owner.attempt &&
+          execution.status === "running" &&
+          this.runtime.getExecution(execution.id).status === "running"
+        );
+      },
     });
   }
 
@@ -1002,10 +1041,16 @@ export class RuntimeService {
     }
     this.remoteDetachAllowed = false;
     this.cron.seal();
+    this.browsers.seal();
     const groupStop = this.groups.seal();
     this.groupTools.seal();
     this.closing = true;
     const failures: unknown[] = [];
+    try {
+      await this.browsers.close();
+    } catch (error) {
+      failures.push(error);
+    }
     try {
       await groupStop;
     } catch (error) {
@@ -1032,6 +1077,31 @@ export class RuntimeService {
           failures.push(error);
         }
       }
+    }
+    // A native result can already be committed while its browser cleanup is
+    // settling. Do not mistake that short durable/core boundary for a live stop.
+    const settling = [...this.nativeCompletions]
+      .filter(
+        ([id, record]) =>
+          record.coreTerminal || ["completed", "failed", "cancelled"].includes(this.store.execution(id)?.status ?? ""),
+      )
+      .map(([, record]) => record.completion);
+    let settlementTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      if (!failures.length)
+        await Promise.race([
+          Promise.allSettled(settling),
+          new Promise<never>((_resolve, reject) => {
+            settlementTimer = setTimeout(
+              () => reject(new RuntimeServiceError("原生执行的浏览器收尾尚未确认，服务保持可核对。", 503)),
+              10000,
+            );
+          }),
+        ]);
+    } catch (error) {
+      failures.push(error);
+    } finally {
+      if (settlementTimer) clearTimeout(settlementTimer);
     }
     const stillOwned = [...this.liveIds].some(
       (id) => !["completed", "failed", "cancelled"].includes(this.runtime.getExecution(id).status),
@@ -1142,41 +1212,57 @@ export class RuntimeService {
         this.groupTools.revoke(request.execution.id);
         return handle.cancel();
       },
-      completion: handle.completion.then(
-        (result) => {
-          const tail = output.push("", true);
-          if (tail) {
-            this.commit(() => this.store.appendOutput(request.execution.id, tail));
-            request.emitOutput(tail);
-          }
-          const safeResult = {
-            ...result,
-            ...(result.output !== undefined ? { output: redact(result.output, profile, resourceSecrets) } : {}),
-          };
-          this.commit(() =>
-            this.store.saveExecution({
-              ...this.store.execution(request.execution.id)!,
-              status: result.cancelled ? "cancelled" : "completed",
-              output: safeResult.output,
-              error: undefined,
-            }),
-          );
-          this.groupTools.release(request.execution.id, request.execution.attempts);
-          return safeResult;
-        },
-        (error) => {
-          const tail = output.push("", true);
-          if (tail) {
-            this.commit(() => this.store.appendOutput(request.execution.id, tail));
-            request.emitOutput(tail);
-          }
-          const safe = this.safeFailure(request.execution.id, error);
-          this.persistFailure(request.execution.id, safe);
-          this.groupTools.release(request.execution.id, request.execution.attempts);
-          throw safe;
-        },
+      completion: this.trackNativeCompletion(
+        request.execution.id,
+        request.execution.attempts,
+        handle.completion
+          .then(
+            (result) => {
+              const tail = output.push("", true);
+              if (tail) {
+                this.commit(() => this.store.appendOutput(request.execution.id, tail));
+                request.emitOutput(tail);
+              }
+              const safeResult = {
+                ...result,
+                ...(result.output !== undefined ? { output: redact(result.output, profile, resourceSecrets) } : {}),
+              };
+              this.commit(() =>
+                this.store.saveExecution({
+                  ...this.store.execution(request.execution.id)!,
+                  status: result.cancelled ? "cancelled" : "completed",
+                  output: safeResult.output,
+                  error: undefined,
+                }),
+              );
+              this.groupTools.release(request.execution.id, request.execution.attempts);
+              return safeResult;
+            },
+            (error) => {
+              const tail = output.push("", true);
+              if (tail) {
+                this.commit(() => this.store.appendOutput(request.execution.id, tail));
+                request.emitOutput(tail);
+              }
+              const safe = this.safeFailure(request.execution.id, error);
+              this.persistFailure(request.execution.id, safe);
+              this.groupTools.release(request.execution.id, request.execution.attempts);
+              throw safe;
+            },
+          )
+          .finally(() => this.browsers.executionEnded(request.execution.id, request.execution.attempts)),
       ),
     };
+  }
+  private trackNativeCompletion<T>(id: string, attempt: number, completion: Promise<T>): Promise<T> {
+    const record = { completion, attempt, settled: false, coreTerminal: false };
+    this.nativeCompletions.set(id, record);
+    const settled = () => {
+      record.settled = true;
+      if (record.coreTerminal && this.nativeCompletions.get(id) === record) this.nativeCompletions.delete(id);
+    };
+    void completion.then(settled, settled);
+    return completion;
   }
   private persistFailure(id: string, error: unknown): void {
     const current = this.store.execution(id)!;

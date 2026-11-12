@@ -14,12 +14,14 @@ import type {
   AgentResourceSelection,
 } from "@cwb/runtime-core";
 import { GroupLedger } from "./groups.js";
+import { BrowserLedger } from "./browsers.js";
 import { Storage } from "./index.js";
 
 /** Namespaced rewrite tables; legacy bridge tables and records remain intact. */
 export class RuntimeStorage {
   private readonly storage: Storage;
   readonly groups: GroupLedger;
+  readonly browsers: BrowserLedger;
   private transactionDepth = 0;
   constructor(path: string) {
     this.storage = new Storage(path);
@@ -44,6 +46,7 @@ export class RuntimeStorage {
     `);
     this.groups = new GroupLedger(this.storage.db, (operation) => this.transaction(operation));
     this.groups.initializeIdentity();
+    this.browsers = new BrowserLedger(this.storage.db, (operation) => this.transaction(operation));
   }
 
   cronPlans(): CronPlan[] {

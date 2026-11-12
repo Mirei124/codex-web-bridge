@@ -1,0 +1,307 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import type { BrowserControlRequest, BrowserControlReceipt, BrowserHostPort } from "@cwb/runtime-core";
+import { BrowserService } from "./service.js";
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((ok) => {
+    resolve = ok;
+  });
+  return { promise, resolve };
+}
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  cleanup
+    .splice(0)
+    .reverse()
+    .forEach((close) => close());
+  vi.restoreAllMocks();
+});
+function fixture(hostEnabled = true) {
+  const store = new RuntimeStorage(":memory:");
+  cleanup.push(() => store.close());
+  for (const agentId of ["a", "b"]) {
+    store.createAgent({ id: agentId, engine: "codex" });
+    store.createConversation({ id: `c-${agentId}`, agentId, cwd: "/tmp" });
+    store.createExecution({
+      id: `e-${agentId}`,
+      conversationId: `c-${agentId}`,
+      agentId,
+      status: "running",
+      attempts: 1,
+      input: "task",
+    });
+  }
+  let active = true;
+  const applied = (request: BrowserControlRequest): BrowserControlReceipt => ({
+    ...request,
+    state: "applied",
+    generation: request.generation ?? `gen-${request.agentId}`,
+  });
+  const host = {
+    instanceId: "host-1",
+    grant: vi.fn(async (request) => applied(request)),
+    fence: vi.fn(async (request) => applied(request)),
+    inspect: vi.fn(async (request) => applied(request)),
+    close: vi.fn(async () => undefined),
+  } satisfies BrowserHostPort;
+  const options = {
+    store,
+    instanceId: "runtime-1",
+    host: hostEnabled ? host : undefined,
+    assertWritable() {},
+    write: <T>(operation: () => T) => operation(),
+    activeOwner: () => active,
+  };
+  const service = new BrowserService(options);
+  const owner = { leaseId: "lease-a", executionId: "e-a", conversationId: "c-a", attempt: 1 };
+  const claim = () => service.claim("a", owner);
+  const takeover = (id = "take-1") =>
+    service.takeOver("a", {
+      id,
+      expectedLeaseId: owner.leaseId,
+      expectedRevision: service.snapshot("a").state.revision,
+    });
+  return {
+    service,
+    store,
+    host,
+    options,
+    owner,
+    claim,
+    takeover,
+    applied,
+    deactivate() {
+      active = false;
+    },
+  };
+}
+describe("durable per-Agent browser coordination", () => {
+  it("keeps GET pure and missing-host writes unavailable", () => {
+    const { service, store, claim, takeover } = fixture(false);
+    expect(service.list()[0]).toMatchObject({ available: false, state: { revision: 0, phase: "idle" } });
+    expect(store.browsers.states()).toEqual([]);
+    expect(() => claim()).toThrowError(expect.objectContaining({ statusCode: 503 }));
+    expect(() => takeover()).toThrowError(expect.objectContaining({ statusCode: 503 }));
+  });
+  it("persists a grant before host dispatch and isolates Agent occupancy", async () => {
+    const { service, store, host, owner, applied } = fixture();
+    host.grant.mockImplementation(async (request) => {
+      expect(store.browsers.operation(request.id)?.state).toBe("pending");
+      expect(store.browsers.state(request.agentId)?.phase).toBe("claiming");
+      return applied(request);
+    });
+    await service.claim("a", owner);
+    expect(() => service.claim("a", { ...owner, leaseId: "other" })).toThrow();
+    await service.claim("b", { leaseId: "lease-b", executionId: "e-b", conversationId: "c-b", attempt: 1 });
+    expect(service.list().map((snapshot) => snapshot.state.phase)).toEqual(["leased", "leased"]);
+  });
+  it("does not release the Agent/browser owner while takeover is in flight or human owns it", async () => {
+    const { service, host, claim, takeover, applied } = fixture();
+    await claim();
+    const ack = deferred<BrowserControlReceipt>();
+    host.fence.mockImplementationOnce(() => ack.promise);
+    const taking = takeover();
+    await vi.waitFor(() => expect(host.fence).toHaveBeenCalledTimes(1));
+    expect(service.snapshot("a").state.phase).toBe("fencing");
+    await service.executionEnded("e-a", 1);
+    expect(service.snapshot("a").state.owner?.executionId).toBe("e-a");
+    ack.resolve(applied(host.fence.mock.calls[0]![0]));
+    await taking;
+    await service.executionEnded("e-a", 1);
+    expect(service.snapshot("a").state).toMatchObject({
+      phase: "human",
+      takeoverId: "take-1",
+      owner: { executionId: "e-a" },
+    });
+    expect(host.fence).toHaveBeenCalledTimes(1);
+  });
+  it("does not accept a late grant after its native source execution ended", async () => {
+    const { service, host, claim, deactivate, applied } = fixture();
+    const ack = deferred<BrowserControlReceipt>();
+    host.grant.mockImplementationOnce(() => ack.promise);
+    const granting = claim();
+    await vi.waitFor(() => expect(host.grant).toHaveBeenCalledTimes(1));
+    deactivate();
+    await service.executionEnded("e-a", 1);
+    ack.resolve(applied(host.grant.mock.calls[0]![0]));
+    await granting;
+    expect(service.snapshot("a").state.phase).toBe("fenced");
+  });
+  it("deduplicates request IDs before revision validation and rejects content conflicts", async () => {
+    const { service, host, claim, owner } = fixture();
+    await claim();
+    const input = {
+      id: "take",
+      expectedRevision: service.snapshot("a").state.revision,
+      expectedLeaseId: owner.leaseId,
+    };
+    await service.takeOver("a", input);
+    await service.takeOver("a", input);
+    expect(host.fence).toHaveBeenCalledTimes(1);
+    expect(() => service.takeOver("a", { ...input, expectedLeaseId: "other" })).toThrowError(
+      expect.objectContaining({ statusCode: 409 }),
+    );
+  });
+  it("returns the original request receipt even after another control operation became current", async () => {
+    const { service, host, owner, claim } = fixture();
+    await claim();
+    const input = { id: "old", expectedRevision: service.snapshot("a").state.revision, expectedLeaseId: owner.leaseId };
+    host.fence.mockImplementationOnce(async (request) => ({ ...request, state: "not-applied" }));
+    await service.takeOver("a", input);
+    await service.takeOver("a", { ...input, id: "new", expectedRevision: service.snapshot("a").state.revision });
+    const readback = await service.takeOver("a", input);
+    expect(readback.state.takeoverId).toBe("new");
+    expect(readback.operation).toMatchObject({ request: { id: "old" }, state: "not-applied" });
+    expect(host.fence).toHaveBeenCalledTimes(2);
+  });
+  it("reads unknown controls by original identity without resending or allowing a fresh identity escape", async () => {
+    const { service, host, claim, takeover, applied } = fixture();
+    await claim();
+    host.fence.mockRejectedValueOnce(Error("lost response"));
+    await takeover();
+    expect(service.snapshot("a").operation?.state).toBe("unknown");
+    expect(() => takeover("fresh-id")).toThrow("先核对");
+    host.inspect.mockImplementation(async (request) => applied(request));
+    await service.reconcile("a", "take-1");
+    expect(service.snapshot("a").state.phase).toBe("human");
+    expect(host.inspect).toHaveBeenCalledTimes(1);
+    expect(host.fence).toHaveBeenCalledTimes(1);
+  });
+  it("never revives an applied grant merely because it was inspected", async () => {
+    const { service, host, claim } = fixture();
+    host.grant.mockRejectedValueOnce(Error("lost grant"));
+    await claim();
+    const operation = service.snapshot("a").operation!;
+    await service.reconcile("a", operation.request.id);
+    expect(service.snapshot("a").state).toMatchObject({ phase: "fenced", generation: "gen-a" });
+    expect(service.snapshot("a").operation?.state).toBe("applied");
+  });
+  it("rejects malformed receipts and stores no injected secret fields", async () => {
+    const { service, host, claim, takeover, applied, store } = fixture();
+    await claim();
+    host.fence.mockImplementationOnce(
+      async (request) => ({ ...applied(request), debugToken: "not-for-storage" }) as any,
+    );
+    await takeover();
+    expect(service.snapshot("a").state.phase).toBe("fenced");
+    expect(JSON.stringify(store.browsers.states()) + JSON.stringify(service.snapshot("a"))).not.toContain(
+      "not-for-storage",
+    );
+  });
+  it("restores only fenced state after restart and refuses a different host instance", async () => {
+    const { store, service, options, host, claim, takeover } = fixture();
+    await claim();
+    await takeover();
+    const restarted = new BrowserService({ ...options, instanceId: "runtime-2" });
+    expect(restarted.snapshot("a").state).toMatchObject({ phase: "fenced", takeoverId: "take-1" });
+    expect(host.fence).toHaveBeenCalledTimes(1);
+    host.instanceId = "host-2";
+    expect(() => restarted.reconcile("a", "take-1")).toThrow("实例已变化");
+    expect(store.browsers.state("a")?.owner).toEqual(service.snapshot("a").state.owner);
+  });
+  it("persists storage failure before zero host work and keeps a post-ACK failure inspectable", async () => {
+    const { store, host, claim, service, takeover } = fixture();
+    const save = store.browsers.save.bind(store.browsers);
+    const write = vi.spyOn(store.browsers, "save").mockImplementationOnce(() => {
+      throw Error("disk failure");
+    });
+    expect(() => claim()).toThrow("disk failure");
+    expect(host.grant).not.toHaveBeenCalled();
+    write.mockImplementation(save);
+    await claim();
+    host.fence.mockImplementationOnce(async (request) => {
+      write.mockImplementationOnce(() => {
+        throw Error("commit after ACK");
+      });
+      return { ...request, state: "applied" };
+    });
+    await expect(takeover()).rejects.toThrow("commit after ACK");
+    expect(service.snapshot("a").operation?.state).toBe("pending");
+    await service.reconcile("a", "take-1");
+    expect(service.snapshot("a").state.phase).toBe("human");
+    expect(host.fence).toHaveBeenCalledTimes(1);
+  });
+  it("seals pending controls before dispatch and propagates strict close failure for retry", async () => {
+    const { service, host, claim } = fixture();
+    const pending = claim();
+    host.close.mockRejectedValueOnce(Error("host still alive"));
+    await expect(service.close()).rejects.toThrow("停止失败");
+    await pending;
+    expect(host.grant).not.toHaveBeenCalled();
+    expect(() => claim()).toThrowError(expect.objectContaining({ statusCode: 503 }));
+    await service.close();
+    expect(host.close).toHaveBeenCalledTimes(2);
+  });
+  it("does not call missing or different hosts proof of stop, but persists successful close across restart", async () => {
+    const { service, claim, takeover, options, store } = fixture();
+    await claim();
+    await takeover();
+    const missing = new BrowserService({ ...options, instanceId: "runtime-2", host: undefined });
+    await expect(missing.close()).rejects.toThrow("停止失败");
+    expect(store.browsers.state("a")?.owner?.executionId).toBe("e-a");
+    await service.close();
+    expect(store.browsers.state("a")?.stopProof).toMatchObject({ hostInstanceId: "host-1" });
+    const stopped = new BrowserService({ ...options, instanceId: "runtime-3", host: undefined });
+    await stopped.close();
+    expect(stopped.snapshot("a").state.takeoverId).toBe("take-1");
+  });
+  it("revokes disconnected hosts and rejects late grant and takeover ACKs", async () => {
+    for (const during of ["grant", "takeover"] as const) {
+      const { service, host, claim, takeover, applied } = fixture();
+      if (during === "takeover") await claim();
+      const ack = deferred<BrowserControlReceipt>();
+      const rpc = during === "grant" ? host.grant : host.fence;
+      rpc.mockImplementationOnce(() => ack.promise);
+      const operation = during === "grant" ? claim() : takeover();
+      await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+      service.hostDisconnected("wrong-host");
+      expect(service.snapshot("a").available).toBe(true);
+      service.hostDisconnected("host-1");
+      expect(service.snapshot("a")).toMatchObject({
+        available: false,
+        state: { phase: "fenced" },
+        operation: { state: "unknown" },
+      });
+      ack.resolve(applied(rpc.mock.calls[0]![0]));
+      await operation;
+      expect(service.snapshot("a").state.phase).toBe("fenced");
+      expect(() => takeover("new-id")).toThrowError(expect.objectContaining({ statusCode: 503 }));
+      await expect(service.close()).rejects.toThrow("停止失败");
+    }
+  });
+  it("releases only ordinary leased owners on native completion and still tracks the host page for strict shutdown", async () => {
+    const { service, host, claim, store, options } = fixture();
+    await claim();
+    await service.executionEnded("e-a", 1);
+    expect(service.snapshot("a").state).toMatchObject({ phase: "idle", hostInstanceId: "host-1" });
+    expect(service.snapshot("a").state.owner).toBeUndefined();
+    expect(host.fence).toHaveBeenCalledTimes(1);
+    const missing = new BrowserService({ ...options, host: undefined });
+    await expect(missing.close()).rejects.toThrow();
+    await service.close();
+    expect(store.browsers.state("a")?.stopProof).toBeDefined();
+  });
+  it("permits a fresh lease after confirmed stop without restoring the old generation or losing takeover origin", async () => {
+    const { service, host, claim, options, owner } = fixture();
+    await claim();
+    const oldGeneration = service.snapshot("a").state.generation;
+    await service.close();
+    const restarted = new BrowserService({ ...options, instanceId: "runtime-2" });
+    expect(() => restarted.claim("a", owner)).toThrow();
+    host.grant.mockImplementationOnce(async (request) => ({ ...request, state: "applied", generation: "new-gen" }));
+    await restarted.claim("a", { ...owner, leaseId: "new-lease" });
+    expect(restarted.snapshot("a").state).toMatchObject({ phase: "leased", generation: "new-gen" });
+    expect(restarted.snapshot("a").state.generation).not.toBe(oldGeneration);
+    expect(host.grant).toHaveBeenCalledTimes(2);
+    await restarted.takeOver("a", {
+      id: "human",
+      expectedRevision: restarted.snapshot("a").state.revision,
+      expectedLeaseId: "new-lease",
+    });
+    await restarted.close();
+    const withHumanOrigin = new BrowserService({ ...options, instanceId: "runtime-3" });
+    expect(() => withHumanOrigin.claim("a", { ...owner, leaseId: "another" })).toThrow();
+    expect(withHumanOrigin.snapshot("a").state.takeoverId).toBe("human");
+  });
+});
