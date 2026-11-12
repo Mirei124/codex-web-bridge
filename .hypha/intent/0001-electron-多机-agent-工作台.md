@@ -49,13 +49,15 @@ status: in_progress
 
 - docs/implementation/group-chat.md：本机/SSH跨设备显式@、独立成员会话、持久回执与真实双引擎验收。
 
-- docs/implementation/group-collaboration.md：受限群工具、持久outbox、助理分派与50回合门禁后端及真实双引擎/SSH验收；群聊界面待接入。
+- docs/implementation/group-collaboration.md：受限群工具、持久outbox、助理分派与50回合门禁后端及真实双引擎/SSH验收；群聊桌面证据见group-desktop.md。
 
 - docs/implementation/chatgpt-auth-import.md：Codex ChatGPT文件导入、失效停止、同配置重新导入和真实CLI/Electron验收，覆盖原首阶段OAuth未支持限制。
 
+- docs/implementation/group-desktop.md：Electron中央群页、原生目录授权、专用会话隔离及独立桌面验收。
+
 ## Next Step
 
-群聊后端已完成本机/SSH跨设备、受限MCP/Skill、outbox恢复、助理分派与50回合门禁。194项运行时/存储回归及主Agent独立双CLI/SSH、实际50次自动回复验收通过；证据归group-collaboration.md。下一步为Electron窄桥与中央群聊页面，然后继续同设备内嵌浏览器等既定模块。当前不需要新增设备阻塞开发，真实物理机部署验收另行推进。
+群聊窄桥7aa49a0、中央群页32d0fd3及状态提示修复2632d78完成。主Agent真实Electron验收双引擎/SSH、助理分派、50回合暂停继续、回执丢失不重放、重启、720px与浅深axe/离线入口；137项Web及相关构建/全仓检查通过，详细证据归group-desktop.md。下一步同设备内嵌浏览器原生技术验证，再接服务端控制与人工接管。每Agent共用浏览器与登录态，旗下会话串行；接管完成自动向对应会话发送继续消息，用户决定归decisions-2026-11-12.md。浏览器跨设备调用不做，真实设备部署和macOS仍另行验收。
 
 核心严格串行、SQLite/API、Codex 与 Electron/shadcn 实际工作区、Agent 文件、全局知识库、授权管理和通用 cron 的本机基础均已完成相应检查点，详细范围与限制以 Evidence 文档为准。自有 Codex 配置的服务/桌面链路及模型默认档位已独立验收。
 
@@ -152,3 +154,5 @@ Skills/MCP 服务端登记与真实双引擎执行已完成本机检查点。Ski
 - 2026-11-12：用户确认自动Agent回复计回合、助理可直接答或显式工具分派、普通回复不唤醒助理、新真人消息解除上限暂停但保留手动暂停。预算e938738、工具ac4ffec及助理路由后端完成；194项相关回归、真实双CLI双向工具/助理分派、断SSH后outbox恢复与连续50次自动回复验收通过。细节归group-collaboration.md，下一步Electron群聊窄桥及界面；不新增Memory注入、子话题或跨设备浏览器，Acceptance保持未勾选。
 
 - 2026-11-12：用户要求导入ChatGPT账号登录，失效后提醒其在原生Codex重新登录再读取auth.json。后端6c8da4e与桌面e8b193c完成外部访问凭据、官方路由锁、失效门禁及同配置重新导入，不复制刷新令牌、不自动刷新或重放未知执行。主Agent真实CLI8组、实际Electron原生文件选择/401状态/冲突恢复/同ID更新/隔离世界400/浅深axe及正常退出验收通过，证据归chatgpt-auth-import.md。仍继续既定群聊界面等阶段，Acceptance保持未勾选。
+
+- 2026-11-12：群聊桌面实施及137项Web回归完成，真实Electron与剩余浅深主题/离线入口验收补齐，详细证据归group-desktop.md。用户确认浏览器每Agent共享、旗下会话串行及接管后自动向对应会话发送继续消息；开始受控WebContentsView/agent-browser原生探测，不提前宣称产品浏览器已可用。Acceptance保持未勾选。

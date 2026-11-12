@@ -23,11 +23,11 @@
 独立进程验收，设备中央页、远端目录与双引擎会话执行、原生仅断开退出和重启核对
 已完成受控真实 Electron 验证。详见[资源库实现](../implementation/resource-library.md)、
 [远端运行时](../implementation/remote-runtime.md)及[设备桌面证据](../implementation/remote-desktop.md)。
-后续先完成群聊桌面剩余验收，再接同设备内嵌浏览器；子话题本版推迟，浏览器跨设备调用不做。远端 cron 分批恢复、部署与安装包验收仍未完成。
+群聊桌面剩余验收已收尾，接下来实现同设备内嵌浏览器；子话题本版推迟，浏览器跨设备调用不做。远端 cron 分批恢复、部署与安装包验收仍未完成。
 
 本机与 SSH 跨设备群聊、受限群工具、助理分派和50回合门禁后端已完成受控真实双引擎验证；
 Electron中央群聊页、本机/远端成员选择及执行授权入口已接通，并完成真实桌面双引擎回复、
-助理分派、50回合暂停/继续、重启及720px布局验证；浅深主题可访问性仍待收尾。见[桌面群聊记录](../implementation/group-desktop.md)、
+助理分派、50回合暂停/继续、重启及720px布局验证；浅深主题可访问性和离线入口也已验证。见[桌面群聊记录](../implementation/group-desktop.md)、
 [群聊实施记录](../implementation/group-chat.md)及[群工具与助理分派](../implementation/group-collaboration.md)。
 
 Codex另已支持显式导入ChatGPT登录auth.json、失效提醒和同配置重新导入，真实CLI及
