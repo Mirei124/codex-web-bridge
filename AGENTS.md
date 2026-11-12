@@ -66,6 +66,8 @@ Web request, packaging, deployment, or settings behavior.
   preserve the conversation under the 2026-11-09 product decision; validate engine
   support before claiming runtime support. Do not add directory snapshots.
 - Defer extra Agent context processing and cross-conversation background injection
-  until actual usage demonstrates a need. Subtopics, including completion summaries,
+  until major features are largely complete and prompt refinement begins; then revisit
+  Memory organization and context injection under `docs/product/decisions-2026-11-12.md`.
+  Do not preselect an injection strategy. Subtopics, including completion summaries,
   are deferred out of the current version; cross-device browser invocation is out
   of scope. See `docs/product/decisions-2026-11-11.md`.
