@@ -1,3 +1,4 @@
+import { groupDeliveryIsAutomatic } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
 import type {
   Group,
@@ -6,6 +7,7 @@ import type {
   GroupDelivery,
   GroupWorkerBinding,
   GroupWorkerDelivery,
+  GroupOutboxEntry,
 } from "@cwb/runtime-core";
 import type { Storage } from "./index.js";
 /** Shares the runtime SQLite connection: ledger transitions and execution insertion can commit together. */
@@ -23,6 +25,9 @@ export class GroupLedger {
       CREATE TABLE IF NOT EXISTS runtime_group_deliveries(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(member_id,trigger_message_id));
       CREATE INDEX IF NOT EXISTS runtime_group_delivery_state ON runtime_group_deliveries(group_id,state);
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_group_member_active ON runtime_group_deliveries(member_id) WHERE state IN ('dispatching','active','unknown');
+      CREATE TABLE IF NOT EXISTS runtime_group_outbox(id TEXT PRIMARY KEY,execution_id TEXT NOT NULL REFERENCES runtime_executions(id),request_id TEXT NOT NULL,binding_id TEXT,acked INTEGER NOT NULL,payload TEXT NOT NULL,UNIQUE(execution_id,request_id));
+      CREATE INDEX IF NOT EXISTS runtime_group_outbox_pending ON runtime_group_outbox(binding_id,acked);
+      CREATE TABLE IF NOT EXISTS runtime_group_outbox_imports(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),request_hash TEXT NOT NULL,acked INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_round_slots(delivery_id TEXT PRIMARY KEY REFERENCES runtime_group_deliveries(id),group_id TEXT NOT NULL REFERENCES runtime_groups(id),epoch_id TEXT NOT NULL,state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_worker_bindings(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL UNIQUE REFERENCES runtime_conversations(id),payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_worker_deliveries(id TEXT PRIMARY KEY,binding_id TEXT NOT NULL REFERENCES runtime_group_worker_bindings(id),execution_id TEXT NOT NULL UNIQUE REFERENCES runtime_executions(id),payload TEXT NOT NULL);
@@ -77,7 +82,7 @@ export class GroupLedger {
   atomic<T>(operation: () => T): T {
     return this.transaction(operation);
   }
-  private all<T>(sql: string, ...args: string[]): T[] {
+  private all<T>(sql: string, ...args: (string | number)[]): T[] {
     return (this.db.prepare(sql).all(...args) as { payload: string }[]).map((row) => JSON.parse(row.payload) as T);
   }
   groups() {
@@ -212,7 +217,7 @@ export class GroupLedger {
   admit(delivery: GroupDelivery, insertExecution: () => void): boolean {
     return this.atomic(() => {
       const current = this.delivery(delivery.id);
-      if (!current || current.state !== "pending" || this.group(delivery.groupId)?.paused) return false;
+      if (!current || current.state !== "pending" || !this.canAdmit(delivery)) return false;
       const head = this.db
         .prepare(
           "SELECT id FROM runtime_group_deliveries WHERE member_id=? AND state IN ('pending','dispatching','active','unknown') ORDER BY rowid LIMIT 1",
@@ -229,9 +234,10 @@ export class GroupLedger {
         return false;
       const group = this.withRounds(this.group(delivery.groupId)!),
         rounds = group.rounds!;
-      const slot = this.roundSlot(delivery.id);
-      if ((!slot || slot.state === "released") && rounds.used >= 50) return false;
-      if (!slot || slot.state === "released") {
+      const slot = this.roundSlot(delivery.id),
+        automatic = groupDeliveryIsAutomatic(delivery);
+      if (automatic && (!slot || slot.state === "released") && rounds.used >= 50) return false;
+      if (automatic && (!slot || slot.state === "released")) {
         this.db
           .prepare(
             "INSERT INTO runtime_group_round_slots(delivery_id,group_id,epoch_id,state) VALUES(?,?,?,'reserved') ON CONFLICT(delivery_id) DO UPDATE SET epoch_id=excluded.epoch_id,state='reserved'",
@@ -240,9 +246,12 @@ export class GroupLedger {
         const next = { ...rounds, used: rounds.used + 1, limitPaused: rounds.used + 1 >= 50 };
         this.saveGroup({ ...group, rounds: next, paused: next.manualPaused || next.limitPaused });
       }
-      this.save({ ...delivery, state: "dispatching" });
+      const frozen = delivery.toolContext
+        ? { ...delivery, toolContext: { ...delivery.toolContext, sourceEpochId: rounds.epochId } }
+        : delivery;
+      this.save({ ...frozen, state: "dispatching" });
       insertExecution();
-      this.save({ ...delivery, state: "active" });
+      this.save({ ...frozen, state: "active" });
       if (!this.member(delivery.memberId)?.remote) this.commitRound(delivery.id);
       return true;
     });
@@ -270,9 +279,16 @@ export class GroupLedger {
       .prepare("UPDATE runtime_group_round_slots SET state='committed' WHERE delivery_id=? AND state='reserved'")
       .run(deliveryId);
   }
+  canAdmit(delivery: GroupDelivery): boolean {
+    const rounds = this.group(delivery.groupId)?.rounds;
+    return !!rounds && !rounds.manualPaused && (!groupDeliveryIsAutomatic(delivery) || !rounds.limitPaused);
+  }
   canSendReserved(deliveryId: string): boolean {
+    const delivery = this.delivery(deliveryId);
+    if (!delivery || this.group(delivery.groupId)?.rounds?.manualPaused !== false) return false;
+    if (!groupDeliveryIsAutomatic(delivery)) return true;
     const slot = this.roundSlot(deliveryId);
-    return !!slot && slot.state !== "released" && this.group(slot.groupId)?.rounds?.manualPaused === false;
+    return !!slot && slot.state !== "released";
   }
   releaseRound(deliveryId: string) {
     this.atomic(() => {
@@ -297,6 +313,110 @@ export class GroupLedger {
       this.saveGroup(next);
       return next;
     });
+  }
+  deliveryForExecution(executionId: string) {
+    return this.all<GroupDelivery>("SELECT payload FROM runtime_group_deliveries WHERE execution_id=?", executionId)[0];
+  }
+  workerDeliveryForExecution(executionId: string) {
+    return this.all<GroupWorkerDelivery>(
+      "SELECT payload FROM runtime_group_worker_deliveries WHERE execution_id=?",
+      executionId,
+    )[0];
+  }
+  outboxForRequest(executionId: string, requestId: string) {
+    return this.all<GroupOutboxEntry>(
+      "SELECT payload FROM runtime_group_outbox WHERE execution_id=? AND request_id=?",
+      executionId,
+      requestId,
+    )[0];
+  }
+  outbox(id: string) {
+    return this.all<GroupOutboxEntry>("SELECT payload FROM runtime_group_outbox WHERE id=?", id)[0];
+  }
+  pendingOutbox(bindingId?: string, limit = 20) {
+    return bindingId === undefined
+      ? this.all<GroupOutboxEntry>(
+          "SELECT payload FROM runtime_group_outbox WHERE binding_id IS NULL AND acked=0 ORDER BY rowid LIMIT ?",
+          limit,
+        )
+      : this.all<GroupOutboxEntry>(
+          "SELECT payload FROM runtime_group_outbox WHERE binding_id=? AND acked=0 ORDER BY rowid LIMIT ?",
+          bindingId,
+          limit,
+        );
+  }
+  createOutbox(entry: GroupOutboxEntry) {
+    this.db
+      .prepare(
+        "INSERT INTO runtime_group_outbox(id,execution_id,request_id,binding_id,acked,payload) VALUES(?,?,?,?,0,?)",
+      )
+      .run(entry.id, entry.executionId, entry.requestId, entry.bindingId ?? null, JSON.stringify(entry));
+  }
+  acknowledgeOutbox(id: string) {
+    const entry = this.outbox(id);
+    if (!entry) throw new Error("Group outbox does not exist");
+    if (!entry.acknowledged)
+      this.db
+        .prepare("UPDATE runtime_group_outbox SET acked=1,payload=? WHERE id=?")
+        .run(JSON.stringify({ ...entry, acknowledged: true }), id);
+    return { ...entry, acknowledged: true };
+  }
+  importOutbox(entry: GroupOutboxEntry): boolean {
+    return this.atomic(() => {
+      const old = this.db.prepare("SELECT request_hash FROM runtime_group_outbox_imports WHERE id=?").get(entry.id) as
+        { request_hash: string } | undefined;
+      if (old) {
+        if (old.request_hash !== entry.requestHash) throw new Error("Group outbox identity changed");
+        return false;
+      }
+      const author = this.member(entry.memberId);
+      if (!author || author.groupId !== entry.groupId || entry.coordinatorId !== this.identity())
+        throw new Error("Group outbox owner mismatch");
+      if (
+        entry.memberIds.some(
+          (id) => id === author.id || !this.members(entry.groupId).some((member) => member.id === id),
+        )
+      )
+        throw new Error("Group outbox target mismatch");
+      if (entry.kind !== "send") throw new Error("Group dispatch is not supported yet");
+      const deliveries = entry.memberIds.map((memberId) => ({
+        id: randomUUID(),
+        groupId: entry.groupId,
+        memberId,
+        triggerMessageId: entry.id,
+        executionId: randomUUID(),
+        state: "pending" as const,
+        source: "agent-mention" as const,
+        purpose: "reply" as const,
+      }));
+      this.post(
+        {
+          id: entry.id,
+          groupId: entry.groupId,
+          author: "member",
+          memberId: author.id,
+          causeMessageId: entry.context.triggerMessageId,
+          text: entry.text ?? "",
+          mentions: [...entry.memberIds],
+          createdAt: entry.createdAt,
+        },
+        deliveries,
+      );
+      this.db
+        .prepare("INSERT INTO runtime_group_outbox_imports(id,group_id,member_id,request_hash,acked) VALUES(?,?,?,?,0)")
+        .run(entry.id, entry.groupId, entry.memberId, entry.requestHash);
+      return true;
+    });
+  }
+  acknowledgeImport(id: string) {
+    this.db.prepare("UPDATE runtime_group_outbox_imports SET acked=1 WHERE id=?").run(id);
+  }
+  pendingImportAcks(memberId: string) {
+    return this.db
+      .prepare(
+        "SELECT id,request_hash AS requestHash FROM runtime_group_outbox_imports WHERE member_id=? AND acked=0 ORDER BY rowid LIMIT 20",
+      )
+      .all(memberId) as { id: string; requestHash: string }[];
   }
   workerBinding(id: string) {
     return this.all<GroupWorkerBinding>("SELECT payload FROM runtime_group_worker_bindings WHERE id=?", id)[0];

@@ -50,6 +50,7 @@ import { CronService } from "./cron/service.js";
 import { CronActionRegistry } from "./cron/actions.js";
 import { ResourceService } from "./resources/service.js";
 import { GroupWorkerService } from "./groups/worker.js";
+import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
 import { ResourceError } from "./resources/mcp-definition.js";
 export { RuntimeServiceError };
@@ -77,6 +78,7 @@ export class RuntimeService {
   readonly cron: CronService;
   readonly groups: GroupService;
   readonly groupWorkers: GroupWorkerService;
+  readonly groupTools: GroupTools;
   readonly engineConfigurations: EngineConfigurationService;
   readonly resources: ResourceService;
   readonly remotes: RemoteHostService;
@@ -127,6 +129,12 @@ export class RuntimeService {
     this.knowledge = new KnowledgeService({
       directory: options.knowledgeDirectory ?? resolve(options.agentDataDirectory, "../knowledge"),
       store: this.store,
+      assertWritable: () => this.assertWritable(),
+      write: (operation) => this.write(operation),
+    });
+    this.groupTools = new GroupTools({
+      store: this.store,
+      directory: resolve(options.agentDataDirectory, "../group-tools"),
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
     });
@@ -192,11 +200,14 @@ export class RuntimeService {
             ...this.engineConfigurations.store.secretValues(),
             ...this.resources.secrets(),
           ]),
-          mcpServers: this.resources.native(this.store.execution(request.execution.id)?.resources ?? []),
-          skills: this.resources.nativeSkills(
-            request.execution.agentId,
-            request.execution.id,
-            this.store.execution(request.execution.id)?.resources ?? [],
+          ...this.groupTools.compose(
+            request,
+            this.resources.native(this.store.execution(request.execution.id)?.resources ?? []),
+            this.resources.nativeSkills(
+              request.execution.agentId,
+              request.execution.id,
+              this.store.execution(request.execution.id)?.resources ?? [],
+            ),
           ),
           model: profile.model,
           reasoningEffort:
@@ -276,11 +287,14 @@ export class RuntimeService {
               ...this.engineConfigurations.store.secretValues(),
               ...this.resources.secrets(),
             ]),
-            mcpServers: this.resources.native(this.store.execution(request.execution.id)?.resources ?? []),
-            skills: this.resources.nativeSkills(
-              request.execution.agentId,
-              request.execution.id,
-              this.store.execution(request.execution.id)?.resources ?? [],
+            ...this.groupTools.compose(
+              request,
+              this.resources.native(this.store.execution(request.execution.id)?.resources ?? []),
+              this.resources.nativeSkills(
+                request.execution.agentId,
+                request.execution.id,
+                this.store.execution(request.execution.id)?.resources ?? [],
+              ),
             ),
             model: profile.model,
             baseUrl: profile.baseUrl,
@@ -390,6 +404,7 @@ export class RuntimeService {
     });
     this.groupWorkers = new GroupWorkerService({
       store: this.store,
+      write: (operation) => this.write(operation),
       assertWritable: () => this.assertWritable(),
       create: (binding) => this.createWorkerBinding(binding),
       admit: (binding, receipt, input) => this.admitWorkerDelivery(binding, receipt, input),
@@ -545,11 +560,10 @@ export class RuntimeService {
   }
   private redactValue(id: string, value: unknown): unknown {
     if (typeof value === "string")
-      return redact(
-        value,
-        this.executionConfiguration(id),
-        this.resources.secrets(this.store.execution(id)?.resources ?? []),
-      );
+      return redact(value, this.executionConfiguration(id), [
+        ...this.resources.secrets(this.store.execution(id)?.resources ?? []),
+        ...this.groupTools.secrets(id),
+      ]);
     if (Array.isArray(value)) return value.map((item) => this.redactValue(id, item));
     if (value && typeof value === "object")
       return Object.fromEntries(
@@ -565,11 +579,10 @@ export class RuntimeService {
   }
   private safeMessage(id: string, error: unknown): string {
     try {
-      return redact(
-        error instanceof Error ? error.message : String(error),
-        this.executionConfiguration(id),
-        this.resources.secrets(this.store.execution(id)?.resources ?? []),
-      );
+      return redact(error instanceof Error ? error.message : String(error), this.executionConfiguration(id), [
+        ...this.resources.secrets(this.store.execution(id)?.resources ?? []),
+        ...this.groupTools.secrets(id),
+      ]);
     } catch {
       return "执行失败，请核对应用配置与执行状态。";
     }
@@ -827,6 +840,7 @@ export class RuntimeService {
     if (stored.status === "unknown")
       throw new RuntimeServiceError("No live handle proves this execution can be stopped; native review is required");
     if (["completed", "failed", "cancelled"].includes(stored.status)) return stored;
+    this.groupTools.revoke(id);
     if (this.liveIds.has(id)) await this.runtime.cancel(id);
     const latest = this.store.execution(id)!;
     if (latest.status === "unknown")
@@ -953,6 +967,7 @@ export class RuntimeService {
     this.remoteDetachAllowed = false;
     this.cron.seal();
     const groupStop = this.groups.seal();
+    this.groupTools.seal();
     this.closing = true;
     const failures: unknown[] = [];
     try {
@@ -989,6 +1004,13 @@ export class RuntimeService {
     const localConfirmed = failures.length === 0 && !this.fault;
     const remoteFailure = await remoteStop;
     if (remoteFailure) failures.push(remoteFailure);
+    if (!stillOwned) {
+      try {
+        await this.groupTools.close();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
     if (failures.length) {
       this.closing = false;
       this.remoteDetachAllowed = localConfirmed && !!remoteFailure;
@@ -1018,7 +1040,9 @@ export class RuntimeService {
         this.store.execution(request.execution.id)?.resources,
         request.execution.id,
       );
+      this.groupTools.prepare(request);
     } catch (error) {
+      this.groupTools.release(request.execution.id, request.execution.attempts);
       const failure = new EngineFailure(
         error instanceof ResourceError ? error.message : "应用引擎或资源配置不可用，尚未启动原生执行。",
         false,
@@ -1032,7 +1056,7 @@ export class RuntimeService {
       );
       throw failure;
     }
-    const resourceSecrets = this.resources.secrets(resources);
+    const resourceSecrets = [...this.resources.secrets(resources), ...this.groupTools.secrets(request.execution.id)];
     const output = new SecretOutput([
       ...(profile.authentication.kind === "api-key" ? [profile.authentication.key] : []),
       ...resourceSecrets,
@@ -1062,10 +1086,14 @@ export class RuntimeService {
     } catch (error) {
       const safe = this.safeFailure(request.execution.id, error);
       this.persistFailure(request.execution.id, safe);
+      this.groupTools.release(request.execution.id, request.execution.attempts);
       throw safe;
     }
     return {
-      cancel: () => handle.cancel(),
+      cancel: () => {
+        this.groupTools.revoke(request.execution.id);
+        return handle.cancel();
+      },
       completion: handle.completion.then(
         (result) => {
           const tail = output.push("", true);
@@ -1085,6 +1113,7 @@ export class RuntimeService {
               error: undefined,
             }),
           );
+          this.groupTools.release(request.execution.id, request.execution.attempts);
           return safeResult;
         },
         (error) => {
@@ -1095,6 +1124,7 @@ export class RuntimeService {
           }
           const safe = this.safeFailure(request.execution.id, error);
           this.persistFailure(request.execution.id, safe);
+          this.groupTools.release(request.execution.id, request.execution.attempts);
           throw safe;
         },
       ),

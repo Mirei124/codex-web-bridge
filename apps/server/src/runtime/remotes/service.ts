@@ -5,6 +5,8 @@ import type {
   RemoteDirectorySelection,
   RemoteMutationResult,
   GroupWorkerBinding,
+  GroupOutboxPage,
+  GroupOutboxEntry,
   GroupWorkerDelivery,
 } from "@cwb/runtime-core";
 import { nativeAction, requestHash, resultRef, validNativeResult } from "./runtime-actions.js";
@@ -848,6 +850,52 @@ export class RemoteHostService {
           throw new RemoteError("远端群投递回执无效。", 502);
         return value as unknown as GroupWorkerDelivery;
       },
+    );
+  }
+  groupOutbox(hostId: string, instanceId: string, bindingId: string, coordinatorId: string): Promise<GroupOutboxPage> {
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/group-workers/bindings/${encodeURIComponent(bindingId)}/outbox?${new URLSearchParams({ coordinatorId })}`,
+      (value) => {
+        if (
+          !record(value) ||
+          !record(value.binding) ||
+          !validNativeResult("createGroupBinding", bindingId, value.binding) ||
+          !Array.isArray(value.entries) ||
+          value.entries.some((entry) => !record(entry)) ||
+          Buffer.byteLength(JSON.stringify(value), "utf8") > 2_000_000 ||
+          value.entries.length > 20 ||
+          typeof value.more !== "boolean"
+        )
+          throw new RemoteError("远端群工具账本格式无效。", 502);
+        return value as unknown as GroupOutboxPage;
+      },
+    );
+  }
+  acknowledgeGroupOutbox(
+    hostId: string,
+    instanceId: string,
+    bindingId: string,
+    coordinatorId: string,
+    outboxId: string,
+  ): Promise<GroupOutboxEntry> {
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/group-workers/bindings/${encodeURIComponent(bindingId)}/outbox/${encodeURIComponent(outboxId)}/ack?${new URLSearchParams({ coordinatorId })}`,
+      (value) => {
+        if (
+          !record(value) ||
+          value.id !== outboxId ||
+          value.bindingId !== bindingId ||
+          value.coordinatorId !== coordinatorId ||
+          value.acknowledged !== true
+        )
+          throw new RemoteError("远端群工具确认格式无效。", 502);
+        return value as unknown as GroupOutboxEntry;
+      },
+      "POST",
     );
   }
   runtimeOperations(hostId: string, instanceId?: string) {

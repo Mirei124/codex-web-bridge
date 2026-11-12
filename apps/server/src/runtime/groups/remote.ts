@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type {
   GroupDelivery,
+  GroupOutboxEntry,
   GroupMember,
   GroupWorkerBinding,
   GroupWorkerDelivery,
@@ -11,6 +12,7 @@ import type { RemoteHostService } from "../remotes/service.js";
 import { requestHash } from "../remotes/runtime-actions.js";
 import { RemoteError } from "../remotes/types.js";
 import { RuntimeServiceError } from "../service-errors.js";
+import { checkToolContext, contextHash } from "./context.js";
 import { groupInputHash } from "./worker.js";
 interface Options {
   store: RuntimeStorage;
@@ -23,6 +25,7 @@ interface Options {
 export class RemoteGroupCoordinator {
   private sealed = false;
   private readonly flights = new Map<string, { promise: Promise<unknown>; groupId: string; admission: boolean }>();
+  private readonly outboxCandidates = new Map<string, Map<string, GroupMember>>();
   private readonly candidates = new Map<string, Map<string, { member: GroupMember; delivery: GroupDelivery }>>();
   constructor(private readonly options: Options) {
     for (const group of options.store.groups.groups())
@@ -156,10 +159,130 @@ export class RemoteGroupCoordinator {
     queue.set(delivery.id, { member, delivery });
     queueMicrotask(() => this.drain(member.remote!.hostId));
   }
+  poll(member: GroupMember) {
+    if (this.sealed || !member.remote || member.remote.state !== "ready") return;
+    let queue = this.outboxCandidates.get(member.remote.hostId);
+    if (!queue) {
+      queue = new Map();
+      this.outboxCandidates.set(member.remote.hostId, queue);
+    }
+    queue.set(member.id, member);
+    queueMicrotask(() => this.drain(member.remote!.hostId));
+  }
+  private async pullOutbox(original: GroupMember) {
+    try {
+      const member = await this.verify(original),
+        remote = member.remote!,
+        ledger = this.options.store.groups;
+      for (const { id, requestHash: expectedHash } of ledger.pendingImportAcks(member.id)) {
+        const acknowledged = await this.options.remotes.acknowledgeGroupOutbox(
+          remote.hostId,
+          remote.instanceId!,
+          remote.bindingId,
+          remote.coordinatorId,
+          id,
+        );
+        this.validateAck(member, acknowledged, expectedHash);
+        this.options.write(() => ledger.acknowledgeImport(id));
+      }
+      const page = await this.options.remotes.groupOutbox(
+        remote.hostId,
+        remote.instanceId!,
+        remote.bindingId,
+        remote.coordinatorId,
+      );
+      this.acceptBinding(member, page.binding, remote.instanceId!);
+      for (const entry of page.entries) {
+        checkToolContext(entry.context, page.binding);
+        if (
+          entry.dataId !== remote.dataId ||
+          entry.bindingId !== remote.bindingId ||
+          entry.coordinatorId !== remote.coordinatorId ||
+          entry.groupId !== member.groupId ||
+          entry.memberId !== member.id ||
+          !entry.context ||
+          entry.kind !== "send" ||
+          typeof entry.text !== "string" ||
+          Buffer.byteLength(entry.text, "utf8") > 64000 ||
+          !entry.text.trim() ||
+          !Array.isArray(entry.memberIds) ||
+          entry.memberIds.length < 1 ||
+          entry.memberIds.length > 20 ||
+          new Set(entry.memberIds).size !== entry.memberIds.length ||
+          entry.memberIds.some(
+            (id) => typeof id !== "string" || id === member.id || !entry.context.roster.some((peer) => peer.id === id),
+          ) ||
+          entry.requestHash !== requestHash({ kind: entry.kind, text: entry.text, memberIds: entry.memberIds }) ||
+          !/^[A-Za-z0-9_-]{1,100}$/.test(entry.id) ||
+          !/^[A-Za-z0-9_-]{1,100}$/.test(entry.executionId) ||
+          !/^[A-Za-z0-9_-]{1,100}$/.test(entry.requestId) ||
+          !Number.isSafeInteger(entry.attempt) ||
+          entry.attempt < 1 ||
+          typeof entry.createdAt !== "string" ||
+          entry.createdAt.length > 100
+        )
+          throw new RemoteError("远端群工具动作身份或内容不匹配。", 502);
+        const source = ledger
+          .deliveries(member.groupId)
+          .find((delivery) => delivery.executionId === entry.executionId && delivery.memberId === member.id);
+        if (!source || contextHash(source.toolContext) !== contextHash(entry.context))
+          throw new RemoteError("远端群工具缺少对应投递证明。", 502);
+        this.options.write(() => ledger.importOutbox(entry));
+        const acknowledged = await this.options.remotes.acknowledgeGroupOutbox(
+          remote.hostId,
+          remote.instanceId!,
+          remote.bindingId,
+          remote.coordinatorId,
+          entry.id,
+        );
+        this.validateAck(member, acknowledged, entry.requestHash);
+        this.options.write(() => ledger.acknowledgeImport(entry.id));
+      }
+      const latest = ledger.member(member.id)!;
+      if (latest.remote?.outboxError) this.update(latest, { outboxError: undefined });
+    } catch (error) {
+      if (error instanceof RemoteError || error instanceof RuntimeServiceError) {
+        const latest = this.options.store.groups.member(original.id)!;
+        if (latest.remote?.outboxError !== error.message) this.update(latest, { outboxError: error.message });
+        return;
+      }
+      throw error;
+    }
+  }
+  private validateAck(member: GroupMember, entry: GroupOutboxEntry, expectedHash: string) {
+    const remote = member.remote!,
+      source = this.options.store.groups
+        .deliveries(member.groupId)
+        .find((delivery) => delivery.executionId === entry.executionId && delivery.memberId === member.id);
+    if (
+      !source ||
+      entry.dataId !== remote.dataId ||
+      entry.groupId !== member.groupId ||
+      entry.memberId !== member.id ||
+      entry.bindingId !== remote.bindingId ||
+      entry.coordinatorId !== remote.coordinatorId ||
+      entry.requestHash !== expectedHash ||
+      contextHash(entry.context) !== contextHash(source.toolContext)
+    )
+      throw new RemoteError("群工具确认身份不匹配，保留待核对标记。", 502);
+  }
+  private readonly preferOutbox = new Set<string>();
   private drain(hostId: string) {
     if (this.sealed || this.flights.has(hostId)) return;
+    const polls = this.outboxCandidates.get(hostId);
     const queue = this.candidates.get(hostId);
+    if (polls?.size && (this.preferOutbox.has(hostId) || !queue?.size)) {
+      this.preferOutbox.delete(hostId);
+      const [id, member] = polls.entries().next().value!;
+      polls.delete(id);
+      void this.run(hostId, member.groupId, false, () => this.pullOutbox(member)).catch((error) => {
+        this.sealed = true;
+        this.options.fault(error);
+      });
+      return;
+    }
     if (!queue) return;
+    this.preferOutbox.add(hostId);
     for (const [id, candidate] of queue) {
       queue.delete(id);
       const latest = this.options.store.groups.delivery(id),
@@ -168,7 +291,7 @@ export class RemoteGroupCoordinator {
         !latest ||
         !member?.remote ||
         !["pending", "dispatching", "active", "unknown"].includes(latest.state) ||
-        (latest.state === "pending" && this.options.store.groups.group(latest.groupId)?.paused)
+        (latest.state === "pending" && !this.options.store.groups.canAdmit(latest))
       )
         continue;
       const delivery = latest.state === "pending" ? { ...candidate.delivery, state: latest.state } : latest;
@@ -189,6 +312,7 @@ export class RemoteGroupCoordinator {
   seal(): Promise<void> {
     this.sealed = true;
     this.candidates.clear();
+    this.outboxCandidates.clear();
     return this.wait();
   }
   async wait(groupId?: string) {
@@ -265,6 +389,7 @@ export class RemoteGroupCoordinator {
               fromSequence: originalDelivery.fromSequence,
               throughSequence: originalDelivery.throughSequence,
               input: originalDelivery.input,
+              toolContext: originalDelivery.toolContext,
             }
           : latest;
       if (delivery.state !== "pending") {
@@ -278,8 +403,9 @@ export class RemoteGroupCoordinator {
         this.project(member, delivery, receipt);
         return;
       }
-      if (this.sealed || ledger.group(delivery.groupId)?.paused) return;
+      if (this.sealed || !ledger.canAdmit(delivery)) return;
       if (!this.options.write(() => ledger.admit(delivery, () => {}))) return;
+      delivery = ledger.delivery(delivery.id)!;
       const result = await this.options.remotes.mutateRuntime(
         remote.hostId,
         remote.instanceId,
@@ -294,6 +420,7 @@ export class RemoteGroupCoordinator {
             memberId: member.id,
             executionId: delivery.executionId,
             input: delivery.input,
+            toolContext: delivery.toolContext,
           },
         },
         remote.bindingId,
@@ -339,6 +466,7 @@ export class RemoteGroupCoordinator {
       receipt.conversationId !== member.conversationId ||
       receipt.executionId !== delivery.executionId ||
       receipt.inputHash !== groupInputHash(delivery.input ?? "") ||
+      (receipt.contextHash ?? contextHash()) !== contextHash(delivery.toolContext) ||
       !execution ||
       execution.id !== delivery.executionId ||
       execution.conversationId !== member.conversationId ||

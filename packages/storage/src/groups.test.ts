@@ -184,6 +184,7 @@ describe("atomic group ledger", () => {
           triggerMessageId: `msg${i}`,
           executionId: `e${i}`,
           state: "pending",
+          source: "agent-mention",
         };
         const msg = store.groups.post(
           {
@@ -261,6 +262,7 @@ describe("atomic group ledger", () => {
         triggerMessageId: "auto",
         executionId: "e",
         state: "pending",
+        source: "agent-mention",
       };
       store.groups.post(
         {

@@ -9,6 +9,8 @@ import type {
   RemoteState,
 } from "@cwb/runtime-core";
 import { RemoteError } from "../remotes/types.js";
+import { requestHash } from "../remotes/runtime-actions.js";
+import { contextHash } from "./context.js";
 import { groupInputHash } from "./worker.js";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -65,6 +67,7 @@ async function setup(coordinator = true) {
       async respondUserInput() {},
     }),
   });
+  await service.groupTools.start();
   service.createAgent({ id: "a", engine: "codex" });
   configureFixtureAgent(service, "a");
   service.createConversation({ id: "private", agentId: "a", cwd: dir });
@@ -117,6 +120,11 @@ async function remoteSetup() {
     if (!value) throw new RemoteError("binding absent", 404);
     return value;
   });
+  vi.spyOn(f.service.remotes, "groupOutbox").mockImplementation(async (_h, _i, id) => ({
+    binding: bindings.get(id)!,
+    entries: [],
+    more: false,
+  }));
   vi.spyOn(f.service.remotes, "groupDelivery").mockImplementation(async (_host, _instance, _binding, id) => {
     const receipt = receipts.get(id);
     if (!receipt) throw new RemoteError("receipt absent", 404);
@@ -135,7 +143,16 @@ async function remoteSetup() {
         binding ??= created;
         result = created;
       } else {
-        const value = (input as { delivery: { id: string; executionId: string; input: string } }).delivery;
+        const value = (
+          input as {
+            delivery: {
+              id: string;
+              executionId: string;
+              input: string;
+              toolContext?: import("@cwb/runtime-core").GroupToolContext;
+            };
+          }
+        ).delivery;
         const target = bindings.get(parameter!)!;
         const receipt: GroupWorkerDelivery = {
           id: value.id,
@@ -148,6 +165,8 @@ async function remoteSetup() {
           conversationId: target.conversationId,
           executionId: value.executionId,
           inputHash: groupInputHash(value.input),
+          toolContext: value.toolContext,
+          contextHash: contextHash(value.toolContext),
           execution: {
             id: value.executionId,
             conversationId: target.conversationId,
@@ -647,7 +666,7 @@ describe("local persistent group coordination", () => {
     f.service.groups.tick();
     await flush();
     const before = f.service.groups.snapshot("g").group.rounds;
-    expect(before?.used).toBe(1);
+    expect(before?.used).toBe(0);
     await f.message("human");
     expect(f.service.groups.snapshot("g").group.rounds).toEqual(before);
   });
@@ -663,6 +682,8 @@ describe("local persistent group coordination", () => {
     } finally {
       raw.close();
     }
+    for (const delivery of f.store.groups.deliveries("g"))
+      f.store.groups.save({ ...delivery, source: "agent-mention" });
     f.service.groups.tick();
     await flush();
     await flush();
@@ -688,6 +709,8 @@ describe("local persistent group coordination", () => {
     const f = await setup();
     await f.create();
     await f.message("retry");
+    for (const delivery of f.store.groups.deliveries("g"))
+      f.store.groups.save({ ...delivery, source: "agent-mention" });
     f.service.groups.tick();
     await flush();
     f.starts[0].reject(new EngineFailure("safe startup retry", true));
@@ -721,6 +744,8 @@ describe("local persistent group coordination", () => {
       },
     );
     await f.post("/groups/g/messages", { id: "remote-unknown-budget", text: "unknown", mentions: ["remote-member"] });
+    for (const delivery of f.store.groups.deliveries("g"))
+      f.store.groups.save({ ...delivery, source: "agent-mention" });
     f.service.groups.tick();
     await flush();
     expect(f.store.groups.deliveries("g")[0].state).toBe("unknown");
@@ -750,10 +775,151 @@ describe("local persistent group coordination", () => {
       },
     );
     await f.post("/groups/g/messages", { id: "remote-rejected-budget", text: "rejected", mentions: ["remote-member"] });
+    for (const delivery of f.store.groups.deliveries("g"))
+      f.store.groups.save({ ...delivery, source: "agent-mention" });
     f.service.groups.tick();
     await flush();
     expect(f.store.groups.deliveries("g")[0].state).toBe("failed");
     expect(f.service.groups.snapshot("g").group.rounds?.used).toBe(0);
     expect(f.store.groups.roundSlot(f.store.groups.deliveries("g")[0].id)?.state).toBe("released");
+  });
+  it("records scoped tool actions once, rejects content conflicts without fault, drains after completion and revokes the attempt", async () => {
+    const f = await setup();
+    await f.create();
+    f.service.createAgent({ id: "b", engine: "codex" });
+    configureFixtureAgent(f.service, "b");
+    // Second local member, with a genuinely separate native conversation.
+    f.service.createConversation({ id: "other-group-conv", agentId: "b", cwd: f.dir });
+    f.store.groups.addMember({
+      id: "other",
+      groupId: "g",
+      agentId: "b",
+      conversationId: "other-group-conv",
+      completedThrough: 0,
+    });
+    await f.message("source");
+    f.service.groups.tick();
+    await flush();
+    const native = f.service.groupTools.compose(f.starts[0].request, {}, []),
+      server = native.mcpServers.cwb_internal_group;
+    if (server.transport !== "http") throw new Error("Expected HTTP");
+    const rpc = async (method: string, params: unknown = {}) => {
+      const response = await fetch(server.url, {
+        method: "POST",
+        headers: { ...server.headers, "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      return { status: response.status, body: await response.json().catch(() => undefined) };
+    };
+    expect((await rpc("initialize", { protocolVersion: "2099-01-01" })).body.result.protocolVersion).toBe("2025-11-25");
+    const action = {
+      name: "send_to_members",
+      arguments: { requestId: "stable", text: "please check", memberIds: ["other"] },
+    };
+    expect((await rpc("tools/call", action)).body.result.isError).toBe(false);
+    expect((await rpc("tools/call", action)).body.result.isError).toBe(false);
+    expect(
+      (await rpc("tools/call", { ...action, arguments: { ...action.arguments, text: "changed" } })).body.result.isError,
+    ).toBe(true);
+    expect(f.service.health().healthy).toBe(true);
+    expect(
+      (await rpc("tools/call", { ...action, arguments: { ...action.arguments, requestId: "second" } })).body.result
+        .isError,
+    ).toBe(false);
+    expect(f.store.groups.pendingOutbox()).toHaveLength(2);
+    const unauthorized = await fetch(server.url, {
+      method: "POST",
+      headers: { ...server.headers, Origin: "https://example.com" },
+      body: "{}",
+    });
+    expect(unauthorized.status).toBe(403);
+    expect((await fetch(server.url, { headers: server.headers })).status).toBe(405);
+    expect(
+      (
+        await fetch(server.url, {
+          method: "POST",
+          headers: { ...server.headers, "mcp-protocol-version": "2099-01-01" },
+          body: "{}",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await fetch(server.url, { method: "POST", headers: server.headers, body: "x".repeat(128001) })).status,
+    ).toBe(413);
+    f.starts[0].resolve({ output: "done" });
+    await flush();
+    expect((await rpc("tools/list")).status).toBe(401);
+    f.service.groups.tick();
+    await flush();
+    expect(f.store.groups.pendingOutbox()).toHaveLength(0);
+    expect(f.store.groups.messages("g").filter((message) => message.text === "please check")).toHaveLength(2);
+    expect(f.service.groups.snapshot("g").group.rounds?.used).toBe(1);
+    expect(f.service.health().healthy).toBe(true);
+  });
+  it("persists tool preparation rejection before native launch and lets the group reach a terminal state", async () => {
+    const f = await setup();
+    await f.create();
+    await f.message("prepare-rejected");
+    vi.spyOn(f.service.groupTools, "prepare").mockImplementation(() => {
+      throw new Error("invalid scoped context");
+    });
+    f.service.groups.tick();
+    await flush();
+    f.service.groups.tick();
+    const delivery = f.store.groups.deliveries("g")[0];
+    expect(f.starts).toHaveLength(0);
+    expect(f.store.execution(delivery.executionId)?.status).toBe("failed");
+    expect(delivery.state).toBe("failed");
+    expect(f.service.health().healthy).toBe(true);
+  });
+
+  it("drains a terminal remote source while paused and retries a lost ACK without importing twice", async () => {
+    const f = await remoteSetup();
+    await f.post("/groups/g/messages", { id: "remote-source", text: "send", mentions: ["remote-member"] });
+    f.service.groups.tick();
+    await flush();
+    await flush();
+    const source = f.store.groups.deliveries("g")[0],
+      member = f.store.groups.member("remote-member")!;
+    const entry: import("@cwb/runtime-core").GroupOutboxEntry = {
+      id: randomUUID(),
+      bindingId: member.remote!.bindingId,
+      dataId: member.remote!.dataId!,
+      coordinatorId: f.store.groups.identity(),
+      groupId: "g",
+      memberId: member.id,
+      executionId: source.executionId,
+      attempt: 1,
+      requestId: "remote-tool",
+      context: source.toolContext!,
+      kind: "send",
+      text: "remote delegated",
+      memberIds: ["m"],
+      requestHash: requestHash({ kind: "send", text: "remote delegated", memberIds: ["m"] }),
+      acknowledged: false,
+      createdAt: new Date().toISOString(),
+    };
+    vi.mocked(f.service.remotes.groupOutbox).mockResolvedValue({ binding: f.binding(), entries: [entry], more: false });
+    const ack = vi
+      .spyOn(f.service.remotes, "acknowledgeGroupOutbox")
+      .mockRejectedValueOnce(new RemoteError("lost ACK", 502))
+      .mockResolvedValue({ ...entry, acknowledged: true });
+    await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, true);
+    f.service.groups.tick();
+    await flush();
+    await flush();
+    expect(f.store.groups.messages("g").filter((m) => m.id === entry.id)).toHaveLength(1);
+    expect(f.store.groups.member(member.id)?.remote?.outboxError).toBe("lost ACK");
+    expect(f.starts).toHaveLength(0);
+    f.service.groups.tick();
+    await flush();
+    await flush();
+    expect(ack.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(f.store.groups.messages("g").filter((m) => m.id === entry.id)).toHaveLength(1);
+    expect(f.store.groups.member(member.id)?.remote?.outboxError).toBeUndefined();
+    await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, false);
+    f.service.groups.tick();
+    await flush();
+    expect(f.starts).toHaveLength(1);
   });
 });

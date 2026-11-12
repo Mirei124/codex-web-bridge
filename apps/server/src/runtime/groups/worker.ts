@@ -6,11 +6,13 @@ import type {
   GroupWorkerDeliveryInput,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
+import { checkToolContext, contextHash } from "./context.js";
 import { RuntimeServiceError } from "../service-errors.js";
 export const groupInputHash = (input: string) => createHash("sha256").update(input).digest("hex");
 interface Options {
   store: RuntimeStorage;
   assertWritable(): void;
+  write<T>(operation: () => T): T;
   create(binding: GroupWorkerBinding): void;
   admit(binding: GroupWorkerBinding, receipt: GroupWorkerDelivery, input: string): void;
 }
@@ -40,6 +42,19 @@ export class GroupWorkerService {
     if (binding.coordinatorId !== coordinatorId) throw new RuntimeServiceError("远端群绑定不属于该协调器。", 409);
     return binding;
   }
+  outbox(bindingId: string, coordinatorId: string) {
+    const binding = this.binding(bindingId, coordinatorId),
+      entries = this.options.store.groups.pendingOutbox(bindingId, 21);
+    return { binding, entries: entries.slice(0, 20), more: entries.length > 20 };
+  }
+  acknowledge(bindingId: string, coordinatorId: string, outboxId: string) {
+    this.options.assertWritable();
+    this.binding(bindingId, coordinatorId);
+    const entry = this.options.store.groups.outbox(outboxId);
+    if (!entry || entry.bindingId !== bindingId || entry.coordinatorId !== coordinatorId)
+      throw new RuntimeServiceError("群工具回执未找到。", 404);
+    return this.options.write(() => this.options.store.groups.acknowledgeOutbox(outboxId));
+  }
   deliver(bindingId: string, input: GroupWorkerDeliveryInput): GroupWorkerDelivery {
     this.options.assertWritable();
     const binding = this.binding(bindingId, input.coordinatorId);
@@ -47,10 +62,17 @@ export class GroupWorkerService {
       throw new RuntimeServiceError("远端群投递身份不匹配。", 409);
     if (Buffer.byteLength(input.input, "utf8") > 1_000_000 || !input.input.trim())
       throw new RuntimeServiceError("群投递正文为空或超过上限。", 400);
+    checkToolContext(input.toolContext, binding);
     const old = this.options.store.groups.workerDelivery(input.id),
-      inputHash = groupInputHash(input.input);
+      inputHash = groupInputHash(input.input),
+      frozenContextHash = contextHash(input.toolContext);
     if (old) {
-      if (old.bindingId !== bindingId || old.executionId !== input.executionId || old.inputHash !== inputHash)
+      if (
+        old.bindingId !== bindingId ||
+        old.executionId !== input.executionId ||
+        old.inputHash !== inputHash ||
+        (old.contextHash ?? contextHash()) !== frozenContextHash
+      )
         throw new RuntimeServiceError("群投递身份已存在但内容不同。", 409);
       return this.delivery(bindingId, input.id, input.coordinatorId);
     }
@@ -65,6 +87,8 @@ export class GroupWorkerService {
       conversationId: binding.conversationId,
       executionId: input.executionId,
       inputHash,
+      contextHash: frozenContextHash,
+      ...(input.toolContext ? { toolContext: input.toolContext } : {}),
     };
     this.options.admit(binding, receipt, input.input);
     return this.delivery(bindingId, input.id, input.coordinatorId);
@@ -80,7 +104,8 @@ export class GroupWorkerService {
       !execution ||
       execution.conversationId !== receipt.conversationId ||
       execution.agentId !== receipt.agentId ||
-      groupInputHash(execution.input) !== receipt.inputHash
+      groupInputHash(execution.input) !== receipt.inputHash ||
+      (receipt.contextHash ?? contextHash()) !== contextHash(receipt.toolContext)
     )
       throw new RuntimeServiceError("群投递执行账本不一致，请核对。", 409);
     return {

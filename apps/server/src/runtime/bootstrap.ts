@@ -111,6 +111,7 @@ export async function startRuntime(options: RuntimeOptions, cron = true, instanc
       throw error;
     }));
   try {
+    await service.groupTools.start();
     const address = await app.listen({ host: "127.0.0.1", port });
     if (cron) service.cron.start();
     if (cron) service.groups.start();

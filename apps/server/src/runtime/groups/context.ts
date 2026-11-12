@@ -1,0 +1,45 @@
+import type { GroupToolContext, GroupWorkerBinding } from "@cwb/runtime-core";
+import { requestHash } from "../remotes/runtime-actions.js";
+import { RuntimeServiceError } from "../service-errors.js";
+const id = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+const object = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+export const contextHash = (context?: GroupToolContext) => requestHash(context ?? null);
+export function checkToolContext(
+  value: unknown,
+  binding?: GroupWorkerBinding,
+): asserts value is GroupToolContext | undefined {
+  if (value === undefined) return;
+  if (
+    !object(value) ||
+    Object.keys(value).some(
+      (key) =>
+        !["coordinatorId", "groupId", "memberId", "triggerMessageId", "sourceEpochId", "purpose", "roster"].includes(
+          key,
+        ),
+    ) ||
+    ![value.coordinatorId, value.groupId, value.memberId, value.triggerMessageId, value.sourceEpochId].every(id) ||
+    !["reply", "router"].includes(value.purpose as string) ||
+    !Array.isArray(value.roster) ||
+    value.roster.length < 1 ||
+    value.roster.length > 100 ||
+    value.roster.some(
+      (peer) =>
+        !object(peer) ||
+        Object.keys(peer).some((key) => !["id", "name"].includes(key)) ||
+        !id(peer.id) ||
+        typeof peer.name !== "string" ||
+        peer.name.length > 200,
+    ) ||
+    new Set(value.roster.map((peer) => peer.id)).size !== value.roster.length ||
+    !value.roster.some((peer) => peer.id === value.memberId)
+  )
+    throw new RuntimeServiceError("群工具上下文无效或超过范围上限。", 400);
+  if (
+    binding &&
+    (value.coordinatorId !== binding.coordinatorId ||
+      value.groupId !== binding.groupId ||
+      value.memberId !== binding.memberId)
+  )
+    throw new RuntimeServiceError("群工具上下文不属于当前worker绑定。", 409);
+}

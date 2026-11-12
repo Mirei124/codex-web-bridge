@@ -17,11 +17,13 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     if (!path.startsWith("/group-workers/")) return;
     if (request.headers["x-cwb-runtime-instance"] !== instanceId)
       throw new RuntimeServiceError("群执行接口要求当前服务实例。", 409);
+    if (request.method === "POST" && path.endsWith("/ack") && request.body !== undefined)
+      throw new RuntimeServiceError("群工具确认不接受请求正文。", 400);
     if (request.method === "POST" && request.body && typeof request.body === "object") {
       const keys =
         path === "/group-workers/bindings"
           ? ["id", "coordinatorId", "groupId", "memberId", "agentId", "conversationId", "cwd"]
-          : ["id", "dataId", "coordinatorId", "groupId", "memberId", "executionId", "input"];
+          : ["id", "dataId", "coordinatorId", "groupId", "memberId", "executionId", "input", "toolContext"];
       if (Object.keys(request.body).some((key) => !keys.includes(key)))
         throw new RuntimeServiceError("群执行请求包含不支持的字段。", 400);
     }
@@ -71,6 +73,7 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
             memberId: id,
             executionId: id,
             input: { type: "string", minLength: 1, maxLength: 1_000_000 },
+            toolContext: { type: "object", additionalProperties: true },
           },
           ["id", "dataId", "coordinatorId", "groupId", "memberId", "executionId", "input"],
         ),
@@ -83,5 +86,16 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     { schema: { params: object({ bindingId: id, deliveryId: id }, ["bindingId", "deliveryId"]), querystring } },
     async (request) =>
       service.delivery(request.params.bindingId, request.params.deliveryId, request.query.coordinatorId),
+  );
+  app.get<{ Params: { bindingId: string }; Querystring: { coordinatorId: string } }>(
+    "/group-workers/bindings/:bindingId/outbox",
+    { schema: { params, querystring } },
+    async (request) => service.outbox(request.params.bindingId, request.query.coordinatorId),
+  );
+  app.post<{ Params: { bindingId: string; outboxId: string }; Querystring: { coordinatorId: string } }>(
+    "/group-workers/bindings/:bindingId/outbox/:outboxId/ack",
+    { schema: { params: object({ bindingId: id, outboxId: id }, ["bindingId", "outboxId"]), querystring } },
+    async (request) =>
+      service.acknowledge(request.params.bindingId, request.query.coordinatorId, request.params.outboxId),
   );
 }

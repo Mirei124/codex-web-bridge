@@ -49,7 +49,7 @@ export class GroupService {
       members: ledger.members(id),
       messages: ledger.messages(id),
       deliveries: ledger.deliveries(id),
-      capabilities: { localMentions: true, automaticRouting: false, crossDevice: true, memberTools: false },
+      capabilities: { localMentions: true, automaticRouting: false, crossDevice: true, memberTools: true },
     };
   }
   create(input: CreateGroupInput): GroupSnapshot {
@@ -132,6 +132,8 @@ export class GroupService {
       triggerMessageId: input.id,
       executionId: randomUUID(),
       state: "pending" as const,
+      source: "user-mention" as const,
+      purpose: "reply" as const,
     }));
     const message = this.options.write(() =>
       ledger.post({ ...input, groupId, author: "user", createdAt: new Date().toISOString() }, deliveries, true),
@@ -176,6 +178,16 @@ export class GroupService {
     try {
       this.options.assertWritable();
       const ledger = this.options.store.groups;
+      for (const entry of ledger.pendingOutbox())
+        this.options.write(() =>
+          ledger.atomic(() => {
+            ledger.importOutbox(entry);
+            ledger.acknowledgeOutbox(entry.id);
+            ledger.acknowledgeImport(entry.id);
+          }),
+        );
+      for (const group of ledger.groups())
+        for (const member of ledger.members(group.id)) if (member.remote) this.remote.poll(member);
       for (const delivery of ledger.unfinished()) {
         const member = ledger.member(delivery.memberId)!;
         if (member.remote && delivery.state !== "pending") {
@@ -186,7 +198,7 @@ export class GroupService {
           this.project(delivery);
           continue;
         }
-        if (this.needGroup(delivery.groupId).paused) continue;
+        if (!ledger.canAdmit(delivery)) continue;
         const head = ledger
           .deliveries(delivery.groupId)
           .find(
@@ -224,6 +236,20 @@ export class GroupService {
           fromSequence: member.completedThrough,
           throughSequence: trigger.sequence,
           input: text,
+          toolContext: {
+            coordinatorId: ledger.identity(),
+            groupId: delivery.groupId,
+            memberId: member.id,
+            triggerMessageId: delivery.triggerMessageId,
+            sourceEpochId: this.needGroup(delivery.groupId).rounds!.epochId,
+            purpose: delivery.purpose ?? "reply",
+            roster: ledger.members(delivery.groupId).map((peer) => ({
+              id: peer.id,
+              name:
+                this.options.store.agents().find((agent) => !peer.remote && agent.id === peer.agentId)?.name ??
+                peer.agentId,
+            })),
+          },
         };
         if (member.remote) {
           this.remote.schedule(member, frozen);

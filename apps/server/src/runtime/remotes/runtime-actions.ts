@@ -70,6 +70,7 @@ export function nativeAction(
           "memberId",
           "executionId",
           "input",
+          "toolContext",
         ]);
       for (const key of ["id", "dataId", "coordinatorId", "groupId", "memberId", "executionId"]) needId(value[key]);
       if (typeof value.input !== "string" || !value.input.trim() || Buffer.byteLength(value.input, "utf8") > 1_000_000)
@@ -181,6 +182,8 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
       id(value.executionId) &&
       typeof value.inputHash === "string" &&
       /^[a-f0-9]{64}$/.test(value.inputHash) &&
+      (value.contextHash === undefined ||
+        (typeof value.contextHash === "string" && /^[a-f0-9]{64}$/.test(value.contextHash))) &&
       record(execution) &&
       execution.id === value.executionId &&
       execution.agentId === value.agentId &&

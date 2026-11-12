@@ -31,6 +31,7 @@ export interface GroupMember {
     readonly dataId?: string;
     readonly state: "creating" | "ready" | "rejected" | "unknown";
     readonly error?: string;
+    readonly outboxError?: string;
   };
 }
 export interface GroupMessage {
@@ -45,7 +46,21 @@ export interface GroupMessage {
   readonly mentions: readonly string[];
   readonly createdAt: string;
 }
+export type GroupDeliverySource = "user-mention" | "agent-mention" | "assistant-router" | "assistant-dispatch";
+export interface GroupToolContext {
+  readonly coordinatorId: string;
+  readonly groupId: string;
+  readonly memberId: string;
+  readonly triggerMessageId: string;
+  readonly sourceEpochId: string;
+  readonly purpose: "reply" | "router";
+  readonly roster: readonly { readonly id: string; readonly name: string }[];
+}
 export interface GroupDelivery {
+  /** Missing on the earlier mentions-only ledger means a human explicit mention. */
+  readonly source?: GroupDeliverySource;
+  readonly purpose?: "reply" | "router";
+  readonly toolContext?: GroupToolContext;
   readonly id: string;
   readonly groupId: string;
   readonly memberId: string;
@@ -57,6 +72,9 @@ export interface GroupDelivery {
   readonly input?: string;
   readonly error?: string;
 }
+export function groupDeliveryIsAutomatic(delivery: Pick<GroupDelivery, "source">): boolean {
+  return delivery.source !== undefined && delivery.source !== "user-mention";
+}
 export interface GroupSnapshot {
   readonly error?: string;
   readonly group: Group;
@@ -67,7 +85,7 @@ export interface GroupSnapshot {
     readonly localMentions: true;
     readonly automaticRouting: false;
     readonly crossDevice: true;
-    readonly memberTools: false;
+    readonly memberTools: true;
   };
 }
 
@@ -102,6 +120,7 @@ export interface GroupWorkerBinding {
 }
 export type GroupWorkerBindingInput = Omit<GroupWorkerBinding, "dataId">;
 export interface GroupWorkerDeliveryInput {
+  readonly toolContext?: GroupToolContext;
   readonly dataId: string;
   readonly id: string;
   readonly coordinatorId: string;
@@ -111,6 +130,8 @@ export interface GroupWorkerDeliveryInput {
   readonly input: string;
 }
 export interface GroupWorkerDelivery {
+  readonly toolContext?: GroupToolContext;
+  readonly contextHash?: string;
   readonly id: string;
   readonly bindingId: string;
   readonly dataId: string;
@@ -130,4 +151,28 @@ export interface GroupWorkerDelivery {
     readonly output?: string;
     readonly error?: string;
   };
+}
+
+export interface GroupOutboxEntry {
+  readonly id: string;
+  readonly dataId: string;
+  readonly bindingId?: string;
+  readonly coordinatorId: string;
+  readonly groupId: string;
+  readonly memberId: string;
+  readonly executionId: string;
+  readonly attempt: number;
+  readonly requestId: string;
+  readonly context: GroupToolContext;
+  readonly kind: "send" | "dispatch";
+  readonly text?: string;
+  readonly memberIds: readonly string[];
+  readonly requestHash: string;
+  readonly acknowledged: boolean;
+  readonly createdAt: string;
+}
+export interface GroupOutboxPage {
+  readonly binding: GroupWorkerBinding;
+  readonly entries: readonly GroupOutboxEntry[];
+  readonly more: boolean;
 }
