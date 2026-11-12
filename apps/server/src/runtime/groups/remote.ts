@@ -201,10 +201,10 @@ export class RemoteGroupCoordinator {
           entry.groupId !== member.groupId ||
           entry.memberId !== member.id ||
           !entry.context ||
-          entry.kind !== "send" ||
-          typeof entry.text !== "string" ||
-          Buffer.byteLength(entry.text, "utf8") > 64000 ||
-          !entry.text.trim() ||
+          !["send", "dispatch"].includes(entry.kind) ||
+          (entry.kind === "dispatch"
+            ? entry.context.purpose !== "router" || entry.text !== undefined
+            : typeof entry.text !== "string" || Buffer.byteLength(entry.text, "utf8") > 64000 || !entry.text.trim()) ||
           !Array.isArray(entry.memberIds) ||
           entry.memberIds.length < 1 ||
           entry.memberIds.length > 20 ||
@@ -212,10 +212,15 @@ export class RemoteGroupCoordinator {
           entry.memberIds.some(
             (id) => typeof id !== "string" || id === member.id || !entry.context.roster.some((peer) => peer.id === id),
           ) ||
-          entry.requestHash !== requestHash({ kind: entry.kind, text: entry.text, memberIds: entry.memberIds }) ||
-          !/^[A-Za-z0-9_-]{1,100}$/.test(entry.id) ||
-          !/^[A-Za-z0-9_-]{1,100}$/.test(entry.executionId) ||
-          !/^[A-Za-z0-9_-]{1,100}$/.test(entry.requestId) ||
+          entry.requestHash !==
+            requestHash(
+              entry.kind === "dispatch"
+                ? { kind: entry.kind, memberIds: entry.memberIds }
+                : { kind: entry.kind, text: entry.text, memberIds: entry.memberIds },
+            ) ||
+          ![entry.id, entry.executionId, entry.requestId].every(
+            (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value),
+          ) ||
           !Number.isSafeInteger(entry.attempt) ||
           entry.attempt < 1 ||
           typeof entry.createdAt !== "string" ||

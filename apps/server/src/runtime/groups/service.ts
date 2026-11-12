@@ -49,7 +49,7 @@ export class GroupService {
       members: ledger.members(id),
       messages: ledger.messages(id),
       deliveries: ledger.deliveries(id),
-      capabilities: { localMentions: true, automaticRouting: false, crossDevice: true, memberTools: true },
+      capabilities: { localMentions: true, automaticRouting: true, crossDevice: true, memberTools: true },
     };
   }
   create(input: CreateGroupInput): GroupSnapshot {
@@ -96,6 +96,19 @@ export class GroupService {
     if (paused) await this.remote.wait(id);
     return value;
   }
+  configureRouting(id: string, expectedRevision: number, mode: "mentions" | "assistant", assistantMemberId?: string) {
+    this.assertWritable();
+    const group = this.needGroup(id),
+      ledger = this.options.store.groups;
+    if (group.revision !== expectedRevision) throw new RuntimeServiceError("群配置已变化，请重新读取。", 409);
+    if (
+      (mode !== "mentions" && mode !== "assistant") ||
+      (mode === "assistant" && !ledger.members(id).some((member) => member.id === assistantMemberId)) ||
+      (mode === "mentions" && assistantMemberId !== undefined)
+    )
+      throw new RuntimeServiceError("助理模式必须选择本群成员，仅@模式不设置助理。", 400);
+    return this.options.write(() => ledger.configureRouting(id, expectedRevision, mode, assistantMemberId));
+  }
   continue(id: string, expectedRevision: number): Group {
     this.assertWritable();
     const group = this.needGroup(id);
@@ -125,18 +138,30 @@ export class GroupService {
         throw new RuntimeServiceError("消息身份已存在但内容不同。", 409);
       return old;
     }
-    const deliveries = input.mentions.map((memberId) => ({
+    const group = this.needGroup(groupId),
+      router = input.mentions.length === 0 && group.mode === "assistant" ? group.assistantMemberId : undefined;
+    const deliveries = (router ? [router] : input.mentions).map((memberId) => ({
       id: randomUUID(),
       groupId,
       memberId,
       triggerMessageId: input.id,
       executionId: randomUUID(),
       state: "pending" as const,
-      source: "user-mention" as const,
-      purpose: "reply" as const,
+      source: router ? ("assistant-router" as const) : ("user-mention" as const),
+      purpose: router ? ("router" as const) : ("reply" as const),
     }));
     const message = this.options.write(() =>
-      ledger.post({ ...input, groupId, author: "user", createdAt: new Date().toISOString() }, deliveries, true),
+      ledger.post(
+        {
+          ...input,
+          groupId,
+          author: "user",
+          routing: { mode: group.mode, ...(router ? { assistantMemberId: router } : {}) },
+          createdAt: new Date().toISOString(),
+        },
+        deliveries,
+        true,
+      ),
     );
     this.wake();
     return message;

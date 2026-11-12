@@ -22,7 +22,7 @@ const id = (value: unknown): value is string => typeof value === "string" && /^[
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA recorded receipt means the request was durably stored, not that the other member started or completed. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
+const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA recorded receipt means the request was durably stored, not that the other member started or completed. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are routing the original human request. You may answer directly, or call dispatch once with other member IDs to forward that original request. The dispatch target decision is immutable for this execution; never wait for it.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
 interface Options {
   store: RuntimeStorage;
   directory: string;
@@ -299,7 +299,7 @@ export class GroupTools {
       return;
     }
     if (message.method === "tools/list") {
-      reply({ tools: this.tools() });
+      reply({ tools: this.tools(capability) });
       return;
     }
     if (message.method !== "tools/call") {
@@ -328,9 +328,27 @@ export class GroupTools {
       });
     }
   }
-  private tools() {
+  private tools(capability: Capability) {
     const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
     return [
+      ...(capability.context.purpose === "router"
+        ? [
+            {
+              name: "dispatch",
+              description: "Forward the original human request to other members once; target decision is immutable",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  requestId: { type: "string" },
+                  memberIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20, uniqueItems: true },
+                },
+                required: ["requestId", "memberIds"],
+                additionalProperties: false,
+              },
+              annotations,
+            },
+          ]
+        : []),
       {
         name: "roster",
         description: "List other members and the current member ID in this group",
@@ -380,13 +398,15 @@ export class GroupTools {
       );
       return entry ? this.receipt(entry) : { recorded: false, requestId: args.requestId };
     }
+    const dispatch = name === "dispatch" && capability.context.purpose === "router";
     if (
-      name !== "send_to_members" ||
-      Object.keys(args).some((key) => !["requestId", "text", "memberIds"].includes(key)) ||
+      (!dispatch && name !== "send_to_members") ||
+      Object.keys(args).some(
+        (key) => !(dispatch ? ["requestId", "memberIds"] : ["requestId", "text", "memberIds"]).includes(key),
+      ) ||
       !id(args.requestId) ||
-      typeof args.text !== "string" ||
-      !args.text.trim() ||
-      Buffer.byteLength(args.text, "utf8") > 64_000 ||
+      (!dispatch &&
+        (typeof args.text !== "string" || !args.text.trim() || Buffer.byteLength(args.text, "utf8") > 64000)) ||
       !Array.isArray(args.memberIds) ||
       args.memberIds.length < 1 ||
       args.memberIds.length > 20 ||
@@ -398,9 +418,10 @@ export class GroupTools {
     )
       throw new RuntimeServiceError("群发送参数无效，目标必须是其他群成员。", 400);
     const requestId = args.requestId,
-      text = args.text,
+      text = dispatch ? undefined : (args.text as string),
       memberIds = args.memberIds as string[],
-      fingerprint = requestHash({ kind: "send", text, memberIds });
+      kind = dispatch ? ("dispatch" as const) : ("send" as const),
+      fingerprint = requestHash(dispatch ? { kind, memberIds } : { kind, text, memberIds });
     // No await occurs between the final authority check and the durable write.
     // Expected scope/idempotency rejection must never enter the persistence fault boundary.
     this.check(capability);
@@ -409,6 +430,8 @@ export class GroupTools {
       if (old.requestHash !== fingerprint) throw new RuntimeServiceError("该请求ID已记录不同内容，请只读核对。", 409);
       return this.receipt(old);
     }
+    if (dispatch && this.options.write(() => this.options.store.groups.dispatchForExecution(capability.executionId)))
+      throw new RuntimeServiceError("本次助理执行已确定分派目标，请只读核对原请求。", 409);
     return this.options.write(() =>
       this.options.store.groups.atomic(() => {
         const entry: GroupOutboxEntry = {
@@ -422,8 +445,8 @@ export class GroupTools {
           attempt: capability.attempt,
           requestId,
           context: capability.context,
-          kind: "send",
-          text,
+          kind,
+          ...(text !== undefined ? { text } : {}),
           memberIds,
           requestHash: fingerprint,
           acknowledged: false,

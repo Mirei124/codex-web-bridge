@@ -314,6 +314,24 @@ export class GroupLedger {
       return next;
     });
   }
+  configureRouting(groupId: string, expectedRevision: number, mode: Group["mode"], assistantMemberId?: string) {
+    const group = this.group(groupId)!;
+    if (group.revision !== expectedRevision) throw new Error("Group revision changed");
+    const next = {
+      ...group,
+      mode,
+      assistantMemberId: mode === "assistant" ? assistantMemberId : undefined,
+      revision: group.revision + 1,
+    };
+    this.saveGroup(next);
+    return next;
+  }
+  dispatchForExecution(executionId: string) {
+    return this.all<GroupOutboxEntry>(
+      "SELECT payload FROM runtime_group_outbox WHERE execution_id=? ORDER BY rowid",
+      executionId,
+    ).find((entry) => entry.kind === "dispatch");
+  }
   deliveryForExecution(executionId: string) {
     return this.all<GroupDelivery>("SELECT payload FROM runtime_group_deliveries WHERE execution_id=?", executionId)[0];
   }
@@ -378,7 +396,15 @@ export class GroupLedger {
         )
       )
         throw new Error("Group outbox target mismatch");
-      if (entry.kind !== "send") throw new Error("Group dispatch is not supported yet");
+      const trigger = this.message(entry.context.triggerMessageId);
+      if (
+        entry.kind === "dispatch" &&
+        (entry.context.purpose !== "router" ||
+          !trigger ||
+          trigger.author !== "user" ||
+          trigger.groupId !== entry.groupId)
+      )
+        throw new Error("Group dispatch lacks its original human trigger");
       const deliveries = entry.memberIds.map((memberId) => ({
         id: randomUUID(),
         groupId: entry.groupId,
@@ -386,7 +412,7 @@ export class GroupLedger {
         triggerMessageId: entry.id,
         executionId: randomUUID(),
         state: "pending" as const,
-        source: "agent-mention" as const,
+        source: entry.kind === "dispatch" ? ("assistant-dispatch" as const) : ("agent-mention" as const),
         purpose: "reply" as const,
       }));
       this.post(
@@ -396,7 +422,10 @@ export class GroupLedger {
           author: "member",
           memberId: author.id,
           causeMessageId: entry.context.triggerMessageId,
-          text: entry.text ?? "",
+          text:
+            entry.kind === "dispatch"
+              ? JSON.stringify({ type: "assistant-dispatch", sourceMessageId: trigger!.id, text: trigger!.text })
+              : (entry.text ?? ""),
           mentions: [...entry.memberIds],
           createdAt: entry.createdAt,
         },

@@ -18,7 +18,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     const path = request.url.split("?")[0];
     if (
       request.method !== "POST" ||
-      !(path === "/groups" || /^\/groups\/[^/]+\/(?:messages|paused|remote-members|continue)$/.test(path))
+      !(path === "/groups" || /^\/groups\/[^/]+\/(?:messages|paused|remote-members|continue|routing)$/.test(path))
     )
       return;
     const body = request.body;
@@ -29,9 +29,11 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
           ? ["id", "text", "mentions"]
           : path.endsWith("/remote-members")
             ? ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId"]
-            : path.endsWith("/continue")
-              ? ["expectedRevision"]
-              : ["expectedRevision", "paused"];
+            : path.endsWith("/routing")
+              ? ["expectedRevision", "mode", "assistantMemberId"]
+              : path.endsWith("/continue")
+                ? ["expectedRevision"]
+                : ["expectedRevision", "paused"];
     const rejectExtras = (value: unknown, allowed: string[]) => {
       if (
         value &&
@@ -45,6 +47,32 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     if (path === "/groups" && body && typeof body === "object" && "members" in body && Array.isArray(body.members))
       for (const member of body.members) rejectExtras(member, ["id", "agentId", "conversationId", "cwd"]);
   });
+  app.post<{
+    Params: { id: string };
+    Body: { expectedRevision: number; mode: "mentions" | "assistant"; assistantMemberId?: string };
+  }>(
+    "/groups/:id/routing",
+    {
+      schema: {
+        params,
+        body: object(
+          {
+            expectedRevision: { type: "integer", minimum: 1 },
+            mode: { type: "string", enum: ["mentions", "assistant"] },
+            assistantMemberId: id,
+          },
+          ["expectedRevision", "mode"],
+        ),
+      },
+    },
+    async (request) =>
+      service.configureRouting(
+        request.params.id,
+        request.body.expectedRevision,
+        request.body.mode,
+        request.body.assistantMemberId,
+      ),
+  );
   app.post<{ Params: { id: string }; Body: { expectedRevision: number } }>(
     "/groups/:id/continue",
     { schema: { params, body: object({ expectedRevision: { type: "integer", minimum: 1 } }, ["expectedRevision"]) } },

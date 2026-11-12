@@ -10,7 +10,8 @@ export interface Group {
   readonly name: string;
   readonly revision: number;
   readonly paused: boolean;
-  readonly mode: "mentions";
+  readonly mode: "mentions" | "assistant";
+  readonly assistantMemberId?: string;
   readonly rounds?: GroupRounds;
 }
 export interface GroupMember {
@@ -38,6 +39,7 @@ export interface GroupMessage {
   readonly id: string;
   readonly groupId: string;
   readonly sequence: number;
+  readonly routing?: { readonly mode: "mentions" | "assistant"; readonly assistantMemberId?: string };
   readonly author: "user" | "member";
   readonly memberId?: string;
   readonly causeMessageId?: string;
@@ -83,7 +85,7 @@ export interface GroupSnapshot {
   readonly deliveries: readonly GroupDelivery[];
   readonly capabilities: {
     readonly localMentions: true;
-    readonly automaticRouting: false;
+    readonly automaticRouting: true;
     readonly crossDevice: true;
     readonly memberTools: true;
   };

@@ -1,3 +1,4 @@
+import { request as httpRequest } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
@@ -921,5 +922,188 @@ describe("local persistent group coordination", () => {
     f.service.groups.tick();
     await flush();
     expect(f.starts).toHaveLength(1);
+  });
+  it("freezes assistant routing and dispatches an old trigger with an explicit reference after the target advanced", async () => {
+    const f = await setup();
+    await f.create();
+    f.service.createAgent({ id: "b", engine: "codex" });
+    configureFixtureAgent(f.service, "b");
+    f.service.createConversation({ id: "target", agentId: "b", cwd: f.dir });
+    f.store.groups.addMember({
+      id: "other",
+      groupId: "g",
+      agentId: "b",
+      conversationId: "target",
+      completedThrough: 0,
+    });
+    let group = f.service.groups.snapshot("g").group;
+    expect(
+      (
+        await f.post("/groups/g/routing", {
+          expectedRevision: group.revision,
+          mode: "assistant",
+          assistantMemberId: "foreign",
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await f.post("/groups/g/routing", {
+          expectedRevision: group.revision,
+          mode: "assistant",
+          assistantMemberId: "m",
+        })
+      ).statusCode,
+    ).toBe(200);
+    await f.message("original", []);
+    f.service.groups.tick();
+    await flush();
+    expect(f.store.groups.messages("g")[0].routing).toEqual({ mode: "assistant", assistantMemberId: "m" });
+    const router = f.starts[0];
+    expect(f.store.groups.deliveries("g")[0].source).toBe("assistant-router");
+    const native = f.service.groupTools.compose(router.request, {}, []),
+      server = native.mcpServers.cwb_internal_group;
+    if (server.transport !== "http") throw new Error("Expected HTTP");
+    const rpc = async (method: string, params: unknown = {}) => {
+      const response = await fetch(server.url, {
+        method: "POST",
+        headers: { ...server.headers, "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      return response.json();
+    };
+    await rpc("initialize", { protocolVersion: "2025-11-25" });
+    expect((await rpc("tools/list")).result.tools.some((tool: { name: string }) => tool.name === "dispatch")).toBe(
+      true,
+    );
+    await f.message("later", ["other"]);
+    f.service.groups.tick();
+    await flush();
+    f.starts[1].resolve({ output: "later answered" });
+    await flush();
+    f.service.groups.tick();
+    const before = f.store.groups.member("other")!.completedThrough;
+    group = f.service.groups.snapshot("g").group;
+    await f.post("/groups/g/routing", { expectedRevision: group.revision, mode: "mentions" });
+    const action = { name: "dispatch", arguments: { requestId: "decision", memberIds: ["other"] } };
+    expect((await rpc("tools/call", action)).result.isError).toBe(false);
+    expect((await rpc("tools/call", action)).result.isError).toBe(false);
+    expect(
+      (await rpc("tools/call", { ...action, arguments: { ...action.arguments, requestId: "another" } })).result.isError,
+    ).toBe(true);
+    f.service.groups.tick();
+    await flush();
+    expect(f.starts).toHaveLength(3);
+    const input = JSON.parse(f.starts[2].request.execution.input);
+    expect(
+      input.messages.some(
+        (message: { text: string }) =>
+          message.text.includes('"sourceMessageId":"original"') && message.text.includes("text-original"),
+      ),
+    ).toBe(true);
+    expect(f.store.groups.member("other")!.completedThrough).toBe(before);
+    f.starts[2].resolve({ output: "delegated answered" });
+    router.resolve({ output: "routed" });
+    await flush();
+    f.service.groups.tick();
+    await flush();
+    expect(f.store.groups.member("other")!.completedThrough).toBeGreaterThan(before);
+    expect(f.starts).toHaveLength(3); // Neither ordinary final reawakens the assistant.
+    expect(f.service.groups.snapshot("g").group.rounds?.used).toBe(1);
+    expect(f.service.health().healthy).toBe(true);
+  });
+
+  it("revokes a capability while an HTTP body is still parsing without faulting healthy storage", async () => {
+    const f = await setup();
+    await f.create();
+    await f.message("cancel-parse");
+    f.service.groups.tick();
+    await flush();
+    const start = f.starts[0],
+      native = f.service.groupTools.compose(start.request, {}, []),
+      server = native.mcpServers.cwb_internal_group;
+    if (server.transport !== "http") throw new Error("Expected HTTP");
+    await fetch(server.url, {
+      method: "POST",
+      headers: { ...server.headers, "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-11-25" } }),
+    });
+    let entered!: () => void;
+    const received = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const original = f.store.execution.bind(f.store);
+    vi.spyOn(f.store, "execution").mockImplementation((id) => {
+      if (id === start.request.execution.id) entered();
+      return original(id);
+    });
+    let request!: ReturnType<typeof httpRequest>;
+    const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      request = httpRequest(
+        server.url,
+        { method: "POST", headers: { ...server.headers, "content-type": "application/json" } },
+        (response) => {
+          let body = "";
+          response.setEncoding("utf8");
+          response.on("data", (chunk) => {
+            body += chunk;
+          });
+          response.on("end", () => resolve({ status: response.statusCode!, body: JSON.parse(body) }));
+        },
+      );
+      request.on("error", reject);
+      request.write('{"jsonrpc":"2.0",');
+    });
+    await received;
+    await f.service.cancel(start.request.execution.id);
+    request.end('"id":1,"method":"tools/call","params":{"name":"roster","arguments":{}}}');
+    const result = await response;
+    expect(result.status).toBe(200);
+    expect((result.body as { result: { isError: boolean } }).result.isError).toBe(true);
+    expect(f.store.groups.pendingOutbox()).toHaveLength(0);
+    expect(f.service.health().healthy).toBe(true);
+  });
+  it("keeps a queued routing snapshot after mode changes and allows direct assistant answers", async () => {
+    const f = await setup();
+    await f.create();
+    let group = f.service.groups.snapshot("g").group;
+    await f.service.groups.pause("g", group.revision, true);
+    group = f.service.groups.snapshot("g").group;
+    f.service.groups.configureRouting("g", group.revision, "assistant", "m");
+    await f.message("queued-router", []);
+    group = f.service.groups.snapshot("g").group;
+    f.service.groups.configureRouting("g", group.revision, "mentions");
+    await f.message("plain", []);
+    group = f.service.groups.snapshot("g").group;
+    await f.service.groups.pause("g", group.revision, false);
+    f.service.groups.tick();
+    await flush();
+    expect(f.starts).toHaveLength(1);
+    expect(f.store.groups.deliveries("g")[0].purpose).toBe("router");
+    f.starts[0].resolve({ output: "direct assistant answer" });
+    await flush();
+    f.service.groups.tick();
+    expect(f.store.groups.messages("g").filter((message) => message.text === "direct assistant answer")).toHaveLength(
+      1,
+    );
+    expect(f.starts).toHaveLength(1);
+    await f.message("explicit");
+    f.service.groups.tick();
+    await flush();
+    const native = f.service.groupTools.compose(f.starts[1].request, {}, []),
+      server = native.mcpServers.cwb_internal_group;
+    if (server.transport !== "http") throw new Error("Expected HTTP");
+    const rpc = async (method: string, params: unknown = {}) =>
+      (
+        await fetch(server.url, {
+          method: "POST",
+          headers: { ...server.headers, "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        })
+      ).json();
+    await rpc("initialize", { protocolVersion: "2025-11-25" });
+    expect((await rpc("tools/list")).result.tools.some((tool: { name: string }) => tool.name === "dispatch")).toBe(
+      false,
+    );
   });
 });
