@@ -97,7 +97,7 @@ SDK0.3.321 和受控回环模型，独立完成11组 HTTP/SQLite/原生请求验
 时提前释放 hold，测试等待超时。两项均修正验收脚本后完整重跑，不是产品修复，也不以
 失败轮次作为能力证据。没有使用用户真实配置、凭据或外部模型。
 
-## 下一检查点
+## 首检查点后的计划（历史）
 
 本机群聊基础已验证；跨设备成员、受限 @ 工具、助理分派、自动50回合门禁，以及
 Electron 窄桥/群聊页仍待实现。群编辑/成员变更、删除和历史分页本批未接入；当前快照
@@ -128,3 +128,75 @@ Electron 窄桥/群聊页仍待实现。群编辑/成员变更、删除和历史
 
 远端专用固定接口计划为 `/group-workers/bindings` 及其单 binding/delivery 查询和提交；
 本机通过已有实例绑定转发调用，远端 GroupService 仍禁止协调群聊。
+
+## 跨设备成员后端与独立验收
+
+`f5070f6` 完成显式 @ 跨设备成员后端。沿用本机协调器，远端 GroupService 仍禁止
+协调群聊；独立 worker 只管理专用会话与执行回执，复用执行设备 Agent 的原串行队列。
+当前支持空群再登记远端成员；自动分派、群工具和 Electron 群聊页仍未接入。
+
+新增接口：
+
+| 接口                                                                              | 行为                                                                                               |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| POST `/groups/:id/remote-members`                                                 | `{id,hostId,instanceId,agentId,conversationId,selectionId}` 保存 setup 意图并登记，返回200成员状态 |
+| POST `/groups/:id/members/:memberId/reconcile`                                    | 空 body，显式只读核对成员绑定，不重建                                                              |
+| POST `/group-workers/bindings`                                                    | 执行设备创建固定协调器/群/成员/Agent/专用会话绑定，返回201                                         |
+| GET `/group-workers/bindings/:bindingId?coordinatorId=...`                        | 读取并验证持久绑定                                                                                 |
+| POST `/group-workers/bindings/:bindingId/deliveries`                              | 固定投递/执行ID及输入，原子保存 receipt 与 Runtime queued，返回202                                 |
+| GET `/group-workers/bindings/:bindingId/deliveries/:deliveryId?coordinatorId=...` | 读取 receipt 和实际执行状态，不返回原始输入                                                        |
+
+worker 全部接口要求当前 `x-cwb-runtime-instance`；本机通过既有 pinned SSH 回环转发与
+固定动作映射访问，不开放通用 URL/method/path，也不把服务 token 给模型。
+setup 明确拒绝后可重新选择目录；unknown setup 只能 GET 核对，不能换 requestId 重建。
+无 pending 消息时，可用具名 reconcile 读回；active/unknown 投递重连后由后台只读核对。
+
+协调器/执行设备 identity 在启动时持久初始化，核对只 SELECT，不在 GET 中补建。
+验证 binding 的 owner/group/member/Agent/conversation/cwd/dataId 和实际会话归属，
+验证 receipt 的 inputHash/executionId/status/attempts 等。正常服务新实例可在显式连接后
+核对相同持久数据继续；新空目录或错误 identity 阻塞，不能默默改绑。worker 专用会话
+拒绝普通发送、插话和目录切换；本批未提供群成员专用目录更新入口。
+
+成员唯一性按设备区分，不为远端 Agent 建本机假记录；保留原本机成员/投递的事务迁移，
+fresh 与 migrated schema 一致。调度按设备公平轮转，单次 HTTP 串行不等同模型执行串行；
+A长期运行或unknown不饿死同设备其他Agent。每成员只派发head，暂停的多条@仍分别响应。
+已核定未发送、无journal的控制拒绝可保持pending；旧active/unknown读失败仍unknown，
+不能因为缺少本机journal就重新POST。
+
+暂停先同步落盘，仅等待本群已在途 admission；无关群与只读核对不阻塞暂停。退出先seal
+群派发并等所有flight，再严格停止所管理远端。等待旧flight期间迟到的reconcile也不能
+在seal之后打开新IO。关闭或暂停不会把仍运行的远端项伪装成已停止。
+
+### 验证结果
+
+子 Agent 完整运行时相关179项（27文件，含群服务21、协议1、远端动作6）、存储18项
+及依赖/服务构建、全仓类型/格式和commit hook通过。覆盖新旧schema迁移、原子receipt、
+坏回执、只读identity、暂停/deferred preSend、seal重入与同设备公平性。
+
+主 Agent 独立使用隔离SSH服务、真实TCP回环转发、独立本机/远端HOME与数据目录、
+真实Codex0.166.0、Claude Code2.1.321/SDK0.3.321和受控模型 endpoint 完成14组，均通过：
+
+- 远端独占成员的群，目录含中文/空格/引号，实际Codex请求与群回复完成。
+- 实际worker POST已应用后丢掉TCP响应，显示unknown；显式重连只读查到唯一完成项，
+  不重复POST或模型请求。
+- 离线保存新消息不自动SSH认证/启动/发送；显式连接后投递原pending。
+- 同远端Agent的私聊占位时群消息进入原FIFO；群暂停后已入队群消息继续完成。
+- 明确停止/重启远端后instance改变、dataId/binding/native会话保持，核对后继续投递。
+- 相同本机数据重启保留coordinator身份，原远端群会话继续；没有恢复前新增模型请求。
+- 创建worker binding实际成功但响应丢失，显式GET找回；不重建原生会话。
+- 远端Claude通过同worker协议实际回复；两个引擎均使用原生CLI。
+- 本机与远端Agent ID相同可同群登记，设备作用域没有碰撞。
+- SSH层HTTP记录证实丢回执没有额外worker POST；本机journal仍unknown，只存hash/ref，
+  无测试SSH密码或供应商Key。
+- 同设备Codex模型响应持续hold时，Claude仍独立完成群回复；之后释放Codex正常完成。
+- 停止远端后把自建dataDir换成空目录再启动，旧群不自动建绑定或投递；随后恢复原数据，
+  原native身份仍在。
+- 最终本机正常退出0，确认停止所管理远端，owned服务/模型/SSH及临时数据全部清理。
+
+上述14项按脚本断言分组；部分列表合并相关断言。首次SSH脚本把成员登记200误写成201，
+到ready绑定时停止断言；修正验收预期后完整重跑通过，该轮不是产品缺陷或能力证据。
+原本机真实双CLI的11组也在本次dist再次全部通过。当前仍是受控环境，不扩大为真实物理
+设备的部署/网络/系统权限或安装包验收。新设备暂非开发前提，真实设备验收后续安排。
+
+下一步为受限群工具、助理分派与50回合门禁，再接Electron窄桥/中央群聊页。子话题、
+跨设备浏览器和额外Memory注入继续遵循本版范围。
