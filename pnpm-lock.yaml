@@ -41,7 +41,13 @@ importers:
       '@cwb/runtime-core':
         specifier: workspace:*
         version: link:../../packages/runtime-core
+      ws:
+        specifier: ^8.21.1
+        version: 8.21.1
     devDependencies:
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.1
       electron:
         specifier: 45.2.3
         version: 45.2.3

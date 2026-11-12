@@ -12,9 +12,11 @@
   },
   "dependencies": {
     "@cwb/desktop-contracts": "workspace:*",
-    "@cwb/runtime-core": "workspace:*"
+    "@cwb/runtime-core": "workspace:*",
+    "ws": "^8.21.1"
   },
   "devDependencies": {
+    "@types/ws": "^8.18.1",
     "electron": "45.2.3"
   }
 }

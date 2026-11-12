@@ -1,0 +1,220 @@
+import { createHash } from "node:crypto";
+import type { View, WebContentsView, WebContents, Session } from "electron";
+import { AgentBrowserDriver, type BrowserResult, type DriverOptions } from "./agent-browser-driver.js";
+import { BrowserHostError, browserUrl, type BrowserCommand } from "./commands.js";
+import { bounded, ScopedCdp } from "./scoped-cdp.js";
+
+export type BrowserBounds = { x: number; y: number; width: number; height: number };
+export interface ViewHostOptions {
+  /** Server-validated stable Agent identity; never a renderer-supplied partition. */
+  agentId: string;
+  parent: Pick<View, "addChildView" | "removeChildView">;
+  bounds: BrowserBounds;
+  driver: DriverOptions;
+  initialUrl?: string;
+}
+const owners = new Map<string, BrowserViewHost>();
+export function agentPartition(agentId: string): string {
+  if (typeof agentId !== "string" || !agentId || agentId.length > 256 || /[\u0000-\u001f]/.test(agentId))
+    throw new BrowserHostError("Agent 浏览器身份无效。");
+  return `persist:cwb-browser-${createHash("sha256").update(agentId).digest("hex")}`;
+}
+export function validateBounds(bounds: BrowserBounds): void {
+  if (
+    !bounds ||
+    ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isSafeInteger) ||
+    bounds.x < 0 ||
+    bounds.y < 0 ||
+    bounds.width < 1 ||
+    bounds.height < 1 ||
+    bounds.x + bounds.width > 32768 ||
+    bounds.y + bounds.height > 32768
+  )
+    throw new BrowserHostError("浏览器显示区域无效。");
+}
+
+/** Not installed in main yet. Owns a visible isolated view, transport and CLI only. */
+export class BrowserViewHost {
+  private state_: "starting" | "agent" | "fenced" | "human" | "closed" = "starting";
+  private lifecycle?: Promise<void>;
+  private attached = false;
+  private view?: WebContentsView;
+  private contents?: WebContents;
+  private transport?: ScopedCdp;
+  private driver?: AgentBrowserDriver;
+  private session?: Session;
+
+  private constructor(private readonly options: ViewHostOptions) {}
+  get state(): string {
+    return this.state_;
+  }
+  get generation(): string {
+    if (this.state_ !== "agent" || !this.transport || this.transport.isFenced)
+      throw new BrowserHostError("浏览器当前不可由 Agent 操作。");
+    return this.transport.generation;
+  }
+  static async create(options: ViewHostOptions): Promise<BrowserViewHost> {
+    const partition = agentPartition(options.agentId);
+    validateBounds(options.bounds);
+    if (owners.has(options.agentId)) throw new BrowserHostError("该 Agent 的浏览器已被占用。");
+    if (options.initialUrl) browserUrl(options.initialUrl);
+    const host = new BrowserViewHost(options);
+    owners.set(options.agentId, host);
+    try {
+      const { WebContentsView } = await import("electron");
+      host.assertStarting();
+      host.view = new WebContentsView({
+        webPreferences: {
+          partition,
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          nodeIntegrationInSubFrames: false,
+          webviewTag: false,
+          webSecurity: true,
+        },
+      });
+      host.session = host.view.webContents.session;
+      host.contents = host.view.webContents;
+      host.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+      host.session.setPermissionCheckHandler(() => false);
+      host.session.setDevicePermissionHandler(() => false);
+      host.session.on("will-download", host.onDownload);
+      host.view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      host.view.webContents.on("will-navigate", host.onNavigate);
+      host.view.webContents.on("will-redirect", host.onNavigate);
+      host.view.webContents.on("will-frame-navigate", host.onFrameNavigate);
+      host.view.webContents.on("will-attach-webview", (event) => event.preventDefault());
+      host.view.webContents.on("did-start-navigation", host.onNavigation);
+      host.view.webContents.on("render-process-gone", host.onGone);
+      host.view.webContents.on("destroyed", host.onGone);
+      options.parent.addChildView(host.view);
+      host.attached = true;
+      host.view.setBounds(options.bounds);
+      await bounded(
+        host.view.webContents.loadURL(options.initialUrl ?? "about:blank"),
+        15000,
+        "浏览器初始网页加载超时。",
+      );
+      host.assertStarting();
+      host.transport = new ScopedCdp(host.view.webContents.debugger);
+      await host.transport.start();
+      host.assertStarting();
+      await bounded(
+        host.view.webContents.debugger.sendCommand("Page.setInterceptFileChooserDialog", { enabled: true }),
+        5000,
+        "浏览器文件选择门禁设置超时。",
+      );
+      host.assertStarting();
+      host.driver = new AgentBrowserDriver(host.transport, options.driver);
+      await host.driver.start();
+      host.assertStarting();
+      host.state_ = "agent";
+      return host;
+    } catch (error) {
+      await host.close().catch(() => undefined); // rollback does not hide the original failure
+      throw error;
+    }
+  }
+  private assertStarting(): void {
+    if (this.state_ !== "starting") throw new BrowserHostError("浏览器启动已取消。");
+  }
+  /** Includes failed-start handles: shutdown can retry cleanup without releasing ownership early. */
+  static async closeOwned(agentId: string): Promise<void> {
+    await owners.get(agentId)?.close();
+  }
+  run(generation: string, command: BrowserCommand): Promise<BrowserResult> {
+    if (this.state_ !== "agent" || !this.driver) throw new BrowserHostError("浏览器暂停期间不可自动操作。");
+    return this.driver.run(generation, command);
+  }
+  setBounds(bounds: BrowserBounds): void {
+    validateBounds(bounds);
+    if (!this.view || this.state_ === "closed") throw new BrowserHostError("浏览器已关闭。");
+    this.view.setBounds(bounds);
+  }
+  takeOver(): Promise<void> {
+    if (this.state_ === "human") return Promise.resolve();
+    if (this.state_ === "closed") return Promise.reject(new BrowserHostError("浏览器已关闭。"));
+    this.state_ = "fenced";
+    this.transport?.fence();
+    return (this.lifecycle ??= this.performTakeOver().finally(() => {
+      this.lifecycle = undefined;
+    }));
+  }
+  private async performTakeOver(): Promise<void> {
+    await this.driver?.stop();
+    await this.transport?.close();
+    this.state_ = "human";
+  }
+  /** Caller persists a continue intent later; this method never submits model input. */
+  async finishHuman(): Promise<{ agentId: string }> {
+    if (this.state_ !== "human") throw new BrowserHostError("浏览器尚未完成人工接管。");
+    // Keep fenced until the future server coordinator grants a fresh lease.
+    return { agentId: this.options.agentId };
+  }
+  close(): Promise<void> {
+    if (this.state_ === "closed") return Promise.resolve();
+    this.state_ = "fenced";
+    this.transport?.fence();
+    if (this.lifecycle) return this.lifecycle.catch(() => undefined).then(() => this.close());
+    return (this.lifecycle = this.performClose().finally(() => {
+      this.lifecycle = undefined;
+    }));
+  }
+  private async performClose(): Promise<void> {
+    await this.driver?.close();
+    await this.transport?.close();
+    if (this.view) {
+      if (this.attached) {
+        this.options.parent.removeChildView(this.view);
+        this.attached = false;
+      }
+      if (this.contents && !this.contents.isDestroyed()) {
+        const contents = this.contents;
+        let destroyed!: () => void;
+        const exited = new Promise<void>((resolve) => {
+          destroyed = resolve;
+          contents.once("destroyed", destroyed);
+        });
+        try {
+          contents.close({ waitForBeforeUnload: false });
+          await bounded(exited, 3000, "浏览器网页尚未关闭。");
+        } finally {
+          contents.removeListener("destroyed", destroyed);
+        }
+      }
+      if (this.contents && !this.contents.isDestroyed()) throw new BrowserHostError("浏览器网页尚未关闭。", "unknown");
+    }
+    this.session?.removeListener("will-download", this.onDownload);
+    this.state_ = "closed";
+    owners.delete(this.options.agentId);
+  }
+  private readonly onDownload = (event: Electron.Event, item: Electron.DownloadItem) => {
+    event.preventDefault();
+    item.cancel();
+  };
+  private readonly onNavigate = (event: Electron.Event, url: string) => {
+    try {
+      browserUrl(url);
+    } catch {
+      event.preventDefault();
+    }
+  };
+  private readonly onFrameNavigate = (event: Electron.Event & { url: string }) => {
+    if (event.url === "about:blank") return;
+    try {
+      browserUrl(event.url);
+    } catch {
+      event.preventDefault();
+    }
+  };
+  private readonly onNavigation = () => {
+    this.driver?.invalidateRefs();
+  };
+  private readonly onGone = () => {
+    if (this.state_ === "closed") return;
+    this.state_ = "fenced";
+    this.transport?.fence();
+    void this.driver?.stop().catch(() => undefined); // crash fencing; explicit close still retries and reports cleanup failure
+  };
+}
