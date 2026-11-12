@@ -253,3 +253,58 @@ describe("remote device workbench", () => {
     expect(client.getSnapshot().mutations.host[0].state).toBe("unknown");
   });
 });
+it("opens the requested connected worker in a read-only group execution area without exposing private send/directory actions", async () => {
+  const { bridge, client } = fixture();
+  bridge.remoteSnapshot.mockResolvedValue({
+    ...target,
+    snapshot: {
+      ...emptySnapshot(),
+      agents: [{ id: "a", engine: "codex", name: "远端助手" }],
+      conversations: [
+        {
+          id: "worker",
+          agentId: "a",
+          cwd: "/remote/work",
+          title: "worker-only",
+          purpose: { kind: "group-worker", groupId: "group-id", memberId: "worker-member" },
+        },
+      ],
+    },
+  });
+  bridge.remoteAgentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: null });
+  render(
+    <DevicesPage
+      client={client}
+      desktop={{ status: "ready" }}
+      active
+      requested={{ hostId: "host", conversationId: "worker", groupName: "来源群", groupId: "group-id", nonce: 1 }}
+      onLocal={() => {}}
+    />,
+  );
+  const area = await screen.findByRole("region", { name: "群成员执行与授权" });
+  expect(await screen.findByRole("heading", { name: "群 来源群 · 远端助手" })).toBeInTheDocument();
+  await waitFor(() => expect(area).toHaveFocus());
+  expect(screen.queryByRole("option", { name: "worker-only" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "发送" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "切换目录" })).not.toBeInTheDocument();
+  expect(bridge.remoteSnapshot).toHaveBeenCalledWith(target);
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+  expect(bridge.startRemoteHost).not.toHaveBeenCalled();
+});
+it("targets a requested offline device's connection page without automatically starting or authenticating", async () => {
+  const { bridge, client } = fixture();
+  bridge.remoteHostState.mockResolvedValue({ hostId: "host", phase: "disconnected" });
+  render(
+    <DevicesPage
+      client={client}
+      desktop={{ status: "ready" }}
+      active
+      requested={{ hostId: "host", conversationId: "worker", nonce: 1 }}
+      onLocal={() => {}}
+    />,
+  );
+  await screen.findByText("请先显式连接此执行设备，再处理群成员执行与授权。");
+  expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+  expect(bridge.startRemoteHost).not.toHaveBeenCalled();
+});

@@ -1,0 +1,866 @@
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
+import type { CreateGroupInput, Group, GroupMember } from "@cwb/runtime-core";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { Badge } from "../components/ui/badge";
+import { useAction } from "../use-workbench";
+import { ActivityPanel } from "./requests";
+import { executionLabels } from "./conversation";
+import { knownRejection, type DevicesClient } from "./devices/client";
+import { GroupsClient, creationProof, messageProof, type GroupMessageIntent } from "./groups-client";
+import { GroupRemoteMember, freshRemoteDraft, type GroupRemoteDraft } from "./group-remote-member";
+interface CreateDraft {
+  id: string;
+  name: string;
+  members: Record<string, CreateGroupInput["members"][number]>;
+  unknown?: CreateGroupInput;
+}
+interface MessageDraft {
+  id: string;
+  text: string;
+  mentions: string[];
+  unknown?: GroupMessageIntent;
+}
+interface RoutingDraft {
+  expectedRevision: number;
+  mode: "mentions" | "assistant";
+  assistantMemberId?: string;
+}
+const newCreate = (): CreateDraft => ({ id: crypto.randomUUID(), name: "", members: {} });
+const newMessage = (): MessageDraft => ({ id: crypto.randomUUID(), text: "", mentions: [] });
+const routing = (group: Group): RoutingDraft => ({
+  expectedRevision: group.revision,
+  mode: group.mode,
+  ...(group.assistantMemberId ? { assistantMemberId: group.assistantMemberId } : {}),
+});
+const deliveryLabels = {
+  pending: "待分派",
+  dispatching: "正在确认入队",
+  active: "已入队 / 执行中",
+  completed: "已完成",
+  failed: "失败",
+  cancelled: "已取消",
+  unknown: "待核对",
+};
+export function GroupsPage({
+  client,
+  bridge,
+  devices,
+  snapshot,
+  active,
+  ready,
+  selected,
+  onSelect,
+  onDevices,
+  onAuthorizations,
+}: {
+  client: GroupsClient;
+  bridge: DesktopBridge;
+  devices: DevicesClient;
+  snapshot?: RuntimeSnapshot;
+  active: boolean;
+  ready: boolean;
+  selected?: string;
+  onSelect: (id: string | undefined) => void;
+  onDevices: (hostId?: string, conversationId?: string, groupName?: string, groupId?: string) => void;
+  onAuthorizations: () => void;
+}) {
+  const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
+    deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot),
+    { run, busy, error, clearError } = useAction();
+  const [creating, setCreating] = useState(false),
+    [create, setCreate] = useState<CreateDraft>(newCreate),
+    [messages, setMessages] = useState<Record<string, MessageDraft>>({}),
+    [routingDrafts, setRoutingDrafts] = useState<Record<string, RoutingDraft>>({}),
+    [remoteDrafts, setRemoteDrafts] = useState<Record<string, GroupRemoteDraft>>({}),
+    [settingsUnknown, setSettingsUnknown] = useState<Record<string, boolean>>({}),
+    [comparisons, setComparisons] = useState<Record<string, Group>>({}),
+    [notice, setNotice] = useState<string>();
+  const current = selected ? state.snapshots[selected] : undefined,
+    group = current?.group;
+  const stableDrafts = useRef<Record<string, MessageDraft>>({});
+  if (selected && !messages[selected]) {
+    stableDrafts.current[selected] ??= newMessage();
+  }
+  const messageDraft = selected ? (messages[selected] ?? stableDrafts.current[selected]) : undefined;
+  const members = current?.members ?? [],
+    modeDraft = group ? (routingDrafts[group.id] ?? routing(group)) : undefined;
+  const stableRemote = useRef<Record<string, GroupRemoteDraft>>({});
+  if (selected && !remoteDrafts[selected]) stableRemote.current[selected] ??= freshRemoteDraft();
+  const locked = busy || !ready,
+    settingsLocked = locked || !!(selected && settingsUnknown[selected]);
+  const list = useRef<HTMLOListElement>(null),
+    positions = useRef<Record<string, number>>({}),
+    nearBottom = useRef(true),
+    loadedGroup = useRef<string | undefined>(undefined),
+    loadedList = useRef<HTMLOListElement | null>(null),
+    lastSeen = useRef<Record<string, string | undefined>>({}),
+    [newMessages, setNewMessages] = useState(false);
+  useEffect(() => {
+    if (active && ready) {
+      void devices.inventory();
+      return client.watch(selected);
+    }
+  }, [client, devices, active, ready, selected]);
+  const lastMessage = current?.messages.at(-1)?.id;
+  useLayoutEffect(() => {
+    if (!active) {
+      loadedGroup.current = undefined;
+      return;
+    }
+    if (!selected || !list.current || !current) return;
+    const element = list.current;
+    if (loadedGroup.current !== selected || loadedList.current !== element) {
+      loadedList.current = element;
+      loadedGroup.current = selected;
+      element.scrollTop = positions.current[selected] ?? element.scrollHeight;
+      nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+      setNewMessages(false);
+    } else if (lastSeen.current[selected] !== lastMessage) {
+      if (nearBottom.current) {
+        element.scrollTop = element.scrollHeight;
+        setNewMessages(false);
+      } else setNewMessages(true);
+    }
+    lastSeen.current[selected] = lastMessage;
+  }, [active, selected, lastMessage]);
+  const act = (action: () => Promise<void>) => {
+    setNotice(undefined);
+    return run(action);
+  };
+  const updateMessage = (value: MessageDraft) => {
+    if (selected) setMessages((existing) => ({ ...existing, [selected]: value }));
+  };
+  const memberName = (member?: GroupMember) => {
+    if (!member) return "未知成员";
+    const agent = member.remote
+        ? deviceState.workspaces[member.remote.hostId]?.snapshot.agents.find((agent) => agent.id === member.agentId)
+        : snapshot?.agents.find((agent) => agent.id === member.agentId),
+      device = member.remote
+        ? (deviceState.hosts.find((host) => host.id === member.remote!.hostId)?.name ?? "远端设备")
+        : "本机";
+    return `${agent?.name ?? member.agentId} · ${device}`;
+  };
+  const reload = async () => {
+    if (selected) await client.reload(selected);
+    else await client.reload();
+  };
+  const send = () => {
+    if (
+      !selected ||
+      !messageDraft ||
+      !messageDraft.text.trim() ||
+      messageDraft.unknown ||
+      busy ||
+      !ready ||
+      settingsUnknown[selected]
+    )
+      return;
+    const intent = {
+      groupId: selected,
+      id: messageDraft.id,
+      text: messageDraft.text,
+      mentions: [...messageDraft.mentions],
+    };
+    void act(async () => {
+      if (!intent.text.trim() || new TextEncoder().encode(intent.text).byteLength > 1000000)
+        throw Object.assign(new Error("群消息为空或超过1MB，草稿已保留。"), { statusCode: 400 });
+      try {
+        const result = await bridge.postGroupMessage(intent);
+        if (
+          result.id !== intent.id ||
+          result.groupId !== intent.groupId ||
+          result.text !== intent.text ||
+          result.author !== "user" ||
+          JSON.stringify(result.mentions) !== JSON.stringify(intent.mentions)
+        )
+          throw new Error("消息回执内容未确认，请只读核对原身份。");
+      } catch (failure) {
+        if (!knownRejection(failure))
+          setMessages((existing) => ({ ...existing, [intent.groupId]: { ...messageDraft, unknown: intent } }));
+        throw failure;
+      }
+      setMessages((existing) => ({ ...existing, [intent.groupId]: newMessage() }));
+      await client.reload(intent.groupId);
+    });
+  };
+  const checkMessage = () => {
+    if (!messageDraft?.unknown) return;
+    const intent = messageDraft.unknown;
+    void act(async () => {
+      const proof = await client.reload(intent.groupId);
+      if (proof && messageProof(proof, intent)) {
+        setMessages((existing) => ({ ...existing, [intent.groupId]: newMessage() }));
+        setNotice("已找到原消息，没有重新发送。");
+      } else setNotice("仍未找到原消息，保留草稿与身份；不会重发，请检查服务状态。");
+    });
+  };
+  const control = (kind: "pause" | "continue" | "routing") => {
+    if (!group) return;
+    const id = group.id,
+      expectedRevision = kind === "routing" ? modeDraft!.expectedRevision : group.revision;
+    void act(async () => {
+      try {
+        if (kind === "pause")
+          await bridge.setGroupPaused({ groupId: id, expectedRevision, paused: !group.rounds?.manualPaused });
+        else if (kind === "continue") await bridge.continueGroup({ groupId: id, expectedRevision });
+        else await bridge.configureGroupRouting({ groupId: id, ...modeDraft! });
+      } catch (failure) {
+        if (!knownRejection(failure)) setSettingsUnknown((existing) => ({ ...existing, [id]: true }));
+        else if ((failure as { statusCode?: number }).statusCode === 409) {
+          const value = await client.reload(id);
+          if (value) setComparisons((existing) => ({ ...existing, [id]: value.group }));
+        }
+        throw failure;
+      }
+      if (kind === "routing")
+        setRoutingDrafts((existing) => {
+          const next = { ...existing };
+          delete next[id];
+          return next;
+        });
+      await client.reload(id);
+      setNotice("群设置已更新；已保存消息的路由保持不变。");
+    });
+  };
+  const proveCreate = async (intent: CreateGroupInput) => {
+    const [proof, workspace] = await Promise.all([bridge.groupSnapshot(intent.id), bridge.snapshot()]);
+    creationProof(proof, intent, workspace.conversations);
+    setCreate(newCreate());
+    setCreating(false);
+    onSelect(intent.id);
+    await client.reload(intent.id);
+    setNotice("群聊已创建，成员使用独立专用会话。");
+  };
+  return (
+    <section className="groups-page" hidden={!active} aria-label="群聊工作区">
+      <header className="workspace-header">
+        <div>
+          <h1>群聊</h1>
+          <p>本机统一协调 · 成员独立会话 · 显式@或助理分派</p>
+        </div>
+        <div className="form-actions">
+          <Button type="button" variant="outline" disabled={busy || !ready} onClick={() => void act(reload)}>
+            读取群聊状态
+          </Button>
+          <Button
+            type="button"
+            disabled={locked}
+            onClick={() => {
+              setCreating(true);
+              onSelect(undefined);
+              clearError();
+            }}
+          >
+            新建群聊
+          </Button>
+        </div>
+      </header>
+      {(error || state.error) && (
+        <p role="alert" className="form-error">
+          {error ?? state.error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="group-notice">
+          {notice}
+        </p>
+      )}
+      <div className="groups-layout">
+        <aside className="group-directory" aria-label="群列表">
+          {state.groups.length === 0 && <p className="muted">还没有群聊。可先建空群，再添加远端成员。</p>}
+          <ul>
+            {state.groups.map((value) => (
+              <li key={value.id}>
+                <Button
+                  type="button"
+                  variant={selected === value.id ? "secondary" : "ghost"}
+                  disabled={busy}
+                  onClick={() => {
+                    onSelect(value.id);
+                    setCreating(false);
+                    clearError();
+                  }}
+                >
+                  {value.name}
+                  {value.paused ? " · 已暂停" : ""}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </aside>
+        {creating ? (
+          <form
+            className="group-create"
+            aria-label="新建群聊"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (create.unknown) return;
+              const intent = { id: create.id, name: create.name.trim(), members: Object.values(create.members) };
+              void act(async () => {
+                try {
+                  await bridge.createGroup(intent);
+                } catch (failure) {
+                  if (!knownRejection(failure)) setCreate((existing) => ({ ...existing, unknown: intent }));
+                  throw failure;
+                }
+                setCreate((existing) => ({ ...existing, unknown: intent }));
+                await proveCreate(intent);
+              });
+            }}
+          >
+            <h2>新建群聊</h2>
+            <fieldset disabled={locked || !!create.unknown}>
+              <legend>群与本机成员</legend>
+              <Label htmlFor="group-name">群名称</Label>
+              <Input
+                id="group-name"
+                required
+                maxLength={200}
+                value={create.name}
+                onChange={(event) => setCreate({ ...create, name: event.target.value })}
+              />
+              <p className="muted">本机成员只在创建时选择。无需本机成员时可直接创建，随后添加远端成员。</p>
+              {snapshot?.agents.map((agent) => {
+                const member = create.members[agent.id],
+                  checkboxId = `group-create-${agent.id}`;
+                return (
+                  <div className="group-create-member" key={agent.id}>
+                    <div className="group-check">
+                      <input
+                        id={checkboxId}
+                        type="checkbox"
+                        checked={!!member}
+                        onChange={(event) =>
+                          setCreate((existing) => {
+                            const next = { ...existing, members: { ...existing.members } };
+                            if (event.target.checked)
+                              next.members[agent.id] = {
+                                id: crypto.randomUUID(),
+                                agentId: agent.id,
+                                conversationId: crypto.randomUUID(),
+                                cwd: "",
+                              };
+                            else delete next.members[agent.id];
+                            return next;
+                          })
+                        }
+                      />
+                      <Label htmlFor={checkboxId}>
+                        {agent.name ?? agent.id} · {agent.engine}
+                      </Label>
+                    </div>
+                    {member && (
+                      <div>
+                        <Label htmlFor={`${checkboxId}-cwd`}>成员工作目录 · {agent.name ?? agent.id}</Label>
+                        <Input id={`${checkboxId}-cwd`} required readOnly value={member.cwd} />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() =>
+                            void act(async () => {
+                              const cwd = await bridge.chooseDirectory();
+                              if (cwd)
+                                setCreate((existing) => ({
+                                  ...existing,
+                                  members: { ...existing.members, [agent.id]: { ...existing.members[agent.id]!, cwd } },
+                                }));
+                            })
+                          }
+                        >
+                          选择成员目录 · {agent.name ?? agent.id}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </fieldset>
+            <Button
+              type="submit"
+              disabled={locked || !!create.unknown || Object.values(create.members).some((member) => !member.cwd)}
+            >
+              创建群聊
+            </Button>
+            {create.unknown && (
+              <div role="status">
+                <p>创建结果未确认，草稿和所有身份保持不变，不会再次创建。</p>
+                <Button type="button" disabled={locked} onClick={() => void act(() => proveCreate(create.unknown!))}>
+                  核对原群创建结果
+                </Button>
+              </div>
+            )}
+          </form>
+        ) : group && current && messageDraft ? (
+          <div className="group-workspace">
+            <section className="group-thread" aria-labelledby="group-title">
+              <header className="group-thread-header">
+                <h2 id="group-title">{group.name}</h2>
+                <Badge variant="outline">
+                  {members.length}位成员 · {group.mode === "assistant" ? "助理分派" : "仅@"}
+                </Badge>
+              </header>
+              <ol
+                ref={list}
+                className="group-messages"
+                aria-label="群消息记录"
+                tabIndex={0}
+                onScroll={() => {
+                  if (!active || !list.current) return;
+                  positions.current[group.id] = list.current.scrollTop;
+                  nearBottom.current =
+                    list.current.scrollHeight - list.current.scrollTop - list.current.clientHeight < 80;
+                  if (nearBottom.current) setNewMessages(false);
+                }}
+              >
+                {current.messages.map((message) => {
+                  const forwarded = current.deliveries.some(
+                      (delivery) =>
+                        delivery.triggerMessageId === message.id && delivery.source === "assistant-dispatch",
+                    ),
+                    original = forwarded
+                      ? current.messages.find((value) => value.id === message.causeMessageId)
+                      : undefined;
+                  return (
+                    <li key={message.id} id={`group-message-${message.id}`}>
+                      <header>
+                        <strong>
+                          {message.author === "user"
+                            ? "你"
+                            : memberName(members.find((member) => member.id === message.memberId))}
+                        </strong>
+                        <span>
+                          #{message.sequence}
+                          {original ? ` · 转交原消息 #${original.sequence}` : ""}
+                        </span>
+                      </header>
+                      {message.mentions.length > 0 && (
+                        <p className="group-mentions">
+                          @{" "}
+                          {message.mentions
+                            .map((id) => memberName(members.find((member) => member.id === id)))
+                            .join("、")}
+                        </p>
+                      )}
+                      <div className="group-message-text">{original?.text ?? message.text}</div>
+                      <ul className="group-delivery-status">
+                        {current.deliveries
+                          .filter((delivery) => delivery.triggerMessageId === message.id)
+                          .map((delivery) => {
+                            const member = members.find((value) => value.id === delivery.memberId),
+                              local = snapshot?.executions.find(
+                                (value) => !member?.remote && value.id === delivery.executionId,
+                              ),
+                              remote =
+                                member?.remote &&
+                                deviceState.states[member.remote.hostId]?.phase === "connected" &&
+                                deviceState.states[member.remote.hostId]?.runtime?.instanceId ===
+                                  deviceState.workspaces[member.remote.hostId]?.target.instanceId
+                                  ? deviceState.workspaces[member.remote.hostId]?.snapshot.executions.find(
+                                      (value) => value.id === delivery.executionId,
+                                    )
+                                  : undefined,
+                              execution = local ?? remote;
+                            return (
+                              <li key={delivery.id}>
+                                <span>
+                                  {memberName(member)} ·{" "}
+                                  {delivery.state === "active" &&
+                                  execution &&
+                                  ["queued", "running", "retrying"].includes(execution.status)
+                                    ? executionLabels[execution.status]
+                                    : deliveryLabels[delivery.state]}
+                                </span>
+                                {delivery.error && <p className="form-error">{delivery.error}</p>}
+                                {member?.remote && ["active", "unknown", "dispatching"].includes(delivery.state) && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      onDevices(member.remote!.hostId, member.conversationId, group.name, group.id)
+                                    }
+                                  >
+                                    到设备处理执行/授权
+                                  </Button>
+                                )}
+                              </li>
+                            );
+                          })}
+                      </ul>
+                    </li>
+                  );
+                })}
+              </ol>
+              {current.messages.length === 0 && (
+                <p className="group-empty">还没有消息。勾选成员后发送以显式@；正文中的@不触发路由。</p>
+              )}
+              {newMessages && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="group-new-messages"
+                  onClick={() => {
+                    if (list.current) {
+                      list.current.scrollTop = list.current.scrollHeight;
+                      nearBottom.current = true;
+                      positions.current[group.id] = list.current.scrollTop;
+                      setNewMessages(false);
+                    }
+                  }}
+                >
+                  有新消息，跳到最新
+                </Button>
+              )}
+              <form
+                className="group-composer"
+                aria-label="发送群消息"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  send();
+                }}
+              >
+                <fieldset disabled={settingsLocked || !!messageDraft.unknown}>
+                  <legend>显式@成员</legend>
+                  <div className="group-member-targets">
+                    {members.map((member) => (
+                      <div className="group-check" key={member.id}>
+                        <input
+                          id={`group-mention-${member.id}`}
+                          type="checkbox"
+                          checked={messageDraft.mentions.includes(member.id)}
+                          onChange={(event) =>
+                            updateMessage({
+                              ...messageDraft,
+                              mentions: event.target.checked
+                                ? [...messageDraft.mentions, member.id]
+                                : messageDraft.mentions.filter((id) => id !== member.id),
+                            })
+                          }
+                        />
+                        <Label htmlFor={`group-mention-${member.id}`}>{memberName(member)}</Label>
+                      </div>
+                    ))}
+                  </div>
+                  <Label htmlFor="group-message-text">群消息</Label>
+                  <textarea
+                    id="group-message-text"
+                    required
+                    maxLength={1000000}
+                    value={messageDraft.text}
+                    aria-describedby="group-send-hint"
+                    onChange={(event) => updateMessage({ ...messageDraft, text: event.target.value })}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        !event.shiftKey &&
+                        !event.nativeEvent.isComposing &&
+                        event.keyCode !== 229
+                      ) {
+                        event.preventDefault();
+                        send();
+                      }
+                    }}
+                  />
+                </fieldset>
+                <p id="group-send-hint" className="muted">
+                  勾选成员才是显式@。
+                  {group.mode === "assistant"
+                    ? "未勾选时交给助理；普通成员回复不会再唤醒助理。"
+                    : "未勾选时只保存消息，不执行成员。"}{" "}
+                  Enter发送，Shift+Enter换行。
+                  {group.rounds?.manualPaused ? "当前手动暂停，消息仍可保存，已入队继续。" : ""}
+                </p>
+                {messageDraft.unknown ? (
+                  <div role="status">
+                    <p>发送结果未确认，保留原消息身份；核对只读取，不会重发。</p>
+                    <Button type="button" disabled={locked} onClick={checkMessage}>
+                      核对原消息
+                    </Button>
+                  </div>
+                ) : (
+                  <Button type="submit" disabled={settingsLocked || !messageDraft.text.trim()}>
+                    发送群消息
+                  </Button>
+                )}
+              </form>
+            </section>
+            <aside className="group-management" aria-label="群成员与设置">
+              <details open>
+                <summary>成员与运行状态</summary>
+                <ul>
+                  {members.map((member) => (
+                    <li key={member.id}>
+                      <strong>{memberName(member)}</strong>
+                      <p className="muted">
+                        {member.remote
+                          ? `远端绑定：${{ ready: "已确认", unknown: "待核对", creating: "登记中", rejected: "未接受" }[member.remote.state]}`
+                          : "本机专用群会话"}
+                      </p>
+                      {member.remote?.error && <p className="form-error">{member.remote.error}</p>}
+                      {member.remote?.outboxError && (
+                        <p className="form-error">工具消息同步：{member.remote.outboxError}</p>
+                      )}
+                      {member.remote && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              onDevices(member.remote!.hostId, member.conversationId, group.name, group.id)
+                            }
+                          >
+                            到设备处理执行/授权
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={locked}
+                            onClick={() =>
+                              void act(async () => {
+                                await bridge.reconcileRemoteGroupMember({ groupId: group.id, memberId: member.id });
+                                await reload();
+                              })
+                            }
+                          >
+                            核对成员绑定
+                          </Button>
+                          {member.remote.state === "rejected" && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={locked}
+                              onClick={() =>
+                                setRemoteDrafts((existing) => ({
+                                  ...existing,
+                                  [group.id]: {
+                                    id: member.id,
+                                    conversationId: member.conversationId,
+                                    hostId: member.remote!.hostId,
+                                    agentId: member.agentId,
+                                  },
+                                }))
+                              }
+                            >
+                              重选此成员目录
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+              <details open>
+                <summary>回复模式与派发</summary>
+                <section className="group-settings-section">
+                  <h3>自动协作额度</h3>
+                  <progress max={50} value={group.rounds?.used ?? 0} aria-label="自动协作回合" />
+                  <p>{group.rounds?.used ?? 0} / 50 回合</p>
+                  <p>
+                    {group.rounds?.manualPaused ? "手动暂停后续派发，已入队继续。" : "未手动暂停。"}
+                    {group.rounds?.limitPaused ? "自动回合额度用完，后续自动回复暂停。" : ""}
+                  </p>
+                  <p className="muted">真人新消息重置自动额度并解除上限暂停，保留手动暂停；真人显式@不扣额度。</p>
+                  <Button type="button" variant="outline" disabled={settingsLocked} onClick={() => control("pause")}>
+                    {group.rounds?.manualPaused ? "解除手动暂停" : "暂停后续派发"}
+                  </Button>
+                  {group.rounds?.limitPaused && (
+                    <>
+                      <Button
+                        type="button"
+                        disabled={settingsLocked || !!group.rounds.manualPaused}
+                        onClick={() => control("continue")}
+                      >
+                        继续自动协作，增加50回合
+                      </Button>
+                      {group.rounds.manualPaused && <p className="muted">先恢复手动暂停，再增加自动额度。</p>}
+                    </>
+                  )}
+                  <form
+                    aria-label="群回复模式"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      control("routing");
+                    }}
+                  >
+                    <fieldset disabled={settingsLocked}>
+                      <legend>后续新消息的回复模式</legend>
+                      <Label htmlFor="group-routing">回复模式</Label>
+                      <select
+                        id="group-routing"
+                        value={modeDraft!.mode}
+                        onChange={(event) =>
+                          setRoutingDrafts((existing) => ({
+                            ...existing,
+                            [group.id]: {
+                              ...modeDraft!,
+                              mode: event.target.value as "mentions" | "assistant",
+                              assistantMemberId:
+                                event.target.value === "assistant" ? modeDraft!.assistantMemberId : undefined,
+                            },
+                          }))
+                        }
+                      >
+                        <option value="mentions">仅@</option>
+                        <option value="assistant">助理分派</option>
+                      </select>
+                      {modeDraft!.mode === "assistant" && (
+                        <>
+                          <Label htmlFor="group-assistant">群助理</Label>
+                          <select
+                            id="group-assistant"
+                            required
+                            value={modeDraft!.assistantMemberId ?? ""}
+                            onChange={(event) =>
+                              setRoutingDrafts((existing) => ({
+                                ...existing,
+                                [group.id]: { ...modeDraft!, assistantMemberId: event.target.value },
+                              }))
+                            }
+                          >
+                            <option value="">选择本群成员</option>
+                            {members.map((member) => (
+                              <option key={member.id} value={member.id}>
+                                {memberName(member)}
+                              </option>
+                            ))}
+                          </select>
+                        </>
+                      )}
+                    </fieldset>
+                    <Button
+                      type="submit"
+                      disabled={
+                        settingsLocked ||
+                        !!comparisons[group.id] ||
+                        (modeDraft!.mode === "assistant" && !modeDraft!.assistantMemberId)
+                      }
+                    >
+                      保存回复模式
+                    </Button>
+                  </form>
+                  {settingsUnknown[group.id] && (
+                    <div role="status">
+                      <p>设置结果未确认，先读取并比较当前设置，不会重发设置请求。</p>
+                      <Button
+                        type="button"
+                        disabled={locked}
+                        onClick={() =>
+                          void act(async () => {
+                            const value = await client.reload(group.id);
+                            if (value) setComparisons((existing) => ({ ...existing, [group.id]: value.group }));
+                          })
+                        }
+                      >
+                        读取当前群设置核对
+                      </Button>
+                    </div>
+                  )}
+                  {comparisons[group.id] && (
+                    <div className="group-comparison" role="status">
+                      <p>
+                        已读取版本 {comparisons[group.id].revision}：
+                        {comparisons[group.id].mode === "assistant" ? "助理分派" : "仅@"}，
+                        {comparisons[group.id].rounds?.manualPaused ? "手动暂停" : "未手动暂停"}。当前设置草稿已保留。
+                      </p>
+                      <Button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => {
+                          setRoutingDrafts((existing) => ({
+                            ...existing,
+                            [group.id]: { ...modeDraft!, expectedRevision: comparisons[group.id].revision },
+                          }));
+                          setComparisons((existing) => {
+                            const next = { ...existing };
+                            delete next[group.id];
+                            return next;
+                          });
+                          setSettingsUnknown((existing) => ({ ...existing, [group.id]: false }));
+                        }}
+                      >
+                        已比较，保留模式草稿
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={locked}
+                        onClick={() => {
+                          setRoutingDrafts((existing) => ({ ...existing, [group.id]: routing(comparisons[group.id]) }));
+                          setComparisons((existing) => {
+                            const next = { ...existing };
+                            delete next[group.id];
+                            return next;
+                          });
+                          setSettingsUnknown((existing) => ({ ...existing, [group.id]: false }));
+                        }}
+                      >
+                        采用读取到的设置
+                      </Button>
+                    </div>
+                  )}
+                </section>
+              </details>
+              <details>
+                <summary>本机执行与授权</summary>
+                <Button type="button" variant="ghost" onClick={onAuthorizations}>
+                  打开授权管理
+                </Button>
+                <ActivityPanel
+                  label="本群本机执行与授权"
+                  canReconcileFor={(execution) =>
+                    !!snapshot?.engines.find(
+                      (engine) => engine.id === snapshot.agents.find((agent) => agent.id === execution.agentId)?.engine,
+                    )?.readOnlyReconciliation
+                  }
+                  bridge={bridge}
+                  disabled={!ready}
+                  executions={
+                    snapshot?.executions.filter((execution) =>
+                      current.deliveries.some(
+                        (delivery) =>
+                          !members.find((member) => member.id === delivery.memberId)?.remote &&
+                          delivery.executionId === execution.id,
+                      ),
+                    ) ?? []
+                  }
+                  requests={
+                    snapshot?.pending.filter((request) =>
+                      members.some((member) => !member.remote && member.conversationId === request.conversationId),
+                    ) ?? []
+                  }
+                />
+              </details>
+              <details>
+                <summary>添加远端成员</summary>
+                <GroupRemoteMember
+                  key={group.id}
+                  groupId={group.id}
+                  bridge={bridge}
+                  devices={devices}
+                  value={remoteDrafts[group.id] ?? stableRemote.current[group.id]}
+                  onChange={(value) => setRemoteDrafts((existing) => ({ ...existing, [group.id]: value }))}
+                  run={act}
+                  onDone={reload}
+                  busy={locked}
+                  onDevices={(hostId) => onDevices(hostId)}
+                />
+              </details>
+            </aside>
+          </div>
+        ) : (
+          <section className="group-empty">
+            <h2>选择群聊或新建</h2>
+            <p>群由本机服务协调，每个成员保留独立上下文，和私聊共用原Agent队列。</p>
+          </section>
+        )}
+      </div>
+    </section>
+  );
+}

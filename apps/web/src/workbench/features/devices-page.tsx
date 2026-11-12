@@ -22,11 +22,13 @@ export function DevicesPage({
   active,
   desktop,
   onLocal,
+  requested,
 }: {
   client: DevicesClient;
   active: boolean;
   desktop: DesktopState;
   onLocal: () => void;
+  requested?: { hostId: string; conversationId?: string; groupName?: string; groupId?: string; nonce: number };
 }) {
   const viewGeneration = useRef(0);
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
@@ -48,18 +50,36 @@ export function DevicesPage({
   const writable = desktop.status === "ready" && !desktop.remoteRecoveryOnly;
   const busy = !!(selected && state.busy[selected]);
   useEffect(() => {
+    if (active && online && requested) {
+      setSelected(requested.hostId);
+      setRegister(false);
+    }
+  }, [active, online, requested]);
+  useEffect(() => {
     if (active && online) void client.inventory();
   }, [client, active, online]);
   useEffect(() => {
     if (!active || !online || !selected) return;
     let live = true;
-    void client.inspect(selected).catch((failure) => {
-      if (live) setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。"));
-    });
+    void client
+      .inspect(selected)
+      .then(async (remote) => {
+        if (!live || requested?.hostId !== selected) return;
+        if (remote?.phase === "connected" && remote.runtime) {
+          await client.refresh({ hostId: selected, instanceId: remote.runtime.instanceId });
+          if (live) setWorkspaceOpen(true);
+        } else {
+          setWorkspaceOpen(false);
+          setNotice("请先显式连接此执行设备，再处理群成员执行与授权。");
+        }
+      })
+      .catch((failure) => {
+        if (live) setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。"));
+      });
     return () => {
       live = false;
     };
-  }, [client, selected, active, online]);
+  }, [client, selected, active, online, requested]);
   useEffect(() => {
     if (!active || !workspaceOpen || !connected || !workspace || paused || !writable) return;
     let live = true;
@@ -411,6 +431,8 @@ export function DevicesPage({
             >
               <RemoteWorkspace
                 client={client}
+                visible={active && workspaceOpen && selected === hostId}
+                requestedGroup={requested?.hostId === hostId ? requested : undefined}
                 workspace={value}
                 connected={
                   state.states[hostId]?.phase === "connected" &&

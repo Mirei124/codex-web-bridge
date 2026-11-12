@@ -373,10 +373,14 @@ export function ActivityPanel({
   executions,
   requests,
   canReconcile = true,
+  canReconcileFor,
   disabled = false,
+  label = "Agent 动态",
 }: {
   bridge: Pick<DesktopBridge, "respond" | "cancelExecution" | "reconcileExecution">;
   canReconcile?: boolean;
+  canReconcileFor?: (execution: StoredExecution) => boolean;
+  label?: string;
   disabled?: boolean;
   executions: StoredExecution[];
   requests: StoredPendingRequest[];
@@ -387,7 +391,7 @@ export function ActivityPanel({
     ["queued", "running", "retrying", "unknown", "paused"].includes(value.status),
   );
   return (
-    <aside className="activity-panel" aria-label="Agent 动态">
+    <aside className="activity-panel" aria-label={label}>
       <header>
         <h2>工作区动态</h2>
         <span>{requests.length ? `${requests.length} 个请求` : "暂无待处理请求"}</span>
@@ -412,7 +416,7 @@ export function ActivityPanel({
                 <div>
                   <p>{execution.input.slice(0, 80)}</p>
                   <span className="field-hint">{executionLabels[execution.status]}</span>
-                  {execution.status === "unknown" && !canReconcile ? (
+                  {execution.status === "unknown" && !(canReconcileFor?.(execution) ?? canReconcile) ? (
                     <p className="field-hint">当前引擎暂不支持原生历史核对。未知执行保持暂停，不会自动重试。</p>
                   ) : execution.status === "unknown" ? (
                     <Button

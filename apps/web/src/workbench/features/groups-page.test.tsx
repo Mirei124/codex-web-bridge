@@ -1,0 +1,293 @@
+import { useState } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { GroupSnapshot } from "@cwb/runtime-core";
+import { makeBridge, emptySnapshot } from "../test-bridge";
+import { GroupsClient, creationProof } from "./groups-client";
+import { DevicesClient } from "./devices/client";
+import { GroupsPage } from "./groups-page";
+afterEach(cleanup);
+const makeGroup = (id = "g"): GroupSnapshot => ({
+  group: {
+    id,
+    name: id === "g" ? "设计群" : "其他群",
+    mode: "mentions",
+    revision: 1,
+    paused: false,
+    rounds: { epochId: "epoch", used: 0, manualPaused: false, limitPaused: false },
+  },
+  members: [{ id: "member", groupId: id, agentId: "a", conversationId: "group-conv", completedThrough: 0 }],
+  messages: [],
+  deliveries: [],
+  capabilities: { localMentions: true, crossDevice: true, memberTools: true, automaticRouting: true },
+});
+function setup(initial: string | null = "g") {
+  const workspace = {
+      ...emptySnapshot(),
+      agents: [{ id: "a", engine: "codex", name: "助手一" }],
+      conversations: [
+        {
+          id: "group-conv",
+          agentId: "a",
+          cwd: "/tmp/chosen",
+          purpose: { kind: "group-member" as const, groupId: "g", memberId: "member" },
+        },
+      ],
+    },
+    { bridge } = makeBridge(workspace),
+    groups: Record<string, GroupSnapshot> = { g: makeGroup(), other: makeGroup("other") };
+  bridge.groups.mockImplementation(async () => Object.values(groups).map((value) => value.group));
+  bridge.groupSnapshot.mockImplementation(async (id) => groups[id]);
+  bridge.snapshot.mockResolvedValue(workspace);
+  const client = new GroupsClient(bridge),
+    devices = new DevicesClient(bridge),
+    onDevices = vi.fn();
+  function View() {
+    const [selected, onSelect] = useState<string | undefined>(initial ?? undefined),
+      [active, setActive] = useState(true);
+    return (
+      <>
+        <button type="button" onClick={() => setActive((value) => !value)}>
+          切换群页显示
+        </button>
+        <GroupsPage
+          client={client}
+          bridge={bridge}
+          devices={devices}
+          snapshot={workspace}
+          active={active}
+          ready
+          selected={selected}
+          onSelect={onSelect}
+          onDevices={onDevices}
+          onAuthorizations={() => {}}
+        />
+      </>
+    );
+  }
+  render(<View />);
+  return { bridge, groups, workspace, client, onDevices };
+}
+it("uses explicit checkbox member IDs, ignores textual @ and IME confirmation, and recovers unknown messages by read proof only", async () => {
+  const f = setup();
+  await screen.findByRole("heading", { name: "设计群" });
+  const textbox = screen.getByRole("textbox", { name: "群消息" });
+  fireEvent.change(textbox, { target: { value: "中文 @只是正文" } });
+  fireEvent.keyDown(textbox, { key: "Enter", code: "Enter", isComposing: true });
+  fireEvent.keyDown(textbox, { key: "Enter", shiftKey: true });
+  expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "助手一 · 本机" }));
+  f.bridge.postGroupMessage.mockRejectedValueOnce(new Error("回执丢失"));
+  fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));
+  await screen.findByRole("button", { name: "核对原消息" });
+  const intent = f.bridge.postGroupMessage.mock.calls[0][0];
+  expect(intent).toMatchObject({ groupId: "g", text: "中文 @只是正文", mentions: ["member"] });
+  expect(textbox).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "其他群" }));
+  await screen.findByRole("heading", { name: "其他群" });
+  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveValue("");
+  fireEvent.change(screen.getByRole("textbox", { name: "群消息" }), { target: { value: "其他草稿" } });
+  fireEvent.click(screen.getByRole("button", { name: "设计群" }));
+  await screen.findByRole("heading", { name: "设计群" });
+  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveValue("中文 @只是正文");
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      {
+        id: intent.id,
+        groupId: "g",
+        sequence: 1,
+        author: "user",
+        text: intent.text,
+        mentions: intent.mentions,
+        createdAt: "2026-11-12T00:00:00Z",
+      },
+    ],
+  };
+  fireEvent.click(screen.getByRole("button", { name: "核对原消息" }));
+  await screen.findByText("已找到原消息，没有重新发送。");
+  expect(f.bridge.postGroupMessage).toHaveBeenCalledOnce();
+  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveValue("");
+});
+it("locks a known create acknowledgement when follow-up GET fails and verifies the original identity without another POST", async () => {
+  const f = setup(null);
+  f.bridge.createGroup.mockImplementation(async (input) => {
+    const value: GroupSnapshot = {
+      ...makeGroup(input.id),
+      group: { ...makeGroup(input.id).group, name: input.name },
+      members: [],
+    };
+    f.groups[input.id] = value;
+    return value;
+  });
+  fireEvent.click(screen.getByRole("button", { name: "新建群聊" }));
+  fireEvent.change(screen.getByLabelText("群名称"), { target: { value: "远端专用群" } });
+  f.bridge.groupSnapshot.mockRejectedValueOnce(new Error("读取暂时失败"));
+  fireEvent.click(screen.getByRole("button", { name: "创建群聊" }));
+  await screen.findByRole("button", { name: "核对原群创建结果" });
+  expect(screen.getByRole("button", { name: "创建群聊" })).toBeDisabled();
+  expect(screen.getByLabelText("群名称")).toHaveValue("远端专用群");
+  const intent = f.bridge.createGroup.mock.calls[0][0];
+  fireEvent.click(screen.getByRole("button", { name: "核对原群创建结果" }));
+  await screen.findByRole("heading", { name: "远端专用群" });
+  expect(f.bridge.createGroup).toHaveBeenCalledOnce();
+  expect(intent.members).toEqual([]);
+});
+it("requires exact local members and actual cwd for creation proof", () => {
+  const snapshot = makeGroup(),
+    intent = {
+      id: "g",
+      name: "设计群",
+      members: [{ id: "member", agentId: "a", conversationId: "group-conv", cwd: "/chosen" }],
+    },
+    conversations = [{ id: "group-conv", agentId: "a", cwd: "/chosen" }];
+  expect(creationProof(snapshot, intent, conversations)).toBe(true);
+  expect(() =>
+    creationProof(
+      {
+        ...snapshot,
+        members: [...snapshot.members, { ...snapshot.members[0], id: "extra", agentId: "b", conversationId: "extra" }],
+      },
+      intent,
+      conversations,
+    ),
+  ).toThrow("不同");
+  expect(() => creationProof(snapshot, intent, [{ ...conversations[0], cwd: "/different" }])).toThrow("不同");
+});
+it("keeps unsaved routing across a pause and requires explicit comparison on CAS conflict", async () => {
+  const f = setup();
+  await screen.findByRole("heading", { name: "设计群" });
+  fireEvent.change(screen.getByLabelText("回复模式"), { target: { value: "assistant" } });
+  fireEvent.change(screen.getByLabelText("群助理"), { target: { value: "member" } });
+  f.bridge.setGroupPaused.mockImplementation(async (input) => {
+    f.groups.g = {
+      ...f.groups.g,
+      group: {
+        ...f.groups.g.group,
+        revision: 2,
+        paused: true,
+        rounds: { ...f.groups.g.group.rounds!, manualPaused: true },
+      },
+    };
+    return f.groups.g.group;
+  });
+  fireEvent.click(screen.getByRole("button", { name: "暂停后续派发" }));
+  await screen.findByRole("button", { name: "解除手动暂停" });
+  expect(screen.getByLabelText("回复模式")).toHaveValue("assistant");
+  f.bridge.configureGroupRouting.mockRejectedValueOnce(Object.assign(new Error("群配置已变化"), { statusCode: 409 }));
+  fireEvent.click(screen.getByRole("button", { name: "保存回复模式" }));
+  await screen.findByRole("button", { name: "已比较，保留模式草稿" });
+  expect(f.bridge.configureGroupRouting.mock.calls[0][0]).toMatchObject({
+    expectedRevision: 1,
+    mode: "assistant",
+    assistantMemberId: "member",
+  });
+  expect(screen.getByLabelText("回复模式")).toHaveValue("assistant");
+  fireEvent.click(screen.getByRole("button", { name: "已比较，保留模式草稿" }));
+  f.bridge.configureGroupRouting.mockImplementation(async (input) => {
+    f.groups.g = {
+      ...f.groups.g,
+      group: { ...f.groups.g.group, mode: input.mode, assistantMemberId: input.assistantMemberId, revision: 3 },
+    };
+    return f.groups.g.group;
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存回复模式" }));
+  await waitFor(() => expect(f.bridge.configureGroupRouting).toHaveBeenCalledTimes(2));
+  expect(f.bridge.configureGroupRouting.mock.calls[1][0].expectedRevision).toBe(2);
+});
+it("keeps manual pause separate from limit continuation and never treats unknown as cached completion", async () => {
+  const f = setup();
+  f.groups.g = {
+    ...f.groups.g,
+    group: {
+      ...f.groups.g.group,
+      paused: true,
+      rounds: { epochId: "e", used: 50, manualPaused: true, limitPaused: true },
+    },
+  };
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      {
+        id: "trigger",
+        groupId: "g",
+        sequence: 1,
+        author: "user",
+        text: "trigger",
+        mentions: ["member"],
+        createdAt: "now",
+      },
+    ],
+  };
+  f.groups.g = {
+    ...f.groups.g,
+    deliveries: [
+      {
+        id: "delivery",
+        groupId: "g",
+        memberId: "member",
+        executionId: "execution",
+        triggerMessageId: "trigger",
+        state: "unknown",
+        error: "原执行待核对",
+      },
+    ],
+  };
+  await screen.findByRole("heading", { name: "设计群" });
+  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  await screen.findByRole("button", { name: "继续自动协作，增加50回合" });
+  expect(screen.getByRole("button", { name: "继续自动协作，增加50回合" })).toBeDisabled();
+  expect(screen.getByText("原执行待核对")).toBeInTheDocument();
+  expect(f.bridge.continueGroup).not.toHaveBeenCalled();
+});
+it("preserves history scroll on new messages and provides an explicit jump instead of pulling the reader", async () => {
+  const f = setup();
+  await screen.findByRole("heading", { name: "设计群" });
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      {
+        id: "first",
+        groupId: "g",
+        sequence: 1,
+        author: "user",
+        text: "历史内容".repeat(300),
+        mentions: [],
+        createdAt: "now",
+      },
+    ],
+  };
+  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  await screen.findByText("历史内容".repeat(300));
+  const list = screen.getByRole("list", { name: "群消息记录" });
+  Object.defineProperty(list, "scrollHeight", { value: 1200, configurable: true });
+  Object.defineProperty(list, "clientHeight", { value: 200, configurable: true });
+  list.scrollTop = 100;
+  fireEvent.scroll(list);
+  fireEvent.click(screen.getByRole("button", { name: "切换群页显示" }));
+  list.scrollTop = 0;
+  fireEvent.scroll(list);
+  fireEvent.click(screen.getByRole("button", { name: "切换群页显示" }));
+  expect(list.scrollTop).toBe(100);
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      ...f.groups.g.messages,
+      {
+        id: "new",
+        groupId: "g",
+        sequence: 2,
+        author: "member",
+        memberId: "member",
+        text: "新的回复",
+        mentions: [],
+        createdAt: "now",
+      },
+    ],
+  };
+  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  await screen.findByText("新的回复");
+  expect(list.scrollTop).toBe(100);
+  fireEvent.click(screen.getByRole("button", { name: "有新消息，跳到最新" }));
+  expect(list.scrollTop).toBeGreaterThan(100);
+});

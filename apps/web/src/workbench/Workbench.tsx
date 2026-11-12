@@ -19,6 +19,8 @@ import { ResourcesPage } from "./features/resources-page";
 import { AgentResources } from "./features/agent-resources";
 import { DevicesClient } from "./features/devices/client";
 import { DevicesPage } from "./features/devices-page";
+import { GroupsClient } from "./features/groups-client";
+import { GroupsPage } from "./features/groups-page";
 import { ActivityPanel } from "./features/requests";
 
 export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
@@ -32,6 +34,15 @@ export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
   return <ConnectedWorkbench bridge={bridge} />;
 }
 function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
+  const groupsClient = useMemo(() => new GroupsClient(bridge), [bridge]);
+  const [selectedGroup, setSelectedGroup] = useState<string>();
+  const [deviceRequest, setDeviceRequest] = useState<{
+    hostId: string;
+    conversationId?: string;
+    groupName?: string;
+    groupId?: string;
+    nonce: number;
+  }>();
   const devicesClient = useMemo(() => new DevicesClient(bridge), [bridge]);
   const resourceClient = useMemo(() => new ResourceClient(bridge), [bridge]);
   useEffect(() => resourceClient.start(), [resourceClient]);
@@ -46,6 +57,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const [selectedConversation, setSelectedConversation] = useState<string>();
   const [mode, setMode] = useState<
     | "devices"
+    | "groups"
     | "welcome"
     | "create-agent"
     | "create-conversation"
@@ -67,7 +79,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   }, [dark]);
   const agent = snapshot?.agents.find((value) => value.id === selectedAgent);
   const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
-  const conversation = snapshot?.conversations.find((value) => value.id === selectedConversation);
+  const conversation = snapshot?.conversations.find((value) => !value.purpose && value.id === selectedConversation);
   const conversations =
     snapshot?.conversations.filter((value) => !value.purpose && value.agentId === selectedAgent) ?? [];
   const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
@@ -158,6 +170,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         >
           资源库
         </Button>
+        <Button type="button" variant={mode === "groups" ? "secondary" : "ghost"} onClick={() => setMode("groups")}>
+          群聊
+        </Button>
         <Button type="button" variant={mode === "devices" ? "secondary" : "ghost"} onClick={() => setMode("devices")}>
           设备
         </Button>
@@ -179,6 +194,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                     setSelectedAgent(value.id);
                     setSelectedConversation(undefined);
                     setMode((current) =>
+                      current === "groups" ||
                       current === "devices" ||
                       current === "resources" ||
                       current === "authorizations" ||
@@ -295,9 +311,25 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         )}
         <DevicesPage
           client={devicesClient}
+          requested={deviceRequest}
           active={mode === "devices"}
           desktop={desktop}
           onLocal={() => setMode("welcome")}
+        />
+        <GroupsPage
+          client={groupsClient}
+          bridge={bridge}
+          devices={devicesClient}
+          snapshot={snapshot}
+          active={mode === "groups"}
+          ready={ready}
+          selected={selectedGroup}
+          onSelect={setSelectedGroup}
+          onDevices={(hostId, conversationId, groupName, groupId) => {
+            if (hostId) setDeviceRequest({ hostId, conversationId, groupName, groupId, nonce: Date.now() });
+            setMode("devices");
+          }}
+          onAuthorizations={() => setMode("authorizations")}
         />
         <EngineConfigurations
           bridge={bridge}
@@ -311,7 +343,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
           active={mode === "cron"}
           ready={ready}
           onConversation={(id) => {
-            const value = snapshot?.conversations.find((conversation) => conversation.id === id);
+            const value = snapshot?.conversations.find(
+              (conversation) => !conversation.purpose && conversation.id === id,
+            );
             if (value) {
               setSelectedAgent(value.agentId);
               setSelectedConversation(value.id);
@@ -319,7 +353,10 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             }
           }}
         />
-        {mode === "devices" || mode === "cron" || mode === "engine-configurations" ? null : mode === "knowledge" ? (
+        {mode === "groups" ||
+        mode === "devices" ||
+        mode === "cron" ||
+        mode === "engine-configurations" ? null : mode === "knowledge" ? (
           <KnowledgePage client={knowledgeClient} ready={ready} onServiceCheck={() => void refresh()} />
         ) : mode === "resources" ? (
           <ResourcesPage client={resourceClient} ready={ready} />
@@ -330,7 +367,14 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             ready={ready}
             onRefresh={() => void refresh()}
             onOpenConversation={(conversationId) => {
-              const value = snapshot.conversations.find((item) => !item.purpose && item.id === conversationId);
+              const value = snapshot.conversations.find((item) => item.id === conversationId);
+              if (value?.purpose) {
+                if (value.purpose.kind === "group-member") {
+                  setSelectedGroup(value.purpose.groupId);
+                  setMode("groups");
+                }
+                return;
+              }
               if (value) {
                 setSelectedAgent(value.agentId);
                 setSelectedConversation(value.id);

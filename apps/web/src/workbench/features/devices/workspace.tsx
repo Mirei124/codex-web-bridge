@@ -24,6 +24,8 @@ export function RemoteWorkspace({
   writable,
   busy,
   pollPaused,
+  requestedGroup,
+  visible = true,
 }: {
   client: DevicesClient;
   workspace: DeviceWorkspace;
@@ -32,7 +34,16 @@ export function RemoteWorkspace({
   writable: boolean;
   busy: boolean;
   pollPaused: (value: boolean) => void;
+  visible?: boolean;
+  requestedGroup?: { conversationId?: string; groupName?: string; groupId?: string; nonce: number };
 }) {
+  const groupActivity = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (visible && requestedGroup?.conversationId) {
+      groupActivity.current?.scrollIntoView?.({ block: "start" });
+      groupActivity.current?.focus({ preventScroll: true });
+    }
+  }, [requestedGroup, visible]);
   const { target, snapshot } = workspace;
   const [agentId, setAgentId] = useState<string>();
   const [conversationId, setConversationId] = useState<string>();
@@ -588,6 +599,50 @@ export function RemoteWorkspace({
               ))}
             </ul>
           )}
+        </section>
+      )}
+      {snapshot.conversations.some((conversation) => conversation.purpose) && (
+        <section className="remote-group-activities" ref={groupActivity} tabIndex={-1} aria-label="群成员执行与授权">
+          <h2>群成员执行与授权</h2>
+          <p className="muted">此处只管理专用群执行，不提供私聊发送或目录切换。消息请回原群发送。</p>
+          {snapshot.conversations
+            .filter(
+              (conversation) =>
+                conversation.purpose &&
+                (!requestedGroup?.conversationId || conversation.id === requestedGroup.conversationId),
+            )
+            .map((conversation) => {
+              const owner = snapshot.agents.find((agent) => agent.id === conversation.agentId),
+                engine = snapshot.engines.find((value) => value.id === owner?.engine),
+                executions = snapshot.executions.filter((execution) => execution.conversationId === conversation.id);
+              return (
+                <section key={conversation.id}>
+                  <h3>
+                    群{" "}
+                    {requestedGroup?.groupId === conversation.purpose!.groupId
+                      ? (requestedGroup.groupName ?? conversation.purpose!.groupId)
+                      : conversation.purpose!.groupId}{" "}
+                    · {owner?.name ?? conversation.agentId}
+                  </h3>
+                  <p className="muted">专用成员 {conversation.purpose!.memberId}</p>
+                  <ActivityPanel
+                    label={`群成员执行 ${conversation.purpose!.groupId} ${conversation.purpose!.memberId}`}
+                    bridge={activityBridge}
+                    canReconcile={!!engine?.readOnlyReconciliation}
+                    disabled={
+                      !canWrite ||
+                      executions.some(
+                        (execution) =>
+                          uncertainActions[execution.id] &&
+                          !["completed", "failed", "cancelled"].includes(execution.status),
+                      )
+                    }
+                    executions={executions}
+                    requests={snapshot.pending.filter((request) => request.conversationId === conversation.id)}
+                  />
+                </section>
+              );
+            })}
         </section>
       )}
       {directoryFor && connected && (
