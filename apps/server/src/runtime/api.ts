@@ -1,3 +1,4 @@
+import { registerGroupApi } from "./groups/api.js";
 import { listRuntimeDirectories, selectRuntimeDirectory } from "./directories.js";
 import { registerRemoteApi } from "./remotes/api.js";
 import { registerEngineConfigurationApi } from "./engine-configuration/api.js";
@@ -58,6 +59,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
   registerEngineConfigurationApi(app, service);
   registerResourceApi(app, service);
   registerRemoteApi(app, service.remotes);
+  registerGroupApi(app, service.groups);
   app.get("/health", async () => service.health());
   app.addHook("preValidation", async (request) => {
     if (

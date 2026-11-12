@@ -82,6 +82,7 @@ export async function startRuntime(options: RuntimeOptions, cron = true, instanc
     service = new RuntimeService({
       store,
       instanceId,
+      groupCoordinator: cron,
       executable,
       claudeExecutable,
       agentDataDirectory: resolve(dataDir, "agents"),
@@ -112,6 +113,7 @@ export async function startRuntime(options: RuntimeOptions, cron = true, instanc
   try {
     const address = await app.listen({ host: "127.0.0.1", port });
     if (cron) service.cron.start();
+    if (cron) service.groups.start();
     return { address, service, stop };
   } catch (error) {
     await stop();

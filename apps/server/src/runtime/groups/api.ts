@@ -1,0 +1,109 @@
+import type { FastifyInstance } from "fastify";
+import type { CreateGroupInput } from "@cwb/runtime-core";
+import { isAbsolute } from "node:path";
+import { stat } from "node:fs/promises";
+import type { GroupService } from "./service.js";
+import { RuntimeServiceError } from "../service-errors.js";
+const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
+const object = (properties: object, required: string[]) => ({
+  type: "object",
+  additionalProperties: false,
+  properties,
+  required,
+});
+const params = object({ id }, ["id"]);
+export function registerGroupApi(app: FastifyInstance, service: GroupService) {
+  // Fastify's shared AJV removes additional properties. Reject group capability/author fields before that step.
+  app.addHook("preValidation", async (request) => {
+    const path = request.url.split("?")[0];
+    if (request.method !== "POST" || !(path === "/groups" || /^\/groups\/[^/]+\/(?:messages|paused)$/.test(path)))
+      return;
+    const body = request.body;
+    const keys =
+      path === "/groups"
+        ? ["id", "name", "members"]
+        : path.endsWith("/messages")
+          ? ["id", "text", "mentions"]
+          : ["expectedRevision", "paused"];
+    const rejectExtras = (value: unknown, allowed: string[]) => {
+      if (
+        value &&
+        typeof value === "object" &&
+        !Array.isArray(value) &&
+        Object.keys(value).some((key) => !allowed.includes(key))
+      )
+        throw new RuntimeServiceError("群请求包含不支持的字段。", 400);
+    };
+    rejectExtras(body, keys);
+    if (path === "/groups" && body && typeof body === "object" && "members" in body && Array.isArray(body.members))
+      for (const member of body.members) rejectExtras(member, ["id", "agentId", "conversationId", "cwd"]);
+  });
+  app.get("/groups", async () => service.list());
+  app.post<{ Body: CreateGroupInput }>(
+    "/groups",
+    {
+      schema: {
+        body: object(
+          {
+            id,
+            name: { type: "string", minLength: 1, maxLength: 200 },
+            members: {
+              type: "array",
+              minItems: 1,
+              maxItems: 20,
+              items: object(
+                { id, agentId: id, conversationId: id, cwd: { type: "string", minLength: 1, maxLength: 4096 } },
+                ["id", "agentId", "conversationId", "cwd"],
+              ),
+            },
+          },
+          ["id", "name", "members"],
+        ),
+      },
+    },
+    async (request, reply) => {
+      if (!request.body.name.trim()) throw new RuntimeServiceError("群名称不可为空。", 400);
+      for (const member of request.body.members) {
+        if (!isAbsolute(member.cwd) || !(await stat(member.cwd).catch(() => undefined))?.isDirectory())
+          throw new RuntimeServiceError("群会话工作目录必须是本机已有绝对目录。", 400);
+      }
+      return reply.code(201).send(service.create(request.body));
+    },
+  );
+  app.get<{ Params: { id: string } }>("/groups/:id/snapshot", { schema: { params } }, async (request) =>
+    service.snapshot(request.params.id),
+  );
+  app.post<{ Params: { id: string }; Body: { id: string; text: string; mentions: string[] } }>(
+    "/groups/:id/messages",
+    {
+      schema: {
+        params,
+        body: object(
+          {
+            id,
+            text: { type: "string", minLength: 1, maxLength: 1_000_000 },
+            mentions: { type: "array", maxItems: 20, uniqueItems: true, items: id },
+          },
+          ["id", "text", "mentions"],
+        ),
+      },
+    },
+    async (request) => {
+      if (!request.body.text.trim()) throw new RuntimeServiceError("群消息不可为空。", 400);
+      return service.post(request.params.id, request.body);
+    },
+  );
+  app.post<{ Params: { id: string }; Body: { expectedRevision: number; paused: boolean } }>(
+    "/groups/:id/paused",
+    {
+      schema: {
+        params,
+        body: object({ expectedRevision: { type: "integer", minimum: 1 }, paused: { type: "boolean" } }, [
+          "expectedRevision",
+          "paused",
+        ]),
+      },
+    },
+    async (request) => service.pause(request.params.id, request.body.expectedRevision, request.body.paused),
+  );
+}

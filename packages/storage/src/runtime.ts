@@ -13,11 +13,14 @@ import type {
   StoredSteering,
   AgentResourceSelection,
 } from "@cwb/runtime-core";
+import { GroupLedger } from "./groups.js";
 import { Storage } from "./index.js";
 
 /** Namespaced rewrite tables; legacy bridge tables and records remain intact. */
 export class RuntimeStorage {
   private readonly storage: Storage;
+  readonly groups: GroupLedger;
+  private transactionDepth = 0;
   constructor(path: string) {
     this.storage = new Storage(path);
     this.storage.db.exec(`
@@ -39,6 +42,7 @@ export class RuntimeStorage {
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_cron_active_slot ON runtime_cron_runs(plan_id) WHERE state IN ('dispatching','active','unknown');
       CREATE TABLE IF NOT EXISTS runtime_cron_manual_requests(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES runtime_cron_plans(id), run_id TEXT NOT NULL REFERENCES runtime_cron_runs(id));
     `);
+    this.groups = new GroupLedger(this.storage.db, (operation) => this.transaction(operation));
   }
 
   cronPlans(): CronPlan[] {
@@ -495,18 +499,28 @@ export class RuntimeStorage {
     return { sequence: row.sequence, event };
   }
   private transaction<T>(operation: () => T): T {
-    this.storage.db.exec("BEGIN IMMEDIATE");
+    const depth = this.transactionDepth++,
+      savepoint = `runtime_nested_${depth}`;
     try {
-      const result = operation();
-      this.storage.db.exec("COMMIT");
-      return result;
-    } catch (error) {
+      this.storage.db.exec(depth === 0 ? "BEGIN IMMEDIATE" : `SAVEPOINT ${savepoint}`);
       try {
-        this.storage.db.exec("ROLLBACK");
-      } catch {
-        /* Rollback cleanup must preserve original failure. */
+        const result = operation();
+        this.storage.db.exec(depth === 0 ? "COMMIT" : `RELEASE SAVEPOINT ${savepoint}`);
+        return result;
+      } catch (error) {
+        try {
+          if (depth === 0) this.storage.db.exec("ROLLBACK");
+          else {
+            this.storage.db.exec(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+            this.storage.db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+          }
+        } catch {
+          /* Rollback cleanup must preserve original failure. */
+        }
+        throw error;
       }
-      throw error;
+    } finally {
+      this.transactionDepth--;
     }
   }
   private payload<T>(sql: string, ...args: unknown[]): T | undefined {

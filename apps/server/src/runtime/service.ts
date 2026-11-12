@@ -6,6 +6,7 @@ import {
   EngineOutcomeUnknown,
   Runtime,
   type Agent,
+  type GroupDelivery,
   type AgentDocumentField,
   type AgentFileWrite,
   type Conversation,
@@ -46,6 +47,7 @@ import { readMarkdown } from "./markdown-files.js";
 import { CronService } from "./cron/service.js";
 import { CronActionRegistry } from "./cron/actions.js";
 import { ResourceService } from "./resources/service.js";
+import { GroupService } from "./groups/service.js";
 import { ResourceError } from "./resources/mcp-definition.js";
 export { RuntimeServiceError };
 export interface RuntimeServiceOptions {
@@ -60,6 +62,7 @@ export interface RuntimeServiceOptions {
   resourceDirectory?: string;
   remoteDirectory?: string;
   instanceId?: string;
+  groupCoordinator?: boolean;
   adapterFactory?: (callbacks: LocalCodexOptions) => NativeAdapter;
 }
 
@@ -69,6 +72,7 @@ export class RuntimeService {
   readonly store: RuntimeStorage;
   readonly knowledge: KnowledgeService;
   readonly cron: CronService;
+  readonly groups: GroupService;
   readonly engineConfigurations: EngineConfigurationService;
   readonly resources: ResourceService;
   readonly remotes: RemoteHostService;
@@ -380,6 +384,53 @@ export class RuntimeService {
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
     });
+    this.groups = new GroupService({
+      store: this.store,
+      enabled: options.groupCoordinator,
+      fault: (error) => {
+        this.fault = error;
+      },
+      assertWritable: () => this.assertWritable(),
+      write: (operation) => this.write(operation),
+      create: (input, group, members) => {
+        this.assertWritable();
+        if (
+          new Set(input.members.map((m) => m.id)).size !== members.length ||
+          new Set(input.members.map((m) => m.agentId)).size !== members.length ||
+          new Set(input.members.map((m) => m.conversationId)).size !== members.length
+        )
+          throw new RuntimeServiceError("群成员和专用会话不可重复。", 400);
+        const conversations = input.members.map((member) => {
+          if (!this.store.agents().some((agent) => agent.id === member.agentId))
+            throw new RuntimeServiceError("Agent 不存在。", 404);
+          if (
+            this.store.groups.member(member.id) ||
+            this.store.conversations().some((c) => c.id === member.conversationId)
+          )
+            throw new RuntimeServiceError("群成员或会话身份已使用，不可复用个人会话。", 409);
+          const prompt = this.agentDocuments(member.agentId).prompt;
+          return {
+            id: member.conversationId,
+            agentId: member.agentId,
+            cwd: member.cwd,
+            title: `${input.name} · 群会话`,
+            promptSnapshot: { hash: prompt.hash, text: prompt.text },
+          };
+        });
+        const events: RuntimeEventEnvelope[] = [];
+        this.write(() =>
+          this.store.groups.atomic(() => {
+            for (const conversation of conversations) events.push(this.store.createConversation(conversation));
+            this.store.groups.create(group, members);
+          }),
+        );
+        this.write(() => {
+          for (const conversation of conversations) this.runtime.createConversation(conversation);
+        });
+        for (const event of events) this.commit(() => event);
+      },
+      admit: (delivery) => this.admitGroupDelivery(delivery),
+    });
   }
 
   engines() {
@@ -609,8 +660,35 @@ export class RuntimeService {
     });
     return value;
   }
+  private admitGroupDelivery(delivery: GroupDelivery): boolean {
+    this.assertWritable();
+    const member = this.store.groups.member(delivery.memberId);
+    if (!member || member.groupId !== delivery.groupId || delivery.input === undefined)
+      throw new RuntimeServiceError("群投递身份无效。", 409);
+    this.agentConfiguration(member.agentId);
+    if (this.store.hasUnknown(member.agentId)) throw new RuntimeServiceError("Agent 有未知执行，请核对后继续。", 409);
+    if (this.store.execution(delivery.executionId)) throw new RuntimeServiceError("群执行身份已存在，请核对。", 409);
+    const request = { id: delivery.executionId, conversationId: member.conversationId, input: delivery.input };
+    let admitted = false;
+    const event = this.write(() => {
+      let event: RuntimeEventEnvelope | undefined;
+      admitted = this.store.groups.admit(delivery, () => {
+        event = this.store.createExecution({ ...request, agentId: member.agentId, status: "queued", attempts: 0 });
+      });
+      return event;
+    });
+    if (admitted) {
+      this.liveIds.add(request.id);
+      // The SQLite admission has committed. Project FIFO before observers can enqueue other work.
+      this.write(() => this.runtime.submit(request));
+      this.commit(() => event);
+    }
+    return admitted;
+  }
   submit(request: { id: string; conversationId: string; input: string }): StoredExecution {
     this.assertWritable();
+    if (this.store.groups.conversation(request.conversationId))
+      throw new RuntimeServiceError("群专用会话只接受群消息投递。", 409);
     const conversation = this.store.conversations().find((value) => value.id === request.conversationId);
     if (!conversation) throw new RuntimeServiceError("Conversation does not exist", 404);
     this.agentConfiguration(conversation.agentId);
@@ -631,6 +709,8 @@ export class RuntimeService {
     nativeTurnId: string;
     input: string;
   }): Promise<StoredSteering> {
+    if (this.store.groups.conversation(input.conversationId))
+      throw new RuntimeServiceError("群专用会话不接受私聊插话。", 409);
     const existing = this.store.steering().find((item) => item.id === input.id);
     if (existing) {
       if (
@@ -811,6 +891,7 @@ export class RuntimeService {
       (error) => error as unknown,
     );
     this.cron.seal();
+    this.groups.seal();
     this.closing = true;
     const failures: unknown[] = [];
     const ids = [...this.liveIds];
