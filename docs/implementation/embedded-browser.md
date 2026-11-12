@@ -49,8 +49,9 @@ remote-debugging-port。真实snapshot、fill、click及screenshot通过；主Ag
 网页自己的JS。调试器需在关闭view前detach；早期未detach变体曾挂起，最终只清理自建PID，
 修正版正常退出0。不得将所有探索变体统称为正常退出。
 
-主Agent还发现agent-browser仅首次connect、后续不带--cdp时，在连接失效后可自动新建空白
-浏览器；此时eval失败来自空白页，不是可靠的接管拒绝证据。原内嵌页未被修改已单独核对。
+主Agent还观察到仅首次connect、后续不带--cdp时，接管后eval返回空白页元素不存在错误，
+不能将这种失败当作接管拒绝证据。原内嵌页未被修改已单独核对；CLI的browserLaunched
+字段在正常显式连接时也可为true，不能单凭它认定回退或拥有进程。
 产品每次操作必须固定显式作用域连接，失效时明确失败，不能悄悄另开浏览器或丢失身份。
 跨源iframe与在途操作更完整验证仍在本检查点收敛，未开始产品浏览器编码。
 
@@ -69,3 +70,45 @@ remote-debugging-port。真实snapshot、fill、click及screenshot通过；主Ag
 
 现代前端指导已检索并完整读取toolbar、accessibility及form-factor-adaptation；后续界面沿用
 现有token/shadcn、原生表单、可见状态与键盘访问，依据实际Electron支持选择回退。
+
+## 独立宿主模块检查点
+
+本检查点源码位于apps/desktop/src/browser，仍未装入main或提供产品UI/MCP入口。
+BrowserViewHost拥有可见WebContentsView、Agent独立持久partition、指定页CDP与受控CLI。
+站点不加载工作台preload，不开启Node；权限、下载和新窗口当前拒绝，不提供上传命令。
+
+CLI固定已验证的原生0.38.2二进制，不执行shell包装脚本；自建私有cwd/config/socket目录，
+每条操作显式指定同一作用域CDP。snapshot返回独立ticket，click/fill必须匹配最新ticket与
+refs，导航/修改/接管使旧引用失效。typed命令没有eval、free extraArgs、任意target或调用方
+截图路径；目前填写文本不接受以短横线开头的内容，避免原生全局参数解析歧义。
+传输限制消息大小、背压、在途请求与附属目标数量，旧代次和非该view派生session拒绝。
+
+真实模块测试还纠正了后台进程归属：直接用AGENT_BROWSER_DAEMON启动缺少原生CLI写入的
+配置指纹，可能被原生握手换掉。最终由固定CLI在私有目录正常建立daemon，并核对元数据。
+停止先封住CDP、终止直接拥有的CLI子进程，再通过该私有控制连接发送0.38.2固定的
+__agent_browser_internal_shutdown，核实确认回执、控制文件释放与原进程不再运行。
+不凭裸PID强杀后台进程。失败保留fenced和cleanup handle，以供显式重试；Linux僵尸只作
+已停止执行处理。其它OS的停止分支仍需实机验证，不能据本机结果宣称macOS/Windows通过。
+
+主Agent用实际dist模块、独立profile与受控HTTP站点完成两组独立Electron验收，均退出0：
+
+- 跨源iframe读取/填写、主表单填写/点击、PNG截图且视觉复核；旧快照ticket拒绝，同Agent
+  重复宿主拒绝。接管后旧代次不可操作，finish仅返回事实，重复close安全完成。
+- 同一profile内关闭并重建A，网页本地存储值保留；B无法读到A值。该项验证view重建，
+  不是跨程序重启或真实账号登录站点验收。
+- 网页内process、require、workbench均undefined。已收到一次的慢导航在接管后返回unknown，
+  实际HTTP请求数仍为1，先收尾才进入human，随后close正常。
+
+自动继续、原会话归属、群自动额度/手动暂停、严格FIFO及持久意图均属于下一服务端检查点，
+不由此宿主直接提交模型输入。当前没有新增产品浏览器入口，也未新增跨设备调用。
+
+宿主源码检查点1267553及启动取消修复5592f7e：desktop65/65（原41项、新24项）、
+桌面构建、全仓类型/格式检查通过，冻结离线安装通过。主Agent独立锁语义比对确认仅
+增加desktop importer现有ws/@types/ws两项，原映射全部保持、无重复键，627个snapshot
+引用闭包完整。未修改用户《细节优化TODO.md》。
+
+最后定向真实启动验收：初始页面始终不响应时约15026ms报超时，回滚后同Agent可重新建立
+正常浏览器并读取页面，Electron退出0。启动connect被取消但后台PID尚未落盘时保留
+unknown/fenced与cleanup handle，等待明确记录后只读捕获并显式关闭；不把缺少记录当作
+证明没有后台进程，不通过重连补救。早期探索遗留的自建daemon均按明确的session与私有
+目录归属清理；最终产品路径验证采用原生私有关闭协议。
