@@ -23,6 +23,7 @@ export class AgentBrowserDriver {
   private readonly owned = new Set<Owned>();
   private daemonPid?: number;
   private daemonStopped = false;
+  private bootstrapAttempted = false;
   private directory?: string;
   private configuration?: string;
   private state: "new" | "starting" | "ready" | "fenced" | "closed" = "new";
@@ -77,6 +78,7 @@ export class AgentBrowserDriver {
       await writeFile(this.configuration, "{}", { mode: 0o600 });
       this.assertStarting();
       this.endpoint = this.transport.endpoint;
+      this.bootstrapAttempted = true;
       await this.cli(["connect", this.endpoint]);
       await this.captureDaemon();
       await this.proveDaemon();
@@ -305,7 +307,11 @@ export class AgentBrowserDriver {
   private async shutdownDaemon(): Promise<void> {
     if (this.daemonStopped || !this.directory) return;
     await this.captureDaemon(); // also recover the daemon created by a failed connect
-    if (!this.daemonPid) return;
+    if (!this.daemonPid) {
+      if (this.bootstrapAttempted)
+        throw new BrowserHostError("浏览器启动可能尚在收尾，暂不能确认后台进程已退出。", "unknown");
+      return;
+    }
     if (!(await this.processExited())) {
       // Fixed agent-browser 0.38.2 control protocol; unlike `close` through CLI,
       // this cannot implicitly launch a replacement browser. Upgrade requires revalidation.

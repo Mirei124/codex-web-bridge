@@ -31,6 +31,7 @@ vi.mock("node:child_process", () => ({
         control.nativeAlive = true;
         control.directory = options.env.AGENT_BROWSER_SOCKET_DIR;
         control.session = options.env.AGENT_BROWSER_SESSION;
+        if (control.mode === "latebootstrap") return;
         writeFileSync(join(control.directory, `${control.session}.pid`), String(process.pid));
         writeFileSync(join(control.directory, `${control.session}.version`), "0.38.2");
         writeFileSync(join(control.directory, `${control.session}.sock`), "");
@@ -200,5 +201,23 @@ describe("owned native agent-browser driver", () => {
     control.mode = "normal";
     await driver.stop();
     expect(control.nativeAlive).toBe(false);
+  });
+  it("does not claim stop succeeded when bootstrap may create its PID after the CLI was interrupted", async () => {
+    const { driver } = await fixture(false);
+    control.mode = "latebootstrap";
+    const starting = driver.start();
+    const failedStart = expect(starting).rejects.toMatchObject({ outcome: "unknown" });
+    await vi.waitFor(() => expect(control.calls.some((call) => call.args.includes("connect"))).toBe(true));
+    await expect(driver.stop()).rejects.toMatchObject({ outcome: "unknown" });
+    await failedStart;
+    expect(control.nativeAlive).toBe(true);
+    // Late bootstrap becomes observable; explicit cleanup can now prove shutdown.
+    writeFileSync(join(control.directory, `${control.session}.pid`), String(process.pid));
+    writeFileSync(join(control.directory, `${control.session}.version`), "0.38.2");
+    writeFileSync(join(control.directory, `${control.session}.sock`), "");
+    control.mode = "normal";
+    await driver.stop();
+    expect(control.nativeAlive).toBe(false);
+    expect(control.calls.filter((call) => call.args.includes("connect"))).toHaveLength(1);
   });
 });
