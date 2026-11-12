@@ -14,12 +14,20 @@ export function checkToolContext(
     !object(value) ||
     Object.keys(value).some(
       (key) =>
-        !["coordinatorId", "groupId", "memberId", "triggerMessageId", "sourceEpochId", "purpose", "roster"].includes(
-          key,
-        ),
+        ![
+          "coordinatorId",
+          "groupId",
+          "memberId",
+          "triggerMessageId",
+          "sourceEpochId",
+          "purpose",
+          "roster",
+          "dispatchRootExecutionId",
+        ].includes(key),
     ) ||
     ![value.coordinatorId, value.groupId, value.memberId, value.triggerMessageId, value.sourceEpochId].every(id) ||
     !["reply", "router"].includes(value.purpose as string) ||
+    (value.dispatchRootExecutionId !== undefined && (!id(value.dispatchRootExecutionId) || !!binding)) ||
     !Array.isArray(value.roster) ||
     value.roster.length < 1 ||
     value.roster.length > 100 ||

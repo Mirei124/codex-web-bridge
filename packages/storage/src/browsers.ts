@@ -45,6 +45,9 @@ export class BrowserLedger {
     if (
       !old ||
       old.takeoverId !== intent.takeoverId ||
+      old.agentId !== intent.agentId ||
+      old.createdAt !== intent.createdAt ||
+      JSON.stringify(old.group) !== JSON.stringify(intent.group) ||
       old.executionId !== intent.executionId ||
       JSON.stringify(old.owner) !== JSON.stringify(intent.owner)
     )

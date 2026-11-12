@@ -22,7 +22,7 @@ const id = (value: unknown): value is string => typeof value === "string" && /^[
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA recorded receipt means the request was durably stored, not that the other member started or completed. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are routing the original human request. You may answer directly, or call dispatch once with other member IDs to forward that original request. The dispatch target decision is immutable for this execution; never wait for it.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
+const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA recorded receipt means the request was durably stored, not that the other member started or completed. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are routing the original human request. You may answer directly, or call dispatch once with other member IDs to forward that original request. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
 interface Options {
   store: RuntimeStorage;
   directory: string;
@@ -92,9 +92,19 @@ export class GroupTools {
   }
   private context(executionId: string) {
     const delivery = this.options.store.groups.deliveryForExecution(executionId);
-    if (delivery?.toolContext) return { context: delivery.toolContext, bindingId: undefined };
+    if (delivery?.toolContext) {
+      const root = delivery.continuation ? this.options.store.groups.browserRootDelivery(delivery) : undefined;
+      const expected = root?.purpose === "router" ? root.executionId : undefined;
+      if (delivery.toolContext.dispatchRootExecutionId !== expected)
+        throw new RuntimeServiceError("群工具根来源与本机持久续行链不匹配。", 409);
+      return { context: delivery.toolContext, bindingId: undefined };
+    }
     const worker = this.options.store.groups.workerDeliveryForExecution(executionId);
-    if (worker?.toolContext) return { context: worker.toolContext, bindingId: worker.bindingId };
+    if (worker?.toolContext) {
+      if (worker.toolContext.dispatchRootExecutionId !== undefined)
+        throw new RuntimeServiceError("远端worker不接受浏览器续行根范围。", 409);
+      return { context: worker.toolContext, bindingId: worker.bindingId };
+    }
     return undefined;
   }
   prepare(request: EngineStartRequest) {
@@ -335,7 +345,8 @@ export class GroupTools {
         ? [
             {
               name: "dispatch",
-              description: "Forward the original human request to other members once; target decision is immutable",
+              description:
+                "Forward the original human request once across the routing task and its browser continuations; target decision is immutable",
               inputSchema: {
                 type: "object",
                 properties: {
@@ -387,15 +398,31 @@ export class GroupTools {
     if (!record(args)) throw new RuntimeServiceError("群工具参数必须是对象。", 400);
     if (name === "roster") {
       if (Object.keys(args).length) throw new RuntimeServiceError("成员查询不接受额外参数。", 400);
-      return { selfMemberId: capability.context.memberId, members: capability.context.roster };
+      const previous =
+        capability.context.purpose === "router"
+          ? this.options.store.groups.dispatchForExecution(
+              capability.context.dispatchRootExecutionId ?? capability.executionId,
+            )
+          : undefined;
+      return {
+        selfMemberId: capability.context.memberId,
+        members: capability.context.roster,
+        ...(previous ? { previousDispatch: this.receipt(previous) } : {}),
+      };
     }
     if (name === "receipt") {
       if (Object.keys(args).some((key) => key !== "requestId") || !id(args.requestId))
         throw new RuntimeServiceError("回执请求无效。", 400);
       const requestId = args.requestId;
-      const entry = this.options.write(() =>
+      let entry = this.options.write(() =>
         this.options.store.groups.outboxForRequest(capability.executionId, requestId),
       );
+      if (!entry && capability.context.purpose === "router") {
+        const original = this.options.store.groups.dispatchForExecution(
+          capability.context.dispatchRootExecutionId ?? capability.executionId,
+        );
+        if (original?.requestId === requestId) entry = original;
+      }
       return entry ? this.receipt(entry) : { recorded: false, requestId: args.requestId };
     }
     const dispatch = name === "dispatch" && capability.context.purpose === "router";
@@ -430,8 +457,17 @@ export class GroupTools {
       if (old.requestHash !== fingerprint) throw new RuntimeServiceError("该请求ID已记录不同内容，请只读核对。", 409);
       return this.receipt(old);
     }
-    if (dispatch && this.options.write(() => this.options.store.groups.dispatchForExecution(capability.executionId)))
-      throw new RuntimeServiceError("本次助理执行已确定分派目标，请只读核对原请求。", 409);
+    if (dispatch) {
+      const previous = this.options.write(() =>
+        this.options.store.groups.dispatchForExecution(
+          capability.context.dispatchRootExecutionId ?? capability.executionId,
+        ),
+      );
+      if (previous) {
+        if (previous.requestId === requestId && previous.requestHash === fingerprint) return this.receipt(previous);
+        throw new RuntimeServiceError("原助理任务已确定分派目标，续行只能只读核对原请求，不能再次分派。", 409);
+      }
+    }
     return this.options.write(() =>
       this.options.store.groups.atomic(() => {
         const entry: GroupOutboxEntry = {

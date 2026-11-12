@@ -48,7 +48,8 @@ export interface GroupMessage {
   readonly mentions: readonly string[];
   readonly createdAt: string;
 }
-export type GroupDeliverySource = "user-mention" | "agent-mention" | "assistant-router" | "assistant-dispatch";
+export type GroupDeliverySource =
+  "user-mention" | "agent-mention" | "assistant-router" | "assistant-dispatch" | "browser-continuation";
 export interface GroupToolContext {
   readonly coordinatorId: string;
   readonly groupId: string;
@@ -57,12 +58,21 @@ export interface GroupToolContext {
   readonly sourceEpochId: string;
   readonly purpose: "reply" | "router";
   readonly roster: readonly { readonly id: string; readonly name: string }[];
+  /** Local-only, revalidated against the durable continuation ancestry. Not accepted by worker ingress. */
+  readonly dispatchRootExecutionId?: string;
 }
 export interface GroupDelivery {
   /** Missing on the earlier mentions-only ledger means a human explicit mention. */
   readonly source?: GroupDeliverySource;
   readonly purpose?: "reply" | "router";
   readonly toolContext?: GroupToolContext;
+  readonly continuation?: {
+    readonly intentId: string;
+    readonly sourceDeliveryId: string;
+    readonly rootDeliveryId: string;
+    readonly cutoffSequence: number;
+    readonly notice: string;
+  };
   readonly id: string;
   readonly groupId: string;
   readonly memberId: string;

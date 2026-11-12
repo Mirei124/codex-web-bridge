@@ -147,7 +147,7 @@ describe("atomic group ledger", () => {
         CREATE TABLE members_old(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),agent_id TEXT NOT NULL REFERENCES runtime_agents(id),conversation_id TEXT NOT NULL UNIQUE REFERENCES runtime_conversations(id),payload TEXT NOT NULL,UNIQUE(group_id,agent_id));
         INSERT INTO members_old SELECT id,group_id,agent_id,conversation_id,payload FROM runtime_group_members;
         CREATE TABLE deliveries_old(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES members_old(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(member_id,trigger_message_id));
-        INSERT INTO deliveries_old SELECT * FROM runtime_group_deliveries;
+        INSERT INTO deliveries_old SELECT id,group_id,member_id,trigger_message_id,execution_id,state,payload FROM runtime_group_deliveries;
         DROP TABLE runtime_group_deliveries; DROP TABLE runtime_group_members;
         ALTER TABLE members_old RENAME TO runtime_group_members; ALTER TABLE deliveries_old RENAME TO runtime_group_deliveries;
         COMMIT;

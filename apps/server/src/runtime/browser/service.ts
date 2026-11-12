@@ -182,21 +182,38 @@ export class BrowserService {
       !(state.phase === "human" || (state.phase === "fenced" && stopped(state)))
     )
       throw new RuntimeServiceError("人工接管状态已变化，请核对后再完成。", 409);
-    if (
-      this.options.store.groups.conversation(state.owner.conversationId) ||
-      this.options.store.groups.workerConversation(state.owner.conversationId)
-    )
-      throw new RuntimeServiceError("群专用会话的继续协调尚未接入。", 409);
+    if (this.options.store.groups.workerConversation(state.owner.conversationId))
+      throw new RuntimeServiceError("群 worker 尚无同设备浏览器继续协调。", 409);
     this.freeFlight(agentId);
-    intent ??= {
-      id: randomUUID(),
-      takeoverId,
-      agentId,
-      owner: state.owner,
-      executionId: randomUUID(),
-      createdAt: new Date().toISOString(),
-      state: "await-host",
-    };
+    if (!intent) {
+      const member = this.options.store.groups.conversation(state.owner.conversationId);
+      let group: BrowserContinuation["group"];
+      if (member) {
+        const source = this.options.store.groups.deliveryForExecution(state.owner.executionId);
+        if (!source || source.groupId !== member.groupId || source.memberId !== member.id || member.agentId !== agentId)
+          throw new RuntimeServiceError("原群投递来源不匹配。", 409);
+        const root = this.options.store.groups.browserRootDelivery(source);
+        group = {
+          groupId: member.groupId,
+          memberId: member.id,
+          deliveryId: randomUUID(),
+          sourceDeliveryId: source.id,
+          rootDeliveryId: root.id,
+          triggerMessageId: source.triggerMessageId,
+          cutoffSequence: this.options.store.groups.messages(member.groupId).at(-1)?.sequence ?? 0,
+        };
+      }
+      intent = {
+        id: randomUUID(),
+        takeoverId,
+        agentId,
+        owner: state.owner,
+        executionId: randomUUID(),
+        createdAt: new Date().toISOString(),
+        state: "await-host",
+        ...(group ? { group } : {}),
+      };
+    }
     const candidate = intent;
     if (stopped(state)) {
       return Promise.resolve(

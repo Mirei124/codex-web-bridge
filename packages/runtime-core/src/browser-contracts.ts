@@ -54,6 +54,15 @@ export interface BrowserHostPort {
   close(): Promise<void>;
 }
 export interface BrowserContinuation {
+  readonly group?: {
+    readonly groupId: string;
+    readonly memberId: string;
+    readonly deliveryId: string;
+    readonly sourceDeliveryId: string;
+    readonly rootDeliveryId: string;
+    readonly triggerMessageId: string;
+    readonly cutoffSequence: number;
+  };
   readonly id: string;
   readonly takeoverId: string;
   readonly agentId: string;

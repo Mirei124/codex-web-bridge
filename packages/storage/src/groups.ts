@@ -8,6 +8,7 @@ import type {
   GroupWorkerBinding,
   GroupWorkerDelivery,
   GroupOutboxEntry,
+  BrowserContinuation,
 } from "@cwb/runtime-core";
 import type { Storage } from "./index.js";
 /** Shares the runtime SQLite connection: ledger transitions and execution insertion can commit together. */
@@ -22,7 +23,7 @@ export class GroupLedger {
       CREATE TABLE IF NOT EXISTS runtime_group_members(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),agent_id TEXT REFERENCES runtime_agents(id),agent_key TEXT NOT NULL,device_key TEXT NOT NULL,conversation_id TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(group_id,device_key,agent_key),UNIQUE(device_key,conversation_id));
       CREATE TABLE IF NOT EXISTS runtime_group_messages(sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,group_id TEXT NOT NULL REFERENCES runtime_groups(id),delivery_id TEXT UNIQUE,payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS runtime_group_messages_group ON runtime_group_messages(group_id,sequence);
-      CREATE TABLE IF NOT EXISTS runtime_group_deliveries(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(member_id,trigger_message_id));
+      CREATE TABLE IF NOT EXISTS runtime_group_deliveries(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,admission_key TEXT NOT NULL,UNIQUE(member_id,admission_key));
       CREATE INDEX IF NOT EXISTS runtime_group_delivery_state ON runtime_group_deliveries(group_id,state);
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_group_member_active ON runtime_group_deliveries(member_id) WHERE state IN ('dispatching','active','unknown');
       CREATE TABLE IF NOT EXISTS runtime_group_outbox(id TEXT PRIMARY KEY,execution_id TEXT NOT NULL REFERENCES runtime_executions(id),request_id TEXT NOT NULL,binding_id TEXT,acked INTEGER NOT NULL,payload TEXT NOT NULL,UNIQUE(execution_id,request_id));
@@ -31,7 +32,20 @@ export class GroupLedger {
       CREATE TABLE IF NOT EXISTS runtime_group_round_slots(delivery_id TEXT PRIMARY KEY REFERENCES runtime_group_deliveries(id),group_id TEXT NOT NULL REFERENCES runtime_groups(id),epoch_id TEXT NOT NULL,state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_worker_bindings(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL UNIQUE REFERENCES runtime_conversations(id),payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_worker_deliveries(id TEXT PRIMARY KEY,binding_id TEXT NOT NULL REFERENCES runtime_group_worker_bindings(id),execution_id TEXT NOT NULL UNIQUE REFERENCES runtime_executions(id),payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_group_dispatch_decisions(root_execution_id TEXT PRIMARY KEY REFERENCES runtime_executions(id),outbox_id TEXT NOT NULL UNIQUE REFERENCES runtime_group_outbox(id));
     `);
+    this.migrateDeliveryKeys();
+    this.atomic(() => {
+      for (const entry of this.all<GroupOutboxEntry>("SELECT payload FROM runtime_group_outbox ORDER BY rowid"))
+        if (entry.kind === "dispatch") {
+          const rootId = entry.context.dispatchRootExecutionId ?? entry.executionId;
+          const old = this.dispatchForExecution(rootId);
+          if (old && old.id !== entry.id) throw new Error("Conflicting historical group dispatch decisions");
+          this.db
+            .prepare("INSERT OR IGNORE INTO runtime_group_dispatch_decisions(root_execution_id,outbox_id) VALUES(?,?)")
+            .run(rootId, entry.id);
+        }
+    });
     this.atomic(() => {
       for (const group of this.groups()) if (!group.rounds) this.saveGroup(this.withRounds(group));
     });
@@ -58,6 +72,26 @@ export class GroupLedger {
         ALTER TABLE runtime_group_members_next RENAME TO runtime_group_members;
         ALTER TABLE runtime_group_deliveries_next RENAME TO runtime_group_deliveries;
       `);
+    });
+  }
+  private migrateDeliveryKeys(): void {
+    const columns = this.db.prepare("PRAGMA table_info(runtime_group_deliveries)").all() as { name: string }[];
+    if (columns.some((column) => column.name === "admission_key")) return;
+    this.atomic(() => {
+      this.db.exec(`
+        CREATE TABLE runtime_group_deliveries_next(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,admission_key TEXT NOT NULL,UNIQUE(member_id,admission_key));
+        INSERT INTO runtime_group_deliveries_next SELECT id,group_id,member_id,trigger_message_id,execution_id,state,payload,'message:'||trigger_message_id FROM runtime_group_deliveries ORDER BY rowid;
+        CREATE TABLE runtime_group_round_slots_next(delivery_id TEXT PRIMARY KEY REFERENCES runtime_group_deliveries_next(id),group_id TEXT NOT NULL REFERENCES runtime_groups(id),epoch_id TEXT NOT NULL,state TEXT NOT NULL);
+        INSERT INTO runtime_group_round_slots_next SELECT delivery_id,group_id,epoch_id,state FROM runtime_group_round_slots ORDER BY rowid;
+        DROP TABLE runtime_group_round_slots;
+        DROP TABLE runtime_group_deliveries;
+        ALTER TABLE runtime_group_deliveries_next RENAME TO runtime_group_deliveries;
+        ALTER TABLE runtime_group_round_slots_next RENAME TO runtime_group_round_slots;
+        CREATE INDEX runtime_group_delivery_state ON runtime_group_deliveries(group_id,state);
+        CREATE UNIQUE INDEX runtime_group_member_active ON runtime_group_deliveries(member_id) WHERE state IN ('dispatching','active','unknown');
+      `);
+      if (this.db.prepare("PRAGMA foreign_key_check").all().length)
+        throw new Error("Group delivery migration foreign key check failed");
     });
   }
   initializeIdentity(): void {
@@ -199,7 +233,7 @@ export class GroupLedger {
       for (const delivery of deliveries)
         this.db
           .prepare(
-            "INSERT INTO runtime_group_deliveries(id,group_id,member_id,trigger_message_id,execution_id,state,payload) VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO runtime_group_deliveries(id,group_id,member_id,trigger_message_id,execution_id,state,payload,admission_key) VALUES(?,?,?,?,?,?,?,?)",
           )
           .run(
             delivery.id,
@@ -209,6 +243,7 @@ export class GroupLedger {
             delivery.executionId,
             delivery.state,
             JSON.stringify(delivery),
+            `message:${delivery.triggerMessageId}`,
           );
       return value;
     });
@@ -328,12 +363,174 @@ export class GroupLedger {
   }
   dispatchForExecution(executionId: string) {
     return this.all<GroupOutboxEntry>(
-      "SELECT payload FROM runtime_group_outbox WHERE execution_id=? ORDER BY rowid",
+      "SELECT o.payload FROM runtime_group_dispatch_decisions d JOIN runtime_group_outbox o ON o.id=d.outbox_id WHERE d.root_execution_id=?",
       executionId,
-    ).find((entry) => entry.kind === "dispatch");
+    )[0];
   }
   deliveryForExecution(executionId: string) {
     return this.all<GroupDelivery>("SELECT payload FROM runtime_group_deliveries WHERE execution_id=?", executionId)[0];
+  }
+  /** Only application-created local ancestry can name a shared router decision. */
+  browserRootDelivery(delivery: GroupDelivery): GroupDelivery {
+    const expectedRoot = delivery.continuation?.rootDeliveryId ?? delivery.id;
+    const seen = new Set<string>();
+    let current = delivery;
+    while (current.continuation) {
+      if (seen.has(current.id) || seen.size >= 256)
+        throw new Error("Browser group continuation ancestry is invalid or too deep");
+      seen.add(current.id);
+      const continuation = current.continuation;
+      const intent = this.all<BrowserContinuation>(
+        "SELECT payload FROM runtime_browser_continuations WHERE id=?",
+        continuation.intentId,
+      )[0];
+      const source = this.delivery(continuation.sourceDeliveryId),
+        member = this.member(current.memberId);
+      if (
+        !intent?.group ||
+        !source ||
+        !member ||
+        member.remote ||
+        intent.id !== continuation.intentId ||
+        intent.group.deliveryId !== current.id ||
+        intent.executionId !== current.executionId ||
+        intent.group.sourceDeliveryId !== source.id ||
+        intent.owner.executionId !== source.executionId ||
+        intent.owner.conversationId !== member.conversationId ||
+        intent.agentId !== member.agentId ||
+        intent.group.groupId !== current.groupId ||
+        intent.group.memberId !== current.memberId ||
+        source.groupId !== current.groupId ||
+        source.memberId !== current.memberId ||
+        source.triggerMessageId !== current.triggerMessageId ||
+        (source.purpose ?? "reply") !== (current.purpose ?? "reply") ||
+        intent.group.triggerMessageId !== current.triggerMessageId ||
+        intent.group.rootDeliveryId !== expectedRoot ||
+        continuation.rootDeliveryId !== expectedRoot ||
+        intent.group.cutoffSequence !== continuation.cutoffSequence
+      )
+        throw new Error("Browser group continuation ancestry does not match its durable intent");
+      current = source;
+    }
+    const trigger = this.message(current.triggerMessageId);
+    if (
+      current.id !== expectedRoot ||
+      !trigger ||
+      trigger.groupId !== current.groupId ||
+      (current.purpose === "router" && (current.source !== "assistant-router" || trigger.author !== "user"))
+    )
+      throw new Error("Browser group root lacks its original routing trigger");
+    return current;
+  }
+  addBrowserContinuation(intent: BrowserContinuation): GroupDelivery {
+    const group = intent.group;
+    if (!group || !intent.proof) throw new Error("Browser continuation group/proof missing");
+    const old = this.delivery(group.deliveryId);
+    if (old) {
+      if (old.executionId !== intent.executionId || old.continuation?.intentId !== intent.id)
+        throw new Error("Browser delivery identity conflict");
+      this.browserRootDelivery(old);
+      return old;
+    }
+    const source = this.delivery(group.sourceDeliveryId),
+      member = this.member(group.memberId);
+    if (
+      !source ||
+      !member ||
+      member.remote ||
+      source.executionId !== intent.owner.executionId ||
+      source.groupId !== group.groupId ||
+      source.memberId !== member.id ||
+      member.conversationId !== intent.owner.conversationId ||
+      member.agentId !== intent.agentId ||
+      this.browserRootDelivery(source).id !== group.rootDeliveryId ||
+      source.triggerMessageId !== group.triggerMessageId
+    )
+      throw new Error("Browser group continuation source changed");
+    const delivery: GroupDelivery = {
+      id: group.deliveryId,
+      groupId: group.groupId,
+      memberId: group.memberId,
+      executionId: intent.executionId,
+      triggerMessageId: group.triggerMessageId,
+      state: "pending",
+      source: "browser-continuation",
+      purpose: source.purpose ?? "reply",
+      continuation: {
+        intentId: intent.id,
+        sourceDeliveryId: source.id,
+        rootDeliveryId: group.rootDeliveryId,
+        cutoffSequence: group.cutoffSequence,
+        notice: "人工接管已完成。这是应用系统通知，请重新读取浏览器状态后继续原群任务。",
+      },
+    };
+    this.db
+      .prepare(
+        "INSERT INTO runtime_group_deliveries(id,group_id,member_id,trigger_message_id,execution_id,state,payload,admission_key) VALUES(?,?,?,?,?,?,?,?)",
+      )
+      .run(
+        delivery.id,
+        delivery.groupId,
+        delivery.memberId,
+        delivery.triggerMessageId,
+        delivery.executionId,
+        delivery.state,
+        JSON.stringify(delivery),
+        `browser:${intent.id}`,
+      );
+    return delivery;
+  }
+  /** Strict local attempt-zero cancellation only; deferred or attempted slots remain charged. */
+  refundUnstartedBrowserContinuation(deliveryId: string, executionId: string): void {
+    this.atomic(() => {
+      const delivery = this.delivery(deliveryId),
+        slot = this.roundSlot(deliveryId);
+      if (
+        !delivery?.continuation ||
+        delivery.source !== "browser-continuation" ||
+        delivery.executionId !== executionId ||
+        !slot ||
+        slot.state === "released" ||
+        this.member(delivery.memberId)?.remote
+      )
+        return;
+      const intent = this.all<BrowserContinuation>(
+        "SELECT payload FROM runtime_browser_continuations WHERE id=?",
+        delivery.continuation.intentId,
+      )[0];
+      const execution = this.all<{
+        attempts: number;
+        nativeTurnId?: string;
+        status: string;
+        origin?: { intentId: string };
+      }>("SELECT payload FROM runtime_executions WHERE id=?", executionId)[0];
+      const source =
+        intent &&
+        this.all<{ status: string }>("SELECT payload FROM runtime_executions WHERE id=?", intent.owner.executionId)[0];
+      if (
+        !intent ||
+        intent.state !== "suppressed-cancelled" ||
+        intent.shutdownDeferred ||
+        !execution ||
+        execution.attempts !== 0 ||
+        execution.nativeTurnId ||
+        execution.status !== "cancelled" ||
+        execution.origin?.intentId !== intent.id ||
+        !(
+          source?.status === "cancelled" ||
+          this.db
+            .prepare("SELECT 1 FROM runtime_browser_cancel_markers WHERE execution_id IN (?,?) LIMIT 1")
+            .get(intent.owner.executionId, executionId)
+        )
+      )
+        return;
+      this.browserRootDelivery(delivery);
+      this.db.prepare("UPDATE runtime_group_round_slots SET state='released' WHERE delivery_id=?").run(deliveryId);
+      const group = this.group(delivery.groupId)!;
+      if (group.rounds?.epochId !== slot.epochId) return;
+      const rounds = { ...group.rounds, used: Math.max(0, group.rounds.used - 1), limitPaused: false };
+      this.saveGroup({ ...group, rounds, paused: rounds.manualPaused });
+    });
   }
   workerDeliveryForExecution(executionId: string) {
     return this.all<GroupWorkerDelivery>(
@@ -364,11 +561,22 @@ export class GroupLedger {
         );
   }
   createOutbox(entry: GroupOutboxEntry) {
-    this.db
-      .prepare(
-        "INSERT INTO runtime_group_outbox(id,execution_id,request_id,binding_id,acked,payload) VALUES(?,?,?,?,0,?)",
-      )
-      .run(entry.id, entry.executionId, entry.requestId, entry.bindingId ?? null, JSON.stringify(entry));
+    this.atomic(() => {
+      this.db
+        .prepare(
+          "INSERT INTO runtime_group_outbox(id,execution_id,request_id,binding_id,acked,payload) VALUES(?,?,?,?,0,?)",
+        )
+        .run(entry.id, entry.executionId, entry.requestId, entry.bindingId ?? null, JSON.stringify(entry));
+      if (entry.kind === "dispatch") {
+        const delivery = this.deliveryForExecution(entry.executionId);
+        const rootId = delivery?.continuation ? this.browserRootDelivery(delivery).executionId : entry.executionId;
+        if (entry.context.dispatchRootExecutionId !== undefined && entry.context.dispatchRootExecutionId !== rootId)
+          throw new Error("Group dispatch root identity mismatch");
+        this.db
+          .prepare("INSERT INTO runtime_group_dispatch_decisions(root_execution_id,outbox_id) VALUES(?,?)")
+          .run(rootId, entry.id);
+      }
+    });
   }
   acknowledgeOutbox(id: string) {
     const entry = this.outbox(id);

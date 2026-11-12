@@ -575,6 +575,18 @@ export class RuntimeService {
             status: "cancelled",
             error: "原任务已取消，不再发送继续消息。",
           });
+        if (intent.group) {
+          const delivery = this.store.groups.delivery(intent.group.deliveryId);
+          if (delivery && delivery.state !== "completed") {
+            this.store.groups.save({
+              ...delivery,
+              state: "cancelled",
+              error: "原任务已取消，不再发送浏览器继续消息。",
+            });
+            if (execution?.attempts === 0 && !execution.nativeTurnId)
+              this.store.groups.refundUnstartedBrowserContinuation(delivery.id, execution.id);
+          }
+        }
       }),
     );
     if (
@@ -641,6 +653,32 @@ export class RuntimeService {
           );
         continue;
       }
+      if (intent.group && !previous) {
+        const existing = this.store.groups.delivery(intent.group.deliveryId);
+        if (existing && ["failed", "cancelled", "completed"].includes(existing.state)) {
+          this.write(() =>
+            this.store.browsers.saveContinuation({
+              ...intent,
+              state:
+                existing.state === "cancelled"
+                  ? "suppressed-cancelled"
+                  : existing.state === "completed"
+                    ? "completed"
+                    : "failed",
+              error: existing.error,
+            }),
+          );
+          continue;
+        }
+        this.write(() =>
+          this.store.browsers.atomic(() => {
+            this.store.groups.addBrowserContinuation(intent);
+            if (intent.state !== "pending")
+              this.store.browsers.saveContinuation({ ...intent, state: "pending", error: undefined });
+          }),
+        );
+        continue;
+      }
       if (previous && !(previous.status === "paused" || (previous.status === "cancelled" && intent.shutdownDeferred)))
         continue;
       if (previous?.nativeTurnId) {
@@ -677,18 +715,34 @@ export class RuntimeService {
       const request = {
         id: intent.executionId,
         conversationId: intent.owner.conversationId,
-        input: JSON.stringify({
-          type: "browser-continuation",
-          takeoverId: intent.takeoverId,
-          sourceExecutionId: intent.owner.executionId,
-          notice: "人工接管已完成。这是应用系统通知，请重新读取浏览器状态后继续原任务。",
-        }),
+        input:
+          intent.group && previous
+            ? previous.input
+            : JSON.stringify({
+                type: "browser-continuation",
+                takeoverId: intent.takeoverId,
+                sourceExecutionId: intent.owner.executionId,
+                notice: "人工接管已完成。这是应用系统通知，请重新读取浏览器状态后继续原任务。",
+              }),
       };
       let event: RuntimeEventEnvelope | undefined;
       this.write(() =>
         this.store.browsers.atomic(() => {
           // Recheck in the admission transaction; a cancellation intent is never inferred from a native stop ACK.
           if (this.browsers.isSuppressed(intent)) return;
+          if (intent.group) {
+            const delivery = this.store.groups.delivery(intent.group.deliveryId);
+            if (
+              !delivery ||
+              delivery.executionId !== intent.executionId ||
+              delivery.input !== previous?.input ||
+              delivery.state === "completed" ||
+              this.store.groups.roundSlot(delivery.id)?.state !== "committed"
+            )
+              throw new Error("Deferred group continuation proof is invalid");
+            this.store.groups.browserRootDelivery(delivery);
+            this.store.groups.save({ ...delivery, state: "active", error: undefined });
+          }
           event = previous
             ? this.store.saveExecution({ ...previous, status: "queued", error: undefined })
             : this.store.createExecution({
@@ -1026,6 +1080,24 @@ export class RuntimeService {
     const member = this.store.groups.member(delivery.memberId);
     if (!member || member.groupId !== delivery.groupId || delivery.input === undefined)
       throw new RuntimeServiceError("群投递身份无效。", 409);
+    const continuation = delivery.continuation
+      ? this.store.browsers.continuation(delivery.continuation.intentId)
+      : undefined;
+    if (
+      delivery.continuation &&
+      (!continuation?.group ||
+        continuation.group.deliveryId !== delivery.id ||
+        continuation.executionId !== delivery.executionId)
+    )
+      throw new Error("Group continuation intent mismatch");
+    if (continuation) {
+      this.store.groups.browserRootDelivery(delivery);
+      if (this.browsers.isSuppressed(continuation)) {
+        this.suppressBrowserContinuation(continuation, false);
+        return false;
+      }
+      if (!this.browsers.acceptsContinuations || this.store.hasUnknown(member.agentId)) return false;
+    }
     this.agentConfiguration(member.agentId);
     if (this.store.hasUnknown(member.agentId)) throw new RuntimeServiceError("Agent 有未知执行，请核对后继续。", 409);
     if (this.store.execution(delivery.executionId)) throw new RuntimeServiceError("群执行身份已存在，请核对。", 409);
@@ -1034,7 +1106,30 @@ export class RuntimeService {
     const event = this.write(() => {
       let event: RuntimeEventEnvelope | undefined;
       admitted = this.store.groups.admit(delivery, () => {
-        event = this.store.createExecution({ ...request, agentId: member.agentId, status: "queued", attempts: 0 });
+        event = this.store.createExecution({
+          ...request,
+          agentId: member.agentId,
+          status: "queued",
+          attempts: 0,
+          ...(continuation
+            ? {
+                origin: {
+                  kind: "browser-continuation" as const,
+                  intentId: continuation.id,
+                  takeoverId: continuation.takeoverId,
+                  sourceExecutionId: continuation.owner.executionId,
+                  sourceAttempt: continuation.owner.attempt,
+                },
+              }
+            : {}),
+        });
+        if (continuation)
+          this.store.browsers.saveContinuation({
+            ...continuation,
+            state: "queued",
+            shutdownDeferred: false,
+            error: undefined,
+          });
       });
       return event;
     });
