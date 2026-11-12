@@ -91,7 +91,7 @@ export class RemoteGroupCoordinator {
       ledger.atomic(() => {
         if (old) ledger.saveMember(member);
         else ledger.addMember(member);
-        ledger.pause(groupId, group.revision, group.paused);
+        ledger.pause(groupId, group.revision, group.rounds?.manualPaused ?? group.paused);
       }),
     );
     return this.run(input.hostId, groupId, false, async () => {
@@ -298,10 +298,12 @@ export class RemoteGroupCoordinator {
         },
         remote.bindingId,
         () => {
-          if (this.sealed || ledger.group(delivery.groupId)?.paused)
+          if (this.sealed || !ledger.canSendReserved(delivery.id))
             throw new RemoteError("群已暂停，投递尚未发送。", 409);
         },
       );
+      if (result.operation.state === "rejected") this.options.write(() => ledger.releaseRound(delivery.id));
+      else this.options.write(() => ledger.commitRound(delivery.id));
       if (result.operation.state === "accepted" && result.result)
         this.project(member, delivery, result.result as GroupWorkerDelivery);
       else
@@ -314,6 +316,8 @@ export class RemoteGroupCoordinator {
       if (!(error instanceof RemoteError || error instanceof RuntimeServiceError)) throw error;
       const journal = this.options.remotes.store.runtimeOperation(delivery.id);
       const latest = ledger.delivery(delivery.id)!;
+      if (originalDelivery.state === "pending" && !journal) this.options.write(() => ledger.releaseRound(delivery.id));
+      else if (journal) this.options.write(() => ledger.commitRound(delivery.id));
       this.block(
         latest,
         "远端群投递暂不可确认，请连接后只读核对；不会自动重发。",
@@ -341,6 +345,7 @@ export class RemoteGroupCoordinator {
       execution.agentId !== member.agentId
     )
       throw new RemoteError("群投递回执不匹配，未更新群结果。", 409);
+    this.options.write(() => this.options.store.groups.commitRound(delivery.id));
     if (execution.status === "completed")
       this.options.write(() =>
         this.options.store.groups.complete(delivery, {

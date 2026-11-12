@@ -1,10 +1,17 @@
 /** Local coordinator ledger; explicit mentions may target local or registered remote members. */
+export interface GroupRounds {
+  readonly epochId: string;
+  readonly used: number;
+  readonly manualPaused: boolean;
+  readonly limitPaused: boolean;
+}
 export interface Group {
   readonly id: string;
   readonly name: string;
   readonly revision: number;
   readonly paused: boolean;
   readonly mode: "mentions";
+  readonly rounds?: GroupRounds;
 }
 export interface GroupMember {
   readonly id: string;

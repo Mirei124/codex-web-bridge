@@ -96,6 +96,14 @@ export class GroupService {
     if (paused) await this.remote.wait(id);
     return value;
   }
+  continue(id: string, expectedRevision: number): Group {
+    this.assertWritable();
+    const group = this.needGroup(id);
+    if (group.revision !== expectedRevision) throw new RuntimeServiceError("群配置已变化，请重新读取。", 409);
+    const value = this.options.write(() => this.options.store.groups.continue(id, expectedRevision));
+    this.wake();
+    return value;
+  }
   post(groupId: string, input: { id: string; text: string; mentions: readonly string[] }) {
     this.assertWritable();
     this.needGroup(groupId);
@@ -126,7 +134,7 @@ export class GroupService {
       state: "pending" as const,
     }));
     const message = this.options.write(() =>
-      ledger.post({ ...input, groupId, author: "user", createdAt: new Date().toISOString() }, deliveries),
+      ledger.post({ ...input, groupId, author: "user", createdAt: new Date().toISOString() }, deliveries, true),
     );
     this.wake();
     return message;

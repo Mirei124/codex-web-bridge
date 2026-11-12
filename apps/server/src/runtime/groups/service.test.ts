@@ -12,7 +12,7 @@ import { RemoteError } from "../remotes/types.js";
 import { groupInputHash } from "./worker.js";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
+import { EngineFailure, EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
 import { Storage } from "@cwb/storage";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../service.js";
@@ -487,6 +487,7 @@ describe("local persistent group coordination", () => {
     await paused;
     await flush();
     expect(f.store.groups.deliveries("g")[0].state).toBe("pending");
+    expect(f.service.groups.snapshot("g").group.rounds?.used).toBe(0);
     expect(f.posts.filter((action) => action === "deliverGroup")).toHaveLength(0);
     f.setGate();
     await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, false);
@@ -638,5 +639,121 @@ describe("local persistent group coordination", () => {
     expect(f.receipts.has(deliveries[1].id)).toBe(true);
     const second = JSON.parse(f.store.groups.delivery(deliveries[1].id)!.input!);
     expect(second.messages.map((m: { id: string }) => m.id)).toEqual(["second-remote"]);
+  });
+  it("does not let a duplicate human message reset a reserved reply budget", async () => {
+    const f = await setup();
+    await f.create();
+    await f.message("human");
+    f.service.groups.tick();
+    await flush();
+    const before = f.service.groups.snapshot("g").group.rounds;
+    expect(before?.used).toBe(1);
+    await f.message("human");
+    expect(f.service.groups.snapshot("g").group.rounds).toEqual(before);
+  });
+  it("permits the fiftieth remote reservation through its own automatic pause gate", async () => {
+    const f = await remoteSetup();
+    await f.post("/groups/g/messages", { id: "fiftieth", text: "remote", mentions: ["remote-member"] });
+    const raw = new Storage(join(f.dir, "runtime.sqlite"));
+    try {
+      const group = f.service.groups.snapshot("g").group;
+      raw.db
+        .prepare("UPDATE runtime_groups SET payload=? WHERE id='g'")
+        .run(JSON.stringify({ ...group, rounds: { ...group.rounds, used: 49 } }));
+    } finally {
+      raw.close();
+    }
+    f.service.groups.tick();
+    await flush();
+    await flush();
+    expect(f.posts.filter((action) => action === "deliverGroup")).toHaveLength(1);
+    expect(f.store.groups.deliveries("g")[0].state).toBe("completed");
+    expect(f.service.groups.snapshot("g").group).toMatchObject({
+      paused: true,
+      rounds: { used: 50, limitPaused: true },
+    });
+    await f.post("/groups/g/messages", { id: "new-human-epoch", text: "continue", mentions: [] });
+    expect(f.service.groups.snapshot("g").group).toMatchObject({
+      paused: false,
+      rounds: { used: 0, limitPaused: false },
+    });
+    await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, true);
+    await f.post("/groups/g/messages", { id: "manual-human", text: "new message", mentions: [] });
+    expect(f.service.groups.snapshot("g").group).toMatchObject({
+      paused: true,
+      rounds: { used: 0, manualPaused: true, limitPaused: false },
+    });
+  });
+  it("counts a logical reply once across an explicitly safe native retry", async () => {
+    const f = await setup();
+    await f.create();
+    await f.message("retry");
+    f.service.groups.tick();
+    await flush();
+    f.starts[0].reject(new EngineFailure("safe startup retry", true));
+    await flush();
+    expect(f.starts).toHaveLength(2);
+    expect(f.service.groups.snapshot("g").group.rounds?.used).toBe(1);
+    f.starts[1].resolve({ output: "retried" });
+    await flush();
+    f.service.groups.tick();
+    expect(f.store.groups.deliveries("g")[0].state).toBe("completed");
+    expect(f.service.groups.snapshot("g").group.rounds?.used).toBe(1);
+  });
+  it("retains a remote unknown reservation without decrementing or counting it twice", async () => {
+    const f = await remoteSetup();
+    vi.mocked(f.service.remotes.mutateRuntime).mockImplementationOnce(
+      async (hostId, instanceId, requestId, action, _body, _binding, beforeDispatch) => {
+        beforeDispatch?.();
+        const operation: RemoteMutation = {
+          hostId,
+          instanceId,
+          requestId,
+          action,
+          target: "target",
+          requestHash: "a".repeat(64),
+          state: "unknown",
+          createdAt: "now",
+          updatedAt: "now",
+        };
+        f.journals.set(requestId, operation);
+        return { operation, state: f.state };
+      },
+    );
+    await f.post("/groups/g/messages", { id: "remote-unknown-budget", text: "unknown", mentions: ["remote-member"] });
+    f.service.groups.tick();
+    await flush();
+    expect(f.store.groups.deliveries("g")[0].state).toBe("unknown");
+    expect(f.service.groups.snapshot("g").group.rounds?.used).toBe(1);
+    f.service.groups.tick();
+    await flush();
+    expect(f.service.groups.snapshot("g").group.rounds?.used).toBe(1);
+  });
+  it("releases a confirmed remote rejection without a duplicate queued execution", async () => {
+    const f = await remoteSetup();
+    vi.mocked(f.service.remotes.mutateRuntime).mockImplementationOnce(
+      async (hostId, instanceId, requestId, action, _body, _binding, beforeDispatch) => {
+        beforeDispatch?.();
+        const operation: RemoteMutation = {
+          hostId,
+          instanceId,
+          requestId,
+          action,
+          target: "target",
+          requestHash: "a".repeat(64),
+          state: "rejected",
+          createdAt: "now",
+          updatedAt: "now",
+        };
+        f.journals.set(requestId, operation);
+        return { operation, state: f.state };
+      },
+    );
+    await f.post("/groups/g/messages", { id: "remote-rejected-budget", text: "rejected", mentions: ["remote-member"] });
+    f.service.groups.tick();
+    await flush();
+    expect(f.store.groups.deliveries("g")[0].state).toBe("failed");
+    expect(f.service.groups.snapshot("g").group.rounds?.used).toBe(0);
+    expect(f.store.groups.roundSlot(f.store.groups.deliveries("g")[0].id)?.state).toBe("released");
   });
 });

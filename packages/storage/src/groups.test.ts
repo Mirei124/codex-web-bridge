@@ -168,4 +168,128 @@ describe("atomic group ledger", () => {
       rmSync(dir, { recursive: true });
     }
   });
+  it("admits the fiftieth logical reply before pausing and continue grants a new budget", () => {
+    const store = setup();
+    try {
+      store.createConversation({ id: "c", agentId: "a", cwd: "/tmp" });
+      store.groups.create({ id: "g", name: "g", paused: false, revision: 1, mode: "mentions" }, [
+        { id: "m", groupId: "g", agentId: "a", conversationId: "c", completedThrough: 0 },
+      ]);
+      let fiftieth!: import("@cwb/runtime-core").GroupDelivery;
+      for (let i = 1; i <= 51; i++) {
+        const d: import("@cwb/runtime-core").GroupDelivery = {
+          id: `d${i}`,
+          groupId: "g",
+          memberId: "m",
+          triggerMessageId: `msg${i}`,
+          executionId: `e${i}`,
+          state: "pending",
+        };
+        const msg = store.groups.post(
+          {
+            id: d.triggerMessageId,
+            groupId: "g",
+            author: "member",
+            memberId: "other",
+            text: "auto",
+            mentions: ["m"],
+            createdAt: "now",
+          },
+          [d],
+        );
+        const frozen = { ...d, throughSequence: msg.sequence, input: "input" };
+        expect(store.groups.admit(frozen, () => {})).toBe(i <= 50);
+        if (i <= 50) {
+          if (i === 50) {
+            fiftieth = frozen;
+            expect(store.groups.canSendReserved(d.id)).toBe(true);
+          }
+          store.groups.complete(frozen, {
+            id: `reply${i}`,
+            groupId: "g",
+            author: "member",
+            memberId: "m",
+            text: "done",
+            mentions: [],
+            deliveryId: d.id,
+            createdAt: "now",
+          });
+        }
+      }
+      expect(store.groups.group("g")).toMatchObject({
+        paused: true,
+        rounds: { used: 50, limitPaused: true, manualPaused: false },
+      });
+      expect(store.groups.roundSlot(fiftieth.id)?.state).toBe("committed");
+      const epoch = store.groups.group("g")!.rounds!.epochId;
+      const resumed = store.groups.continue("g", 1);
+      expect(resumed.rounds?.used).toBe(0);
+      expect(resumed.rounds?.epochId).not.toBe(epoch);
+      expect(resumed.paused).toBe(false);
+      const next = store.groups.delivery("d51")!;
+      expect(store.groups.admit(next, () => {})).toBe(true);
+      expect(store.groups.group("g")?.rounds?.used).toBe(1);
+    } finally {
+      store.close();
+    }
+  });
+  it("does not let a late unsent reservation roll back a new human epoch or clear manual pause", () => {
+    const store = setup();
+    try {
+      store.groups.create({ id: "g", name: "g", paused: false, revision: 1, mode: "mentions" }, []);
+      store.groups.addMember({
+        id: "m",
+        groupId: "g",
+        agentId: "remote-a",
+        conversationId: "remote-c",
+        completedThrough: 0,
+        remote: {
+          hostId: "host",
+          bindingId: "b",
+          setupRequestId: "r",
+          setupIntentHash: "hash",
+          coordinatorId: store.groups.identity(),
+          cwd: "/tmp",
+          instanceId: "i",
+          state: "ready",
+        },
+      });
+      const d: import("@cwb/runtime-core").GroupDelivery = {
+        id: "d",
+        groupId: "g",
+        memberId: "m",
+        triggerMessageId: "auto",
+        executionId: "e",
+        state: "pending",
+      };
+      store.groups.post(
+        {
+          id: "auto",
+          groupId: "g",
+          author: "member",
+          memberId: "other",
+          text: "auto",
+          mentions: ["m"],
+          createdAt: "now",
+        },
+        [d],
+      );
+      store.groups.admit(d, () => {});
+      expect(store.groups.group("g")?.rounds?.used).toBe(1);
+      store.groups.pause("g", 1, true);
+      store.groups.post(
+        { id: "human", groupId: "g", author: "user", text: "new topic", mentions: [], createdAt: "now" },
+        [],
+        true,
+      );
+      const epoch = store.groups.group("g")!.rounds!.epochId;
+      store.groups.releaseRound("d");
+      expect(store.groups.group("g")).toMatchObject({
+        paused: true,
+        rounds: { epochId: epoch, used: 0, manualPaused: true, limitPaused: false },
+      });
+    } finally {
+      store.close();
+    }
+  });
 });

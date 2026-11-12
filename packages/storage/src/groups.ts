@@ -23,9 +23,21 @@ export class GroupLedger {
       CREATE TABLE IF NOT EXISTS runtime_group_deliveries(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(member_id,trigger_message_id));
       CREATE INDEX IF NOT EXISTS runtime_group_delivery_state ON runtime_group_deliveries(group_id,state);
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_group_member_active ON runtime_group_deliveries(member_id) WHERE state IN ('dispatching','active','unknown');
+      CREATE TABLE IF NOT EXISTS runtime_group_round_slots(delivery_id TEXT PRIMARY KEY REFERENCES runtime_group_deliveries(id),group_id TEXT NOT NULL REFERENCES runtime_groups(id),epoch_id TEXT NOT NULL,state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_worker_bindings(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL UNIQUE REFERENCES runtime_conversations(id),payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_worker_deliveries(id TEXT PRIMARY KEY,binding_id TEXT NOT NULL REFERENCES runtime_group_worker_bindings(id),execution_id TEXT NOT NULL UNIQUE REFERENCES runtime_executions(id),payload TEXT NOT NULL);
     `);
+    this.atomic(() => {
+      for (const group of this.groups()) if (!group.rounds) this.saveGroup(this.withRounds(group));
+    });
+  }
+  private withRounds(group: Group): Group {
+    return group.rounds
+      ? group
+      : { ...group, rounds: { epochId: randomUUID(), used: 0, manualPaused: group.paused, limitPaused: false } };
+  }
+  private saveGroup(group: Group) {
+    this.db.prepare("UPDATE runtime_groups SET payload=? WHERE id=?").run(JSON.stringify(group), group.id);
   }
   private migrateMembers() {
     const columns = this.db.prepare("PRAGMA table_info(runtime_group_members)").all() as { name: string }[];
@@ -111,7 +123,9 @@ export class GroupLedger {
   }
   create(group: Group, members: readonly GroupMember[]) {
     this.atomic(() => {
-      this.db.prepare("INSERT INTO runtime_groups(id,payload) VALUES(?,?)").run(group.id, JSON.stringify(group));
+      this.db
+        .prepare("INSERT INTO runtime_groups(id,payload) VALUES(?,?)")
+        .run(group.id, JSON.stringify(this.withRounds(group)));
       for (const member of members) this.addMember(member);
     });
   }
@@ -151,12 +165,18 @@ export class GroupLedger {
     return this.atomic(() => {
       const current = this.group(groupId);
       if (!current || current.revision !== expectedRevision) throw new Error("Group revision changed");
-      const next = { ...current, paused, revision: current.revision + 1 };
+      const rounds = { ...this.withRounds(current).rounds!, manualPaused: paused };
+      const next = {
+        ...current,
+        paused: rounds.manualPaused || rounds.limitPaused,
+        rounds,
+        revision: current.revision + 1,
+      };
       this.db.prepare("UPDATE runtime_groups SET payload=? WHERE id=?").run(JSON.stringify(next), groupId);
       return next;
     });
   }
-  post(message: Omit<GroupMessage, "sequence">, deliveries: readonly GroupDelivery[]): GroupMessage {
+  post(message: Omit<GroupMessage, "sequence">, deliveries: readonly GroupDelivery[], human = false): GroupMessage {
     return this.atomic(() => {
       this.db
         .prepare("INSERT INTO runtime_group_messages(id,group_id,delivery_id,payload) VALUES(?,?,?,?)")
@@ -165,6 +185,11 @@ export class GroupLedger {
         ...message,
         sequence: (this.db.prepare("SELECT last_insert_rowid() AS sequence").get() as { sequence: number }).sequence,
       };
+      if (human) {
+        const group = this.withRounds(this.group(message.groupId)!);
+        const rounds = { epochId: randomUUID(), used: 0, manualPaused: group.rounds!.manualPaused, limitPaused: false };
+        this.saveGroup({ ...group, rounds, paused: rounds.manualPaused });
+      }
       this.db.prepare("UPDATE runtime_group_messages SET payload=? WHERE id=?").run(JSON.stringify(value), value.id);
       for (const delivery of deliveries)
         this.db
@@ -202,9 +227,23 @@ export class GroupLedger {
           .get(delivery.memberId)
       )
         return false;
+      const group = this.withRounds(this.group(delivery.groupId)!),
+        rounds = group.rounds!;
+      const slot = this.roundSlot(delivery.id);
+      if ((!slot || slot.state === "released") && rounds.used >= 50) return false;
+      if (!slot || slot.state === "released") {
+        this.db
+          .prepare(
+            "INSERT INTO runtime_group_round_slots(delivery_id,group_id,epoch_id,state) VALUES(?,?,?,'reserved') ON CONFLICT(delivery_id) DO UPDATE SET epoch_id=excluded.epoch_id,state='reserved'",
+          )
+          .run(delivery.id, delivery.groupId, rounds.epochId);
+        const next = { ...rounds, used: rounds.used + 1, limitPaused: rounds.used + 1 >= 50 };
+        this.saveGroup({ ...group, rounds: next, paused: next.manualPaused || next.limitPaused });
+      }
       this.save({ ...delivery, state: "dispatching" });
       insertExecution();
       this.save({ ...delivery, state: "active" });
+      if (!this.member(delivery.memberId)?.remote) this.commitRound(delivery.id);
       return true;
     });
   }
@@ -216,6 +255,48 @@ export class GroupLedger {
       1
     )
       throw new Error("Group delivery identity changed");
+  }
+  roundSlot(deliveryId: string) {
+    return this.db
+      .prepare(
+        "SELECT delivery_id AS deliveryId,group_id AS groupId,epoch_id AS epochId,state FROM runtime_group_round_slots WHERE delivery_id=?",
+      )
+      .get(deliveryId) as
+      | { deliveryId: string; groupId: string; epochId: string; state: "reserved" | "committed" | "released" }
+      | undefined;
+  }
+  commitRound(deliveryId: string) {
+    this.db
+      .prepare("UPDATE runtime_group_round_slots SET state='committed' WHERE delivery_id=? AND state='reserved'")
+      .run(deliveryId);
+  }
+  canSendReserved(deliveryId: string): boolean {
+    const slot = this.roundSlot(deliveryId);
+    return !!slot && slot.state !== "released" && this.group(slot.groupId)?.rounds?.manualPaused === false;
+  }
+  releaseRound(deliveryId: string) {
+    this.atomic(() => {
+      const slot = this.roundSlot(deliveryId);
+      if (!slot || slot.state !== "reserved") return;
+      this.db.prepare("UPDATE runtime_group_round_slots SET state='released' WHERE delivery_id=?").run(deliveryId);
+      const group = this.group(slot.groupId)!;
+      if (group.rounds?.epochId !== slot.epochId) return;
+      const rounds = { ...group.rounds, used: Math.max(0, group.rounds.used - 1), limitPaused: false };
+      this.saveGroup({ ...group, rounds, paused: rounds.manualPaused });
+    });
+  }
+  continue(groupId: string, expectedRevision: number): Group {
+    return this.atomic(() => {
+      const group = this.group(groupId);
+      if (!group || group.revision !== expectedRevision) throw new Error("Group revision changed");
+      const previous = this.withRounds(group).rounds!;
+      const rounds = previous.limitPaused
+        ? { epochId: randomUUID(), used: 0, manualPaused: false, limitPaused: false }
+        : { ...previous, manualPaused: false };
+      const next = { ...group, rounds, paused: false, revision: group.revision + 1 };
+      this.saveGroup(next);
+      return next;
+    });
   }
   workerBinding(id: string) {
     return this.all<GroupWorkerBinding>("SELECT payload FROM runtime_group_worker_bindings WHERE id=?", id)[0];
