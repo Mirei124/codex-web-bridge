@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { CreateGroupInput, Group, GroupDelivery, GroupMember, GroupSnapshot } from "@cwb/runtime-core";
+import type { RemoteHostService } from "../remotes/service.js";
+import { RemoteGroupCoordinator } from "./remote.js";
+import type { RemoteGroupMemberInput } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { EngineConfigurationError } from "../engine-configuration/types.js";
 import { RuntimeServiceError } from "../service-errors.js";
@@ -7,6 +10,7 @@ import { RuntimeServiceError } from "../service-errors.js";
 interface Options {
   readonly store: RuntimeStorage;
   readonly enabled?: boolean;
+  readonly remotes: RemoteHostService;
   readonly fault: (error: unknown) => void;
   readonly assertWritable: () => void;
   readonly write: <T>(operation: () => T) => T;
@@ -19,7 +23,20 @@ export class GroupService {
   private timer?: ReturnType<typeof setTimeout>;
   private ticking = false;
   private error?: string;
-  constructor(private readonly options: Options) {}
+  private readonly remote: RemoteGroupCoordinator;
+  constructor(private readonly options: Options) {
+    this.remote = new RemoteGroupCoordinator(options);
+  }
+  addRemote(groupId: string, input: RemoteGroupMemberInput) {
+    this.assertWritable();
+    return this.remote.add(groupId, input);
+  }
+  reconcileRemote(groupId: string, memberId: string) {
+    this.assertWritable();
+    const member = this.options.store.groups.member(memberId);
+    if (!member || member.groupId !== groupId) throw new RuntimeServiceError("群成员不存在。", 404);
+    return this.remote.reconcile(member);
+  }
   list() {
     return this.options.store.groups.groups();
   }
@@ -32,7 +49,7 @@ export class GroupService {
       members: ledger.members(id),
       messages: ledger.messages(id),
       deliveries: ledger.deliveries(id),
-      capabilities: { localMentions: true, automaticRouting: false, crossDevice: false, memberTools: false },
+      capabilities: { localMentions: true, automaticRouting: false, crossDevice: true, memberTools: false },
     };
   }
   create(input: CreateGroupInput): GroupSnapshot {
@@ -70,12 +87,13 @@ export class GroupService {
     this.options.create(input, group, members);
     return this.snapshot(group.id);
   }
-  pause(id: string, expectedRevision: number, paused: boolean): Group {
+  async pause(id: string, expectedRevision: number, paused: boolean): Promise<Group> {
     this.assertWritable();
     const group = this.needGroup(id);
     if (group.revision !== expectedRevision) throw new RuntimeServiceError("群配置已变化，请重新读取。", 409);
     const value = this.options.write(() => this.options.store.groups.pause(id, expectedRevision, paused));
     if (!paused) this.wake();
+    if (paused) await this.remote.wait(id);
     return value;
   }
   post(groupId: string, input: { id: string; text: string; mentions: readonly string[] }) {
@@ -119,10 +137,11 @@ export class GroupService {
     this.tick();
     this.arm();
   }
-  seal() {
+  seal(): Promise<void> {
     this.sealed = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
+    return this.remote.seal();
   }
   private arm() {
     if (this.sealed || this.timer) return;
@@ -133,7 +152,7 @@ export class GroupService {
         this.arm();
       } catch (error) {
         this.error = "群投递暂不可用，请核对服务状态。";
-        this.seal();
+        void this.seal().catch(() => {});
         this.options.fault(error);
       }
     }, 200);
@@ -150,19 +169,30 @@ export class GroupService {
       this.options.assertWritable();
       const ledger = this.options.store.groups;
       for (const delivery of ledger.unfinished()) {
+        const member = ledger.member(delivery.memberId)!;
+        if (member.remote && delivery.state !== "pending") {
+          this.remote.schedule(member, delivery);
+          continue;
+        }
         if (delivery.state !== "pending") {
           this.project(delivery);
           continue;
         }
         if (this.needGroup(delivery.groupId).paused) continue;
+        const head = ledger
+          .deliveries(delivery.groupId)
+          .find(
+            (d) =>
+              d.memberId === delivery.memberId && ["pending", "dispatching", "active", "unknown"].includes(d.state),
+          );
+        if (head?.id !== delivery.id) continue;
         if (
           ledger
             .deliveries(delivery.groupId)
             .some((d) => d.memberId === delivery.memberId && ["dispatching", "active", "unknown"].includes(d.state))
         )
           continue;
-        const member = ledger.member(delivery.memberId)!,
-          trigger = ledger.message(delivery.triggerMessageId)!;
+        const trigger = ledger.message(delivery.triggerMessageId)!;
         const messages = ledger
           .messages(delivery.groupId)
           .filter(
@@ -187,6 +217,10 @@ export class GroupService {
           throughSequence: trigger.sequence,
           input: text,
         };
+        if (member.remote) {
+          this.remote.schedule(member, frozen);
+          continue;
+        }
         try {
           this.options.admit(frozen);
         } catch (error) {

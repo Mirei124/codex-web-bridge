@@ -4,6 +4,8 @@ import type {
   RemoteDirectoryListing,
   RemoteDirectorySelection,
   RemoteMutationResult,
+  GroupWorkerBinding,
+  GroupWorkerDelivery,
 } from "@cwb/runtime-core";
 import { nativeAction, requestHash, resultRef, validNativeResult } from "./runtime-actions.js";
 import { randomUUID } from "node:crypto";
@@ -791,6 +793,63 @@ export class RemoteHostService {
       return value;
     });
   }
+  selectedGroupDirectory(hostId: string, instanceId: string, selectionId: string): string {
+    const session = this.connectedSession(hostId, instanceId),
+      selected = this.selections.get(selectionId);
+    if (
+      !selected ||
+      selected.hostId !== hostId ||
+      selected.instanceId !== instanceId ||
+      selected.generation !== session.generation ||
+      selected.expiresAt <= this.now()
+    )
+      throw new RemoteError("远端目录选择已失效。", 409);
+    return selected.path;
+  }
+  groupBinding(
+    hostId: string,
+    instanceId: string,
+    bindingId: string,
+    coordinatorId: string,
+  ): Promise<GroupWorkerBinding> {
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/group-workers/bindings/${encodeURIComponent(bindingId)}?${new URLSearchParams({ coordinatorId })}`,
+      (value) => {
+        if (
+          !validNativeResult("createGroupBinding", bindingId, value) ||
+          !record(value) ||
+          value.coordinatorId !== coordinatorId
+        )
+          throw new RemoteError("远端群绑定回执无效。", 502);
+        return value as unknown as GroupWorkerBinding;
+      },
+    );
+  }
+  groupDelivery(
+    hostId: string,
+    instanceId: string,
+    bindingId: string,
+    deliveryId: string,
+    coordinatorId: string,
+  ): Promise<GroupWorkerDelivery> {
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/group-workers/bindings/${encodeURIComponent(bindingId)}/deliveries/${encodeURIComponent(deliveryId)}?${new URLSearchParams({ coordinatorId })}`,
+      (value) => {
+        if (
+          !validNativeResult("deliverGroup", deliveryId, value) ||
+          !record(value) ||
+          value.bindingId !== bindingId ||
+          value.coordinatorId !== coordinatorId
+        )
+          throw new RemoteError("远端群投递回执无效。", 502);
+        return value as unknown as GroupWorkerDelivery;
+      },
+    );
+  }
   runtimeOperations(hostId: string, instanceId?: string) {
     if (instanceId !== undefined && !uuid(instanceId)) throw new RemoteError("实例 ID 无效。", 400);
     return this.store.runtimeOperations(hostId, instanceId);
@@ -802,6 +861,7 @@ export class RemoteHostService {
     action: RemoteAction,
     input: unknown,
     parameter?: string,
+    beforeDispatch?: () => void,
   ): Promise<RemoteMutationResult> {
     if (!uuid(instanceId) || !uuid(requestId)) throw new RemoteError("远端实例或请求 ID 无效。", 400);
     const shape = nativeAction(action, input, parameter),
@@ -829,6 +889,7 @@ export class RemoteHostService {
           throw new RemoteError("目录选择已失效或属于其他设备，请重新选择。", 409);
         return selected.path;
       });
+      beforeDispatch?.();
       const { operation, fresh } = this.store.beginRuntime(intent);
       if (!fresh) return { operation, state: this.state(hostId) };
       try {

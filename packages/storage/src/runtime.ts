@@ -43,6 +43,7 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_cron_manual_requests(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES runtime_cron_plans(id), run_id TEXT NOT NULL REFERENCES runtime_cron_runs(id));
     `);
     this.groups = new GroupLedger(this.storage.db, (operation) => this.transaction(operation));
+    this.groups.initializeIdentity();
   }
 
   cronPlans(): CronPlan[] {

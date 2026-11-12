@@ -123,6 +123,8 @@ export function validRuntime(value: unknown): value is RemoteRuntime {
 }
 
 export const remoteActions = [
+  "createGroupBinding",
+  "deliverGroup",
   "createAgent",
   "createEngineConfiguration",
   "bindEngineConfiguration",

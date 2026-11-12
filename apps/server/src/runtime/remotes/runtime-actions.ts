@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
 import type { RemoteAction, RemoteResultRef } from "@cwb/runtime-core";
 import { RemoteError, record, uuid } from "./types.js";
@@ -39,6 +40,46 @@ export function nativeAction(
   selectedPath?: (selectionId: string) => string,
 ): NativeAction {
   switch (action) {
+    case "createGroupBinding": {
+      const outer = object(input, ["binding"]),
+        value = object(outer.binding, [
+          "id",
+          "coordinatorId",
+          "groupId",
+          "memberId",
+          "agentId",
+          "conversationId",
+          "selectionId",
+        ]);
+      for (const key of ["id", "coordinatorId", "groupId", "memberId", "agentId", "conversationId"]) needId(value[key]);
+      if (!uuid(value.selectionId)) throw new RemoteError("请先选择远端目录。", 400);
+      const { selectionId, ...rest } = value;
+      return {
+        path: "/group-workers/bindings",
+        body: { ...rest, cwd: selectedPath?.(selectionId) },
+        target: needId(value.id),
+      };
+    }
+    case "deliverGroup": {
+      const outer = object(input, ["delivery"]),
+        value = object(outer.delivery, [
+          "id",
+          "dataId",
+          "coordinatorId",
+          "groupId",
+          "memberId",
+          "executionId",
+          "input",
+        ]);
+      for (const key of ["id", "dataId", "coordinatorId", "groupId", "memberId", "executionId"]) needId(value[key]);
+      if (typeof value.input !== "string" || !value.input.trim() || Buffer.byteLength(value.input, "utf8") > 1_000_000)
+        throw new RemoteError("群投递正文无效。", 400);
+      return {
+        path: `/group-workers/bindings/${encodeURIComponent(needId(parameter))}/deliveries`,
+        body: value,
+        target: needId(value.id),
+      };
+    }
     case "createAgent": {
       const outer = object(input, ["agent"]),
         value = object(outer.agent, ["id", "engine", "name"]);
@@ -113,6 +154,47 @@ export function nativeAction(
 }
 export function validNativeResult(action: RemoteAction, target: string, value: unknown): boolean {
   if (!record(value)) return false;
+  if (action === "createGroupBinding")
+    return (
+      value.id === target &&
+      uuid(value.dataId) &&
+      id(value.coordinatorId) &&
+      id(value.groupId) &&
+      id(value.memberId) &&
+      id(value.agentId) &&
+      id(value.conversationId) &&
+      typeof value.cwd === "string" &&
+      value.cwd.length <= 4096 &&
+      isAbsolute(value.cwd)
+    );
+  if (action === "deliverGroup") {
+    const execution = value.execution;
+    return (
+      value.id === target &&
+      uuid(value.dataId) &&
+      id(value.bindingId) &&
+      id(value.coordinatorId) &&
+      id(value.groupId) &&
+      id(value.memberId) &&
+      id(value.agentId) &&
+      id(value.conversationId) &&
+      id(value.executionId) &&
+      typeof value.inputHash === "string" &&
+      /^[a-f0-9]{64}$/.test(value.inputHash) &&
+      record(execution) &&
+      execution.id === value.executionId &&
+      execution.agentId === value.agentId &&
+      execution.conversationId === value.conversationId &&
+      Number.isSafeInteger(execution.attempts) &&
+      (execution.attempts as number) >= 0 &&
+      ["queued", "running", "retrying", "completed", "failed", "cancelled", "paused", "unknown"].includes(
+        execution.status as string,
+      ) &&
+      [execution.output, execution.error].every(
+        (text) => text === undefined || (typeof text === "string" && Buffer.byteLength(text, "utf8") <= 4_000_000),
+      )
+    );
+  }
   if (action === "respond") return value.responded === true;
   if (action === "bindEngineConfiguration")
     return value.agentId === target && (value.configurationId === null || uuid(value.configurationId));

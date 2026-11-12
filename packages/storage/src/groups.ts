@@ -1,4 +1,12 @@
-import type { Group, GroupMember, GroupMessage, GroupDelivery } from "@cwb/runtime-core";
+import { randomUUID } from "node:crypto";
+import type {
+  Group,
+  GroupMember,
+  GroupMessage,
+  GroupDelivery,
+  GroupWorkerBinding,
+  GroupWorkerDelivery,
+} from "@cwb/runtime-core";
 import type { Storage } from "./index.js";
 /** Shares the runtime SQLite connection: ledger transitions and execution insertion can commit together. */
 export class GroupLedger {
@@ -6,15 +14,53 @@ export class GroupLedger {
     private readonly db: Storage["db"],
     private readonly transaction: <T>(operation: () => T) => T,
   ) {
+    this.migrateMembers();
     db.exec(`
       CREATE TABLE IF NOT EXISTS runtime_groups(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS runtime_group_members(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),agent_id TEXT NOT NULL REFERENCES runtime_agents(id),conversation_id TEXT NOT NULL UNIQUE REFERENCES runtime_conversations(id),payload TEXT NOT NULL,UNIQUE(group_id,agent_id));
+      CREATE TABLE IF NOT EXISTS runtime_group_members(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),agent_id TEXT REFERENCES runtime_agents(id),agent_key TEXT NOT NULL,device_key TEXT NOT NULL,conversation_id TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(group_id,device_key,agent_key),UNIQUE(device_key,conversation_id));
       CREATE TABLE IF NOT EXISTS runtime_group_messages(sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,group_id TEXT NOT NULL REFERENCES runtime_groups(id),delivery_id TEXT UNIQUE,payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS runtime_group_messages_group ON runtime_group_messages(group_id,sequence);
       CREATE TABLE IF NOT EXISTS runtime_group_deliveries(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(member_id,trigger_message_id));
       CREATE INDEX IF NOT EXISTS runtime_group_delivery_state ON runtime_group_deliveries(group_id,state);
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_group_member_active ON runtime_group_deliveries(member_id) WHERE state IN ('dispatching','active','unknown');
+      CREATE TABLE IF NOT EXISTS runtime_group_worker_bindings(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL UNIQUE REFERENCES runtime_conversations(id),payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_group_worker_deliveries(id TEXT PRIMARY KEY,binding_id TEXT NOT NULL REFERENCES runtime_group_worker_bindings(id),execution_id TEXT NOT NULL UNIQUE REFERENCES runtime_executions(id),payload TEXT NOT NULL);
     `);
+  }
+  private migrateMembers() {
+    const columns = this.db.prepare("PRAGMA table_info(runtime_group_members)").all() as { name: string }[];
+    if (!columns.length || columns.some((column) => column.name === "device_key")) return;
+    this.atomic(() => {
+      this.db.exec(`
+        CREATE TABLE runtime_group_members_next(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),agent_id TEXT REFERENCES runtime_agents(id),agent_key TEXT NOT NULL,device_key TEXT NOT NULL,conversation_id TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(group_id,device_key,agent_key),UNIQUE(device_key,conversation_id));
+        INSERT INTO runtime_group_members_next SELECT id,group_id,agent_id,agent_id,'local',conversation_id,payload FROM runtime_group_members;
+        CREATE TABLE runtime_group_deliveries_next(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members_next(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(member_id,trigger_message_id));
+        INSERT INTO runtime_group_deliveries_next SELECT * FROM runtime_group_deliveries;
+        DROP TABLE runtime_group_deliveries;
+        DROP TABLE runtime_group_members;
+        ALTER TABLE runtime_group_members_next RENAME TO runtime_group_members;
+        ALTER TABLE runtime_group_deliveries_next RENAME TO runtime_group_deliveries;
+      `);
+    });
+  }
+  initializeIdentity(): void {
+    if (this.db.prepare("SELECT value FROM runtime_metadata WHERE key='group-data-id'").get()) {
+      this.identity();
+      return;
+    }
+    if (
+      this.db.prepare("SELECT 1 FROM runtime_group_worker_bindings LIMIT 1").get() ||
+      this.all<GroupMember>("SELECT payload FROM runtime_group_members").some((member) => member.remote)
+    )
+      throw new Error("Group data identity is missing; existing bindings require review");
+    this.db.prepare("INSERT INTO runtime_metadata(key,value) VALUES('group-data-id',?)").run(randomUUID());
+  }
+  identity(): string {
+    const current = this.db.prepare("SELECT value FROM runtime_metadata WHERE key='group-data-id'").get() as
+      { value: string } | undefined;
+    if (!current || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(current.value))
+      throw new Error("Group data identity is missing or invalid");
+    return current.value;
   }
   atomic<T>(operation: () => T): T {
     return this.transaction(operation);
@@ -35,7 +81,10 @@ export class GroupLedger {
     return this.all<GroupMember>("SELECT payload FROM runtime_group_members WHERE id=?", id)[0];
   }
   conversation(id: string) {
-    return this.all<GroupMember>("SELECT payload FROM runtime_group_members WHERE conversation_id=?", id)[0];
+    return this.all<GroupMember>(
+      "SELECT payload FROM runtime_group_members WHERE device_key='local' AND conversation_id=?",
+      id,
+    )[0];
   }
   messages(groupId: string) {
     return this.all<GroupMessage>(
@@ -63,11 +112,40 @@ export class GroupLedger {
   create(group: Group, members: readonly GroupMember[]) {
     this.atomic(() => {
       this.db.prepare("INSERT INTO runtime_groups(id,payload) VALUES(?,?)").run(group.id, JSON.stringify(group));
-      for (const member of members)
-        this.db
-          .prepare("INSERT INTO runtime_group_members(id,group_id,agent_id,conversation_id,payload) VALUES(?,?,?,?,?)")
-          .run(member.id, group.id, member.agentId, member.conversationId, JSON.stringify(member));
+      for (const member of members) this.addMember(member);
     });
+  }
+  addMember(member: GroupMember) {
+    this.db
+      .prepare(
+        "INSERT INTO runtime_group_members(id,group_id,agent_id,agent_key,device_key,conversation_id,payload) VALUES(?,?,?,?,?,?,?)",
+      )
+      .run(
+        member.id,
+        member.groupId,
+        member.remote ? null : member.agentId,
+        member.agentId,
+        member.remote?.hostId ?? "local",
+        member.conversationId,
+        JSON.stringify(member),
+      );
+  }
+  saveMember(member: GroupMember) {
+    if (
+      this.db
+        .prepare(
+          "UPDATE runtime_group_members SET payload=? WHERE id=? AND group_id=? AND agent_key=? AND device_key=? AND conversation_id=?",
+        )
+        .run(
+          JSON.stringify(member),
+          member.id,
+          member.groupId,
+          member.agentId,
+          member.remote?.hostId ?? "local",
+          member.conversationId,
+        ).changes !== 1
+    )
+      throw new Error("Group member identity changed");
   }
   pause(groupId: string, expectedRevision: number, paused: boolean): Group {
     return this.atomic(() => {
@@ -110,6 +188,12 @@ export class GroupLedger {
     return this.atomic(() => {
       const current = this.delivery(delivery.id);
       if (!current || current.state !== "pending" || this.group(delivery.groupId)?.paused) return false;
+      const head = this.db
+        .prepare(
+          "SELECT id FROM runtime_group_deliveries WHERE member_id=? AND state IN ('pending','dispatching','active','unknown') ORDER BY rowid LIMIT 1",
+        )
+        .get(delivery.memberId) as { id: string } | undefined;
+      if (head?.id !== delivery.id) return false;
       if (
         this.db
           .prepare(
@@ -132,6 +216,28 @@ export class GroupLedger {
       1
     )
       throw new Error("Group delivery identity changed");
+  }
+  workerBinding(id: string) {
+    return this.all<GroupWorkerBinding>("SELECT payload FROM runtime_group_worker_bindings WHERE id=?", id)[0];
+  }
+  workerConversation(id: string) {
+    return this.all<GroupWorkerBinding>(
+      "SELECT payload FROM runtime_group_worker_bindings WHERE conversation_id=?",
+      id,
+    )[0];
+  }
+  createWorkerBinding(binding: GroupWorkerBinding) {
+    this.db
+      .prepare("INSERT INTO runtime_group_worker_bindings(id,conversation_id,payload) VALUES(?,?,?)")
+      .run(binding.id, binding.conversationId, JSON.stringify(binding));
+  }
+  workerDelivery(id: string) {
+    return this.all<GroupWorkerDelivery>("SELECT payload FROM runtime_group_worker_deliveries WHERE id=?", id)[0];
+  }
+  createWorkerDelivery(receipt: GroupWorkerDelivery) {
+    this.db
+      .prepare("INSERT INTO runtime_group_worker_deliveries(id,binding_id,execution_id,payload) VALUES(?,?,?,?)")
+      .run(receipt.id, receipt.bindingId, receipt.executionId, JSON.stringify(receipt));
   }
   complete(delivery: GroupDelivery, reply: Omit<GroupMessage, "sequence">) {
     this.atomic(() => {

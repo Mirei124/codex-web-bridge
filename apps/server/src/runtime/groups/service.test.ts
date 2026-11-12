@@ -1,8 +1,19 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
+import type {
+  GroupWorkerBinding,
+  GroupWorkerDelivery,
+  RemoteMutation,
+  RemoteMutationResult,
+  RemoteState,
+} from "@cwb/runtime-core";
+import { RemoteError } from "../remotes/types.js";
+import { groupInputHash } from "./worker.js";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
+import { Storage } from "@cwb/storage";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../service.js";
 import { configureFixtureAgent } from "../engine-configuration/test-fixture.js";
@@ -81,6 +92,117 @@ async function setup(coordinator = true) {
     });
   const message = (id: string, mentions = ["m"]) => post("/groups/g/messages", { id, text: `text-${id}`, mentions });
   return { service, store, starts, app, post, create, message, dir };
+}
+async function remoteSetup() {
+  const f = await setup();
+  await f.create();
+  const hostId = randomUUID(),
+    instanceId = randomUUID(),
+    dataId = randomUUID();
+  const bindings = new Map<string, GroupWorkerBinding>();
+  let binding!: GroupWorkerBinding, gate: (() => Promise<void>) | undefined;
+  const posts: string[] = [],
+    journals = new Map<string, RemoteMutation>(),
+    receipts = new Map<string, GroupWorkerDelivery>();
+  const state: RemoteState = {
+    hostId,
+    phase: "connected",
+    runtime: { instanceId, phase: "ready", healthy: true, cron: "suspended" },
+  };
+  vi.spyOn(f.service.remotes, "state").mockImplementation(() => state);
+  vi.spyOn(f.service.remotes, "selectedGroupDirectory").mockReturnValue(f.dir);
+  vi.spyOn(f.service.remotes.store, "runtimeOperation").mockImplementation((id) => journals.get(id));
+  vi.spyOn(f.service.remotes, "groupBinding").mockImplementation(async (_host, _instance, id) => {
+    const value = bindings.get(id);
+    if (!value) throw new RemoteError("binding absent", 404);
+    return value;
+  });
+  vi.spyOn(f.service.remotes, "groupDelivery").mockImplementation(async (_host, _instance, _binding, id) => {
+    const receipt = receipts.get(id);
+    if (!receipt) throw new RemoteError("receipt absent", 404);
+    return receipt;
+  });
+  vi.spyOn(f.service.remotes, "mutateRuntime").mockImplementation(
+    async (hostId, instanceId, requestId, action, input, parameter, beforeDispatch): Promise<RemoteMutationResult> => {
+      if (action === "deliverGroup") await gate?.();
+      beforeDispatch?.();
+      posts.push(action);
+      let result: unknown;
+      if (action === "createGroupBinding") {
+        const value = (input as { binding: Omit<GroupWorkerBinding, "dataId" | "cwd"> }).binding;
+        const created = { ...value, cwd: f.dir, dataId };
+        bindings.set(created.id, created);
+        binding ??= created;
+        result = created;
+      } else {
+        const value = (input as { delivery: { id: string; executionId: string; input: string } }).delivery;
+        const target = bindings.get(parameter!)!;
+        const receipt: GroupWorkerDelivery = {
+          id: value.id,
+          bindingId: parameter!,
+          dataId,
+          coordinatorId: target.coordinatorId,
+          groupId: target.groupId,
+          memberId: target.memberId,
+          agentId: target.agentId,
+          conversationId: target.conversationId,
+          executionId: value.executionId,
+          inputHash: groupInputHash(value.input),
+          execution: {
+            id: value.executionId,
+            conversationId: target.conversationId,
+            agentId: target.agentId,
+            status: "completed",
+            attempts: 1,
+            output: "remote result",
+          },
+        };
+        receipts.set(value.id, receipt);
+        result = receipt;
+      }
+      const operation: RemoteMutation = {
+        hostId,
+        instanceId,
+        requestId,
+        action,
+        target: "target",
+        requestHash: "a".repeat(64),
+        state: "accepted",
+        createdAt: "now",
+        updatedAt: "now",
+      };
+      journals.set(requestId, operation);
+      return { operation, result, state };
+    },
+  );
+  const input = {
+    id: "remote-member",
+    hostId,
+    instanceId,
+    agentId: "a",
+    conversationId: "remote-conversation",
+    selectionId: randomUUID(),
+  };
+  await f.service.groups.addRemote("g", input);
+  return {
+    ...f,
+    hostId,
+    instanceId,
+    dataId,
+    posts,
+    journals,
+    receipts,
+    input,
+    state,
+    binding: () => binding,
+    setBinding: (value: GroupWorkerBinding) => {
+      bindings.set(value.id, value);
+      binding = value;
+    },
+    setGate: (value?: () => Promise<void>) => {
+      gate = value;
+    },
+  };
 }
 describe("local persistent group coordination", () => {
   it("creates dedicated conversations idempotently and refuses private bypass or foreign members", async () => {
@@ -255,5 +377,266 @@ describe("local persistent group coordination", () => {
     const f = await setup(false);
     expect((await f.create()).statusCode).toBe(409);
     expect(f.store.groups.groups()).toHaveLength(0);
+  });
+  it("executes only a worker binding's fixed conversation and deduplicates delivery receipts", async () => {
+    const f = await setup(false);
+    const workerPost = (path: string, payload: object) =>
+      f.app.inject({
+        method: "POST",
+        url: path,
+        headers: {
+          authorization: `Bearer group-test-token-at-least-thirty-two-characters`,
+          "x-cwb-runtime-instance": f.service.instanceId,
+        },
+        payload,
+      });
+    const input = {
+      id: "binding",
+      coordinatorId: "coordinator",
+      groupId: "remote-group",
+      memberId: "remote-member",
+      agentId: "a",
+      conversationId: "worker-conversation",
+      cwd: f.dir,
+    };
+    const created = await workerPost("/group-workers/bindings", input);
+    expect(created.statusCode).toBe(201);
+    const binding = created.json();
+    expect(binding.dataId).toBe(f.store.groups.identity());
+    expect((await workerPost("/group-workers/bindings", input)).statusCode).toBe(201);
+    expect(() =>
+      f.service.submit({ id: "bypass-worker", conversationId: input.conversationId, input: "wrong" }),
+    ).toThrow("群专用");
+    expect(() => f.service.changeDirectory(input.conversationId, "/tmp")).toThrow("worker");
+    const delivery = {
+      id: "delivery",
+      dataId: binding.dataId,
+      coordinatorId: "coordinator",
+      groupId: input.groupId,
+      memberId: input.memberId,
+      executionId: "worker-execution",
+      input: "worker input",
+    };
+    expect(
+      (await workerPost("/group-workers/bindings/binding/deliveries", { ...delivery, coordinatorId: "wrong" }))
+        .statusCode,
+    ).toBe(409);
+    expect((await workerPost("/group-workers/bindings/binding/deliveries", delivery)).statusCode).toBe(202);
+    expect((await workerPost("/group-workers/bindings/binding/deliveries", delivery)).statusCode).toBe(202);
+    await flush();
+    expect(f.starts).toHaveLength(1);
+    expect(
+      (await workerPost("/group-workers/bindings/binding/deliveries", { ...delivery, input: "different" })).statusCode,
+    ).toBe(409);
+    f.starts[0].resolve({ output: "worker result" });
+    await flush();
+    const receipt = f.service.groupWorkers.delivery("binding", "delivery", "coordinator");
+    expect(receipt.execution).toMatchObject({ status: "completed", output: "worker result" });
+    expect(receipt).not.toHaveProperty("input");
+    expect(() => f.service.groupWorkers.binding("binding", "wrong")).toThrow("协调器");
+    const conversation = f.store.conversations().find((c) => c.id === input.conversationId)!;
+    f.store.updateConversation({ ...conversation, cwd: "/tmp/changed" });
+    expect(() => f.service.groupWorkers.binding("binding", "coordinator")).toThrow("目录或身份");
+  });
+  it("requires the explicit worker instance and rolls back a failed worker receipt insertion", async () => {
+    const f = await setup(false),
+      input = {
+        id: "binding",
+        coordinatorId: "owner",
+        groupId: "g",
+        memberId: "m",
+        agentId: "a",
+        conversationId: "worker",
+        cwd: f.dir,
+      };
+    expect((await f.post("/group-workers/bindings", input)).statusCode).toBe(409);
+    const binding = f.service.groupWorkers.create(input);
+    vi.spyOn(f.store.groups, "createWorkerDelivery").mockImplementation(() => {
+      throw new Error("receipt failure");
+    });
+    expect(() =>
+      f.service.groupWorkers.deliver("binding", {
+        id: "d",
+        dataId: binding.dataId,
+        coordinatorId: "owner",
+        groupId: "g",
+        memberId: "m",
+        executionId: "e",
+        input: "message",
+      }),
+    ).toThrow("receipt failure");
+    expect(f.store.execution("e")).toBeUndefined();
+    expect(f.store.groups.workerDelivery("d")).toBeUndefined();
+    expect(f.starts).toHaveLength(0);
+    expect(f.service.health().healthy).toBe(false);
+  });
+
+  it("keeps a known unsent remote admission pending across pause and sends it once after resume", async () => {
+    const f = await remoteSetup();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    f.setGate(() => gate);
+    await f.post("/groups/g/messages", { id: "remote-trigger", text: "remote", mentions: ["remote-member"] });
+    f.service.groups.tick();
+    await flush();
+    expect(f.store.groups.deliveries("g")[0].state).toBe("active");
+    const paused = f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, true);
+    release();
+    await paused;
+    await flush();
+    expect(f.store.groups.deliveries("g")[0].state).toBe("pending");
+    expect(f.posts.filter((action) => action === "deliverGroup")).toHaveLength(0);
+    f.setGate();
+    await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, false);
+    f.service.groups.tick();
+    await flush();
+    expect(f.posts.filter((action) => action === "deliverGroup")).toHaveLength(1);
+    expect(f.store.groups.deliveries("g")[0].state).toBe("completed");
+  });
+  it("keeps old unknown remote work unknown when a read fails even without a local mutation journal", async () => {
+    const f = await remoteSetup();
+    await f.post("/groups/g/messages", { id: "unknown", text: "remote", mentions: ["remote-member"] });
+    const delivery = f.store.groups.deliveries("g")[0];
+    f.store.groups.save({ ...delivery, state: "unknown", input: "frozen" });
+    f.service.groups.tick();
+    await flush();
+    expect(f.store.groups.delivery(delivery.id)?.state).toBe("unknown");
+    expect(f.posts.filter((action) => action === "deliverGroup")).toHaveLength(0);
+  });
+  it("blocks a replacement remote data identity without recreating the worker binding or sending", async () => {
+    const f = await remoteSetup();
+    f.setBinding({ ...f.binding(), dataId: randomUUID() });
+    await f.post("/groups/g/messages", { id: "changed-data", text: "remote", mentions: ["remote-member"] });
+    f.service.groups.tick();
+    await flush();
+    expect(f.store.groups.deliveries("g")[0].state).toBe("pending");
+    expect(f.posts).toEqual(["createGroupBinding"]);
+  });
+  it("does not wait for a different group's remote admission when pausing a local group", async () => {
+    const f = await remoteSetup();
+    await f.post("/groups", { id: "other-group", name: "other", members: [] });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    f.setGate(() => gate);
+    await f.post("/groups/g/messages", { id: "remote-pending", text: "remote", mentions: ["remote-member"] });
+    f.service.groups.tick();
+    await flush();
+    expect((await f.service.groups.pause("other-group", 1, true)).paused).toBe(true);
+    release();
+    await flush();
+  });
+
+  it("does not open a new remote read after seal while reconciliation was waiting on a host flight", async () => {
+    const f = await remoteSetup();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    f.setGate(() => gate);
+    await f.post("/groups/g/messages", { id: "seal-pending", text: "remote", mentions: ["remote-member"] });
+    f.service.groups.tick();
+    await flush();
+    const reads = vi.mocked(f.service.remotes.groupBinding).mock.calls.length;
+    const waiting = f.service.groups.reconcileRemote("g", "remote-member");
+    const observed = waiting.catch((error) => error);
+    const sealing = f.service.groups.seal();
+    release();
+    await sealing;
+    expect(await observed).toMatchObject({ statusCode: 503 });
+    expect(vi.mocked(f.service.remotes.groupBinding).mock.calls).toHaveLength(reads);
+  });
+  it("classifies setup refused by the shutdown pre-send guard as known unsent", async () => {
+    const f = await remoteSetup();
+    await f.post("/groups", { id: "other", name: "other", members: [] });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.mocked(f.service.remotes.mutateRuntime).mockImplementationOnce(
+      async (_host, _instance, _request, _action, _input, _parameter, beforeDispatch) => {
+        await gate;
+        beforeDispatch?.();
+        throw new Error("must not dispatch after guard");
+      },
+    );
+    const setup = f.service.groups.addRemote("other", {
+      ...f.input,
+      id: "other-member",
+      conversationId: "other-conversation",
+    });
+    await flush();
+    const sealing = f.service.groups.seal();
+    release();
+    await sealing;
+    expect((await setup).remote?.state).toBe("rejected");
+    expect(f.service.health().healthy).toBe(true);
+  });
+  it("keeps worker binding inspection read-only and refuses missing data identity without recreating it", async () => {
+    const f = await setup(false);
+    f.service.groupWorkers.create({
+      id: "binding",
+      coordinatorId: "owner",
+      groupId: "g",
+      memberId: "m",
+      agentId: "a",
+      conversationId: "worker-readonly",
+      cwd: f.dir,
+    });
+    const raw = new Storage(join(f.dir, "runtime.sqlite"));
+    try {
+      const before = raw.db.prepare("PRAGMA data_version").get();
+      f.service.groupWorkers.binding("binding", "owner");
+      expect(raw.db.prepare("PRAGMA data_version").get()).toEqual(before);
+      raw.db.prepare("DELETE FROM runtime_metadata WHERE key='group-data-id'").run();
+      expect(() => f.service.groupWorkers.binding("binding", "owner")).toThrow("identity");
+      expect(raw.db.prepare("SELECT value FROM runtime_metadata WHERE key='group-data-id'").get()).toBeUndefined();
+    } finally {
+      raw.close();
+    }
+  });
+  it("lets another Agent on the same device complete while the first remote member is unknown", async () => {
+    const f = await remoteSetup();
+    await f.service.groups.addRemote("g", {
+      ...f.input,
+      id: "remote-other",
+      agentId: "other-agent",
+      conversationId: "other-remote-conversation",
+      selectionId: randomUUID(),
+    });
+    await f.post("/groups/g/messages", { id: "unknown-a", text: "remote A", mentions: ["remote-member"] });
+    const a = f.store.groups.deliveries("g")[0];
+    f.store.groups.save({ ...a, state: "unknown", input: "unknown original" });
+    await f.post("/groups/g/messages", { id: "fresh-b", text: "remote B", mentions: ["remote-other"] });
+    f.service.groups.tick();
+    await flush();
+    await flush();
+    expect(f.store.groups.delivery(a.id)?.state).toBe("unknown");
+    expect(f.store.groups.deliveries("g")[1].state).toBe("completed");
+  });
+  it("does not overtake an earlier unsent trigger for the same remote member", async () => {
+    const f = await remoteSetup();
+    vi.mocked(f.service.remotes.mutateRuntime).mockImplementationOnce(async () => {
+      throw new RemoteError("host busy before send", 409);
+    });
+    await f.post("/groups/g/messages", { id: "first-remote", text: "first", mentions: ["remote-member"] });
+    await f.post("/groups/g/messages", { id: "second-remote", text: "second", mentions: ["remote-member"] });
+    f.service.groups.tick();
+    await flush();
+    const deliveries = f.store.groups.deliveries("g");
+    expect(deliveries.map((d) => d.state)).toEqual(["pending", "pending"]);
+    expect(f.receipts.size).toBe(0);
+    f.service.groups.tick();
+    await flush();
+    expect(f.receipts.has(deliveries[0].id)).toBe(true);
+    expect(f.receipts.has(deliveries[1].id)).toBe(false);
+    f.service.groups.tick();
+    await flush();
+    expect(f.receipts.has(deliveries[1].id)).toBe(true);
+    const second = JSON.parse(f.store.groups.delivery(deliveries[1].id)!.input!);
+    expect(second.messages.map((m: { id: string }) => m.id)).toEqual(["second-remote"]);
   });
 });

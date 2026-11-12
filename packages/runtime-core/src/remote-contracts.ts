@@ -46,6 +46,8 @@ export interface RemoteOperation {
   runtime?: RemoteRuntime;
 }
 export type RemoteAction =
+  | "createGroupBinding"
+  | "deliverGroup"
   | "createAgent"
   | "createEngineConfiguration"
   | "bindEngineConfiguration"

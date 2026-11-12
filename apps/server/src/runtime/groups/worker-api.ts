@@ -1,0 +1,87 @@
+import type { FastifyInstance } from "fastify";
+import type { GroupWorkerBindingInput, GroupWorkerDeliveryInput } from "@cwb/runtime-core";
+import { isAbsolute } from "node:path";
+import { stat } from "node:fs/promises";
+import type { GroupWorkerService } from "./worker.js";
+import { RuntimeServiceError } from "../service-errors.js";
+const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
+const object = (properties: object, required: string[]) => ({
+  type: "object",
+  additionalProperties: false,
+  properties,
+  required,
+});
+export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorkerService, instanceId: string) {
+  app.addHook("preValidation", async (request) => {
+    const path = request.url.split("?")[0];
+    if (!path.startsWith("/group-workers/")) return;
+    if (request.headers["x-cwb-runtime-instance"] !== instanceId)
+      throw new RuntimeServiceError("群执行接口要求当前服务实例。", 409);
+    if (request.method === "POST" && request.body && typeof request.body === "object") {
+      const keys =
+        path === "/group-workers/bindings"
+          ? ["id", "coordinatorId", "groupId", "memberId", "agentId", "conversationId", "cwd"]
+          : ["id", "dataId", "coordinatorId", "groupId", "memberId", "executionId", "input"];
+      if (Object.keys(request.body).some((key) => !keys.includes(key)))
+        throw new RuntimeServiceError("群执行请求包含不支持的字段。", 400);
+    }
+  });
+  app.post<{ Body: GroupWorkerBindingInput }>(
+    "/group-workers/bindings",
+    {
+      schema: {
+        body: object(
+          {
+            id,
+            coordinatorId: id,
+            groupId: id,
+            memberId: id,
+            agentId: id,
+            conversationId: id,
+            cwd: { type: "string", maxLength: 4096, minLength: 1 },
+          },
+          ["id", "coordinatorId", "groupId", "memberId", "agentId", "conversationId", "cwd"],
+        ),
+      },
+    },
+    async (request, reply) => {
+      if (!isAbsolute(request.body.cwd) || !(await stat(request.body.cwd).catch(() => undefined))?.isDirectory())
+        throw new RuntimeServiceError("群会话目录必须是执行设备已有的绝对目录。", 400);
+      return reply.code(201).send(service.create(request.body));
+    },
+  );
+  const params = object({ bindingId: id }, ["bindingId"]),
+    querystring = object({ coordinatorId: id }, ["coordinatorId"]);
+  app.get<{ Params: { bindingId: string }; Querystring: { coordinatorId: string } }>(
+    "/group-workers/bindings/:bindingId",
+    { schema: { params, querystring } },
+    async (request) => service.binding(request.params.bindingId, request.query.coordinatorId),
+  );
+  app.post<{ Params: { bindingId: string }; Body: GroupWorkerDeliveryInput }>(
+    "/group-workers/bindings/:bindingId/deliveries",
+    {
+      schema: {
+        params,
+        body: object(
+          {
+            id,
+            dataId: id,
+            coordinatorId: id,
+            groupId: id,
+            memberId: id,
+            executionId: id,
+            input: { type: "string", minLength: 1, maxLength: 1_000_000 },
+          },
+          ["id", "dataId", "coordinatorId", "groupId", "memberId", "executionId", "input"],
+        ),
+      },
+    },
+    async (request, reply) => reply.code(202).send(service.deliver(request.params.bindingId, request.body)),
+  );
+  app.get<{ Params: { bindingId: string; deliveryId: string }; Querystring: { coordinatorId: string } }>(
+    "/group-workers/bindings/:bindingId/deliveries/:deliveryId",
+    { schema: { params: object({ bindingId: id, deliveryId: id }, ["bindingId", "deliveryId"]), querystring } },
+    async (request) =>
+      service.delivery(request.params.bindingId, request.params.deliveryId, request.query.coordinatorId),
+  );
+}

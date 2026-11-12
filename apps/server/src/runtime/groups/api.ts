@@ -16,7 +16,10 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
   // Fastify's shared AJV removes additional properties. Reject group capability/author fields before that step.
   app.addHook("preValidation", async (request) => {
     const path = request.url.split("?")[0];
-    if (request.method !== "POST" || !(path === "/groups" || /^\/groups\/[^/]+\/(?:messages|paused)$/.test(path)))
+    if (
+      request.method !== "POST" ||
+      !(path === "/groups" || /^\/groups\/[^/]+\/(?:messages|paused|remote-members)$/.test(path))
+    )
       return;
     const body = request.body;
     const keys =
@@ -24,7 +27,9 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
         ? ["id", "name", "members"]
         : path.endsWith("/messages")
           ? ["id", "text", "mentions"]
-          : ["expectedRevision", "paused"];
+          : path.endsWith("/remote-members")
+            ? ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId"]
+            : ["expectedRevision", "paused"];
     const rejectExtras = (value: unknown, allowed: string[]) => {
       if (
         value &&
@@ -38,6 +43,35 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     if (path === "/groups" && body && typeof body === "object" && "members" in body && Array.isArray(body.members))
       for (const member of body.members) rejectExtras(member, ["id", "agentId", "conversationId", "cwd"]);
   });
+  app.post<{ Params: { id: string }; Body: import("@cwb/runtime-core").RemoteGroupMemberInput }>(
+    "/groups/:id/remote-members",
+    {
+      schema: {
+        params,
+        body: object({ id, hostId: id, instanceId: id, agentId: id, conversationId: id, selectionId: id }, [
+          "id",
+          "hostId",
+          "instanceId",
+          "agentId",
+          "conversationId",
+          "selectionId",
+        ]),
+      },
+    },
+    async (request) => service.addRemote(request.params.id, request.body),
+  );
+  app.post<{ Params: { id: string; memberId: string } }>(
+    "/groups/:id/members/:memberId/reconcile",
+    { schema: { params: object({ id, memberId: id }, ["id", "memberId"]) } },
+    async (request) => {
+      if (
+        request.body !== undefined &&
+        (typeof request.body !== "object" || !request.body || Object.keys(request.body).length)
+      )
+        throw new RuntimeServiceError("只读核对不接受额外参数。", 400);
+      return service.reconcileRemote(request.params.id, request.params.memberId);
+    },
+  );
   app.get("/groups", async () => service.list());
   app.post<{ Body: CreateGroupInput }>(
     "/groups",
@@ -49,7 +83,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
             name: { type: "string", minLength: 1, maxLength: 200 },
             members: {
               type: "array",
-              minItems: 1,
+              minItems: 0,
               maxItems: 20,
               items: object(
                 { id, agentId: id, conversationId: id, cwd: { type: "string", minLength: 1, maxLength: 4096 } },

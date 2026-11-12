@@ -273,3 +273,73 @@ it("preserves snapshot schema, IDs, engines and directory grants with a legitima
   expect(selected.path).toBe(directory);
   expect(selected.instanceId).toBe(instanceId);
 });
+
+it("journals bounded group-worker actions and reads receipts over the fixed HTTP bridge", async () => {
+  const f = await setup(),
+    agentId = randomUUID(),
+    profileId = randomUUID(),
+    bindingId = randomUUID(),
+    coordinatorId = randomUUID(),
+    groupId = randomUUID(),
+    memberId = randomUUID(),
+    conversationId = randomUUID();
+  const mutate = (
+    requestId: string,
+    action: Parameters<typeof f.manager.mutateRuntime>[3],
+    input: unknown,
+    parameter?: string,
+  ) => f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, action, input, parameter);
+  await mutate(randomUUID(), "createEngineConfiguration", {
+    configuration: {
+      id: profileId,
+      engine: "codex",
+      name: "worker",
+      baseUrl: "http://127.0.0.1:12345/v1",
+      model: "fixture-model",
+      reasoningEffort: "low",
+      authentication: { kind: "none" },
+    },
+  });
+  await mutate(randomUUID(), "createAgent", { agent: { id: agentId, engine: "codex" } });
+  await mutate(randomUUID(), "bindEngineConfiguration", { configurationId: profileId }, agentId);
+  const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  const created = await mutate(randomUUID(), "createGroupBinding", {
+    binding: {
+      id: bindingId,
+      coordinatorId,
+      groupId,
+      memberId,
+      agentId,
+      conversationId,
+      selectionId: selection.selectionId,
+    },
+  });
+  expect(created.operation.state).toBe("accepted");
+  const binding = await f.manager.groupBinding(f.hostId, f.instanceId, bindingId, coordinatorId);
+  const deliveryId = randomUUID(),
+    executionId = randomUUID();
+  const delivered = await mutate(
+    deliveryId,
+    "deliverGroup",
+    {
+      delivery: {
+        id: deliveryId,
+        dataId: binding.dataId,
+        coordinatorId,
+        groupId,
+        memberId,
+        executionId,
+        input: "private-group-body",
+      },
+    },
+    bindingId,
+  );
+  expect(delivered.operation.state).toBe("accepted");
+  const receipt = await f.manager.groupDelivery(f.hostId, f.instanceId, bindingId, deliveryId, coordinatorId);
+  expect(receipt.executionId).toBe(executionId);
+  expect(receipt.conversationId).toBe(conversationId);
+  expect(new RemoteHostStore(f.managerDir).runtimeOperations(f.hostId).map((op) => op.action)).toContain(
+    "deliverGroup",
+  );
+  expect(await readFile(join(f.managerDir, "hosts.json"), "utf8")).not.toContain("private-group-body");
+});

@@ -7,6 +7,8 @@ import {
   Runtime,
   type Agent,
   type GroupDelivery,
+  type GroupWorkerBinding,
+  type GroupWorkerDelivery,
   type AgentDocumentField,
   type AgentFileWrite,
   type Conversation,
@@ -47,6 +49,7 @@ import { readMarkdown } from "./markdown-files.js";
 import { CronService } from "./cron/service.js";
 import { CronActionRegistry } from "./cron/actions.js";
 import { ResourceService } from "./resources/service.js";
+import { GroupWorkerService } from "./groups/worker.js";
 import { GroupService } from "./groups/service.js";
 import { ResourceError } from "./resources/mcp-definition.js";
 export { RuntimeServiceError };
@@ -73,6 +76,7 @@ export class RuntimeService {
   readonly knowledge: KnowledgeService;
   readonly cron: CronService;
   readonly groups: GroupService;
+  readonly groupWorkers: GroupWorkerService;
   readonly engineConfigurations: EngineConfigurationService;
   readonly resources: ResourceService;
   readonly remotes: RemoteHostService;
@@ -384,9 +388,16 @@ export class RuntimeService {
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
     });
+    this.groupWorkers = new GroupWorkerService({
+      store: this.store,
+      assertWritable: () => this.assertWritable(),
+      create: (binding) => this.createWorkerBinding(binding),
+      admit: (binding, receipt, input) => this.admitWorkerDelivery(binding, receipt, input),
+    });
     this.groups = new GroupService({
       store: this.store,
       enabled: options.groupCoordinator,
+      remotes: this.remotes,
       fault: (error) => {
         this.fault = error;
       },
@@ -633,6 +644,8 @@ export class RuntimeService {
     }
   }
   changeDirectory(conversationId: string, cwd: string): Conversation {
+    if (this.store.groups.workerConversation(conversationId))
+      throw new RuntimeServiceError("群worker会话不可通过普通接口切换目录。", 409);
     this.assertWritable();
     const conversation = this.store.conversations().find((item) => item.id === conversationId);
     if (!conversation) throw new RuntimeServiceError("Conversation does not exist", 404);
@@ -659,6 +672,52 @@ export class RuntimeService {
       return event;
     });
     return value;
+  }
+  private createWorkerBinding(binding: GroupWorkerBinding) {
+    this.assertWritable();
+    if (!this.store.agents().some((agent) => agent.id === binding.agentId))
+      throw new RuntimeServiceError("远端 Agent 不存在。", 404);
+    if (this.store.conversations().some((conversation) => conversation.id === binding.conversationId))
+      throw new RuntimeServiceError("会话身份已使用，不可复用已有会话。", 409);
+    const prompt = this.agentDocuments(binding.agentId).prompt;
+    const conversation = {
+      id: binding.conversationId,
+      agentId: binding.agentId,
+      cwd: binding.cwd,
+      title: "群成员专用会话",
+      promptSnapshot: { hash: prompt.hash, text: prompt.text },
+    };
+    const event = this.write(() =>
+      this.store.groups.atomic(() => {
+        const event = this.store.createConversation(conversation);
+        this.store.groups.createWorkerBinding(binding);
+        return event;
+      }),
+    );
+    this.write(() => this.runtime.createConversation(conversation));
+    this.commit(() => event);
+  }
+  private admitWorkerDelivery(binding: GroupWorkerBinding, receipt: GroupWorkerDelivery, input: string) {
+    this.assertWritable();
+    this.agentConfiguration(binding.agentId);
+    if (this.store.hasUnknown(binding.agentId)) throw new RuntimeServiceError("Agent 有未知执行，请核对后继续。", 409);
+    if (this.store.execution(receipt.executionId)) throw new RuntimeServiceError("执行身份已使用。", 409);
+    const request = { id: receipt.executionId, conversationId: binding.conversationId, input };
+    const event = this.write(() =>
+      this.store.groups.atomic(() => {
+        const event = this.store.createExecution({
+          ...request,
+          agentId: binding.agentId,
+          status: "queued",
+          attempts: 0,
+        });
+        this.store.groups.createWorkerDelivery(receipt);
+        return event;
+      }),
+    );
+    this.liveIds.add(request.id);
+    this.write(() => this.runtime.submit(request));
+    this.commit(() => event);
   }
   private admitGroupDelivery(delivery: GroupDelivery): boolean {
     this.assertWritable();
@@ -687,7 +746,10 @@ export class RuntimeService {
   }
   submit(request: { id: string; conversationId: string; input: string }): StoredExecution {
     this.assertWritable();
-    if (this.store.groups.conversation(request.conversationId))
+    if (
+      this.store.groups.conversation(request.conversationId) ||
+      this.store.groups.workerConversation(request.conversationId)
+    )
       throw new RuntimeServiceError("群专用会话只接受群消息投递。", 409);
     const conversation = this.store.conversations().find((value) => value.id === request.conversationId);
     if (!conversation) throw new RuntimeServiceError("Conversation does not exist", 404);
@@ -709,7 +771,10 @@ export class RuntimeService {
     nativeTurnId: string;
     input: string;
   }): Promise<StoredSteering> {
-    if (this.store.groups.conversation(input.conversationId))
+    if (
+      this.store.groups.conversation(input.conversationId) ||
+      this.store.groups.workerConversation(input.conversationId)
+    )
       throw new RuntimeServiceError("群专用会话不接受私聊插话。", 409);
     const existing = this.store.steering().find((item) => item.id === input.id);
     if (existing) {
@@ -886,14 +951,19 @@ export class RuntimeService {
       return;
     }
     this.remoteDetachAllowed = false;
+    this.cron.seal();
+    const groupStop = this.groups.seal();
+    this.closing = true;
+    const failures: unknown[] = [];
+    try {
+      await groupStop;
+    } catch (error) {
+      failures.push(error);
+    }
     const remoteStop = this.remotes.sealAndStop().then(
       () => undefined,
       (error) => error as unknown,
     );
-    this.cron.seal();
-    this.groups.seal();
-    this.closing = true;
-    const failures: unknown[] = [];
     const ids = [...this.liveIds];
     for (const states of [["queued"], ["running", "retrying"]]) {
       for (const id of ids) {
