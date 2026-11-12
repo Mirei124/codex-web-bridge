@@ -112,3 +112,35 @@ __agent_browser_internal_shutdown，核实确认回执、控制文件释放与�
 unknown/fenced与cleanup handle，等待明确记录后只读捕获并显式关闭；不把缺少记录当作
 证明没有后台进程，不通过重连补救。早期探索遗留的自建daemon均按明确的session与私有
 目录归属清理；最终产品路径验证采用原生私有关闭协议。
+
+## 服务端占用与持久续行方案
+
+本轮继续第二层：服务端持久状态/控制意图与HTTP接口，宿主通过受控BrowserHostPort注入，
+缺少本机桌面宿主时明确不可用；不通过公开HTTP注册宿主、传入CDP地址或冒充执行来源。
+宿主session/runtime instance/generation在当前连接中核对，凭据不进入DB或公开snapshot。
+第一步先完成独立的占用与接管检查点，再接持久自动继续和群协调，均通过检查后提交。
+
+每Agent状态包含revision、phase和派生的owner（lease、原执行/attempt/会话）。claim/run/release
+只接受内部执行上下文；当前active attempt才能获得操作权，同Agent其它会话不能抢占人工
+接管中的页面，不同Agent可独立使用。控制动作由服务端生成稳定actionId，写前意图、宿主
+确认后更新事实。接管先fencing，封新命令并收尾成功才human；失败保留fenced，不假成功。
+GET只读持久投影；显式核对只查询原action，不重发操作。重复请求先按身份读回再检查CAS。
+
+接管完成的继续意图按takeover唯一约束；不同finish请求ID也只关联一个继续意图和固定执行ID。
+普通会话通过内部事务保存执行与intent，再投影core FIFO，最后通知observer；不steer、不回答
+原审批，也不释放原执行位。执行来源保留系统续行元数据。原Agent有unknown时等待核对；
+宕机后只有可证明attempt0、从未开始的项能以同ID恢复，不能重放已有attempt的未知执行。
+
+群续行不调用真人post，不创建伪真人/成员消息。新增browser-continuation投递来源和独立notice，
+引用原trigger/原member会话，冻结cutoff及原任务引用；接收游标不回退、不吞掉冻结上界后的消息。
+续行按自动回复扣额度，手动/上限暂停保留pending。原purpose保持reply/router；router工具
+仍引用原真人trigger，同根续行链共用不可变分派决定，不借新执行ID再次分派。群worker缺少
+同设备桌面宿主时明确不可用，不通过跨设备调用或普通会话提交绕过协调器。
+
+服务或宿主重启不重建旧lease、不重放浏览器动作；历史human/leased/fencing保留原上下文，
+先fenced待当前宿主只读核对。没有原动作记录不能当作从未执行。退出先封新分派并等待在途
+入队事务，确认宿主关闭后才完成原服务严格退出；失败仍可重试，不提前保存停止成功。
+
+已向用户询问：人工接管期间原任务被用户取消后，finish是否仍自动继续。答复前只实现与
+该取舍无关的占用/接管部分，不把推荐选项当作确认。现有每Agent归属、自动继续、严格串行、
+群暂停/预算及上下文后置等已确认决定不重新询问。
