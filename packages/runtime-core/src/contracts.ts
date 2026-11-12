@@ -4,6 +4,9 @@ export interface EngineCapabilities {
   readonly releaseExecutionWhileWaiting: boolean;
 }
 
+/** Authorizers can cancel an unstarted entry without awaiting its own readiness promise. */
+export class BeforeStartCancellation extends Error {}
+
 export interface Agent {
   readonly id: string;
   readonly engine: string;

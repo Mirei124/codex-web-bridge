@@ -26,6 +26,7 @@ async function setup(withHost = true) {
     instanceId: "desktop-host",
     grant: vi.fn(async (request) => receipt(request)),
     fence: vi.fn(async (request) => receipt(request)),
+    finish: vi.fn(async (request) => receipt(request)),
     inspect: vi.fn(async (request) => receipt(request)),
     close: vi.fn(async () => undefined),
   } satisfies BrowserHostPort;
@@ -122,7 +123,7 @@ describe("fixed browser control HTTP boundary", () => {
       end.mockRestore();
     },
   );
-  it("rejects unknown authority fields before AJV strips them and never exposes claim/finish", async () => {
+  it("rejects authority fields before AJV strips them and rejects unscoped claim/finish routes", async () => {
     const { app, store } = await setup();
     const result = await app.inject({
       method: "POST",

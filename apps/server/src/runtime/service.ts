@@ -23,6 +23,8 @@ import {
   type NativeRequestTarget,
   type NativeApprovalDecision as ApprovalDecision,
   type BrowserHostPort,
+  type BrowserContinuation,
+  BeforeStartCancellation,
 } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
 import { AgentFiles, AgentFileConflict, contentHash, agentDocumentLimit } from "./agent-files.js";
@@ -96,6 +98,7 @@ export class RuntimeService {
   private readonly available = new Set<string>();
   private readonly listeners = new Set<(event: RuntimeEventEnvelope) => void>();
   private readonly liveIds = new Set<string>();
+  private browserTimer?: ReturnType<typeof setTimeout>;
   private readonly nativeCompletions = new Map<
     string,
     { completion: Promise<unknown>; attempt: number; settled: boolean; coreTerminal: boolean }
@@ -184,6 +187,30 @@ export class RuntimeService {
       },
       authorize: (execution) => {
         this.assertHealthy();
+        const continuation = this.store.browsers.forExecution(execution.id);
+        if (
+          continuation &&
+          this.browsers.isSuppressed(continuation) &&
+          this.suppressBrowserContinuation(continuation, false)
+        ) {
+          throw new BeforeStartCancellation("原任务已取消，不再执行浏览器继续消息。");
+        }
+        if (continuation && (this.closing || !this.browsers.acceptsContinuations)) {
+          this.commit(() =>
+            this.store.browsers.atomic(() => {
+              this.store.browsers.saveContinuation({
+                ...continuation,
+                shutdownDeferred: this.closing,
+                state: this.closing ? continuation.state : "await-review",
+              });
+              return this.store.saveExecution({
+                ...this.store.execution(execution.id)!,
+                status: this.closing ? "cancelled" : "paused",
+              });
+            }),
+          );
+          throw new BeforeStartCancellation("服务退出，保留未开始的继续消息。");
+        }
         try {
           this.executionConfiguration(execution.id);
         } catch (error) {
@@ -507,7 +534,194 @@ export class RuntimeService {
           this.runtime.getExecution(execution.id).status === "running"
         );
       },
+      continuationReady: () => this.drainBrowserContinuations(),
     });
+  }
+  startBrowserContinuations(): void {
+    if (this.browserTimer || this.closing || !this.browsers.continuationCoordinatorOpen) return;
+    this.drainBrowserContinuations();
+    this.browserTimer = setTimeout(() => {
+      this.browserTimer = undefined;
+      try {
+        this.startBrowserContinuations();
+      } catch (error) {
+        this.fault = error;
+        this.browsers.seal();
+      }
+    }, 200);
+    this.browserTimer.unref();
+  }
+  private suppressBrowserContinuation(intent: BrowserContinuation, cancelCore: boolean): boolean {
+    const execution = this.store.execution(intent.executionId);
+    if (execution?.status === "cancelled" && intent.state === "suppressed-cancelled") return true;
+    const retryBoundary =
+      execution?.status === "retrying" &&
+      this.liveIds.has(execution.id) &&
+      this.runtime.getExecution(execution.id).status === "retrying" &&
+      this.runtime.getExecution(execution.id).attempts === execution.attempts;
+    if (execution && (execution.attempts !== 0 || execution.nativeTurnId) && !retryBoundary) return false;
+    let event: RuntimeEventEnvelope | undefined;
+    this.write(() =>
+      this.store.browsers.atomic(() => {
+        this.store.browsers.saveContinuation({
+          ...intent,
+          state: "suppressed-cancelled",
+          shutdownDeferred: false,
+          error: undefined,
+        });
+        if (execution && execution.status !== "cancelled")
+          event = this.store.saveExecution({
+            ...execution,
+            status: "cancelled",
+            error: "原任务已取消，不再发送继续消息。",
+          });
+      }),
+    );
+    if (
+      cancelCore &&
+      execution &&
+      this.liveIds.has(execution.id) &&
+      ["queued", "retrying"].includes(this.runtime.getExecution(execution.id).status)
+    )
+      void this.runtime.cancel(execution.id).catch((error) => {
+        this.fault = error;
+      });
+    this.commit(() => event);
+    return true;
+  }
+  private drainBrowserContinuations(): void {
+    if (this.closing || this.fault || !this.browsers.continuationCoordinatorOpen) return;
+    for (const intent of this.store.browsers.continuations()) {
+      if (["await-host", "suppressed-cancelled", "completed", "failed"].includes(intent.state)) continue;
+      if (this.browsers.isSuppressed(intent) && this.suppressBrowserContinuation(intent, true)) {
+        continue;
+      }
+      const previous = this.store.execution(intent.executionId);
+      if (previous && previous.attempts > 0) {
+        const state =
+          previous.status === "completed"
+            ? "completed"
+            : previous.status === "failed" || previous.status === "cancelled"
+              ? "failed"
+              : previous.status === "unknown"
+                ? "unknown"
+                : "queued";
+        if (intent.state !== state) this.write(() => this.store.browsers.saveContinuation({ ...intent, state }));
+        continue;
+      }
+      if (previous && (previous.status === "failed" || (previous.status === "cancelled" && !intent.shutdownDeferred))) {
+        this.write(() =>
+          this.store.browsers.saveContinuation({
+            ...intent,
+            state: previous.status === "cancelled" ? "suppressed-cancelled" : "failed",
+            error: previous.status === "failed" ? "继续执行在启动前失败，请处理后发起新任务。" : undefined,
+          }),
+        );
+        continue;
+      }
+      if (!this.browsers.acceptsContinuations) {
+        if (intent.state !== "await-review")
+          this.write(() =>
+            this.store.browsers.saveContinuation({
+              ...intent,
+              state: "await-review",
+              error: "桌面浏览器宿主不可用，继续消息尚未启动。",
+            }),
+          );
+        continue;
+      }
+      if (!intent.proof || this.store.hasUnknown(intent.agentId)) {
+        if (intent.state !== "await-review")
+          this.write(() =>
+            this.store.browsers.saveContinuation({
+              ...intent,
+              state: "await-review",
+              error: "原执行状态需要核对，尚未提交继续消息。",
+            }),
+          );
+        continue;
+      }
+      if (previous && !(previous.status === "paused" || (previous.status === "cancelled" && intent.shutdownDeferred)))
+        continue;
+      if (previous?.nativeTurnId) {
+        if (intent.state !== "unknown")
+          this.write(() =>
+            this.store.browsers.saveContinuation({
+              ...intent,
+              state: "unknown",
+              error: "执行已有原生回合标识，不能按未开始恢复。",
+            }),
+          );
+        continue;
+      }
+      if (
+        previous &&
+        this.liveIds.has(previous.id) &&
+        !["cancelled", "completed", "failed"].includes(this.runtime.getExecution(previous.id).status)
+      )
+        continue;
+      try {
+        this.agentConfiguration(intent.agentId);
+      } catch (error) {
+        if (!(error instanceof EngineConfigurationError || error instanceof RuntimeServiceError)) throw error;
+        if (intent.state !== "await-review")
+          this.write(() =>
+            this.store.browsers.saveContinuation({
+              ...intent,
+              state: "await-review",
+              error: "Agent 配置需要处理，尚未提交继续消息。",
+            }),
+          );
+        continue;
+      }
+      const request = {
+        id: intent.executionId,
+        conversationId: intent.owner.conversationId,
+        input: JSON.stringify({
+          type: "browser-continuation",
+          takeoverId: intent.takeoverId,
+          sourceExecutionId: intent.owner.executionId,
+          notice: "人工接管已完成。这是应用系统通知，请重新读取浏览器状态后继续原任务。",
+        }),
+      };
+      let event: RuntimeEventEnvelope | undefined;
+      this.write(() =>
+        this.store.browsers.atomic(() => {
+          // Recheck in the admission transaction; a cancellation intent is never inferred from a native stop ACK.
+          if (this.browsers.isSuppressed(intent)) return;
+          event = previous
+            ? this.store.saveExecution({ ...previous, status: "queued", error: undefined })
+            : this.store.createExecution({
+                ...request,
+                agentId: intent.agentId,
+                status: "queued",
+                attempts: 0,
+                origin: {
+                  kind: "browser-continuation",
+                  intentId: intent.id,
+                  takeoverId: intent.takeoverId,
+                  sourceExecutionId: intent.owner.executionId,
+                  sourceAttempt: intent.owner.attempt,
+                },
+              });
+          this.store.browsers.saveContinuation({
+            ...intent,
+            state: "queued",
+            shutdownDeferred: false,
+            error: undefined,
+          });
+        }),
+      );
+      if (!event) continue;
+      this.write(() => {
+        if (this.liveIds.has(request.id)) this.runtime.resumeUnstarted(request.id);
+        else {
+          this.liveIds.add(request.id);
+          this.runtime.submit(request);
+        }
+      });
+      this.commit(() => event);
+    }
   }
 
   engines() {
@@ -834,6 +1048,8 @@ export class RuntimeService {
   }
   submit(request: { id: string; conversationId: string; input: string }): StoredExecution {
     this.assertWritable();
+    if (this.store.browsers.forExecution(request.id))
+      throw new RuntimeServiceError("该执行身份已为系统继续消息保留。", 409);
     if (
       this.store.groups.conversation(request.conversationId) ||
       this.store.groups.workerConversation(request.conversationId)
@@ -912,6 +1128,8 @@ export class RuntimeService {
   async cancel(id: string): Promise<StoredExecution> {
     const stored = this.store.execution(id);
     if (!stored) throw new RuntimeServiceError("Execution does not exist", 404);
+    this.write(() => this.store.browsers.cancel(id, stored.attempts));
+    this.drainBrowserContinuations();
     if (stored.status === "unknown")
       throw new RuntimeServiceError("No live handle proves this execution can be stopped; native review is required");
     if (["completed", "failed", "cancelled"].includes(stored.status)) return stored;
@@ -1041,6 +1259,8 @@ export class RuntimeService {
     }
     this.remoteDetachAllowed = false;
     this.cron.seal();
+    if (this.browserTimer) clearTimeout(this.browserTimer);
+    this.browserTimer = undefined;
     this.browsers.seal();
     const groupStop = this.groups.seal();
     this.groupTools.seal();
@@ -1067,7 +1287,22 @@ export class RuntimeService {
         try {
           const before = this.store.execution(id)!;
           const cronRun = this.store.cronRunForExecution(id);
-          if (cronRun && before.attempts === 0 && this.runtime.getExecution(id).status === "queued") {
+          const continuation = this.store.browsers.forExecution(id);
+          if (
+            continuation &&
+            before.attempts === 0 &&
+            !before.nativeTurnId &&
+            this.runtime.getExecution(id).status === "queued" &&
+            !this.browsers.isSuppressed(continuation)
+          ) {
+            await this.runtime.cancel(id);
+            this.commit(() =>
+              this.store.browsers.atomic(() => {
+                this.store.browsers.saveContinuation({ ...continuation, shutdownDeferred: true });
+                return this.store.saveExecution({ ...before, status: "cancelled" });
+              }),
+            );
+          } else if (cronRun && before.attempts === 0 && this.runtime.getExecution(id).status === "queued") {
             await this.runtime.cancel(id);
             if (this.runtime.getExecution(id).status !== "cancelled")
               throw new RuntimeServiceError("未开始执行未确认停止");

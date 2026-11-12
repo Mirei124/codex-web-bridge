@@ -15,12 +15,13 @@ export interface BrowserState {
   readonly generation?: string;
   readonly actionId?: string;
   readonly takeoverId?: string;
+  readonly continuationId?: string;
   readonly error?: string;
   readonly stopProof?: { readonly hostInstanceId: string; readonly runtimeInstanceId: string };
 }
 export interface BrowserControlRequest {
   readonly id: string;
-  readonly kind: "grant" | "takeover" | "release";
+  readonly kind: "grant" | "takeover" | "release" | "finish";
   readonly agentId: string;
   readonly owner: BrowserOwner;
   readonly hostInstanceId: string;
@@ -41,12 +42,30 @@ export interface BrowserSnapshot {
   readonly available: boolean;
   readonly state: BrowserState;
   readonly operation?: BrowserOperation;
+  readonly continuation?: BrowserContinuation;
 }
 /** Trusted injection, later implemented only by the owned Electron parent IPC. */
 export interface BrowserHostPort {
   readonly instanceId: string;
   grant(request: BrowserControlRequest): Promise<BrowserControlReceipt>;
   fence(request: BrowserControlRequest): Promise<BrowserControlReceipt>;
+  finish(request: BrowserControlRequest): Promise<BrowserControlReceipt>;
   inspect(request: BrowserControlRequest): Promise<BrowserControlReceipt>;
   close(): Promise<void>;
+}
+export interface BrowserContinuation {
+  readonly id: string;
+  readonly takeoverId: string;
+  readonly agentId: string;
+  readonly owner: BrowserOwner;
+  readonly executionId: string;
+  readonly createdAt: string;
+  readonly state:
+    "await-host" | "pending" | "await-review" | "queued" | "suppressed-cancelled" | "completed" | "failed" | "unknown";
+  readonly proof?:
+    | { readonly kind: "host-finish"; readonly actionId: string }
+    | { readonly kind: "host-stopped"; readonly hostInstanceId: string; readonly runtimeInstanceId: string };
+  readonly hostActionId?: string;
+  readonly shutdownDeferred?: boolean;
+  readonly error?: string;
 }

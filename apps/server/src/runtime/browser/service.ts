@@ -7,6 +7,7 @@ import type {
   BrowserOwner,
   BrowserSnapshot,
   BrowserState,
+  BrowserContinuation,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeServiceError } from "../service-errors.js";
@@ -18,6 +19,7 @@ interface Options {
   assertWritable(): void;
   write<T>(operation: () => T): T;
   activeOwner(agentId: string, owner: BrowserOwner): boolean;
+  continuationReady?(): void;
 }
 const validId = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
 /** IDs correlate proofs; none are bearer capabilities. Host authorization is trusted injection only. */
@@ -50,6 +52,9 @@ export class BrowserService {
     this.agent(agentId);
     const state = this.options.store.browsers.state(agentId) ?? { agentId, revision: 0, phase: "idle" as const };
     const operation = state.actionId ? this.options.store.browsers.operation(state.actionId) : undefined;
+    const continuation = state.continuationId
+      ? this.options.store.browsers.continuation(state.continuationId)
+      : undefined;
     const unavailable =
       !!state.hostInstanceId &&
       !stopped(state) &&
@@ -60,6 +65,7 @@ export class BrowserService {
         ? { ...state, phase: "fenced", error: "浏览器宿主不可用或实例已变化，旧租约不会恢复。" }
         : state,
       ...(operation ? { operation } : {}),
+      ...(continuation ? { continuation } : {}),
     };
   }
   operation(id: string): BrowserOperation {
@@ -78,7 +84,8 @@ export class BrowserService {
       !validId(owner.conversationId) ||
       !Number.isInteger(owner.attempt) ||
       owner.attempt < 1 ||
-      !this.options.activeOwner(agentId, owner)
+      !this.options.activeOwner(agentId, owner) ||
+      this.options.store.browsers.cancelled(owner.executionId)
     )
       throw new RuntimeServiceError("浏览器占用必须来自当前实际执行的 Agent 回合。", 409);
     if (this.options.store.groups.workerConversation(owner.conversationId))
@@ -102,6 +109,179 @@ export class BrowserService {
       runtimeInstanceId: this.options.instanceId,
     };
     return this.begin(state, request, "claiming");
+  }
+  continuation(id: string): BrowserContinuation {
+    const intent = this.options.store.browsers.continuation(id);
+    if (!intent) throw new RuntimeServiceError("浏览器继续记录不存在。", 404);
+    return intent;
+  }
+  isSuppressed(intent: BrowserContinuation): boolean {
+    const source = this.options.store.execution(intent.owner.executionId);
+    const target = this.options.store.execution(intent.executionId);
+    return (
+      intent.state === "suppressed-cancelled" ||
+      this.options.store.browsers.cancelled(intent.owner.executionId) ||
+      source?.status === "cancelled" ||
+      (!!target && this.options.store.browsers.cancelled(target.id))
+    );
+  }
+  get continuationCoordinatorOpen(): boolean {
+    return !this.sealed;
+  }
+  get acceptsContinuations(): boolean {
+    return !this.sealed && !!this.options.host && this.hostOnline;
+  }
+  completeTakeover(
+    agentId: string,
+    takeoverId: string,
+    input: { requestId: string; expectedRevision: number },
+  ): Promise<BrowserSnapshot> {
+    this.options.assertWritable();
+    this.agent(agentId);
+    if (
+      this.sealed ||
+      !validId(input.requestId) ||
+      !validId(takeoverId) ||
+      !Number.isSafeInteger(input.expectedRevision)
+    )
+      throw new RuntimeServiceError("浏览器完成参数无效或服务已封闭。", this.sealed ? 503 : 400);
+    const ledger = this.options.store.browsers;
+    const alias = ledger.finishRequest(input.requestId);
+    if (
+      alias &&
+      (alias.agentId !== agentId ||
+        alias.takeoverId !== takeoverId ||
+        alias.expectedRevision !== input.expectedRevision)
+    )
+      throw new RuntimeServiceError("完成请求身份已用于不同内容。", 409);
+    let intent = ledger.forTakeover(takeoverId);
+    if (intent && intent.agentId !== agentId) throw new RuntimeServiceError("接管记录不属于该 Agent。", 409);
+    const state = ledger.state(agentId);
+    if (alias) {
+      if (intent?.state === "await-host" && state?.takeoverId === takeoverId && stopped(state))
+        return Promise.resolve(this.completeStopped(state, intent));
+      return Promise.resolve({ ...this.snapshot(agentId), continuation: this.continuation(alias.intentId) });
+    }
+    if (intent && !(intent.state === "await-host" && state?.takeoverId === takeoverId && stopped(state))) {
+      this.options.write(() =>
+        ledger.aliasFinish({
+          id: input.requestId,
+          intentId: intent!.id,
+          takeoverId,
+          agentId,
+          expectedRevision: input.expectedRevision,
+        }),
+      );
+      return Promise.resolve({ ...this.snapshot(agentId), continuation: intent });
+    }
+    if (
+      !state ||
+      state.revision !== input.expectedRevision ||
+      state.takeoverId !== takeoverId ||
+      !state.owner ||
+      !(state.phase === "human" || (state.phase === "fenced" && stopped(state)))
+    )
+      throw new RuntimeServiceError("人工接管状态已变化，请核对后再完成。", 409);
+    if (
+      this.options.store.groups.conversation(state.owner.conversationId) ||
+      this.options.store.groups.workerConversation(state.owner.conversationId)
+    )
+      throw new RuntimeServiceError("群专用会话的继续协调尚未接入。", 409);
+    this.freeFlight(agentId);
+    intent ??= {
+      id: randomUUID(),
+      takeoverId,
+      agentId,
+      owner: state.owner,
+      executionId: randomUUID(),
+      createdAt: new Date().toISOString(),
+      state: "await-host",
+    };
+    const candidate = intent;
+    if (stopped(state)) {
+      return Promise.resolve(
+        this.completeStopped(state, candidate, {
+          id: input.requestId,
+          intentId: candidate.id,
+          takeoverId,
+          agentId,
+          expectedRevision: input.expectedRevision,
+        }),
+      );
+    }
+    this.writable();
+    if (state.hostInstanceId !== this.options.host!.instanceId)
+      throw new RuntimeServiceError("宿主实例已变化，缺少旧宿主停止证明。", 409);
+    const request: BrowserControlRequest = {
+      id: randomUUID(),
+      kind: "finish",
+      agentId,
+      owner: state.owner,
+      hostInstanceId: state.hostInstanceId!,
+      runtimeInstanceId: state.runtimeInstanceId!,
+      generation: state.generation,
+    };
+    const operation: BrowserOperation = { request, expectedRevision: state.revision, state: "pending" };
+    this.options.write(() =>
+      ledger.atomic(() => {
+        ledger.createContinuation({ ...candidate, hostActionId: request.id });
+        ledger.aliasFinish({
+          id: input.requestId,
+          intentId: candidate.id,
+          takeoverId,
+          agentId,
+          expectedRevision: input.expectedRevision,
+        });
+        ledger.save(
+          {
+            ...state,
+            revision: state.revision + 1,
+            phase: "fencing",
+            actionId: request.id,
+            continuationId: candidate.id,
+          },
+          state.revision,
+          operation,
+        );
+      }),
+    );
+    return this.run(agentId, async () => this.finish(operation, await this.observe(request, false), false));
+  }
+  private completeStopped(
+    state: BrowserState,
+    intent: BrowserContinuation,
+    alias?: { id: string; intentId: string; takeoverId: string; agentId: string; expectedRevision: number },
+  ): BrowserSnapshot {
+    if (!stopped(state)) throw new RuntimeServiceError("缺少宿主停止证明。", 409);
+    const ledger = this.options.store.browsers;
+    const ready: BrowserContinuation = {
+      ...intent,
+      proof: { kind: "host-stopped", ...state.stopProof! },
+      state: this.isSuppressed(intent) ? "suppressed-cancelled" : "pending",
+      error: undefined,
+    };
+    this.options.write(() =>
+      ledger.atomic(() => {
+        if (!ledger.continuation(intent.id)) ledger.createContinuation(intent);
+        if (alias) ledger.aliasFinish(alias);
+        ledger.saveContinuation(ready);
+        ledger.save(
+          {
+            agentId: state.agentId,
+            revision: state.revision + 1,
+            phase: "idle",
+            hostInstanceId: state.hostInstanceId,
+            runtimeInstanceId: state.runtimeInstanceId,
+            stopProof: state.stopProof,
+            continuationId: intent.id,
+            actionId: state.actionId,
+          },
+          state.revision,
+        );
+      }),
+    );
+    this.options.continuationReady?.();
+    return { ...this.snapshot(state.agentId), continuation: this.continuation(intent.id) };
   }
   takeOver(
     agentId: string,
@@ -150,13 +330,17 @@ export class BrowserService {
   }
   /** Explicit POST performs only inspect: neither control kind is ever resent here. */
   reconcile(agentId: string, id: string): Promise<BrowserSnapshot> {
-    this.writable();
+    this.options.assertWritable();
+    if (this.sealed) throw new RuntimeServiceError("服务已封闭。", 503);
     this.agent(agentId);
     this.freeFlight(agentId);
     const operation = this.operation(id),
       state = this.options.store.browsers.state(agentId);
     if (operation.request.agentId !== agentId || !state || state.actionId !== id)
       throw new RuntimeServiceError("控制记录不属于当前浏览器状态。", 409);
+    if (operation.request.kind === "finish" && stopped(state))
+      return Promise.resolve(this.completeStopped(state, this.continuation(state.continuationId!)));
+    this.writable();
     if (operation.request.hostInstanceId !== this.options.host!.instanceId)
       throw new RuntimeServiceError("浏览器宿主实例已变化，不能以新实例确认旧操作。", 409);
     return this.run(agentId, async () => {
@@ -283,7 +467,13 @@ export class BrowserService {
           if (!this.hostOnline) return undefined;
           if (this.sealed) return inspect ? undefined : { ...request, state: "not-applied" as const };
           const wire = structuredClone(request);
-          return inspect ? host.inspect(wire) : request.kind === "grant" ? host.grant(wire) : host.fence(wire);
+          return inspect
+            ? host.inspect(wire)
+            : request.kind === "grant"
+              ? host.grant(wire)
+              : request.kind === "finish"
+                ? host.finish(wire)
+                : host.fence(wire);
         }),
         "浏览器控制回执暂未确认。",
       );
@@ -310,6 +500,44 @@ export class BrowserService {
     )
       receipt = undefined;
     if (state.actionId !== operation.request.id) throw new Error("Browser control state changed during operation");
+    if (operation.request.kind === "finish") {
+      const ledger = this.options.store.browsers;
+      const intent = this.continuation(state.continuationId!);
+      const applied = receipt?.state === "applied" && !this.sealed;
+      const nextIntent: BrowserContinuation = {
+        ...intent,
+        state: applied ? (this.isSuppressed(intent) ? "suppressed-cancelled" : "pending") : "await-host",
+        ...(applied ? { proof: { kind: "host-finish", actionId: operation.request.id } } : {}),
+        error: applied ? undefined : "人工完成结果尚待核对，不会重复提交。",
+      };
+      const finished: BrowserOperation = {
+        ...operation,
+        state: receipt?.state ?? "unknown",
+        ...(receipt ? { receipt } : {}),
+      };
+      this.options.write(() =>
+        ledger.atomic(() => {
+          ledger.saveContinuation(nextIntent);
+          ledger.save(
+            applied
+              ? {
+                  agentId: state.agentId,
+                  revision: state.revision + 1,
+                  phase: "idle",
+                  hostInstanceId: state.hostInstanceId,
+                  runtimeInstanceId: state.runtimeInstanceId,
+                  actionId: operation.request.id,
+                  continuationId: intent.id,
+                }
+              : { ...state, revision: state.revision + 1, phase: "fenced", error: nextIntent.error },
+            state.revision,
+            finished,
+          );
+        }),
+      );
+      if (applied) this.options.continuationReady?.();
+      return this.snapshot(state.agentId);
+    }
     const applied = receipt?.state === "applied",
       rejected = receipt?.state === "not-applied";
     let phase: BrowserState["phase"] = "fenced";

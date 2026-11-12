@@ -9,7 +9,7 @@ import type {
   RuntimeEvent,
   RuntimeOptions,
 } from "./contracts.js";
-import { EngineFailure } from "./contracts.js";
+import { BeforeStartCancellation, EngineFailure } from "./contracts.js";
 
 interface Entry {
   value: Execution;
@@ -193,7 +193,10 @@ export class Runtime {
       if (entry.cancelRequested) return;
       this.start(entry);
     } catch (error) {
-      this.finish(entry, { status: "failed", error: this.message(error) });
+      this.finish(entry, {
+        status: error instanceof BeforeStartCancellation ? "cancelled" : "failed",
+        error: this.message(error),
+      });
     }
   }
 

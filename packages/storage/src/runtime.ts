@@ -306,7 +306,7 @@ export class RuntimeStorage {
       return this.event({ type: "conversation.updated", conversation });
     });
   }
-  createExecution(execution: Execution): RuntimeEventEnvelope {
+  createExecution(execution: StoredExecution): RuntimeEventEnvelope {
     return this.transaction(() => {
       this.storage.db
         .prepare("INSERT INTO runtime_executions(id,conversation_id,agent_id,status,payload) VALUES(?,?,?,?,?)")

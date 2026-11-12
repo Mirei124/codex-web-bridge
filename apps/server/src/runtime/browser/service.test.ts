@@ -42,6 +42,7 @@ function fixture(hostEnabled = true) {
     instanceId: "host-1",
     grant: vi.fn(async (request) => applied(request)),
     fence: vi.fn(async (request) => applied(request)),
+    finish: vi.fn(async (request) => applied(request)),
     inspect: vi.fn(async (request) => applied(request)),
     close: vi.fn(async () => undefined),
   } satisfies BrowserHostPort;

@@ -115,6 +115,7 @@ export async function startRuntime(options: RuntimeOptions, cron = true, instanc
     const address = await app.listen({ host: "127.0.0.1", port });
     if (cron) service.cron.start();
     if (cron) service.groups.start();
+    service.startBrowserContinuations();
     return { address, service, stop };
   } catch (error) {
     await stop();

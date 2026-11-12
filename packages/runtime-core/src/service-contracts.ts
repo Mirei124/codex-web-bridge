@@ -3,6 +3,13 @@ import type { ResourceVersion } from "./resource-contracts.js";
 import type { Agent, Conversation, Execution, ExecutionStatus, RuntimeEvent } from "./contracts.js";
 
 export interface StoredExecution extends Omit<Execution, "status"> {
+  readonly origin?: {
+    readonly kind: "browser-continuation";
+    readonly intentId: string;
+    readonly takeoverId: string;
+    readonly sourceExecutionId: string;
+    readonly sourceAttempt: number;
+  };
   readonly status: ExecutionStatus | "unknown" | "paused";
   readonly nativeTurnId?: string;
   readonly configuration?: EngineConfigurationReference;

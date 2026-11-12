@@ -10,10 +10,23 @@ const object = (properties: object, required: string[]) => ({
 });
 export function registerBrowserApi(app: FastifyInstance, service: BrowserService): void {
   app.addHook("preValidation", async (request) => {
+    if (
+      request.method === "POST" &&
+      request.url.split("?")[0] === "/executions" &&
+      request.body &&
+      typeof request.body === "object" &&
+      Object.keys(request.body).some((key) => !["id", "conversationId", "input"].includes(key))
+    )
+      throw new RuntimeServiceError("普通执行不接受来源或其它内部元数据。", 400);
     if (request.method !== "POST" || !request.url.startsWith("/browsers/")) return;
     const takeover = /^\/browsers\/agents\/[^/]+\/takeovers(?:\?|$)/.test(request.url);
+    const finish = /^\/browsers\/agents\/[^/]+\/takeovers\/[^/]+\/finish(?:\?|$)/.test(request.url);
     const body = request.body;
-    const allowed = takeover ? ["id", "expectedRevision", "expectedLeaseId"] : [];
+    const allowed = finish
+      ? ["requestId", "expectedRevision"]
+      : takeover
+        ? ["id", "expectedRevision", "expectedLeaseId"]
+        : [];
     if (
       body !== undefined &&
       (!body ||
@@ -24,6 +37,25 @@ export function registerBrowserApi(app: FastifyInstance, service: BrowserService
       throw new RuntimeServiceError("浏览器控制请求包含不支持的字段。", 400);
   });
   app.get("/browsers", async () => service.list());
+  app.get<{ Params: { id: string } }>(
+    "/browsers/continuations/:id",
+    { schema: { params: object({ id }, ["id"]) } },
+    async (request) => service.continuation(request.params.id),
+  );
+  app.post<{ Params: { agentId: string; takeoverId: string }; Body: { requestId: string; expectedRevision: number } }>(
+    "/browsers/agents/:agentId/takeovers/:takeoverId/finish",
+    {
+      bodyLimit: 4096,
+      schema: {
+        params: object({ agentId: id, takeoverId: id }, ["agentId", "takeoverId"]),
+        body: object({ requestId: id, expectedRevision: { type: "integer", minimum: 1 } }, [
+          "requestId",
+          "expectedRevision",
+        ]),
+      },
+    },
+    async (request) => service.completeTakeover(request.params.agentId, request.params.takeoverId, request.body),
+  );
   app.get<{ Params: { agentId: string } }>(
     "/browsers/agents/:agentId",
     { schema: { params: object({ agentId: id }, ["agentId"]) } },

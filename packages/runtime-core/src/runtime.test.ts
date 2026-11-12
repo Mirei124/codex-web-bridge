@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { EngineFailure, Runtime } from "./index.js";
+import { BeforeStartCancellation, EngineFailure, Runtime } from "./index.js";
 import type { BuiltInModuleContext, EngineAdapter, EngineStartRequest, RuntimeOptions } from "./index.js";
 
 function deferred<T>() {
@@ -43,6 +43,18 @@ function fixture(options: Partial<RuntimeOptions> = {}) {
 }
 
 describe("Runtime scheduling", () => {
+  it("cancels before start without self-wait, adapter invocation or retries and advances FIFO", async () => {
+    const { runtime, starts, submit } = fixture({
+      authorize: (execution) => {
+        if (execution.id === "cancelled") throw new BeforeStartCancellation("suppressed");
+      },
+    });
+    submit("cancelled");
+    submit("next");
+    await flush();
+    expect(runtime.getExecution("cancelled")).toMatchObject({ status: "cancelled", attempts: 0 });
+    expect(starts.map((start) => start.request.execution.id)).toEqual(["next"]);
+  });
   it("resumes only settled never-started entries without resetting an attempted execution", async () => {
     let deny = true;
     const { runtime, submit, starts } = fixture({
