@@ -102,3 +102,29 @@ SDK0.3.321 和受控回环模型，独立完成11组 HTTP/SQLite/原生请求验
 本机群聊基础已验证；跨设备成员、受限 @ 工具、助理分派、自动50回合门禁，以及
 Electron 窄桥/群聊页仍待实现。群编辑/成员变更、删除和历史分页本批未接入；当前快照
 读取全部群记录，暂不宣称大历史性能。Memory 整理/额外上下文注入仍后置，子话题不做。
+
+## 跨设备成员检查点计划
+
+用户继续授权，并询问是否需要新设备。当前先用隔离 SSH 服务、真实回环转发、独立
+本机/远端数据和真实 CLI 调试；真实主机的网络、系统路径、权限与部署另做实际验收，
+不将受控 SSH fixture 视为真实设备部署完成。本批仅跨设备显式 @，不接群工具/分派/UI。
+
+- 本机持久 coordinatorId，执行设备持久 dataId，正常服务重启不改变；每次 runtime
+  instanceId 仍绑定当前连接/请求。新实例只读比对既有 worker binding 和 dataId 后继续，
+  缺失或不符不自动重建、切换身份或重放。
+- 允许先创建空群，再以具名 remote-members 操作登记远端成员。先保存固定 setup 身份，
+  通过已有 SSH/目录选择凭据调用固定 worker binding API；未知只读查原 binding，
+  明确拒绝才允许用户重新选择目录重试。
+- 远端 worker 独立于 GroupService 协调器，仅保存所属 binding 与投递 receipt，并向原
+  Agent FIFO 入队。禁止普通执行/插话接口绕过专用会话；不向模型暴露全局 token，
+  不添加通用 HTTP、反向公网入口或自动远端启停。
+- 每条远端投递在本机冻结身份和输入；远端 receipt 与 queued 执行同事务保存。接收
+  owner/group/member/Agent/conversation/dataId/inputHash/executionId 全部吻合才确认；
+  回执丢失只查原 receipt。离线或 busy 且尚未发送时保持阻塞，不能误报已执行或全局故障。
+- 暂停先同步落盘，再等待已经发出的 admission 收尾；暂停后未发项不能开始新提交，
+  已入队继续。关停先封群派发并等待在途 admission，再严格停止所管理远端。
+- 成员与会话唯一性按设备作用域区分，不为远端 Agent 伪造本机 Agent；迁移保留此前
+  本机群数据。旧本机回归、同数据重启与新数据误连需分别验证。
+
+远端专用固定接口计划为 `/group-workers/bindings` 及其单 binding/delivery 查询和提交；
+本机通过已有实例绑定转发调用，远端 GroupService 仍禁止协调群聊。
