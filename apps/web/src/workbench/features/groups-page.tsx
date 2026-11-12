@@ -473,7 +473,10 @@ export function GroupsPage({
                                     ? executionLabels[execution.status]
                                     : deliveryLabels[delivery.state]}
                                 </span>
-                                {delivery.error && <p className="form-error">{delivery.error}</p>}
+                                {delivery.error &&
+                                  ["pending", "unknown", "failed", "cancelled"].includes(delivery.state) && (
+                                    <p className="form-error">{delivery.error}</p>
+                                  )}
                                 {member?.remote && ["active", "unknown", "dispatching"].includes(delivery.state) && (
                                   <Button
                                     type="button"

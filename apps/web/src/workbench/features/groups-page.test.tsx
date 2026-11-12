@@ -291,3 +291,45 @@ it("preserves history scroll on new messages and provides an explicit jump inste
   fireEvent.click(screen.getByRole("button", { name: "有新消息，跳到最新" }));
   expect(list.scrollTop).toBeGreaterThan(100);
 });
+it("hides historical delivery errors after reconciliation succeeds while keeping current failures visible", async () => {
+  const f = setup();
+  await screen.findByRole("heading", { name: "设计群" });
+  const error = "远端群投递暂不可确认，请连接后只读核对；不会自动重发。";
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      {
+        id: "recovered-trigger",
+        groupId: "g",
+        sequence: 1,
+        author: "user",
+        text: "恢复执行",
+        mentions: ["member"],
+        createdAt: "now",
+      },
+    ],
+    deliveries: [
+      {
+        id: "recovered-delivery",
+        groupId: "g",
+        memberId: "member",
+        executionId: "recovered-execution",
+        triggerMessageId: "recovered-trigger",
+        state: "unknown",
+        error,
+      },
+    ],
+  };
+  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  await screen.findByText(error);
+  for (const state of ["active", "completed"] as const) {
+    f.groups.g = { ...f.groups.g, deliveries: [{ ...f.groups.g.deliveries[0], state }] };
+    fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+    await screen.findByText(state === "completed" ? /助手一 · 本机 · 已完成/ : /助手一 · 本机 · 已入队 \/ 执行中/);
+    await waitFor(() => expect(screen.queryByText(error)).not.toBeInTheDocument());
+    expect(f.groups.g.deliveries[0].error).toBe(error);
+  }
+  f.groups.g = { ...f.groups.g, deliveries: [{ ...f.groups.g.deliveries[0], state: "failed", error: "当前执行失败" }] };
+  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  await screen.findByText("当前执行失败");
+});
