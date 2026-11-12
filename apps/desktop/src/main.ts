@@ -13,6 +13,8 @@ import {
   claudeImportInput,
   engineConfigurationTarget,
   nativeImportInput,
+  chatgptAuthImportInput,
+  chatgptAuthConfirmationInput,
   nativeImportPreviewId,
   agentEngineConfigurationInput,
   cronPlanInput,
@@ -54,7 +56,8 @@ const selectedDirectories = new Set<string>();
 const selectedSkillDirectories = new Set<string>();
 const selectedNativeConfigs = new Set<string>(),
   selectedNativeAuthFiles = new Set<string>(),
-  authorizedImportPreviews = new Set<string>();
+  authorizedImportPreviews = new Set<string>(),
+  authorizedChatgptPreviews = new Map<string, string>();
 const contentSecurityPolicy =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'";
 
@@ -287,6 +290,15 @@ else {
       });
       handle("workbench:confirm-codex-import", (value) =>
         host.confirmCodexImport(nativeImportPreviewId(value, authorizedImportPreviews)),
+      );
+      handle("workbench:preview-chatgpt-auth-import", async (value) => {
+        const input = chatgptAuthImportInput(value, selectedNativeAuthFiles),
+          preview = await host.previewChatgptAuthImport(input);
+        authorizedChatgptPreviews.set(engineConfigurationId(preview.id), input.id);
+        return preview;
+      });
+      handle("workbench:confirm-chatgpt-auth-import", (value) =>
+        host.confirmChatgptAuthImport(chatgptAuthConfirmationInput(value, authorizedChatgptPreviews)),
       );
       handle("workbench:create-engine-configuration", (value) =>
         host.createEngineConfiguration(engineConfigurationInput(value)),

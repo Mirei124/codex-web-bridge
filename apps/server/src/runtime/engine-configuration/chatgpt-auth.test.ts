@@ -1,13 +1,14 @@
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { EngineConfigurationService } from "./service.js";
 import { readChatgptAuthentication, chatgptEndpoint } from "./chatgpt-auth.js";
 import { parseNativeCodex } from "./parse.js";
 import { prepareOwnedHome, redact, ownedEnvironment } from "./launch.js";
 const directories: string[] = [];
 afterEach(async () => {
+  vi.unstubAllEnvs();
   for (const dir of directories.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 const token = (claims: object) =>
@@ -63,6 +64,8 @@ it("imports only external access auth and keeps provider credentials off native 
   expect(JSON.stringify(preview)).not.toContain(profile.authentication.accessToken);
   expect(JSON.stringify(summary)).not.toContain("account-one");
   expect(redact(profile.authentication.accessToken, profile)).toBe("[REDACTED]");
+  vi.stubEnv("CWB_AUTH_LEAK", profile.authentication.accessToken);
+  expect(ownedEnvironment(join(dir, "native"), profile).CWB_AUTH_LEAK).toBeUndefined();
   expect(ownedEnvironment(join(dir, "native"), profile).CWB_CODEX_API_KEY).toBeUndefined();
   expect(await readFile(authPath, "utf8")).toBe(source);
 });
@@ -134,4 +137,24 @@ it("does not clear a known invalid token through metadata edits or importing the
   expect(() => service.previewChatgptAuth(first.id, 2, authPath)).toThrow("重新登录");
   service.store.invalidate(first.id, 2);
   expect(service.list()[0].needsReimport).toBe(true);
+});
+
+it("invalidates all already saved revisions sharing a token but preserves a separately imported fresh token", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cwb-chatgpt-concurrent-"));
+  directories.push(dir);
+  const configPath = join(dir, "config.toml"),
+    authPath = join(dir, "auth.json");
+  await writeFile(configPath, 'model="gpt-fixture"');
+  await writeFile(authPath, auth());
+  const service = new EngineConfigurationService(join(dir, "app")),
+    first = service.confirmNativeImport(service.previewNativeImport({ configPath, authPath }).id);
+  service.update(first.id, { expectedRevision: 1, name: "Renamed before old execution fails", model: "gpt-fixture" });
+  service.store.invalidate(first.id, 1);
+  expect(service.list()[0]).toMatchObject({ revision: 2, needsReimport: true });
+  expect(service.store.invalidated(first.id, 2)).toBe(true);
+  await writeFile(authPath, auth(Math.floor(Date.now() / 1000) + 7200));
+  const fresh = service.confirmChatgptAuth(first.id, service.previewChatgptAuth(first.id, 2, authPath).id);
+  expect(fresh.needsReimport).toBe(false);
+  service.store.invalidate(first.id, 1);
+  expect(service.list()[0]).toMatchObject({ revision: 3, needsReimport: false });
 });

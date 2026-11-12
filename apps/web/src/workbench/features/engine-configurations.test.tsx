@@ -161,3 +161,119 @@ it("rechecks the workspace binding when a save acknowledgement arrives after lea
   pending.resolve({ agentId: "a", configurationId: summary.id });
   await waitFor(() => expect(onBound).toHaveBeenCalledOnce());
 });
+it("reimports ChatGPT auth using the picker, retries only the same confirmation and preserves drafts", async () => {
+  const bridge = setup(),
+    profile: EngineConfigurationSummary = {
+      ...summary,
+      authentication: "chatgpt",
+      endpointOrigin: "https://chatgpt.com",
+      needsReimport: true,
+      expiresAt: Date.now() + 3600000,
+    };
+  bridge.engineConfigurations.mockResolvedValue([profile]);
+  bridge.chooseNativeEngineFile.mockResolvedValue("/selected/auth.json");
+  bridge.previewChatgptAuthImport.mockResolvedValue({
+    id: "auth-preview",
+    supported: true,
+    authentication: "chatgpt",
+    model: profile.model,
+    endpointOrigin: profile.endpointOrigin,
+    issues: [],
+    exclusions: ["只更新登录信息"],
+  });
+  bridge.confirmChatgptAuthImport.mockRejectedValueOnce(new Error("连接中断"));
+  bridge.confirmChatgptAuthImport.mockResolvedValueOnce({ ...profile, revision: 2, needsReimport: false });
+  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: /工作连接/ }));
+  expect(screen.getByLabelText("Responses 接口地址")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText("认证方式")).toBeDisabled();
+  expect(screen.getByLabelText("认证方式")).toHaveValue("keep");
+  expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "未保存名称" } });
+  fireEvent.click(screen.getByRole("button", { name: "重新导入登录文件" }));
+  fireEvent.click(screen.getByRole("button", { name: "选择新的 auth.json 并预览" }));
+  await screen.findByRole("heading", { name: "可以更新登录" });
+  expect(bridge.previewChatgptAuthImport).toHaveBeenCalledWith({
+    id: profile.id,
+    expectedRevision: 1,
+    authPath: "/selected/auth.json",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "确认更新登录" }));
+  await screen.findByRole("button", { name: "核对登录更新结果" });
+  expect(screen.getByRole("button", { name: "选择新的 auth.json 并预览" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "取消登录导入" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "保存配置" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "核对登录更新结果" }));
+  await screen.findByText(/已更新此配置的登录信息/);
+  expect(bridge.confirmChatgptAuthImport.mock.calls).toEqual([
+    [{ id: profile.id, previewId: "auth-preview" }],
+    [{ id: profile.id, previewId: "auth-preview" }],
+  ]);
+  expect(screen.getByLabelText("配置名称")).toHaveValue("未保存名称");
+  expect(bridge.sendMessage).not.toHaveBeenCalled();
+});
+it("keeps ChatGPT auth when editing metadata and retains a stale draft while a newer server profile is read", async () => {
+  const bridge = setup(),
+    profile: EngineConfigurationSummary = {
+      ...summary,
+      authentication: "chatgpt",
+      endpointOrigin: "https://chatgpt.com",
+      needsReimport: true,
+    };
+  bridge.engineConfigurations.mockResolvedValue([profile]);
+  bridge.updateEngineConfiguration.mockResolvedValue({ ...profile, revision: 2, name: "edited" });
+  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: /工作连接/ }));
+  fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "edited" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+  await waitFor(() => expect(bridge.updateEngineConfiguration).toHaveBeenCalledOnce());
+  expect(bridge.updateEngineConfiguration.mock.calls[0][0]).toMatchObject({
+    id: profile.id,
+    expectedRevision: 1,
+    name: "edited",
+    authentication: undefined,
+    baseUrl: undefined,
+  });
+  bridge.engineConfigurations.mockResolvedValue([{ ...profile, revision: 3, name: "external" }]);
+  fireEvent.click(screen.getByRole("button", { name: "重新读取配置" }));
+  await screen.findByRole("button", { name: /external/ });
+  expect(screen.getByLabelText("配置名称")).toHaveValue("edited");
+  expect(screen.getByRole("button", { name: "重新导入登录文件" })).toBeDisabled();
+  expect(bridge.confirmChatgptAuthImport).not.toHaveBeenCalled();
+});
+it("keeps unknown login confirmation reachable when a later read no longer contains the profile", async () => {
+  const bridge = setup(),
+    profile: EngineConfigurationSummary = {
+      ...summary,
+      authentication: "chatgpt",
+      endpointOrigin: "https://chatgpt.com",
+    };
+  bridge.engineConfigurations.mockResolvedValue([profile]);
+  bridge.chooseNativeEngineFile.mockResolvedValue("/selected/auth.json");
+  bridge.previewChatgptAuthImport.mockResolvedValue({
+    id: "auth-preview",
+    supported: true,
+    authentication: "chatgpt",
+    model: profile.model,
+    endpointOrigin: profile.endpointOrigin,
+    issues: [],
+    exclusions: [],
+  });
+  bridge.confirmChatgptAuthImport
+    .mockRejectedValueOnce(new Error("unknown response"))
+    .mockRejectedValueOnce(Object.assign(new Error("配置已删除"), { statusCode: 410 }));
+  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: /工作连接/ }));
+  fireEvent.click(screen.getByRole("button", { name: "重新导入登录文件" }));
+  fireEvent.click(screen.getByRole("button", { name: "选择新的 auth.json 并预览" }));
+  await screen.findByRole("heading", { name: "可以更新登录" });
+  fireEvent.click(screen.getByRole("button", { name: "确认更新登录" }));
+  await screen.findByRole("button", { name: "核对登录更新结果" });
+  bridge.engineConfigurations.mockResolvedValue([]);
+  fireEvent.click(screen.getByRole("button", { name: "重新读取配置" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /工作连接/ })).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "核对登录更新结果" }));
+  await screen.findByText("配置已删除");
+  expect(bridge.confirmChatgptAuthImport.mock.calls[1][0]).toEqual({ id: profile.id, previewId: "auth-preview" });
+  expect(screen.getByRole("button", { name: "新建配置" })).toBeEnabled();
+});

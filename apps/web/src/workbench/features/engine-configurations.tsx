@@ -80,6 +80,13 @@ export function EngineConfigurations({
   const setConfigPath = (path: string) => setImportPaths((current) => ({ ...current, [importEngine]: path }));
   const [authPath, setAuthPath] = useState<string>();
   const [preview, setPreview] = useState<EngineImportPreview>();
+  const [authImport, setAuthImport] = useState<{
+    id: string;
+    revision: number;
+    path?: string;
+    preview?: EngineImportPreview;
+    unknown?: boolean;
+  }>();
   const [importUnknown, setImportUnknown] = useState(false);
   const lifecycle = useRef(0),
     reads = useRef(0);
@@ -139,8 +146,9 @@ export function EngineConfigurations({
     }
   };
   const save = async () => {
+    const chatgpt = profiles.find((profile) => profile.id === draft.id)?.authentication === "chatgpt";
     const authentication =
-      draft.auth === "keep"
+      chatgpt || draft.auth === "keep"
         ? undefined
         : draft.auth === "none"
           ? { kind: "none" as const }
@@ -163,7 +171,7 @@ export function EngineConfigurations({
             expectedRevision: draft.revision,
             name: draft.name,
             model: draft.model,
-            baseUrl: draft.baseUrl || undefined,
+            baseUrl: chatgpt ? undefined : draft.baseUrl || undefined,
             ...(draft.engine === "codex" ? { reasoningEffort: draft.effort || undefined } : {}),
             authentication,
           });
@@ -198,7 +206,8 @@ export function EngineConfigurations({
     });
   };
   const current = profiles.find((value) => value.id === draft.id);
-  const locked = busy || !!uncertain;
+  const chatgpt = current?.authentication === "chatgpt";
+  const locked = busy || !!uncertain || !!authImport?.unknown;
   return (
     <section className="engine-configurations" hidden={!active} aria-label="引擎配置">
       <header className="workspace-header">
@@ -262,9 +271,20 @@ export function EngineConfigurations({
                 <span>{value.model}</span>
                 <small>{value.endpointOrigin}</small>
                 <small>
-                  {engineLabel(value.engine)} · {value.authentication === "none" ? "无认证" : "API Key"}
+                  {engineLabel(value.engine)} ·{" "}
+                  {value.authentication === "none"
+                    ? "无认证"
+                    : value.authentication === "chatgpt"
+                      ? "ChatGPT 登录"
+                      : "API Key"}
                   {value.engine === "codex" ? ` · ${value.reasoningEffort ?? "引擎模型默认"}` : ""}
                 </small>
+                {value.authentication === "chatgpt" && (
+                  <small>
+                    {value.needsReimport ? "登录失效或已到期，需重新导入" : "登录凭据已导入"}
+                    {value.expiresAt ? ` · 到期 ${new Date(value.expiresAt).toLocaleString()}` : ""}
+                  </small>
+                )}
               </button>
             ))}
           </aside>
@@ -278,6 +298,149 @@ export function EngineConfigurations({
               }}
             >
               <h2>{draft.revision === undefined ? "新建配置" : (current?.name ?? "编辑配置")}</h2>
+              {(chatgpt || (authImport?.unknown && authImport.id === draft.id)) && (
+                <section className="engine-conflict" aria-label="ChatGPT 登录管理">
+                  <p>
+                    ChatGPT 登录 ·{" "}
+                    {!current
+                      ? "原配置已变化，请核对已提交的登录更新"
+                      : current.needsReimport
+                        ? "登录失效或已到期，请重新导入"
+                        : "登录凭据已导入"}
+                    {current?.expiresAt ? ` · 到期 ${new Date(current.expiresAt).toLocaleString()}` : ""}
+                  </p>
+                  <p className="muted">
+                    请先在原生 Codex 中运行 codex login 重新登录，再选择新的
+                    auth.json。应用不会自动登录或刷新。后续新执行使用新凭据；待核对的执行请先在会话核对状态，不会自动重放。
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      locked || !ready || !!latest || !current || !chatgpt || draft.revision !== current.revision
+                    }
+                    onClick={() => {
+                      if (!current) return;
+                      setAuthImport({ id: current.id, revision: current.revision });
+                      setError(undefined);
+                      setNotice(undefined);
+                    }}
+                  >
+                    重新导入登录文件
+                  </Button>
+                  {authImport?.id === draft.id && (
+                    <div>
+                      <Label htmlFor="chatgpt-auth-path">新的 auth.json</Label>
+                      <Input id="chatgpt-auth-path" readOnly value={authImport.path ?? ""} />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busy || !!authImport.unknown || !ready}
+                        onClick={() =>
+                          void operation(async () => {
+                            const path = await bridge.chooseNativeEngineFile("auth");
+                            if (!path) return;
+                            const intent = { id: authImport.id, revision: authImport.revision, path };
+                            setAuthImport(intent);
+                            try {
+                              const preview = await bridge.previewChatgptAuthImport({
+                                id: intent.id,
+                                expectedRevision: intent.revision,
+                                authPath: path,
+                              });
+                              setAuthImport({ ...intent, preview });
+                            } catch (failure) {
+                              if ((failure as { statusCode?: number })?.statusCode === 409) {
+                                const values = await refresh();
+                                setAuthImport(undefined);
+                                setLatest(values.find((value) => value.id === intent.id));
+                              }
+                              throw failure;
+                            }
+                          })
+                        }
+                      >
+                        选择新的 auth.json 并预览
+                      </Button>
+                      {authImport.preview && (
+                        <section aria-label="登录导入预览">
+                          <h3>{authImport.preview.supported ? "可以更新登录" : "当前无法更新登录"}</h3>
+                          <p>
+                            认证：ChatGPT 登录 · 模型：{authImport.preview.model ?? "未识别"} · 接口：
+                            {authImport.preview.endpointOrigin ?? "未识别"}
+                          </p>
+                          {authImport.preview.issues.length > 0 && (
+                            <ul>
+                              {authImport.preview.issues.map((issue, index) => (
+                                <li key={index}>{issue}</li>
+                              ))}
+                            </ul>
+                          )}
+                          <ul>
+                            {authImport.preview.exclusions.map((exclusion, index) => (
+                              <li key={index}>{exclusion}</li>
+                            ))}
+                          </ul>
+                          {authImport.unknown && (
+                            <p role="status">登录更新结果尚未确认。仅核对同一个确认请求；不能改选文件或切换配置。</p>
+                          )}
+                          <Button
+                            type="button"
+                            disabled={busy || !ready || !authImport.preview.supported}
+                            onClick={() =>
+                              void operation(async () => {
+                                const intent = authImport;
+                                let result: EngineConfigurationSummary;
+                                try {
+                                  result = await bridge.confirmChatgptAuthImport({
+                                    id: intent.id,
+                                    previewId: intent.preview!.id,
+                                  });
+                                } catch (failure) {
+                                  if (!knownRejection(failure)) setAuthImport({ ...intent, unknown: true });
+                                  else if ((failure as { statusCode?: number }).statusCode === 409) {
+                                    setAuthImport(undefined);
+                                    const values = await refresh();
+                                    setLatest(values.find((value) => value.id === intent.id));
+                                  } else setAuthImport({ ...intent, preview: undefined, unknown: false });
+                                  throw failure;
+                                }
+                                setAuthImport(undefined);
+                                setDraft((value) =>
+                                  value.id === result.id
+                                    ? { ...value, revision: result.revision, auth: "keep", key: "", baseUrl: "" }
+                                    : value,
+                                );
+                                setDrafts((existing) => {
+                                  const next = { ...existing };
+                                  delete next[result.id];
+                                  return next;
+                                });
+                                setLatest(undefined);
+                                setNotice(
+                                  "已更新此配置的登录信息，后续新执行使用新凭据。待核对执行请先核对状态，不会自动重放。",
+                                );
+                                onChanged();
+                                await refresh();
+                              })
+                            }
+                          >
+                            {authImport.unknown ? "核对登录更新结果" : "确认更新登录"}
+                          </Button>
+                        </section>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={busy || !!authImport.unknown}
+                        onClick={() => setAuthImport(undefined)}
+                      >
+                        取消登录导入
+                      </Button>
+                    </div>
+                  )}
+                </section>
+              )}
               {uncertain && (
                 <p role="status">保存结果尚未确认。草稿已锁定，核对时仅重试同一个保存请求，不会新建另一份配置。</p>
               )}
@@ -334,14 +497,17 @@ export function EngineConfigurations({
                           : "https://api.openai.com/v1"
                         : "留空以保留原完整地址"
                     }
-                    value={draft.baseUrl}
+                    value={chatgpt ? "https://chatgpt.com/backend-api/codex" : draft.baseUrl}
+                    readOnly={chatgpt}
                     onChange={(event) => change("baseUrl", event.target.value)}
                     aria-describedby="engine-url-hint"
                   />
                   <p id="engine-url-hint" className="muted">
-                    {current
-                      ? `当前站点：${current.endpointOrigin}。留空保留完整接口路径。`
-                      : "填写完整接口地址，不包含查询参数或用户凭据。"}
+                    {chatgpt
+                      ? "ChatGPT登录固定使用官方Codex接口，不能改为其他地址。"
+                      : current
+                        ? `当前站点：${current.endpointOrigin}。留空保留完整接口路径。`
+                        : "填写完整接口地址，不包含查询参数或用户凭据。"}
                   </p>
                 </div>
                 {draft.engine === "codex" && (
@@ -364,8 +530,15 @@ export function EngineConfigurations({
                 )}
                 <div className="field">
                   <Label htmlFor="engine-auth">认证方式</Label>
-                  <select id="engine-auth" value={draft.auth} onChange={(event) => change("auth", event.target.value)}>
-                    {draft.revision !== undefined && <option value="keep">保留现有认证</option>}
+                  <select
+                    id="engine-auth"
+                    disabled={chatgpt}
+                    value={chatgpt ? "keep" : draft.auth}
+                    onChange={(event) => change("auth", event.target.value)}
+                  >
+                    {draft.revision !== undefined && (
+                      <option value="keep">{chatgpt ? "保留 ChatGPT 登录" : "保留现有认证"}</option>
+                    )}
                     <option value="api-key">{draft.revision === undefined ? "API Key" : "替换 API Key"}</option>
                     {draft.engine === "codex" && <option value="none">无认证</option>}
                   </select>
@@ -375,7 +548,7 @@ export function EngineConfigurations({
                     Claude 使用 API Key 原生直连，工具环境可继承所选密钥。暂不支持 Bearer、OAuth 或无认证。
                   </p>
                 )}
-                {draft.auth === "api-key" && (
+                {!chatgpt && draft.auth === "api-key" && (
                   <div className="field">
                     <Label htmlFor="engine-key">API Key</Label>
                     <Input
@@ -421,7 +594,7 @@ export function EngineConfigurations({
                 </div>
               )}
               <div className="form-actions">
-                <Button type="submit" disabled={busy || !ready || !!latest}>
+                <Button type="submit" disabled={busy || !!authImport?.unknown || !ready || !!latest}>
                   {busy ? "正在保存…" : uncertain ? "核对保存结果" : "保存配置"}
                 </Button>
                 {draft.revision !== undefined && (
@@ -465,8 +638,9 @@ export function EngineConfigurations({
             <div className="engine-profile-form">
               <h2>一次性导入</h2>
               <p className="muted">
-                只读选择的原生文件，预览后确认导入。之后不再跟踪或覆盖原生配置。Claude 只读导入 settings.json
-                中明确的模型、服务地址与 API Key，不读取登录认证文件。
+                只读选择的原生文件，预览后确认导入。之后不再跟踪或覆盖原生配置。Codex可导入API
+                Key或auth.json中的ChatGPT登录；登录失效后需在原生Codex重新登录，再显式导入。Claude 只读导入
+                settings.json 中明确的模型、服务地址与 API Key，不读取登录认证文件。
               </p>
               <div className="field">
                 <Label htmlFor="import-engine">导入引擎</Label>

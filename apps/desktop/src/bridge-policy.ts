@@ -361,3 +361,23 @@ export function nativeImportPreviewId(value: unknown, authorized: ReadonlySet<st
   if (!authorized.has(id)) throw new DesktopValidationError("请先预览已选择的原生配置文件。");
   return id;
 }
+
+export function chatgptAuthImportInput(value: unknown, authFiles: ReadonlySet<string>) {
+  const input = record(value, ["id", "expectedRevision", "authPath"]);
+  if (typeof input.authPath !== "string" || !authFiles.has(input.authPath))
+    throw new DesktopValidationError("请先使用原生文件选择器选择auth.json。");
+  if (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 1)
+    throw new DesktopValidationError("配置版本无效。");
+  return {
+    id: engineConfigurationId(input.id),
+    expectedRevision: input.expectedRevision as number,
+    authPath: input.authPath,
+  };
+}
+export function chatgptAuthConfirmationInput(value: unknown, authorized: ReadonlyMap<string, string>) {
+  const input = record(value, ["id", "previewId"]),
+    id = engineConfigurationId(input.id),
+    previewId = engineConfigurationId(input.previewId);
+  if (authorized.get(previewId) !== id) throw new DesktopValidationError("请先预览此配置所选择的登录文件。");
+  return { id, previewId };
+}

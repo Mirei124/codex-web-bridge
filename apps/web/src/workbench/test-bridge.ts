@@ -108,6 +108,20 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
+    previewChatgptAuthImport: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["previewChatgptAuthImport"]>[0],
+      ): ReturnType<DesktopBridge["previewChatgptAuthImport"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    confirmChatgptAuthImport: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["confirmChatgptAuthImport"]>[0],
+      ): ReturnType<DesktopBridge["confirmChatgptAuthImport"]> => {
+        throw new Error("not configured");
+      },
+    ),
     confirmCodexImport: vi.fn(async (_id: string): ReturnType<DesktopBridge["confirmCodexImport"]> => {
       throw new Error("not configured");
     }),

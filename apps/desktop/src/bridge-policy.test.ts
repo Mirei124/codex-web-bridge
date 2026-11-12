@@ -1,4 +1,9 @@
-import { claudeImportInput, engineConfigurationTarget } from "./bridge-policy.js";
+import {
+  chatgptAuthImportInput,
+  chatgptAuthConfirmationInput,
+  claudeImportInput,
+  engineConfigurationTarget,
+} from "./bridge-policy.js";
 import { describe, expect, it } from "vitest";
 import {
   agentInput,
@@ -200,4 +205,28 @@ it("keeps Claude settings capabilities separate and rejects Codex-only or creden
   expect(engineConfigurationTarget({ id, engine: "claude" })).toEqual({ id, engine: "claude" });
   expect(() => engineConfigurationTarget({ id, engine: "other" })).toThrow();
   expect(agentInput({ id: "claude", engine: "claude" }).engine).toBe("claude");
+});
+
+it("authorizes ChatGPT auth imports only from native-picked files and binds confirmation to the selected config", () => {
+  const id = "00000000-0000-4000-8000-000000000001",
+    other = "00000000-0000-4000-8000-000000000002",
+    previewId = "00000000-0000-4000-8000-000000000003",
+    input = { id, expectedRevision: 1, authPath: "/selected/auth.json" };
+  expect(chatgptAuthImportInput(input, new Set([input.authPath]))).toEqual(input);
+  for (const bad of [
+    { ...input, authPath: "/arbitrary/auth.json" },
+    { ...input, expectedRevision: 0 },
+    { ...input, token: "must-not-pass" },
+  ]) {
+    try {
+      chatgptAuthImportInput(bad, new Set([input.authPath]));
+      throw new Error("should reject");
+    } catch (error) {
+      expect(error).toMatchObject({ statusCode: 400 });
+    }
+  }
+  const authorized = new Map([[previewId, id]]);
+  expect(chatgptAuthConfirmationInput({ id, previewId }, authorized)).toEqual({ id, previewId });
+  expect(() => chatgptAuthConfirmationInput({ id: other, previewId }, authorized)).toThrow("预览");
+  expect(() => chatgptAuthConfirmationInput({ id, previewId: other }, authorized)).toThrow("预览");
 });

@@ -87,6 +87,12 @@ export interface DesktopBridge extends RemoteDesktopBridge {
   confirmClaudeImport(previewId: string): Promise<EngineConfigurationSummary>;
   previewCodexImport(input: { configPath: string; authPath?: string }): Promise<EngineImportPreview>;
   confirmCodexImport(previewId: string): Promise<EngineConfigurationSummary>;
+  previewChatgptAuthImport(input: {
+    id: string;
+    expectedRevision: number;
+    authPath: string;
+  }): Promise<EngineImportPreview>;
+  confirmChatgptAuthImport(input: { id: string; previewId: string }): Promise<EngineConfigurationSummary>;
   createEngineConfiguration(input: EngineConfigurationInput): Promise<EngineConfigurationSummary>;
   updateEngineConfiguration(input: EngineConfigurationUpdate): Promise<EngineConfigurationSummary>;
   deleteEngineConfiguration(id: string | { id: string; engine: "codex" | "claude" }): Promise<void>;

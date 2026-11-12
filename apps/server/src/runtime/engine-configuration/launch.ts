@@ -37,7 +37,11 @@ export function ownedEnvironment(
 ): NodeJS.ProcessEnv {
   const environment = sanitizedEngineEnvironment([
     ...knownSecrets,
-    ...(profile.authentication.kind === "api-key" ? [profile.authentication.key] : []),
+    ...(profile.authentication.kind === "api-key"
+      ? [profile.authentication.key]
+      : profile.authentication.kind === "chatgpt"
+        ? [profile.authentication.accessToken]
+        : []),
   ]);
   environment.CODEX_HOME = home;
   environment.HOME = home;

@@ -363,6 +363,19 @@ export class RuntimeHost extends EventEmitter {
   confirmCodexImport(previewId: string): ReturnType<DesktopBridge["confirmCodexImport"]> {
     return this.call("POST", "/engine-configurations/codex/import-confirm", { previewId });
   }
+  previewChatgptAuthImport(
+    input: Parameters<DesktopBridge["previewChatgptAuthImport"]>[0],
+  ): ReturnType<DesktopBridge["previewChatgptAuthImport"]> {
+    const { id, ...body } = input;
+    return this.call("POST", `/engine-configurations/codex/${encodeURIComponent(id)}/auth-import-preview`, body);
+  }
+  confirmChatgptAuthImport(
+    input: Parameters<DesktopBridge["confirmChatgptAuthImport"]>[0],
+  ): ReturnType<DesktopBridge["confirmChatgptAuthImport"]> {
+    return this.call("POST", `/engine-configurations/codex/${encodeURIComponent(input.id)}/auth-import-confirm`, {
+      previewId: input.previewId,
+    });
+  }
   createEngineConfiguration(
     input: Parameters<DesktopBridge["createEngineConfiguration"]>[0],
   ): ReturnType<DesktopBridge["createEngineConfiguration"]> {
