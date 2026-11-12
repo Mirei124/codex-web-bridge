@@ -192,3 +192,24 @@ native completion新增浏览器清理后，发现持久终态与核心队列终
 已入队但未开始、重启读回均需验证。普通会话保存系统来源元数据，原pending审批仍占执行位；
 群续行不伪真人消息、不重置epoch，保留手动暂停/50回合、原human trigger与同根router决定。
 宕机后只恢复可证明从未开始的项；已有attempt或未知结果均不自动重放。
+
+2B具体协议：新增finish请求及continuation/cancel-marker持久记录，takeover唯一映射固定
+执行/群投递ID，requestId保存原payload身份。live human的finish通过稳定宿主控制动作确认
+人工结束，unknown只inspect同动作；有旧宿主stopProof时，用户显式finish可用该真实关闭
+事实结束旧人工占用，不伪造旧宿主ACK，也不恢复旧lease。取消仅抑制消息，正常结束占用。
+
+取消标记、finish、恢复和模型启动前共同守卫；source completed允许继续，source unknown
+等待核对。原执行pending仍占原FIFO。未开始抑制采用明确的before-start取消信号，由core
+安全完成cancelled/attempt0并推进队列，不能在authorize中等待取消自身entry.ready。
+服务层需先原子保存取消终态、intent及退款事实，core observer不承担持久写入。
+
+现有群投递的(member,trigger)唯一约束需改为(member,admission_key)：普通消息保留
+message:<trigger>，续行使用browser:<intent>。迁移同事务重建deliveries与round_slots，
+保持旧ID、槽位、索引和原rowid相对FIFO顺序，执行foreign_key_check并验证失败回滚。
+这是现有账本结构演进，不引入旧版执行兼容路径或伪群消息。
+
+取消退款仅用于本机browser-continuation、已抑制intent、attempt0、没有该执行nativeTurnId
+且可证明从未进入adapter的槽位；不能一律放宽committed退款。released只退一次，同epoch
+才减used和解除自动上限暂停，manual不变；旧epoch不影响新计数，已有attempt/unknown不退。
+router来源保留原human trigger，同根执行链共享一个不可变dispatch决定，不能换执行ID或
+requestId再造outbox。普通send仍各执行独立，持久上下文和hash校验保持。
