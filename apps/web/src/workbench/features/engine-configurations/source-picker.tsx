@@ -25,7 +25,7 @@ export function EngineSourcePicker({
   const [listing, setListing] = useState<RemoteEngineSourceListing>(),
     [path, setPath] = useState(""),
     [selected, setSelected] = useState<string>(),
-    [busy, setBusy] = useState(false),
+    [busy, setBusy] = useState(true),
     [error, setError] = useState<string>();
   const load = async (next?: string, cursor?: string) => {
     const current = ++ticket.current;
