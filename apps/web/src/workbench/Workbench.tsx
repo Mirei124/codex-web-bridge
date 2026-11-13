@@ -1,4 +1,7 @@
-import { useEffect, useState, useRef, useMemo } from "react";
+import { useEffect, useState, useRef, useMemo, type SetStateAction } from "react";
+import { browserPanelInsets } from "@cwb/desktop-contracts";
+import { BrowserClient } from "./features/browser/client";
+import { BrowserPage } from "./features/browser/page";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
@@ -55,7 +58,12 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const { desktop, snapshot, error, refresh } = useWorkbench(bridge);
   const [selectedAgent, setSelectedAgent] = useState<string>();
   const [selectedConversation, setSelectedConversation] = useState<string>();
-  const [mode, setMode] = useState<
+  const browserClient = useMemo(() => new BrowserClient(bridge), [bridge]);
+  const [browserAgent, setBrowserAgent] = useState<string>();
+  const [navigationError, setNavigationError] = useState<string>();
+  const navigationEpoch = useRef(0);
+  const [mode, setModeState] = useState<
+    | "browser"
     | "devices"
     | "groups"
     | "welcome"
@@ -69,6 +77,28 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
     | "cron"
     | "engine-configurations"
   >("welcome");
+  const setMode = (next: SetStateAction<typeof mode>) => {
+    const target = typeof next === "function" ? next(mode) : next;
+    if (target === mode) return;
+    const epoch = ++navigationEpoch.current;
+    if (!browserClient.hasPanel) {
+      setModeState(target);
+      setNavigationError(undefined);
+      return;
+    }
+    void browserClient
+      .leave()
+      .then(() => {
+        if (epoch === navigationEpoch.current) {
+          setModeState(target);
+          setNavigationError(undefined);
+        }
+      })
+      .catch(() => {
+        if (epoch === navigationEpoch.current)
+          setNavigationError("原网页尚未确认隐藏，暂时保留此页。请再次选择目标页面以重试。");
+      });
+  };
   useEffect(() => {
     if (!selectedAgent && snapshot?.agents[0]) setSelectedAgent(snapshot.agents[0].id);
   }, [selectedAgent, snapshot?.agents]);
@@ -111,7 +141,10 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             ? "服务需要检查"
             : "本机服务已连接";
   return (
-    <div className="workbench">
+    <div
+      className={`workbench ${mode === "browser" ? "browser-workbench" : ""}`}
+      style={{ "--workspace-nav-width": `${browserPanelInsets.left}px` } as React.CSSProperties}
+    >
       <aside className="workspace-nav" aria-label="工作区导航">
         <header className="brand">
           <div className="brand-mark" aria-hidden="true">
@@ -127,6 +160,30 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             <span>本机工作区</span>
           </div>
         </header>
+        <Button
+          type="button"
+          variant={mode === "browser" ? "secondary" : "ghost"}
+          onClick={() => {
+            if (mode !== "browser") {
+              setBrowserAgent(selectedAgent);
+              setMode("browser");
+            }
+          }}
+        >
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" />
+          </svg>
+          浏览器
+        </Button>
         <Button
           type="button"
           variant={mode === "authorizations" ? "secondary" : "ghost"}
@@ -294,6 +351,11 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         </footer>
       </aside>
       <main className="workspace-body">
+        {navigationError && (
+          <div className="connection-banner" role="alert">
+            {navigationError}
+          </div>
+        )}
         {(desktop.message || error || snapshot?.healthy === false) && (
           <div role="alert" className="connection-banner">
             {desktop.message ?? error ?? "本机服务需要检查，暂时不能开始新的执行。请重新启动后核对状态。"}
@@ -330,6 +392,10 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             setMode("devices");
           }}
           onAuthorizations={() => setMode("authorizations")}
+          onBrowser={(agentId) => {
+            setBrowserAgent(agentId);
+            setMode("browser");
+          }}
         />
         <EngineConfigurations
           bridge={bridge}
@@ -356,7 +422,26 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         {mode === "groups" ||
         mode === "devices" ||
         mode === "cron" ||
-        mode === "engine-configurations" ? null : mode === "knowledge" ? (
+        mode === "engine-configurations" ? null : mode === "browser" ? (
+          <BrowserPage
+            client={browserClient}
+            snapshot={snapshot}
+            requestedAgent={browserAgent}
+            ready={ready}
+            onAuthorizations={() => setMode("authorizations")}
+            onSource={(id) => {
+              const value = snapshot?.conversations.find((item) => item.id === id);
+              if (value?.purpose?.kind === "group-member") {
+                setSelectedGroup(value.purpose.groupId);
+                setMode("groups");
+              } else if (value && !value.purpose) {
+                setSelectedAgent(value.agentId);
+                setSelectedConversation(value.id);
+                setMode("conversation");
+              } else setNavigationError("原任务暂时无法打开，请核对本机状态。");
+            }}
+          />
+        ) : mode === "knowledge" ? (
           <KnowledgePage client={knowledgeClient} ready={ready} onServiceCheck={() => void refresh()} />
         ) : mode === "resources" ? (
           <ResourcesPage client={resourceClient} ready={ready} />

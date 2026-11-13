@@ -144,9 +144,13 @@ export function ConversationView({
         )}
         {executions.map((execution) => (
           <article className="exchange" key={execution.id}>
-            <div className="message user-message">
-              <span className="speaker">你</span>
-              <div className="message-text">{execution.input}</div>
+            <div
+              className={`message ${execution.origin?.kind === "browser-continuation" ? "system-message" : "user-message"}`}
+            >
+              <span className="speaker">{execution.origin?.kind === "browser-continuation" ? "系统通知" : "你"}</span>
+              <div className="message-text">
+                {execution.origin?.kind === "browser-continuation" ? "人工接管已完成，继续原任务" : execution.input}
+              </div>
             </div>
             <div className="message agent-message">
               <div className="speaker-row">

@@ -1,0 +1,392 @@
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { browserPanelInsets, type RuntimeSnapshot } from "@cwb/desktop-contracts";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
+import { Badge } from "../../components/ui/badge";
+import { BrowserClient } from "./client";
+const phaseLabels = {
+  idle: "尚未使用",
+  claiming: "正在连接网页",
+  leased: "Agent 正在操作",
+  fencing: "正在暂停操作",
+  human: "人工接管中",
+  fenced: "已暂停，等待核对",
+};
+export function BrowserPage({
+  client,
+  snapshot,
+  requestedAgent,
+  ready,
+  onSource,
+  onAuthorizations,
+}: {
+  client: BrowserClient;
+  snapshot?: RuntimeSnapshot;
+  requestedAgent?: string;
+  ready: boolean;
+  onSource: (conversationId: string) => void;
+  onAuthorizations: () => void;
+}) {
+  const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
+  const [agentId, setAgentId] = useState(requestedAgent ?? snapshot?.agents[0]?.id ?? "");
+  const [choosing, setChoosing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [binding, setBinding] = useState<{ takeoverId: string; revision: number }>();
+  const composing = useRef(false),
+    editing = useRef(false),
+    header = useRef<HTMLElement>(null),
+    viewport = useRef<HTMLDivElement>(null);
+  const page = state.pages.find((value) => value.state.agentId === agentId),
+    metadata = state.metadata[agentId];
+  const agent = snapshot?.agents.find((value) => value.id === agentId);
+  const sourceId = page?.state.owner?.conversationId ?? page?.continuation?.owner.conversationId;
+  const source = snapshot?.conversations.find((value) => value.id === sourceId);
+  const sourceCancelled =
+    snapshot?.executions.some((value) => value.id === page?.state.owner?.executionId && value.status === "cancelled") ??
+    false;
+  const sourceLabel =
+    source?.purpose?.kind === "group-member"
+      ? `群聊任务：${source.title ?? source.id}`
+      : source
+        ? (source.title ?? "原会话")
+        : sourceId
+          ? "原任务"
+          : "尚无任务占用";
+  const blocked = state.busy || !ready || !!state.intents[agentId] || !!state.navigations[agentId];
+  const human = page?.state.phase === "human" && !!page.state.takeoverId;
+  const canFinish = human || (page?.state.phase === "fenced" && !!page.state.takeoverId && !!page.state.stopProof);
+  const canNavigate = human && !blocked && state.visible;
+  const [minimumTop, setMinimumTop] = useState(() =>
+    window.innerWidth < browserPanelInsets.narrowWidth ? browserPanelInsets.narrowTop : browserPanelInsets.top,
+  );
+  useEffect(() => {
+    if (requestedAgent) setAgentId(requestedAgent);
+  }, [requestedAgent]);
+  useEffect(() => {
+    if (!agentId && snapshot?.agents[0]) setAgentId(snapshot.agents[0].id);
+  }, [agentId, snapshot?.agents]);
+  useEffect(() => {
+    if (!dirty && !editing.current && !composing.current) setDraft(metadata?.url ?? "");
+  }, [metadata?.url, dirty, agentId]);
+  useEffect(() => {
+    setDirty(false);
+    setBinding(undefined);
+    setDraft(metadata?.url ?? "");
+  }, [agentId]);
+  useEffect(() => {
+    let active = true,
+      timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      await client.refresh(agentId || undefined);
+      if (active) timer = setTimeout(() => void poll(), 1200);
+    };
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [client, agentId]);
+  useLayoutEffect(() => {
+    if (!agentId || choosing || !ready) return;
+    const measure = () => {
+      const element = viewport.current,
+        rect = element?.getBoundingClientRect();
+      return {
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        rect: rect
+          ? { x: Math.max(0, rect.left), y: Math.max(0, rect.top), width: rect.width, height: rect.height }
+          : { x: 0, y: 0, width: 0, height: 0 },
+      };
+    };
+    const nonce = client.enter(agentId, measure);
+    let frame = 0;
+    const resize = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        setMinimumTop(
+          window.innerWidth < browserPanelInsets.narrowWidth ? browserPanelInsets.narrowTop : browserPanelInsets.top,
+        );
+        void client.relayout();
+      });
+    };
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : undefined;
+    if (header.current) observer?.observe(header.current);
+    if (viewport.current) observer?.observe(viewport.current);
+    window.addEventListener("resize", resize);
+    window.addEventListener("scroll", resize, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", resize, true);
+      void client.leave(nonce).catch(() => {});
+    };
+  }, [client, agentId, choosing, ready]);
+  const leave = async (action: () => void) => {
+    try {
+      await client.leave();
+      action();
+    } catch {
+      /* Client retains the nonce; parent navigation reports/retries. */
+    }
+  };
+  const currentBinding = () =>
+    page?.state.takeoverId ? { takeoverId: page.state.takeoverId, revision: page.state.revision } : undefined;
+  const candidate = page?.continuation;
+  const owner = page?.state.owner;
+  const continuation =
+    !owner || owner.executionId === candidate?.owner.executionId || owner.executionId === candidate?.executionId
+      ? candidate
+      : undefined;
+  return (
+    <section
+      className="browser-page"
+      aria-label="本机浏览器"
+      style={{ "--browser-minimum-top": `${minimumTop}px` } as CSSProperties}
+    >
+      <header ref={header} className="browser-header">
+        <div className="browser-heading">
+          <div>
+            <h1>浏览器</h1>
+            <p className="muted" title={metadata?.title}>
+              {metadata?.title || "每个 Agent 共用网页与登录状态"}
+            </p>
+          </div>
+          <Badge variant="outline">本机</Badge>
+        </div>
+        <div className="browser-context">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void leave(() => setChoosing(!choosing))}
+            aria-expanded={choosing}
+            aria-controls={choosing ? "browser-agent-choices" : undefined}
+          >
+            {agent?.name ?? agent?.id ?? "选择 Agent"} <span aria-hidden="true">⌄</span>
+          </Button>
+          <Badge variant="secondary">
+            {page
+              ? page.state.phase === "idle" && metadata?.hasPage
+                ? "空闲"
+                : phaseLabels[page.state.phase]
+              : "正在读取"}
+          </Badge>
+          <span className="browser-source">{sourceLabel}</span>
+        </div>
+        {choosing && (
+          <div id="browser-agent-choices" className="browser-agent-choices" role="group" aria-label="选择浏览器 Agent">
+            {snapshot?.agents.length ? (
+              snapshot.agents.map((value) => (
+                <Button
+                  type="button"
+                  key={value.id}
+                  variant={value.id === agentId ? "secondary" : "ghost"}
+                  onClick={() => {
+                    setAgentId(value.id);
+                    setChoosing(false);
+                  }}
+                >
+                  {value.name ?? value.id}
+                </Button>
+              ))
+            ) : (
+              <p className="muted">先创建 Agent，再在会话中使用网页工具。</p>
+            )}
+          </div>
+        )}
+        <div className="browser-address-row">
+          <div className="browser-history" role="group" aria-label="网页历史">
+            <Button
+              size="icon"
+              type="button"
+              variant="ghost"
+              aria-label="后退"
+              title="后退"
+              disabled={!canNavigate || !metadata?.canGoBack}
+              onClick={() => void client.navigate(agentId, { kind: "back" })}
+            >
+              ←
+            </Button>
+            <Button
+              size="icon"
+              type="button"
+              variant="ghost"
+              aria-label="前进"
+              title="前进"
+              disabled={!canNavigate || !metadata?.canGoForward}
+              onClick={() => void client.navigate(agentId, { kind: "forward" })}
+            >
+              →
+            </Button>
+            <Button
+              size="icon"
+              type="button"
+              variant="ghost"
+              aria-label="刷新网页"
+              title="刷新网页"
+              disabled={!canNavigate}
+              onClick={() => void client.navigate(agentId, { kind: "reload" })}
+            >
+              ↻
+            </Button>
+          </div>
+          <form
+            className="browser-address"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!composing.current && canNavigate && draft.trim())
+                void client.navigate(agentId, { kind: "url", url: draft.trim() }, binding);
+            }}
+          >
+            <label htmlFor="browser-url" className="sr-only">
+              网页地址
+            </label>
+            <Input
+              id="browser-url"
+              value={draft}
+              readOnly={!human}
+              disabled={!agentId}
+              placeholder="网页地址将在 Agent 首次使用后显示"
+              autoComplete="off"
+              spellCheck={false}
+              inputMode="url"
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && (event.nativeEvent.isComposing || composing.current))
+                  event.preventDefault();
+              }}
+              onFocus={() => {
+                editing.current = true;
+              }}
+              onBlur={() => {
+                editing.current = false;
+                if (!dirty && !composing.current) setDraft(metadata?.url ?? "");
+              }}
+              onChange={(event) => {
+                if (!dirty) setBinding(currentBinding());
+                setDirty(true);
+                setDraft(event.target.value);
+              }}
+            />
+            <Button type="submit" size="sm" variant="outline" disabled={!canNavigate || !draft.trim()}>
+              前往
+            </Button>
+          </form>
+        </div>
+        <div className="browser-actions" role="group" aria-label="浏览器操作">
+          <Button
+            type="button"
+            size="sm"
+            disabled={blocked || page?.state.phase !== "leased"}
+            onClick={() => void client.takeOver(agentId)}
+          >
+            接管网页
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={blocked || !canFinish}
+            onClick={() => void client.finish(agentId)}
+          >
+            完成接管
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={state.busy || !agentId || !ready}
+            onClick={() => void client.check(agentId)}
+          >
+            核对状态
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={!sourceId}
+            onClick={() => {
+              if (sourceId) void leave(() => onSource(sourceId));
+            }}
+          >
+            回原任务
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => void leave(onAuthorizations)}>
+            授权管理
+          </Button>
+          {dirty && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setDirty(false);
+                setBinding(undefined);
+                setDraft(metadata?.url ?? "");
+              }}
+            >
+              使用当前地址
+            </Button>
+          )}
+        </div>
+        <p className="browser-feedback" role="status">
+          {state.notice ??
+            (human
+              ? sourceCancelled
+                ? "原任务已取消，完成接管后不再发送继续消息。"
+                : "人工接管期间可直接操作网页，完成后会通知原任务继续。"
+              : "自动浏览器操作期间，网页不接受人工输入。")}
+        </p>
+        {(state.error || state.readError || page?.state.error) && (
+          <p role="alert" className="form-error">
+            {state.error ?? state.readError ?? page?.state.error}
+          </p>
+        )}
+        {(state.intents[agentId] || state.navigations[agentId]) && (
+          <p className="muted">原操作结果尚未确认，已保留记录；请使用“核对状态”。</p>
+        )}
+        {continuation?.state === "suppressed-cancelled" && <p className="muted">原任务已取消，不再发送继续消息。</p>}
+        {continuation && ["pending", "await-review", "queued"].includes(continuation.state) && (
+          <p className="muted">已记录继续任务，按原会话的队列与暂停设置处理。</p>
+        )}
+      </header>
+      <div ref={viewport} className="browser-viewport" role="region" aria-label="网页显示区域">
+        <div className="browser-empty" hidden={state.visible}>
+          <svg
+            width="38"
+            height="38"
+            viewBox="0 0 40 40"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            aria-hidden="true"
+          >
+            <rect x="4" y="7" width="32" height="26" rx="3" />
+            <path d="M4 14h32M10 10.5h1m3 0h1" />
+          </svg>
+          <h2>
+            {!agentId
+              ? "选择一个 Agent"
+              : !metadata?.hasPage
+                ? "还没有网页"
+                : choosing
+                  ? "选择 Agent 的网页"
+                  : "网页已暂时隐藏"}
+          </h2>
+          <p>
+            {!metadata?.hasPage
+              ? "Agent 首次在任务中使用网页工具后，会在这里显示。"
+              : "正在核对控制与展示状态；可使用上方“核对状态”检查。"}
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}

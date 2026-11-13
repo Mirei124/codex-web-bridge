@@ -1,0 +1,177 @@
+import { expect, it, vi } from "vitest";
+import type { BrowserSnapshot } from "@cwb/runtime-core";
+import { makeBridge, deferred } from "../../test-bridge";
+import { BrowserClient } from "./client";
+const geometry = () => ({ viewport: { width: 1000, height: 800 }, rect: { x: 246, y: 224, width: 754, height: 576 } });
+function fixture(phase: "leased" | "human" | "fenced" = "leased") {
+  const { bridge } = makeBridge();
+  let page: BrowserSnapshot = {
+    available: true,
+    state: {
+      agentId: "a",
+      revision: 2,
+      phase,
+      takeoverId: phase !== "leased" ? "takeover" : undefined,
+      owner: { leaseId: "lease", executionId: "execution", conversationId: "conversation", attempt: 1 },
+    },
+  };
+  bridge.browserPages.mockImplementation(async () => [page]);
+  bridge.browserPage.mockImplementation(async () => page);
+  bridge.browserPageMetadata.mockImplementation(async (agentId) => ({
+    agentId,
+    hasPage: true,
+    title: "Fixture",
+    url: "https://example.com/",
+    canGoBack: true,
+    canGoForward: false,
+  }));
+  bridge.selectBrowserPanel.mockImplementation(async (input) => ({
+    panelNonce: input.panelNonce,
+    ticket: crypto.randomUUID(),
+  }));
+  bridge.layoutBrowserPanel.mockResolvedValue(true);
+  bridge.cancelBrowserPanel.mockResolvedValue();
+  const client = new BrowserClient(bridge);
+  const enter = async () => {
+    const nonce = client.enter("a", geometry);
+    await vi.waitFor(() => expect(client.getSnapshot().visible).toBe(true));
+    return nonce;
+  };
+  return {
+    bridge,
+    client,
+    enter,
+    setPage: (value: BrowserSnapshot) => {
+      page = value;
+    },
+    page: () => page,
+  };
+}
+it("ignores old panel cleanup and waits for cancellation ACK before replacement selection", async () => {
+  const f = fixture(),
+    old = await f.enter(),
+    cancel = deferred<void>();
+  f.bridge.cancelBrowserPanel.mockReturnValueOnce(cancel.promise);
+  const next = f.client.enter("a", geometry);
+  await f.client.refresh("a");
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(1);
+  await f.client.leave(old);
+  expect(f.bridge.cancelBrowserPanel).toHaveBeenCalledTimes(1);
+  cancel.resolve();
+  await vi.waitFor(() => expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(2));
+  await f.client.leave(next);
+  expect(f.client.hasPanel).toBe(false);
+});
+it("retains failed old nonce barriers and never presents a replacement until hidden is confirmed", async () => {
+  const f = fixture();
+  await f.enter();
+  f.bridge.cancelBrowserPanel.mockRejectedValueOnce(Error("hide unknown"));
+  f.client.enter("a", geometry);
+  await vi.waitFor(() => expect(f.client.getSnapshot().error).toBe("hide unknown"));
+  await f.client.refresh();
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(1);
+  f.bridge.cancelBrowserPanel.mockRejectedValueOnce(Error("still unknown"));
+  await expect(f.client.leave()).rejects.toThrow("still unknown");
+  expect(f.client.hasPanel).toBe(true);
+  await f.client.leave();
+  expect(f.client.hasPanel).toBe(false);
+});
+it("retains unknown takeover identity and only reconciles that original action", async () => {
+  const f = fixture();
+  await f.enter();
+  f.bridge.takeOverBrowser.mockRejectedValueOnce(Error("ack lost"));
+  await f.client.takeOver("a");
+  const intent = f.client.getSnapshot().intents.a!;
+  expect(intent.kind).toBe("takeover");
+  await f.client.takeOver("a");
+  expect(f.bridge.takeOverBrowser).toHaveBeenCalledOnce();
+  f.bridge.browserOperation.mockImplementation(async (id) => ({
+    request: { id } as any,
+    expectedRevision: 2,
+    state: "unknown",
+  }));
+  f.bridge.reconcileBrowser.mockImplementation(async (input) => {
+    expect(input.id).toBe((intent as any).input.id);
+    return { ...f.page(), state: { ...f.page().state, phase: "human", takeoverId: (intent as any).input.id } };
+  });
+  await f.client.check("a");
+  expect(f.client.getSnapshot().intents.a).toBeUndefined();
+  expect(f.bridge.takeOverBrowser).toHaveBeenCalledOnce();
+  await f.client.leave();
+});
+it("allows finishing a stopped fenced takeover and never submits continuation messages from the renderer", async () => {
+  const f = fixture("fenced");
+  f.setPage({
+    ...f.page(),
+    state: { ...f.page().state, stopProof: { hostInstanceId: "host", runtimeInstanceId: "runtime" } },
+  });
+  await f.client.refresh("a");
+  f.bridge.finishBrowser.mockImplementation(async () => ({
+    ...f.page(),
+    continuation: { takeoverId: "takeover", state: "suppressed-cancelled" } as any,
+  }));
+  await f.client.finish("a");
+  expect(f.bridge.finishBrowser).toHaveBeenCalledOnce();
+  expect(f.client.getSnapshot().intents.a).toBeUndefined();
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+  expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
+});
+it("keeps unknown navigation for old-ticket inspect without replay and sends original draft takeover identity", async () => {
+  const f = fixture("human");
+  await f.enter();
+  f.bridge.navigateBrowserPanel.mockResolvedValueOnce({ id: "unused", outcome: "unknown" });
+  await f.client.navigate("a", { kind: "url", url: "https://example.com/new" }, { takeoverId: "older", revision: 1 });
+  const request = f.bridge.navigateBrowserPanel.mock.calls[0]![0];
+  expect(request).toMatchObject({ expectedTakeoverId: "older", expectedRevision: 1 });
+  await f.client.navigate("a", { kind: "reload" });
+  expect(f.bridge.navigateBrowserPanel).toHaveBeenCalledOnce();
+  f.bridge.inspectBrowserNavigation.mockResolvedValue({ id: request.id, outcome: "applied" });
+  await f.client.check("a");
+  expect(f.bridge.inspectBrowserNavigation).toHaveBeenCalledWith({
+    id: request.id,
+    ticket: request.ticket,
+    panelNonce: request.panelNonce,
+  });
+  expect(f.bridge.navigateBrowserPanel).toHaveBeenCalledOnce();
+  expect(f.client.getSnapshot().navigations.a).toBeUndefined();
+  await f.client.leave();
+});
+it("does not reconcile a known-applied prior grant just to inspect metadata", async () => {
+  const f = fixture();
+  f.setPage({ ...f.page(), operation: { request: { id: "grant" } as any, expectedRevision: 1, state: "applied" } });
+  f.bridge.browserOperation.mockResolvedValue(f.page().operation!);
+  await f.client.check("a");
+  expect(f.bridge.reconcileBrowser).not.toHaveBeenCalled();
+});
+
+it("clears another Agent's notices and ignores late feedback after switching", async () => {
+  const f = fixture();
+  await f.enter();
+  const pending = deferred<BrowserSnapshot>();
+  f.bridge.takeOverBrowser.mockReturnValueOnce(pending.promise);
+  const taking = f.client.takeOver("a");
+  f.client.enter("b", geometry);
+  await vi.waitFor(() => expect(f.client.getSnapshot().selected).toBe("b"));
+  pending.resolve({
+    ...f.page(),
+    state: { ...f.page().state, phase: "human", takeoverId: f.bridge.takeOverBrowser.mock.calls[0]![0].id },
+  });
+  await taking;
+  expect(f.client.getSnapshot().notice).toBeUndefined();
+  expect(f.client.getSnapshot().error).toBeUndefined();
+  await f.client.leave();
+});
+
+it("clears source-specific feedback when the same Agent starts another lease", async () => {
+  const f = fixture();
+  await f.enter();
+  await f.client.check("a");
+  expect(f.client.getSnapshot().notice).toBe("已核对浏览器状态。");
+  f.setPage({
+    ...f.page(),
+    state: { ...f.page().state, revision: 3, owner: { ...f.page().state.owner!, executionId: "another-source" } },
+  });
+  await f.client.refresh("a");
+  expect(f.client.getSnapshot().notice).toBeUndefined();
+  await f.client.leave();
+});

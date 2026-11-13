@@ -21,7 +21,7 @@ const makeGroup = (id = "g"): GroupSnapshot => ({
   deliveries: [],
   capabilities: { localMentions: true, crossDevice: true, memberTools: true, automaticRouting: true },
 });
-function setup(initial: string | null = "g") {
+function setup(initial: string | null = "g", onBrowser?: (agentId: string) => void, includeRemote = false) {
   const workspace = {
       ...emptySnapshot(),
       agents: [{ id: "a", engine: "codex", name: "助手一" }],
@@ -36,6 +36,30 @@ function setup(initial: string | null = "g") {
     },
     { bridge } = makeBridge(workspace),
     groups: Record<string, GroupSnapshot> = { g: makeGroup(), other: makeGroup("other") };
+  if (includeRemote)
+    groups.g = {
+      ...groups.g!,
+      members: [
+        ...groups.g!.members,
+        {
+          id: "remote",
+          groupId: "g",
+          agentId: "remote-agent",
+          conversationId: "remote-conv",
+          completedThrough: 0,
+          remote: {
+            hostId: "host",
+            bindingId: "binding",
+            setupRequestId: "setup",
+            setupIntentHash: "hash",
+            coordinatorId: "coordinator",
+            cwd: "/tmp",
+            instanceId: "instance",
+            state: "ready",
+          },
+        },
+      ],
+    };
   bridge.groups.mockImplementation(async () => Object.values(groups).map((value) => value.group));
   bridge.groupSnapshot.mockImplementation(async (id) => groups[id]);
   bridge.snapshot.mockResolvedValue(workspace);
@@ -61,6 +85,7 @@ function setup(initial: string | null = "g") {
           onSelect={onSelect}
           onDevices={onDevices}
           onAuthorizations={() => {}}
+          onBrowser={onBrowser}
         />
       </>
     );
@@ -332,4 +357,13 @@ it("hides historical delivery errors after reconciliation succeeds while keeping
   f.groups.g = { ...f.groups.g, deliveries: [{ ...f.groups.g.deliveries[0], state: "failed", error: "当前执行失败" }] };
   fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
   await screen.findByText("当前执行失败");
+});
+
+it("offers the shared local browser only for local group members", async () => {
+  const onBrowser = vi.fn();
+  setup("g", onBrowser, true);
+  await waitFor(() => expect(screen.getByRole("button", { name: "查看浏览器" })).toBeInTheDocument());
+  expect(screen.getAllByRole("button", { name: "查看浏览器" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "查看浏览器" }));
+  expect(onBrowser).toHaveBeenCalledWith("a");
 });

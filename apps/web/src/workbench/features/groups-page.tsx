@@ -55,6 +55,7 @@ export function GroupsPage({
   onSelect,
   onDevices,
   onAuthorizations,
+  onBrowser,
 }: {
   client: GroupsClient;
   bridge: DesktopBridge;
@@ -66,6 +67,7 @@ export function GroupsPage({
   onSelect: (id: string | undefined) => void;
   onDevices: (hostId?: string, conversationId?: string, groupName?: string, groupId?: string) => void;
   onAuthorizations: () => void;
+  onBrowser?: (agentId: string) => void;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
     deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot),
@@ -605,6 +607,11 @@ export function GroupsPage({
                       {member.remote?.error && <p className="form-error">{member.remote.error}</p>}
                       {member.remote?.outboxError && (
                         <p className="form-error">工具消息同步：{member.remote.outboxError}</p>
+                      )}
+                      {!member.remote && onBrowser && (
+                        <Button type="button" size="sm" variant="ghost" onClick={() => onBrowser(member.agentId)}>
+                          查看浏览器
+                        </Button>
                       )}
                       {member.remote && (
                         <>

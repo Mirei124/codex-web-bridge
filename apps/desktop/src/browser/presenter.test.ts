@@ -207,3 +207,14 @@ it("never creates a browser without an existing service-owned page and exposes b
   });
   await f.presenter.close();
 });
+it("never underlays a valid repeated human layout just because metadata is polled", async () => {
+  const f = fixture();
+  f.human();
+  const ticket = await f.select();
+  f.layout(ticket);
+  f.layer.present.mockClear();
+  f.layout(ticket, 2);
+  f.layout(ticket, 3);
+  expect(f.layer.present.mock.calls).toEqual([[f.page.presentation.view], [f.page.presentation.view]]);
+  await f.presenter.close();
+});

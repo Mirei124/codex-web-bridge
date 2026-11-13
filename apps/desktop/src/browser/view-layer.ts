@@ -61,6 +61,10 @@ export class BrowserViewLayer {
   present(view?: View, shield?: View): void {
     if (this.disposed) throw new Error("Browser layer is closed");
     if (view && !this.children.has(view)) throw new Error("Browser page is not owned");
+    if (view === this.presented && shield === this.shield && view) {
+      if (shield && !this.contents.isDestroyed()) this.contents.focus();
+      return;
+    }
     const previous = this.presented,
       previousShield = this.shield;
     if (this.shield) this.container.removeChildView(this.shield);

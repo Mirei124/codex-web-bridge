@@ -1,0 +1,364 @@
+import type {
+  BrowserLayout,
+  BrowserPageMetadata,
+  BrowserPanelIdentity,
+  DesktopBridge,
+  BrowserHumanNavigation,
+} from "@cwb/desktop-contracts";
+import type { BrowserSnapshot, BrowserOperation } from "@cwb/runtime-core";
+import { errorMessage } from "../../client";
+type Takeover = Parameters<DesktopBridge["takeOverBrowser"]>[0];
+type Finish = Parameters<DesktopBridge["finishBrowser"]>[0];
+type Navigation = Parameters<DesktopBridge["navigateBrowserPanel"]>[0];
+export type BrowserIntent = { kind: "takeover"; input: Takeover } | { kind: "finish"; input: Finish };
+interface State {
+  pages: BrowserSnapshot[];
+  metadata: Record<string, BrowserPageMetadata>;
+  busy: boolean;
+  visible: boolean;
+  selected?: string;
+  error?: string;
+  readError?: string;
+  notice?: string;
+  intents: Record<string, BrowserIntent | undefined>;
+  navigations: Record<string, Navigation | undefined>;
+}
+type Geometry = Pick<BrowserLayout, "viewport" | "rect">;
+const known = (error: unknown) =>
+  !!error &&
+  typeof error === "object" &&
+  "statusCode" in error &&
+  typeof error.statusCode === "number" &&
+  error.statusCode >= 400 &&
+  error.statusCode < 500;
+/** Renderer projection and intent identity only. Scheduling/continuation remain on the service. */
+export class BrowserClient {
+  private state: State = { pages: [], metadata: {}, busy: false, visible: false, intents: {}, navigations: {} };
+  private listeners = new Set<() => void>();
+  private panel?: {
+    agentId: string;
+    nonce: string;
+    ticket?: BrowserPanelIdentity;
+    sequence: number;
+    active: boolean;
+    ready: boolean;
+    measure: () => Geometry;
+    presenting?: Promise<void>;
+    revision?: number;
+  };
+  private readSequence = 0;
+  private pendingCancels = new Set<string>();
+  private async cancelPending(): Promise<void> {
+    for (const nonce of [...this.pendingCancels]) {
+      await this.bridge.cancelBrowserPanel(nonce);
+      this.pendingCancels.delete(nonce);
+    }
+  }
+  constructor(readonly bridge: DesktopBridge) {}
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  };
+  getSnapshot = () => this.state;
+  private update(patch: Partial<State>) {
+    this.state = { ...this.state, ...patch };
+    for (const fn of this.listeners) fn();
+  }
+  private feedback(agentId: string, patch: Pick<Partial<State>, "notice" | "error">) {
+    if (this.state.selected === agentId) this.update(patch);
+  }
+  get hasPanel(): boolean {
+    return !!this.panel || this.pendingCancels.size > 0;
+  }
+  page(agentId: string): BrowserSnapshot | undefined {
+    return this.state.pages.find((value) => value.state.agentId === agentId);
+  }
+  private savePage(page: BrowserSnapshot) {
+    this.update({ pages: [...this.state.pages.filter((value) => value.state.agentId !== page.state.agentId), page] });
+  }
+  async refresh(agentId = this.state.selected): Promise<void> {
+    const sequence = ++this.readSequence;
+    try {
+      const [pages, metadata] = await Promise.all([
+        this.bridge.browserPages(),
+        agentId ? this.bridge.browserPageMetadata(agentId) : undefined,
+      ]);
+      if (sequence !== this.readSequence) return;
+      const selected = this.state.selected;
+      const previousOwner = selected ? this.page(selected)?.state.owner : undefined;
+      const nextOwner = pages.find((value) => value.state.agentId === selected)?.state.owner;
+      const sourceChanged =
+        !!nextOwner &&
+        (previousOwner?.executionId !== nextOwner.executionId ||
+          previousOwner?.attempt !== nextOwner.attempt ||
+          previousOwner?.leaseId !== nextOwner.leaseId);
+      this.update({
+        pages,
+        ...(sourceChanged ? { notice: undefined } : {}),
+        ...(metadata ? { metadata: { ...this.state.metadata, [metadata.agentId]: metadata } } : {}),
+        readError: undefined,
+      });
+      const panel = this.panel;
+      if (panel?.active) {
+        const revision = this.page(panel.agentId)?.state.revision;
+        if (panel.revision !== revision) {
+          panel.ticket = undefined;
+          panel.revision = revision;
+        }
+        await this.present(panel);
+      }
+    } catch (error) {
+      if (sequence === this.readSequence) this.update({ readError: errorMessage(error, "无法核对浏览器状态。") });
+    }
+  }
+  enter(agentId: string, measure: () => Geometry): string {
+    const previous = this.panel;
+    if (previous) {
+      previous.active = false;
+      this.pendingCancels.add(previous.nonce);
+    }
+    const panel: NonNullable<BrowserClient["panel"]> = (this.panel = {
+      agentId,
+      nonce: crypto.randomUUID(),
+      sequence: 0,
+      active: true,
+      ready: false,
+      measure,
+    });
+    this.update({ selected: agentId, visible: false, error: undefined, notice: undefined, readError: undefined });
+    void (async () => {
+      try {
+        await this.cancelPending();
+        if (this.panel !== panel || !panel.active) return;
+        panel.ready = true;
+        await this.refresh(agentId);
+      } catch (error) {
+        if (this.panel === panel) this.update({ error: errorMessage(error, "原网页尚未确认隐藏，请核对后重试。") });
+      }
+    })();
+    return panel.nonce;
+  }
+  /** Must resolve before a renderer modal, route change or replacement panel becomes visible. */
+  async leave(nonce = this.panel?.nonce): Promise<void> {
+    const panel = this.panel;
+    if (!panel || panel.nonce !== nonce) return;
+    panel.active = false;
+    this.update({ visible: false });
+    this.pendingCancels.add(panel.nonce);
+    try {
+      await this.cancelPending();
+      if (this.panel === panel) this.panel = undefined;
+    } catch (error) {
+      this.update({ error: errorMessage(error, "原网页尚未确认隐藏，暂时不能切换页面。") });
+      throw error;
+    }
+  }
+  async relayout(): Promise<void> {
+    const panel = this.panel;
+    if (panel?.active) await this.present(panel);
+  }
+  private present(panel: NonNullable<BrowserClient["panel"]>): Promise<void> {
+    return (panel.presenting ??= this.performPresent(panel).finally(() => {
+      panel.presenting = undefined;
+    }));
+  }
+  private async performPresent(panel: NonNullable<BrowserClient["panel"]>): Promise<void> {
+    const page = this.page(panel.agentId),
+      metadata = this.state.metadata[panel.agentId];
+    if (this.panel !== panel || !panel.active || !panel.ready || !metadata?.hasPage || !page?.available) return;
+    try {
+      if (!panel.ticket) {
+        const ticket = await this.bridge.selectBrowserPanel({ agentId: panel.agentId, panelNonce: panel.nonce });
+        if (this.panel !== panel || !panel.active) {
+          await this.bridge.cancelBrowserPanel(panel.nonce);
+          return;
+        }
+        panel.ticket = ticket;
+        panel.sequence = 0;
+      }
+      const visible = await this.bridge.layoutBrowserPanel({
+        ...panel.ticket,
+        sequence: ++panel.sequence,
+        ...panel.measure(),
+      });
+      if (this.panel === panel && panel.active) this.update({ visible });
+    } catch (error) {
+      if (this.panel !== panel || !panel.active) return;
+      panel.ticket = undefined;
+      this.update({ visible: false, ...(known(error) ? {} : { error: errorMessage(error, "网页展示结果待核对。") }) });
+      // Next measurement/read may select fresh presentation. Never replay business/navigation here.
+    }
+  }
+  async takeOver(agentId: string): Promise<void> {
+    const page = this.page(agentId);
+    if (this.state.busy || this.state.intents[agentId] || !page?.state.owner || page.state.phase !== "leased") return;
+    const input: Takeover = {
+      agentId,
+      id: crypto.randomUUID(),
+      expectedRevision: page.state.revision,
+      expectedLeaseId: page.state.owner.leaseId,
+    };
+    await this.control(agentId, { kind: "takeover", input });
+  }
+  async finish(agentId: string): Promise<void> {
+    const page = this.page(agentId);
+    if (
+      this.state.busy ||
+      this.state.intents[agentId] ||
+      !(page?.state.phase === "human" || (page?.state.phase === "fenced" && !!page.state.stopProof)) ||
+      !page.state.takeoverId
+    )
+      return;
+    const input: Finish = {
+      agentId,
+      takeoverId: page.state.takeoverId,
+      requestId: crypto.randomUUID(),
+      expectedRevision: page.state.revision,
+    };
+    await this.control(agentId, { kind: "finish", input });
+  }
+  private async control(agentId: string, intent: BrowserIntent): Promise<void> {
+    this.update({
+      busy: true,
+      intents: { ...this.state.intents, [agentId]: intent },
+      error: undefined,
+      notice: undefined,
+    });
+    try {
+      const panel = this.panel;
+      if (panel?.agentId === agentId) {
+        panel.ticket = undefined;
+        this.update({ visible: false });
+      }
+      const value =
+        intent.kind === "takeover"
+          ? await this.bridge.takeOverBrowser(intent.input)
+          : await this.bridge.finishBrowser(intent.input);
+      this.savePage(value);
+      const confirmed =
+        intent.kind === "takeover"
+          ? value.state.takeoverId === intent.input.id && value.state.phase === "human"
+          : value.continuation?.takeoverId === intent.input.takeoverId && value.continuation.state !== "await-host";
+      if (
+        confirmed ||
+        (intent.kind === "takeover" &&
+          value.operation?.request.id === intent.input.id &&
+          value.operation.state === "not-applied")
+      )
+        this.clearIntent(agentId);
+      this.feedback(agentId, {
+        notice: confirmed
+          ? intent.kind === "takeover"
+            ? "已接管网页，自动浏览器操作已暂停。"
+            : "接管已完成，继续任务由本机服务处理。"
+          : "操作结果待核对，请核对原操作。",
+      });
+    } catch (error) {
+      if (known(error)) this.clearIntent(agentId);
+      this.feedback(agentId, { error: errorMessage(error, "浏览器控制结果待核对，请勿重复提交。") });
+    } finally {
+      this.update({ busy: false });
+      await this.refresh(agentId);
+    }
+  }
+  private clearIntent(agentId: string) {
+    this.update({ intents: { ...this.state.intents, [agentId]: undefined } });
+  }
+  async check(agentId: string): Promise<void> {
+    if (this.state.busy) return;
+    this.update({ busy: true, error: undefined });
+    try {
+      let page = await this.bridge.browserPage(agentId);
+      const intent = this.state.intents[agentId];
+      const actionId =
+        intent?.kind === "takeover"
+          ? intent.input.id
+          : intent?.kind === "finish" && page.continuation?.takeoverId === intent.input.takeoverId
+            ? page.continuation.hostActionId
+            : page.operation?.request.id;
+      let operation: BrowserOperation | undefined;
+      if (actionId) {
+        operation = await this.bridge.browserOperation(actionId);
+        if (["pending", "unknown"].includes(operation.state))
+          page = await this.bridge.reconcileBrowser({ agentId, id: actionId });
+      }
+      this.savePage(page);
+      if (
+        intent?.kind === "takeover" &&
+        ((page.state.phase === "human" && page.state.takeoverId === intent.input.id) ||
+          (page.operation?.request.id === intent.input.id && page.operation.state === "not-applied") ||
+          (operation?.request.id === intent.input.id && ["applied", "not-applied"].includes(operation.state)))
+      )
+        this.clearIntent(agentId);
+      if (
+        intent?.kind === "finish" &&
+        page.continuation?.takeoverId === intent.input.takeoverId &&
+        page.continuation.state !== "await-host"
+      )
+        this.clearIntent(agentId);
+      const nav = this.state.navigations[agentId];
+      if (nav) {
+        const result = await this.bridge.inspectBrowserNavigation({
+          panelNonce: nav.panelNonce,
+          ticket: nav.ticket,
+          id: nav.id,
+        });
+        if (result.outcome === "applied")
+          this.update({ navigations: { ...this.state.navigations, [agentId]: undefined } });
+      }
+      this.feedback(agentId, {
+        notice:
+          this.state.intents[agentId] || this.state.navigations[agentId]
+            ? "原操作仍未确认，已保留原记录。"
+            : "已核对浏览器状态。",
+      });
+    } catch (error) {
+      this.feedback(agentId, { error: errorMessage(error, "无法核对原操作，请稍后再检查。") });
+    } finally {
+      this.update({ busy: false });
+      await this.refresh(agentId);
+    }
+  }
+  async navigate(
+    agentId: string,
+    navigation: BrowserHumanNavigation,
+    expected?: { takeoverId: string; revision: number },
+  ): Promise<void> {
+    const page = this.page(agentId),
+      panel = this.panel;
+    if (
+      this.state.busy ||
+      this.state.navigations[agentId] ||
+      this.state.intents[agentId] ||
+      !panel?.active ||
+      panel.agentId !== agentId ||
+      !panel.ticket ||
+      page?.state.phase !== "human" ||
+      !page.state.takeoverId
+    )
+      return;
+    const input: Navigation = {
+      ...panel.ticket,
+      id: crypto.randomUUID(),
+      expectedTakeoverId: expected?.takeoverId ?? page.state.takeoverId,
+      expectedRevision: expected?.revision ?? page.state.revision,
+      navigation,
+    };
+    this.update({ busy: true, navigations: { ...this.state.navigations, [agentId]: input }, error: undefined });
+    try {
+      const result = await this.bridge.navigateBrowserPanel(input);
+      if (result.outcome === "applied") {
+        this.update({ navigations: { ...this.state.navigations, [agentId]: undefined } });
+        this.feedback(agentId, { notice: "网页导航已确认。" });
+      } else this.feedback(agentId, { notice: "导航结果待核对，不会重复导航。" });
+    } catch (error) {
+      if (known(error)) this.update({ navigations: { ...this.state.navigations, [agentId]: undefined } });
+      this.feedback(agentId, { error: errorMessage(error, "网页导航结果待核对。") });
+    } finally {
+      this.update({ busy: false });
+      await this.refresh(agentId);
+    }
+  }
+}
