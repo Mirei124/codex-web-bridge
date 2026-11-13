@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { workspaceImageMime } from "../workspaces/files.js";
 import type {
   WorkspaceScope,
@@ -198,6 +199,19 @@ export function workspaceReply<K extends keyof WorkspaceReplies>(
         },
       })),
     } as WorkspaceReplies[K];
+  }
+  if (kind === "file") {
+    const v = value as unknown as WorkspaceFile;
+    const bytes = v.kind === "text" ? Buffer.from(v.text, "utf8") : Buffer.from(v.data, "base64");
+    if (bytes.length !== v.bytes || createHash("sha256").update(bytes).digest("hex") !== v.hash)
+      throw new RemoteError("远端文件正文与校验值不一致。", 502);
+    return {
+      scope: { conversationId: v.scope.conversationId, cwd: v.scope.cwd, root: v.scope.root, scopeId: v.scope.scopeId },
+      path: v.path,
+      bytes: v.bytes,
+      hash: v.hash,
+      ...(v.kind === "text" ? { kind: "text", text: v.text } : { kind: "image", mimeType: v.mimeType, data: v.data }),
+    } as unknown as WorkspaceReplies[K];
   }
   return value as WorkspaceReplies[K];
 }

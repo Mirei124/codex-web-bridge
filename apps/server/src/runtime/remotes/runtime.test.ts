@@ -511,3 +511,124 @@ it("preserves only the fixed readonly Git upgrade diagnostic through SSH workspa
     f.manager.workspaceGitStatus(f.hostId, f.instanceId, "git-version", { scopeId: scope.scopeId }),
   ).rejects.toMatchObject({ statusCode: 422, message: "远端读取被拒绝，请核对实例、路径或服务版本。" });
 });
+
+it("keeps trusted library/knowledge/file content exact, isolates Skill grants and journals no bodies", async () => {
+  const f = await setup("word"),
+    { manager, hostId, instanceId } = f;
+  const mutate = (action: Parameters<typeof manager.mutateRuntime>[3], input: unknown, target?: string) =>
+    manager.mutateRuntime(hostId, instanceId, randomUUID(), action, input, target);
+  const skillDir = join(f.root, "skill word");
+  await mkdir(skillDir);
+  await writeFile(join(skillDir, "SKILL.md"), "---\nname: word\ndescription: word example\n---\n# word\n");
+  const cwd = await manager.selectDirectory(hostId, instanceId, skillDir),
+    grant = await manager.selectSkillDirectory(hostId, instanceId, skillDir),
+    skillId = randomUUID();
+  await expect(
+    mutate("createSkill", { skill: { id: skillId, name: "word", selectionId: cwd.selectionId } }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  expect(
+    (await mutate("createSkill", { skill: { id: skillId, name: "word", selectionId: grant.selectionId } })).operation
+      .state,
+  ).toBe("accepted");
+  expect((await manager.runtimeSkills(hostId, instanceId))[0].name).toBe("word");
+  expect((await manager.runtimeSkillSource(hostId, instanceId, skillId)).markdown).toContain("# word");
+  const documentId = randomUUID(),
+    text = "# word\n\nordinary word is exact, not a credential";
+  const created = await mutate("createKnowledge", { document: { id: documentId, text } });
+  expect(created.operation.state).toBe("accepted");
+  expect(created.result).toMatchObject({ text });
+  expect(await manager.runtimeKnowledgeDocument(hostId, instanceId, documentId)).toMatchObject({ text });
+  expect((await manager.runtimeKnowledgeList(hostId, instanceId, { query: "word" })).documents[0]).toMatchObject({
+    title: "word",
+    excerpt: "# word",
+  });
+  const stale = await mutate(
+    "saveKnowledge",
+    { document: { expectedHash: "0".repeat(64), text: "changed" } },
+    documentId,
+  );
+  expect(stale.operation).toMatchObject({ state: "rejected", statusCode: 409 });
+  const mcpId = randomUUID(),
+    secret = "private-mcp-marker";
+  expect(
+    (
+      await mutate("createMcp", {
+        resource: {
+          id: mcpId,
+          name: "fixture",
+          transport: "http",
+          url: "http://127.0.0.1:19201/mcp",
+          headers: { Authorization: secret },
+        },
+      })
+    ).operation.state,
+  ).toBe("accepted");
+  expect(JSON.stringify(await manager.runtimeMcp(hostId, instanceId))).not.toContain(secret);
+  expect((await mutate("updateMcp", { patch: { name: "updated", expectedRevision: 1 } }, mcpId)).operation.state).toBe(
+    "accepted",
+  );
+  expect((await mutate("removeMcp", {}, mcpId)).operation.state).toBe("accepted");
+  const journal = JSON.stringify(manager.runtimeOperations(hostId, instanceId));
+  expect(journal).not.toContain(secret);
+  expect(journal).not.toContain(text);
+  const agentId = randomUUID();
+  await mutate("createAgent", { agent: { id: agentId, engine: "codex" } });
+  expect(
+    (await mutate("selectAgentResources", { expectedRevision: 0, resourceIds: [skillId] }, agentId)).operation.state,
+  ).toBe("accepted");
+  expect(await manager.runtimeAgentResources(hostId, instanceId, agentId)).toMatchObject({ resourceIds: [skillId] });
+  const conversationId = randomUUID();
+  await expect(
+    mutate("createConversation", { conversation: { id: conversationId, agentId, selectionId: grant.selectionId } }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  const dir = await manager.selectDirectory(hostId, instanceId, f.directory);
+  await mutate("createConversation", { conversation: { id: conversationId, agentId, selectionId: dir.selectionId } });
+  await writeFile(join(f.directory, "word.txt"), "exact word");
+  const scope = await manager.workspaceScope(hostId, instanceId, conversationId);
+  expect(
+    await manager.workspaceFile(hostId, instanceId, conversationId, { scopeId: scope.scopeId, path: "word.txt" }),
+  ).toMatchObject({ text: "exact word" });
+});
+
+it("rejects unsupported library fields through real HTTP without AJV stripping", async () => {
+  const f = await setup();
+  const { default: Fastify } = await import("fastify");
+  const { registerRemoteApi } = await import("./api.js");
+  const api = Fastify();
+  registerRemoteApi(api, f.manager);
+  cleanup.push(() => api.close());
+  const base = `/remote-hosts/${f.hostId}/runtime`,
+    identity = { instanceId: f.instanceId, requestId: randomUUID() };
+  for (const [path, payload] of [
+    [
+      "/resources/mcp",
+      {
+        ...identity,
+        resource: { id: randomUUID(), name: "x", transport: "http", url: "http://localhost/mcp", unexpected: true },
+      },
+    ],
+    [
+      "/resources/mcp",
+      {
+        ...identity,
+        resource: {
+          id: randomUUID(),
+          name: "x",
+          transport: "http",
+          url: "http://localhost/mcp",
+          headers: { token: { nested: "private" } },
+        },
+      },
+    ],
+    ["/resources/skills", { ...identity, skill: { id: randomUUID(), name: "x", sourceRoot: "/arbitrary" } }],
+    ["/knowledge/documents", { ...identity, document: { id: randomUUID(), text: "x", unknown: true } }],
+    ["/knowledge/documents", { ...identity, document: { id: randomUUID(), text: "x" }, unknown: true }],
+  ] as const) {
+    const result = await api.inject({ method: "POST", url: base + path, payload });
+    if (path === "/resources/mcp" && "headers" in payload.resource!)
+      expect(result.json().operation).toMatchObject({ state: "rejected", statusCode: 400 });
+    else expect(result.statusCode).toBe(400);
+  }
+  const read = await api.inject({ url: base + `/knowledge/documents?instanceId=${f.instanceId}&url=http://host` });
+  expect(read.statusCode).toBe(400);
+});

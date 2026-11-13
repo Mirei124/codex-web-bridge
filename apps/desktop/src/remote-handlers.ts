@@ -1,3 +1,4 @@
+import { remoteLibraryInput } from "./remote-library-policy.js";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { RuntimeHost } from "./runtime-host.js";
 import {
@@ -18,6 +19,44 @@ export function registerRemoteHandlers(
   chooseIdentity: () => Promise<string | undefined>,
   onDirectorySelected?: (selection: RemoteDirectorySelection) => void,
 ) {
+  handle("workbench:remote-skills", (value) => host.remoteSkills(remoteLibraryInput(value, "remoteSkills")));
+  handle("workbench:remote-mcp", (value) => host.remoteMcp(remoteLibraryInput(value, "remoteMcp")));
+  handle("workbench:remote-skill-source", (value) =>
+    host.remoteSkillSource(remoteLibraryInput(value, "remoteSkillSource")),
+  );
+  handle("workbench:remote-agent-resources", (value) =>
+    host.remoteAgentResources(remoteLibraryInput(value, "remoteAgentResources")),
+  );
+  handle("workbench:remote-knowledge-list", (value) =>
+    host.remoteKnowledgeList(remoteLibraryInput(value, "remoteKnowledgeList")),
+  );
+  handle("workbench:remote-knowledge-document", (value) =>
+    host.remoteKnowledgeDocument(remoteLibraryInput(value, "remoteKnowledgeDocument")),
+  );
+  handle("workbench:select-remote-skill-directory", (value) =>
+    host.selectRemoteSkillDirectory(remoteLibraryInput(value, "selectRemoteSkillDirectory")),
+  );
+  handle("workbench:create-remote-skill", (value) =>
+    host.createRemoteSkill(remoteLibraryInput(value, "createRemoteSkill")),
+  );
+  handle("workbench:update-remote-skill", (value) =>
+    host.updateRemoteSkill(remoteLibraryInput(value, "updateRemoteSkill")),
+  );
+  handle("workbench:remove-remote-skill", (value) =>
+    host.removeRemoteSkill(remoteLibraryInput(value, "removeRemoteSkill")),
+  );
+  handle("workbench:create-remote-mcp", (value) => host.createRemoteMcp(remoteLibraryInput(value, "createRemoteMcp")));
+  handle("workbench:update-remote-mcp", (value) => host.updateRemoteMcp(remoteLibraryInput(value, "updateRemoteMcp")));
+  handle("workbench:remove-remote-mcp", (value) => host.removeRemoteMcp(remoteLibraryInput(value, "removeRemoteMcp")));
+  handle("workbench:select-remote-agent-resources", (value) =>
+    host.selectRemoteAgentResources(remoteLibraryInput(value, "selectRemoteAgentResources")),
+  );
+  handle("workbench:create-remote-knowledge", (value) =>
+    host.createRemoteKnowledge(remoteLibraryInput(value, "createRemoteKnowledge")),
+  );
+  handle("workbench:save-remote-knowledge", (value) =>
+    host.saveRemoteKnowledge(remoteLibraryInput(value, "saveRemoteKnowledge")),
+  );
   handle("workbench:remote-projects", (value) => host.remoteProjects(remoteProjectTargetInput(value, "list")));
   handle("workbench:remote-project", (value) => host.remoteProject(remoteProjectTargetInput(value, "project")));
   handle("workbench:remote-project-operation", (value) =>

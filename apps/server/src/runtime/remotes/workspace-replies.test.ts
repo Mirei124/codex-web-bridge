@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { workspaceReply } from "./workspace-replies.js";
 const scope = { conversationId: "c", cwd: "/workspace", root: "/workspace", scopeId: "a".repeat(64) };
@@ -31,10 +32,20 @@ it("rejects cross-conversation/scope/path replies and active or mislabeled image
   expect(() => workspaceReply("file", image, "c", { scopeId: scope.scopeId, path: "file" })).toThrow();
   const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   expect(
-    workspaceReply("file", { ...image, bytes: png.length, data: png.toString("base64") }, "c", {
-      scopeId: scope.scopeId,
-      path: "file",
-    }),
+    workspaceReply(
+      "file",
+      {
+        ...image,
+        bytes: png.length,
+        data: png.toString("base64"),
+        hash: createHash("sha256").update(png).digest("hex"),
+      },
+      "c",
+      {
+        scopeId: scope.scopeId,
+        path: "file",
+      },
+    ),
   ).toMatchObject({ mimeType: "image/png" });
   expect(() =>
     workspaceReply("file", { ...image, mimeType: "image/svg+xml" }, "c", { scopeId: scope.scopeId, path: "file" }),

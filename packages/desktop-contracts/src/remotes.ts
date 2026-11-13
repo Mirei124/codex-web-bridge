@@ -1,3 +1,13 @@
+import type {
+  SkillResourceSummary,
+  SkillSourceInspection,
+  McpResourceSummary,
+  McpResourceInput,
+  McpResourceUpdate,
+  AgentResourceSelection,
+  KnowledgeList,
+  KnowledgeDocument,
+} from "@cwb/runtime-core";
 import type { Project, ProjectMutation } from "@cwb/runtime-core";
 import type {
   Agent,
@@ -25,6 +35,42 @@ export interface RemoteRequest extends RemoteTarget {
   requestId: string;
 }
 export interface RemoteDesktopBridge {
+  remoteSkills(input: RemoteTarget): Promise<SkillResourceSummary[]>;
+  remoteMcp(input: RemoteTarget): Promise<McpResourceSummary[]>;
+  remoteSkillSource(input: RemoteTarget & { resourceId: string }): Promise<SkillSourceInspection>;
+  remoteAgentResources(input: RemoteTarget & { agentId: string }): Promise<AgentResourceSelection>;
+  selectRemoteSkillDirectory(input: RemoteTarget & { path: string }): Promise<RemoteDirectorySelection>;
+  createRemoteSkill(
+    input: RemoteRequest & { skill: { id: string; name: string; selectionId: string } },
+  ): Promise<RemoteMutationResult<SkillResourceSummary>>;
+  updateRemoteSkill(
+    input: RemoteRequest & {
+      resourceId: string;
+      patch: { expectedRevision: number; name: string; selectionId?: string };
+    },
+  ): Promise<RemoteMutationResult<SkillResourceSummary>>;
+  removeRemoteSkill(input: RemoteRequest & { resourceId: string }): Promise<RemoteMutationResult<{ deleted: true }>>;
+  createRemoteMcp(
+    input: RemoteRequest & { resource: McpResourceInput },
+  ): Promise<RemoteMutationResult<McpResourceSummary>>;
+  updateRemoteMcp(
+    input: RemoteRequest & { resourceId: string; patch: Omit<McpResourceUpdate, "id"> },
+  ): Promise<RemoteMutationResult<McpResourceSummary>>;
+  removeRemoteMcp(input: RemoteRequest & { resourceId: string }): Promise<RemoteMutationResult<{ deleted: true }>>;
+  selectRemoteAgentResources(
+    input: RemoteRequest & { agentId: string; expectedRevision: number; resourceIds: string[] },
+  ): Promise<RemoteMutationResult<AgentResourceSelection>>;
+  remoteKnowledgeList(
+    input: RemoteTarget & { query?: string; offset?: number; limit?: number },
+  ): Promise<KnowledgeList>;
+  remoteKnowledgeDocument(input: RemoteTarget & { documentId: string }): Promise<KnowledgeDocument>;
+  createRemoteKnowledge(
+    input: RemoteRequest & { document: { id: string; text: string } },
+  ): Promise<RemoteMutationResult<KnowledgeDocument>>;
+  saveRemoteKnowledge(
+    input: RemoteRequest & { documentId: string; document: { expectedHash: string; text: string } },
+  ): Promise<RemoteMutationResult<KnowledgeDocument>>;
+
   remoteProjects(input: RemoteTarget): Promise<Project[]>;
   remoteProject(input: RemoteTarget & { projectId: string }): Promise<Project>;
   remoteProjectOperation(input: RemoteTarget & { requestId: string }): Promise<ProjectMutation>;

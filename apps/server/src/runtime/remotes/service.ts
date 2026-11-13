@@ -1,3 +1,12 @@
+import { libraryActions, libraryResult } from "./library-actions.js";
+import {
+  skillsReply,
+  mcpsReply,
+  sourceReply,
+  selectionReply,
+  documentReply,
+  knowledgeReply,
+} from "./library-replies.js";
 import { unsupportedReadonlyGitMessage } from "../workspaces/git.js";
 import type { CreateProjectInput, UpdateProjectInput, Project, ProjectMutation } from "@cwb/runtime-core";
 import { projectCreateRequestHash, projectUpdateRequestHash } from "../projects/service.js";
@@ -71,7 +80,14 @@ export class RemoteHostService {
   private readonly sessions = new Map<string, Session>();
   private readonly selections = new Map<
     string,
-    { hostId: string; instanceId: string; generation: string; path: string; expiresAt: number }
+    {
+      hostId: string;
+      instanceId: string;
+      generation: string;
+      path: string;
+      expiresAt: number;
+      purpose: "cwd" | "skill";
+    }
   >();
   private readonly owned = new Map<string, Owned>();
   private readonly states = new Map<string, RemoteState>();
@@ -659,7 +675,7 @@ export class RemoteHostService {
     session: Session,
     instanceId: string,
     path: string,
-    method: "GET" | "POST" = "GET",
+    method: "GET" | "POST" | "DELETE" = "GET",
     body?: unknown,
   ) {
     if (!session.forward || !session.token) throw new RemoteError("远端转发尚未就绪。", 409);
@@ -690,8 +706,9 @@ export class RemoteHostService {
     instanceId: string,
     path: string,
     transform: (value: unknown, session: Session) => T,
-    method: "GET" | "POST" = "GET",
+    method: "GET" | "POST" | "DELETE" = "GET",
     body?: unknown,
+    content: "output" | "file" = "output",
   ) {
     const session = this.connectedSession(hostId, instanceId),
       secrets = [...session.secrets];
@@ -708,8 +725,67 @@ export class RemoteHostService {
           result.response.status >= 500 ? 502 : result.response.status,
         );
       if (this.sessions.get(hostId) !== session) throw new RemoteError("读取期间连接已失效，请重新连接。", 409);
-      return transform(redact(result.value, secrets), session);
+      return transform(content === "file" ? result.value : redact(result.value, secrets), session);
     });
+  }
+  runtimeSkills(hostId: string, instanceId: string) {
+    return this.readRuntime(hostId, instanceId, "/resources/skills", skillsReply, "GET", undefined, "file");
+  }
+  runtimeMcp(hostId: string, instanceId: string) {
+    return this.readRuntime(hostId, instanceId, "/resources/mcp", mcpsReply, "GET", undefined, "file");
+  }
+  runtimeSkillSource(hostId: string, instanceId: string, id: string) {
+    if (!uuid(id)) throw new RemoteError("资源ID无效。", 400);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/resources/skills/${id}/source`,
+      sourceReply,
+      "GET",
+      undefined,
+      "file",
+    );
+  }
+  runtimeAgentResources(hostId: string, instanceId: string, id: string) {
+    if (!/^[-_A-Za-z0-9]{1,100}$/.test(id)) throw new RemoteError("Agent ID无效。", 400);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/agents/${encodeURIComponent(id)}/resources`,
+      (v) => selectionReply(v, id),
+      "GET",
+      undefined,
+      "file",
+    );
+  }
+  runtimeKnowledgeList(
+    hostId: string,
+    instanceId: string,
+    query: { query?: string; offset?: number; limit?: number } = {},
+  ) {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) if (v !== undefined) params.set(k, String(v));
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/knowledge/documents?${params}`,
+      knowledgeReply,
+      "GET",
+      undefined,
+      "file",
+    );
+  }
+  runtimeKnowledgeDocument(hostId: string, instanceId: string, id: string) {
+    if (!uuid(id)) throw new RemoteError("文档ID无效。", 400);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/knowledge/documents/${id}`,
+      (v) => documentReply(v, id),
+      "GET",
+      undefined,
+      "file",
+    );
   }
   runtimeProjects(hostId: string, instanceId: string): Promise<Project[]> {
     return this.readRuntime(hostId, instanceId, "/projects", (value) => {
@@ -773,6 +849,9 @@ export class RemoteHostService {
       instanceId,
       `/workspaces/${encodeURIComponent(conversationId)}${workspaceSuffixes[kind]}${params.size ? `?${params}` : ""}`,
       (value) => workspaceReply(kind, value, conversationId, query),
+      "GET",
+      undefined,
+      kind === "file" ? "file" : "output",
     );
   }
   workspaceEvents(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
@@ -831,7 +910,10 @@ export class RemoteHostService {
       } as RemoteDirectoryListing;
     });
   }
-  selectDirectory(hostId: string, instanceId: string, path: string) {
+  selectSkillDirectory(hostId: string, instanceId: string, path: string) {
+    return this.selectDirectory(hostId, instanceId, path, "skill");
+  }
+  selectDirectory(hostId: string, instanceId: string, path: string, purpose: "cwd" | "skill" = "cwd") {
     return this.readRuntime(
       hostId,
       instanceId,
@@ -853,6 +935,7 @@ export class RemoteHostService {
           hostId,
           instanceId,
           generation: session.generation,
+          purpose,
           path: value.path,
           expiresAt,
         });
@@ -901,6 +984,7 @@ export class RemoteHostService {
       selected.hostId !== hostId ||
       selected.instanceId !== instanceId ||
       selected.generation !== session.generation ||
+      selected.purpose !== "cwd" ||
       selected.expiresAt <= this.now()
     )
       throw new RemoteError("远端目录选择已失效。", 409);
@@ -1023,13 +1107,14 @@ export class RemoteHostService {
     return this.run(hostId, false, async () => {
       this.assertOpen();
       if (this.sessions.get(hostId) !== session) throw new RemoteError("连接已变化，请重新核对。", 409);
-      const native = nativeAction(action, input, parameter, (selectionId) => {
+      const native = nativeAction(action, input, parameter, (selectionId, purpose = "cwd") => {
         const selected = this.selections.get(selectionId);
         if (
           !selected ||
           selected.hostId !== hostId ||
           selected.instanceId !== instanceId ||
           selected.generation !== session.generation ||
+          selected.purpose !== purpose ||
           selected.expiresAt <= this.now()
         )
           throw new RemoteError("目录选择已失效或属于其他设备，请重新选择。", 409);
@@ -1050,7 +1135,7 @@ export class RemoteHostService {
       });
       if (!fresh) return { operation, state: this.state(hostId) };
       try {
-        const result = await this.forward(session, instanceId, native.path, "POST", native.body);
+        const result = await this.forward(session, instanceId, native.path, native.method ?? "POST", native.body);
         if (!result.response.ok) {
           if (record(result.value) && result.value.code === "INSTANCE_MISMATCH") {
             session.instanceBound = false;
@@ -1067,12 +1152,12 @@ export class RemoteHostService {
               known ? "rejected" : "unknown",
               known ? "远端请求被明确拒绝，请核对目标与输入。" : "远端请求结果未确认，请读取状态核对；不会自动重发。",
               undefined,
-              projectAction && known ? result.response.status : undefined,
+              (projectAction || libraryActions.has(action)) && known ? result.response.status : undefined,
             ),
             state: this.state(hostId),
           };
         }
-        if (!validNativeResult(action, native.target, result.value))
+        if (!libraryActions.has(action) && !validNativeResult(action, native.target, result.value))
           throw new RemoteError("远端动作回执格式无效。", 502);
         if (
           projectAction &&
@@ -1081,7 +1166,9 @@ export class RemoteHostService {
             result.value.requestHash !== nativeRequestHash)
         )
           throw new RemoteError("项目回执与原始映射意图不一致。", 502);
-        const value = result.value as Record<string, unknown>,
+        const value = (
+            libraryActions.has(action) ? libraryResult(action, native.target, result.value) : result.value
+          ) as Record<string, unknown>,
           state =
             action === "steerMessage"
               ? value.state === "accepted"
@@ -1101,7 +1188,7 @@ export class RemoteHostService {
                 : "原生插话结果未确认，请读取状态核对。",
             resultRef(value),
           ),
-          result: redact(value, secrets),
+          result: libraryActions.has(action) ? value : redact(value, secrets),
           state: this.state(hostId),
         };
       } catch {

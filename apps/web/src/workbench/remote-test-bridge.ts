@@ -2,6 +2,54 @@ import { vi } from "vitest";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 export function remoteTestBridge() {
   return {
+    remoteSkills: vi.fn<RemoteDesktopBridge["remoteSkills"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    remoteMcp: vi.fn<RemoteDesktopBridge["remoteMcp"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    remoteSkillSource: vi.fn<RemoteDesktopBridge["remoteSkillSource"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    remoteAgentResources: vi.fn<RemoteDesktopBridge["remoteAgentResources"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    remoteKnowledgeList: vi.fn<RemoteDesktopBridge["remoteKnowledgeList"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    remoteKnowledgeDocument: vi.fn<RemoteDesktopBridge["remoteKnowledgeDocument"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    selectRemoteSkillDirectory: vi.fn<RemoteDesktopBridge["selectRemoteSkillDirectory"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    createRemoteSkill: vi.fn<RemoteDesktopBridge["createRemoteSkill"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    updateRemoteSkill: vi.fn<RemoteDesktopBridge["updateRemoteSkill"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    removeRemoteSkill: vi.fn<RemoteDesktopBridge["removeRemoteSkill"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    createRemoteMcp: vi.fn<RemoteDesktopBridge["createRemoteMcp"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    updateRemoteMcp: vi.fn<RemoteDesktopBridge["updateRemoteMcp"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    removeRemoteMcp: vi.fn<RemoteDesktopBridge["removeRemoteMcp"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    selectRemoteAgentResources: vi.fn<RemoteDesktopBridge["selectRemoteAgentResources"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    createRemoteKnowledge: vi.fn<RemoteDesktopBridge["createRemoteKnowledge"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    saveRemoteKnowledge: vi.fn<RemoteDesktopBridge["saveRemoteKnowledge"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
     remoteProjects: vi.fn<RemoteDesktopBridge["remoteProjects"]>(async () => {
       throw new Error("Remote fixture not configured");
     }),

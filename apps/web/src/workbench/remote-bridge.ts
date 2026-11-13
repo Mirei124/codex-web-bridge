@@ -2,6 +2,22 @@ import type { RemoteDesktopBridge, DesktopBridgeWire } from "@cwb/desktop-contra
 import { unwrap } from "./wire-result";
 export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDesktopBridge {
   return {
+    remoteSkills: (...args) => unwrap(wire.remoteSkills(...args)),
+    remoteMcp: (...args) => unwrap(wire.remoteMcp(...args)),
+    remoteSkillSource: (...args) => unwrap(wire.remoteSkillSource(...args)),
+    remoteAgentResources: (...args) => unwrap(wire.remoteAgentResources(...args)),
+    remoteKnowledgeList: (...args) => unwrap(wire.remoteKnowledgeList(...args)),
+    remoteKnowledgeDocument: (...args) => unwrap(wire.remoteKnowledgeDocument(...args)),
+    selectRemoteSkillDirectory: (...args) => unwrap(wire.selectRemoteSkillDirectory(...args)),
+    createRemoteSkill: (...args) => unwrap(wire.createRemoteSkill(...args)),
+    updateRemoteSkill: (...args) => unwrap(wire.updateRemoteSkill(...args)),
+    removeRemoteSkill: (...args) => unwrap(wire.removeRemoteSkill(...args)),
+    createRemoteMcp: (...args) => unwrap(wire.createRemoteMcp(...args)),
+    updateRemoteMcp: (...args) => unwrap(wire.updateRemoteMcp(...args)),
+    removeRemoteMcp: (...args) => unwrap(wire.removeRemoteMcp(...args)),
+    selectRemoteAgentResources: (...args) => unwrap(wire.selectRemoteAgentResources(...args)),
+    createRemoteKnowledge: (...args) => unwrap(wire.createRemoteKnowledge(...args)),
+    saveRemoteKnowledge: (...args) => unwrap(wire.saveRemoteKnowledge(...args)),
     remoteProjects: (...args) => unwrap(wire.remoteProjects(...args)),
     remoteProject: (...args) => unwrap(wire.remoteProject(...args)),
     remoteProjectOperation: (...args) => unwrap(wire.remoteProjectOperation(...args)),

@@ -1,3 +1,4 @@
+import { libraryActions, libraryAction } from "./library-actions.js";
 import { projectMutationReply } from "./project-replies.js";
 import { isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
@@ -30,6 +31,7 @@ export function requestHash(value: unknown): string {
 }
 export interface NativeAction {
   path: string;
+  method?: "DELETE";
   body: Record<string, unknown> | undefined;
   target: string;
 }
@@ -38,8 +40,9 @@ export function nativeAction(
   action: RemoteAction,
   input: unknown,
   parameter?: string,
-  selectedPath?: (selectionId: string) => string,
+  selectedPath?: (selectionId: string, purpose?: "cwd" | "skill") => string,
 ): NativeAction {
+  if (libraryActions.has(action)) return libraryAction(action, input, parameter, selectedPath);
   switch (action) {
     case "createGroupBinding": {
       const outer = object(input, ["binding"]),

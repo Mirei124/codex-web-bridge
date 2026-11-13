@@ -46,6 +46,15 @@ export interface RemoteOperation {
   runtime?: RemoteRuntime;
 }
 export type RemoteAction =
+  | "createSkill"
+  | "updateSkill"
+  | "removeSkill"
+  | "createMcp"
+  | "updateMcp"
+  | "removeMcp"
+  | "selectAgentResources"
+  | "createKnowledge"
+  | "saveKnowledge"
   | "createGroupBinding"
   | "deliverGroup"
   | "createProject"

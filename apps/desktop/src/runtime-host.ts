@@ -161,6 +161,133 @@ export class RuntimeHost extends EventEmitter {
     }
   }
 
+  remoteSkills(input: Parameters<DesktopBridge["remoteSkills"]>[0]): ReturnType<DesktopBridge["remoteSkills"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/skills?${query}`);
+  }
+  remoteMcp(input: Parameters<DesktopBridge["remoteMcp"]>[0]): ReturnType<DesktopBridge["remoteMcp"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/mcp?${query}`);
+  }
+  remoteSkillSource(
+    input: Parameters<DesktopBridge["remoteSkillSource"]>[0],
+  ): ReturnType<DesktopBridge["remoteSkillSource"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/skills/${encodeURIComponent(input.resourceId)}/source?${query}`,
+    );
+  }
+  remoteAgentResources(
+    input: Parameters<DesktopBridge["remoteAgentResources"]>[0],
+  ): ReturnType<DesktopBridge["remoteAgentResources"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/agents/${encodeURIComponent(input.agentId)}/resources?${query}`,
+    );
+  }
+  remoteKnowledgeList(
+    input: Parameters<DesktopBridge["remoteKnowledgeList"]>[0],
+  ): ReturnType<DesktopBridge["remoteKnowledgeList"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    for (const key of ["query", "offset", "limit"] as const)
+      if (input[key] !== undefined) query.set(key, String(input[key]));
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/knowledge/documents?${query}`);
+  }
+  remoteKnowledgeDocument(
+    input: Parameters<DesktopBridge["remoteKnowledgeDocument"]>[0],
+  ): ReturnType<DesktopBridge["remoteKnowledgeDocument"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/knowledge/documents/${encodeURIComponent(input.documentId)}?${query}`,
+    );
+  }
+  selectRemoteSkillDirectory(
+    input: Parameters<DesktopBridge["selectRemoteSkillDirectory"]>[0],
+  ): ReturnType<DesktopBridge["selectRemoteSkillDirectory"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/skills/select`, body);
+  }
+  createRemoteSkill(
+    input: Parameters<DesktopBridge["createRemoteSkill"]>[0],
+  ): ReturnType<DesktopBridge["createRemoteSkill"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/resources/skills`, body);
+  }
+  updateRemoteSkill(
+    input: Parameters<DesktopBridge["updateRemoteSkill"]>[0],
+  ): ReturnType<DesktopBridge["updateRemoteSkill"]> {
+    const { hostId, resourceId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/resources/skills/${encodeURIComponent(resourceId)}/edit`,
+      body,
+    );
+  }
+  removeRemoteSkill(
+    input: Parameters<DesktopBridge["removeRemoteSkill"]>[0],
+  ): ReturnType<DesktopBridge["removeRemoteSkill"]> {
+    const { hostId, resourceId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/resources/skills/${encodeURIComponent(resourceId)}/remove`,
+      body,
+    );
+  }
+  createRemoteMcp(
+    input: Parameters<DesktopBridge["createRemoteMcp"]>[0],
+  ): ReturnType<DesktopBridge["createRemoteMcp"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/resources/mcp`, body);
+  }
+  updateRemoteMcp(
+    input: Parameters<DesktopBridge["updateRemoteMcp"]>[0],
+  ): ReturnType<DesktopBridge["updateRemoteMcp"]> {
+    const { hostId, resourceId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/resources/mcp/${encodeURIComponent(resourceId)}/edit`,
+      body,
+    );
+  }
+  removeRemoteMcp(
+    input: Parameters<DesktopBridge["removeRemoteMcp"]>[0],
+  ): ReturnType<DesktopBridge["removeRemoteMcp"]> {
+    const { hostId, resourceId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/resources/mcp/${encodeURIComponent(resourceId)}/remove`,
+      body,
+    );
+  }
+  selectRemoteAgentResources(
+    input: Parameters<DesktopBridge["selectRemoteAgentResources"]>[0],
+  ): ReturnType<DesktopBridge["selectRemoteAgentResources"]> {
+    const { hostId, agentId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/agents/${encodeURIComponent(agentId)}/resources`,
+      body,
+    );
+  }
+  createRemoteKnowledge(
+    input: Parameters<DesktopBridge["createRemoteKnowledge"]>[0],
+  ): ReturnType<DesktopBridge["createRemoteKnowledge"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/knowledge/documents`, body);
+  }
+  saveRemoteKnowledge(
+    input: Parameters<DesktopBridge["saveRemoteKnowledge"]>[0],
+  ): ReturnType<DesktopBridge["saveRemoteKnowledge"]> {
+    const { hostId, documentId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/knowledge/documents/${encodeURIComponent(documentId)}`,
+      body,
+    );
+  }
   remoteProjects(input: Parameters<DesktopBridge["remoteProjects"]>[0]): ReturnType<DesktopBridge["remoteProjects"]> {
     return this.call(
       "GET",

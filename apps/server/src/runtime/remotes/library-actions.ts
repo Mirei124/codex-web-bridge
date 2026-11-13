@@ -1,0 +1,111 @@
+import type { RemoteAction } from "@cwb/runtime-core";
+import { record, uuid, RemoteError } from "./types.js";
+import { skillReply, mcpReply, selectionReply, documentReply } from "./library-replies.js";
+function object(v: unknown, keys: string[]) {
+  if (!record(v) || Object.keys(v).some((k) => !keys.includes(k)))
+    throw new RemoteError("远端资源请求包含不支持的字段。", 400);
+  return v;
+}
+const needId = (v: unknown): string => {
+  if (typeof v !== "string" || !/^[-_A-Za-z0-9]{1,100}$/.test(v)) throw new RemoteError("目标ID无效。", 400);
+  return v;
+};
+export const libraryActions = new Set<RemoteAction>([
+  "createSkill",
+  "updateSkill",
+  "removeSkill",
+  "createMcp",
+  "updateMcp",
+  "removeMcp",
+  "selectAgentResources",
+  "createKnowledge",
+  "saveKnowledge",
+]);
+export function libraryAction(
+  action: RemoteAction,
+  input: unknown,
+  parameter?: string,
+  selected?: (id: string, purpose?: "cwd" | "skill") => string,
+) {
+  const target = () => needId(parameter);
+  if (action === "removeSkill" || action === "removeMcp") {
+    object(input, []);
+    return {
+      path: `/resources/${action === "removeSkill" ? "skills" : "mcp"}/${encodeURIComponent(target())}`,
+      body: undefined,
+      target: target(),
+      method: "DELETE" as const,
+    };
+  }
+  if (action === "createSkill" || action === "updateSkill") {
+    const create = action === "createSkill",
+      o = object(input, [create ? "skill" : "patch"]),
+      v = object(
+        o[create ? "skill" : "patch"],
+        create ? ["id", "name", "selectionId"] : ["name", "expectedRevision", "selectionId"],
+      );
+    if ((create || v.selectionId !== undefined) && !uuid(v.selectionId))
+      throw new RemoteError("请使用Skill专用目录选择。", 400);
+    const { selectionId, ...rest } = v;
+    return {
+      path: create ? "/resources/skills" : `/resources/skills/${encodeURIComponent(target())}/edit`,
+      body: {
+        ...rest,
+        ...(selectionId === undefined ? {} : { sourceRoot: selected?.(selectionId as string, "skill") }),
+      },
+      target: create ? needId(v.id) : target(),
+    };
+  }
+  if (action === "createMcp" || action === "updateMcp") {
+    const create = action === "createMcp",
+      o = object(input, [create ? "resource" : "patch"]),
+      v = object(o[create ? "resource" : "patch"], [
+        "name",
+        "command",
+        "args",
+        "env",
+        "url",
+        "headers",
+        ...(create ? ["id", "transport"] : ["expectedRevision"]),
+      ]);
+    return {
+      path: create ? "/resources/mcp" : `/resources/mcp/${encodeURIComponent(target())}/edit`,
+      body: v,
+      target: create ? needId(v.id) : target(),
+    };
+  }
+  if (action === "selectAgentResources") {
+    const v = object(input, ["expectedRevision", "resourceIds"]);
+    return { path: `/agents/${encodeURIComponent(target())}/resources`, body: v, target: target() };
+  }
+  if (action === "createKnowledge" || action === "saveKnowledge") {
+    const create = action === "createKnowledge",
+      o = object(input, ["document"]),
+      v = object(o.document, create ? ["id", "text"] : ["expectedHash", "text"]);
+    if (typeof v.text !== "string" || Buffer.byteLength(v.text, "utf8") > 1000000)
+      throw new RemoteError("知识库正文无效。", 400);
+    return {
+      path: create ? "/knowledge/documents" : `/knowledge/documents/${encodeURIComponent(target())}`,
+      body: v,
+      target: create ? needId(v.id) : target(),
+    };
+  }
+  throw new RemoteError("不支持的资源动作。", 400);
+}
+export function libraryResult(action: RemoteAction, target: string, value: unknown) {
+  if (action === "createSkill" || action === "updateSkill") {
+    const v = skillReply(value);
+    if (v.id !== target) throw Error();
+    return v;
+  }
+  if (action === "createMcp" || action === "updateMcp") {
+    const v = mcpReply(value);
+    if (v.id !== target) throw Error();
+    return v;
+  }
+  if (action === "selectAgentResources") return selectionReply(value, target);
+  if (action === "createKnowledge" || action === "saveKnowledge") return documentReply(value, target);
+  if ((action === "removeSkill" || action === "removeMcp") && record(value) && value.deleted === true)
+    return { deleted: true as const };
+  throw Error("Invalid resource result");
+}

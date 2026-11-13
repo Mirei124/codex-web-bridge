@@ -149,6 +149,64 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     { schema: { params, querystring: { ...instanceQuery, required: [] } } },
     async (request) => remotes.runtimeOperations(request.params.id, request.query.instanceId),
   );
+  app.post<{ Params: { id: string }; Body: unknown }>(
+    "/remote-hosts/:id/runtime/skills/select",
+    { schema: { params } },
+    async (request) => {
+      const v = body(request.body, ["instanceId", "path"]);
+      if (!uuid(v.instanceId) || typeof v.path !== "string" || v.path.length > 4096)
+        throw new RemoteError("目录无效。", 400);
+      return remotes.selectSkillDirectory(request.params.id, v.instanceId, v.path);
+    },
+  );
+  const libraryReads = [
+    ["/resources/skills", "runtimeSkills", undefined],
+    ["/resources/mcp", "runtimeMcp", undefined],
+    ["/resources/skills/:resourceId/source", "runtimeSkillSource", "resourceId"],
+    ["/agents/:agentId/resources", "runtimeAgentResources", "agentId"],
+    ["/knowledge/documents/:documentId", "runtimeKnowledgeDocument", "documentId"],
+  ] as const;
+  for (const [path, method, target] of libraryReads)
+    app.get<{ Params: Record<string, string>; Querystring: { instanceId: string } }>(
+      `/remote-hosts/:id/runtime${path}`,
+      {
+        preValidation: async (request) => {
+          if (Object.keys(request.query).some((k) => k !== "instanceId"))
+            throw new RemoteError("不支持的查询字段。", 400);
+        },
+        schema: { params: target ? targetParams(target) : params, querystring: instanceQuery },
+      },
+      async (request) =>
+        remotes[method](request.params.id, request.query.instanceId, target ? request.params[target] : ""),
+    );
+  app.get<{
+    Params: { id: string };
+    Querystring: { instanceId: string; query?: string; offset?: number; limit?: number };
+  }>(
+    "/remote-hosts/:id/runtime/knowledge/documents",
+    {
+      preValidation: async (request) => {
+        if (Object.keys(request.query).some((k) => !["instanceId", "query", "offset", "limit"].includes(k)))
+          throw new RemoteError("不支持的查询字段。", 400);
+      },
+      schema: {
+        params,
+        querystring: {
+          ...instanceQuery,
+          properties: {
+            ...instanceQuery.properties,
+            query: { type: "string", maxLength: 200 },
+            offset: { type: "integer", minimum: 0 },
+            limit: { type: "integer", minimum: 1, maximum: 100 },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const { instanceId, ...query } = request.query;
+      return remotes.runtimeKnowledgeList(request.params.id, instanceId, query);
+    },
+  );
   const projectReads = [
     ["/projects", "runtimeProjects", undefined],
     ["/projects/operations/:requestId", "runtimeProjectOperation", "requestId"],
@@ -234,6 +292,15 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     );
   }
   const mutations = [
+    ["/resources/skills", "createSkill", ["skill"]],
+    ["/resources/skills/:resourceId/edit", "updateSkill", ["patch"], "resourceId"],
+    ["/resources/skills/:resourceId/remove", "removeSkill", [], "resourceId"],
+    ["/resources/mcp", "createMcp", ["resource"]],
+    ["/resources/mcp/:resourceId/edit", "updateMcp", ["patch"], "resourceId"],
+    ["/resources/mcp/:resourceId/remove", "removeMcp", [], "resourceId"],
+    ["/agents/:agentId/resources", "selectAgentResources", ["expectedRevision", "resourceIds"], "agentId"],
+    ["/knowledge/documents", "createKnowledge", ["document"]],
+    ["/knowledge/documents/:documentId", "saveKnowledge", ["document"], "documentId"],
     ["/projects", "createProject", ["project"]],
     ["/projects/:projectId", "updateProject", ["patch"], "projectId"],
     ["/agents", "createAgent", ["agent"]],
