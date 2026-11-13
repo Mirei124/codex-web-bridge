@@ -44,7 +44,7 @@ it("opens an Agent-free device knowledge library, preserves drafts and blocks a 
   await waitFor(() => expect(bridge.remoteKnowledgeDocument.mock.calls.length).toBeGreaterThanOrEqual(2));
   expect(bridge.createRemoteKnowledge).toHaveBeenCalledOnce();
   expect(bridge.createKnowledgeDocument).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "放弃此编辑，保留未知操作记录" }));
+  fireEvent.click(screen.getByRole("button", { name: "放弃此编辑（不撤销原提交）" }));
   expect(screen.queryByLabelText("Markdown 内容")).not.toBeInTheDocument();
   expect(bridge.createRemoteKnowledge).toHaveBeenCalledOnce();
 });

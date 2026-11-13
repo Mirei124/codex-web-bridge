@@ -271,7 +271,7 @@ function KnowledgeEditor({
             只读核对原文档
           </Button>
           <Button type="button" variant="ghost" disabled={draft.saving} onClick={() => client.abandonUnknown()}>
-            放弃此编辑，保留未知操作记录
+            放弃此编辑（不撤销原提交）
           </Button>
         </div>
       )}

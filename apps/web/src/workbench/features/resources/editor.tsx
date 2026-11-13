@@ -97,7 +97,7 @@ export function ResourceEditor({
                         checked={draft.transport === value}
                         onChange={() => client.create("mcp", value)}
                       />
-                      {value === "stdio" ? "本地进程（stdio）" : "HTTP 服务"}
+                      {value === "stdio" ? "执行设备进程（stdio）" : "HTTP 服务"}
                     </label>
                   ))}
                 </fieldset>

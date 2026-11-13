@@ -45,7 +45,7 @@ describe("real resource management forms", () => {
     expect(screen.getByRole("button", { name: "未命名 MCP · HTTP" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "未命名 MCP · stdio" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "HTTP 草稿" } });
-    fireEvent.click(screen.getByRole("radio", { name: "本地进程（stdio）" }));
+    fireEvent.click(screen.getByRole("radio", { name: "执行设备进程（stdio）" }));
     expect(client.getState().drafts.size).toBe(2);
     expect(screen.getByRole("button", { name: "HTTP 草稿" })).toBeVisible();
     expect(screen.getByRole("button", { name: "未命名 MCP · stdio" })).toBeVisible();
