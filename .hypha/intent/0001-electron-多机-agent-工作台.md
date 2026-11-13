@@ -60,7 +60,7 @@ status: in_progress
 
 ## Next Step
 
-用户要求默认配置目录去掉空格，47cb08f 已改为 appData/cwb_workbench 并独立实际 Electron 验证默认/override；保留显示名，不迁移旧目录。远端 Agent 文档批次 8fb7e6d/2bcbc75/09c390e 已完成，Web209项和实际 SSH/原生Codex提示词A/B/A/本机与远端Electron保存恢复、布局及严格退出证据归 docs/implementation/remote-agent-documents.md。下一批承接远端引擎配置编辑/删除、原生配置导入与ChatGPT重新导入等剩余入口；需要专用远端配置/auth来源授权，凭据不回传本机。cron恢复策略讨论、真实设备部署和跨平台安装包继续承接。Memory整理与上下文注入仍在主要功能完成、提示词精调时再讨论；不将本批视作整产品完成。
+远端引擎配置编辑/删除、专用来源授权与原生导入、ChatGPT 登录重新导入及未知确认只读恢复已完成，代码检查点与独立真实 Docker/OpenSSH/Electron 证据归 docs/implementation/remote-engine-configurations.md。下一阶段讨论托管远端 cron 恢复策略，完善真实设备部署和跨平台安装包验收，并核对剩余功能清单。默认目录 cwb_workbench 与既定固定引擎/串行策略保持不变。Memory 整理与上下文注入仍在主要功能完成、提示词精调时再讨论；不将本批视作整产品完成。
 
 ## Change History
 
@@ -177,3 +177,5 @@ status: in_progress
 - 2026-11-13：远端资源库与知识库三个检查点及文案修正全部完成，Web199项与相关服务/桌面回归、构建和全仓检查通过。root独立真实SSH/隔离世界/两设备同ID与草稿/CAS/未知保存/浅深窄屏验收及严格退出清理通过，证据归remote-libraries.md；平台与回环限制保留。剩余远端配置、cron恢复讨论及部署跨平台由原任务承接，Acceptance不勾选。
 
 - 2026-11-13：用户要求默认配置目录改为cwb_workbench，路径检查点47cb08f已完成并实际Electron验证。远端Agent文档与共享未知保存客户端、字段竞态和布局修复全部完成；Web209项及相关服务/桌面检查、真实SSH和受控原生A/B/A、双设备与本机UI、浅深窄屏和严格退出清理通过，细节与边界归remote-agent-documents.md。剩余远端引擎配置/导入、cron恢复讨论和部署跨平台继续承接，Acceptance保持未勾选。
+
+- 2026-11-13：远端引擎配置与原生导入批次全部完成，Web222及相关服务/桌面检查通过；主Agent独立真实HTTP、node22 Debian Docker/OpenSSH、Electron本机/两设备同ID、晚回执/未知保护、ChatGPT同ID更新、秘密存储及严格退出清理验收通过。详细证据和平台/模拟账号限制归remote-engine-configurations.md；未使用ali。剩余cron恢复策略、部署和跨平台继续承接，Memory精调后置，Acceptance保持未勾选。
