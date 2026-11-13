@@ -60,13 +60,7 @@ status: in_progress
 
 ## Next Step
 
-用户授权的项目/会话组织和右侧文件/Git批次已完成，设备内项目、固定本机/SSH接口、工具完成metadata、侧栏7e419f5、远端中央项目界面fc329a9及Git安全兼容4a0d7d9均已提交。实际Electron44.10.2、Codex0.169.0/Claude2.1.321、回环SSH和HTTP/Git边界已独立验证；旧会话目录保持、未知写入不重放、CAS草稿、两设备隔离、720px及严格退出通过。测试使用同OS用户/受控模型，不代表物理新设备或macOS验收；详细证据和限制归docs/implementation/project-workspace.md。五个owned GUI测试目录与控制上下文已清理，相关服务全部停止。下一阶段承接远端资源/知识库桌面入口、托管cron恢复策略讨论、真实设备部署与macOS/安装包验收；不自动扩张本批范围。归档仅整理隐藏、默认cwd只影响新会话的用户决定保持，权威依据见decisions-2026-11-13.md。
-
-同设备浏览器3B2检查点8b2eeb7、8aec9f6、62098b4、8bbfa2d已完成本机受限MCP/真实PNG/人工核对及同原生会话接管续行，详细证据及Linux/受控模型限制归embedded-browser.md，不视为公网模型自主任务或整产品验收完成。
-
-后续仍承接远端资源/知识库桌面入口、托管cron分批恢复策略讨论、实际部署与安装包验收。Claude插话/未知终态只读核对、Windows进程树退出及macOS账户隔离/最终人工验收保留现有限制。整体任务in_progress，四项Acceptance未勾选。
-
-子话题本版后置，跨设备浏览器不做；Memory整理及上下文注入等主要功能基本完成、提示词精调时再讨论，见decisions-2026-11-11.md与decisions-2026-11-12.md。用户《细节优化TODO.md》未修改。
+用户继续授权，下一批按 docs/implementation/remote-libraries.md 实现 SSH 设备资源库与知识库入口：固定代理和独立 Skill 授权、资源及 Agent 选择界面、知识库与未知保存锁。一个编码子 Agent 串行实施，主 Agent 独立审查与真实 SSH/Electron 验收；不扩展 Memory 注入、跨设备浏览器或 cron 恢复。上一批证据保留于 project-workspace.md；其余部署及跨平台工作继续承接。
 
 ## Change History
 
@@ -177,3 +171,5 @@ status: in_progress
 - 2026-11-13：项目批次完成只读文件/Git服务、本机/SSH固定桥与远端项目原意图回执检查点；独立真实HTTP/Git/SSH/Electron证据归project-workspace.md。工具完成metadata双CLI成功/失败及重启持久验证已过，右侧界面和远端项目界面继续承接；整体仍in_progress，不扩展文件编辑、Git写入、Memory注入或跨设备浏览器。
 
 - 2026-11-13：项目与右侧工作区批次全部完成；本机/SSH侧栏7e419f5、远端项目界面fc329a9及只读Git兼容4a0d7d9均经相关回归及独立实际Electron/CLI/SSH验证。严格退出与owned测试资源清理完成，证据/受控模型和平台限制归project-workspace.md。剩余远端资源/知识库、cron恢复讨论、部署和macOS/安装包由原任务承接；Memory精调后置等决定不变，整体仍in_progress，Acceptance不勾选。
+
+- 2026-11-13：用户继续授权远端资源库与知识库入口；方案归 remote-libraries.md，按固定代理、资源界面、知识库三个检查点串行实施。纳入可信正文与哈希一致性修正及未知保存锁，不新增产品范围；Acceptance 保持未勾选。
