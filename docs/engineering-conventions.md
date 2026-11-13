@@ -182,3 +182,9 @@ the related subsystem.
   sandbox. Workspace inspection compares bounded file bytes with Git objects;
   no-index diff runs only on owned temporary files with isolated repository context.
   Preserve the raw-comparison label and partial/unverified results in the interface.
+
+- Pass `--no-lazy-fetch` explicitly as well as setting `GIT_NO_LAZY_FETCH`. Git versions
+  can ignore environment variables they do not support. Reject an unsupported flag
+  before repository commands run; do not fall back to reads that can launch a
+  promisor helper or fetch objects. Forward only the fixed upgrade diagnostic through
+  the remote error boundary, never arbitrary remote error bodies.

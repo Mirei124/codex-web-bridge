@@ -60,7 +60,7 @@ status: in_progress
 
 ## Next Step
 
-用户已授权项目/会话组织和右侧文件/Git工作区，按docs/implementation/project-workspace.md串行实施。项目后端70d2e10、本机桌面ab618aa/6c8954e、只读文件/Git服务c37ecf0、固定本机/SSH读取桥1bb428c和远端项目journal/CRUD036edb8均已完成相应检查点。双引擎成功/失败工具完成metadata事件及固定workspaceEvents已通过独立真实CLI/SSH验证，代码检查点5dc0b54已完成；详细证据和平台/受控模型限制归该实现文档。右侧可关闭文件/Git界面与真实工具完成自动刷新7e419f5已完成本机/SSH的实际Electron、双CLI、迟到读取与720px验证；剩余本批工作是远端项目中央界面及整批严格退出清理，具体证据和限制归实现文档。归档仅整理隐藏且执行/计划照常，默认cwd更新只影响新会话，权威决定见decisions-2026-11-13.md。
+用户授权的项目/会话组织和右侧文件/Git批次已完成，设备内项目、固定本机/SSH接口、工具完成metadata、侧栏7e419f5、远端中央项目界面fc329a9及Git安全兼容4a0d7d9均已提交。实际Electron44.10.2、Codex0.169.0/Claude2.1.321、回环SSH和HTTP/Git边界已独立验证；旧会话目录保持、未知写入不重放、CAS草稿、两设备隔离、720px及严格退出通过。测试使用同OS用户/受控模型，不代表物理新设备或macOS验收；详细证据和限制归docs/implementation/project-workspace.md。五个owned GUI测试目录与控制上下文已清理，相关服务全部停止。下一阶段承接远端资源/知识库桌面入口、托管cron恢复策略讨论、真实设备部署与macOS/安装包验收；不自动扩张本批范围。归档仅整理隐藏、默认cwd只影响新会话的用户决定保持，权威依据见decisions-2026-11-13.md。
 
 同设备浏览器3B2检查点8b2eeb7、8aec9f6、62098b4、8bbfa2d已完成本机受限MCP/真实PNG/人工核对及同原生会话接管续行，详细证据及Linux/受控模型限制归embedded-browser.md，不视为公网模型自主任务或整产品验收完成。
 
@@ -175,3 +175,5 @@ status: in_progress
 - 2026-11-13：用户授权项目与会话组织及右侧文件/Git，明确归档不影响执行/计划，默认目录不批量切已有会话。按project-workspace.md串行推进；项目服务70d2e10和本机桌面ab618aa通过相关回归与root独立HTTP/实际界面验收，长名布局修补及只读文件/Git/远端接入继续承接，不将本批部分检查点当作整体完成。
 
 - 2026-11-13：项目批次完成只读文件/Git服务、本机/SSH固定桥与远端项目原意图回执检查点；独立真实HTTP/Git/SSH/Electron证据归project-workspace.md。工具完成metadata双CLI成功/失败及重启持久验证已过，右侧界面和远端项目界面继续承接；整体仍in_progress，不扩展文件编辑、Git写入、Memory注入或跨设备浏览器。
+
+- 2026-11-13：项目与右侧工作区批次全部完成；本机/SSH侧栏7e419f5、远端项目界面fc329a9及只读Git兼容4a0d7d9均经相关回归及独立实际Electron/CLI/SSH验证。严格退出与owned测试资源清理完成，证据/受控模型和平台限制归project-workspace.md。剩余远端资源/知识库、cron恢复讨论、部署和macOS/安装包由原任务承接；Memory精调后置等决定不变，整体仍in_progress，Acceptance不勾选。
