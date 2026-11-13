@@ -367,3 +367,126 @@ it("forwards only conversation-bound workspace reads and rejects foreign scopes/
   ).rejects.toMatchObject({ statusCode: 409 });
   expect(() => f.manager.workspaceScope(f.hostId, randomUUID(), "c")).toThrow();
 });
+it("journals device-owned Project CAS and default directories, preserving existing conversation cwd and original receipts", async () => {
+  const f = await setup(),
+    projectId = "project-p",
+    grant = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory),
+    requestId = randomUUID(),
+    input = { project: { id: projectId, name: "Remote project", group: "Work", selectionId: grant.selectionId } };
+  const first = await f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "createProject", input);
+  expect(first.operation).toMatchObject({
+    state: "accepted",
+    target: projectId,
+    nativeRequestHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+  expect(first.result).toMatchObject({
+    requestId,
+    kind: "create",
+    project: { id: projectId, cwd: f.directory, revision: 1 },
+  });
+  expect(await f.manager.runtimeProjects(f.hostId, f.instanceId)).toHaveLength(1);
+  f.service.createAgent({ id: "a", engine: "codex" });
+  const old = await f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), "createConversation", {
+    conversation: { id: "old", agentId: "a", projectId },
+  });
+  expect(old.result).toMatchObject({ projectId, cwd: f.directory });
+  const other = join(f.root, "other-directory");
+  await mkdir(other);
+  const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, other),
+    updateId = randomUUID();
+  const update = await f.manager.mutateRuntime(
+    f.hostId,
+    f.instanceId,
+    updateId,
+    "updateProject",
+    { patch: { expectedRevision: 1, selectionId: selection.selectionId, archived: true } },
+    projectId,
+  );
+  expect(update.result).toMatchObject({ project: { cwd: other, archived: true, revision: 2 } });
+  const next = await f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), "createConversation", {
+    conversation: { id: "next", agentId: "a", projectId },
+  });
+  expect(next.result).toMatchObject({ projectId, cwd: other });
+  expect(f.store.conversations().find((c) => c.id === "old")?.cwd).toBe(f.directory);
+  expect((await f.manager.runtimeProject(f.hostId, f.instanceId, projectId)).revision).toBe(2);
+  const conflict = await f.manager.mutateRuntime(
+    f.hostId,
+    f.instanceId,
+    randomUUID(),
+    "updateProject",
+    { patch: { expectedRevision: 1, name: "Stale edit" } },
+    projectId,
+  );
+  expect(conflict.operation).toMatchObject({ state: "rejected", statusCode: 409 });
+  await f.manager.disconnect(f.hostId);
+  await f.manager.connect(f.hostId, "fixture-ssh-password");
+  expect(
+    (await f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "createProject", input)).operation.state,
+  ).toBe("accepted");
+  await expect(
+    f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "createProject", {
+      project: { ...input.project, name: "Different" },
+    }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  await expect(
+    f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), "createProject", {
+      project: { ...input.project, id: "other-project" },
+    }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  await rm(f.directory, { recursive: true });
+  expect((await f.manager.runtimeProjectOperation(f.hostId, f.instanceId, requestId)).project.revision).toBe(1);
+});
+it("recovers an applied lost Project ACK only through its exact mapped hash and never replays a mutation", async () => {
+  const f = await setup(),
+    grant = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory),
+    requestId = randomUUID(),
+    realFetch = globalThis.fetch;
+  let posts = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const response = await realFetch(input, init);
+    if (init?.method === "POST" && String(input).endsWith("/projects")) {
+      posts++;
+      throw Error("owned ACK loss");
+    }
+    return response;
+  });
+  const intent = { project: { id: "lost", name: "SensitiveProjectName", selectionId: grant.selectionId } };
+  const unknown = await f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "createProject", intent);
+  expect(unknown.operation.state).toBe("unknown");
+  expect(f.service.projects.read("lost").name).toBe("SensitiveProjectName");
+  await f.manager.connect(f.hostId, "fixture-ssh-password");
+  const receipt = await f.manager.runtimeProjectOperation(f.hostId, f.instanceId, requestId);
+  expect(receipt.requestHash).toBe(unknown.operation.nativeRequestHash);
+  expect(f.manager.runtimeOperations(f.hostId, f.instanceId).find((op) => op.requestId === requestId)?.state).toBe(
+    "accepted",
+  );
+  await f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "createProject", intent);
+  expect(posts).toBe(1);
+  expect(await readFile(join(f.managerDir, "hosts.json"), "utf8")).not.toContain("SensitiveProjectName");
+});
+it("does not mistake a foreign same-ID project receipt for the original unknown intent", async () => {
+  const f = await setup(),
+    grant = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory),
+    requestId = randomUUID();
+  await f.service.projects.create({ requestId, id: "collision", name: "Earlier intent", cwd: f.directory });
+  const realFetch = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const response = await realFetch(input, init);
+    if (init?.method === "POST" && String(input).endsWith("/projects")) throw Error("owned rejected ACK loss");
+    return response;
+  });
+  expect(
+    (
+      await f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "createProject", {
+        project: { id: "collision", name: "Different intent", selectionId: grant.selectionId },
+      })
+    ).operation.state,
+  ).toBe("unknown");
+  await f.manager.connect(f.hostId, "fixture-ssh-password");
+  await expect(f.manager.runtimeProjectOperation(f.hostId, f.instanceId, requestId)).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  expect(f.manager.runtimeOperations(f.hostId, f.instanceId).find((op) => op.requestId === requestId)?.state).toBe(
+    "unknown",
+  );
+});

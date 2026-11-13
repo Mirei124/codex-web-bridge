@@ -235,11 +235,14 @@ export function remoteMutationInput(
       result.configurationId = input.configurationId === null ? null : uuid(input.configurationId);
       break;
     case "conversation": {
-      const item = object(input.conversation, ["id", "agentId", "title", "selectionId"]);
+      const item = object(input.conversation, ["id", "agentId", "projectId", "title", "selectionId"]);
+      if (item.projectId === undefined && item.selectionId === undefined)
+        throw new InvalidRemoteInput("请先选择项目或此设备目录。");
       result.conversation = {
         id: executionId(item.id),
         agentId: executionId(item.agentId),
-        selectionId: uuid(item.selectionId),
+        ...(item.projectId === undefined ? {} : { projectId: executionId(item.projectId) }),
+        ...(item.selectionId === undefined ? {} : { selectionId: uuid(item.selectionId) }),
         ...(item.title !== undefined ? { title: text(item.title, 100) } : {}),
       };
       break;
@@ -263,4 +266,75 @@ export function remoteMutationInput(
       break;
   }
   return result;
+}
+type ProjectReadInputs = {
+  list: Parameters<RemoteDesktopBridge["remoteProjects"]>[0];
+  project: Parameters<RemoteDesktopBridge["remoteProject"]>[0];
+  operation: Parameters<RemoteDesktopBridge["remoteProjectOperation"]>[0];
+};
+export function remoteProjectTargetInput<K extends keyof ProjectReadInputs>(
+  value: unknown,
+  kind: K,
+): ProjectReadInputs[K] {
+  const input = object(value, [
+      "hostId",
+      "instanceId",
+      ...(kind === "project" ? ["projectId"] : kind === "operation" ? ["requestId"] : []),
+    ]),
+    result: Record<string, unknown> = { hostId: uuid(input.hostId), instanceId: uuid(input.instanceId) };
+  if (kind === "project") result.projectId = executionId(input.projectId);
+  if (kind === "operation") result.requestId = uuid(input.requestId);
+  return result as unknown as ProjectReadInputs[K];
+}
+type ProjectMutationInputs = {
+  create: Parameters<RemoteDesktopBridge["createRemoteProject"]>[0];
+  update: Parameters<RemoteDesktopBridge["updateRemoteProject"]>[0];
+};
+export function remoteProjectMutationInput<K extends keyof ProjectMutationInputs>(
+  value: unknown,
+  kind: K,
+): ProjectMutationInputs[K] {
+  const input = object(value, [
+      "hostId",
+      "instanceId",
+      "requestId",
+      ...(kind === "create" ? ["project"] : ["projectId", "patch"]),
+    ]),
+    result: Record<string, unknown> = {
+      hostId: uuid(input.hostId),
+      instanceId: uuid(input.instanceId),
+      requestId: uuid(input.requestId),
+    };
+  const label = (value: unknown) => {
+    const result = text(value, 100);
+    if (!result.trim() || /[\u0000-\u001f\u007f]/.test(result)) throw new InvalidRemoteInput("项目名称或分组无效。");
+    return result;
+  };
+  if (kind === "create") {
+    const project = object(input.project, ["id", "name", "group", "selectionId"]);
+    result.project = {
+      id: executionId(project.id),
+      name: label(project.name),
+      selectionId: uuid(project.selectionId),
+      ...(project.group === undefined ? {} : { group: label(project.group) }),
+    };
+  } else {
+    result.projectId = executionId(input.projectId);
+    const patch = object(input.patch, ["expectedRevision", "name", "group", "archived", "selectionId"]);
+    if (
+      !Number.isSafeInteger(patch.expectedRevision) ||
+      (patch.expectedRevision as number) < 1 ||
+      !Object.keys(patch).some((key) => key !== "expectedRevision") ||
+      (patch.archived !== undefined && typeof patch.archived !== "boolean")
+    )
+      throw new InvalidRemoteInput("项目版本或更新字段无效。");
+    result.patch = {
+      expectedRevision: patch.expectedRevision,
+      ...(patch.name === undefined ? {} : { name: label(patch.name) }),
+      ...(patch.group === undefined ? {} : { group: patch.group === null ? null : label(patch.group) }),
+      ...(patch.selectionId === undefined ? {} : { selectionId: uuid(patch.selectionId) }),
+      ...(patch.archived === undefined ? {} : { archived: patch.archived }),
+    };
+  }
+  return result as unknown as ProjectMutationInputs[K];
 }

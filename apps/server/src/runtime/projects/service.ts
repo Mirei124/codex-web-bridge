@@ -27,6 +27,25 @@ const label = (value: unknown, title: string): string => {
 };
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
+export const projectCreateRequestHash = (input: CreateProjectInput) =>
+  hash([
+    "create",
+    input.id,
+    label(input.name, "项目名称"),
+    input.cwd,
+    input.group === undefined ? undefined : label(input.group, "项目分组"),
+  ]);
+export const projectUpdateRequestHash = (id: string, input: UpdateProjectInput) =>
+  hash([
+    "update",
+    id,
+    input.expectedRevision,
+    input.name === undefined ? undefined : label(input.name, "项目名称"),
+    input.cwd,
+    input.group === undefined ? ["keep"] : input.group === null ? null : label(input.group, "项目分组"),
+    input.archived,
+  ]);
+
 /** Device-local organization only: archiving and default changes never dispatch lifecycle operations. */
 export class ProjectService {
   constructor(
@@ -62,7 +81,7 @@ export class ProjectService {
     fields(input, ["requestId", "id", "name", "cwd", "group"]);
     const name = label(input.name, "项目名称"),
       group = input.group === undefined ? undefined : label(input.group, "项目分组");
-    const requestHash = hash(["create", input.id, name, input.cwd, group]);
+    const requestHash = projectCreateRequestHash(input);
     const prior = this.previous(input.requestId, input.id, "create", requestHash);
     if (prior) return prior; // A historical ACK never revalidates or replays filesystem work.
     this.options.assertWritable();
@@ -93,15 +112,7 @@ export class ProjectService {
     const group = input.group === undefined || input.group === null ? input.group : label(input.group, "项目分组");
     if (input.archived !== undefined && typeof input.archived !== "boolean")
       throw new RuntimeServiceError("归档状态无效。", 400);
-    const requestHash = hash([
-      "update",
-      id,
-      input.expectedRevision,
-      name,
-      input.cwd,
-      group === undefined ? ["keep"] : group,
-      input.archived,
-    ]);
+    const requestHash = projectUpdateRequestHash(id, input);
     const prior = this.previous(input.requestId, id, "update", requestHash);
     if (prior) return prior;
     this.options.assertWritable();

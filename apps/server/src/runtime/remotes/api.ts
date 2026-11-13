@@ -149,6 +149,24 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     { schema: { params, querystring: { ...instanceQuery, required: [] } } },
     async (request) => remotes.runtimeOperations(request.params.id, request.query.instanceId),
   );
+  const projectReads = [
+    ["/projects", "runtimeProjects", undefined],
+    ["/projects/operations/:requestId", "runtimeProjectOperation", "requestId"],
+    ["/projects/:projectId", "runtimeProject", "projectId"],
+  ] as const;
+  for (const [path, method, target] of projectReads)
+    app.get<{ Params: Record<string, string>; Querystring: { instanceId: string } }>(
+      `/remote-hosts/:id/runtime${path}`,
+      {
+        preValidation: async (request) => {
+          if (Object.keys(request.query).some((key) => key !== "instanceId"))
+            throw new RemoteError("远端项目查询包含不支持的字段。", 400);
+        },
+        schema: { params: target ? targetParams(target) : params, querystring: instanceQuery },
+      },
+      async (request) =>
+        remotes[method](request.params.id, request.query.instanceId, target ? request.params[target] : ""),
+    );
   const workspaceRoutes = [
     ["", "workspaceScope", {}, []],
     [
@@ -207,6 +225,8 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     );
   }
   const mutations = [
+    ["/projects", "createProject", ["project"]],
+    ["/projects/:projectId", "updateProject", ["patch"], "projectId"],
     ["/agents", "createAgent", ["agent"]],
     ["/engine-configurations", "createEngineConfiguration", ["configuration"]],
     ["/agents/:agentId/engine-configuration", "bindEngineConfiguration", ["configurationId"], "agentId"],

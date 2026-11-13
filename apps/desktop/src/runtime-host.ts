@@ -161,6 +161,42 @@ export class RuntimeHost extends EventEmitter {
     }
   }
 
+  remoteProjects(input: Parameters<DesktopBridge["remoteProjects"]>[0]): ReturnType<DesktopBridge["remoteProjects"]> {
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/projects?${new URLSearchParams({ instanceId: input.instanceId })}`,
+    );
+  }
+  remoteProject(input: Parameters<DesktopBridge["remoteProject"]>[0]): ReturnType<DesktopBridge["remoteProject"]> {
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/projects/${encodeURIComponent(input.projectId)}?${new URLSearchParams({ instanceId: input.instanceId })}`,
+    );
+  }
+  remoteProjectOperation(
+    input: Parameters<DesktopBridge["remoteProjectOperation"]>[0],
+  ): ReturnType<DesktopBridge["remoteProjectOperation"]> {
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/projects/operations/${encodeURIComponent(input.requestId)}?${new URLSearchParams({ instanceId: input.instanceId })}`,
+    );
+  }
+  createRemoteProject(
+    input: Parameters<DesktopBridge["createRemoteProject"]>[0],
+  ): ReturnType<DesktopBridge["createRemoteProject"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/projects`, body);
+  }
+  updateRemoteProject(
+    input: Parameters<DesktopBridge["updateRemoteProject"]>[0],
+  ): ReturnType<DesktopBridge["updateRemoteProject"]> {
+    const { hostId, projectId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/projects/${encodeURIComponent(projectId)}`,
+      body,
+    );
+  }
   remoteHosts(): ReturnType<DesktopBridge["remoteHosts"]> {
     return this.call("GET", "/remote-hosts");
   }

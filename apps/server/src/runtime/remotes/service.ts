@@ -1,3 +1,6 @@
+import type { CreateProjectInput, UpdateProjectInput, Project, ProjectMutation } from "@cwb/runtime-core";
+import { projectCreateRequestHash, projectUpdateRequestHash } from "../projects/service.js";
+import { projectReply, projectMutationReply } from "./project-replies.js";
 import { workspaceReply, workspaceSuffixes, type WorkspaceReplies, type WorkspaceQuery } from "./workspace-replies.js";
 import { redactRemotePayload as redact } from "./redaction.js";
 import type {
@@ -702,6 +705,53 @@ export class RemoteHostService {
       return transform(redact(result.value, secrets), session);
     });
   }
+  runtimeProjects(hostId: string, instanceId: string): Promise<Project[]> {
+    return this.readRuntime(hostId, instanceId, "/projects", (value) => {
+      if (!Array.isArray(value) || !value.every(projectReply)) throw new RemoteError("远端项目目录格式无效。", 502);
+      return value;
+    });
+  }
+  runtimeProject(hostId: string, instanceId: string, projectId: string): Promise<Project> {
+    if (!/^[-_A-Za-z0-9]{1,100}$/.test(projectId)) throw new RemoteError("项目 ID 无效。", 400);
+    return this.readRuntime(hostId, instanceId, `/projects/${encodeURIComponent(projectId)}`, (value) => {
+      if (!projectReply(value) || value.id !== projectId) throw new RemoteError("远端项目回执不一致。", 502);
+      return value;
+    });
+  }
+  runtimeProjectOperation(hostId: string, instanceId: string, requestId: string): Promise<ProjectMutation> {
+    if (!uuid(requestId)) throw new RemoteError("项目请求 ID 无效。", 400);
+    const original = () => {
+      const operation = this.store.runtimeOperation(requestId);
+      if (
+        operation &&
+        (operation.hostId !== hostId ||
+          operation.instanceId !== instanceId ||
+          !["createProject", "updateProject"].includes(operation.action))
+      )
+        throw new RemoteError("原请求属于不同设备、实例或动作。", 409);
+      return operation;
+    };
+    original();
+    return this.readRuntime(hostId, instanceId, `/projects/operations/${encodeURIComponent(requestId)}`, (value) => {
+      const operation = original();
+      if (!projectMutationReply(value) || value.requestId !== requestId)
+        throw new RemoteError("远端项目原回执无效。", 502);
+      if (
+        operation &&
+        (operation.target !== value.projectId ||
+          operation.nativeRequestHash !== value.requestHash ||
+          value.kind !== (operation.action === "createProject" ? "create" : "update"))
+      )
+        throw new RemoteError("远端原回执与已记录意图不一致。", 409);
+      if (operation)
+        this.store.confirmRuntimeProject(
+          requestId,
+          value.requestHash,
+          resultRef(value as unknown as Record<string, unknown>),
+        );
+      return value;
+    });
+  }
   private workspaceRead<K extends keyof WorkspaceReplies>(
     hostId: string,
     instanceId: string,
@@ -976,8 +1026,19 @@ export class RemoteHostService {
           throw new RemoteError("目录选择已失效或属于其他设备，请重新选择。", 409);
         return selected.path;
       });
+      const projectAction = action === "createProject" || action === "updateProject";
+      if (projectAction) native.body = { ...native.body, requestId };
+      const nativeRequestHash =
+        action === "createProject"
+          ? projectCreateRequestHash(native.body as unknown as CreateProjectInput)
+          : action === "updateProject"
+            ? projectUpdateRequestHash(native.target, native.body as unknown as UpdateProjectInput)
+            : undefined;
       beforeDispatch?.();
-      const { operation, fresh } = this.store.beginRuntime(intent);
+      const { operation, fresh } = this.store.beginRuntime({
+        ...intent,
+        ...(nativeRequestHash ? { nativeRequestHash } : {}),
+      });
       if (!fresh) return { operation, state: this.state(hostId) };
       try {
         const result = await this.forward(session, instanceId, native.path, "POST", native.body);
@@ -996,12 +1057,21 @@ export class RemoteHostService {
               requestId,
               known ? "rejected" : "unknown",
               known ? "远端请求被明确拒绝，请核对目标与输入。" : "远端请求结果未确认，请读取状态核对；不会自动重发。",
+              undefined,
+              projectAction && known ? result.response.status : undefined,
             ),
             state: this.state(hostId),
           };
         }
         if (!validNativeResult(action, native.target, result.value))
           throw new RemoteError("远端动作回执格式无效。", 502);
+        if (
+          projectAction &&
+          (!projectMutationReply(result.value) ||
+            result.value.requestId !== requestId ||
+            result.value.requestHash !== nativeRequestHash)
+        )
+          throw new RemoteError("项目回执与原始映射意图不一致。", 502);
         const value = result.value as Record<string, unknown>,
           state =
             action === "steerMessage"

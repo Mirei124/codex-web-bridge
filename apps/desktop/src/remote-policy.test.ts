@@ -1,6 +1,13 @@
 import { expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { remotePreviewInput, remoteMutationInput, remoteLifecycleInput, remoteTargetInput } from "./remote-policy.js";
+import {
+  remotePreviewInput,
+  remoteMutationInput,
+  remoteLifecycleInput,
+  remoteTargetInput,
+  remoteProjectTargetInput,
+  remoteProjectMutationInput,
+} from "./remote-policy.js";
 import { registerRemoteHandlers } from "./remote-handlers.js";
 import type { RuntimeHost } from "./runtime-host.js";
 const hostId = randomUUID(),
@@ -79,4 +86,40 @@ it("only confirms previews authorized by the same main-window handler and never 
   await actions.get("workbench:confirm-remote-host")!({ previewId, fingerprint });
   expect(host.confirmRemoteHost).toHaveBeenCalledTimes(1);
   expect(actions.has("workbench:remote-request")).toBe(false);
+});
+it("binds project CRUD to native directory grants and immutable journal identity, permitting project-default conversation creation", () => {
+  const remote = { hostId: "12345678-1234-4234-8234-123456789abc", instanceId: "12345678-1234-4234-8234-123456789abd" },
+    requestId = "12345678-1234-4234-8234-123456789abe",
+    selectionId = "12345678-1234-4234-8234-123456789abf";
+  expect(
+    remoteProjectMutationInput({ ...remote, requestId, project: { id: "p", name: "Project", selectionId } }, "create"),
+  ).toMatchObject({ requestId, project: { id: "p", selectionId } });
+  expect(
+    remoteProjectMutationInput(
+      { ...remote, requestId, projectId: "p", patch: { expectedRevision: 2, group: null, archived: true } },
+      "update",
+    ),
+  ).toMatchObject({ patch: { expectedRevision: 2, group: null, archived: true } });
+  expect(remoteProjectTargetInput({ ...remote, requestId }, "operation")).toEqual({ ...remote, requestId });
+  expect(() =>
+    remoteProjectMutationInput(
+      { ...remote, requestId, project: { id: "p", name: "Project", cwd: "/arbitrary" } },
+      "create",
+    ),
+  ).toThrow();
+  expect(() =>
+    remoteProjectMutationInput(
+      { ...remote, requestId, projectId: "p", patch: { expectedRevision: 1, cwd: "/arbitrary" } },
+      "update",
+    ),
+  ).toThrow();
+  expect(
+    remoteMutationInput(
+      { ...remote, requestId, conversation: { id: "c", agentId: "a", projectId: "p" } },
+      "conversation",
+    ),
+  ).toMatchObject({ conversation: { id: "c", agentId: "a", projectId: "p" } });
+  expect(() =>
+    remoteMutationInput({ ...remote, requestId, conversation: { id: "c", agentId: "a" } }, "conversation"),
+  ).toThrow();
 });

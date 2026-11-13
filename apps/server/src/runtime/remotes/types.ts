@@ -125,6 +125,8 @@ export function validRuntime(value: unknown): value is RemoteRuntime {
 export const remoteActions = [
   "createGroupBinding",
   "deliverGroup",
+  "createProject",
+  "updateProject",
   "createAgent",
   "createEngineConfiguration",
   "bindEngineConfiguration",
@@ -148,6 +150,8 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
           "action",
           "target",
           "requestHash",
+          "nativeRequestHash",
+          "statusCode",
           "state",
           "createdAt",
           "updatedAt",
@@ -163,12 +167,19 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
     !/^[-_A-Za-z0-9]+$/.test(value.target) ||
     typeof value.requestHash !== "string" ||
     !/^[a-f0-9]{64}$/.test(value.requestHash) ||
+    ((value.action === "createProject" || value.action === "updateProject" || value.nativeRequestHash !== undefined) &&
+      (typeof value.nativeRequestHash !== "string" || !/^[a-f0-9]{64}$/.test(value.nativeRequestHash))) ||
     !["sending", "accepted", "rejected", "unknown"].includes(value.state as string) ||
     !text(value.createdAt, 40) ||
     !text(value.updatedAt, 40) ||
     !Number.isFinite(Date.parse(value.createdAt)) ||
     !Number.isFinite(Date.parse(value.updatedAt)) ||
-    (value.error !== undefined && !text(value.error, 1000))
+    (value.error !== undefined && !text(value.error, 1000)) ||
+    (value.statusCode !== undefined &&
+      (value.state !== "rejected" ||
+        !Number.isInteger(value.statusCode) ||
+        (value.statusCode as number) < 400 ||
+        (value.statusCode as number) > 499))
   )
     return false;
   if (value.resultRef === undefined) return true;

@@ -2,6 +2,21 @@ import { vi } from "vitest";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 export function remoteTestBridge() {
   return {
+    remoteProjects: vi.fn<RemoteDesktopBridge["remoteProjects"]>(async () => {
+      throw new Error("Remote fixture not configured");
+    }),
+    remoteProject: vi.fn<RemoteDesktopBridge["remoteProject"]>(async () => {
+      throw new Error("Remote fixture not configured");
+    }),
+    remoteProjectOperation: vi.fn<RemoteDesktopBridge["remoteProjectOperation"]>(async () => {
+      throw new Error("Remote fixture not configured");
+    }),
+    createRemoteProject: vi.fn<RemoteDesktopBridge["createRemoteProject"]>(async () => {
+      throw new Error("Remote fixture not configured");
+    }),
+    updateRemoteProject: vi.fn<RemoteDesktopBridge["updateRemoteProject"]>(async () => {
+      throw new Error("Remote fixture not configured");
+    }),
     remoteHosts: vi.fn<RemoteDesktopBridge["remoteHosts"]>(async () => {
       return [];
     }),

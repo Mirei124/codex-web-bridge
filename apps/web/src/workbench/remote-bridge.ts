@@ -2,6 +2,11 @@ import type { RemoteDesktopBridge, DesktopBridgeWire } from "@cwb/desktop-contra
 import { unwrap } from "./wire-result";
 export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDesktopBridge {
   return {
+    remoteProjects: (...args) => unwrap(wire.remoteProjects(...args)),
+    remoteProject: (...args) => unwrap(wire.remoteProject(...args)),
+    remoteProjectOperation: (...args) => unwrap(wire.remoteProjectOperation(...args)),
+    createRemoteProject: (...args) => unwrap(wire.createRemoteProject(...args)),
+    updateRemoteProject: (...args) => unwrap(wire.updateRemoteProject(...args)),
     remoteHosts: (...args) => unwrap(wire.remoteHosts(...args)),
     previewRemoteHost: (...args) => unwrap(wire.previewRemoteHost(...args)),
     confirmRemoteHost: (...args) => unwrap(wire.confirmRemoteHost(...args)),

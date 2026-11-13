@@ -8,6 +8,8 @@ import {
   remoteLifecycleInput,
   remoteTargetInput,
   remoteMutationInput,
+  remoteProjectTargetInput,
+  remoteProjectMutationInput,
 } from "./remote-policy.js";
 /** Installed only through main's trusted top-frame IPC wrapper. Native capabilities never cross purposes. */
 export function registerRemoteHandlers(
@@ -16,6 +18,17 @@ export function registerRemoteHandlers(
   chooseIdentity: () => Promise<string | undefined>,
   onDirectorySelected?: (selection: RemoteDirectorySelection) => void,
 ) {
+  handle("workbench:remote-projects", (value) => host.remoteProjects(remoteProjectTargetInput(value, "list")));
+  handle("workbench:remote-project", (value) => host.remoteProject(remoteProjectTargetInput(value, "project")));
+  handle("workbench:remote-project-operation", (value) =>
+    host.remoteProjectOperation(remoteProjectTargetInput(value, "operation")),
+  );
+  handle("workbench:create-remote-project", (value) =>
+    host.createRemoteProject(remoteProjectMutationInput(value, "create")),
+  );
+  handle("workbench:update-remote-project", (value) =>
+    host.updateRemoteProject(remoteProjectMutationInput(value, "update")),
+  );
   const identities = new Set<string>(),
     previews = new Map<string, { fingerprint: string; expiresAt: number }>();
   handle("workbench:choose-ssh-identity-file", async () => {

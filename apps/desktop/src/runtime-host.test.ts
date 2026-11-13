@@ -26,6 +26,40 @@ async function fixture(mode = "normal", options: Partial<RuntimeHostOptions> = {
   return { host, directory };
 }
 describe("owned external-Node service", () => {
+  it("maps remote Project intents and original receipts to fixed routes without accepting raw cwd", async () => {
+    const { host, directory } = await fixture();
+    await host.start();
+    const target = {
+        hostId: "12345678-1234-4234-8234-123456789abc",
+        instanceId: "12345678-1234-4234-8234-123456789abd",
+      },
+      requestId = "12345678-1234-4234-8234-123456789abe",
+      selectionId = "12345678-1234-4234-8234-123456789abf";
+    await host.remoteProjects(target);
+    await host.remoteProject({ ...target, projectId: "p" });
+    await host.remoteProjectOperation({ ...target, requestId });
+    await host.createRemoteProject({ ...target, requestId, project: { id: "p", name: "Project", selectionId } });
+    await host.updateRemoteProject({
+      ...target,
+      requestId,
+      projectId: "p",
+      patch: { expectedRevision: 1, archived: true },
+    });
+    const requests = JSON.parse(await readFile(join(directory, "requests.json"), "utf8")).filter((r: { url: string }) =>
+      r.url.includes("/runtime/projects"),
+    );
+    expect(requests).toHaveLength(5);
+    expect(requests[2].url).toContain(`/projects/operations/${requestId}?instanceId=${target.instanceId}`);
+    expect(requests[3]).toMatchObject({
+      method: "POST",
+      body: { instanceId: target.instanceId, requestId, project: { id: "p", name: "Project", selectionId } },
+    });
+    expect(requests[4]).toMatchObject({
+      method: "POST",
+      body: { instanceId: target.instanceId, requestId, patch: { expectedRevision: 1, archived: true } },
+    });
+  });
+
   it("uses fixed local/remote workspace URLs and encodes literal filenames without sending mutation bodies", async () => {
     const { host, directory } = await fixture();
     await host.start();

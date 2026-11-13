@@ -170,7 +170,10 @@ export class RemoteHostStore {
     return this.load().document.runtimeOperations?.find((op) => op.requestId === requestId);
   }
   beginRuntime(
-    intent: Pick<RemoteMutation, "requestId" | "hostId" | "instanceId" | "action" | "target" | "requestHash">,
+    intent: Pick<
+      RemoteMutation,
+      "requestId" | "hostId" | "instanceId" | "action" | "target" | "requestHash" | "nativeRequestHash"
+    >,
   ) {
     const { document, hash } = this.load();
     if (document.operations.some((op) => op.operationId === intent.requestId))
@@ -199,6 +202,7 @@ export class RemoteHostStore {
     state: "accepted" | "rejected" | "unknown",
     error?: string,
     resultRef?: RemoteResultRef,
+    statusCode?: number,
   ) {
     const { document, hash } = this.load(),
       index = document.runtimeOperations?.findIndex((op) => op.requestId === requestId) ?? -1;
@@ -211,8 +215,33 @@ export class RemoteHostStore {
       updatedAt: new Date().toISOString(),
       ...(error ? { error } : {}),
       ...(resultRef ? { resultRef } : {}),
+      ...(statusCode === undefined ? {} : { statusCode }),
     };
     if (!validMutation(operation)) throw new RemoteError("远端请求结果格式无效。", 422);
+    document.runtimeOperations![index] = operation;
+    this.file.save(document, hash);
+    return operation;
+  }
+  confirmRuntimeProject(requestId: string, nativeRequestHash: string, reference: RemoteResultRef) {
+    const { document, hash } = this.load(),
+      index = document.runtimeOperations?.findIndex((op) => op.requestId === requestId) ?? -1;
+    if (index < 0) throw new RemoteError("原项目请求不存在。", 404);
+    const current = document.runtimeOperations![index];
+    if (
+      !["createProject", "updateProject"].includes(current.action) ||
+      current.nativeRequestHash !== nativeRequestHash ||
+      current.state === "rejected"
+    )
+      throw new RemoteError("原项目请求未通过意图核对。", 409);
+    if (current.state === "accepted") return current;
+    const { error: _error, ...rest } = current,
+      operation: RemoteMutation = {
+        ...rest,
+        state: "accepted",
+        updatedAt: new Date().toISOString(),
+        resultRef: reference,
+      };
+    if (!validMutation(operation)) throw new RemoteError("项目核对记录无效。", 422);
     document.runtimeOperations![index] = operation;
     this.file.save(document, hash);
     return operation;

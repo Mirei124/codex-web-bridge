@@ -1,3 +1,4 @@
+import { projectMutationReply } from "./project-replies.js";
 import { isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
 import type { RemoteAction, RemoteResultRef } from "@cwb/runtime-core";
@@ -81,6 +82,27 @@ export function nativeAction(
         target: needId(value.id),
       };
     }
+    case "createProject": {
+      const outer = object(input, ["project"]),
+        value = object(outer.project, ["id", "name", "group", "selectionId"]);
+      if (!uuid(value.selectionId)) throw new RemoteError("请先选择远端项目目录。", 400);
+      const { selectionId, ...rest } = value;
+      return { path: "/projects", body: { ...rest, cwd: selectedPath?.(selectionId) }, target: needId(value.id) };
+    }
+    case "updateProject": {
+      const outer = object(input, ["patch"]),
+        value = object(outer.patch, ["expectedRevision", "name", "group", "archived", "selectionId"]);
+      if (!Number.isSafeInteger(value.expectedRevision) || (value.expectedRevision as number) < 1)
+        throw new RemoteError("项目版本无效。", 400);
+      if (value.selectionId !== undefined && !uuid(value.selectionId))
+        throw new RemoteError("请先选择远端项目目录。", 400);
+      const { selectionId, ...rest } = value;
+      return {
+        path: `/projects/${encodeURIComponent(needId(parameter))}`,
+        body: { ...rest, ...(selectionId === undefined ? {} : { cwd: selectedPath?.(selectionId) }) },
+        target: parameter!,
+      };
+    }
     case "createAgent": {
       const outer = object(input, ["agent"]),
         value = object(outer.agent, ["id", "engine", "name"]);
@@ -107,12 +129,20 @@ export function nativeAction(
     }
     case "createConversation": {
       const outer = object(input, ["conversation"]),
-        value = object(outer.conversation, ["id", "agentId", "title", "selectionId"]);
-      if (!uuid(value.selectionId)) throw new RemoteError("请先在此设备选择目录。", 400);
+        value = object(outer.conversation, ["id", "agentId", "projectId", "title", "selectionId"]);
+      if (
+        (value.selectionId !== undefined && !uuid(value.selectionId)) ||
+        (value.selectionId === undefined && !id(value.projectId)) ||
+        (value.projectId !== undefined && !id(value.projectId))
+      )
+        throw new RemoteError("请先选择项目或此设备目录。", 400);
       const { selectionId, ...rest } = value;
       return {
         path: "/conversations",
-        body: { ...rest, cwd: selectedPath ? selectedPath(selectionId) : undefined },
+        body: {
+          ...rest,
+          ...(selectionId === undefined ? {} : { cwd: selectedPath ? selectedPath(selectionId as string) : undefined }),
+        },
         target: needId(value.id),
       };
     }
@@ -198,6 +228,12 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
       )
     );
   }
+  if (action === "createProject" || action === "updateProject")
+    return (
+      projectMutationReply(value) &&
+      value.projectId === target &&
+      value.kind === (action === "createProject" ? "create" : "update")
+    );
   if (action === "respond") return value.responded === true;
   if (action === "bindEngineConfiguration")
     return value.agentId === target && (value.configurationId === null || uuid(value.configurationId));
@@ -216,6 +252,7 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
   );
 }
 export function resultRef(value: Record<string, unknown>): RemoteResultRef {
+  if (projectMutationReply(value)) return { id: value.project.id, revision: value.project.revision };
   const reference: Record<string, unknown> = {};
   for (const key of ["id", "agentId", "conversationId", "configurationId"])
     if (id(value[key]) || (key === "configurationId" && value[key] === null)) reference[key] = value[key];

@@ -1,3 +1,4 @@
+import type { Project, ProjectMutation } from "@cwb/runtime-core";
 import type {
   Agent,
   Conversation,
@@ -24,6 +25,24 @@ export interface RemoteRequest extends RemoteTarget {
   requestId: string;
 }
 export interface RemoteDesktopBridge {
+  remoteProjects(input: RemoteTarget): Promise<Project[]>;
+  remoteProject(input: RemoteTarget & { projectId: string }): Promise<Project>;
+  remoteProjectOperation(input: RemoteTarget & { requestId: string }): Promise<ProjectMutation>;
+  createRemoteProject(
+    input: RemoteRequest & { project: { id: string; name: string; selectionId: string; group?: string } },
+  ): Promise<RemoteMutationResult<ProjectMutation>>;
+  updateRemoteProject(
+    input: RemoteRequest & {
+      projectId: string;
+      patch: {
+        expectedRevision: number;
+        name?: string;
+        selectionId?: string;
+        group?: string | null;
+        archived?: boolean;
+      };
+    },
+  ): Promise<RemoteMutationResult<ProjectMutation>>;
   chooseSshIdentityFile(): Promise<string | undefined>;
   remoteHosts(): Promise<RemoteHost[]>;
   previewRemoteHost(input: RemoteHostInput): Promise<{ previewId: string; fingerprint: string; expiresAt: string }>;
@@ -62,7 +81,9 @@ export interface RemoteDesktopBridge {
     input: RemoteRequest & { agentId: string; configurationId: string | null },
   ): Promise<RemoteMutationResult<AgentEngineConfiguration>>;
   createRemoteConversation(
-    input: RemoteRequest & { conversation: { id: string; agentId: string; selectionId: string; title?: string } },
+    input: RemoteRequest & {
+      conversation: { id: string; agentId: string; projectId?: string; selectionId?: string; title?: string };
+    },
   ): Promise<RemoteMutationResult<Conversation>>;
   changeRemoteDirectory(
     input: RemoteRequest & { conversationId: string; selectionId: string },

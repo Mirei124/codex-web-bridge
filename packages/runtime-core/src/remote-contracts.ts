@@ -48,6 +48,8 @@ export interface RemoteOperation {
 export type RemoteAction =
   | "createGroupBinding"
   | "deliverGroup"
+  | "createProject"
+  | "updateProject"
   | "createAgent"
   | "createEngineConfiguration"
   | "bindEngineConfiguration"
@@ -75,6 +77,10 @@ export interface RemoteMutation {
   action: RemoteAction;
   target: string;
   requestHash: string;
+  /** Mapped project intent hash; no directory or body is retained in the journal. */
+  nativeRequestHash?: string;
+  /** Explicit remote rejection classification; absent for unconfirmed outcomes. */
+  statusCode?: number;
   state: "sending" | "accepted" | "rejected" | "unknown";
   createdAt: string;
   updatedAt: string;
