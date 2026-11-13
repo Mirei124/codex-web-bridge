@@ -29,6 +29,8 @@ vi.mock("electron", () => ({
       }),
       isDestroyed: () => this.destroyed,
       isFocused: () => false,
+      focus: vi.fn(),
+      capturePage: vi.fn(async () => ({ toPNG: () => Buffer.from("89504e470d0a1a0a", "hex") })),
       throttling: true,
       getBackgroundThrottling() {
         return this.throttling;
@@ -276,4 +278,35 @@ it("re-enables rendering activation on a fresh generation after human release", 
     (call: any[]) => call[0] === "Emulation.setFocusEmulationEnabled" && call[1].enabled === true,
   );
   expect(enabling).toHaveLength(2);
+});
+
+it("captures a reused hidden page directly without changing focus and rejects stale generation or late human results", async () => {
+  const { host, view } = await fixture("native-screenshot");
+  const first = host.generation;
+  expect(await host.run(first, { kind: "screenshot" })).toMatchObject({ generation: first, png: expect.any(Buffer) });
+  expect(view.webContents.capturePage).toHaveBeenCalledWith(undefined, { stayHidden: true, stayAwake: true });
+  expect(view.webContents.focus).not.toHaveBeenCalled();
+  await host.release();
+  const second = await host.grant();
+  expect(second).not.toBe(first);
+  await expect(host.run(first, { kind: "screenshot" })).rejects.toThrow("当前");
+  expect(view.webContents.capturePage).toHaveBeenCalledTimes(1);
+  let finish!: (image: { toPNG: () => Buffer }) => void;
+  view.webContents.capturePage.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const pending = host.run(second, { kind: "screenshot" });
+  const rejected = expect(pending).rejects.toThrow("当前");
+  await host.takeOver();
+  finish({ toPNG: () => Buffer.from("89504e470d0a1a0a", "hex") });
+  await rejected;
+  expect(view.webContents.focus).not.toHaveBeenCalled();
+});
+it("rejects malformed native screenshot bytes", async () => {
+  const { host, view } = await fixture("invalid-native-screenshot");
+  view.webContents.capturePage.mockResolvedValueOnce({ toPNG: () => Buffer.from("not PNG") });
+  await expect(host.run(host.generation, { kind: "screenshot" })).rejects.toThrow("格式");
 });

@@ -1,9 +1,10 @@
+import { browserCommandLimits } from "@cwb/runtime-core";
 import { BrowserAutomationActivation } from "./automation-activation.js";
 import { isBrowserBackground } from "./view-layer.js";
 import { createHash } from "node:crypto";
 import type { View, WebContentsView, WebContents, Session } from "electron";
 import { AgentBrowserDriver, type BrowserResult, type DriverOptions } from "./agent-browser-driver.js";
-import { BrowserHostError, browserUrl, type BrowserCommand } from "./commands.js";
+import { BrowserHostError, browserUrl, commandArgs, type BrowserCommand } from "./commands.js";
 import { bounded, ScopedCdp } from "./scoped-cdp.js";
 
 export type BrowserBounds = { x: number; y: number; width: number; height: number };
@@ -174,7 +175,30 @@ export class BrowserViewHost {
   }
   run(generation: string, command: BrowserCommand): Promise<BrowserResult> {
     if (this.state_ !== "agent" || !this.driver) throw new BrowserHostError("浏览器暂停期间不可自动操作。");
+    if (command.kind === "screenshot") {
+      commandArgs(command);
+      return this.capture(generation);
+    }
     return this.driver.run(generation, command);
+  }
+  /** Hidden compositor screenshots need Electron's capturer lifecycle across reused page generations. */
+  private async capture(generation: string): Promise<BrowserResult> {
+    const contents = this.contents;
+    const assertCurrent = () => {
+      if (!contents || contents.isDestroyed() || this.state_ !== "agent" || generation !== this.generation)
+        throw new BrowserHostError("截图不属于当前自动浏览器占用。", "unknown");
+    };
+    assertCurrent();
+    const image = await bounded(
+      contents!.capturePage(undefined, { stayHidden: true, stayAwake: true }),
+      15000,
+      "网页截图结果尚未确认。",
+    );
+    assertCurrent();
+    const png = image.toPNG();
+    if (png.length > browserCommandLimits.png || png.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a")
+      throw new BrowserHostError("网页截图超过限制或格式无效。", "unknown");
+    return { generation, png };
   }
   setBounds(bounds: BrowserBounds): void {
     validateBounds(bounds);
