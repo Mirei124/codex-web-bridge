@@ -21,7 +21,7 @@ const profile: EngineConfigurationSummary = {
 };
 it("creates Claude profiles with no Codex-only fields and preserves separate new-profile drafts", async () => {
   const { bridge } = makeBridge();
-  bridge.createEngineConfiguration.mockResolvedValue(profile);
+  bridge.createEngineConfiguration.mockImplementation(async (input) => ({ ...profile, id: input.id }));
   render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "Codex draft" } });
   fireEvent.change(screen.getByLabelText("配置引擎"), { target: { value: "claude" } });

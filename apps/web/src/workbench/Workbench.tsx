@@ -1,3 +1,4 @@
+import { EngineConfigurationsClient } from "./features/engine-configurations/client";
 import { useEffect, useState, useRef, useMemo, useSyncExternalStore, type SetStateAction } from "react";
 import { browserPanelInsets } from "@cwb/desktop-contracts";
 import { BrowserClient } from "./features/browser/client";
@@ -60,6 +61,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
     nonce: number;
   }>();
   const devicesClient = useMemo(() => new DevicesClient(bridge), [bridge]);
+  const engineConfigurationsClient = useMemo(() => new EngineConfigurationsClient(bridge), [bridge]);
   const resourceClient = useMemo(() => new ResourceClient(bridge), [bridge]);
   useEffect(() => resourceClient.start(), [resourceClient]);
   const cronClient = useMemo(() => new CronClient(bridge), [bridge]);
@@ -522,7 +524,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
           }}
         />
         <EngineConfigurations
-          bridge={bridge}
+          client={engineConfigurationsClient}
           active={mode === "engine-configurations"}
           ready={ready}
           onChanged={configurationChanged}

@@ -30,21 +30,26 @@ function fill() {
   });
   fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "private-test-key" } });
 }
-it("keeps the exact create intent across a lost acknowledgement and clears write-only credentials only after acceptance", async () => {
+it("locks an unknown private save and reads public state without replaying the original write", async () => {
   const bridge = setup();
-  bridge.createEngineConfiguration.mockRejectedValueOnce(new Error("连接中断"));
-  bridge.createEngineConfiguration.mockResolvedValueOnce({ ...summary, name: "新连接" });
+  bridge.createEngineConfiguration.mockRejectedValueOnce(Error("连接中断"));
   render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   fill();
   fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
   await screen.findByRole("button", { name: "核对保存结果" });
   expect(screen.getByLabelText("API Key")).toHaveValue("private-test-key");
   expect(screen.getByLabelText("模型")).toBeDisabled();
+  const original = bridge.createEngineConfiguration.mock.calls[0][0];
+  bridge.engineConfigurations.mockResolvedValue([{ ...summary, id: original.id, name: "新连接" }]);
   fireEvent.click(screen.getByRole("button", { name: "核对保存结果" }));
-  await screen.findByText("已保存，下一轮执行使用新配置。");
-  expect(bridge.createEngineConfiguration.mock.calls[1][0]).toEqual(bridge.createEngineConfiguration.mock.calls[0][0]);
+  await waitFor(() => expect(screen.getByRole("button", { name: "结束本次未确认编辑" })).toBeEnabled());
+  expect(bridge.createEngineConfiguration).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText("API Key")).toHaveValue("private-test-key");
+  fireEvent.click(screen.getByRole("button", { name: "结束本次未确认编辑" }));
   expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+  expect(bridge.createEngineConfiguration).toHaveBeenCalledOnce();
 });
+
 it("retains the editable draft on known rejection, preserves private URL/key on edit, and requires explicit conflict comparison", async () => {
   const bridge = setup();
   bridge.updateEngineConfiguration.mockRejectedValueOnce(Object.assign(new Error("版本冲突"), { statusCode: 409 }));
@@ -182,7 +187,14 @@ it("reimports ChatGPT auth using the picker, retries only the same confirmation 
     exclusions: ["只更新登录信息"],
   });
   bridge.confirmChatgptAuthImport.mockRejectedValueOnce(new Error("连接中断"));
-  bridge.confirmChatgptAuthImport.mockResolvedValueOnce({ ...profile, revision: 2, needsReimport: false });
+  bridge.engineImportReceipt.mockResolvedValue({
+    previewId: "auth-preview",
+    engine: "codex",
+    configurationId: profile.id,
+    state: "confirmed",
+    reference: { id: profile.id, revision: 2 },
+    configuration: { ...profile, revision: 2, needsReimport: false },
+  });
   render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: /工作连接/ }));
   expect(screen.getByLabelText("Responses 接口地址")).toHaveAttribute("readonly");
@@ -205,10 +217,12 @@ it("reimports ChatGPT auth using the picker, retries only the same confirmation 
   expect(screen.getByRole("button", { name: "保存配置" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "核对登录更新结果" }));
   await screen.findByText(/已更新此配置的登录信息/);
-  expect(bridge.confirmChatgptAuthImport.mock.calls).toEqual([
-    [{ id: profile.id, previewId: "auth-preview" }],
-    [{ id: profile.id, previewId: "auth-preview" }],
-  ]);
+  expect(bridge.confirmChatgptAuthImport.mock.calls).toEqual([[{ id: profile.id, previewId: "auth-preview" }]]);
+  expect(bridge.engineImportReceipt).toHaveBeenCalledWith({
+    engine: "codex",
+    previewId: "auth-preview",
+    configurationId: profile.id,
+  });
   expect(screen.getByLabelText("配置名称")).toHaveValue("未保存名称");
   expect(bridge.sendMessage).not.toHaveBeenCalled();
 });
@@ -259,9 +273,14 @@ it("keeps unknown login confirmation reachable when a later read no longer conta
     issues: [],
     exclusions: [],
   });
-  bridge.confirmChatgptAuthImport
-    .mockRejectedValueOnce(new Error("unknown response"))
-    .mockRejectedValueOnce(Object.assign(new Error("配置已删除"), { statusCode: 410 }));
+  bridge.confirmChatgptAuthImport.mockRejectedValueOnce(new Error("unknown response"));
+  bridge.engineImportReceipt.mockResolvedValue({
+    previewId: "auth-preview",
+    engine: "codex",
+    configurationId: profile.id,
+    state: "deleted",
+    reference: { id: profile.id, revision: 2 },
+  });
   render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: /工作连接/ }));
   fireEvent.click(screen.getByRole("button", { name: "重新导入登录文件" }));
@@ -273,7 +292,7 @@ it("keeps unknown login confirmation reachable when a later read no longer conta
   fireEvent.click(screen.getByRole("button", { name: "重新读取配置" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: /工作连接/ })).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "核对登录更新结果" }));
-  await screen.findByText("配置已删除");
-  expect(bridge.confirmChatgptAuthImport.mock.calls[1][0]).toEqual({ id: profile.id, previewId: "auth-preview" });
+  await screen.findByText(/原导入已确认，配置已删除/);
+  expect(bridge.confirmChatgptAuthImport).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "新建配置" })).toBeEnabled();
 });

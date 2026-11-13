@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type {
   EngineConfigurationInput,
@@ -12,202 +12,87 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { errorMessage } from "../client";
 
-type Engine = "codex" | "claude";
+import {
+  EngineConfigurationsClient,
+  type EngineConfigurationsBridge,
+  type Engine,
+  fresh,
+  edit,
+  knownRejection,
+} from "./engine-configurations/client";
 const engineLabel = (engine: Engine) => (engine === "claude" ? "Claude" : "Codex");
-interface Draft {
-  engine: Engine;
-  id: string;
-  revision?: number;
-  name: string;
-  model: string;
-  baseUrl: string;
-  effort: string;
-  auth: "keep" | "api-key" | "none";
-  key: string;
-}
-const fresh = (engine: Engine = "codex"): Draft => ({
-  engine,
-  id: crypto.randomUUID(),
-  name: "",
-  model: "",
-  baseUrl: "",
-  effort: "",
-  auth: "api-key",
-  key: "",
-});
-const edit = (value: EngineConfigurationSummary): Draft => ({
-  engine: value.engine,
-  id: value.id,
-  revision: value.revision,
-  name: value.name,
-  model: value.model,
-  baseUrl: "",
-  effort: value.reasoningEffort ?? "",
-  auth: "keep",
-  key: "",
-});
-const knownRejection = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  "statusCode" in error &&
-  typeof error.statusCode === "number" &&
-  error.statusCode >= 400 &&
-  error.statusCode < 500;
 export function EngineConfigurations({
-  bridge,
+  bridge: providedBridge,
+  client: providedClient,
   active,
   ready,
   onChanged,
 }: {
-  bridge: DesktopBridge;
+  bridge?: EngineConfigurationsBridge;
+  client?: EngineConfigurationsClient;
   active: boolean;
   ready: boolean;
   onChanged: () => void;
 }) {
-  const [profiles, setProfiles] = useState<EngineConfigurationSummary[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [draft, setDraft] = useState<Draft>(fresh);
-  const [tab, setTab] = useState<"manual" | "import">("manual");
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState<string>(),
-    [notice, setNotice] = useState<string>();
-  const [latest, setLatest] = useState<EngineConfigurationSummary>();
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [uncertain, setUncertain] = useState<EngineConfigurationInput | EngineConfigurationUpdate>();
-  const [importEngine, setImportEngine] = useState<Engine>("codex");
-  const [importPaths, setImportPaths] = useState<Partial<Record<Engine, string>>>({});
+  const client = useMemo(
+    () => providedClient ?? new EngineConfigurationsClient(providedBridge!),
+    [providedClient, providedBridge],
+  );
+  client.onChanged = onChanged;
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const {
+    profiles,
+    drafts,
+    draft,
+    tab,
+    busy,
+    error,
+    notice,
+    latest,
+    confirmDelete,
+    uncertain,
+    importEngine,
+    importPaths,
+    authPath,
+    preview,
+    authImport,
+    importUnknown,
+    unknownDelete,
+    unknownChecked,
+  } = state;
+  const bridge = client.bridge;
+  const setter =
+    <K extends keyof typeof state>(key: K) =>
+    (value: (typeof state)[K] | ((current: (typeof state)[K]) => (typeof state)[K])) =>
+      client.patch(key, value);
+  const setDrafts = setter("drafts"),
+    setDraft = setter("draft"),
+    setTab = setter("tab"),
+    setError = setter("error"),
+    setNotice = setter("notice"),
+    setLatest = setter("latest"),
+    setConfirmDelete = setter("confirmDelete"),
+    setImportEngine = setter("importEngine"),
+    setImportPaths = setter("importPaths"),
+    setAuthPath = setter("authPath"),
+    setPreview = setter("preview"),
+    setAuthImport = setter("authImport"),
+    setImportUnknown = setter("importUnknown");
   const configPath = importPaths[importEngine];
   const setConfigPath = (path: string) => setImportPaths((current) => ({ ...current, [importEngine]: path }));
-  const [authPath, setAuthPath] = useState<string>();
-  const [preview, setPreview] = useState<EngineImportPreview>();
-  const [authImport, setAuthImport] = useState<{
-    id: string;
-    revision: number;
-    path?: string;
-    preview?: EngineImportPreview;
-    unknown?: boolean;
-  }>();
-  const [importUnknown, setImportUnknown] = useState(false);
-  const lifecycle = useRef(0),
-    reads = useRef(0);
-  useEffect(() => {
-    const current = ++lifecycle.current;
-    return () => {
-      if (lifecycle.current === current) lifecycle.current++;
-    };
-  }, [bridge]);
-  const refresh = async () => {
-    const generation = lifecycle.current,
-      read = ++reads.current;
-    const values = await bridge.engineConfigurations();
-    if (generation === lifecycle.current && read === reads.current) setProfiles(values);
-    return values;
-  };
+  const refresh = () => client.refresh(),
+    operation = (action: () => Promise<void>) => client.operation(action);
+  const change = (field: keyof typeof draft, value: string) => client.change(field, value),
+    select = (profile?: EngineConfigurationSummary) => client.select(profile),
+    chooseEngine = (engine: Engine) => client.chooseEngine(engine);
+  const save = () => (uncertain ? client.checkUnknown() : client.save());
   useEffect(() => {
     if (active && ready) void refresh().catch((failure) => setError(errorMessage(failure, "无法读取引擎配置")));
-  }, [active, ready, bridge]);
-  const change = (field: keyof Draft, value: string) => {
-    setDraft((current) => ({ ...current, [field]: value }));
-    setNotice(undefined);
-  };
-  const chooseEngine = (engine: Engine) => {
-    if (engine === draft.engine) return;
-    setDrafts((current) => ({ ...current, [draft.id]: draft }));
-    setDraft(
-      Object.values(drafts).find((value) => value.revision === undefined && value.engine === engine) ?? fresh(engine),
-    );
-    setError(undefined);
-    setNotice(undefined);
-  };
-  const select = (value?: EngineConfigurationSummary) => {
-    if (value?.id === draft.id || (!value && draft.revision === undefined)) return;
-    setDrafts((current) => ({ ...current, [draft.id]: draft }));
-    setDraft(
-      value
-        ? (drafts[value.id] ?? edit(value))
-        : (Object.values(drafts).find((item) => item.revision === undefined) ?? fresh()),
-    );
-    setError(undefined);
-    setNotice(undefined);
-    setLatest(undefined);
-    setConfirmDelete(false);
-  };
-  const operation = async (action: () => Promise<void>) => {
-    const generation = lifecycle.current;
-    setBusy(true);
-    setError(undefined);
-    setNotice(undefined);
-    try {
-      await action();
-    } catch (failure) {
-      if (generation === lifecycle.current) setError(errorMessage(failure, "操作未完成，请核对状态"));
-    } finally {
-      if (generation === lifecycle.current) setBusy(false);
-    }
-  };
-  const save = async () => {
-    const chatgpt = profiles.find((profile) => profile.id === draft.id)?.authentication === "chatgpt";
-    const authentication =
-      chatgpt || draft.auth === "keep"
-        ? undefined
-        : draft.auth === "none"
-          ? { kind: "none" as const }
-          : { kind: "api-key" as const, key: draft.key };
-    const payload =
-      uncertain ??
-      (draft.revision === undefined
-        ? {
-            id: draft.id,
-            engine: draft.engine,
-            name: draft.name,
-            model: draft.model,
-            baseUrl: draft.baseUrl,
-            ...(draft.engine === "codex" ? { reasoningEffort: draft.effort || undefined } : {}),
-            authentication: authentication!,
-          }
-        : {
-            id: draft.id,
-            engine: draft.engine,
-            expectedRevision: draft.revision,
-            name: draft.name,
-            model: draft.model,
-            baseUrl: chatgpt ? undefined : draft.baseUrl || undefined,
-            ...(draft.engine === "codex" ? { reasoningEffort: draft.effort || undefined } : {}),
-            authentication,
-          });
-    await operation(async () => {
-      try {
-        const result =
-          "expectedRevision" in payload
-            ? await bridge.updateEngineConfiguration(payload)
-            : await bridge.createEngineConfiguration(payload);
-        setUncertain(undefined);
-        setLatest(undefined);
-        setDraft(edit(result));
-        setDrafts((current) => {
-          const next = { ...current };
-          delete next[result.id];
-          return next;
-        });
-        setNotice("已保存，下一轮执行使用新配置。");
-        onChanged();
-      } catch (failure) {
-        if (!knownRejection(failure)) setUncertain(payload);
-        else {
-          setUncertain(undefined);
-          if ("expectedRevision" in payload && (failure as { statusCode?: number }).statusCode === 409) {
-            const values = await refresh();
-            setLatest(values.find((value) => value.id === payload.id));
-          }
-        }
-        throw failure;
-      }
-      await refresh();
-    });
-  };
+  }, [active, ready, client]);
+  if (!active) return null;
   const current = profiles.find((value) => value.id === draft.id);
   const chatgpt = current?.authentication === "chatgpt";
-  const locked = busy || !!uncertain || !!authImport?.unknown;
+  const locked = busy || client.locked();
   return (
     <section className="engine-configurations" hidden={!active} aria-label="引擎配置">
       <header className="workspace-header">
@@ -382,48 +267,22 @@ export function EngineConfigurations({
                             ))}
                           </ul>
                           {authImport.unknown && (
-                            <p role="status">登录更新结果尚未确认。仅核对同一个确认请求；不能改选文件或切换配置。</p>
+                            <>
+                              <p role="status">登录更新结果尚未确认。仅通过只读回执核对；不能改选文件或切换配置。</p>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => client.abandonConfirmation()}
+                              >
+                                放弃此编辑（不撤销原提交）
+                              </Button>
+                            </>
                           )}
                           <Button
                             type="button"
                             disabled={busy || !ready || !authImport.preview.supported}
-                            onClick={() =>
-                              void operation(async () => {
-                                const intent = authImport;
-                                let result: EngineConfigurationSummary;
-                                try {
-                                  result = await bridge.confirmChatgptAuthImport({
-                                    id: intent.id,
-                                    previewId: intent.preview!.id,
-                                  });
-                                } catch (failure) {
-                                  if (!knownRejection(failure)) setAuthImport({ ...intent, unknown: true });
-                                  else if ((failure as { statusCode?: number }).statusCode === 409) {
-                                    setAuthImport(undefined);
-                                    const values = await refresh();
-                                    setLatest(values.find((value) => value.id === intent.id));
-                                  } else setAuthImport({ ...intent, preview: undefined, unknown: false });
-                                  throw failure;
-                                }
-                                setAuthImport(undefined);
-                                setDraft((value) =>
-                                  value.id === result.id
-                                    ? { ...value, revision: result.revision, auth: "keep", key: "", baseUrl: "" }
-                                    : value,
-                                );
-                                setDrafts((existing) => {
-                                  const next = { ...existing };
-                                  delete next[result.id];
-                                  return next;
-                                });
-                                setLatest(undefined);
-                                setNotice(
-                                  "已更新此配置的登录信息，后续新执行使用新凭据。待核对执行请先核对状态，不会自动重放。",
-                                );
-                                onChanged();
-                                await refresh();
-                              })
-                            }
+                            onClick={() => void client.confirmImport(true)}
                           >
                             {authImport.unknown ? "核对登录更新结果" : "确认更新登录"}
                           </Button>
@@ -441,16 +300,41 @@ export function EngineConfigurations({
                   )}
                 </section>
               )}
-              {uncertain && (
-                <p role="status">保存结果尚未确认。草稿已锁定，核对时仅重试同一个保存请求，不会新建另一份配置。</p>
+              {uncertain && <p role="status">保存结果尚未确认。草稿已锁定；只读核对后人工结束编辑，不会重发保存。</p>}
+              {(uncertain || unknownDelete) && (
+                <div className="engine-conflict">
+                  <p role="status">
+                    {unknownDelete
+                      ? "删除结果尚未确认。只读核对不会重新删除。"
+                      : "私密值不能从公开摘要确认是否保存。请人工核对当前条目。"}
+                  </p>
+                  {unknownDelete && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy || !ready}
+                      onClick={() => void client.checkUnknown()}
+                    >
+                      只读核对删除结果
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={busy || !unknownChecked}
+                    onClick={() => client.finishUnknown()}
+                  >
+                    结束本次未确认编辑
+                  </Button>
+                </div>
               )}
-              <fieldset disabled={locked || !ready}>
+              <fieldset disabled={client.locked() || !ready}>
                 <div className="field">
                   <Label htmlFor="profile-engine">配置引擎</Label>
                   <select
                     id="profile-engine"
                     value={draft.engine}
-                    disabled={draft.revision !== undefined}
+                    disabled={busy || draft.revision !== undefined}
                     onChange={(event) => chooseEngine(event.target.value as Engine)}
                   >
                     <option value="codex">Codex</option>
@@ -594,7 +478,10 @@ export function EngineConfigurations({
                 </div>
               )}
               <div className="form-actions">
-                <Button type="submit" disabled={busy || !!authImport?.unknown || !ready || !!latest}>
+                <Button
+                  type="submit"
+                  disabled={busy || !!authImport?.unknown || !ready || (!uncertain && !!latest) || !!unknownDelete}
+                >
                   {busy ? "正在保存…" : uncertain ? "核对保存结果" : "保存配置"}
                 </Button>
                 {draft.revision !== undefined && (
@@ -611,21 +498,7 @@ export function EngineConfigurations({
               {confirmDelete && (
                 <div className="engine-conflict">
                   <p>确认删除这份连接配置？已绑定 Agent 或有未结束执行时，服务会拒绝删除。</p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() =>
-                      void operation(async () => {
-                        await bridge.deleteEngineConfiguration({ id: draft.id, engine: draft.engine });
-                        setDraft(fresh());
-                        setConfirmDelete(false);
-                        setNotice("配置已删除。");
-                        onChanged();
-                        await refresh();
-                      })
-                    }
-                  >
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => void client.remove()}>
                     确认删除
                   </Button>
                   <Button type="button" variant="ghost" onClick={() => setConfirmDelete(false)}>
@@ -773,31 +646,23 @@ export function EngineConfigurations({
                       </ul>
                     </>
                   )}
-                  {importUnknown && <p role="status">导入结果未确认，重试会核对同一个导入，不会重复创建。</p>}
+                  {importUnknown && (
+                    <>
+                      <p role="status">导入结果未确认，仅通过只读回执核对，不会重复提交确认。</p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => client.abandonConfirmation()}
+                      >
+                        放弃此编辑（不撤销原提交）
+                      </Button>
+                    </>
+                  )}
                   <Button
                     type="button"
                     disabled={!preview.supported || busy || !ready}
-                    onClick={() =>
-                      void operation(async () => {
-                        try {
-                          const value =
-                            importEngine === "claude"
-                              ? await bridge.confirmClaudeImport(preview.id)
-                              : await bridge.confirmCodexImport(preview.id);
-                          setImportUnknown(false);
-                          setPreview(undefined);
-                          setDrafts((current) => ({ ...current, [draft.id]: draft }));
-                          setDraft(edit(value));
-                          setTab("manual");
-                          setNotice("已导入为应用独立配置。请在 Agent 配置中显式选择。");
-                          onChanged();
-                        } catch (failure) {
-                          setImportUnknown(!knownRejection(failure));
-                          throw failure;
-                        }
-                        await refresh();
-                      })
-                    }
+                    onClick={() => void client.confirmImport()}
                   >
                     {busy ? "正在导入…" : importUnknown ? "核对导入结果" : "确认导入"}
                   </Button>
