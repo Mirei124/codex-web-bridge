@@ -60,7 +60,7 @@ status: in_progress
 
 ## Next Step
 
-用户继续授权，下一批按 docs/implementation/remote-libraries.md 实现 SSH 设备资源库与知识库入口：固定代理和独立 Skill 授权、资源及 Agent 选择界面、知识库与未知保存锁。一个编码子 Agent 串行实施，主 Agent 独立审查与真实 SSH/Electron 验收；不扩展 Memory 注入、跨设备浏览器或 cron 恢复。上一批证据保留于 project-workspace.md；其余部署及跨平台工作继续承接。
+远端资源库与知识库批次已完成，代码检查点 b0aca44/c343b07/a92fd6e/fafddf7 和独立实际 SSH/Electron 证据归 docs/implementation/remote-libraries.md。两设备同ID隔离、未知保存锁、正文哈希保真、CAS、浅深与窄屏、严格退出清理通过。下一阶段先盘点远端 Agent 文档/配置入口等剩余能力，再处理托管 cron 恢复策略讨论、真实设备部署和跨平台安装包验收；不把本批视作整产品完成，不自动恢复远端 cron。Memory 整理与上下文注入保持主要功能完成、提示词精调时再讨论的既定安排。
 
 ## Change History
 
@@ -173,3 +173,5 @@ status: in_progress
 - 2026-11-13：项目与右侧工作区批次全部完成；本机/SSH侧栏7e419f5、远端项目界面fc329a9及只读Git兼容4a0d7d9均经相关回归及独立实际Electron/CLI/SSH验证。严格退出与owned测试资源清理完成，证据/受控模型和平台限制归project-workspace.md。剩余远端资源/知识库、cron恢复讨论、部署和macOS/安装包由原任务承接；Memory精调后置等决定不变，整体仍in_progress，Acceptance不勾选。
 
 - 2026-11-13：用户继续授权远端资源库与知识库入口；方案归 remote-libraries.md，按固定代理、资源界面、知识库三个检查点串行实施。纳入可信正文与哈希一致性修正及未知保存锁，不新增产品范围；Acceptance 保持未勾选。
+
+- 2026-11-13：远端资源库与知识库三个检查点及文案修正全部完成，Web199项与相关服务/桌面回归、构建和全仓检查通过。root独立真实SSH/隔离世界/两设备同ID与草稿/CAS/未知保存/浅深窄屏验收及严格退出清理通过，证据归remote-libraries.md；平台与回环限制保留。剩余远端配置、cron恢复讨论及部署跨平台由原任务承接，Acceptance不勾选。
