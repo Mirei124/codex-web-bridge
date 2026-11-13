@@ -795,7 +795,9 @@ export function RemoteWorkspace({
         <section className="remote-empty">
           <h2>{snapshot.agents.length ? "选择远端会话" : "在此设备开始工作"}</h2>
           <p>先创建连接配置与 Agent，再选择远端目录开启会话。所有执行与记录保存在此设备。</p>
-          <p className="muted">远端计划任务保持暂停；本页通过定时读取更新状态，不会自动重连或重发操作。</p>
+          <p className="muted">
+            服务就绪后恢复已启用的计划，SSH 断开不暂停调度。本页定时读取状态，不自动重连或重发操作。
+          </p>
           {workspace.profiles.length > 0 && (
             <ul>
               {workspace.profiles.map((value) => (
