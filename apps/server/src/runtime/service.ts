@@ -21,6 +21,7 @@ import {
   type StoredSteering,
   type NativeAdapter,
   type NativeRequestTarget,
+  type NativeToolCompletion,
   type NativeApprovalDecision as ApprovalDecision,
   type BrowserHostPort,
   type BrowserContinuation,
@@ -155,7 +156,10 @@ export class RuntimeService {
       assertWritable: () => this.assertWritable(),
       commit: (operation) => this.commit(operation),
     });
-    this.workspaces = new WorkspaceService(() => this.conversationProjection());
+    this.workspaces = new WorkspaceService(
+      () => this.conversationProjection(),
+      (id, after, limit) => this.store.workspaceToolEvents(id, after, limit),
+    );
     this.groupTools = new GroupTools({
       store: this.store,
       directory: resolve(options.agentDataDirectory, "../group-tools"),
@@ -307,6 +311,7 @@ export class RuntimeService {
         load: async (id) => this.store.nativeThreadId(id),
         save: async (id, nativeId) => this.write(() => this.store.bindNativeThread(id, nativeId)),
       },
+      onToolCompleted: (completion) => this.toolCompleted(completion),
       onTurnStarted: async (id, _nativeThreadId, nativeTurnId) =>
         this.commit(() => this.store.bindNativeTurn(id, nativeTurnId)),
       onPendingRequest: async (request) =>
@@ -336,6 +341,7 @@ export class RuntimeService {
         onTurnStarted: callbacks.onTurnStarted!,
         onRequestResolved: callbacks.onRequestResolved,
         onLifecycleError: callbacks.onLifecycleError,
+        onToolCompleted: callbacks.onToolCompleted,
         prepareLaunch: (request) => {
           const profile = this.executionConfiguration(request.execution.id);
           if (profile.engine !== "claude") throw new EngineConfigurationError("执行引擎与配置不匹配。", 409);
@@ -794,6 +800,41 @@ export class RuntimeService {
       readOnlyReconciliation: typeof adapter.inspectTurn === "function",
       nativeSteering: typeof adapter.steerExecution === "function",
     }));
+  }
+  private toolCompleted(completion: NativeToolCompletion): void {
+    if (this.closing || this.fault) return;
+    const validText = (value: unknown) =>
+      typeof value === "string" && value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value);
+    if (
+      ![completion.executionId, completion.nativeThreadId, completion.nativeTurnId, completion.toolId].every(
+        validText,
+      ) ||
+      !["command", "file-change", "mcp", "dynamic", "web-search", "image-view", "tool"].includes(completion.toolKind) ||
+      !["completed", "failed", "unknown"].includes(completion.outcome)
+    )
+      return;
+    const execution = this.store.execution(completion.executionId);
+    if (
+      !execution ||
+      execution.status !== "running" ||
+      execution.attempts !== completion.attempt ||
+      execution.nativeTurnId !== completion.nativeTurnId ||
+      this.store.nativeThreadId(execution.conversationId) !== completion.nativeThreadId
+    )
+      return;
+    this.commit(() =>
+      this.store.saveToolCompletion({
+        type: "tool.completed",
+        conversationId: execution.conversationId,
+        executionId: execution.id,
+        attempt: completion.attempt,
+        nativeThreadId: completion.nativeThreadId,
+        nativeTurnId: completion.nativeTurnId,
+        toolId: completion.toolId,
+        toolKind: completion.toolKind,
+        outcome: completion.outcome,
+      }),
+    );
   }
   private adapterForAgent(agentId: string): NativeAdapter {
     const agent = this.store.agents().find((value) => value.id === agentId);

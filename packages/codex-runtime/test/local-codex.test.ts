@@ -1,4 +1,10 @@
-import { EngineOutcomeUnknown, NativeActionRejected, type NativeMcpServer, type NativeSkill } from "@cwb/runtime-core";
+import {
+  EngineOutcomeUnknown,
+  NativeActionRejected,
+  type NativeMcpServer,
+  type NativeToolCompletion,
+  type NativeSkill,
+} from "@cwb/runtime-core";
 import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,6 +43,7 @@ async function setup(
   const saved: string[] = [];
   const resolved: Array<string | number> = [];
   const authenticationRequired: string[] = [];
+  const toolCompletions: NativeToolCompletion[] = [];
   const adapter = new LocalCodexAdapter({
     executable: process.execPath,
     ...(mcpServers || skills || chatgpt
@@ -68,6 +75,9 @@ async function setup(
         sessions.set(id, native);
         saved.push(native);
       },
+    },
+    onToolCompleted: (completion) => {
+      toolCompletions.push(completion);
     },
     onAuthenticationRequired: (id) => {
       authenticationRequired.push(id);
@@ -106,6 +116,7 @@ async function setup(
     submit,
     pending,
     authenticationRequired,
+    toolCompletions,
     saved,
     output,
     resolved,
@@ -467,4 +478,26 @@ describe.skipIf(process.env.CWB_CODEX_MODEL_SMOKE !== "1")("installed Codex mode
       if (timer) clearTimeout(timer);
     }
   }, 55_000);
+});
+
+it("reports only matching completed tool items, including failures, while a turn is still running", async () => {
+  const f = await setup("tool-events");
+  f.submit("tool-execution");
+  await vi.waitFor(() => expect(f.toolCompletions).toHaveLength(2));
+  expect(f.runtime.getExecution("tool-execution").status).toBe("running");
+  expect(f.toolCompletions).toEqual([
+    expect.objectContaining({
+      executionId: "tool-execution",
+      attempt: 1,
+      nativeThreadId: "native-thread",
+      nativeTurnId: "native-turn",
+      toolId: "tool-1",
+      toolKind: "command",
+      outcome: "failed",
+    }),
+    expect.objectContaining({ toolId: "tool-2", toolKind: "mcp", outcome: "completed" }),
+  ]);
+  expect(JSON.stringify(f.toolCompletions)).not.toContain("private-tool-body");
+  await f.runtime.cancel("tool-execution");
+  expect(f.toolCompletions).toHaveLength(2);
 });

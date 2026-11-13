@@ -72,6 +72,32 @@ input.on("line", (line) => {
     if (process.env.CWB_MCP_PROMPT_AUDIT) appendFileSync(process.env.CWB_MCP_PROMPT_AUDIT, "user\n");
     session = value.session_id;
     send({ type: "system", subtype: "init", session_id: session, tools: ["Bash", "AskUserQuestion"], mcp_servers: [] });
+    if (mode === "tool-events") {
+      const use = { type: "tool_use", id: "tool-1", name: "Bash", input: { command: "private-tool-body" } };
+      send({
+        type: "assistant",
+        session_id: session,
+        uuid: "tools",
+        message: { role: "assistant", content: [use, { ...use, id: "tool-2" }] },
+      });
+      const returned = { type: "tool_result", tool_use_id: "tool-1", is_error: true, content: "private-tool-body" };
+      const reply = (id, content) =>
+        send({
+          type: "user",
+          session_id: id,
+          uuid: "tool-result",
+          parent_tool_use_id: null,
+          message: { role: "user", content },
+        });
+      reply("wrong-session", [returned]);
+      reply(session, [
+        { ...returned, tool_use_id: "orphan" },
+        returned,
+        { ...returned, tool_use_id: "tool-2", is_error: false },
+      ]);
+      reply(session, [returned]);
+      return;
+    }
     if (mode === "hang") return;
     if (mode === "background") {
       background = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], {

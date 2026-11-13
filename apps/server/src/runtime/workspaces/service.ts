@@ -1,7 +1,7 @@
 import { isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
-import type { Conversation, WorkspaceScope, WorkspaceGitDiff } from "@cwb/runtime-core";
+import type { Conversation, WorkspaceScope, WorkspaceGitDiff, WorkspaceEvents } from "@cwb/runtime-core";
 import { RuntimeServiceError } from "../service-errors.js";
 import { workspaceFile, workspaceTree } from "./files.js";
 import { WorkspaceGit } from "./git.js";
@@ -13,7 +13,10 @@ export class WorkspaceService {
   }
   private readonly pending = new Set<Promise<unknown>>();
   private readonly git = new WorkspaceGit();
-  constructor(private readonly conversations: () => Conversation[]) {}
+  constructor(
+    private readonly conversations: () => Conversation[],
+    private readonly toolEvents?: (id: string, after: number, limit: number) => Omit<WorkspaceEvents, "scope">,
+  ) {}
   async close() {
     this.closed = true;
     this.git.close();
@@ -74,6 +77,14 @@ export class WorkspaceService {
       if (Buffer.byteLength(JSON.stringify(result)) > 3_145_728)
         throw new RuntimeServiceError("工作区结果超过 3 MiB 限制，请选择更具体的目录。", 413);
       return result;
+    });
+  }
+  events(id: string, scopeId: string, after: number, limit = 200): Promise<WorkspaceEvents> {
+    if (!Number.isSafeInteger(after) || after < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 500)
+      throw new RuntimeServiceError("工作区事件分页无效。", 400);
+    return this.read(id, scopeId, async (scope) => {
+      if (!this.toolEvents) throw new RuntimeServiceError("工作区事件不可用。", 503);
+      return { scope, ...this.toolEvents(id, after, limit) };
     });
   }
   tree(id: string, scopeId: string, path = "", cursor?: string) {

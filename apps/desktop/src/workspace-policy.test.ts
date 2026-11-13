@@ -24,3 +24,20 @@ it("rejects generic URLs/methods/shells, traversal, wrong device identity and in
   expect(() => workspaceInput("workspaceGitCommit", { ...target, commit: "HEAD" })).toThrow();
   expect(() => workspaceInput("workspaceGitHistory", { ...target, offset: 10001 })).toThrow();
 });
+
+it("keeps tool-event cursors bounded and rejects nonmetadata query capabilities before host dispatch", () => {
+  expect(workspaceInput("workspaceEvents", { ...target, after: 0, limit: 500, remote })).toEqual({
+    ...target,
+    after: 0,
+    limit: 500,
+    remote,
+  });
+  for (const input of [
+    { ...target },
+    { ...target, after: -1 },
+    { ...target, after: Number.MAX_SAFE_INTEGER + 1 },
+    { ...target, after: 0, limit: 501 },
+    { ...target, after: 0, path: "file" },
+  ])
+    expect(() => workspaceInput("workspaceEvents", input)).toThrowError(expect.objectContaining({ statusCode: 400 }));
+});

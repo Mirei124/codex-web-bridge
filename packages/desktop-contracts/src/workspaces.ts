@@ -1,5 +1,6 @@
 import type {
   WorkspaceScope,
+  WorkspaceEvents,
   WorkspaceTree,
   WorkspaceFile,
   WorkspaceGitStatus,
@@ -16,6 +17,7 @@ export interface WorkspaceReadTarget extends WorkspaceTarget {
   scopeId: string;
 }
 export interface WorkspaceDesktopBridge {
+  workspaceEvents(input: WorkspaceReadTarget & { after: number; limit?: number }): Promise<WorkspaceEvents>;
   workspaceScope(input: WorkspaceTarget): Promise<WorkspaceScope>;
   workspaceTree(input: WorkspaceReadTarget & { path?: string; cursor?: string }): Promise<WorkspaceTree>;
   workspaceFile(input: WorkspaceReadTarget & { path: string }): Promise<WorkspaceFile>;

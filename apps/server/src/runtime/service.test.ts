@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
+import { EngineOutcomeUnknown, type NativeToolCompletion, type EngineStartRequest } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
-import { LocalCodexAdapter, StdioCodexTransport } from "@cwb/codex-runtime";
+import { LocalCodexAdapter, StdioCodexTransport, type LocalCodexOptions } from "@cwb/codex-runtime";
 import { NativeActionRejected } from "@cwb/runtime-core";
 import { AgentFiles, contentHash } from "./agent-files.js";
 import { RuntimeService } from "./service.js";
@@ -44,41 +44,45 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
   let onRespond: () => Promise<void> = async () => {};
   let onSteer: () => Promise<void> = async () => {};
   let inspection: { status: string; output?: string } | undefined;
+  let nativeCallbacks: LocalCodexOptions;
   const service = new RuntimeService({
     store,
     executable: process.execPath,
     agentDataDirectory: join(directory, "agents"),
-    adapterFactory: () => ({
-      id: "codex",
-      capabilities: {
-        changeDirectoryInSession: true,
-        insertAtToolBoundary: false,
-        releaseExecutionWhileWaiting: false,
-      },
-      start(request) {
-        expect(store.execution(request.execution.id)).toMatchObject({
-          status: "running",
-          attempts: request.execution.attempts,
-        });
-        const result = deferred<{ output?: string; cancelled?: boolean }>();
-        const stopped = deferred<void>();
-        starts.push({ request, result, stopped });
-        return { completion: result.promise, cancel: () => stopped.promise };
-      },
-      async steerExecution() {
-        expect(store.steering().at(-1)?.state).toBe("sending");
-        await onSteer();
-      },
-      async respondApproval() {
-        await onRespond();
-      },
-      async respondUserInput() {
-        await onRespond();
-      },
-      async inspectTurn() {
-        return inspection;
-      },
-    }),
+    adapterFactory: (callbacks) => (
+      (nativeCallbacks = callbacks),
+      {
+        id: "codex",
+        capabilities: {
+          changeDirectoryInSession: true,
+          insertAtToolBoundary: false,
+          releaseExecutionWhileWaiting: false,
+        },
+        start(request) {
+          expect(store.execution(request.execution.id)).toMatchObject({
+            status: "running",
+            attempts: request.execution.attempts,
+          });
+          const result = deferred<{ output?: string; cancelled?: boolean }>();
+          const stopped = deferred<void>();
+          starts.push({ request, result, stopped });
+          return { completion: result.promise, cancel: () => stopped.promise };
+        },
+        async steerExecution() {
+          expect(store.steering().at(-1)?.state).toBe("sending");
+          await onSteer();
+        },
+        async respondApproval() {
+          await onRespond();
+        },
+        async respondUserInput() {
+          await onRespond();
+        },
+        async inspectTurn() {
+          return inspection;
+        },
+      }
+    ),
   });
   for (const agent of store.agents()) {
     const profile = configureFixtureAgent(service, agent.id, "fixture-reconcile-secret");
@@ -108,6 +112,7 @@ async function setup(seed?: (store: RuntimeStorage) => void) {
     app,
     service,
     store,
+    callbacks: () => nativeCallbacks,
     starts,
     post,
     create,
@@ -829,4 +834,64 @@ describe("exact-target durable responses", () => {
     setRespond(async () => {});
     await service.respond("e", 78, { ...target, decision: "decline" });
   });
+});
+
+it("persists only active exact-attempt tool metadata and pages workspace events without exposing other payloads", async () => {
+  const f = await setup();
+  await f.create();
+  await f.post("/executions", { id: "e", conversationId: "c", input: "run" });
+  await flush();
+  const callbacks = f.callbacks();
+  await callbacks.sessions.save("c", "session");
+  await callbacks.onTurnStarted!("e", "session", "turn");
+  const base: NativeToolCompletion = {
+    executionId: "e",
+    attempt: 1,
+    nativeThreadId: "session",
+    nativeTurnId: "turn",
+    toolId: "tool",
+    toolKind: "command",
+    outcome: "failed",
+  };
+  for (const patch of [
+    { attempt: 2 },
+    { nativeThreadId: "other" },
+    { nativeTurnId: "other" },
+    { toolId: "x".repeat(201) },
+  ])
+    callbacks.onToolCompleted!({ ...base, ...patch });
+  expect(f.store.eventsAfter(0, 500).filter((row) => row.event.type === "tool.completed")).toEqual([]);
+  f.store.appendOutput("e", "private-tool-body");
+  callbacks.onToolCompleted!({ ...base, params: { command: "private-tool-body" } } as NativeToolCompletion);
+  const metadata = f.store.eventsAfter(0, 500).filter((row) => row.event.type === "tool.completed");
+  expect(metadata).toHaveLength(1);
+  expect(Object.keys(metadata[0].event)).toHaveLength(9);
+  expect(JSON.stringify(metadata)).not.toContain("private-tool-body");
+  expect(f.store.execution("e")?.status).toBe("running");
+  const scope = await f.service.workspaces.scope("c");
+  let after = 0,
+    more = true;
+  const collected: unknown[] = [];
+  while (more) {
+    const response = await f.app.inject({
+      url: `/workspaces/c/events?scopeId=${scope.scopeId}&after=${after}&limit=1`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    const page = response.json();
+    expect(page.sequence).toBeGreaterThanOrEqual(after);
+    after = page.sequence;
+    more = page.hasMore;
+    collected.push(...page.events);
+  }
+  expect(collected).toEqual(metadata);
+  expect(JSON.stringify(collected)).not.toContain("private-tool-body");
+  expect(
+    (await f.app.inject({ url: `/workspaces/c/events?scopeId=${scope.scopeId}&after=0&command=execute`, headers }))
+      .statusCode,
+  ).toBe(400);
+  f.starts[0].result.resolve({});
+  await flush();
+  callbacks.onToolCompleted!({ ...base, toolId: "late" });
+  expect(f.store.eventsAfter(0, 500).filter((row) => row.event.type === "tool.completed")).toHaveLength(1);
 });

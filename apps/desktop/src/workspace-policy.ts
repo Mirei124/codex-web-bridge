@@ -6,6 +6,7 @@ class InvalidWorkspaceInput extends Error {
 type Inputs = { [K in keyof WorkspaceDesktopBridge]: Parameters<WorkspaceDesktopBridge[K]>[0] };
 const fields: Record<keyof Inputs, string[]> = {
   workspaceScope: [],
+  workspaceEvents: ["after", "limit"],
   workspaceTree: ["path", "cursor"],
   workspaceFile: ["path"],
   workspaceGitStatus: [],
@@ -63,6 +64,17 @@ export function workspaceInput<K extends keyof Inputs>(kind: K, value: unknown):
     if (typeof input.scopeId !== "string" || !/^[a-f0-9]{64}$/.test(input.scopeId))
       throw new InvalidWorkspaceInput("工作区作用域无效。");
     result.scopeId = input.scopeId;
+  }
+  if (kind === "workspaceEvents") {
+    if (
+      !Number.isSafeInteger(input.after) ||
+      (input.after as number) < 0 ||
+      (input.limit !== undefined &&
+        (!Number.isSafeInteger(input.limit) || (input.limit as number) < 1 || (input.limit as number) > 500))
+    )
+      throw new InvalidWorkspaceInput("事件分页无效。");
+    result.after = input.after;
+    if (input.limit !== undefined) result.limit = input.limit;
   }
   if (kind === "workspaceTree" && input.path !== undefined) result.path = path(input.path, true);
   if (kind === "workspaceFile" || kind === "workspaceGitDiff") result.path = path(input.path, false);

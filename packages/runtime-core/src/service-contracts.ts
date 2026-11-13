@@ -1,3 +1,4 @@
+import type { NativeToolCompletion } from "./native-contracts.js";
 import type { EngineConfigurationReference } from "./engine-configuration-contracts.js";
 import type { ResourceVersion } from "./resource-contracts.js";
 import type { Project } from "./project-contracts.js";
@@ -43,6 +44,7 @@ export interface StoredSteering {
 }
 export type RuntimeServiceEvent =
   | RuntimeEvent
+  | (NativeToolCompletion & { readonly type: "tool.completed"; readonly conversationId: string })
   | { readonly type: "steering.updated"; readonly conversationId: string; readonly steering: StoredSteering }
   | { readonly type: "agent.created"; readonly agent: Agent }
   | { readonly type: "project.updated"; readonly project: Project }

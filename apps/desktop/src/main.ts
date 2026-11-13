@@ -463,6 +463,7 @@ else {
       handle("workbench:agent-documents", (value) => host.agentDocuments(executionId(value)));
       handle("workbench:save-agent-document", (value) => host.saveAgentDocument(agentDocumentInput(value)));
       handle("workbench:create-agent", (value) => host.createAgent(agentInput(value)));
+      handle("workbench:workspace-events", (value) => host.workspaceEvents(workspaceInput("workspaceEvents", value)));
       handle("workbench:workspace-scope", (value) => host.workspaceScope(workspaceInput("workspaceScope", value)));
       handle("workbench:workspace-tree", (value) => host.workspaceTree(workspaceInput("workspaceTree", value)));
       handle("workbench:workspace-file", (value) => host.workspaceFile(workspaceInput("workspaceFile", value)));

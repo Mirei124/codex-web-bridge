@@ -27,6 +27,8 @@ export function registerWorkspaceApi(app: FastifyInstance, service: WorkspaceSer
   );
   type Query = {
     scopeId: string;
+    after?: number;
+    limit?: number;
     path?: string;
     cursor?: string;
     offset?: number;
@@ -42,6 +44,15 @@ export function registerWorkspaceApi(app: FastifyInstance, service: WorkspaceSer
       },
       (request) => handler(request.params.conversationId, request.query),
     );
+  route(
+    "/events",
+    {
+      after: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+      limit: { type: "integer", minimum: 1, maximum: 500 },
+    },
+    ["after"],
+    (id, q) => service.events(id, q.scopeId, q.after!, q.limit),
+  );
   route("/tree", { path, cursor: { type: "string", maxLength: 16000 } }, [], (id, q) =>
     service.tree(id, q.scopeId, q.path, q.cursor),
   );

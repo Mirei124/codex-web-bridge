@@ -1,6 +1,7 @@
 import { workspaceImageMime } from "../workspaces/files.js";
 import type {
   WorkspaceScope,
+  WorkspaceEvents,
   WorkspaceTree,
   WorkspaceFile,
   WorkspaceGitStatus,
@@ -10,6 +11,7 @@ import type {
 } from "@cwb/runtime-core";
 import { record, RemoteError } from "./types.js";
 export interface WorkspaceReplies {
+  events: WorkspaceEvents;
   scope: WorkspaceScope;
   tree: WorkspaceTree;
   file: WorkspaceFile;
@@ -19,6 +21,8 @@ export interface WorkspaceReplies {
   diff: WorkspaceGitDiff;
 }
 export interface WorkspaceQuery {
+  after?: number;
+  limit?: number;
   scopeId?: string;
   path?: string;
   cursor?: string;
@@ -27,6 +31,7 @@ export interface WorkspaceQuery {
   kind?: "working" | "staged" | "commit";
 }
 const string = (value: unknown, max = 4096): value is string => typeof value === "string" && value.length <= max;
+const identifier = (value: unknown) => string(value, 200) && value.length > 0 && !/[\u0000-\u001f\u007f]/.test(value);
 const oid = (value: unknown): value is string =>
   typeof value === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
 const hash = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -68,6 +73,33 @@ export function workspaceReply<K extends keyof WorkspaceReplies>(
   let valid = kind === "scope" ? scope(value, id) : record(value) && scope(value.scope, id, query.scopeId);
   if (valid && kind !== "scope" && record(value)) {
     switch (kind) {
+      case "events":
+        valid =
+          Number.isSafeInteger(value.sequence) &&
+          (value.sequence as number) >= (query.after ?? 0) &&
+          typeof value.hasMore === "boolean" &&
+          Array.isArray(value.events) &&
+          value.events.length <= (query.limit ?? 200) &&
+          value.events.every(
+            (entry, index, all) =>
+              record(entry) &&
+              Number.isSafeInteger(entry.sequence) &&
+              (entry.sequence as number) > (index === 0 ? (query.after ?? 0) : all[index - 1].sequence) &&
+              (entry.sequence as number) <= (value.sequence as number) &&
+              record(entry.event) &&
+              entry.event.type === "tool.completed" &&
+              entry.event.conversationId === id &&
+              [entry.event.executionId, entry.event.nativeThreadId, entry.event.nativeTurnId, entry.event.toolId].every(
+                (field) => identifier(field),
+              ) &&
+              Number.isSafeInteger(entry.event.attempt) &&
+              (entry.event.attempt as number) > 0 &&
+              ["command", "file-change", "mcp", "dynamic", "web-search", "image-view", "tool"].includes(
+                String(entry.event.toolKind),
+              ) &&
+              ["completed", "failed", "unknown"].includes(String(entry.event.outcome)),
+          );
+        break;
       case "tree":
         valid =
           value.path === (query.path ?? "") &&
@@ -140,10 +172,38 @@ export function workspaceReply<K extends keyof WorkspaceReplies>(
     }
   }
   if (!valid) throw new RemoteError("远端工作区回执格式或会话作用域不一致。", 502);
+  if (kind === "events") {
+    const reply = value as unknown as WorkspaceEvents;
+    return {
+      scope: {
+        conversationId: reply.scope.conversationId,
+        cwd: reply.scope.cwd,
+        root: reply.scope.root,
+        scopeId: reply.scope.scopeId,
+      },
+      sequence: reply.sequence,
+      hasMore: reply.hasMore,
+      events: reply.events.map(({ sequence, event }) => ({
+        sequence,
+        event: {
+          type: "tool.completed",
+          conversationId: event.conversationId,
+          executionId: event.executionId,
+          attempt: event.attempt,
+          nativeThreadId: event.nativeThreadId,
+          nativeTurnId: event.nativeTurnId,
+          toolId: event.toolId,
+          toolKind: event.toolKind,
+          outcome: event.outcome,
+        },
+      })),
+    } as WorkspaceReplies[K];
+  }
   return value as WorkspaceReplies[K];
 }
 export const workspaceSuffixes = {
   scope: "",
+  events: "/events",
   tree: "/tree",
   file: "/file",
   status: "/git",

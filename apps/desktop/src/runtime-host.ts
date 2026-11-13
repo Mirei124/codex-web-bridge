@@ -631,6 +631,14 @@ export class RuntimeHost extends EventEmitter {
     const prefix = input.remote ? `/remote-hosts/${encodeURIComponent(input.remote.hostId)}/runtime` : "";
     return `${prefix}/workspaces/${encodeURIComponent(input.conversationId)}${suffix}${params.size ? `?${params}` : ""}`;
   }
+  workspaceEvents(
+    input: Parameters<DesktopBridge["workspaceEvents"]>[0],
+  ): ReturnType<DesktopBridge["workspaceEvents"]> {
+    return this.call(
+      "GET",
+      this.workspacePath(input, "/events", { scopeId: input.scopeId, after: input.after, limit: input.limit }),
+    );
+  }
   workspaceScope(input: Parameters<DesktopBridge["workspaceScope"]>[0]): ReturnType<DesktopBridge["workspaceScope"]> {
     return this.call("GET", this.workspacePath(input, "", {}));
   }

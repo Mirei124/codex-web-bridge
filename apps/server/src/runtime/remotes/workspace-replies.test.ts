@@ -40,3 +40,40 @@ it("rejects cross-conversation/scope/path replies and active or mislabeled image
     workspaceReply("file", { ...image, mimeType: "image/svg+xml" }, "c", { scopeId: scope.scopeId, path: "file" }),
   ).toThrow();
 });
+
+it("projects remote tool events to metadata only rather than forwarding extra wire fields", () => {
+  const event = {
+    type: "tool.completed",
+    conversationId: "c",
+    executionId: "e",
+    attempt: 1,
+    nativeThreadId: "session",
+    nativeTurnId: "turn",
+    toolId: "t",
+    toolKind: "command",
+    outcome: "failed",
+    params: { command: "private-tool-body" },
+  };
+  const result = workspaceReply(
+    "events",
+    {
+      scope: { ...scope, token: "private-tool-body" },
+      events: [{ sequence: 2, event, body: "private-tool-body" }],
+      sequence: 3,
+      hasMore: false,
+      body: "private-tool-body",
+    },
+    "c",
+    { scopeId: scope.scopeId, after: 1 },
+  );
+  expect(Object.keys(result.events[0].event)).toHaveLength(9);
+  expect(JSON.stringify(result)).not.toContain("private-tool-body");
+  expect(() =>
+    workspaceReply(
+      "events",
+      { scope, events: [{ sequence: 2, event: { ...event, conversationId: "other" } }], sequence: 3, hasMore: false },
+      "c",
+      { scopeId: scope.scopeId, after: 1 },
+    ),
+  ).toThrow();
+});

@@ -769,6 +769,9 @@ export class RemoteHostService {
       (value) => workspaceReply(kind, value, conversationId, query),
     );
   }
+  workspaceEvents(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
+    return this.workspaceRead(hostId, instanceId, id, "events", query);
+  }
   workspaceScope(hostId: string, instanceId: string, id: string) {
     return this.workspaceRead(hostId, instanceId, id, "scope");
   }

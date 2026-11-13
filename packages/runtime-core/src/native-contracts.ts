@@ -8,6 +8,14 @@ export interface NativeRequestTarget {
   readonly attempt: number;
   readonly nativeTurnId: string;
 }
+/** Metadata only: never include tool names, arguments, output or file contents. */
+export interface NativeToolCompletion extends NativeRequestTarget {
+  readonly executionId: string;
+  readonly nativeThreadId: string;
+  readonly toolId: string;
+  readonly toolKind: "command" | "file-change" | "mcp" | "dynamic" | "web-search" | "image-view" | "tool";
+  readonly outcome: "completed" | "failed" | "unknown";
+}
 /** Server composition boundary, independent of any engine's RPC names or wire payloads. */
 export interface NativeAdapter extends EngineAdapter {
   steerExecution?(executionId: string, attempt: number, nativeTurnId: string, text: string): Promise<void>;

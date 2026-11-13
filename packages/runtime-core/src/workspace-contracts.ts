@@ -61,3 +61,13 @@ export interface WorkspaceGitDiff {
   binary: boolean;
   diagnostic?: string;
 }
+export interface WorkspaceEvents {
+  scope: WorkspaceScope;
+  events: Array<{
+    sequence: number;
+    event: import("./native-contracts.js").NativeToolCompletion & { type: "tool.completed"; conversationId: string };
+  }>;
+  /** Advances over non-tool events without exposing their payloads. */
+  sequence: number;
+  hasMore: boolean;
+}

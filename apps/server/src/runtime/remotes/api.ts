@@ -168,6 +168,15 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
         remotes[method](request.params.id, request.query.instanceId, target ? request.params[target] : ""),
     );
   const workspaceRoutes = [
+    [
+      "/events",
+      "workspaceEvents",
+      {
+        after: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+        limit: { type: "integer", minimum: 1, maximum: 500 },
+      },
+      ["scopeId", "after"],
+    ],
     ["", "workspaceScope", {}, []],
     [
       "/tree",

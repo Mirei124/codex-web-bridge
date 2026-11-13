@@ -357,6 +357,23 @@ export class RuntimeStorage {
       return this.event({ type: "execution.stored", conversationId: execution.conversationId, execution });
     });
   }
+  workspaceToolEvents(conversationId: string, after: number, limit: number) {
+    const rows = this.storage.db
+      .prepare(
+        "SELECT sequence,CASE WHEN json_extract(payload,'$.type')='tool.completed' AND json_extract(payload,'$.conversationId')=? THEN payload ELSE NULL END AS payload FROM runtime_events WHERE sequence>? ORDER BY sequence LIMIT ?",
+      )
+      .all(conversationId, after, limit) as Array<{ sequence: number; payload: string | null }>;
+    return {
+      events: rows
+        .filter((row) => row.payload !== null)
+        .map((row) => ({ sequence: row.sequence, event: JSON.parse(row.payload!) })),
+      sequence: rows.at(-1)?.sequence ?? after,
+      hasMore: rows.length === limit,
+    };
+  }
+  saveToolCompletion(event: Extract<RuntimeServiceEvent, { type: "tool.completed" }>): RuntimeEventEnvelope {
+    return this.transaction(() => this.event(event));
+  }
   appendOutput(id: string, text: string): RuntimeEventEnvelope {
     return this.transaction(() => {
       const execution = this.execution(id);

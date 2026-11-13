@@ -43,6 +43,11 @@ export function makeBridge(snapshot = emptySnapshot()) {
   const bridge = {
     ...remoteTestBridge(),
     ...browserTestBridge(),
+    workspaceEvents: vi.fn(
+      async (_input: Parameters<DesktopBridge["workspaceEvents"]>[0]): ReturnType<DesktopBridge["workspaceEvents"]> => {
+        throw new Error("not configured");
+      },
+    ),
     workspaceScope: vi.fn(
       async (_input: Parameters<DesktopBridge["workspaceScope"]>[0]): ReturnType<DesktopBridge["workspaceScope"]> => {
         throw new Error("not configured");

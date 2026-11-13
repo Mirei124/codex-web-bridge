@@ -14,6 +14,7 @@ import {
   type EngineExecution,
   type EngineStartRequest,
   type NativeRequestTarget,
+  type NativeToolCompletion,
   type NativeMcpServer,
   type NativeSkill,
 } from "@cwb/runtime-core";
@@ -90,6 +91,7 @@ export interface LocalCodexOptions {
   onTurnStarted?(executionId: string, nativeThreadId: string, nativeTurnId: string): Promise<void>;
   onRequestResolved?(executionId: string, requestId: string | number, target: NativeRequestTarget): Promise<void>;
   onLifecycleError?(executionId: string, error: unknown): void;
+  onToolCompleted?(completion: NativeToolCompletion): void;
   onAuthenticationRequired?(executionId: string): void;
   /** Test seam for an actual JSONL fixture subprocess; production uses Codex's stdio transport. */
   transportFactory?: (cwd: string) => StdioCodexTransport;
@@ -163,6 +165,8 @@ export class LocalCodexAdapter implements EngineAdapter {
     let turnId: string | undefined;
     let output = "";
     const messages = new Map<string, string>();
+    const completedTools = new Set<string>();
+    let cancelRequested = false;
     let finishing = false;
     let stopFailure: unknown;
     let pendingOutcome: { result?: { output?: string; cancelled?: boolean }; error?: unknown } = {};
@@ -250,6 +254,42 @@ export class LocalCodexAdapter implements EngineAdapter {
       }
       if (notification.method === "item/completed" && params.turnId === turnId) {
         const item = params.item as Record<string, Json> | undefined;
+        const kinds = {
+          commandExecution: "command",
+          fileChange: "file-change",
+          mcpToolCall: "mcp",
+          dynamicToolCall: "dynamic",
+          webSearch: "web-search",
+          imageView: "image-view",
+        } as const;
+        const toolKind =
+          item && typeof item.type === "string" && Object.hasOwn(kinds, item.type)
+            ? kinds[item.type as keyof typeof kinds]
+            : undefined;
+        if (
+          !cancelRequested &&
+          toolKind &&
+          typeof item?.id === "string" &&
+          item.id.length > 0 &&
+          item.id.length <= 200 &&
+          !/[\u0000-\u001f\u007f]/.test(item.id) &&
+          !completedTools.has(item.id)
+        ) {
+          try {
+            this.options.onToolCompleted?.({
+              executionId: request.execution.id,
+              attempt: request.execution.attempts,
+              nativeThreadId: nativeThreadId!,
+              nativeTurnId: turnId!,
+              toolId: item.id,
+              toolKind,
+              outcome: item.status === "failed" ? "failed" : item.status === "completed" ? "completed" : "unknown",
+            });
+            completedTools.add(item.id);
+          } catch (error) {
+            fail(error);
+          }
+        }
         if (item?.type === "agentMessage" && typeof item.id === "string" && typeof item.text === "string") {
           const previous = messages.get(item.id) ?? "";
           messages.set(item.id, item.text);
@@ -350,6 +390,7 @@ export class LocalCodexAdapter implements EngineAdapter {
     });
     let cancellation: Promise<void> | undefined;
     const cancel = () => {
+      cancelRequested = true;
       if (cancellation) return cancellation;
       cancellation = (async () => {
         if (stopFailure) {

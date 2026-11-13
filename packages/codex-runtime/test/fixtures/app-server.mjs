@@ -104,6 +104,30 @@ input.on("line", (line) => {
       return;
     }
     notify("turn/started", { threadId, turn: { id: turnId } });
+    if (mode === "tool-events") {
+      result(rpc.id, { turn: { id: turnId } });
+      setTimeout(() => {
+        const item = {
+          id: "tool-1",
+          type: "commandExecution",
+          status: "failed",
+          command: "private-tool-body",
+          aggregatedOutput: "private-tool-body",
+        };
+        notify("item/completed", { threadId: "wrong-thread", turnId, item });
+        notify("item/completed", { threadId, turnId: "wrong-turn", item });
+        notify("item/completed", { threadId, turnId, item: { ...item, type: "reasoning" } });
+        notify("item/completed", { threadId, turnId, item });
+        notify("item/completed", { threadId, turnId, item });
+        notify("item/completed", {
+          threadId,
+          turnId,
+          item: { ...item, id: "tool-2", type: "mcpToolCall", status: "completed" },
+        });
+      }, 20);
+      return;
+    }
+
     if (mode === "early-complete") {
       notify("item/agentMessage/delta", { threadId, turnId, delta: "early" });
       complete();
@@ -190,6 +214,12 @@ input.on("line", (line) => {
   }
   if (rpc.method === "turn/interrupt") {
     result(rpc.id, {});
+    if (mode === "tool-events")
+      notify("item/completed", {
+        threadId,
+        turnId,
+        item: { id: "late-tool", type: "commandExecution", status: "completed" },
+      });
     if (mode !== "no-interrupt-confirm") setTimeout(() => complete("interrupted"), 100);
   }
   if (rpc.id === 77 && rpc.result) {

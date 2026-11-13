@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { readFileSync, statSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
-import { EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
+import { EngineOutcomeUnknown, type NativeToolCompletion, type EngineStartRequest } from "@cwb/runtime-core";
 import { LocalClaudeAdapter, type ClaudePendingRequest, type LocalClaudeOptions } from "../src/local-claude.js";
 import { OwnedClaudeProcess } from "../src/owned-process.js";
 const cleanup: Array<() => Promise<void>> = [];
@@ -341,4 +341,25 @@ it("natural completion also stops a descendant that holds the native stdout pipe
   const child = Number(result.output?.match(/child:(\d+)/)?.[1]);
   expect(child).toBeGreaterThan(0);
   expect(() => process.kill(child, 0)).toThrow();
+});
+
+it("reports only this attempt's correlated tool results, including errors, before terminal completion", async () => {
+  const completions: NativeToolCompletion[] = [],
+    f = await setup("tool-events", {
+      onToolCompleted: (completion) => {
+        completions.push(completion);
+      },
+    }),
+    run = f.adapter.start(request());
+  await vi.waitFor(() => expect(completions).toHaveLength(2));
+  expect(completions).toEqual([
+    expect.objectContaining({ executionId: "e", attempt: 1, toolId: "tool-1", toolKind: "tool", outcome: "failed" }),
+    expect.objectContaining({ toolId: "tool-2", outcome: "completed" }),
+  ]);
+  expect(completions[0].nativeThreadId).toBe(f.sessions.get("c"));
+  expect(completions[0].nativeTurnId).toBe(f.turns[0]);
+  expect(JSON.stringify(completions)).not.toContain("private-tool-body");
+  await run.cancel();
+  await run.completion;
+  expect(completions).toHaveLength(2);
 });

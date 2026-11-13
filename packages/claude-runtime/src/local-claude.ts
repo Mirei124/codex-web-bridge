@@ -9,6 +9,7 @@ import {
   type NativeApprovalDecision,
   type NativeUserAnswers,
   type NativeRequestTarget,
+  type NativeToolCompletion,
   type EngineExecution,
   type EngineStartRequest,
 } from "@cwb/runtime-core";
@@ -37,6 +38,7 @@ export interface LocalClaudeOptions {
   onRequestResolved?(executionId: string, requestId: string, target: ClaudeRequestTarget): Promise<void>;
   beforeTurn?(executionId: string): void;
   onLifecycleError?(executionId: string, error: unknown): void;
+  onToolCompleted?(completion: NativeToolCompletion): void;
   stopTimeoutMs?: number;
   /** Controlled test seam; production uses the owned POSIX process group. */
   processFactory?: () => OwnedClaudeProcess;
@@ -212,6 +214,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
       submitted = false,
       terminal = false,
       output = "";
+    const activeTools = new Set<string>();
     let finishPromise: Promise<void> | undefined,
       outcome: { result?: { output?: string; cancelled?: boolean }; error?: unknown } | undefined;
     let releasePrompt = () => {};
@@ -402,10 +405,43 @@ export class LocalClaudeAdapter implements NativeAdapter {
         admission.resolve();
         for await (const message of handle) {
           if (message.type === "assistant")
-            for (const block of message.message.content) if (block.type === "text") output += block.text;
+            for (const block of message.message.content) {
+              if (block.type === "text") output += block.text;
+              if (
+                !cancelled &&
+                !closed &&
+                !active.finishing &&
+                message.session_id === sessionId &&
+                block.type === "tool_use" &&
+                typeof block.id === "string" &&
+                block.id.length > 0 &&
+                block.id.length <= 200 &&
+                !/[\u0000-\u001f\u007f]/.test(block.id)
+              )
+                activeTools.add(block.id);
+            }
           if (message.type === "user" && Array.isArray(message.message.content))
             for (const block of message.message.content)
-              if (block.type === "tool_result") await resolved(block.tool_use_id);
+              if (block.type === "tool_result") {
+                if (
+                  !cancelled &&
+                  !closed &&
+                  !active.finishing &&
+                  this.active.get(id) === active &&
+                  message.session_id === sessionId &&
+                  activeTools.delete(block.tool_use_id)
+                )
+                  this.options.onToolCompleted?.({
+                    executionId: id,
+                    attempt: request.execution.attempts,
+                    nativeThreadId: sessionId,
+                    nativeTurnId: active.target.nativeTurnId,
+                    toolId: block.tool_use_id,
+                    toolKind: "tool",
+                    outcome: block.is_error === true ? "failed" : block.is_error === false ? "completed" : "unknown",
+                  });
+                await resolved(block.tool_use_id);
+              }
           if (message.type === "result") {
             terminal = true;
             if (message.subtype !== "success" || message.is_error)
