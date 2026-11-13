@@ -174,3 +174,11 @@ the related subsystem.
 - When a pkg executable launches its own daemon, set the child `PKG_EXECPATH` to an
   empty string. Otherwise pkg treats the first application argument as a JavaScript
   filename instead of re-entering the packaged default entrypoint.
+
+### Read-only Git Workspaces
+
+- `git diff --no-ext-diff --no-textconv` can still execute repository clean/process
+  filters while reading working files. Do not treat these flags as a read-only
+  sandbox. Workspace inspection compares bounded file bytes with Git objects;
+  no-index diff runs only on owned temporary files with isolated repository context.
+  Preserve the raw-comparison label and partial/unverified results in the interface.
