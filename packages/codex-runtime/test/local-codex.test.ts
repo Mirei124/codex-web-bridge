@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CodexClient } from "@cwb/codex-client";
 import { Runtime } from "@cwb/runtime-core";
 import { LocalCodexAdapter, StdioCodexTransport, resolveCodexExecutable } from "../src/index.js";
+import { isMcpToolApproval } from "../src/local-codex.js";
 import type { CodexPendingRequest } from "../src/index.js";
 
 const fixture = fileURLToPath(new URL("./fixtures/app-server.mjs", import.meta.url));
@@ -323,6 +324,36 @@ describe("local Codex subprocess adapter (controlled fixture, no model)", () => 
       adapter.respondApproval("first", 77, "accept", { attempt: 1, nativeTurnId: "native-turn" }),
     ).rejects.toThrow("not active");
     expect(resolved).toContain(77);
+  });
+
+  it("supports only empty native tool approval forms", () => {
+    const params = {
+      mode: "form",
+      serverName: "cwb_internal_browser",
+      _meta: { codex_approval_kind: "mcp_tool_call" },
+      requestedSchema: { type: "object", properties: {} },
+    };
+    expect(isMcpToolApproval(params)).toBe(true);
+    for (const patch of [
+      { mode: "url" },
+      { _meta: {} },
+      { serverName: "" },
+      { requestedSchema: { type: "object", properties: { answer: { type: "string" } } } },
+      { requestedSchema: { type: "object", properties: {}, required: [] } },
+    ])
+      expect(isMcpToolApproval({ ...params, ...patch })).toBe(false);
+  });
+
+  it("waits for explicit user approval and sends a single-use MCP response without persistence", async () => {
+    const { adapter, runtime, submit, pending } = await setup("elicitation-approval");
+    submit("first");
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    expect(runtime.getExecution("first").status).toBe("running");
+    await expect(
+      adapter.respondApproval("first", 77, "acceptForSession", { attempt: 1, nativeTurnId: "native-turn" }),
+    ).rejects.toThrow("single-use");
+    await adapter.respondApproval("first", 77, "accept", { attempt: 1, nativeTurnId: "native-turn" });
+    await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
   });
 
   it("forwards structured user input through the shared client", async () => {

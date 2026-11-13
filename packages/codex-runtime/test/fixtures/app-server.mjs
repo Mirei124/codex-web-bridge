@@ -154,7 +154,20 @@ input.on("line", (line) => {
       });
       complete();
     } else notify("item/agentMessage/delta", { threadId, turnId, delta: "hello" });
-    if (mode === "approval" || mode === "input") {
+    if (mode === "elicitation-approval") {
+      send({
+        id: 77,
+        method: "mcpServer/elicitation/request",
+        params: {
+          threadId,
+          turnId,
+          serverName: "cwb_internal_browser",
+          mode: "form",
+          _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"] },
+          requestedSchema: { type: "object", properties: {} },
+        },
+      });
+    } else if (mode === "approval" || mode === "input") {
       send({
         id: 77,
         method: mode === "approval" ? "item/commandExecution/requestApproval" : "item/tool/requestUserInput",
@@ -180,6 +193,15 @@ input.on("line", (line) => {
     if (mode !== "no-interrupt-confirm") setTimeout(() => complete("interrupted"), 100);
   }
   if (rpc.id === 77 && rpc.result) {
+    if (mode === "elicitation-approval") {
+      writeFileSync(join(process.cwd(), "elicitation-approval-response.json"), JSON.stringify(rpc.result));
+      if (
+        rpc.result.action !== "accept" ||
+        JSON.stringify(rpc.result.content) !== "{}" ||
+        Object.keys(rpc.result).length !== 2
+      )
+        throw new Error("Unexpected MCP approval response");
+    }
     notify("serverRequest/resolved", { threadId, requestId: 77 });
     complete();
   }

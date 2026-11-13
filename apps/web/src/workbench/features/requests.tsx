@@ -105,6 +105,19 @@ export function PendingRequest({
           {JSON.stringify(params.input, null, 2)}
         </pre>
       )}
+      {request.method === "mcpServer/elicitation/request" && (
+        <>
+          {typeof params.message === "string" && <p>{params.message}</p>}
+          {typeof params.serverName === "string" && (
+            <p className="field-hint">MCP：{params.serverName} · 仅批准本次调用</p>
+          )}
+          {params._meta && typeof params._meta === "object" && "tool_params" in params._meta && (
+            <pre className="command-preview" role="region" aria-label="MCP 工具操作内容">
+              {JSON.stringify((params._meta as Record<string, unknown>).tool_params, null, 2)}
+            </pre>
+          )}
+        </>
+      )}
       {typeof params.reason === "string" && <p>{params.reason}</p>}
       {typeof params.command === "string" && <pre className="command-preview">{params.command}</pre>}
       {typeof params.cwd === "string" && <p className="field-hint">工作目录：{params.cwd}</p>}

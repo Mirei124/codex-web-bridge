@@ -21,6 +21,31 @@ import { StdioCodexTransport } from "./stdio-transport.js";
 import { assertMcpReady, mcpThreadConfiguration } from "./mcp.js";
 import { skillThreadConfiguration } from "./skills.js";
 
+/** Only native tool approval forms with no user-supplied form fields are supported. */
+export function isMcpToolApproval(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const params = value as Record<string, unknown>;
+  const meta = params._meta as Record<string, unknown> | undefined;
+  const schema = params.requestedSchema as Record<string, unknown> | undefined;
+  if (
+    params.mode !== "form" ||
+    typeof params.serverName !== "string" ||
+    !params.serverName ||
+    !meta ||
+    Array.isArray(meta) ||
+    meta.codex_approval_kind !== "mcp_tool_call" ||
+    !schema ||
+    Array.isArray(schema) ||
+    schema.type !== "object" ||
+    Object.keys(schema).some((key) => !["type", "properties"].includes(key))
+  )
+    return false;
+  const properties = schema.properties;
+  return (
+    !!properties && typeof properties === "object" && !Array.isArray(properties) && Object.keys(properties).length === 0
+  );
+}
+
 export interface CodexSessionStore {
   load(conversationId: string): Promise<string | undefined>;
   /** Must durably save the native ID before any turn is submitted. */
@@ -280,7 +305,8 @@ export class LocalCodexAdapter implements EngineAdapter {
           "item/commandExecution/requestApproval",
           "item/fileChange/requestApproval",
           "item/tool/requestUserInput",
-        ].includes(rpc.method)
+        ].includes(rpc.method) &&
+        !(rpc.method === "mcpServer/elicitation/request" && isMcpToolApproval(params))
       ) {
         client.rejectRequest(rpc.id, "This server request is not supported by the local runtime yet");
         return;
@@ -515,13 +541,20 @@ export class LocalCodexAdapter implements EngineAdapter {
     const pending = active.requests.get(requestId);
     if (
       !pending ||
-      !["item/commandExecution/requestApproval", "item/fileChange/requestApproval"].includes(pending.request.method)
+      (!["item/commandExecution/requestApproval", "item/fileChange/requestApproval"].includes(pending.request.method) &&
+        !(pending.request.method === "mcpServer/elicitation/request" && isMcpToolApproval(pending.request.params)))
     )
       throw new Error("Approval request is no longer pending");
     await pending.ready;
     active.assertTarget(target);
     if (pending.submitted) throw new Error("Approval response has already been submitted");
-    active.client.respondToApproval(requestId, decision);
+    if (!["accept", "decline", "cancel"].includes(decision)) throw new Error("Only single-use approvals are supported");
+    if (pending.request.method === "mcpServer/elicitation/request")
+      active.client.respond(
+        requestId,
+        decision === "accept" ? { action: "accept", content: {} } : { action: decision },
+      );
+    else active.client.respondToApproval(requestId, decision);
     pending.submitted = true;
   }
 
