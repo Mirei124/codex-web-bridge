@@ -13,6 +13,10 @@ describe("rewrite event routing", () => {
   it("routes every service event variant through one helper", () => {
     const cases: Array<[RuntimeServiceEvent, string | undefined]> = [
       [{ type: "agent.created", agent: { id: "a", engine: "codex" } }, undefined],
+      [
+        { type: "project.updated", project: { id: "p", name: "Project", cwd: "/tmp", archived: false, revision: 1 } },
+        undefined,
+      ],
       [{ type: "conversation.created", conversation: { id: "c", agentId: "a", cwd: "/tmp" } }, "c"],
       [{ type: "conversation.updated", conversation: { id: "c", agentId: "a", cwd: "/new" } }, "c"],
       [

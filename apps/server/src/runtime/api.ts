@@ -1,6 +1,7 @@
 import { registerGroupWorkerApi } from "./groups/worker-api.js";
 import { registerGroupApi } from "./groups/api.js";
 import { registerBrowserApi } from "./browser/api.js";
+import { registerProjectApi } from "./projects/api.js";
 import { listRuntimeDirectories, selectRuntimeDirectory } from "./directories.js";
 import { registerRemoteApi } from "./remotes/api.js";
 import { registerEngineConfigurationApi } from "./engine-configuration/api.js";
@@ -63,6 +64,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
   registerRemoteApi(app, service.remotes);
   registerGroupApi(app, service.groups);
   registerBrowserApi(app, service.browsers);
+  registerProjectApi(app, service.projects);
   registerGroupWorkerApi(app, service.groupWorkers, service.instanceId);
   app.get("/health", async () => service.health());
   app.addHook("preValidation", async (request) => {
@@ -181,6 +183,7 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
     ...service.health(),
     engines: service.engines(),
     agents: service.store.agents(),
+    projects: service.projects.list(),
     resourceSelections: service.store.agents().map((agent) => service.resources.selection(agent.id)),
     conversations: service.conversationProjection(),
     executions: service.store.executions(),
@@ -282,26 +285,40 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
     async (request) =>
       service.saveAgentDocument(request.params.id, request.params.field, request.body.expectedHash, request.body.text),
   );
-  app.post<{ Body: { id?: string; agentId: string; cwd: string; title?: string } }>(
+  app.post<{ Body: { id?: string; agentId: string; cwd?: string; projectId?: string; title?: string } }>(
     "/conversations",
     {
+      preValidation: async (request) => {
+        if (
+          request.body &&
+          Object.keys(request.body).some((key) => !["id", "agentId", "cwd", "projectId", "title"].includes(key))
+        )
+          throw new RuntimeServiceError("会话请求包含不支持的字段。", 400);
+      },
       schema: {
         body: objectBody(
           {
             id,
             agentId: id,
+            projectId: id,
             cwd: { type: "string", minLength: 1, maxLength: 4096 },
             title: { type: "string", minLength: 1, maxLength: 100 },
           },
-          ["agentId", "cwd"],
+          ["agentId"],
         ),
       },
     },
     async (request, reply) => {
-      if (!isAbsolute(request.body.cwd)) throw new RuntimeServiceError("Working directory must be absolute", 400);
-      const directory = await stat(request.body.cwd).catch(() => undefined);
+      const project = request.body.projectId ? service.projects.read(request.body.projectId) : undefined;
+      const cwd = request.body.cwd ?? project?.cwd;
+      if (!cwd || !isAbsolute(cwd)) throw new RuntimeServiceError("Working directory must be absolute", 400);
+      const directory = await stat(cwd).catch(() => undefined);
       if (!directory?.isDirectory()) throw new RuntimeServiceError("Working directory does not exist", 400);
-      return reply.code(201).send(service.createConversation({ ...request.body, id: request.body.id ?? randomUUID() }));
+      if (project && request.body.cwd === undefined && service.projects.read(project.id).revision !== project.revision)
+        throw new RuntimeServiceError("项目默认目录已变化，请重新读取项目后创建会话。", 409);
+      return reply
+        .code(201)
+        .send(service.createConversation({ ...request.body, cwd, id: request.body.id ?? randomUUID() }));
     },
   );
   app.post<{ Params: { id: string }; Body: { cwd: string } }>(

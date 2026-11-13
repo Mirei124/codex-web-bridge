@@ -55,6 +55,7 @@ import { CronActionRegistry } from "./cron/actions.js";
 import { ResourceService } from "./resources/service.js";
 import { GroupWorkerService } from "./groups/worker.js";
 import { BrowserTools } from "./browser/tools.js";
+import { ProjectService } from "./projects/service.js";
 import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
 import { ResourceError } from "./resources/mcp-definition.js";
@@ -82,6 +83,7 @@ export class RuntimeService {
   readonly instanceId: string;
   readonly store: RuntimeStorage;
   readonly knowledge: KnowledgeService;
+  readonly projects: ProjectService;
   readonly cron: CronService;
   readonly groups: GroupService;
   readonly groupWorkers: GroupWorkerService;
@@ -145,6 +147,11 @@ export class RuntimeService {
       store: this.store,
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
+    });
+    this.projects = new ProjectService({
+      store: this.store,
+      assertWritable: () => this.assertWritable(),
+      commit: (operation) => this.commit(operation),
     });
     this.groupTools = new GroupTools({
       store: this.store,
@@ -950,6 +957,10 @@ export class RuntimeService {
   }
   createConversation(conversation: Conversation): Conversation {
     this.assertWritable();
+    if (conversation.projectId) {
+      this.projects.read(conversation.projectId);
+      if (conversation.purpose) throw new RuntimeServiceError("群会话不能作为项目私有会话创建。", 409);
+    }
     if (!this.store.agents().some((value) => value.id === conversation.agentId))
       throw new RuntimeServiceError("Agent does not exist", 404);
     if (this.store.conversations().some((value) => value.id === conversation.id))

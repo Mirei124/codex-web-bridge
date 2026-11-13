@@ -30,6 +30,8 @@ export interface AgentFileWrite {
 export interface Conversation {
   readonly id: string;
   readonly agentId: string;
+  /** Optional organizational membership; changing a project's defaults does not change this cwd. */
+  readonly projectId?: string;
   readonly cwd: string;
   readonly title?: string;
   /** Server-derived read-only ownership; dedicated group conversations are not private chat targets. */
