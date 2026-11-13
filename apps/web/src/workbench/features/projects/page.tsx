@@ -13,13 +13,19 @@ export function ProjectEditor({
   ready,
   onSaved,
   onCancel,
+  deviceLabel = "本机",
+  headingLevel = 1,
+  idPrefix = "project",
 }: {
   client: ProjectClient;
   draftKey: string;
-  bridge: DesktopBridge;
+  bridge: Pick<DesktopBridge, "chooseDirectory">;
   ready: boolean;
   onSaved: (project: Project) => void;
   onCancel: () => void;
+  deviceLabel?: string;
+  headingLevel?: 1 | 2;
+  idPrefix?: string;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     draft = state.drafts.get(draftKey);
@@ -38,6 +44,8 @@ export function ProjectEditor({
       alive.current = false;
     };
   }, []);
+  const Heading = headingLevel === 1 ? "h1" : "h2";
+  const fieldId = (part: string) => `${idPrefix}-${part}`;
   if (!draft) return null;
   const blocked = !ready || draft.busy || !!draft.pending || picking;
   const done = async (check = false) => {
@@ -59,19 +67,19 @@ export function ProjectEditor({
   };
   return (
     <section className="creation-pane project-editor">
-      <h1 id="project-form-title">{draft.base ? "项目设置" : "新建项目"}</h1>
-      <p className="muted">本机项目，Agent 可在不同项目中复用。</p>
+      <Heading id={fieldId("form-title")}>{draft.base ? "项目设置" : "新建项目"}</Heading>
+      <p className="muted">{deviceLabel}项目，Agent 可在不同项目中复用。</p>
       <form
-        aria-labelledby="project-form-title"
+        aria-labelledby={fieldId("form-title")}
         onSubmit={(event) => {
           event.preventDefault();
           void done();
         }}
       >
         <div className="field">
-          <Label htmlFor="project-name">项目名称</Label>
+          <Label htmlFor={fieldId("name")}>项目名称</Label>
           <Input
-            id="project-name"
+            id={fieldId("name")}
             name="project-name"
             value={draft.name}
             maxLength={100}
@@ -82,9 +90,9 @@ export function ProjectEditor({
           />
         </div>
         <div className="field">
-          <Label htmlFor="project-group">分组（可选）</Label>
+          <Label htmlFor={fieldId("group")}>分组（可选）</Label>
           <Input
-            id="project-group"
+            id={fieldId("group")}
             name="project-group"
             value={draft.group}
             maxLength={100}
@@ -93,15 +101,15 @@ export function ProjectEditor({
           />
         </div>
         <div className="field">
-          <Label htmlFor="project-cwd">默认工作目录</Label>
+          <Label htmlFor={fieldId("cwd")}>默认工作目录</Label>
           <div className="directory-field">
             <Input
-              id="project-cwd"
+              id={fieldId("cwd")}
               name="project-cwd"
               value={draft.cwd}
               readOnly
-              placeholder="选择本机文件夹"
-              aria-describedby="project-cwd-hint"
+              placeholder={`选择${deviceLabel}文件夹`}
+              aria-describedby={fieldId("cwd-hint")}
             />
             <Button
               type="button"
@@ -129,7 +137,7 @@ export function ProjectEditor({
               选择项目目录
             </Button>
           </div>
-          <p id="project-cwd-hint" className="field-hint">
+          <p id={fieldId("cwd-hint")} className="field-hint">
             仅作为新会话的默认目录；修改不会切换已有会话。
           </p>
         </div>
@@ -185,6 +193,8 @@ export function ProjectPage({
   onEdit,
   onNewConversation,
   onConversation,
+  deviceLabel = "本机",
+  headingLevel = 1,
 }: {
   client: ProjectClient;
   project: Project;
@@ -194,16 +204,21 @@ export function ProjectPage({
   onEdit: () => void;
   onNewConversation: () => void;
   onConversation: (conversation: Conversation) => void;
+  deviceLabel?: string;
+  headingLevel?: 1 | 2;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     action = state.drafts.get(`archive:${project.id}`);
+  const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
     <section className="project-page">
       <header className="workspace-header">
         <div>
-          <h1>{project.name}</h1>
+          <Heading>{project.name}</Heading>
           <p>
-            {project.group ? `${project.group} · ` : ""}本机{project.archived ? " · 已归档" : ""}
+            {project.group ? `${project.group} · ` : ""}
+            {deviceLabel}
+            {project.archived ? " · 已归档" : ""}
           </p>
         </div>
         <Button type="button" variant="outline" disabled={!ready} onClick={onEdit}>
@@ -273,14 +288,18 @@ export function ProjectConversationForm({
   ready,
   onCreated,
   onCancel,
+  headingLevel = 1,
+  idPrefix = "project-conversation",
 }: {
   client: ProjectClient;
   project: Project;
   agents: readonly Agent[];
-  bridge: DesktopBridge;
+  bridge: Pick<DesktopBridge, "chooseDirectory">;
   ready: boolean;
   onCreated: (conversation: Conversation) => void;
   onCancel: () => void;
+  headingLevel?: 1 | 2;
+  idPrefix?: string;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     draft = state.conversations.get(project.id);
@@ -299,6 +318,8 @@ export function ProjectConversationForm({
       alive.current = false;
     };
   }, []);
+  const Heading = headingLevel === 1 ? "h1" : "h2";
+  const fieldId = (part: string) => `${idPrefix}-${part}`;
   if (!draft) return null;
   const blocked = !ready || draft.busy || !!draft.pending || picking;
   const done = async (check = false) => {
@@ -308,19 +329,19 @@ export function ProjectConversationForm({
   };
   return (
     <section className="creation-pane">
-      <h1 id="project-conversation-title">新建项目会话</h1>
+      <Heading id={fieldId("title")}>新建项目会话</Heading>
       <p className="muted">{project.name} · 创建后固定使用所选 Agent。</p>
       <form
-        aria-labelledby="project-conversation-title"
+        aria-labelledby={fieldId("title")}
         onSubmit={(event) => {
           event.preventDefault();
           void done();
         }}
       >
         <div className="field">
-          <Label htmlFor="project-conversation-agent">Agent</Label>
+          <Label htmlFor={fieldId("agent")}>Agent</Label>
           <select
-            id="project-conversation-agent"
+            id={fieldId("agent")}
             name="project-conversation-agent"
             value={draft.agentId}
             disabled={blocked}
@@ -336,9 +357,9 @@ export function ProjectConversationForm({
           </select>
         </div>
         <div className="field">
-          <Label htmlFor="project-conversation-name">会话名称</Label>
+          <Label htmlFor={fieldId("name")}>会话名称</Label>
           <Input
-            id="project-conversation-name"
+            id={fieldId("name")}
             name="project-conversation-name"
             autoFocus
             value={draft.title}
@@ -348,13 +369,8 @@ export function ProjectConversationForm({
           />
         </div>
         <div className="field">
-          <Label htmlFor="project-conversation-cwd">工作目录</Label>
-          <Input
-            id="project-conversation-cwd"
-            name="project-conversation-cwd"
-            value={draft.cwd ?? project.cwd}
-            readOnly
-          />
+          <Label htmlFor={fieldId("cwd")}>工作目录</Label>
+          <Input id={fieldId("cwd")} name="project-conversation-cwd" value={draft.cwd ?? project.cwd} readOnly />
           <p className="field-hint">
             {draft.cwd ? "本次会话使用单独选择的目录。" : "使用项目在服务端保存的当前默认目录。"}
           </p>

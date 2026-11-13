@@ -217,7 +217,8 @@ export class DevicesClient {
             ? "远端未接受此操作。"
             : "操作结果未确认。请重新连接并只读核对，不要重复提交。"),
       );
-      if (result.operation.state === "rejected") Object.assign(error, { statusCode: 409 });
+      if (result.operation.state === "rejected")
+        Object.assign(error, { statusCode: result.operation.statusCode ?? 409 });
       throw error;
     }
     await this.refresh(target).catch(() => false);

@@ -8,11 +8,12 @@ import { errorMessage } from "../../client";
 import { ConversationView } from "../conversation";
 import { ActivityPanel } from "../requests";
 import { WorkspaceSidebar } from "../workspace/sidebar";
+import { RemoteProjects, type ProjectRequest } from "../projects/remote-page";
 import { engineName } from "../engine-label";
 import { DirectoryPicker } from "./directory-picker";
 import { RemoteProfileForm } from "./profile-form";
 import { knownRejection, type DevicesClient, type DeviceWorkspace } from "./client";
-type Panel = "conversation" | "agent" | "new-agent" | "new-conversation" | "profile";
+type Panel = "conversation" | "agent" | "new-agent" | "new-conversation" | "profile" | "projects";
 interface Unconfirmed {
   input: string;
   id: string;
@@ -40,6 +41,9 @@ export function RemoteWorkspace({
 }) {
   const groupActivity = useRef<HTMLElement>(null);
   const workspaceId = useId();
+  const [projectRequest, setProjectRequest] = useState<ProjectRequest>(),
+    [projectPicking, setProjectPicking] = useState(false);
+  const projectNonce = useRef(0);
   const [workspaceOpen, setWorkspaceOpen] = useState(true),
     [directoryEpoch, setDirectoryEpoch] = useState(0);
   const readWorkspace = useCallback(
@@ -85,9 +89,9 @@ export function RemoteWorkspace({
     };
   }, []);
   useEffect(() => {
-    pollPaused(!!directoryFor);
+    pollPaused(!!directoryFor || projectPicking);
     return () => pollPaused(false);
-  }, [directoryFor, pollPaused]);
+  }, [directoryFor, projectPicking, pollPaused]);
   // Grants belong to a transport generation: disconnect always invalidates a selected receipt.
   useEffect(() => {
     if (!connected) {
@@ -256,6 +260,17 @@ export function RemoteWorkspace({
           <Button
             type="button"
             variant="outline"
+            disabled={!connected || unknownForm || profileLocked || formBusy}
+            onClick={() => {
+              setProjectRequest({ nonce: ++projectNonce.current });
+              setPanel("projects");
+            }}
+          >
+            项目
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
             disabled={!canWrite || unknownForm || profileLocked || formBusy}
             onClick={() => begin("profile")}
           >
@@ -282,7 +297,16 @@ export function RemoteWorkspace({
               <Button
                 type="button"
                 disabled={!canWrite || unavailable || unknownForm || profileLocked || formBusy}
-                onClick={() => begin("new-conversation")}
+                onClick={() => {
+                  if (panel === "conversation" && conversation?.projectId) {
+                    setProjectRequest({
+                      projectId: conversation.projectId,
+                      newConversation: true,
+                      nonce: ++projectNonce.current,
+                    });
+                    setPanel("projects");
+                  } else begin("new-conversation");
+                }}
               >
                 新建会话
               </Button>
@@ -348,7 +372,26 @@ export function RemoteWorkspace({
           )}
         </div>
       )}
-      {panel === "profile" ? (
+      <RemoteProjects
+        devices={client}
+        workspace={workspace}
+        connected={connected}
+        generation={connectionGeneration}
+        active={visible && panel === "projects"}
+        writable={writable}
+        busy={busy}
+        deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
+        requested={projectRequest}
+        agentId={agentId}
+        onPicking={setProjectPicking}
+        onClose={() => setPanel("conversation")}
+        onConversation={(value) => {
+          setAgentId(value.agentId);
+          setConversationId(value.id);
+          setPanel("conversation");
+        }}
+      />
+      {panel === "projects" ? null : panel === "profile" ? (
         <RemoteProfileForm
           onLock={setProfileLocked}
           client={client}
@@ -559,6 +602,24 @@ export function RemoteWorkspace({
                   不再重发此条，继续会话
                 </Button>
               </div>
+            </div>
+          )}
+          {conversation.projectId && (
+            <div className="project-context-bar">
+              <span>
+                {snapshot.projects?.find((project) => project.id === conversation.projectId)?.name ?? "项目会话"}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setProjectRequest({ projectId: conversation.projectId, nonce: ++projectNonce.current });
+                  setPanel("projects");
+                }}
+              >
+                项目概览
+              </Button>
             </div>
           )}
           <div

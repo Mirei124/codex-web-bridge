@@ -1,6 +1,17 @@
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { CreateProjectInput, Project, ProjectMutation, UpdateProjectInput, Conversation } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
+export type ProjectBridge = Pick<
+  DesktopBridge,
+  | "projects"
+  | "project"
+  | "projectOperation"
+  | "createProject"
+  | "updateProject"
+  | "createConversation"
+  | "snapshot"
+  | "onRuntimeEvent"
+>;
 type Mutation =
   { kind: "create"; input: CreateProjectInput } | { kind: "update"; input: UpdateProjectInput & { id: string } };
 export interface ProjectDraft {
@@ -46,7 +57,7 @@ export class ProjectClient {
   private lifecycle = 0;
   private loading = 0;
   private active = false;
-  constructor(private readonly bridge: DesktopBridge) {}
+  constructor(private readonly bridge: ProjectBridge) {}
   getState = () => this.state;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -54,14 +65,14 @@ export class ProjectClient {
       this.listeners.delete(listener);
     };
   };
-  start = () => {
+  start = (load = true) => {
     this.active = true;
     const lifecycle = ++this.lifecycle;
     const dispose = this.bridge.onRuntimeEvent((envelope) => {
       if (this.active && this.lifecycle === lifecycle && envelope.event.type === "project.updated")
         this.merge(envelope.event.project);
     });
-    void this.refresh();
+    if (load) void this.refresh();
     return () => {
       dispose();
       if (this.lifecycle === lifecycle) {
@@ -87,6 +98,9 @@ export class ProjectClient {
         ? this.state.projects.map((x) => (x.id === project.id ? project : x))
         : [...this.state.projects, project],
     });
+  }
+  observe(projects: readonly Project[]) {
+    for (const project of projects) this.merge(project);
   }
   async refresh() {
     if (!this.active) return;
