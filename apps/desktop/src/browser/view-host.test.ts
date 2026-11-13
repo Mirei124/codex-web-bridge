@@ -179,7 +179,7 @@ describe("visible browser host strict lifecycle", () => {
     hosts.push(host);
   });
   it("regrants the same background page without navigating and invalidates the old generation", async () => {
-    const workbench = { setBounds: vi.fn(), webContents: { isDestroyed: () => false } };
+    const workbench = { setBounds: vi.fn(), webContents: { isDestroyed: () => false, focus: vi.fn() } };
     const window = Object.assign(new EventEmitter(), {
       contentView: workbench,
       isDestroyed: () => false,

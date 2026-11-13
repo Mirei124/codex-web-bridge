@@ -4,6 +4,8 @@ vi.mock("electron", () => ({
   View: class {
     children: unknown[] = [];
     addChildView(view: unknown, index = this.children.length) {
+      const old = this.children.indexOf(view);
+      if (old >= 0) this.children.splice(old, 1);
       this.children.splice(index, 0, view);
     }
     removeChildView(view: unknown) {
@@ -53,4 +55,48 @@ it("requires the explicit live workbench WebContentsView instead of a BrowserWin
   await expect(BrowserViewLayer.create({} as any, { webContents: { isDestroyed: () => true } } as any)).rejects.toThrow(
     "Explicit live",
   );
+});
+
+it("seals focused human pages synchronously but preserves focus during repeated human layout", async () => {
+  const focus = vi.fn(),
+    workbench = { setBounds: vi.fn(), webContents: { isDestroyed: () => false, focus } };
+  const window = Object.assign(new EventEmitter(), {
+    setContentView: vi.fn(),
+    isDestroyed: () => false,
+    getContentSize: () => [1000, 800],
+  });
+  const layer = await BrowserViewLayer.create(window as any, workbench as any);
+  const page = {} as any,
+    shield = {} as any;
+  layer.parent.addChildView(page);
+  layer.present(page);
+  focus.mockClear();
+  layer.present(page);
+  expect(focus).not.toHaveBeenCalled();
+  layer.present(page, shield);
+  expect(focus).toHaveBeenCalledOnce();
+  focus.mockClear();
+  layer.present();
+  expect(focus).toHaveBeenCalledOnce();
+  layer.parent.removeChildView(page);
+  layer.dispose();
+});
+it("does not dereference the WebContentsView getter after its WC has been destroyed", async () => {
+  let destroyed = false;
+  const contents = { isDestroyed: () => destroyed, focus: vi.fn() };
+  const workbench = {
+    setBounds: vi.fn(),
+    get webContents() {
+      return destroyed ? undefined : contents;
+    },
+  };
+  const window = Object.assign(new EventEmitter(), {
+    setContentView: vi.fn(),
+    isDestroyed: () => false,
+    getContentSize: () => [1000, 800],
+  });
+  const layer = await BrowserViewLayer.create(window as any, workbench as any);
+  destroyed = true;
+  expect(() => layer.dispose()).not.toThrow();
+  expect(contents.focus).not.toHaveBeenCalled();
 });

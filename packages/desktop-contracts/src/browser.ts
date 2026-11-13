@@ -1,0 +1,55 @@
+import type { BrowserSnapshot, BrowserOperation } from "@cwb/runtime-core";
+/** CSS pixels reserved by BOTH the trusted presenter and the browser panel. */
+export const browserPanelInsets = { left: 246, top: 224, narrowTop: 304, narrowWidth: 900 } as const;
+export interface BrowserPanelIdentity {
+  panelNonce: string;
+  ticket: string;
+}
+export interface BrowserLayout extends BrowserPanelIdentity {
+  sequence: number;
+  viewport: { width: number; height: number };
+  rect: { x: number; y: number; width: number; height: number };
+}
+export type BrowserHumanNavigation = { kind: "back" | "forward" | "reload" } | { kind: "url"; url: string };
+export interface BrowserPageMetadata {
+  agentId: string;
+  hasPage: boolean;
+  title: string;
+  url: string;
+  canGoBack: boolean;
+  canGoForward: boolean;
+}
+export interface BrowserDesktopBridge {
+  browserPageMetadata(agentId: string): Promise<BrowserPageMetadata>;
+  browserPages(): Promise<BrowserSnapshot[]>;
+  browserPage(agentId: string): Promise<BrowserSnapshot>;
+  takeOverBrowser(input: {
+    agentId: string;
+    id: string;
+    expectedRevision: number;
+    expectedLeaseId: string;
+  }): Promise<BrowserSnapshot>;
+  finishBrowser(input: {
+    agentId: string;
+    takeoverId: string;
+    requestId: string;
+    expectedRevision: number;
+  }): Promise<BrowserSnapshot>;
+  browserOperation(id: string): Promise<BrowserOperation>;
+  reconcileBrowser(input: { agentId: string; id: string }): Promise<BrowserSnapshot>;
+  selectBrowserPanel(input: { agentId: string; panelNonce: string }): Promise<BrowserPanelIdentity>;
+  cancelBrowserPanel(panelNonce: string): Promise<void>;
+  layoutBrowserPanel(input: BrowserLayout): Promise<boolean>;
+  hideBrowserPanel(input: BrowserPanelIdentity): Promise<void>;
+  navigateBrowserPanel(
+    input: BrowserPanelIdentity & {
+      id: string;
+      expectedTakeoverId: string;
+      expectedRevision: number;
+      navigation: BrowserHumanNavigation;
+    },
+  ): Promise<{ id: string; outcome: "applied" | "unknown" }>;
+  inspectBrowserNavigation(
+    input: BrowserPanelIdentity & { id: string },
+  ): Promise<{ id: string; outcome: "applied" | "unknown" }>;
+}

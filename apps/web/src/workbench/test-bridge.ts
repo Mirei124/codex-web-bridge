@@ -1,3 +1,4 @@
+import { browserTestBridge } from "./browser-test-bridge";
 import { remoteTestBridge } from "./remote-test-bridge";
 import { vi } from "vitest";
 import type { DesktopBridge, DesktopState, RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -41,6 +42,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
   const states = new Set<(state: DesktopState) => void>();
   const bridge = {
     ...remoteTestBridge(),
+    ...browserTestBridge(),
     chooseSkillDirectory: vi.fn(async (): Promise<string | undefined> => undefined),
     skillResources: vi.fn(async (): ReturnType<DesktopBridge["skillResources"]> => []),
     skillSource: vi.fn(async (_id: string): ReturnType<DesktopBridge["skillSource"]> => {

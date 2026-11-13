@@ -145,3 +145,20 @@ it("revokes on trusted workbench loss without cancelling the engine and ignores 
   normal.host.revoke();
   expect(normalLost).not.toHaveBeenCalled();
 });
+
+it("seals visible input synchronously before async transition work and isolates observer failures during close", async () => {
+  const f = fixture(),
+    sealed = vi.fn();
+  f.host.onTransition(sealed);
+  const grant = f.host.grant(f.request("grant"));
+  expect(sealed).toHaveBeenCalledWith("a");
+  expect(f.create).not.toHaveBeenCalled();
+  await grant;
+  f.host.onTransition(() => {
+    throw Error("observer failed");
+  });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await f.host.close();
+  expect(f.page.close).toHaveBeenCalledOnce();
+  log.mockRestore();
+});

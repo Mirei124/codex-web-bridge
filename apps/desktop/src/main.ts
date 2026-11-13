@@ -14,6 +14,9 @@ import { app, type BaseWindow, type MessageBoxOptions, dialog, ipcMain, Menu, ne
 import { mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve } from "node:path";
+import { BrowserPresenter } from "./browser/presenter.js";
+import { BrowserInputShield } from "./browser/input-shield.js";
+import { registerBrowserHandlers } from "./browser/handlers.js";
 import { WorkbenchWindow } from "./workbench-window.js";
 import { BrowserHostController, browserExecutable } from "./browser/host-controller.js";
 import { RuntimeHost, isRemoteOnlyShutdownError } from "./runtime-host.js";
@@ -63,11 +66,14 @@ if (process.env.CWB_DESKTOP_DATA_DIR) {
 }
 let window: BaseWindow | undefined;
 let surface: WorkbenchWindow | undefined;
+let browserPresenter: BrowserPresenter | undefined;
 let mayExit = false;
 let host: RuntimeHost;
 let quit: QuitController;
-const showMessageBox = (options: MessageBoxOptions) =>
-  window && !window.isDestroyed() ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
+const showMessageBox = (options: MessageBoxOptions) => {
+  browserPresenter?.invalidate();
+  return window && !window.isDestroyed() ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
+};
 const groupRemoteSelections = new Map<string, RemoteDirectorySelection>();
 const selectedDirectories = new Set<string>();
 const selectedSkillDirectories = new Set<string>();
@@ -115,6 +121,8 @@ else {
           ).response === 1,
         stop: async () => {
           await host?.stop();
+          await browserPresenter?.close();
+          await BrowserInputShield.closeOwned();
           await WorkbenchWindow.closeOwned();
         },
         exit: () => {
@@ -185,10 +193,24 @@ else {
         codexExecutable: process.env.CWB_CODEX_EXECUTABLE,
         claudeExecutable: process.env.CWB_CLAUDE_EXECUTABLE,
       });
+      browserPresenter = new BrowserPresenter({
+        window,
+        workbench: contents,
+        layer: browserLayer,
+        page: (id) => browserHost?.page(id),
+        snapshot: (id) => host.browserPage(id),
+      });
+      browserHost?.onTransition((id) => browserPresenter!.transition(id));
       window.on("closed", () => {
         window = undefined;
         browserHost?.revoke();
-        void Promise.allSettled([host.stop(), surface!.close()]).then((results) => {
+        void Promise.allSettled([
+          host.stop(),
+          (async () => {
+            await browserPresenter?.close();
+            await surface!.close();
+          })(),
+        ]).then((results) => {
           if (results.some((result) => result.status === "rejected"))
             console.error("工作台窗口异常关闭，自有资源停止未确认；退出时将重试。");
         });
@@ -228,6 +250,7 @@ else {
         },
         stop: async () => {
           await host.stop();
+          await browserPresenter?.close();
           await surface!.closeContents();
         },
         exit: () => {
@@ -248,6 +271,7 @@ else {
           });
           if (choice.response !== 1) return "stay";
           await host.detachRemotesAndStop();
+          await browserPresenter?.close();
           await surface!.closeContents();
           return "exit";
         },
@@ -263,12 +287,15 @@ else {
       });
       const selectedClaudeConfigs = new Set<string>(),
         authorizedClaudePreviews = new Set<string>();
-      const handle = (channel: string, action: (value: unknown) => unknown) =>
+      const handle = (channel: string, action: (value: unknown, frame: string) => unknown) =>
         ipcMain.handle(channel, async (event, value) => {
           if (!window || !trustedFrame(event.senderFrame, contents.id, event.sender.id))
             throw new Error("Untrusted desktop sender");
           try {
-            return { ok: true, value: await action(value) };
+            return {
+              ok: true,
+              value: await action(value, `${event.senderFrame!.processId}:${event.senderFrame!.routingId}`),
+            };
           } catch (error) {
             return {
               ok: false,
@@ -277,10 +304,12 @@ else {
             };
           }
         });
+      registerBrowserHandlers(handle, host, browserPresenter);
       registerRemoteHandlers(
         handle,
         host,
         async () => {
+          browserPresenter?.invalidate();
           const result = await dialog.showOpenDialog(window!, {
             title: "选择 SSH 本机身份文件",
             properties: ["openFile", "showHiddenFiles"],
@@ -298,6 +327,7 @@ else {
       handle("workbench:state", () => host.state());
       handle("workbench:snapshot", () => host.snapshot());
       handle("workbench:choose-skill-directory", async () => {
+        browserPresenter?.invalidate();
         const result = await dialog.showOpenDialog(window!, {
           title: "选择 Skill 原目录",
           properties: ["openDirectory"],
@@ -324,6 +354,7 @@ else {
       handle("workbench:select-agent-resources", (value) => host.selectAgentResources(resourceSelectionInput(value)));
       handle("workbench:choose-native-engine-file", async (value) => {
         const kind = engineFileKind(value);
+        browserPresenter?.invalidate();
         const result = await dialog.showOpenDialog(window!, {
           title:
             kind === "claude-config"
@@ -441,6 +472,7 @@ else {
       handle("workbench:respond", (value) => host.respond(responseInput(value)));
       handle("workbench:quit", () => quit.request());
       handle("workbench:choose-directory", async () => {
+        browserPresenter?.invalidate();
         const result = await dialog.showOpenDialog(window!, { title: "选择工作目录", properties: ["openDirectory"] });
         if (result.canceled || !result.filePaths[0]) return undefined;
         selectedDirectories.add(result.filePaths[0]);
@@ -463,6 +495,7 @@ else {
           { role: "editMenu", label: "编辑" },
         ]),
       );
+      browserLayer.syncViewport();
       await contents.loadURL(applicationUrl);
       await host.start().catch(() => {}); // Status is visible; keep the window available after startup failure.
     })
@@ -471,6 +504,8 @@ else {
       const cleanup = await Promise.allSettled([
         (async () => {
           await host?.stop();
+          await browserPresenter?.close();
+          await BrowserInputShield.closeOwned();
           await WorkbenchWindow.closeOwned();
         })(),
       ]);

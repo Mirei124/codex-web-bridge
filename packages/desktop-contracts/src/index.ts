@@ -1,3 +1,5 @@
+import type { BrowserDesktopBridge } from "./browser.js";
+export * from "./browser.js";
 import type { RemoteDesktopBridge } from "./remotes.js";
 export * from "./remotes.js";
 import type {
@@ -69,7 +71,7 @@ export interface AgentDocuments {
   writes: AgentFileWrite[];
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
-export interface DesktopBridge extends RemoteDesktopBridge {
+export interface DesktopBridge extends RemoteDesktopBridge, BrowserDesktopBridge {
   groups(): Promise<Group[]>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;
   createGroup(input: CreateGroupInput): Promise<GroupSnapshot>;

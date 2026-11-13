@@ -260,3 +260,30 @@ it("refuses an old child's runtime-ready before the private host handshake", asy
   const { host } = await fixture("no-browser-handshake");
   await expect(host.start()).rejects.toThrow("启动失败");
 });
+it("routes browser reads and persisted takeover/finish/reconcile only through fixed local service endpoints", async () => {
+  const { host, directory } = await fixture();
+  await host.start();
+  await host.browserPages();
+  await host.browserPage("a");
+  await host.browserOperation("takeover");
+  await host.takeOverBrowser({ agentId: "a", id: "takeover", expectedRevision: 2, expectedLeaseId: "lease" });
+  await host.finishBrowser({ agentId: "a", takeoverId: "takeover", requestId: "finish", expectedRevision: 3 });
+  await host.reconcileBrowser({ agentId: "a", id: "takeover" });
+  const requests = JSON.parse(await readFile(join(directory, "requests.json"), "utf8"));
+  expect(requests.find((r: any) => r.url === "/browsers/agents/a/takeovers")).toMatchObject({
+    method: "POST",
+    body: { id: "takeover", expectedRevision: 2, expectedLeaseId: "lease" },
+  });
+  expect(requests.find((r: any) => r.url === "/browsers/agents/a/takeovers/takeover/finish")).toMatchObject({
+    method: "POST",
+    body: { requestId: "finish", expectedRevision: 3 },
+  });
+  const reconcile = requests.find((r: any) => r.url === "/browsers/agents/a/operations/takeover/reconcile");
+  expect(reconcile).toMatchObject({ method: "POST" });
+  expect(reconcile.body).toBeUndefined();
+  expect(
+    requests
+      .filter((r: any) => r.url.startsWith("/browsers"))
+      .some((r: any) => r.body?.owner || r.body?.claim || r.body?.hostId),
+  ).toBe(false);
+});

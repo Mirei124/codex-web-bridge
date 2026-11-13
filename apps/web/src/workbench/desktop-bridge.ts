@@ -5,6 +5,20 @@ import type { DesktopBridge, DesktopBridgeWire } from "@cwb/desktop-contracts";
 export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
   return {
     ...connectRemoteDesktopBridge(wire),
+    browserPageMetadata: (...args) => unwrap(wire.browserPageMetadata(...args)),
+    browserPages: (...args) => unwrap(wire.browserPages(...args)),
+    browserPage: (...args) => unwrap(wire.browserPage(...args)),
+    takeOverBrowser: (...args) => unwrap(wire.takeOverBrowser(...args)),
+    finishBrowser: (...args) => unwrap(wire.finishBrowser(...args)),
+    browserOperation: (...args) => unwrap(wire.browserOperation(...args)),
+    reconcileBrowser: (...args) => unwrap(wire.reconcileBrowser(...args)),
+    selectBrowserPanel: (...args) => unwrap(wire.selectBrowserPanel(...args)),
+    cancelBrowserPanel: (...args) => unwrap(wire.cancelBrowserPanel(...args)),
+    layoutBrowserPanel: (...args) => unwrap(wire.layoutBrowserPanel(...args)),
+    hideBrowserPanel: (...args) => unwrap(wire.hideBrowserPanel(...args)),
+    navigateBrowserPanel: (...args) => unwrap(wire.navigateBrowserPanel(...args)),
+    inspectBrowserNavigation: (...args) => unwrap(wire.inspectBrowserNavigation(...args)),
+
     chooseSkillDirectory: (...args) => unwrap(wire.chooseSkillDirectory(...args)),
     skillResources: (...args) => unwrap(wire.skillResources(...args)),
     skillSource: (...args) => unwrap(wire.skillSource(...args)),

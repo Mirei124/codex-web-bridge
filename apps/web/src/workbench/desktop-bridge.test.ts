@@ -94,3 +94,23 @@ it("preserves remote outcome envelopes and isolated-world rejection classificati
   expect(send).toHaveBeenCalledWith(input);
   await expect(bridge.previewRemoteHost({} as never)).rejects.toMatchObject({ statusCode: 400 });
 });
+it("preserves browser navigation unknown outcomes and fixed takeover identities without retry", async () => {
+  const navigateBrowserPanel = vi.fn(async () => copied({ ok: false as const, message: "navigation result unknown" }));
+  const takeOverBrowser = vi.fn(async () => copied({ ok: false as const, message: "stale lease", statusCode: 409 }));
+  const bridge = connectDesktopBridge({ navigateBrowserPanel, takeOverBrowser } as unknown as DesktopBridgeWire);
+  const request = {
+    panelNonce: "panel",
+    ticket: "ticket",
+    id: "navigation",
+    expectedTakeoverId: "takeover",
+    expectedRevision: 3,
+    navigation: { kind: "reload" as const },
+  };
+  await expect(bridge.navigateBrowserPanel(request)).rejects.not.toHaveProperty("statusCode");
+  expect(navigateBrowserPanel).toHaveBeenCalledOnce();
+  expect(navigateBrowserPanel).toHaveBeenCalledWith(request);
+  await expect(
+    bridge.takeOverBrowser({ agentId: "a", id: "takeover", expectedRevision: 2, expectedLeaseId: "lease" }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  expect(takeOverBrowser).toHaveBeenCalledOnce();
+});

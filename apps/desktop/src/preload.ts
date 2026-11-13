@@ -10,6 +10,20 @@ async function invoke<T>(channel: string, input?: unknown): Promise<DesktopResul
   }
 }
 const bridge: DesktopBridgeWire = {
+  browserPageMetadata: (input) => invoke("workbench:browser-page-metadata", input),
+  browserPages: () => invoke("workbench:browser-pages"),
+  browserPage: (input) => invoke("workbench:browser-page", input),
+  takeOverBrowser: (input) => invoke("workbench:take-over-browser", input),
+  finishBrowser: (input) => invoke("workbench:finish-browser", input),
+  browserOperation: (input) => invoke("workbench:browser-operation", input),
+  reconcileBrowser: (input) => invoke("workbench:reconcile-browser", input),
+  selectBrowserPanel: (input) => invoke("workbench:select-browser-panel", input),
+  cancelBrowserPanel: (input) => invoke("workbench:cancel-browser-panel", input),
+  layoutBrowserPanel: (input) => invoke("workbench:layout-browser-panel", input),
+  hideBrowserPanel: (input) => invoke("workbench:hide-browser-panel", input),
+  navigateBrowserPanel: (input) => invoke("workbench:navigate-browser-panel", input),
+  inspectBrowserNavigation: (input) => invoke("workbench:inspect-browser-navigation", input),
+
   remoteHosts: () => invoke("workbench:remote-hosts"),
   previewRemoteHost: (input) => invoke("workbench:preview-remote-host", input),
   confirmRemoteHost: (input) => invoke("workbench:confirm-remote-host", input),

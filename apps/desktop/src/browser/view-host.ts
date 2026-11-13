@@ -49,6 +49,11 @@ export class BrowserViewHost {
   private session?: Session;
 
   private constructor(private readonly options: ViewHostOptions) {}
+  /** Main-only presentation handle; never crosses preload. */
+  get presentation() {
+    if (!this.view || !this.contents || this.contents.isDestroyed()) throw new BrowserHostError("浏览器已关闭。");
+    return { view: this.view, contents: this.contents };
+  }
   get state(): string {
     return this.state_;
   }

@@ -327,6 +327,37 @@ export class RuntimeHost extends EventEmitter {
     return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/requests/respond`, body);
   }
 
+  browserPages(): ReturnType<DesktopBridge["browserPages"]> {
+    return this.call("GET", "/browsers");
+  }
+  browserPage(agentId: string): ReturnType<DesktopBridge["browserPage"]> {
+    return this.call("GET", `/browsers/agents/${encodeURIComponent(agentId)}`);
+  }
+  browserOperation(id: string): ReturnType<DesktopBridge["browserOperation"]> {
+    return this.call("GET", `/browsers/operations/${encodeURIComponent(id)}`);
+  }
+  takeOverBrowser(
+    input: Parameters<DesktopBridge["takeOverBrowser"]>[0],
+  ): ReturnType<DesktopBridge["takeOverBrowser"]> {
+    const { agentId, ...body } = input;
+    return this.call("POST", `/browsers/agents/${encodeURIComponent(agentId)}/takeovers`, body);
+  }
+  finishBrowser(input: Parameters<DesktopBridge["finishBrowser"]>[0]): ReturnType<DesktopBridge["finishBrowser"]> {
+    const { agentId, takeoverId, ...body } = input;
+    return this.call(
+      "POST",
+      `/browsers/agents/${encodeURIComponent(agentId)}/takeovers/${encodeURIComponent(takeoverId)}/finish`,
+      body,
+    );
+  }
+  reconcileBrowser(
+    input: Parameters<DesktopBridge["reconcileBrowser"]>[0],
+  ): ReturnType<DesktopBridge["reconcileBrowser"]> {
+    return this.call(
+      "POST",
+      `/browsers/agents/${encodeURIComponent(input.agentId)}/operations/${encodeURIComponent(input.id)}/reconcile`,
+    );
+  }
   snapshot(): Promise<RuntimeSnapshot> {
     return this.call("GET", "/snapshot");
   }

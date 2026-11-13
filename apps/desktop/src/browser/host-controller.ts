@@ -53,6 +53,23 @@ export class BrowserHostController implements DesktopBrowserHostPort {
   private actions = new Map<string, { request: BrowserControlRequest; result: Promise<BrowserControlReceipt> }>();
   private flights = new Map<string, Promise<unknown>>();
   private listeners = new Set<() => void>();
+  private transitions = new Set<(agentId: string) => void>();
+  onTransition(listener: (agentId: string) => void): () => void {
+    this.transitions.add(listener);
+    return () => this.transitions.delete(listener);
+  }
+  page(agentId: string): BrowserViewHost | undefined {
+    return this.entries.get(agentId)?.page as BrowserViewHost | undefined;
+  }
+  private changing(agentId: string): void {
+    for (const listener of this.transitions) {
+      try {
+        listener(agentId);
+      } catch {
+        console.error("Browser presentation observer failed; control remains sealed.");
+      }
+    }
+  }
   constructor(
     private readonly options: {
       executable: string;
@@ -119,6 +136,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
     if (this.sealed) throw new BrowserHostError("浏览器宿主已封闭。");
     if (this.flights.has(request.agentId) || this.flights.size >= 32 || this.actions.size >= 10000)
       throw new BrowserHostError("浏览器控制正忙或达到上限。");
+    this.changing(request.agentId); // Seal visible human input synchronously, before any asynchronous control transition.
     // Clone the whitelisted DTO: the caller cannot mutate an in-flight identity.
     const identity: BrowserControlRequest = structuredClone(request);
     const result = Promise.resolve()
@@ -176,6 +194,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
     return { ...request, state: this.sealed ? "unknown" : "applied" };
   }
   close(): Promise<void> {
+    for (const agentId of this.entries.keys()) this.changing(agentId);
     this.sealed = true; // Synchronous: nothing accepted after shutdown begins.
     return (this.closing ??= this.closeAll().finally(() => {
       this.closing = undefined;
