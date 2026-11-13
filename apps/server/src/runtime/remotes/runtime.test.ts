@@ -706,3 +706,120 @@ it("reads and CAS-saves fixed Agent documents verbatim, rejects extra native/pro
   expect(journal).not.toContain(text);
   expect(journal).not.toContain(input.text);
 });
+
+it("imports remote native sources through dedicated grants, edits private profiles and reads historical receipts without replay", async () => {
+  const f = await setup(),
+    configPath = join(f.root, "native-config.toml"),
+    authPath = join(f.root, "native-auth.json"),
+    secret = "REMOTE_SOURCE_PRIVATE_MARKER";
+  const config = `model="fixture-model"\nmodel_provider="fixture"\n[model_providers.fixture]\nbase_url="http://127.0.0.1:4567/private/route"\nwire_api="responses"\nexperimental_bearer_token="${secret}"\n`;
+  await writeFile(configPath, config);
+  await writeFile(authPath, '{"OPENAI_API_KEY":"other-private-key"}');
+  const manager = f.manager,
+    listing = await manager.runtimeEngineSources(f.hostId, f.instanceId, { kind: "codex-config", path: f.root });
+  expect(listing.entries.some((e) => e.path === configPath && e.kind === "file")).toBe(true);
+  expect(JSON.stringify(listing)).not.toContain(secret);
+  const source = await manager.selectEngineSource(f.hostId, f.instanceId, "codex-config", configPath),
+    auth = await manager.selectEngineSource(f.hostId, f.instanceId, "codex-auth", authPath),
+    cwd = await manager.selectDirectory(f.hostId, f.instanceId, f.root),
+    skill = await manager.selectSkillDirectory(f.hostId, f.instanceId, f.root);
+  for (const invalid of [cwd.selectionId, skill.selectionId, auth.selectionId])
+    await expect(
+      manager.previewEngineImport(f.hostId, f.instanceId, { engine: "codex", configSelectionId: invalid }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  const preview = await manager.previewEngineImport(f.hostId, f.instanceId, {
+    engine: "codex",
+    configSelectionId: source.selectionId,
+  });
+  expect(preview.supported).toBe(true);
+  expect(JSON.stringify(preview)).not.toContain(secret);
+  expect(JSON.stringify(preview)).not.toContain("/private/route");
+  expect(
+    (await manager.runtimeEngineImportReceipt(f.hostId, f.instanceId, { engine: "codex", previewId: preview.id }))
+      .state,
+  ).toBe("not_found");
+  const mutate = (
+    requestId: string,
+    action: Parameters<typeof manager.mutateRuntime>[3],
+    input: unknown,
+    id?: string,
+  ) => manager.mutateRuntime(f.hostId, f.instanceId, requestId, action, input, id);
+  await expect(
+    mutate(randomUUID(), "confirmEngineImport", { engine: "claude", previewId: preview.id }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  const requestId = randomUUID(),
+    input = { engine: "codex", previewId: preview.id },
+    fetch = globalThis.fetch,
+    spy = vi.spyOn(globalThis, "fetch");
+  let lost = false;
+  spy.mockImplementation(async (url, init) => {
+    const result = await fetch(url, init);
+    if (!lost && init?.method === "POST" && String(url).endsWith("/engine-configurations/codex/import-confirm")) {
+      lost = true;
+      throw Error("lost acknowledgement");
+    }
+    return result;
+  });
+  expect((await mutate(requestId, "confirmEngineImport", input)).operation.state).toBe("unknown");
+  await manager.connect(f.hostId, "fixture-ssh-password");
+  const receipt = await manager.runtimeEngineImportReceipt(f.hostId, f.instanceId, {
+    engine: "codex",
+    previewId: preview.id,
+  });
+  expect(receipt.state).toBe("confirmed");
+  if (receipt.state !== "confirmed") throw Error("missing receipt");
+  expect((await mutate(requestId, "confirmEngineImport", input)).operation.state).toBe("unknown");
+  expect(
+    spy.mock.calls.filter(
+      ([url, init]) => init?.method === "POST" && String(url).endsWith("/engine-configurations/codex/import-confirm"),
+    ),
+  ).toHaveLength(1);
+  await expect(
+    manager.previewEngineImport(f.hostId, f.instanceId, { engine: "codex", configSelectionId: source.selectionId }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  const reopened = new RemoteHostStore(f.managerDir);
+  expect(reopened.runtimeOperations(f.hostId, f.instanceId).find((op) => op.requestId === requestId)).toMatchObject({
+    engineImport: { engine: "codex", previewId: preview.id },
+  });
+  const id = receipt.reference.id;
+  expect(
+    (
+      await mutate(
+        randomUUID(),
+        "updateEngineConfiguration",
+        { engine: "codex", patch: { expectedRevision: 1, name: "Updated", model: "new-model" } },
+        id,
+      )
+    ).operation.state,
+  ).toBe("accepted");
+  const privateConfig = f.service.engineConfigurations.store.resolve(id, 2);
+  expect(privateConfig.baseUrl).toBe("http://127.0.0.1:4567/private/route");
+  expect(privateConfig.authentication).toEqual({ kind: "api-key", key: secret });
+  expect(
+    await manager.runtimeEngineImportReceipt(f.hostId, f.instanceId, { engine: "codex", previewId: preview.id }),
+  ).toMatchObject({ state: "confirmed", configuration: { revision: 1, model: "fixture-model" } });
+  expect((await manager.runtimeProfiles(f.hostId, f.instanceId))[0]).toMatchObject({
+    id,
+    revision: 2,
+    model: "new-model",
+  });
+  expect(
+    (
+      await mutate(
+        randomUUID(),
+        "updateEngineConfiguration",
+        { engine: "codex", patch: { expectedRevision: 1, name: "Stale", model: "new-model" } },
+        id,
+      )
+    ).operation,
+  ).toMatchObject({ state: "rejected", statusCode: 409 });
+  expect((await mutate(randomUUID(), "removeEngineConfiguration", { engine: "codex" }, id)).operation.state).toBe(
+    "accepted",
+  );
+  expect(
+    await manager.runtimeEngineImportReceipt(f.hostId, f.instanceId, { engine: "codex", previewId: preview.id }),
+  ).toMatchObject({ state: "deleted", reference: { id, revision: 1 } });
+  expect(await readFile(configPath, "utf8")).toBe(config);
+  expect(JSON.stringify(manager.runtimeOperations(f.hostId, f.instanceId))).not.toContain(secret);
+  expect(JSON.stringify(manager.runtimeOperations(f.hostId, f.instanceId))).not.toContain("/private/route");
+});

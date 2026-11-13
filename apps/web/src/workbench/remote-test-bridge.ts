@@ -2,6 +2,33 @@ import { vi } from "vitest";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 export function remoteTestBridge() {
   return {
+    remoteEngineSources: vi.fn<RemoteDesktopBridge["remoteEngineSources"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    selectRemoteEngineSource: vi.fn<RemoteDesktopBridge["selectRemoteEngineSource"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    previewRemoteEngineImport: vi.fn<RemoteDesktopBridge["previewRemoteEngineImport"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    previewRemoteEngineAuthImport: vi.fn<RemoteDesktopBridge["previewRemoteEngineAuthImport"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    remoteEngineImportReceipt: vi.fn<RemoteDesktopBridge["remoteEngineImportReceipt"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    updateRemoteEngineConfiguration: vi.fn<RemoteDesktopBridge["updateRemoteEngineConfiguration"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    removeRemoteEngineConfiguration: vi.fn<RemoteDesktopBridge["removeRemoteEngineConfiguration"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    confirmRemoteEngineImport: vi.fn<RemoteDesktopBridge["confirmRemoteEngineImport"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    confirmRemoteEngineAuthImport: vi.fn<RemoteDesktopBridge["confirmRemoteEngineAuthImport"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
     remoteAgentDocuments: vi.fn<RemoteDesktopBridge["remoteAgentDocuments"]>(async () => {
       throw Error("Remote fixture not configured");
     }),

@@ -1,3 +1,11 @@
+import type {
+  RemoteEngineSourceKind,
+  RemoteEngineSourceSelection,
+  RemoteEngineSourceListing,
+  EngineImportPreview,
+  EngineImportReceipt,
+  EngineConfigurationUpdate,
+} from "@cwb/runtime-core";
 import type { AgentDocument, AgentDocumentField } from "@cwb/runtime-core";
 import type { AgentDocuments } from "./index.js";
 import type {
@@ -37,6 +45,38 @@ export interface RemoteRequest extends RemoteTarget {
   requestId: string;
 }
 export interface RemoteDesktopBridge {
+  remoteEngineSources(
+    input: RemoteTarget & { kind: RemoteEngineSourceKind; path?: string; cursor?: string },
+  ): Promise<RemoteEngineSourceListing>;
+  selectRemoteEngineSource(
+    input: RemoteTarget & { kind: RemoteEngineSourceKind; path: string },
+  ): Promise<RemoteEngineSourceSelection>;
+  previewRemoteEngineImport(
+    input: RemoteTarget & { engine: "codex" | "claude"; configSelectionId: string; authSelectionId?: string },
+  ): Promise<EngineImportPreview>;
+  previewRemoteEngineAuthImport(
+    input: RemoteTarget & { configurationId: string; expectedRevision: number; authSelectionId: string },
+  ): Promise<EngineImportPreview>;
+  remoteEngineImportReceipt(
+    input: RemoteTarget & { engine: "codex" | "claude"; previewId: string; configurationId?: string },
+  ): Promise<EngineImportReceipt>;
+  updateRemoteEngineConfiguration(
+    input: RemoteRequest & {
+      configurationId: string;
+      engine: "codex" | "claude";
+      patch: Omit<EngineConfigurationUpdate, "id" | "engine">;
+    },
+  ): Promise<RemoteMutationResult<EngineConfigurationSummary>>;
+  removeRemoteEngineConfiguration(
+    input: RemoteRequest & { configurationId: string; engine: "codex" | "claude" },
+  ): Promise<RemoteMutationResult<{ deleted: true }>>;
+  confirmRemoteEngineImport(
+    input: RemoteRequest & { engine: "codex" | "claude"; previewId: string },
+  ): Promise<RemoteMutationResult<EngineConfigurationSummary>>;
+  confirmRemoteEngineAuthImport(
+    input: RemoteRequest & { configurationId: string; previewId: string },
+  ): Promise<RemoteMutationResult<EngineConfigurationSummary>>;
+
   remoteAgentDocuments(input: RemoteTarget & { agentId: string }): Promise<AgentDocuments>;
   saveRemoteAgentDocument(
     input: RemoteRequest & { agentId: string; field: AgentDocumentField; expectedHash: string; text: string },

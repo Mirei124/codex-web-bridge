@@ -1,3 +1,7 @@
+import { sourceKind, type EngineSourceKind } from "../engine-configuration/sources.js";
+import { RemoteEngineCapabilities } from "./engine-capabilities.js";
+import { engineSummariesReply, engineSourceListingReply, engineReceiptReply } from "./engine-replies.js";
+import { engineActions, engineActionResult } from "./engine-actions.js";
 import { agentDocumentsReply } from "./agent-document-replies.js";
 import { libraryActions, libraryResult } from "./library-actions.js";
 import {
@@ -77,6 +81,7 @@ interface RemoteOptions {
 /** Server-side only: public state never includes SSH credentials, bearer tokens or a forwarded URL. */
 export class RemoteHostService {
   readonly store: RemoteHostStore;
+  private readonly engineCapabilities = new RemoteEngineCapabilities(() => this.now());
   private readonly previews = new Map<string, { host: RemoteHostInput; fingerprint: string; expiresAt: number }>();
   private readonly sessions = new Map<string, Session>();
   private readonly selections = new Map<
@@ -648,6 +653,7 @@ export class RemoteHostService {
   }
 
   private clearSelections(hostId: string, generation: string) {
+    this.engineCapabilities.clear(hostId, generation);
     for (const [id, value] of this.selections)
       if (value.hostId === hostId && value.generation === generation) this.selections.delete(id);
   }
@@ -714,7 +720,8 @@ export class RemoteHostService {
     const session = this.connectedSession(hostId, instanceId),
       secrets = [...session.secrets];
     return this.run(hostId, true, async () => {
-      const result = await this.forward(session, instanceId, path, method, body);
+      if (this.sessions.get(hostId) !== session) throw new RemoteError("读取前连接已变化。", 409);
+      const result = await this.forward(session, instanceId, path, method, typeof body === "function" ? body() : body);
       if (!result.response.ok)
         throw new RemoteError(
           path.startsWith("/workspaces/") &&
@@ -959,10 +966,123 @@ export class RemoteHostService {
     );
   }
   runtimeProfiles(hostId: string, instanceId: string) {
-    return this.readRuntime(hostId, instanceId, "/engine-configurations", (value) => {
-      if (!Array.isArray(value)) throw new RemoteError("远端配置目录格式无效。", 502);
-      return value;
-    });
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      "/engine-configurations",
+      engineSummariesReply,
+      "GET",
+      undefined,
+      "file",
+    );
+  }
+  runtimeEngineSources(
+    hostId: string,
+    instanceId: string,
+    query: { kind: EngineSourceKind; path?: string; cursor?: string },
+  ) {
+    const kind = sourceKind(query.kind),
+      params = new URLSearchParams({ kind });
+    if (query.path !== undefined) params.set("path", query.path);
+    if (query.cursor !== undefined) params.set("cursor", query.cursor);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/engine-import-sources?${params}`,
+      (v) => ({ hostId, instanceId, ...engineSourceListingReply(v, kind) }),
+      "GET",
+      undefined,
+      "file",
+    );
+  }
+  selectEngineSource(hostId: string, instanceId: string, kind: EngineSourceKind, path: string) {
+    sourceKind(kind);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      "/engine-import-sources/select",
+      (v, session) => this.engineCapabilities.select(v, { hostId, instanceId, generation: session.generation }, kind),
+      "POST",
+      { kind, path },
+      "file",
+    );
+  }
+  previewEngineImport(
+    hostId: string,
+    instanceId: string,
+    input: { engine: "codex" | "claude"; configSelectionId: string; authSelectionId?: string },
+  ) {
+    if (
+      !["codex", "claude"].includes(input.engine) ||
+      (input.engine === "claude" && input.authSelectionId !== undefined)
+    )
+      throw new RemoteError("导入引擎或来源无效。", 400);
+    const session = this.connectedSession(hostId, instanceId),
+      ctx = { hostId, instanceId, generation: session.generation };
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/engine-configurations/${input.engine}/import-preview`,
+      (v) => this.engineCapabilities.preview(v, ctx, input.engine),
+      "POST",
+      () => ({
+        configPath: this.engineCapabilities.source(
+          input.configSelectionId,
+          input.engine === "codex" ? "codex-config" : "claude-config",
+          ctx,
+        ),
+        ...(input.authSelectionId === undefined
+          ? {}
+          : { authPath: this.engineCapabilities.source(input.authSelectionId, "codex-auth", ctx) }),
+      }),
+      "file",
+    );
+  }
+  previewEngineAuthImport(
+    hostId: string,
+    instanceId: string,
+    input: { configurationId: string; expectedRevision: number; authSelectionId: string },
+  ) {
+    if (!uuid(input.configurationId) || !Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 1)
+      throw new RemoteError("登录目标或版本无效。", 400);
+    const session = this.connectedSession(hostId, instanceId),
+      ctx = { hostId, instanceId, generation: session.generation };
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/engine-configurations/codex/${input.configurationId}/auth-import-preview`,
+      (v) => this.engineCapabilities.preview(v, ctx, "codex", input.configurationId, input.expectedRevision),
+      "POST",
+      () => ({
+        expectedRevision: input.expectedRevision,
+        authPath: this.engineCapabilities.source(input.authSelectionId, "codex-auth", ctx),
+      }),
+      "file",
+    );
+  }
+  runtimeEngineImportReceipt(
+    hostId: string,
+    instanceId: string,
+    input: { engine: "codex" | "claude"; previewId: string; configurationId?: string },
+  ) {
+    if (
+      !["codex", "claude"].includes(input.engine) ||
+      !uuid(input.previewId) ||
+      (input.configurationId !== undefined && (!uuid(input.configurationId) || input.engine !== "codex"))
+    )
+      throw new RemoteError("导入回执目标无效。", 400);
+    const path = input.configurationId
+      ? `/engine-configurations/codex/${input.configurationId}/auth-import-receipts/${input.previewId}`
+      : `/engine-configurations/${input.engine}/import-receipts/${input.previewId}`;
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      path,
+      (v) => engineReceiptReply(v, input.engine, input.previewId, input.configurationId),
+      "GET",
+      undefined,
+      "file",
+    );
   }
   runtimeBinding(hostId: string, instanceId: string, agentId: string) {
     if (!/^[-_A-Za-z0-9]{1,100}$/.test(agentId)) throw new RemoteError("Agent ID 无效。", 400);
@@ -1109,7 +1229,30 @@ export class RemoteHostService {
     if (!uuid(instanceId) || !uuid(requestId)) throw new RemoteError("远端实例或请求 ID 无效。", 400);
     const shape = nativeAction(action, input, parameter),
       hash = requestHash({ action, parameter: parameter ?? null, input }),
-      intent = { requestId, hostId, instanceId, action, target: shape.target, requestHash: hash };
+      intent = {
+        requestId,
+        hostId,
+        instanceId,
+        action,
+        target: shape.target,
+        requestHash: hash,
+        ...(action === "confirmEngineImport"
+          ? {
+              engineImport: {
+                engine: (input as { engine: "codex" | "claude" }).engine,
+                previewId: (input as { previewId: string }).previewId,
+              },
+            }
+          : action === "confirmEngineAuthImport"
+            ? {
+                engineImport: {
+                  engine: "codex" as const,
+                  previewId: (input as { previewId: string }).previewId,
+                  configurationId: parameter!,
+                },
+              }
+            : {}),
+      };
     if (this.store.runtimeOperation(requestId)) {
       const { operation } = this.store.beginRuntime(intent);
       return { operation, state: this.state(hostId) };
@@ -1133,6 +1276,15 @@ export class RemoteHostService {
           throw new RemoteError("目录选择已失效或属于其他设备，请重新选择。", 409);
         return selected.path;
       });
+      if (action === "confirmEngineImport" || action === "confirmEngineAuthImport") {
+        const v = input as Record<string, unknown>;
+        this.engineCapabilities.authorize(
+          v.previewId,
+          { hostId, instanceId, generation: session.generation },
+          action === "confirmEngineAuthImport" ? "codex" : (v.engine as "codex" | "claude"),
+          action === "confirmEngineAuthImport" ? parameter : undefined,
+        );
+      }
       const projectAction = action === "createProject" || action === "updateProject";
       if (projectAction) native.body = { ...native.body, requestId };
       const nativeRequestHash =
@@ -1165,12 +1317,18 @@ export class RemoteHostService {
               known ? "rejected" : "unknown",
               known ? "远端请求被明确拒绝，请核对目标与输入。" : "远端请求结果未确认，请读取状态核对；不会自动重发。",
               undefined,
-              (projectAction || libraryActions.has(action)) && known ? result.response.status : undefined,
+              (projectAction || libraryActions.has(action) || engineActions.has(action)) && known
+                ? result.response.status
+                : undefined,
             ),
             state: this.state(hostId),
           };
         }
-        if (!libraryActions.has(action) && !validNativeResult(action, native.target, result.value))
+        if (
+          !libraryActions.has(action) &&
+          !engineActions.has(action) &&
+          !validNativeResult(action, native.target, result.value)
+        )
           throw new RemoteError("远端动作回执格式无效。", 502);
         if (
           projectAction &&
@@ -1180,7 +1338,11 @@ export class RemoteHostService {
         )
           throw new RemoteError("项目回执与原始映射意图不一致。", 502);
         const value = (
-            libraryActions.has(action) ? libraryResult(action, native.target, result.value, input) : result.value
+            engineActions.has(action)
+              ? engineActionResult(action, native.target, input, result.value)
+              : libraryActions.has(action)
+                ? libraryResult(action, native.target, result.value, input)
+                : result.value
           ) as Record<string, unknown>,
           state =
             action === "steerMessage"
@@ -1201,7 +1363,7 @@ export class RemoteHostService {
                 : "原生插话结果未确认，请读取状态核对。",
             resultRef(value),
           ),
-          result: libraryActions.has(action) ? value : redact(value, secrets),
+          result: libraryActions.has(action) || engineActions.has(action) ? value : redact(value, secrets),
           state: this.state(hostId),
         };
       } catch {

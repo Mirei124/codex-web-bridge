@@ -1,3 +1,4 @@
+import { listEngineSources, selectEngineSource, sourceKind } from "./sources.js";
 import type { FastifyInstance } from "fastify";
 import type { RuntimeService } from "../service.js";
 import { EngineConfigurationError } from "./types.js";
@@ -53,6 +54,31 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
       Object.keys(body.authentication).some((key) => !["kind", "key"].includes(key))
     )
       throw new EngineConfigurationError("认证请求包含不支持的字段。", 400);
+  });
+  app.get<{ Querystring: { kind: unknown; path?: string; cursor?: string } }>(
+    "/engine-import-sources",
+    {
+      preValidation: async (request) => {
+        if (Object.keys(request.query).some((k) => !["kind", "path", "cursor"].includes(k)))
+          throw new EngineConfigurationError("来源查询包含不支持字段。", 400);
+      },
+    },
+    async (request) => {
+      const q = request.query;
+      if (
+        (q.path !== undefined && typeof q.path !== "string") ||
+        (q.cursor !== undefined && (typeof q.cursor !== "string" || q.cursor.length > 8192))
+      )
+        throw new EngineConfigurationError("来源查询无效。", 400);
+      return listEngineSources(sourceKind(q.kind), q.path, q.cursor);
+    },
+  );
+  app.post<{ Body: unknown }>("/engine-import-sources/select", async (request) => {
+    const v = request.body;
+    if (!v || typeof v !== "object" || Array.isArray(v) || Object.keys(v).some((k) => !["kind", "path"].includes(k)))
+      throw new EngineConfigurationError("来源选择包含不支持字段。", 400);
+    const x = v as Record<string, unknown>;
+    return selectEngineSource(sourceKind(x.kind), x.path);
   });
   for (const auth of [false, true])
     app.get<{

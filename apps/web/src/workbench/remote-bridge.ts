@@ -2,6 +2,15 @@ import type { RemoteDesktopBridge, DesktopBridgeWire } from "@cwb/desktop-contra
 import { unwrap } from "./wire-result";
 export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDesktopBridge {
   return {
+    remoteEngineSources: (...args) => unwrap(wire.remoteEngineSources(...args)),
+    selectRemoteEngineSource: (...args) => unwrap(wire.selectRemoteEngineSource(...args)),
+    previewRemoteEngineImport: (...args) => unwrap(wire.previewRemoteEngineImport(...args)),
+    previewRemoteEngineAuthImport: (...args) => unwrap(wire.previewRemoteEngineAuthImport(...args)),
+    remoteEngineImportReceipt: (...args) => unwrap(wire.remoteEngineImportReceipt(...args)),
+    updateRemoteEngineConfiguration: (...args) => unwrap(wire.updateRemoteEngineConfiguration(...args)),
+    removeRemoteEngineConfiguration: (...args) => unwrap(wire.removeRemoteEngineConfiguration(...args)),
+    confirmRemoteEngineImport: (...args) => unwrap(wire.confirmRemoteEngineImport(...args)),
+    confirmRemoteEngineAuthImport: (...args) => unwrap(wire.confirmRemoteEngineAuthImport(...args)),
     remoteAgentDocuments: (...args) => unwrap(wire.remoteAgentDocuments(...args)),
     saveRemoteAgentDocument: (...args) => unwrap(wire.saveRemoteAgentDocument(...args)),
     remoteSkills: (...args) => unwrap(wire.remoteSkills(...args)),

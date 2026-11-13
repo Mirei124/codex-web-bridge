@@ -1,3 +1,4 @@
+import { remoteEngineInput } from "./remote-engine-policy.js";
 import { remoteAgentDocumentsInput, remoteAgentDocumentSaveInput } from "./remote-agent-documents-policy.js";
 import { remoteLibraryInput } from "./remote-library-policy.js";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
@@ -20,6 +21,33 @@ export function registerRemoteHandlers(
   chooseIdentity: () => Promise<string | undefined>,
   onDirectorySelected?: (selection: RemoteDirectorySelection) => void,
 ) {
+  handle("workbench:remote-engine-sources", (value) =>
+    host.remoteEngineSources(remoteEngineInput(value, "remoteEngineSources")),
+  );
+  handle("workbench:select-remote-engine-source", (value) =>
+    host.selectRemoteEngineSource(remoteEngineInput(value, "selectRemoteEngineSource")),
+  );
+  handle("workbench:preview-remote-engine-import", (value) =>
+    host.previewRemoteEngineImport(remoteEngineInput(value, "previewRemoteEngineImport")),
+  );
+  handle("workbench:preview-remote-engine-auth-import", (value) =>
+    host.previewRemoteEngineAuthImport(remoteEngineInput(value, "previewRemoteEngineAuthImport")),
+  );
+  handle("workbench:remote-engine-import-receipt", (value) =>
+    host.remoteEngineImportReceipt(remoteEngineInput(value, "remoteEngineImportReceipt")),
+  );
+  handle("workbench:update-remote-engine-configuration", (value) =>
+    host.updateRemoteEngineConfiguration(remoteEngineInput(value, "updateRemoteEngineConfiguration")),
+  );
+  handle("workbench:remove-remote-engine-configuration", (value) =>
+    host.removeRemoteEngineConfiguration(remoteEngineInput(value, "removeRemoteEngineConfiguration")),
+  );
+  handle("workbench:confirm-remote-engine-import", (value) =>
+    host.confirmRemoteEngineImport(remoteEngineInput(value, "confirmRemoteEngineImport")),
+  );
+  handle("workbench:confirm-remote-engine-auth-import", (value) =>
+    host.confirmRemoteEngineAuthImport(remoteEngineInput(value, "confirmRemoteEngineAuthImport")),
+  );
   handle("workbench:remote-agent-documents", (value) => host.remoteAgentDocuments(remoteAgentDocumentsInput(value)));
   handle("workbench:save-remote-agent-document", (value) =>
     host.saveRemoteAgentDocument(remoteAgentDocumentSaveInput(value)),

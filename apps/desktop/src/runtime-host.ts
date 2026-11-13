@@ -161,6 +161,90 @@ export class RuntimeHost extends EventEmitter {
     }
   }
 
+  remoteEngineSources(
+    input: Parameters<DesktopBridge["remoteEngineSources"]>[0],
+  ): ReturnType<DesktopBridge["remoteEngineSources"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    if (input.kind !== undefined) query.set("kind", String(input.kind));
+    if (input.path !== undefined) query.set("path", String(input.path));
+    if (input.cursor !== undefined) query.set("cursor", String(input.cursor));
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/engine-import-sources?${query}`);
+  }
+  selectRemoteEngineSource(
+    input: Parameters<DesktopBridge["selectRemoteEngineSource"]>[0],
+  ): ReturnType<DesktopBridge["selectRemoteEngineSource"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/engine-import-sources/select`, body);
+  }
+  previewRemoteEngineImport(
+    input: Parameters<DesktopBridge["previewRemoteEngineImport"]>[0],
+  ): ReturnType<DesktopBridge["previewRemoteEngineImport"]> {
+    const { hostId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/engine-configurations/import-preview`,
+      body,
+    );
+  }
+  previewRemoteEngineAuthImport(
+    input: Parameters<DesktopBridge["previewRemoteEngineAuthImport"]>[0],
+  ): ReturnType<DesktopBridge["previewRemoteEngineAuthImport"]> {
+    const { hostId, configurationId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/engine-configurations/${encodeURIComponent(configurationId)}/auth-import-preview`,
+      body,
+    );
+  }
+  remoteEngineImportReceipt(
+    input: Parameters<DesktopBridge["remoteEngineImportReceipt"]>[0],
+  ): ReturnType<DesktopBridge["remoteEngineImportReceipt"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    if (input.engine !== undefined) query.set("engine", String(input.engine));
+    if (input.previewId !== undefined) query.set("previewId", String(input.previewId));
+    if (input.configurationId !== undefined) query.set("configurationId", String(input.configurationId));
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/engine-import-receipt?${query}`);
+  }
+  updateRemoteEngineConfiguration(
+    input: Parameters<DesktopBridge["updateRemoteEngineConfiguration"]>[0],
+  ): ReturnType<DesktopBridge["updateRemoteEngineConfiguration"]> {
+    const { hostId, configurationId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/engine-configurations/${encodeURIComponent(configurationId)}/edit`,
+      body,
+    );
+  }
+  removeRemoteEngineConfiguration(
+    input: Parameters<DesktopBridge["removeRemoteEngineConfiguration"]>[0],
+  ): ReturnType<DesktopBridge["removeRemoteEngineConfiguration"]> {
+    const { hostId, configurationId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/engine-configurations/${encodeURIComponent(configurationId)}/remove`,
+      body,
+    );
+  }
+  confirmRemoteEngineImport(
+    input: Parameters<DesktopBridge["confirmRemoteEngineImport"]>[0],
+  ): ReturnType<DesktopBridge["confirmRemoteEngineImport"]> {
+    const { hostId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/engine-configurations/import-confirm`,
+      body,
+    );
+  }
+  confirmRemoteEngineAuthImport(
+    input: Parameters<DesktopBridge["confirmRemoteEngineAuthImport"]>[0],
+  ): ReturnType<DesktopBridge["confirmRemoteEngineAuthImport"]> {
+    const { hostId, configurationId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/engine-configurations/${encodeURIComponent(configurationId)}/auth-import-confirm`,
+      body,
+    );
+  }
   remoteAgentDocuments(
     input: Parameters<DesktopBridge["remoteAgentDocuments"]>[0],
   ): ReturnType<DesktopBridge["remoteAgentDocuments"]> {

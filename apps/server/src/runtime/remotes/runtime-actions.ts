@@ -1,3 +1,4 @@
+import { engineNativeAction } from "./engine-actions.js";
 import { libraryActions, libraryAction } from "./library-actions.js";
 import { projectMutationReply } from "./project-replies.js";
 import { isAbsolute } from "node:path";
@@ -42,6 +43,15 @@ export function nativeAction(
   parameter?: string,
   selectedPath?: (selectionId: string, purpose?: "cwd" | "skill") => string,
 ): NativeAction {
+  if (
+    [
+      "updateEngineConfiguration",
+      "removeEngineConfiguration",
+      "confirmEngineImport",
+      "confirmEngineAuthImport",
+    ].includes(action)
+  )
+    return engineNativeAction(action, input, parameter);
   if (libraryActions.has(action)) return libraryAction(action, input, parameter, selectedPath);
   switch (action) {
     case "createGroupBinding": {

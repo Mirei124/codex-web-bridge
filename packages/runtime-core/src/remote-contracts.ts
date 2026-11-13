@@ -46,6 +46,10 @@ export interface RemoteOperation {
   runtime?: RemoteRuntime;
 }
 export type RemoteAction =
+  | "updateEngineConfiguration"
+  | "removeEngineConfiguration"
+  | "confirmEngineImport"
+  | "confirmEngineAuthImport"
   | "saveAgentDocument"
   | "createSkill"
   | "updateSkill"
@@ -89,6 +93,8 @@ export interface RemoteMutation {
   requestHash: string;
   /** Mapped project intent hash; no directory or body is retained in the journal. */
   nativeRequestHash?: string;
+  /** Non-secret original confirmation identity survives disconnect/restart for GET-only recovery. */
+  engineImport?: { engine: "codex" | "claude"; previewId: string; configurationId?: string };
   /** Explicit remote rejection classification; absent for unconfirmed outcomes. */
   statusCode?: number;
   state: "sending" | "accepted" | "rejected" | "unknown";
@@ -127,4 +133,23 @@ export interface RemoteReview {
   cronPause: "unconfirmed";
   recordedAt: string;
   resolvedAt?: string;
+}
+
+export type RemoteEngineSourceKind = "codex-config" | "claude-config" | "codex-auth";
+export interface RemoteEngineSourceSelection {
+  selectionId: string;
+  hostId: string;
+  instanceId: string;
+  kind: RemoteEngineSourceKind;
+  path: string;
+  expiresAt: string;
+}
+export interface RemoteEngineSourceListing {
+  hostId: string;
+  instanceId: string;
+  kind: RemoteEngineSourceKind;
+  path: string;
+  parent: string | null;
+  entries: { name: string; path: string; kind: "directory" | "file" }[];
+  cursor?: string;
 }

@@ -1,3 +1,4 @@
+import { sourceKind } from "../engine-configuration/sources.js";
 import type { WorkspaceQuery } from "./workspace-replies.js";
 import type { FastifyInstance } from "fastify";
 import { RemoteHostService } from "./service.js";
@@ -159,6 +160,81 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       return remotes.selectSkillDirectory(request.params.id, v.instanceId, v.path);
     },
   );
+  app.get<{ Params: { id: string }; Querystring: Record<string, unknown> }>(
+    "/remote-hosts/:id/runtime/engine-import-sources",
+    async (request) => {
+      const q = body(request.query, ["instanceId", "kind", "path", "cursor"]);
+      if (
+        !uuid(q.instanceId) ||
+        (q.path !== undefined && (typeof q.path !== "string" || q.path.length > 4096)) ||
+        (q.cursor !== undefined && (typeof q.cursor !== "string" || q.cursor.length > 8192))
+      )
+        throw new RemoteError("来源查询无效。", 400);
+      return remotes.runtimeEngineSources(request.params.id, q.instanceId, {
+        kind: sourceKind(q.kind),
+        ...(q.path === undefined ? {} : { path: q.path as string }),
+        ...(q.cursor === undefined ? {} : { cursor: q.cursor as string }),
+      });
+    },
+  );
+  app.post<{ Params: { id: string }; Body: unknown }>(
+    "/remote-hosts/:id/runtime/engine-import-sources/select",
+    async (request) => {
+      const v = body(request.body, ["instanceId", "kind", "path"]);
+      if (!uuid(v.instanceId) || typeof v.path !== "string" || v.path.length > 4096)
+        throw new RemoteError("来源选择无效。", 400);
+      return remotes.selectEngineSource(request.params.id, v.instanceId, sourceKind(v.kind), v.path);
+    },
+  );
+  app.post<{ Params: { id: string }; Body: unknown }>(
+    "/remote-hosts/:id/runtime/engine-configurations/import-preview",
+    async (request) => {
+      const v = body(request.body, ["instanceId", "engine", "configSelectionId", "authSelectionId"]);
+      if (
+        !uuid(v.instanceId) ||
+        !["codex", "claude"].includes(v.engine as string) ||
+        !uuid(v.configSelectionId) ||
+        (v.authSelectionId !== undefined && !uuid(v.authSelectionId))
+      )
+        throw new RemoteError("导入来源无效。", 400);
+      return remotes.previewEngineImport(request.params.id, v.instanceId, {
+        engine: v.engine as "codex" | "claude",
+        configSelectionId: v.configSelectionId,
+        ...(v.authSelectionId === undefined ? {} : { authSelectionId: v.authSelectionId as string }),
+      });
+    },
+  );
+  app.post<{ Params: { id: string; configurationId: string }; Body: unknown }>(
+    "/remote-hosts/:id/runtime/engine-configurations/:configurationId/auth-import-preview",
+    async (request) => {
+      const v = body(request.body, ["instanceId", "expectedRevision", "authSelectionId"]);
+      if (!uuid(v.instanceId) || !Number.isSafeInteger(v.expectedRevision) || !uuid(v.authSelectionId))
+        throw new RemoteError("登录导入来源无效。", 400);
+      return remotes.previewEngineAuthImport(request.params.id, v.instanceId, {
+        configurationId: request.params.configurationId,
+        expectedRevision: v.expectedRevision as number,
+        authSelectionId: v.authSelectionId,
+      });
+    },
+  );
+  app.get<{ Params: { id: string }; Querystring: Record<string, unknown> }>(
+    "/remote-hosts/:id/runtime/engine-import-receipt",
+    async (request) => {
+      const v = body(request.query, ["instanceId", "engine", "previewId", "configurationId"]);
+      if (
+        !uuid(v.instanceId) ||
+        !["codex", "claude"].includes(v.engine as string) ||
+        !uuid(v.previewId) ||
+        (v.configurationId !== undefined && !uuid(v.configurationId))
+      )
+        throw new RemoteError("回执查询身份无效。", 400);
+      return remotes.runtimeEngineImportReceipt(request.params.id, v.instanceId, {
+        engine: v.engine as "codex" | "claude",
+        previewId: v.previewId,
+        ...(v.configurationId === undefined ? {} : { configurationId: v.configurationId as string }),
+      });
+    },
+  );
   const libraryReads = [
     ["/agents/:agentId/documents", "runtimeAgentDocuments", "agentId"],
     ["/resources/skills", "runtimeSkills", undefined],
@@ -293,6 +369,20 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     );
   }
   const mutations = [
+    [
+      "/engine-configurations/:configurationId/edit",
+      "updateEngineConfiguration",
+      ["engine", "patch"],
+      "configurationId",
+    ],
+    ["/engine-configurations/:configurationId/remove", "removeEngineConfiguration", ["engine"], "configurationId"],
+    ["/engine-configurations/import-confirm", "confirmEngineImport", ["engine", "previewId"]],
+    [
+      "/engine-configurations/:configurationId/auth-import-confirm",
+      "confirmEngineAuthImport",
+      ["previewId"],
+      "configurationId",
+    ],
     ["/agents/:agentId/documents", "saveAgentDocument", ["field", "expectedHash", "text"], "agentId"],
     ["/resources/skills", "createSkill", ["skill"]],
     ["/resources/skills/:resourceId/edit", "updateSkill", ["patch"], "resourceId"],

@@ -123,6 +123,10 @@ export function validRuntime(value: unknown): value is RemoteRuntime {
 }
 
 export const remoteActions = [
+  "updateEngineConfiguration",
+  "removeEngineConfiguration",
+  "confirmEngineImport",
+  "confirmEngineAuthImport",
   "saveAgentDocument",
   "createGroupBinding",
   "deliverGroup",
@@ -161,6 +165,7 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
           "target",
           "requestHash",
           "nativeRequestHash",
+          "engineImport",
           "statusCode",
           "state",
           "createdAt",
@@ -169,6 +174,7 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
           "resultRef",
         ].includes(key),
     ) ||
+    !validEngineImportReference(value) ||
     !uuid(value.requestId) ||
     !uuid(value.hostId) ||
     !uuid(value.instanceId) ||
@@ -251,4 +257,20 @@ export function validReview(value: unknown): value is import("@cwb/runtime-core"
     Number.isFinite(Date.parse(value.recordedAt)) &&
     (value.resolvedAt === undefined || (text(value.resolvedAt, 40) && Number.isFinite(Date.parse(value.resolvedAt))))
   );
+}
+
+function validEngineImportReference(value: Record<string, unknown>): boolean {
+  const confirmation = value.action === "confirmEngineImport" || value.action === "confirmEngineAuthImport",
+    v = value.engineImport;
+  if (!confirmation) return v === undefined;
+  if (
+    !record(v) ||
+    Object.keys(v).some((k) => !["engine", "previewId", "configurationId"].includes(k)) ||
+    !["codex", "claude"].includes(v.engine as string) ||
+    !uuid(v.previewId)
+  )
+    return false;
+  return value.action === "confirmEngineImport"
+    ? v.configurationId === undefined && value.target === v.previewId
+    : v.engine === "codex" && uuid(v.configurationId) && value.target === v.configurationId;
 }
