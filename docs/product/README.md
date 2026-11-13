@@ -36,8 +36,10 @@ Electron中央群聊页、本机/远端成员选择及执行授权入口已接�
 并以真实 OS 输入、窗口合成像素和后台 CDP/截图复验。固定本机控制接口及原生展示/
 输入遮罩已完成第一检查点，接管、缩放与遮罩丢失边界通过实机测试。浏览器中央页、
 工具栏/接管按钮、原 private/group 来源跳转已接通，普通续行、取消不续行、浅深及720px
-经独立真实 Electron 验证。尚未接入浏览器模型工具；下一步接双引擎受限浏览器 MCP，
-见[内嵌浏览器实施记录](../implementation/embedded-browser.md)。
+经独立真实 Electron 验证。双引擎受限浏览器 MCP、原生单次审批、真实图片返回及人工核对界面
+现已接通；普通/本机群操作与同原生会话接管续行通过真实 CLI 和回环模型服务验证。未知网页
+副作用跨执行/租约/重启保持待核对，确认不重放、不篡改原生结果，见 [11-13 决定](decisions-2026-11-13.md)
+及[内嵌浏览器实施记录](../implementation/embedded-browser.md)。公网模型自主任务、跨平台与打包仍需实测。
 
 Codex另已支持显式导入ChatGPT登录auth.json、失效提醒和同配置重新导入，真实CLI及
 Electron链路见[ChatGPT登录导入](../implementation/chatgpt-auth-import.md)。不自动登录、

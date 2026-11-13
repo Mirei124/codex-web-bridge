@@ -599,3 +599,65 @@ command 类型配对，查询原记录不会重执行。缓存包括请求与结
 Desktop 21 文件/117 测试、Core 21 测试、Server 相关 52 测试、构建和全仓格式/类型检查
 通过。实际 Electron 44.10.2、agent-browser 0.38.2；下一检查点 B 为持久 intent/MCP，
 目前尚未注册模型浏览器工具。用户《细节优化TODO.md》未修改。
+
+## 3B2 B 双引擎工具与人工核对验收（2026-11-13）
+
+检查点：`8b2eeb7` 原生单次 MCP 审批、`8aec9f6` 隐藏页截图、`62098b4` 服务端工具/持久记录、
+`8bbfa2d` 人工核对窄桥与界面。用户新决定见 [11-13 决定](../product/decisions-2026-11-13.md)：
+网页副作用结果未知后，即使原生执行结束、切换租约或重启，也必须保留人工核对限制。
+
+- 本机实际执行 attempt 获得独立 bearer，模型只可调用 status、receipt、snapshot、navigate、
+  click、fill、press、scroll、screenshot；不接受模型指定 Agent、执行身份、设备、路径、
+  JavaScript 或任意选择器。status/receipt 不创建网页，首次实际操作须先 snapshot。
+  普通会话和本机群会话都可用，群工具与用户选定资源按原范围组合；远端 worker 不注册浏览器工具。
+- 命令发送前持久保存身份、类型、hash 与状态；原 requestId 重复调用不重执行，异内容拒绝。
+  intent 表不保存 fill 正文、网页内容或 PNG；这不改变原生历史及既有待审批记录保存操作参数的行为，
+  也不意味着全应用从不记录输入正文。凭据仍沿用已有脱敏，取消/终态/退出撤销 attempt 权限。
+- 未知副作用锁跨执行、租约及重启保留，不因只读查询取得 applied 回执而偷偷解除人工核对。
+  本轮结束时严格 park 原页并保留来源；显式接管并完成核对可以解除限制。原页已关闭或不可连接时，
+  用户可确认当前记录集合；此举只解除浏览器限制，不重放旧动作、伪造 stopProof、重写原生终态或自动续行旧任务。
+- 人工确认绑定当前 revision 与记录 fingerprint；集合变化返回冲突，界面要求显式重读并重新勾选。
+  确认 ACK 未知保留原 ID，只查询原确认回执。旧确认回执不能清掉随后产生的未知操作。
+  关闭网页且已有停止证明时禁用接管按钮，人工确认入口仍可用。
+- 取消/结束等待正在收尾的 grant、takeover 和 park；显式停止失败继续上报。
+  隐式浏览器清理失败单独保留 fenced/error，不篡改已知原生执行结果。
+  关闭先中断逻辑等待、排空命令与 receipt 查询，再关闭监听及存储；迟到结果不能在数据库关闭后落库。
+
+真实 Codex0.166.0 暴露了此前未支持的原生 MCP 单次确认：
+`mcpServer/elicitation/request`，`mode=form`、`_meta.codex_approval_kind=mcp_tool_call`、空 object schema。
+现只接通该窄形状，沿用授权页；批准返回 action=accept/content={}，不发送 session/always persist。
+任意字段表单、URL 流程及不匹配身份仍不支持，未自动批准绕过原生确认。
+协议参考 [官方 app-server 文档](https://learn.chatgpt.com/docs/app-server)。
+
+截图联调发现同页第二代后台 `Page.captureScreenshot` 可一直不返回，15 秒后正确归为 unknown；
+CDP trace 显示之前的导航、快照和输入均已完成，因此不是 PNG 校验或 Claude 专有传输问题。
+`8aec9f6` 将固定截图命令改为主进程拥有的
+[Electron capturePage](https://www.electronjs.org/docs/latest/api/web-contents#contentscapturepagerect-opts)，
+使用 stayHidden/stayAwake，截图前后复核原 generation/状态，仍限 15 秒与 8MiB/PNG 签名。
+这是直接截图路径，不是未知操作超时后的自动重放；其余操作仍使用 agent-browser/CDP。
+独立八代同页实验逐代先聚焦工作台，前后网页均无原生焦点、工作台保持焦点，View 始终 underlay，
+真实 PNG 返回且严格退出 0；单测另覆盖接管后的迟到图与旧代次拒绝。
+
+最终截图修复构建另重跑独立真实父子命令管道六项：375337 字节 PNG 经正式 IPC 返回并视觉核对，
+去重/异内容拒绝、旧引用、丢 ACK 后只读查询、FIFO 接管重验及同页新代次均通过，严格关闭退出 0。
+
+主 Agent 独立验收：
+
+- 最终构建的真实 MCP HTTP/SQLite 与受控执行器/宿主共 15 项：身份隔离、去重、取消与终态撤权、
+  ledger 不落 fill、跨执行/重启限制、人工确认不重放/不改原生结果、旧回执不能清除新集合。
+- 真实 Electron + 正式服务 CLI + Codex/Claude 原生 CLI，在隔离回环模型服务下，普通与本机群会话均完成
+  snapshot→navigate→fill→click→snapshot→screenshot；真实 DOM 只有一次点击，图片实际到达模型输入，
+  Codex PNG 379178 字节、Claude PNG 379302 字节，正常释放租约，群 roster 与浏览器工具同时可用。
+- 双引擎接管续行均保持同一原生会话 ID 与同一 WebContents；旧引用明确 not-sent/needsSnapshot，
+  新快照读取受控人工修改值后才点击，只有一次点击，新代次图片进入模型，最终严格退出 0。
+  这里人工修改采用受控测试入口；真实 OS 输入/遮罩证据仍归此前 3B1，不混作本轮真实鼠标证据。
+- 实际 Electron 界面验证未勾选禁用、集合冲突、重新读取必须重新勾选、丢 ACK 只查原 ID、旧确认不清新限制。
+  界面测试的额外未知记录使用隔离 fixture 元数据；真实命令未知/持久门禁另由上述服务与 IPC 验收覆盖。
+  浅/深主题稳定后 axe 均 0 violation（选择器箭头保留一个 incomplete），CSS 720 宽时无横向溢出。
+  主题动画中即时扫描曾出现中间色对比度告警，动画结束后消失；没有以过渡帧报告稳定主题失败。
+  两次实际工作台均通过原生确认正常退出 0，自有临时配置和自动化会话已清理。
+
+相关回归：Server 85、Desktop 120、Web Workbench 115；Codex 单次确认 22 项通过、2 项原有 opt-in 跳过。
+构建、全仓格式及类型检查通过。实际 Electron 44.10.2、agent-browser 0.38.2、Codex0.166.0、Claude2.1.321；
+受控回环模型不证明公网模型自主任务能力，Linux 本机证据不替代 macOS/Windows、打包或真实远端部署验收。
+跨设备浏览器仍不做，Memory 整理/上下文注入仍后置，用户《细节优化TODO.md》未修改。
