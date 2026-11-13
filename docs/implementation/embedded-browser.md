@@ -389,3 +389,27 @@ muted #646872、border #e3e5e9，深色基础 #202226 及已有对应 token；�
 可访问性和退出几部分；页面由可信测试 fixture 中的实际执行来源建立，不加产品测试后门。
 用户《细节优化TODO.md》保持不动。上传下载、新窗口、站点权限、跨设备和 Memory 范围
 保持既定限制；本检查点完成前不宣称浏览器 MCP 已接入。
+
+## 3B 原生输入验证更正与前置修复（2026-11-13）
+
+新增真实 OS mouse/key 验证发现，3A 将 BrowserWindow.contentView 作为工作台网页再包一层
+的方式，不足以证明原生 browser view 已在工作台后方。移回 children[page,workbench]
+后，原页仍收到鼠标/键盘并改变表单；不能继续使用该投影作为输入隔离依据。此前 3A
+后台截图、CDP/生命周期及预加载桥的验证仍是对应证据，但“工作台截图正常即不覆盖、
+不接收输入”的推断被撤回。BrowserWindow.capturePage 是页面快照，不是多原生 View
+合成窗口或 OS hit-test 的证明；本轮不把先前截图检查视为真人输入验收。
+
+透明 shield 本身的机制探测已验证：OS 事件进入 shield、原页不变，指定页真实 CDP
+snapshot/fill/click/screenshot 继续有效；移开 shield 后真人可输入，resize 亦可正确定位。
+产品编码先暂停在这一前提，先完成有界结构诊断和层级修复，再继续 3B1 UI/MCP。
+
+优先验证 BaseWindow + 显式 workbench WebContentsView + browser WebContentsView 的真正
+同级组合；不再猜测 BrowserWindow 的隐式主网页属于哪个 wrapper。参考官方
+[BaseWindow 多视图与资源归属](https://www.electronjs.org/docs/latest/api/base-window)、
+[WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view)及
+[BrowserWindow 页面截图](https://www.electronjs.org/docs/latest/api/browser-window#wincontents-readonly)。
+具体修复必须先通过真实 OS 输入和原生窗口像素验证；若采用 BaseWindow，workbench 的
+preload/会话/可信 frame 边界继续保持，并显式关闭其 webContents，不只销毁窗口。
+
+该问题属于既定 Electron 浏览器接线的工程修正，不改变用户的每 Agent 共享、接管暂停
+自动操作、原会话继续或取消不续行语义。先做独立 passing 修复检查点，再恢复界面开发。

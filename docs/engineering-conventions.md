@@ -60,6 +60,11 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
   renderer omits a private address or credential to preserve it, verify the actual HTTP
   request; a TypeScript optional property or service-only test does not prove this works.
 
+- Verify native Electron view layering with real OS hit testing and native composition pixels.
+  `BrowserWindow.capturePage()` captures its page and does not prove sibling views are occluded.
+  Do not infer that `BrowserWindow.contentView` is the actual workbench WebContentsView from
+  wrapper order alone; keep capture evidence separate from physical input isolation.
+
 ## Detailed Notes Moved From AGENTS.md
 
 These notes are not required for every task, but they should be checked when touching
