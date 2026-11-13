@@ -61,3 +61,11 @@
 此次实机发现的跨 contextBridge 错误分类丢失、HTTP 成功结果误清稿均已修复，并在 `docs/engineering-conventions.md` 记录；回归覆盖结构化 400 纠正流程、resolved rejected/unknown/sending 以及人工放弃不触发新执行。
 
 最终通过应用退出按钮与原生确认正常退出，测试 launcher 返回 0，`runtime.lock` 已释放；自有测试 profile、fixture 与工作目录全部清理。截图与 Hypha 进度由主线程独立提交，本次收尾仅更新该实施记录。
+
+## 2026-11-14 统一放行与远端管理
+
+用户已确认手动启动服务后自动恢复、每秒最多放行一个、SSH 断连继续调度。
+当前已完成托管自动恢复、动态 running/suspended 状态、原触发纯 GET 和设备计划页面；
+本机复用同一单次放行规则。前文暂停/尚待细化描述保留为历史检查点，当前规则以
+[SSH Cron 实现与验收](remote-cron.md)为准。暂停/失败计划不自动启用，unknown 不重放，
+正常应用退出仍严格停止服务。部署与跨平台验证继续承接。

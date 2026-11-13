@@ -58,9 +58,11 @@ status: in_progress
 - docs/implementation/embedded-browser.md：同设备浏览器原生证据、独立宿主检查点与后续服务端/桌面范围。
 - docs/implementation/project-workspace.md：项目组织、右侧文件/Git方案、检查点与独立验收。
 
+- docs/implementation/remote-cron.md：托管启动自动恢复、统一放行、远端计划管理和独立 Docker/SSH/Electron 证据。
+
 ## Next Step
 
-远端引擎配置编辑/删除、专用来源授权与原生导入、ChatGPT 登录重新导入及未知确认只读恢复已完成，代码检查点与独立真实 Docker/OpenSSH/Electron 证据归 docs/implementation/remote-engine-configurations.md。下一阶段讨论托管远端 cron 恢复策略，完善真实设备部署和跨平台安装包验收，并核对剩余功能清单。默认目录 cwb_workbench 与既定固定引擎/串行策略保持不变。Memory 整理与上下文注入仍在主要功能完成、提示词精调时再讨论；不将本批视作整产品完成。
+远端 Cron 批次已完成：用户确认手动启动服务后自动恢复、每秒放行一个、SSH 断连继续；核心/窄桥/页面与独立真实 Docker/OpenSSH/Electron 证据归 docs/implementation/remote-cron.md。下一阶段核对剩余产品功能与细节，完善执行设备部署和跨平台安装包交付/验收；当前并非整产品完成。默认目录 cwb_workbench、固定引擎与严格串行不变。Memory 整理与上下文注入仍在主要功能完成后的提示词精调阶段讨论，不提前选择策略。
 
 ## Change History
 
@@ -179,3 +181,5 @@ status: in_progress
 - 2026-11-13：用户要求默认配置目录改为cwb_workbench，路径检查点47cb08f已完成并实际Electron验证。远端Agent文档与共享未知保存客户端、字段竞态和布局修复全部完成；Web209项及相关服务/桌面检查、真实SSH和受控原生A/B/A、双设备与本机UI、浅深窄屏和严格退出清理通过，细节与边界归remote-agent-documents.md。剩余远端引擎配置/导入、cron恢复讨论和部署跨平台继续承接，Acceptance保持未勾选。
 
 - 2026-11-13：远端引擎配置与原生导入批次全部完成，Web222及相关服务/桌面检查通过；主Agent独立真实HTTP、node22 Debian Docker/OpenSSH、Electron本机/两设备同ID、晚回执/未知保护、ChatGPT同ID更新、秘密存储及严格退出清理验收通过。详细证据和平台/模拟账号限制归remote-engine-configurations.md；未使用ali。剩余cron恢复策略、部署和跨平台继续承接，Memory精调后置，Acceptance保持未勾选。
+
+- 2026-11-14：用户已确认手动启动服务后自动恢复 Cron、每秒只放行1个、SSH断连继续。托管恢复/固定管理能力/共享未知保护/设备页面和实机冲突提示修正均已提交；独立Docker/OpenSSH/HTTP/Electron验证原身份补跑、断连继续、未知不重放、两设备隔离及严格退出清理通过。详细证据与完整Web首跑旧测试超时后单文件复跑、受控引擎/平台限制归remote-cron.md。部署交付和跨平台仍由原任务承接，Memory精调后置，Acceptance保持未勾选。
