@@ -584,7 +584,23 @@ export class RuntimeHost extends EventEmitter {
   createAgent(input: { id: string; engine: "codex" | "claude"; name?: string }): Promise<Agent> {
     return this.call("POST", "/agents", input);
   }
-  createConversation(input: { id: string; agentId: string; cwd: string; title?: string }): Promise<Conversation> {
+  projects(): ReturnType<DesktopBridge["projects"]> {
+    return this.call("GET", "/projects");
+  }
+  project(id: string): ReturnType<DesktopBridge["project"]> {
+    return this.call("GET", `/projects/${encodeURIComponent(id)}`);
+  }
+  projectOperation(id: string): ReturnType<DesktopBridge["projectOperation"]> {
+    return this.call("GET", `/projects/operations/${encodeURIComponent(id)}`);
+  }
+  createProject(input: Parameters<DesktopBridge["createProject"]>[0]): ReturnType<DesktopBridge["createProject"]> {
+    return this.call("POST", "/projects", input);
+  }
+  updateProject(input: Parameters<DesktopBridge["updateProject"]>[0]): ReturnType<DesktopBridge["updateProject"]> {
+    const { id, ...body } = input;
+    return this.call("POST", `/projects/${encodeURIComponent(id)}`, body);
+  }
+  createConversation(input: Parameters<DesktopBridge["createConversation"]>[0]): Promise<Conversation> {
     return this.call("POST", "/conversations", input);
   }
   changeDirectory(input: { conversationId: string; cwd: string }): Promise<Conversation> {

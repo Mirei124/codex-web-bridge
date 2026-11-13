@@ -21,6 +21,9 @@ export function applyRuntimeEvent(snapshot: RuntimeSnapshot, envelope: RuntimeEv
   const next = { ...snapshot, sequence: envelope.sequence };
   const event = envelope.event;
   switch (event.type) {
+    case "project.updated":
+      next.projects = replace(snapshot.projects ?? [], event.project);
+      break;
     case "steering.updated":
       next.steering = replace(snapshot.steering, event.steering);
       break;

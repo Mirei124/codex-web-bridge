@@ -1,7 +1,10 @@
-import { useEffect, useState, useRef, useMemo, type SetStateAction } from "react";
+import { useEffect, useState, useRef, useMemo, useSyncExternalStore, type SetStateAction } from "react";
 import { browserPanelInsets } from "@cwb/desktop-contracts";
 import { BrowserClient } from "./features/browser/client";
 import { BrowserPage } from "./features/browser/page";
+import type { Conversation } from "@cwb/runtime-core";
+import { ProjectClient } from "./features/projects/client";
+import { ProjectEditor, ProjectPage, ProjectConversationForm } from "./features/projects/page";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
@@ -37,6 +40,13 @@ export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
   return <ConnectedWorkbench bridge={bridge} />;
 }
 function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
+  const projectClient = useMemo(() => new ProjectClient(bridge), [bridge]);
+  const projectState = useSyncExternalStore(projectClient.subscribe, projectClient.getState);
+  useEffect(() => projectClient.start(), [projectClient]);
+  const [selectedProject, setSelectedProject] = useState<string>();
+  const [projectDraftKey, setProjectDraftKey] = useState<string>();
+  const [showArchived, setShowArchived] = useState(false);
+
   const groupsClient = useMemo(() => new GroupsClient(bridge), [bridge]);
   const [selectedGroup, setSelectedGroup] = useState<string>();
   const [deviceRequest, setDeviceRequest] = useState<{
@@ -64,6 +74,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const navigationEpoch = useRef(0);
   const [mode, setModeState] = useState<
     | "browser"
+    | "project"
+    | "project-editor"
+    | "project-conversation"
     | "devices"
     | "groups"
     | "welcome"
@@ -110,11 +123,29 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const agent = snapshot?.agents.find((value) => value.id === selectedAgent);
   const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
   const conversation = snapshot?.conversations.find((value) => !value.purpose && value.id === selectedConversation);
+  const project = projectState.projects.find((value) => value.id === selectedProject);
   const conversations =
-    snapshot?.conversations.filter((value) => !value.purpose && value.agentId === selectedAgent) ?? [];
+    snapshot?.conversations.filter(
+      (value) =>
+        !value.purpose && value.projectId === selectedProject && (selectedProject || value.agentId === selectedAgent),
+    ) ?? [];
+  const openConversation = (value: Conversation) => {
+    setSelectedProject(value.projectId);
+    setSelectedAgent(value.agentId);
+    setSelectedConversation(value.id);
+    setMode("conversation");
+  };
+  const beginProjectConversation = () => {
+    if (!project) return;
+    projectClient.startConversation(project, selectedAgent ?? snapshot?.agents[0]?.id ?? "");
+    setMode("project-conversation");
+  };
   const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
   const requests = snapshot?.pending.filter((value) => value.conversationId === selectedConversation) ?? [];
   const ready = desktop.status === "ready" && !!snapshot?.healthy && !snapshot.closing;
+  useEffect(() => {
+    if (ready) void projectClient.refresh();
+  }, [projectClient, ready]);
   useEffect(() => {
     let active = true;
     setAgentBinding(undefined);
@@ -233,6 +264,88 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         <Button type="button" variant={mode === "devices" ? "secondary" : "ghost"} onClick={() => setMode("devices")}>
           设备
         </Button>
+        <nav className="navigation-section project-navigation" aria-label="项目">
+          <div className="navigation-heading">
+            <h2>项目</h2>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!ready}
+              onClick={() => {
+                setProjectDraftKey(projectClient.createDraft());
+                setSelectedProject(undefined);
+                setMode("project-editor");
+              }}
+            >
+              新建项目
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!ready || projectState.loading}
+              onClick={() => void projectClient.refresh()}
+            >
+              刷新项目
+            </Button>
+          </div>
+          <button
+            type="button"
+            className={`project-nav-item ${!selectedProject ? "selected" : ""}`}
+            aria-current={!selectedProject ? "page" : undefined}
+            onClick={() => {
+              setSelectedProject(undefined);
+              setSelectedConversation(undefined);
+              setMode("welcome");
+            }}
+          >
+            无项目会话
+          </button>
+          <div className="project-nav-list">
+            {[
+              ...new Set(
+                projectState.projects
+                  .filter((value) => showArchived || !value.archived)
+                  .map((value) => value.group ?? "未分组"),
+              ),
+            ].map((group) => (
+              <details key={group} open>
+                <summary>{group}</summary>
+                <ul>
+                  {projectState.projects
+                    .filter((value) => (showArchived || !value.archived) && (value.group ?? "未分组") === group)
+                    .map((value) => (
+                      <li key={value.id}>
+                        <button
+                          type="button"
+                          className={`project-nav-item ${selectedProject === value.id ? "selected" : ""}`}
+                          aria-current={selectedProject === value.id ? "page" : undefined}
+                          onClick={() => {
+                            setSelectedProject(value.id);
+                            setSelectedConversation(undefined);
+                            setMode("project");
+                          }}
+                        >
+                          {value.name}
+                          {value.archived && <small>已归档</small>}
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+          <label className="project-archive-filter">
+            <input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />{" "}
+            显示归档项目
+          </label>
+          {projectState.error && (
+            <p role="alert" className="form-error">
+              {projectState.error}
+            </p>
+          )}
+        </nav>
         <div className="navigation-section">
           <div className="navigation-heading">
             <h2>Agent</h2>
@@ -259,7 +372,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                       current === "cron" ||
                       current === "engine-configurations"
                         ? current
-                        : "welcome",
+                        : selectedProject
+                          ? "project"
+                          : "welcome",
                     );
                   }}
                 >
@@ -291,7 +406,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
               variant="ghost"
               size="sm"
               disabled={!ready || !agent}
-              onClick={() => setMode("create-conversation")}
+              onClick={() => (project ? beginProjectConversation() : setMode("create-conversation"))}
             >
               新建
             </Button>
@@ -303,8 +418,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                 className={`conversation-nav-item ${selectedConversation === value.id && mode === "conversation" ? "selected" : ""}`}
                 key={value.id}
                 onClick={() => {
-                  setSelectedConversation(value.id);
-                  setMode("conversation");
+                  openConversation(value);
                 }}
               >
                 <svg
@@ -318,7 +432,14 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                 >
                   <path d="M4 3h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H6l-4 2V5a2 2 0 0 1 2-2Z" />
                 </svg>
-                <span>{value.title ?? "会话"}</span>
+                <span>
+                  {value.title ?? "会话"}
+                  {selectedProject && (
+                    <small className="project-conversation-agent">
+                      {snapshot?.agents.find((item) => item.id === value.agentId)?.name ?? value.agentId}
+                    </small>
+                  )}
+                </span>
                 {snapshot?.pending.some((request) => request.conversationId === value.id) && (
                   <span className="request-indicator" aria-label="有待处理请求" />
                 )}
@@ -413,9 +534,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
               (conversation) => !conversation.purpose && conversation.id === id,
             );
             if (value) {
-              setSelectedAgent(value.agentId);
-              setSelectedConversation(value.id);
-              setMode("conversation");
+              openConversation(value);
             }
           }}
         />
@@ -435,11 +554,53 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                 setSelectedGroup(value.purpose.groupId);
                 setMode("groups");
               } else if (value && !value.purpose) {
-                setSelectedAgent(value.agentId);
-                setSelectedConversation(value.id);
-                setMode("conversation");
+                openConversation(value);
               } else setNavigationError("原任务暂时无法打开，请核对本机状态。");
             }}
+          />
+        ) : mode === "project-editor" && projectDraftKey ? (
+          <ProjectEditor
+            client={projectClient}
+            draftKey={projectDraftKey}
+            bridge={bridge}
+            ready={ready}
+            onCancel={() => setMode(selectedProject ? "project" : "welcome")}
+            onSaved={(value) => {
+              setSelectedProject(value.id);
+              setMode("project");
+              void refresh();
+            }}
+          />
+        ) : mode === "project-conversation" && project ? (
+          <ProjectConversationForm
+            key={project.id}
+            client={projectClient}
+            project={project}
+            agents={snapshot?.agents ?? []}
+            bridge={bridge}
+            ready={ready}
+            onCancel={() => setMode("project")}
+            onCreated={(value) => {
+              openConversation(value);
+              void refresh();
+            }}
+          />
+        ) : mode === "project" && project ? (
+          <ProjectPage
+            key={project.id}
+            client={projectClient}
+            project={project}
+            conversations={
+              snapshot?.conversations.filter((value) => !value.purpose && value.projectId === project.id) ?? []
+            }
+            agents={snapshot?.agents ?? []}
+            ready={ready}
+            onEdit={() => {
+              setProjectDraftKey(projectClient.editDraft(project));
+              setMode("project-editor");
+            }}
+            onNewConversation={beginProjectConversation}
+            onConversation={openConversation}
           />
         ) : mode === "knowledge" ? (
           <KnowledgePage client={knowledgeClient} ready={ready} onServiceCheck={() => void refresh()} />
@@ -461,9 +622,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                 return;
               }
               if (value) {
-                setSelectedAgent(value.agentId);
-                setSelectedConversation(value.id);
-                setMode("conversation");
+                openConversation(value);
               }
             }}
           />
@@ -511,8 +670,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             agent={agent}
             onCancel={() => setMode("welcome")}
             onCreated={(value) => {
-              setSelectedConversation(value.id);
-              setMode("conversation");
+              openConversation(value);
               void refresh();
             }}
           />
@@ -528,6 +686,17 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                 {agentBinding ? "此 Agent 还未选择连接配置，暂时不能发送消息。" : "正在核对 Agent 的连接配置。"}
                 <Button type="button" size="sm" variant="outline" onClick={() => setMode("agent-configuration")}>
                   配置 Agent
+                </Button>
+              </div>
+            )}
+            {project && (
+              <div className="project-context-bar">
+                <span>
+                  {project.name}
+                  {project.archived ? " · 已归档" : ""}
+                </span>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setMode("project")}>
+                  项目概览
                 </Button>
               </div>
             )}

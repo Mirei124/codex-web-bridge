@@ -219,6 +219,25 @@ export function makeBridge(snapshot = emptySnapshot()) {
     deleteCronPlan: vi.fn(async () => {}),
     state: vi.fn(async (): Promise<DesktopState> => ({ status: "ready" })),
     snapshot: vi.fn(async () => snapshot),
+    projects: vi.fn(async () => snapshot.projects ?? []),
+    project: vi.fn(async (id: string) => {
+      const project = snapshot.projects?.find((x) => x.id === id);
+      if (!project) throw Object.assign(Error("Project not found"), { statusCode: 404 });
+      return project;
+    }),
+    projectOperation: vi.fn(async (_id: string): ReturnType<DesktopBridge["projectOperation"]> => {
+      throw Error("not configured");
+    }),
+    createProject: vi.fn(
+      async (_input: Parameters<DesktopBridge["createProject"]>[0]): ReturnType<DesktopBridge["createProject"]> => {
+        throw Error("not configured");
+      },
+    ),
+    updateProject: vi.fn(
+      async (_input: Parameters<DesktopBridge["updateProject"]>[0]): ReturnType<DesktopBridge["updateProject"]> => {
+        throw Error("not configured");
+      },
+    ),
     chooseDirectory: vi.fn(async (): Promise<string | undefined> => "/tmp/chosen"),
     knowledgeList: vi.fn(
       async (input?: { query?: string; offset?: number; limit?: number }): Promise<KnowledgeList> => ({
@@ -261,7 +280,10 @@ export function makeBridge(snapshot = emptySnapshot()) {
     })),
     saveAgentDocument: vi.fn(async (input) => ({ field: input.field, text: input.text, hash: "c".repeat(64) })),
     createAgent: vi.fn(async (input) => input),
-    createConversation: vi.fn(async (input) => input),
+    createConversation: vi.fn(async (input) => ({
+      ...input,
+      cwd: input.cwd ?? snapshot.projects?.find((x) => x.id === input.projectId)?.cwd ?? "/tmp",
+    })),
     changeDirectory: vi.fn(async (input) => ({ id: input.conversationId, agentId: "a", cwd: input.cwd })),
     sendMessage: vi.fn(async (input) => ({ ...input, agentId: "a", status: "queued", attempts: 0 }) as StoredExecution),
     steerMessage: vi.fn(async (input) => ({ ...input, nativeThreadId: "n", state: "accepted" as const })),

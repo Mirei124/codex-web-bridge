@@ -90,3 +90,14 @@ describe("workbench snapshot and lifecycle", () => {
     stop();
   });
 });
+
+it("projects a device project event without changing conversations or accepting an older replay", () => {
+  const before = { ...emptySnapshot(), conversations: [{ id: "c", agentId: "a", projectId: "p", cwd: "/old" }] };
+  const project = { id: "p", name: "Renamed", cwd: "/new-default", archived: true, revision: 2 };
+  const after = applyRuntimeEvent(before, { sequence: 3, event: { type: "project.updated", project } });
+  expect(after.projects).toEqual([project]);
+  expect(after.conversations).toEqual(before.conversations);
+  expect(
+    applyRuntimeEvent(after, { sequence: 2, event: { type: "project.updated", project: { ...project, revision: 1 } } }),
+  ).toBe(after);
+});

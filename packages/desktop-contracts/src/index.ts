@@ -1,4 +1,6 @@
 import type { BrowserDesktopBridge } from "./browser.js";
+import type { ProjectDesktopBridge } from "./projects.js";
+export * from "./projects.js";
 export * from "./browser.js";
 import type { RemoteDesktopBridge } from "./remotes.js";
 export * from "./remotes.js";
@@ -9,6 +11,7 @@ import type {
   GroupMessage,
   RemoteGroupMemberInput,
   Agent,
+  Project,
   EngineAvailability,
   AgentEngineConfiguration,
   EngineConfigurationInput,
@@ -42,6 +45,7 @@ export interface RuntimeSnapshot {
   healthy: boolean;
   closing: boolean;
   agents: Agent[];
+  projects?: Project[];
   conversations: Conversation[];
   executions: StoredExecution[];
   pending: StoredPendingRequest[];
@@ -71,7 +75,7 @@ export interface AgentDocuments {
   writes: AgentFileWrite[];
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
-export interface DesktopBridge extends RemoteDesktopBridge, BrowserDesktopBridge {
+export interface DesktopBridge extends RemoteDesktopBridge, BrowserDesktopBridge, ProjectDesktopBridge {
   groups(): Promise<Group[]>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;
   createGroup(input: CreateGroupInput): Promise<GroupSnapshot>;
@@ -162,7 +166,13 @@ export interface DesktopBridge extends RemoteDesktopBridge, BrowserDesktopBridge
     text: string;
   }): Promise<AgentDocument>;
   createAgent(input: { id: string; engine: "codex" | "claude"; name?: string }): Promise<Agent>;
-  createConversation(input: { id: string; agentId: string; cwd: string; title?: string }): Promise<Conversation>;
+  createConversation(input: {
+    id: string;
+    agentId: string;
+    cwd?: string;
+    projectId?: string;
+    title?: string;
+  }): Promise<Conversation>;
   changeDirectory(input: { conversationId: string; cwd: string }): Promise<Conversation>;
   sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution>;
   steerMessage(input: {

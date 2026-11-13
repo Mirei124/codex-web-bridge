@@ -43,15 +43,17 @@ export function agentInput(value: unknown) {
   };
 }
 export function conversationInput(value: unknown, selectedDirectories: ReadonlySet<string>) {
-  const input = record(value, ["id", "agentId", "cwd", "title"]);
-  if (typeof input.cwd !== "string" || !selectedDirectories.has(input.cwd))
+  const input = record(value, ["id", "agentId", "cwd", "title", "projectId"]);
+  const projectId = input.projectId === undefined ? undefined : identifier(input.projectId);
+  if ((input.cwd !== undefined || !projectId) && (typeof input.cwd !== "string" || !selectedDirectories.has(input.cwd)))
     throw new DesktopValidationError("Choose the working directory with the native picker first");
   if (input.title !== undefined && (typeof input.title !== "string" || !input.title.trim() || input.title.length > 100))
     throw new DesktopValidationError("Invalid conversation title");
   return {
     id: identifier(input.id),
     agentId: identifier(input.agentId),
-    cwd: input.cwd,
+    ...(typeof input.cwd === "string" ? { cwd: input.cwd } : {}),
+    ...(projectId ? { projectId } : {}),
     ...(typeof input.title === "string" ? { title: input.title } : {}),
   };
 }

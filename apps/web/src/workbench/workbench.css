@@ -2667,3 +2667,120 @@ p {
 .browser-heading p {
   overflow-wrap: anywhere;
 }
+
+.project-navigation {
+  padding-block-end: 10px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.project-nav-list {
+  max-block-size: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.project-nav-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.project-nav-list summary {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.project-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  inline-size: 100%;
+  padding: 6px 9px;
+  text-align: start;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.project-nav-item.selected {
+  background: var(--background);
+  font-weight: 600;
+}
+.project-nav-item {
+  border-inline-start: 3px solid transparent;
+}
+.project-nav-item.selected {
+  border-inline-start-color: var(--primary);
+}
+.project-nav-item small {
+  color: var(--muted-foreground);
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.project-archive-filter {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.project-conversation-agent {
+  display: block;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.project-page {
+  min-inline-size: 0;
+  overflow-y: auto;
+}
+.project-overview {
+  padding: 22px 30px;
+  max-inline-size: 900px;
+}
+.project-directory {
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+.project-overview h2 {
+  font-size: 15px;
+  margin-block: 28px 12px;
+}
+.project-conversations {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.project-conversations li {
+  border-bottom: 1px solid var(--border);
+}
+.project-conversations button {
+  display: grid;
+  gap: 3px;
+  inline-size: 100%;
+  text-align: start;
+  padding: 12px 0;
+}
+.project-conversations button span {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.project-conflict {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-block: 14px;
+  overflow-wrap: anywhere;
+}
+.project-conflict button {
+  margin-block-start: 8px;
+}
+.project-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 22px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}

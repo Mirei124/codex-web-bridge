@@ -51,6 +51,7 @@ import {
   trustedFrame,
 } from "./bridge-policy.js";
 import { operationStatus } from "./operation-errors.js";
+import { createProjectInput, updateProjectInput } from "./project-policy.js";
 import { QuitController } from "./quit-controller.js";
 import { mcpResourceInput, skillResourceInput, resourceSelectionInput } from "./resource-policy.js";
 
@@ -461,6 +462,11 @@ else {
       handle("workbench:agent-documents", (value) => host.agentDocuments(executionId(value)));
       handle("workbench:save-agent-document", (value) => host.saveAgentDocument(agentDocumentInput(value)));
       handle("workbench:create-agent", (value) => host.createAgent(agentInput(value)));
+      handle("workbench:projects", () => host.projects());
+      handle("workbench:project", (value) => host.project(executionId(value)));
+      handle("workbench:project-operation", (value) => host.projectOperation(executionId(value)));
+      handle("workbench:create-project", (value) => host.createProject(createProjectInput(value, selectedDirectories)));
+      handle("workbench:update-project", (value) => host.updateProject(updateProjectInput(value, selectedDirectories)));
       handle("workbench:create-conversation", (value) =>
         host.createConversation(conversationInput(value, selectedDirectories)),
       );

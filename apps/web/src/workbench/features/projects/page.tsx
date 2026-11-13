@@ -1,0 +1,422 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type { Agent, Conversation, Project } from "@cwb/runtime-core";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
+import { Label } from "../../components/ui/label";
+import { ProjectClient } from "./client";
+
+export function ProjectEditor({
+  client,
+  draftKey,
+  bridge,
+  ready,
+  onSaved,
+  onCancel,
+}: {
+  client: ProjectClient;
+  draftKey: string;
+  bridge: DesktopBridge;
+  ready: boolean;
+  onSaved: (project: Project) => void;
+  onCancel: () => void;
+}) {
+  const state = useSyncExternalStore(client.subscribe, client.getState),
+    draft = state.drafts.get(draftKey);
+  const [picking, setPicking] = useState(false),
+    [pickerError, setPickerError] = useState<string>();
+  const alive = useRef(true);
+  const identity = useRef("");
+  identity.current = JSON.stringify(["editor", draftKey, draft?.id]);
+  useEffect(() => {
+    setPicking(false);
+    setPickerError(undefined);
+  }, [draftKey, draft?.id]);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  if (!draft) return null;
+  const blocked = !ready || draft.busy || !!draft.pending || picking;
+  const done = async (check = false) => {
+    const basis = identity.current;
+    const project = await (check ? client.check(draftKey) : client.save(draftKey));
+    const current = client.getState().drafts.get(draftKey);
+    if (
+      project &&
+      alive.current &&
+      identity.current === basis &&
+      current &&
+      !current.pending &&
+      !current.busy &&
+      current.name === project.name &&
+      current.cwd === project.cwd &&
+      current.group === (project.group ?? "")
+    )
+      onSaved(project);
+  };
+  return (
+    <section className="creation-pane project-editor">
+      <h1 id="project-form-title">{draft.base ? "项目设置" : "新建项目"}</h1>
+      <p className="muted">本机项目，Agent 可在不同项目中复用。</p>
+      <form
+        aria-labelledby="project-form-title"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void done();
+        }}
+      >
+        <div className="field">
+          <Label htmlFor="project-name">项目名称</Label>
+          <Input
+            id="project-name"
+            name="project-name"
+            value={draft.name}
+            maxLength={100}
+            required
+            autoFocus
+            disabled={blocked}
+            onChange={(event) => client.edit(draftKey, { name: event.target.value })}
+          />
+        </div>
+        <div className="field">
+          <Label htmlFor="project-group">分组（可选）</Label>
+          <Input
+            id="project-group"
+            name="project-group"
+            value={draft.group}
+            maxLength={100}
+            disabled={blocked}
+            onChange={(event) => client.edit(draftKey, { group: event.target.value })}
+          />
+        </div>
+        <div className="field">
+          <Label htmlFor="project-cwd">默认工作目录</Label>
+          <div className="directory-field">
+            <Input
+              id="project-cwd"
+              name="project-cwd"
+              value={draft.cwd}
+              readOnly
+              placeholder="选择本机文件夹"
+              aria-describedby="project-cwd-hint"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={blocked}
+              onClick={() => {
+                const basis = identity.current;
+                setPicking(true);
+                setPickerError(undefined);
+                void bridge
+                  .chooseDirectory()
+                  .then(
+                    (cwd) => {
+                      if (cwd && alive.current && identity.current === basis) client.edit(draftKey, { cwd });
+                    },
+                    () => {
+                      if (alive.current && identity.current === basis) setPickerError("无法选择目录，请重试。");
+                    },
+                  )
+                  .finally(() => {
+                    if (alive.current && identity.current === basis) setPicking(false);
+                  });
+              }}
+            >
+              选择项目目录
+            </Button>
+          </div>
+          <p id="project-cwd-hint" className="field-hint">
+            仅作为新会话的默认目录；修改不会切换已有会话。
+          </p>
+        </div>
+        {draft.latest && (
+          <div className="project-conflict">
+            <p>
+              项目已有更新。当前版本：{draft.latest.name} · {draft.latest.cwd} · 第 {draft.latest.revision} 版
+            </p>
+            <p>草稿已保留，请比较后选择。</p>
+            <Button type="button" variant="outline" disabled={blocked} onClick={() => client.useLatest(draftKey, true)}>
+              保留草稿并采用最新版本
+            </Button>
+            <Button type="button" variant="ghost" disabled={blocked} onClick={() => client.useLatest(draftKey, false)}>
+              放弃草稿，读取最新
+            </Button>
+          </div>
+        )}
+        {(draft.error || pickerError) && (
+          <p role="alert" className="form-error">
+            {draft.error ?? pickerError}
+          </p>
+        )}
+        {draft.notice && (
+          <p role="status" className="field-hint">
+            {draft.notice}
+          </p>
+        )}
+        <div className="form-actions">
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            返回
+          </Button>
+          {draft.pending ? (
+            <Button type="button" variant="outline" disabled={!ready || draft.busy} onClick={() => void done(true)}>
+              查询原项目操作
+            </Button>
+          ) : (
+            <Button type="submit" disabled={blocked || !draft.cwd || !!draft.latest}>
+              {draft.busy ? "正在保存…" : draft.base ? "保存项目" : "创建项目"}
+            </Button>
+          )}
+        </div>
+      </form>
+    </section>
+  );
+}
+
+export function ProjectPage({
+  client,
+  project,
+  conversations,
+  agents,
+  ready,
+  onEdit,
+  onNewConversation,
+  onConversation,
+}: {
+  client: ProjectClient;
+  project: Project;
+  conversations: readonly Conversation[];
+  agents: readonly Agent[];
+  ready: boolean;
+  onEdit: () => void;
+  onNewConversation: () => void;
+  onConversation: (conversation: Conversation) => void;
+}) {
+  const state = useSyncExternalStore(client.subscribe, client.getState),
+    action = state.drafts.get(`archive:${project.id}`);
+  return (
+    <section className="project-page">
+      <header className="workspace-header">
+        <div>
+          <h1>{project.name}</h1>
+          <p>
+            {project.group ? `${project.group} · ` : ""}本机{project.archived ? " · 已归档" : ""}
+          </p>
+        </div>
+        <Button type="button" variant="outline" disabled={!ready} onClick={onEdit}>
+          项目设置
+        </Button>
+      </header>
+      <div className="project-overview">
+        <p className="project-directory">{project.cwd}</p>
+        <p className="field-hint">新会话默认使用此目录，已有会话保持各自的工作目录。</p>
+        <div className="form-actions">
+          <Button type="button" disabled={!ready || !agents.length} onClick={onNewConversation}>
+            项目中新建会话
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={!ready || action?.busy || !!action?.pending}
+            onClick={() => void client.archive(project)}
+          >
+            {project.archived ? "恢复项目" : "归档项目"}
+          </Button>
+        </div>
+        {project.archived && <p className="field-hint">归档仅整理列表；已有会话、执行与计划继续运行。</p>}
+        {action?.error && (
+          <p role="alert" className="form-error">
+            {action.error}
+          </p>
+        )}
+        {action?.pending && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!ready || action.busy}
+            onClick={() => void client.check(`archive:${project.id}`)}
+          >
+            查询原归档操作
+          </Button>
+        )}
+        <h2>项目会话</h2>
+        {conversations.length ? (
+          <ul className="project-conversations">
+            {conversations.map((conversation) => (
+              <li key={conversation.id}>
+                <button type="button" onClick={() => onConversation(conversation)}>
+                  <strong>{conversation.title ?? "会话"}</strong>
+                  <span>
+                    {agents.find((x) => x.id === conversation.agentId)?.name ?? conversation.agentId} ·{" "}
+                    {conversation.cwd}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">还没有会话。选择一个 Agent，开始这个项目的工作。</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function ProjectConversationForm({
+  client,
+  project,
+  agents,
+  bridge,
+  ready,
+  onCreated,
+  onCancel,
+}: {
+  client: ProjectClient;
+  project: Project;
+  agents: readonly Agent[];
+  bridge: DesktopBridge;
+  ready: boolean;
+  onCreated: (conversation: Conversation) => void;
+  onCancel: () => void;
+}) {
+  const state = useSyncExternalStore(client.subscribe, client.getState),
+    draft = state.conversations.get(project.id);
+  const [picking, setPicking] = useState(false),
+    [pickerError, setPickerError] = useState<string>();
+  const alive = useRef(true);
+  const identity = useRef("");
+  identity.current = JSON.stringify(["conversation", project.id, draft?.id]);
+  useEffect(() => {
+    setPicking(false);
+    setPickerError(undefined);
+  }, [project.id, draft?.id]);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  if (!draft) return null;
+  const blocked = !ready || draft.busy || !!draft.pending || picking;
+  const done = async (check = false) => {
+    const basis = identity.current;
+    const conversation = await (check ? client.checkConversation(project.id) : client.createConversation(project.id));
+    if (conversation && alive.current && identity.current === basis) onCreated(conversation);
+  };
+  return (
+    <section className="creation-pane">
+      <h1 id="project-conversation-title">新建项目会话</h1>
+      <p className="muted">{project.name} · 创建后固定使用所选 Agent。</p>
+      <form
+        aria-labelledby="project-conversation-title"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void done();
+        }}
+      >
+        <div className="field">
+          <Label htmlFor="project-conversation-agent">Agent</Label>
+          <select
+            id="project-conversation-agent"
+            name="project-conversation-agent"
+            value={draft.agentId}
+            disabled={blocked}
+            required
+            onChange={(event) => client.editConversation(project.id, { agentId: event.target.value })}
+          >
+            {!draft.agentId && <option value="">选择 Agent</option>}
+            {agents.map((agent) => (
+              <option key={agent.id} value={agent.id}>
+                {agent.name ?? agent.id} · {agent.engine}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <Label htmlFor="project-conversation-name">会话名称</Label>
+          <Input
+            id="project-conversation-name"
+            name="project-conversation-name"
+            autoFocus
+            value={draft.title}
+            maxLength={100}
+            disabled={blocked}
+            onChange={(event) => client.editConversation(project.id, { title: event.target.value })}
+          />
+        </div>
+        <div className="field">
+          <Label htmlFor="project-conversation-cwd">工作目录</Label>
+          <Input
+            id="project-conversation-cwd"
+            name="project-conversation-cwd"
+            value={draft.cwd ?? project.cwd}
+            readOnly
+          />
+          <p className="field-hint">
+            {draft.cwd ? "本次会话使用单独选择的目录。" : "使用项目在服务端保存的当前默认目录。"}
+          </p>
+          <div className="form-actions">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={blocked}
+              onClick={() => {
+                const basis = identity.current;
+                setPicking(true);
+                setPickerError(undefined);
+                void bridge
+                  .chooseDirectory()
+                  .then(
+                    (cwd) => {
+                      if (cwd && alive.current && identity.current === basis)
+                        client.editConversation(project.id, { cwd });
+                    },
+                    () => {
+                      if (alive.current && identity.current === basis) setPickerError("无法选择目录，请重试。");
+                    },
+                  )
+                  .finally(() => {
+                    if (alive.current && identity.current === basis) setPicking(false);
+                  });
+              }}
+            >
+              选择其他目录
+            </Button>
+            {draft.cwd && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={blocked}
+                onClick={() => client.editConversation(project.id, { cwd: undefined })}
+              >
+                使用项目默认目录
+              </Button>
+            )}
+          </div>
+        </div>
+        {(draft.error || pickerError) && (
+          <p role="alert" className="form-error">
+            {draft.error ?? pickerError}
+          </p>
+        )}
+        <div className="form-actions">
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            返回项目
+          </Button>
+          {draft.pending ? (
+            <Button type="button" variant="outline" disabled={!ready || draft.busy} onClick={() => void done(true)}>
+              核对原会话
+            </Button>
+          ) : (
+            <Button type="submit" disabled={blocked || !draft.agentId}>
+              创建项目会话
+            </Button>
+          )}
+        </div>
+      </form>
+    </section>
+  );
+}

@@ -4,6 +4,11 @@ import type { DesktopBridge, DesktopBridgeWire } from "@cwb/desktop-contracts";
 
 export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
   return {
+    projects: (...args) => unwrap(wire.projects(...args)),
+    project: (...args) => unwrap(wire.project(...args)),
+    projectOperation: (...args) => unwrap(wire.projectOperation(...args)),
+    createProject: (...args) => unwrap(wire.createProject(...args)),
+    updateProject: (...args) => unwrap(wire.updateProject(...args)),
     ...connectRemoteDesktopBridge(wire),
     browserPageMetadata: (...args) => unwrap(wire.browserPageMetadata(...args)),
     browserReview: (...args) => unwrap(wire.browserReview(...args)),
