@@ -1,20 +1,24 @@
+import { BrowserCommandIpcClient } from "./command-ipc-port.js";
 import { randomUUID } from "node:crypto";
 import type {
   BrowserControlRequest,
   BrowserControlReceipt,
-  BrowserHostPort,
+  BrowserCommandHostPort,
+  BrowserCommandRequest,
+  BrowserCommandReceipt,
+  BrowserCommandIpc,
   BrowserIpcMessage,
   BrowserIpcMethod,
 } from "@cwb/runtime-core";
 import { isBrowserIpc } from "@cwb/runtime-core";
 export interface BrowserIpcChannel {
   readonly connected?: boolean;
-  send?(message: BrowserIpcMessage, callback: (error: Error | null) => void): boolean | void;
+  send?(message: BrowserIpcMessage | BrowserCommandIpc, callback: (error: Error | null) => void): boolean | void;
   on(event: "message" | "disconnect", listener: (...args: any[]) => void): unknown;
   removeListener(event: "message" | "disconnect", listener: (...args: any[]) => void): unknown;
 }
 /** Child side. Only the inherited owned-parent pipe is accepted, never an HTTP host registration. */
-export class IpcBrowserHost implements BrowserHostPort {
+export class IpcBrowserHost implements BrowserCommandHostPort {
   private online = true;
   private revoked = false;
   private pending = new Map<
@@ -26,6 +30,7 @@ export class IpcBrowserHost implements BrowserHostPort {
       request?: BrowserControlRequest;
     }
   >();
+  private commands: BrowserCommandIpcClient;
   private listeners = new Set<() => void>();
   private constructor(
     private readonly channel: BrowserIpcChannel,
@@ -33,6 +38,13 @@ export class IpcBrowserHost implements BrowserHostPort {
     private readonly runtimeInstanceId: string,
     private readonly timeoutMs: number,
   ) {
+    this.commands = new BrowserCommandIpcClient(
+      channel,
+      runtimeInstanceId,
+      instanceId,
+      (inspect) => this.online && (!this.revoked || inspect),
+      timeoutMs,
+    );
     channel.on("message", this.message);
     channel.on("disconnect", this.disconnect);
   }
@@ -86,6 +98,12 @@ export class IpcBrowserHost implements BrowserHostPort {
     if (!this.online || this.revoked) listener();
     return () => this.listeners.delete(listener);
   }
+  runCommand(request: BrowserCommandRequest): Promise<BrowserCommandReceipt> {
+    return this.commands.call("run", request);
+  }
+  inspectCommand(request: BrowserCommandRequest): Promise<BrowserCommandReceipt> {
+    return this.commands.call("inspect", request);
+  }
   grant(request: BrowserControlRequest): Promise<BrowserControlReceipt> {
     return this.control("grant", request);
   }
@@ -107,6 +125,7 @@ export class IpcBrowserHost implements BrowserHostPort {
     await this.call("close");
   }
   dispose(): void {
+    this.commands.dispose();
     this.listeners.clear();
     this.disconnect();
     this.channel.removeListener("message", this.message);
@@ -184,6 +203,7 @@ export class IpcBrowserHost implements BrowserHostPort {
   private revoke(error = new Error("Browser control revoked; outcome unknown")): void {
     if (this.revoked) return;
     this.revoked = true;
+    this.commands.revoke();
     for (const [id, entry] of this.pending) {
       // A still-connected original pipe may finish a strict close proof, even during logical revocation.
       if (!entry.request) continue;

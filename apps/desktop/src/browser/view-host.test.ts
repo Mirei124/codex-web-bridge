@@ -29,6 +29,13 @@ vi.mock("electron", () => ({
       }),
       isDestroyed: () => this.destroyed,
       isFocused: () => false,
+      throttling: true,
+      getBackgroundThrottling() {
+        return this.throttling;
+      },
+      setBackgroundThrottling(value: boolean) {
+        this.throttling = value;
+      },
       close: vi.fn(() => {
         queueMicrotask(() => {
           this.destroyed = true;
@@ -242,4 +249,31 @@ describe("visible browser host strict lifecycle", () => {
     control.hangLoad = false;
     await BrowserViewHost.closeOwned("never-load");
   });
+});
+it("restores activation before human ACK and accepts actual page destruction as the failed-reset cleanup proof", async () => {
+  const { host, view } = await fixture();
+  expect(view.webContents.throttling).toBe(false);
+  view.webContents.debugger.sendCommand.mockImplementation(async (method: string, params: { enabled: boolean }) => {
+    if (method === "Emulation.setFocusEmulationEnabled" && params.enabled === false)
+      throw Error("reset not acknowledged");
+    return {};
+  });
+  await expect(host.takeOver()).rejects.toThrow("尚未确认");
+  expect(host.state).toBe("fenced");
+  expect(view.webContents.throttling).toBe(true);
+  await host.close();
+  expect(view.webContents.isDestroyed()).toBe(true);
+  expect(host.state).toBe("closed");
+});
+it("re-enables rendering activation on a fresh generation after human release", async () => {
+  const { host, view } = await fixture();
+  await host.takeOver();
+  expect(view.webContents.throttling).toBe(true);
+  await host.finishHuman();
+  await host.grant();
+  expect(view.webContents.throttling).toBe(false);
+  const enabling = view.webContents.debugger.sendCommand.mock.calls.filter(
+    (call: any[]) => call[0] === "Emulation.setFocusEmulationEnabled" && call[1].enabled === true,
+  );
+  expect(enabling).toHaveLength(2);
 });

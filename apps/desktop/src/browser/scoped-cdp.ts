@@ -292,7 +292,7 @@ export class ScopedCdp {
       method.startsWith("Target.") ||
       method.startsWith("Browser.") ||
       !session ||
-      !domains.has(method.split(".")[0]!) ||
+      (!domains.has(method.split(".")[0]!) && method !== "Emulation.setFocusEmulationEnabled") ||
       [
         "DOM.setFileInputFiles",
         "Page.setWebLifecycleState",
@@ -302,6 +302,13 @@ export class ScopedCdp {
       ].includes(method)
     )
       throw new BrowserHostError("不支持此网页控制命令。");
+    // The main host owns activation for the current generation. CLI setup cannot clear it.
+    if (method === "Emulation.setFocusEmulationEnabled") {
+      if (Object.keys(params).length !== 1 || typeof params.enabled !== "boolean")
+        throw new BrowserHostError("网页激活参数无效。");
+      this.assertLive();
+      return {};
+    }
     // Background pages must not steal workbench focus through the automation client.
     if (method === "Page.bringToFront") return {};
     if (method === "Page.navigate") browserUrl(String(params.url));

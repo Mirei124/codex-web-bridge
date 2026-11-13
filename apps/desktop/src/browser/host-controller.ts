@@ -1,8 +1,15 @@
+import { BrowserCommandController } from "./command-controller.js";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { open } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import type { BrowserHostPort, BrowserControlRequest, BrowserControlReceipt } from "@cwb/runtime-core";
+import type {
+  BrowserCommandHostPort,
+  BrowserCommandRequest,
+  BrowserCommandReceipt,
+  BrowserControlRequest,
+  BrowserControlReceipt,
+} from "@cwb/runtime-core";
 import { isBrowserControl } from "@cwb/runtime-core";
 import type { ViewHostOptions } from "./view-host.js";
 import { BrowserViewHost } from "./view-host.js";
@@ -33,11 +40,14 @@ export async function browserExecutable(value: string | undefined): Promise<stri
     throw new Error("CWB_AGENT_BROWSER_EXECUTABLE 无法运行或版本不受支持；需要原生 agent-browser 0.38.2。");
   }
 }
-export interface DesktopBrowserHostPort extends BrowserHostPort {
+export interface DesktopBrowserHostPort extends BrowserCommandHostPort {
   bind(runtimeInstanceId: string): void;
   onDisconnected(listener: () => void): () => void;
 }
-type Page = Pick<BrowserViewHost, "generation" | "state" | "grant" | "release" | "takeOver" | "finishHuman" | "close">;
+type Page = Pick<
+  BrowserViewHost,
+  "generation" | "state" | "grant" | "release" | "takeOver" | "finishHuman" | "close" | "run"
+>;
 interface Entry {
   page?: Page;
   generation?: string;
@@ -53,6 +63,38 @@ export class BrowserHostController implements DesktopBrowserHostPort {
   private actions = new Map<string, { request: BrowserControlRequest; result: Promise<BrowserControlReceipt> }>();
   private flights = new Map<string, Promise<unknown>>();
   private listeners = new Set<() => void>();
+  private readonly commands = new BrowserCommandController({
+    validate: (request) => {
+      if (
+        request.hostInstanceId !== this.instanceId ||
+        request.runtimeInstanceId !== this.runtime ||
+        this.sealed ||
+        this.flights.has(request.agentId)
+      )
+        throw new BrowserHostError("浏览器宿主或控制状态已变化。");
+      const entry = this.entries.get(request.agentId);
+      if (
+        !entry?.page ||
+        !entry.owner ||
+        entry.owner.leaseId !== request.owner.leaseId ||
+        entry.owner.executionId !== request.owner.executionId ||
+        entry.owner.conversationId !== request.owner.conversationId ||
+        entry.owner.attempt !== request.owner.attempt ||
+        entry.generation !== request.generation ||
+        entry.page.state !== "agent"
+      )
+        throw new BrowserHostError("浏览器操作不属于当前占用。");
+    },
+    page: (request) => this.entries.get(request.agentId)!.page!,
+  });
+  runCommand(request: BrowserCommandRequest): Promise<BrowserCommandReceipt> {
+    return this.commands.run(request);
+  }
+  inspectCommand(request: BrowserCommandRequest): Promise<BrowserCommandReceipt> {
+    if (request.hostInstanceId !== this.instanceId || request.runtimeInstanceId !== this.runtime)
+      throw new BrowserHostError("浏览器宿主不匹配。");
+    return Promise.resolve(this.commands.inspect(request));
+  }
   private transitions = new Set<(agentId: string) => void>();
   onTransition(listener: (agentId: string) => void): () => void {
     this.transitions.add(listener);

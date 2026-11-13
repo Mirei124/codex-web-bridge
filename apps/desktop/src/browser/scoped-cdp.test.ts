@@ -184,3 +184,15 @@ it("acknowledges bringToFront without changing native workbench focus", async ()
   expect((await call("Page.bringToFront", {}, root)).result).toEqual({});
   expect(debugger_.sendCommand.mock.calls.some((call) => call[0] === "Page.bringToFront")).toBe(false);
 });
+it("keeps activation owned by main while validating CLI focus emulation session and exact parameters", async () => {
+  const { call, debugger_ } = await fixture();
+  const root = (await call("Target.attachToTarget", { targetId: "owned" })).result.sessionId;
+  expect((await call("Emulation.setFocusEmulationEnabled", { enabled: false }, root)).result).toEqual({});
+  expect((await call("Emulation.setFocusEmulationEnabled", { enabled: true }, "other-page")).error).toBeDefined();
+  expect(
+    (await call("Emulation.setFocusEmulationEnabled", { enabled: true, targetId: "other" }, root)).error,
+  ).toBeDefined();
+  expect((await call("Emulation.setFocusEmulationEnabled", { enabled: "true" }, root)).error).toBeDefined();
+  expect((await call("Emulation.setDeviceMetricsOverride", {}, root)).error).toBeDefined();
+  expect(debugger_.sendCommand.mock.calls.some((call) => call[0] === "Emulation.setFocusEmulationEnabled")).toBe(false);
+});

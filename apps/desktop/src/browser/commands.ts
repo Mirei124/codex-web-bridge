@@ -1,11 +1,5 @@
-export type BrowserCommand =
-  | { kind: "snapshot" }
-  | { kind: "navigate"; url: string }
-  | { kind: "click"; ref: string; snapshotId: string }
-  | { kind: "fill"; ref: string; snapshotId: string; text: string }
-  | { kind: "press"; key: "Enter" | "Tab" | "Escape" | "Backspace" | "ArrowDown" | "ArrowUp" }
-  | { kind: "scroll"; direction: "up" | "down"; pixels: number }
-  | { kind: "screenshot" };
+import { isBrowserCommand, browserCommandUrl, type BrowserCommand } from "@cwb/runtime-core";
+export type { BrowserCommand } from "@cwb/runtime-core";
 
 export class BrowserHostError extends Error {
   constructor(
@@ -18,26 +12,16 @@ export class BrowserHostError extends Error {
 }
 
 export function browserUrl(value: string): string {
-  if (typeof value !== "string" || value.length > 8192) throw new BrowserHostError("网页地址无效。");
-  const url = new URL(value);
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
-    throw new BrowserHostError("仅支持无内嵌凭据的 HTTP/HTTPS 网页。");
-  return url.href;
+  try {
+    return browserCommandUrl(value);
+  } catch (error) {
+    throw new BrowserHostError(error instanceof Error ? error.message : "网页地址无效。");
+  }
 }
 
 /** No selectors, raw JavaScript, extra CLI flags, upload or caller-selected paths. */
 export function commandArgs(command: BrowserCommand): string[] {
-  const keys: Record<BrowserCommand["kind"], string[]> = {
-    snapshot: ["kind"],
-    navigate: ["kind", "url"],
-    click: ["kind", "ref", "snapshotId"],
-    fill: ["kind", "ref", "snapshotId", "text"],
-    press: ["kind", "key"],
-    scroll: ["kind", "direction", "pixels"],
-    screenshot: ["kind"],
-  };
-  if (!command || !keys[command.kind] || Object.keys(command).some((key) => !keys[command.kind].includes(key)))
-    throw new BrowserHostError("不支持此浏览器操作。");
+  if (!isBrowserCommand(command)) throw new BrowserHostError("不支持此浏览器操作。");
   if (command.kind === "snapshot") return ["snapshot", "-i"];
   if (command.kind === "screenshot") return [];
   if (command.kind === "navigate") return ["open", browserUrl(command.url)];

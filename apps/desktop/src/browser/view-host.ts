@@ -1,3 +1,4 @@
+import { BrowserAutomationActivation } from "./automation-activation.js";
 import { isBrowserBackground } from "./view-layer.js";
 import { createHash } from "node:crypto";
 import type { View, WebContentsView, WebContents, Session } from "electron";
@@ -47,6 +48,7 @@ export class BrowserViewHost {
   private transport?: ScopedCdp;
   private driver?: AgentBrowserDriver;
   private session?: Session;
+  private activation?: BrowserAutomationActivation;
 
   private constructor(private readonly options: ViewHostOptions) {}
   /** Main-only presentation handle; never crosses preload. */
@@ -87,6 +89,7 @@ export class BrowserViewHost {
       });
       host.session = host.view.webContents.session;
       host.contents = host.view.webContents;
+      host.activation = new BrowserAutomationActivation(host.contents);
       host.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
       host.session.setPermissionCheckHandler(() => false);
       host.session.setDevicePermissionHandler(() => false);
@@ -119,6 +122,7 @@ export class BrowserViewHost {
     if (!this.contents || this.contents.isDestroyed()) throw new BrowserHostError("浏览器页面已关闭。");
     // A revoked generation keeps cleanup handles until their strict close succeeds.
     await this.driver?.close();
+    await this.activation?.restore();
     await this.transport?.close();
     this.assertStarting();
     this.transport = new ScopedCdp(this.contents.debugger);
@@ -133,6 +137,8 @@ export class BrowserViewHost {
     this.driver = new AgentBrowserDriver(this.transport, this.options.driver);
     await this.driver.start();
     this.assertStarting();
+    await this.activation?.enable();
+    this.assertStarting();
     this.state_ = "agent";
   }
   /** A new lease always creates a fresh transport/ticket namespace on the SAME existing page. */
@@ -144,6 +150,7 @@ export class BrowserViewHost {
       this.state_ = "fenced";
       this.transport?.fence();
       await this.driver?.stop();
+      await this.activation?.restore();
       await this.transport?.close();
       throw error;
     });
@@ -185,6 +192,7 @@ export class BrowserViewHost {
   }
   private async performTakeOver(): Promise<void> {
     await this.driver?.stop();
+    await this.activation?.restore();
     await this.transport?.close();
     this.state_ = "human";
   }
@@ -206,6 +214,12 @@ export class BrowserViewHost {
   }
   private async performClose(): Promise<void> {
     await this.driver?.close();
+    let restorationError: unknown;
+    try {
+      await this.activation?.restore();
+    } catch (error) {
+      restorationError = error;
+    }
     await this.transport?.close();
     if (this.view) {
       if (this.attached) {
@@ -228,6 +242,9 @@ export class BrowserViewHost {
       }
       if (this.contents && !this.contents.isDestroyed()) throw new BrowserHostError("浏览器网页尚未关闭。", "unknown");
     }
+    if (this.contents?.isDestroyed()) this.activation?.destroyed();
+    // A crashed renderer may not acknowledge reset; only actual WC destruction can replace that ACK.
+    if (restorationError && this.activation?.active) throw restorationError;
     this.session?.removeListener("will-download", this.onDownload);
     this.state_ = "closed";
     owners.delete(this.options.agentId);

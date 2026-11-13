@@ -1,8 +1,9 @@
-import { isBrowserIpc, type BrowserIpcMessage } from "@cwb/runtime-core";
+import { BrowserCommandIpcParent } from "./command-ipc-parent.js";
+import { isBrowserIpc, type BrowserIpcMessage, type BrowserCommandIpc } from "@cwb/runtime-core";
 import type { DesktopBrowserHostPort } from "./host-controller.js";
 export interface BrowserParentChannel {
   readonly connected: boolean;
-  send(message: BrowserIpcMessage, callback: (error: Error | null) => void): unknown;
+  send(message: BrowserIpcMessage | BrowserCommandIpc, callback: (error: Error | null) => void): unknown;
   on(event: "message", listener: (message: unknown) => void): unknown;
   removeListener(event: "message", listener: (message: unknown) => void): unknown;
 }
@@ -11,11 +12,17 @@ export class BrowserIpcParent {
   private runtime?: string;
   private closed = false;
   private active = 0;
+  private commands: BrowserCommandIpcParent;
   private unsubscribe?: () => void;
   constructor(
     private readonly channel: BrowserParentChannel,
     private readonly host?: DesktopBrowserHostPort,
   ) {
+    this.commands = new BrowserCommandIpcParent(
+      channel,
+      host,
+      (runtime, instance) => !this.closed && this.runtime === runtime && this.host?.instanceId === instance,
+    );
     channel.on("message", this.message);
     this.unsubscribe = host?.onDisconnected(() => {
       if (this.runtime)
@@ -32,6 +39,7 @@ export class BrowserIpcParent {
   }
   dispose(): void {
     this.closed = true;
+    this.commands.dispose();
     this.channel.removeListener("message", this.message);
     this.unsubscribe?.();
   }

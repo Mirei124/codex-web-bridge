@@ -14,3 +14,6 @@ export * from "./group-contracts.js";
 export * from "./browser-contracts.js";
 
 export * from "./browser-ipc.js";
+
+export * from "./browser-commands.js";
+export * from "./browser-command-ipc.js";
