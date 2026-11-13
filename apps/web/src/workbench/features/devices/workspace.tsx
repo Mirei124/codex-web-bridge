@@ -1,3 +1,4 @@
+import { RemoteAgentDocuments } from "../agent-documents/remote-page";
 import { RemoteKnowledge } from "../knowledge/remote-page";
 import { RemoteResources } from "../resources/remote-page";
 import { useEffect, useMemo, useRef, useState, useCallback, useId, type Dispatch, type SetStateAction } from "react";
@@ -420,6 +421,16 @@ export function RemoteWorkspace({
         ready={canWrite && !busy}
         deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
         onClose={() => setPanel("conversation")}
+      />
+      <RemoteAgentDocuments
+        devices={client}
+        workspace={workspace}
+        agent={agent}
+        connected={connected}
+        generation={connectionGeneration}
+        active={visible && panel === "agent"}
+        ready={canWrite && !busy}
+        deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
       />
       <RemoteResources
         devices={client}

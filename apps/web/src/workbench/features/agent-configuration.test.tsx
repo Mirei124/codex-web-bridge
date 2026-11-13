@@ -1,15 +1,16 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AgentConfiguration, type AgentDrafts } from "./agent-configuration";
+import { AgentDocumentsClient } from "./agent-documents/client";
+import { AgentConfiguration } from "./agent-configuration";
 import { makeBridge } from "../test-bridge";
 afterEach(cleanup);
 const agent = { id: "a", engine: "codex", name: "研究助理" };
 describe("authoritative Agent document editors", () => {
   it("preserves a draft on external conflict and requires comparison before saving with a new hash", async () => {
     const { bridge } = makeBridge();
-    const drafts: AgentDrafts = new Map();
-    render(<AgentConfiguration bridge={bridge} agent={agent} drafts={drafts} />);
+    const client = new AgentDocumentsClient(bridge);
+    render(<AgentConfiguration client={client} agent={agent} />);
     const input = await screen.findByLabelText("提示词");
     fireEvent.change(input, { target: { value: "local draft" } });
     bridge.saveAgentDocument.mockRejectedValueOnce(Object.assign(new Error("文件已变化"), { statusCode: 409 }));
@@ -36,14 +37,53 @@ describe("authoritative Agent document editors", () => {
   });
   it("keeps unsaved Agent drafts across unmount/selection changes and shows the fixed file path", async () => {
     const { bridge } = makeBridge();
-    const drafts: AgentDrafts = new Map();
-    const first = render(<AgentConfiguration bridge={bridge} agent={agent} drafts={drafts} />);
+    const client = new AgentDocumentsClient(bridge);
+    const first = render(<AgentConfiguration client={client} agent={agent} />);
     fireEvent.change(await screen.findByLabelText("Memory"), { target: { value: "unsaved memory" } });
-    await waitFor(() => expect(drafts.get("a:memory")?.draft).toBe("unsaved memory"));
+    await waitFor(() => expect(client.draft("a", "memory")?.draft).toBe("unsaved memory"));
     first.unmount();
-    render(<AgentConfiguration bridge={bridge} agent={agent} drafts={drafts} />);
+    render(<AgentConfiguration client={client} agent={agent} />);
     expect(await screen.findByLabelText("Memory")).toHaveValue("unsaved memory");
     expect(screen.getByText("/data/agents/a/memory.md")).toBeVisible();
     expect(screen.getByText("仅编辑保存，不会自动加入模型上下文。")).toBeVisible();
   });
+});
+
+it("keeps an unknown save locked after the editor unmounts and only confirms the original submitted content", async () => {
+  const { bridge } = makeBridge(),
+    client = new AgentDocumentsClient(bridge);
+  let reject!: (error: unknown) => void;
+  const pending = {
+    promise: new Promise<import("@cwb/runtime-core").AgentDocument>((_, no) => {
+      reject = no;
+    }),
+    reject: (error: unknown) => reject(error),
+  };
+  const first = render(<AgentConfiguration client={client} agent={agent} />);
+  fireEvent.change(await screen.findByLabelText("Memory"), { target: { value: "original submission" } });
+  bridge.saveAgentDocument.mockReturnValue(pending.promise);
+  bridge.agentDocuments.mockRejectedValue(Error("offline"));
+  fireEvent.click(screen.getByRole("button", { name: "保存Memory" }));
+  fireEvent.change(screen.getByLabelText("Memory"), { target: { value: "later unsaved" } });
+  first.unmount();
+  pending.reject(Error("lost acknowledgement"));
+  await waitFor(() => expect(client.draft("a", "memory")?.submitted?.text).toBe("original submission"));
+  render(<AgentConfiguration client={client} agent={agent} />);
+  expect(screen.getByLabelText("Memory")).toHaveValue("later unsaved");
+  expect(screen.getByRole("button", { name: "保存Memory" })).toBeDisabled();
+  await screen.findByText("offline");
+  fireEvent.click(screen.getByRole("button", { name: "只读核对Memory" }));
+  await waitFor(() => expect(bridge.agentDocuments.mock.calls.length).toBeGreaterThanOrEqual(3));
+  expect(screen.getByRole("button", { name: "保存Memory" })).toBeDisabled();
+  expect(bridge.saveAgentDocument).toHaveBeenCalledOnce();
+  bridge.agentDocuments.mockResolvedValue({
+    agentId: "a",
+    prompt: { field: "prompt", text: "", hash: "a".repeat(64) },
+    memory: { field: "memory", text: "original submission", hash: "c".repeat(64) },
+    paths: { prompt: "/data/a/prompt.md", memory: "/data/a/memory.md" },
+    writes: [],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "读取最新文件" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存Memory" })).toBeEnabled());
+  expect(screen.getByLabelText("Memory")).toHaveValue("later unsaved");
 });

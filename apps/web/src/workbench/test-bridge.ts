@@ -320,7 +320,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
       hash: "b".repeat(64),
       path: `/data/knowledge/${input.id}.md`,
     })),
-    agentDocuments: vi.fn(async (agentId: string) => ({
+    agentDocuments: vi.fn<DesktopBridge["agentDocuments"]>(async (agentId: string) => ({
       agentId,
       prompt: { field: "prompt" as const, text: "", hash: "a".repeat(64) },
       memory: { field: "memory" as const, text: "", hash: "b".repeat(64) },

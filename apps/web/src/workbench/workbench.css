@@ -406,7 +406,8 @@ p {
 .workspace-header > div {
   min-width: 0;
 }
-.workspace-header h1 {
+.workspace-header h1,
+.agent-configuration > .workspace-header h2 {
   font-size: 17px;
   font-weight: 600;
 }

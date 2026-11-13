@@ -11,7 +11,8 @@ import { Badge } from "./components/ui/badge";
 import { useWorkbench } from "./use-workbench";
 import { CreateAgent, CreateConversation } from "./features/create-forms";
 import { ConversationView } from "./features/conversation";
-import { AgentConfiguration, type AgentDrafts } from "./features/agent-configuration";
+import { AgentDocumentsClient } from "./features/agent-documents/client";
+import { AgentConfiguration } from "./features/agent-configuration";
 import { KnowledgeClient } from "./features/knowledge/client";
 import { KnowledgePage } from "./features/knowledge-page";
 import { CronClient } from "./features/cron/client";
@@ -66,7 +67,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const bindingDrafts = useRef<BindingDrafts>(new Map());
   const [configurationEpoch, setConfigurationEpoch] = useState(0);
   const [agentBinding, setAgentBinding] = useState<{ agentId: string; configurationId: string | null }>();
-  const agentDrafts = useRef<AgentDrafts>(new Map());
+  const agentDocumentsClient = useMemo(() => new AgentDocumentsClient(bridge), [bridge]);
   const { desktop, snapshot, error, refresh } = useWorkbench(bridge);
   const [selectedAgent, setSelectedAgent] = useState<string>();
   const [selectedConversation, setSelectedConversation] = useState<string>();
@@ -631,9 +632,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         ) : mode === "agent-configuration" && agent ? (
           <AgentConfiguration
             key={agent.id}
-            bridge={bridge}
+            client={agentDocumentsClient}
             agent={agent}
-            drafts={agentDrafts.current}
+            ready={ready}
             connection={
               <>
                 <EngineBinding
