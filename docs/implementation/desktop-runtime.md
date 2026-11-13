@@ -30,6 +30,10 @@ CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm --filter @cwb/desktop dev
 Windows 对应 `%APPDATA%/cwb_workbench`。初始化在 single-instance 锁之前完成，新建目录模式为
 0700（Windows 权限遵循系统 ACL）；不读取、搬动或兼容旧的 `CWB Workbench` 数据目录。
 
+2026-11-13 的默认路径修改检查点为 `47cb08f`。主 Agent 用生产启动前缀和实际 Electron，
+在隔离临时 HOME/XDG 中独立确认默认目录、显式覆盖、显示名称及目录 0700；没有启动服务
+或读取用户旧目录。Linux 实测通过，其他平台路径按 Electron appData 解析，安装包仍待验收。
+
 QA 可设置 `CWB_DESKTOP_DATA_DIR=/tmp/独立测试目录`，同时隔离 Electron userData/profile/single-instance 锁与 runtime 数据。不要对测试使用真实用户 profile。测试 CDP 端口仅由开发启动参数显式开启；生产代码不默认开启调试端口或禁用 Chromium sandbox。
 
 这是开发运行方案，不是已完成打包交付。发布安装包必须随应用提供独立 Node/服务产物及匹配 ABI 的原生依赖，或另外验证 utilityProcess 构建策略；尚未承诺终端用户无需安装系统 Node。

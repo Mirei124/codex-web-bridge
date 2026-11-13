@@ -54,3 +54,10 @@ Agent，在 Memory 输入未保存草稿，外部编辑对应 memory.md 后点�
 
 该次桌面测试使用审批协议 fixture，不调用外部模型；前述真实 Codex prompt A/B/A
 测试单独证明提示词生效。此补证不代表 macOS 安装包或 Skills/MCP 已验收。
+
+## 远端入口与共享保存状态
+
+2026-11-13 已补齐 SSH 设备的 Agent 文档编辑。共享客户端修正了未知保存后读回失败仍可
+重提、编辑器卸载后丢失保存完成状态的问题；按字段保留原提交与后续草稿。产品语义保持
+不变，独立真实 SSH、Codex A/B/A 和 Electron 验收见
+[远端 Agent 文档配置](remote-agent-documents.md)。
