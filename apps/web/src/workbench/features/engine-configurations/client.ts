@@ -108,6 +108,12 @@ export class EngineConfigurationsClient {
   private listeners = new Set<() => void>();
   private reads = 0;
   private draftVersion = 0;
+  private deletedIds = new Set<string>();
+  private withoutDraft(id?: string) {
+    const drafts = { ...this.state.drafts };
+    if (id) delete drafts[id];
+    return drafts;
+  }
   onChanged: () => void = () => {};
   constructor(readonly bridge: EngineConfigurationsBridge) {}
   getState = () => this.state;
@@ -169,10 +175,12 @@ export class EngineConfigurationsClient {
   async refresh() {
     const ticket = ++this.reads;
     const incoming = await this.bridge.engineConfigurations();
-    const values = incoming.map((value) => {
-      const previous = this.state.profiles.find((item) => item.id === value.id);
-      return previous && previous.revision > value.revision ? previous : value;
-    });
+    const values = incoming
+      .filter((value) => !this.deletedIds.has(value.id))
+      .map((value) => {
+        const previous = this.state.profiles.find((item) => item.id === value.id);
+        return previous && previous.revision > value.revision ? previous : value;
+      });
     if (ticket === this.reads) {
       const current = this.state.draft,
         latest = values.find((v) => v.id === current.id);
@@ -281,7 +289,15 @@ export class EngineConfigurationsClient {
         if (!knownRejection(error)) this.update({ unknownDelete: target, unknownChecked: false });
         throw error;
       }
-      this.update({ draft: fresh(target.engine), confirmDelete: false, notice: "配置已删除。" });
+      this.deletedIds.add(target.id);
+      this.reads++;
+      this.update({
+        drafts: this.withoutDraft(target.id),
+        profiles: this.state.profiles.filter((value) => value.id !== target.id),
+        draft: fresh(target.engine),
+        confirmDelete: false,
+        notice: "配置已删除。",
+      });
       this.onChanged();
       await this.refresh();
     });
@@ -306,6 +322,7 @@ export class EngineConfigurationsClient {
       unknownChecked: false,
       confirmDelete: false,
       latest: undefined,
+      drafts: this.withoutDraft(id),
       draft: current ? edit(current) : fresh(this.state.draft.engine),
       notice: "已结束本次未确认编辑；不代表原操作已撤销或未执行，请以当前配置为准。",
     });
@@ -354,13 +371,12 @@ export class EngineConfigurationsClient {
         drafts: { ...this.state.drafts, [this.state.draft.id]: this.state.draft },
       });
     this.onChanged();
-    let values = this.state.profiles;
     try {
-      values = await this.refresh();
+      await this.refresh();
     } catch (error) {
       this.update({ error: errorMessage(error, "原导入已确认，暂时无法刷新当前配置列表。") });
     }
-    const current = values.find((v) => v.id === value.id);
+    const current = this.state.profiles.find((v) => v.id === value.id);
     if (auth) {
       const draft = this.state.draft;
       if (draft.id === value.id && current) {
@@ -398,7 +414,14 @@ export class EngineConfigurationsClient {
         return;
       }
       if (receipt.state === "deleted") {
+        this.deletedIds.add(receipt.reference.id);
+        this.reads++;
         this.update({
+          drafts: this.withoutDraft(receipt.reference.id),
+          profiles: this.state.profiles.filter((profile) => profile.id !== receipt.reference.id),
+          ...(this.state.draft.id === receipt.reference.id
+            ? { draft: fresh(receipt.engine), latest: undefined, confirmDelete: false }
+            : {}),
           authImport: auth ? undefined : this.state.authImport,
           preview: auth ? this.state.preview : undefined,
           importUnknown: false,

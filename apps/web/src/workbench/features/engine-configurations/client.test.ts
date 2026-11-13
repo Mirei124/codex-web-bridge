@@ -138,3 +138,67 @@ it("recovers auth confirmation from its journal index even when the profile is m
   });
   expect(f.client.getState().authImport).toBeUndefined();
 });
+
+it("uses the final projection when a superseded import refresh returns after a newer deletion read", async () => {
+  const f = await fixture();
+  f.client.select();
+  f.client.change("name", "keep manual draft");
+  const originalDraft = f.client.getState().draft.id;
+  f.client.patch("preview", { id: "preview", supported: true, authentication: "api-key", issues: [], exclusions: [] });
+  f.bridge.confirmCodexImport.mockRejectedValue(Error("lost"));
+  await f.client.confirmImport();
+  f.bridge.engineImportReceipt.mockResolvedValue({
+    engine: "codex",
+    previewId: "preview",
+    state: "confirmed",
+    reference: { id: summary.id, revision: 1 },
+    configuration: summary,
+  });
+  const old = deferred<EngineConfigurationSummary[]>();
+  f.bridge.engineConfigurations.mockReturnValueOnce(old.promise).mockResolvedValue([]);
+  const checking = f.client.checkImport();
+  await import("../../test-bridge").then((m) => m.flush());
+  await f.client.refresh();
+  old.resolve([summary]);
+  await checking;
+  expect(f.client.getState().profiles).toEqual([]);
+  expect(f.client.getState().draft).toMatchObject({ id: originalDraft, name: "keep manual draft" });
+});
+it("scrubs private draft caches when finishing unknown edits and after known or receipt-proven deletion", async () => {
+  const f = await fixture();
+  f.client.patch("drafts", {
+    [summary.id]: { ...f.client.getState().draft, key: "cached private key", auth: "api-key" },
+  });
+  f.client.change("name", "edited");
+  f.bridge.updateEngineConfiguration.mockRejectedValue(Error("lost"));
+  await f.client.save();
+  await f.client.checkUnknown();
+  f.client.finishUnknown();
+  expect(f.client.getState().drafts[summary.id]).toBeUndefined();
+  expect(f.client.getState().draft.key).toBe("");
+  f.client.patch("drafts", { [summary.id]: { ...f.client.getState().draft, key: "cached private key" } });
+  f.bridge.deleteEngineConfiguration.mockResolvedValue(undefined);
+  await f.client.remove();
+  expect(f.client.getState().drafts[summary.id]).toBeUndefined();
+  expect(f.client.getState().profiles).toEqual([]);
+  expect(f.client.getState().draft.id).not.toBe(summary.id);
+  const second = await fixture();
+  second.client.patch("drafts", { [summary.id]: { ...second.client.getState().draft, key: "cached private key" } });
+  second.client.patch("authImport", {
+    id: summary.id,
+    revision: 1,
+    preview: { id: "auth", supported: true, authentication: "chatgpt", issues: [], exclusions: [] },
+    unknown: true,
+  });
+  second.bridge.engineImportReceipt.mockResolvedValue({
+    engine: "codex",
+    configurationId: summary.id,
+    previewId: "auth",
+    state: "deleted",
+    reference: { id: summary.id, revision: 2 },
+  });
+  await second.client.checkImport(true);
+  expect(second.client.getState().drafts[summary.id]).toBeUndefined();
+  expect(second.client.getState().draft.id).not.toBe(summary.id);
+  expect(second.client.getState().profiles).toEqual([]);
+});

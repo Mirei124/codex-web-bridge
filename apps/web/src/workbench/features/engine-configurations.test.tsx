@@ -296,3 +296,33 @@ it("keeps unknown login confirmation reachable when a later read no longer conta
   expect(bridge.confirmChatgptAuthImport).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "新建配置" })).toBeEnabled();
 });
+
+it("allows local draft typing while its own save makes the device unavailable for another submission", async () => {
+  const bridge = setup(),
+    { EngineConfigurationsClient } = await import("./engine-configurations/client"),
+    client = new EngineConfigurationsClient(bridge),
+    pending = deferred<EngineConfigurationSummary>();
+  bridge.createEngineConfiguration.mockReturnValue(pending.promise);
+  const view = render(<EngineConfigurations client={client} active ready onChanged={() => {}} />);
+  fill();
+  fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+  view.rerender(<EngineConfigurations client={client} active ready={false} onChanged={() => {}} />);
+  expect(screen.getByLabelText("配置名称")).toBeEnabled();
+  expect(screen.getByLabelText("API Key")).toBeEnabled();
+  expect(screen.getByRole("button", { name: "正在保存…" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "later name" } });
+  fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "later private key" } });
+  view.unmount();
+  const id = bridge.createEngineConfiguration.mock.calls[0][0].id;
+  bridge.engineConfigurations.mockResolvedValue([{ ...summary, id, revision: 1 }]);
+  pending.resolve({ ...summary, id, revision: 1 });
+  await waitFor(() => expect(client.getState().busy).toBe(false));
+  expect(client.getState().draft).toMatchObject({
+    id,
+    revision: 1,
+    name: "later name",
+    key: "later private key",
+    auth: "api-key",
+  });
+  expect(bridge.createEngineConfiguration).toHaveBeenCalledOnce();
+});

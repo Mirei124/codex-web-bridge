@@ -328,7 +328,7 @@ export function EngineConfigurations({
                   </Button>
                 </div>
               )}
-              <fieldset disabled={client.locked() || !ready}>
+              <fieldset disabled={client.locked() || (!ready && !busy)}>
                 <div className="field">
                   <Label htmlFor="profile-engine">配置引擎</Label>
                   <select
