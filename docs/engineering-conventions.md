@@ -52,6 +52,11 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
   with that attribute passed component tests but failed the real Electron axe audit;
   use a named region when the preview needs its own accessible name.
 
+- Fastify's current AJV configuration can remove unknown fields before a handler runs.
+  For strict capability/identity inputs, reject unsupported fields before schema coercion
+  (for example in route `preValidation`); `additionalProperties: false` alone does not
+  prove rejection. Verify unknown-field behavior through the real HTTP route.
+
 - Empty-body web requests must not send `Content-Type: application/json`, or Fastify can reject them before lifecycle handlers run.
 - Create-thread defaults belong on the server, not in browser-local storage.
 - Runtime settings changed through the running server must be persisted and marked as restart-required; the request handler must not try to replace its own daemon process.
