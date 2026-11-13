@@ -356,7 +356,7 @@ export class EngineConfigurationsClient {
               ...(knownRejection(error) ? { preview: undefined } : {}),
             },
           });
-        else this.update({ importUnknown: !knownRejection(error) });
+        else this.update({ importUnknown: !knownRejection(error), ...(!knownRejection(error) ? { preview } : {}) });
         throw error;
       }
     });

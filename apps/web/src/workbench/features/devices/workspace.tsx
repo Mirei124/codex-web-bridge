@@ -1,3 +1,4 @@
+import { RemoteEngineConfigurations } from "../engine-configurations/remote-page";
 import { RemoteAgentDocuments } from "../agent-documents/remote-page";
 import { RemoteKnowledge } from "../knowledge/remote-page";
 import { RemoteResources } from "../resources/remote-page";
@@ -14,10 +15,16 @@ import { WorkspaceSidebar } from "../workspace/sidebar";
 import { RemoteProjects, type ProjectRequest } from "../projects/remote-page";
 import { engineName } from "../engine-label";
 import { DirectoryPicker } from "./directory-picker";
-import { RemoteProfileForm } from "./profile-form";
 import { knownRejection, type DevicesClient, type DeviceWorkspace } from "./client";
 type Panel =
-  "conversation" | "agent" | "new-agent" | "new-conversation" | "profile" | "projects" | "resources" | "knowledge";
+  | "conversation"
+  | "agent"
+  | "new-agent"
+  | "new-conversation"
+  | "projects"
+  | "resources"
+  | "knowledge"
+  | "engine-configurations";
 interface Unconfirmed {
   input: string;
   id: string;
@@ -48,6 +55,7 @@ export function RemoteWorkspace({
   const [projectRequest, setProjectRequest] = useState<ProjectRequest>(),
     [projectPicking, setProjectPicking] = useState(false);
   const [resourcePicking, setResourcePicking] = useState(false);
+  const [enginePicking, setEnginePicking] = useState(false);
   const projectNonce = useRef(0);
   const [workspaceOpen, setWorkspaceOpen] = useState(true),
     [directoryEpoch, setDirectoryEpoch] = useState(0);
@@ -79,7 +87,6 @@ export function RemoteWorkspace({
   const [uncertainSends, setUncertainSends] = useState<Record<string, Unconfirmed>>({});
   const [uncertainSteers, setUncertainSteers] = useState<Record<string, Unconfirmed | undefined>>({});
   const [selectionGeneration, setSelectionGeneration] = useState(connectionGeneration);
-  const [profileLocked, setProfileLocked] = useState(false);
   const [formReviewed, setFormReviewed] = useState(false);
   const [uncertainActions, setUncertainActions] = useState<Record<string, boolean>>({});
   const [unknownForm, setUnknownForm] = useState(false);
@@ -94,9 +101,9 @@ export function RemoteWorkspace({
     };
   }, []);
   useEffect(() => {
-    pollPaused(!!directoryFor || projectPicking || resourcePicking);
+    pollPaused(!!directoryFor || projectPicking || resourcePicking || enginePicking);
     return () => pollPaused(false);
-  }, [directoryFor, projectPicking, resourcePicking, pollPaused]);
+  }, [directoryFor, projectPicking, resourcePicking, enginePicking, pollPaused]);
   // Grants belong to a transport generation: disconnect always invalidates a selected receipt.
   useEffect(() => {
     if (!connected) {
@@ -123,7 +130,7 @@ export function RemoteWorkspace({
     setError(undefined);
   };
   const begin = (next: Panel) => {
-    if (unknownForm || profileLocked || formBusy) return;
+    if (unknownForm || formBusy) return;
     setFormReviewed(false);
     setPanel(next);
     setNewId(crypto.randomUUID());
@@ -227,7 +234,7 @@ export function RemoteWorkspace({
         <div>
           <Label htmlFor={`${workspaceId}-remote-agent`}>远端 Agent</Label>
           <select
-            disabled={unknownForm || profileLocked || formBusy}
+            disabled={unknownForm || formBusy}
             id={`${workspaceId}-remote-agent`}
             value={agentId ?? ""}
             onChange={(event) => selectAgent(event.target.value)}
@@ -243,7 +250,7 @@ export function RemoteWorkspace({
         <div>
           <Label htmlFor={`${workspaceId}-remote-conversation`}>远端会话</Label>
           <select
-            disabled={unknownForm || profileLocked || formBusy}
+            disabled={unknownForm || formBusy}
             id={`${workspaceId}-remote-conversation`}
             value={conversationId ?? ""}
             onChange={(event) => {
@@ -265,7 +272,7 @@ export function RemoteWorkspace({
           <Button
             type="button"
             variant="outline"
-            disabled={!connected || unknownForm || profileLocked || formBusy}
+            disabled={!connected || unknownForm || formBusy}
             onClick={() => setPanel("knowledge")}
           >
             知识库
@@ -273,7 +280,7 @@ export function RemoteWorkspace({
           <Button
             type="button"
             variant="outline"
-            disabled={!connected || unknownForm || profileLocked || formBusy}
+            disabled={!connected || unknownForm || formBusy}
             onClick={() => setPanel("resources")}
           >
             资源库
@@ -281,7 +288,7 @@ export function RemoteWorkspace({
           <Button
             type="button"
             variant="outline"
-            disabled={!connected || unknownForm || profileLocked || formBusy}
+            disabled={!connected || unknownForm || formBusy}
             onClick={() => {
               setProjectRequest({ nonce: ++projectNonce.current });
               setPanel("projects");
@@ -292,15 +299,15 @@ export function RemoteWorkspace({
           <Button
             type="button"
             variant="outline"
-            disabled={!canWrite || unknownForm || profileLocked || formBusy}
-            onClick={() => begin("profile")}
+            disabled={!canWrite || unknownForm || formBusy}
+            onClick={() => setPanel("engine-configurations")}
           >
-            新建连接配置
+            引擎配置
           </Button>
           <Button
             type="button"
             variant="outline"
-            disabled={!canWrite || unknownForm || profileLocked || formBusy}
+            disabled={!canWrite || unknownForm || formBusy}
             onClick={() => begin("new-agent")}
           >
             新建 Agent
@@ -310,14 +317,14 @@ export function RemoteWorkspace({
               <Button
                 type="button"
                 variant="outline"
-                disabled={!canWrite || unknownForm || profileLocked || formBusy}
+                disabled={!canWrite || unknownForm || formBusy}
                 onClick={() => begin("agent")}
               >
                 配置 Agent
               </Button>
               <Button
                 type="button"
-                disabled={!canWrite || unavailable || unknownForm || profileLocked || formBusy}
+                disabled={!canWrite || unavailable || unknownForm || formBusy}
                 onClick={() => {
                   if (panel === "conversation" && conversation?.projectId) {
                     setProjectRequest({
@@ -412,6 +419,17 @@ export function RemoteWorkspace({
           setPanel("conversation");
         }}
       />
+      <RemoteEngineConfigurations
+        devices={client}
+        workspace={workspace}
+        connected={connected}
+        generation={connectionGeneration}
+        active={visible && panel === "engine-configurations"}
+        ready={canWrite && !busy}
+        deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
+        onClose={() => setPanel("conversation")}
+        onPicking={setEnginePicking}
+      />
       <RemoteKnowledge
         devices={client}
         workspace={workspace}
@@ -445,15 +463,10 @@ export function RemoteWorkspace({
         onManage={() => setPanel("resources")}
         onPicking={setResourcePicking}
       />
-      {panel === "projects" || panel === "resources" || panel === "knowledge" ? null : panel === "profile" ? (
-        <RemoteProfileForm
-          onLock={setProfileLocked}
-          client={client}
-          target={target}
-          disabled={!canWrite || busy}
-          onDone={() => setPanel("conversation")}
-        />
-      ) : panel === "new-agent" ? (
+      {panel === "projects" ||
+      panel === "resources" ||
+      panel === "knowledge" ||
+      panel === "engine-configurations" ? null : panel === "new-agent" ? (
         <form
           className="device-form"
           aria-label="创建远端 Agent"

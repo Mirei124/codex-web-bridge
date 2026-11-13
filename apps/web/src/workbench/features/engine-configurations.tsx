@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore, useId } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type {
   EngineConfigurationInput,
@@ -27,7 +27,11 @@ export function EngineConfigurations({
   active,
   ready,
   onChanged,
+  deviceLabel,
+  headingLevel = 1,
 }: {
+  deviceLabel?: string;
+  headingLevel?: 1 | 2;
   bridge?: EngineConfigurationsBridge;
   client?: EngineConfigurationsClient;
   active: boolean;
@@ -39,6 +43,11 @@ export function EngineConfigurations({
     [providedClient, providedBridge],
   );
   client.onChanged = onChanged;
+  const prefix = useId(),
+    Heading = headingLevel === 1 ? "h1" : "h2",
+    Subheading = headingLevel === 1 ? "h2" : "h3",
+    PreviewHeading = headingLevel === 1 ? "h3" : "h4",
+    ExclusionsHeading = headingLevel === 1 ? "h4" : "h5";
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const {
     profiles,
@@ -97,11 +106,11 @@ export function EngineConfigurations({
     <section className="engine-configurations" hidden={!active} aria-label="引擎配置">
       <header className="workspace-header">
         <div>
-          <h1>引擎配置</h1>
+          <Heading>{deviceLabel ? `${deviceLabel}的引擎配置` : "引擎配置"}</Heading>
           <p>当前执行设备的连接配置 · Codex 与 Claude</p>
         </div>
         <div className="form-actions">
-          <Badge variant="outline">本机保存</Badge>
+          <Badge variant="outline">{deviceLabel ? "执行设备保存" : "本机保存"}</Badge>
           <Button
             type="button"
             variant="outline"
@@ -182,7 +191,7 @@ export function EngineConfigurations({
                 void save();
               }}
             >
-              <h2>{draft.revision === undefined ? "新建配置" : (current?.name ?? "编辑配置")}</h2>
+              <Subheading>{draft.revision === undefined ? "新建配置" : (current?.name ?? "编辑配置")}</Subheading>
               {(chatgpt || (authImport?.unknown && authImport.id === draft.id)) && (
                 <section className="engine-conflict" aria-label="ChatGPT 登录管理">
                   <p>
@@ -195,7 +204,7 @@ export function EngineConfigurations({
                     {current?.expiresAt ? ` · 到期 ${new Date(current.expiresAt).toLocaleString()}` : ""}
                   </p>
                   <p className="muted">
-                    请先在原生 Codex 中运行 codex login 重新登录，再选择新的
+                    请先在{deviceLabel ? "此执行设备的" : ""}原生 Codex 中运行 codex login 重新登录，再选择新的
                     auth.json。应用不会自动登录或刷新。后续新执行使用新凭据；待核对的执行请先在会话核对状态，不会自动重放。
                   </p>
                   <Button
@@ -215,8 +224,8 @@ export function EngineConfigurations({
                   </Button>
                   {authImport?.id === draft.id && (
                     <div>
-                      <Label htmlFor="chatgpt-auth-path">新的 auth.json</Label>
-                      <Input id="chatgpt-auth-path" readOnly value={authImport.path ?? ""} />
+                      <Label htmlFor={`${prefix}-chatgpt-auth-path`}>新的 auth.json</Label>
+                      <Input id={`${prefix}-chatgpt-auth-path`} readOnly value={authImport.path ?? ""} />
                       <Button
                         type="button"
                         variant="outline"
@@ -249,7 +258,13 @@ export function EngineConfigurations({
                       </Button>
                       {authImport.preview && (
                         <section aria-label="登录导入预览">
-                          <h3>{authImport.preview.supported ? "可以更新登录" : "当前无法更新登录"}</h3>
+                          <PreviewHeading>
+                            {authImport.unknown
+                              ? "原确认待核对"
+                              : authImport.preview.supported
+                                ? "可以更新登录"
+                                : "当前无法更新登录"}
+                          </PreviewHeading>
                           <p>
                             认证：ChatGPT 登录 · 模型：{authImport.preview.model ?? "未识别"} · 接口：
                             {authImport.preview.endpointOrigin ?? "未识别"}
@@ -330,9 +345,9 @@ export function EngineConfigurations({
               )}
               <fieldset disabled={client.locked() || (!ready && !busy)}>
                 <div className="field">
-                  <Label htmlFor="profile-engine">配置引擎</Label>
+                  <Label htmlFor={`${prefix}-profile-engine`}>配置引擎</Label>
                   <select
-                    id="profile-engine"
+                    id={`${prefix}-profile-engine`}
                     value={draft.engine}
                     disabled={busy || draft.revision !== undefined}
                     onChange={(event) => chooseEngine(event.target.value as Engine)}
@@ -343,9 +358,9 @@ export function EngineConfigurations({
                   <p className="muted">保存后引擎固定，Agent 只能选择相同引擎的配置。</p>
                 </div>
                 <div className="field">
-                  <Label htmlFor="engine-name">配置名称</Label>
+                  <Label htmlFor={`${prefix}-engine-name`}>配置名称</Label>
                   <Input
-                    id="engine-name"
+                    id={`${prefix}-engine-name`}
                     required
                     maxLength={120}
                     value={draft.name}
@@ -353,9 +368,9 @@ export function EngineConfigurations({
                   />
                 </div>
                 <div className="field">
-                  <Label htmlFor="engine-model">模型</Label>
+                  <Label htmlFor={`${prefix}-engine-model`}>模型</Label>
                   <Input
-                    id="engine-model"
+                    id={`${prefix}-engine-model`}
                     required
                     autoCapitalize="none"
                     autoCorrect="off"
@@ -365,11 +380,11 @@ export function EngineConfigurations({
                   />
                 </div>
                 <div className="field">
-                  <Label htmlFor="engine-url">
+                  <Label htmlFor={`${prefix}-engine-url`}>
                     {draft.engine === "claude" ? "Messages 服务地址" : "Responses 接口地址"}
                   </Label>
                   <Input
-                    id="engine-url"
+                    id={`${prefix}-engine-url`}
                     type="url"
                     required={draft.revision === undefined}
                     autoCapitalize="none"
@@ -384,9 +399,9 @@ export function EngineConfigurations({
                     value={chatgpt ? "https://chatgpt.com/backend-api/codex" : draft.baseUrl}
                     readOnly={chatgpt}
                     onChange={(event) => change("baseUrl", event.target.value)}
-                    aria-describedby="engine-url-hint"
+                    aria-describedby={`${prefix}-engine-url-hint`}
                   />
-                  <p id="engine-url-hint" className="muted">
+                  <p id={`${prefix}-engine-url-hint`} className="muted">
                     {chatgpt
                       ? "ChatGPT登录固定使用官方Codex接口，不能改为其他地址。"
                       : current
@@ -396,9 +411,9 @@ export function EngineConfigurations({
                 </div>
                 {draft.engine === "codex" && (
                   <div className="field">
-                    <Label htmlFor="engine-effort">推理档位</Label>
+                    <Label htmlFor={`${prefix}-engine-effort`}>推理档位</Label>
                     <select
-                      id="engine-effort"
+                      id={`${prefix}-engine-effort`}
                       value={draft.effort}
                       onChange={(event) => change("effort", event.target.value)}
                     >
@@ -413,9 +428,9 @@ export function EngineConfigurations({
                   </div>
                 )}
                 <div className="field">
-                  <Label htmlFor="engine-auth">认证方式</Label>
+                  <Label htmlFor={`${prefix}-engine-auth`}>认证方式</Label>
                   <select
-                    id="engine-auth"
+                    id={`${prefix}-engine-auth`}
                     disabled={chatgpt}
                     value={chatgpt ? "keep" : draft.auth}
                     onChange={(event) => change("auth", event.target.value)}
@@ -434,9 +449,9 @@ export function EngineConfigurations({
                 )}
                 {!chatgpt && draft.auth === "api-key" && (
                   <div className="field">
-                    <Label htmlFor="engine-key">API Key</Label>
+                    <Label htmlFor={`${prefix}-engine-key`}>API Key</Label>
                     <Input
-                      id="engine-key"
+                      id={`${prefix}-engine-key`}
                       type="password"
                       required
                       autoComplete="new-password"
@@ -509,16 +524,16 @@ export function EngineConfigurations({
             </form>
           ) : (
             <div className="engine-profile-form">
-              <h2>一次性导入</h2>
+              <Subheading>一次性导入</Subheading>
               <p className="muted">
                 只读选择的原生文件，预览后确认导入。之后不再跟踪或覆盖原生配置。Codex可导入API
                 Key或auth.json中的ChatGPT登录；登录失效后需在原生Codex重新登录，再显式导入。Claude 只读导入
                 settings.json 中明确的模型、服务地址与 API Key，不读取登录认证文件。
               </p>
               <div className="field">
-                <Label htmlFor="import-engine">导入引擎</Label>
+                <Label htmlFor={`${prefix}-import-engine`}>导入引擎</Label>
                 <select
-                  id="import-engine"
+                  id={`${prefix}-import-engine`}
                   value={importEngine}
                   disabled={busy || importUnknown}
                   onChange={(event) => {
@@ -532,10 +547,10 @@ export function EngineConfigurations({
                 </select>
               </div>
               <div className="field">
-                <Label htmlFor="native-config-path">
+                <Label htmlFor={`${prefix}-native-config-path`}>
                   {importEngine === "claude" ? "Claude settings.json" : "Codex config.toml"}
                 </Label>
-                <Input id="native-config-path" readOnly value={configPath ?? ""} />
+                <Input id={`${prefix}-native-config-path`} readOnly value={configPath ?? ""} />
                 <Button
                   type="button"
                   variant="outline"
@@ -557,8 +572,8 @@ export function EngineConfigurations({
               </div>
               {importEngine === "codex" && (
                 <div className="field">
-                  <Label htmlFor="native-auth-path">auth.json（可选）</Label>
-                  <Input id="native-auth-path" readOnly value={authPath ?? ""} />
+                  <Label htmlFor={`${prefix}-native-auth-path`}>auth.json（可选）</Label>
+                  <Input id={`${prefix}-native-auth-path`} readOnly value={authPath ?? ""} />
                   <div className="form-actions">
                     <Button
                       type="button"
@@ -610,7 +625,9 @@ export function EngineConfigurations({
               </Button>
               {preview && (
                 <section className="engine-import-preview" aria-label="导入预览">
-                  <h3>{preview.supported ? "可以导入" : "当前无法导入"}</h3>
+                  <PreviewHeading>
+                    {importUnknown ? "原确认待核对" : preview.supported ? "可以导入" : "当前无法导入"}
+                  </PreviewHeading>
                   <dl>
                     <dt>模型</dt>
                     <dd>{preview.model ?? "未识别"}</dd>
@@ -638,7 +655,7 @@ export function EngineConfigurations({
                   )}
                   {preview.exclusions.length > 0 && (
                     <>
-                      <h4>不会导入的设置</h4>
+                      <ExclusionsHeading>不会导入的设置</ExclusionsHeading>
                       <ul>
                         {preview.exclusions.map((value, index) => (
                           <li key={index}>{value}</li>

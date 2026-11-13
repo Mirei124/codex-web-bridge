@@ -3096,3 +3096,27 @@ p {
   height: auto;
   min-height: 30rem;
 }
+
+.remote-workspace > .remote-engine-configurations {
+  flex: none;
+  min-width: 0;
+}
+.remote-engine-configurations > .engine-configurations {
+  height: auto;
+  overflow: visible;
+}
+.remote-engine-configurations .workspace-header h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.remote-source-entry {
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.engine-operation-index {
+  overflow-wrap: anywhere;
+  margin-block: 0.75rem;
+}
