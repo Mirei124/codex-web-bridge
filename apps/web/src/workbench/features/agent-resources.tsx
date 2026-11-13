@@ -6,12 +6,15 @@ export function AgentResources({
   agentId,
   ready,
   onManage,
+  headingLevel = 2,
 }: {
+  headingLevel?: 2 | 3;
   client: ResourceClient;
   agentId: string;
   ready: boolean;
   onManage: () => void;
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const state = useSyncExternalStore(client.subscribe, client.getState),
     draft = state.agents.get(agentId),
     resources = client.summaries(),
@@ -37,7 +40,7 @@ export function AgentResources({
       }}
     >
       <header>
-        <h2 id="agent-resources-title">启用资源</h2>
+        <Heading id="agent-resources-title">启用资源</Heading>
         <Button type="button" variant="ghost" onClick={onManage}>
           管理资源库
         </Button>

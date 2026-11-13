@@ -10,12 +10,15 @@ export function ResourceEditor({
   draft,
   summary,
   ready,
+  headingLevel = 2,
 }: {
   client: ResourceClient;
   draft: ResourceDraft;
   summary?: ResourceSummary;
   ready: boolean;
+  headingLevel?: 2 | 3;
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const [deleting, setDeleting] = useState(false),
     errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -37,10 +40,10 @@ export function ResourceEditor({
             <Badge variant="outline">
               {draft.kind === "skill" ? "Skill" : draft.transport === "stdio" ? "MCP · stdio" : "MCP · HTTP"}
             </Badge>
-            <h2 id="resource-editor-title">
+            <Heading id="resource-editor-title">
               {draft.revision ? "编辑登记" : "登记"}
               {draft.kind === "skill" ? " Skill" : " MCP"}
-            </h2>
+            </Heading>
           </div>
           {draft.revision && (
             <Button type="button" variant="ghost" disabled={locked} onClick={() => setDeleting((value) => !value)}>

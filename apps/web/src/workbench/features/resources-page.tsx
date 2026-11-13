@@ -4,7 +4,19 @@ import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { ResourceClient } from "./resources/client";
 import { ResourceEditor } from "./resources/editor";
-export function ResourcesPage({ client, ready }: { client: ResourceClient; ready: boolean }) {
+export function ResourcesPage({
+  client,
+  ready,
+  deviceLabel,
+  headingLevel = 1,
+}: {
+  client: ResourceClient;
+  ready: boolean;
+  deviceLabel?: string;
+  headingLevel?: 1 | 2;
+}) {
+  const Heading = headingLevel === 1 ? "h1" : "h2",
+    Subheading = headingLevel === 1 ? "h2" : "h3";
   const state = useSyncExternalStore(client.subscribe, client.getState),
     draft = state.selected ? state.drafts.get(state.selected) : undefined,
     summary = client.summaries().find((item) => item.id === state.selected);
@@ -24,7 +36,7 @@ export function ResourcesPage({ client, ready }: { client: ResourceClient; ready
     <section className="resources-page">
       <header className="workspace-header">
         <div>
-          <h1>资源库</h1>
+          <Heading>{deviceLabel ? `${deviceLabel}的资源库` : "资源库"}</Heading>
           <p>当前执行设备的全局 Skills 与 MCP，供各 Agent 显式选择。</p>
         </div>
         <Button
@@ -38,7 +50,7 @@ export function ResourcesPage({ client, ready }: { client: ResourceClient; ready
       </header>
       {!ready && (
         <p role="status" className="connection-banner">
-          本机服务尚未就绪，当前仅查看已读取的内容。
+          {deviceLabel ? "此设备当前不可写，仅查看已读取的内容。" : "本机服务尚未就绪，当前仅查看已读取的内容。"}
         </p>
       )}
       {state.error && (
@@ -58,7 +70,7 @@ export function ResourcesPage({ client, ready }: { client: ResourceClient; ready
           </div>
           {(["skill", "mcp"] as const).map((kind) => (
             <section key={kind}>
-              <h2>{kind === "skill" ? "Skills" : "MCP"}</h2>
+              <Subheading>{kind === "skill" ? "Skills" : "MCP"}</Subheading>
               <ul>
                 {(kind === "skill" ? state.skills : state.mcp).map((item) => (
                   <li key={item.id}>
@@ -81,7 +93,7 @@ export function ResourcesPage({ client, ready }: { client: ResourceClient; ready
           ))}
           {[...state.drafts.values()].some((item) => !item.revision) && (
             <section>
-              <h2>未完成草稿</h2>
+              <Subheading>未完成草稿</Subheading>
               <ul>
                 {[...state.drafts.values()]
                   .filter((item) => !item.revision)
@@ -105,12 +117,19 @@ export function ResourcesPage({ client, ready }: { client: ResourceClient; ready
         <div className="resource-detail">
           {draft ? (
             <>
-              <ResourceEditor key={draft.id} client={client} draft={draft} summary={summary} ready={ready} />
+              <ResourceEditor
+                key={draft.id}
+                client={client}
+                draft={draft}
+                summary={summary}
+                ready={ready}
+                headingLevel={headingLevel === 1 ? 2 : 3}
+              />
               {draft.kind === "skill" && draft.revision && (
                 <section className="resource-source">
                   <header>
                     <div>
-                      <h2>已登记来源的当前正文</h2>
+                      <Subheading>已登记来源的当前正文</Subheading>
                       <p className="muted">只读浏览；编辑请在原目录完成，下一轮会重新读取。</p>
                     </div>
                     <Button
@@ -144,7 +163,7 @@ export function ResourcesPage({ client, ready }: { client: ResourceClient; ready
                             <p className="muted source-path">当前指向：{source.canonicalRoot}</p>
                           )}
                           <div className="knowledge-preview resource-preview">
-                            <MarkdownContent text={source.markdown} headingOffset={2} links={false} />
+                            <MarkdownContent text={source.markdown} headingOffset={headingLevel + 1} links={false} />
                           </div>
                           <details>
                             <summary>支撑文件（{source.files.length}）</summary>
@@ -168,8 +187,8 @@ export function ResourcesPage({ client, ready }: { client: ResourceClient; ready
             </>
           ) : (
             <div className="resource-empty">
-              <h2>登记可复用的能力</h2>
-              <p>Skill 引用本地原目录；MCP 登记运行配置。登记后，到 Agent 配置中选择启用。</p>
+              <Subheading>登记可复用的能力</Subheading>
+              <p>Skill 引用执行设备的原目录；MCP 登记运行配置。登记后，到 Agent 配置中选择启用。</p>
               <p className="muted">资源不会自动加入所有 Agent，也不会创建项目或会话级覆盖。</p>
             </div>
           )}

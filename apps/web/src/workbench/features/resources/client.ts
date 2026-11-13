@@ -8,6 +8,21 @@ import type {
   SkillSourceInspection,
 } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
+export type ResourceBridge = Pick<
+  DesktopBridge,
+  | "skillResources"
+  | "mcpResources"
+  | "skillSource"
+  | "agentResources"
+  | "chooseSkillDirectory"
+  | "createSkillResource"
+  | "updateSkillResource"
+  | "deleteSkillResource"
+  | "createMcpResource"
+  | "updateMcpResource"
+  | "deleteMcpResource"
+  | "selectAgentResources"
+>;
 export type ResourceSummary = SkillResourceSummary | McpResourceSummary;
 export interface PrivateRow {
   id: string;
@@ -144,7 +159,7 @@ export class ResourceClient {
   private lifecycle = 0;
   private sourceReads = new Map<string, number>();
   private agentReads = new Map<string, number>();
-  constructor(private readonly bridge: DesktopBridge) {}
+  constructor(private readonly bridge: ResourceBridge) {}
   getState = () => this.state;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);

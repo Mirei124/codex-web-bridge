@@ -11,7 +11,9 @@ export function DirectoryPicker({
   target,
   onSelect,
   onClose,
+  purpose = "cwd",
 }: {
+  purpose?: "cwd" | "skill";
   client: DevicesClient;
   target: RemoteTarget;
   onSelect: (value: RemoteDirectorySelection) => void;
@@ -59,8 +61,12 @@ export function DirectoryPicker({
       aria-labelledby="remote-directory-title"
       onCancel={onClose}
     >
-      <h2 id="remote-directory-title">选择远端工作目录</h2>
-      <p className="muted">在当前设备与连接中选择，不使用本机目录。</p>
+      <h2 id="remote-directory-title">{purpose === "skill" ? "选择远端Skill来源目录" : "选择远端工作目录"}</h2>
+      <p className="muted">
+        {purpose === "skill"
+          ? "持续引用此设备的原目录；外部修改在下一执行轮读取。"
+          : "在当前设备与连接中选择，不使用本机目录。"}
+      </p>
       <form
         aria-label="打开远端目录"
         onSubmit={(event) => {
@@ -121,7 +127,12 @@ export function DirectoryPicker({
             const current = ++ticket.current;
             setBusy(true);
             void client
-              .run(target.hostId, () => client.bridge.selectRemoteDirectory({ ...target, path: listing!.path }))
+              .run(target.hostId, () =>
+                (purpose === "skill" ? client.bridge.selectRemoteSkillDirectory : client.bridge.selectRemoteDirectory)({
+                  ...target,
+                  path: listing!.path,
+                }),
+              )
               .then(
                 (value) => {
                   if (current === ticket.current) onSelect(value);

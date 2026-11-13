@@ -1579,7 +1579,8 @@ p {
   justify-content: space-between;
   gap: 20px;
 }
-.resources-page h1 {
+.resources-page > .workspace-header h1,
+.resources-page > .workspace-header h2 {
   font-size: 24px;
   font-weight: 600;
 }
@@ -3073,4 +3074,14 @@ p {
 }
 .remote-projects .project-overview {
   padding-inline: 0;
+}
+
+.remote-library-panel {
+  min-height: 32rem;
+  display: flex;
+  flex-direction: column;
+}
+.remote-library-panel > .resources-page {
+  height: auto;
+  min-height: 30rem;
 }

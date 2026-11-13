@@ -1,3 +1,4 @@
+import { RemoteResources } from "../resources/remote-page";
 import { useEffect, useMemo, useRef, useState, useCallback, useId, type Dispatch, type SetStateAction } from "react";
 import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection, StoredExecution, StoredSteering } from "@cwb/runtime-core";
@@ -13,7 +14,7 @@ import { engineName } from "../engine-label";
 import { DirectoryPicker } from "./directory-picker";
 import { RemoteProfileForm } from "./profile-form";
 import { knownRejection, type DevicesClient, type DeviceWorkspace } from "./client";
-type Panel = "conversation" | "agent" | "new-agent" | "new-conversation" | "profile" | "projects";
+type Panel = "conversation" | "agent" | "new-agent" | "new-conversation" | "profile" | "projects" | "resources";
 interface Unconfirmed {
   input: string;
   id: string;
@@ -43,6 +44,7 @@ export function RemoteWorkspace({
   const workspaceId = useId();
   const [projectRequest, setProjectRequest] = useState<ProjectRequest>(),
     [projectPicking, setProjectPicking] = useState(false);
+  const [resourcePicking, setResourcePicking] = useState(false);
   const projectNonce = useRef(0);
   const [workspaceOpen, setWorkspaceOpen] = useState(true),
     [directoryEpoch, setDirectoryEpoch] = useState(0);
@@ -89,9 +91,9 @@ export function RemoteWorkspace({
     };
   }, []);
   useEffect(() => {
-    pollPaused(!!directoryFor || projectPicking);
+    pollPaused(!!directoryFor || projectPicking || resourcePicking);
     return () => pollPaused(false);
-  }, [directoryFor, projectPicking, pollPaused]);
+  }, [directoryFor, projectPicking, resourcePicking, pollPaused]);
   // Grants belong to a transport generation: disconnect always invalidates a selected receipt.
   useEffect(() => {
     if (!connected) {
@@ -261,6 +263,14 @@ export function RemoteWorkspace({
             type="button"
             variant="outline"
             disabled={!connected || unknownForm || profileLocked || formBusy}
+            onClick={() => setPanel("resources")}
+          >
+            资源库
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!connected || unknownForm || profileLocked || formBusy}
             onClick={() => {
               setProjectRequest({ nonce: ++projectNonce.current });
               setPanel("projects");
@@ -391,7 +401,20 @@ export function RemoteWorkspace({
           setPanel("conversation");
         }}
       />
-      {panel === "projects" ? null : panel === "profile" ? (
+      <RemoteResources
+        devices={client}
+        workspace={workspace}
+        connected={connected}
+        generation={connectionGeneration}
+        mode={visible ? (panel === "resources" ? "library" : panel === "agent" ? "agent" : undefined) : undefined}
+        agentId={agentId}
+        ready={canWrite && !busy}
+        deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
+        onClose={() => setPanel("conversation")}
+        onManage={() => setPanel("resources")}
+        onPicking={setResourcePicking}
+      />
+      {panel === "projects" || panel === "resources" ? null : panel === "profile" ? (
         <RemoteProfileForm
           onLock={setProfileLocked}
           client={client}
