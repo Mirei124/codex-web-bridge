@@ -54,6 +54,34 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
     )
       throw new EngineConfigurationError("认证请求包含不支持的字段。", 400);
   });
+  for (const auth of [false, true])
+    app.get<{
+      Params: { engine?: "codex" | "claude"; id?: string; previewId: string };
+      Querystring: Record<string, unknown>;
+    }>(
+      auth
+        ? "/engine-configurations/codex/:id/auth-import-receipts/:previewId"
+        : "/engine-configurations/:engine/import-receipts/:previewId",
+      {
+        preValidation: async (request) => {
+          if (Object.keys(request.query).length) throw new EngineConfigurationError("回执查询包含不支持的字段。", 400);
+        },
+        schema: {
+          params: object(
+            auth
+              ? { id: uuid, previewId: uuid }
+              : { engine: { type: "string", enum: ["codex", "claude"] }, previewId: uuid },
+            auth ? ["id", "previewId"] : ["engine", "previewId"],
+          ),
+        },
+      },
+      async (request) =>
+        service.engineConfigurations.store.importReceipt(
+          request.params.previewId,
+          auth ? "codex" : request.params.engine!,
+          auth ? request.params.id : undefined,
+        ),
+    );
   app.post<{ Params: { id: string }; Body: { authPath: string; expectedRevision: number } }>(
     "/engine-configurations/codex/:id/auth-import-preview",
     {

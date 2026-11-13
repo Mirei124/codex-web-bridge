@@ -22,6 +22,7 @@ import { WorkbenchWindow } from "./workbench-window.js";
 import { BrowserHostController, browserExecutable } from "./browser/host-controller.js";
 import { RuntimeHost, isRemoteOnlyShutdownError } from "./runtime-host.js";
 import {
+  engineImportReceiptInput,
   agentInput,
   desktopRuntimeDirectory,
   engineConfigurationId,
@@ -411,6 +412,7 @@ else {
         authorizedImportPreviews.add(engineConfigurationId(preview.id));
         return preview;
       });
+      handle("workbench:engine-import-receipt", (value) => host.engineImportReceipt(engineImportReceiptInput(value)));
       handle("workbench:confirm-codex-import", (value) =>
         host.confirmCodexImport(nativeImportPreviewId(value, authorizedImportPreviews)),
       );

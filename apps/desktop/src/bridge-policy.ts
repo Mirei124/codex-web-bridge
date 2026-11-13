@@ -383,3 +383,17 @@ export function chatgptAuthConfirmationInput(value: unknown, authorized: Readonl
   if (authorized.get(previewId) !== id) throw new DesktopValidationError("请先预览此配置所选择的登录文件。");
   return { id, previewId };
 }
+
+export function engineImportReceiptInput(value: unknown) {
+  const input = record(value, ["engine", "previewId", "configurationId"]);
+  if (
+    !["codex", "claude"].includes(input.engine as string) ||
+    (input.configurationId !== undefined && input.engine !== "codex")
+  )
+    throw new DesktopValidationError("Invalid import receipt target");
+  return {
+    engine: input.engine as "codex" | "claude",
+    previewId: engineConfigurationId(input.previewId),
+    ...(input.configurationId === undefined ? {} : { configurationId: engineConfigurationId(input.configurationId) }),
+  };
+}

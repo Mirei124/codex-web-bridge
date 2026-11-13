@@ -597,6 +597,17 @@ export class RuntimeHost extends EventEmitter {
       `/groups/${encodeURIComponent(input.groupId)}/members/${encodeURIComponent(input.memberId)}/reconcile`,
     );
   }
+  engineImportReceipt(
+    input: Parameters<DesktopBridge["engineImportReceipt"]>[0],
+  ): ReturnType<DesktopBridge["engineImportReceipt"]> {
+    const prefix = `/engine-configurations/${input.engine}`;
+    return this.call(
+      "GET",
+      input.configurationId
+        ? `${prefix}/${encodeURIComponent(input.configurationId)}/auth-import-receipts/${encodeURIComponent(input.previewId)}`
+        : `${prefix}/import-receipts/${encodeURIComponent(input.previewId)}`,
+    );
+  }
   engineConfigurations(): ReturnType<DesktopBridge["engineConfigurations"]> {
     return this.call("GET", "/engine-configurations");
   }

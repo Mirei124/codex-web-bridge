@@ -190,6 +190,10 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
+    engineImportReceipt: vi.fn<DesktopBridge["engineImportReceipt"]>(async (input) => ({
+      ...input,
+      state: "not_found",
+    })),
     engineConfigurations: vi.fn(async (): ReturnType<DesktopBridge["engineConfigurations"]> => []),
     previewClaudeImport: vi.fn(
       async (

@@ -113,6 +113,7 @@ const bridge: DesktopBridgeWire = {
   configureGroupRouting: (input) => invoke("workbench:configure-group-routing", input),
   addRemoteGroupMember: (input) => invoke("workbench:add-remote-group-member", input),
   reconcileRemoteGroupMember: (input) => invoke("workbench:reconcile-remote-group-member", input),
+  engineImportReceipt: (input) => invoke("workbench:engine-import-receipt", input),
   engineConfigurations: () => invoke("workbench:engine-configurations"),
   previewClaudeImport: (input) => invoke("workbench:preview-claude-import", input),
   confirmClaudeImport: (id) => invoke("workbench:confirm-claude-import", id),

@@ -1,3 +1,4 @@
+import type { EngineImportReceipt } from "@cwb/runtime-core";
 import { chatgptEndpoint } from "./chatgpt-auth.js";
 import { chmodSync, closeSync, constants, fsyncSync, lstatSync, openSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
@@ -241,6 +242,27 @@ export class EngineConfigurationStore {
   engine(id: string): EngineConfiguration["engine"] | undefined {
     const { document } = this.load();
     return document.configurations.find((value) => value.id === id)?.engine ?? document.deletedEngines?.[id];
+  }
+  importReceipt(previewId: string, engine: "codex" | "claude", configurationId?: string): EngineImportReceipt {
+    if (
+      !uuid(previewId) ||
+      !["codex", "claude"].includes(engine) ||
+      (configurationId !== undefined && (!uuid(configurationId) || engine !== "codex"))
+    )
+      throw new EngineConfigurationError("导入回执身份无效。", 400);
+    const { document } = this.load(),
+      receipt = Object.hasOwn(document.receipts, previewId) ? document.receipts[previewId] : undefined;
+    const base = { previewId, engine, ...(configurationId === undefined ? {} : { configurationId }) };
+    if (!receipt) return { ...base, state: "not_found" };
+    if (configurationId !== undefined && receipt.id !== configurationId)
+      throw new EngineConfigurationError("导入回执不属于此配置。", 409);
+    const value = document.configurations.find((item) => item.id === receipt.id && item.revision === receipt.revision);
+    const actualEngine = value?.engine ?? document.deletedEngines?.[receipt.id];
+    if (!actualEngine) throw new EngineConfigurationError("配置确认记录不完整，需要检查。", 422);
+    if (actualEngine !== engine) throw new EngineConfigurationError("导入回执引擎不匹配。", 409);
+    if (document.deletedIds?.includes(receipt.id)) return { ...base, state: "deleted", reference: { ...receipt } };
+    if (!value) throw new EngineConfigurationError("配置确认记录不完整，需要检查。", 422);
+    return { ...base, state: "confirmed", reference: { ...receipt }, configuration: this.summary(value) };
   }
   confirmed(previewId: string): ConfigurationSummary | undefined {
     const { document } = this.load(),

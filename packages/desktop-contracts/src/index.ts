@@ -20,6 +20,7 @@ import type {
   EngineConfigurationUpdate,
   EngineConfigurationSummary,
   EngineImportPreview,
+  EngineImportReceipt,
   CronPlan,
   CronRun,
   CronSnapshot,
@@ -116,6 +117,11 @@ export interface DesktopBridge
     resourceIds: string[];
   }): Promise<AgentResourceSelection>;
   chooseNativeEngineFile(kind: "config" | "auth" | "claude-config"): Promise<string | undefined>;
+  engineImportReceipt(input: {
+    engine: "codex" | "claude";
+    previewId: string;
+    configurationId?: string;
+  }): Promise<EngineImportReceipt>;
   engineConfigurations(): Promise<EngineConfigurationSummary[]>;
   previewClaudeImport(input: { configPath: string }): Promise<EngineImportPreview>;
   confirmClaudeImport(previewId: string): Promise<EngineConfigurationSummary>;

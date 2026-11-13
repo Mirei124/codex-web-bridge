@@ -50,3 +50,18 @@ export interface EngineConfigurationUpdate {
   readonly reasoningEffort?: string;
   readonly authentication?: EngineAuthenticationInput;
 }
+
+/** Historical confirmation proof; not_found does not prove a submitted request never ran. */
+export type EngineImportReceipt = {
+  readonly previewId: string;
+  readonly engine: "codex" | "claude";
+  readonly configurationId?: string;
+} & (
+  | { readonly state: "not_found"; readonly reference?: never; readonly configuration?: never }
+  | { readonly state: "deleted"; readonly reference: EngineConfigurationReference; readonly configuration?: never }
+  | {
+      readonly state: "confirmed";
+      readonly reference: EngineConfigurationReference;
+      readonly configuration: EngineConfigurationSummary;
+    }
+);

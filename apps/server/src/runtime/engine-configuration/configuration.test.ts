@@ -232,3 +232,81 @@ it("requires a deletion guard, removes all private revisions and never recreates
     }),
   ).toThrow("已删除");
 });
+
+it("reads exact historical import receipts without confirming or rereading native sources, including deleted references", async () => {
+  const f = await setup(),
+    missing = randomUUID();
+  expect(f.service.store.importReceipt(missing, "codex")).toEqual({
+    previewId: missing,
+    engine: "codex",
+    state: "not_found",
+  });
+  const preview = f.service.previewNativeImport(f.source),
+    before = await readFile(f.configPath, "utf8");
+  expect(f.service.store.importReceipt(preview.id, "codex").state).toBe("not_found");
+  expect(f.service.list()).toEqual([]);
+  const confirmed = f.service.confirmNativeImport(preview.id);
+  f.service.update(confirmed.id, { expectedRevision: 1, name: "Later name", model: "later-model" });
+  await writeFile(f.configPath, "invalid new source must not be read");
+  f.environment.FIXTURE_KEY = "changed native credential";
+  const receipt = f.service.store.importReceipt(preview.id, "codex");
+  expect(receipt).toMatchObject({
+    state: "confirmed",
+    reference: { id: confirmed.id, revision: 1 },
+    configuration: { name: confirmed.name, model: confirmed.model, revision: 1 },
+  });
+  expect(JSON.stringify(receipt)).not.toContain("fixture-secret-never-public");
+  expect(JSON.stringify(receipt)).not.toContain("/v1");
+  expect(() => f.service.store.importReceipt(preview.id, "claude")).toThrow(/引擎/);
+  expect(() => f.service.store.importReceipt(preview.id, "codex", randomUUID())).toThrow(/不属于/);
+  f.service.remove(confirmed.id);
+  expect(f.service.store.importReceipt(preview.id, "codex", confirmed.id)).toEqual({
+    previewId: preview.id,
+    engine: "codex",
+    configurationId: confirmed.id,
+    state: "deleted",
+    reference: { id: confirmed.id, revision: 1 },
+  });
+  expect(() => f.service.store.importReceipt(preview.id, "claude")).toThrow(/引擎/);
+  expect(f.service.list()).toEqual([]);
+  expect(before).toBe(config);
+});
+it("exposes fixed GET receipt routes with strict targets and no mutation on unknown confirmation", async () => {
+  const f = await setup(),
+    { default: Fastify } = await import("fastify"),
+    { registerEngineConfigurationApi } = await import("./api.js");
+  const app = Fastify();
+  app.setErrorHandler<Error & { statusCode?: number }>((error, _request, reply) =>
+    reply.code(error.statusCode ?? 500).send({ message: error.message }),
+  );
+  registerEngineConfigurationApi(app, {
+    engineConfigurations: f.service,
+  } as unknown as import("../service.js").RuntimeService);
+  try {
+    const preview = f.service.previewNativeImport(f.source),
+      url = `/engine-configurations/codex/import-receipts/${preview.id}`;
+    expect((await app.inject({ url })).json()).toMatchObject({ state: "not_found" });
+    expect(f.service.list()).toHaveLength(0);
+    expect((await app.inject({ url: url + "?path=/arbitrary" })).statusCode).toBe(400);
+    const confirmed = f.service.confirmNativeImport(preview.id);
+    expect((await app.inject({ url })).json()).toMatchObject({
+      state: "confirmed",
+      reference: { id: confirmed.id, revision: 1 },
+    });
+    expect(
+      (await app.inject({ url: `/engine-configurations/codex/${randomUUID()}/auth-import-receipts/${preview.id}` }))
+        .statusCode,
+    ).toBe(409);
+    expect((await app.inject({ url: `/engine-configurations/claude/import-receipts/${preview.id}` })).statusCode).toBe(
+      409,
+    );
+    f.service.remove(confirmed.id);
+    expect((await app.inject({ url })).json()).toMatchObject({
+      state: "deleted",
+      reference: { id: confirmed.id, revision: 1 },
+    });
+    expect(f.service.list()).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
