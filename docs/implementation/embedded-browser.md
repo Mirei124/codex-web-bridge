@@ -407,9 +407,34 @@ snapshot/fill/click/screenshot 继续有效；移开 shield 后真人可输入�
 同级组合；不再猜测 BrowserWindow 的隐式主网页属于哪个 wrapper。参考官方
 [BaseWindow 多视图与资源归属](https://www.electronjs.org/docs/latest/api/base-window)、
 [WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view)及
-[BrowserWindow 页面截图](https://www.electronjs.org/docs/latest/api/browser-window#wincontents-readonly)。
+[BrowserWindow 页面截图](https://www.electronjs.org/docs/latest/api/browser-window#wincapturepagerect-opts)。
 具体修复必须先通过真实 OS 输入和原生窗口像素验证；若采用 BaseWindow，workbench 的
 preload/会话/可信 frame 边界继续保持，并显式关闭其 webContents，不只销毁窗口。
 
 该问题属于既定 Electron 浏览器接线的工程修正，不改变用户的每 Agent 共享、接管暂停
 自动操作、原会话继续或取消不续行语义。先做独立 passing 修复检查点，再恢复界面开发。
+
+## 原生层级修复验收（2026-11-13，872ee2b）
+
+正式主程序统一改用 BaseWindow 和显式工作台 WebContentsView，包括未配置浏览器宿主的
+启动路径。浏览器页与工作台现在是明确的兄弟视图；后台页移回下层时把原生键盘焦点
+交回工作台。可信 frame、原 preload、导航/权限限制均绑定实际工作台 webContents。
+关闭服务后显式等待工作台 webContents 销毁；失败保留所有权供退出重试。renderer 丢失
+或发送事件的竞态不会抛回服务状态机而阻止 shutdown IPC。
+
+独立原生验收使用实际产品 WorkbenchWindow、BrowserViewLayer、BrowserViewHost 和真实
+agent-browser，在受控页面执行 OS 鼠标/键盘与指定页 CDP：遮罩拦截真人输入而不影响
+snapshot/fill/click/screenshot；人工接管确认后同页可输入；resize/移动后定位正确；
+移回真正下层时焦点回到工作台、真人只修改工作台输入框，后台 CDP 和截图继续有效。
+同时核对原生窗口合成像素与浏览器页截图，最终完整串行复跑全部通过并退出 0。
+
+关闭验收另发现并修复 dispose 把已销毁的工作台视图重新挂为根视图导致 SIGSEGV 的问题：
+最小 owner 复现与实际产品 main 都能重现旧路径；修复后不再重新挂载销毁视图。
+实际 main 使用隔离数据目录完成桥接 ready、退出按钮和原生确认，退出 0；未配置浏览器
+宿主时仍 ready，对该自有工作台 renderer 注入崩溃后，原生退出确认及严格服务收尾也退出 0。
+测试工具自身的命名守护进程按私有关闭协议收尾，数据仅在实例退出后清理。
+
+一次复跑并行启动其它测试窗口，后台截图未获确认，因此不作为通过证据；最终改为
+串行原生复跑。环境仍为 Electron 44.10.2/agent-browser 0.38.2；不宣称仓库声明版本、
+其它桌面系统或安装包通过。桌面端 15 文件/89 测试、构建、全仓格式与类型检查通过。
+此修复检查点未实现产品浏览器中央页、工具栏或模型 MCP；继续按 3B1 计划串行开发。
