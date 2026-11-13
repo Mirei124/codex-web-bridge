@@ -26,6 +26,34 @@ async function fixture(mode = "normal", options: Partial<RuntimeHostOptions> = {
   return { host, directory };
 }
 describe("owned external-Node service", () => {
+  it("uses fixed local/remote workspace URLs and encodes literal filenames without sending mutation bodies", async () => {
+    const { host, directory } = await fixture();
+    await host.start();
+    const input = { conversationId: "c", scopeId: "a".repeat(64) },
+      path = "-literal\tline\n &?#.txt",
+      remote = { hostId: "12345678-1234-4234-8234-123456789abc", instanceId: "12345678-1234-4234-8234-123456789abd" };
+    await host.workspaceScope({ conversationId: "c" });
+    await host.workspaceFile({ ...input, path });
+    await host.workspaceGitDiff({ ...input, path, kind: "working", remote });
+    await host.workspaceTree({ ...input, path: "nested", cursor: "opaque/+?", remote });
+    const requests = JSON.parse(await readFile(join(directory, "requests.json"), "utf8")).filter(
+      (request: { url: string }) => request.url.includes("/workspaces/"),
+    );
+    expect(requests).toHaveLength(4);
+    expect(
+      requests.every(
+        (request: { method: string; body: unknown }) => request.method === "GET" && request.body === undefined,
+      ),
+    ).toBe(true);
+    const file = new URL(requests[1].url, "http://localhost");
+    expect(file.pathname).toBe("/workspaces/c/file");
+    expect(file.searchParams.get("path")).toBe(path);
+    const diff = new URL(requests[2].url, "http://localhost");
+    expect(diff.pathname).toBe(`/remote-hosts/${remote.hostId}/runtime/workspaces/c/git/diff`);
+    expect(diff.searchParams.get("instanceId")).toBe(remote.instanceId);
+    expect(diff.searchParams.get("path")).toBe(path);
+  });
+
   it("routes resource mutations only to fixed endpoints while preserving private omission and exact Agent revisions", async () => {
     const { host, directory } = await fixture();
     await host.start();

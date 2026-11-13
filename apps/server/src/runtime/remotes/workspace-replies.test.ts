@@ -1,0 +1,42 @@
+import { expect, it } from "vitest";
+import { workspaceReply } from "./workspace-replies.js";
+const scope = { conversationId: "c", cwd: "/workspace", root: "/workspace", scopeId: "a".repeat(64) };
+it("rejects cross-conversation/scope/path replies and active or mislabeled image data", () => {
+  expect(() =>
+    workspaceReply("tree", { scope: { ...scope, conversationId: "other" }, path: "", parent: null, entries: [] }, "c", {
+      scopeId: scope.scopeId,
+    }),
+  ).toThrow();
+  expect(() =>
+    workspaceReply("tree", { scope: { ...scope, scopeId: "b".repeat(64) }, path: "", parent: null, entries: [] }, "c", {
+      scopeId: scope.scopeId,
+    }),
+  ).toThrow();
+  expect(() =>
+    workspaceReply("file", { scope, path: "other", kind: "text", text: "hello", bytes: 5, hash: "a".repeat(64) }, "c", {
+      scopeId: scope.scopeId,
+      path: "file",
+    }),
+  ).toThrow();
+  const svg = Buffer.from("<svg/>");
+  const image = {
+    scope,
+    path: "file",
+    kind: "image",
+    mimeType: "image/png",
+    bytes: svg.length,
+    hash: "a".repeat(64),
+    data: svg.toString("base64"),
+  };
+  expect(() => workspaceReply("file", image, "c", { scopeId: scope.scopeId, path: "file" })).toThrow();
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  expect(
+    workspaceReply("file", { ...image, bytes: png.length, data: png.toString("base64") }, "c", {
+      scopeId: scope.scopeId,
+      path: "file",
+    }),
+  ).toMatchObject({ mimeType: "image/png" });
+  expect(() =>
+    workspaceReply("file", { ...image, mimeType: "image/svg+xml" }, "c", { scopeId: scope.scopeId, path: "file" }),
+  ).toThrow();
+});

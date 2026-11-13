@@ -82,10 +82,8 @@ export function decodeText(buffer: Buffer): string {
     throw new RuntimeServiceError("文件不是可预览的 UTF-8 文本。", 415);
   }
 }
-export async function workspaceFile(scope: WorkspaceScope, path: string): Promise<WorkspaceFile> {
-  const bytes = await readWorkspaceBytes(scope, path),
-    hash = createHash("sha256").update(bytes).digest("hex");
-  const mimeType = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+export function workspaceImageMime(bytes: Buffer) {
+  return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
     ? "image/png"
     : bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
       ? "image/jpeg"
@@ -94,6 +92,11 @@ export async function workspaceFile(scope: WorkspaceScope, path: string): Promis
         : bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP"
           ? "image/webp"
           : undefined;
+}
+export async function workspaceFile(scope: WorkspaceScope, path: string): Promise<WorkspaceFile> {
+  const bytes = await readWorkspaceBytes(scope, path),
+    hash = createHash("sha256").update(bytes).digest("hex");
+  const mimeType = workspaceImageMime(bytes);
   if (mimeType)
     return { scope, path, bytes: bytes.length, hash, kind: "image", mimeType, data: bytes.toString("base64") };
   if (bytes.length > textLimit) throw new RuntimeServiceError("文本超过 1 MiB 预览限制。", 413);

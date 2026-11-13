@@ -43,6 +43,50 @@ export function makeBridge(snapshot = emptySnapshot()) {
   const bridge = {
     ...remoteTestBridge(),
     ...browserTestBridge(),
+    workspaceScope: vi.fn(
+      async (_input: Parameters<DesktopBridge["workspaceScope"]>[0]): ReturnType<DesktopBridge["workspaceScope"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    workspaceTree: vi.fn(
+      async (_input: Parameters<DesktopBridge["workspaceTree"]>[0]): ReturnType<DesktopBridge["workspaceTree"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    workspaceFile: vi.fn(
+      async (_input: Parameters<DesktopBridge["workspaceFile"]>[0]): ReturnType<DesktopBridge["workspaceFile"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    workspaceGitStatus: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["workspaceGitStatus"]>[0],
+      ): ReturnType<DesktopBridge["workspaceGitStatus"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    workspaceGitHistory: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["workspaceGitHistory"]>[0],
+      ): ReturnType<DesktopBridge["workspaceGitHistory"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    workspaceGitCommit: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["workspaceGitCommit"]>[0],
+      ): ReturnType<DesktopBridge["workspaceGitCommit"]> => {
+        throw new Error("not configured");
+      },
+    ),
+    workspaceGitDiff: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["workspaceGitDiff"]>[0],
+      ): ReturnType<DesktopBridge["workspaceGitDiff"]> => {
+        throw new Error("not configured");
+      },
+    ),
+
     chooseSkillDirectory: vi.fn(async (): Promise<string | undefined> => undefined),
     skillResources: vi.fn(async (): ReturnType<DesktopBridge["skillResources"]> => []),
     skillSource: vi.fn(async (_id: string): ReturnType<DesktopBridge["skillSource"]> => {

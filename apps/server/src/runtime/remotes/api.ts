@@ -1,3 +1,4 @@
+import type { WorkspaceQuery } from "./workspace-replies.js";
 import type { FastifyInstance } from "fastify";
 import { RemoteHostService } from "./service.js";
 import { RemoteError, record, uuid, type OperationInput } from "./types.js";
@@ -148,6 +149,63 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     { schema: { params, querystring: { ...instanceQuery, required: [] } } },
     async (request) => remotes.runtimeOperations(request.params.id, request.query.instanceId),
   );
+  const workspaceRoutes = [
+    ["", "workspaceScope", {}, []],
+    [
+      "/tree",
+      "workspaceTree",
+      { path: { type: "string", maxLength: 4096 }, cursor: { type: "string", maxLength: 16000 } },
+      ["scopeId"],
+    ],
+    ["/file", "workspaceFile", { path: { type: "string", minLength: 1, maxLength: 4096 } }, ["scopeId", "path"]],
+    ["/git", "workspaceGitStatus", {}, ["scopeId"]],
+    ["/git/history", "workspaceGitHistory", { offset: { type: "integer", minimum: 0, maximum: 10000 } }, ["scopeId"]],
+    [
+      "/git/commit",
+      "workspaceGitCommit",
+      { commit: { type: "string", pattern: "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" } },
+      ["scopeId", "commit"],
+    ],
+    [
+      "/git/diff",
+      "workspaceGitDiff",
+      {
+        path: { type: "string", minLength: 1, maxLength: 4096 },
+        commit: { type: "string", pattern: "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" },
+        kind: { type: "string", enum: ["working", "staged", "commit"] },
+      },
+      ["scopeId", "path", "kind"],
+    ],
+  ] as const;
+  for (const [suffix, method, fields, required] of workspaceRoutes) {
+    const properties = {
+      instanceId: params.properties.id,
+      ...(suffix ? { scopeId: { type: "string", pattern: "^[a-f0-9]{64}$" } } : {}),
+      ...fields,
+    };
+    app.get<{ Params: { id: string; conversationId: string }; Querystring: WorkspaceQuery & { instanceId: string } }>(
+      `/remote-hosts/:id/runtime/workspaces/:conversationId${suffix}`,
+      {
+        preValidation: async (request) => {
+          if (Object.keys(request.query).some((key) => !Object.hasOwn(properties, key)))
+            throw new RemoteError("远端工作区查询包含不支持的字段。", 400);
+        },
+        schema: {
+          params: targetParams("conversationId"),
+          querystring: {
+            type: "object",
+            additionalProperties: false,
+            properties,
+            required: ["instanceId", ...required],
+          },
+        },
+      },
+      async (request) => {
+        const { instanceId, ...query } = request.query;
+        return remotes[method](request.params.id, instanceId, request.params.conversationId, query);
+      },
+    );
+  }
   const mutations = [
     ["/agents", "createAgent", ["agent"]],
     ["/engine-configurations", "createEngineConfiguration", ["configuration"]],

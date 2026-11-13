@@ -4,6 +4,13 @@ import type { DesktopBridge, DesktopBridgeWire } from "@cwb/desktop-contracts";
 
 export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
   return {
+    workspaceScope: (...args) => unwrap(wire.workspaceScope(...args)),
+    workspaceTree: (...args) => unwrap(wire.workspaceTree(...args)),
+    workspaceFile: (...args) => unwrap(wire.workspaceFile(...args)),
+    workspaceGitStatus: (...args) => unwrap(wire.workspaceGitStatus(...args)),
+    workspaceGitHistory: (...args) => unwrap(wire.workspaceGitHistory(...args)),
+    workspaceGitCommit: (...args) => unwrap(wire.workspaceGitCommit(...args)),
+    workspaceGitDiff: (...args) => unwrap(wire.workspaceGitDiff(...args)),
     projects: (...args) => unwrap(wire.projects(...args)),
     project: (...args) => unwrap(wire.project(...args)),
     projectOperation: (...args) => unwrap(wire.projectOperation(...args)),

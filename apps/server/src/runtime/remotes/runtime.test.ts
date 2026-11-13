@@ -1,5 +1,5 @@
 import { afterEach, it, expect, vi } from "vitest";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -342,4 +342,28 @@ it("journals bounded group-worker actions and reads receipts over the fixed HTTP
     "deliverGroup",
   );
   expect(await readFile(join(f.managerDir, "hosts.json"), "utf8")).not.toContain("private-group-body");
+});
+
+it("forwards only conversation-bound workspace reads and rejects foreign scopes/instances", async () => {
+  const f = await setup();
+  f.service.createAgent({ id: "a", engine: "codex" });
+  f.service.createConversation({ id: "c", agentId: "a", cwd: f.directory });
+  await writeFile(join(f.directory, "-literal\tline\n.txt"), "Workspace text");
+  const scope = await f.manager.workspaceScope(f.hostId, f.instanceId, "c");
+  expect(
+    await f.manager.workspaceFile(f.hostId, f.instanceId, "c", {
+      scopeId: scope.scopeId,
+      path: "-literal\tline\n.txt",
+    }),
+  ).toMatchObject({ scope, kind: "text", text: "Workspace text" });
+  expect((await f.manager.workspaceTree(f.hostId, f.instanceId, "c", { scopeId: scope.scopeId })).entries[0].name).toBe(
+    "-literal\tline\n.txt",
+  );
+  expect((await f.manager.workspaceGitStatus(f.hostId, f.instanceId, "c", { scopeId: scope.scopeId })).available).toBe(
+    false,
+  );
+  await expect(
+    f.manager.workspaceFile(f.hostId, f.instanceId, "c", { scopeId: "a".repeat(64), path: "-literal\tline\n.txt" }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  expect(() => f.manager.workspaceScope(f.hostId, randomUUID(), "c")).toThrow();
 });

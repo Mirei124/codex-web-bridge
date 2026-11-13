@@ -584,6 +584,60 @@ export class RuntimeHost extends EventEmitter {
   createAgent(input: { id: string; engine: "codex" | "claude"; name?: string }): Promise<Agent> {
     return this.call("POST", "/agents", input);
   }
+  private workspacePath(
+    input: { conversationId: string; remote?: { hostId: string; instanceId: string } },
+    suffix: string,
+    query: Record<string, string | number | undefined> = {},
+  ): string {
+    const params = new URLSearchParams();
+    if (input.remote) params.set("instanceId", input.remote.instanceId);
+    for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value));
+    const prefix = input.remote ? `/remote-hosts/${encodeURIComponent(input.remote.hostId)}/runtime` : "";
+    return `${prefix}/workspaces/${encodeURIComponent(input.conversationId)}${suffix}${params.size ? `?${params}` : ""}`;
+  }
+  workspaceScope(input: Parameters<DesktopBridge["workspaceScope"]>[0]): ReturnType<DesktopBridge["workspaceScope"]> {
+    return this.call("GET", this.workspacePath(input, "", {}));
+  }
+  workspaceTree(input: Parameters<DesktopBridge["workspaceTree"]>[0]): ReturnType<DesktopBridge["workspaceTree"]> {
+    return this.call(
+      "GET",
+      this.workspacePath(input, "/tree", { scopeId: input.scopeId, path: input.path, cursor: input.cursor }),
+    );
+  }
+  workspaceFile(input: Parameters<DesktopBridge["workspaceFile"]>[0]): ReturnType<DesktopBridge["workspaceFile"]> {
+    return this.call("GET", this.workspacePath(input, "/file", { scopeId: input.scopeId, path: input.path }));
+  }
+  workspaceGitStatus(
+    input: Parameters<DesktopBridge["workspaceGitStatus"]>[0],
+  ): ReturnType<DesktopBridge["workspaceGitStatus"]> {
+    return this.call("GET", this.workspacePath(input, "/git", { scopeId: input.scopeId }));
+  }
+  workspaceGitHistory(
+    input: Parameters<DesktopBridge["workspaceGitHistory"]>[0],
+  ): ReturnType<DesktopBridge["workspaceGitHistory"]> {
+    return this.call(
+      "GET",
+      this.workspacePath(input, "/git/history", { scopeId: input.scopeId, offset: input.offset }),
+    );
+  }
+  workspaceGitCommit(
+    input: Parameters<DesktopBridge["workspaceGitCommit"]>[0],
+  ): ReturnType<DesktopBridge["workspaceGitCommit"]> {
+    return this.call("GET", this.workspacePath(input, "/git/commit", { scopeId: input.scopeId, commit: input.commit }));
+  }
+  workspaceGitDiff(
+    input: Parameters<DesktopBridge["workspaceGitDiff"]>[0],
+  ): ReturnType<DesktopBridge["workspaceGitDiff"]> {
+    return this.call(
+      "GET",
+      this.workspacePath(input, "/git/diff", {
+        scopeId: input.scopeId,
+        path: input.path,
+        kind: input.kind,
+        commit: input.commit,
+      }),
+    );
+  }
   projects(): ReturnType<DesktopBridge["projects"]> {
     return this.call("GET", "/projects");
   }

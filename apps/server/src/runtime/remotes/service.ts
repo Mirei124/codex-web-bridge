@@ -1,3 +1,4 @@
+import { workspaceReply, workspaceSuffixes, type WorkspaceReplies, type WorkspaceQuery } from "./workspace-replies.js";
 import { redactRemotePayload as redact } from "./redaction.js";
 import type {
   RemoteAction,
@@ -700,6 +701,44 @@ export class RemoteHostService {
       if (this.sessions.get(hostId) !== session) throw new RemoteError("读取期间连接已失效，请重新连接。", 409);
       return transform(redact(result.value, secrets), session);
     });
+  }
+  private workspaceRead<K extends keyof WorkspaceReplies>(
+    hostId: string,
+    instanceId: string,
+    conversationId: string,
+    kind: K,
+    query: WorkspaceQuery = {},
+  ): Promise<WorkspaceReplies[K]> {
+    if (!/^[-_A-Za-z0-9]{1,100}$/.test(conversationId)) throw new RemoteError("会话 ID 无效。", 400);
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value));
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/workspaces/${encodeURIComponent(conversationId)}${workspaceSuffixes[kind]}${params.size ? `?${params}` : ""}`,
+      (value) => workspaceReply(kind, value, conversationId, query),
+    );
+  }
+  workspaceScope(hostId: string, instanceId: string, id: string) {
+    return this.workspaceRead(hostId, instanceId, id, "scope");
+  }
+  workspaceTree(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
+    return this.workspaceRead(hostId, instanceId, id, "tree", query);
+  }
+  workspaceFile(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
+    return this.workspaceRead(hostId, instanceId, id, "file", query);
+  }
+  workspaceGitStatus(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
+    return this.workspaceRead(hostId, instanceId, id, "status", query);
+  }
+  workspaceGitHistory(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
+    return this.workspaceRead(hostId, instanceId, id, "history", query);
+  }
+  workspaceGitCommit(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
+    return this.workspaceRead(hostId, instanceId, id, "commit", query);
+  }
+  workspaceGitDiff(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
+    return this.workspaceRead(hostId, instanceId, id, "diff", query);
   }
   directoryList(hostId: string, instanceId: string, path?: string, cursor?: string) {
     const query = new URLSearchParams();

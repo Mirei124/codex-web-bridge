@@ -1,3 +1,4 @@
+import { workspaceInput } from "./workspace-policy.js";
 import {
   groupId,
   createGroupInput,
@@ -462,6 +463,21 @@ else {
       handle("workbench:agent-documents", (value) => host.agentDocuments(executionId(value)));
       handle("workbench:save-agent-document", (value) => host.saveAgentDocument(agentDocumentInput(value)));
       handle("workbench:create-agent", (value) => host.createAgent(agentInput(value)));
+      handle("workbench:workspace-scope", (value) => host.workspaceScope(workspaceInput("workspaceScope", value)));
+      handle("workbench:workspace-tree", (value) => host.workspaceTree(workspaceInput("workspaceTree", value)));
+      handle("workbench:workspace-file", (value) => host.workspaceFile(workspaceInput("workspaceFile", value)));
+      handle("workbench:workspace-git-status", (value) =>
+        host.workspaceGitStatus(workspaceInput("workspaceGitStatus", value)),
+      );
+      handle("workbench:workspace-git-history", (value) =>
+        host.workspaceGitHistory(workspaceInput("workspaceGitHistory", value)),
+      );
+      handle("workbench:workspace-git-commit", (value) =>
+        host.workspaceGitCommit(workspaceInput("workspaceGitCommit", value)),
+      );
+      handle("workbench:workspace-git-diff", (value) =>
+        host.workspaceGitDiff(workspaceInput("workspaceGitDiff", value)),
+      );
       handle("workbench:projects", () => host.projects());
       handle("workbench:project", (value) => host.project(executionId(value)));
       handle("workbench:project-operation", (value) => host.projectOperation(executionId(value)));

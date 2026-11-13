@@ -10,6 +10,13 @@ async function invoke<T>(channel: string, input?: unknown): Promise<DesktopResul
   }
 }
 const bridge: DesktopBridgeWire = {
+  workspaceScope: (input) => invoke("workbench:workspace-scope", input),
+  workspaceTree: (input) => invoke("workbench:workspace-tree", input),
+  workspaceFile: (input) => invoke("workbench:workspace-file", input),
+  workspaceGitStatus: (input) => invoke("workbench:workspace-git-status", input),
+  workspaceGitHistory: (input) => invoke("workbench:workspace-git-history", input),
+  workspaceGitCommit: (input) => invoke("workbench:workspace-git-commit", input),
+  workspaceGitDiff: (input) => invoke("workbench:workspace-git-diff", input),
   projects: () => invoke("workbench:projects"),
   project: (input) => invoke("workbench:project", input),
   projectOperation: (input) => invoke("workbench:project-operation", input),
