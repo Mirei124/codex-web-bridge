@@ -1,3 +1,4 @@
+import { RemoteKnowledge } from "../knowledge/remote-page";
 import { RemoteResources } from "../resources/remote-page";
 import { useEffect, useMemo, useRef, useState, useCallback, useId, type Dispatch, type SetStateAction } from "react";
 import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
@@ -14,7 +15,8 @@ import { engineName } from "../engine-label";
 import { DirectoryPicker } from "./directory-picker";
 import { RemoteProfileForm } from "./profile-form";
 import { knownRejection, type DevicesClient, type DeviceWorkspace } from "./client";
-type Panel = "conversation" | "agent" | "new-agent" | "new-conversation" | "profile" | "projects" | "resources";
+type Panel =
+  "conversation" | "agent" | "new-agent" | "new-conversation" | "profile" | "projects" | "resources" | "knowledge";
 interface Unconfirmed {
   input: string;
   id: string;
@@ -263,6 +265,14 @@ export function RemoteWorkspace({
             type="button"
             variant="outline"
             disabled={!connected || unknownForm || profileLocked || formBusy}
+            onClick={() => setPanel("knowledge")}
+          >
+            知识库
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!connected || unknownForm || profileLocked || formBusy}
             onClick={() => setPanel("resources")}
           >
             资源库
@@ -401,6 +411,16 @@ export function RemoteWorkspace({
           setPanel("conversation");
         }}
       />
+      <RemoteKnowledge
+        devices={client}
+        workspace={workspace}
+        connected={connected}
+        generation={connectionGeneration}
+        active={visible && panel === "knowledge"}
+        ready={canWrite && !busy}
+        deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
+        onClose={() => setPanel("conversation")}
+      />
       <RemoteResources
         devices={client}
         workspace={workspace}
@@ -414,7 +434,7 @@ export function RemoteWorkspace({
         onManage={() => setPanel("resources")}
         onPicking={setResourcePicking}
       />
-      {panel === "projects" || panel === "resources" ? null : panel === "profile" ? (
+      {panel === "projects" || panel === "resources" || panel === "knowledge" ? null : panel === "profile" ? (
         <RemoteProfileForm
           onLock={setProfileLocked}
           client={client}

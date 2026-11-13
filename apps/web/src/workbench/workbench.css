@@ -3085,3 +3085,8 @@ p {
   height: auto;
   min-height: 30rem;
 }
+
+.remote-library-panel > .knowledge-page {
+  height: auto;
+  min-height: 30rem;
+}

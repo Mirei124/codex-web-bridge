@@ -1,0 +1,50 @@
+import { afterEach, it, expect, vi } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { RemoteKnowledge } from "./remote-page";
+import { DevicesClient } from "../devices/client";
+import { makeBridge, emptySnapshot } from "../../test-bridge";
+afterEach(cleanup);
+it("opens an Agent-free device knowledge library, preserves drafts and blocks a missing unknown create", async () => {
+  const { bridge } = makeBridge(),
+    devices = new DevicesClient(bridge),
+    target = { hostId: "host", instanceId: "instance" };
+  bridge.remoteKnowledgeList.mockResolvedValue({
+    root: "/remote/knowledge",
+    query: "",
+    documents: [],
+    diagnostics: [],
+    total: 0,
+    matched: 0,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+  });
+  const props = {
+    devices,
+    workspace: { target, snapshot: emptySnapshot(), profiles: [], bindings: {} },
+    connected: true,
+    generation: 1,
+    ready: true,
+    deviceLabel: "测试设备",
+    onClose: vi.fn(),
+  };
+  const view = render(<RemoteKnowledge {...props} active />);
+  await screen.findByRole("heading", { name: "测试设备的知识库", level: 2 });
+  fireEvent.click(screen.getByRole("button", { name: "新建文档" }));
+  fireEvent.change(screen.getByLabelText("Markdown 内容"), { target: { value: "# 远端草稿\n\n正文" } });
+  view.rerender(<RemoteKnowledge {...props} active={false} />);
+  view.rerender(<RemoteKnowledge {...props} active />);
+  expect(screen.getByLabelText("Markdown 内容")).toHaveValue("# 远端草稿\n\n正文");
+  bridge.createRemoteKnowledge.mockRejectedValue(Error("lost acknowledgement"));
+  bridge.remoteKnowledgeDocument.mockRejectedValue(Object.assign(Error("missing"), { statusCode: 404 }));
+  fireEvent.click(screen.getByRole("button", { name: "创建文档" }));
+  await screen.findByText("原提交结果未确认。当前草稿已保留，核对前不会重复提交。");
+  await waitFor(() => expect(screen.getByRole("button", { name: "创建文档" })).toBeDisabled());
+  fireEvent.click(screen.getByRole("button", { name: "只读核对原文档" }));
+  await waitFor(() => expect(bridge.remoteKnowledgeDocument.mock.calls.length).toBeGreaterThanOrEqual(2));
+  expect(bridge.createRemoteKnowledge).toHaveBeenCalledOnce();
+  expect(bridge.createKnowledgeDocument).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "放弃此编辑，保留未知操作记录" }));
+  expect(screen.queryByLabelText("Markdown 内容")).not.toBeInTheDocument();
+  expect(bridge.createRemoteKnowledge).toHaveBeenCalledOnce();
+});

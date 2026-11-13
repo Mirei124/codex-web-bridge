@@ -142,8 +142,68 @@ describe("knowledge draft and async isolation", () => {
     bridge.knowledgeDocument.mockRejectedValue(new Error("not found"));
     await client.save();
     await client.save();
-    expect(bridge.createKnowledgeDocument.mock.calls.map((call) => call[0].id)).toEqual([id, id]);
+    expect(bridge.createKnowledgeDocument.mock.calls.map((call) => call[0].id)).toEqual([id]);
     expect(client.getState().drafts.get(id)?.text).toBe("# New\ndraft");
     stop();
   });
+});
+
+it("retains original submitted text across lost ACK, failed reads and new typing until exact read proof", async () => {
+  const { bridge, client, stop } = await setup();
+  client.edit("# A\nsubmitted");
+  const pending = deferred<KnowledgeDocument>();
+  bridge.saveKnowledgeDocument.mockReturnValue(pending.promise);
+  bridge.knowledgeDocument.mockRejectedValue(new Error("offline"));
+  const saving = client.save();
+  client.edit("# A\nlater typing");
+  pending.reject(new Error("lost acknowledgement"));
+  await saving;
+  expect(client.getState().drafts.get(a)).toMatchObject({
+    text: "# A\nlater typing",
+    submitted: { text: "# A\nsubmitted", expectedHash: "a".repeat(64) },
+  });
+  await client.save();
+  expect(bridge.saveKnowledgeDocument).toHaveBeenCalledOnce();
+  await client.reconcile();
+  expect(client.getState().drafts.get(a)?.submitted).toBeDefined();
+  bridge.knowledgeDocument.mockResolvedValue(document(a, "c", "# A\nsubmitted"));
+  await client.reconcile();
+  expect(client.getState().drafts.get(a)).toMatchObject({
+    text: "# A\nlater typing",
+    base: { text: "# A\nsubmitted" },
+  });
+  expect(client.getState().drafts.get(a)?.submitted).toBeUndefined();
+  stop();
+});
+it("requires explicit comparison before releasing unknown intent when current file differs", async () => {
+  const { bridge, client, stop } = await setup();
+  client.edit("my edit");
+  bridge.saveKnowledgeDocument.mockRejectedValue(new Error("lost"));
+  bridge.knowledgeDocument.mockResolvedValue(document(a, "c", "other edit"));
+  await client.save();
+  expect(client.getState().drafts.get(a)).toMatchObject({
+    submitted: { text: "my edit" },
+    latest: { text: "other edit" },
+  });
+  await client.save();
+  expect(bridge.saveKnowledgeDocument).toHaveBeenCalledOnce();
+  client.useLatest(true);
+  expect(client.getState().drafts.get(a)).toMatchObject({ text: "my edit", base: { hash: "c".repeat(64) } });
+  expect(client.getState().drafts.get(a)?.submitted).toBeUndefined();
+  stop();
+});
+it("keeps a missing unknown create locked and permits explicitly abandoning only its editing draft", async () => {
+  const { bridge, client, stop } = await setup();
+  client.createDraft();
+  const id = client.getState().selectedId!;
+  bridge.createKnowledgeDocument.mockRejectedValue(new Error("lost"));
+  bridge.knowledgeDocument.mockRejectedValue(Object.assign(Error("missing"), { statusCode: 404 }));
+  await client.save();
+  await client.save();
+  expect(bridge.createKnowledgeDocument).toHaveBeenCalledOnce();
+  expect(client.getState().drafts.get(id)?.submitted).toBeDefined();
+  client.abandonUnknown();
+  expect(client.getState().drafts.has(id)).toBe(false);
+  expect(bridge.createKnowledgeDocument).toHaveBeenCalledOnce();
+  stop();
 });

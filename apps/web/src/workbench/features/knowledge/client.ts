@@ -1,7 +1,19 @@
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { KnowledgeDocument, KnowledgeList } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
+export type KnowledgeBridge = Pick<
+  DesktopBridge,
+  "knowledgeList" | "knowledgeDocument" | "saveKnowledgeDocument" | "createKnowledgeDocument"
+>;
+const knownRejection = (error: unknown) =>
+  !!error &&
+  typeof error === "object" &&
+  "statusCode" in error &&
+  typeof error.statusCode === "number" &&
+  error.statusCode >= 400 &&
+  error.statusCode < 500;
 export interface KnowledgeDraft {
+  submitted?: { text: string; expectedHash?: string };
   id: string;
   base?: KnowledgeDocument;
   text: string;
@@ -38,7 +50,7 @@ export class KnowledgeClient {
   private listGeneration = 0;
   private lifecycle = 0;
   private loads = new Map<string, number>();
-  constructor(private readonly bridge: DesktopBridge) {}
+  constructor(private readonly bridge: KnowledgeBridge) {}
   getState = () => this.state;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -62,7 +74,8 @@ export class KnowledgeClient {
     if (!this.active) return;
     await Promise.all([
       this.refreshList(),
-      this.state.selectedId && this.state.drafts.get(this.state.selectedId)?.base
+      this.state.selectedId &&
+      (this.state.drafts.get(this.state.selectedId)?.base || this.state.drafts.get(this.state.selectedId)?.submitted)
         ? this.load(this.state.selectedId)
         : Promise.resolve(),
     ]);
@@ -80,7 +93,8 @@ export class KnowledgeClient {
   }
   select(id: string) {
     this.set({ selectedId: id, loadingDocument: false, documentError: undefined });
-    if (!this.state.drafts.has(id) || this.state.drafts.get(id)?.base) void this.load(id);
+    if (!this.state.drafts.has(id) || this.state.drafts.get(id)?.base || this.state.drafts.get(id)?.submitted)
+      void this.load(id);
   }
   createDraft() {
     const id = crypto.randomUUID();
@@ -103,13 +117,27 @@ export class KnowledgeClient {
         base: draft.latest,
         text: keepDraft ? draft.text : draft.latest.text,
         latest: undefined,
+        submitted: undefined,
         error: undefined,
         notice: undefined,
       });
   }
+  async reconcile() {
+    const id = this.state.selectedId;
+    if (id) await this.load(id, true);
+  }
+  abandonUnknown() {
+    const draft = this.selected();
+    if (!draft?.submitted || draft.saving) return;
+    const drafts = new Map(this.state.drafts);
+    drafts.delete(draft.id);
+    this.set({ drafts, selectedId: undefined, documentError: undefined, loadingDocument: false });
+    this.loads.set(draft.id, (this.loads.get(draft.id) ?? 0) + 1);
+  }
   async save(): Promise<void> {
     const draft = this.selected();
-    if (!draft || draft.saving || draft.latest || (draft.base && draft.text === draft.base.text)) return;
+    if (!draft || draft.saving || draft.submitted || draft.latest || (draft.base && draft.text === draft.base.text))
+      return;
     const { id, text } = draft;
     this.loads.set(id, (this.loads.get(id) ?? 0) + 1);
     this.set({ loadingDocument: false });
@@ -118,6 +146,7 @@ export class KnowledgeClient {
       const result = draft.base
         ? await this.bridge.saveKnowledgeDocument({ id, expectedHash: draft.base.hash, text })
         : await this.bridge.createKnowledgeDocument({ id, text });
+      if (result.id !== id || result.text !== text) throw Error("保存回执与提交正文不一致，请只读核对。");
       this.loads.set(id, (this.loads.get(id) ?? 0) + 1);
       if (this.state.selectedId === id) this.set({ loadingDocument: false });
       const current = this.state.drafts.get(id)!;
@@ -126,12 +155,20 @@ export class KnowledgeClient {
         base: result,
         saving: false,
         latest: undefined,
+        submitted: undefined,
         notice: current.text === text ? "已保存" : "已保存提交时的内容，当前还有未保存修改。",
       });
       if (this.active) void this.refreshList();
     } catch (error) {
       const current = this.state.drafts.get(id)!;
-      this.put({ ...current, saving: false, error: errorMessage(error, "保存未确认，请重新读取核对。") });
+      this.put({
+        ...current,
+        saving: false,
+        submitted: knownRejection(error)
+          ? undefined
+          : { text, ...(draft.base ? { expectedHash: draft.base.hash } : {}) },
+        error: errorMessage(error, "保存未确认，请重新读取核对。"),
+      });
       // Read and compare after conflicts/lost acknowledgement. Never generate another creation ID or auto-save.
       await this.load(id, true);
     }
@@ -169,7 +206,24 @@ export class KnowledgeClient {
       if (draft?.saving) return;
       const cleared = afterSave ? {} : { error: undefined };
       if (!draft) this.put({ id, base: document, text: document.text, mode: "read", saving: false });
-      else if (draft.text === document.text)
+      else if (draft.submitted) {
+        if (document.text === draft.submitted.text)
+          this.put({
+            ...draft,
+            base: document,
+            submitted: undefined,
+            latest: undefined,
+            error: undefined,
+            notice: draft.text === document.text ? "已读取并确认原提交内容" : "已确认原提交，当前还有未保存修改。",
+          });
+        else
+          this.put({
+            ...draft,
+            latest: document,
+            error: undefined,
+            notice: "原提交结果仍待核对。请比较当前文件后明确选择，未重新发送。",
+          });
+      } else if (draft.text === document.text)
         this.put({
           ...draft,
           base: document,

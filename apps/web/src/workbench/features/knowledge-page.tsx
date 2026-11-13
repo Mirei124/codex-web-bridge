@@ -9,11 +9,17 @@ export function KnowledgePage({
   client,
   ready,
   onServiceCheck,
+  deviceLabel,
+  headingLevel = 1,
 }: {
+  deviceLabel?: string;
+  headingLevel?: 1 | 2;
   client: KnowledgeClient;
   ready: boolean;
   onServiceCheck: () => void;
 }) {
+  const Heading = headingLevel === 1 ? "h1" : "h2",
+    Subheading = headingLevel === 1 ? "h2" : "h3";
   const state = useSyncExternalStore(client.subscribe, client.getState);
   useEffect(() => {
     if (!ready) return;
@@ -33,8 +39,8 @@ export function KnowledgePage({
     <section className="knowledge-page">
       <header className="workspace-header">
         <div>
-          <h1>知识库</h1>
-          <p>当前执行设备的全局知识库</p>
+          <Heading>{deviceLabel ? `${deviceLabel}的知识库` : "知识库"}</Heading>
+          <p>{deviceLabel ? "此设备独立保存的Markdown文档，不自动同步。" : "当前执行设备的全局知识库"}</p>
         </div>
         <Button type="button" disabled={!ready} onClick={() => client.createDraft()}>
           新建文档
@@ -172,12 +178,13 @@ export function KnowledgePage({
               client={client}
               draft={draft}
               ready={ready}
+              headingLevel={headingLevel === 1 ? 2 : 3}
               loading={state.loadingDocument}
               onServiceCheck={onServiceCheck}
             />
           ) : (
             <div className="knowledge-empty">
-              <h2>选择一篇文档</h2>
+              <Subheading>选择一篇文档</Subheading>
               <p>选择文档浏览，或新建 Markdown 文档开始记录。</p>
               <p className="muted">不自动加入 Agent 上下文，也不自动同步。</p>
             </div>
@@ -193,19 +200,22 @@ function KnowledgeEditor({
   ready,
   loading,
   onServiceCheck,
+  headingLevel = 2,
 }: {
   client: KnowledgeClient;
+  headingLevel?: 2 | 3;
   draft: KnowledgeDraft;
   ready: boolean;
   loading: boolean;
   onServiceCheck: () => void;
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const dirty = !draft.base || draft.text !== draft.base.text;
   return (
     <section className="knowledge-editor">
       <header className="knowledge-editor-header">
         <div>
-          <h2>{draft.base?.title ?? "新文档"}</h2>
+          <Heading>{draft.base?.title ?? "新文档"}</Heading>
           <span className="field-hint">
             {draft.saving ? "正在保存…" : dirty ? (draft.base ? "有未保存的修改" : "尚未创建") : "已保存到当前设备"}
           </span>
@@ -249,6 +259,22 @@ function KnowledgeEditor({
           {draft.notice}
         </p>
       )}
+      {draft.submitted && (
+        <div className="knowledge-conflict" role="status">
+          <p>原提交结果未确认。当前草稿已保留，核对前不会重复提交。</p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!ready || loading || draft.saving}
+            onClick={() => void client.reconcile()}
+          >
+            只读核对原文档
+          </Button>
+          <Button type="button" variant="ghost" disabled={draft.saving} onClick={() => client.abandonUnknown()}>
+            放弃此编辑，保留未知操作记录
+          </Button>
+        </div>
+      )}
       {draft.latest && (
         <div className="knowledge-conflict">
           <p role="status">文件已变化，草稿已保留。请比较后选择保存基线。</p>
@@ -266,7 +292,7 @@ function KnowledgeEditor({
       )}
       {draft.mode === "read" ? (
         <div className="knowledge-preview" role="region" aria-label="文档预览">
-          <MarkdownContent text={draft.text} headingOffset={1} links={false} />
+          <MarkdownContent text={draft.text} headingOffset={headingLevel - 1} links={false} />
         </div>
       ) : (
         <form
@@ -291,7 +317,10 @@ function KnowledgeEditor({
             标题取正文中的第一个一级标题。保存遇到外部修改时会保留草稿供比较。
           </p>
           <div className="knowledge-save-actions">
-            <Button type="submit" disabled={!ready || draft.saving || !!draft.latest || !dirty || loading}>
+            <Button
+              type="submit"
+              disabled={!ready || draft.saving || !!draft.submitted || !!draft.latest || !dirty || loading}
+            >
               {draft.saving ? "正在保存…" : draft.base ? "保存修改" : "创建文档"}
             </Button>
           </div>
