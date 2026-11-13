@@ -116,10 +116,11 @@ export class CronClient {
     };
   }
   invalidate() {
-    this.refreshId++;
+    // The adapter fences transport generations; this only revokes prior manual read permission.
     this.set({
       ...this.state,
       loading: false,
+      busy: this.state.busy === "check" ? undefined : this.state.busy,
       pending: this.state.pending ? { ...this.state.pending, observed: false } : undefined,
     });
   }
@@ -242,7 +243,12 @@ export class CronClient {
         });
     } catch (error) {
       if (this.state.pending === pending)
-        this.set({ ...this.state, busy: undefined, error: error instanceof Error ? error.message : "无法核对原操作" });
+        this.set({
+          ...this.state,
+          busy: undefined,
+          pending: { ...pending, observed: false },
+          error: error instanceof Error ? error.message : "无法核对原操作",
+        });
     }
   }
   finishUnknown() {
@@ -251,10 +257,7 @@ export class CronClient {
     if (pending.intent.kind === "create") this.advanceDraft(pending.intent.input);
     if (pending.intent.kind === "restored" && this.draft.id === pending.intent.input.id)
       this.draft = { ...this.draft, id: crypto.randomUUID() };
-    if (this.editing?.plan.id === pending.intent.input.id) {
-      const latest = this.state.snapshot?.plans.find((p) => p.id === this.editing!.plan.id);
-      if (latest) this.editing = { ...this.editing, plan: latest };
-    }
+    // Ending uncertainty is not permission to adopt an externally changed edit baseline.
     this.confirmDelete = undefined;
     this.set({ ...this.state, pending: undefined, error: undefined, notice: "已结束本次核对；不会撤销或重发原提交。" });
   }

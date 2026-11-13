@@ -1266,7 +1266,8 @@ p {
   font-size: 25px;
   font-weight: 600;
 }
-.cron-page h2 {
+.cron-page h2,
+.cron-page h3 {
   font-size: 16px;
   font-weight: 600;
 }
@@ -3119,4 +3120,19 @@ p {
 .engine-operation-index {
   overflow-wrap: anywhere;
   margin-block: 0.75rem;
+}
+
+.remote-workspace > .remote-cron {
+  flex: none;
+  min-width: 0;
+}
+.remote-cron > .cron-page {
+  height: auto;
+  overflow: visible;
+  padding: 16px 0;
+}
+
+.remote-cron .feature-page-header h2 {
+  font-size: 17px;
+  font-weight: 600;
 }

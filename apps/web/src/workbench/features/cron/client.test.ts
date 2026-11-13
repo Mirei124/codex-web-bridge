@@ -144,6 +144,7 @@ describe("cron page state", () => {
       expect(client.locked()).toBe(false);
       expect(client.draft.name).toBe("new draft");
       expect(client.editing?.input).toBe("later edit");
+      expect(client.editing?.plan.revision).toBe(1);
     });
   it("allows known rejection correction and never treats a superseded refresh as manual observation", async () => {
     const { bridge } = makeBridge(),

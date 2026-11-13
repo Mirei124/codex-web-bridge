@@ -1,3 +1,4 @@
+import { RemoteCron } from "../cron/remote-page";
 import { RemoteEngineConfigurations } from "../engine-configurations/remote-page";
 import { RemoteAgentDocuments } from "../agent-documents/remote-page";
 import { RemoteKnowledge } from "../knowledge/remote-page";
@@ -24,7 +25,8 @@ type Panel =
   | "projects"
   | "resources"
   | "knowledge"
-  | "engine-configurations";
+  | "engine-configurations"
+  | "cron";
 interface Unconfirmed {
   input: string;
   id: string;
@@ -269,6 +271,9 @@ export function RemoteWorkspace({
           </select>
         </div>
         <div className="device-actions">
+          <Button type="button" variant="outline" disabled={unknownForm || formBusy} onClick={() => setPanel("cron")}>
+            计划任务
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -430,6 +435,24 @@ export function RemoteWorkspace({
         onClose={() => setPanel("conversation")}
         onPicking={setEnginePicking}
       />
+      <RemoteCron
+        devices={client}
+        workspace={workspace}
+        connected={connected}
+        generation={connectionGeneration}
+        active={visible && panel === "cron"}
+        ready={canWrite && !busy}
+        deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
+        onClose={() => setPanel("conversation")}
+        onConversation={(id) => {
+          const value = workspace.snapshot.conversations.find((c) => c.id === id);
+          if (value) {
+            setAgentId(value.agentId);
+            setConversationId(value.id);
+            setPanel("conversation");
+          }
+        }}
+      />
       <RemoteKnowledge
         devices={client}
         workspace={workspace}
@@ -466,7 +489,8 @@ export function RemoteWorkspace({
       {panel === "projects" ||
       panel === "resources" ||
       panel === "knowledge" ||
-      panel === "engine-configurations" ? null : panel === "new-agent" ? (
+      panel === "engine-configurations" ||
+      panel === "cron" ? null : panel === "new-agent" ? (
         <form
           className="device-form"
           aria-label="创建远端 Agent"

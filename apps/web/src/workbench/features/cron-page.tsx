@@ -34,6 +34,7 @@ export function CronPage({
   onConversation,
   remote = false,
   connected = true,
+  headingLevel = 1,
 }: {
   client: CronClient;
   snapshot?: RuntimeSnapshot;
@@ -42,7 +43,10 @@ export function CronPage({
   onConversation: (id: string) => void;
   remote?: boolean;
   connected?: boolean;
+  headingLevel?: 1 | 2;
 }) {
+  const Heading = headingLevel === 1 ? "h1" : "h2",
+    SectionHeading = headingLevel === 1 ? "h2" : "h3";
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
     prefix = useId(),
     draft = client.draft,
@@ -73,7 +77,7 @@ export function CronPage({
       <header className="feature-page-header">
         <div>
           <p className="eyebrow">自动化</p>
-          <h1 id={prefix + "-cron-title"}>计划任务</h1>
+          <Heading id={prefix + "-cron-title"}>计划任务</Heading>
           <p className="muted">复用已有会话，按执行设备本地时间运行。</p>
         </div>
         <Button
@@ -100,7 +104,7 @@ export function CronPage({
       {state.notice && <p role="status">{state.notice}</p>}
       {state.pending && (
         <div className="cron-confirm" role="status">
-          <h2>原操作待核对</h2>
+          <SectionHeading>原操作待核对</SectionHeading>
           <p>
             原操作：{operationNames[state.pending.intent.kind]} · {state.pending.intent.input.id}。不会重复提交。
           </p>
@@ -140,7 +144,7 @@ export function CronPage({
         <div className="cron-plans">
           {!data?.plans.length && (
             <div className="empty-state">
-              <h2>还没有计划</h2>
+              <SectionHeading>还没有计划</SectionHeading>
               <p>选择已有会话，设置下一次自动发送的消息。</p>
             </div>
           )}
@@ -155,7 +159,7 @@ export function CronPage({
             return (
               <article key={plan.id} className="cron-plan" aria-labelledby={`${prefix}-cron-plan-${plan.id}`}>
                 <div className="cron-plan-heading">
-                  <h2 id={`${prefix}-cron-plan-${plan.id}`}>{plan.name}</h2>
+                  <SectionHeading id={`${prefix}-cron-plan-${plan.id}`}>{plan.name}</SectionHeading>
                   <Badge variant="secondary">
                     {plan.enabled ? "已启用" : plan.pauseReason === "failed" ? "失败后暂停" : "已暂停"}
                   </Badge>
@@ -269,7 +273,7 @@ export function CronPage({
               void act(() => client.create());
             }}
           >
-            <h2 id={prefix + "-cron-form-title"}>新建计划</h2>
+            <SectionHeading id={prefix + "-cron-form-title"}>新建计划</SectionHeading>
             <div className="field">
               <Label htmlFor={prefix + "-cron-name"}>名称</Label>
               <Input
@@ -346,7 +350,7 @@ export function CronPage({
                 void act(() => client.saveEdit());
               }}
             >
-              <h2 id={prefix + "-cron-edit-title"}>编辑 {editing.plan.name}</h2>
+              <SectionHeading id={prefix + "-cron-edit-title"}>编辑 {editing.plan.name}</SectionHeading>
               <p className="muted">绑定会话保持不变；保存后重新计算下次时间。</p>
               <div className="field">
                 <Label htmlFor={prefix + "-cron-edit-name"}>计划名称</Label>
