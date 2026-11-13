@@ -399,7 +399,7 @@ export class RemoteHostService {
         ok: false,
         errorCode: record(value.error) && typeof value.error.code === "string" ? value.error.code : undefined,
       };
-    if (result.code !== 0 || !record(value.status) || value.status.cron !== "suspended")
+    if (result.code !== 0 || !record(value.status) || !["running", "suspended"].includes(value.status.cron as string))
       throw new RemoteError("远端服务回执无法确认，未进行自动恢复。", 502);
     if (value.status.phase === "stopped" && !value.status.instanceId) return { ok: true };
     const status = value.status;
@@ -424,7 +424,7 @@ export class RemoteHostService {
         instanceId: status.instanceId,
         phase: status.phase as string,
         healthy: status.healthy,
-        cron: "suspended",
+        cron: status.cron as "running" | "suspended",
       },
       address: url.origin,
     };

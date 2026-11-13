@@ -12,6 +12,7 @@ interface CronOptions {
   readonly write: <T>(operation: () => T) => T;
   readonly clock?: () => Date;
   readonly timezone?: () => string;
+  readonly admissionClock?: () => number;
 }
 /** Timers only wake the durable scheduler. Neither observations nor browser state own runs. */
 export class CronService {
@@ -22,14 +23,20 @@ export class CronService {
   private timer?: ReturnType<typeof setTimeout>;
   private readonly clock: () => Date;
   private readonly timezone: () => string;
+  private readonly admissionClock: () => number;
+  private lastAdmission = -Infinity;
   constructor(private readonly options: CronOptions) {
     this.clock = options.clock ?? (() => new Date());
     this.timezone = options.timezone ?? deviceTimezone;
+    this.admissionClock = options.admissionClock ?? (() => performance.now());
+  }
+  isReady(): boolean {
+    return this.ready && !this.sealed;
   }
   snapshot(): CronSnapshot {
     return {
       timezone: this.timezone(),
-      ready: this.ready && !this.sealed,
+      ready: this.isReady(),
       plans: this.options.store.cronPlans().filter((plan) => !plan.deletedAt),
       runs: this.options.store.cronRuns(),
       error: this.error,
@@ -185,7 +192,10 @@ export class CronService {
     this.options.assertWritable();
     const now = this.clock().toISOString(),
       timezone = this.timezone();
+    const candidates: { run: CronRun; pending: boolean; order: number }[] = [];
+    let order = 0;
     for (let plan of this.options.store.cronPlans().filter((item) => !item.deletedAt)) {
+      const stableOrder = order++;
       try {
         const active = this.options.store.cronActive(plan.id);
         if (active) {
@@ -198,15 +208,17 @@ export class CronService {
               this.options.write(() =>
                 this.options.store.finishCronRun(updated, observation.state === "failed" ? plan : undefined),
               );
-          } else if (observation.state === "deferred" || active.state === "dispatching") {
-            // No runtime row means write-before-execute submit never committed. Keep
-            // this identity separate from the newer coalesced pending slot.
-            const handler = this.options.registry.require(active.action);
-            if (plan.enabled && handler.canDispatch(active)) this.dispatch(active);
+          } else if (
+            active.state !== "unknown" &&
+            ((observation.state === "deferred" && (plan.enabled || active.shutdownDeferred)) ||
+              (observation.state === "absent" && active.state === "dispatching" && plan.enabled))
+          ) {
+            // Only a proven never-started original identity may resume. Pausing
+            // future triggers does not revoke an already admitted shutdown-deferred run.
+            candidates.push({ run: active, pending: false, order: stableOrder });
           }
         }
         if (!plan.enabled) continue;
-        // A device timezone change affects future occurrences, not an already due catch-up.
         const advancement = advanceSchedule(plan.expression, plan.nextDue, now, plan.cursorTimezone);
         if (advancement.due) {
           const nextDue =
@@ -224,18 +236,37 @@ export class CronService {
         }
         if (this.options.store.cronActive(plan.id)) continue;
         const pending = this.options.store.cronPending(plan.id);
-        if (!pending) continue;
-        const handler = this.options.registry.require(pending.action);
-        if (!handler.canDispatch(pending)) continue;
-        this.options.write(() => this.options.store.saveCronRun({ ...pending, state: "dispatching", updatedAt: now }));
-        // Handler must use the fixed durable execution identity and the normal runtime queue.
-        // If it throws, the dispatch intent remains visible and is inspected before any retry.
-        this.dispatch(pending);
-        this.planErrors.delete(plan.id);
+        if (pending) candidates.push({ run: pending, pending: true, order: stableOrder });
       } catch (error) {
-        // Persistence faults are global; ordinary invalid handler/cursor data is isolated.
         this.options.assertWritable();
         this.planErrors.set(plan.id, error instanceof Error ? error.message : "计划调度失败");
+      }
+    }
+    candidates.sort(
+      (a, b) =>
+        a.run.scheduledAt.localeCompare(b.run.scheduledAt) ||
+        a.run.createdAt.localeCompare(b.run.createdAt) ||
+        a.order - b.order ||
+        a.run.id.localeCompare(b.run.id),
+    );
+    for (const candidate of candidates) {
+      if (this.admissionClock() - this.lastAdmission < 1000) break;
+      try {
+        const handler = this.options.registry.require(candidate.run.action);
+        if (!handler.canDispatch(candidate.run)) continue;
+        if (candidate.pending)
+          this.options.write(() =>
+            this.options.store.saveCronRun({ ...candidate.run, state: "dispatching", updatedAt: now }),
+          );
+        // Reserve before dispatch: an unknown ACK consumes this slot too. Never
+        // accumulate catch-up tokens or multiply Runtime's own safe retry budget.
+        this.lastAdmission = this.admissionClock();
+        this.dispatch(candidate.run);
+        this.planErrors.delete(candidate.run.planId);
+        break;
+      } catch (error) {
+        this.options.assertWritable();
+        this.planErrors.set(candidate.run.planId, error instanceof Error ? error.message : "计划调度失败");
       }
     }
   }

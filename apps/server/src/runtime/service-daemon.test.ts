@@ -121,7 +121,11 @@ it("keeps the private control plane after a failed strict stop, rejects a wrong 
   const root = await setup(),
     record = identity(),
     stop = vi.fn().mockRejectedValueOnce(new Error("owned stop failed")).mockResolvedValue(undefined),
-    boot = vi.fn(async () => ({ address: record.address, service: { health: () => ({ healthy: true }) }, stop }));
+    boot = vi.fn(async () => ({
+      address: record.address,
+      service: { health: () => ({ healthy: true }), cron: { start: vi.fn(), isReady: () => true } },
+      stop,
+    }));
   await runManagedService({ dataDir: root, tokenFile: join(root, "token"), port: 0 }, record.instanceId, { boot });
   expect(boot).toHaveBeenCalledWith(expect.anything(), false);
   const found = (await readServiceDiscovery(root))!;
@@ -182,4 +186,35 @@ it("keeps read-only inspection available while the shutdown admission gate block
     await app.close();
     store.close();
   }
+});
+
+it("starts scheduling only after the owned control socket and discovery have been published", async () => {
+  const root = await setup(),
+    record = identity();
+  let ready = false;
+  const { readFileSync, lstatSync } = await import("node:fs");
+  const start = vi.fn(() => {
+    expect(JSON.parse(readFileSync(servicePaths(root).discovery, "utf8")).instanceId).toBe(record.instanceId);
+    expect(lstatSync(servicePaths(root).socket).mode & 0o777).toBe(0o600);
+    ready = true;
+  });
+  const boot = vi.fn(async () => ({
+    address: record.address,
+    service: { health: () => ({ healthy: true }), cron: { start, isReady: () => ready } },
+    stop: async () => {
+      ready = false;
+    },
+  }));
+  const published = vi.fn();
+  await runManagedService({ dataDir: root, tokenFile: join(root, "token"), port: 0 }, record.instanceId, {
+    boot,
+    ready: published,
+  });
+  expect(start).toHaveBeenCalledOnce();
+  expect(published).toHaveBeenCalledWith(expect.objectContaining({ cron: "running" }));
+  const discovered = (await readServiceDiscovery(root))!;
+  expect((await serviceRequest(root, discovered, "status", 100)).status.cron).toBe("running");
+  expect((await serviceRequest(root, discovered, "stop", 100)).status.cron).toBe("suspended");
+  for (let i = 0; i < 30 && (await readServiceDiscovery(root).catch(() => true)); i++) await delay(10);
+  expect(await readServiceDiscovery(root)).toBeUndefined();
 });

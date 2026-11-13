@@ -53,11 +53,13 @@ export async function runtimeOptions(args: readonly string[], absolute = false):
 }
 export async function startRuntime(
   options: RuntimeOptions,
-  cron = true,
+  startup: { cron?: boolean; groupCoordinator?: boolean } = {},
   instanceId?: string,
   browserHost?: BrowserHostPort,
 ) {
   const { dataDir, tokenFile, port, executable, claudeExecutable } = options;
+  const cron = startup.cron ?? true,
+    groupCoordinator = startup.groupCoordinator ?? true;
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   await mkdir(dirname(tokenFile), { recursive: true, mode: 0o700 });
   let token: string;
@@ -89,7 +91,7 @@ export async function startRuntime(
       store,
       instanceId,
       browserHost,
-      groupCoordinator: cron,
+      groupCoordinator,
       executable,
       claudeExecutable,
       agentDataDirectory: resolve(dataDir, "agents"),
@@ -122,7 +124,7 @@ export async function startRuntime(
     await service.browserTools.start();
     const address = await app.listen({ host: "127.0.0.1", port });
     if (cron) service.cron.start();
-    if (cron) service.groups.start();
+    if (groupCoordinator) service.groups.start();
     service.startBrowserContinuations();
     return { address, service, stop };
   } catch (error) {

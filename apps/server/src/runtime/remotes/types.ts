@@ -118,7 +118,7 @@ export function validRuntime(value: unknown): value is RemoteRuntime {
     uuid(value.instanceId) &&
     ["ready", "stopping", "stop_failed", "stopped"].includes(value.phase as string) &&
     typeof value.healthy === "boolean" &&
-    value.cron === "suspended"
+    ["running", "suspended"].includes(value.cron as string)
   );
 }
 

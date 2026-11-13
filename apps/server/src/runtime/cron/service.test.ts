@@ -11,7 +11,8 @@ function setup() {
     registry = new CronActionRegistry();
   let now = new Date("2026-11-10T00:00:00Z"),
     writable = true,
-    allowed = true;
+    allowed = true,
+    admission = 0;
   const observations = new Map<string, CronActionObservation>();
   const dispatch = vi.fn((run: { executionId: string }) => {
     observations.set(run.executionId, { state: "active" });
@@ -29,6 +30,7 @@ function setup() {
     registry,
     clock: () => now,
     timezone: () => "UTC",
+    admissionClock: () => admission,
     assertWritable: () => {
       if (!writable) throw new Error("faulted");
     },
@@ -53,6 +55,9 @@ function setup() {
     dispatch,
     observations,
     plan,
+    advanceAdmission: (ms = 1000) => {
+      admission += ms;
+    },
     setTime: (value: string) => {
       now = new Date(value);
     },
@@ -129,7 +134,7 @@ describe("durable general cron dispatch", () => {
     expect(service.runNow("plan", "first").executionId).toBe(first.executionId);
   });
   it("pauses failures before considering the merged slot; enabling does not replay failed run", () => {
-    const { service, store, observations, dispatch } = setup();
+    const { service, store, observations, dispatch, advanceAdmission } = setup();
     service.start();
     const first = service.runNow("plan", "first");
     service.runNow("plan", "next");
@@ -137,12 +142,13 @@ describe("durable general cron dispatch", () => {
     service.tick();
     expect(store.cronPlans()[0]).toMatchObject({ enabled: false, pauseReason: "failed" });
     expect(dispatch).toHaveBeenCalledTimes(1);
+    advanceAdmission();
     service.setEnabled("plan", true);
     expect(dispatch).toHaveBeenCalledTimes(2);
     expect(dispatch.mock.calls[1]![0].executionId).not.toBe(first.executionId);
   });
   it("disabling leaves dispatched work alone and preserves pending until re-enabled", () => {
-    const { service, observations, store, dispatch } = setup();
+    const { service, observations, store, dispatch, advanceAdmission } = setup();
     service.start();
     const first = service.runNow("plan", "first");
     service.runNow("plan", "next");
@@ -151,11 +157,12 @@ describe("durable general cron dispatch", () => {
     service.tick();
     expect(store.cronRuns().map((run) => run.state)).toEqual(["completed", "pending"]);
     expect(dispatch).toHaveBeenCalledTimes(1);
+    advanceAdmission();
     service.setEnabled("plan", true);
     expect(dispatch).toHaveBeenCalledTimes(2);
   });
   it("holds unknown outcomes and recovers an absent dispatch identity without duplicating its merged slot", () => {
-    const { service, observations, store, dispatch } = setup();
+    const { service, observations, store, dispatch, advanceAdmission } = setup();
     service.start();
     const first = service.runNow("plan", "first");
     service.runNow("plan", "next");
@@ -166,6 +173,7 @@ describe("durable general cron dispatch", () => {
     // Simulate recovery of a durable dispatch intent whose runtime transaction never committed.
     store.saveCronRun({ ...store.cronRuns()[0]!, state: "dispatching" });
     observations.delete(first.executionId);
+    advanceAdmission();
     service.tick();
     expect(dispatch).toHaveBeenCalledTimes(2);
     expect(dispatch.mock.calls[1]![0].executionId).toBe(first.executionId);
@@ -205,4 +213,82 @@ describe("durable general cron dispatch", () => {
     expect(store.cronRuns()[0]).toMatchObject({ state: "cancelled", error: "用户取消未入队的合并待执行项" });
     expect(() => service.cancelPending("plan", "old-run")).toThrow("已变化");
   });
+});
+
+it("admits one earliest-due run per device second across manual triggers and never banks idle tokens", () => {
+  const f = setup();
+  f.setTime("2026-11-10T00:00:20Z");
+  const newer = f.service.runNow("plan", "newer");
+  f.service.create({ id: "older-plan", name: "older", expression: "0 9 * * *", action: { type: "test", payload: {} } });
+  f.setTime("2026-11-10T00:00:10Z");
+  const older = f.service.runNow("older-plan", "older");
+  f.setTime("2026-11-10T00:00:30Z");
+  f.service.start();
+  expect(f.dispatch.mock.calls[0][0].executionId).toBe(older.executionId);
+  f.advanceAdmission(999);
+  f.service.tick();
+  f.service.setEnabled("plan", true);
+  expect(f.dispatch).toHaveBeenCalledTimes(1);
+  f.advanceAdmission(1);
+  f.service.tick();
+  expect(f.dispatch.mock.calls[1][0].executionId).toBe(newer.executionId);
+  f.observations.set(older.executionId, { state: "completed" });
+  f.observations.set(newer.executionId, { state: "completed" });
+  f.service.runNow("plan", "later-a");
+  f.service.runNow("older-plan", "later-b");
+  expect(f.dispatch).toHaveBeenCalledTimes(2);
+  f.advanceAdmission(100000);
+  f.service.tick();
+  f.service.tick();
+  expect(f.dispatch).toHaveBeenCalledTimes(3);
+  f.advanceAdmission(999);
+  f.service.tick();
+  expect(f.dispatch).toHaveBeenCalledTimes(3);
+  f.advanceAdmission(1);
+  f.service.tick();
+  expect(f.dispatch).toHaveBeenCalledTimes(4);
+});
+it("does not use wall-clock jumps or readiness polling to bypass admission or scan history", () => {
+  const f = setup();
+  f.service.start();
+  const first = f.service.runNow("plan", "first");
+  f.observations.set(first.executionId, { state: "completed" });
+  f.service.runNow("plan", "second");
+  f.setTime("2026-11-12T00:00:00Z");
+  f.service.tick();
+  expect(f.dispatch).toHaveBeenCalledTimes(1);
+  const history = vi.spyOn(f.store, "cronRuns").mockImplementation(() => {
+    throw Error("history forbidden");
+  });
+  expect(f.service.isReady()).toBe(true);
+  expect(history).not.toHaveBeenCalled();
+  f.advanceAdmission();
+  f.service.tick();
+  expect(f.dispatch).toHaveBeenCalledTimes(2);
+});
+
+it("never resumes unknown or explicitly cancelled identities and never re-enables a failed plan", () => {
+  const f = setup();
+  f.service.start();
+  const original = f.service.runNow("plan", "first");
+  f.store.saveCronRun({ ...f.store.cronRuns()[0]!, state: "unknown", shutdownDeferred: true });
+  f.observations.set(original.executionId, { state: "deferred" });
+  f.advanceAdmission();
+  f.service.tick();
+  expect(f.dispatch).toHaveBeenCalledTimes(1);
+  expect(f.store.cronRuns()[0].state).toBe("unknown");
+  f.observations.set(original.executionId, { state: "cancelled" });
+  f.service.tick();
+  expect(f.dispatch).toHaveBeenCalledTimes(1);
+  expect(f.store.cronRuns()[0].state).toBe("cancelled");
+  const next = f.service.runNow("plan", "next");
+  f.advanceAdmission();
+  f.service.tick();
+  f.observations.set(next.executionId, { state: "failed" });
+  f.service.tick();
+  expect(f.store.cronPlans()[0]).toMatchObject({ enabled: false, pauseReason: "failed" });
+  f.advanceAdmission(10000);
+  f.service.tick();
+  expect(f.dispatch).toHaveBeenCalledTimes(2);
+  expect(f.store.cronPlans()[0].enabled).toBe(false);
 });

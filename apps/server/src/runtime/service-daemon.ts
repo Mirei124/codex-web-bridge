@@ -15,7 +15,7 @@ export interface Discovery {
 }
 export interface ServiceStatus extends Discovery {
   phase: "ready" | "stopping" | "stop_failed" | "stopped";
-  cron: "suspended";
+  cron: "running" | "suspended";
   healthy: boolean;
 }
 interface Request {
@@ -166,7 +166,7 @@ export async function serviceRequest(
           value.status.pid !== discovery.pid ||
           value.status.address !== discovery.address ||
           value.status.protocolVersion !== 1 ||
-          value.status.cron !== "suspended" ||
+          !["running", "suspended"].includes(value.status.cron) ||
           typeof value.status.healthy !== "boolean" ||
           !["ready", "stopping", "stop_failed", "stopped"].includes(value.status.phase)
         )
@@ -231,7 +231,7 @@ async function assertRecoverable(dataDir: string) {
 /** A failed stop retains this control plane and the runtime owner for an explicit retry. */
 interface ManagedRuntime {
   address: string;
-  service: { health(): { healthy: boolean } };
+  service: { health(): { healthy: boolean }; cron: { start(): void; isReady(): boolean } };
   stop(): Promise<void>;
 }
 export async function runManagedService(
@@ -258,7 +258,9 @@ export async function runManagedService(
   process.on("SIGINT", earlyStop);
   let runtime: ManagedRuntime;
   try {
-    runtime = await (hooks.boot ?? ((value, cron) => startRuntime(value, cron, instanceId)))(options, false);
+    runtime = await (
+      hooks.boot ?? ((value, cron) => startRuntime(value, { cron, groupCoordinator: false }, instanceId))
+    )(options, false);
   } catch (error) {
     process.removeListener("SIGTERM", earlyStop);
     process.removeListener("SIGINT", earlyStop);
@@ -272,7 +274,7 @@ export async function runManagedService(
   const status = (): ServiceStatus => ({
     ...identity,
     phase,
-    cron: "suspended",
+    cron: phase === "ready" && runtime.service.cron.isReady() ? "running" : "suspended",
     healthy: phase !== "stopped" && runtime.service.health().healthy,
   });
   const sockets = new Set<Socket>();
@@ -412,6 +414,9 @@ export async function runManagedService(
     });
     await chmod(paths.socket, 0o600);
     await publish(paths.discovery, identity);
+    // Scheduling starts only after both the loopback runtime and its owned
+    // instance control/discovery are ready. The remote group coordinator stays off.
+    runtime.service.cron.start();
     hooks.ready?.(status());
   } catch (error) {
     process.removeListener("SIGTERM", signalStop);
@@ -421,6 +426,8 @@ export async function runManagedService(
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+    const currentDiscovery = await readFile(paths.discovery, "utf8").catch(() => "");
+    if (currentDiscovery === JSON.stringify(identity) + "\n") await unlink(paths.discovery);
     await releaseOwner();
     throw error;
   }

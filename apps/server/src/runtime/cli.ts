@@ -16,7 +16,7 @@ async function foreground(args: string[]) {
   const browserHost = desktopBrowserIpc ? await IpcBrowserHost.connect(process, instanceId) : undefined;
   let runtime;
   try {
-    runtime = await startRuntime(options, true, instanceId, browserHost);
+    runtime = await startRuntime(options, { cron: true, groupCoordinator: true }, instanceId, browserHost);
   } catch (error) {
     browserHost?.dispose();
     throw error;

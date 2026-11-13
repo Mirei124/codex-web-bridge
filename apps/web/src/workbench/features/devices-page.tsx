@@ -297,11 +297,13 @@ export function DevicesPage({
                     <dt>服务实例</dt>
                     <dd>{remote?.runtime?.instanceId ?? "尚未核对"}</dd>
                     <dt>远端计划任务</dt>
-                    <dd>保持暂停，本页不会恢复</dd>
+                    <dd>
+                      {remote?.runtime?.cron === "running" ? "服务端调度中，SSH断连仍继续" : "调度未运行或尚未核对"}
+                    </dd>
                   </dl>
                   {remote?.review?.needsReview && (
                     <div className="connection-banner" role="status">
-                      上次仅断开退出，远端停止与计划暂停尚未确认。请重新连接核对，再明确停止。
+                      上次仅断开退出，远端服务及计划任务可能仍在运行。请重新连接核对，再明确停止。
                     </div>
                   )}
                   {remote?.error && <p className="form-error">{remote.error}</p>}

@@ -23,6 +23,7 @@ it("uses the real Agent FIFO, defers only confirmed never-started shutdown work,
       cancel: async () => {
         done({ output: "stopped" });
       },
+      finish: () => done({ output: "scheduled done" }),
     };
   });
   const options = {
@@ -68,16 +69,16 @@ it("uses the real Agent FIFO, defers only confirmed never-started shutdown work,
   expect(store.execution(run.executionId)).toMatchObject({ status: "cancelled", attempts: 0 });
   const restarted = new RuntimeService(options);
   restarted.cron.start();
-  expect(starts).toHaveBeenCalledTimes(1);
-  restarted.submit({ id: "second-interactive", conversationId: "conversation", input: "hold FIFO" });
   await vi.waitFor(() => expect(starts).toHaveBeenCalledTimes(2));
-  restarted.cron.setEnabled("plan", true);
-  expect(store.execution(run.executionId)).toMatchObject({ status: "queued", attempts: 0 });
+  expect(store.cronPlans()[0]).toMatchObject({ enabled: false, pauseReason: "user" });
+  expect(store.execution(run.executionId)).toMatchObject({ status: "running", attempts: 1 });
   expect(store.cronRuns()[0]?.shutdownDeferred).toBe(false);
-  await restarted.cancel(run.executionId);
+  restarted.submit({ id: "second-interactive", conversationId: "conversation", input: "after original FIFO" });
+  expect(store.execution("second-interactive")?.status).toBe("queued");
+  starts.mock.results[1]!.value.finish();
+  await vi.waitFor(() => expect(starts).toHaveBeenCalledTimes(3));
   restarted.cron.tick();
-  expect(store.cronRuns()[0]?.state).toBe("cancelled");
-  expect(starts).toHaveBeenCalledTimes(2);
+  expect(store.cronRuns()[0]?.state).toBe("completed");
   expect(store.cronRuns()).toHaveLength(1);
   await restarted.stopOwnedExecutions();
 });

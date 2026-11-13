@@ -23,7 +23,7 @@ export interface RemoteRuntime {
   instanceId: string;
   phase: string;
   healthy: boolean;
-  cron: "suspended";
+  cron: "running" | "suspended";
 }
 export interface RemoteState {
   review?: RemoteReview;
