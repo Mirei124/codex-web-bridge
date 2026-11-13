@@ -522,3 +522,80 @@ RuntimeHost/自有 IPC/HTTP/SQLite，只有引擎为受控适配器，未给产�
 Codex/Claude 注册受限浏览器 MCP，并验证真实双引擎网页操作和接管续行。实际 Electron
 仍为 44.10.2/agent-browser 0.38.2；声明版本、macOS/Windows、安装包和真实设备部署
 尚未据此宣称通过。跨设备浏览器、子话题与 Memory 整理/注入范围保持原决定。
+
+## 受限浏览器 MCP 实施方案（3B2，2026-11-13）
+
+用户继续授权，串行分为两个源码检查点：A 共享命令、独立分类 IPC、宿主命令去重/FIFO
+与截图边界；B 持久命令 intent、MCP 服务及 Codex/Claude 注入，随后独立真实双引擎验收。
+不引入跨设备浏览器、开发端口开放、Computer Use、站点权限、上传下载或 Memory 处理。
+
+- 将既有 BrowserCommand 严格字段校验放入共享契约，desktop 继续只做白名单 CLI 映射。
+  命令 IPC 单独分类和限额，不放宽原 16KiB 控制协议；可信管道携带服务生成的当前
+  Agent/execution/attempt/lease/generation，主进程再次匹配实际宿主页。模型不提供这些
+  身份、宿主/设备、CDP、分区、二进制、原始脚本/命令或任意截图路径。
+- main 以 scope/requestId/hash 登记并串行执行，真正 dispatch 前再验证当前授权。同 ID
+  同内容只返回原记录，异内容拒绝；inspect 不执行原命令。控制关闭、逻辑撤权与真实
+  stopProof 的既有语义不变。图片 IPC 分类限额 12MiB，PNG 原始数据不超过 8MiB，
+  非图 JSON 另行有界；MCP 返回 image/png 内容，不向公共文件目录写截图。
+- 服务端写前登记持久命令 intent，按 execution/attempt/requestId 固定 lease/generation/
+  hash，重启 pending 变 unknown，绝不恢复执行队列。只存必要元数据，不保存 fill 正文
+  或 PNG。结果丢失不以网页 metadata 推断成功，只核对原记录。
+- 变更动作 unknown 后，同 lease 拒绝后续网页命令，只保留 status/receipt 与现有人工
+  takeover。保持 BrowserState.leased，使原接管入口仍可用，并向界面投影待核对提示。
+  即使只读核对发现原结果，也不自动放开旧 lease；人工完成后的新 lease 先读 fresh
+  snapshot。snapshot/screenshot 未确认本身不产生变更动作门禁，旧 ID 仍不重放。
+- 本机实际宿主可用时为原生执行准备内置 MCP，复合用户资源和群工具，前置拒绝名称
+  冲突；远端 worker 不注入。每 attempt 的 bearer 只绑定当前实际 running 执行，取消、
+  终态和停止失效，纳入既有 secret/redaction 边界。HTTP 绑定回环并验证 Origin、方法、
+  JSON-RPC 和固定参数，不复用应用 API token；原生工具审批与应用授权页保持原流程。
+- 暴露 status、snapshot、navigate、click、fill、press、scroll、screenshot、receipt。
+  status/receipt 不占用页面，首次实际命令惰性 claim；新 lease/页面引用遵循既有代次。
+  普通/群接管续行复用已完成的持久协调，不从 MCP 新造继续消息或绕过 FIFO。
+
+实现参考官方 [MCP 工具结果](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+和 [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)。
+验收分共享协议/实际父子 IPC、原生 Electron 宿主、服务端持久与撤权门禁，以及真实
+Codex/Claude 原生 MCP 工具调用/截图/接管续行。采用回环受控模型服务时须明确范围，
+不把受控响应当作真实公网模型的自主任务表现。
+
+## 3B2 A 命令通道验收（2026-11-13，6933de4）
+
+共享严格命令/结果校验、独立命令 IPC、宿主去重/FIFO 和分类截图限额已接通，原控制
+协议及 16KiB stop-proof 边界保持不变。作用域在入队与真正 dispatch 前复核；结果按原
+command 类型配对，查询原记录不会重执行。缓存包括请求与结果的字节预算，限制达到时
+明确拒绝，不通过丢弃动作身份换取自动重试。
+
+独立实际 Electron/Node 父子进程验收使用正式 controller、IpcBrowserHost、agent-browser
+和受控 HTTP 页面，页面从创建及导航后均未进入前台：
+
+- fill/click 真正修改页面，原 requestId 重复调用不产生额外事件，异内容拒绝；旧 snapshot
+  引用返回 not-sent，不能借下一命令继续使用失效引用。
+- 375337 字节的真实 PNG 经专用实际 pipe 返回，签名与内容视觉核对通过，超过原小控制
+  包限制但未放宽控制包；截图没有作为公共路径返回。
+- 只丢指定 click 的回执后，只读 inspect 取得原 applied 记录；再用原 ID 查询/调用仍只有
+  一次点击。FIFO 中排队动作在 takeover 后重新验证并 not-sent；同页新代次拒绝旧 scope。
+- 实际 close 关闭网页、driver 和自有 child，退出 0。正式构建无诊断注入复跑全部通过。
+
+该验收发现先前未覆盖的后台路径：从未呈现过的文档可返回 CLI clicked 回执却没有 DOM
+鼠标事件；此前 3A/3B1 已验证的可见页、接管与曾呈现页事实保留，不将这些证据推广为
+所有 never-presented 文档。受控 handler、命中点、实际输入事件和页面效果均独立观测，
+没有用 transport/CLI 回执替代页面效果证明。
+
+正式修复按自动控制代次拥有网页激活状态：保存原节流值、临时关闭后台节流并明确启用
+[CDP focus emulation](https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/pdl/domains/Emulation.pdl)，
+不提升 View 或调用原生 focus。接管/release 先确认恢复再 detach；恢复失败不返回 human
+确认。关闭恢复失败仍须真实销毁网页作为替代证明，未销毁则保留所有权重试。按
+[Electron 节流说明](https://www.electronjs.org/docs/latest/api/web-contents/#contentssetbackgroundthrottlingallowed)，
+自动代次关闭节流可能影响同宿主窗口其它内容的动画/定时器；结束时恢复原值，非永久
+整窗配置。实验性 CDP 能力只在当前实际版本验收，不外推其它桌面平台。
+
+修复后的真实 OS Presenter/Shield 六项再次全过：真人门、CDP 有效且不偷原生焦点、human
+同页输入、finish 同步收回键盘、缩放旧布局拒绝及遮罩崩溃回 underlay。根诊断脚本曾有
+未设置 dropId 时误丢错误回执的过滤问题，最终过滤只针对明确 ID，所有 passing 证据均
+来自修正后的脚本。图片传输另以实际 Codex0.166.0/Claude2.1.321 CLI 和受控模型回环验证，
+两引擎均收到同一 19604 字节 PNG；这只是图片 envelope 验证，不是 BrowserTools MCP
+已接入的证明。
+
+Desktop 21 文件/117 测试、Core 21 测试、Server 相关 52 测试、构建和全仓格式/类型检查
+通过。实际 Electron 44.10.2、agent-browser 0.38.2；下一检查点 B 为持久 intent/MCP，
+目前尚未注册模型浏览器工具。用户《细节优化TODO.md》未修改。
