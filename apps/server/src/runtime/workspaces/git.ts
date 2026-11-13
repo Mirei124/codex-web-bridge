@@ -13,6 +13,7 @@ import type {
 } from "@cwb/runtime-core";
 import { RuntimeServiceError } from "../service-errors.js";
 import { decodeText, readWorkspaceSnapshot, textLimit, workspacePath } from "./files.js";
+export const unsupportedReadonlyGitMessage = "Git 不支持安全只读模式，请升级 Git 后重试。";
 const oidPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 interface Entry {
   oid: string;
@@ -60,6 +61,7 @@ export class WorkspaceGit {
         [
           "--no-pager",
           "--no-optional-locks",
+          "--no-lazy-fetch",
           "--literal-pathspecs",
           "-c",
           "core.fsmonitor=false",
@@ -97,8 +99,14 @@ export class WorkspaceGit {
       child.on("close", (code) => {
         clearTimeout(timer);
         if (failure) reject(failure);
-        else if (!allowed.includes(code ?? -1)) reject(new GitReadError(Buffer.concat(errors).toString("utf8")));
-        else resolve(Buffer.concat(parts));
+        else if (!allowed.includes(code ?? -1)) {
+          const detail = Buffer.concat(errors).toString("utf8");
+          reject(
+            /^unknown option: --no-lazy-fetch(?:\r?\n|$)/.test(detail)
+              ? new RuntimeServiceError(unsupportedReadonlyGitMessage, 422)
+              : new GitReadError(detail),
+          );
+        } else resolve(Buffer.concat(parts));
       });
     });
   }

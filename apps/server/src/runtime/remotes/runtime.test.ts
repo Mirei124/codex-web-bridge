@@ -490,3 +490,24 @@ it("does not mistake a foreign same-ID project receipt for the original unknown 
     "unknown",
   );
 });
+
+it("preserves only the fixed readonly Git upgrade diagnostic through SSH workspace reads", async () => {
+  const f = await setup();
+  f.service.createAgent({ id: "a", engine: "codex" });
+  f.service.createConversation({ id: "git-version", agentId: "a", cwd: f.directory });
+  const scope = await f.service.workspaces.scope("git-version");
+  const { unsupportedReadonlyGitMessage } = await import("../workspaces/git.js");
+  const { RuntimeServiceError } = await import("../service-errors.js");
+  vi.spyOn(f.service.workspaces, "status").mockRejectedValueOnce(
+    new RuntimeServiceError(unsupportedReadonlyGitMessage, 422),
+  );
+  await expect(
+    f.manager.workspaceGitStatus(f.hostId, f.instanceId, "git-version", { scopeId: scope.scopeId }),
+  ).rejects.toMatchObject({ statusCode: 422, message: `远端 ${unsupportedReadonlyGitMessage}` });
+  vi.spyOn(f.service.workspaces, "status").mockRejectedValueOnce(
+    new RuntimeServiceError("private-remote-error-body", 422),
+  );
+  await expect(
+    f.manager.workspaceGitStatus(f.hostId, f.instanceId, "git-version", { scopeId: scope.scopeId }),
+  ).rejects.toMatchObject({ statusCode: 422, message: "远端读取被拒绝，请核对实例、路径或服务版本。" });
+});

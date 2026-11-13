@@ -1,3 +1,4 @@
+import { unsupportedReadonlyGitMessage } from "../workspaces/git.js";
 import type { CreateProjectInput, UpdateProjectInput, Project, ProjectMutation } from "@cwb/runtime-core";
 import { projectCreateRequestHash, projectUpdateRequestHash } from "../projects/service.js";
 import { projectReply, projectMutationReply } from "./project-replies.js";
@@ -698,7 +699,12 @@ export class RemoteHostService {
       const result = await this.forward(session, instanceId, path, method, body);
       if (!result.response.ok)
         throw new RemoteError(
-          "远端读取被拒绝，请核对实例、路径或服务版本。",
+          path.startsWith("/workspaces/") &&
+            result.response.status === 422 &&
+            record(result.value) &&
+            result.value.message === unsupportedReadonlyGitMessage
+            ? `远端 ${unsupportedReadonlyGitMessage}`
+            : "远端读取被拒绝，请核对实例、路径或服务版本。",
           result.response.status >= 500 ? 502 : result.response.status,
         );
       if (this.sessions.get(hostId) !== session) throw new RemoteError("读取期间连接已失效，请重新连接。", 409);
