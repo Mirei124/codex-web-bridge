@@ -28,6 +28,7 @@ vi.mock("electron", () => ({
         if (control.hangLoad) await new Promise(() => undefined);
       }),
       isDestroyed: () => this.destroyed,
+      isFocused: () => false,
       close: vi.fn(() => {
         queueMicrotask(() => {
           this.destroyed = true;
@@ -178,14 +179,14 @@ describe("visible browser host strict lifecycle", () => {
     hosts.push(host);
   });
   it("regrants the same background page without navigating and invalidates the old generation", async () => {
-    const workbench = { setBounds: vi.fn() };
+    const workbench = { setBounds: vi.fn(), webContents: { isDestroyed: () => false } };
     const window = Object.assign(new EventEmitter(), {
       contentView: workbench,
       isDestroyed: () => false,
       setContentView: vi.fn(),
       getContentSize: () => [800, 600],
     });
-    const layer = await BrowserViewLayer.create(window as any);
+    const layer = await BrowserViewLayer.create(window as any, workbench as any);
     const host = await BrowserViewHost.create({
       agentId: "same-page",
       parent: layer.parent,
@@ -209,7 +210,7 @@ describe("visible browser host strict lifecycle", () => {
     expect(contents.isDestroyed()).toBe(false);
     await host.close();
     layer.dispose();
-    expect(window.setContentView).toHaveBeenLastCalledWith(workbench);
+    expect(window.setContentView).toHaveBeenCalledOnce();
   });
   it("rejects a raw parent pretending to provide an invisible background", async () => {
     await expect(

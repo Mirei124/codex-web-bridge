@@ -10,11 +10,11 @@ import {
 } from "./group-policy.js";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import { registerRemoteHandlers } from "./remote-handlers.js";
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol } from "electron";
+import { app, type BaseWindow, type MessageBoxOptions, dialog, ipcMain, Menu, net, protocol } from "electron";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve } from "node:path";
-import { BrowserViewLayer } from "./browser/view-layer.js";
+import { WorkbenchWindow } from "./workbench-window.js";
 import { BrowserHostController, browserExecutable } from "./browser/host-controller.js";
 import { RuntimeHost, isRemoteOnlyShutdownError } from "./runtime-host.js";
 import {
@@ -61,10 +61,13 @@ if (process.env.CWB_DESKTOP_DATA_DIR) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
   app.setPath("userData", path);
 }
-let window: BrowserWindow | undefined;
+let window: BaseWindow | undefined;
+let surface: WorkbenchWindow | undefined;
 let mayExit = false;
 let host: RuntimeHost;
 let quit: QuitController;
+const showMessageBox = (options: MessageBoxOptions) =>
+  window && !window.isDestroyed() ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
 const groupRemoteSelections = new Map<string, RemoteDirectorySelection>();
 const selectedDirectories = new Set<string>();
 const selectedSkillDirectories = new Set<string>();
@@ -98,6 +101,30 @@ else {
   void app
     .whenReady()
     .then(async () => {
+      // A failed initialization still has an explicit, retryable owned cleanup path.
+      quit = new QuitController({
+        confirm: async () =>
+          (
+            await showMessageBox({
+              type: "question",
+              message: "退出工作台？",
+              buttons: ["取消", "退出"],
+              defaultId: 0,
+              cancelId: 0,
+            })
+          ).response === 1,
+        stop: async () => {
+          await host?.stop();
+          await WorkbenchWindow.closeOwned();
+        },
+        exit: () => {
+          mayExit = true;
+          app.quit();
+        },
+        failed: async (error) => {
+          dialog.showErrorBox("未能确认资源已关闭", error instanceof Error ? error.message : "请重试退出。");
+        },
+      });
       protocol.handle("cwb", async (request) => {
         const url = new URL(request.url);
         if (url.hostname !== "workbench") return new Response("Not found", { status: 404 });
@@ -111,13 +138,15 @@ else {
         headers.set("Content-Security-Policy", contentSecurityPolicy);
         return new Response(response.body, { status: response.status, headers });
       });
-      window = new BrowserWindow({
-        width: 1320,
-        height: 900,
-        minWidth: 720,
-        minHeight: 560,
-        title: "CWB Workbench",
-        backgroundColor: "#f7f7f8",
+      surface = await WorkbenchWindow.create({
+        window: {
+          width: 1320,
+          height: 900,
+          minWidth: 720,
+          minHeight: 560,
+          title: "CWB Workbench",
+          backgroundColor: "#f7f7f8",
+        },
         webPreferences: {
           preload: join(dirname(fileURLToPath(import.meta.url)), "preload.cjs"),
           contextIsolation: true,
@@ -126,11 +155,13 @@ else {
           webviewTag: false,
         },
       });
-      window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-      window.webContents.on("will-navigate", (event) => event.preventDefault());
-      window.webContents.on("will-attach-webview", (event) => event.preventDefault());
-      window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-      window.webContents.session.setPermissionCheckHandler(() => false);
+      window = surface.window;
+      const contents = surface.contents;
+      contents.setWindowOpenHandler(() => ({ action: "deny" }));
+      contents.on("will-navigate", (event) => event.preventDefault());
+      contents.on("will-attach-webview", (event) => event.preventDefault());
+      contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+      contents.session.setPermissionCheckHandler(() => false);
       window.on("close", (event) => {
         if (!mayExit) {
           event.preventDefault();
@@ -138,14 +169,13 @@ else {
         }
       });
       const browserBinary = await browserExecutable(process.env.CWB_AGENT_BROWSER_EXECUTABLE);
-      const browserLayer = browserBinary ? await BrowserViewLayer.create(window) : undefined;
+      const browserLayer = surface.layer;
       const browserHost =
         browserBinary && browserLayer
           ? new BrowserHostController({ executable: browserBinary, parent: browserLayer.parent })
           : undefined;
       // Losing the trusted workbench removes the user's takeover surface; never leave old automation live.
-      window.webContents.on("render-process-gone", () => browserHost?.revoke());
-      window.webContents.on("destroyed", () => browserHost?.revoke());
+      surface.onRendererLost(() => browserHost?.revoke());
       host = new RuntimeHost({
         browserHost,
         nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
@@ -155,11 +185,19 @@ else {
         codexExecutable: process.env.CWB_CODEX_EXECUTABLE,
         claudeExecutable: process.env.CWB_CLAUDE_EXECUTABLE,
       });
+      window.on("closed", () => {
+        window = undefined;
+        browserHost?.revoke();
+        void Promise.allSettled([host.stop(), surface!.close()]).then((results) => {
+          if (results.some((result) => result.status === "rejected"))
+            console.error("工作台窗口异常关闭，自有资源停止未确认；退出时将重试。");
+        });
+      });
       host.on("runtime-event", (event) => {
-        if (!window?.isDestroyed()) window?.webContents.send("workbench:runtime-event", event);
+        surface!.forward("workbench:runtime-event", event);
       });
       host.on("state", (state) => {
-        if (!window?.isDestroyed()) window?.webContents.send("workbench:state-event", state);
+        surface!.forward("workbench:state-event", state);
       });
       quit = new QuitController({
         confirm: async () => {
@@ -168,7 +206,7 @@ else {
             snapshot?.executions.filter((value) => ["queued", "running", "retrying"].includes(value.status)).length ??
             0;
           const unknown = snapshot?.executions.filter((value) => value.status === "unknown").length ?? 0;
-          const answer = await dialog.showMessageBox(window!, {
+          const answer = await showMessageBox({
             type: "question",
             buttons: ["取消", "退出"],
             defaultId: 0,
@@ -188,7 +226,10 @@ else {
           });
           return answer.response === 1;
         },
-        stop: () => host.stop(),
+        stop: async () => {
+          await host.stop();
+          await surface!.closeContents();
+        },
         exit: () => {
           mayExit = true;
           app.quit();
@@ -196,7 +237,7 @@ else {
         recover: async (error) => {
           if (!isRemoteOnlyShutdownError(error)) return "unhandled";
           window?.restore();
-          const choice = await dialog.showMessageBox(window!, {
+          const choice = await showMessageBox({
             type: "warning",
             message: "远端服务停止尚未确认",
             detail:
@@ -207,11 +248,12 @@ else {
           });
           if (choice.response !== 1) return "stay";
           await host.detachRemotesAndStop();
+          await surface!.closeContents();
           return "exit";
         },
         failed: async (error) => {
           window?.restore();
-          await dialog.showMessageBox(window!, {
+          await showMessageBox({
             type: "error",
             message: "未能确认服务已停止",
             detail: error instanceof Error ? error.message : "请检查执行状态后重试。",
@@ -223,7 +265,7 @@ else {
         authorizedClaudePreviews = new Set<string>();
       const handle = (channel: string, action: (value: unknown) => unknown) =>
         ipcMain.handle(channel, async (event, value) => {
-          if (!window || !trustedFrame(event.senderFrame, window.webContents.id, event.sender.id))
+          if (!window || !trustedFrame(event.senderFrame, contents.id, event.sender.id))
             throw new Error("Untrusted desktop sender");
           try {
             return { ok: true, value: await action(value) };
@@ -421,11 +463,21 @@ else {
           { role: "editMenu", label: "编辑" },
         ]),
       );
-      await window.loadURL(applicationUrl);
+      await contents.loadURL(applicationUrl);
       await host.start().catch(() => {}); // Status is visible; keep the window available after startup failure.
     })
-    .catch((error) => {
+    .catch(async (error) => {
       dialog.showErrorBox("无法启动工作台", error instanceof Error ? error.message : "桌面初始化失败");
+      const cleanup = await Promise.allSettled([
+        (async () => {
+          await host?.stop();
+          await WorkbenchWindow.closeOwned();
+        })(),
+      ]);
+      if (cleanup.some((result) => result.status === "rejected")) {
+        dialog.showErrorBox("初始化清理未完成", "自有服务或页面尚未确认关闭，请通过退出操作重试。");
+        return;
+      }
       mayExit = true;
       app.quit();
     });
