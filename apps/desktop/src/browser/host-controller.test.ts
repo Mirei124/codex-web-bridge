@@ -1,0 +1,147 @@
+import { describe, it, expect, vi } from "vitest";
+import { BrowserHostController, browserExecutable } from "./host-controller.js";
+import type { BrowserControlRequest } from "@cwb/runtime-core";
+function fixture() {
+  const page = {
+    generation: "gen1",
+    state: "agent",
+    grant: vi.fn(async () => {
+      page.generation = "gen2";
+      return "gen2";
+    }),
+    release: vi.fn(async () => {}),
+    takeOver: vi.fn(async () => {}),
+    finishHuman: vi.fn(async () => ({ agentId: "a" })),
+    close: vi.fn(async () => {}),
+  };
+  const create = vi.fn(async (_options: any) => page);
+  const host = new BrowserHostController({
+    executable: "/native/browser",
+    parent: { addChildView() {}, removeChildView() {} },
+    create,
+  });
+  host.bind("runtime");
+  const request = (
+    id: string,
+    kind: BrowserControlRequest["kind"] = "grant",
+    generation?: string,
+  ): BrowserControlRequest => ({
+    id,
+    kind,
+    agentId: "a",
+    owner: { leaseId: "lease", executionId: "exec", conversationId: "conv", attempt: 1 },
+    hostInstanceId: host.instanceId,
+    runtimeInstanceId: "runtime",
+    ...(generation ? { generation } : {}),
+  });
+  return { host, page, create, request };
+}
+describe("trusted main browser controller", () => {
+  it("deduplicates full action identity and regrants the existing hidden page with a new generation", async () => {
+    const f = fixture();
+    const grant = f.request("first");
+    expect(await f.host.grant(grant)).toMatchObject({ state: "applied", generation: "gen1" });
+    expect(await f.host.grant({ ...grant })).toMatchObject({ state: "applied" });
+    expect(f.create).toHaveBeenCalledTimes(1);
+    expect(f.create.mock.calls[0]![0].hidden).toBe(true);
+    await f.host.fence(f.request("release", "release", "gen1"));
+    expect(f.page.release).toHaveBeenCalledOnce();
+    expect(f.page.close).not.toHaveBeenCalled();
+    expect(await f.host.grant(f.request("next"))).toMatchObject({ generation: "gen2" });
+    expect(f.create).toHaveBeenCalledOnce();
+    expect(await f.host.inspect(f.request("release", "release", "gen1"))).toMatchObject({ state: "applied" });
+    expect(await f.host.fence(f.request("stale", "takeover", "gen1"))).toMatchObject({ state: "not-applied" });
+    expect(() => f.host.grant({ ...grant, owner: { ...grant.owner, executionId: "other" } })).toThrow("冲突");
+    expect(() => f.host.bind("new-runtime")).toThrow();
+    await f.host.close();
+  });
+  it("seals before waiting for an inflight grant and never returns its late ACK as applied", async () => {
+    const f = fixture();
+    let release!: () => void;
+    f.create.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return f.page;
+    });
+    const grant = f.host.grant(f.request("pending"));
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    const closing = f.host.close();
+    expect(() => f.host.grant(f.request("another"))).toThrow("封闭");
+    release();
+    expect(await grant).toMatchObject({ state: "unknown" });
+    await closing;
+    expect(f.page.release).toHaveBeenCalledOnce();
+    expect(f.page.close).toHaveBeenCalledOnce();
+  });
+  it("keeps failed cleanup retryable without reporting normal teardown as host loss", async () => {
+    const f = fixture(),
+      lost = vi.fn();
+    f.host.onDisconnected(lost);
+    await f.host.grant(f.request("one"));
+    f.page.close.mockImplementationOnce(async () => {
+      f.create.mock.calls[0]![0].onGone();
+      throw Error("cleanup failed");
+    });
+    await expect(f.host.close()).rejects.toThrow("资源");
+    expect(lost).not.toHaveBeenCalled();
+    await f.host.close();
+    expect(f.page.close).toHaveBeenCalledTimes(2);
+  });
+  it("a real page crash seals all leases once and inspect never replays missing actions", async () => {
+    const f = fixture(),
+      lost = vi.fn();
+    f.host.onDisconnected(lost);
+    await f.host.grant(f.request("one"));
+    f.create.mock.calls[0]![0].onGone();
+    f.create.mock.calls[0]![0].onGone();
+    expect(lost).toHaveBeenCalledOnce();
+    expect(() => f.host.grant(f.request("new"))).toThrow();
+    expect(await f.host.inspect(f.request("missing"))).toMatchObject({ state: "unknown" });
+    await f.host.close();
+  });
+  it("rejects explicit invalid CLI settings but permits an absent optional dependency", async () => {
+    expect(await browserExecutable(undefined)).toBeUndefined();
+    await expect(browserExecutable("")).rejects.toThrow("CWB_AGENT_BROWSER_EXECUTABLE");
+    await expect(browserExecutable("/missing-native-browser")).rejects.toThrow("CWB_AGENT_BROWSER_EXECUTABLE");
+  });
+});
+it("fences existing pages before waiting for another Agent's inflight create", async () => {
+  const f = fixture();
+  await f.host.grant(f.request("a-grant"));
+  let release!: () => void;
+  const second = { ...f.page, close: vi.fn(async () => {}), release: vi.fn(async () => {}) };
+  f.create.mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return second;
+  });
+  const other = f.host.grant({ ...f.request("b-grant"), agentId: "b" });
+  await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+  const close = f.host.close();
+  expect(f.page.close).toHaveBeenCalledOnce();
+  release();
+  await other;
+  await close;
+  expect(second.close).toHaveBeenCalledOnce();
+});
+it("revokes on trusted workbench loss without cancelling the engine and ignores normal teardown notifications", async () => {
+  const f = fixture(),
+    lost = vi.fn();
+  f.host.onDisconnected(lost);
+  await f.host.grant(f.request("before-workbench-crash"));
+  f.host.revoke();
+  f.host.revoke();
+  expect(lost).toHaveBeenCalledOnce();
+  expect(() => f.host.grant(f.request("after-crash"))).toThrow("封闭");
+  await f.host.close();
+  expect(f.page.close).toHaveBeenCalledOnce();
+  const normal = fixture(),
+    normalLost = vi.fn();
+  normal.host.onDisconnected(normalLost);
+  await normal.host.grant(normal.request("before-exit"));
+  await normal.host.close();
+  normal.host.revoke();
+  expect(normalLost).not.toHaveBeenCalled();
+});

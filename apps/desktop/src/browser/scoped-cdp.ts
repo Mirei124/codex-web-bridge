@@ -302,6 +302,8 @@ export class ScopedCdp {
       ].includes(method)
     )
       throw new BrowserHostError("不支持此网页控制命令。");
+    // Background pages must not steal workbench focus through the automation client.
+    if (method === "Page.bringToFront") return {};
     if (method === "Page.navigate") browserUrl(String(params.url));
     if (method === "Page.setInterceptFileChooserDialog") params = { enabled: true };
     // Recheck immediately before handing the command to the owned debugger.

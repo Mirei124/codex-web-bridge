@@ -210,3 +210,53 @@ it("exposes recovery only for the owned server's typed remote-only stop failure 
     detachRemotes: true,
   });
 });
+it("does not report a stopped child as successful exit while its owned browser cleanup is unconfirmed", async () => {
+  const close = vi.fn().mockRejectedValueOnce(new Error("browser cleanup failed")).mockResolvedValue(undefined);
+  const browserHost = {
+    instanceId: "host",
+    bind() {},
+    onDisconnected: () => () => {},
+    grant: vi.fn(),
+    fence: vi.fn(),
+    finish: vi.fn(),
+    inspect: vi.fn(),
+    close,
+  };
+  const { host } = await fixture("normal", { browserHost });
+  await host.start();
+  await expect(host.stop()).rejects.toThrow("browser cleanup failed");
+  expect(host.state().remoteRecoveryOnly).not.toBe(true);
+  await expect(host.detachRemotesAndStop()).rejects.toThrow("不能仅断开");
+  await host.stop();
+  expect(close).toHaveBeenCalledTimes(2);
+});
+it("settles fast browser cleanup failure together with delayed startup rollback, retaining retryable ownership", async () => {
+  const close = vi
+    .fn()
+    .mockImplementationOnce(() => {
+      throw Error("synchronous browser close failed");
+    })
+    .mockResolvedValue(undefined);
+  const browserHost = {
+    instanceId: "host",
+    bind() {},
+    onDisconnected: () => () => {},
+    grant: vi.fn(),
+    fence: vi.fn(),
+    finish: vi.fn(),
+    inspect: vi.fn(),
+    close,
+  };
+  const { host, directory } = await fixture("slow-start", { browserHost });
+  await expect(host.start()).rejects.toThrow("自有浏览器或服务资源");
+  const pid = Number(await readFile(join(directory, "owned.pid"), "utf8"));
+  expect(() => process.kill(pid, 0)).toThrow();
+  expect(close).toHaveBeenCalledOnce();
+  await host.stop();
+  expect(close).toHaveBeenCalledTimes(2);
+});
+
+it("refuses an old child's runtime-ready before the private host handshake", async () => {
+  const { host } = await fixture("no-browser-handshake");
+  await expect(host.start()).rejects.toThrow("启动失败");
+});

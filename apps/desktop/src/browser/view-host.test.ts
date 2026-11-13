@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 const control = vi.hoisted(() => ({
   hangLoad: false,
+  generation: 0,
   startFailure: false,
   stopFailure: false,
   detachFailure: false,
@@ -10,6 +11,10 @@ const control = vi.hoisted(() => ({
   views: [] as any[],
 }));
 vi.mock("electron", () => ({
+  View: class {
+    addChildView = vi.fn();
+    removeChildView = vi.fn();
+  },
   WebContentsView: class {
     webContents = Object.assign(new EventEmitter(), {
       session: Object.assign(new EventEmitter(), {
@@ -40,7 +45,7 @@ vi.mock("electron", () => ({
 vi.mock("./scoped-cdp.js", async (importOriginal) => ({
   ...(await importOriginal<any>()),
   ScopedCdp: class {
-    generation = "test-generation";
+    generation = `test-generation-${++control.generation}`;
     isFenced = false;
     start = vi.fn(async () => undefined);
     fence() {
@@ -70,6 +75,7 @@ vi.mock("./agent-browser-driver.js", () => ({
     invalidateRefs = vi.fn();
   },
 }));
+import { BrowserViewLayer } from "./view-layer.js";
 import { BrowserViewHost } from "./view-host.js";
 const hosts: BrowserViewHost[] = [];
 afterEach(async () => {
@@ -170,6 +176,51 @@ describe("visible browser host strict lifecycle", () => {
     expect(control.views.at(-1).destroyed).toBe(true);
     const host = await BrowserViewHost.create(options);
     hosts.push(host);
+  });
+  it("regrants the same background page without navigating and invalidates the old generation", async () => {
+    const workbench = { setBounds: vi.fn() };
+    const window = Object.assign(new EventEmitter(), {
+      contentView: workbench,
+      isDestroyed: () => false,
+      setContentView: vi.fn(),
+      getContentSize: () => [800, 600],
+    });
+    const layer = await BrowserViewLayer.create(window as any);
+    const host = await BrowserViewHost.create({
+      agentId: "same-page",
+      parent: layer.parent,
+      hidden: true,
+      bounds: { x: 0, y: 0, width: 500, height: 500 },
+      driver: { executable: "/native/agent-browser" },
+    });
+    hosts.push(host);
+    const contents = control.views.at(-1).webContents;
+    const first = host.generation;
+    await host.release();
+    expect(host.state).toBe("fenced");
+    const second = await host.grant();
+    expect(second).not.toBe(first);
+    await host.takeOver();
+    await host.finishHuman();
+    expect(host.state).toBe("fenced");
+    const third = await host.grant();
+    expect(third).not.toBe(second);
+    expect(contents.loadURL).toHaveBeenCalledOnce();
+    expect(contents.isDestroyed()).toBe(false);
+    await host.close();
+    layer.dispose();
+    expect(window.setContentView).toHaveBeenLastCalledWith(workbench);
+  });
+  it("rejects a raw parent pretending to provide an invisible background", async () => {
+    await expect(
+      BrowserViewHost.create({
+        agentId: "unsafe-hidden",
+        parent: { addChildView() {}, removeChildView() {} },
+        hidden: true,
+        bounds: { x: 0, y: 0, width: 800, height: 600 },
+        driver: { executable: "/native/agent-browser" },
+      }),
+    ).rejects.toThrow("可信工作台兄弟层");
   });
   it("bounds a page that never finishes initial loading and rolls back the owned view", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

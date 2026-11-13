@@ -178,3 +178,9 @@ describe("scoped CDP ownership and lifecycle", () => {
     releases.forEach((release) => release({}));
   });
 });
+it("acknowledges bringToFront without changing native workbench focus", async () => {
+  const { call, debugger_ } = await fixture();
+  const root = (await call("Target.attachToTarget", { targetId: "owned" })).result.sessionId;
+  expect((await call("Page.bringToFront", {}, root)).result).toEqual({});
+  expect(debugger_.sendCommand.mock.calls.some((call) => call[0] === "Page.bringToFront")).toBe(false);
+});

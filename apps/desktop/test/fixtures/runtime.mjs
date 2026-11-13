@@ -41,6 +41,17 @@ const server = createServer(async (request, response) => {
     );
   }
 });
+const browserReady = new Promise((resolve) => {
+  const listener = (message) => {
+    if (message?.type !== "cwb.browser.ready" || message.runtimeInstanceId !== "fixture-runtime") return;
+    process.removeListener("message", listener);
+    resolve();
+  };
+  process.on("message", listener);
+  if (!directory.includes("no-browser-handshake"))
+    process.send({ type: "cwb.browser.hello", version: 1, runtimeInstanceId: "fixture-runtime" });
+});
+if (!directory.includes("no-browser-handshake")) await browserReady;
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 if (!slow) process.send({ type: "cwb.runtime.ready", address: `http://127.0.0.1:${server.address().port}` });
 let stops = 0;

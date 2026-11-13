@@ -26,6 +26,7 @@ const validId = (value: unknown): value is string => typeof value === "string" &
 export class BrowserService {
   private sealed = false;
   private hostOnline = true;
+  private unsubscribeHost?: () => void;
   private readonly flights = new Map<string, Promise<BrowserSnapshot>>();
   constructor(private readonly options: Options) {
     if (options.host && !validId(options.host.instanceId)) throw new Error("Invalid trusted browser host identity");
@@ -44,6 +45,13 @@ export class BrowserService {
             state.revision,
           ),
         );
+    this.unsubscribeHost = options.host?.onDisconnected?.(() => {
+      try {
+        options.write(() => this.hostDisconnected(options.host!.instanceId));
+      } catch {
+        this.sealed = true;
+      } // RuntimeService.write already records persistence faults; never escape an IPC callback.
+    });
   }
   list(): BrowserSnapshot[] {
     return this.options.store.agents().map((agent) => this.snapshot(agent.id));
@@ -417,7 +425,7 @@ export class BrowserService {
     const errors = results
       .filter((value): value is PromiseRejectedResult => value.status === "rejected")
       .map((value) => value.reason);
-    const host = this.hostOnline ? this.options.host : undefined;
+    const host = this.hostOnline || this.options.host?.canCloseDisconnected === true ? this.options.host : undefined;
     const owned = this.options.store.browsers.states().filter((state) => state.hostInstanceId && !stopped(state));
     for (const state of owned)
       if (state.phase !== "fenced")
@@ -450,6 +458,8 @@ export class BrowserService {
       errors.push(error);
     }
     if (errors.length) throw new AggregateError(errors, "浏览器停止失败，旧租约保持封闭。");
+    this.unsubscribeHost?.();
+    this.unsubscribeHost = undefined;
   }
   private begin(
     state: BrowserState,

@@ -47,6 +47,9 @@ export interface BrowserSnapshot {
 /** Trusted injection, later implemented only by the owned Electron parent IPC. */
 export interface BrowserHostPort {
   readonly instanceId: string;
+  /** A revoked host may prove shutdown only through its still-connected original trusted pipe. Not a stop proof. */
+  readonly canCloseDisconnected?: boolean;
+  onDisconnected?(listener: () => void): () => void;
   grant(request: BrowserControlRequest): Promise<BrowserControlReceipt>;
   fence(request: BrowserControlRequest): Promise<BrowserControlReceipt>;
   finish(request: BrowserControlRequest): Promise<BrowserControlReceipt>;

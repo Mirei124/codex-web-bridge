@@ -14,6 +14,8 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol } from "electr
 import { mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve } from "node:path";
+import { BrowserViewLayer } from "./browser/view-layer.js";
+import { BrowserHostController, browserExecutable } from "./browser/host-controller.js";
 import { RuntimeHost, isRemoteOnlyShutdownError } from "./runtime-host.js";
 import {
   agentInput,
@@ -135,7 +137,17 @@ else {
           window?.minimize();
         }
       });
+      const browserBinary = await browserExecutable(process.env.CWB_AGENT_BROWSER_EXECUTABLE);
+      const browserLayer = browserBinary ? await BrowserViewLayer.create(window) : undefined;
+      const browserHost =
+        browserBinary && browserLayer
+          ? new BrowserHostController({ executable: browserBinary, parent: browserLayer.parent })
+          : undefined;
+      // Losing the trusted workbench removes the user's takeover surface; never leave old automation live.
+      window.webContents.on("render-process-gone", () => browserHost?.revoke());
+      window.webContents.on("destroyed", () => browserHost?.revoke());
       host = new RuntimeHost({
+        browserHost,
         nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
         serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
         dataDirectory: join(app.getPath("userData"), desktopRuntimeDirectory),

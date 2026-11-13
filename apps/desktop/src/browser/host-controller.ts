@@ -1,0 +1,204 @@
+import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { open } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+import type { BrowserHostPort, BrowserControlRequest, BrowserControlReceipt } from "@cwb/runtime-core";
+import { isBrowserControl } from "@cwb/runtime-core";
+import type { ViewHostOptions } from "./view-host.js";
+import { BrowserViewHost } from "./view-host.js";
+import { BrowserHostError } from "./commands.js";
+
+export async function browserExecutable(value: string | undefined): Promise<string | undefined> {
+  if (value === undefined) return undefined;
+  if (!value || !isAbsolute(value))
+    throw new Error("CWB_AGENT_BROWSER_EXECUTABLE 必须为 agent-browser 0.38.2 原生二进制的绝对路径。");
+  try {
+    const file = await open(value, "r");
+    try {
+      if (!(await file.stat()).isFile()) throw Error("not a file");
+      const bytes = Buffer.alloc(2);
+      await file.read(bytes, 0, 2, 0);
+      if (bytes.toString() === "#!") throw Error("not a native executable");
+    } finally {
+      await file.close();
+    }
+    const output = await new Promise<string>((resolve, reject) =>
+      execFile(value, ["--version"], { timeout: 5000, maxBuffer: 4096, windowsHide: true }, (error, stdout) =>
+        error ? reject(error) : resolve(stdout.trim()),
+      ),
+    );
+    if (!/^agent-browser 0\.38\.2$/.test(output)) throw Error("unsupported version");
+    return value;
+  } catch {
+    throw new Error("CWB_AGENT_BROWSER_EXECUTABLE 无法运行或版本不受支持；需要原生 agent-browser 0.38.2。");
+  }
+}
+export interface DesktopBrowserHostPort extends BrowserHostPort {
+  bind(runtimeInstanceId: string): void;
+  onDisconnected(listener: () => void): () => void;
+}
+type Page = Pick<BrowserViewHost, "generation" | "state" | "grant" | "release" | "takeOver" | "finishHuman" | "close">;
+interface Entry {
+  page?: Page;
+  generation?: string;
+  owner?: BrowserControlRequest["owner"];
+}
+/** Trusted main-only adapter. No renderer channel can call this object or choose its executable/partition. */
+export class BrowserHostController implements DesktopBrowserHostPort {
+  readonly instanceId = randomUUID();
+  private runtime?: string;
+  private sealed = false;
+  private closing?: Promise<void>;
+  private entries = new Map<string, Entry>();
+  private actions = new Map<string, { request: BrowserControlRequest; result: Promise<BrowserControlReceipt> }>();
+  private flights = new Map<string, Promise<unknown>>();
+  private listeners = new Set<() => void>();
+  constructor(
+    private readonly options: {
+      executable: string;
+      parent: ViewHostOptions["parent"];
+      create?: (options: ViewHostOptions) => Promise<Page>;
+    },
+  ) {}
+  bind(runtimeInstanceId: string): void {
+    if (this.runtime && this.runtime !== runtimeInstanceId) throw new BrowserHostError("浏览器已绑定另一服务实例。");
+    this.runtime = runtimeInstanceId;
+  }
+  onDisconnected(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  /** Main-only surface loss: fence automation even when the child/pipe is still alive. */
+  revoke(): void {
+    if (this.sealed) return;
+    // Conservative host-wide failure: old leases never become valid through an unrelated new view.
+    this.sealed = true;
+    for (const listener of this.listeners) listener();
+    void this.close().catch(() => undefined); // Explicit close keeps/report failures and may be retried.
+  }
+  grant(request: BrowserControlRequest): Promise<BrowserControlReceipt> {
+    return this.perform(request, "grant");
+  }
+  fence(request: BrowserControlRequest): Promise<BrowserControlReceipt> {
+    return this.perform(request, "fence");
+  }
+  finish(request: BrowserControlRequest): Promise<BrowserControlReceipt> {
+    return this.perform(request, "finish");
+  }
+  async inspect(request: BrowserControlRequest): Promise<BrowserControlReceipt> {
+    this.validate(request);
+    const old = this.actions.get(request.id);
+    if (!old) return { ...request, state: "unknown" };
+    if (JSON.stringify(old.request) !== JSON.stringify(request)) throw new BrowserHostError("浏览器动作身份冲突。");
+    return old.result;
+  }
+  private validate(request: BrowserControlRequest): void {
+    if (
+      !isBrowserControl(request) ||
+      request.hostInstanceId !== this.instanceId ||
+      request.runtimeInstanceId !== this.runtime
+    )
+      throw new BrowserHostError("浏览器宿主或服务实例不匹配。");
+  }
+  private perform(
+    request: BrowserControlRequest,
+    method: "grant" | "fence" | "finish",
+  ): Promise<BrowserControlReceipt> {
+    this.validate(request);
+    if (!(
+      (method === "grant" && request.kind === "grant") ||
+      (method === "finish" && request.kind === "finish") ||
+      (method === "fence" && ["takeover", "release"].includes(request.kind))
+    ))
+      throw new BrowserHostError("浏览器控制方法不匹配。");
+    const old = this.actions.get(request.id);
+    if (old) {
+      if (JSON.stringify(old.request) !== JSON.stringify(request)) throw new BrowserHostError("浏览器动作身份冲突。");
+      return old.result;
+    }
+    if (this.sealed) throw new BrowserHostError("浏览器宿主已封闭。");
+    if (this.flights.has(request.agentId) || this.flights.size >= 32 || this.actions.size >= 10000)
+      throw new BrowserHostError("浏览器控制正忙或达到上限。");
+    // Clone the whitelisted DTO: the caller cannot mutate an in-flight identity.
+    const identity: BrowserControlRequest = structuredClone(request);
+    const result = Promise.resolve()
+      .then(() => this.apply(identity))
+      .catch(() => ({ ...identity, state: "unknown" as const }));
+    this.actions.set(identity.id, { request: identity, result });
+    this.flights.set(identity.agentId, result);
+    void result.finally(() => {
+      if (this.flights.get(identity.agentId) === result) this.flights.delete(identity.agentId);
+    });
+    return result;
+  }
+  private async apply(request: BrowserControlRequest): Promise<BrowserControlReceipt> {
+    let entry = this.entries.get(request.agentId);
+    if (request.kind === "grant") {
+      if (entry?.owner || this.sealed) return { ...request, state: "not-applied" };
+      if (!entry) {
+        entry = {};
+        this.entries.set(request.agentId, entry);
+      }
+      // Register the Agent before create: a partial-start handle is still reachable through closeOwned.
+      if (!entry.page)
+        entry.page = await (this.options.create ?? BrowserViewHost.create)({
+          agentId: request.agentId,
+          parent: this.options.parent,
+          bounds: { x: 0, y: 0, width: 800, height: 600 },
+          hidden: true,
+          driver: { executable: this.options.executable },
+          onGone: () => this.revoke(),
+        });
+      else await entry.page.grant();
+      if (this.sealed) {
+        await entry.page.release();
+        return { ...request, state: "unknown" };
+      }
+      entry.generation = entry.page.generation;
+      entry.owner = request.owner;
+      return { ...request, state: "applied", generation: entry.generation };
+    }
+    if (
+      !entry?.page ||
+      !entry.owner ||
+      JSON.stringify(entry.owner) !== JSON.stringify(request.owner) ||
+      request.generation !== entry.generation
+    )
+      return { ...request, state: "not-applied" };
+    if (request.kind === "takeover") await entry.page.takeOver();
+    else if (request.kind === "release") {
+      await entry.page.release();
+      entry.owner = undefined;
+    } else {
+      await entry.page.finishHuman();
+      entry.owner = undefined;
+    }
+    return { ...request, state: this.sealed ? "unknown" : "applied" };
+  }
+  close(): Promise<void> {
+    this.sealed = true; // Synchronous: nothing accepted after shutdown begins.
+    return (this.closing ??= this.closeAll().finally(() => {
+      this.closing = undefined;
+    }));
+  }
+  private async closeAll(): Promise<void> {
+    // Fence every already-existing page synchronously, before waiting for another Agent's slow grant.
+    const cleanup = [...this.entries].map(async ([agentId, entry]) => {
+      const page = entry.page;
+      const closing = page?.close();
+      const pending = await Promise.allSettled([closing, this.flights.get(agentId)]);
+      const failures = pending
+        .filter((result): result is PromiseRejectedResult => result.status === "rejected")
+        .map((result) => result.reason);
+      if (failures.length) throw new AggregateError(failures, "浏览器控制收尾未确认。");
+      if (entry.page && entry.page !== page) await entry.page.close(); // A previously accepted create resolved after seal.
+      await BrowserViewHost.closeOwned(agentId);
+      this.entries.delete(agentId);
+    });
+    const results = await Promise.allSettled([...cleanup, ...this.flights.values()]);
+    const errors = results
+      .filter((result): result is PromiseRejectedResult => result.status === "rejected")
+      .map((result) => result.reason);
+    if (errors.length) throw new AggregateError(errors, "浏览器宿主资源尚未确认关闭。");
+  }
+}

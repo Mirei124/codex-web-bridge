@@ -1,13 +1,26 @@
+import { randomUUID } from "node:crypto";
+import { IpcBrowserHost } from "./browser/ipc-port.js";
 import { RuntimeShutdownError } from "./service-errors.js";
 import { runtimeOptions, startRuntime } from "./bootstrap.js";
 import { serviceCommand } from "./service-daemon.js";
+
+const desktopBrowserIpc = process.env.CWB_DESKTOP_BROWSER_IPC === "1";
+delete process.env.CWB_DESKTOP_BROWSER_IPC; // Private owned-parent startup marker, never inherited by engines/tools.
 
 function notifyParent(message: { type: string; address?: string; remoteOnly?: boolean }) {
   if (process.connected) process.send?.(message, () => {});
 }
 async function foreground(args: string[]) {
-  const options = await runtimeOptions(args),
-    runtime = await startRuntime(options);
+  const options = await runtimeOptions(args);
+  const instanceId = randomUUID();
+  const browserHost = desktopBrowserIpc ? await IpcBrowserHost.connect(process, instanceId) : undefined;
+  let runtime;
+  try {
+    runtime = await startRuntime(options, true, instanceId, browserHost);
+  } catch (error) {
+    browserHost?.dispose();
+    throw error;
+  }
   console.info(`Runtime listening at ${runtime.address}; local token file: ${options.tokenFile}`);
   notifyParent({ type: "cwb.runtime.ready", address: runtime.address });
   let stopping = false;
@@ -16,6 +29,7 @@ async function foreground(args: string[]) {
     stopping = true;
     try {
       await runtime.stop(detachRemotes);
+      browserHost?.dispose();
       if (process.connected) process.disconnect();
     } catch (error) {
       stopping = false;

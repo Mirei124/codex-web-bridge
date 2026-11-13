@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile, chmod, lstat } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
+import type { BrowserHostPort } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { resolveClaudeExecutable } from "@cwb/claude-runtime";
 import { resolveCodexExecutable } from "@cwb/codex-runtime";
@@ -50,7 +51,12 @@ export async function runtimeOptions(args: readonly string[], absolute = false):
       : await resolveClaudeExecutable().catch(() => undefined),
   };
 }
-export async function startRuntime(options: RuntimeOptions, cron = true, instanceId?: string) {
+export async function startRuntime(
+  options: RuntimeOptions,
+  cron = true,
+  instanceId?: string,
+  browserHost?: BrowserHostPort,
+) {
   const { dataDir, tokenFile, port, executable, claudeExecutable } = options;
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   await mkdir(dirname(tokenFile), { recursive: true, mode: 0o700 });
@@ -82,6 +88,7 @@ export async function startRuntime(options: RuntimeOptions, cron = true, instanc
     service = new RuntimeService({
       store,
       instanceId,
+      browserHost,
       groupCoordinator: cron,
       executable,
       claudeExecutable,

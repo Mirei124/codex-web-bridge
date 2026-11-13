@@ -1,3 +1,4 @@
+import { isBrowserBackground } from "./view-layer.js";
 import { createHash } from "node:crypto";
 import type { View, WebContentsView, WebContents, Session } from "electron";
 import { AgentBrowserDriver, type BrowserResult, type DriverOptions } from "./agent-browser-driver.js";
@@ -12,6 +13,9 @@ export interface ViewHostOptions {
   bounds: BrowserBounds;
   driver: DriverOptions;
   initialUrl?: string;
+  /** Background means a composited sibling UNDER the workbench, never a detached invisible page. */
+  hidden?: boolean;
+  onGone?: () => void;
 }
 const owners = new Map<string, BrowserViewHost>();
 export function agentPartition(agentId: string): string {
@@ -56,6 +60,8 @@ export class BrowserViewHost {
   static async create(options: ViewHostOptions): Promise<BrowserViewHost> {
     const partition = agentPartition(options.agentId);
     validateBounds(options.bounds);
+    if (options.hidden && !isBrowserBackground(options.parent))
+      throw new BrowserHostError("后台浏览器必须使用可信工作台兄弟层。");
     if (owners.has(options.agentId)) throw new BrowserHostError("该 Agent 的浏览器已被占用。");
     if (options.initialUrl) browserUrl(options.initialUrl);
     const host = new BrowserViewHost(options);
@@ -97,24 +103,55 @@ export class BrowserViewHost {
         "浏览器初始网页加载超时。",
       );
       host.assertStarting();
-      host.transport = new ScopedCdp(host.view.webContents.debugger);
-      await host.transport.start();
-      host.assertStarting();
-      await bounded(
-        host.view.webContents.debugger.sendCommand("Page.setInterceptFileChooserDialog", { enabled: true }),
-        5000,
-        "浏览器文件选择门禁设置超时。",
-      );
-      host.assertStarting();
-      host.driver = new AgentBrowserDriver(host.transport, options.driver);
-      await host.driver.start();
-      host.assertStarting();
-      host.state_ = "agent";
+      await host.startAutomation();
       return host;
     } catch (error) {
       await host.close().catch(() => undefined); // rollback does not hide the original failure
       throw error;
     }
+  }
+  private async startAutomation(): Promise<void> {
+    if (!this.contents || this.contents.isDestroyed()) throw new BrowserHostError("浏览器页面已关闭。");
+    // A revoked generation keeps cleanup handles until their strict close succeeds.
+    await this.driver?.close();
+    await this.transport?.close();
+    this.assertStarting();
+    this.transport = new ScopedCdp(this.contents.debugger);
+    await this.transport.start();
+    this.assertStarting();
+    await bounded(
+      this.contents.debugger.sendCommand("Page.setInterceptFileChooserDialog", { enabled: true }),
+      5000,
+      "浏览器文件选择门禁设置超时。",
+    );
+    this.assertStarting();
+    this.driver = new AgentBrowserDriver(this.transport, this.options.driver);
+    await this.driver.start();
+    this.assertStarting();
+    this.state_ = "agent";
+  }
+  /** A new lease always creates a fresh transport/ticket namespace on the SAME existing page. */
+  async grant(): Promise<string> {
+    if (this.lifecycle || !["fenced", "human"].includes(this.state_))
+      throw new BrowserHostError("浏览器当前不可重新授权。");
+    this.state_ = "starting";
+    const work = this.startAutomation().catch(async (error) => {
+      this.state_ = "fenced";
+      this.transport?.fence();
+      await this.driver?.stop();
+      await this.transport?.close();
+      throw error;
+    });
+    this.lifecycle = work.finally(() => {
+      this.lifecycle = undefined;
+    });
+    await this.lifecycle;
+    return this.generation;
+  }
+  /** Revoke automation without destroying the document or its persistent login state. */
+  async release(): Promise<void> {
+    await this.takeOver();
+    this.state_ = "fenced";
   }
   private assertStarting(): void {
     if (this.state_ !== "starting") throw new BrowserHostError("浏览器启动已取消。");
@@ -150,6 +187,7 @@ export class BrowserViewHost {
   async finishHuman(): Promise<{ agentId: string }> {
     if (this.state_ !== "human") throw new BrowserHostError("浏览器尚未完成人工接管。");
     // Keep fenced until the future server coordinator grants a fresh lease.
+    this.state_ = "fenced";
     return { agentId: this.options.agentId };
   }
   close(): Promise<void> {
@@ -215,6 +253,7 @@ export class BrowserViewHost {
     if (this.state_ === "closed") return;
     this.state_ = "fenced";
     this.transport?.fence();
+    this.options.onGone?.();
     void this.driver?.stop().catch(() => undefined); // crash fencing; explicit close still retries and reports cleanup failure
   };
 }

@@ -306,3 +306,57 @@ describe("durable per-Agent browser coordination", () => {
     expect(withHumanOrigin.snapshot("a").state.takeoverId).toBe("human");
   });
 });
+it("requires a real close ACK on the original live pipe after logical host revocation", async () => {
+  const f = fixture();
+  await f.claim();
+  Object.defineProperty(f.host, "canCloseDisconnected", { get: () => true });
+  f.service.hostDisconnected(f.host.instanceId);
+  expect(f.service.snapshot("a").available).toBe(false);
+  f.host.close.mockRejectedValueOnce(new Error("close ACK missing"));
+  await expect(f.service.close()).rejects.toThrow("停止失败");
+  expect(f.store.browsers.state("a")?.stopProof).toBeUndefined();
+  await f.service.close();
+  expect(f.store.browsers.state("a")?.stopProof).toEqual({
+    hostInstanceId: f.host.instanceId,
+    runtimeInstanceId: "runtime-1",
+  });
+});
+it("cannot use a physically lost host to prove resource shutdown", async () => {
+  const f = fixture();
+  await f.claim();
+  Object.defineProperty(f.host, "canCloseDisconnected", { get: () => false });
+  f.service.hostDisconnected(f.host.instanceId);
+  await expect(f.service.close()).rejects.toThrow("停止失败");
+  expect(f.host.close).not.toHaveBeenCalled();
+  expect(f.store.browsers.state("a")?.stopProof).toBeUndefined();
+});
+it("subscribes before workers start and contains persistence failure as a service write fault", () => {
+  const f = fixture();
+  let disconnected!: () => void,
+    fault = false;
+  const service = new BrowserService({
+    ...f.options,
+    host: {
+      ...f.host,
+      onDisconnected(listener) {
+        disconnected = listener;
+        listener();
+        return () => {};
+      },
+    },
+    write(operation) {
+      try {
+        return operation();
+      } catch (error) {
+        fault = true;
+        throw error;
+      }
+    },
+  });
+  expect(service.snapshot("a").available).toBe(false);
+  vi.spyOn(f.store.browsers, "states").mockImplementationOnce(() => {
+    throw Error("database read failed");
+  });
+  expect(() => disconnected()).not.toThrow();
+  expect(fault).toBe(true);
+});

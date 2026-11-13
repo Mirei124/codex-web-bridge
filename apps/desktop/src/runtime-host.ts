@@ -2,6 +2,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { operationError } from "./operation-errors.js";
+import { BrowserIpcParent } from "./browser/ipc-parent.js";
+import type { DesktopBrowserHostPort } from "./browser/host-controller.js";
 import { EventEmitter } from "node:events";
 import type { Agent, Conversation, RuntimeEventEnvelope, StoredExecution } from "@cwb/runtime-core";
 import type { DesktopBridge, DesktopState, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -26,10 +28,14 @@ export interface RuntimeHostOptions {
   claudeExecutable?: string;
   startupTimeoutMs?: number;
   stopTimeoutMs?: number;
+  browserHost?: DesktopBrowserHostPort;
 }
 /** Owns an independent system-Node service. No native SQLite module is loaded by Electron. */
 export class RuntimeHost extends EventEmitter {
   private child?: ChildProcess;
+  private browserIpc?: BrowserIpcParent;
+  private browserCleanup?: Promise<void>;
+  private browserCleanupFailed = false;
   private base?: string;
   private token?: string;
   private abort?: AbortController;
@@ -43,6 +49,7 @@ export class RuntimeHost extends EventEmitter {
   }
 
   async start(): Promise<void> {
+    if (this.child) throw new Error("本机服务不可重复启动，请重新启动应用。");
     if (!isAbsolute(this.options.nodeExecutable)) {
       const error = new Error("请设置 CWB_NODE_EXECUTABLE 为系统 Node 的绝对路径。");
       this.setState({ status: "failed", message: error.message });
@@ -74,12 +81,26 @@ export class RuntimeHost extends EventEmitter {
       {
         stdio: ["ignore", "ignore", "ignore", "ipc"],
         windowsHide: true,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined },
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined, CWB_DESKTOP_BROWSER_IPC: "1" },
       },
     );
     this.child = child;
+    const browserIpc = new BrowserIpcParent(child, this.options.browserHost);
+    this.browserIpc = browserIpc;
+    child.once("disconnect", () => {
+      if (this.child !== child) return;
+      browserIpc.dispose();
+      void this.cleanupBrowser().catch(() => {
+        this.setState({ status: "failed", message: "浏览器宿主断线，资源停止未确认。" });
+      });
+    });
     child.once("exit", () => {
+      if (this.child !== child) return;
       this.abort?.abort();
+      browserIpc.dispose();
+      void this.cleanupBrowser().catch(() => {
+        this.setState({ status: "failed", message: "浏览器宿主资源停止未确认，请重试退出。" });
+      });
       if (this.status.status !== "stopping")
         this.setState({ status: "failed", message: "本机服务已断开，请重新启动应用并核对未完成的执行。" });
     });
@@ -97,7 +118,11 @@ export class RuntimeHost extends EventEmitter {
         child.once("exit", failed);
         child.on("message", (message) => {
           const value = message as { type?: string; address?: string };
-          if (value.type !== "cwb.runtime.ready" || typeof value.address !== "string") return;
+          if (this.child !== child || value.type !== "cwb.runtime.ready" || typeof value.address !== "string") return;
+          if (!browserIpc.handshaken) {
+            failed();
+            return;
+          }
           let url: URL;
           try {
             url = new URL(value.address);
@@ -124,7 +149,14 @@ export class RuntimeHost extends EventEmitter {
     } catch (error) {
       this.setState({ status: "failed", message: error instanceof Error ? error.message : "本机服务不可用" });
       // Startup rollback may terminate this newly owned child, never an unrelated daemon.
-      await this.rollback(child);
+      this.browserIpc?.dispose();
+      // Seal browser automation before rolling back the newly owned service.
+      const rollback = await Promise.allSettled([this.cleanupBrowser(), this.rollback(child)]);
+      const cleanupErrors = rollback
+        .filter((result): result is PromiseRejectedResult => result.status === "rejected")
+        .map((result) => result.reason);
+      if (cleanupErrors.length)
+        throw new AggregateError([error, ...cleanupErrors], "启动失败且自有浏览器或服务资源尚未确认关闭，请重试退出。");
       throw error;
     }
   }
@@ -534,6 +566,10 @@ export class RuntimeHost extends EventEmitter {
   }
 
   stop(): Promise<void> {
+    if (!this.stopping && this.browserCleanupFailed) {
+      this.browserCleanup = undefined;
+      this.browserCleanupFailed = false;
+    }
     return (this.stopping ??= this.stopOwned().catch((error) => {
       this.stopping = undefined;
       throw error;
@@ -551,6 +587,7 @@ export class RuntimeHost extends EventEmitter {
     const child = this.child;
     if (!child || child.exitCode !== null || child.signalCode !== null) {
       this.abort?.abort();
+      await this.cleanupBrowser();
       return;
     }
     this.setState({ status: "stopping" });
@@ -588,6 +625,7 @@ export class RuntimeHost extends EventEmitter {
           if (error) fail(error);
         });
       });
+      await this.cleanupBrowser();
       this.abort?.abort();
     } catch (error) {
       this.setState({
@@ -597,6 +635,15 @@ export class RuntimeHost extends EventEmitter {
       });
       throw error;
     }
+  }
+
+  private cleanupBrowser(): Promise<void> {
+    return (this.browserCleanup ??= Promise.resolve()
+      .then(() => this.options.browserHost?.close())
+      .catch((error) => {
+        this.browserCleanupFailed = true;
+        throw error;
+      }));
   }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
