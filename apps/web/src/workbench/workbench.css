@@ -2784,3 +2784,20 @@ p {
   color: var(--muted-foreground);
   font-size: 12px;
 }
+/* Project names may fill the 100-character limit without introducing horizontal scrolling. */
+.project-page > .workspace-header > div,
+.project-context-bar > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.project-page > .workspace-header > button,
+.project-context-bar > button {
+  flex-shrink: 0;
+}
+.project-navigation .navigation-heading {
+  flex-wrap: wrap;
+}
+.project-navigation .navigation-heading h2 {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
