@@ -60,7 +60,7 @@ status: in_progress
 
 ## Next Step
 
-用户已授权项目/会话组织和右侧文件/Git工作区，按docs/implementation/project-workspace.md串行实施。项目后端70d2e10、本机桌面ab618aa/6c8954e、只读文件/Git服务c37ecf0、固定本机/SSH读取桥1bb428c和远端项目journal/CRUD036edb8均已完成相应检查点。双引擎成功/失败工具完成metadata事件及固定workspaceEvents已通过独立真实CLI/SSH验证，代码检查点5dc0b54已完成；详细证据和平台/受控模型限制归该实现文档。剩余本批工作是右侧可关闭文件/Git界面、真实工具完成自动刷新、远端项目界面及迟到读取/设备作用域/720px实际Electron验收；后端事件通过不等于UI已完成。归档仅整理隐藏且执行/计划照常，默认cwd更新只影响新会话，权威决定见decisions-2026-11-13.md。
+用户已授权项目/会话组织和右侧文件/Git工作区，按docs/implementation/project-workspace.md串行实施。项目后端70d2e10、本机桌面ab618aa/6c8954e、只读文件/Git服务c37ecf0、固定本机/SSH读取桥1bb428c和远端项目journal/CRUD036edb8均已完成相应检查点。双引擎成功/失败工具完成metadata事件及固定workspaceEvents已通过独立真实CLI/SSH验证，代码检查点5dc0b54已完成；详细证据和平台/受控模型限制归该实现文档。右侧可关闭文件/Git界面与真实工具完成自动刷新7e419f5已完成本机/SSH的实际Electron、双CLI、迟到读取与720px验证；剩余本批工作是远端项目中央界面及整批严格退出清理，具体证据和限制归实现文档。归档仅整理隐藏且执行/计划照常，默认cwd更新只影响新会话，权威决定见decisions-2026-11-13.md。
 
 同设备浏览器3B2检查点8b2eeb7、8aec9f6、62098b4、8bbfa2d已完成本机受限MCP/真实PNG/人工核对及同原生会话接管续行，详细证据及Linux/受控模型限制归embedded-browser.md，不视为公网模型自主任务或整产品验收完成。
 
