@@ -44,7 +44,7 @@ export interface BrowserSnapshot {
   readonly operation?: BrowserOperation;
   readonly continuation?: BrowserContinuation;
 }
-/** Trusted injection, later implemented only by the owned Electron parent IPC. */
+/** Trusted injection implemented by the owned Electron parent IPC; never registered over HTTP. */
 export interface BrowserHostPort {
   readonly instanceId: string;
   /** A revoked host may prove shutdown only through its still-connected original trusted pipe. Not a stop proof. */

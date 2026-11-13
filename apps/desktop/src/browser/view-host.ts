@@ -37,7 +37,7 @@ export function validateBounds(bounds: BrowserBounds): void {
     throw new BrowserHostError("浏览器显示区域无效。");
 }
 
-/** Not installed in main yet. Owns a visible isolated view, transport and CLI only. */
+/** Main-owned isolated page, scoped transport and CLI; scheduling remains in the server. */
 export class BrowserViewHost {
   private state_: "starting" | "agent" | "fenced" | "human" | "closed" = "starting";
   private lifecycle?: Promise<void>;

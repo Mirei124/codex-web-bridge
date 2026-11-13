@@ -298,3 +298,56 @@ IPC、产品接管按钮和浏览器模型工具尚未接入，下一检查点�
 新代次/旧引用失效、隐藏 view 及失败收尾。所有新能力按实际验证范围记录，不将受控端口
 测试当作真实 Electron、macOS/Windows 或产品 UI/MCP 验收。前端阶段已先检索并读取工具栏、
 容器布局和 HTML 焦点规范，具体界面后续遵循 shadcn 与现有主题。
+
+## 真实宿主接线验收（3A，da372da）
+
+Electron main 现已通过自有父子 IPC 连接实际浏览器宿主。服务端保留占用、队列、接管和
+持久继续职责；main 只执行指定页面的控制和生命周期。本检查点未新增 preload/renderer
+浏览器入口，也未接入模型浏览器 MCP，不能作为产品浏览器完整可用的声明。
+
+- 私有协议有版本、白名单和消息/并发限制，绑定当前 child、host/runtime/action 身份。
+  本机服务 ready 前完成能力握手；旧 child 或未协商的 ready 不被接受。丢 ACK 不重发，
+  inspect 只查同一动作；同步 host 拒绝、pipe 发送异常不逃出事件回调。
+- main 显式配置 CWB_AGENT_BROWSER_EXECUTABLE，校验绝对原生 0.38.2 路径；未配置保持
+  浏览器 unavailable，其他工作台功能正常。非法显式配置明确报错。私有 IPC 启动标记读取后
+  删除，不传递给原生引擎工具。没有全局配置写回、自动下载或跨设备浏览器服务。
+- 同页 release/人工接管撤自动控制，下一 grant 新建代次并清掉旧 driver 资源，保留同一
+  WebContentsView、URL 和人工修改后的文档。旧 generation/snapshot ticket 不再可用。
+- 原先 detached 隐藏页面会使原生截图超时，独立探测确认隐藏窗口也不能解决。最终使用
+  BrowserViewLayer：浏览器和原工作台成为兄弟视图，后台浏览器保持合成且位于工作台下层。
+  main 更新工作台 resize；只有登记的可信 background parent 可用于后台创建。
+  Page.bringToFront 在验证所属 session 后仅返回确认，不抢走工作台原生焦点。
+- 浏览器或工作台 renderer 丢失均 host-wide 撤权，迟到 ACK 和新 view 不能恢复旧租约。
+  逻辑撤权与物理 pipe 断开区分：原 pipe 存活时只保留 close/只读 inspect，必须收到真实
+  close ACK 才落 stopProof；pipe 真断或 ACK 失败不宣称停止。构造期就订阅断线，避免
+  服务启动期间漏掉撤权，持久写异常经 RuntimeService 写入边界封门。
+- 关闭先封已有页面再等待其他 Agent 的慢 grant；失败保留 cleanup 归属供显式重试。
+  正常销毁不误报断线；启动回滚同时收尾新 child 和宿主，不产生未处理拒绝。
+  浏览器停止失败不能被归为 remoteOnly，也不能借仅断开远端绕过。
+
+主 Agent 独立真实父子进程验证 9 类边界通过：握手与身份/额外字段拒绝、丢 ACK 后只读
+核对、错误回执拒绝、同步 host 失败不崩主进程、不能替换 runtime、逻辑撤权后仅真 close
+回执有效、晚 ACK 不恢复权限、物理断线不产生停止证明、未配置明确 unavailable。
+实际产品 CLI + RuntimeHost 另通过 5 类验证：浏览器能力握手、停止失败不能 remoteOnly
+退出、显式重试严格停止、无浏览器仍能运行，以及启动清理失败仍终止自有启动 child。
+
+实际 Electron 44.10.2/agent-browser 0.38.2 的独立模块验证通过：后台不覆盖工作台、人工
+fixture 修改后保持同一文档/URL、同页重新授权及旧代次/引用失效、release 不销毁页面、
+后台截图与原生焦点、严格关闭、resize 和恢复原工作台层；截图逐张视觉核对。
+
+另把实际 Electron Controller、RuntimeHost、自有 IPC、RuntimeService/HTTP/SQLite 串联，
+使用受控引擎适配器验证 grant→takeover→finish→原会话续行→同页新 lease→release→严格
+停止；正常退出不误报断线。强制浏览器 renderer 和工作台 renderer 崩溃后均验证撤权，
+原活管道真实关闭后退出 0。一次早期强制崩溃测试的首次停止未确认，显式重试后成功并
+核对 stopProof/source.cancelled；后续复跑首次关闭确认成功。没有将未确认收尾吞成成功。
+此串联验证不是浏览器 MCP 或真实模型操作网页验收；真实双 CLI 的续行证据仍归 2B。
+
+实际产品 main 也以隔离 profile 和显式宿主配置启动：原 preload 桥返回 ready，界面正常、
+axe 0 项违规；通过实际退出按钮与精确核对 PID/窗口的原生确认退出 0。测试工具自己的
+agent-browser daemon 通过该命名会话的私有关闭协议收尾，隔离数据清理完成。
+仓库声明 Electron 45.2.3，此处仍不宣称声明版本、macOS/Windows 或安装包已验收。
+
+最终检查：desktop82/82、server-runtime230/230、runtime-core18/18、storage25/25；
+core/desktop/server 构建及全仓类型/格式检查通过。未修改用户《细节优化TODO.md》。
+下一检查点接可见区域、浏览器工具栏和接管/完成按钮，再接 Codex/Claude 的受限浏览器
+MCP；保留既定群暂停/预算、取消不续行及 Memory 后置范围，不扩张上传下载或站点权限。
