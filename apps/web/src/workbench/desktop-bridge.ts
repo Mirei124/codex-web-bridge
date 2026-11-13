@@ -70,6 +70,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     deleteEngineConfiguration: (...args) => unwrap(wire.deleteEngineConfiguration(...args)),
     agentEngineConfiguration: (...args) => unwrap(wire.agentEngineConfiguration(...args)),
     selectAgentEngineConfiguration: (...args) => unwrap(wire.selectAgentEngineConfiguration(...args)),
+    cronManualReceipt: (...args) => unwrap(wire.cronManualReceipt(...args)),
     cronSnapshot: (...args) => unwrap(wire.cronSnapshot(...args)),
     createCronPlan: (...args) => unwrap(wire.createCronPlan(...args)),
     editCronPlan: (...args) => unwrap(wire.editCronPlan(...args)),

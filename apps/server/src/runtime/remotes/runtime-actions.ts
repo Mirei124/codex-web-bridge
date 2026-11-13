@@ -1,3 +1,4 @@
+import { cronActions, cronNativeAction } from "./cron-actions.js";
 import { engineNativeAction } from "./engine-actions.js";
 import { libraryActions, libraryAction } from "./library-actions.js";
 import { projectMutationReply } from "./project-replies.js";
@@ -52,6 +53,7 @@ export function nativeAction(
     ].includes(action)
   )
     return engineNativeAction(action, input, parameter);
+  if (cronActions.has(action)) return cronNativeAction(action, input, parameter);
   if (libraryActions.has(action)) return libraryAction(action, input, parameter, selectedPath);
   switch (action) {
     case "createGroupBinding": {

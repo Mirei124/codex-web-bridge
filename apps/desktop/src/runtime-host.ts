@@ -245,6 +245,82 @@ export class RuntimeHost extends EventEmitter {
       body,
     );
   }
+  remoteCronSnapshot(
+    input: Parameters<DesktopBridge["remoteCronSnapshot"]>[0],
+  ): ReturnType<DesktopBridge["remoteCronSnapshot"]> {
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/cron/snapshot?${new URLSearchParams({ instanceId: input.instanceId })}`,
+    );
+  }
+  remoteCronManualReceipt(
+    input: Parameters<DesktopBridge["remoteCronManualReceipt"]>[0],
+  ): ReturnType<DesktopBridge["remoteCronManualReceipt"]> {
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/cron/plans/${encodeURIComponent(input.planId)}/manual-requests/${encodeURIComponent(input.manualRequestId)}?${new URLSearchParams({ instanceId: input.instanceId })}`,
+    );
+  }
+  createRemoteCronPlan(
+    input: Parameters<DesktopBridge["createRemoteCronPlan"]>[0],
+  ): ReturnType<DesktopBridge["createRemoteCronPlan"]> {
+    const { hostId, plan, ...rest } = input;
+    const { conversationId, input: message, ...fields } = plan;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/cron/plans`, {
+      ...rest,
+      plan: { ...fields, action: { type: "agent.message", payload: { conversationId, input: message } } },
+    });
+  }
+  updateRemoteCronPlan(
+    input: Parameters<DesktopBridge["updateRemoteCronPlan"]>[0],
+  ): ReturnType<DesktopBridge["updateRemoteCronPlan"]> {
+    const { hostId, planId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/cron/plans/${encodeURIComponent(planId)}/edit`,
+      body,
+    );
+  }
+  enableRemoteCronPlan(
+    input: Parameters<DesktopBridge["enableRemoteCronPlan"]>[0],
+  ): ReturnType<DesktopBridge["enableRemoteCronPlan"]> {
+    const { hostId, planId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/cron/plans/${encodeURIComponent(planId)}/enabled`,
+      body,
+    );
+  }
+  runRemoteCronPlan(
+    input: Parameters<DesktopBridge["runRemoteCronPlan"]>[0],
+  ): ReturnType<DesktopBridge["runRemoteCronPlan"]> {
+    const { hostId, planId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/cron/plans/${encodeURIComponent(planId)}/run`,
+      body,
+    );
+  }
+  cancelRemoteCronPending(
+    input: Parameters<DesktopBridge["cancelRemoteCronPending"]>[0],
+  ): ReturnType<DesktopBridge["cancelRemoteCronPending"]> {
+    const { hostId, planId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/cron/plans/${encodeURIComponent(planId)}/cancel-pending`,
+      body,
+    );
+  }
+  removeRemoteCronPlan(
+    input: Parameters<DesktopBridge["removeRemoteCronPlan"]>[0],
+  ): ReturnType<DesktopBridge["removeRemoteCronPlan"]> {
+    const { hostId, planId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/cron/plans/${encodeURIComponent(planId)}/remove`,
+      body,
+    );
+  }
   remoteAgentDocuments(
     input: Parameters<DesktopBridge["remoteAgentDocuments"]>[0],
   ): ReturnType<DesktopBridge["remoteAgentDocuments"]> {
@@ -795,6 +871,14 @@ export class RuntimeHost extends EventEmitter {
     return this.call("POST", `/agents/${encodeURIComponent(input.agentId)}/engine-configuration`, {
       configurationId: input.configurationId,
     });
+  }
+  cronManualReceipt(
+    input: Parameters<DesktopBridge["cronManualReceipt"]>[0],
+  ): ReturnType<DesktopBridge["cronManualReceipt"]> {
+    return this.call(
+      "GET",
+      `/cron/plans/${encodeURIComponent(input.id)}/manual-requests/${encodeURIComponent(input.requestId)}`,
+    );
   }
   cronSnapshot(): ReturnType<DesktopBridge["cronSnapshot"]> {
     return this.call("GET", "/cron/snapshot");

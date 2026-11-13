@@ -1,0 +1,223 @@
+import type { RemoteAction, CronPlan, CronRun, CronSnapshot, CronManualReceipt } from "@cwb/runtime-core";
+import { record, RemoteError } from "./types.js";
+const invalid = (statusCode = 400): never => {
+  throw new RemoteError("计划请求或回执格式无效。", statusCode);
+};
+function object(v: unknown, keys: string[]) {
+  if (!record(v) || Object.keys(v).some((k) => !keys.includes(k))) return invalid();
+  return v;
+}
+const id = (v: unknown): string => (typeof v === "string" && /^[-_A-Za-z0-9]{1,100}$/.test(v) ? v : invalid());
+const text = (v: unknown, max = 1_000_000): string =>
+  typeof v === "string" && v.trim().length > 0 && Buffer.byteLength(v, "utf8") <= max ? v : invalid();
+const revision = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) >= 1 ? (v as number) : invalid());
+const bool = (v: unknown): boolean => (typeof v === "boolean" ? v : invalid());
+const date = (v: unknown): string =>
+  typeof v === "string" && v.length <= 40 && Number.isFinite(Date.parse(v)) ? v : invalid();
+function action(v: unknown) {
+  const a = object(v, ["type", "payload"]),
+    p = object(a.payload, ["conversationId", "input"]);
+  if (a.type !== "agent.message") invalid();
+  return { type: "agent.message", payload: { conversationId: id(p.conversationId), input: text(p.input) } };
+}
+export const cronActions = new Set<RemoteAction>([
+  "createCronPlan",
+  "updateCronPlan",
+  "setCronPlanEnabled",
+  "runCronPlan",
+  "cancelCronPending",
+  "removeCronPlan",
+]);
+export function cronNativeAction(kind: RemoteAction, input: unknown, parameter?: string) {
+  const target = kind === "createCronPlan" ? undefined : id(parameter);
+  const path = `/cron/plans/${target}`;
+  switch (kind) {
+    case "createCronPlan": {
+      const v = object(input, ["plan"]),
+        p = object(v.plan, ["id", "name", "expression", "action"]);
+      return {
+        path: "/cron/plans",
+        target: id(p.id),
+        body: { id: id(p.id), name: text(p.name, 800), expression: text(p.expression, 800), action: action(p.action) },
+      };
+    }
+    case "updateCronPlan": {
+      const v = object(input, ["patch"]),
+        p = object(v.patch, ["expectedRevision", "name", "expression", "input"]);
+      return {
+        path: `${path}/edit`,
+        target: target!,
+        body: {
+          expectedRevision: revision(p.expectedRevision),
+          name: text(p.name, 800),
+          expression: text(p.expression, 800),
+          input: text(p.input),
+        },
+      };
+    }
+    case "setCronPlanEnabled": {
+      const v = object(input, ["enabled"]);
+      return { path: `${path}/enabled`, target: target!, body: { enabled: bool(v.enabled) } };
+    }
+    case "runCronPlan": {
+      const v = object(input, ["manualRequestId"]);
+      return { path: `${path}/run`, target: target!, body: { requestId: id(v.manualRequestId) } };
+    }
+    case "cancelCronPending": {
+      const v = object(input, ["runId"]);
+      return { path: `${path}/cancel-pending`, target: target!, body: { runId: id(v.runId) } };
+    }
+    case "removeCronPlan":
+      object(input, []);
+      return { path, target: target!, body: undefined, method: "DELETE" as const };
+    default:
+      return invalid();
+  }
+}
+function cronPlanReplyValue(value: unknown): CronPlan {
+  const v = object(value, [
+    "id",
+    "name",
+    "expression",
+    "action",
+    "revision",
+    "enabled",
+    "pauseReason",
+    "createdAt",
+    "updatedAt",
+    "nextDue",
+    "cursorTimezone",
+    "deletedAt",
+  ]);
+  if (v.pauseReason !== undefined && !["user", "failed"].includes(v.pauseReason as string)) invalid();
+  return {
+    id: id(v.id),
+    name: text(v.name, 800),
+    expression: text(v.expression, 800),
+    action: action(v.action),
+    revision: revision(v.revision),
+    enabled: bool(v.enabled),
+    createdAt: date(v.createdAt),
+    updatedAt: date(v.updatedAt),
+    nextDue: date(v.nextDue),
+    cursorTimezone: text(v.cursorTimezone, 200),
+    ...(v.pauseReason === undefined ? {} : { pauseReason: v.pauseReason as "user" | "failed" }),
+    ...(v.deletedAt === undefined ? {} : { deletedAt: date(v.deletedAt) }),
+  };
+}
+function cronRunReplyValue(value: unknown): CronRun {
+  const v = object(value, [
+    "id",
+    "planId",
+    "planRevision",
+    "action",
+    "executionId",
+    "state",
+    "source",
+    "scheduledAt",
+    "coveredThrough",
+    "createdAt",
+    "updatedAt",
+    "error",
+    "shutdownDeferred",
+  ]);
+  if (
+    !["pending", "dispatching", "active", "unknown", "completed", "failed", "cancelled"].includes(v.state as string) ||
+    !["schedule", "manual"].includes(v.source as string)
+  )
+    invalid();
+  return {
+    id: id(v.id),
+    planId: id(v.planId),
+    planRevision: revision(v.planRevision),
+    action: action(v.action),
+    executionId: id(v.executionId),
+    state: v.state as CronRun["state"],
+    source: v.source as CronRun["source"],
+    scheduledAt: date(v.scheduledAt),
+    coveredThrough: date(v.coveredThrough),
+    createdAt: date(v.createdAt),
+    updatedAt: date(v.updatedAt),
+    ...(v.error === undefined ? {} : { error: text(v.error, 16000) }),
+    ...(v.shutdownDeferred === undefined ? {} : { shutdownDeferred: bool(v.shutdownDeferred) }),
+  };
+}
+function cronSnapshotReplyValue(value: unknown): CronSnapshot {
+  const v = object(value, ["timezone", "ready", "error", "planErrors", "plans", "runs"]);
+  if (!Array.isArray(v.plans) || !Array.isArray(v.runs) || v.plans.length > 10000 || v.runs.length > 100000) invalid();
+  const plans = (v.plans as unknown[]).map(cronPlanReply),
+    runs = (v.runs as unknown[]).map(cronRunReply);
+  if (new Set(plans.map((p) => p.id)).size !== plans.length || new Set(runs.map((r) => r.id)).size !== runs.length)
+    invalid();
+  const errors =
+    v.planErrors === undefined
+      ? undefined
+      : object(
+          v.planErrors,
+          plans.map((p) => p.id),
+        );
+  return {
+    timezone: text(v.timezone, 200),
+    ready: bool(v.ready),
+    plans,
+    runs,
+    ...(v.error === undefined ? {} : { error: text(v.error, 16000) }),
+    ...(errors === undefined
+      ? {}
+      : { planErrors: Object.fromEntries(Object.entries(errors).map(([k, v]) => [id(k), text(v, 16000)])) }),
+  };
+}
+function cronManualReceiptReplyValue(value: unknown, planId: string, requestId: string): CronManualReceipt {
+  const v = object(value, ["state", "planId", "requestId", "run"]);
+  if (v.planId !== planId || v.requestId !== requestId) invalid();
+  if (v.state === "not_found" && v.run === undefined) return { state: "not_found", planId, requestId };
+  if (v.state !== "found") invalid();
+  const run = cronRunReply(v.run);
+  if (run.planId !== planId) invalid();
+  return { state: "found", planId, requestId, run };
+}
+function cronActionResultValue(kind: RemoteAction, target: string, value: unknown) {
+  if (kind === "removeCronPlan" || kind === "cancelCronPending") {
+    const key = kind === "removeCronPlan" ? "deleted" : "cancelled",
+      v = object(value, [key]);
+    if (v[key] !== true) invalid();
+    return { [key]: true };
+  }
+  if (kind === "runCronPlan") {
+    const run = cronRunReply(value);
+    if (run.planId !== target) invalid();
+    return run;
+  }
+  const plan = cronPlanReply(value);
+  if (plan.id !== target) invalid();
+  return plan;
+}
+
+function upstream<T>(read: () => T): T {
+  try {
+    return read();
+  } catch {
+    throw new RemoteError("远端计划回执格式无效，需要只读核对。", 502);
+  }
+}
+export function cronPlanReply(...args: Parameters<typeof cronPlanReplyValue>): ReturnType<typeof cronPlanReplyValue> {
+  return upstream(() => cronPlanReplyValue(...args));
+}
+export function cronRunReply(...args: Parameters<typeof cronRunReplyValue>): ReturnType<typeof cronRunReplyValue> {
+  return upstream(() => cronRunReplyValue(...args));
+}
+export function cronSnapshotReply(
+  ...args: Parameters<typeof cronSnapshotReplyValue>
+): ReturnType<typeof cronSnapshotReplyValue> {
+  return upstream(() => cronSnapshotReplyValue(...args));
+}
+export function cronManualReceiptReply(
+  ...args: Parameters<typeof cronManualReceiptReplyValue>
+): ReturnType<typeof cronManualReceiptReplyValue> {
+  return upstream(() => cronManualReceiptReplyValue(...args));
+}
+export function cronActionResult(
+  ...args: Parameters<typeof cronActionResultValue>
+): ReturnType<typeof cronActionResultValue> {
+  return upstream(() => cronActionResultValue(...args));
+}

@@ -823,3 +823,77 @@ it("imports remote native sources through dedicated grants, edits private profil
   expect(JSON.stringify(manager.runtimeOperations(f.hostId, f.instanceId))).not.toContain(secret);
   expect(JSON.stringify(manager.runtimeOperations(f.hostId, f.instanceId))).not.toContain("/private/route");
 });
+
+it("keeps Cron bodies exact, journals only original identities and reads manual receipts without replaying malformed-success writes", async () => {
+  const f = await setup("word"),
+    agentId = randomUUID(),
+    conversationId = randomUUID(),
+    planId = randomUUID();
+  f.service.createAgent({ id: agentId, engine: "codex" });
+  f.service.createConversation({ id: conversationId, agentId, cwd: f.directory });
+  const mutate = (
+    requestId: string,
+    action: Parameters<typeof f.manager.mutateRuntime>[3],
+    input: unknown,
+    target = planId,
+  ) => f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, action, input, target);
+  const plan = {
+    id: planId,
+    name: "word plan",
+    expression: "0 9 * * *",
+    action: { type: "agent.message", payload: { conversationId, input: "word ORIGINAL_CRON_BODY" } },
+  };
+  expect((await mutate(randomUUID(), "createCronPlan", { plan })).operation.state).toBe("accepted");
+  expect((await f.manager.runtimeCronSnapshot(f.hostId, f.instanceId)).plans[0]).toMatchObject(plan);
+  expect(
+    (
+      await mutate(randomUUID(), "updateCronPlan", {
+        patch: { expectedRevision: 2, name: "stale", expression: plan.expression, input: "x" },
+      })
+    ).operation,
+  ).toMatchObject({ state: "rejected", statusCode: 409 });
+  for (const input of [
+    { plan: { ...plan, timezone: "UTC" } },
+    { plan: { ...plan, action: { ...plan.action, payload: { ...plan.action.payload, extra: true } } } },
+  ])
+    await expect(mutate(randomUUID(), "createCronPlan", input)).rejects.toMatchObject({ statusCode: 400 });
+  const realFetch = globalThis.fetch,
+    spy = vi.spyOn(globalThis, "fetch"),
+    requestId = randomUUID(),
+    manualRequestId = randomUUID();
+  let changed = false;
+  spy.mockImplementation(async (url, init) => {
+    const response = await realFetch(url, init);
+    if (!changed && init?.method === "POST" && String(url).endsWith(`/cron/plans/${planId}/run`)) {
+      changed = true;
+      return new Response(JSON.stringify({ id: "bad-reply" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return response;
+  });
+  expect((await mutate(requestId, "runCronPlan", { manualRequestId })).operation).toMatchObject({
+    state: "unknown",
+    cronManual: { planId, manualRequestId },
+  });
+  expect((await mutate(requestId, "runCronPlan", { manualRequestId })).operation.state).toBe("unknown");
+  expect(
+    spy.mock.calls.filter(
+      ([url, init]) => init?.method === "POST" && String(url).endsWith(`/cron/plans/${planId}/run`),
+    ),
+  ).toHaveLength(1);
+  const receipt = await f.manager.runtimeCronManualReceipt(f.hostId, f.instanceId, planId, manualRequestId);
+  expect(receipt).toMatchObject({ state: "found", run: { action: plan.action } });
+  expect(await f.manager.runtimeCronManualReceipt(f.hostId, f.instanceId, planId, randomUUID())).toMatchObject({
+    state: "not_found",
+  });
+  await expect(
+    f.manager.runtimeCronManualReceipt(f.hostId, f.instanceId, randomUUID(), manualRequestId),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  const reopened = new RemoteHostStore(f.managerDir);
+  expect(reopened.runtimeOperation(requestId)?.cronManual).toEqual({ planId, manualRequestId });
+  const journal = JSON.stringify(reopened.runtimeOperations(f.hostId));
+  expect(journal).not.toContain("ORIGINAL_CRON_BODY");
+  expect(journal).not.toContain("word plan");
+});

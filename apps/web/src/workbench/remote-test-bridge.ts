@@ -2,6 +2,30 @@ import { vi } from "vitest";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 export function remoteTestBridge() {
   return {
+    remoteCronSnapshot: vi.fn<RemoteDesktopBridge["remoteCronSnapshot"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    remoteCronManualReceipt: vi.fn<RemoteDesktopBridge["remoteCronManualReceipt"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    createRemoteCronPlan: vi.fn<RemoteDesktopBridge["createRemoteCronPlan"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    updateRemoteCronPlan: vi.fn<RemoteDesktopBridge["updateRemoteCronPlan"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    enableRemoteCronPlan: vi.fn<RemoteDesktopBridge["enableRemoteCronPlan"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    runRemoteCronPlan: vi.fn<RemoteDesktopBridge["runRemoteCronPlan"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    cancelRemoteCronPending: vi.fn<RemoteDesktopBridge["cancelRemoteCronPending"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    removeRemoteCronPlan: vi.fn<RemoteDesktopBridge["removeRemoteCronPlan"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
     remoteEngineSources: vi.fn<RemoteDesktopBridge["remoteEngineSources"]>(async () => {
       throw Error("Remote fixture not configured");
     }),

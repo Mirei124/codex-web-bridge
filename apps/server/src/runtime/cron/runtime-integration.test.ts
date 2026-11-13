@@ -117,6 +117,23 @@ it("guards cron API auth/timezone, binds existing conversations and preserves ma
   const post = (url: string, payload?: object) =>
     app.inject({ method: "POST", url, headers, ...(payload ? { payload } : {}) });
   const first = (await post("/cron/plans/plan/run", { requestId: "manual" })).json();
+  const readReceipt = (plan = "plan", request = "manual") =>
+    app.inject({ method: "GET", url: `/cron/plans/${plan}/manual-requests/${request}`, headers });
+  expect((await readReceipt()).json()).toMatchObject({
+    state: "found",
+    planId: "plan",
+    requestId: "manual",
+    run: { id: first.id },
+  });
+  expect((await readReceipt("other")).statusCode).toBe(409);
+  expect((await readReceipt("plan", "absent")).json()).toMatchObject({ state: "not_found" });
+  for (const payload of [
+    { ...body, extra: true },
+    { ...body, action: { ...body.action, extra: true } },
+    { ...body, action: { ...body.action, payload: { ...body.action.payload, extra: true } } },
+  ])
+    expect((await post("/cron/plans", payload)).statusCode).toBe(400);
+  expect((await post("/cron/plans/plan/run", { requestId: "x", extra: true })).statusCode).toBe(400);
   expect((await post("/cron/plans/plan/run", { requestId: "manual" })).json().id).toBe(first.id);
   expect(
     (
@@ -145,5 +162,8 @@ it("guards cron API auth/timezone, binds existing conversations and preserves ma
   ).toBe(200);
   expect((await app.inject({ method: "DELETE", url: "/cron/plans/plan", headers })).statusCode).toBe(200);
   expect((await app.inject({ method: "GET", url: "/cron/snapshot", headers })).json().plans).toEqual([]);
+  const tick = vi.spyOn(service.cron, "tick");
+  expect((await readReceipt()).json()).toMatchObject({ state: "found", run: { id: first.id } });
+  expect(tick).not.toHaveBeenCalled();
   expect((await post("/cron/plans/plan/run", { requestId: "manual" })).json().id).toBe(first.id);
 });

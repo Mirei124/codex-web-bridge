@@ -44,3 +44,8 @@ export interface CronSnapshot {
   readonly plans: readonly CronPlan[];
   readonly runs: readonly CronRun[];
 }
+
+/** Pure observation of the durable original manual trigger; absence is not a negative receipt. */
+export type CronManualReceipt =
+  | { readonly state: "not_found"; readonly planId: string; readonly requestId: string }
+  | { readonly state: "found"; readonly planId: string; readonly requestId: string; readonly run: CronRun };

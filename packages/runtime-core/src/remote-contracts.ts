@@ -46,6 +46,12 @@ export interface RemoteOperation {
   runtime?: RemoteRuntime;
 }
 export type RemoteAction =
+  | "createCronPlan"
+  | "updateCronPlan"
+  | "setCronPlanEnabled"
+  | "runCronPlan"
+  | "cancelCronPending"
+  | "removeCronPlan"
   | "updateEngineConfiguration"
   | "removeEngineConfiguration"
   | "confirmEngineImport"
@@ -94,6 +100,7 @@ export interface RemoteMutation {
   /** Mapped project intent hash; no directory or body is retained in the journal. */
   nativeRequestHash?: string;
   /** Non-secret original confirmation identity survives disconnect/restart for GET-only recovery. */
+  cronManual?: { planId: string; manualRequestId: string };
   engineImport?: { engine: "codex" | "claude"; previewId: string; configurationId?: string };
   /** Explicit remote rejection classification; absent for unconfirmed outcomes. */
   statusCode?: number;

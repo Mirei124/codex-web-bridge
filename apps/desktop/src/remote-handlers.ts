@@ -1,3 +1,4 @@
+import { remoteCronInput } from "./remote-cron-policy.js";
 import { remoteEngineInput } from "./remote-engine-policy.js";
 import { remoteAgentDocumentsInput, remoteAgentDocumentSaveInput } from "./remote-agent-documents-policy.js";
 import { remoteLibraryInput } from "./remote-library-policy.js";
@@ -21,6 +22,30 @@ export function registerRemoteHandlers(
   chooseIdentity: () => Promise<string | undefined>,
   onDirectorySelected?: (selection: RemoteDirectorySelection) => void,
 ) {
+  handle("workbench:remote-cron-snapshot", (value) =>
+    host.remoteCronSnapshot(remoteCronInput(value, "remoteCronSnapshot")),
+  );
+  handle("workbench:remote-cron-manual-receipt", (value) =>
+    host.remoteCronManualReceipt(remoteCronInput(value, "remoteCronManualReceipt")),
+  );
+  handle("workbench:create-remote-cron-plan", (value) =>
+    host.createRemoteCronPlan(remoteCronInput(value, "createRemoteCronPlan")),
+  );
+  handle("workbench:update-remote-cron-plan", (value) =>
+    host.updateRemoteCronPlan(remoteCronInput(value, "updateRemoteCronPlan")),
+  );
+  handle("workbench:enable-remote-cron-plan", (value) =>
+    host.enableRemoteCronPlan(remoteCronInput(value, "enableRemoteCronPlan")),
+  );
+  handle("workbench:run-remote-cron-plan", (value) =>
+    host.runRemoteCronPlan(remoteCronInput(value, "runRemoteCronPlan")),
+  );
+  handle("workbench:cancel-remote-cron-pending", (value) =>
+    host.cancelRemoteCronPending(remoteCronInput(value, "cancelRemoteCronPending")),
+  );
+  handle("workbench:remove-remote-cron-plan", (value) =>
+    host.removeRemoteCronPlan(remoteCronInput(value, "removeRemoteCronPlan")),
+  );
   handle("workbench:remote-engine-sources", (value) =>
     host.remoteEngineSources(remoteEngineInput(value, "remoteEngineSources")),
   );

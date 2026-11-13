@@ -1,3 +1,4 @@
+import { cronActions, cronActionResult, cronSnapshotReply, cronManualReceiptReply } from "./cron-actions.js";
 import { sourceKind, type EngineSourceKind } from "../engine-configuration/sources.js";
 import { RemoteEngineCapabilities } from "./engine-capabilities.js";
 import { engineSummariesReply, engineSourceListingReply, engineReceiptReply } from "./engine-replies.js";
@@ -748,6 +749,22 @@ export class RemoteHostService {
       "file",
     );
   }
+  runtimeCronSnapshot(hostId: string, instanceId: string) {
+    return this.readRuntime(hostId, instanceId, "/cron/snapshot", cronSnapshotReply, "GET", undefined, "file");
+  }
+  runtimeCronManualReceipt(hostId: string, instanceId: string, planId: string, requestId: string) {
+    for (const id of [planId, requestId])
+      if (!/^[-_A-Za-z0-9]{1,100}$/.test(id)) throw new RemoteError("计划或触发身份无效。", 400);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/cron/plans/${encodeURIComponent(planId)}/manual-requests/${encodeURIComponent(requestId)}`,
+      (value) => cronManualReceiptReply(value, planId, requestId),
+      "GET",
+      undefined,
+      "file",
+    );
+  }
   runtimeSkills(hostId: string, instanceId: string) {
     return this.readRuntime(hostId, instanceId, "/resources/skills", skillsReply, "GET", undefined, "file");
   }
@@ -1236,6 +1253,14 @@ export class RemoteHostService {
         action,
         target: shape.target,
         requestHash: hash,
+        ...(action === "runCronPlan"
+          ? {
+              cronManual: {
+                planId: shape.target,
+                manualRequestId: (input as { manualRequestId: string }).manualRequestId,
+              },
+            }
+          : {}),
         ...(action === "confirmEngineImport"
           ? {
               engineImport: {
@@ -1317,7 +1342,8 @@ export class RemoteHostService {
               known ? "rejected" : "unknown",
               known ? "远端请求被明确拒绝，请核对目标与输入。" : "远端请求结果未确认，请读取状态核对；不会自动重发。",
               undefined,
-              (projectAction || libraryActions.has(action) || engineActions.has(action)) && known
+              (projectAction || libraryActions.has(action) || engineActions.has(action) || cronActions.has(action)) &&
+                known
                 ? result.response.status
                 : undefined,
             ),
@@ -1325,6 +1351,7 @@ export class RemoteHostService {
           };
         }
         if (
+          !cronActions.has(action) &&
           !libraryActions.has(action) &&
           !engineActions.has(action) &&
           !validNativeResult(action, native.target, result.value)
@@ -1338,11 +1365,13 @@ export class RemoteHostService {
         )
           throw new RemoteError("项目回执与原始映射意图不一致。", 502);
         const value = (
-            engineActions.has(action)
-              ? engineActionResult(action, native.target, input, result.value)
-              : libraryActions.has(action)
-                ? libraryResult(action, native.target, result.value, input)
-                : result.value
+            cronActions.has(action)
+              ? cronActionResult(action, native.target, result.value)
+              : engineActions.has(action)
+                ? engineActionResult(action, native.target, input, result.value)
+                : libraryActions.has(action)
+                  ? libraryResult(action, native.target, result.value, input)
+                  : result.value
           ) as Record<string, unknown>,
           state =
             action === "steerMessage"
@@ -1363,7 +1392,10 @@ export class RemoteHostService {
                 : "原生插话结果未确认，请读取状态核对。",
             resultRef(value),
           ),
-          result: libraryActions.has(action) || engineActions.has(action) ? value : redact(value, secrets),
+          result:
+            libraryActions.has(action) || engineActions.has(action) || cronActions.has(action)
+              ? value
+              : redact(value, secrets),
           state: this.state(hostId),
         };
       } catch {

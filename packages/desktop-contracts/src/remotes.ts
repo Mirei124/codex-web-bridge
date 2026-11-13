@@ -1,3 +1,4 @@
+import type { CronSnapshot, CronPlan, CronRun, CronManualReceipt } from "@cwb/runtime-core";
 import type {
   RemoteEngineSourceKind,
   RemoteEngineSourceSelection,
@@ -45,6 +46,32 @@ export interface RemoteRequest extends RemoteTarget {
   requestId: string;
 }
 export interface RemoteDesktopBridge {
+  remoteCronSnapshot(input: RemoteTarget): Promise<CronSnapshot>;
+  remoteCronManualReceipt(
+    input: RemoteTarget & { planId: string; manualRequestId: string },
+  ): Promise<CronManualReceipt>;
+  createRemoteCronPlan(
+    input: RemoteRequest & {
+      plan: { id: string; name: string; expression: string; conversationId: string; input: string };
+    },
+  ): Promise<RemoteMutationResult<CronPlan>>;
+  updateRemoteCronPlan(
+    input: RemoteRequest & {
+      planId: string;
+      patch: { expectedRevision: number; name: string; expression: string; input: string };
+    },
+  ): Promise<RemoteMutationResult<CronPlan>>;
+  enableRemoteCronPlan(
+    input: RemoteRequest & { planId: string; enabled: boolean },
+  ): Promise<RemoteMutationResult<CronPlan>>;
+  runRemoteCronPlan(
+    input: RemoteRequest & { planId: string; manualRequestId: string },
+  ): Promise<RemoteMutationResult<CronRun>>;
+  cancelRemoteCronPending(
+    input: RemoteRequest & { planId: string; runId: string },
+  ): Promise<RemoteMutationResult<{ cancelled: true }>>;
+  removeRemoteCronPlan(input: RemoteRequest & { planId: string }): Promise<RemoteMutationResult<{ deleted: true }>>;
+
   remoteEngineSources(
     input: RemoteTarget & { kind: RemoteEngineSourceKind; path?: string; cursor?: string },
   ): Promise<RemoteEngineSourceListing>;

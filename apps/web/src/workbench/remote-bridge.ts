@@ -2,6 +2,14 @@ import type { RemoteDesktopBridge, DesktopBridgeWire } from "@cwb/desktop-contra
 import { unwrap } from "./wire-result";
 export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDesktopBridge {
   return {
+    remoteCronSnapshot: (...args) => unwrap(wire.remoteCronSnapshot(...args)),
+    remoteCronManualReceipt: (...args) => unwrap(wire.remoteCronManualReceipt(...args)),
+    createRemoteCronPlan: (...args) => unwrap(wire.createRemoteCronPlan(...args)),
+    updateRemoteCronPlan: (...args) => unwrap(wire.updateRemoteCronPlan(...args)),
+    enableRemoteCronPlan: (...args) => unwrap(wire.enableRemoteCronPlan(...args)),
+    runRemoteCronPlan: (...args) => unwrap(wire.runRemoteCronPlan(...args)),
+    cancelRemoteCronPending: (...args) => unwrap(wire.cancelRemoteCronPending(...args)),
+    removeRemoteCronPlan: (...args) => unwrap(wire.removeRemoteCronPlan(...args)),
     remoteEngineSources: (...args) => unwrap(wire.remoteEngineSources(...args)),
     selectRemoteEngineSource: (...args) => unwrap(wire.selectRemoteEngineSource(...args)),
     previewRemoteEngineImport: (...args) => unwrap(wire.previewRemoteEngineImport(...args)),

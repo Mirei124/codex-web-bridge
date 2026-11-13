@@ -123,6 +123,12 @@ export function validRuntime(value: unknown): value is RemoteRuntime {
 }
 
 export const remoteActions = [
+  "createCronPlan",
+  "updateCronPlan",
+  "setCronPlanEnabled",
+  "runCronPlan",
+  "cancelCronPending",
+  "removeCronPlan",
   "updateEngineConfiguration",
   "removeEngineConfiguration",
   "confirmEngineImport",
@@ -166,6 +172,7 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
           "requestHash",
           "nativeRequestHash",
           "engineImport",
+          "cronManual",
           "statusCode",
           "state",
           "createdAt",
@@ -175,6 +182,7 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
         ].includes(key),
     ) ||
     !validEngineImportReference(value) ||
+    !validCronManualReference(value) ||
     !uuid(value.requestId) ||
     !uuid(value.hostId) ||
     !uuid(value.instanceId) ||
@@ -273,4 +281,18 @@ function validEngineImportReference(value: Record<string, unknown>): boolean {
   return value.action === "confirmEngineImport"
     ? v.configurationId === undefined && value.target === v.previewId
     : v.engine === "codex" && uuid(v.configurationId) && value.target === v.configurationId;
+}
+
+function validCronManualReference(value: Record<string, unknown>): boolean {
+  const v = value.cronManual;
+  if (value.action !== "runCronPlan") return v === undefined;
+  return (
+    record(v) &&
+    Object.keys(v).every((k) => ["planId", "manualRequestId"].includes(k)) &&
+    typeof v.planId === "string" &&
+    /^[-_A-Za-z0-9]{1,100}$/.test(v.planId) &&
+    typeof v.manualRequestId === "string" &&
+    /^[-_A-Za-z0-9]{1,100}$/.test(v.manualRequestId) &&
+    v.planId === value.target
+  );
 }

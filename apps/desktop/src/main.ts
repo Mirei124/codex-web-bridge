@@ -438,6 +438,7 @@ else {
       handle("workbench:select-agent-engine-configuration", (value) =>
         host.selectAgentEngineConfiguration(agentEngineConfigurationInput(value)),
       );
+      handle("workbench:cron-manual-receipt", (value) => host.cronManualReceipt(cronRunInput(value)));
       handle("workbench:cron-snapshot", () => host.cronSnapshot());
       handle("workbench:create-cron-plan", (value) => {
         const input = cronPlanInput(value, false);

@@ -246,6 +246,11 @@ export function makeBridge(snapshot = emptySnapshot()) {
     deleteEngineConfiguration: vi.fn(async (_id: Parameters<DesktopBridge["deleteEngineConfiguration"]>[0]) => {}),
     agentEngineConfiguration: vi.fn(async (agentId: string) => ({ agentId, configurationId: null as string | null })),
     selectAgentEngineConfiguration: vi.fn(async (input: { agentId: string; configurationId: string | null }) => input),
+    cronManualReceipt: vi.fn<DesktopBridge["cronManualReceipt"]>(async (input) => ({
+      state: "not_found",
+      planId: input.id,
+      requestId: input.requestId,
+    })),
     cronSnapshot: vi.fn(async (): ReturnType<DesktopBridge["cronSnapshot"]> => ({
       timezone: "Asia/Shanghai",
       ready: true,

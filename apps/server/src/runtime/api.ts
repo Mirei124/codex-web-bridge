@@ -70,14 +70,45 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
   registerGroupWorkerApi(app, service.groupWorkers, service.instanceId);
   app.get("/health", async () => service.health());
   app.addHook("preValidation", async (request) => {
-    if (
-      request.url.startsWith("/cron/") &&
-      request.body &&
-      typeof request.body === "object" &&
-      "timezone" in request.body
-    )
-      throw new RuntimeServiceError("计划统一使用执行设备本地时区，不支持计划时区覆盖", 400);
+    if (!request.url.startsWith("/cron/")) return;
+    const strict = (value: unknown, keys: string[]) => {
+      if (
+        !value ||
+        typeof value !== "object" ||
+        Array.isArray(value) ||
+        Object.keys(value).some((key) => !keys.includes(key))
+      )
+        throw new RuntimeServiceError("计划请求包含不支持的字段", 400);
+      return value as Record<string, unknown>;
+    };
+    if (Object.keys(request.query as object).length) throw new RuntimeServiceError("计划查询包含不支持的字段", 400);
+    if (request.method === "POST") {
+      const path = request.url.split("?")[0]!;
+      const keys =
+        path === "/cron/plans"
+          ? ["id", "name", "expression", "action"]
+          : path.endsWith("/edit")
+            ? ["expectedRevision", "name", "expression", "input"]
+            : path.endsWith("/enabled")
+              ? ["enabled"]
+              : path.endsWith("/run")
+                ? ["requestId"]
+                : path.endsWith("/cancel-pending")
+                  ? ["runId"]
+                  : [];
+      const value = strict(request.body, keys);
+      if (path === "/cron/plans") {
+        const action = strict(value.action, ["type", "payload"]);
+        if (action.type !== "agent.message") throw new RuntimeServiceError("不支持的计划动作", 400);
+        strict(action.payload, ["conversationId", "input"]);
+      }
+    } else if (request.body !== undefined) throw new RuntimeServiceError("只读或删除请求不接受正文", 400);
   });
+  app.get<{ Params: { id: string; requestId: string } }>(
+    "/cron/plans/:id/manual-requests/:requestId",
+    { schema: { params: objectBody({ id, requestId: id }, ["id", "requestId"]) } },
+    async (request) => service.cron.manualReceipt(request.params.id, request.params.requestId),
+  );
   app.get("/cron/snapshot", async () => service.cron.snapshot());
   app.post<{
     Params: { id: string };

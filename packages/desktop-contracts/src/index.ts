@@ -1,3 +1,4 @@
+import type { CronManualReceipt } from "@cwb/runtime-core";
 import type { WorkspaceDesktopBridge } from "./workspaces.js";
 export * from "./workspaces.js";
 import type { BrowserDesktopBridge } from "./browser.js";
@@ -142,6 +143,7 @@ export interface DesktopBridge
     configurationId: string | null;
   }): Promise<AgentEngineConfiguration>;
   cronSnapshot(): Promise<CronSnapshot>;
+  cronManualReceipt(input: { id: string; requestId: string }): Promise<CronManualReceipt>;
   createCronPlan(input: {
     id: string;
     name: string;

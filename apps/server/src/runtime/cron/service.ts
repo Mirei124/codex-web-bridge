@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CronPlan, CronRun, CronSnapshot } from "@cwb/runtime-core";
+import type { CronPlan, CronRun, CronSnapshot, CronManualReceipt } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeServiceError } from "../service-errors.js";
 import { advanceSchedule, deviceTimezone, nextOccurrence } from "./schedule.js";
@@ -42,6 +42,14 @@ export class CronService {
       error: this.error,
       planErrors: Object.fromEntries(this.planErrors),
     };
+  }
+  manualReceipt(planId: string, requestId: string): CronManualReceipt {
+    const reference = this.options.store.cronManualRequest(requestId);
+    if (!reference) return { state: "not_found", planId, requestId };
+    if (reference.planId !== planId) throw new RuntimeServiceError("原触发请求属于其他计划", 409);
+    const run = this.options.store.cronRun(reference.runId);
+    if (!run || run.planId !== planId) throw new RuntimeServiceError("原触发记录需要人工核对", 409);
+    return { state: "found", planId, requestId, run };
   }
   /** Called only after storage recovery, handler registration and loopback listen succeed. */
   start(): void {

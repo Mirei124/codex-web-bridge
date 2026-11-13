@@ -172,7 +172,15 @@ export class RemoteHostStore {
   beginRuntime(
     intent: Pick<
       RemoteMutation,
-      "requestId" | "hostId" | "instanceId" | "action" | "target" | "requestHash" | "nativeRequestHash" | "engineImport"
+      | "requestId"
+      | "hostId"
+      | "instanceId"
+      | "action"
+      | "target"
+      | "requestHash"
+      | "nativeRequestHash"
+      | "engineImport"
+      | "cronManual"
     >,
   ) {
     const { document, hash } = this.load();
