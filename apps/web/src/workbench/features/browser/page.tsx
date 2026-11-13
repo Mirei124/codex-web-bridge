@@ -56,6 +56,14 @@ export function BrowserPage({
   const blocked = state.busy || !ready || !!state.intents[agentId] || !!state.navigations[agentId];
   const human = page?.state.phase === "human" && !!page.state.takeoverId;
   const canFinish = human || (page?.state.phase === "fenced" && !!page.state.takeoverId && !!page.state.stopProof);
+  const reviewDraft = state.reviews[agentId];
+  const review = page?.review;
+  const canTakeOver =
+    !!page?.available &&
+    !!metadata?.hasPage &&
+    !page.state.stopProof &&
+    (page.state.phase === "leased" ||
+      (page.state.phase === "fenced" && !!review?.records.length && !!page.state.owner));
   const canNavigate = human && !blocked && state.visible;
   const [minimumTop, setMinimumTop] = useState(() =>
     window.innerWidth < browserPanelInsets.narrowWidth ? browserPanelInsets.narrowTop : browserPanelInsets.top,
@@ -284,7 +292,7 @@ export function BrowserPage({
           <Button
             type="button"
             size="sm"
-            disabled={blocked || page?.state.phase !== "leased"}
+            disabled={blocked || !canTakeOver}
             onClick={() => void client.takeOver(agentId)}
           >
             接管网页
@@ -355,6 +363,77 @@ export function BrowserPage({
         {continuation?.state === "suppressed-cancelled" && <p className="muted">原任务已取消，不再发送继续消息。</p>}
         {continuation && ["pending", "await-review", "queued"].includes(continuation.state) && (
           <p className="muted">已记录继续任务，按原会话的队列与暂停设置处理。</p>
+        )}
+        {(!!review?.records.length || !!reviewDraft?.request) && (
+          <section role="region" aria-label="网页操作人工核对">
+            <p>有网页操作结果未确认。自动浏览器操作将保持受限，原操作不会自动重放。</p>
+            {!!review?.records.length && (
+              <details>
+                <summary>待核对操作（{review.records.length}）</summary>
+                <ul>
+                  {review.records.map((record) => (
+                    <li key={`${record.executionId}:${record.attempt}:${record.requestId}`}>
+                      {record.kind} · {record.requestId} · {record.state}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {review?.canAcknowledge ? (
+              <>
+                <p className="field-hint">
+                  原网页已关闭或不可连接。请自行核对相关网站和操作记录后确认；应用不会自动检查，也不会将原操作标记为成功或继续旧任务。
+                </p>
+                <label className="field-hint">
+                  <input
+                    type="checkbox"
+                    checked={reviewDraft?.checked ?? false}
+                    disabled={blocked || !!reviewDraft?.request || !!reviewDraft?.compare}
+                    onChange={(event) => client.setReviewChecked(agentId, event.target.checked)}
+                  />{" "}
+                  我已人工核对这些操作记录
+                </label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={blocked || !reviewDraft?.checked || !!reviewDraft.request || !!reviewDraft.compare}
+                  onClick={() => void client.confirmReview(agentId)}
+                >
+                  已人工核对，解除限制
+                </Button>
+              </>
+            ) : (
+              !!review?.records.length && <p className="field-hint">请先接管原网页，核对后点击“完成接管”。</p>
+            )}
+            {reviewDraft?.compare && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={blocked}
+                onClick={() => void client.rereadReview(agentId)}
+              >
+                重新读取待核对记录
+              </Button>
+            )}
+            {reviewDraft?.request && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={blocked}
+                onClick={() => void client.checkReviewReceipt(agentId)}
+              >
+                查询原确认回执
+              </Button>
+            )}
+            {reviewDraft?.error && (
+              <p role="alert" className="form-error">
+                {reviewDraft.error}
+              </p>
+            )}
+          </section>
         )}
       </header>
       <div ref={viewport} className="browser-viewport" role="region" aria-label="网页显示区域">

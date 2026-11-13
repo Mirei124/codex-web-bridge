@@ -327,6 +327,18 @@ export class RuntimeHost extends EventEmitter {
     return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/requests/respond`, body);
   }
 
+  browserReview(agentId: string): ReturnType<DesktopBridge["browserReview"]> {
+    return this.call("GET", `/browsers/agents/${encodeURIComponent(agentId)}/review`);
+  }
+  confirmBrowserReview(
+    input: Parameters<DesktopBridge["confirmBrowserReview"]>[0],
+  ): ReturnType<DesktopBridge["confirmBrowserReview"]> {
+    const { agentId, ...body } = input;
+    return this.call("POST", `/browsers/agents/${encodeURIComponent(agentId)}/review-confirmations`, body);
+  }
+  browserReviewReceipt(id: string): ReturnType<DesktopBridge["browserReviewReceipt"]> {
+    return this.call("GET", `/browsers/review-confirmations/${encodeURIComponent(id)}`);
+  }
   browserPages(): ReturnType<DesktopBridge["browserPages"]> {
     return this.call("GET", "/browsers");
   }

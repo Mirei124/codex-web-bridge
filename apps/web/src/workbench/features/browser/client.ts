@@ -5,13 +5,21 @@ import type {
   DesktopBridge,
   BrowserHumanNavigation,
 } from "@cwb/desktop-contracts";
-import type { BrowserSnapshot, BrowserOperation } from "@cwb/runtime-core";
+import type { BrowserSnapshot, BrowserOperation, BrowserReviewSummary } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 type Takeover = Parameters<DesktopBridge["takeOverBrowser"]>[0];
 type Finish = Parameters<DesktopBridge["finishBrowser"]>[0];
 type Navigation = Parameters<DesktopBridge["navigateBrowserPanel"]>[0];
 export type BrowserIntent = { kind: "takeover"; input: Takeover } | { kind: "finish"; input: Finish };
+interface ReviewDraft {
+  checked: boolean;
+  basis?: BrowserReviewSummary;
+  request?: { agentId: string; requestId: string; fingerprint: string };
+  compare?: boolean;
+  error?: string;
+}
 interface State {
+  reviews: Record<string, ReviewDraft | undefined>;
   pages: BrowserSnapshot[];
   metadata: Record<string, BrowserPageMetadata>;
   busy: boolean;
@@ -33,7 +41,15 @@ const known = (error: unknown) =>
   error.statusCode < 500;
 /** Renderer projection and intent identity only. Scheduling/continuation remain on the service. */
 export class BrowserClient {
-  private state: State = { pages: [], metadata: {}, busy: false, visible: false, intents: {}, navigations: {} };
+  private state: State = {
+    reviews: {},
+    pages: [],
+    metadata: {},
+    busy: false,
+    visible: false,
+    intents: {},
+    navigations: {},
+  };
   private listeners = new Set<() => void>();
   private panel?: {
     agentId: string;
@@ -193,7 +209,16 @@ export class BrowserClient {
   }
   async takeOver(agentId: string): Promise<void> {
     const page = this.page(agentId);
-    if (this.state.busy || this.state.intents[agentId] || !page?.state.owner || page.state.phase !== "leased") return;
+    if (
+      this.state.busy ||
+      this.state.intents[agentId] ||
+      !page?.state.owner ||
+      !page.available ||
+      !this.state.metadata[agentId]?.hasPage ||
+      !!page.state.stopProof ||
+      !(page.state.phase === "leased" || (page.state.phase === "fenced" && !!page.review?.records.length))
+    )
+      return;
     const input: Takeover = {
       agentId,
       id: crypto.randomUUID(),
@@ -201,6 +226,81 @@ export class BrowserClient {
       expectedLeaseId: page.state.owner.leaseId,
     };
     await this.control(agentId, { kind: "takeover", input });
+  }
+  private reviewDraft(agentId: string, patch: Partial<ReviewDraft>) {
+    this.update({
+      reviews: { ...this.state.reviews, [agentId]: { checked: false, ...this.state.reviews[agentId], ...patch } },
+    });
+  }
+  setReviewChecked(agentId: string, checked: boolean) {
+    const draft = this.state.reviews[agentId];
+    if (this.state.busy || draft?.request || draft?.compare) return;
+    this.reviewDraft(agentId, { checked, basis: checked ? this.page(agentId)?.review : undefined, error: undefined });
+  }
+  async rereadReview(agentId: string): Promise<void> {
+    if (this.state.busy || this.state.reviews[agentId]?.request) return;
+    this.update({ busy: true });
+    try {
+      const basis = await this.bridge.browserReview(agentId);
+      this.reviewDraft(agentId, { basis, checked: false, compare: false, error: undefined });
+      await this.refresh(agentId);
+    } catch (error) {
+      this.reviewDraft(agentId, { error: errorMessage(error, "无法读取待核对记录。") });
+    } finally {
+      this.update({ busy: false });
+    }
+  }
+  async confirmReview(agentId: string): Promise<void> {
+    const draft = this.state.reviews[agentId];
+    if (this.state.busy || !draft?.checked || !draft.basis?.canAcknowledge || draft.compare || draft.request) return;
+    const request = { agentId, requestId: crypto.randomUUID(), fingerprint: draft.basis.fingerprint };
+    this.reviewDraft(agentId, { request, error: undefined });
+    this.update({ busy: true });
+    try {
+      const receipt = await this.bridge.confirmBrowserReview(request);
+      if (
+        receipt.state !== "applied" ||
+        receipt.requestId !== request.requestId ||
+        receipt.agentId !== agentId ||
+        receipt.fingerprint !== request.fingerprint
+      )
+        throw Error("核对回执不匹配。");
+      this.reviewDraft(agentId, { checked: false, basis: undefined, request: undefined, error: undefined });
+      this.feedback(agentId, { notice: "已记录人工核对；不会重放原操作或自动继续旧任务。" });
+    } catch (error) {
+      if (known(error))
+        this.reviewDraft(agentId, {
+          request: undefined,
+          compare: true,
+          error: errorMessage(error, "待核对记录已变化，请重新读取。"),
+        });
+      else this.reviewDraft(agentId, { error: "确认结果未知，请查询原确认回执，不要重复提交。" });
+    } finally {
+      this.update({ busy: false });
+      await this.refresh(agentId);
+    }
+  }
+  async checkReviewReceipt(agentId: string): Promise<void> {
+    const request = this.state.reviews[agentId]?.request;
+    if (this.state.busy || !request) return;
+    this.update({ busy: true });
+    try {
+      const receipt = await this.bridge.browserReviewReceipt(request.requestId);
+      if (
+        receipt.state !== "applied" ||
+        receipt.requestId !== request.requestId ||
+        receipt.agentId !== agentId ||
+        receipt.fingerprint !== request.fingerprint
+      )
+        throw Error("核对回执不匹配。");
+      this.reviewDraft(agentId, { checked: false, basis: undefined, request: undefined, error: undefined });
+      this.feedback(agentId, { notice: "原人工核对已确认；不会重放原操作或自动继续旧任务。" });
+    } catch {
+      this.reviewDraft(agentId, { error: "原确认回执仍未核实，已保留原请求，不能重复提交。" });
+    } finally {
+      this.update({ busy: false });
+      await this.refresh(agentId);
+    }
   }
   async finish(agentId: string): Promise<void> {
     const page = this.page(agentId);

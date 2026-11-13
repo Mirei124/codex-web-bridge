@@ -29,10 +29,29 @@ export function registerBrowserHandlers(
   handle: (channel: string, action: (value: unknown, frame: string) => unknown) => void,
   host: Pick<
     RuntimeHost,
-    "browserPages" | "browserPage" | "takeOverBrowser" | "finishBrowser" | "browserOperation" | "reconcileBrowser"
+    | "browserReview"
+    | "confirmBrowserReview"
+    | "browserReviewReceipt"
+    | "browserPages"
+    | "browserPage"
+    | "takeOverBrowser"
+    | "finishBrowser"
+    | "browserOperation"
+    | "reconcileBrowser"
   >,
   presenter: BrowserPresenter,
 ): void {
+  handle("workbench:browser-review", (value) => host.browserReview(id(value)));
+  handle("workbench:browser-review-receipt", (value) => host.browserReviewReceipt(id(value)));
+  handle("workbench:confirm-browser-review", (value) => {
+    const input = object(value, ["agentId", "requestId", "fingerprint"]);
+    id(input.agentId);
+    id(input.requestId);
+    if (typeof input.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(input.fingerprint))
+      invalid("浏览器核对版本无效。");
+    presenter.transition(input.agentId as string);
+    return host.confirmBrowserReview(input as unknown as Parameters<DesktopBridge["confirmBrowserReview"]>[0]);
+  });
   handle("workbench:browser-pages", (value) => {
     if (value !== undefined) invalid("浏览器列表不接受参数。");
     return host.browserPages();

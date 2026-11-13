@@ -175,3 +175,63 @@ it("clears source-specific feedback when the same Agent starts another lease", a
   expect(f.client.getSnapshot().notice).toBeUndefined();
   await f.client.leave();
 });
+
+it("keeps manual review confirmation identity after a lost acknowledgement and only queries that receipt", async () => {
+  const f = fixture("fenced"),
+    fingerprint = "a".repeat(64);
+  const review = {
+    fingerprint,
+    canAcknowledge: true,
+    records: [
+      {
+        requestId: "original",
+        executionId: "execution",
+        attempt: 1,
+        kind: "click" as const,
+        state: "unknown" as const,
+      },
+    ],
+  };
+  f.setPage({ ...f.page(), review });
+  await f.client.refresh("a");
+  f.bridge.confirmBrowserReview.mockRejectedValue(Error("lost ACK"));
+  f.client.setReviewChecked("a", true);
+  await f.client.confirmReview("a");
+  const request = f.bridge.confirmBrowserReview.mock.calls[0]![0];
+  expect(f.client.getSnapshot().reviews.a?.request).toEqual(request);
+  await f.client.confirmReview("a");
+  expect(f.bridge.confirmBrowserReview).toHaveBeenCalledOnce();
+  f.bridge.browserReviewReceipt.mockResolvedValue({ ...request, state: "applied" });
+  await f.client.checkReviewReceipt("a");
+  expect(f.bridge.browserReviewReceipt).toHaveBeenCalledWith(request.requestId);
+  expect(f.client.getSnapshot().reviews.a?.request).toBeUndefined();
+});
+it("preserves the checked draft after CAS conflict and requires an explicit reread before another confirmation", async () => {
+  const f = fixture("fenced");
+  const review = {
+    fingerprint: "a".repeat(64),
+    canAcknowledge: true,
+    records: [
+      {
+        requestId: "original",
+        executionId: "execution",
+        attempt: 1,
+        kind: "click" as const,
+        state: "unknown" as const,
+      },
+    ],
+  };
+  f.setPage({ ...f.page(), review });
+  await f.client.refresh("a");
+  f.bridge.confirmBrowserReview.mockRejectedValue(Object.assign(Error("changed set"), { statusCode: 409 }));
+  f.client.setReviewChecked("a", true);
+  await f.client.confirmReview("a");
+  expect(f.client.getSnapshot().reviews.a).toMatchObject({ checked: true, compare: true });
+  await f.client.confirmReview("a");
+  expect(f.bridge.confirmBrowserReview).toHaveBeenCalledOnce();
+  f.bridge.browserReview.mockResolvedValue({ ...review, fingerprint: "b".repeat(64) });
+  await f.client.rereadReview("a");
+  expect(f.client.getSnapshot().reviews.a?.basis?.fingerprint).toBe("b".repeat(64));
+  expect(f.client.getSnapshot().reviews.a?.checked).toBe(false);
+  expect(f.bridge.confirmBrowserReview).toHaveBeenCalledOnce();
+});

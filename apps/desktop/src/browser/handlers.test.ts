@@ -3,9 +3,17 @@ import { registerBrowserHandlers } from "./handlers.js";
 function fixture() {
   const handlers = new Map<string, (value: unknown, frame: string) => unknown>();
   const host = Object.fromEntries(
-    ["browserPages", "browserPage", "takeOverBrowser", "finishBrowser", "browserOperation", "reconcileBrowser"].map(
-      (key) => [key, vi.fn(async () => ({}))],
-    ),
+    [
+      "browserReview",
+      "confirmBrowserReview",
+      "browserReviewReceipt",
+      "browserPages",
+      "browserPage",
+      "takeOverBrowser",
+      "finishBrowser",
+      "browserOperation",
+      "reconcileBrowser",
+    ].map((key) => [key, vi.fn(async () => ({}))]),
   );
   const presenter = Object.fromEntries(
     ["transition", "select", "cancel", "hide", "layout", "navigate", "inspectNavigation", "metadata"].map((key) => [
@@ -71,4 +79,21 @@ it("rejects nested geometry/command extras and exposes only fixed local methods"
   expect(f.presenter.transition).toHaveBeenCalledWith("a");
   f.host.browserPage.mockRejectedValueOnce(Object.assign(Error("service closed"), { statusCode: 503 }));
   await expect(f.call("browser-page", "a")).rejects.toMatchObject({ statusCode: 503 });
+});
+
+it("binds manual review to a fixed Agent, original request and exact fingerprint before transition", async () => {
+  const f = fixture(),
+    input = { agentId: "a", requestId: "r", fingerprint: "a".repeat(64) };
+  for (const invalid of [
+    { ...input, owner: "foreign" },
+    { ...input, fingerprint: "bad" },
+    { ...input, requestId: "../r" },
+  ])
+    expect(() => f.call("confirm-browser-review", invalid)).toThrow(expect.objectContaining({ statusCode: 400 }));
+  expect(f.presenter.transition).not.toHaveBeenCalled();
+  expect(f.host.confirmBrowserReview).not.toHaveBeenCalled();
+  await f.call("confirm-browser-review", input);
+  expect(f.host.confirmBrowserReview).toHaveBeenCalledWith(input);
+  await f.call("browser-review-receipt", "r");
+  expect(f.host.browserReviewReceipt).toHaveBeenCalledWith("r");
 });

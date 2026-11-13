@@ -242,3 +242,39 @@ it("restores a cached real URL when the same Agent browser is remounted from ano
   render(<BrowserPage {...props} />);
   await waitFor(() => expect(screen.getByLabelText("网页地址")).toHaveValue("https://example.com/old"));
 });
+
+it("requires explicit checkbox and submission for closed-page review and never confirms from polling", async () => {
+  const f = fixture();
+  f.setPage({
+    available: false,
+    state: { agentId: "a", revision: 4, phase: "fenced", owner: f.page().state.owner },
+    review: {
+      fingerprint: "a".repeat(64),
+      canAcknowledge: true,
+      records: [{ requestId: "unknown", executionId: "execution", attempt: 1, kind: "click", state: "unknown" }],
+    },
+  });
+  f.bridge.confirmBrowserReview.mockImplementation(async (input) => ({ ...input, state: "applied" }));
+  render(
+    <BrowserPage
+      client={f.client}
+      snapshot={f.snapshot}
+      requestedAgent="a"
+      ready
+      onSource={() => {}}
+      onAuthorizations={() => {}}
+    />,
+  );
+  const button = await screen.findByRole("button", { name: "已人工核对，解除限制" });
+  expect(button).toBeDisabled();
+  expect(screen.getByRole("button", { name: "接管网页" })).toBeDisabled();
+  expect(f.bridge.confirmBrowserReview).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "我已人工核对这些操作记录" }));
+  expect(button).not.toBeDisabled();
+  expect(f.bridge.confirmBrowserReview).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(() => expect(f.bridge.confirmBrowserReview).toHaveBeenCalledOnce());
+  expect(f.bridge.confirmBrowserReview).toHaveBeenCalledWith(
+    expect.objectContaining({ agentId: "a", fingerprint: "a".repeat(64) }),
+  );
+});

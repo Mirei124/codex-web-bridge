@@ -6,6 +6,9 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
   return {
     ...connectRemoteDesktopBridge(wire),
     browserPageMetadata: (...args) => unwrap(wire.browserPageMetadata(...args)),
+    browserReview: (...args) => unwrap(wire.browserReview(...args)),
+    confirmBrowserReview: (...args) => unwrap(wire.confirmBrowserReview(...args)),
+    browserReviewReceipt: (...args) => unwrap(wire.browserReviewReceipt(...args)),
     browserPages: (...args) => unwrap(wire.browserPages(...args)),
     browserPage: (...args) => unwrap(wire.browserPage(...args)),
     takeOverBrowser: (...args) => unwrap(wire.takeOverBrowser(...args)),

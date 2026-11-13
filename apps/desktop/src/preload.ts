@@ -11,6 +11,9 @@ async function invoke<T>(channel: string, input?: unknown): Promise<DesktopResul
 }
 const bridge: DesktopBridgeWire = {
   browserPageMetadata: (input) => invoke("workbench:browser-page-metadata", input),
+  browserReview: (input) => invoke("workbench:browser-review", input),
+  confirmBrowserReview: (input) => invoke("workbench:confirm-browser-review", input),
+  browserReviewReceipt: (input) => invoke("workbench:browser-review-receipt", input),
   browserPages: () => invoke("workbench:browser-pages"),
   browserPage: (input) => invoke("workbench:browser-page", input),
   takeOverBrowser: (input) => invoke("workbench:take-over-browser", input),

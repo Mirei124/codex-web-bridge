@@ -1,4 +1,9 @@
-import type { BrowserSnapshot, BrowserOperation } from "@cwb/runtime-core";
+import type {
+  BrowserSnapshot,
+  BrowserOperation,
+  BrowserReviewSummary,
+  BrowserReviewConfirmation,
+} from "@cwb/runtime-core";
 /** CSS pixels reserved by BOTH the trusted presenter and the browser panel. */
 export const browserPanelInsets = { left: 246, top: 224, narrowTop: 304, narrowWidth: 900 } as const;
 export interface BrowserPanelIdentity {
@@ -21,6 +26,13 @@ export interface BrowserPageMetadata {
 }
 export interface BrowserDesktopBridge {
   browserPageMetadata(agentId: string): Promise<BrowserPageMetadata>;
+  browserReview(agentId: string): Promise<BrowserReviewSummary>;
+  confirmBrowserReview(input: {
+    agentId: string;
+    requestId: string;
+    fingerprint: string;
+  }): Promise<BrowserReviewConfirmation>;
+  browserReviewReceipt(requestId: string): Promise<BrowserReviewConfirmation>;
   browserPages(): Promise<BrowserSnapshot[]>;
   browserPage(agentId: string): Promise<BrowserSnapshot>;
   takeOverBrowser(input: {
