@@ -24,6 +24,12 @@ CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm --filter @cwb/desktop dev
 
 开发启动脚本从系统 Node 下运行，将当前 Node 绝对路径通过 `CWB_NODE_EXECUTABLE` 显式传给宿主。直接启动 Electron 时也必须指定该变量；应使用与工作区原生依赖安装时兼容的系统 Node。系统 Electron 可通过 CWB_ELECTRON_EXECUTABLE 显式选择；否则使用锁定的 electron npm 依赖。当前环境为减少下载复用了系统 Electron，npm 包只安装了类型；需要使用 npm 二进制时先完成 Electron 自身的二进制安装。
 
+默认 Electron userData/profile 位于 `app.getPath("appData")/cwb_workbench`，目录名不含空格；
+显示名称与窗口标题仍为 `CWB Workbench`。Linux 通常对应 `$XDG_CONFIG_HOME/cwb_workbench`
+（未设置时为 `~/.config/cwb_workbench`），macOS 对应 `~/Library/Application Support/cwb_workbench`，
+Windows 对应 `%APPDATA%/cwb_workbench`。初始化在 single-instance 锁之前完成，新建目录模式为
+0700（Windows 权限遵循系统 ACL）；不读取、搬动或兼容旧的 `CWB Workbench` 数据目录。
+
 QA 可设置 `CWB_DESKTOP_DATA_DIR=/tmp/独立测试目录`，同时隔离 Electron userData/profile/single-instance 锁与 runtime 数据。不要对测试使用真实用户 profile。测试 CDP 端口仅由开发启动参数显式开启；生产代码不默认开启调试端口或禁用 Chromium sandbox。
 
 这是开发运行方案，不是已完成打包交付。发布安装包必须随应用提供独立 Node/服务产物及匹配 ABI 的原生依赖，或另外验证 utilityProcess 构建策略；尚未承诺终端用户无需安装系统 Node。
@@ -98,5 +104,6 @@ Claude 沿用用户已确认的原生 API Key 直连，不增加内部转发。
 设备中央页已接通真实 SSH 登记/指纹确认、显式启停与连接，以及设备所属配置/固定
 Agent/目录/会话执行。只读轮询和未知结果保护不承担执行业务。原生仅断开退出只在本机
 已确认停止时出现，重启保留待核对证据。真实 Electron 双引擎、目录连续会话、串行队列、
-丢回执和退出恢复的验收及截图见[设备桌面链路](remote-desktop.md)。远端资源/知识库等
-界面、cron 批次恢复和安装包人工验收仍未完成。
+丢回执和退出恢复的验收及截图见[设备桌面链路](remote-desktop.md)。远端资源库、Agent
+资源选择及知识库界面也已完成，见[远端资源库与知识库](remote-libraries.md)；cron 批次恢复
+和安装包人工验收仍未完成。

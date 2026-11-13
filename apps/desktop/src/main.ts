@@ -61,11 +61,11 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "cwb", privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 app.setName("CWB Workbench");
-if (process.env.CWB_DESKTOP_DATA_DIR) {
-  const path = resolve(process.env.CWB_DESKTOP_DATA_DIR);
-  mkdirSync(path, { recursive: true, mode: 0o700 });
-  app.setPath("userData", path);
-}
+const dataDirectory = process.env.CWB_DESKTOP_DATA_DIR
+  ? resolve(process.env.CWB_DESKTOP_DATA_DIR)
+  : join(app.getPath("appData"), "cwb_workbench");
+mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
+app.setPath("userData", dataDirectory);
 let window: BaseWindow | undefined;
 let surface: WorkbenchWindow | undefined;
 let browserPresenter: BrowserPresenter | undefined;
