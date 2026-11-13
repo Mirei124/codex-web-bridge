@@ -269,3 +269,32 @@ IPC、产品接管按钮和浏览器模型工具尚未接入，下一检查点�
 最终检查：server-runtime 221/221、storage 25/25、runtime-core 16/16，core/storage/server
 构建及全仓格式/类型检查均通过。新增永久回归包含连续 router 续行根身份、worker
 拒绝本机 root、严格退款/unknown 不退、已入队暂停跨重启，以及迁移成功和失败回滚。
+
+## 真实宿主接线计划（3A，2026-11-13）
+
+用户继续授权。先连接 Electron main 的实际 BrowserViewHost 和自有本机服务，随后再串行
+接产品界面与浏览器 MCP；本检查点不宣称接管产品全链路可用，不增加跨设备调用。
+
+- 共享私有父子 IPC 采用版本化严格白名单、握手绑定 host/runtime/当前 child，固定
+  grant/fence/finish/inspect/close；不提供 HTTP host 注册、任意 URL/CDP 或原始执行参数。
+  服务 ready 前确定能力，未注入时明确 unavailable。旧 child、旧实例或不匹配请求的
+  回执不消费；超时或丢 ACK 只核对原动作，不重复发送浏览器控制。
+- main 控制器按动作完整身份幂等，每 Agent 串行，跨 Agent 独立。关闭先封住新控制，
+  再严格等待在途动作并收尾；失败保留资源归属供重试，inspect 不重新执行原动作。
+- 页面生命周期和自动控制代次分离。release/接管撤销自动控制但保留同一网页；finish
+  仅确认人工结束，不直接提交模型。下一 grant 在现存 WebContentsView 上重新建立
+  ScopedCdp/driver，新代次使旧引用失效，不重新导航空白页或丢弃人工操作后的状态。
+- 首次 view 隐藏，避免覆盖工作台。可见区域/切换 Agent 的界面入口在后续窄桥实现。
+  页面崩溃或父 IPC 断开会封门；迟到 ACK 不恢复旧控制，重新连接不能复活旧租约。
+- bootstrap 仅接受可信代码注入 HostPort；普通 CLI 和远端 managed 服务不注册浏览器。
+  沿用既有严格退出/停止证明和 remoteOnly 分类；浏览器收尾失败不能用仅断开远端绕过。
+  启动失败和异常 child 退出仍需 main 收尾自有浏览器资源，不将 kill child 等同关闭成功。
+- 使用可信 main 的 CWB_AGENT_BROWSER_EXECUTABLE 绝对原生路径，按已验证的 0.38.2
+  预检；未配置可保持浏览器 unavailable，显式非法配置需明确报错，不静默忽略。
+  不自动下载依赖、不修改原生全局配置，也不从 Agent cwd 或资源库解析宿主执行文件。
+
+验证计划：共享协议/父子握手和实例范围、丢回执只核对、断线/关闭竞态及 strict shutdown
+回归；独立真实父子进程和 Electron/agent-browser 验证同页重新授权、release/人工状态、
+新代次/旧引用失效、隐藏 view 及失败收尾。所有新能力按实际验证范围记录，不将受控端口
+测试当作真实 Electron、macOS/Windows 或产品 UI/MCP 验收。前端阶段已先检索并读取工具栏、
+容器布局和 HTML 焦点规范，具体界面后续遵循 shadcn 与现有主题。
