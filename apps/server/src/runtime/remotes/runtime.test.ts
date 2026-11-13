@@ -632,3 +632,77 @@ it("rejects unsupported library fields through real HTTP without AJV stripping",
   const read = await api.inject({ url: base + `/knowledge/documents?instanceId=${f.instanceId}&url=http://host` });
   expect(read.statusCode).toBe(400);
 });
+
+it("reads and CAS-saves fixed Agent documents verbatim, rejects extra native/proxy fields and never replays unknown writes", async () => {
+  const f = await setup("word"),
+    agentId = randomUUID(),
+    otherId = randomUUID();
+  for (const id of [agentId, otherId])
+    await f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), "createAgent", {
+      agent: { id, engine: "codex" },
+    });
+  const read = () => f.manager.runtimeAgentDocuments(f.hostId, f.instanceId, agentId),
+    before = await read();
+  const mutate = (requestId: string, input: unknown) =>
+    f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "saveAgentDocument", input, agentId);
+  const text = "# word prompt\nUSER_EDIT_marker";
+  const saved = await mutate(randomUUID(), { field: "prompt", expectedHash: before.prompt.hash, text });
+  expect(saved.operation.state).toBe("accepted");
+  expect(saved.result).toMatchObject({ field: "prompt", text });
+  expect((await read()).prompt.text).toBe(text);
+  expect((await f.manager.runtimeAgentDocuments(f.hostId, f.instanceId, otherId)).prompt.text).not.toBe(text);
+  expect(
+    (await mutate(randomUUID(), { field: "prompt", expectedHash: before.prompt.hash, text: "stale" })).operation,
+  ).toMatchObject({ state: "rejected", statusCode: 409 });
+  const headers = { authorization: `Bearer ${f.token}` };
+  for (const payload of [
+    { expectedHash: before.memory.hash, text: "x", path: "/arbitrary" },
+    { expectedHash: before.memory.hash, text: "x", nested: { value: "ignored" } },
+  ])
+    expect(
+      (await f.app.inject({ method: "POST", url: `/agents/${agentId}/documents/memory`, headers, payload })).statusCode,
+    ).toBe(400);
+  const { default: Fastify } = await import("fastify"),
+    { registerRemoteApi } = await import("./api.js");
+  const proxy = Fastify();
+  registerRemoteApi(proxy, f.manager);
+  cleanup.push(() => proxy.close());
+  for (const payload of [
+    { field: "memory", expectedHash: before.memory.hash, text: "x", path: "/arbitrary" },
+    { field: "other", expectedHash: before.memory.hash, text: "x" },
+  ])
+    expect(
+      (
+        await proxy.inject({
+          method: "POST",
+          url: `/remote-hosts/${f.hostId}/runtime/agents/${agentId}/documents`,
+          payload: { instanceId: f.instanceId, requestId: randomUUID(), ...payload },
+        })
+      ).statusCode,
+    ).toBe(400);
+  const fetch = globalThis.fetch,
+    spy = vi.spyOn(globalThis, "fetch");
+  let lost = false;
+  spy.mockImplementation(async (input, init) => {
+    const result = await fetch(input, init);
+    if (!lost && init?.method === "POST" && String(input).endsWith(`/agents/${agentId}/documents/memory`)) {
+      lost = true;
+      throw Error("lost acknowledgement");
+    }
+    return result;
+  });
+  const requestId = randomUUID(),
+    input = { field: "memory", expectedHash: before.memory.hash, text: "word MEMORY_ORIGINAL_SUBMITTED" };
+  expect((await mutate(requestId, input)).operation.state).toBe("unknown");
+  await f.manager.connect(f.hostId, "word");
+  expect((await read()).memory.text).toBe(input.text);
+  expect((await mutate(requestId, input)).operation.state).toBe("unknown");
+  expect(
+    spy.mock.calls.filter(
+      ([url, init]) => init?.method === "POST" && String(url).endsWith(`/agents/${agentId}/documents/memory`),
+    ),
+  ).toHaveLength(1);
+  const journal = JSON.stringify(f.manager.runtimeOperations(f.hostId, f.instanceId));
+  expect(journal).not.toContain(text);
+  expect(journal).not.toContain(input.text);
+});

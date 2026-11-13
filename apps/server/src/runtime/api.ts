@@ -273,6 +273,14 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
   app.post<{ Params: { id: string; field: "prompt" | "memory" }; Body: { expectedHash: string; text: string } }>(
     "/agents/:id/documents/:field",
     {
+      preValidation: async (request) => {
+        if (
+          request.body &&
+          typeof request.body === "object" &&
+          Object.keys(request.body).some((key) => !["expectedHash", "text"].includes(key))
+        )
+          throw new RuntimeServiceError("Agent文档请求包含不支持的字段。", 400);
+      },
       schema: {
         params: objectBody({ id, field: { type: "string", enum: ["prompt", "memory"] } }, ["id", "field"]),
         body: objectBody(

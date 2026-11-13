@@ -1,3 +1,4 @@
+import { agentDocumentsReply } from "./agent-document-replies.js";
 import { libraryActions, libraryResult } from "./library-actions.js";
 import {
   skillsReply,
@@ -728,6 +729,18 @@ export class RemoteHostService {
       return transform(content === "file" ? result.value : redact(result.value, secrets), session);
     });
   }
+  runtimeAgentDocuments(hostId: string, instanceId: string, agentId: string) {
+    if (!/^[-_A-Za-z0-9]{1,100}$/.test(agentId)) throw new RemoteError("Agent ID无效。", 400);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/agents/${encodeURIComponent(agentId)}/documents`,
+      (v) => agentDocumentsReply(v, agentId),
+      "GET",
+      undefined,
+      "file",
+    );
+  }
   runtimeSkills(hostId: string, instanceId: string) {
     return this.readRuntime(hostId, instanceId, "/resources/skills", skillsReply, "GET", undefined, "file");
   }
@@ -1167,7 +1180,7 @@ export class RemoteHostService {
         )
           throw new RemoteError("项目回执与原始映射意图不一致。", 502);
         const value = (
-            libraryActions.has(action) ? libraryResult(action, native.target, result.value) : result.value
+            libraryActions.has(action) ? libraryResult(action, native.target, result.value, input) : result.value
           ) as Record<string, unknown>,
           state =
             action === "steerMessage"

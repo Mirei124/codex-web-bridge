@@ -160,6 +160,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     },
   );
   const libraryReads = [
+    ["/agents/:agentId/documents", "runtimeAgentDocuments", "agentId"],
     ["/resources/skills", "runtimeSkills", undefined],
     ["/resources/mcp", "runtimeMcp", undefined],
     ["/resources/skills/:resourceId/source", "runtimeSkillSource", "resourceId"],
@@ -292,6 +293,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     );
   }
   const mutations = [
+    ["/agents/:agentId/documents", "saveAgentDocument", ["field", "expectedHash", "text"], "agentId"],
     ["/resources/skills", "createSkill", ["skill"]],
     ["/resources/skills/:resourceId/edit", "updateSkill", ["patch"], "resourceId"],
     ["/resources/skills/:resourceId/remove", "removeSkill", [], "resourceId"],

@@ -1,3 +1,5 @@
+import type { AgentDocument, AgentDocumentField } from "@cwb/runtime-core";
+import type { AgentDocuments } from "./index.js";
 import type {
   SkillResourceSummary,
   SkillSourceInspection,
@@ -35,6 +37,11 @@ export interface RemoteRequest extends RemoteTarget {
   requestId: string;
 }
 export interface RemoteDesktopBridge {
+  remoteAgentDocuments(input: RemoteTarget & { agentId: string }): Promise<AgentDocuments>;
+  saveRemoteAgentDocument(
+    input: RemoteRequest & { agentId: string; field: AgentDocumentField; expectedHash: string; text: string },
+  ): Promise<RemoteMutationResult<AgentDocument>>;
+
   remoteSkills(input: RemoteTarget): Promise<SkillResourceSummary[]>;
   remoteMcp(input: RemoteTarget): Promise<McpResourceSummary[]>;
   remoteSkillSource(input: RemoteTarget & { resourceId: string }): Promise<SkillSourceInspection>;

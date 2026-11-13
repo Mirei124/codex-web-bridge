@@ -46,6 +46,7 @@ export interface RemoteOperation {
   runtime?: RemoteRuntime;
 }
 export type RemoteAction =
+  | "saveAgentDocument"
   | "createSkill"
   | "updateSkill"
   | "removeSkill"

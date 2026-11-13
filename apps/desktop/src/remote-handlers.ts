@@ -1,3 +1,4 @@
+import { remoteAgentDocumentsInput, remoteAgentDocumentSaveInput } from "./remote-agent-documents-policy.js";
 import { remoteLibraryInput } from "./remote-library-policy.js";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { RuntimeHost } from "./runtime-host.js";
@@ -19,6 +20,10 @@ export function registerRemoteHandlers(
   chooseIdentity: () => Promise<string | undefined>,
   onDirectorySelected?: (selection: RemoteDirectorySelection) => void,
 ) {
+  handle("workbench:remote-agent-documents", (value) => host.remoteAgentDocuments(remoteAgentDocumentsInput(value)));
+  handle("workbench:save-remote-agent-document", (value) =>
+    host.saveRemoteAgentDocument(remoteAgentDocumentSaveInput(value)),
+  );
   handle("workbench:remote-skills", (value) => host.remoteSkills(remoteLibraryInput(value, "remoteSkills")));
   handle("workbench:remote-mcp", (value) => host.remoteMcp(remoteLibraryInput(value, "remoteMcp")));
   handle("workbench:remote-skill-source", (value) =>

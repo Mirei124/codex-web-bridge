@@ -161,6 +161,24 @@ export class RuntimeHost extends EventEmitter {
     }
   }
 
+  remoteAgentDocuments(
+    input: Parameters<DesktopBridge["remoteAgentDocuments"]>[0],
+  ): ReturnType<DesktopBridge["remoteAgentDocuments"]> {
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/agents/${encodeURIComponent(input.agentId)}/documents?${new URLSearchParams({ instanceId: input.instanceId })}`,
+    );
+  }
+  saveRemoteAgentDocument(
+    input: Parameters<DesktopBridge["saveRemoteAgentDocument"]>[0],
+  ): ReturnType<DesktopBridge["saveRemoteAgentDocument"]> {
+    const { hostId, agentId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/agents/${encodeURIComponent(agentId)}/documents`,
+      body,
+    );
+  }
   remoteSkills(input: Parameters<DesktopBridge["remoteSkills"]>[0]): ReturnType<DesktopBridge["remoteSkills"]> {
     const query = new URLSearchParams({ instanceId: input.instanceId });
     return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/skills?${query}`);

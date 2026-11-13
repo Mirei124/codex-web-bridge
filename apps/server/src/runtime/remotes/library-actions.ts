@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+const requireHash = (text: string) => createHash("sha256").update(text).digest("hex");
+import { agentDocumentReply } from "./agent-document-replies.js";
 import type { RemoteAction } from "@cwb/runtime-core";
 import { record, uuid, RemoteError } from "./types.js";
 import { skillReply, mcpReply, selectionReply, documentReply } from "./library-replies.js";
@@ -11,6 +14,7 @@ const needId = (v: unknown): string => {
   return v;
 };
 export const libraryActions = new Set<RemoteAction>([
+  "saveAgentDocument",
   "createSkill",
   "updateSkill",
   "removeSkill",
@@ -28,6 +32,19 @@ export function libraryAction(
   selected?: (id: string, purpose?: "cwd" | "skill") => string,
 ) {
   const target = () => needId(parameter);
+  if (action === "saveAgentDocument") {
+    const v = object(input, ["field", "expectedHash", "text"]);
+    if (
+      !["prompt", "memory"].includes(v.field as string) ||
+      typeof v.expectedHash !== "string" ||
+      !/^[a-f0-9]{64}$/.test(v.expectedHash) ||
+      typeof v.text !== "string" ||
+      Buffer.byteLength(v.text, "utf8") > 1000000
+    )
+      throw new RemoteError("Agent文档字段、基线或正文无效。", 400);
+    const { field, ...body } = v;
+    return { path: `/agents/${encodeURIComponent(target())}/documents/${field}`, target: target(), body };
+  }
   if (action === "removeSkill" || action === "removeMcp") {
     object(input, []);
     return {
@@ -92,7 +109,13 @@ export function libraryAction(
   }
   throw new RemoteError("不支持的资源动作。", 400);
 }
-export function libraryResult(action: RemoteAction, target: string, value: unknown) {
+export function libraryResult(action: RemoteAction, target: string, value: unknown, input?: unknown) {
+  if (action === "saveAgentDocument") {
+    const v = object(input, ["field", "expectedHash", "text"]),
+      result = agentDocumentReply(value, v.field as "prompt" | "memory");
+    if (result.hash !== requireHash(v.text as string)) throw Error("Agent文档保存回执正文与提交不符。");
+    return result;
+  }
   if (action === "createSkill" || action === "updateSkill") {
     const v = skillReply(value);
     if (v.id !== target) throw Error();
