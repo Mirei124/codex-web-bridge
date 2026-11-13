@@ -164,3 +164,24 @@ describe("cron page state", () => {
     expect(client.locked()).toBe(true);
   });
 });
+
+it("retains a rejected edit error across successful polls and independently clears a recovered read error", async () => {
+  const { bridge } = makeBridge(),
+    client = new CronClient(bridge);
+  client.beginEdit(plan);
+  client.patchEdit({ input: "unsaved typed draft" });
+  bridge.editCronPlan.mockRejectedValue(Object.assign(Error("CAS revision changed"), { statusCode: 409 }));
+  await expect(client.saveEdit()).rejects.toThrow("CAS revision changed");
+  bridge.cronSnapshot.mockResolvedValue({ ...snapshot, plans: [{ ...plan, revision: 4 }] });
+  await client.refresh();
+  await client.refresh();
+  expect(client.getSnapshot().error).toBe("CAS revision changed");
+  expect(client.editing).toMatchObject({ input: "unsaved typed draft", plan: { revision: 1 } });
+  bridge.cronSnapshot.mockRejectedValueOnce(Error("blocked GET"));
+  await client.refresh();
+  expect(client.getSnapshot().readError).toBe("blocked GET");
+  expect(client.getSnapshot().error).toBe("CAS revision changed");
+  await client.refresh();
+  expect(client.getSnapshot().readError).toBeUndefined();
+  expect(client.getSnapshot().error).toBe("CAS revision changed");
+});

@@ -41,6 +41,7 @@ export interface CronUnknown {
 interface State {
   snapshot?: CronSnapshot;
   error?: string;
+  readError?: string;
   notice?: string;
   loading: boolean;
   busy?: string;
@@ -131,11 +132,11 @@ export class CronClient {
     try {
       const snapshot = await this.bridge.cronSnapshot();
       if (generation !== this.generation || id !== this.refreshId) return false;
-      this.set({ ...this.state, snapshot, loading: false, error: undefined });
+      this.set({ ...this.state, snapshot, loading: false, readError: undefined });
       return true;
     } catch (error) {
       if (generation === this.generation && id === this.refreshId)
-        this.set({ ...this.state, loading: false, error: error instanceof Error ? error.message : "无法读取计划" });
+        this.set({ ...this.state, loading: false, readError: error instanceof Error ? error.message : "无法读取计划" });
       return false;
     }
   }
@@ -247,7 +248,7 @@ export class CronClient {
           ...this.state,
           busy: undefined,
           pending: { ...pending, observed: false },
-          error: error instanceof Error ? error.message : "无法核对原操作",
+          readError: error instanceof Error ? error.message : "无法核对原操作",
         });
     }
   }

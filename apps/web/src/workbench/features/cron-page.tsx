@@ -96,9 +96,14 @@ export function CronPage({
       {remote && connected && (
         <p className="muted">计划在此设备服务端调度；断开 SSH 不会暂停。每秒最多放行一个运行。</p>
       )}
-      {(state.error || data?.error) && (
+      {(state.error || state.readError || data?.error) && (
         <p role="alert" className="form-error">
-          {state.error ?? data?.error}
+          {[...new Set([state.error, state.readError, data?.error].filter(Boolean))].map((message, index) => (
+            <span key={message}>
+              {index > 0 && <br />}
+              {message}
+            </span>
+          ))}
         </p>
       )}
       {state.notice && <p role="status">{state.notice}</p>}
