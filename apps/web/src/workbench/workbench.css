@@ -2801,3 +2801,212 @@ p {
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+/* Conversation remains central; files, Git and activity share one right workspace. */
+.conversation-layout.has-file-workspace {
+  flex-direction: row;
+  overflow: hidden;
+}
+.has-file-workspace > .conversation-view {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.has-file-workspace .workspace-header {
+  padding-inline: 16px;
+  gap: 8px;
+  align-items: flex-start;
+}
+.conversation-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  max-width: 52%;
+}
+.file-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: clamp(220px, 40%, 340px);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--border);
+  background: var(--subtle);
+}
+.file-workspace-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px;
+}
+.file-workspace-heading h2 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.file-workspace-heading > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.file-workspace-tabs {
+  display: flex;
+  overflow-x: auto;
+  flex: none;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.file-workspace-tabs [role="tab"] {
+  position: relative;
+  flex: none;
+  border-radius: 0;
+}
+.file-workspace-tabs [aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 7px 0;
+  border-bottom: 2px solid var(--primary);
+}
+.file-workspace-panel {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 12px;
+  font-size: 12px;
+}
+.file-workspace .activity-panel {
+  width: auto;
+  min-width: 0;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+.workspace-root,
+.workspace-preview-title,
+.workspace-branch,
+.file-directory-heading {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.workspace-root {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin-bottom: 14px;
+}
+.file-directory-heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.workspace-file-list,
+.workspace-change-list,
+.workspace-history-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 16px;
+}
+.workspace-file-list button,
+.workspace-history-list button {
+  height: auto;
+  min-height: 32px;
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  white-space: normal;
+}
+.workspace-file-list button span,
+.workspace-change-list strong,
+.workspace-history-list button span {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.workspace-file-list small,
+.workspace-history-list small {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.workspace-file-list [aria-pressed="true"],
+.workspace-history-list [aria-pressed="true"] {
+  background: var(--secondary);
+  outline: 1px solid var(--border);
+}
+.workspace-history-list button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding-block: 8px;
+}
+.workspace-change-list li {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.workspace-change-list strong {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.workspace-change-list li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.workspace-text-preview {
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+  padding: 12px;
+  margin-block: 10px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  font-size: 12px;
+  line-height: 1.6;
+  tab-size: 4;
+}
+.workspace-image-preview {
+  margin: 12px 0;
+}
+.workspace-image-preview img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.remote-conversation-layout.has-file-workspace {
+  height: clamp(500px, calc(100vh - 220px), 760px);
+}
+.remote-conversation-layout.has-file-workspace > .conversation-view {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+@media (max-width: 1100px) {
+  .devices-layout:has(.remote-workspace-shell:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .devices-layout:has(.remote-workspace-shell:not([hidden])) > .device-list {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-height: 140px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
+@media (max-width: 900px) {
+  .has-file-workspace .composer,
+  .has-file-workspace .message-scroll {
+    padding-inline: 12px;
+  }
+  .has-file-workspace .composer-footer {
+    flex-wrap: wrap;
+  }
+}

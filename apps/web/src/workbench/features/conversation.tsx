@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, useId, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
@@ -32,6 +32,7 @@ export function ConversationView({
   headingLevel = 1,
   steeringDraft,
   sendErrorResetKey,
+  workspaceControl,
 }: {
   bridge: Pick<DesktopBridge, "steerMessage" | "snapshot"> & {
     sendMessage: (input: Parameters<DesktopBridge["sendMessage"]>[0]) => Promise<unknown>;
@@ -48,12 +49,14 @@ export function ConversationView({
   sendErrorResetKey?: number;
   onChangeDirectory?: () => Promise<void>;
   headingLevel?: 1 | 2;
+  workspaceControl?: ReactNode;
   draft?: { text: string; set: Dispatch<SetStateAction<string>> };
   steeringDraft?: {
     value?: { id: string; input: string };
     set: Dispatch<SetStateAction<{ id: string; input: string } | undefined>>;
   };
 }) {
+  const fieldId = useId();
   const [localMessage, setLocalMessage] = useState("");
   const message = draft?.text ?? localMessage;
   const setMessage = draft?.set ?? setLocalMessage;
@@ -83,21 +86,24 @@ export function ConversationView({
           <Heading>{conversation.title ?? "会话"}</Heading>
           <p title={conversation.cwd}>{conversation.cwd}</p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!canChangeDirectory || unfinished || directoryAction.busy}
-          title={unfinished ? "请等待未完成的执行结束后切换" : "保留当前会话并切换工作目录"}
-          onClick={() =>
-            void directoryAction.run(async () => {
-              if (onChangeDirectory) return onChangeDirectory();
-              const cwd = await bridge.chooseDirectory?.();
-              if (cwd) await bridge.changeDirectory?.({ conversationId: conversation.id, cwd });
-            })
-          }
-        >
-          {directoryAction.busy ? "选择目录中…" : "切换目录"}
-        </Button>
+        <div className="conversation-header-actions">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!canChangeDirectory || unfinished || directoryAction.busy}
+            title={unfinished ? "请等待未完成的执行结束后切换" : "保留当前会话并切换工作目录"}
+            onClick={() =>
+              void directoryAction.run(async () => {
+                if (onChangeDirectory) return onChangeDirectory();
+                const cwd = await bridge.chooseDirectory?.();
+                if (cwd) await bridge.changeDirectory?.({ conversationId: conversation.id, cwd });
+              })
+            }
+          >
+            {directoryAction.busy ? "选择目录中…" : "切换目录"}
+          </Button>
+          {workspaceControl}
+        </div>
       </header>
       {unconfirmedSteer && (
         <div role="alert" className="form-error">
@@ -204,16 +210,16 @@ export function ConversationView({
           });
         }}
       >
-        <Label htmlFor="message-input">消息</Label>
+        <Label htmlFor={`${fieldId}-message`}>消息</Label>
         <Textarea
-          id="message-input"
+          id={`${fieldId}-message`}
           name="message"
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           placeholder="描述你想完成的工作…"
           maxLength={1_000_000}
           required
-          aria-describedby="composer-hint"
+          aria-describedby={`${fieldId}-hint`}
           disabled={!canSend || blocked}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -237,7 +243,7 @@ export function ConversationView({
           <p className="field-hint">Claude 暂不支持在运行回合中追加消息。普通消息仍按顺序执行。</p>
         )}
         <div className="composer-footer">
-          <span id="composer-hint">
+          <span id={`${fieldId}-hint`}>
             {blocked
               ? canReconcile
                 ? "先在右侧核对未确认的执行，再继续工作。"

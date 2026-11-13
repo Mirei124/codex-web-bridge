@@ -28,6 +28,7 @@ import { DevicesPage } from "./features/devices-page";
 import { GroupsClient } from "./features/groups-client";
 import { GroupsPage } from "./features/groups-page";
 import { ActivityPanel } from "./features/requests";
+import { WorkspaceSidebar } from "./features/workspace/sidebar";
 
 export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
   if (!bridge)
@@ -44,6 +45,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const projectState = useSyncExternalStore(projectClient.subscribe, projectClient.getState);
   useEffect(() => projectClient.start(), [projectClient]);
   const [selectedProject, setSelectedProject] = useState<string>();
+  const [workspaceOpen, setWorkspaceOpen] = useState(true);
   const [projectDraftKey, setProjectDraftKey] = useState<string>();
   const [showArchived, setShowArchived] = useState(false);
 
@@ -700,9 +702,24 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                 </Button>
               </div>
             )}
-            <div className="conversation-layout">
+            <div className={`conversation-layout has-file-workspace ${workspaceOpen ? "" : "workspace-collapsed"}`}>
               <ConversationView
                 key={conversation.id}
+                workspaceControl={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    id="local-workspace-control"
+                    aria-expanded={workspaceOpen}
+                    aria-controls={workspaceOpen ? "local-file-workspace" : undefined}
+                    onClick={() => setWorkspaceOpen((value) => !value)}
+                  >
+                    工作区
+                    {requests.some((request) => request.state === "pending")
+                      ? ` · 待处理 ${requests.filter((request) => request.state === "pending").length}`
+                      : ""}
+                  </Button>
+                }
                 bridge={bridge}
                 agent={agent}
                 conversation={conversation}
@@ -724,12 +741,27 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
                   false
                 }
               />
-              <ActivityPanel
-                bridge={bridge}
-                canReconcile={!!agentEngine?.readOnlyReconciliation}
-                executions={snapshot?.executions.filter((value) => value.agentId === agent.id) ?? []}
-                requests={requests}
-              />
+              {workspaceOpen && (
+                <WorkspaceSidebar
+                  bridge={bridge}
+                  target={{ conversationId: conversation.id }}
+                  cwd={conversation.cwd}
+                  sequence={snapshot?.sequence ?? 0}
+                  ready={ready}
+                  pendingCount={requests.filter((request) => request.state === "pending").length}
+                  id="local-file-workspace"
+                  controlId="local-workspace-control"
+                  onClose={() => setWorkspaceOpen(false)}
+                  activity={
+                    <ActivityPanel
+                      bridge={bridge}
+                      canReconcile={!!agentEngine?.readOnlyReconciliation}
+                      executions={snapshot?.executions.filter((value) => value.agentId === agent.id) ?? []}
+                      requests={requests}
+                    />
+                  }
+                />
+              )}
             </div>
           </>
         ) : (

@@ -47,6 +47,25 @@ export class DevicesClient {
   private inventoryRead = 0;
   private active = new Set<string>();
   private refreshing = new Map<string, Promise<unknown>>();
+  private idle = new Map<string, Set<() => void>>();
+  private workspaceReads = new Map<string, Promise<unknown>>();
+  private foregroundReaders = new Map<string, number>();
+  /** Read-only sidebar work shares the existing host mutex without retrying mutations. */
+  async workspaceRead<T>(hostId: string, read: () => Promise<T>): Promise<T> {
+    while (this.active.has(hostId) || (this.foregroundReaders.get(hostId) ?? 0) > 0)
+      await new Promise<void>((resolve) => {
+        const waiters = this.idle.get(hostId) ?? new Set<() => void>();
+        waiters.add(resolve);
+        this.idle.set(hostId, waiters);
+      });
+    const pending = this.run(hostId, read, true);
+    this.workspaceReads.set(hostId, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.workspaceReads.get(hostId) === pending) this.workspaceReads.delete(hostId);
+    }
+  }
   constructor(readonly bridge: DesktopBridge) {}
   getSnapshot = () => this.value;
   subscribe = (listener: () => void) => {
@@ -75,6 +94,15 @@ export class DevicesClient {
   async run<T>(hostId: string, action: () => Promise<T>, background = false): Promise<T> {
     const reading = this.refreshing.get(hostId);
     if (!background && reading) await reading.catch(() => {});
+    const workspaceReading = this.workspaceReads.get(hostId);
+    if (!background && workspaceReading) {
+      this.foregroundReaders.set(hostId, (this.foregroundReaders.get(hostId) ?? 0) + 1);
+      try {
+        await workspaceReading.catch(() => {});
+      } finally {
+        this.foregroundReaders.set(hostId, (this.foregroundReaders.get(hostId) ?? 1) - 1);
+      }
+    }
     if (this.active.has(hostId))
       throw Object.assign(new Error("设备正在处理另一项操作，请稍后再试。"), { statusCode: 409 });
     this.active.add(hostId);
@@ -84,6 +112,9 @@ export class DevicesClient {
       return await action();
     } finally {
       this.active.delete(hostId);
+      const waiters = this.idle.get(hostId);
+      this.idle.delete(hostId);
+      for (const wake of waiters ?? []) wake();
       if (!background) this.update({ busy: { ...this.value.busy, [hostId]: false } });
     }
   }

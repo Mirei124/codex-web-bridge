@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback, useId, type Dispatch, type SetStateAction } from "react";
 import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
@@ -7,6 +7,7 @@ import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import { ConversationView } from "../conversation";
 import { ActivityPanel } from "../requests";
+import { WorkspaceSidebar } from "../workspace/sidebar";
 import { engineName } from "../engine-label";
 import { DirectoryPicker } from "./directory-picker";
 import { RemoteProfileForm } from "./profile-form";
@@ -38,6 +39,13 @@ export function RemoteWorkspace({
   requestedGroup?: { conversationId?: string; groupName?: string; groupId?: string; nonce: number };
 }) {
   const groupActivity = useRef<HTMLElement>(null);
+  const workspaceId = useId();
+  const [workspaceOpen, setWorkspaceOpen] = useState(true),
+    [directoryEpoch, setDirectoryEpoch] = useState(0);
+  const readWorkspace = useCallback(
+    <T,>(work: () => Promise<T>) => client.workspaceRead(workspace.target.hostId, work),
+    [client, workspace.target.hostId],
+  );
   useEffect(() => {
     if (visible && requestedGroup?.conversationId) {
       groupActivity.current?.scrollIntoView?.({ block: "start" });
@@ -208,10 +216,10 @@ export function RemoteWorkspace({
     <div className="remote-workspace">
       <div className="remote-workspace-toolbar">
         <div>
-          <Label htmlFor="remote-agent">远端 Agent</Label>
+          <Label htmlFor={`${workspaceId}-remote-agent`}>远端 Agent</Label>
           <select
             disabled={unknownForm || profileLocked || formBusy}
-            id="remote-agent"
+            id={`${workspaceId}-remote-agent`}
             value={agentId ?? ""}
             onChange={(event) => selectAgent(event.target.value)}
           >
@@ -224,10 +232,10 @@ export function RemoteWorkspace({
           </select>
         </div>
         <div>
-          <Label htmlFor="remote-conversation">远端会话</Label>
+          <Label htmlFor={`${workspaceId}-remote-conversation`}>远端会话</Label>
           <select
             disabled={unknownForm || profileLocked || formBusy}
-            id="remote-conversation"
+            id={`${workspaceId}-remote-conversation`}
             value={conversationId ?? ""}
             onChange={(event) => {
               setConversationId(event.target.value || undefined);
@@ -370,13 +378,18 @@ export function RemoteWorkspace({
           <fieldset disabled={!canWrite || formBusy || unknownForm}>
             <legend>身份在创建后固定</legend>
             <div className="field">
-              <Label htmlFor="remote-agent-name">Agent 名称</Label>
-              <Input id="remote-agent-name" required value={name} onChange={(event) => setName(event.target.value)} />
+              <Label htmlFor={`${workspaceId}-remote-agent-name`}>Agent 名称</Label>
+              <Input
+                id={`${workspaceId}-remote-agent-name`}
+                required
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
             </div>
             <div className="field">
-              <Label htmlFor="remote-agent-engine">执行引擎</Label>
+              <Label htmlFor={`${workspaceId}-remote-agent-engine`}>执行引擎</Label>
               <select
-                id="remote-agent-engine"
+                id={`${workspaceId}-remote-agent-engine`}
                 value={engine}
                 onChange={(event) => setEngine(event.target.value as typeof engine)}
               >
@@ -421,9 +434,9 @@ export function RemoteWorkspace({
           <h2>{agent.name ?? "Agent"} 的连接配置</h2>
           <p className="muted">{engineName(agent.engine)} · 引擎身份固定。修改在下一执行轮生效。</p>
           <div className="field">
-            <Label htmlFor="remote-binding">连接配置</Label>
+            <Label htmlFor={`${workspaceId}-remote-binding`}>连接配置</Label>
             <select
-              id="remote-binding"
+              id={`${workspaceId}-remote-binding`}
               disabled={!canWrite || formBusy || unknownForm}
               value={bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? ""}
               onChange={(event) => setBindingDrafts((values) => ({ ...values, [agent.id]: event.target.value }))}
@@ -473,17 +486,17 @@ export function RemoteWorkspace({
           <h2>新建远端会话</h2>
           <p className="muted">此会话固定使用 {agent.name ?? agent.id}。</p>
           <div className="field">
-            <Label htmlFor="remote-title">会话名称</Label>
+            <Label htmlFor={`${workspaceId}-remote-title`}>会话名称</Label>
             <Input
-              id="remote-title"
+              id={`${workspaceId}-remote-title`}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               disabled={formBusy || unknownForm}
             />
           </div>
           <div className="field">
-            <Label htmlFor="remote-cwd">远端工作目录</Label>
-            <Input id="remote-cwd" readOnly value={selection?.path ?? ""} />
+            <Label htmlFor={`${workspaceId}-remote-cwd`}>远端工作目录</Label>
+            <Input id={`${workspaceId}-remote-cwd`} readOnly value={selection?.path ?? ""} />
             <Button
               type="button"
               variant="outline"
@@ -548,9 +561,28 @@ export function RemoteWorkspace({
               </div>
             </div>
           )}
-          <div className="conversation-layout remote-conversation-layout">
+          <div
+            className={`conversation-layout remote-conversation-layout has-file-workspace ${workspaceOpen ? "" : "workspace-collapsed"}`}
+          >
             <ConversationView
               key={conversation.id}
+              workspaceControl={
+                <Button
+                  type="button"
+                  variant="outline"
+                  id={`${workspaceId}-control`}
+                  aria-expanded={workspaceOpen}
+                  aria-controls={workspaceOpen ? `${workspaceId}-panel` : undefined}
+                  onClick={() => setWorkspaceOpen((value) => !value)}
+                >
+                  工作区
+                  {snapshot.pending.some(
+                    (request) => request.conversationId === conversation.id && request.state === "pending",
+                  )
+                    ? ` · 待处理 ${snapshot.pending.filter((request) => request.conversationId === conversation.id && request.state === "pending").length}`
+                    : ""}
+                </Button>
+              }
               bridge={conversationBridge}
               agent={agent}
               conversation={conversation}
@@ -571,18 +603,40 @@ export function RemoteWorkspace({
                 setDirectoryFor(conversation.id);
               }}
             />
-            <ActivityPanel
-              disabled={
-                !canWrite ||
-                snapshot.executions.some(
-                  (value) => uncertainActions[value.id] && !["completed", "failed", "cancelled"].includes(value.status),
-                )
-              }
-              bridge={activityBridge}
-              canReconcile={!!engineInfo?.readOnlyReconciliation}
-              executions={snapshot.executions.filter((value) => value.agentId === agent.id)}
-              requests={snapshot.pending.filter((value) => value.conversationId === conversation.id)}
-            />
+            {workspaceOpen && (
+              <WorkspaceSidebar
+                bridge={client.bridge}
+                target={{ conversationId: conversation.id, remote: target }}
+                cwd={conversation.cwd}
+                sequence={snapshot.sequence}
+                generation={connectionGeneration + directoryEpoch}
+                ready={connected && visible}
+                gate={readWorkspace}
+                pendingCount={
+                  snapshot.pending.filter(
+                    (request) => request.conversationId === conversation.id && request.state === "pending",
+                  ).length
+                }
+                id={`${workspaceId}-panel`}
+                controlId={`${workspaceId}-control`}
+                onClose={() => setWorkspaceOpen(false)}
+                activity={
+                  <ActivityPanel
+                    disabled={
+                      !canWrite ||
+                      snapshot.executions.some(
+                        (value) =>
+                          uncertainActions[value.id] && !["completed", "failed", "cancelled"].includes(value.status),
+                      )
+                    }
+                    bridge={activityBridge}
+                    canReconcile={!!engineInfo?.readOnlyReconciliation}
+                    executions={snapshot.executions.filter((value) => value.agentId === agent.id)}
+                    requests={snapshot.pending.filter((value) => value.conversationId === conversation.id)}
+                  />
+                }
+              />
+            )}
           </div>
         </>
       ) : (
@@ -666,6 +720,7 @@ export function RemoteWorkspace({
                     selectionId: value.selectionId,
                   }),
                 )
+                .then(() => setDirectoryEpoch((value) => value + 1))
                 .catch((failure) => setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。")))
                 .finally(() => setFormBusy(false));
             }

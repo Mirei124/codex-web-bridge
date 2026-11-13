@@ -80,3 +80,29 @@ describe("device client captured async boundaries", () => {
     expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
   });
 });
+
+it("gives one foreground intent priority over queued workspace polling without replaying a write", async () => {
+  const { bridge } = makeBridge(),
+    client = new DevicesClient(bridge),
+    held = deferred<void>(),
+    order: string[] = [];
+  const first = client.workspaceRead("host", async () => {
+    order.push("read1");
+    await held.promise;
+  });
+  const second = client.workspaceRead("host", async () => {
+    order.push("read2");
+  });
+  let writes = 0;
+  const write = client.run("host", async () => {
+    writes++;
+    order.push("write");
+    return "accepted";
+  });
+  await Promise.resolve();
+  expect(writes).toBe(0);
+  held.resolve();
+  await Promise.all([first, second, write]);
+  expect(order).toEqual(["read1", "write", "read2"]);
+  expect(writes).toBe(1);
+});
