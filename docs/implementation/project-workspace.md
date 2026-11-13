@@ -52,7 +52,7 @@ cron恢复策略；这些由后续对应模块承接。旧 Demo 保留为交互�
 ## 当前状态
 
 检查点1、2已完成；检查点3只读服务 c37ecf0 已通过独立验收。
-检查点4右侧动态栏、真实工具完成刷新及远端接通尚未完成。
+检查点4a/4b服务与固定桥已完成，检查点4c右侧界面、远端项目界面及自动刷新UI仍待接通。
 前端指导已按 modern-web-guidance 先检索并读取 forms/accessibility/tabs，界面沿用现有 shadcn
 组件及主题；详细临时指导文件不入知识库。用户《细节优化TODO.md》不修改。
 
@@ -125,3 +125,23 @@ nativeRequestHash；原回执须匹配项目、动作和原始映射内容，重
 新会话；旧会话仍读取原目录。测试在真实POST提交后主动丢失ACK，核对unknown，断连重连后
 只读原回执恢复accepted；旧revision1回执未改变当前revision3。七个工作区读取及目录/实例/
 断连边界同时复验通过，严格停止和清理正常。此处仍是同OS用户的真实SSH传输，不是物理新设备验收。
+
+远端项目五个窄桥另通过实际Electron isolated-world→本机服务→SSH→远端服务验证：
+create/update/list/get/receipt均成功，CAS的resolved rejected结果仍保留statusCode409。
+故意使用相同本机/远端projectId和conversationId，文件分别读到Native initial与Remote initial；
+当前revision2与原receipt revision1分别保留。通过真实退出确认严格停止本机和远端服务，app返回0。
+
+## 检查点4b：工具完成事件（5dc0b54）
+
+规范化tool.completed只含conversationId/executionId/attempt/nativeThreadId/nativeTurnId/
+toolId/toolKind/outcome及type，不附工具名称、参数或正文。当前运行身份再次核对后持久化，
+经共享路由分发。此处不增加Agent上下文整理或注入。
+
+独立真实Codex0.168.0与Claude2.1.321各验证成功/失败两轮，共四轮：工具实际写文件后
+故意等待下一模型响应，execution仍running时恰好收到一条同会话、同attempt的完成事件；
+失败工具先写文件再exit7也收到failed事件。释放模型后执行正常结束，服务停启后四条事件原样读回。
+测试模型是回环受控响应，不代表公网模型自主操作验收。
+
+远端另经真实SSH与原生Codex验证固定workspaceEvents：limit1分页跨过非工具行仍推进cursor，
+只返回本会话工具元数据，在整轮仍运行时读到事件和最新文件。释放后原执行正常结束，服务/模型/
+SSH正常停止清理。右侧界面尚未接通，不能据此宣称自动刷新UI已验收。

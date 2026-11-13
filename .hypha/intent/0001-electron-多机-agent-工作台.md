@@ -60,7 +60,7 @@ status: in_progress
 
 ## Next Step
 
-用户已授权下一批先补项目与会话组织、右侧文件/Git工作区，按docs/implementation/project-workspace.md四检查点串行实施。用户明确确认归档仅整理隐藏且执行/计划照常、项目默认cwd更新只影响后续新会话，见docs/product/decisions-2026-11-13.md。项目后端70d2e10及本机桌面ab618aa已完成相应代码检查点：103后端相关回归、10组独立HTTP/SQLite，以及真实Electron项目创建/分组/归档恢复/跨Agent会话/未知原请求与browser回源已验证；目录选择采用受控返回，原生打开/取消另观察，不把它说成原生选择成功。长名720px布局修补6c8954e已复验，文件/Git只读服务通过独立实际HTTP/Git边界验证；接下来完成右侧动态栏、真实工具完成刷新与远端固定代理/SSH验收。
+用户已授权项目/会话组织和右侧文件/Git工作区，按docs/implementation/project-workspace.md串行实施。项目后端70d2e10、本机桌面ab618aa/6c8954e、只读文件/Git服务c37ecf0、固定本机/SSH读取桥1bb428c和远端项目journal/CRUD036edb8均已完成相应检查点。双引擎成功/失败工具完成metadata事件及固定workspaceEvents已通过独立真实CLI/SSH验证，代码检查点5dc0b54已完成；详细证据和平台/受控模型限制归该实现文档。剩余本批工作是右侧可关闭文件/Git界面、真实工具完成自动刷新、远端项目界面及迟到读取/设备作用域/720px实际Electron验收；后端事件通过不等于UI已完成。归档仅整理隐藏且执行/计划照常，默认cwd更新只影响新会话，权威决定见decisions-2026-11-13.md。
 
 同设备浏览器3B2检查点8b2eeb7、8aec9f6、62098b4、8bbfa2d已完成本机受限MCP/真实PNG/人工核对及同原生会话接管续行，详细证据及Linux/受控模型限制归embedded-browser.md，不视为公网模型自主任务或整产品验收完成。
 
@@ -173,3 +173,5 @@ status: in_progress
 - 2026-11-13：完成浏览器3B2 B检查点：原生单次MCP审批8b2eeb7、同页跨代隐藏截图8aec9f6、受限工具/持久核对62098b4与人工核对窄桥/UI8bbfa2d。root独立真实双CLI普通/群网页与PNG、同原生ID接管续行、15项权限/重启门禁及实际确认界面验收通过，细节归embedded-browser.md；受控模型与平台限制保留，不将本机检查点视作整产品完成，既定远端/部署/跨平台与Memory后置继续承接。
 
 - 2026-11-13：用户授权项目与会话组织及右侧文件/Git，明确归档不影响执行/计划，默认目录不批量切已有会话。按project-workspace.md串行推进；项目服务70d2e10和本机桌面ab618aa通过相关回归与root独立HTTP/实际界面验收，长名布局修补及只读文件/Git/远端接入继续承接，不将本批部分检查点当作整体完成。
+
+- 2026-11-13：项目批次完成只读文件/Git服务、本机/SSH固定桥与远端项目原意图回执检查点；独立真实HTTP/Git/SSH/Electron证据归project-workspace.md。工具完成metadata双CLI成功/失败及重启持久验证已过，右侧界面和远端项目界面继续承接；整体仍in_progress，不扩展文件编辑、Git写入、Memory注入或跨设备浏览器。
