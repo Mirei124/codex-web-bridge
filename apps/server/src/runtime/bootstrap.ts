@@ -119,6 +119,7 @@ export async function startRuntime(
     }));
   try {
     await service.groupTools.start();
+    await service.browserTools.start();
     const address = await app.listen({ host: "127.0.0.1", port });
     if (cron) service.cron.start();
     if (cron) service.groups.start();

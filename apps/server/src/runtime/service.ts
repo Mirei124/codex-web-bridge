@@ -54,6 +54,7 @@ import { CronService } from "./cron/service.js";
 import { CronActionRegistry } from "./cron/actions.js";
 import { ResourceService } from "./resources/service.js";
 import { GroupWorkerService } from "./groups/worker.js";
+import { BrowserTools } from "./browser/tools.js";
 import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
 import { ResourceError } from "./resources/mcp-definition.js";
@@ -85,6 +86,7 @@ export class RuntimeService {
   readonly groups: GroupService;
   readonly groupWorkers: GroupWorkerService;
   readonly groupTools: GroupTools;
+  readonly browserTools: BrowserTools;
   readonly engineConfigurations: EngineConfigurationService;
   readonly resources: ResourceService;
   readonly remotes: RemoteHostService;
@@ -248,15 +250,7 @@ export class RuntimeService {
             ...this.engineConfigurations.store.secretValues(),
             ...this.resources.secrets(),
           ]),
-          ...this.groupTools.compose(
-            request,
-            this.resources.native(this.store.execution(request.execution.id)?.resources ?? []),
-            this.resources.nativeSkills(
-              request.execution.agentId,
-              request.execution.id,
-              this.store.execution(request.execution.id)?.resources ?? [],
-            ),
-          ),
+          ...this.nativeResources(request),
           ...(profile.authentication.kind === "chatgpt" ? { chatgptAuth: profile.authentication } : {}),
           model: profile.model,
           reasoningEffort:
@@ -341,15 +335,7 @@ export class RuntimeService {
               ...this.engineConfigurations.store.secretValues(),
               ...this.resources.secrets(),
             ]),
-            ...this.groupTools.compose(
-              request,
-              this.resources.native(this.store.execution(request.execution.id)?.resources ?? []),
-              this.resources.nativeSkills(
-                request.execution.agentId,
-                request.execution.id,
-                this.store.execution(request.execution.id)?.resources ?? [],
-              ),
-            ),
+            ...this.nativeResources(request),
             model: profile.model,
             baseUrl: profile.baseUrl,
             authentication: profile.authentication,
@@ -535,6 +521,18 @@ export class RuntimeService {
         );
       },
       continuationReady: () => this.drainBrowserContinuations(),
+    });
+    this.browserTools = new BrowserTools({
+      store: this.store,
+      directory: resolve(options.agentDataDirectory, "../browser-tools"),
+      browsers: this.browsers,
+      host: options.browserHost,
+      assertWritable: () => this.assertWritable(),
+      write: (operation) => this.write(operation),
+      active: (id, attempt) =>
+        this.liveIds.has(id) &&
+        this.runtime.getExecution(id).status === "running" &&
+        this.store.execution(id)?.attempts === attempt,
     });
   }
   startBrowserContinuations(): void {
@@ -867,6 +865,15 @@ export class RuntimeService {
     if (profile.engine !== agent.engine) throw new EngineConfigurationError("当前 Agent 与配置引擎不匹配。", 409);
     return profile;
   }
+  private nativeResources(request: EngineStartRequest) {
+    const selected = this.store.execution(request.execution.id)?.resources ?? [];
+    const grouped = this.groupTools.compose(
+      request,
+      this.resources.native(selected),
+      this.resources.nativeSkills(request.execution.agentId, request.execution.id, selected),
+    );
+    return this.browserTools.compose(request, grouped.mcpServers, grouped.skills);
+  }
   private executionConfiguration(id: string): EngineConfiguration {
     const execution = this.store.execution(id);
     if (!execution) throw new EngineConfigurationError("执行不存在。", 404);
@@ -882,6 +889,7 @@ export class RuntimeService {
       return redact(value, this.executionConfiguration(id), [
         ...this.resources.secrets(this.store.execution(id)?.resources ?? []),
         ...this.groupTools.secrets(id),
+        ...this.browserTools.secrets(id),
       ]);
     if (Array.isArray(value)) return value.map((item) => this.redactValue(id, item));
     if (value && typeof value === "object")
@@ -901,6 +909,7 @@ export class RuntimeService {
       return redact(error instanceof Error ? error.message : String(error), this.executionConfiguration(id), [
         ...this.resources.secrets(this.store.execution(id)?.resources ?? []),
         ...this.groupTools.secrets(id),
+        ...this.browserTools.secrets(id),
       ]);
     } catch {
       return "执行失败，请核对应用配置与执行状态。";
@@ -1229,7 +1238,18 @@ export class RuntimeService {
       throw new RuntimeServiceError("No live handle proves this execution can be stopped; native review is required");
     if (["completed", "failed", "cancelled"].includes(stored.status)) return stored;
     this.groupTools.revoke(id);
-    if (this.liveIds.has(id)) await this.runtime.cancel(id);
+    let browserRevocationError: unknown;
+    try {
+      this.browserTools.revoke(id);
+    } catch (error) {
+      browserRevocationError = error;
+    }
+    const stopping = await Promise.allSettled([
+      this.browsers.cancelExecution(id, stored.attempts),
+      Promise.resolve().then(() => (this.liveIds.has(id) ? this.runtime.cancel(id) : undefined)),
+    ]);
+    if (browserRevocationError || stopping.some((value) => value.status === "rejected"))
+      throw new RuntimeServiceError("原生执行或网页自动操作停止尚未确认，请核对状态。", 503);
     const latest = this.store.execution(id)!;
     if (latest.status === "unknown")
       throw new RuntimeServiceError("Stop is unconfirmed; native execution outcome requires review");
@@ -1256,7 +1276,11 @@ export class RuntimeService {
         output:
           observed.output === undefined
             ? undefined
-            : redact(observed.output, this.executionConfiguration(id), this.resources.secrets(current.resources ?? [])),
+            : redact(observed.output, this.executionConfiguration(id), [
+                ...this.resources.secrets(current.resources ?? []),
+                ...this.groupTools.secrets(id),
+                ...this.browserTools.secrets(id),
+              ]),
         error: observed.status === "failed" ? "Native history confirms failed turn" : undefined,
       }),
     );
@@ -1359,6 +1383,7 @@ export class RuntimeService {
     this.browsers.seal();
     const groupStop = this.groups.seal();
     this.groupTools.seal();
+    this.browserTools.seal();
     this.closing = true;
     const failures: unknown[] = [];
     try {
@@ -1437,7 +1462,7 @@ export class RuntimeService {
       (id) => !["completed", "failed", "cancelled"].includes(this.runtime.getExecution(id).status),
     );
     if (stillOwned) failures.push(new Error("Local owned process or persistence/lifecycle state is unconfirmed"));
-    const localConfirmed = failures.length === 0 && !this.fault;
+    let localConfirmed = failures.length === 0 && !this.fault;
     const remoteFailure = await remoteStop;
     if (remoteFailure) failures.push(remoteFailure);
     if (!stillOwned) {
@@ -1445,6 +1470,13 @@ export class RuntimeService {
         await this.groupTools.close();
       } catch (error) {
         failures.push(error);
+        localConfirmed = false;
+      }
+      try {
+        await this.browserTools.close();
+      } catch (error) {
+        failures.push(error);
+        localConfirmed = false;
       }
     }
     if (failures.length) {
@@ -1483,8 +1515,10 @@ export class RuntimeService {
         request.execution.id,
       );
       this.groupTools.prepare(request);
+      this.browserTools.prepare(request);
     } catch (error) {
       this.groupTools.release(request.execution.id, request.execution.attempts);
+      this.browserTools.release(request.execution.id, request.execution.attempts);
       const failure = new EngineFailure(
         error instanceof ResourceError || error instanceof EngineConfigurationError
           ? error.message
@@ -1500,7 +1534,11 @@ export class RuntimeService {
       );
       throw failure;
     }
-    const resourceSecrets = [...this.resources.secrets(resources), ...this.groupTools.secrets(request.execution.id)];
+    const resourceSecrets = [
+      ...this.resources.secrets(resources),
+      ...this.groupTools.secrets(request.execution.id),
+      ...this.browserTools.secrets(request.execution.id),
+    ];
     const output = new SecretOutput([
       ...(profile.authentication.kind === "api-key"
         ? [profile.authentication.key]
@@ -1535,12 +1573,21 @@ export class RuntimeService {
       const safe = this.safeFailure(request.execution.id, error);
       this.persistFailure(request.execution.id, safe);
       this.groupTools.release(request.execution.id, request.execution.attempts);
+      this.browserTools.release(request.execution.id, request.execution.attempts);
       throw safe;
     }
     return {
-      cancel: () => {
+      cancel: async () => {
         this.groupTools.revoke(request.execution.id);
-        return handle.cancel();
+        let revocationError: unknown;
+        try {
+          this.browserTools.revoke(request.execution.id);
+        } catch (error) {
+          revocationError = error;
+        }
+        const stopped = await Promise.allSettled([Promise.resolve().then(() => handle.cancel())]);
+        if (revocationError || stopped[0]?.status === "rejected")
+          throw new RuntimeServiceError("原生执行或浏览器取消收尾尚未确认。", 503);
       },
       completion: this.trackNativeCompletion(
         request.execution.id,
@@ -1566,6 +1613,7 @@ export class RuntimeService {
                 }),
               );
               this.groupTools.release(request.execution.id, request.execution.attempts);
+              this.browserTools.release(request.execution.id, request.execution.attempts);
               return safeResult;
             },
             (error) => {
@@ -1577,6 +1625,7 @@ export class RuntimeService {
               const safe = this.safeFailure(request.execution.id, error);
               this.persistFailure(request.execution.id, safe);
               this.groupTools.release(request.execution.id, request.execution.attempts);
+              this.browserTools.release(request.execution.id, request.execution.attempts);
               throw safe;
             },
           )

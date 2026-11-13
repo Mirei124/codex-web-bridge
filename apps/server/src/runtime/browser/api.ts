@@ -21,12 +21,15 @@ export function registerBrowserApi(app: FastifyInstance, service: BrowserService
     if (request.method !== "POST" || !request.url.startsWith("/browsers/")) return;
     const takeover = /^\/browsers\/agents\/[^/]+\/takeovers(?:\?|$)/.test(request.url);
     const finish = /^\/browsers\/agents\/[^/]+\/takeovers\/[^/]+\/finish(?:\?|$)/.test(request.url);
+    const review = /^\/browsers\/agents\/[^/]+\/review-confirmations(?:\?|$)/.test(request.url);
     const body = request.body;
-    const allowed = finish
-      ? ["requestId", "expectedRevision"]
-      : takeover
-        ? ["id", "expectedRevision", "expectedLeaseId"]
-        : [];
+    const allowed = review
+      ? ["requestId", "fingerprint"]
+      : finish
+        ? ["requestId", "expectedRevision"]
+        : takeover
+          ? ["id", "expectedRevision", "expectedLeaseId"]
+          : [];
     if (
       body !== undefined &&
       (!body ||
@@ -36,6 +39,33 @@ export function registerBrowserApi(app: FastifyInstance, service: BrowserService
     )
       throw new RuntimeServiceError("浏览器控制请求包含不支持的字段。", 400);
   });
+  app.get<{ Params: { agentId: string } }>(
+    "/browsers/agents/:agentId/review",
+    { schema: { params: object({ agentId: id }, ["agentId"]) } },
+    async (request) => {
+      service.snapshot(request.params.agentId);
+      return service.review(request.params.agentId);
+    },
+  );
+  app.get<{ Params: { id: string } }>(
+    "/browsers/review-confirmations/:id",
+    { schema: { params: object({ id }, ["id"]) } },
+    async (request) => service.reviewReceipt(request.params.id),
+  );
+  app.post<{ Params: { agentId: string }; Body: { requestId: string; fingerprint: string } }>(
+    "/browsers/agents/:agentId/review-confirmations",
+    {
+      bodyLimit: 4096,
+      schema: {
+        params: object({ agentId: id }, ["agentId"]),
+        body: object({ requestId: id, fingerprint: { type: "string", pattern: "^[a-f0-9]{64}$" } }, [
+          "requestId",
+          "fingerprint",
+        ]),
+      },
+    },
+    async (request) => service.confirmReview(request.params.agentId, request.body),
+  );
   app.get("/browsers", async () => service.list());
   app.get<{ Params: { id: string } }>(
     "/browsers/continuations/:id",

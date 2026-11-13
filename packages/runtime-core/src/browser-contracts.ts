@@ -21,7 +21,7 @@ export interface BrowserState {
 }
 export interface BrowserControlRequest {
   readonly id: string;
-  readonly kind: "grant" | "takeover" | "release" | "finish";
+  readonly kind: "grant" | "takeover" | "release" | "finish" | "park";
   readonly agentId: string;
   readonly owner: BrowserOwner;
   readonly hostInstanceId: string;
@@ -39,6 +39,7 @@ export interface BrowserOperation {
   readonly error?: string;
 }
 export interface BrowserSnapshot {
+  readonly review?: import("./browser-commands.js").BrowserReviewSummary;
   readonly available: boolean;
   readonly state: BrowserState;
   readonly operation?: BrowserOperation;

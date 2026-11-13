@@ -37,13 +37,14 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
     readonly instanceId: string,
     private readonly runtimeInstanceId: string,
     private readonly timeoutMs: number,
+    commandTimeoutMs: number,
   ) {
     this.commands = new BrowserCommandIpcClient(
       channel,
       runtimeInstanceId,
       instanceId,
       (inspect) => this.online && (!this.revoked || inspect),
-      timeoutMs,
+      commandTimeoutMs,
     );
     channel.on("message", this.message);
     channel.on("disconnect", this.disconnect);
@@ -52,6 +53,7 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
     channel: BrowserIpcChannel,
     runtimeInstanceId: string,
     timeoutMs = 10000,
+    commandTimeoutMs = 25000,
   ): Promise<IpcBrowserHost | undefined> {
     if (!channel.connected || !channel.send) throw new Error("Desktop browser IPC is not connected");
     return new Promise((resolve, reject) => {
@@ -70,7 +72,7 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
         cleanup();
         resolve(
           value.available
-            ? new IpcBrowserHost(channel, value.hostInstanceId!, runtimeInstanceId, timeoutMs)
+            ? new IpcBrowserHost(channel, value.hostInstanceId!, runtimeInstanceId, timeoutMs, commandTimeoutMs)
             : undefined,
         );
       };
@@ -123,6 +125,7 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
   }
   async close(): Promise<void> {
     await this.call("close");
+    this.commands.revoke(); // A confirmed host close seals pending command effects; never alter the control proof path.
   }
   dispose(): void {
     this.commands.dispose();

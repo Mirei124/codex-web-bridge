@@ -105,10 +105,16 @@ describe("durable per-Agent browser coordination", () => {
     const taking = takeover();
     await vi.waitFor(() => expect(host.fence).toHaveBeenCalledTimes(1));
     expect(service.snapshot("a").state.phase).toBe("fencing");
-    await service.executionEnded("e-a", 1);
+    let settled = false;
+    const ending = service.executionEnded("e-a", 1).then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
     expect(service.snapshot("a").state.owner?.executionId).toBe("e-a");
     ack.resolve(applied(host.fence.mock.calls[0]![0]));
     await taking;
+    await ending;
     await service.executionEnded("e-a", 1);
     expect(service.snapshot("a").state).toMatchObject({
       phase: "human",
@@ -124,10 +130,17 @@ describe("durable per-Agent browser coordination", () => {
     const granting = claim();
     await vi.waitFor(() => expect(host.grant).toHaveBeenCalledTimes(1));
     deactivate();
-    await service.executionEnded("e-a", 1);
+    let settled = false;
+    const ending = service.executionEnded("e-a", 1).then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
     ack.resolve(applied(host.grant.mock.calls[0]![0]));
     await granting;
-    expect(service.snapshot("a").state.phase).toBe("fenced");
+    await ending;
+    expect(service.snapshot("a").state.phase).toBe("idle");
+    expect(host.fence).toHaveBeenCalledWith(expect.objectContaining({ kind: "release", generation: "gen-a" }));
   });
   it("deduplicates request IDs before revision validation and rejects content conflicts", async () => {
     const { service, host, claim, owner } = fixture();

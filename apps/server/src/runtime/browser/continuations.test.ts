@@ -337,7 +337,7 @@ describe("persistent private browser continuation", () => {
     const stopping = deferred<void>();
     f.cancelWith(() => stopping.promise);
     const cancelling = f.service.cancel("source");
-    const rejected = expect(cancelling).rejects.toThrow("stop failed");
+    const rejected = expect(cancelling).rejects.toThrow("停止尚未确认");
     const finished = await f.finish();
     expect(finished.continuation.state).toBe("suppressed-cancelled");
     expect(f.store.execution("source")?.status).toBe("running");

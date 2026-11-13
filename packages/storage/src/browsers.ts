@@ -1,4 +1,10 @@
-import type { BrowserOperation, BrowserState, BrowserContinuation } from "@cwb/runtime-core";
+import type {
+  BrowserOperation,
+  BrowserState,
+  BrowserContinuation,
+  BrowserCommandIntent,
+  BrowserReviewConfirmation,
+} from "@cwb/runtime-core";
 import type { Storage } from "./index.js";
 
 /** No writes on GET; all control intent/state pairs commit in the shared SQLite transaction. */
@@ -8,6 +14,10 @@ export class BrowserLedger {
     private readonly transact: <T>(operation: () => T) => T,
   ) {
     db.exec(`
+      CREATE TABLE IF NOT EXISTS runtime_browser_reviewed_leases(scope TEXT PRIMARY KEY,proof_id TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_browser_review_confirmations(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES runtime_agents(id),payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_browser_commands(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,request_id TEXT NOT NULL,agent_id TEXT NOT NULL REFERENCES runtime_agents(id),lease_id TEXT NOT NULL,generation TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(execution_id,attempt,request_id));
+      CREATE INDEX IF NOT EXISTS runtime_browser_commands_scope ON runtime_browser_commands(agent_id,lease_id,generation);
       CREATE TABLE IF NOT EXISTS runtime_browser_states(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id),revision INTEGER NOT NULL,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_browser_operations(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES runtime_agents(id),execution_id TEXT NOT NULL REFERENCES runtime_executions(id),payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS runtime_browser_operations_agent ON runtime_browser_operations(agent_id);
@@ -123,6 +133,159 @@ export class BrowserLedger {
             JSON.stringify(operation),
           );
       }
+    });
+  }
+  commandIntent(executionId: string, attempt: number, requestId: string): BrowserCommandIntent | undefined {
+    const row = this.db
+      .prepare("SELECT payload FROM runtime_browser_commands WHERE execution_id=? AND attempt=? AND request_id=?")
+      .get(executionId, attempt, requestId) as { payload: string } | undefined;
+    return row ? JSON.parse(row.payload) : undefined;
+  }
+  commandIntents(): BrowserCommandIntent[] {
+    return (
+      this.db.prepare("SELECT payload FROM runtime_browser_commands ORDER BY rowid").all() as { payload: string }[]
+    ).map((row) => JSON.parse(row.payload));
+  }
+  saveCommandIntent(value: BrowserCommandIntent): void {
+    const fields = [
+      "requestId",
+      "agentId",
+      "executionId",
+      "conversationId",
+      "attempt",
+      "leaseId",
+      "generation",
+      "hostInstanceId",
+      "runtimeInstanceId",
+      "kind",
+      "hash",
+      "state",
+      "reviewRequired",
+      "reviewResolved",
+      "createdAt",
+    ] as const;
+    if (
+      Object.keys(value).some((key) => !fields.includes(key as (typeof fields)[number])) ||
+      fields.some((key) => !Object.hasOwn(value, key)) ||
+      ![
+        value.requestId,
+        value.agentId,
+        value.executionId,
+        value.conversationId,
+        value.leaseId,
+        value.generation,
+        value.hostInstanceId,
+        value.runtimeInstanceId,
+      ].every((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,256}$/.test(id)) ||
+      !["snapshot", "navigate", "click", "fill", "press", "scroll", "screenshot"].includes(value.kind) ||
+      typeof value.createdAt !== "string" ||
+      value.createdAt.length > 64 ||
+      !Number.isSafeInteger(value.attempt) ||
+      value.attempt < 1 ||
+      !/^[a-f0-9]{64}$/.test(value.hash) ||
+      !["pending", "sent", "applied", "not-sent", "unknown"].includes(value.state) ||
+      typeof value.reviewRequired !== "boolean" ||
+      typeof value.reviewResolved !== "boolean"
+    )
+      throw Error("Invalid browser command metadata");
+    const old = this.commandIntent(value.executionId, value.attempt, value.requestId);
+    if (
+      old &&
+      fields.some((key) => !["state", "reviewRequired", "reviewResolved"].includes(key) && old[key] !== value[key])
+    )
+      throw Error("Browser command identity or review proof changed");
+    this.db
+      .prepare(
+        "INSERT INTO runtime_browser_commands(execution_id,attempt,request_id,agent_id,lease_id,generation,payload) VALUES(?,?,?,?,?,?,?) ON CONFLICT(execution_id,attempt,request_id) DO UPDATE SET payload=excluded.payload",
+      )
+      .run(
+        value.executionId,
+        value.attempt,
+        value.requestId,
+        value.agentId,
+        value.leaseId,
+        value.generation,
+        JSON.stringify({
+          ...value,
+          reviewRequired: value.reviewRequired || old?.reviewRequired || false,
+          reviewResolved: value.reviewResolved || old?.reviewResolved || this.leaseReviewed(value),
+        }),
+      );
+  }
+  private commandLease(
+    value: Pick<BrowserCommandIntent, "agentId" | "leaseId" | "generation" | "hostInstanceId" | "runtimeInstanceId">,
+  ): string {
+    return JSON.stringify([
+      value.agentId,
+      value.leaseId,
+      value.generation,
+      value.hostInstanceId,
+      value.runtimeInstanceId,
+    ]);
+  }
+  leaseReviewed(
+    value: Pick<BrowserCommandIntent, "agentId" | "leaseId" | "generation" | "hostInstanceId" | "runtimeInstanceId">,
+  ): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM runtime_browser_reviewed_leases WHERE scope=?")
+      .get(this.commandLease(value));
+  }
+  resolveLeaseReview(
+    value: Pick<BrowserCommandIntent, "agentId" | "leaseId" | "generation" | "hostInstanceId" | "runtimeInstanceId">,
+    proofId: string,
+  ): void {
+    this.atomic(() => {
+      this.db
+        .prepare("INSERT OR IGNORE INTO runtime_browser_reviewed_leases(scope,proof_id) VALUES(?,?)")
+        .run(this.commandLease(value), proofId);
+      for (const intent of this.commandIntents())
+        if (this.commandLease(intent) === this.commandLease(value))
+          this.saveCommandIntent({ ...intent, reviewResolved: true });
+    });
+  }
+  unresolvedCommands(agentId: string): BrowserCommandIntent[] {
+    return this.commandIntents().filter(
+      (value) => value.agentId === agentId && value.reviewRequired && !value.reviewResolved,
+    );
+  }
+  reviewConfirmation(id: string): BrowserReviewConfirmation | undefined {
+    return this.read("SELECT payload FROM runtime_browser_review_confirmations WHERE id=?", id);
+  }
+  saveReviewConfirmation(value: BrowserReviewConfirmation): void {
+    this.db
+      .prepare("INSERT INTO runtime_browser_review_confirmations(id,agent_id,payload) VALUES(?,?,?)")
+      .run(value.requestId, value.agentId, JSON.stringify(value));
+  }
+  recoverCommandIntents(): void {
+    this.atomic(() => {
+      for (const value of this.commandIntents())
+        if (value.state === "pending" || value.state === "sent")
+          this.saveCommandIntent({
+            ...value,
+            state: "unknown",
+            reviewRequired: value.reviewRequired || !["snapshot", "screenshot"].includes(value.kind),
+          });
+    });
+  }
+  commandReview(
+    agentId: string,
+    leaseId: string,
+    generation: string,
+    hostInstanceId: string,
+    runtimeInstanceId: string,
+  ): boolean {
+    return (
+      this.db
+        .prepare("SELECT payload FROM runtime_browser_commands WHERE agent_id=? AND lease_id=? AND generation=?")
+        .all(agentId, leaseId, generation) as { payload: string }[]
+    ).some((row) => {
+      const value = JSON.parse(row.payload) as BrowserCommandIntent;
+      return (
+        value.hostInstanceId === hostInstanceId &&
+        value.runtimeInstanceId === runtimeInstanceId &&
+        value.reviewRequired &&
+        !value.reviewResolved
+      );
     });
   }
   private read<T>(sql: string, id: string): T | undefined {

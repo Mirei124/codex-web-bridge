@@ -1,8 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import type {
   BrowserControlReceipt,
   BrowserControlRequest,
   BrowserHostPort,
+  BrowserReviewSummary,
+  BrowserReviewConfirmation,
+  BrowserCommandRequest,
   BrowserOperation,
   BrowserOwner,
   BrowserSnapshot,
@@ -27,6 +30,7 @@ export class BrowserService {
   private sealed = false;
   private hostOnline = true;
   private unsubscribeHost?: () => void;
+  private readonly settlements = new Map<string, Promise<void>>();
   private readonly flights = new Map<string, Promise<BrowserSnapshot>>();
   constructor(private readonly options: Options) {
     if (options.host && !validId(options.host.instanceId)) throw new Error("Invalid trusted browser host identity");
@@ -69,9 +73,12 @@ export class BrowserService {
       (!this.hostOnline || state.hostInstanceId !== this.options.host?.instanceId);
     return {
       available: !!this.options.host && this.hostOnline && !this.sealed,
+      review: this.review(agentId),
       state: unavailable
         ? { ...state, phase: "fenced", error: "浏览器宿主不可用或实例已变化，旧租约不会恢复。" }
-        : state,
+        : this.options.store.browsers.unresolvedCommands(agentId).length
+          ? { ...state, error: state.error ?? "网页操作结果尚未确认，请人工接管核对后完成接管。" }
+          : state,
       ...(operation ? { operation } : {}),
       ...(continuation ? { continuation } : {}),
     };
@@ -86,6 +93,8 @@ export class BrowserService {
     this.writable();
     this.agent(agentId);
     this.freeFlight(agentId);
+    if (this.options.store.browsers.unresolvedCommands(agentId).length)
+      throw new RuntimeServiceError("该 Agent 的网页操作仍待人工核对，不能创建新租约绕过。", 409);
     if (
       !validId(owner.leaseId) ||
       !validId(owner.executionId) ||
@@ -290,6 +299,7 @@ export class BrowserService {
         if (!ledger.continuation(intent.id)) ledger.createContinuation(intent);
         if (alias) ledger.aliasFinish(alias);
         ledger.saveContinuation(ready);
+        this.reviewLease(state, alias?.id ?? intent.id);
         ledger.save(
           {
             agentId: state.agentId,
@@ -374,29 +384,195 @@ export class BrowserService {
     });
   }
   /** Native completion never clears a takeover's origin or makes a human-owned page available. */
-  async executionEnded(executionId: string, attempt: number): Promise<void> {
-    const state = this.options.store.browsers
+  executionEnded(executionId: string, attempt: number): Promise<void> {
+    return this.cancelExecution(executionId, attempt).catch(() => {
+      const state = this.options.store.browsers
+        .states()
+        .find((value) => value.owner?.executionId === executionId && value.owner.attempt === attempt);
+      if (state && state.phase !== "human" && !this.sealed) {
+        try {
+          this.save(
+            {
+              ...state,
+              revision: state.revision + 1,
+              phase: "fenced",
+              error: "原生执行已结束，但网页自动操作收尾尚未确认，请核对。",
+            },
+            state.revision,
+          );
+        } catch {
+          console.error("Browser cleanup persistence failed; runtime write boundary retains the fault.");
+        }
+      }
+    });
+  }
+  cancelExecution(executionId: string, attempt: number): Promise<void> {
+    const key = `${executionId}:${attempt}`,
+      previous = this.settlements.get(key);
+    if (previous) return previous;
+    const work = this.settleExecution(executionId, attempt).finally(() => {
+      if (this.settlements.get(key) === work) this.settlements.delete(key);
+    });
+    this.settlements.set(key, work);
+    return work;
+  }
+  private async settleExecution(executionId: string, attempt: number): Promise<void> {
+    let state = this.options.store.browsers
       .states()
       .find((value) => value.owner?.executionId === executionId && value.owner.attempt === attempt);
-    if (!state || state.phase !== "leased" || this.sealed) return;
-    if (this.flights.has(state.agentId)) return;
-    if (!this.options.host || this.options.host.instanceId !== state.hostInstanceId) {
-      this.save(
-        { ...state, revision: state.revision + 1, phase: "fenced", error: "执行已结束，但浏览器宿主状态尚未确认。" },
-        state.revision,
-      );
+    if (!state || this.sealed) return;
+    const flight = this.flights.get(state.agentId);
+    if (flight) await flight;
+    if (this.sealed) return;
+    state = this.options.store.browsers.state(state.agentId);
+    if (
+      !state?.owner ||
+      state.owner.executionId !== executionId ||
+      state.owner.attempt !== attempt ||
+      state.phase === "human" ||
+      stopped(state)
+    )
       return;
+    if (!this.options.host || this.options.host.instanceId !== state.hostInstanceId)
+      throw new RuntimeServiceError("浏览器旧占用尚无收尾证明。", 503);
+    let previous = state.actionId ? this.options.store.browsers.operation(state.actionId) : undefined;
+    if (!state.generation || previous?.state === "pending" || previous?.state === "unknown") {
+      if (previous) await this.reconcile(state.agentId, previous.request.id);
+      state = this.options.store.browsers.state(state.agentId)!;
+      const proof = state.actionId ? this.options.store.browsers.operation(state.actionId) : undefined;
+      if (!state.generation || !proof || proof.state !== "applied")
+        throw new RuntimeServiceError("浏览器占用结果未确认，不能视为已经封门。", 503);
+      previous = proof;
     }
+    const review = this.options.store.browsers.unresolvedCommands(state.agentId).length > 0;
+    if (review && state.phase === "fenced" && previous?.request.kind === "park" && previous.state === "applied") return;
+    if (!["leased", "fenced"].includes(state.phase)) return;
     const request: BrowserControlRequest = {
       id: randomUUID(),
-      kind: "release",
+      kind: review ? "park" : "release",
       agentId: state.agentId,
       owner: state.owner!,
       hostInstanceId: state.hostInstanceId!,
       runtimeInstanceId: state.runtimeInstanceId!,
       generation: state.generation,
     };
-    await this.begin(state, request, "fencing");
+    const result = await this.begin(state, request, "fencing");
+    if (result.operation?.state !== "applied") throw new RuntimeServiceError("浏览器自动操作停止尚未确认。", 503);
+  }
+  assertCommandScope(request: BrowserCommandRequest): void {
+    this.writable();
+    const state = this.options.store.browsers.state(request.agentId);
+    if (
+      !state ||
+      state.phase !== "leased" ||
+      state.generation !== request.generation ||
+      state.hostInstanceId !== request.hostInstanceId ||
+      state.runtimeInstanceId !== request.runtimeInstanceId ||
+      !state.owner ||
+      ["leaseId", "executionId", "conversationId", "attempt"].some(
+        (key) => state.owner![key as keyof BrowserOwner] !== request.owner[key as keyof BrowserOwner],
+      ) ||
+      !this.options.activeOwner(request.agentId, request.owner) ||
+      this.options.store.browsers.cancelled(request.owner.executionId, request.owner.attempt)
+    )
+      throw new RuntimeServiceError("浏览器操作不属于当前活动租约。", 409);
+    if (this.options.store.browsers.unresolvedCommands(request.agentId).length)
+      throw new RuntimeServiceError("网页操作仍待人工核对，自动操作保持关闭。", 409);
+  }
+  review(agentId: string): BrowserReviewSummary {
+    const values = this.options.store.browsers.unresolvedCommands(agentId),
+      state = this.options.store.browsers.state(agentId);
+    const fingerprint = createHash("sha256")
+      .update(
+        JSON.stringify([
+          agentId,
+          state?.revision ?? 0,
+          values
+            .map((value) => [
+              value.executionId,
+              value.attempt,
+              value.requestId,
+              value.leaseId,
+              value.generation,
+              value.hash,
+              value.state,
+            ])
+            .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+        ]),
+      )
+      .digest("hex");
+    const liveOwner =
+      !!state?.owner && state.hostInstanceId === this.options.host?.instanceId && this.hostOnline && !stopped(state);
+    return {
+      fingerprint,
+      records: values.map(({ requestId, executionId, attempt, kind, state }) => ({
+        requestId,
+        executionId,
+        attempt,
+        kind,
+        state,
+      })),
+      canAcknowledge: values.length > 0 && !liveOwner,
+    };
+  }
+  confirmReview(agentId: string, input: { requestId: string; fingerprint: string }): BrowserReviewConfirmation {
+    this.options.assertWritable();
+    this.agent(agentId);
+    if (!validId(input.requestId) || !/^[a-f0-9]{64}$/.test(input.fingerprint))
+      throw new RuntimeServiceError("人工核对确认参数无效。", 400);
+    const old = this.options.store.browsers.reviewConfirmation(input.requestId);
+    if (old) {
+      if (old.agentId !== agentId || old.fingerprint !== input.fingerprint)
+        throw new RuntimeServiceError("确认身份已用于不同待核对集合。", 409);
+      return old;
+    }
+    const confirmed = this.options.write(() =>
+      this.options.store.browsers.atomic(() => {
+        const review = this.review(agentId);
+        if (!review.canAcknowledge || review.fingerprint !== input.fingerprint) return undefined;
+        const records = this.options.store.browsers.unresolvedCommands(agentId),
+          state = this.options.store.browsers.state(agentId);
+        for (const value of records) {
+          this.options.store.browsers.saveCommandIntent({ ...value, reviewResolved: true });
+          if (
+            state &&
+            stopped(state) &&
+            state.hostInstanceId === value.hostInstanceId &&
+            state.runtimeInstanceId === value.runtimeInstanceId &&
+            state.generation === value.generation
+          )
+            this.options.store.browsers.resolveLeaseReview(value, input.requestId);
+        }
+        const result: BrowserReviewConfirmation = {
+          requestId: input.requestId,
+          agentId,
+          fingerprint: input.fingerprint,
+          state: "applied",
+        };
+        this.options.store.browsers.saveReviewConfirmation(result);
+        return result;
+      }),
+    );
+    if (!confirmed) throw new RuntimeServiceError("待核对集合或网页状态已变化，请重新读取比较后再确认。", 409);
+    return confirmed;
+  }
+  reviewReceipt(id: string): BrowserReviewConfirmation {
+    const value = this.options.store.browsers.reviewConfirmation(id);
+    if (!value) throw new RuntimeServiceError("人工核对确认记录不存在。", 404);
+    return value;
+  }
+  private reviewLease(state: BrowserState, proofId: string): void {
+    if (state.owner && state.generation && state.hostInstanceId && state.runtimeInstanceId)
+      this.options.store.browsers.resolveLeaseReview(
+        {
+          agentId: state.agentId,
+          leaseId: state.owner.leaseId,
+          generation: state.generation,
+          hostInstanceId: state.hostInstanceId,
+          runtimeInstanceId: state.runtimeInstanceId,
+        },
+        proofId,
+      );
   }
   seal(): void {
     this.sealed = true;
@@ -545,6 +721,7 @@ export class BrowserService {
       this.options.write(() =>
         ledger.atomic(() => {
           ledger.saveContinuation(nextIntent);
+          if (applied) this.reviewLease(state, operation.request.id);
           ledger.save(
             applied
               ? {
@@ -584,7 +761,12 @@ export class BrowserService {
       ...operation,
       state: receipt?.state ?? "unknown",
       ...(receipt ? { receipt } : {}),
-      error: phase === "fenced" ? "浏览器控制结果或旧租约需要核对；不会自动重放。" : undefined,
+      error:
+        phase === "fenced"
+          ? operation.request.kind === "park" && applied
+            ? "自动网页操作已暂停，请人工接管核对未知结果。"
+            : "浏览器控制结果或旧租约需要核对；不会自动重放。"
+          : undefined,
     };
     const next: BrowserState =
       phase === "idle"

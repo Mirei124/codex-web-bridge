@@ -89,3 +89,32 @@ export interface BrowserCommandHostPort extends BrowserHostPort {
   runCommand(request: BrowserCommandRequest): Promise<BrowserCommandReceipt>;
   inspectCommand(request: BrowserCommandRequest): Promise<BrowserCommandReceipt>;
 }
+/** Durable metadata only: no command arguments, fill text, page content or PNG belongs here. */
+export interface BrowserCommandIntent {
+  requestId: string;
+  agentId: string;
+  executionId: string;
+  conversationId: string;
+  attempt: number;
+  leaseId: string;
+  generation: string;
+  hostInstanceId: string;
+  runtimeInstanceId: string;
+  kind: BrowserCommand["kind"];
+  hash: string;
+  state: "pending" | "sent" | "applied" | "not-sent" | "unknown";
+  reviewRequired: boolean;
+  reviewResolved: boolean;
+  createdAt: string;
+}
+export interface BrowserReviewSummary {
+  fingerprint: string;
+  records: readonly Pick<BrowserCommandIntent, "requestId" | "executionId" | "attempt" | "kind" | "state">[];
+  canAcknowledge: boolean;
+}
+export interface BrowserReviewConfirmation {
+  requestId: string;
+  agentId: string;
+  fingerprint: string;
+  state: "applied";
+}

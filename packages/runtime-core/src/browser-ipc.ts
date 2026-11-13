@@ -49,7 +49,7 @@ export function isBrowserControl(
     return false;
   if (
     ![value.id, value.agentId, value.hostInstanceId, value.runtimeInstanceId].every(id) ||
-    !["grant", "takeover", "release", "finish"].includes(value.kind as string) ||
+    !["grant", "takeover", "release", "finish", "park"].includes(value.kind as string) ||
     (value.generation !== undefined && !id(value.generation))
   )
     return false;
@@ -101,6 +101,6 @@ export function isBrowserIpc(value: unknown): value is BrowserIpcMessage {
     (value.method === "inspect" ||
       (value.method === "grant" && value.request.kind === "grant") ||
       (value.method === "finish" && value.request.kind === "finish") ||
-      (value.method === "fence" && ["takeover", "release"].includes(value.request.kind)))
+      (value.method === "fence" && ["takeover", "release", "park"].includes(value.request.kind)))
   );
 }

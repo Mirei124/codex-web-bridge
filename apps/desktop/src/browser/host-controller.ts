@@ -167,7 +167,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
     if (!(
       (method === "grant" && request.kind === "grant") ||
       (method === "finish" && request.kind === "finish") ||
-      (method === "fence" && ["takeover", "release"].includes(request.kind))
+      (method === "fence" && ["takeover", "release", "park"].includes(request.kind))
     ))
       throw new BrowserHostError("浏览器控制方法不匹配。");
     const old = this.actions.get(request.id);
@@ -229,6 +229,8 @@ export class BrowserHostController implements DesktopBrowserHostPort {
     else if (request.kind === "release") {
       await entry.page.release();
       entry.owner = undefined;
+    } else if (request.kind === "park") {
+      await entry.page.release(); // Strictly fence and drain, retaining the original document/owner for explicit human review.
     } else {
       await entry.page.finishHuman();
       entry.owner = undefined;
