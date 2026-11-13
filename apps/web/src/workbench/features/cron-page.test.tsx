@@ -79,7 +79,12 @@ it("shows device timezone, fixed conversation and unknown state without allowing
   expect(screen.getByText(/下次：2026年11月11日 09:00/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "立即触发" }));
   await waitFor(() => expect(bridge.runCronPlan).toHaveBeenCalledTimes(1));
-  await screen.findByRole("button", { name: "核对本次触发" });
+  const check = await screen.findByRole("button", { name: "只读核对原操作" });
+  expect(check).toBeEnabled();
+  expect(screen.getByRole("button", { name: "立即触发" })).toBeDisabled();
+  fireEvent.click(check);
+  await waitFor(() => expect(bridge.cronManualReceipt).toHaveBeenCalledTimes(1));
+  expect(bridge.runCronPlan).toHaveBeenCalledTimes(1);
 });
 it("excludes all dedicated member/worker conversations from new cron targets", async () => {
   const { bridge } = makeBridge(),
@@ -110,4 +115,26 @@ it("excludes all dedicated member/worker conversations from new cron targets", a
   expect(screen.getByRole("option", { name: /普通私聊/ })).toBeInTheDocument();
   expect(screen.queryByRole("option", { name: /群专用/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("option", { name: /worker专用/ })).not.toBeInTheDocument();
+});
+
+it("associates every label and heading within its own mounted page, even for equal plan IDs", async () => {
+  const a = makeBridge(),
+    b = makeBridge(),
+    clients = [new CronClient(a.bridge), new CronClient(b.bridge)];
+  for (const f of [a, b])
+    f.bridge.cronSnapshot.mockResolvedValue({ timezone: "UTC", ready: true, plans: [plan], runs: [] });
+  render(
+    <>
+      <CronPage client={clients[0]!} snapshot={emptySnapshot()} active ready onConversation={() => {}} />
+      <CronPage client={clients[1]!} snapshot={emptySnapshot()} active ready onConversation={() => {}} />
+    </>,
+  );
+  await waitFor(() => expect(screen.getAllByRole("heading", { name: plan.name })).toHaveLength(2));
+  const inputs = screen.getAllByLabelText("名称");
+  expect(inputs[0]?.id).not.toBe(inputs[1]?.id);
+  const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  fireEvent.change(inputs[1]!, { target: { value: "second only" } });
+  expect(clients[0]!.draft.name).toBe("");
+  expect(clients[1]!.draft.name).toBe("second only");
 });

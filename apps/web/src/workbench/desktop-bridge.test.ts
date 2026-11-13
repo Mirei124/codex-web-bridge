@@ -37,7 +37,7 @@ it("allows correction after a serialized 400 without pinning the invalid Cron in
   const client = new CronClient(connectDesktopBridge(wire));
   client.draft = { ...client.draft, expression: "0 9" };
   await expect(client.create()).rejects.toMatchObject({ statusCode: 400 });
-  expect(client.unconfirmedCreate).toBeUndefined();
+  expect(client.getSnapshot().pending).toBeUndefined();
   client.draft = { ...client.draft, expression: "0 9 * * *" };
   await client.create();
   expect(create.mock.calls[1]![0].expression).toBe("0 9 * * *");

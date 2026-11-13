@@ -1,12 +1,21 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
-import type { CronPlan, CronRun } from "@cwb/runtime-core";
+import type { CronRun } from "@cwb/runtime-core";
 import { CronClient } from "./cron/client";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
 import { Label } from "../components/ui/label";
+const operationNames = {
+  create: "创建计划",
+  edit: "编辑计划",
+  enable: "更改启用状态",
+  run: "立即触发",
+  cancel: "取消合并项",
+  delete: "删除计划",
+  restored: "历史操作",
+};
 const unfinished = (run: CronRun) => ["pending", "dispatching", "active", "unknown"].includes(run.state);
 const states: Record<CronRun["state"], string> = {
   pending: "合并待执行",
@@ -23,42 +32,34 @@ export function CronPage({
   active,
   ready,
   onConversation,
+  remote = false,
+  connected = true,
 }: {
   client: CronClient;
   snapshot?: RuntimeSnapshot;
   active: boolean;
   ready: boolean;
   onConversation: (id: string) => void;
+  remote?: boolean;
+  connected?: boolean;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
-    [draft, setDraft] = useState(client.draft),
-    [busy, setBusy] = useState<string>(),
-    [error, setError] = useState<string>(),
-    [notice, setNotice] = useState<string>();
-  const [editing, setEditing] = useState<{ plan: CronPlan; name: string; expression: string; input: string }>();
-  const [confirmDelete, setConfirmDelete] = useState<string>();
+    prefix = useId(),
+    draft = client.draft,
+    editing = client.editing,
+    confirmDelete = client.confirmDelete,
+    busy = state.busy,
+    locked = client.locked();
   useEffect(() => {
     if (active && ready) return client.start();
   }, [active, ready, client]);
   const data = state.snapshot;
-  const change = (field: keyof typeof draft, value: string) => {
-    const next = { ...draft, [field]: value };
-    client.draft = next;
-    setDraft(next);
-  };
-  const act = async (key: string, operation: () => Promise<unknown>, success?: string) => {
-    setBusy(key);
-    setError(undefined);
-    setNotice(undefined);
+  const change = (field: keyof typeof draft, value: string) => client.patchDraft({ [field]: value });
+  const act = async (operation: () => Promise<unknown>) => {
     try {
       await operation();
-      await client.refresh();
-      if (success) setNotice(success);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "操作失败，请核对状态");
-      await client.refresh();
-    } finally {
-      setBusy(undefined);
+    } catch {
+      /* Original intent and classification live in the client. */
     }
   };
   const format = (value: string) =>
@@ -68,11 +69,11 @@ export function CronPage({
         )
       : "—";
   return (
-    <section className="cron-page" hidden={!active} aria-labelledby="cron-title">
+    <section className="cron-page" hidden={!active} aria-labelledby={prefix + "-cron-title"}>
       <header className="feature-page-header">
         <div>
           <p className="eyebrow">自动化</p>
-          <h1 id="cron-title">计划任务</h1>
+          <h1 id={prefix + "-cron-title"}>计划任务</h1>
           <p className="muted">复用已有会话，按执行设备本地时间运行。</p>
         </div>
         <Button
@@ -85,14 +86,56 @@ export function CronPage({
         </Button>
       </header>
       <p className="muted">
-        设备时区：<strong>{data?.timezone ?? "正在读取"}</strong> · {data?.ready ? "调度已就绪" : "调度未就绪"}
+        设备时区：<strong>{data?.timezone ?? "正在读取"}</strong> ·{" "}
+        {remote && !connected ? "连接已断开，远端可能继续调度，重连核对" : data?.ready ? "调度已就绪" : "调度未就绪"}
       </p>
-      {(error || state.error || data?.error) && (
+      {remote && connected && (
+        <p className="muted">计划在此设备服务端调度；断开 SSH 不会暂停。每秒最多放行一个运行。</p>
+      )}
+      {(state.error || data?.error) && (
         <p role="alert" className="form-error">
-          {error ?? state.error ?? data?.error}
+          {state.error ?? data?.error}
         </p>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {state.notice && <p role="status">{state.notice}</p>}
+      {state.pending && (
+        <div className="cron-confirm" role="status">
+          <h2>原操作待核对</h2>
+          <p>
+            原操作：{operationNames[state.pending.intent.kind]} · {state.pending.intent.input.id}。不会重复提交。
+          </p>
+          {state.pending.intent.kind === "create" && (
+            <p className="cron-message">
+              {state.pending.intent.input.name} · {state.pending.intent.input.expression}
+              <br />
+              {state.pending.intent.input.input}
+            </p>
+          )}
+          {state.pending.intent.kind === "edit" && (
+            <p className="cron-message">
+              {state.pending.intent.input.name} · {state.pending.intent.input.expression}
+              <br />
+              {state.pending.intent.input.input}
+            </p>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!ready || !!busy}
+            onClick={() => void client.checkUnknown()}
+          >
+            只读核对原操作
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={!state.pending.observed || !!busy}
+            onClick={() => client.finishUnknown()}
+          >
+            结束核对（不撤销原提交）
+          </Button>
+        </div>
+      )}
       <div className="cron-layout">
         <div className="cron-plans">
           {!data?.plans.length && (
@@ -110,9 +153,9 @@ export function CronPage({
             const agent = snapshot?.agents.find((item) => item.id === conversation?.agentId);
             const latest = runs.slice(-5).reverse();
             return (
-              <article key={plan.id} className="cron-plan" aria-labelledby={`cron-plan-${plan.id}`}>
+              <article key={plan.id} className="cron-plan" aria-labelledby={`${prefix}-cron-plan-${plan.id}`}>
                 <div className="cron-plan-heading">
-                  <h2 id={`cron-plan-${plan.id}`}>{plan.name}</h2>
+                  <h2 id={`${prefix}-cron-plan-${plan.id}`}>{plan.name}</h2>
                   <Badge variant="secondary">
                     {plan.enabled ? "已启用" : plan.pauseReason === "failed" ? "失败后暂停" : "已暂停"}
                   </Badge>
@@ -137,20 +180,18 @@ export function CronPage({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={!ready || !!busy}
-                    onClick={() =>
-                      void act(plan.id, () => client.bridge.enableCronPlan({ id: plan.id, enabled: !plan.enabled }))
-                    }
+                    disabled={!ready || locked || !!busy}
+                    onClick={() => void act(() => client.enable(plan.id, !plan.enabled))}
                   >
                     {plan.enabled ? "暂停计划" : "启用计划"}
                   </Button>
                   <Button
                     type="button"
                     size="sm"
-                    disabled={!ready || !!busy || !plan.enabled}
-                    onClick={() => void act(plan.id, () => client.run(plan.id), "本次触发已记录")}
+                    disabled={!ready || locked || !!busy || !plan.enabled}
+                    onClick={() => void act(() => client.run(plan.id))}
                   >
-                    {client.manualIds.has(plan.id) ? "核对本次触发" : "立即触发"}
+                    立即触发
                   </Button>
                   <Button type="button" size="sm" variant="ghost" onClick={() => onConversation(conversationId)}>
                     打开会话
@@ -159,15 +200,8 @@ export function CronPage({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    disabled={!ready || !!busy || blocked}
-                    onClick={() =>
-                      setEditing({
-                        plan,
-                        name: plan.name,
-                        expression: plan.expression,
-                        input: String(plan.action.payload.input),
-                      })
-                    }
+                    disabled={!ready || locked || !!busy || blocked}
+                    onClick={() => client.beginEdit(plan)}
                   >
                     编辑
                   </Button>
@@ -175,8 +209,8 @@ export function CronPage({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    disabled={!ready || !!busy || blocked}
-                    onClick={() => setConfirmDelete(plan.id)}
+                    disabled={!ready || locked || !!busy || blocked}
+                    onClick={() => client.setDelete(plan.id)}
                   >
                     删除
                   </Button>
@@ -187,14 +221,8 @@ export function CronPage({
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={!ready || !!busy}
-                    onClick={() =>
-                      void act(
-                        plan.id,
-                        () => client.bridge.cancelCronPending({ id: plan.id, runId: pending.id }),
-                        "已取消未入队合并项",
-                      )
-                    }
+                    disabled={!ready || locked || !!busy}
+                    onClick={() => void act(() => client.cancel(plan.id, pending.id))}
                   >
                     取消未入队的合并待执行项
                   </Button>
@@ -205,17 +233,12 @@ export function CronPage({
                     <Button
                       type="button"
                       size="sm"
-                      disabled={!!busy}
-                      onClick={() =>
-                        void act(plan.id, async () => {
-                          await client.bridge.deleteCronPlan(plan.id);
-                          setConfirmDelete(undefined);
-                        })
-                      }
+                      disabled={!ready || locked || !!busy}
+                      onClick={() => void act(() => client.remove(plan.id))}
                     >
                       确认删除
                     </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmDelete(undefined)}>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => client.setDelete(undefined)}>
                       保留计划
                     </Button>
                   </div>
@@ -240,24 +263,17 @@ export function CronPage({
         </div>
         <aside className="cron-editor">
           <form
-            aria-labelledby="cron-form-title"
+            aria-labelledby={prefix + "-cron-form-title"}
             onSubmit={(event) => {
               event.preventDefault();
-              void act(
-                "create",
-                async () => {
-                  await client.create();
-                  setDraft(client.draft);
-                },
-                "计划已创建",
-              );
+              void act(() => client.create());
             }}
           >
-            <h2 id="cron-form-title">新建计划</h2>
+            <h2 id={prefix + "-cron-form-title"}>新建计划</h2>
             <div className="field">
-              <Label htmlFor="cron-name">名称</Label>
+              <Label htmlFor={prefix + "-cron-name"}>名称</Label>
               <Input
-                id="cron-name"
+                id={prefix + "-cron-name"}
                 name="name"
                 required
                 maxLength={200}
@@ -266,10 +282,10 @@ export function CronPage({
               />
             </div>
             <div className="field">
-              <Label htmlFor="cron-conversation">绑定会话</Label>
+              <Label htmlFor={prefix + "-cron-conversation"}>绑定会话</Label>
               <select
                 className="cron-select"
-                id="cron-conversation"
+                id={prefix + "-cron-conversation"}
                 name="conversation"
                 required
                 value={draft.conversationId}
@@ -290,25 +306,25 @@ export function CronPage({
               <p className="muted">请先创建 Agent 和会话，再创建计划。</p>
             )}
             <div className="field">
-              <Label htmlFor="cron-expression">Cron 表达式</Label>
+              <Label htmlFor={prefix + "-cron-expression"}>Cron 表达式</Label>
               <Input
-                id="cron-expression"
+                id={prefix + "-cron-expression"}
                 name="expression"
                 required
                 maxLength={200}
                 spellCheck={false}
                 value={draft.expression}
-                aria-describedby="cron-expression-help"
+                aria-describedby={prefix + "-cron-expression-help"}
                 onChange={(event) => change("expression", event.target.value)}
               />
             </div>
-            <p className="muted" id="cron-expression-help">
+            <p className="muted" id={prefix + "-cron-expression-help"}>
               5 或 6 字段。例如 0 9 * * * 为设备本地时间每天 09:00；不支持随机 H 字段。
             </p>
             <div className="field">
-              <Label htmlFor="cron-message">发送消息</Label>
+              <Label htmlFor={prefix + "-cron-message"}>发送消息</Label>
               <Textarea
-                id="cron-message"
+                id={prefix + "-cron-message"}
                 name="message"
                 required
                 maxLength={1_000_000}
@@ -317,71 +333,58 @@ export function CronPage({
                 onChange={(event) => change("input", event.target.value)}
               />
             </div>
-            <Button type="submit" disabled={!ready || !!busy}>
-              {busy === "create" ? "正在创建…" : client.unconfirmedCreate ? "核对创建结果" : "创建并启用"}
+            <Button type="submit" disabled={!ready || locked || !!busy}>
+              {busy === "create" ? "正在创建…" : "创建并启用"}
             </Button>
           </form>
           {editing && (
             <form
               className="cron-edit"
-              aria-labelledby="cron-edit-title"
+              aria-labelledby={prefix + "-cron-edit-title"}
               onSubmit={(event) => {
                 event.preventDefault();
-                void act(
-                  "edit",
-                  async () => {
-                    await client.bridge.editCronPlan({
-                      id: editing.plan.id,
-                      expectedRevision: editing.plan.revision,
-                      name: editing.name,
-                      expression: editing.expression,
-                      input: editing.input,
-                    });
-                    setEditing(undefined);
-                  },
-                  "修改已保存",
-                );
+                void act(() => client.saveEdit());
               }}
             >
-              <h2 id="cron-edit-title">编辑 {editing.plan.name}</h2>
+              <h2 id={prefix + "-cron-edit-title"}>编辑 {editing.plan.name}</h2>
               <p className="muted">绑定会话保持不变；保存后重新计算下次时间。</p>
               <div className="field">
-                <Label htmlFor="cron-edit-name">计划名称</Label>
+                <Label htmlFor={prefix + "-cron-edit-name"}>计划名称</Label>
                 <Input
-                  id="cron-edit-name"
+                  id={prefix + "-cron-edit-name"}
                   name="edit-name"
                   required
                   maxLength={200}
                   value={editing.name}
-                  onChange={(event) => setEditing({ ...editing, name: event.target.value })}
+                  onChange={(event) => client.patchEdit({ name: event.target.value })}
                 />
               </div>
               <div className="field">
-                <Label htmlFor="cron-edit-expression">计划表达式</Label>
+                <Label htmlFor={prefix + "-cron-edit-expression"}>计划表达式</Label>
                 <Input
-                  id="cron-edit-expression"
+                  id={prefix + "-cron-edit-expression"}
                   name="edit-expression"
                   required
                   maxLength={200}
                   value={editing.expression}
-                  onChange={(event) => setEditing({ ...editing, expression: event.target.value })}
+                  onChange={(event) => client.patchEdit({ expression: event.target.value })}
                 />
               </div>
               <div className="field">
-                <Label htmlFor="cron-edit-message">计划消息</Label>
+                <Label htmlFor={prefix + "-cron-edit-message"}>计划消息</Label>
                 <Textarea
-                  id="cron-edit-message"
+                  id={prefix + "-cron-edit-message"}
                   name="edit-message"
                   required
                   rows={4}
                   value={editing.input}
-                  onChange={(event) => setEditing({ ...editing, input: event.target.value })}
+                  onChange={(event) => client.patchEdit({ input: event.target.value })}
                 />
               </div>
-              <Button type="submit" disabled={!ready || !!busy}>
+              <Button type="submit" disabled={!ready || locked || !!busy}>
                 保存修改
               </Button>
-              <Button type="button" variant="ghost" onClick={() => setEditing(undefined)}>
+              <Button type="button" variant="ghost" onClick={() => client.endEdit()}>
                 取消编辑
               </Button>
             </form>

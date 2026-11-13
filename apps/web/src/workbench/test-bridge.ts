@@ -262,10 +262,10 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
-    editCronPlan: vi.fn(async () => {
+    editCronPlan: vi.fn<DesktopBridge["editCronPlan"]>(async () => {
       throw new Error("not configured");
     }),
-    enableCronPlan: vi.fn(async () => {
+    enableCronPlan: vi.fn<DesktopBridge["enableCronPlan"]>(async () => {
       throw new Error("not configured");
     }),
     runCronPlan: vi.fn(

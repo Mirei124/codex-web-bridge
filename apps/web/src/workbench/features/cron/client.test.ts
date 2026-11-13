@@ -4,6 +4,18 @@ import { deferred, makeBridge } from "../../test-bridge";
 import { CronClient } from "./client";
 afterEach(() => vi.useRealTimers());
 const snapshot: CronSnapshot = { timezone: "Asia/Shanghai", ready: true, plans: [], runs: [] };
+const plan = {
+  enabled: true,
+  createdAt: "2026-11-13T00:00:00Z",
+  updatedAt: "2026-11-13T00:00:00Z",
+  nextDue: "2026-11-14T00:00:00Z",
+  cursorTimezone: "UTC",
+  id: "plan",
+  revision: 1,
+  name: "original",
+  expression: "0 9 * * *",
+  action: { type: "agent.message", payload: { conversationId: "conversation", input: "original body" } },
+} as CronPlan;
 describe("cron page state", () => {
   it("fences old snapshots across StrictMode stop/start", async () => {
     const { bridge } = makeBridge(),
@@ -23,43 +35,131 @@ describe("cron page state", () => {
     expect(client.getSnapshot().snapshot?.timezone).toBe("Asia/Shanghai");
     stopAgain();
   });
-  it("retains a manual request ID after lost ACK, and clears it only after confirmation", async () => {
+  it("uses only an original GET receipt for unknown manual triggers; missing receipt does not unlock", async () => {
     const { bridge } = makeBridge(),
       client = new CronClient(bridge);
-    bridge.runCronPlan.mockRejectedValueOnce(new Error("lost ACK"));
-    await expect(client.run("plan")).rejects.toThrow("lost ACK");
-    const first = bridge.runCronPlan.mock.calls[0]![0];
-    bridge.runCronPlan.mockResolvedValueOnce({ id: "run" } as never);
-    await client.run("plan");
-    expect(bridge.runCronPlan.mock.calls[1]![0]).toEqual(first);
-    expect(client.manualIds.has("plan")).toBe(false);
+    bridge.runCronPlan.mockRejectedValueOnce(Error("lost ACK"));
+    await expect(client.run("plan")).rejects.toThrow();
+    const original = bridge.runCronPlan.mock.calls[0]![0];
+    await expect(client.run("plan")).rejects.toThrow("先核对");
+    bridge.cronSnapshot.mockResolvedValue(snapshot);
+    await client.checkUnknown();
+    expect(client.locked()).toBe(true);
+    expect(bridge.cronManualReceipt).toHaveBeenCalledWith(original);
+    bridge.cronManualReceipt.mockResolvedValue({
+      state: "found",
+      planId: "plan",
+      requestId: original.requestId,
+      run: { id: "run", planId: "plan" } as never,
+    });
+    await client.checkUnknown();
+    expect(client.locked()).toBe(false);
+    expect(bridge.runCronPlan).toHaveBeenCalledTimes(1);
   });
-  it("rechecks the original creation intent after a lost ACK even if the user edits the next draft", async () => {
+  it("keeps original create intent and later typing across stop/start, absent/edited/deleted snapshots and failed reads", async () => {
     const { bridge } = makeBridge(),
       client = new CronClient(bridge);
-    client.draft = { ...client.draft, name: "original" };
+    client.patchDraft({ name: "original" });
     const original = { ...client.draft };
+    bridge.createCronPlan.mockRejectedValue(Error("lost ACK"));
     await expect(client.create()).rejects.toThrow();
-    client.draft = { ...client.draft, name: "new draft" };
-    bridge.createCronPlan.mockResolvedValueOnce({ id: original.id } as CronPlan);
-    await client.create();
-    expect(bridge.createCronPlan.mock.calls[1]![0]).toEqual(original);
-    expect(client.draft.name).toBe("new draft");
+    client.patchDraft({ name: "later typing" });
+    bridge.cronSnapshot.mockRejectedValue(Error("offline"));
+    await client.checkUnknown();
+    client.finishUnknown();
+    expect(client.locked()).toBe(true);
+    bridge.cronSnapshot.mockResolvedValue({
+      ...snapshot,
+      plans: [{ ...plan, id: original.id, revision: 3, name: "externally edited" }],
+    });
+    await client.checkUnknown();
+    expect(client.locked()).toBe(true);
+    bridge.cronSnapshot.mockResolvedValue(snapshot);
+    await client.checkUnknown();
+    expect(client.locked()).toBe(true);
+    await expect(client.create()).rejects.toThrow();
+    expect(bridge.createCronPlan).toHaveBeenCalledTimes(1);
+    client.finishUnknown();
+    expect(client.draft.name).toBe("later typing");
     expect(client.draft.id).not.toBe(original.id);
   });
-  it("retains create identity on failure and preserves edits entered while its ACK is pending", async () => {
+  it("preserves create typing through a late successful ACK even after the page stops polling", async () => {
+    const { bridge } = makeBridge(),
+      client = new CronClient(bridge),
+      pending = deferred<CronPlan>();
+    bridge.createCronPlan.mockReturnValueOnce(pending.promise);
+    const original = client.draft.id,
+      request = client.create();
+    client.patchDraft({ name: "later typing" });
+    const stop = client.start();
+    stop();
+    pending.resolve({ ...plan, id: original });
+    await request;
+    expect(client.draft.name).toBe("later typing");
+    expect(client.draft.id).not.toBe(original);
+    expect(client.locked()).toBe(false);
+  });
+  it("retains edit typing and advances only its revision after a late ACK", async () => {
+    const { bridge } = makeBridge(),
+      client = new CronClient(bridge),
+      pending = deferred<CronPlan>();
+    client.beginEdit(plan);
+    client.patchEdit({ name: "submitted" });
+    bridge.editCronPlan.mockReturnValueOnce(pending.promise);
+    const request = client.saveEdit();
+    client.patchEdit({ name: "later typing" });
+    pending.resolve({ ...plan, revision: 2, name: "submitted" });
+    await request;
+    expect(client.editing).toMatchObject({ name: "later typing", plan: { revision: 2 } });
+  });
+  for (const kind of ["enable", "edit", "cancel", "delete"] as const)
+    it(`locks unknown ${kind} without replay and keeps drafts while readback fails`, async () => {
+      const { bridge } = makeBridge(),
+        client = new CronClient(bridge);
+      client.patchDraft({ name: "new draft" });
+      client.beginEdit(plan);
+      client.patchEdit({ input: "later edit" });
+      bridge.enableCronPlan.mockRejectedValue(Error("ACK"));
+      bridge.editCronPlan.mockRejectedValue(Error("ACK"));
+      bridge.cancelCronPending.mockRejectedValue(Error("ACK"));
+      bridge.deleteCronPlan.mockRejectedValue(Error("ACK"));
+      const run = () =>
+        kind === "enable"
+          ? client.enable("plan", false)
+          : kind === "edit"
+            ? client.saveEdit()
+            : kind === "cancel"
+              ? client.cancel("plan", "run")
+              : client.remove("plan");
+      await expect(run()).rejects.toThrow();
+      await expect(run()).rejects.toThrow("先核对");
+      bridge.cronSnapshot.mockRejectedValue(Error("offline"));
+      await client.checkUnknown();
+      client.finishUnknown();
+      expect(client.locked()).toBe(true);
+      bridge.cronSnapshot.mockResolvedValue({ ...snapshot, plans: [{ ...plan, revision: 2 }] });
+      await client.checkUnknown();
+      expect(client.locked()).toBe(true);
+      client.finishUnknown();
+      expect(client.locked()).toBe(false);
+      expect(client.draft.name).toBe("new draft");
+      expect(client.editing?.input).toBe("later edit");
+    });
+  it("allows known rejection correction and never treats a superseded refresh as manual observation", async () => {
     const { bridge } = makeBridge(),
       client = new CronClient(bridge);
-    const id = client.draft.id;
+    bridge.createCronPlan.mockRejectedValueOnce(Object.assign(Error("bad"), { statusCode: 409 }));
     await expect(client.create()).rejects.toThrow();
-    expect(client.draft.id).toBe(id);
-    const pending = deferred<CronPlan>();
-    bridge.createCronPlan.mockReturnValueOnce(pending.promise);
-    const request = client.create();
-    client.draft = { ...client.draft, name: "new typing" };
-    pending.resolve({ id } as CronPlan);
-    await request;
-    expect(client.draft.name).toBe("new typing");
-    expect(client.draft.id).not.toBe(id);
+    expect(client.locked()).toBe(false);
+    bridge.createCronPlan.mockRejectedValueOnce(Error("unknown"));
+    await expect(client.create()).rejects.toThrow();
+    const old = deferred<CronSnapshot>();
+    bridge.cronSnapshot.mockReturnValueOnce(old.promise).mockResolvedValue(snapshot);
+    const check = client.checkUnknown();
+    await client.refresh();
+    old.resolve(snapshot);
+    await check;
+    client.finishUnknown();
+    expect(client.locked()).toBe(true);
   });
 });
