@@ -1,0 +1,63 @@
+/** Read-only workspace views are bound to the conversation's actual working directory. */
+export interface WorkspaceScope {
+  conversationId: string;
+  cwd: string;
+  root: string;
+  scopeId: string;
+}
+export interface WorkspaceTree {
+  scope: WorkspaceScope;
+  path: string;
+  parent: string | null;
+  entries: Array<{ name: string; path: string; kind: "directory" | "file" | "symlink" | "other" }>;
+  cursor?: string;
+}
+export type WorkspaceFile = { scope: WorkspaceScope; path: string; bytes: number; hash: string } & (
+  | { kind: "text"; text: string }
+  | { kind: "image"; mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"; data: string }
+);
+export type WorkspaceGitChangeKind = "added" | "modified" | "deleted" | "type-changed" | "conflict" | "unverified";
+export interface WorkspaceGitChange {
+  path: string;
+  staged?: WorkspaceGitChangeKind;
+  working?: WorkspaceGitChangeKind;
+  warning?: string;
+}
+export interface WorkspaceGitStatus {
+  scope: WorkspaceScope;
+  available: boolean;
+  branch?: string;
+  head?: string;
+  comparison: "raw";
+  changes: WorkspaceGitChange[];
+  partial: boolean;
+  diagnostics: string[];
+}
+export interface WorkspaceGitCommitInfo {
+  id: string;
+  parents: string[];
+  author: string;
+  timestamp: number;
+  subject: string;
+}
+export interface WorkspaceGitHistory {
+  scope: WorkspaceScope;
+  commits: WorkspaceGitCommitInfo[];
+  offset: number;
+  hasMore: boolean;
+}
+export interface WorkspaceGitCommit {
+  scope: WorkspaceScope;
+  commit: string;
+  firstParent?: string;
+  changes: Array<{ path: string; kind: WorkspaceGitChangeKind }>;
+}
+export interface WorkspaceGitDiff {
+  scope: WorkspaceScope;
+  path: string;
+  kind: "working" | "staged" | "commit";
+  commit?: string;
+  text: string;
+  binary: boolean;
+  diagnostic?: string;
+}

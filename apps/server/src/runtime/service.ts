@@ -55,6 +55,7 @@ import { CronActionRegistry } from "./cron/actions.js";
 import { ResourceService } from "./resources/service.js";
 import { GroupWorkerService } from "./groups/worker.js";
 import { BrowserTools } from "./browser/tools.js";
+import { WorkspaceService } from "./workspaces/service.js";
 import { ProjectService } from "./projects/service.js";
 import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
@@ -84,6 +85,7 @@ export class RuntimeService {
   readonly store: RuntimeStorage;
   readonly knowledge: KnowledgeService;
   readonly projects: ProjectService;
+  readonly workspaces: WorkspaceService;
   readonly cron: CronService;
   readonly groups: GroupService;
   readonly groupWorkers: GroupWorkerService;
@@ -153,6 +155,7 @@ export class RuntimeService {
       assertWritable: () => this.assertWritable(),
       commit: (operation) => this.commit(operation),
     });
+    this.workspaces = new WorkspaceService(() => this.conversationProjection());
     this.groupTools = new GroupTools({
       store: this.store,
       directory: resolve(options.agentDataDirectory, "../group-tools"),
@@ -1045,6 +1048,7 @@ export class RuntimeService {
       const event = this.store.updateConversation(updated);
       // No observer may enqueue work between durable update and core projection.
       value = this.runtime.changeDirectory(conversationId, cwd);
+      this.workspaces.invalidate(conversationId);
       return event;
     });
     return value;
@@ -1385,6 +1389,7 @@ export class RuntimeService {
       if (!this.canDetachRemotes()) throw new RuntimeShutdownError([new Error("Local shutdown proof changed")], false);
       this.remoteDetachAllowed = false;
       this.closing = true;
+      await this.workspaces.close();
       return;
     }
     this.remoteDetachAllowed = false;
@@ -1397,6 +1402,7 @@ export class RuntimeService {
     this.browserTools.seal();
     this.closing = true;
     const failures: unknown[] = [];
+    await this.workspaces.close();
     try {
       await this.browsers.close();
     } catch (error) {
