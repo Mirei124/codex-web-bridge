@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { randomUUID } from "node:crypto";
 import { IpcBrowserHost } from "./browser/ipc-port.js";
 import { RuntimeShutdownError } from "./service-errors.js";

@@ -4,15 +4,14 @@
   "private": true,
   "type": "module",
   "bin": {
-    "codex-web-bridge": "./dist/cli.js"
+    "cwb-server": "./dist/runtime/cli.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "test:integration": "pnpm --filter @cwb/web build && pnpm --filter @cwb/server build && vitest run --config vitest.integration.config.ts",
-    "dev": "tsx src/cli.ts start --foreground",
-    "cli": "tsx src/cli.ts",
+    "dev": "tsx src/runtime/cli.ts",
+    "cli": "tsx src/runtime/cli.ts",
     "dev:runtime": "tsx src/runtime/cli.ts",
     "runtime": "node dist/runtime/cli.js"
   },

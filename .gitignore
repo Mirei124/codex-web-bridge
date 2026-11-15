@@ -3,6 +3,7 @@ node_modules/
 .build/
 release/
 dist/
+dist-reference/
 *.tsbuildinfo
 
 .env

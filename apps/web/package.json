@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --open /desktop.html",
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "dev:demo": "vite --open /demo.html"
+    "dev:demo": "vite --mode reference-demo --open /demo.html",
+    "build:demo": "tsc -b && vite build --mode reference-demo"
   },
   "dependencies": {
     "@cwb/desktop-contracts": "workspace:*",
