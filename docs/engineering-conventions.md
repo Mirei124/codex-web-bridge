@@ -19,6 +19,13 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 - Persist pending requests and resolve them carefully across reconnect boundaries. Connection changes can invalidate outstanding interactions.
 - For control and CLI surfaces, prefer actionable Fastify response `message` values over generic HTTP `error` text.
 
+- Long-lived SSE must flush ready headers and send periodic comment heartbeats. A
+  body-idle timeout can interrupt a healthy connection even after headers arrived;
+  a short startup probe does not establish idle stability. Keep heartbeat comments
+  out of persisted event sequences, unref/clear their timer on cleanup, and preserve
+  authorization invalidation on genuine disconnect. The real Electron source picker
+  lost grants after idle reconnects; a 613-second validation passed after heartbeats.
+
 ## SSH And Remote Command Pitfalls
 
 - Never interpolate external values such as proxy URLs into tmux command strings. Route them through argument-based quoting.

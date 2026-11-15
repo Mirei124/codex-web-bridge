@@ -62,8 +62,9 @@ Web request, packaging, deployment, or settings behavior.
   Electron Chromium environment. Human takeover has one controlling client with explicit
   transfer. Lost human control may be explicitly reclaimed, without automatically resuming
   the Agent or clearing unknown effects. Independent Servers survive client exit; an
-  Electron-owned local Server stops on confirmed Electron exit. These behaviors still
-  need implementation and validation.
+  Electron-owned local Server stops on confirmed Electron exit. Preserve that ownership
+  distinction in every client entry point. Server browser hosting and multi-client
+  takeover remain later implementation checkpoints.
 - Engine configuration is owned by the application. Initialization may explicitly
   import existing native Codex/Claude configuration; later changes affect only
   application-managed data, without continuous synchronization or native config

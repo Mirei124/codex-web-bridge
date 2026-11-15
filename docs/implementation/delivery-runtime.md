@@ -73,8 +73,9 @@ Server 为状态权威，按环境选择 Electron 内核载体或用户提供的
 ## 当前状态
 
 产品关键决定已记录，Linux x64 单文件原型已通过独立运行与资源安全验证。Server 共用连接与
-owned/attached 归属内层及显式托管 primary/worker 已接通；Electron 外部连接入口、Dashboard
-认证/WebUI 和统一浏览器宿主仍待后续检查点。Memory 整理/上下文注入继续后置，
+owned/attached 归属及显式托管 primary/worker 已接通；Electron 可通过私有启动描述文件
+连接独立 primary，并在执行设备上选择来源。Dashboard 认证/WebUI 和统一浏览器宿主仍待
+后续检查点；当前无主连接热切换或连接设置页面。Memory 整理/上下文注入继续后置，
 本版不恢复子话题或跨设备 Agent 浏览器调用。
 
 ## 首轮只读技术探针
@@ -281,3 +282,72 @@ Root 再从稳定源码用官方 Node 22.22.1 基底构建真实 Linux x64 SEA�
 
 下一检查点是执行设备文件选择与安全连接入口，随后才接 Dashboard 认证和工作台。
 本轮不开放 Electron 外部连接页面、不迁移浏览器宿主。所有自有验收服务严格停止。
+
+### C. 执行设备选择与可信启动连接入口
+
+2026-11-15 用户继续授权。本轮连续完成固定选择能力、启动入口及界面接线，按自包含
+检查点提交；不在仅补接口后将整个连接入口写作完成。
+
+- 复用 Server 目录与原生配置来源浏览，补严格输入检查；SSH 身份文件另用固定元数据/
+  选择能力，不将私钥正文传到客户端，也不借引擎导入器读取它。
+- 主进程的选择授权绑定当前实例、连接代次与用途，覆盖工作目录、Skill 原目录、Codex/
+  Claude 配置及 auth.json、主 Server 用于管理其他设备的 SSH 身份文件。无效、取消或
+  晚到结果不能跨用途/实例继续使用；原生配置预览和未知保存门禁保持。
+- Electron 启动接受显式 `--server-connection ABSOLUTE_JSON`。私有描述文件只含
+  `{origin, tokenFile}`，由 main 校验并读取私有令牌文件；不把凭据或通用请求能力交给
+  renderer。不热切换主 Server；非法/重复/冲突参数、未知字段、文件归属或权限失败明确
+  拒绝，不回退成 owned。正常 Electron/Chromium 启动参数仍需正确处理。
+- 默认 owned 维持原生选择和严格停止；attached 使用执行设备选择对话框及已有业务方法，
+  退出只断开。attached 不创建本机浏览器宿主/IPC，浏览器迁移前明确不可操作，不借用
+  前端设备内核替代执行设备浏览器。
+
+界面采用已有 shadcn 控件与 native dialog，保持标题、原生键盘焦点和取消行为；请求按
+代次丢弃迟到结果，不新增对话框基础库。Root 将用隔离主 Server 和实际 Electron 验证
+四类选择、无客户端凭据、错误设备保护、独立任务持续及确认退出。Dashboard 认证/WebUI、
+动态主连接管理和 Server 浏览器宿主迁移仍由后续阶段承接。
+
+### C 的独立运行验证
+
+已提交 `01d9b82`（固定 Server 来源接口）、`22c7bae`（启动连接/选择器闭环），以及实际
+验收后的小修 `db0604a`（异步选择焦点）、`9d7f585` / `ceb8d89`（执行设备/主 Server
+文案）、`d22b03b`（静默事件流保活）。格式、类型和完整 desktop 构建通过。
+
+Root 在 Linux 上运行真实独立 primary 与 Electron，分别使用隔离 Server/前端 HOME，
+通过 `--server-connection` 连接。实际界面确认默认来源目录为 Server HOME；选择并创建
+项目、登记原目录 Skill、选择 Codex config.toml 与假 ChatGPT auth.json 并导入、选择
+Claude settings.json 并导入、选择 SSH 身份文件均通过。原生私钥来源不显示正文，公开
+DTO/DOM/存储不含 Server token、配置密钥、JWT 或 refresh token。未选择的前端文件路径
+被主进程拒绝，浏览器固定桥在 attached 模式返回 409，未用本机内核替代外部宿主。
+SSH 来源授权通过真实加密回环目标完成指纹预览，未越过确认步骤自动登记设备。
+
+实际 HTTP 验证来源元数据、实例/用途、私有常规文件、0644/符号链接/超限文件/目录拒绝，
+以及 205 个文件的分页和跨用途游标拒绝。三类来源 GET 携带正文最初被 Fastify 忽略；
+修正为显式检查正文相关头后，真实 HTTP 均返回 400，未知查询/正文键同样拒绝。
+
+实际键盘验收发现调用方禁用 fieldset 后，弹窗取消会丢失调用按钮焦点；小修使用原生
+close，并仅在焦点落到 BODY、原控件仍存在且恢复可用时补回焦点。真实 Skill 表单的
+focus/Enter/Esc 和选择成功两条路径均回到原按钮，无额外 focus trap。明暗主题、760px
+窄视口与最终资产截图人工核对通过，实际 axe 检查无 violations。
+
+长时静默实测还捕获同实例事件流 failed→ready 后选择授权被清除；短于一分钟的探针
+不足以验证此窗口。保留真正断线清授权，改为每 15 秒发送不带 sequence 的 SSE 注释并
+在断开时清定时器。最终真实 Electron 静默 613 秒，无 failed/ready 循环，事件序号仍为
+4，未重新选择的 SSH 文件授权可再次完成指纹预览。[Undici 的 body timeout 文档](https://undici.nodejs.org/api/Dispatcher)
+解释了为何已发送响应头不等于可以无限静默；此处不把首包超时误写成已证明的具体根因。
+
+实际 Electron 验证私有文件权限错误会显示错误且不创建 owned runtime；重复/未知启动
+参数和已有 profile 的显式换服请求以 usage 拒绝。默认无描述文件的 owned 模式仍实际
+创建 SQLite，经确认退出后释放 `runtime-owned-v1` 数据锁。
+attached 模式经真实按钮/主进程退出路径正常 exit 0，退出后 primary 与 Cron 仍可用；
+原生 Codex 在途任务此时仍 running，释放本机受控响应后 completed。最终确认 fixture
+记录未调用本机文件选择器、无主进程错误，确认文案明确只断开客户端。
+
+验证边界：实际窗口为本机 Linux 的系统 Electron，Server/前端是同一 OS 用户下的隔离
+进程与 HOME，不是新的跨设备或 macOS 验收。原生退出确认的回答由测试封装替代，所加载
+的是未修改的生产 main；选择器、隔离世界、来源请求、执行和生命周期均实际运行。账户
+和模型为自有假凭据/本机响应，不证明真实供应商登录状态。Dashboard WebUI、正式安装
+包和 Server 浏览器宿主仍未实现，不据此宣布三交付物完成。
+
+仓库回归包括 Server 首次全量 48 文件 295 项、desktop 30 文件 140 项、选择器/工作台/
+隔离桥相关 23 项、来源接口 5 项；焦点、文案与保活的小修另过相关既有回归和全仓检查。
+下一阶段承接 Dashboard 临时口令认证、受限网关和共享工作台，不增加公共账号系统。
