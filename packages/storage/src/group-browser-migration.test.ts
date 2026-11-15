@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it, vi } from "vitest";
-import { Storage } from "./index.js";
+import { SqliteDatabase } from "./sqlite.js";
 import { RuntimeStorage } from "./runtime.js";
 function oldFixture() {
   const dir = mkdtempSync(join(tmpdir(), "cwb-group-key-migration-")),
@@ -90,7 +90,7 @@ function oldFixture() {
     messages: store.groups.messages("g"),
   };
   store.close();
-  const raw = new Storage(file);
+  const raw = new SqliteDatabase(file);
   raw.db.exec(`BEGIN IMMEDIATE;
     CREATE TABLE deliveries_old(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(member_id,trigger_message_id));
     INSERT INTO deliveries_old SELECT id,group_id,member_id,trigger_message_id,execution_id,state,payload FROM runtime_group_deliveries ORDER BY rowid;
@@ -118,7 +118,7 @@ describe("group browser admission schema migration", () => {
       expect(store.groups.messages("g")).toEqual(f.before.messages);
       expect(store.nativeThreadId("c-a")).toBe("native-id");
       expect(store.groups.dispatchForExecution("e1")?.requestId).toBe("decision");
-      const raw = new Storage(f.file);
+      const raw = new SqliteDatabase(f.file);
       try {
         expect(raw.db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
         expect(
@@ -150,15 +150,15 @@ describe("group browser admission schema migration", () => {
   });
   it("rolls back failed migration without dropping old slots/order and closes the failed connection", () => {
     const f = oldFixture();
-    const raw = new Storage(f.file);
+    const raw = new SqliteDatabase(f.file);
     raw.db.exec("PRAGMA foreign_keys=OFF");
     raw.db.prepare("INSERT INTO runtime_group_round_slots VALUES('orphan','g','epoch','reserved')").run();
     raw.close();
-    const close = vi.spyOn(Storage.prototype, "close");
+    const close = vi.spyOn(SqliteDatabase.prototype, "close");
     try {
       expect(() => new RuntimeStorage(f.file)).toThrow();
       expect(close).toHaveBeenCalled();
-      const check = new Storage(f.file);
+      const check = new SqliteDatabase(f.file);
       try {
         expect(
           (check.db.prepare("PRAGMA table_info(runtime_group_deliveries)").all() as { name: string }[]).some(

@@ -5,12 +5,12 @@ import type {
   BrowserCommandIntent,
   BrowserReviewConfirmation,
 } from "@cwb/runtime-core";
-import type { Storage } from "./index.js";
+import type { SqliteDatabase } from "./sqlite.js";
 
 /** No writes on GET; all control intent/state pairs commit in the shared SQLite transaction. */
 export class BrowserLedger {
   constructor(
-    private readonly db: Storage["db"],
+    private readonly db: SqliteDatabase["db"],
     private readonly transact: <T>(operation: () => T) => T,
   ) {
     db.exec(`

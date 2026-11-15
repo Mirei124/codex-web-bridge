@@ -16,13 +16,9 @@
     "runtime": "node dist/runtime/cli.js"
   },
   "dependencies": {
-    "@cwb/config": "workspace:*",
     "@cwb/storage": "workspace:*",
-    "@cwb/protocol": "workspace:*",
     "@cwb/codex-client": "workspace:*",
     "@cwb/remote-runtime": "workspace:*",
-    "@fastify/cookie": "^11.0.2",
-    "@node-rs/argon2": "^2.0.2",
     "fastify": "^5.3.2",
     "ws": "^8.18.0",
     "@cwb/runtime-core": "workspace:*",

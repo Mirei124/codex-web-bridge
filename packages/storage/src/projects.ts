@@ -1,10 +1,10 @@
 import type { Project, ProjectMutation, RuntimeEventEnvelope, RuntimeServiceEvent } from "@cwb/runtime-core";
-import type { Storage } from "./index.js";
+import type { SqliteDatabase } from "./sqlite.js";
 
 /** Projects and historical mutation receipts share the runtime event transaction. */
 export class ProjectLedger {
   constructor(
-    private readonly db: Storage["db"],
+    private readonly db: SqliteDatabase["db"],
     private readonly transaction: <T>(operation: () => T) => T,
     private readonly event: (value: RuntimeServiceEvent) => RuntimeEventEnvelope,
   ) {

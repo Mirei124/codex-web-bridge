@@ -35,7 +35,7 @@ import { constants, closeSync, fstatSync, openSync, readSync, lstatSync } from "
 import { join } from "node:path";
 import { SshConnection } from "@cwb/remote-runtime";
 import { ensurePrivateDirectory } from "../markdown-files.js";
-import { verifyHostKey, HostKeyError, opensshSha256ToHex } from "../../host-key.js";
+import { verifyHostKey, HostKeyError, opensshSha256ToHex } from "./host-key.js";
 import { RemoteHostStore } from "./store.js";
 import {
   RemoteError,

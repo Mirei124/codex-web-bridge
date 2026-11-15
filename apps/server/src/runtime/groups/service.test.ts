@@ -16,7 +16,7 @@ import { groupInputHash } from "./worker.js";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineFailure, EngineOutcomeUnknown, type EngineStartRequest } from "@cwb/runtime-core";
-import { Storage } from "@cwb/storage";
+import { SqliteDatabase } from "@cwb/storage";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../service.js";
 import { configureFixtureAgent } from "../engine-configuration/test-fixture.js";
@@ -607,7 +607,7 @@ describe("local persistent group coordination", () => {
       conversationId: "worker-readonly",
       cwd: f.dir,
     });
-    const raw = new Storage(join(f.dir, "runtime.sqlite"));
+    const raw = new SqliteDatabase(join(f.dir, "runtime.sqlite"));
     try {
       const before = raw.db.prepare("PRAGMA data_version").get();
       f.service.groupWorkers.binding("binding", "owner");
@@ -674,7 +674,7 @@ describe("local persistent group coordination", () => {
   it("permits the fiftieth remote reservation through its own automatic pause gate", async () => {
     const f = await remoteSetup();
     await f.post("/groups/g/messages", { id: "fiftieth", text: "remote", mentions: ["remote-member"] });
-    const raw = new Storage(join(f.dir, "runtime.sqlite"));
+    const raw = new SqliteDatabase(join(f.dir, "runtime.sqlite"));
     try {
       const group = f.service.groups.snapshot("g").group;
       raw.db

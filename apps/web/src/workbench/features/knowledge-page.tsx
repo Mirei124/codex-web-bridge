@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { MarkdownContent } from "../../MessageContent";
+import { MarkdownContent } from "../components/markdown-content";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";

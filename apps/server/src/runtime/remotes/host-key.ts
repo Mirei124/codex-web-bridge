@@ -1,9 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { appendFile, chmod, readFile } from "node:fs/promises";
-import { paths } from "@cwb/config";
-
-export const internalHostKeyToken = randomUUID();
 
 export class HostKeyError extends Error {
   constructor(
@@ -20,7 +17,7 @@ export async function verifyHostKey(
   host: Record<string, unknown>,
   accept: boolean,
   requireConfirmation = false,
-  options: { knownHostsPath?: string } = {},
+  options: { knownHostsPath: string },
 ): Promise<{ fingerprint: string }> {
   const supplied =
     typeof host.hostKeySha256 === "string" && /^SHA256:[A-Za-z0-9+/]{43}=?$/.test(host.hostKeySha256)
@@ -52,7 +49,7 @@ export async function verifyHostKey(
     );
   }
 
-  const knownHostsPath = options.knownHostsPath ?? paths().knownHosts;
+  const knownHostsPath = options.knownHostsPath;
   let existing = "";
   try {
     existing = await readFile(knownHostsPath, "utf8");

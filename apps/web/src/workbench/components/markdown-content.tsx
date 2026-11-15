@@ -1,36 +1,5 @@
 import { Fragment, type ReactNode } from "react";
 
-type PlanStatus = "pending" | "in_progress" | "completed";
-type PlanItem = { step: string; status: PlanStatus };
-type Plan = { explanation: string | null; plan: PlanItem[] };
-
-function parsePlan(text: string): Plan | undefined {
-  try {
-    const value: unknown = JSON.parse(text);
-    if (
-      !value ||
-      typeof value !== "object" ||
-      !("explanation" in value) ||
-      !("plan" in value) ||
-      !Array.isArray(value.plan) ||
-      (value.explanation !== null && typeof value.explanation !== "string") ||
-      !value.plan.every(
-        (item) =>
-          item &&
-          typeof item === "object" &&
-          "step" in item &&
-          "status" in item &&
-          typeof item.step === "string" &&
-          (item.status === "pending" || item.status === "in_progress" || item.status === "completed"),
-      )
-    )
-      return undefined;
-    return value as Plan;
-  } catch {
-    return undefined;
-  }
-}
-
 function splitTableRow(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
   return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
@@ -172,55 +141,4 @@ export function MarkdownContent({
     );
   }
   return <div className="markdown-content">{blocks}</div>;
-}
-
-const statusText: Record<PlanStatus, string> = {
-  pending: "待处理",
-  in_progress: "进行中",
-  completed: "已完成",
-};
-
-function PlanCard({ plan }: { plan: Plan }) {
-  const completed = plan.plan.filter((item) => item.status === "completed").length;
-  const progress = plan.plan.length ? Math.round((completed / plan.plan.length) * 100) : 0;
-  return (
-    <section className="plan-card" aria-label="执行计划">
-      <div className="plan-card-header">
-        <div>
-          <span aria-hidden="true">🗺️</span>
-          <strong>执行计划</strong>
-        </div>
-        <span>
-          {completed}/{plan.plan.length} 已完成
-        </span>
-      </div>
-      {plan.explanation && <p className="plan-explanation">{plan.explanation}</p>}
-      <div
-        className="plan-progress"
-        role="progressbar"
-        aria-label="计划完成进度"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={progress}
-      >
-        <span style={{ width: `${progress}%` }} />
-      </div>
-      <ol className="plan-steps">
-        {plan.plan.map((item, index) => (
-          <li key={`${item.step}-${index}`} className={`plan-step ${item.status}`}>
-            <span className="plan-status" aria-label={statusText[item.status]}>
-              {item.status === "completed" ? "✓" : item.status === "in_progress" ? "•" : "○"}
-            </span>
-            <span>{item.step}</span>
-            <small>{statusText[item.status]}</small>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-export function MessageContent({ text }: { text: string }) {
-  const plan = parsePlan(text.trim());
-  return plan ? <PlanCard plan={plan} /> : <MarkdownContent text={text} />;
 }

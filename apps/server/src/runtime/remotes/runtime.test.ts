@@ -7,7 +7,7 @@ import type { SshConnection, CommandResult } from "@cwb/remote-runtime";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../service.js";
 import { buildRuntimeApi } from "../api.js";
-import { HostKeyError } from "../../host-key.js";
+import { HostKeyError } from "./host-key.js";
 import { RemoteHostService } from "./service.js";
 import { RemoteHostStore } from "./store.js";
 const cleanup: Array<() => Promise<void>> = [];

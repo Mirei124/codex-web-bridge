@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { SshConnection, CommandResult } from "@cwb/remote-runtime";
-import { HostKeyError } from "../../host-key.js";
+import { HostKeyError } from "./host-key.js";
 import { RemoteHostService } from "./service.js";
 import { RemoteHostStore } from "./store.js";
 import { RemoteError, type RemoteHostInput } from "./types.js";

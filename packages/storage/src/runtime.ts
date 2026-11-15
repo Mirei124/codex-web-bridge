@@ -16,17 +16,17 @@ import type {
 import { GroupLedger } from "./groups.js";
 import { BrowserLedger } from "./browsers.js";
 import { ProjectLedger } from "./projects.js";
-import { Storage } from "./index.js";
+import { SqliteDatabase } from "./sqlite.js";
 
-/** Namespaced rewrite tables; legacy bridge tables and records remain intact. */
+/** Runtime tables and durable ledgers share one SQLite connection. */
 export class RuntimeStorage {
-  private readonly storage: Storage;
+  private readonly storage: SqliteDatabase;
   readonly groups: GroupLedger;
   readonly browsers: BrowserLedger;
   readonly projects: ProjectLedger;
   private transactionDepth = 0;
   constructor(path: string) {
-    this.storage = new Storage(path);
+    this.storage = new SqliteDatabase(path);
     this.storage.db.exec(`
       CREATE TABLE IF NOT EXISTS runtime_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agent_engine_configuration(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id), configuration_id TEXT);

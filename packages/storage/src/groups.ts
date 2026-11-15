@@ -10,11 +10,11 @@ import type {
   GroupOutboxEntry,
   BrowserContinuation,
 } from "@cwb/runtime-core";
-import type { Storage } from "./index.js";
+import type { SqliteDatabase } from "./sqlite.js";
 /** Shares the runtime SQLite connection: ledger transitions and execution insertion can commit together. */
 export class GroupLedger {
   constructor(
-    private readonly db: Storage["db"],
+    private readonly db: SqliteDatabase["db"],
     private readonly transaction: <T>(operation: () => T) => T,
   ) {
     this.migrateMembers();

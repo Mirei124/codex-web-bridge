@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Storage } from "./index.js";
+import { SqliteDatabase } from "./sqlite.js";
 import { RuntimeStorage } from "./runtime.js";
 
 function setup() {
@@ -115,7 +115,7 @@ describe("atomic group ledger", () => {
       expect(store.groups.members("g")).toHaveLength(2);
       expect(store.agents()).toHaveLength(1);
       expect(store.conversations()).toHaveLength(1);
-      const raw = new Storage(path);
+      const raw = new SqliteDatabase(path);
       try {
         expect(raw.db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       } finally {
@@ -141,7 +141,7 @@ describe("atomic group ledger", () => {
       ]);
       const identity = store.groups.identity();
       store.close();
-      const old = new Storage(path);
+      const old = new SqliteDatabase(path);
       old.db.exec(`
         BEGIN IMMEDIATE;
         CREATE TABLE members_old(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),agent_id TEXT NOT NULL REFERENCES runtime_agents(id),conversation_id TEXT NOT NULL UNIQUE REFERENCES runtime_conversations(id),payload TEXT NOT NULL,UNIQUE(group_id,agent_id));
@@ -157,7 +157,7 @@ describe("atomic group ledger", () => {
       expect(store.groups.identity()).toBe(identity);
       expect(store.groups.member("m")?.conversationId).toBe("c");
       expect(store.groups.delivery("d")?.executionId).toBe("e");
-      const raw = new Storage(path);
+      const raw = new SqliteDatabase(path);
       try {
         expect(raw.db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       } finally {

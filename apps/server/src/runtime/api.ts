@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
 import { knowledgeIdPattern, type RuntimeEventEnvelope } from "@cwb/runtime-core";
-import { sameToken } from "../auth.js";
+import { sameToken } from "./auth.js";
 import { RuntimeService, RuntimeServiceError } from "./service.js";
 
 export interface RuntimeApiOptions {
