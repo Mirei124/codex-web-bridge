@@ -63,7 +63,7 @@ status: in_progress
 
 ## Next Step
 
-三产物结构与旧版清理完成，关键交付决定归docs/product/decisions-2026-11-15.md。Linux x64真实Server单文件原型和阶段1A共用实例绑定连接/显式owned-attached归属已完成独立验证，证据归docs/implementation/delivery-runtime.md。下一步先补显式托管primary角色与安全的执行设备连接入口，再接Dashboard认证/工作台及Server浏览器宿主；当前Electron默认仍自有本机Server，外部连接UI和Dashboard WebUI未开放，不能将内层连接能力或原型视为正式交付。macOS与实际安装包仍待验收；Memory加工/注入、子话题及Agent跨设备浏览器范围不变。
+三产物结构与旧版清理完成，关键交付决定归docs/product/decisions-2026-11-15.md。Linux x64 Server单文件原型、共用实例绑定连接/owned-attached归属以及显式托管primary/worker已完成相关独立验证，证据归docs/implementation/delivery-runtime.md。下一步补执行设备文件选择与安全外部连接入口，再接Dashboard认证/工作台及Server浏览器宿主。当前Electron默认仍自有本机Server，外部连接UI和Dashboard WebUI未开放；远端仍Node+script，不把原型当作正式交付。macOS与实际安装包仍待验收；Memory加工/注入、子话题及Agent跨设备浏览器范围不变。
 
 ## Change History
 
@@ -198,3 +198,5 @@ status: in_progress
 - 2026-11-15：用户继续授权实际单文件技术验证；源码/SEA自举入口与Linux x64真实Server原型完成相关回归，Root独立Debian无源码/无Node PATH、双原生CLI受控模型、重启与严格生命周期、加密SSH及真实资产异常拒绝验证通过。详细证据归delivery-runtime.md；正式package、macOS与Dashboard认证/WebUI、浏览器宿主仍后续实现，不勾选整体验收，原后置范围不变。
 
 - 2026-11-15：用户继续授权Server连接与服务归属实施；阶段1A新增认证角色/实例身份与共用可信宿主连接层，RuntimeHost显式区分owned/attached且保留严格停止。独立真实双客户端/双CLI受控响应及Cron断开继续、SSE/换实例/未知写边界、owned实际停止与worker拒绝通过，详细证据归delivery-runtime.md。外部连接用户入口、托管primary、Dashboard与浏览器宿主由后续检查点承接，不勾选整体Acceptance，原后置范围不变。
+
+- 2026-11-15：用户继续授权托管角色检查点B；显式primary/默认worker、实例+角色控制约束、远端worker核对与primary保护、群调度等待控制发布已实现。Root独立源码与真实SEA双CLI/群/Cron/原生历史及待派群恢复、加密SSH误指primary不接管和正常worker生命周期验证通过；具体证据和本机平台/Node+script远端限制归delivery-runtime.md。下一阶段安全连接入口及Dashboard/浏览器宿主由本任务承接，Acceptance保持未勾选，既定后置范围不变。
