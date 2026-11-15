@@ -1,4 +1,4 @@
-import { build } from "esbuild";
+import { build, version as esbuildVersion } from "esbuild";
 import { createHash } from "node:crypto";
 import { createRequire, isBuiltin } from "node:module";
 import { mkdtemp, readFile, writeFile, copyFile, chmod, lstat, realpath, rm } from "node:fs/promises";
@@ -160,8 +160,8 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       config,
       JSON.stringify(
         {
-          main,
-          output: blob,
+          main: "main.cjs",
+          output: "sea.blob",
           disableExperimentalSEAWarning: true,
           useSnapshot: false,
           useCodeCache: false,
@@ -172,7 +172,7 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       ),
       { mode: 0o600 },
     );
-    runBuild(checkedNode, ["--experimental-sea-config=" + config]);
+    runBuild(checkedNode, ["--experimental-sea-config=" + config], { cwd: work });
     await copyFile(checkedNode, binary);
     await chmod(binary, 0o700);
     const postject = join(dirname(require.resolve("postject/package.json")), "dist/cli.js");
@@ -184,12 +184,21 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       "--sentinel-fuse",
       "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
     ]);
-    const smokeArgs = target === "server" ? ["service", "status", "--data-dir", join(work, "smoke-data")] : ["--help"];
-    const smokeOutput = runBuild(binary, smokeArgs, {
-      cwd: work,
-      timeout: 10000,
-      env: { ...buildEnvironment(), PATH: work, HOME: work, TMPDIR: work },
-    });
+    // Managed IPC paths have a strict byte budget independent of the distribution/install path.
+    const smokeDirectory = await mkdtemp(join(await realpath(tmpdir()), "cwb-smoke-"));
+    let smokeOutput;
+    try {
+      await chmod(smokeDirectory, 0o700);
+      const smokeArgs =
+        target === "server" ? ["service", "status", "--data-dir", join(smokeDirectory, "data")] : ["--help"];
+      smokeOutput = runBuild(binary, smokeArgs, {
+        cwd: smokeDirectory,
+        timeout: 10000,
+        env: { ...buildEnvironment(), PATH: smokeDirectory, HOME: smokeDirectory, TMPDIR: smokeDirectory },
+      });
+    } finally {
+      await rm(smokeDirectory, { recursive: true, force: true });
+    }
     if (target === "server") {
       const reply = JSON.parse(smokeOutput.trim());
       if (reply.ok !== true || reply.operation !== "status" || reply.status?.phase !== "stopped")
@@ -205,6 +214,8 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       reviewedBase: profile === "release" ? structuredClone(reviewed) : undefined,
       nativeAudit,
       lockSha256,
+      bundleSha256: createHash("sha256").update(result.outputFiles[0].contents).digest("hex"),
+      toolVersions: { esbuild: esbuildVersion, postject: require("postject/package.json").version },
       buildId,
       binary,
       work,

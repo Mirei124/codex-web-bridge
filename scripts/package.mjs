@@ -1,3 +1,4 @@
+import { packageServer } from "./package-server.mjs";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const plans = {
@@ -8,17 +9,6 @@ const plans = {
     uiEntry: "apps/web/dist/desktop.html",
     targetSystems: ["Linux", "macOS"],
     capability: "Existing Electron workbench; distribution packaging is not implemented.",
-  },
-  server: {
-    distributionPreference: "single-executable",
-    technicalPrototype: {
-      platform: "linux-x64",
-      build: "pnpm prototype:server --node ABSOLUTE_NODE --output ABSOLUTE_FILE",
-      scope: "SEA prototype; not a release package",
-    },
-    entry: "apps/server/dist/runtime/cli.js",
-    sources: ["apps/server/src/runtime"],
-    capability: "Runtime CLI with explicit direct HTTP origin; installation packaging is not implemented.",
   },
   dashboard: {
     distributionPreference: "single-executable",
@@ -35,9 +25,16 @@ const plans = {
   },
 };
 const args = process.argv.slice(2);
-if (args.length === 1 && args[0] === "--help") {
+if (args[0] === "server") {
+  try {
+    await packageServer(args.slice(1));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 2;
+  }
+} else if (args.length === 1 && args[0] === "--help") {
   console.info(
-    "Usage: node scripts/package.mjs <desktop|server|dashboard> [--plan]\nOnly explicit --plan succeeds; no installer or archive is produced.",
+    "Usage: node scripts/package.mjs <desktop|server|dashboard> [--plan]\nServer supports an explicit linux-x64 single-executable build. Other targets only support --plan; no installer is produced.",
   );
 } else if (
   args.length < 1 ||

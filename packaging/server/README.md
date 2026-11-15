@@ -1,160 +1,135 @@
-# Server CLI delivery boundary
+# Linux Server single-executable package
 
-The existing runtime CLI is `apps/server/dist/runtime/cli.js`. Its execution,
-persistence and SSH management are shared with the desktop runtime.
-
-Target architectures: Linux x64 and macOS arm64. A single-file executable is the
-preferred CLI distribution. A Linux SEA prototype is implemented below; formal
-release installation and cross-platform native dependency policies remain undecided.
-
-`pnpm build:server` builds its workspace dependencies. `pnpm package:server --plan`
-reports this boundary; packaging without `--plan` fails explicitly.
-No remote installer or formal release archive is implemented here. Release package
-formats and the complete cross-platform dependency policy remain undecided. The Server delivery excludes the old Bridge, reference Demo and user data.
-
-## Linux x64 SEA technical prototype
-
-`pnpm prototype:server --node /absolute/node22 --output /absolute/new-server-file`
-builds a real SEA using the supplied Node 22 executable for both blob generation and
-the copied base. The output must not already exist. This is a technical prototype,
-not the formal `package:server` delivery command or an installer.
-
-The prototype bundles the Server, Claude SDK and SQLite asset. It does not require
-Node or repository `node_modules` on the runtime PATH. Codex, Claude and system SSH
-tools remain user-provided. No engine is downloaded. Standalone Chromium hosting is
-out of scope: browser capability requires a trusted same-machine Electron provider;
-independent same-machine binding uses an explicit private descriptor and authenticated local IPC.
-Ordinary attached Electron and Dashboard clients see read-only browser state.
-Optional SSH/WebSocket native accelerators are excluded; their JS/WASM fallback
-has been exercised through real encrypted SSH management.
-
-SQLite is hash-checked and extracted into an owned 0700 build-version directory
-under the resolved temporary directory, with a 0600 asset file. Symlinks, corrupt
-bytes and permissive cache paths fail closed rather than being overwritten. Native
-loading pins the validated file descriptor through Linux `/proc/self/fd`.
-`pnpm test:sea` exercises extraction, concurrent publication and path-race protection.
-
-Independent validation used Node 22.22.1 on non-root Debian 12, without Node on PATH,
-repository files, `node_modules` or external network access: HTTP/SQLite persistence,
-real Codex/Claude protocols against a controlled local model, history restore,
-service self-launch/status/strict stop, and cache rejection all passed. This does not
-establish a macOS arm64 binary, minimum supported Linux baseline, signing or installation.
-The builder's own smoke check validates SEA entry startup; it does not substitute for
-these full runtime checks.
-
-The runtime self-launch path distinguishes a Node script from a SEA executable.
-Remote device registration accepts either the current Node executable and runtime
-script fields, or an explicit `launch: {kind: "single-executable", executable:
-"/absolute/cwb-server"}`. These modes are mutually exclusive; a filename extension
-never selects a mode. Current Node registrations remain readable without migration.
-Both use the fixed private `service credential-read` command over SSH; the remote
-CLI must include that command even for an existing Node registration. An older
-deployment is rejected with an update/permissions hint, without falling back to
-Node evaluation. They then access
-the explicit application HTTP origin directly. No `node -e` credential reader or
-application API SSH forwarding is used. Formal packaging still fails explicitly
-without `--plan`.
-
-## Managed roles
-
-Managed `service start` defaults to `worker`. Use `--role primary` explicitly to
-start a coordinator for primary clients; `--role worker` is also accepted explicitly.
-The role is a launch argument, not a saved preference: starting a primary again after
-stop requires `--role primary` again. A foreground Server remains primary; passing
-managed-only role options to the foreground entry is rejected.
-
-`service status` and `service stop` accept an optional `--role primary|worker` fence.
-Stop can also bind `--instance-id UUID`. Wrong roles, wrong identities and invalid
-options are rejected before a stop is sent. An already running instance is never
-changed by another start command. Discovery and bound control receipts include role.
-Primary coordination and Cron begin only after the managed control socket and private
-discovery record are ready.
-
-SSH device management always requests and accepts `worker`, checks status before
-claiming a new launch, and cannot adopt or stop a primary. Missing/unknown live roles
-are unconfirmed, not assumed to be workers. The no-instance stopped receipt is a
-separate exact response, not a role-bearing live service.
-
-## Business HTTP listener
-
-Foreground and managed `service start` accept `--bind 0.0.0.0|127.0.0.1`
-(default `0.0.0.0`) and `--public-origin http://host:port` or
-`--public-origin https://host:port`. Network access requires an explicit public
-origin. Without it only the actual loopback probe is accepted, even when listening
-on all interfaces. Other bind addresses are rejected so the private probe remains
-reachable. An owned Electron Server explicitly uses `127.0.0.1`.
-
-For example, after building:
+The formal source packaging command supports **Linux x64**. It includes the reviewed
+Node runtime, SQLite and server SDK dependencies. Codex/Claude CLIs and their login
+remain user-provided. macOS arm64 is planned; its formal package is not implemented.
+Dashboard and Electron distribution packaging remain separate and gated.
 
 ```sh
-node apps/server/dist/runtime/cli.js service start --role primary \
-  --data-dir /absolute/server-data --token-file /absolute/server-token \
-  --port 43123 --public-origin https://server.example.test
+pnpm package:server --plan
+pnpm package:server --target linux-x64 \
+  --node /absolute/reviewed-node22.22.1 \
+  --output-dir /absolute/new-server-package
 ```
 
-TLS is provided by your reverse proxy; the application itself serves HTTP. Preserve
-the original public Host, disable SSE buffering, and disable upstream retries for
-writes. Forwarded headers do not change the permitted authority. Origins contain no
-path, credentials, query, fragment or wildcard; standard ports are canonicalized.
-The private discovery address remains the actual `127.0.0.1` listener port, separate
-from the configured public origin and proxy port. Internal browser/CDP, tool and daemon
-control endpoints remain private. Ordinary API Bearer credentials cannot authorize
-human browser takeover or review writes.
+The base must match [reviewed-bases.json](../../scripts/sea/reviewed-bases.json),
+including the official executable SHA256. The builder copies and hashes it before
+execution; it does not accept any system Node merely because its major version
+matches. The source manifest records the official archive/checksum URL, archive
+hash and immutable Docker source. No download, remote installer, automatic updater
+or external release publication is performed.
 
-## Independent same-machine browser binding
+The source checkout needs its frozen pnpm dependencies and binutils `readelf`.
+The output parent must already be a real writable directory; the destination must
+not exist, including as an empty directory, file or symlink. Build staging is private
+and under the same parent. A separate short temporary directory is used for managed
+status smoke, so a long distribution path does not change the runtime IPC data-dir
+limit. Missing, duplicate, unsupported or conflicting options fail explicitly.
 
-An independent foreground primary and `service start --role primary` publish a
-private browser-provider descriptor. Foreground stdout reports
-`Local browser binding: ABSOLUTE_PATH`; managed start/status/stop metadata uses
-`browserBindingDescriptorPath`. This path is not included in HTTP health, identity
-or snapshot DTOs. Workers and Electron's inherited owned-parent IPC mode do not
-publish an endpoint.
+The completed directory contains:
 
-Descriptors are per runtime under an owned 0700 `browser-bindings` subdirectory;
-existing user directory permissions are never silently changed. The bootstrap key
-and Unix socket live in a short canonical private temporary directory. A Node
-provider can authenticate with the separate local protocol and install the native
-browser IPC adapter. This checkpoint does not yet connect Electron's attached UI.
-Ordinary HTTP credentials cannot register a provider or authorize manual browser
-operations. Human operations use only the authenticated fixed local RPC methods.
+- `cwb-server`: the executable (0755).
+- `SHA256SUMS`: the executable SHA256.
+- `manifest.json`: versioned build and artifact hashes, reviewed base provenance,
+  SQLite ABI/ELF audit, bundle/lock hashes, tool and dependency versions, original
+  notice hashes, external dependencies and the automatic validation scope.
+- `THIRD_PARTY_NOTICES.txt`: original vendor declarations and metadata. Node's
+  original LICENSE is preserved from the hash-verified official archive; Node 22
+  does not provide a `--license` CLI option. Custom SDK license declarations are
+  preserved, not relabeled as MIT or replaced with a new legal interpretation.
+- `README.txt`: runtime, dependency, upgrade and cache instructions.
 
-Provider detach confirms the original host's close before recording its stop proof.
-It does not stop the independent Server, its non-browser executions or Cron. Server
-stop seals new binding/manual requests, retains the original channel for close ACKs,
-and drains callbacks before releasing transport, HTTP, database and runtime locks.
-Failed confirmation retains the recovery path for an explicit retry. Restart creates
-fresh per-runtime credentials; stale descriptors are not migrated or reused.
+Publication reserves a new directory exclusively, links each complete staged inode
+without overwriting, and writes `manifest.json` last as the completion marker.
+This is per-file no-clobber, not a group-atomic rename. On failure, rollback removes
+only this attempt's matching inodes and its empty directory. Foreign content added
+concurrently is preserved. Consumers should require the final manifest and verify
+artifact hashes before use. No user data or engine login is included.
 
-## Private worker credential command
+## Running and manual upgrades
 
-`cwb-server service credential-read --data-dir /absolute/private-data --role worker
---instance-id UUID --token-file /absolute/private-token` is a fixed read-only command
-for a trusted SSH caller. It validates the same ready, healthy worker before and
-after a bounded credential read. It never starts or stops a service. Success emits
-one private JSON receipt containing the token; do not forward or log it in a UI.
-Unsafe permissions, symlinks, wrong identity, malformed credentials or failed
-status checks produce a fixed safe error without paths or credential fragments.
-The remote manager uses this command in both supported launch modes; the reply
-is validated against the connected worker instance before an HTTP request.
+The Server needs no system Node or repository `node_modules` at runtime. Debian 12
+with glibc 2.36 is the compatibility target. The packaging command verifies the
+reviewed base, x64 ELF dependencies, SQLite under the same Node ABI, the closed
+bundle and an isolated entry smoke. Full engine, persistence, daemon, SSH and
+browser-provider validation is independent and should be tied to `binarySha256`;
+the manifest does not claim the packaging command ran those checks.
 
-## Shared builder and reviewed release profile
+Provide absolute executable paths with `--codex /absolute/codex` and/or
+`--claude /absolute/claude`. Missing CLIs stay unavailable; none is downloaded.
+Git workspace inspection requires system Git. SSH fingerprint scanning requires
+system `ssh-keyscan`; SSH transport libraries are bundled. These tools are required
+only for their corresponding features.
 
-The prototype CLI delegates to `scripts/sea/build.mjs`. Its Node API
-`buildSea({target: "server", node: ABSOLUTE_NODE, profile: "release"})` builds only
-inside a private staging directory and returns the binary and report. This profile
-is preparation for the formal package command; it does not publish an installer
-or change `package:server` yet.
+```sh
+./cwb-server --help
+./cwb-server service start --role primary \
+  --data-dir /absolute/private-data --token-file /absolute/private-token \
+  --port 43123 --public-origin https://server.example.test
+./cwb-server service status --data-dir /absolute/private-data --role primary
+./cwb-server service stop --data-dir /absolute/private-data --role primary \
+  --instance-id UUID_FROM_STATUS
+```
 
-The reviewed base manifest pins the official Node 22.22.1 Linux x64 executable and
-archive SHA256, official checksum URL and immutable Docker source. The base is
-copied and hashed before any execution. Metadata, blob generation, injection and
-smoke all use that same private copy with Node/loader injection variables removed.
-A system Node with the same major version is not accepted as a reviewed base.
+Managed services default to worker. A primary requires explicit `--role primary`
+every start; role is not inferred or restored as a saved preference. Existing
+instances are never changed by another start. Wrong roles, identities or invalid
+options are rejected before stop. Primary coordination and Cron start only after
+managed control and discovery are ready.
 
-Release-profile builds require binutils `readelf`. Both Node and SQLite must be
-x64 ELF files with only listed platform libraries and requirements no newer than
-Debian 12's glibc/libstdc++ baseline. SQLite is also loaded under the selected
-Node ABI and tested with in-memory SQL. Hashes, audits and the closed bundled
-input list appear in the report. A bounded entry smoke retains exit status and
-signal on failure, but is not a substitute for independent clean-system runtime,
-SDK, SSH and browser-provider verification. macOS is still gated.
+Before replacing the executable, explicitly stop the original instance and confirm
+stopped state. If stop is unconfirmed, inspect and retry; do not replace or kill a
+running instance to claim success. Preserve its data directory, token, configuration
+and native histories. Copy/install the verified new executable at the chosen
+absolute path, then start explicitly with the intended role and existing data paths.
+
+## Browser and business HTTP boundaries
+
+An independent primary publishes a private local binding descriptor. A same-machine
+Electron explicitly authenticates to it and supplies its Chromium environment;
+ordinary attached Electron/Dashboard clients read browser state only. Public HTTP
+bearer access cannot grant human takeover. Standalone Chromium hosting, remote
+page/input streams and cross-device browser invocation are out of scope.
+
+The default bind is `0.0.0.0`; only `0.0.0.0` and `127.0.0.1` are supported.
+Network access requires an explicit HTTP or HTTPS `--public-origin`. Without it,
+only a real loopback probe is accepted. TLS is supplied by the user's reverse proxy:
+preserve Host, disable SSE buffering and upstream write retries. Forwarded headers
+do not change authority. A private probe remains reachable at loopback; internal
+MCP, CDP and daemon control are never exposed as public application listeners.
+
+SSH device registration accepts the current Node + script fields or the mutually
+exclusive explicit `launch: {kind: "single-executable", executable: "/absolute/cwb-server"}`.
+Current Node registrations remain usable without migration. Both launch modes use
+the fixed private `service credential-read --data-dir ABS --role worker
+--instance-id UUID --token-file ABS` command. The remote CLI must support it; an old
+deployment gets an update/permissions hint, with no fallback to `node -e`.
+SSH verifies host keys and manages lifecycle; application requests use the configured
+HTTP origin directly. The manager requests worker role and cannot adopt or stop a
+primary. Credentials remain private, and status/stop preserve instance fences.
+
+## Shared SEA tools and native cache
+
+`pnpm prototype:server --node /absolute/node22 --output /absolute/new-file` remains
+an experimental interface to the shared builder. `prototype:dashboard` remains
+help-only and does not embed or verify WebUI assets. These prototype commands are
+separate from the formal Linux Server package.
+
+`buildSea({target: "server", node: ABS, profile: "release"})` builds in a private
+workspace and returns a binary/report to its caller. Metadata, blob generation,
+injection and smoke use the same copied reviewed Node, with Node/loader injection
+variables cleared. Failure diagnostics preserve exit status, signal and bounded
+stdout/stderr. ELF requirements newer than the reviewed baseline or extra system
+SQLite/Node-library dependencies fail closed. Optional SSH/WebSocket native
+accelerators are excluded in favor of bundled JS/WASM fallbacks.
+
+SQLite is extracted under the resolved temporary directory into an owned per-UID,
+build-version cache. Directories are 0700 and assets 0600. Hashes and inode identity
+are checked, Linux native loading pins `/proc/self/fd`, and corrupt, linked or overly
+permissive entries are rejected without being silently repaired. These Linux checks
+do not establish macOS support.
+
+`pnpm test:sea` runs helper, publication, notice and cache regressions. Set
+`CWB_TEST_REVIEWED_NODE=/absolute/reviewed-node22.22.1` to also run the real public
+CLI long-output-path package/hash/canary regression; without that explicit build
+input the integration case is reported skipped, not passed.

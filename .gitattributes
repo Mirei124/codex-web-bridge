@@ -1,0 +1,2 @@
+# Preserve the reviewed upstream license bytes, including upstream whitespace.
+scripts/sea/licenses/node-v22.22.1-LICENSE -text -whitespace
