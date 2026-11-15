@@ -20,6 +20,7 @@ export interface BrowserToolScope {
   attempt: number;
   leaseId: string;
   generation?: string;
+  providerGeneration?: string;
   snapshotGeneration?: string;
 }
 interface Work {
@@ -48,15 +49,22 @@ export class BrowserToolCommands {
   private bytes = 0;
   private sealed = false;
   private inspections = new Set<() => void>();
+  private inspectionFlights = new Set<Promise<BrowserMcpResult>>();
   constructor(
     private readonly options: {
       store: RuntimeStorage;
       browsers: BrowserService;
-      host: BrowserCommandHostPort;
+      host: BrowserCommandHostPort | (() => BrowserCommandHostPort | undefined);
       check(scope: BrowserToolScope): void;
       write<T>(operation: () => T): T;
     },
   ) {}
+  private host(request: BrowserCommandRequest): BrowserCommandHostPort {
+    const host = typeof this.options.host === "function" ? this.options.host() : this.options.host;
+    if (!host || host.instanceId !== request.hostInstanceId)
+      throw new RuntimeServiceError("原浏览器命令宿主已失效，不能分派给新提供者。", 409);
+    return host;
+  }
   private key(scope: BrowserToolScope, id: string): string {
     return JSON.stringify([scope.agentId, scope.executionId, scope.attempt, id]);
   }
@@ -180,7 +188,7 @@ export class BrowserToolCommands {
     }
   }
   async drain(): Promise<void> {
-    await Promise.allSettled([...this.tails.values()]);
+    await Promise.allSettled([...this.tails.values(), ...this.inspectionFlights]);
   }
   release(executionId: string, attempt: number): void {
     for (const work of this.rpc.values())
@@ -280,6 +288,7 @@ export class BrowserToolCommands {
       this.options.check(scope);
       if (work.cancelled) throw new RuntimeServiceError("网页请求已取消。", 409);
       this.options.browsers.assertCommandScope(request);
+      const host = this.host(request);
       this.mark(work, "sent");
       this.options.check(scope);
       if (work.cancelled) throw new RuntimeServiceError("网页请求已取消。", 409);
@@ -290,7 +299,7 @@ export class BrowserToolCommands {
       });
       work.sent = true;
       try {
-        receipt = await Promise.race([this.options.host.runCommand(request), interrupted]);
+        receipt = await Promise.race([host.runCommand(request), interrupted]);
       } finally {
         work.abort = undefined;
       }
@@ -335,7 +344,16 @@ export class BrowserToolCommands {
         }),
       );
   }
-  async receipt(scope: BrowserToolScope, id: string): Promise<BrowserMcpResult> {
+  receipt(scope: BrowserToolScope, id: string): Promise<BrowserMcpResult> {
+    const work = this.inspectReceipt(scope, id);
+    this.inspectionFlights.add(work);
+    void work.then(
+      () => this.inspectionFlights.delete(work),
+      () => this.inspectionFlights.delete(work),
+    );
+    return work;
+  }
+  private async inspectReceipt(scope: BrowserToolScope, id: string): Promise<BrowserMcpResult> {
     this.options.check(scope);
     if (this.sealed) return text({ requestId: id, state: "unknown", message: "浏览器服务正在关闭。" }, true);
     const value = this.options.store.browsers.commandIntent(scope.executionId, scope.attempt, id),
@@ -355,7 +373,7 @@ export class BrowserToolCommands {
     });
     this.inspections.add(abort);
     try {
-      const receipt = await Promise.race([this.options.host.inspectCommand(work.request), interrupted]);
+      const receipt = await Promise.race([this.host(work.request).inspectCommand(work.request), interrupted]);
       if (this.sealed || !receipt) return text({ requestId: id, state: "unknown", resultAvailable: false });
       this.options.check(scope);
       if (!isBrowserCommandReceipt(receipt) || !browserCommandReceiptMatches(work.request, receipt))

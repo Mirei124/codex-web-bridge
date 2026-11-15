@@ -409,3 +409,90 @@ it("rejects public bearer human controls on routed/encoded forms and permits onl
   ).toBe(403);
   expect(take).toHaveBeenCalledOnce();
 });
+
+it("never renews an owned HTTP manual capability through provider replacement or a late first provider", async () => {
+  for (const initial of [true, false]) {
+    const f = await setup(initial);
+    const app = buildRuntimeApi({ service: f.service, token, localBrowserControlCapability });
+    cleanup.push(() => app.close());
+    if (initial) await f.service.detachBrowserProvider(f.host.instanceId);
+    f.service.attachBrowserProvider({ ...f.host, instanceId: "replacement-host" });
+    const operation = vi.spyOn(f.service.browsers, "takeOver");
+    const result = await app.inject({
+      method: "POST",
+      url: "/browsers/agents/a/takeovers",
+      headers: ownedHeaders,
+      payload: { id: "take", expectedRevision: 1, expectedLeaseId: "lease" },
+    });
+    expect(result.statusCode).toBe(403);
+    expect(operation).not.toHaveBeenCalled();
+  }
+});
+
+it("issues browser MCP only for later attempts, retires old provider authority and preserves its redaction secrets", async () => {
+  const f = await setup(false);
+  await f.service.browserTools.start();
+  f.service.submit({ id: "ordinary", conversationId: "c1", input: "ordinary task" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(1));
+  expect(f.service.browserTools.compose(f.starts[0].request, {}, []).mcpServers).toEqual({});
+  const provider = {
+    ...f.host,
+    instanceId: "dynamic-provider",
+    runCommand: vi.fn(async (request: BrowserCommandRequest): Promise<BrowserCommandReceipt> => ({
+      id: request.id,
+      generation: request.generation,
+      state: "applied",
+      result: { kind: "json", data: { refs: {} }, snapshotId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" },
+    })),
+    inspectCommand: vi.fn(async (request: BrowserCommandRequest): Promise<BrowserCommandReceipt> => ({
+      id: request.id,
+      generation: request.generation,
+      state: "unknown",
+    })),
+  };
+  f.service.attachBrowserProvider(provider);
+  expect(f.service.browserTools.compose(f.starts[0].request, {}, []).mcpServers).toEqual({});
+  f.service.createAgent({ id: "b", engine: "codex" });
+  configureFixtureAgent(f.service, "b");
+  f.service.createConversation({ id: "c-b", agentId: "b", cwd: "/tmp" });
+  f.service.submit({ id: "browser-attempt", conversationId: "c-b", input: "browser task" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(2));
+  const mcp = f.service.browserTools.compose(f.starts[1].request, {}, []).mcpServers.cwb_internal_browser;
+  if (!mcp || mcp.transport !== "http") throw Error("Browser MCP missing");
+  const secret = mcp.headers!.Authorization!.slice(7);
+  const initialized = await fetch(mcp.url, {
+    method: "POST",
+    headers: { ...mcp.headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 0,
+      method: "initialize",
+      params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "fixture", version: "1" } },
+    }),
+  });
+  expect(initialized.status).toBe(200);
+  const call = (id: number) =>
+    fetch(mcp.url, {
+      method: "POST",
+      headers: { ...mcp.headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: { name: "snapshot", arguments: { requestId: "read" } },
+      }),
+    });
+  const snapshot = await call(1);
+  expect(snapshot.status).toBe(200);
+  expect((await snapshot.json()).result.isError).not.toBe(true);
+  expect(provider.runCommand).toHaveBeenCalledOnce();
+  await f.service.detachBrowserProvider(provider.instanceId);
+  f.service.attachBrowserProvider({ ...provider, instanceId: "new-provider" });
+  expect((await call(2)).status).toBe(401);
+  expect(f.service.browserTools.secrets("browser-attempt")).toContain(secret);
+  expect(f.store.execution("ordinary")?.status).toBe("running");
+  expect(f.store.execution("browser-attempt")?.status).toBe("running");
+  for (const work of f.starts) work.resolve({ output: "completed normally" });
+  await vi.waitFor(() => expect(f.store.execution("ordinary")?.status).toBe("completed"));
+  await vi.waitFor(() => expect(f.store.execution("browser-attempt")?.status).toBe("completed"));
+});

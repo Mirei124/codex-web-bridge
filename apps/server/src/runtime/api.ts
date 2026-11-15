@@ -95,12 +95,15 @@ export function buildRuntimeApi({
   registerGroupApi(app, service.groups);
   if (localBrowserControlCapability !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(localBrowserControlCapability))
     throw Error("Invalid private browser control capability");
+  const browserControlGeneration = service.browsers.providers.generation;
   registerBrowserApi(
     app,
     service.browsers,
     (value) =>
       typeof value === "string" &&
       !!localBrowserControlCapability &&
+      !!browserControlGeneration &&
+      service.browsers.providers.matches(browserControlGeneration) &&
       service.browsers.acceptsContinuations &&
       sameToken(value, localBrowserControlCapability),
   );

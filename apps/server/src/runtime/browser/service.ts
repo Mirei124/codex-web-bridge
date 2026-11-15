@@ -1,3 +1,4 @@
+import { BrowserProviderRegistry } from "./provider-registry.js";
 import { randomUUID, createHash } from "node:crypto";
 import type {
   BrowserControlReceipt,
@@ -27,13 +28,15 @@ interface Options {
 const validId = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
 /** IDs correlate proofs; none are bearer capabilities. Host authorization is trusted injection only. */
 export class BrowserService {
+  readonly providers: BrowserProviderRegistry;
   private sealed = false;
   private hostOnline = true;
   private unsubscribeHost?: () => void;
   private readonly settlements = new Map<string, Promise<void>>();
   private readonly flights = new Map<string, Promise<BrowserSnapshot>>();
   constructor(private readonly options: Options) {
-    if (options.host && !validId(options.host.instanceId)) throw new Error("Invalid trusted browser host identity");
+    this.providers = new BrowserProviderRegistry(options.host, options.instanceId);
+    this.hostOnline = this.providers.available;
     for (const state of options.store.browsers.states())
       if (state.phase !== "idle")
         options.write(() =>
@@ -49,13 +52,45 @@ export class BrowserService {
             state.revision,
           ),
         );
-    this.unsubscribeHost = options.host?.onDisconnected?.(() => {
+    this.unsubscribeHost = this.providers.onLost((instanceId) => {
       try {
-        options.write(() => this.hostDisconnected(options.host!.instanceId));
+        options.write(() => this.hostDisconnected(instanceId));
       } catch {
         this.sealed = true;
-      } // RuntimeService.write already records persistence faults; never escape an IPC callback.
+      }
     });
+  }
+  /** Trusted injection only. A new provider never changes an old lease or continuation. */
+  attachProvider(host: BrowserHostPort): string {
+    this.options.assertWritable();
+    if (this.sealed) throw new RuntimeServiceError("浏览器服务已封闭。", 503);
+    const generation = this.providers.attach(host);
+    this.hostOnline = this.providers.available;
+    return generation;
+  }
+  detachProvider(hostInstanceId: string, drainCommands: () => Promise<void> = async () => {}): Promise<void> {
+    this.options.assertWritable();
+    if (this.sealed) return Promise.reject(new RuntimeServiceError("浏览器服务已封闭。", 503));
+    return this.providers.detach(
+      hostInstanceId,
+      async () => {
+        await Promise.allSettled([...this.flights.values(), ...this.settlements.values()]);
+        await drainCommands();
+      },
+      () => {
+        for (const state of this.options.store.browsers.states())
+          if (state.hostInstanceId === hostInstanceId && !stopped(state))
+            this.save(
+              {
+                ...state,
+                revision: state.revision + 1,
+                phase: "fenced",
+                stopProof: { hostInstanceId, runtimeInstanceId: this.options.instanceId },
+              },
+              state.revision,
+            );
+      },
+    );
   }
   list(): BrowserSnapshot[] {
     return this.options.store.agents().map((agent) => this.snapshot(agent.id));
@@ -70,9 +105,9 @@ export class BrowserService {
     const unavailable =
       !!state.hostInstanceId &&
       !stopped(state) &&
-      (!this.hostOnline || state.hostInstanceId !== this.options.host?.instanceId);
+      (!this.hostOnline || state.hostInstanceId !== this.providers.host?.instanceId);
     return {
-      available: !!this.options.host && this.hostOnline && !this.sealed,
+      available: this.providers.available && this.hostOnline && !this.sealed,
       review: this.review(agentId),
       state: unavailable
         ? { ...state, phase: "fenced", error: "浏览器宿主不可用或实例已变化，旧租约不会恢复。" }
@@ -122,7 +157,7 @@ export class BrowserService {
       kind: "grant",
       agentId,
       owner: context,
-      hostInstanceId: this.options.host!.instanceId,
+      hostInstanceId: this.providers.host!.instanceId,
       runtimeInstanceId: this.options.instanceId,
     };
     return this.begin(state, request, "claiming");
@@ -146,7 +181,7 @@ export class BrowserService {
     return !this.sealed;
   }
   get acceptsContinuations(): boolean {
-    return !this.sealed && !!this.options.host && this.hostOnline;
+    return !this.sealed && this.providers.available && this.hostOnline;
   }
   completeTakeover(
     agentId: string,
@@ -244,7 +279,7 @@ export class BrowserService {
       );
     }
     this.writable();
-    if (state.hostInstanceId !== this.options.host!.instanceId)
+    if (state.hostInstanceId !== this.providers.host!.instanceId)
       throw new RuntimeServiceError("宿主实例已变化，缺少旧宿主停止证明。", 409);
     const request: BrowserControlRequest = {
       id: randomUUID(),
@@ -346,7 +381,7 @@ export class BrowserService {
       state.owner.leaseId !== input.expectedLeaseId ||
       !["leased", "fenced"].includes(state.phase) ||
       !state.generation ||
-      state.hostInstanceId !== this.options.host!.instanceId
+      state.hostInstanceId !== this.providers.host!.instanceId
     )
       throw new RuntimeServiceError("浏览器占用已变化，请重新读取并核对。", 409);
     const previous = state.actionId ? this.options.store.browsers.operation(state.actionId) : undefined;
@@ -375,9 +410,9 @@ export class BrowserService {
       throw new RuntimeServiceError("控制记录不属于当前浏览器状态。", 409);
     if (operation.request.kind === "finish" && stopped(state))
       return Promise.resolve(this.completeStopped(state, this.continuation(state.continuationId!)));
-    this.writable();
-    if (operation.request.hostInstanceId !== this.options.host!.instanceId)
+    if (this.providers.host && operation.request.hostInstanceId !== this.providers.host.instanceId)
       throw new RuntimeServiceError("浏览器宿主实例已变化，不能以新实例确认旧操作。", 409);
+    this.writable();
     return this.run(agentId, async () => {
       const receipt = await this.observe(operation.request, true);
       return this.finish(operation, receipt, true);
@@ -433,7 +468,7 @@ export class BrowserService {
       stopped(state)
     )
       return;
-    if (!this.options.host || this.options.host.instanceId !== state.hostInstanceId)
+    if (!this.providers.host || this.providers.host.instanceId !== state.hostInstanceId)
       throw new RuntimeServiceError("浏览器旧占用尚无收尾证明。", 503);
     let previous = state.actionId ? this.options.store.browsers.operation(state.actionId) : undefined;
     if (!state.generation || previous?.state === "pending" || previous?.state === "unknown") {
@@ -502,7 +537,7 @@ export class BrowserService {
       )
       .digest("hex");
     const liveOwner =
-      !!state?.owner && state.hostInstanceId === this.options.host?.instanceId && this.hostOnline && !stopped(state);
+      !!state?.owner && state.hostInstanceId === this.providers.host?.instanceId && this.hostOnline && !stopped(state);
     return {
       fingerprint,
       records: values.map(({ requestId, executionId, attempt, kind, state }) => ({
@@ -579,7 +614,7 @@ export class BrowserService {
   }
   /** Trusted transport notification only; never registered as a public HTTP endpoint. */
   hostDisconnected(instanceId: string): void {
-    if (instanceId !== this.options.host?.instanceId) return;
+    if (instanceId !== this.providers.host?.instanceId) return;
     this.hostOnline = false;
     for (const state of this.options.store.browsers.states())
       if (state.hostInstanceId === instanceId && !stopped(state)) {
@@ -597,11 +632,16 @@ export class BrowserService {
   }
   async close(): Promise<void> {
     this.seal();
+    // A pending explicit detach owns its proof writes. Wait before reading final state or closing storage.
+    const detach = this.providers.pendingDetach;
+    if (detach) await Promise.allSettled([detach]);
+    // A rejected detach is still rejected to its caller; this stop independently verifies the original host below.
     const results = await Promise.allSettled([...this.flights.values()]);
     const errors = results
       .filter((value): value is PromiseRejectedResult => value.status === "rejected")
       .map((value) => value.reason);
-    const host = this.hostOnline || this.options.host?.canCloseDisconnected === true ? this.options.host : undefined;
+    const host =
+      this.hostOnline || this.providers.host?.canCloseDisconnected === true ? this.providers.host : undefined;
     const owned = this.options.store.browsers.states().filter((state) => state.hostInstanceId && !stopped(state));
     for (const state of owned)
       if (state.phase !== "fenced")
@@ -663,7 +703,7 @@ export class BrowserService {
   }
   private async observe(request: BrowserControlRequest, inspect: boolean): Promise<BrowserControlReceipt | undefined> {
     try {
-      const host = this.options.host!;
+      const host = this.providers.host!;
       if (!this.hostOnline || host.instanceId !== request.hostInstanceId) return undefined;
       const response = await timeout(
         Promise.resolve().then(() => {
@@ -693,7 +733,7 @@ export class BrowserService {
     receipt: BrowserControlReceipt | undefined,
     inspect: boolean,
   ): BrowserSnapshot {
-    if (!this.hostOnline || this.options.host?.instanceId !== operation.request.hostInstanceId) receipt = undefined;
+    if (!this.hostOnline || this.providers.host?.instanceId !== operation.request.hostInstanceId) receipt = undefined;
     const state = this.options.store.browsers.state(operation.request.agentId)!;
     if (
       operation.request.kind === "grant" &&
@@ -813,7 +853,7 @@ export class BrowserService {
   }
   private writable(): void {
     this.options.assertWritable();
-    if (this.sealed || !this.hostOnline || !this.options.host)
+    if (this.sealed || !this.hostOnline || !this.providers.available)
       throw new RuntimeServiceError("同设备桌面浏览器宿主不可用。", 503);
   }
 }

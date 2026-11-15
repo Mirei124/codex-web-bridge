@@ -6,7 +6,6 @@ import {
   isBrowserCommand,
   type BrowserCommand,
   type BrowserCommandHostPort,
-  type BrowserHostPort,
   type EngineStartRequest,
   type NativeMcpServer,
   type NativeSkill,
@@ -30,7 +29,6 @@ interface Options {
   store: RuntimeStorage;
   directory: string;
   browsers: BrowserService;
-  host?: BrowserHostPort;
   assertWritable(): void;
   write<T>(operation: () => T): T;
   active(executionId: string, attempt: number): boolean;
@@ -47,7 +45,9 @@ const text = (value: unknown, isError = false): BrowserMcpResult => ({
 });
 /** Local execution-attempt authority. Never registered on the public runtime API or remote worker. */
 export class BrowserTools {
-  private readonly host?: BrowserCommandHostPort;
+  private get host(): BrowserCommandHostPort | undefined {
+    return this.options.browsers.acceptsContinuations ? this.options.browsers.providers.commandHost : undefined;
+  }
   private readonly commands?: BrowserToolCommands;
   private readonly http?: BrowserMcpHttp<Capability>;
   private sealed = false;
@@ -55,15 +55,12 @@ export class BrowserTools {
   private attempts = new Map<string, Capability>();
   private retired = new Map<string, Set<string>>();
   constructor(private readonly options: Options) {
-    const host = options.host as BrowserCommandHostPort | undefined;
-    if (host && typeof host.runCommand === "function" && typeof host.inspectCommand === "function") this.host = host;
     // Recovery is metadata-only even when no desktop host is connected.
     options.write(() => options.store.browsers.recoverCommandIntents());
-    if (!this.host) return;
     this.commands = new BrowserToolCommands({
       store: options.store,
       browsers: options.browsers,
-      host: this.host,
+      host: () => this.host,
       check: (scope) => this.check(scope as Capability),
       write: (operation) => options.write(operation),
     });
@@ -90,6 +87,9 @@ export class BrowserTools {
     this.commands?.seal();
     this.http?.seal();
   }
+  async drainProvider(): Promise<void> {
+    await this.commands?.drain();
+  }
   async close(): Promise<void> {
     this.seal();
     await this.commands?.drain();
@@ -114,6 +114,7 @@ export class BrowserTools {
       conversationId: request.conversation.id,
       attempt: request.execution.attempts,
       leaseId: randomUUID(),
+      providerGeneration: this.options.browsers.providers.generation!,
     };
     this.attempts.set(key, capability);
     this.capabilities.set(digest(capability.token), capability);
@@ -190,6 +191,9 @@ export class BrowserTools {
     const execution = this.options.store.execution(capability.executionId);
     if (
       this.sealed ||
+      !this.options.browsers.acceptsContinuations ||
+      !capability.providerGeneration ||
+      !this.options.browsers.providers.matches(capability.providerGeneration) ||
       !capability.active ||
       !execution ||
       execution.status !== "running" ||

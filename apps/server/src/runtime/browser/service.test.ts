@@ -353,7 +353,6 @@ it("subscribes before workers start and contains persistence failure as a servic
       ...f.host,
       onDisconnected(listener) {
         disconnected = listener;
-        listener();
         return () => {};
       },
     },
@@ -366,10 +365,97 @@ it("subscribes before workers start and contains persistence failure as a servic
       }
     },
   });
-  expect(service.snapshot("a").available).toBe(false);
+  expect(service.snapshot("a").available).toBe(true);
   vi.spyOn(f.store.browsers, "states").mockImplementationOnce(() => {
     throw Error("database read failed");
   });
   expect(() => disconnected()).not.toThrow();
   expect(fault).toBe(true);
+});
+
+it("attaches dynamically and confirms only the original provider's shutdown without finishing its takeover", async () => {
+  const f = fixture(false);
+  expect(f.service.snapshot("a").available).toBe(false);
+  f.service.attachProvider(f.host);
+  await f.claim();
+  await f.takeover();
+  const origin = f.service.snapshot("a").state;
+  await f.service.detachProvider(f.host.instanceId);
+  expect(f.service.snapshot("a").state).toMatchObject({
+    phase: "fenced",
+    takeoverId: origin.takeoverId,
+    owner: origin.owner,
+    stopProof: { hostInstanceId: "host-1", runtimeInstanceId: "runtime-1" },
+  });
+  expect(f.host.finish).not.toHaveBeenCalled();
+  const second = {
+    ...f.host,
+    instanceId: "host-2",
+    inspect: vi.fn(async (request: BrowserControlRequest) => f.applied(request)),
+    grant: vi.fn(async (request: BrowserControlRequest) => f.applied(request)),
+  };
+  f.service.attachProvider(second);
+  await f.service.claim("b", { leaseId: "lease-b", executionId: "e-b", conversationId: "c-b", attempt: 1 });
+  expect(f.service.snapshot("b").state.hostInstanceId).toBe("host-2");
+  expect(() => f.service.claim("a", { ...f.owner, leaseId: "new-lease" })).toThrow();
+  expect(() => f.service.reconcile("a", "take-1")).toThrow("实例已变化");
+  expect(second.inspect).not.toHaveBeenCalled();
+});
+
+it("global close waits for an existing detach proof and does not close the same confirmed host twice", async () => {
+  const f = fixture();
+  await f.claim();
+  const closing = deferred<undefined>();
+  f.host.close.mockReturnValueOnce(closing.promise);
+  const detach = f.service.detachProvider(f.host.instanceId);
+  await vi.waitFor(() => expect(f.host.close).toHaveBeenCalledOnce());
+  let stopped = false;
+  const stop = f.service.close().then(() => {
+    stopped = true;
+  });
+  await Promise.resolve();
+  expect(stopped).toBe(false);
+  closing.resolve(undefined);
+  await Promise.all([detach, stop]);
+  expect(f.host.close).toHaveBeenCalledOnce();
+  expect(f.service.snapshot("a").state.stopProof?.hostInstanceId).toBe(f.host.instanceId);
+});
+
+it("keeps a physically lost Agent unknown while a fresh provider serves another Agent, never proving the old host stopped", async () => {
+  const f = fixture(false);
+  let lost!: () => void;
+  const first = {
+    ...f.host,
+    canCloseDisconnected: false,
+    onDisconnected(callback: () => void) {
+      lost = callback;
+      return () => {};
+    },
+  };
+  f.service.attachProvider(first);
+  const grant = deferred<BrowserControlReceipt>();
+  first.grant.mockReturnValueOnce(grant.promise);
+  const pending = f.claim();
+  await vi.waitFor(() => expect(first.grant).toHaveBeenCalledOnce());
+  const original = first.grant.mock.calls[0][0];
+  lost();
+  const second = {
+    ...f.host,
+    instanceId: "host-2",
+    grant: vi.fn(async (request: BrowserControlRequest) => f.applied(request)),
+    inspect: vi.fn(async (request: BrowserControlRequest) => f.applied(request)),
+  };
+  f.service.attachProvider(second);
+  grant.resolve(f.applied(original));
+  await pending;
+  const state = f.service.snapshot("a").state;
+  expect(state).toMatchObject({ phase: "fenced", hostInstanceId: "host-1" });
+  expect(state.stopProof).toBeUndefined();
+  expect(f.service.operation(state.actionId!).state).toBe("unknown");
+  await f.service.claim("b", { leaseId: "new-b", executionId: "e-b", conversationId: "c-b", attempt: 1 });
+  expect(() => f.service.reconcile("a", original.id)).toThrow("实例已变化");
+  expect(second.inspect).not.toHaveBeenCalled();
+  await expect(f.service.close()).rejects.toThrow("浏览器停止失败");
+  expect(f.service.snapshot("a").state.stopProof).toBeUndefined();
+  expect(f.service.snapshot("b").state.stopProof?.hostInstanceId).toBe("host-2");
 });

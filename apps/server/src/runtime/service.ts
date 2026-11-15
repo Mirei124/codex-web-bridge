@@ -544,7 +544,6 @@ export class RuntimeService {
       store: this.store,
       directory: resolve(options.agentDataDirectory, "../browser-tools"),
       browsers: this.browsers,
-      host: options.browserHost,
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
       active: (id, attempt) =>
@@ -552,6 +551,13 @@ export class RuntimeService {
         this.runtime.getExecution(id).status === "running" &&
         this.store.execution(id)?.attempts === attempt,
     });
+  }
+  /** Trusted provider lifecycle; intentionally absent from public HTTP APIs. */
+  attachBrowserProvider(host: BrowserHostPort): string {
+    return this.browsers.attachProvider(host);
+  }
+  detachBrowserProvider(hostInstanceId: string): Promise<void> {
+    return this.browsers.detachProvider(hostInstanceId, () => this.browserTools.drainProvider());
   }
   startBrowserContinuations(): void {
     if (this.browserTimer || this.closing || !this.browsers.continuationCoordinatorOpen) return;
