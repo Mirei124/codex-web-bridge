@@ -567,3 +567,26 @@ agent-browser 0.38.2 验证接管、finish、新租约保留同一页面与人�
 以及故意 renderer/workbench 崩溃后的撤权和严格停止失败/显式重试。原生续行夹具使用
 受控执行适配器，人工填入通过 executeJavaScript；这些结果不替代双引擎模型执行或
 OS 键鼠输入验收，也不替代 macOS 实机验证。隔离夹具已关闭自身进程与测试页面。
+
+### 检查点②验收：Server 与共用连接支持直接 origin
+
+独立 Server 默认监听 `0.0.0.0`，`--bind` 首版只接受该值或 `127.0.0.1`，以保证同一
+listener 的私有 probe 真实可达。`--public-origin` 使用统一 HTTP(S) 规范化规则；拒绝
+通配地址/域名、认证信息、路径、查询、fragment 与零端口，支持标准 80/443。网络访问
+须显式配置 public origin。Host 必须匹配该 authority，或由真实 loopback 对端使用实际
+probe authority；不信任 Forwarded 头。Electron-owned 显式绑定回环。私有 discovery
+保存 bind/publicOrigin，address 继续是实际 loopback probe。已有服务遇到显式 start
+参数不会静默忽略，必须明确停止后重启。
+
+Root 在真实非 loopback 网卡上验证 HTTP、共享 ServerConnection、Host 与伪造转发头
+拒绝，另验证外部对端伪造私有 probe Host 仍被拒绝。实际 Codex/Claude 原生 CLI 对受控
+本地模型服务完成执行；这不代表公网模型账号验收。隔离 Node HTTPS 反代验证外部与
+后端端口不同、默认拒绝未信任证书、仅测试子进程添加 CA 后可连接；未关闭 TLS 校验，
+未修改系统信任库。实际 managed CLI 验证标准 443 规范化、discovery、拒绝既有实例的
+显式启动参数且 PID/instance 保持，以及严格实例停止。默认公开监听未配 public origin
+时外部 Host 返回 403；无效 origin 在 CLI 中拒绝。实际生产 CLI + Electron 44.10.2
+复验 owned 私有能力/人工控制门禁和严格停止通过。
+
+这不是整体网络迁移完成：远端设备仍有旧应用 API 转发路径，Dashboard 仍只回环监听，
+分别留待检查点③/④。同机独立 Server 浏览器绑定和正式安装包仍未实现。上述 HTTPS
+验收使用隔离 Node 反代，不声称已在真实 Nginx 或 macOS 部署验收。

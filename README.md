@@ -8,18 +8,18 @@
 浏览器当前仅在 Electron-owned 模式可用；独立同机 Server 的可信 Electron 绑定待实现，
 纯远端 CLI 不计划提供浏览器能力。
 
-| 交付物                       | 目录                      | 当前状态                                                                |
-| ---------------------------- | ------------------------- | ----------------------------------------------------------------------- |
-| Electron（Linux/macOS 目标） | `apps/desktop`            | 默认自有本机 Server，也可显式连接独立 primary；Linux 已有实际验收       |
-| Server CLI                   | `apps/server/src/runtime` | 执行服务、回环 API、SSH 托管服务与 Linux 单文件技术原型；正式分发待完成 |
-| Dashboard CLI                | `apps/dashboard`          | 回环网关、临时口令、固定业务接口和共享浏览器工作台；源码运行            |
-| 共用工作台前端               | `apps/web/src/workbench`  | Electron 窄桥和 Dashboard 同源连接共用业务页面                          |
+| 交付物                       | 目录                      | 当前状态                                                                    |
+| ---------------------------- | ------------------------- | --------------------------------------------------------------------------- |
+| Electron（Linux/macOS 目标） | `apps/desktop`            | 默认自有本机 Server，也可显式连接独立 primary；Linux 已有实际验收           |
+| Server CLI                   | `apps/server/src/runtime` | 执行服务、HTTP(S) 直连、SSH 托管服务与 Linux 单文件技术原型；正式分发待完成 |
+| Dashboard CLI                | `apps/dashboard`          | 回环网关、临时口令、固定业务接口和共享浏览器工作台；源码运行                |
+| 共用工作台前端               | `apps/web/src/workbench`  | Electron 窄桥和 Dashboard 同源连接共用业务页面                              |
 
 旧版 Bridge/tmux 产品入口及旧 pkg 打包链路已清理；它们不是新版 Server 或 Dashboard 的
 实现。原交互 Demo 仅作参考，不是可用的浏览器产品。
 
-后续网络方向已修订为 HTTP 直连与用户自配 HTTPS 反代；当前源码仍使用回环/SSH，
-尚未完成该迁移。依据见[最新网络决定](docs/product/decisions-2026-11-15.md#后续网络修订http-直连与用户反代)。
+网络方向已修订为 HTTP 直连与用户自配 HTTPS 反代。Server 和共用连接已支持直接 origin；
+远端设备的应用 API 去转发及 Dashboard 公开监听仍待完成。依据见[最新网络决定](docs/product/decisions-2026-11-15.md#后续网络修订http-直连与用户反代)。
 
 ## 开发环境
 
@@ -65,11 +65,14 @@ CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm desktop:dev
 ```sh
 node apps/server/dist/runtime/cli.js \
   --data-dir /absolute/path/to/runtime-data \
-  --token-file /absolute/path/to/runtime-data/token
+  --token-file /absolute/path/to/runtime-data/token \
+  --port 43123 --public-origin http://server.example.com:43123
 ```
 
-远端服务保持回环监听，通过 SSH 转发访问；托管服务使用相同入口下的
-`service start|status|stop`。参数、私有文件及严格停止要求见
+独立 Server 默认 `--bind 0.0.0.0`，也可指定 `127.0.0.1`。网络访问必须配置
+`--public-origin`；未配置时仅允许真实本机对端使用探测地址。HTTPS 由用户反代，外部
+origin 可与后端端口不同。Electron-owned Server 显式绑定回环。远端设备管理目前仍走
+原 SSH 转发，下一检查点迁移；托管入口为 `service start|status|stop`。参数及严格停止要求见
 [远端服务](docs/implementation/remote-runtime.md)。目前不是执行一次安装脚本即可完成的分发包。
 
 任务、队列和 Cron 属于执行服务。未知副作用不自动重放；SSH 断开不表示远端任务已停止。
@@ -86,7 +89,8 @@ Electron 自己启动的本机 Server，仍在确认退出后停止；显式停�
 ```
 
 将端口替换为实际 Server 地址；描述文件和 token 文件必须为当前用户所有、0600 或更严
-权限的常规文件，路径不得经过符号链接。连接 SSH 转发端口时使用对应的本地回环地址。
+权限的常规文件，路径不得经过符号链接。origin 可为明确配置的 HTTP/HTTPS Server
+地址；HTTPS 使用系统信任校验，凭据不会发送给重定向目标。
 
 ```sh
 node apps/dashboard/dist/cli.js start \
@@ -114,8 +118,9 @@ pnpm package:dashboard --plan
 省略 `--plan` 时明确失败，不创建可执行文件、压缩包或安装器。计划位于
 `packaging/desktop`、`packaging/server`、`packaging/dashboard`。
 
-当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64，Dashboard 限本机或 SSH 转发。
-后续继续实现 HTTP 直连、同机独立 Server 的 Electron 浏览器绑定、正式资源封装及平台安装验收。不默认增加公共云账号、自动更新或远端自动重启。
+当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64；Dashboard 的目标为 HTTP
+直连与用户 HTTPS 反代，当前网关仍只监听回环。后续完成远端/Dashboard 直连、同机独立
+Server 的 Electron 浏览器绑定、正式资源封装及平台安装验收。不默认增加公共云账号、自动更新或远端自动重启。
 
 ## 检查与文档
 

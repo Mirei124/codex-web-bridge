@@ -7,8 +7,8 @@ and a Dashboard CLI serving the browser workbench. The workbench shares service 
 execution and persistent state belong to servers.
 
 Delivery scaffolding and legacy Bridge cleanup are complete. The source Dashboard now has authentication,
-fixed RPC/SSE and the shared workbench. Direct HTTP hosting, same-machine independent-Server browser
-binding and formal installation packages remain planned. See [the implementation plan](implementation/delivery-runtime.md)
+fixed RPC/SSE and the shared workbench. Server/shared transport support direct HTTP(S) origins. Remote-device direct routing, Dashboard
+public hosting, same-machine independent-Server browser binding and formal installation packages remain planned. See [the implementation plan](implementation/delivery-runtime.md)
 and [the latest product decisions](product/decisions-2026-11-15.md).
 
 ```text
@@ -23,8 +23,8 @@ Browser ── Dashboard CLI (source) ─────────────┤
 
 A Dashboard is a client gateway, not a second scheduler or a separate execution database. Browser users
 must not receive an arbitrary service proxy, filesystem access, SSH password or engine credential merely
-because the UI runs outside Electron. Exact gateway authentication and connection management are deferred
-to the next design discussion.
+because the UI runs outside Electron. The gateway owns temporary-password authentication, browser sessions, CSRF checks and a single primary
+Server connection; the browser receives neither that connection token nor an arbitrary proxy.
 
 ## Code boundaries
 
@@ -32,10 +32,10 @@ to the next design discussion.
   durable write-before-execute behavior, unknown-result reconciliation and explicit lifecycle operations.
 - `apps/desktop`: Electron windows, preload capabilities, the owned local service process, native selection,
   browser presentation and shutdown confirmation. It does not own the execution queue.
-- `apps/dashboard`: the browser gateway CLI delivery boundary. Initially a clearly incomplete scaffold,
-  not a functioning replacement for the Electron bridge.
-- `apps/web/src/workbench`: the actual React/shadcn workbench. Existing desktop adapters remain explicit;
-  a Web transport must be added before claiming browser support.
+- `apps/dashboard`: the source browser gateway CLI, temporary-password sessions, fixed RPC, SSE fanout
+  and a closed graph of built workbench assets. Formal executable packaging remains incomplete.
+- `apps/web/src/workbench`: the shared React/shadcn workbench with separate narrow Electron and same-origin
+  Dashboard adapters. Native-only capabilities stay explicit.
 - `apps/web/src/demo`: interaction reference only, not the production Dashboard implementation.
 - `packages/runtime-core`: execution, engine and feature contracts, queue rules and extension boundaries.
 - `packages/codex-client`, `packages/codex-runtime`, `packages/claude-runtime`: native protocol/adapters,
@@ -65,9 +65,10 @@ SSH loss does not stop remote scheduling. User-paused and failed plans remain pa
 
 ## Remote and browser boundaries
 
-The current runtime uses loopback and verified SSH forwarding. The confirmed migration target is
-Server/Dashboard HTTP on `0.0.0.0`, with HTTPS supplied by the user's reverse proxy and explicit public
-origins. SSH device management remains; internal CDP/MCP/daemon control endpoints stay private.
+Standalone Server now defaults to HTTP on `0.0.0.0`, with explicit public origins and HTTPS supplied
+by the user's reverse proxy. The private discovery/probe address stays loopback; the Electron-owned
+Server explicitly binds loopback. The existing remote-device path still uses verified SSH forwarding,
+and Dashboard still binds loopback until their respective migration checkpoints. SSH device management remains; internal CDP/MCP/daemon control endpoints stay private.
 Instance identities and write journals remain required. Transport loss is not proof of stop, and
 explicit stop/exit operations persist success only after actual confirmation.
 
