@@ -18,7 +18,7 @@ const plans = {
     },
     entry: "apps/server/dist/runtime/cli.js",
     sources: ["apps/server/src/runtime"],
-    capability: "Existing runtime CLI and loopback API; installation packaging is not implemented.",
+    capability: "Runtime CLI with explicit direct HTTP origin; installation packaging is not implemented.",
   },
   dashboard: {
     distributionPreference: "single-executable",
@@ -27,11 +27,11 @@ const plans = {
       build: "pnpm prototype:dashboard --node ABSOLUTE_NODE --output ABSOLUTE_FILE",
       scope: "CLI help smoke only; WebUI assets are not embedded or verified",
     },
-    plannedAccess: ["loopback", "ssh-forward"],
+    plannedAccess: ["direct-http", "user-https-reverse-proxy"],
     entry: "apps/dashboard/dist/cli.js",
     sources: ["apps/dashboard", "apps/web/src/workbench"],
     capability:
-      "Authenticated source CLI and shared browser workbench implemented with loopback/SSH access. SEA WebUI assets and release installer are not implemented.",
+      "Authenticated source CLI and shared browser workbench implemented with explicit direct HTTP/HTTPS reverse-proxy access. SEA WebUI assets and release installer are not implemented.",
   },
 };
 const args = process.argv.slice(2);

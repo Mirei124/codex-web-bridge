@@ -184,7 +184,7 @@ it("does not classify a dispatched write as rejected when logout wins its respon
     await f.close();
   }
 });
-it("supports SSH forwarded Host ports, rejects raw GET bodies and closes unfinished uploads", async () => {
+it("rejects unconfigured Host ports and raw GET bodies, and closes unfinished uploads", async () => {
   const f = await fixture();
   try {
     const forwarded = await new Promise<number>((resolve) => {
@@ -207,7 +207,7 @@ it("supports SSH forwarded Host ports, rejects raw GET bodies and closes unfinis
       );
       req.end(bytes);
     });
-    expect(forwarded).toBe(200);
+    expect(forwarded).toBe(403);
     const a = await f.login();
     const status = await new Promise<number>((resolve) => {
       const req = request(
@@ -239,7 +239,19 @@ it("strictly parses all CLI options before any credential read or listener", () 
   expect(dashboardOptions(["start", "--server-connection", "/private.json", "--port", "0"])).toEqual({
     descriptor: "/private.json",
     port: 0,
+    bind: "0.0.0.0",
   });
+  expect(
+    dashboardOptions([
+      "start",
+      "--server-connection",
+      "/private.json",
+      "--public-origin",
+      "https://example.test:443",
+      "--bind",
+      "127.0.0.1",
+    ]),
+  ).toMatchObject({ bind: "127.0.0.1", publicOrigin: "https://example.test" });
   for (const args of [
     ["start"],
     ["start", "--server-connection", "relative"],
@@ -247,6 +259,9 @@ it("strictly parses all CLI options before any credential read or listener", () 
     ["start", "--server-connection", "/a", "--port", "70000"],
     ["start", "--server-connection", "/a", "--server-connection", "/b"],
     ["start", "--server-connection", "/a", "--host", "0.0.0.0"],
+    ["start", "--server-connection", "/a", "--bind", "192.168.1.2"],
+    ["start", "--server-connection", "/a", "--public-origin", "http://0.0.0.0:42"],
+    ["start", "--server-connection", "/a", "--public-origin", "https://example.test/path"],
   ])
     expect(() => dashboardOptions(args)).toThrow();
 });
@@ -367,5 +382,94 @@ it("serves only the closed Dashboard manifest graph with a response-specific CSP
   } finally {
     await f?.close();
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it("binds one canonical public browser origin and HTTPS cookies without trusting proxy headers", async () => {
+  const f = await fixture();
+  const reservation = createServer();
+  await new Promise<void>((resolve) => reservation.listen(0, "127.0.0.1", resolve));
+  const port = (reservation.address() as { port: number }).port;
+  await new Promise<void>((resolve) => reservation.close(() => resolve()));
+  let dashboard: Awaited<ReturnType<typeof startDashboard>> | undefined;
+  try {
+    const address = f.upstream.address() as { port: number };
+    dashboard = await startDashboard({
+      origin: `http://127.0.0.1:${address.port}`,
+      token: secret,
+      assets: false,
+      port,
+      publicOrigin: "https://dashboard.example.test:443",
+    });
+    expect(dashboard.origin).toBe("https://dashboard.example.test");
+    const raw = (path: string, headers: Record<string, string>, value?: unknown) =>
+      new Promise<{ status: number; cookie?: string }>((resolve, reject) => {
+        const bytes = value === undefined ? undefined : JSON.stringify(value);
+        const req = request(
+          `http://127.0.0.1:${port}${path}`,
+          {
+            method: "POST",
+            headers: {
+              ...(bytes === undefined
+                ? {}
+                : { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(bytes) }),
+              ...headers,
+            },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (chunk) => chunks.push(chunk));
+            res.once("end", () => {
+              const dto = JSON.parse(Buffer.concat(chunks).toString());
+              resolve({ status: res.statusCode!, cookie: res.headers["set-cookie"]?.[0], ...dto });
+            });
+          },
+        );
+        req.once("error", reject);
+        req.end(bytes);
+      });
+    const login = (await raw(
+      "/api/login",
+      { host: "DASHBOARD.example.test:443", origin: "https://dashboard.example.test:443" },
+      { password: dashboard.password },
+    )) as { status: number; cookie: string; csrfToken: string };
+    expect(login.status).toBe(200);
+    expect(login.cookie).toContain("; Secure");
+    expect(login.cookie).toContain("HttpOnly; SameSite=Strict");
+    expect(
+      (
+        await raw(
+          "/api/login",
+          {
+            host: `127.0.0.1:${port}`,
+            origin: "https://dashboard.example.test",
+            "X-Forwarded-Host": "dashboard.example.test",
+            "X-Forwarded-Proto": "https",
+          },
+          { password: dashboard.password },
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await raw(
+          "/api/login",
+          { host: "dashboard.example.test", origin: "http://dashboard.example.test" },
+          { password: dashboard.password },
+        )
+      ).status,
+    ).toBe(403);
+    const logout = await raw("/api/logout", {
+      host: "dashboard.example.test",
+      origin: "https://dashboard.example.test",
+      cookie: login.cookie.split(";")[0]!,
+      "x-cwb-csrf": login.csrfToken,
+    });
+    expect(logout.status).toBe(200);
+    expect(logout.cookie).toContain("Max-Age=0; Secure");
+    expect(logout.cookie).not.toContain(secret);
+  } finally {
+    await dashboard?.close();
+    await f.close();
   }
 });

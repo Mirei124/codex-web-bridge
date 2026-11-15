@@ -1,3 +1,4 @@
+import { canonicalServerOrigin } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 export function dashboardOptions(args: readonly string[]) {
   if (args.length === 1 && ["--help", "-h"].includes(args[0]!)) return undefined;
@@ -6,7 +7,7 @@ export function dashboardOptions(args: readonly string[]) {
   for (let i = 1; i < args.length; i += 2) {
     const key = args[i]!,
       value = args[i + 1];
-    if (!["--server-connection", "--port"].includes(key) || !value || values.has(key))
+    if (!["--server-connection", "--port", "--bind", "--public-origin"].includes(key) || !value || values.has(key))
       throw Error("Unknown, missing or duplicate Dashboard option");
     values.set(key, value);
   }
@@ -14,5 +15,10 @@ export function dashboardOptions(args: readonly string[]) {
     port = values.get("--port") ?? "0";
   if (!path || !isAbsolute(path) || !/^[0-9]+$/.test(port) || Number(port) > 65535)
     throw Error("A private absolute Server descriptor and valid port are required");
-  return { descriptor: path, port: Number(port) };
+  const bind = values.get("--bind") ?? "0.0.0.0";
+  if (!["0.0.0.0", "127.0.0.1"].includes(bind)) throw Error("--bind must be 0.0.0.0 or 127.0.0.1");
+  const publicOrigin = values.has("--public-origin")
+    ? canonicalServerOrigin(values.get("--public-origin")!)
+    : undefined;
+  return { descriptor: path, port: Number(port), bind, ...(publicOrigin ? { publicOrigin } : {}) };
 }

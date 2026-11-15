@@ -4,8 +4,10 @@ The source Dashboard CLI now connects one independent primary Server through a
 private descriptor and serves the shared browser workbench. Build with
 `pnpm build:dashboard`, then follow [the source CLI instructions](../../apps/dashboard/README.md).
 
-The listener is fixed to loopback; local access and SSH forwarding are supported,
-including a forwarded browser port that differs from the listening port. Each start
+The HTTP listener defaults to `0.0.0.0`; network access requires an explicit public
+origin. Without it, only the actual loopback entry is accepted. HTTPS is supplied
+by the user's reverse proxy, with a fixed public Host/Origin and Secure cookie.
+Forwarded headers never select the browser origin. Each start
 prints a fresh temporary password once. HttpOnly sessions, CSRF and a fixed RPC/SSE
 bridge keep Server credentials in the gateway. Logout closes the current session;
 closing the gateway does not stop the independent Server or its execution.

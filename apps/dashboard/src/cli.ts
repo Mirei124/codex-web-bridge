@@ -5,11 +5,12 @@ import { readServerDescriptor } from "@cwb/server-connection";
 import { startDashboard } from "./gateway.js";
 const usage = `CWB Dashboard CLI
 
-Usage: cwb-dashboard start --server-connection /absolute/private-connection.json [--port PORT]
+Usage: cwb-dashboard start --server-connection /absolute/private-connection.json [--port PORT] [--bind 0.0.0.0|127.0.0.1] [--public-origin HTTP_OR_HTTPS_ORIGIN]
        cwb-dashboard --help
 
-Connects one existing primary Server. Dashboard listens only on 127.0.0.1;
-access locally or through SSH forwarding. Credentials remain in the gateway.
+Connects one existing primary Server. Dashboard defaults to 0.0.0.0 HTTP. Network access requires --public-origin;
+without it only the actual 127.0.0.1 entry is accepted. HTTPS is provided by your
+reverse proxy; forwarded headers are not trusted. Credentials remain in the gateway.
 A fresh temporary password is printed once per start. Closing Dashboard only
 disconnects its clients; it never stops the independent Server.
 The shared workbench uses execution-device file selection. The independent Server
@@ -36,7 +37,12 @@ async function main() {
   }
   try {
     const credentials = readServerDescriptor(options.descriptor),
-      dashboard = await startDashboard({ ...credentials, port: options.port });
+      dashboard = await startDashboard({
+        ...credentials,
+        port: options.port,
+        bind: options.bind,
+        publicOrigin: options.publicOrigin,
+      });
     console.info(`Dashboard listening at ${dashboard.origin}\nTemporary password: ${dashboard.password}`);
     const stop = () => {
       void dashboard.close().catch(() => {
@@ -47,7 +53,7 @@ async function main() {
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
   } catch {
-    console.error("Dashboard could not verify its primary Server or start its loopback listener");
+    console.error("Dashboard could not verify its primary Server or start its configured HTTP listener");
     process.exitCode = 1;
   }
 }

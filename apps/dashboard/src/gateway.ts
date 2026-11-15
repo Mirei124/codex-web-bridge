@@ -1,3 +1,4 @@
+import { canonicalServerOrigin } from "@cwb/runtime-core";
 import { workbenchOperations } from "@cwb/desktop-contracts";
 import { dashboardAssets } from "./assets.js";
 import { fileURLToPath } from "node:url";
@@ -29,12 +30,24 @@ class RequestError extends Error {
     super(message);
   }
 }
-function origin(request: IncomingMessage): string {
-  const host = request.headers.host;
-  const match = host && /^(127\.0\.0\.1|localhost|\[::1\])(?::([0-9]{1,5}))?$/.exec(host);
-  if (!match || (match[2] !== undefined && (+match[2] < 1 || +match[2] > 65535)))
-    throw new RequestError(403, "Invalid loopback Host");
-  return new URL(`http://${host}`).origin;
+function origin(request: IncomingMessage, expected: string, privateOnly: boolean): string {
+  const peer = request.socket.remoteAddress;
+  if (privateOnly && !["127.0.0.1", "::ffff:127.0.0.1", "::1"].includes(peer ?? ""))
+    throw new RequestError(403, "Only the private loopback entry is configured");
+  try {
+    if (canonicalServerOrigin(`${new URL(expected).protocol}//${request.headers.host ?? ""}`) === expected)
+      return expected;
+  } catch {
+    /* Untrusted Host is never echoed. */
+  }
+  throw new RequestError(403, "Host is not permitted");
+}
+function sameOrigin(value: string | undefined, expected: string): boolean {
+  try {
+    return value !== undefined && canonicalServerOrigin(value) === expected;
+  } catch {
+    return false;
+  }
 }
 function headers(response: ServerResponse) {
   response.setHeader("Cache-Control", "no-store");
@@ -88,8 +101,21 @@ export async function startDashboard(options: {
   origin: string;
   token: string;
   port?: number;
+  bind?: string;
+  publicOrigin?: string;
   assets?: false | string;
 }) {
+  const bind = options.bind ?? "0.0.0.0";
+  if (
+    !["0.0.0.0", "127.0.0.1"].includes(bind) ||
+    !Number.isInteger(options.port ?? 0) ||
+    (options.port ?? 0) < 0 ||
+    (options.port ?? 0) > 65535
+  )
+    throw Error("Invalid Dashboard listener options");
+  const publicOrigin = options.publicOrigin === undefined ? undefined : canonicalServerOrigin(options.publicOrigin);
+  let browserOrigin = publicOrigin;
+  const secureCookie = publicOrigin?.startsWith("https:") ? "; Secure" : "";
   const serve =
     options.assets === false
       ? undefined
@@ -128,16 +154,16 @@ export async function startDashboard(options: {
   const server = createServer((request, response) => {
     void (async () => {
       headers(response);
-      const expectedOrigin = origin(request),
+      const expectedOrigin = origin(request, browserOrigin!, !publicOrigin),
         url = new URL(request.url ?? "/", expectedOrigin);
       if (
         request.headers["sec-fetch-site"] &&
         !["same-origin", "none"].includes(request.headers["sec-fetch-site"] as string)
       )
         throw new RequestError(403, "Cross-site request rejected");
-      if (request.headers.origin !== undefined && request.headers.origin !== expectedOrigin)
+      if (request.headers.origin !== undefined && !sameOrigin(request.headers.origin, expectedOrigin))
         throw new RequestError(403, "Origin rejected");
-      if (request.method !== "GET" && request.headers.origin !== expectedOrigin)
+      if (request.method !== "GET" && !sameOrigin(request.headers.origin, expectedOrigin))
         throw new RequestError(403, "Same-origin request required");
       if (
         url.origin !== expectedOrigin ||
@@ -177,7 +203,10 @@ export async function startDashboard(options: {
           },
         });
         sessions.set(id, session);
-        response.setHeader("Set-Cookie", `${cookieName}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800`);
+        response.setHeader(
+          "Set-Cookie",
+          `${cookieName}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${secureCookie}`,
+        );
         json(response, 200, { csrfToken: session.csrfToken, expiresAt: session.expiresAt });
         return;
       }
@@ -217,7 +246,10 @@ export async function startDashboard(options: {
         if (request.method === "POST" && url.pathname === "/api/logout") {
           empty(request);
           destroy(session);
-          response.setHeader("Set-Cookie", `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
+          response.setHeader(
+            "Set-Cookie",
+            `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secureCookie}`,
+          );
           json(response, 200, { loggedOut: true });
           return;
         }
@@ -290,7 +322,13 @@ export async function startDashboard(options: {
   try {
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
-      server.listen(options.port ?? 0, "127.0.0.1", () => {
+      server.listen(options.port ?? 0, bind, () => {
+        const address = server.address();
+        if (!address || typeof address === "string") {
+          reject(Error("Dashboard listener unavailable"));
+          return;
+        }
+        browserOrigin ??= new URL(`http://127.0.0.1:${address.port}`).origin;
         server.off("error", reject);
         resolve();
       });
@@ -306,7 +344,7 @@ export async function startDashboard(options: {
   const address = server.address();
   if (!address || typeof address === "string") throw Error("Dashboard listener unavailable");
   return {
-    origin: `http://127.0.0.1:${address.port}`,
+    origin: browserOrigin!,
     get password() {
       return password;
     },

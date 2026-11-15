@@ -6,15 +6,47 @@ Build with `pnpm build:dashboard`, then run:
 node apps/dashboard/dist/cli.js start --server-connection /absolute/private-connection.json --port 0
 ```
 
-The descriptor has exactly `origin` (literal loopback HTTP origin with explicit port)
+The descriptor has exactly `origin` (an HTTP or HTTPS Server origin)
 and `tokenFile` (absolute path). Both files must be private regular files owned by
 the current user, with no symlink components. Server credentials remain in Node.
 A primary Server must already be running; this CLI never starts or stops it.
 
-The gateway binds only 127.0.0.1, prints its URL and fresh temporary password once,
-and supports local access or an existing SSH forward. The forwarded browser port
-can differ from the listening port. Host/Origin checks do not trust forwarded headers.
-SIGINT/SIGTERM close only this gateway, its sessions and its Server connection.
+The gateway defaults to `--bind 0.0.0.0`; `--bind 127.0.0.1` is also supported.
+For network access specify `--public-origin http://IP-or-domain:PORT` or an HTTPS
+origin served by your own reverse proxy. Without it, only the actual loopback
+origin and a real loopback peer are accepted. The printed URL is the canonical
+browser origin, never `0.0.0.0`. No endpoint is inferred from the Server descriptor.
+
+The configured public origin is the sole allowed browser authority and Origin.
+It has no path, credentials, query, fragment or wildcard; standard ports are
+canonicalized. Forwarded headers do not change this policy. Application listeners
+serve HTTP; TLS/certificates belong to your proxy. HTTPS origins receive Secure
+cookies on both login and logout; HTTP origins use HttpOnly/SameSite=Strict cookies
+without Secure. Do not mount Dashboard under a URL path prefix.
+
+Example behind a local HTTPS reverse proxy:
+
+```sh
+node apps/dashboard/dist/cli.js start --server-connection /absolute/private-connection.json \
+  --bind 127.0.0.1 --port 43124 --public-origin https://dashboard.example.test
+```
+
+Preserve the original Host, disable SSE buffering and disable upstream write retries.
+For example, inside your existing Nginx HTTPS `server` block:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:43124;
+    proxy_set_header Host $http_host;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_next_upstream off;
+    proxy_read_timeout 1h;
+}
+```
+
+The gateway prints its URL and fresh temporary password once. SIGINT/SIGTERM close
+only this gateway, its sessions and its Server connection.
 
 The source Dashboard serves the shared workbench through temporary-password login,
 bounded in-memory sessions, per-instance HttpOnly/SameSite cookies, CSRF, fixed
