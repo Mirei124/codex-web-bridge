@@ -28,7 +28,9 @@ To provide this Electron browser to a same-machine independent primary, also pas
 descriptor printed by that Server; the ordinary HTTP connection descriptor stays
 unchanged. Authentication binds the local channel to the already verified HTTP
 runtime identity before the workbench becomes ready. An invalid explicit binding
-fails without falling back to a read-only connection. A loopback/HTTP address alone
+fails without falling back to a read-only connection. Without the binding flag,
+Electron shows only browser state, source tasks and unresolved records, never page
+URLs, native views or human-control actions. A loopback/HTTP address alone
 never proves locality, and a remote Server cannot borrow this Electron browser.
 
 `RuntimeHost.attach({ origin, token })` verifies an existing primary Server.

@@ -57,9 +57,9 @@ heartbeats and explicit snapshot refresh if an old cursor has been evicted. Brow
 reconnects only read state; write operations are never automatically replayed.
 
 Directory/Skill/config/auth/SSH identity pickers browse the primary execution device.
-Browser controls are unavailable in this source version. The confirmed scope keeps
-Dashboard browser access read-only: no page/input streaming, takeover, finish or
-review-confirmation writes. A Server's browser automation requires its own trusted
+The browser page displays Server state, source tasks and unresolved operation records
+read-only. It never reads native page metadata or opens a local view: no page/input
+streaming, takeover, finish, reconciliation or review-confirmation writes. A Server's browser automation requires its own trusted
 same-machine Electron provider; the Dashboard browser is never such a provider. Static serving is limited to the built
 Dashboard manifest graph; source files, source maps and the Electron entry are not served.
 

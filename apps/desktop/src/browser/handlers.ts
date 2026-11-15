@@ -27,33 +27,24 @@ const id = (value: unknown): string => {
 /** Fixed local service endpoints and main presentation only; no caller-selected owner, channel, or host. */
 export function registerBrowserHandlers(
   handle: (channel: string, action: (value: unknown, frame: string) => unknown) => void,
-  host: Pick<
-    RuntimeHost,
-    | "browserReview"
-    | "confirmBrowserReview"
-    | "browserReviewReceipt"
-    | "browserPages"
-    | "browserPage"
-    | "takeOverBrowser"
-    | "finishBrowser"
-    | "browserOperation"
-    | "reconcileBrowser"
-  >,
+  host: Pick<RuntimeHost, "state" | "confirmBrowserReview" | "takeOverBrowser" | "finishBrowser" | "reconcileBrowser">,
   presenter?: BrowserPresenter,
 ): void {
-  if (!presenter) {
-    const register = handle;
-    handle = (channel) =>
-      register(channel, () => {
-        throw Object.assign(Error("独立 Server 浏览器宿主尚未接入，不能使用本机浏览器代替。"), { statusCode: 409 });
-      });
-  }
+  const register = handle;
+  handle = (channel, action) =>
+    register(channel, (value, frame) => {
+      // Teardown may only hide an already-owned frame/nonce; it cannot show or input a page.
+      const teardown = channel === "workbench:cancel-browser-panel" || channel === "workbench:hide-browser-panel";
+      if (!presenter || (!teardown && host.state().browserControl !== "native"))
+        throw Object.assign(Error("当前客户端只能读取浏览器状态；人工操作和网页显示仅允许可信本机提供者。"), {
+          statusCode: 409,
+        });
+      return action(value, frame);
+    });
   const view = () => {
     if (!presenter) return invalid("浏览器展示不可用。");
     return presenter;
   };
-  handle("workbench:browser-review", (value) => host.browserReview(id(value)));
-  handle("workbench:browser-review-receipt", (value) => host.browserReviewReceipt(id(value)));
   handle("workbench:confirm-browser-review", (value) => {
     const input = object(value, ["agentId", "requestId", "fingerprint"]);
     id(input.agentId);
@@ -63,13 +54,7 @@ export function registerBrowserHandlers(
     view().transition(input.agentId as string);
     return host.confirmBrowserReview(input as unknown as Parameters<DesktopBridge["confirmBrowserReview"]>[0]);
   });
-  handle("workbench:browser-pages", (value) => {
-    if (value !== undefined) invalid("浏览器列表不接受参数。");
-    return host.browserPages();
-  });
   handle("workbench:browser-page-metadata", (value) => view().metadata(id(value)));
-  handle("workbench:browser-page", (value) => host.browserPage(id(value)));
-  handle("workbench:browser-operation", (value) => host.browserOperation(id(value)));
   handle("workbench:take-over-browser", (value) => {
     const input = object(value, ["agentId", "id", "expectedRevision", "expectedLeaseId"]);
     id(input.agentId);

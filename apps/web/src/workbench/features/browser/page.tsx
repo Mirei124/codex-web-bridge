@@ -12,21 +12,19 @@ const phaseLabels = {
   human: "人工接管中",
   fenced: "已暂停，等待核对",
 };
-export function BrowserPage({
-  client,
-  snapshot,
-  requestedAgent,
-  ready,
-  onSource,
-  onAuthorizations,
-}: {
+interface BrowserPageProps {
   client: BrowserClient;
   snapshot?: RuntimeSnapshot;
   requestedAgent?: string;
   ready: boolean;
+  nativeControl: boolean;
   onSource: (conversationId: string) => void;
   onAuthorizations: () => void;
-}) {
+}
+export function BrowserPage(props: BrowserPageProps) {
+  return props.nativeControl ? <NativeBrowserPage {...props} /> : <ReadonlyBrowserPage {...props} />;
+}
+function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, onAuthorizations }: BrowserPageProps) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [agentId, setAgentId] = useState(requestedAgent ?? snapshot?.agents[0]?.id ?? "");
   const [choosing, setChoosing] = useState(false);
@@ -466,6 +464,137 @@ export function BrowserPage({
           </p>
         </div>
       </div>
+    </section>
+  );
+}
+
+/** Status only: never requests native metadata, presentation, navigation or manual reconciliation. */
+function ReadonlyBrowserPage({
+  client,
+  snapshot,
+  requestedAgent,
+  ready,
+  onSource,
+  onAuthorizations,
+}: BrowserPageProps) {
+  const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
+  const [agentId, setAgentId] = useState(requestedAgent ?? snapshot?.agents[0]?.id ?? "");
+  useEffect(() => {
+    if (requestedAgent) setAgentId(requestedAgent);
+  }, [requestedAgent]);
+  useEffect(() => {
+    if (!agentId && snapshot?.agents[0]) setAgentId(snapshot.agents[0].id);
+  }, [agentId, snapshot?.agents]);
+  useEffect(() => {
+    if (!ready) return;
+    let active = true,
+      timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      await client.refreshReadonly();
+      if (active) timer = setTimeout(() => void poll(), 1200);
+    };
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [client, ready]);
+  const page = state.pages.find((value) => value.state.agentId === agentId);
+  const owner = page?.state.owner ?? page?.continuation?.owner;
+  const source = snapshot?.conversations.find((value) => value.id === owner?.conversationId);
+  const review = page?.review;
+  return (
+    <section className="browser-readonly" aria-label="浏览器状态">
+      <div className="browser-heading">
+        <h1>浏览器</h1>
+        <Badge variant="outline">只读状态</Badge>
+      </div>
+      <p className="muted">
+        网页显示与人工接管仅在提供浏览器的本机 Electron 中可用。此客户端只读取状态，不接管或继续任务。
+      </p>
+      <div className="browser-agent-choices" role="group" aria-label="选择浏览器 Agent">
+        {snapshot?.agents.map((agent) => (
+          <Button
+            key={agent.id}
+            type="button"
+            size="sm"
+            variant={agent.id === agentId ? "secondary" : "ghost"}
+            onClick={() => setAgentId(agent.id)}
+          >
+            {agent.name ?? agent.id}
+          </Button>
+        ))}
+      </div>
+      {!snapshot?.agents.length ? (
+        <p className="muted">先创建 Agent，再在会话中使用网页工具。</p>
+      ) : (
+        <>
+          <div>
+            <Badge variant="secondary">
+              {page
+                ? page.state.phase === "idle"
+                  ? "空闲"
+                  : phaseLabels[page.state.phase]
+                : ready
+                  ? "正在读取"
+                  : "连接已断开"}
+            </Badge>
+          </div>
+          <p>{owner ? `原任务：${source?.title ?? owner.conversationId}` : "尚无任务占用"}</p>
+          <div className="browser-actions">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!ready}
+              onClick={() => void client.refreshReadonly()}
+            >
+              刷新状态
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={!owner}
+              onClick={() => {
+                if (owner) onSource(owner.conversationId);
+              }}
+            >
+              回原任务
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={onAuthorizations}>
+              授权管理
+            </Button>
+          </div>
+          {page && !page.available && <p className="muted">浏览器提供者当前不可用；此处不会自动连接或恢复旧租约。</p>}
+          {page?.state.stopProof && <p className="muted">原浏览器已确认关闭。</p>}
+          {page?.continuation?.state === "suppressed-cancelled" && (
+            <p className="muted">原任务已取消，不再发送继续消息。</p>
+          )}
+          {!!review?.records.length && (
+            <section aria-label="待核对网页操作">
+              <p>有网页操作结果未确认，自动操作保持受限。请在提供浏览器的本机 Electron 中核对；此处不会重放原操作。</p>
+              <ul>
+                {review.records.map((record) => (
+                  <li key={`${record.executionId}:${record.attempt}:${record.requestId}`}>
+                    {record.kind} · {record.requestId} · {record.state}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+      {!ready && (
+        <p role="status" className="muted">
+          连接已断开，显示最后读取的状态；重新连接后再核对。
+        </p>
+      )}
+      {(state.readError || page?.state.error) && (
+        <p role="alert" className="form-error">
+          {state.readError ?? page?.state.error}
+        </p>
+      )}
     </section>
   );
 }

@@ -92,6 +92,15 @@ export function createWorkbenchBroker(options: {
     }
   };
   host.on("state", onState);
+  // Public browser projections never expose native presentation or local control authority.
+  handle("workbench:browser-pages", (value) => {
+    if (value !== undefined) throw Object.assign(Error("浏览器列表不接受参数。"), { statusCode: 400 });
+    return host.browserPages();
+  });
+  handle("workbench:browser-page", (value) => host.browserPage(executionId(value)));
+  handle("workbench:browser-review", (value) => host.browserReview(executionId(value)));
+  handle("workbench:browser-operation", (value) => host.browserOperation(executionId(value)));
+  handle("workbench:browser-review-receipt", (value) => host.browserReviewReceipt(executionId(value)));
   handle("workbench:primary-source-list", (value) => sources.list(value));
   handle("workbench:select-primary-source", (value) => sources.select(value));
   const disposeRemotes = registerRemoteHandlers(

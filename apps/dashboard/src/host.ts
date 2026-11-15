@@ -18,7 +18,7 @@ export class DashboardHost extends WorkbenchApiClient {
     this.emit("state", this.state());
   }
   state(): DesktopState {
-    return { ...this.status };
+    return { ...this.status, browserControl: "readonly" };
   }
   async start() {
     await this.connection.connect();

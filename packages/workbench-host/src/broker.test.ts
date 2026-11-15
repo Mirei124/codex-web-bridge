@@ -54,3 +54,42 @@ it("keeps unknown upstream failures unknown and rejects invalid input before dis
     broker.close();
   }
 });
+
+it("exposes exactly five fixed browser reads to readonly clients without registering native control", async () => {
+  const host = new Host(),
+    broker = createWorkbenchBroker({ host, quit: vi.fn() });
+  try {
+    for (const [channel, path] of [
+      ["browser-page", "/browsers/agents/a"],
+      ["browser-review", "/browsers/agents/a/review"],
+      ["browser-operation", "/browsers/operations/a"],
+      ["browser-review-receipt", "/browsers/review-confirmations/a"],
+    ]) {
+      const action = broker.actions.get("workbench:" + channel)!;
+      await action("a");
+      expect(host.request).toHaveBeenLastCalledWith("GET", path, undefined);
+      const before = host.request.mock.calls.length;
+      for (const input of [undefined, { id: "a", url: "http://evil" }, "../a", "a?extra=1"])
+        expect(() => action(input)).toThrow(expect.objectContaining({ statusCode: 400 }));
+      expect(host.request).toHaveBeenCalledTimes(before);
+    }
+    await broker.actions.get("workbench:browser-pages")!(undefined);
+    expect(host.request).toHaveBeenLastCalledWith("GET", "/browsers", undefined);
+    expect(() => broker.actions.get("workbench:browser-pages")!({})).toThrow(
+      expect.objectContaining({ statusCode: 400 }),
+    );
+    for (const channel of [
+      "browser-page-metadata",
+      "take-over-browser",
+      "finish-browser",
+      "confirm-browser-review",
+      "reconcile-browser",
+      "select-browser-panel",
+      "layout-browser-panel",
+      "navigate-browser-panel",
+    ])
+      expect(broker.actions.has("workbench:" + channel)).toBe(false);
+  } finally {
+    broker.close();
+  }
+});

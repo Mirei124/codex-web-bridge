@@ -15,6 +15,7 @@ function fixture() {
       "reconcileBrowser",
     ].map((key) => [key, vi.fn(async () => ({}))]),
   );
+  host.state = vi.fn(() => ({ status: "ready", browserControl: "native" }));
   const presenter = Object.fromEntries(
     ["transition", "select", "cancel", "hide", "layout", "navigate", "inspectNavigation", "metadata"].map((key) => [
       key,
@@ -77,8 +78,6 @@ it("rejects nested geometry/command extras and exposes only fixed local methods"
   expect(f.presenter.select).toHaveBeenCalledWith("trusted-frame", { panelNonce: "p", agentId: "a" });
   await f.call("take-over-browser", { agentId: "a", id: "t", expectedLeaseId: "l", expectedRevision: 2 });
   expect(f.presenter.transition).toHaveBeenCalledWith("a");
-  f.host.browserPage.mockRejectedValueOnce(Object.assign(Error("service closed"), { statusCode: 503 }));
-  await expect(f.call("browser-page", "a")).rejects.toMatchObject({ statusCode: 503 });
 });
 
 it("binds manual review to a fixed Agent, original request and exact fingerprint before transition", async () => {
@@ -94,8 +93,6 @@ it("binds manual review to a fixed Agent, original request and exact fingerprint
   expect(f.host.confirmBrowserReview).not.toHaveBeenCalled();
   await f.call("confirm-browser-review", input);
   expect(f.host.confirmBrowserReview).toHaveBeenCalledWith(input);
-  await f.call("browser-review-receipt", "r");
-  expect(f.host.browserReviewReceipt).toHaveBeenCalledWith("r");
 });
 
 it("rejects every browser channel before dispatch when no execution-device presenter is installed", () => {
@@ -112,4 +109,33 @@ it("rejects every browser channel before dispatch when no execution-device prese
   expect(handlers.size).toBeGreaterThan(10);
   for (const action of handlers.values())
     expect(() => action({}, "frame")).toThrow(expect.objectContaining({ statusCode: 409 }));
+});
+
+it("fences native view, metadata and manual calls when the same presenter's provider loses authority", () => {
+  const f = fixture();
+  f.host.state.mockReturnValue({ status: "ready", browserControl: "readonly" });
+  for (const key of [
+    "browser-page-metadata",
+    "take-over-browser",
+    "confirm-browser-review",
+    "select-browser-panel",
+    "layout-browser-panel",
+    "navigate-browser-panel",
+  ])
+    expect(() => f.call(key, {})).toThrow(expect.objectContaining({ statusCode: 409 }));
+  expect(f.presenter.metadata).not.toHaveBeenCalled();
+  expect(f.presenter.select).not.toHaveBeenCalled();
+  expect(f.host.takeOverBrowser).not.toHaveBeenCalled();
+});
+
+it("allows only frame-bound native teardown after authority loss so old presentation can finish hiding", () => {
+  const f = fixture();
+  f.host.state.mockReturnValue({ status: "ready", browserControl: "readonly" });
+  f.call("cancel-browser-panel", "original-nonce");
+  expect(f.presenter.cancel).toHaveBeenCalledWith("trusted-frame", "original-nonce");
+  f.call("hide-browser-panel", { ticket: "old-ticket", panelNonce: "original-nonce" });
+  expect(f.presenter.hide).toHaveBeenCalledWith("trusted-frame", {
+    ticket: "old-ticket",
+    panelNonce: "original-nonce",
+  });
 });

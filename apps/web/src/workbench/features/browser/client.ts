@@ -95,12 +95,15 @@ export class BrowserClient {
   private savePage(page: BrowserSnapshot) {
     this.update({ pages: [...this.state.pages.filter((value) => value.state.agentId !== page.state.agentId), page] });
   }
-  async refresh(agentId = this.state.selected): Promise<void> {
+  async refreshReadonly(): Promise<void> {
+    return this.refresh(undefined, false);
+  }
+  async refresh(agentId = this.state.selected, native = true): Promise<void> {
     const sequence = ++this.readSequence;
     try {
       const [pages, metadata] = await Promise.all([
         this.bridge.browserPages(),
-        agentId ? this.bridge.browserPageMetadata(agentId) : undefined,
+        native && agentId ? this.bridge.browserPageMetadata(agentId) : undefined,
       ]);
       if (sequence !== this.readSequence) return;
       const selected = this.state.selected;
@@ -113,12 +116,13 @@ export class BrowserClient {
           previousOwner?.leaseId !== nextOwner.leaseId);
       this.update({
         pages,
+        ...(!native ? { metadata: {} } : {}),
         ...(sourceChanged ? { notice: undefined } : {}),
         ...(metadata ? { metadata: { ...this.state.metadata, [metadata.agentId]: metadata } } : {}),
         readError: undefined,
       });
       const panel = this.panel;
-      if (panel?.active) {
+      if (native && panel?.active) {
         const revision = this.page(panel.agentId)?.state.revision;
         if (panel.revision !== revision) {
           panel.ticket = undefined;

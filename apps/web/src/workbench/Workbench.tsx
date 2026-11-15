@@ -219,8 +219,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
         <Button
           type="button"
           variant={mode === "browser" ? "secondary" : "ghost"}
-          disabled={desktop.ownership === "attached"}
-          title={desktop.ownership === "attached" ? "独立 Server 浏览器宿主尚未接入" : undefined}
+          disabled={!ready}
           onClick={() => {
             if (mode !== "browser") {
               setBrowserAgent(selectedAgent);
@@ -240,7 +239,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
             <circle cx="12" cy="12" r="9" />
             <path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" />
           </svg>
-          {desktop.ownership === "attached" ? "浏览器（暂不可用）" : "浏览器"}
+          浏览器
         </Button>
         <Button
           type="button"
@@ -575,6 +574,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
         mode === "cron" ||
         mode === "engine-configurations" ? null : mode === "browser" ? (
           <BrowserPage
+            nativeControl={desktop?.browserControl === "native"}
             client={browserClient}
             snapshot={snapshot}
             requestedAgent={browserAgent}

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { BrowserSnapshot } from "@cwb/runtime-core";
 import { BrowserClient } from "./client";
 import { BrowserPage } from "./page";
@@ -13,7 +13,8 @@ function fixture() {
     agents: [{ id: "a", name: "网页助理", engine: "codex" }],
     conversations: [{ id: "c", agentId: "a", cwd: "/tmp", title: "原任务会话" }],
   };
-  const { bridge } = makeBridge(snapshot);
+  const { bridge, states } = makeBridge(snapshot);
+  bridge.state.mockResolvedValue({ status: "ready", ownership: "attached", browserControl: "native" });
   let page: BrowserSnapshot = {
     available: true,
     state: {
@@ -40,6 +41,7 @@ function fixture() {
   const client = new BrowserClient(bridge);
   return {
     bridge,
+    states,
     client,
     snapshot,
     setPage: (value: BrowserSnapshot) => {
@@ -52,6 +54,7 @@ it("protects address drafts and IME while binding submitted URL to its original 
   const f = fixture();
   render(
     <BrowserPage
+      nativeControl
       client={f.client}
       snapshot={f.snapshot}
       requestedAgent="a"
@@ -99,6 +102,7 @@ it("waits for confirmed hidden before opening authorization or a replacement age
     onAuthorizations = vi.fn();
   render(
     <BrowserPage
+      nativeControl
       client={f.client}
       snapshot={f.snapshot}
       requestedAgent="a"
@@ -131,6 +135,7 @@ it("shows empty existing-page state and permits confirmed stopped takeover compl
   });
   render(
     <BrowserPage
+      nativeControl
       client={f.client}
       snapshot={f.snapshot}
       requestedAgent="a"
@@ -213,6 +218,7 @@ it("labels an existing idle page as idle and hides a previous source's cancelled
   });
   render(
     <BrowserPage
+      nativeControl
       client={f.client}
       snapshot={f.snapshot}
       requestedAgent="a"
@@ -232,6 +238,7 @@ it("restores a cached real URL when the same Agent browser is remounted from ano
     snapshot: f.snapshot,
     requestedAgent: "a",
     ready: true,
+    nativeControl: true,
     onSource: () => {},
     onAuthorizations: () => {},
   };
@@ -257,6 +264,7 @@ it("requires explicit checkbox and submission for closed-page review and never c
   f.bridge.confirmBrowserReview.mockImplementation(async (input) => ({ ...input, state: "applied" }));
   render(
     <BrowserPage
+      nativeControl
       client={f.client}
       snapshot={f.snapshot}
       requestedAgent="a"
@@ -277,4 +285,104 @@ it("requires explicit checkbox and submission for closed-page review and never c
   expect(f.bridge.confirmBrowserReview).toHaveBeenCalledWith(
     expect.objectContaining({ agentId: "a", fingerprint: "a".repeat(64) }),
   );
+});
+
+it("shows readonly browser status and pending records without metadata, native presentation or manual calls", async () => {
+  const f = fixture(),
+    onSource = vi.fn();
+  f.setPage({
+    available: false,
+    state: { agentId: "a", revision: 4, phase: "fenced", owner: f.page().state.owner },
+    review: {
+      fingerprint: "a".repeat(64),
+      canAcknowledge: true,
+      records: [{ requestId: "unknown", executionId: "execution", attempt: 1, kind: "click", state: "unknown" }],
+    },
+  });
+  const view = render(
+    <BrowserPage
+      nativeControl={false}
+      client={f.client}
+      snapshot={f.snapshot}
+      ready
+      requestedAgent="a"
+      onSource={onSource}
+      onAuthorizations={() => {}}
+    />,
+  );
+  await screen.findByText("click · unknown · unknown");
+  expect(screen.getByText("只读状态")).toBeInTheDocument();
+  expect(screen.queryByLabelText("网页地址")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "接管网页" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "刷新状态" }));
+  fireEvent.click(screen.getByRole("button", { name: "回原任务" }));
+  expect(onSource).toHaveBeenCalledWith("c");
+  view.unmount();
+  for (const key of [
+    "browserPageMetadata",
+    "selectBrowserPanel",
+    "layoutBrowserPanel",
+    "cancelBrowserPanel",
+    "hideBrowserPanel",
+    "navigateBrowserPanel",
+    "takeOverBrowser",
+    "finishBrowser",
+    "confirmBrowserReview",
+    "reconcileBrowser",
+  ] as const)
+    expect(f.bridge[key]).not.toHaveBeenCalled();
+});
+
+it("hides the old native panel when control is lost and switches to status without opening another panel", async () => {
+  const f = fixture();
+  const props = {
+    client: f.client,
+    snapshot: f.snapshot,
+    ready: true,
+    requestedAgent: "a",
+    onSource: () => {},
+    onAuthorizations: () => {},
+  };
+  const view = render(<BrowserPage {...props} nativeControl />);
+  await waitFor(() => expect(f.client.getSnapshot().visible).toBe(true));
+  const selected = f.bridge.selectBrowserPanel.mock.calls.length;
+  view.rerender(<BrowserPage {...props} nativeControl={false} />);
+  await waitFor(() => expect(f.client.hasPanel).toBe(false));
+  expect(screen.getByText("只读状态")).toBeInTheDocument();
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(selected);
+  expect(f.bridge.cancelBrowserPanel).toHaveBeenCalled();
+});
+
+it("allows Workbench navigation after native authority is revoked and original presentation has hidden", async () => {
+  const f = fixture();
+  render(<Workbench bridge={f.bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "浏览器" }));
+  await waitFor(() => expect(f.bridge.layoutBrowserPanel).toHaveBeenCalled());
+  act(() => {
+    for (const listener of f.states) listener({ status: "ready", browserControl: "readonly" });
+  });
+  await screen.findByText("只读状态");
+  await waitFor(() => expect(f.bridge.cancelBrowserPanel).toHaveBeenCalled());
+  fireEvent.click(
+    within(screen.getByRole("complementary", { name: "工作区导航" })).getByRole("button", { name: "资源库" }),
+  );
+  await waitFor(() => expect(screen.queryByRole("region", { name: "浏览器状态" })).not.toBeInTheDocument());
+  expect(screen.queryByText("原网页尚未确认隐藏，暂时不能切换页面。")).not.toBeInTheDocument();
+});
+
+it("opens readonly browser status through the actual attached Workbench sidebar", async () => {
+  const f = fixture();
+  f.bridge.state.mockResolvedValue({ status: "ready", ownership: "attached", browserControl: "readonly" });
+  render(<Workbench bridge={f.bridge} />);
+  const navigation = within(screen.getByRole("complementary", { name: "工作区导航" }));
+  const button = await navigation.findByRole("button", { name: "浏览器" });
+  await waitFor(() => expect(button).not.toBeDisabled());
+  fireEvent.click(button);
+  await screen.findByRole("region", { name: "浏览器状态" });
+  expect(screen.getByText("只读状态")).toBeInTheDocument();
+  await waitFor(() => expect(f.bridge.browserPages).toHaveBeenCalled());
+  expect(f.bridge.browserPageMetadata).not.toHaveBeenCalled();
+  expect(f.bridge.selectBrowserPanel).not.toHaveBeenCalled();
+  expect(f.bridge.takeOverBrowser).not.toHaveBeenCalled();
 });
