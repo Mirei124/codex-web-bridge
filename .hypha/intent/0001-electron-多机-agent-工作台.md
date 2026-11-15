@@ -15,7 +15,7 @@ status: in_progress
 - [ ] Web Demo 跑通已确认流程，并由用户确认交互细节。
 - [ ] Codex/Claude、本机与远端服务、自有配置与初始化导入、持久化与恢复落实并通过相关验证。
 - [ ] Electron Linux x64/macOS arm64 交付完成人工验收，明确安装格式和平台能力边界。
-- [ ] Server CLI 独立部署与 Dashboard 浏览器工作台按确认方案实现，认证、连接、浏览器接管和多客户端生命周期通过相关验收。
+- [ ] Server CLI 独立部署与 Dashboard 浏览器工作台按确认方案实现，认证、连接、多客户端会话隔离、同机 Electron 浏览器绑定及服务退出归属通过相关验收。
 
 ## Evidence
 
@@ -65,7 +65,7 @@ status: in_progress
 
 ## Next Step
 
-三产物结构、共享宿主与实例/服务归属、安全Electron外部连接以及Dashboard源码WebUI已完成相关独立验证，证据归docs/implementation/delivery-runtime.md。用户最新明确后续删除SSH应用端口转发，Server/Dashboard按0.0.0.0 HTTP直连、HTTPS由用户Nginx等反代；下一阶段需整体调整origin/描述文件/发现/远端连接与Cookie等，当前代码尚未迁移，不公开内部CDP/MCP/daemon控制。浏览器仅本机控制/接管为用户新提出的范围提案，仍待明确；不先实现多客户端transfer账本或画面通道。独立Server Chromium宿主仍后续承接。正式资源封装与Linux/macOS分发待验收；Memory加工/注入、子话题及Agent跨设备浏览器既定边界不变。
+三产物结构、共享宿主与实例/服务归属以及Dashboard源码WebUI已完成相关独立验证，证据归docs/implementation/delivery-runtime.md。下一批先整体迁移0.0.0.0 HTTP直连、外部反代origin/Cookie、描述文件/发现/远端连接，删除应用API SSH转发，保留SSH设备管理和内部私有端点。用户已确认浏览器仅由执行设备上可信同机Electron提供：已有owned路径复用，独立同机Server新增认证本机IPC、单宿主绑定、断连fence/原生接管与生命周期验收；无同机Electron的CLI无浏览器能力，Dashboard/远端客户端仅状态，不建独立Chromium/画面输入流/跨端transfer-reclaim账本。独立Server的非浏览器任务与Cron不因Electron退出而停；原未知/取消不续行门禁保留。上述新绑定和网络改造尚未编码。正式资源封装与Linux/macOS分发仍待验收；Memory加工/注入、子话题继续后置。
 
 ## Change History
 
@@ -208,3 +208,5 @@ status: in_progress
 - 2026-11-15：用户继续授权Dashboard阶段；共享Node宿主、临时口令认证、会话隔离/受限RPC、单上游SSE与共享Workbench已实现。Root真实HTTP/Chromium、原生双引擎受控模型、退出后在途执行和Cron继续、丢回执未知及换实例锁定验证通过；收尾实测SSE reader取消延迟后以3524ade窄修并复验正常退出。详细证据、Linux同主机/受控模型和源码分发限制归delivery-runtime.md。下一阶段承接Server浏览器宿主/人工接管与正式分发，整体Acceptance保持未勾选，既定后置范围不变。
 
 - 2026-11-15：用户讨论将人工浏览器范围缩为每设备只控制/接管本机Chromium，并明确后续删除SSH转发改0.0.0.0，随后确认“http,https由用户通过nginx等反代”。网络目标据此替代原回环/SSH交付约束，正式依据归decisions-2026-11-15.md；浏览器本机范围仍为待确认提案。新网络与浏览器控制逻辑未编码，当前仅记录方案/影响面；后续整体验证直连及反代门禁，不清除未知结果/实例/严格停止约束，Acceptance未勾选。
+
+- 2026-11-15：用户在讨论“有electron连接的server可以在同台机器上操作electron的浏览器，其他远程cli不支持操作浏览器”后明确确认“好的按这个更新实现计划”。正式范围改为可信同机Electron提供宿主：保留owned IPC，补独立同机Server本机绑定；取消独立Chromium、远程画面/键鼠及跨客户端控制转交/收回新实现。Dashboard及远端客户端只状态，原Agent租约/未知/取消抑制与服务归属保留。具体串行检查点归delivery-runtime.md，正式决定归decisions-2026-11-15.md，AGENTS/入口说明同步；本轮只更新计划，尚未实现新绑定，Acceptance保持未勾选。

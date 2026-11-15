@@ -25,8 +25,10 @@ heartbeats and explicit snapshot refresh if an old cursor has been evicted. Brow
 reconnects only read state; write operations are never automatically replayed.
 
 Directory/Skill/config/auth/SSH identity pickers browse the primary execution device.
-The independent Server browser host is still unavailable, and browser controls do
-not borrow the web client's local browser. Static serving is limited to the built
+Browser controls are unavailable in this source version. The confirmed scope keeps
+Dashboard browser access read-only: no page/input streaming, takeover, finish or
+review-confirmation writes. A Server's browser automation requires its own trusted
+same-machine Electron provider; the Dashboard browser is never such a provider. Static serving is limited to the built
 Dashboard manifest graph; source files, source maps and the Electron entry are not served.
 
 Formal release packaging remains unimplemented. The existing Linux SEA tool's

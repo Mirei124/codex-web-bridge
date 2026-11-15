@@ -23,8 +23,10 @@ Attached mode uses a fixed metadata picker on the primary execution device for
 working directories, Skill originals, native engine configuration/auth sources,
 and the primary's SSH identity files. These are distinct authorizations, cleared
 on connection loss. Raw configuration, auth and private key files stay on Server.
-The independent Server browser host is not migrated yet: browser controls are
-unavailable, and Electron does not substitute its local Chromium or browser IPC.
+Attached browser controls are currently unavailable. Planned enablement is limited
+to an independent Server proven to be on the same machine through authenticated
+local IPC. A loopback/HTTP address never proves locality, and a remote Server cannot
+borrow this Electron browser.
 
 `RuntimeHost.attach({ origin, token })` verifies an existing primary Server.
 Its `stop()` disconnects only that client: it does not stop the independent Server,
@@ -36,4 +38,6 @@ managed Server requires explicit `service start --role primary`. Workers are
 rejected as a primary connection; attaching never enables another coordinator.
 The shared transport binds instance identity and preserves unknown write outcomes.
 Dashboard authentication and its shared WebUI are described in [Dashboard](../dashboard/README.md).
-Server browser-host migration and multi-client takeover remain later checkpoints.
+The remaining browser work is same-machine independent-Server binding and disconnect
+fencing. Standalone Chromium, remote page/input streams and cross-client human
+control handoff are out of scope; takeover stays in the providing Electron native view.

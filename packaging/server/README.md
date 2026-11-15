@@ -20,8 +20,10 @@ the copied base. The output must not already exist. This is a technical prototyp
 not the formal `package:server` delivery command or an installer.
 
 The prototype bundles the Server, Claude SDK and SQLite asset. It does not require
-Node or repository `node_modules` on the runtime PATH. Codex, Claude, Chromium and
-system SSH tools remain user-provided. No browser or engine is downloaded.
+Node or repository `node_modules` on the runtime PATH. Codex, Claude and system SSH
+tools remain user-provided. No engine is downloaded. Standalone Chromium hosting is
+out of scope: browser capability requires a trusted same-machine Electron provider;
+independent same-machine binding remains planned.
 Optional SSH/WebSocket native accelerators are excluded; their JS/WASM fallback
 has been exercised through real encrypted SSH forwarding.
 

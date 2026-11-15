@@ -5,7 +5,8 @@
 
 当前提供 Electron、Server 和 Dashboard 的源码构建/运行入口，以及 Linux x64 Server
 单文件技术原型；**正式安装包和 macOS 实机验收尚未完成**。Dashboard 复用工作台界面，
-Server 浏览器宿主迁移尚未完成，连接独立 Server 时浏览器操作暂不可用。
+浏览器当前仅在 Electron-owned 模式可用；独立同机 Server 的可信 Electron 绑定待实现，
+纯远端 CLI 不计划提供浏览器能力。
 
 | 交付物                       | 目录                      | 当前状态                                                                |
 | ---------------------------- | ------------------------- | ----------------------------------------------------------------------- |
@@ -97,7 +98,8 @@ Server token 留在网关。只监听回环地址，可通过 SSH 转发访问�
 停止 Dashboard 网关也不停止 Server、执行或 Cron。
 
 项目目录、Skill 原目录、配置/auth 和 SSH 私钥从执行设备选择，不读取浏览器所在设备
-的同名路径。浏览器自动化/接管入口暂不可用，等待 Server 浏览器宿主迁移。
+的同名路径。Dashboard 不提供浏览器画面/键鼠或人工接管；浏览器仅由执行设备上可信
+绑定的 Electron 提供，独立同机 Server 的绑定尚待实现。
 详细启动参数、会话限制和分发边界见 [Dashboard README](apps/dashboard/README.md)。
 
 ## 打包脚手架
@@ -113,7 +115,7 @@ pnpm package:dashboard --plan
 `packaging/desktop`、`packaging/server`、`packaging/dashboard`。
 
 当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64，Dashboard 限本机或 SSH 转发。
-后续继续实现 Server 浏览器宿主、多客户端接管、正式资源封装及平台安装验收。不默认增加公共云账号、自动更新或远端自动重启。
+后续继续实现 HTTP 直连、同机独立 Server 的 Electron 浏览器绑定、正式资源封装及平台安装验收。不默认增加公共云账号、自动更新或远端自动重启。
 
 ## 检查与文档
 

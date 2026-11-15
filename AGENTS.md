@@ -63,14 +63,19 @@ Web request, packaging, deployment, or settings behavior.
   start; browser clients do not receive Server credentials. Direct HTTP/reverse-proxy
   hosting follows the latest decision in docs/product/decisions-2026-11-15.md.
   Do not claim packaging plans or placeholder CLIs are working installers or WebUI.
-- Browser authority belongs to the execution device Server. Standalone Server Chromium
-  is user-provided; do not auto-download it. An Electron-owned local Server uses the
-  Electron Chromium environment. Human takeover has one controlling client with explicit
-  transfer. Lost human control may be explicitly reclaimed, without automatically resuming
-  the Agent or clearing unknown effects. Independent Servers survive client exit; an
-  Electron-owned local Server stops on confirmed Electron exit. Preserve that ownership
-  distinction in every client entry point. Server browser hosting and multi-client
-  takeover remain later implementation checkpoints.
+- Browser scheduling and operation state remain authoritative on the execution Server,
+  but browser capability requires a trusted Electron host on the same machine.
+  Reuse the owned Server IPC path; add authenticated local IPC binding for an
+  independently started same-machine Server, with one active Electron provider.
+  An HTTP address, loopback address or SSH forwarding is never proof of locality.
+  CLI Servers without a local Electron host have no browser automation capability.
+  Human takeover stays in that providing Electron's native view; Dashboard and remote
+  clients do not stream pages, forward input, or take over/review/finish the browser.
+  Do not implement standalone Chromium hosting or cross-client control handoff.
+  Losing Electron fences browser commands and preserves unknown results; never auto
+  replay operations or continue a cancelled execution. Independent Servers survive
+  client exit; an Electron-owned Server stops only after confirmed Electron exit.
+  Same-machine independent-Server browser binding is planned, not yet implemented.
 - Engine configuration is owned by the application. Initialization may explicitly
   import existing native Codex/Claude configuration; later changes affect only
   application-managed data, without continuous synchronization or native config

@@ -9,8 +9,10 @@ including a forwarded browser port that differs from the listening port. Each st
 prints a fresh temporary password once. HttpOnly sessions, CSRF and a fixed RPC/SSE
 bridge keep Server credentials in the gateway. Logout closes the current session;
 closing the gateway does not stop the independent Server or its execution.
-Execution-device source selection is shared with Electron. Server browser hosting
-and takeover migration remain separate work, so these browser controls are unavailable.
+Execution-device source selection is shared with Electron. Dashboard browser controls
+are unavailable; the confirmed plan keeps Dashboard browser access read-only, without
+page/input streaming or human takeover. Only a trusted same-machine Electron can
+provide an execution Server browser.
 
 Linux x64 and macOS arm64 are the first release targets, with a single executable
 preferred. Formal package/installer creation remains unimplemented: `package:dashboard`

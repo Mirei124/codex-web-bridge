@@ -6,15 +6,15 @@ The product has three delivery targets: Electron for Linux/macOS, an independent
 and a Dashboard CLI serving the browser workbench. The workbench shares service capabilities across clients;
 execution and persistent state belong to servers.
 
-The current reorganization creates their directory/build/package scaffolding and removes the superseded
-Bridge. Dashboard transport, authentication, installation formats, browser hosting and multi-client lifecycle
-are not implemented by this scaffolding. See [the scope](implementation/delivery-reorganization.md) and
-[the product decision](product/decisions-2026-11-15.md).
+Delivery scaffolding and legacy Bridge cleanup are complete. The source Dashboard now has authentication,
+fixed RPC/SSE and the shared workbench. Direct HTTP hosting, same-machine independent-Server browser
+binding and formal installation packages remain planned. See [the implementation plan](implementation/delivery-runtime.md)
+and [the latest product decisions](product/decisions-2026-11-15.md).
 
 ```text
 Electron host ── existing narrow bridge ── Server runtime
                                               │
-Browser ── Dashboard CLI (planned) ─────────────┤
+Browser ── Dashboard CLI (source) ─────────────┤
                                               ├── engine adapters: Codex / Claude
                                               ├── durable queues / cron / approvals
                                               ├── projects / resources / knowledge
@@ -65,16 +65,24 @@ SSH loss does not stop remote scheduling. User-paused and failed plans remain pa
 
 ## Remote and browser boundaries
 
-Remote APIs listen on loopback and are reached through verified SSH forwarding. Host fingerprints,
-instance identities and write journals apply across entry points. Transport loss is not proof of stop.
-Explicit stop/exit operations persist success only after actual confirmation.
+The current runtime uses loopback and verified SSH forwarding. The confirmed migration target is
+Server/Dashboard HTTP on `0.0.0.0`, with HTTPS supplied by the user's reverse proxy and explicit public
+origins. SSH device management remains; internal CDP/MCP/daemon control endpoints stay private.
+Instance identities and write journals remain required. Transport loss is not proof of stop, and
+explicit stop/exit operations persist success only after actual confirmation.
 
-The current embedded-browser host belongs to Electron and is coordinated through server capabilities.
-Dashboard browser hosting and streamed takeover need a separate adapter and design; serving the existing
-HTML cannot provide them. Cross-device Agent browser invocation remains outside scope.
+Browser scheduling, leases and durable operation state belong to the execution Server; the browser
+itself must be provided by a trusted Electron on that same machine. The owned parent IPC already
+supports this. An independent same-machine Server needs authenticated local IPC binding with a single
+Electron provider; neither an IP nor a loopback URL proves locality. CLI Servers with no such provider
+have no browser capability. Human takeover is restricted to that Electron's native view. Dashboard and
+remote clients have no page/input streaming or human-control write surface. Standalone Chromium hosting
+and cross-client control handoff are excluded by the latest decision.
 
-The present Electron-owned shutdown behavior remains until independently managed Server connections
-and multi-client ownership are designed. Closing a browser page is not yet an implemented stop/detach policy.
+Losing the Electron provider fences browser commands and preserves unknown outcomes. It does not
+stop an independent Server's other execution or Cron. Electron-owned Server shutdown remains strict;
+unknown browser effects are not replayed, and cancelled executions do not receive continuation messages.
+Same-machine independent binding is a plan, not a delivered capability.
 
 ## Deferred product scope
 
