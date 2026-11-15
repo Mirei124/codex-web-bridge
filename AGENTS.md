@@ -84,12 +84,14 @@ Web request, packaging, deployment, or settings behavior.
   is unknown, show a pending-verification notice and allow Electron exit. Preserve Server
   unknown/fenced records; do not stop the primary or invent detach/stop proof. Local
   closure failures and owned/explicit Server stops remain strict.
-- Linux x64 Server packaging is implemented through a reviewed Node 22.22.1 SEA profile.
+- Linux x64 Server and Dashboard packaging use a reviewed Node 22.22.1 SEA profile.
   Keep the fixed official base/asset hashes and ABI/ELF checks; a matching version string
   alone is not sufficient. Codex/Claude CLIs and login remain user-provided. Package
   publication must never replace an existing destination; the manifest is the last
-  completion marker, not a claim of automatic full runtime validation. macOS Server,
-  Dashboard single-executable and Electron installers remain separate pending targets.
+  completion marker, not a claim of automatic full runtime validation. Dashboard embeds
+  a fresh private production UI build with verified asset/provenance hashes and original
+  dependency declarations; do not reuse stale dist or mix user Vite environment values.
+  macOS CLI packages and Electron installers remain separate pending targets.
 - Engine configuration is owned by the application. Initialization may explicitly
   import existing native Codex/Claude configuration; later changes affect only
   application-managed data, without continuous synchronization or native config

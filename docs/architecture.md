@@ -9,14 +9,14 @@ execution and persistent state belong to servers.
 Delivery scaffolding and legacy Bridge cleanup are complete. The source Dashboard now has authentication,
 fixed RPC/SSE and the shared workbench. Server, Dashboard and remote-device transport support direct
 HTTP(S) origins. Same-machine independent Servers support explicit authenticated local Electron
-browser binding; ordinary clients receive read-only browser state. Linux x64 Server single-executable packaging is implemented. Dashboard executable delivery, Electron
+browser binding; ordinary clients receive read-only browser state. Linux x64 Server and Dashboard single-executable packaging is implemented. Electron
 installers and macOS arm64 validation remain planned. See [the implementation plan](implementation/delivery-runtime.md)
 and [the latest product decisions](product/decisions-2026-11-15.md).
 
 ```text
 Electron host ── existing narrow bridge ── Server runtime
                                               │
-Browser ── Dashboard CLI (source) ─────────────┤
+Browser ── Dashboard CLI          ─────────────┤
                                               ├── engine adapters: Codex / Claude
                                               ├── durable queues / cron / approvals
                                               ├── projects / resources / knowledge
@@ -34,8 +34,8 @@ Server connection; the browser receives neither that connection token nor an arb
   durable write-before-execute behavior, unknown-result reconciliation and explicit lifecycle operations.
 - `apps/desktop`: Electron windows, preload capabilities, the owned local service process, native selection,
   browser presentation and shutdown confirmation. It does not own the execution queue.
-- `apps/dashboard`: the source browser gateway CLI, temporary-password sessions, fixed RPC, SSE fanout
-  and a closed graph of built workbench assets. Formal executable packaging remains incomplete.
+- `apps/dashboard`: browser gateway CLI, temporary-password sessions, fixed RPC, SSE fanout
+  and one validated in-memory workbench asset graph shared by source and embedded delivery.
 - `apps/web/src/workbench`: the shared React/shadcn workbench with separate narrow Electron and same-origin
   Dashboard adapters. Native-only capabilities stay explicit.
 - `apps/web/src/demo`: interaction reference only, not the production Dashboard implementation.
@@ -46,9 +46,10 @@ Server connection; the browser receives neither that connection token nor an arb
 - `packages/remote-runtime`: SSH connection, forwarding and shell argument quoting used by server modules.
 - `packages/desktop-contracts`: current narrow client/desktop capability contracts; their name does not
   imply a completed transport-neutral browser client.
-- `packaging`: separate delivery boundaries for desktop, server and dashboard. Server has a reviewed
-  Linux x64 SEA build profile; Dashboard/desktop plans remain separate from installers.
-- `scripts/sea`: audited Node/native inputs, shared SEA construction, original dependency notices and
+- `packaging`: separate delivery boundaries for desktop, server and dashboard. Server and Dashboard
+  have reviewed Linux x64 SEA profiles; desktop installers and macOS remain separate targets.
+- `scripts/sea`: audited Node/native inputs, fresh private production UI compilation and module/CSS
+  provenance, shared SEA construction, original dependency notices and
   per-file publication without replacement. The manifest is the last completion marker; it does not
   attest full runtime validation merely because a build smoke passed.
 

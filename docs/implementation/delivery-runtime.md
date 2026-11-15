@@ -1185,3 +1185,56 @@ D2a源码提交a8f2ad9，5项新增构建回归、test:sea34/34（受审base集�
 全仓格式/13workspace类型通过。transformed module code 的绝对repo/work根先归一化
 再计normalizedCodeSha256，避免私有目录影响来源身份；此元数据修正发生在技术ae7d…
 行为验收后，正式最终binary仍待D2b按实际hash再验。
+
+### D2b 验收：Linux x64 Dashboard 正式交付
+
+公开命令已从真实源码fresh构建完整工作台，并输出同Server规则的全新五文件目录：
+
+```sh
+pnpm package:dashboard --target linux-x64 \
+  --node /absolute/reviewed-node22 \
+  --output-dir /absolute/new-dashboard-package
+```
+
+固定输出 cwb-dashboard、README.txt、THIRD_PARTY_NOTICES.txt、SHA256SUMS、manifest.json。
+内置受审Node和完整WebUI/网关，无SQLite、执行SDK或原生浏览器宿主；执行、配置和
+持久化仍由已存在的primary Server承担。manifest记录base/lock/bundle/index/provenance
+及每资源hash、实际UI与gateway依赖和原始声明；包含Vite完整LICENSE.md中的内捆
+helper声明、Tailwind三份原始CSS及许可，不将build provenance当成可访问静态资源。
+复用exclusive新目录、逐文件no-clobber和manifest-last，不覆盖已有发布目录。
+
+Root经公开CLI独立构建的最终交付目录：
+`release/dashboard-linux-x64-verified-20261116-a/`（Git忽略，本地交付而非外部发布）。
+binary SHA256：
+`ae7dd4809a146aff5028c5ffe118b280fb91339108b4bb2c5144ea25f94a44af`。
+
+- 全部artifact size/hash、0755、SHA256SUMS和原始Node LICENSE逐项一致；12个真实
+  vendor/UI包声明。构建时设置VITE环境canary，五文件均无canary、repo路径或私有
+  build路径。未更改源码dist，正式程序资产全内存且无磁盘提取/fallback。
+- 同一最终hash在Debian12 uid1000容器，无源码/node_modules、移除系统Node，只拷
+  binary和私有连接descriptor/token。真实Chromium从普通172IP HTTP登录，实际
+  isSecureContext=false且crypto.randomUUID未定义，Codex/Claude原生CLI连接受控
+  模型各完成一次页面提交/回复。目录选择器来自独立Server的设备HOME，浏览器页为
+  只读且无接管控件，页面无运行异常。Server位于宿主另一网络命名空间，不冒充物理
+  远端设备；未使用真实登录/公网模型或ali。
+- 同一binary完整HTML/CSS/JS、HEAD、nonce/CSP、不可达私有路径404、Host/Origin/
+  CSRF/HttpOnly、私有Server token不泄漏均通过。保持实际SSE reader，SIGTERM后
+  61ms退出0；Server在途原生Codex继续完成，之后Cron触发且完成。
+- 同一binary经实际本机HTTPS反代（自有测试CA正常验证、不同内外端口），Secure/
+  HttpOnly/SameSiteStrict、Host/Origin/CSRF、forwarded headers无授权、SSE、空body
+  logout及Gateway退出不停止primary均通过；不将测试代理声称为Nginx部署。
+- 同主机两个实际Dashboard进程cookie名不同，携带两cookie仍分别登录；退出一方不
+  撤销另一方。重启临时口令不同，旧口令拒绝。同一ae7d…hash先前完成的真实丢write
+  ACK与更换Server实例证据仍适用：未知不重放、不静默采用新实例。
+
+自有Chromium、Docker容器和Server夹具已清理。容器首轮收尾脚本曾误用slim镜像不含
+的/bin/kill，未声称该轮完成退出验收；改为shell builtin后以上最终binary整轮通过。
+首次自动UI脚本也修正required引用解析和首屏等待，未因此修改产品或重放业务写入。
+
+Linux x64 Server/Dashboard两独立CLI正式构建与本机受控运行证据已完成。macOS arm64
+CLI实机构建/加载和Electron Linux/mac安装包仍分别待做，整体产品Acceptance不勾选。
+Memory整理/上下文注入等提示词精调阶段再讨论，子话题等既定后置不变。
+
+D2b源码a0ab10a；最终test:sea37/37（真实Server/Dashboard publicCLI构建开启、无skip），
+全仓格式、13workspace类型、commit hooks和diffcheck通过。公共notice改动后实构建
+Server五个交付文件，与此前c0c5…baseline全部逐字节一致。

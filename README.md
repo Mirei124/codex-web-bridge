@@ -118,6 +118,10 @@ origin 并保留 Host；部署在根路径。反代示例见 Dashboard README。
 pnpm package:server --target linux-x64 \
   --node /absolute/path/to/reviewed-node22 \
   --output-dir /absolute/path/to/new-server-package
+
+pnpm package:dashboard --target linux-x64 \
+  --node /absolute/path/to/reviewed-node22 \
+  --output-dir /absolute/path/to/new-dashboard-package
 ```
 
 构建需 Node/pnpm 开发环境和 GNU binutils（readelf）。`--node` 必须是受审的官方
@@ -136,9 +140,14 @@ pnpm package:desktop --plan
 pnpm package:dashboard --plan
 ```
 
-`--plan` 均不创建产物。Electron/Dashboard 当前只支持计划输出，实际打包仍明确失败。
-CLI 首批目标为 Linux x64/macOS arm64；本批仅完成 Linux Server 单文件，macOS、
-Dashboard WebUI 封装与 Electron 安装包分别验收。不默认增加公共云账号、自动更新
+Dashboard 输出对应的 `cwb-dashboard` 和同样四份辅助文件，内置 Node、完整工作台
+和网关，连接已有 primary Server；运行时不需要源码或系统 Node，不包含执行引擎、
+SQLite 或原生浏览器宿主。正式构建在私有目录重新编译 UI，并记录资源哈希及实际
+依赖来源。启动和反代配置见 [Dashboard 打包说明](packaging/dashboard/README.md)。
+
+`--plan` 均不创建产物。Electron 当前只支持计划输出，实际打包仍明确失败。
+CLI 首批目标为 Linux x64/macOS arm64；Linux Server/Dashboard 单文件已完成，
+macOS 和 Electron 安装包分别验收。不默认增加公共云账号、自动更新
 或远端自动重启。本机浏览器已关闭而独立 Server 解绑回执未知时，提示后允许退出
 Electron，保留 Server 待核对记录与其他任务。
 
