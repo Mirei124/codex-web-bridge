@@ -52,14 +52,18 @@ Web request, packaging, deployment, or settings behavior.
   and a Dashboard CLI serving a browser workbench. Electron and Dashboard share the
   workbench UI and service contracts; servers own execution, queues, cron, SSH, file/Git,
   persistence, and engine configuration. See docs/product/decisions-2026-11-15.md.
-- Current reorganization scope is directories/build/package scaffolding and verified
-  legacy cleanup. Discuss Dashboard transport/authentication, browser hosting, install
-  formats, dependencies, and client/server lifecycle details before implementing them.
+- Delivery scaffolding and verified legacy cleanup are complete. Implement the confirmed
+  delivery decisions through small validated checkpoints in docs/implementation/delivery-runtime.md.
+  Dashboard has one primary Server per instance and a new temporary access password per
+  start; browser clients do not receive Server credentials. Default access is loopback/SSH.
   Do not claim packaging plans or placeholder CLIs are working installers or WebUI.
 - Browser authority belongs to the execution device Server. Standalone Server Chromium
   is user-provided; do not auto-download it. An Electron-owned local Server uses the
   Electron Chromium environment. Human takeover has one controlling client with explicit
-  transfer; the new ownership/lifecycle behavior still needs implementation and validation.
+  transfer. Lost human control may be explicitly reclaimed, without automatically resuming
+  the Agent or clearing unknown effects. Independent Servers survive client exit; an
+  Electron-owned local Server stops on confirmed Electron exit. These behaviors still
+  need implementation and validation.
 - Engine configuration is owned by the application. Initialization may explicitly
   import existing native Codex/Claude configuration; later changes affect only
   application-managed data, without continuous synchronization or native config
