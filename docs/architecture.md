@@ -8,8 +8,8 @@ execution and persistent state belong to servers.
 
 Delivery scaffolding and legacy Bridge cleanup are complete. The source Dashboard now has authentication,
 fixed RPC/SSE and the shared workbench. Server, Dashboard and remote-device transport support direct
-HTTP(S) origins. Same-machine independent-Server browser binding and formal installation packages
-remain planned. See [the implementation plan](implementation/delivery-runtime.md)
+HTTP(S) origins. Same-machine independent Servers support explicit authenticated local Electron
+browser binding; ordinary clients receive read-only browser state. Formal installation packages remain planned. See [the implementation plan](implementation/delivery-runtime.md)
 and [the latest product decisions](product/decisions-2026-11-15.md).
 
 ```text
@@ -77,8 +77,9 @@ explicit stop/exit operations persist success only after actual confirmation.
 
 Browser scheduling, leases and durable operation state belong to the execution Server; the browser
 itself must be provided by a trusted Electron on that same machine. The owned parent IPC already
-supports this. An independent same-machine Server needs authenticated local IPC binding with a single
-Electron provider; neither an IP nor a loopback URL proves locality. CLI Servers with no such provider
+supports this. An independent same-machine primary publishes a private binding descriptor and authenticates a single
+Electron provider over local IPC. Electron requires explicit connection and binding descriptors; neither
+an IP nor a loopback URL proves locality. CLI Servers with no such provider
 have no browser capability. Human takeover is restricted to that Electron's native view. Dashboard and
 remote clients have no page/input streaming or human-control write surface. Standalone Chromium hosting
 and cross-client control handoff are excluded by the latest decision.
@@ -86,7 +87,11 @@ and cross-client control handoff are excluded by the latest decision.
 Losing the Electron provider fences browser commands and preserves unknown outcomes. It does not
 stop an independent Server's other execution or Cron. Electron-owned Server shutdown remains strict;
 unknown browser effects are not replayed, and cancelled executions do not receive continuation messages.
-Same-machine independent binding is a plan, not a delivered capability.
+The local binding transport is a Node-only server-connection subpath; its descriptor, credential and
+socket paths never enter ordinary HTTP or renderer state. Manual browser writes use that private
+channel. Normal client exit confirms browser closure and detaches without stopping the primary.
+The exceptional exit policy when local closure succeeds but Server acknowledgement is unknown remains
+a pending product decision; the current implementation preserves the failure and pending records.
 
 ## Deferred product scope
 

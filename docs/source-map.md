@@ -6,18 +6,19 @@ in [delivery reorganization](implementation/delivery-reorganization.md).
 
 ## Execution, API and lifecycle
 
-| Area                                                            | Start here                                                                                |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Server CLI and managed service                                  | `apps/server/src/runtime/cli.ts`, `bootstrap.ts`, `service-daemon.ts`                     |
-| Service assembly and engine execution                           | `apps/server/src/runtime/service.ts`                                                      |
-| API authentication and feature registration                     | `apps/server/src/runtime/api.ts`                                                          |
-| Queue and engine contracts                                      | `packages/runtime-core/src`                                                               |
-| Native Codex RPC and process adapter                            | `packages/codex-client/src`, `packages/codex-runtime/src`                                 |
-| Native Claude adapter                                           | `packages/claude-runtime/src`                                                             |
-| SQLite and feature ledgers                                      | `packages/storage/src/sqlite.ts`, `runtime.ts`, `groups.ts`, `browsers.ts`, `projects.ts` |
-| SSH transport and quoting                                       | `packages/remote-runtime/src`                                                             |
-| Trusted instance-bound Server transport and private descriptors | `packages/server-connection/src`                                                          |
-| Shared fixed workbench facade, broker and selection policies    | `packages/workbench-host/src`                                                             |
+| Area                                                            | Start here                                                                                              |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Server CLI and managed service                                  | `apps/server/src/runtime/cli.ts`, `bootstrap.ts`, `service-daemon.ts`                                   |
+| Service assembly and engine execution                           | `apps/server/src/runtime/service.ts`                                                                    |
+| API authentication and feature registration                     | `apps/server/src/runtime/api.ts`                                                                        |
+| Queue and engine contracts                                      | `packages/runtime-core/src`                                                                             |
+| Native Codex RPC and process adapter                            | `packages/codex-client/src`, `packages/codex-runtime/src`                                               |
+| Native Claude adapter                                           | `packages/claude-runtime/src`                                                                           |
+| SQLite and feature ledgers                                      | `packages/storage/src/sqlite.ts`, `runtime.ts`, `groups.ts`, `browsers.ts`, `projects.ts`               |
+| SSH transport and quoting                                       | `packages/remote-runtime/src`                                                                           |
+| Trusted instance-bound Server transport and private descriptors | `packages/server-connection/src`                                                                        |
+| Authenticated same-machine browser binding                      | `packages/server-connection/src/browser-local.ts`, `browser-local-private.ts`, `browser-local-frame.ts` |
+| Shared fixed workbench facade, broker and selection policies    | `packages/workbench-host/src`                                                                           |
 
 ## Server features
 
@@ -33,6 +34,7 @@ Paths below are relative to `apps/server/src/runtime`.
 | Cron timing, admission and durable manual receipts                                    | `cron/`                                                           |
 | Group coordinator, member tools and remote workers                                    | `groups/`                                                         |
 | Browser tools, ownership, continuation and reconciliation                             | `browser/`                                                        |
+| Dynamic browser provider and local endpoint                                           | `browser/provider-registry.ts`, `browser/local-provider.ts`       |
 | Projects                                                                              | `projects/`                                                       |
 | Read-only file/Git workspace                                                          | `workspaces/`                                                     |
 

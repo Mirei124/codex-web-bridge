@@ -65,7 +65,7 @@ status: in_progress
 
 ## Next Step
 
-三产物结构、共享宿主、实例/服务归属和 Dashboard 源码工作台已完成相关独立验证；Server/Dashboard 的 0.0.0.0 HTTP 直连、显式外部 origin、HTTPS 反代 Cookie/门禁及远端应用 API 去 SSH 转发也已实现，证据与实际 Linux/受控模型限制归 docs/implementation/delivery-runtime.md。下一批按其中浏览器检查点推进独立同机 Server 的可信 Electron 绑定：认证本机 IPC、单宿主约束、实例/用户身份、断连 fence、原生接管和严格生命周期；已有 owned IPC 及私有人工控制能力继续复用。无同机 Electron 的 CLI 无浏览器能力，Dashboard/远端客户端仅状态，不建独立 Chromium、画面输入流或跨端 transfer/reclaim 账本。独立 Server 的非浏览器任务与 Cron 不因 Electron 退出而停止，原未知结果与取消不续行门禁保留。该独立绑定尚未实现。之后补正式资源封装和 Linux x64/macOS arm64 分发实机验收，不把源码构建或 SEA 原型当成正式安装包。Memory 加工/上下文注入、子话题继续后置；整体 Acceptance 仍待完整验收。
+三产物源码与直接 HTTP/用户 HTTPS 反代已完成相关独立验证；可信同机独立 primary 的动态浏览器提供者、私有认证 IPC、Electron 显式绑定和 Dashboard/普通 attached 只读状态也已完成 Linux 正常路径验收，详细证据与受控模型/实际 Electron 版本限制归 docs/implementation/delivery-runtime.md。下一步先确定本机页面已确认关闭、但 Server 解绑回执未知时的异常退出交互；该问题已提交用户选择，回答前保留分类失败和待核对记录，不预设允许退出或自动清除。之后补正式资源封装和 Linux x64/macOS arm64 分发实机验收，不把源码构建或 SEA 原型当成正式安装包。无同机 Electron 的 CLI 无浏览器能力，Dashboard/普通客户端仅状态，不建独立 Chromium、画面输入流或跨端控制转交账本。独立 Server 的非浏览器任务与 Cron 不因 Electron 退出而停止；未知不重放、取消不续行及 owned 严格退出继续保留。Memory 加工/上下文注入、子话题继续后置；整体 Acceptance 仍待完整验收。
 
 ## Change History
 

@@ -5,8 +5,8 @@
 
 当前提供 Electron、Server 和 Dashboard 的源码构建/运行入口，以及 Linux x64 Server
 单文件技术原型；**正式安装包和 macOS 实机验收尚未完成**。Dashboard 复用工作台界面，
-浏览器当前仅在 Electron-owned 模式可用；独立同机 Server 的可信 Electron 绑定待实现，
-纯远端 CLI 不计划提供浏览器能力。
+浏览器可由 Electron-owned 模式或显式绑定的同机 Electron 提供；Dashboard 和普通
+连接客户端仅显示浏览器状态，纯远端 CLI 不提供浏览器能力。
 
 | 交付物                       | 目录                      | 当前状态                                                                    |
 | ---------------------------- | ------------------------- | --------------------------------------------------------------------------- |
@@ -106,7 +106,9 @@ origin 并保留 Host；部署在根路径。反代示例见 Dashboard README。
 
 项目目录、Skill 原目录、配置/auth 和 SSH 私钥从执行设备选择，不读取浏览器所在设备
 的同名路径。Dashboard 不提供浏览器画面/键鼠或人工接管；浏览器仅由执行设备上可信
-绑定的 Electron 提供，独立同机 Server 的绑定尚待实现。
+绑定的 Electron 提供。独立 primary 启动时输出本机绑定描述文件路径；Electron 同时显式
+传入 `--server-connection ABS --local-browser-binding ABS` 才提供原生浏览器，普通连接
+不会根据地址自动启用。绑定文件和凭据仅供可信本机进程使用，不传入 Dashboard 或网页。
 详细启动参数、会话限制和分发边界见 [Dashboard README](apps/dashboard/README.md)。
 
 ## 打包脚手架
@@ -122,8 +124,8 @@ pnpm package:dashboard --plan
 `packaging/desktop`、`packaging/server`、`packaging/dashboard`。
 
 当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64；Dashboard 的 HTTP 直连
-与用户 HTTPS 反代已完成源码验收。后续完成同机独立 Server 的 Electron 浏览器
-绑定、正式资源封装及平台安装验收。不默认增加公共云账号、自动更新或远端自动重启。
+与用户 HTTPS 反代、同机独立 Server 的 Electron 浏览器绑定已完成相关 Linux 源码验收。
+后续完成正式资源封装及平台安装验收；Server 解绑回执未知时的退出交互仍待确认。不默认增加公共云账号、自动更新或远端自动重启。
 
 ## 检查与文档
 

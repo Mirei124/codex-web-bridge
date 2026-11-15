@@ -822,3 +822,34 @@ owned 数据库；两引擎经认证通道完成真实网页工具、接管、�
 本机 Electron 44.10.2，仓库目标版本仍为 45.2.3；不代表目标版本或 macOS 验收。
 下一步 C2 补齐普通 attached 与 Dashboard 的只读状态，不提供原生页面、接管或人工
 核对权限；上述退出异常问题仍等待用户回答。
+
+### C2：普通客户端只读浏览器状态
+
+共享 workbench broker 提供固定的 browserPages/browserPage/browserReview/
+browserOperation/browserReviewReceipt 读取，严格校验 ID 和列表无参输入；Desktop
+移除对应重复 handler。Dashboard state 固定 readonly；Electron 按可信 main 的
+browserControl 选择原生或只读页面，独立 Server 的普通连接可以从实际侧栏进入状态页。
+
+只读页面仅轮询服务状态，显示 Agent、占用来源、待核对操作、取消续行与原关闭证明，
+不获取原生 URL/title metadata，不注册页面布局或导航，不展示接管/完成/人工确认控件。
+Node 侧独立校验 native 权限，不能通过直接调用桥绕过。撤权后只允许原 Presenter 按
+原 frame/nonce/ticket 隐藏已有展示，避免旧展示收尾阻塞导航；不能据此展示或控制新页面。
+
+Root 在同一真实 primary 下同时运行提供者 Electron、普通 attached Electron 和
+Dashboard。通过实际侧栏点击进入两种只读页面，核对五个固定读取、非法 ID/额外列表参数
+拒绝，以及直接调用原生 metadata/展示/接管/完成/人工确认/核对仍被拒绝；普通 Electron
+经过真实 contextBridge 返回 409，Dashboard 没有对应人工 handler。真实 Claude 浏览器
+任务期间，两只读页同步显示活动租约和原任务，均无 viewport 或接管控件；本机提供者
+在活动租约下实际进入原生展示，工作台占位隐藏且无错误。此展示检查以生产 main/DOM
+与原生 presenter 状态为证，不新增 OS 键鼠或原生合成像素验收的声明。
+
+Dashboard 使用真实非回环 HTTP 地址；实际 isSecureContext=false 且
+crypto.randomUUID 不存在，没有修改全局 crypto。登录、共享工作台、只读读取和浅/深色
+页面截图检查通过。实际验收发现并修复旧 ownership 侧栏禁用，并补从真实 Workbench
+入口进入只读页的回归。双引擎原生工具/接管续行/PNG/原页面与线程、Electron 退出后
+在途执行及 Cron 继续再次通过；额外展示任务显式取消，各测试客户端正常退出。
+
+子 Agent 最终 Web 48 文件 220 项、Desktop 32 文件 149 项、共享 broker 3 项、Dashboard
+12 项及两个完整构建通过；包含 native 撤权切只读后等待原隐藏回执再导航的回归。
+平台/模型/人工输入限制沿用 C1；正式安装包、目标 Electron 版本和 macOS 仍待验收。
+本机浏览器绑定的正常路径与只读客户端已完成，异常解绑退出策略仍待用户选择。

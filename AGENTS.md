@@ -76,7 +76,12 @@ Web request, packaging, deployment, or settings behavior.
   Losing Electron fences browser commands and preserves unknown results; never auto
   replay operations or continue a cancelled execution. Independent Servers survive
   client exit; an Electron-owned Server stops only after confirmed Electron exit.
-  Same-machine independent-Server browser binding is planned, not yet implemented.
+  Independent primary Servers publish a private local binding descriptor; Electron must
+  explicitly select it alongside the HTTP connection descriptor. Only the authenticated
+  Node IPC path grants native browser control; renderer state contains a capability
+  mode, never the descriptor, key or socket path. Normal detach preserves primary tasks.
+  The exceptional exit policy when local closure succeeds but Server acknowledgement
+  is unknown remains pending; retain the failure and original unknown records.
 - Engine configuration is owned by the application. Initialization may explicitly
   import existing native Codex/Claude configuration; later changes affect only
   application-managed data, without continuous synchronization or native config
