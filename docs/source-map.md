@@ -64,7 +64,8 @@ the Node gateway, closed asset graph and event fanout live in `apps/dashboard/sr
 - `apps/desktop`: existing Electron host and its delivery target.
 - `apps/server`: actual Server CLI runtime and deployment target.
 - `apps/dashboard`: temporary-password authentication, explicit public origin, fixed RPC/SSE and the shared browser workbench for one independent primary Server; source-run delivery boundaries are tracked in the delivery runtime record.
-- `packaging/{desktop,server,dashboard}`: distinct package boundaries and pending choices.
+- `scripts/package-server.mjs`, `scripts/sea/`: Linux x64 Server package entry, reviewed base hashes, native/ABI audit, dependency notices and publication without replacement.
+- `packaging/{desktop,server,dashboard}`: distinct package boundaries, Server source-build instructions and remaining platform work.
 - Root `package.json`: supported development/build/package entry points after cleanup.
 
 For current feature completion and remaining work, use

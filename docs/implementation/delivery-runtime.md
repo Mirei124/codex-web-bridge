@@ -9,7 +9,7 @@
 - Electron 与独立 Server/Dashboard；首批 Linux x64、macOS arm64，CLI 优先单文件分发。
 - Dashboard 每次启动临时口令、登录后浏览器会话；每实例只连接一个主 Server。
   凭据留网关侧，其他设备复用主 Server 的设备管理。后续目标已改为 `0.0.0.0` HTTP
-  直连、HTTPS 由用户反代；当前源码仍为此前回环/SSH，待整体迁移。
+  直连、HTTPS 由用户反代；源码已完成直连迁移，内部 control/MCP/CDP 保持私有。
 - 独立 Server 不随客户端退出停止；Electron 自己启动的内置 Server 随确认退出停止。
   Dashboard 退出只关自身网关。显式停止继续严格确认，不由传输断开推定停止成功。
 - 浏览器仅由执行设备上可信绑定的 Electron 提供；复用其自带内核。无同机 Electron
@@ -76,8 +76,9 @@ Server 与启动一个自有 Server，不让退出客户端隐式停止独立服
 产品关键决定已记录，Linux x64 单文件原型已通过独立运行与资源安全验证。Server 共用连接与
 owned/attached 归属及显式托管 primary/worker 已接通；Electron 可通过私有启动描述文件
 连接独立 primary，并在执行设备上选择来源。Dashboard 源码模式已接入临时口令认证、
-固定 RPC/SSE 和共享工作台，同机独立 Server 的 Electron 宿主绑定待实现；当前无主连接热切换或连接
-设置页面。Memory 整理/上下文注入继续后置，
+固定 RPC/SSE 和共享工作台；同机独立 Server 的 Electron 可信绑定、只读客户端与
+已确认的异常解绑退出均已完成。Linux x64 Server 单文件构建见末尾 C，Dashboard
+单文件、Electron 安装包和 macOS 仍后续承接；当前无主连接热切换或连接设置页面。Memory 整理/上下文注入继续后置，
 本版不恢复子话题或跨设备 Agent 浏览器调用。
 
 ## 首轮只读技术探针
@@ -1036,3 +1037,67 @@ C2 最终发布文件须另绑定实际 hash 重跑，不由 builder 自动宣�
 子 Agent test:sea18/18、原 Server 和 Dashboard prototype 的真实构建与隔离 smoke、
 全仓格式/类型检查通过；Dashboard prototype 仍只有 help，不把它视为 WebUI 单文件。
 下一步 C2 接正式输出目录、binary/SHA256/manifest/notice 和用户运行说明。
+
+### C2：Linux x64 Server 单文件正式构建完成
+
+公开命令现可实际构建：
+
+```sh
+pnpm package:server --target linux-x64 \
+  --node /absolute/reviewed-node22 \
+  --output-dir /absolute/new-server-package
+```
+
+输出固定五文件：cwb-server、README.txt、THIRD_PARTY_NOTICES.txt、SHA256SUMS、
+manifest.json。manifest formatVersion1 记录 binary/bundle/base/SQLite/lock hash、
+原始声明与56个实际vendor metadata、Node/ABI/ELF审计和构建工具版本；明确完整运行
+验证不由打包命令执行。Node22.22.1 实测不支持 --license，改为从已核对归档精确提取
+原始 LICENSE（145485字节，SHA256
+`c738ae413cf561f174e34f6961f8ca458aae2369a73640dda6234c629b98bcc4`），受审清单离线
+校验；保留上游第354行原始空白，仅该文件设置 Git -text/-whitespace，不作许可解释。
+notice读取同样改为有界 O_NOFOLLOW fd 读及前后身份复核，并回归增长竞态。
+
+独立短目录 status smoke 修正了真实 repo/release 长输出路径失败；SEA main/output
+配置使用相对路径和私有cwd，最终文件不含本机构建路径或测试环境 canary。发布按
+exclusive newdir、逐文件不覆盖、manifest-last，正常完成后移除自身构建workspace。
+--plan 不产生文件，显式选项不被忽略；macOS、Dashboard和Electron正式package仍gate。
+
+Root 从公开 CLI 独立产出并验收的 binary SHA256 为：
+
+`c0c5a5e9862a064bc8b2e29389655ba7fdd83eab40bd5200b8f7a274b573e5f7`
+
+buildId：`c5176b9883a42ee0cd720385e7fe2a2af0df6e4471a9a5a6912488333a6e7669`。
+本轮本地交付目录 `release/server-linux-x64-verified-4ce52f0a/`（Git忽略，不代表外部发布）。
+最终notice修正后再次通过公开CLI构建，五个文件与下列已验产物逐字节相同，复用相同
+binary hash 的运行证据，不将只改读取约束解释为重新验了不同binary。
+
+- 真实CLI检查现有空目录/文件/symlink目标不被覆盖，重复/混合参数、未支持平台与
+  Dashboard/Electron默认打包拒绝；--plan无产物；repo/release长路径成功。两个完整
+  构建同时发布同一目标只有一个成功，赢家manifest/全部文件hash正确，已有产物不变。
+  全部artifact hash/原始声明与Node许可hash一致，binary/文本中均无环境canary或本机repo路径。
+- 独立Debian12/glibc2.36容器 uid1000、network none、无源码/node_modules；移除
+  系统Node，测试driver启动后unlink自身，产品运行期间磁盘/执行PATH均无系统Node。
+  真实Codex0.168.0/Claude2.1.321对本地受控模型完成4请求、原生历史与SQLite重启
+  恢复、0600权限和已删除导入回执持久。worker/primary托管自启动、误实例/角色不停止、
+  primary拒worker凭据读、私有UDS descriptor/key/socket权限和严格停止清理均通过。
+- 新建Debian OpenSSH宿主同样移除Node，仅测试模型driver在unlink后继续驻留；真实
+  SSH指纹确认前不登记，单文件程序路径含空格，禁用TCP forwarding仍经明确Docker
+  API origin直连。通过生产RemoteHostService固定接口完成两原生引擎4请求、worker
+  严格停止/重启、新实例、旧会话历史恢复与登记metadata重开，不泄漏token到公开状态。
+  此为隔离Docker主机，不冒充另一台物理设备；模型与认证均为自有受控夹具。
+- 同一最终binary在离线容器实际3进程并发提取SQLite缓存，0700/0600正确；损坏、
+  宽权限和symlink均拒绝且不修复/覆盖原内容，显式修复后恢复运行。
+- 同一binary经真实生产Electron44.10.2绑定，Codex/Claude实际网页工具/PNG、人工接管
+  续行、同原生线程和WebContents、私有凭据不进renderer通过。正常退出只解绑；物理
+  UDS断连后本机页面关闭、信息提示退出码0、Server保留fenced/无stopProof，在途普通
+  执行和后续Cron完成。人工内容由夹具JS写入，原生确认由夹具选按钮；不声称本批新验
+  OS键鼠/合成像素、Electron目标45.2.3或macOS。未知浏览器证明的测试服务仍按自有
+  rollback清理，不把强制fixture清理写成产品严格停止成功。
+
+子Agent最终 test:sea29/29（启用真实受审基底长路径构建，无skip）、build:server、
+全仓格式/类型和diffcheck通过。产品worker均取得严格停止回执后再清理两自有Docker
+容器，核对完整container ID再移除，临时SSH凭据删除，无自有Electron包装进程残留。
+没有使用ali、上传/部署用户主机或发布外部渠道。
+
+本批Linux Server构建已完成；macOS arm64、Dashboard完整WebUI单文件和Electron
+安装包仍分别待做。Memory整理/上下文注入、子话题等后置范围不变。

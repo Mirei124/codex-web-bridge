@@ -9,7 +9,8 @@ execution and persistent state belong to servers.
 Delivery scaffolding and legacy Bridge cleanup are complete. The source Dashboard now has authentication,
 fixed RPC/SSE and the shared workbench. Server, Dashboard and remote-device transport support direct
 HTTP(S) origins. Same-machine independent Servers support explicit authenticated local Electron
-browser binding; ordinary clients receive read-only browser state. Formal installation packages remain planned. See [the implementation plan](implementation/delivery-runtime.md)
+browser binding; ordinary clients receive read-only browser state. Linux x64 Server single-executable packaging is implemented. Dashboard executable delivery, Electron
+installers and macOS arm64 validation remain planned. See [the implementation plan](implementation/delivery-runtime.md)
 and [the latest product decisions](product/decisions-2026-11-15.md).
 
 ```text
@@ -45,7 +46,11 @@ Server connection; the browser receives neither that connection token nor an arb
 - `packages/remote-runtime`: SSH connection, forwarding and shell argument quoting used by server modules.
 - `packages/desktop-contracts`: current narrow client/desktop capability contracts; their name does not
   imply a completed transport-neutral browser client.
-- `packaging`: separate delivery plans for desktop, server and dashboard. A plan is not an installer.
+- `packaging`: separate delivery boundaries for desktop, server and dashboard. Server has a reviewed
+  Linux x64 SEA build profile; Dashboard/desktop plans remain separate from installers.
+- `scripts/sea`: audited Node/native inputs, shared SEA construction, original dependency notices and
+  per-file publication without replacement. The manifest is the last completion marker; it does not
+  attest full runtime validation merely because a build smoke passed.
 
 See [Source Map](source-map.md) for file-level navigation. Historical implementation documents describe
 incremental checkpoints; later completion sections supersede earlier pending-work notes.

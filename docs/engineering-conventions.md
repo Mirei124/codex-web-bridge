@@ -177,6 +177,11 @@ the related subsystem.
 
 ### Deployment And Packaging
 
+- The tested system Node 22.23.4 produced an injected SEA that crashed with SIGSEGV and empty stderr; the reviewed official Node base worked. Pin the actual executable hash before executing a build input, and preserve exit status/signal in bounded diagnostics. Do not infer SEA compatibility from the major/minor version alone.
+- SEA config embeds its main-script filename. Generate with relative main/output paths from the private work directory so the binary does not carry private build paths. Keep status-smoke data/HOME/TMPDIR in a separate short canonical temp directory; tying it to a long release parent exceeded the Unix control-socket path limit.
+- Node 22.22.1 has no `--license` option. Preserve its exact original LICENSE from the verified archive, validate the recorded hash, and keep the narrow raw-text Git attributes; formatting upstream whitespace changes the audited bytes. Preserve each SDK/vendor declaration rather than relabelling all dependencies MIT.
+- Recheck file type, mode, size bounds and identity after opening an input. An initial lstat followed by an unbounded read/copy allowed the same inode to grow before open. Node-base and notice reads now enforce their bounds on the opened descriptor and verify metadata/path after reading.
+- Directory rename can replace an existing empty directory. Release publication reserves a fresh directory with exclusive mkdir, links files without replacement, and writes the manifest last. Roll back only owned inodes and retain concurrent foreign content; do not describe this as group-atomic publication.
 - When editing `pnpm-lock.yaml`, validate YAML mapping keys for duplicates as well
   as frozen installation. A manual block merge once duplicated inline `name: {}`
   snapshot entries while formatting and type checks still passed. Do not extract

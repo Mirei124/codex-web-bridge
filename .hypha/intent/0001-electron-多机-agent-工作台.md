@@ -65,7 +65,7 @@ status: in_progress
 
 ## Next Step
 
-三产物源码、HTTP直连/用户HTTPS反代、可信同机独立primary的浏览器绑定和普通客户端只读状态已完成相关Linux验收，详细证据与受控模型/实际Electron版本限制归docs/implementation/delivery-runtime.md。用户已确认本机浏览器关闭成功而独立Server解绑回执未知时允许提示后退出Electron；该窄恢复路径保留原未知/封闭记录，不停止独立Server、不伪造停止证明，本机关闭失败及owned/显式Server停止仍严格。下一阶段承接正式资源封装和Linux x64/macOS arm64分发实机验收，先细化依赖随包与平台验证条件，不把源码构建或SEA原型当成正式安装包。无同机Electron的CLI无浏览器能力，Dashboard/普通客户端仅状态，不建独立Chromium、画面输入流或跨端控制转交账本。独立Server非浏览器任务与Cron不因Electron退出停止；未知不重放、取消不续行继续保留。Memory加工/上下文注入、子话题继续后置；整体Acceptance仍待完整验收。
+Linux x64 Server正式单文件构建已完成，公开package入口输出binary/SHA256/manifest/原始notice；固定官方Node/SQLite/SDK内置，原生CLI与登录自备。源码与实际原型/最终产物的独立证据、平台/受控模型限制及最终binary hash归docs/implementation/delivery-runtime.md。已验证真正无系统Node的Debian12、真实OpenSSH单文件worker双原生引擎与重启历史、严格停止/角色门禁、本机Electron UDS正常与未知退出、缓存失败及无覆盖发布，测试资源已清理；不将此称为外部发布、macOS或Electron安装器完成。下一阶段优先Dashboard完整WebUI单文件：复用受审Node/构建底座，封装固定资产图、临时口令/会话与单主Server连接，保留只读浏览器和客户端退出不停止Server；之后分别补macOS arm64 Server原生加载/实机证据及Electron Linux/mac安装包、依赖/系统基线选择。不得把Dashboard现有help-only SEA当成WebUI成品。HTTP直连/用户TLS反代、未知不重放、取消不续行、显式停止严格确认、无同机Electron则无浏览器能力继续保持。Memory整理/上下文注入等到提示词精调，子话题继续后置；整体Acceptance仍未完成。
 
 ## Change History
 

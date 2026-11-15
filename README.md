@@ -4,16 +4,16 @@
 知识库、定时计划、SSH 执行设备和同设备浏览器接管。
 
 当前提供 Electron、Server 和 Dashboard 的源码构建/运行入口，以及 Linux x64 Server
-单文件技术原型；**正式安装包和 macOS 实机验收尚未完成**。Dashboard 复用工作台界面，
+独立单文件构建。**Electron 安装包、Dashboard 单文件与 macOS arm64 分发尚未完成**。Dashboard 复用工作台界面，
 浏览器可由 Electron-owned 模式或显式绑定的同机 Electron 提供；Dashboard 和普通
 连接客户端仅显示浏览器状态，纯远端 CLI 不提供浏览器能力。
 
-| 交付物                       | 目录                      | 当前状态                                                                    |
-| ---------------------------- | ------------------------- | --------------------------------------------------------------------------- |
-| Electron（Linux/macOS 目标） | `apps/desktop`            | 默认自有本机 Server，也可显式连接独立 primary；Linux 已有实际验收           |
-| Server CLI                   | `apps/server/src/runtime` | 执行服务、HTTP(S) 直连、SSH 托管服务与 Linux 单文件技术原型；正式分发待完成 |
-| Dashboard CLI                | `apps/dashboard`          | HTTP 网关、临时口令、固定业务接口和共享浏览器工作台；源码运行               |
-| 共用工作台前端               | `apps/web/src/workbench`  | Electron 窄桥和 Dashboard 同源连接共用业务页面                              |
+| 交付物                       | 目录                      | 当前状态                                                                  |
+| ---------------------------- | ------------------------- | ------------------------------------------------------------------------- |
+| Electron（Linux/macOS 目标） | `apps/desktop`            | 默认自有本机 Server，也可显式连接独立 primary；Linux 已有实际验收         |
+| Server CLI                   | `apps/server/src/runtime` | 执行服务、HTTP(S) 直连、SSH 托管服务与 Linux x64 单文件构建；macOS 待验收 |
+| Dashboard CLI                | `apps/dashboard`          | HTTP 网关、临时口令、固定业务接口和共享浏览器工作台；源码运行             |
+| 共用工作台前端               | `apps/web/src/workbench`  | Electron 窄桥和 Dashboard 同源连接共用业务页面                            |
 
 旧版 Bridge/tmux 产品入口及旧 pkg 打包链路已清理；它们不是新版 Server 或 Dashboard 的
 实现。原交互 Demo 仅作参考，不是可用的浏览器产品。
@@ -73,7 +73,8 @@ node apps/server/dist/runtime/cli.js \
 origin 可与后端端口不同。Electron-owned Server 显式绑定回环。远端设备登记分别填写
 SSH 地址、API origin 与固定后端端口；SSH 负责指纹、启停和读取私有凭据，业务 API
 直接连接，不建立应用端口转发。托管入口为 `service start|status|stop`。参数及严格停止要求见
-[远端服务](docs/implementation/remote-runtime.md)。目前不是执行一次安装脚本即可完成的分发包。
+[远端服务](docs/implementation/remote-runtime.md)。设备登记支持 Node＋脚本或显式单文件程序两种方式；单文件无需远端系统 Node。
+程序由用户上传到选定绝对路径，登记不自动安装或下载。
 
 任务、队列和 Cron 属于执行服务。未知副作用不自动重放；SSH 断开不表示远端任务已停止。
 关闭网页、退出 Dashboard 或退出连接独立 Server 的 Electron，只断开客户端。默认由
@@ -111,22 +112,35 @@ origin 并保留 Host；部署在根路径。反代示例见 Dashboard README。
 不会根据地址自动启用。绑定文件和凭据仅供可信本机进程使用，不传入 Dashboard 或网页。
 详细启动参数、会话限制和分发边界见 [Dashboard README](apps/dashboard/README.md)。
 
-## 打包脚手架
+## 交付构建
 
 ```sh
-pnpm package:desktop --plan
+pnpm package:server --target linux-x64 \
+  --node /absolute/path/to/reviewed-node22 \
+  --output-dir /absolute/path/to/new-server-package
+```
+
+构建需 Node/pnpm 开发环境和 GNU binutils（readelf）。`--node` 必须是受审的官方
+Node 22.22.1 Linux x64 原始程序，先按固定 SHA256 验证，再执行私有副本；系统发行版
+同版本 Node 不会自动视为兼容。获取基底与精确校验值见 [Server 打包说明](packaging/server/README.md)。
+
+输出 `cwb-server`、`SHA256SUMS`、`manifest.json`、`README.txt` 和原始第三方声明。
+目标目录必须全新，不覆盖已有文件/目录。Server 内置 Node、SQLite 和服务端 SDK，
+运行时不需要源码或系统 Node；Codex/Claude 原生 CLI 与登录由用户准备，SSH 指纹
+扫描和 Git 工作区分别需要系统 ssh-keyscan、Git。manifest 区分构建自动检查与独立
+运行验收，不将 smoke 当作平台完整验证。复制该可执行文件即可运行，无需安装器。
+
+```sh
 pnpm package:server --plan
+pnpm package:desktop --plan
 pnpm package:dashboard --plan
 ```
 
-只有显式 `--plan` 输出边界说明，包含真实源码入口、未定事项和 `artifactCreated: false`。
-省略 `--plan` 时明确失败，不创建可执行文件、压缩包或安装器。计划位于
-`packaging/desktop`、`packaging/server`、`packaging/dashboard`。
-
-当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64；Dashboard 的 HTTP 直连
-与用户 HTTPS 反代、同机独立 Server 的 Electron 浏览器绑定已完成相关 Linux 源码验收。
-后续完成正式资源封装及平台安装验收。本机浏览器已确认关闭而独立 Server 解绑回执
-未知时，提示待核对后允许退出 Electron，保留 Server 记录与其他任务。不默认增加公共云账号、自动更新或远端自动重启。
+`--plan` 均不创建产物。Electron/Dashboard 当前只支持计划输出，实际打包仍明确失败。
+CLI 首批目标为 Linux x64/macOS arm64；本批仅完成 Linux Server 单文件，macOS、
+Dashboard WebUI 封装与 Electron 安装包分别验收。不默认增加公共云账号、自动更新
+或远端自动重启。本机浏览器已关闭而独立 Server 解绑回执未知时，提示后允许退出
+Electron，保留 Server 待核对记录与其他任务。
 
 ## 检查与文档
 
@@ -134,6 +148,8 @@ pnpm package:dashboard --plan
 pnpm test
 pnpm typecheck
 pnpm format:check
+# 包含真实受审 Node 构建的交付回归
+CWB_TEST_REVIEWED_NODE=/absolute/path/to/reviewed-node22 pnpm test:sea
 ```
 
 - [当前交付实施与验收](docs/implementation/delivery-runtime.md)
