@@ -524,10 +524,12 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
         Connection: "keep-alive",
       });
       let unsubscribe = () => {};
+      let heartbeat: ReturnType<typeof setInterval> | undefined;
       let closed = false;
       const cleanup = () => {
         if (closed) return;
         closed = true;
+        clearInterval(heartbeat);
         unsubscribe();
         streams.delete(cleanup);
         reply.raw.end();
@@ -552,6 +554,14 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
       if (!reply.raw.writableEnded) {
         streams.add(cleanup);
         reply.raw.once("close", cleanup);
+        // Keep long-lived HTTP clients from treating an idle body as a dead stream.
+        // Comments have no durable event identity and must not advance the replay cursor.
+        heartbeat = setInterval(() => {
+          if (closed || reply.raw.writableEnded) return;
+          if (reply.raw.writableLength > 1_000_000) cleanup();
+          else reply.raw.write(": keepalive\n\n");
+        }, 15_000);
+        heartbeat.unref();
         reply.raw.flushHeaders();
       }
     },

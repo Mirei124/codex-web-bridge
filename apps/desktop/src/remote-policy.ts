@@ -74,8 +74,8 @@ export function remotePreviewInput(
     throw new InvalidRemoteInput("SSH 主机、端口或认证方式无效。");
   if (input.authentication === "identity-file") {
     if (typeof input.identityFile !== "string" || !identities.has(input.identityFile))
-      throw new InvalidRemoteInput("请使用专用 SSH 身份文件选择器授权本机私钥。");
-  } else if (input.identityFile !== undefined) throw new InvalidRemoteInput("当前认证方式不接受本机身份文件。");
+      throw new InvalidRemoteInput("请使用专用 SSH 身份文件选择器授权执行设备私钥。");
+  } else if (input.identityFile !== undefined) throw new InvalidRemoteInput("当前认证方式不接受执行设备身份文件。");
   if (
     input.remotePort !== undefined &&
     (!Number.isInteger(input.remotePort) || (input.remotePort as number) < 0 || (input.remotePort as number) > 65535)

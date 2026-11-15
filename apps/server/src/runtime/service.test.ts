@@ -192,6 +192,35 @@ describe("rewrite runtime HTTP service", () => {
     await vi.waitFor(() => expect(unsubscribed).toHaveBeenCalledTimes(1));
   });
 
+  it("keeps idle real HTTP SSE alive with cursor-free comments and removes its heartbeat on close", async () => {
+    const { app, store } = await setup();
+    const address = await app.listen({ host: "127.0.0.1", port: 0 });
+    const sequence = store.latestSequence(),
+      abort = new AbortController();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      const before = vi.getTimerCount();
+      const response = await fetch(`${address}/events/stream?after=${sequence}`, { headers, signal: abort.signal });
+      expect(response.status).toBe(200);
+      reader = response.body!.getReader();
+      expect(vi.getTimerCount()).toBe(before + 1);
+      for (let n = 0; n < 2; n++) {
+        const received = reader.read();
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(new TextDecoder().decode((await received).value)).toBe(": keepalive\n\n");
+        expect(store.latestSequence()).toBe(sequence);
+      }
+      abort.abort();
+      await reader.cancel().catch(() => {});
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(before));
+    } finally {
+      abort.abort();
+      await reader?.cancel().catch(() => {});
+      vi.useRealTimers();
+    }
+  });
+
   it("persists human-readable Unicode Agent and conversation names independently from immutable IDs", async () => {
     const { post, store, directory } = await setup();
     expect((await post("/agents", { id: "named", name: "中文助理", engine: "codex" })).statusCode).toBe(201);
