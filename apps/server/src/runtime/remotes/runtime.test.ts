@@ -15,7 +15,10 @@ afterEach(async () => {
   vi.restoreAllMocks();
   for (const close of cleanup.splice(0).reverse()) await close();
 });
-async function setup(password = "fixture-ssh-password") {
+async function setup(
+  password = "fixture-ssh-password",
+  options: { single?: boolean; skipConnect?: boolean; credentialPatch?: Record<string, unknown> } = {},
+) {
   const root = await mkdtemp(join(tmpdir(), "cwb-vertical-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
   const remoteDir = join(root, "remote"),
@@ -51,6 +54,7 @@ async function setup(password = "fixture-ssh-password") {
   const forbiddenForward = vi.fn(() => {
     throw new Error("Application forwarding is forbidden");
   });
+  const commands: Array<{ program: string; args: string[] }> = [];
   class FakeSsh {
     onDisconnect() {
       return () => {};
@@ -61,9 +65,23 @@ async function setup(password = "fixture-ssh-password") {
     async forwardRemotePort() {
       return forbiddenForward();
     }
-    async execute(_program: string, args: string[]): Promise<CommandResult> {
-      if (args[0] === "-e") return { stdout: JSON.stringify({ token }), stderr: "", code: 0 };
-      const op = args[2];
+    async execute(program: string, args: string[]): Promise<CommandResult> {
+      commands.push({ program, args });
+      const op = args[options.single ? 1 : 2];
+      if (op === "credential-read")
+        return {
+          stdout: JSON.stringify({
+            protocolVersion: 1,
+            operation: "credential-read",
+            ok: true,
+            role: "worker",
+            instanceId,
+            token,
+            ...options.credentialPatch,
+          }),
+          stderr: "",
+          code: 0,
+        };
       return {
         stdout: JSON.stringify({
           protocolVersion: 1,
@@ -105,15 +123,29 @@ async function setup(password = "fixture-ssh-password") {
     port: 22,
     username: "fixture",
     authentication: "password",
-    node: "/node",
-    serverEntry: "/entry",
+    ...(options.single
+      ? { launch: { kind: "single-executable", executable: "/single literal $(false)" } }
+      : { node: "/node", serverEntry: "/entry" }),
     dataDir: "/data",
     tokenFile: "/token",
   });
   await manager.confirm(preview.previewId, preview.fingerprint);
-  await manager.connect(hostId, password);
   cleanup.push(() => manager.sealAndStop());
-  return { root, directory, store, service, app, manager, managerDir, hostId, instanceId, token, forbiddenForward };
+  if (!options.skipConnect) await manager.connect(hostId, password);
+  return {
+    root,
+    directory,
+    store,
+    service,
+    app,
+    manager,
+    managerDir,
+    hostId,
+    instanceId,
+    token,
+    forbiddenForward,
+    commands,
+  };
 }
 it("enforces the exact runtime instance before native mutations even with the right bearer token", async () => {
   const { app, service, token, store } = await setup();
@@ -897,3 +929,52 @@ it("keeps Cron bodies exact, journals only original identities and reads manual 
   expect(journal).not.toContain("ORIGINAL_CRON_BODY");
   expect(journal).not.toContain("word plan");
 });
+
+it.each([false, true])(
+  "uses fixed worker credential-read and direct HTTP for explicit standalone=%s without Node evaluation",
+  async (single) => {
+    const f = await setup("private-password", { single });
+    const command = f.commands.find((value) => value.args[single ? 1 : 2] === "credential-read")!;
+    expect(command.program).toBe(single ? "/single literal $(false)" : "/node");
+    expect(command.args).toEqual([
+      ...(single ? [] : ["/entry"]),
+      "service",
+      "credential-read",
+      "--data-dir",
+      "/data",
+      "--role",
+      "worker",
+      "--instance-id",
+      f.instanceId,
+      "--token-file",
+      "/token",
+    ]);
+    expect(f.commands.some((value) => value.args.includes("-e"))).toBe(false);
+    expect(f.forbiddenForward).not.toHaveBeenCalled();
+    expect((await f.manager.snapshot(f.hostId)).snapshot).toMatchObject({ sequence: 0 });
+    const before = await readFile(join(f.managerDir, "hosts.json"), "utf8");
+    expect(before).not.toContain(f.token);
+    const reopened = new RemoteHostStore(f.managerDir);
+    expect(reopened.host(f.hostId)).toEqual(f.manager.list()[0]);
+    expect(await readFile(join(f.managerDir, "hosts.json"), "utf8")).toBe(before);
+  },
+);
+it.each([{ role: "primary" }, { instanceId: randomUUID() }, { extra: "private-reply-extra" }, { protocolVersion: 2 }])(
+  "rejects malformed private credential receipts without exposing secrets: %j",
+  async (credentialPatch) => {
+    const f = await setup("private-password", { skipConnect: true, credentialPatch });
+    await expect(f.manager.connect(f.hostId, "private-password")).rejects.toMatchObject({ statusCode: 502 });
+    expect(JSON.stringify([f.manager.list(), f.manager.state(f.hostId), f.manager.operations(f.hostId)])).not.toContain(
+      f.token,
+    );
+    expect(await readFile(join(f.managerDir, "hosts.json"), "utf8")).not.toContain(f.token);
+    expect(f.commands.every((command) => !["-e", "start"].some((value) => command.args.includes(value)))).toBe(true);
+    // Failed connection deliberately retains strict ownership; close it explicitly with the caller's password.
+    await f.manager.lifecycle(f.hostId, "stop", {
+      operationId: randomUUID(),
+      expectedRevision: 1,
+      instanceId: f.instanceId,
+      password: "private-password",
+    });
+  },
+);

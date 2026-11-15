@@ -58,6 +58,7 @@ export function remotePreviewInput(
     "identityFile",
     "node",
     "serverEntry",
+    "launch",
     "dataDir",
     "tokenFile",
     "codex",
@@ -86,7 +87,18 @@ export function remotePreviewInput(
   } catch {
     throw new InvalidRemoteInput("API 地址必须为明确的 HTTP 或 HTTPS origin，不含路径或凭据。");
   }
+  let launch:
+    | { node: string; serverEntry: string; launch?: never }
+    | { launch: { kind: "single-executable"; executable: string }; node?: never; serverEntry?: never };
+  if ("launch" in input) {
+    if ("node" in input || "serverEntry" in input)
+      throw new InvalidRemoteInput("单文件启动不能同时提供 Node 或脚本入口。");
+    const value = object(input.launch, ["kind", "executable"]);
+    if (value.kind !== "single-executable") throw new InvalidRemoteInput("远端启动方式无效。");
+    launch = { launch: { kind: "single-executable", executable: path(value.executable) } };
+  } else launch = { node: path(input.node), serverEntry: path(input.serverEntry) };
   return {
+    ...launch,
     id: uuid(input.id),
     name: text(input.name, 200),
     hostname,
@@ -94,8 +106,6 @@ export function remotePreviewInput(
     username: text(input.username, 128),
     authentication: input.authentication as "password" | "ssh-agent" | "identity-file",
     ...(input.identityFile !== undefined ? { identityFile: path(input.identityFile) } : {}),
-    node: path(input.node),
-    serverEntry: path(input.serverEntry),
     dataDir: path(input.dataDir),
     tokenFile: path(input.tokenFile),
     ...(input.codex !== undefined ? { codex: path(input.codex) } : {}),

@@ -23,9 +23,10 @@ The prototype bundles the Server, Claude SDK and SQLite asset. It does not requi
 Node or repository `node_modules` on the runtime PATH. Codex, Claude and system SSH
 tools remain user-provided. No engine is downloaded. Standalone Chromium hosting is
 out of scope: browser capability requires a trusted same-machine Electron provider;
-independent same-machine binding remains planned.
+independent same-machine binding uses an explicit private descriptor and authenticated local IPC.
+Ordinary attached Electron and Dashboard clients see read-only browser state.
 Optional SSH/WebSocket native accelerators are excluded; their JS/WASM fallback
-has been exercised through real encrypted SSH forwarding.
+has been exercised through real encrypted SSH management.
 
 SQLite is hash-checked and extracted into an owned 0700 build-version directory
 under the resolved temporary directory, with a 0600 asset file. Symlinks, corrupt
@@ -42,10 +43,17 @@ The builder's own smoke check validates SEA entry startup; it does not substitut
 these full runtime checks.
 
 The runtime self-launch path distinguishes a Node script from a SEA executable.
-Remote device registration still requires a separate Node executable and runtime
-script; a standalone binary cannot replace either field or be invoked as Node with
-`-e` for token reads. Standalone remote registration remains gated until its explicit
-launch mode is implemented. Formal packaging still fails explicitly without `--plan`.
+Remote device registration accepts either the current Node executable and runtime
+script fields, or an explicit `launch: {kind: "single-executable", executable:
+"/absolute/cwb-server"}`. These modes are mutually exclusive; a filename extension
+never selects a mode. Current Node registrations remain readable without migration.
+Both use the fixed private `service credential-read` command over SSH; the remote
+CLI must include that command even for an existing Node registration. An older
+deployment is rejected with an update/permissions hint, without falling back to
+Node evaluation. They then access
+the explicit application HTTP origin directly. No `node -e` credential reader or
+application API SSH forwarding is used. Formal packaging still fails explicitly
+without `--plan`.
 
 ## Managed roles
 
@@ -126,5 +134,5 @@ after a bounded credential read. It never starts or stops a service. Success emi
 one private JSON receipt containing the token; do not forward or log it in a UI.
 Unsafe permissions, symlinks, wrong identity, malformed credentials or failed
 status checks produce a fixed safe error without paths or credential fragments.
-The remote manager still uses its existing Node reader until the separate explicit
-standalone-launch integration is completed.
+The remote manager uses this command in both supported launch modes; the reply
+is validated against the connected worker instance before an HTTP request.

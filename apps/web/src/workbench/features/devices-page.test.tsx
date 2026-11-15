@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Workbench } from "../Workbench";
 import { DevicesPage } from "./devices-page";
 import { DevicesClient } from "./devices/client";
 import { RemoteWorkspace } from "./devices/workspace";
@@ -315,4 +316,59 @@ it("targets a requested offline device's connection page without automatically s
   expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
   expect(bridge.startRemoteHost).not.toHaveBeenCalled();
+});
+
+it("registers only the selected launch mode from the real Workbench and invalidates previews when it changes", async () => {
+  const { bridge } = makeBridge();
+  bridge.previewRemoteHost.mockResolvedValue({
+    previewId: "preview",
+    fingerprint: "SHA256:fixture",
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  });
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "设备" }));
+  fireEvent.click(screen.getByRole("button", { name: "登记远端设备" }));
+  for (const [label, value] of [
+    ["设备名称", "单文件设备"],
+    ["SSH 主机", "ssh.test"],
+    ["API 地址（HTTP/HTTPS origin）", "https://api.test"],
+    ["SSH 用户名", "user"],
+    ["远端应用数据目录", "/data"],
+    ["远端令牌文件", "/token"],
+    ["远端 Node 路径", "/node"],
+    ["远端服务入口", "/entry"],
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const mode = screen.getByLabelText("服务启动方式");
+  fireEvent.change(mode, { target: { value: "single-executable" } });
+  expect(screen.queryByLabelText("远端 Node 路径")).not.toBeInTheDocument();
+  const executable = screen.getByLabelText("远端单文件程序路径");
+  expect(executable).toBeRequired();
+  fireEvent.change(executable, { target: { value: "/literal program $(false)" } });
+  fireEvent.click(screen.getByRole("button", { name: "预览主机指纹" }));
+  await screen.findByText("确认 SSH 主机指纹");
+  const first = bridge.previewRemoteHost.mock.calls[0]![0];
+  expect(first).toMatchObject({ launch: { kind: "single-executable", executable: "/literal program $(false)" } });
+  expect(first).not.toHaveProperty("node");
+  expect(first).not.toHaveProperty("serverEntry");
+  expect(first).not.toHaveProperty("mode");
+  fireEvent.click(screen.getByRole("checkbox", { name: "我已核对该主机指纹" }));
+  expect(screen.getByRole("button", { name: "确认登记设备" })).not.toBeDisabled();
+  fireEvent.change(mode, { target: { value: "node-script" } });
+  expect(screen.queryByRole("button", { name: "确认登记设备" })).not.toBeInTheDocument();
+  expect(screen.getByLabelText("远端 Node 路径")).toHaveValue("/node");
+  expect(screen.queryByLabelText("远端单文件程序路径")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "预览主机指纹" }));
+  await screen.findByText("确认 SSH 主机指纹");
+  const second = bridge.previewRemoteHost.mock.calls[1]![0];
+  expect(second).toMatchObject({ node: "/node", serverEntry: "/entry" });
+  expect(second).not.toHaveProperty("launch");
+  fireEvent.change(mode, { target: { value: "single-executable" } });
+  expect(screen.getByLabelText("远端单文件程序路径")).toHaveValue("/literal program $(false)");
+  fireEvent.click(screen.getByRole("button", { name: "预览主机指纹" }));
+  await screen.findByText("确认 SSH 主机指纹");
+  fireEvent.change(screen.getByLabelText("远端单文件程序路径"), { target: { value: "/changed" } });
+  expect(screen.queryByRole("button", { name: "确认登记设备" })).not.toBeInTheDocument();
+  expect(bridge.confirmRemoteHost).not.toHaveBeenCalled();
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
 });

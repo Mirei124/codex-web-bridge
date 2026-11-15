@@ -7,7 +7,13 @@ import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import { knownRejection, type DevicesClient } from "./client";
-const fresh = (): RemoteHostInput => ({
+type HostDraft = Omit<RemoteHostInput, "node" | "serverEntry" | "launch"> & {
+  mode: "node-script" | "single-executable";
+  node: string;
+  serverEntry: string;
+  executable: string;
+};
+const fresh = (): HostDraft => ({
   id: randomId(),
   name: "",
   hostname: "",
@@ -16,6 +22,8 @@ const fresh = (): RemoteHostInput => ({
   port: 22,
   username: "",
   authentication: "password",
+  mode: "node-script",
+  executable: "",
   node: "",
   serverEntry: "",
   dataDir: "",
@@ -40,7 +48,7 @@ export function HostForm({
     [busy, setBusy] = useState(false),
     [unknown, setUnknown] = useState(false);
   const [error, setError] = useState<string>();
-  const change = (patch: Partial<RemoteHostInput>) => {
+  const change = (patch: Partial<HostDraft>) => {
     setDraft((value) => ({ ...value, ...patch }));
     setPreview(undefined);
     setChecked(false);
@@ -50,11 +58,16 @@ export function HostForm({
     ["hostname", "SSH 主机", "server.example.com"],
     ["apiOrigin", "API 地址（HTTP/HTTPS origin）", "https://api.example.com"],
     ["username", "SSH 用户名", "user"],
-    ["node", "远端 Node 路径", "/usr/bin/node"],
-    ["serverEntry", "远端服务入口", "/opt/workbench/apps/server/dist/runtime/cli.js"],
     ["dataDir", "远端应用数据目录", "/home/user/.workbench/runtime"],
     ["tokenFile", "远端令牌文件", "/home/user/.workbench/runtime.token"],
   ] as const;
+  const launchFields =
+    draft.mode === "node-script"
+      ? ([
+          ["node", "远端 Node 路径", "/usr/bin/node"],
+          ["serverEntry", "远端服务入口", "/opt/workbench/apps/server/dist/runtime/cli.js"],
+        ] as const)
+      : ([["executable", "远端单文件程序路径", "/opt/workbench/cwb-server"]] as const);
   return (
     <form
       className="device-form"
@@ -64,8 +77,13 @@ export function HostForm({
         if (!ready || busy || unknown) return;
         setBusy(true);
         setError(undefined);
+        const { mode, node, serverEntry, executable, ...base } = draft;
+        const input: RemoteHostInput =
+          mode === "node-script"
+            ? { ...base, node, serverEntry }
+            : { ...base, launch: { kind: "single-executable", executable } };
         void bridge
-          .previewRemoteHost(draft)
+          .previewRemoteHost(input)
           .then(setPreview, (failure) => setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。")))
           .finally(() => setBusy(false));
       }}
@@ -74,7 +92,20 @@ export function HostForm({
       <p className="muted">先核对 SSH 主机指纹。登记不会安装或启动远端服务。</p>
       <fieldset disabled={!ready || busy || unknown}>
         <legend>连接与服务路径</legend>
-        {fields.map(([key, label, placeholder]) => (
+        <div className="field">
+          <Label htmlFor="host-launch-mode">服务启动方式</Label>
+          <select
+            id="host-launch-mode"
+            name="launchMode"
+            value={draft.mode}
+            onChange={(event) => change({ mode: event.target.value as HostDraft["mode"] })}
+          >
+            <option value="node-script">Node 与服务脚本</option>
+            <option value="single-executable">单文件可执行程序</option>
+          </select>
+          <p className="field-hint">选择已部署在远端的程序；登记不会安装或下载。路径作为原样参数使用。</p>
+        </div>
+        {[...fields, ...launchFields].map(([key, label, placeholder]) => (
           <div className="field" key={key}>
             <Label htmlFor={`host-${key}`}>{label}</Label>
             <Input

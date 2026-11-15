@@ -30,6 +30,7 @@ const fields = [
   "identityFile",
   "node",
   "serverEntry",
+  "launch",
   "dataDir",
   "tokenFile",
   "codex",
@@ -56,8 +57,20 @@ export function validHostInput(value: unknown): value is RemoteHostInput {
     return false;
   if (value.authentication === "identity-file" ? !path(value.identityFile) : value.identityFile !== undefined)
     return false;
+  if ("launch" in value) {
+    const launch = value.launch;
+    if (
+      "node" in value ||
+      "serverEntry" in value ||
+      !record(launch) ||
+      Object.keys(launch).sort().join(",") !== "executable,kind" ||
+      launch.kind !== "single-executable" ||
+      !path(launch.executable)
+    )
+      return false;
+  } else if (![value.node, value.serverEntry].every(path)) return false;
   if (
-    ![value.node, value.serverEntry, value.dataDir, value.tokenFile].every(path) ||
+    ![value.dataDir, value.tokenFile].every(path) ||
     [value.codex, value.claude].some((value) => value !== undefined && !path(value))
   )
     return false;

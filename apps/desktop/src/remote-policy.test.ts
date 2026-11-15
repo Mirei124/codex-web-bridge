@@ -158,3 +158,21 @@ it("invalidates SSH identity and fingerprint preview capabilities on primary con
   await expect(actions.get("workbench:preview-remote-host")!(input())).rejects.toMatchObject({ statusCode: 400 });
   expect(host.previewRemoteHost).not.toHaveBeenCalled();
 });
+
+it("accepts explicit standalone launches without changing current Node registrations and rejects mixed or nested fields", () => {
+  const old = input(),
+    identities = new Set(["/selected/key"]);
+  expect(remotePreviewInput(old, identities)).toEqual(old);
+  const { node, serverEntry, ...base } = old;
+  const single = { ...base, launch: { kind: "single-executable", executable: "/literal program $(false)" } };
+  expect(remotePreviewInput(single, identities)).toEqual(single);
+  for (const value of [
+    { ...single, node },
+    { ...single, serverEntry },
+    { ...single, node: undefined },
+    { ...base, launch: { ...single.launch, arguments: [] } },
+    { ...base, launch: { kind: "single-executable" } },
+    { ...base, launch: { kind: "single-executable", executable: "relative" } },
+  ])
+    expect(() => remotePreviewInput(value, identities)).toThrow(expect.objectContaining({ statusCode: 400 }));
+});

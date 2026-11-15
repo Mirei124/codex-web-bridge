@@ -1,5 +1,5 @@
 /** All device addressing is server-owned. No token or SSH secret is public. */
-export interface RemoteHostInput {
+interface RemoteHostBase {
   id: string;
   name: string;
   hostname: string;
@@ -7,8 +7,6 @@ export interface RemoteHostInput {
   username: string;
   authentication: "ssh-agent" | "identity-file" | "password";
   identityFile?: string;
-  node: string;
-  serverEntry: string;
   dataDir: string;
   tokenFile: string;
   codex?: string;
@@ -16,10 +14,12 @@ export interface RemoteHostInput {
   apiOrigin: string;
   remotePort: number;
 }
-export interface RemoteHost extends RemoteHostInput {
-  revision: 1;
-  hostKeySha256: string;
-}
+export type RemoteHostInput = RemoteHostBase &
+  (
+    | { node: string; serverEntry: string; launch?: never }
+    | { launch: { kind: "single-executable"; executable: string }; node?: never; serverEntry?: never }
+  );
+export type RemoteHost = RemoteHostInput & { revision: 1; hostKeySha256: string };
 export interface RemoteRuntime {
   role: "worker";
   instanceId: string;

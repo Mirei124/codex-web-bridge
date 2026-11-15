@@ -51,8 +51,6 @@ import {
   type OperationInput,
 } from "./types.js";
 
-// Static, argument-based remote reader: never send authentication content as an SSH command argument.
-const readTokenScript = String.raw`try{const fs=require('node:fs'),path=require('node:path'),p=process.argv[1];let part=path.parse(p).root;for(const item of p.slice(part.length).split('/').filter(Boolean)){part=path.join(part,item);if(fs.lstatSync(part).isSymbolicLink())throw Error();}const fd=fs.openSync(p,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);try{const a=fs.fstatSync(fd);if(!a.isFile()||(a.mode&63)||a.uid!==process.getuid()||a.size>16384)throw Error();const b=Buffer.alloc(16385);let n=0,k;while(n<b.length&&(k=fs.readSync(fd,b,n,b.length-n,null))>0)n+=k;const z=fs.fstatSync(fd);if(n>16384||z.size!==a.size||z.mtimeMs!==a.mtimeMs||z.ctimeMs!==a.ctimeMs)throw Error();const token=b.subarray(0,n).toString('utf8').trim();if(!/^[A-Za-z0-9_-]{32,16384}$/.test(token))throw Error();process.stdout.write(JSON.stringify({token}));}finally{fs.closeSync(fd);}}catch{process.stderr.write('Private runtime credential could not be read safely');process.exitCode=1;}`;
 interface Session {
   hostId: string;
   ssh: SshConnection;
@@ -367,6 +365,11 @@ export class RemoteHostService {
       throw new RemoteError("无法连接 SSH 或指纹校验失败；未执行远端生命周期命令。", 502);
     }
   }
+  private remoteCommand(host: RemoteHost, args: string[]) {
+    return host.launch
+      ? { program: host.launch.executable, args }
+      : { program: host.node, args: [host.serverEntry, ...args] };
+  }
   private async cli(
     session: Session,
     host: RemoteHost,
@@ -374,7 +377,6 @@ export class RemoteHostService {
     instanceId?: string,
   ): Promise<CliResult> {
     const args = [
-      host.serverEntry,
       "service",
       operation,
       "--role",
@@ -397,7 +399,11 @@ export class RemoteHostService {
         : []),
       ...(instanceId ? ["--instance-id", instanceId] : []),
     ];
-    const result = await session.ssh.execute(host.node, args, { timeoutMs: 25_000, maxOutputBytes: 65_536 });
+    const command = this.remoteCommand(host, args);
+    const result = await session.ssh.execute(command.program, command.args, {
+      timeoutMs: 25_000,
+      maxOutputBytes: 65_536,
+    });
     let value: unknown;
     try {
       value = JSON.parse(result.stdout.trim());
@@ -520,7 +526,19 @@ export class RemoteHostService {
           throw new RemoteError("远端服务尚未就绪，请先核对其状态。", 409);
         session.runtime = result.runtime;
         this.owned.set(id, { runtime: result.runtime, unconfirmedStart: false });
-        const token = await session.ssh.execute(host.node, ["-e", readTokenScript, host.tokenFile], {
+        const command = this.remoteCommand(host, [
+          "service",
+          "credential-read",
+          "--data-dir",
+          host.dataDir,
+          "--role",
+          "worker",
+          "--instance-id",
+          result.runtime.instanceId,
+          "--token-file",
+          host.tokenFile,
+        ]);
+        const token = await session.ssh.execute(command.program, command.args, {
           timeoutMs: 10_000,
           maxOutputBytes: 20_000,
         });
@@ -528,17 +546,30 @@ export class RemoteHostService {
         try {
           credential = JSON.parse(token.stdout);
         } catch {
-          throw new RemoteError("无法安全取得远端服务凭据。", 502);
+          throw new RemoteError(
+            "无法安全取得远端服务凭据。请检查私密文件权限，并确认远端 Server 已更新且支持 credential-read。",
+            502,
+          );
         }
+        // Register a returned credential before validating any other reply field or later request.
+        if (record(credential) && typeof credential.token === "string") session.secrets.push(credential.token);
         if (
           token.code !== 0 ||
           !record(credential) ||
+          Object.keys(credential).sort().join(",") !== "instanceId,ok,operation,protocolVersion,role,token" ||
+          credential.protocolVersion !== 1 ||
+          credential.operation !== "credential-read" ||
+          credential.ok !== true ||
+          credential.role !== "worker" ||
+          credential.instanceId !== result.runtime.instanceId ||
           typeof credential.token !== "string" ||
           !/^[A-Za-z0-9_-]{32,16384}$/.test(credential.token)
         )
-          throw new RemoteError("无法安全取得远端服务凭据。", 502);
+          throw new RemoteError(
+            "无法安全取得远端服务凭据。请检查私密文件权限，并确认远端 Server 已更新且支持 credential-read。",
+            502,
+          );
         session.token = credential.token;
-        session.secrets.push(credential.token);
         await this.fetchSnapshot(session);
         // Verify the control identity again after the direct HTTP snapshot; never bind to a replacement silently.
         const checked = await this.cli(session, host, "status");

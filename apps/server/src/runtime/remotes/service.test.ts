@@ -1,3 +1,5 @@
+import Fastify from "fastify";
+import { registerRemoteApi } from "./api.js";
 import { afterEach, it, expect, vi } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,7 +22,7 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-async function setup() {
+async function setup(single = false) {
   const root = await mkdtemp(join(tmpdir(), "cwb-remotes-"));
   roots.push(root);
   const host: RemoteHostInput = {
@@ -32,8 +34,9 @@ async function setup() {
     port: 22,
     username: "fixture",
     authentication: "password",
-    node: "/node with spaces",
-    serverEntry: "/entry literal $(false)",
+    ...(single
+      ? { launch: { kind: "single-executable", executable: "/standalone literal $(false)" } }
+      : { node: "/node with spaces", serverEntry: "/entry literal $(false)" }),
     dataDir: "/private/data",
     tokenFile: "/private/token",
   };
@@ -48,6 +51,7 @@ async function setup() {
     apiOrigin: host.apiOrigin as string | undefined,
     stoppedStatus: undefined as Record<string, unknown> | undefined,
     commands: [] as string[][],
+    programs: [] as string[],
     hold: undefined as ReturnType<typeof deferred<void>> | undefined,
     started: deferred<void>(),
   };
@@ -64,9 +68,10 @@ async function setup() {
     }
     async disconnect() {}
     destroyTransport() {}
-    async execute(_program: string, args: string[]): Promise<CommandResult> {
+    async execute(program: string, args: string[]): Promise<CommandResult> {
       context.commands.push(args);
-      const op = args[2];
+      context.programs.push(program);
+      const op = args[single ? 1 : 2];
       if (op === "start") {
         context.startCalls++;
         context.current = randomUUID();
@@ -358,5 +363,64 @@ it("rejects mismatched or missing live public origins before token reads or life
     expect(context.commands[0][2]).toBe("status");
     await manager.sealAndStop();
     expect(context.stopCalls).toBe(0);
+  }
+});
+
+it("starts and stops the explicit literal standalone program with the same worker and instance fences", async () => {
+  const { manager, host, context } = await setup(true);
+  const started = await manager.lifecycle(host.id, "start", {
+    operationId: randomUUID(),
+    expectedRevision: 1,
+    password: "private",
+  });
+  expect(started.operation.state).toBe("accepted");
+  const instanceId = started.operation.runtime!.instanceId;
+  await manager.lifecycle(host.id, "stop", {
+    operationId: randomUUID(),
+    expectedRevision: 1,
+    instanceId,
+    password: "private",
+  });
+  expect(context.programs.every((program) => program === "/standalone literal $(false)")).toBe(true);
+  expect(
+    context.commands.every((args) => args[0] === "service" && args.includes("worker") && !args.includes("-e")),
+  ).toBe(true);
+  expect(context.commands.find((args) => args[1] === "stop")).toContain(instanceId);
+  await manager.sealAndStop();
+});
+it("rejects nested launch extras and mixed startup fields before host-key scanning or persistence", async () => {
+  const { manager, host, verify } = await setup();
+  const { node, serverEntry, ...base } = host;
+  const calls = verify.mock.calls.length;
+  for (const value of [
+    { ...host, launch: { kind: "single-executable", executable: "/binary" } },
+    { ...base, launch: { kind: "single-executable", executable: "/binary", args: ["evil"] } },
+    { ...base, launch: { kind: "single-executable", executable: "relative" } },
+    { ...base, launch: { kind: "node-script", executable: "/binary" } },
+    { ...base, launch: { kind: "single-executable" } },
+  ])
+    await expect(manager.preview(value)).rejects.toMatchObject({ statusCode: 400 });
+  expect(verify).toHaveBeenCalledTimes(calls);
+  await manager.sealAndStop();
+});
+
+it("rejects unknown nested launch fields through the actual preview route without stripping or scanning", async () => {
+  const { manager, host, verify } = await setup(),
+    app = Fastify();
+  registerRemoteApi(app, manager);
+  const { node, serverEntry, ...base } = host,
+    calls = verify.mock.calls.length;
+  try {
+    for (const payload of [
+      { ...base, launch: { kind: "single-executable", executable: "/binary", unknown: true } },
+      { ...host, launch: { kind: "single-executable", executable: "/binary" } },
+    ]) {
+      const response = await app.inject({ method: "POST", url: "/remote-hosts/preview", payload });
+      expect(response.statusCode).toBe(400);
+    }
+    expect(verify).toHaveBeenCalledTimes(calls);
+  } finally {
+    await app.close();
+    await manager.sealAndStop();
   }
 });
