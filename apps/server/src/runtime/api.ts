@@ -68,6 +68,25 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
   registerProjectApi(app, service.projects);
   registerWorkspaceApi(app, service.workspaces);
   registerGroupWorkerApi(app, service.groupWorkers, service.instanceId);
+  app.get(
+    "/connection/identity",
+    {
+      preValidation: async (request) => {
+        if (
+          Object.keys(request.query as object).length ||
+          request.body !== undefined ||
+          request.headers["transfer-encoding"] !== undefined ||
+          (request.headers["content-length"] !== undefined && request.headers["content-length"] !== "0")
+        )
+          throw new RuntimeServiceError("Connection identity accepts no input", 400);
+      },
+    },
+    async () => ({
+      protocolVersion: 1,
+      instanceId: service.instanceId,
+      role: service.connectionRole,
+    }),
+  );
   app.get("/health", async () => service.health());
   app.addHook("preValidation", async (request) => {
     if (!request.url.startsWith("/cron/")) return;

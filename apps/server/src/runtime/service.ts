@@ -83,6 +83,7 @@ export interface RuntimeServiceOptions {
 /** Service composition owns durable state. Core observer callbacks never perform persistence. */
 export class RuntimeService {
   readonly instanceId: string;
+  readonly connectionRole: "primary" | "worker";
   readonly store: RuntimeStorage;
   readonly knowledge: KnowledgeService;
   readonly projects: ProjectService;
@@ -116,6 +117,7 @@ export class RuntimeService {
 
   constructor(options: RuntimeServiceOptions) {
     this.instanceId = options.instanceId ?? randomUUID();
+    this.connectionRole = options.groupCoordinator === false ? "worker" : "primary";
     this.store = options.store;
     this.remotes = new RemoteHostService(options.remoteDirectory ?? resolve(options.agentDataDirectory, "../remotes"));
     this.store.initializeOwnedEngineConfiguration();

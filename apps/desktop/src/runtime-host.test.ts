@@ -125,7 +125,11 @@ describe("owned external-Node service", () => {
     const events = vi.fn();
     host.on("runtime-event", events);
     await host.start();
-    expect(host.state()).toEqual({ status: "ready" });
+    expect(host.state()).toMatchObject({
+      status: "ready",
+      ownership: "owned",
+      instanceId: "11111111-1111-4111-8111-111111111111",
+    });
     expect(await host.snapshot()).toMatchObject({ healthy: true, sequence: 7 });
     await vi.waitFor(() => expect(events).toHaveBeenCalled());
     expect(events.mock.calls[0][0].sequence).toBe(8);
@@ -266,6 +270,8 @@ it("exposes recovery only for the owned server's typed remote-only stop failure 
   await expect(host.stop()).rejects.toMatchObject({ remoteOnly: true });
   expect(host.state()).toMatchObject({ status: "failed", serviceOnline: true, remoteRecoveryOnly: true });
   expect(await host.snapshot()).toMatchObject({ healthy: true });
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  expect(host.state()).toMatchObject({ status: "failed", serviceOnline: true, remoteRecoveryOnly: true });
   await host.detachRemotesAndStop();
   expect(JSON.parse(await readFile(join(directory, "detached.json"), "utf8"))).toEqual({
     type: "cwb.runtime.shutdown",

@@ -69,3 +69,9 @@ export function runtimeServiceEventConversationId(event: RuntimeServiceEvent): s
   if (event.type === "conversation.created" || event.type === "conversation.updated") return event.conversation.id;
   return event.conversationId;
 }
+
+export interface ServerIdentity {
+  readonly protocolVersion: 1;
+  readonly instanceId: string;
+  readonly role: "primary" | "worker";
+}

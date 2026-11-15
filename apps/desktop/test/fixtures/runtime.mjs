@@ -19,6 +19,13 @@ const server = createServer(async (request, response) => {
     requests.push({ method: request.method, url: request.url, body: body ? JSON.parse(body) : undefined });
     await writeFile(join(directory, "requests.json"), JSON.stringify(requests), { mode: 0o600 });
   }
+  if (request.url === "/connection/identity") {
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(
+      JSON.stringify({ protocolVersion: 1, instanceId: "11111111-1111-4111-8111-111111111111", role: "primary" }),
+    );
+    return;
+  }
   if (request.url.startsWith("/events/stream")) {
     response.writeHead(200, { "Content-Type": "text/event-stream" });
     response.write(
@@ -64,6 +71,9 @@ process.on("message", (message) => {
   if (message.type !== "cwb.runtime.shutdown") return;
   if (remoteFailure && !message.detachRemotes) {
     process.send({ type: "cwb.runtime.shutdownFailed", remoteOnly: true });
+    setTimeout(() => {
+      for (const stream of streams) stream.end();
+    }, 20);
     return;
   }
   if (message.detachRemotes) void writeFile(join(directory, "detached.json"), JSON.stringify(message), { mode: 0o600 });

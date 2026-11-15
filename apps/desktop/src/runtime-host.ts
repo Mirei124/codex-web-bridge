@@ -1,3 +1,4 @@
+import { ServerConnection, type ConnectionState } from "@cwb/server-connection";
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
@@ -20,6 +21,7 @@ export class RuntimeStopError extends Error {
 export const isRemoteOnlyShutdownError = (error: unknown): error is RuntimeStopError =>
   error instanceof RuntimeStopError && error.remoteOnly;
 export interface RuntimeHostOptions {
+  ownership?: "owned";
   nodeExecutable: string;
   serverEntry: string;
   dataDirectory: string;
@@ -30,25 +32,83 @@ export interface RuntimeHostOptions {
   stopTimeoutMs?: number;
   browserHost?: DesktopBrowserHostPort;
 }
+export interface AttachedRuntimeHostOptions {
+  ownership: "attached";
+  origin: string;
+  token: string;
+  browserHost?: never;
+  stopTimeoutMs?: never;
+}
 /** Owns an independent system-Node service. No native SQLite module is loaded by Electron. */
 export class RuntimeHost extends EventEmitter {
   private child?: ChildProcess;
   private browserIpc?: BrowserIpcParent;
   private browserCleanup?: Promise<void>;
   private browserCleanupFailed = false;
-  private base?: string;
-  private token?: string;
-  private abort?: AbortController;
+  private connection?: ServerConnection;
+  private starting = false;
+  private detached = false;
+  private lifecycleFailure = false;
   private stopping?: Promise<void>;
   private status: DesktopState = { status: "starting" };
-  constructor(private readonly options: RuntimeHostOptions) {
+  private readonly options:
+    RuntimeHostOptions | Pick<AttachedRuntimeHostOptions, "ownership" | "browserHost" | "stopTimeoutMs">;
+  private attachedCredentials?: { origin: string; token: string };
+  constructor(options: RuntimeHostOptions | AttachedRuntimeHostOptions) {
     super();
+    if (options.ownership === "attached") {
+      this.options = { ownership: "attached" };
+      this.attachedCredentials = { origin: options.origin, token: options.token };
+    } else this.options = options;
+  }
+  private closeConnection() {
+    this.connection?.close();
+  }
+  static attach(options: { origin: string; token: string }): RuntimeHost {
+    return new RuntimeHost({ ...options, ownership: "attached" });
   }
   state(): DesktopState {
-    return { ...this.status };
+    return {
+      ...this.status,
+      ownership: this.options.ownership === "attached" ? "attached" : "owned",
+      ...(this.connection?.identity ? { instanceId: this.connection.identity.instanceId } : {}),
+    };
+  }
+  private connectionState = (state: ConnectionState) => {
+    if (this.detached || this.lifecycleFailure || this.browserCleanupFailed || this.status.status === "stopping")
+      return;
+    if (state.phase === "connected") {
+      if (!this.starting) this.setState({ status: "ready" });
+    } else if (state.phase === "offline" || state.phase === "mismatch")
+      this.setState({ status: "failed", message: state.message ?? "服务连接需要核对。" });
+  };
+  private async connect(origin: string, token: string) {
+    this.connection = new ServerConnection({ origin, token, onState: this.connectionState });
+    await this.connection.connect();
+    const snapshot = await this.snapshot();
+    this.connection.events(snapshot.sequence, (event) => this.emit("runtime-event", event));
+    this.starting = false;
+    this.setState({ status: "ready" });
   }
 
   async start(): Promise<void> {
+    if (this.connection || this.starting || this.detached)
+      throw new Error("服务连接不可重复启动，请建立新的明确连接。");
+    if (this.options.ownership === "attached") {
+      this.starting = true;
+      const credentials = this.attachedCredentials;
+      this.attachedCredentials = undefined;
+      try {
+        if (!credentials) throw new Error("附着连接凭据已清除。");
+        await this.connect(credentials.origin, credentials.token);
+      } catch (error) {
+        this.starting = false;
+        this.closeConnection();
+        this.setState({ status: "failed", message: "无法核对独立Server，请检查连接与实例。" });
+        throw error;
+      }
+      return;
+    }
     if (this.child) throw new Error("本机服务不可重复启动，请重新启动应用。");
     if (!isAbsolute(this.options.nodeExecutable)) {
       const error = new Error("请设置 CWB_NODE_EXECUTABLE 为系统 Node 的绝对路径。");
@@ -64,6 +124,8 @@ export class RuntimeHost extends EventEmitter {
         this.setState({ status: "failed", message });
         throw new Error(message);
       }
+    this.starting = true;
+    const startupTimeout = this.options.startupTimeoutMs ?? 20_000;
     this.setState({ status: "starting" });
     const child = spawn(
       this.options.nodeExecutable,
@@ -96,7 +158,7 @@ export class RuntimeHost extends EventEmitter {
     });
     child.once("exit", () => {
       if (this.child !== child) return;
-      this.abort?.abort();
+      this.closeConnection();
       browserIpc.dispose();
       void this.cleanupBrowser().catch(() => {
         this.setState({ status: "failed", message: "浏览器宿主资源停止未确认，请重试退出。" });
@@ -106,10 +168,7 @@ export class RuntimeHost extends EventEmitter {
     });
     try {
       const address = await new Promise<string>((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error("本机服务启动超时。请检查 Node 与引擎安装。")),
-          this.options.startupTimeoutMs ?? 20_000,
-        );
+        const timer = setTimeout(() => reject(new Error("本机服务启动超时。请检查 Node 与引擎安装。")), startupTimeout);
         const failed = () => {
           clearTimeout(timer);
           reject(new Error("本机服务启动失败。请检查系统 Node 版本、引擎与数据目录。"));
@@ -140,13 +199,10 @@ export class RuntimeHost extends EventEmitter {
           resolve(url.origin);
         });
       });
-      this.base = address;
-      this.token = (await readFile(this.options.tokenFile, "utf8")).trim();
-      const snapshot = await this.snapshot();
-      this.setState({ status: "ready" });
-      this.abort = new AbortController();
-      void this.events(this.abort.signal, snapshot.sequence);
+      await this.connect(address, (await readFile(this.options.tokenFile, "utf8")).trim());
     } catch (error) {
+      this.starting = false;
+      this.closeConnection();
       this.setState({ status: "failed", message: error instanceof Error ? error.message : "本机服务不可用" });
       // Startup rollback may terminate this newly owned child, never an unrelated daemon.
       this.browserIpc?.dispose();
@@ -1047,6 +1103,13 @@ export class RuntimeHost extends EventEmitter {
   }
 
   stop(): Promise<void> {
+    if (this.options.ownership === "attached") {
+      this.attachedCredentials = undefined;
+      this.detached = true;
+      this.closeConnection();
+      this.setState({ status: "failed", message: "客户端已断开；独立Server及其任务仍由服务端管理。" });
+      return Promise.resolve();
+    }
     if (!this.stopping && this.browserCleanupFailed) {
       this.browserCleanup = undefined;
       this.browserCleanupFailed = false;
@@ -1057,6 +1120,7 @@ export class RuntimeHost extends EventEmitter {
     }));
   }
   detachRemotesAndStop(): Promise<void> {
+    if (this.options.ownership === "attached") return Promise.reject(new Error("附着客户端不能将退出解释为服务停止。"));
     if (!this.status.serviceOnline || !this.status.remoteRecoveryOnly)
       return Promise.reject(new Error("本机执行停止尚未确认，不能仅断开退出。"));
     return (this.stopping ??= this.stopOwned(true).catch((error) => {
@@ -1067,7 +1131,7 @@ export class RuntimeHost extends EventEmitter {
   private async stopOwned(detachRemotes = false): Promise<void> {
     const child = this.child;
     if (!child || child.exitCode !== null || child.signalCode !== null) {
-      this.abort?.abort();
+      this.closeConnection();
       await this.cleanupBrowser();
       return;
     }
@@ -1107,8 +1171,9 @@ export class RuntimeHost extends EventEmitter {
         });
       });
       await this.cleanupBrowser();
-      this.abort?.abort();
+      this.closeConnection();
     } catch (error) {
+      this.lifecycleFailure = true;
       this.setState({
         status: "failed",
         message: error instanceof Error ? error.message : "停止失败",
@@ -1128,70 +1193,9 @@ export class RuntimeHost extends EventEmitter {
   }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    if (!this.base || !this.token) throw new Error("本机服务尚未就绪");
-    const response = await fetch(this.base + path, {
-      method,
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const result = (await response.json()) as T & { message?: string };
-    if (!response.ok) throw operationError(result.message ?? "本机服务操作失败", response.status);
-    return result;
-  }
-
-  private async events(signal: AbortSignal, sequence: number): Promise<void> {
-    while (!signal.aborted) {
-      try {
-        const response = await fetch(`${this.base}/events/stream?after=${sequence}`, {
-          headers: { Authorization: `Bearer ${this.token}` },
-          signal,
-        });
-        if (!response.ok || !response.body) throw new Error("事件连接不可用");
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        try {
-          while (!signal.aborted) {
-            const chunk = await reader.read();
-            if (chunk.done) break;
-            buffer += decoder.decode(chunk.value, { stream: true });
-            let boundary: number;
-            while ((boundary = buffer.indexOf("\n\n")) >= 0) {
-              const frame = buffer.slice(0, boundary);
-              buffer = buffer.slice(boundary + 2);
-              const data = frame
-                .split("\n")
-                .find((line) => line.startsWith("data: "))
-                ?.slice(6);
-              if (!data) continue;
-              const event = JSON.parse(data) as RuntimeEventEnvelope;
-              if (!Number.isSafeInteger(event.sequence) || event.sequence <= sequence) continue;
-              sequence = event.sequence;
-              this.emit("runtime-event", event);
-            }
-          }
-        } finally {
-          await reader.cancel().catch(() => {});
-          reader.releaseLock();
-        }
-      } catch {
-        /* The child's exit event reports lifecycle failure; stream reconnect retains its cursor. */
-      }
-      if (!signal.aborted)
-        await new Promise<void>((resolve) => {
-          const done = () => {
-            clearTimeout(timer);
-            signal.removeEventListener("abort", done);
-            resolve();
-          };
-          const timer = setTimeout(done, 500);
-          signal.addEventListener("abort", done, { once: true });
-        });
-    }
+    if (!this.connection) throw new Error("服务尚未就绪");
+    if (method !== "GET" && method !== "POST" && method !== "DELETE") throw operationError("不支持的服务方法", 400);
+    return this.connection.call<T>(method, path, body);
   }
   private async rollback(child: ChildProcess): Promise<void> {
     const wait = (timeout: number) =>

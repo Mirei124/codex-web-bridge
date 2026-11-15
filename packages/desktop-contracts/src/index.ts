@@ -58,6 +58,8 @@ export interface RuntimeSnapshot {
   resourceSelections?: AgentResourceSelection[];
 }
 export interface DesktopState {
+  ownership?: "owned" | "attached";
+  instanceId?: string;
   status: "starting" | "ready" | "failed" | "stopping";
   message?: string;
   serviceOnline?: boolean;

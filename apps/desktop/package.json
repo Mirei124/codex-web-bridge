@@ -13,7 +13,8 @@
   "dependencies": {
     "@cwb/desktop-contracts": "workspace:*",
     "@cwb/runtime-core": "workspace:*",
-    "ws": "^8.21.1"
+    "ws": "^8.21.1",
+    "@cwb/server-connection": "workspace:*"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",

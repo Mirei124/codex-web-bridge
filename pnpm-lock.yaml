@@ -37,6 +37,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      "@cwb/server-connection":
+        specifier: workspace:*
+        version: link:../../packages/server-connection
       '@cwb/desktop-contracts':
         specifier: workspace:*
         version: link:../../packages/desktop-contracts
@@ -230,6 +233,12 @@ importers:
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.321
         version: 0.3.321(@anthropic-ai/sdk@1.7.0(zod@3.24.4))(@modelcontextprotocol/sdk@1.32.2(zod@3.24.4))(zod@3.24.4)
+      '@cwb/runtime-core':
+        specifier: workspace:*
+        version: link:../runtime-core
+
+  packages/server-connection:
+    dependencies:
       '@cwb/runtime-core':
         specifier: workspace:*
         version: link:../runtime-core
