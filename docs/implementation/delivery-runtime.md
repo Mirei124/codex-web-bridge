@@ -911,3 +911,28 @@ Node 22 SEA 仍须使用匹配版本的 Node 生成 blob 与基底，单嵌入 C
 封装约束已按[官方文档](https://r2.nodejs.org/docs/latest-v22.x/api/single-executable-applications.html)
 复核。构建工具普通细节由工程验证收敛；最低系统承诺、安装格式或依赖范围发生产品
 取舍时再讨论，不主动部署外部主机或发布渠道。
+
+### 单文件交付 A：固定只读凭据命令完成
+
+新增 `service credential-read --data-dir ABS --role worker --instance-id UUID
+--token-file ABS`。参数预先严格校验；读取前后均经私有 discovery/control 核对同一
+ready/healthy worker 的实例与进程/地址配置，仅发送 status。成功 stdout 为固定
+protocolVersion/operation/ok/role/instanceId/token JSON；失败固定安全错误，不含凭据
+片段或私有路径。没有新增 HTTP、生命周期或任意文件读取入口。
+
+reader 限定当前 UID、owner-only 常规文件、绝对无 symlink 路径链和 16 KiB 上限，
+通过 O_NOFOLLOW/O_NONBLOCK、fd/路径 inode 和内容 size/mtime/ctime 复核，严格
+UTF-8/token 格式，缓冲在结束时清零。权限错误不 chmod 原文件。该 checkpoint 尚未
+切换远端 manager，原 Node -e 将在 B 与显式单文件启动方式一起移除。
+
+Root 在实际托管 worker 上分别使用源码 Node CLI 和真实 SEA 验证：正常读取与固定
+实例/角色回执；错误实例/角色、重复/未知/缺失参数、相对路径、宽权限、叶和祖先
+symlink、错误 token 格式、停止后的实例均拒绝；未泄漏 token，worker 保持同一 ready
+实例，文件不被改写，最终严格停止并移除 runtime 锁。SEA 以既有 Docker 镜像的官方
+Node 22.22.1 作基底，在 Linux 宿主运行；不把此测试当作 Debian 无源码/系统库验收。
+子 Agent 完整 Server 53 文件 322 项、相关 16 项、build:server 与 diffcheck 通过。
+
+首次使用本机系统 Node 22.23.4 注入的 SEA 在 isolated status smoke 下 SIGSEGV、无
+stdout/stderr；改用上述官方基底后构建与同样测试通过。不声称已证明崩溃根因，也不
+通过修改 A 逻辑掩盖；正式 C 构建需收敛可用基底及输出 signal 诊断。当前仍为原型，
+未放开正式 package 或 macOS 支持，依赖随包选择仍等待用户回答。
