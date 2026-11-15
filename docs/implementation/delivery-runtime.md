@@ -29,7 +29,7 @@
 
 当前本机 Node 为 22.23.4。已核对的 [Node 22 SEA 官方文档](https://r2.nodejs.org/docs/latest-v22.x/api/single-executable-applications.html)
 说明该版本分支使用单个 CommonJS 嵌入入口，提供资产封装，blob 与目标 Node 版本需匹配。
-仓库实际入口是 ESM，并使用顶层 await，不能直接认为现有 bundle 已可注入。
+仓库实际入口使用 ESM，需要用编译探针核对 CommonJS 转换和模块相对资源；不能直接认为现有 bundle 已可注入。
 这里是针对项目的适配推论，仍须运行证明；不从最新 Node 文档推断 Node 22 具备相同能力。
 
 验证范围：
@@ -75,3 +75,20 @@ Server 为状态权威，按环境选择 Electron 内核载体或用户提供的
 产品关键决定已记录，正在进入技术验证准备。新 Dashboard 仍是占位 CLI，认证、独立
 Server 连接、服务归属迁移与统一浏览器宿主尚未实现。Memory 整理/上下文注入继续后置，
 本版不恢复子话题或跨设备 Agent 浏览器调用。
+
+## 首轮只读技术探针
+
+Root 独立复跑现有 esbuild 的 write:false 内存编译：真实 Server 入口可转为 CommonJS，
+输出 4,319,684 字节、0 警告，包含 Claude SDK；显式 external 为 better-sqlite3 和 ssh2。
+Dashboard 占位 CLI 为 1,354 字节、0 警告。没有产物落盘、没有装依赖、没有运行模型。
+因此不能把 ESM/顶层 await 笼统当成已经证明的打包阻塞；这也尚不证明 native 依赖或 SEA
+可执行文件能够运行。
+
+需优先处理的实际代码点：service-daemon.ts 用 process.execPath 加 process.argv[1] 作为
+Node+脚本入口自举；远端服务管理也仍按 host.node+serverEntry 组织命令并通过 Node -e
+读取令牌。单文件启动必须有明确受控入口模式，不能将 SEA 参数假装成 Node 脚本参数。
+SDK 模块相对路径、SQLite native bindings、SSH 可选原生模块和资源缓存都需实际验证。
+
+当前依赖中未发现可直接使用的 postject，尚未生成/注入真正 SEA。下一完整技术检查点可
+在隔离临时目录使用匹配 Node 的注入工具验证真实 Server，再决定正式构建脚本和依赖。
+这属于工程工具选择，不再要求用户为普通依赖安装重复批准；平台或能力取舍有变化再讨论。
