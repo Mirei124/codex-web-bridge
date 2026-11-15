@@ -169,3 +169,38 @@ it("reconnects a broken SSE only after identity recheck and preserves its origin
   expect(f.requests.filter((r) => r.url === "/connection/identity")).toHaveLength(2);
   expect(f.requests.slice(1).every((r) => r.instance === id)).toBe(true);
 });
+
+it("releases an idle SSE response on close without waiting for remote body bytes", async () => {
+  const cancelled = vi.fn();
+  let release = () => {};
+  const response = new Response(
+    new ReadableStream({
+      start(controller) {
+        release = () => controller.close();
+      },
+      cancel: cancelled,
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+  // A fetch adapter is permitted to deliver headers without waking its body reader
+  // on abort. Closing our connection must release that held response directly.
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response(JSON.stringify({ protocolVersion: 1, instanceId: id, role: "primary" })))
+    .mockResolvedValueOnce(response);
+  const connection = new ServerConnection({ origin: "http://127.0.0.1:81", token });
+  try {
+    await connection.connect();
+    connection.events(0, () => {
+      throw Error("An idle stream has no business events");
+    });
+    await vi.waitFor(() => expect(response.body!.locked).toBe(true));
+    connection.close();
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalledOnce(), { timeout: 100, interval: 10 });
+    expect(connection.getState().phase).toBe("closed");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  } finally {
+    connection.close();
+    if (!cancelled.mock.calls.length) release();
+  }
+});

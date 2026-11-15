@@ -239,6 +239,13 @@ export class ServerConnection {
         const reader = response.body.getReader(),
           decoder = new TextDecoder();
         let buffer = "";
+        // Cancel the body directly: some fetch implementations do not wake an idle
+        // reader promptly when only the request's abort dependency is cancelled.
+        const cancel = () => {
+          void reader.cancel().catch(() => {});
+        };
+        stream.signal.addEventListener("abort", cancel, { once: true });
+        if (stream.signal.aborted) cancel();
         try {
           while (!stream.signal.aborted && this.stream === stream) {
             const part = await reader.read();
@@ -273,6 +280,7 @@ export class ServerConnection {
             }
           }
         } finally {
+          stream.signal.removeEventListener("abort", cancel);
           await reader.cancel().catch(() => {});
           reader.releaseLock();
         }
