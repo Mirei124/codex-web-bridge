@@ -756,3 +756,41 @@ close/proof、断后新订阅、seal 后仍能确认原关闭，以及 descripto
 子 Agent 共享连接 19 项（含 9 项实际 UDS）及类型/构建通过。上述独立夹具使用受控
 Node 宿主和 registry callback，未启动真实 Chromium、模型或跨 UID OS 账户；不称作独立 Server CLI 或 Electron 绑定已经可用。B2 接入实际 runtime/CLI 与
 固定人工 RPC 后，再做 Server 生命周期和 C 的真实本机 Electron 验收。
+
+### B2：独立 Server CLI 接入完成
+
+独立 foreground primary 和 managed primary 发布认证本机通道，在
+`dataDir/browser-bindings` 新建并验证 0700 私有子目录，不 chmod 用户已有的宽权限目录。
+foreground 输出 `Local browser binding: PATH`，私有 ready 与 managed CLI metadata 使用
+`browserBindingDescriptorPath`。路径每 runtime 改变；普通 HTTP identity/snapshot/health、
+Dashboard 和普通 HTTP descriptor 不包含该字段或 socket/key 路径。owned 继承 IPC 和
+managed worker 不发布独立绑定入口。
+
+实际 bind 复用 IpcBrowserHost，核对 HMAC context 的 runtime/host 与原协议身份，再于
+assertCurrent/运行时写门禁通过后 attach。固定人工 RPC 映射原 BrowserService；没有
+HTTP 注册、cap 领取或公共人工权限扩展。stop 同步 seal endpoint 后立即启动原服务的
+停止前缀以禁 Cron/群/新工作，并与通道 drain 一起收尾；两者均成功才关闭 transport、
+HTTP、数据库和锁。只有单独的原 domain 错误保留其 remoteOnly；合并本机通道错误时
+不能经“仅断远端”绕过。原通道保留以取得真实 close ACK，失败继续提供检查/重试。
+
+Root 运行真实 foreground CLI 和 Codex/Claude 原生 CLI，使用受控本地模型与 Node
+宿主经认证 UDS 完成两引擎 snapshot MCP；无提供者时不发布工具，普通 HTTP takeover
+返回 403，私有 takeover/finish 正常。接管来源取消后 finish 为 suppressed-cancelled，
+没有创建续行执行；解绑后已开始的普通原生执行完成，Cron 新执行继续且不再有浏览器
+工具目录，primary 实例保持不变。宿主为受控 Node 实现，不当作真实 Electron 网页验收。
+
+实际 managed primary 验证第一次原宿主 close 失败后 stop_failed、descriptor/socket/
+原通道保留；显式重试确实等待原 close ACK，期间有效但暂拒 manual 不破坏通道；成功
+后 descriptor/key/socket 删除。managed worker 无绑定 metadata 或目录。另用真实
+Electron 44.10.2 + 生产 CLI 验证 owned 不发布独立入口且原私有 cap/普通 Bearer 门禁、
+cap 清除仍正常。所有夹具使用本机隔离目录与自有进程，不使用用户账户/远端部署。
+
+子 Agent 完整 Server 51 文件 315 项、Desktop 30 文件 141 项及 Desktop/Dashboard
+构建和类型检查通过；私有目录拒宽权限且不改权限、不留 runtime 锁也有回归。增加的
+依赖仅 server 到既有 server-connection 的 workspace link；冻结离线安装通过。Root
+另审计 YAML 重复键、packages/snapshots、其他 importers 均不变，server importer 只有
+该 3 行 link 变更，无外部依赖变化。
+
+下一步 C 接 Electron 的显式绑定、原生展示和只读客户端状态。尚未确定的退出异常边界
+已异步请用户选择：本机页已确认关闭而 Server 解绑回执未知时是否允许退出并保留待核对；
+回答前不实现这一异常退出取舍，正常接线与其他独立验收继续。
