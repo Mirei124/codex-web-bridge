@@ -62,7 +62,7 @@ status: in_progress
 
 ## Next Step
 
-远端 Cron 批次已完成：用户确认手动启动服务后自动恢复、每秒放行一个、SSH 断连继续；核心/窄桥/页面与独立真实 Docker/OpenSSH/Electron 证据归 docs/implementation/remote-cron.md。下一阶段核对剩余产品功能与细节，完善执行设备部署和跨平台安装包交付/验收；当前并非整产品完成。默认目录 cwb_workbench、固定引擎与严格串行不变。Memory 整理与上下文注入仍在主要功能完成后的提示词精调阶段讨论，不提前选择策略。
+2026-11-15 已完成新版功能与交付缺口核对，见 docs/implementation/product-status-2026-11-15.md；主要执行模块已有实现，但长期授权、个人助理管理、分屏独立窗口、通知、TUI 等不能视为全部完成。已询问下一批先交付预览版还是补功能、首批平台与依赖随包策略，按回答收敛实施方案；不提前引入打包器或承诺跨平台。现有 build:binary 是旧 Bridge 入口，不能当作新版安装包。Memory 整理/上下文注入、子话题、跨设备浏览器等既定边界保持不变，整产品 Acceptance 仍未完成。
 
 ## Change History
 
@@ -183,3 +183,5 @@ status: in_progress
 - 2026-11-13：远端引擎配置与原生导入批次全部完成，Web222及相关服务/桌面检查通过；主Agent独立真实HTTP、node22 Debian Docker/OpenSSH、Electron本机/两设备同ID、晚回执/未知保护、ChatGPT同ID更新、秘密存储及严格退出清理验收通过。详细证据和平台/模拟账号限制归remote-engine-configurations.md；未使用ali。剩余cron恢复策略、部署和跨平台继续承接，Memory精调后置，Acceptance保持未勾选。
 
 - 2026-11-14：用户已确认手动启动服务后自动恢复 Cron、每秒只放行1个、SSH断连继续。托管恢复/固定管理能力/共享未知保护/设备页面和实机冲突提示修正均已提交；独立Docker/OpenSSH/HTTP/Electron验证原身份补跑、断连继续、未知不重放、两设备隔离及严格退出清理通过。详细证据与完整Web首跑旧测试超时后单文件复跑、受控引擎/平台限制归remote-cron.md。部署交付和跨平台仍由原任务承接，Memory精调后置，Acceptance保持未勾选。
+
+- 2026-11-15：按用户继续授权核对原GuGu确认表、后续决定、新runtime/workbench与打包入口，形成product-status-2026-11-15.md。区分核心已验收、原已选未完整接通、明确后置及未决范围；发现旧build:binary不属于新版Electron交付。已询问预览版/功能优先、平台与依赖策略；等待选择时不擅自纳入或删除需求，不改变整体in_progress与Memory后置规则。
