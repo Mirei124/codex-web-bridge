@@ -63,7 +63,7 @@ status: in_progress
 
 ## Next Step
 
-三产物结构/脚手架和旧版清理完成，关键交付选择已收敛：单文件CLI、Linux x64/macOS arm64、Dashboard回环/SSH+启动临时口令+每实例一个主Server、凭据留网关侧；按服务归属退出；独立Chromium用户准备、Electron内置Server用自带内核；单控制端显式转交且可显式收回失联控制，失联不恢复Agent。见docs/product/decisions-2026-11-15.md。按docs/implementation/delivery-runtime.md先做真实单文件/依赖与子进程技术验证，再做服务归属/连接、Dashboard与浏览器宿主迁移，最后实际打包验收。当前仍只有原工作台和占位Dashboard，不得把目标写成已完成；Memory加工/注入、子话题及Agent跨设备浏览器范围不变。
+三产物结构与旧版清理完成，关键交付选择已收敛，见docs/product/decisions-2026-11-15.md。Linux x64真实Server单文件原型已在无系统Node/源码依赖的非root Debian容器验证，实际双引擎受控执行、重启历史、后台生命周期、SSH和资产缓存门禁证据归docs/implementation/delivery-runtime.md；不代表正式安装包、macOS或Dashboard WebUI完成。下一阶段按该文档实现Server连接与服务归属，再接Dashboard认证/工作台及Server浏览器宿主，最后实际交付验收。Memory加工/注入、子话题及Agent跨设备浏览器范围不变。
 
 ## Change History
 
@@ -194,3 +194,5 @@ status: in_progress
 - 2026-11-15：用户确认按服务归属处理退出、独立Server Chromium由用户下载而Electron内置Server复用自带内核、人工接管单控制端显式转交。已同步产品文档、AGENTS的长期约束与本任务承接；未更改运行逻辑。主Server连接模型、失联控制权回收继续讨论，未自动扩大浏览器跨设备调用或开始下载浏览器。
 
 - 2026-11-15：用户确认Dashboard每实例一个主Server及可显式收回失联人工控制权；控制失联仍暂停，取消后不续行和未知门禁保留。关键产品选择已足以进入技术验证与分批实现，不重复询问普通工程参数。新实施承接归delivery-runtime.md，当前没有据此完成新认证/宿主/可执行安装包，长期目标保持in_progress。
+
+- 2026-11-15：用户继续授权实际单文件技术验证；源码/SEA自举入口与Linux x64真实Server原型完成相关回归，Root独立Debian无源码/无Node PATH、双原生CLI受控模型、重启与严格生命周期、加密SSH及真实资产异常拒绝验证通过。详细证据归delivery-runtime.md；正式package、macOS与Dashboard认证/WebUI、浏览器宿主仍后续实现，不勾选整体验收，原后置范围不变。

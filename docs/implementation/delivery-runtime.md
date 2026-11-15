@@ -72,7 +72,7 @@ Server 为状态权威，按环境选择 Electron 内核载体或用户提供的
 
 ## 当前状态
 
-产品关键决定已记录，正在进入技术验证准备。新 Dashboard 仍是占位 CLI，认证、独立
+产品关键决定已记录，Linux x64 单文件原型已通过独立运行与资源安全验证。新 Dashboard 仍是占位 CLI，认证、独立
 Server 连接、服务归属迁移与统一浏览器宿主尚未实现。Memory 整理/上下文注入继续后置，
 本版不恢复子话题或跨设备 Agent 浏览器调用。
 
@@ -132,3 +132,44 @@ Web 服务标为完成。已确认的部署/生命周期/浏览器范围不在�
 实现依据：已查阅 [Node 22 SEA](https://r2.nodejs.org/docs/latest-v22.x/api/single-executable-applications.html)
 及其列出的 [postject 官方项目](https://github.com/nodejs/postject)。具体固定工具版本和
 资源封装方式以本阶段实际验证记录为准。
+
+## 2026-11-15 实际运行证据
+
+检查点 A 已提交 `f46f152`：真实 SEA 通过 `node:sea` 区分入口；源码仍以 Node 加脚本
+自举，SEA 使用自身可执行文件。真实 SEA 的业务参数仍从 `argv.slice(2)` 读取，不能因
+其 argv 含重复可执行路径而修改整个 CLI 解析方式。原有严格生命周期保持。
+
+检查点 B 已提交 `59fd982`。首个 Server 原型使用官方 Node 22.22.1 Linux x64 基底和相同版本生成的 blob，包含真实
+Server、Claude SDK、SQLite native 资产及 SSH JS/WASM fallback。CJS 编译零警告仍遗漏了
+SDK 的 `import.meta.url` 运行时问题；SEA 构建显式提供二进制文件 URL，实际 Claude 回合
+验证后才认定适配有效。宿主发行版 Node 的最小注入探针退出 139，官方基底探针正常；
+因此构建提供显式 Node 基底，不能把宿主 Node 的注入结果视为平台支持结论。
+
+Root 在独立 `node:22-bookworm-slim` 容器中复验：非 root 用户、禁用外部网络、没有源码
+或 node_modules，Server 的 PATH 中没有 Node，可执行路径包含空格，工作目录包含空格
+和中文。测试驱动使用单独隔离的 Node，Server 及其后台子进程不依赖该路径。
+
+- 实际 HTTP 认证与 Origin 门禁、SQLite 文件 0600、正常退出均通过。
+- 原生 Codex 0.168.0 与 Claude 2.1.321 各执行两轮，模型响应来自容器回环受控 fixture；
+  共四次模型请求，不读取真实账号。服务重启后第二轮请求保留首轮原生历史。
+- 配置导入删除回执和会话数据重启后保持；后台 start/status/stop 正常。
+  非法选项与错误实例停止请求均失败，已有服务继续运行。
+- 另用自有加密回环 SSH 服务验证 SEA 内的 SSH fallback、指纹确认、实际端口转发、
+  远端状态读取与严格停止；公开响应不包含令牌或密码。
+
+SSH 测试的远端目标仍为既有 Node+script 模式。此证据证明单文件 Server 自身能够管理
+现有远端目标，**不表示已支持将单文件 Server 注册为远端启动入口**。macOS arm64、
+正式安装包、Dashboard 认证/WebUI 和 Server 浏览器宿主仍待后续阶段。
+
+原生资产加载以构建身份和 SHA-256 定位，目录 0700、文件 0600，校验 UID、权限和内容；
+Linux 通过已打开目录/文件的 `/proc/self/fd` 保持 inode 身份直至 dlopen，原子发布避免
+并发覆写。10 项资产回归包含实际 SQLite 加载、并发提取及目录替换竞态。Root 另在
+Debian 容器启动三个真实 SEA 进程共享同一缓存，再实际修改资产：损坏字节、宽权限和
+符号链接均在服务监听前拒绝，不自动修复或覆写；显式修复后正常启动。
+
+最终候选已重新完整复验；测试 Server 均严格停止，已核对并移除本任务专用容器，未使用 ali。
+
+当前 Linux x64 原型验证只证明技术路线和真实运行闭包。正式 package 命令继续保留
+未实现门禁；`prototype:server` 需要显式指定匹配的 Node 基底和新输出路径。
+下一检查点是第 1 阶段的 Server 连接与服务归属，不将占位 Dashboard 打包成功当作
+WebUI 完成。macOS 构建与本机运行仍必须补充独立证据。
