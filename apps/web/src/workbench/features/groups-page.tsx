@@ -241,7 +241,7 @@ export function GroupsPage({
       <header className="workspace-header">
         <div>
           <h1>群聊</h1>
-          <p>本机统一协调 · 成员独立会话 · 显式@或助理分派</p>
+          <p>主 Server 统一协调 · 成员独立会话 · 显式@或助理分派</p>
         </div>
         <div className="form-actions">
           <Button type="button" variant="outline" disabled={busy || !ready} onClick={() => void act(reload)}>

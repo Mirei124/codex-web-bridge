@@ -13,7 +13,7 @@ export function ProjectEditor({
   ready,
   onSaved,
   onCancel,
-  deviceLabel = "本机",
+  deviceLabel = "主 Server ",
   headingLevel = 1,
   idPrefix = "project",
 }: {

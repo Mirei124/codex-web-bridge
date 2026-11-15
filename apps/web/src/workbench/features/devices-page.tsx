@@ -184,7 +184,7 @@ export function DevicesPage({
       <div className="devices-layout">
         <aside className="device-list" aria-label="执行设备">
           <Button type="button" variant="ghost" onClick={onLocal}>
-            本机工作区
+            主 Server 工作区
           </Button>
           <Button
             type="button"
