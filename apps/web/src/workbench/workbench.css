@@ -2069,7 +2069,12 @@ p {
   background: var(--background);
   overflow: auto;
 }
+.remote-directory-dialog:modal {
+  overscroll-behavior: contain;
+}
 .remote-directory-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
   background: rgb(0 0 0 / 0.4);
 }
 .remote-directory-dialog h2 {

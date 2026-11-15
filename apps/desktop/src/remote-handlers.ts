@@ -21,6 +21,7 @@ export function registerRemoteHandlers(
   host: RuntimeHost,
   chooseIdentity: () => Promise<string | undefined>,
   onDirectorySelected?: (selection: RemoteDirectorySelection) => void,
+  identities = new Set<string>(),
 ) {
   handle("workbench:remote-cron-snapshot", (value) =>
     host.remoteCronSnapshot(remoteCronInput(value, "remoteCronSnapshot")),
@@ -126,17 +127,30 @@ export function registerRemoteHandlers(
   handle("workbench:update-remote-project", (value) =>
     host.updateRemoteProject(remoteProjectMutationInput(value, "update")),
   );
-  const identities = new Set<string>(),
-    previews = new Map<string, { fingerprint: string; expiresAt: number }>();
+  const previews = new Map<string, { fingerprint: string; expiresAt: number }>();
+  let sourceGeneration = 0;
+  host.on?.("state", (state) => {
+    if (state.status !== "ready") {
+      sourceGeneration++;
+      identities.clear();
+      previews.clear();
+    }
+  });
   handle("workbench:choose-ssh-identity-file", async () => {
+    const generation = sourceGeneration;
     const path = await chooseIdentity();
+    if (generation !== sourceGeneration)
+      throw Object.assign(Error("主 Server 连接已变化，请重新选择身份来源。"), { statusCode: 409 });
     if (path) identities.add(path);
     return path;
   });
   handle("workbench:remote-hosts", () => host.remoteHosts());
   handle("workbench:preview-remote-host", async (value) => {
+    const generation = sourceGeneration;
     const input = remotePreviewInput(value, identities),
       result = await host.previewRemoteHost(input);
+    if (generation !== sourceGeneration)
+      throw Object.assign(Error("主 Server 连接已变化，请重新预览指纹。"), { statusCode: 409 });
     for (const [id, preview] of previews) if (preview.expiresAt < Date.now()) previews.delete(id);
     previews.set(result.previewId, { fingerprint: result.fingerprint, expiresAt: Date.parse(result.expiresAt) });
     return result;

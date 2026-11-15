@@ -48,6 +48,9 @@ it("strictly validates actual HTTP directory and identity sources before AJV str
         (await app.inject({ method: "POST", url: `${route}/select?extra=x`, headers, payload: { path } })).statusCode,
       ).toBe(400);
     }
+    for (const url of ["/directories", "/ssh-identity-sources", "/engine-import-sources?kind=codex-auth"]) {
+      expect((await app.inject({ method: "GET", url, headers, payload: { unexpected: true } })).statusCode).toBe(400);
+    }
     const listing = await app.inject({
       method: "GET",
       url: `/ssh-identity-sources?path=${encodeURIComponent(root)}`,

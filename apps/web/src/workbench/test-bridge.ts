@@ -41,6 +41,20 @@ export function makeBridge(snapshot = emptySnapshot()) {
   const events = new Set<(event: RuntimeEventEnvelope) => void>();
   const states = new Set<(state: DesktopState) => void>();
   const bridge = {
+    primarySourceList: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["primarySourceList"]>[0],
+      ): ReturnType<DesktopBridge["primarySourceList"]> => {
+        throw Error("not configured");
+      },
+    ),
+    selectPrimarySource: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["selectPrimarySource"]>[0],
+      ): ReturnType<DesktopBridge["selectPrimarySource"]> => {
+        throw Error("not configured");
+      },
+    ),
     ...remoteTestBridge(),
     ...browserTestBridge(),
     workspaceEvents: vi.fn(

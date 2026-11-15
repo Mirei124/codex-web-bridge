@@ -1192,6 +1192,9 @@ export class RuntimeHost extends EventEmitter {
       }));
   }
 
+  async primarySourceRequest(method: "GET" | "POST", path: string, body?: unknown): Promise<unknown> {
+    return this.call(method, path, body);
+  }
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     if (!this.connection) throw new Error("服务尚未就绪");
     if (method !== "GET" && method !== "POST" && method !== "DELETE") throw operationError("不支持的服务方法", 400);

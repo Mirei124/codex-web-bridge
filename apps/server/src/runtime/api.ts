@@ -216,7 +216,12 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
       route,
       {
         preValidation: async (request) => {
-          if (Object.keys(request.query).some((key) => !["path", "cursor"].includes(key)) || request.body !== undefined)
+          if (
+            Object.keys(request.query).some((key) => !["path", "cursor"].includes(key)) ||
+            request.body !== undefined ||
+            request.headers["transfer-encoding"] !== undefined ||
+            (request.headers["content-length"] !== undefined && request.headers["content-length"] !== "0")
+          )
             throw new RuntimeServiceError("来源查询包含不支持字段。", 400);
         },
         schema: {

@@ -1,3 +1,4 @@
+import { PrimarySourceChooser, PrimarySourceDialog } from "./features/primary-sources";
 import { EngineConfigurationsClient } from "./features/engine-configurations/client";
 import { useEffect, useState, useRef, useMemo, useSyncExternalStore, type SetStateAction } from "react";
 import { browserPanelInsets } from "@cwb/desktop-contracts";
@@ -40,7 +41,16 @@ export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
         <p>请通过桌面应用打开此工作区。</p>
       </main>
     );
-  return <ConnectedWorkbench bridge={bridge} />;
+  return <ExecutionWorkbench bridge={bridge} />;
+}
+function ExecutionWorkbench({ bridge }: { bridge: DesktopBridge }) {
+  const chooser = useMemo(() => new PrimarySourceChooser(bridge), [bridge]);
+  return (
+    <>
+      <ConnectedWorkbench bridge={chooser.bridge} />
+      <PrimarySourceDialog chooser={chooser} />
+    </>
+  );
 }
 function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const projectClient = useMemo(() => new ProjectClient(bridge), [bridge]);
@@ -175,7 +185,9 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
           ? "连接已断开"
           : snapshot?.healthy === false
             ? "服务需要检查"
-            : "本机服务已连接";
+            : desktop.ownership === "attached"
+              ? "独立 Server 已连接"
+              : "本机服务已连接";
   return (
     <div
       className={`workbench ${mode === "browser" ? "browser-workbench" : ""}`}
@@ -193,12 +205,14 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
           </div>
           <div>
             <strong>工作台</strong>
-            <span>本机工作区</span>
+            <span>{desktop.ownership === "attached" ? "独立 Server 工作区" : "本机工作区"}</span>
           </div>
         </header>
         <Button
           type="button"
           variant={mode === "browser" ? "secondary" : "ghost"}
+          disabled={desktop.ownership === "attached"}
+          title={desktop.ownership === "attached" ? "独立 Server 浏览器宿主尚未接入" : undefined}
           onClick={() => {
             if (mode !== "browser") {
               setBrowserAgent(selectedAgent);
@@ -218,7 +232,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
             <circle cx="12" cy="12" r="9" />
             <path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" />
           </svg>
-          浏览器
+          {desktop.ownership === "attached" ? "浏览器（暂不可用）" : "浏览器"}
         </Button>
         <Button
           type="button"
@@ -770,7 +784,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
         ) : (
           <section className="welcome">
             <div className="welcome-top">
-              <Badge variant="outline">本机</Badge>
+              <Badge variant="outline">{desktop.ownership === "attached" ? "主 Server" : "本机"}</Badge>
               <Button
                 type="button"
                 variant="ghost"
@@ -809,7 +823,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
               </Button>
             </div>
             <div className="welcome-footer">
-              <span>工作记录保存在本机</span>
+              <span>{desktop.ownership === "attached" ? "工作记录保存在主 Server" : "工作记录保存在本机"}</span>
               <span>{snapshot?.agents.length ?? 0} 个 Agent</span>
             </div>
           </section>

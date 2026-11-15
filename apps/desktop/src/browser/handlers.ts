@@ -39,8 +39,19 @@ export function registerBrowserHandlers(
     | "browserOperation"
     | "reconcileBrowser"
   >,
-  presenter: BrowserPresenter,
+  presenter?: BrowserPresenter,
 ): void {
+  if (!presenter) {
+    const register = handle;
+    handle = (channel) =>
+      register(channel, () => {
+        throw Object.assign(Error("独立 Server 浏览器宿主尚未接入，不能使用本机浏览器代替。"), { statusCode: 409 });
+      });
+  }
+  const view = () => {
+    if (!presenter) return invalid("浏览器展示不可用。");
+    return presenter;
+  };
   handle("workbench:browser-review", (value) => host.browserReview(id(value)));
   handle("workbench:browser-review-receipt", (value) => host.browserReviewReceipt(id(value)));
   handle("workbench:confirm-browser-review", (value) => {
@@ -49,14 +60,14 @@ export function registerBrowserHandlers(
     id(input.requestId);
     if (typeof input.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(input.fingerprint))
       invalid("浏览器核对版本无效。");
-    presenter.transition(input.agentId as string);
+    view().transition(input.agentId as string);
     return host.confirmBrowserReview(input as unknown as Parameters<DesktopBridge["confirmBrowserReview"]>[0]);
   });
   handle("workbench:browser-pages", (value) => {
     if (value !== undefined) invalid("浏览器列表不接受参数。");
     return host.browserPages();
   });
-  handle("workbench:browser-page-metadata", (value) => presenter.metadata(id(value)));
+  handle("workbench:browser-page-metadata", (value) => view().metadata(id(value)));
   handle("workbench:browser-page", (value) => host.browserPage(id(value)));
   handle("workbench:browser-operation", (value) => host.browserOperation(id(value)));
   handle("workbench:take-over-browser", (value) => {
@@ -65,7 +76,7 @@ export function registerBrowserHandlers(
     id(input.id);
     id(input.expectedLeaseId);
     revision(input.expectedRevision);
-    presenter.transition(input.agentId as string);
+    view().transition(input.agentId as string);
     return host.takeOverBrowser(input as unknown as Parameters<DesktopBridge["takeOverBrowser"]>[0]);
   });
   handle("workbench:finish-browser", (value) => {
@@ -74,24 +85,24 @@ export function registerBrowserHandlers(
     id(input.takeoverId);
     id(input.requestId);
     revision(input.expectedRevision);
-    presenter.transition(input.agentId as string);
+    view().transition(input.agentId as string);
     return host.finishBrowser(input as unknown as Parameters<DesktopBridge["finishBrowser"]>[0]);
   });
   handle("workbench:reconcile-browser", (value) => {
     const input = object(value, ["agentId", "id"]);
     id(input.agentId);
     id(input.id);
-    presenter.transition(input.agentId as string);
+    view().transition(input.agentId as string);
     return host.reconcileBrowser(input as unknown as Parameters<DesktopBridge["reconcileBrowser"]>[0]);
   });
   handle("workbench:select-browser-panel", (value, frame) => {
     object(value, ["agentId", "panelNonce"]);
-    return presenter.select(frame, value as Parameters<BrowserPresenter["select"]>[1]);
+    return view().select(frame, value as Parameters<BrowserPresenter["select"]>[1]);
   });
-  handle("workbench:cancel-browser-panel", (value, frame) => presenter.cancel(frame, id(value)));
+  handle("workbench:cancel-browser-panel", (value, frame) => view().cancel(frame, id(value)));
   handle("workbench:hide-browser-panel", (value, frame) => {
     object(value, ["ticket", "panelNonce"]);
-    return presenter.hide(frame, value as Parameters<BrowserPresenter["hide"]>[1]);
+    return view().hide(frame, value as Parameters<BrowserPresenter["hide"]>[1]);
   });
   handle("workbench:layout-browser-panel", (value, frame) => {
     const input = object(value, ["ticket", "panelNonce", "sequence", "viewport", "rect"]);
@@ -99,7 +110,7 @@ export function registerBrowserHandlers(
     const rect = object(input.rect, ["x", "y", "width", "height"]);
     if (![...Object.values(viewport), ...Object.values(rect)].every((v) => typeof v === "number" && Number.isFinite(v)))
       invalid("浏览器显示区域无效。");
-    return presenter.layout(frame, value as Parameters<BrowserPresenter["layout"]>[1]);
+    return view().layout(frame, value as Parameters<BrowserPresenter["layout"]>[1]);
   });
   handle("workbench:navigate-browser-panel", (value, frame) => {
     const input = object(value, ["ticket", "panelNonce", "id", "expectedTakeoverId", "expectedRevision", "navigation"]);
@@ -116,10 +127,10 @@ export function registerBrowserHandlers(
       }
     }
     object(nav, nav?.kind === "url" ? ["kind", "url"] : ["kind"]);
-    return presenter.navigate(frame, value as Parameters<BrowserPresenter["navigate"]>[1]);
+    return view().navigate(frame, value as Parameters<BrowserPresenter["navigate"]>[1]);
   });
   handle("workbench:inspect-browser-navigation", (value, frame) => {
     object(value, ["ticket", "panelNonce", "id"]);
-    return presenter.inspectNavigation(frame, value as Parameters<BrowserPresenter["inspectNavigation"]>[1]);
+    return view().inspectNavigation(frame, value as Parameters<BrowserPresenter["inspectNavigation"]>[1]);
   });
 }

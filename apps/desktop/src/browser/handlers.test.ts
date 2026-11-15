@@ -97,3 +97,19 @@ it("binds manual review to a fixed Agent, original request and exact fingerprint
   await f.call("browser-review-receipt", "r");
   expect(f.host.browserReviewReceipt).toHaveBeenCalledWith("r");
 });
+
+it("rejects every browser channel before dispatch when no execution-device presenter is installed", () => {
+  const handlers = new Map<string, (value: unknown, frame: string) => unknown>();
+  const host = new Proxy(
+    {},
+    {
+      get: () => {
+        throw Error("browser service must not be touched");
+      },
+    },
+  );
+  registerBrowserHandlers((channel, action) => handlers.set(channel, action), host as any);
+  expect(handlers.size).toBeGreaterThan(10);
+  for (const action of handlers.values())
+    expect(() => action({}, "frame")).toThrow(expect.objectContaining({ statusCode: 409 }));
+});

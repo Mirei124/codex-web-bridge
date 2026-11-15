@@ -59,7 +59,11 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
     "/engine-import-sources",
     {
       preValidation: async (request) => {
-        if (Object.keys(request.query).some((k) => !["kind", "path", "cursor"].includes(k)))
+        if (
+          Object.keys(request.query).some((k) => !["kind", "path", "cursor"].includes(k)) ||
+          request.headers["transfer-encoding"] !== undefined ||
+          (request.headers["content-length"] !== undefined && request.headers["content-length"] !== "0")
+        )
           throw new EngineConfigurationError("来源查询包含不支持字段。", 400);
       },
     },

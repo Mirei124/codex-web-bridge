@@ -1,3 +1,5 @@
+import type { PrimarySourceBridge } from "./primary-sources.js";
+export * from "./primary-sources.js";
 import type { CronManualReceipt } from "@cwb/runtime-core";
 import type { WorkspaceDesktopBridge } from "./workspaces.js";
 export * from "./workspaces.js";
@@ -82,7 +84,7 @@ export interface AgentDocuments {
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
 export interface DesktopBridge
-  extends RemoteDesktopBridge, BrowserDesktopBridge, ProjectDesktopBridge, WorkspaceDesktopBridge {
+  extends PrimarySourceBridge, RemoteDesktopBridge, BrowserDesktopBridge, ProjectDesktopBridge, WorkspaceDesktopBridge {
   groups(): Promise<Group[]>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;
   createGroup(input: CreateGroupInput): Promise<GroupSnapshot>;

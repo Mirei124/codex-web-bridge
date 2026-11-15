@@ -1,3 +1,5 @@
+import { PrimarySources } from "./primary-sources.js";
+import { readServerDescriptor, serverConnectionArgument } from "./server-startup.js";
 import { workspaceInput } from "./workspace-policy.js";
 import {
   groupId,
@@ -57,6 +59,13 @@ import { createProjectInput, updateProjectInput } from "./project-policy.js";
 import { QuitController } from "./quit-controller.js";
 import { mcpResourceInput, skillResourceInput, resourceSelectionInput } from "./resource-policy.js";
 
+let connectionDescriptor: string | undefined;
+try {
+  connectionDescriptor = serverConnectionArgument(process.argv, !!process.defaultApp);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Invalid startup options");
+  app.exit(2);
+}
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 protocol.registerSchemesAsPrivileged([
   { scheme: "cwb", privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -87,8 +96,12 @@ const selectedNativeConfigs = new Set<string>(),
 const contentSecurityPolicy =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'";
 
-if (!app.requestSingleInstanceLock()) app.quit();
-else {
+if (!app.requestSingleInstanceLock()) {
+  if (connectionDescriptor) {
+    console.error("当前配置已有工作台实例；不能更换其主 Server。请使用独立数据目录或先退出。");
+    app.exit(2);
+  } else app.quit();
+} else {
   app.on("second-instance", () => {
     window?.restore();
     window?.show();
@@ -179,7 +192,9 @@ else {
           window?.minimize();
         }
       });
-      const browserBinary = await browserExecutable(process.env.CWB_AGENT_BROWSER_EXECUTABLE);
+      let attachedCredentials = connectionDescriptor ? readServerDescriptor(connectionDescriptor) : undefined;
+      const attached = !!attachedCredentials;
+      const browserBinary = attached ? undefined : await browserExecutable(process.env.CWB_AGENT_BROWSER_EXECUTABLE);
       const browserLayer = surface.layer;
       const browserHost =
         browserBinary && browserLayer
@@ -187,22 +202,26 @@ else {
           : undefined;
       // Losing the trusted workbench removes the user's takeover surface; never leave old automation live.
       surface.onRendererLost(() => browserHost?.revoke());
-      host = new RuntimeHost({
-        browserHost,
-        nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
-        serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
-        dataDirectory: join(app.getPath("userData"), desktopRuntimeDirectory),
-        tokenFile: join(app.getPath("userData"), desktopRuntimeDirectory, "local-token"),
-        codexExecutable: process.env.CWB_CODEX_EXECUTABLE,
-        claudeExecutable: process.env.CWB_CLAUDE_EXECUTABLE,
-      });
-      browserPresenter = new BrowserPresenter({
-        window,
-        workbench: contents,
-        layer: browserLayer,
-        page: (id) => browserHost?.page(id),
-        snapshot: (id) => host.browserPage(id),
-      });
+      host = attachedCredentials
+        ? RuntimeHost.attach(attachedCredentials)
+        : new RuntimeHost({
+            browserHost,
+            nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
+            serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
+            dataDirectory: join(app.getPath("userData"), desktopRuntimeDirectory),
+            tokenFile: join(app.getPath("userData"), desktopRuntimeDirectory, "local-token"),
+            codexExecutable: process.env.CWB_CODEX_EXECUTABLE,
+            claudeExecutable: process.env.CWB_CLAUDE_EXECUTABLE,
+          });
+      attachedCredentials = undefined;
+      if (!attached)
+        browserPresenter = new BrowserPresenter({
+          window,
+          workbench: contents,
+          layer: browserLayer,
+          page: (id) => browserHost?.page(id),
+          snapshot: (id) => host.browserPage(id),
+        });
       browserHost?.onTransition((id) => browserPresenter!.transition(id));
       window.on("closed", () => {
         window = undefined;
@@ -236,18 +255,22 @@ else {
             buttons: ["取消", "退出"],
             defaultId: 0,
             cancelId: 0,
-            message: host.state().remoteRecoveryOnly
-              ? "本机执行已停止，仍有远端待核对。继续退出？"
-              : host.state().status === "failed" || unknown
-                ? "本机服务异常，仅退出工作台界面？"
-                : active
-                  ? `仍有 ${active} 项执行。停止执行并退出？`
-                  : "退出工作台？",
-            detail: host.state().remoteRecoveryOnly
-              ? "将再次尝试确认远端停止；若仍无法确认，可继续核对或明确选择仅断开并退出。"
-              : host.state().status === "failed" || unknown
-                ? "未完成的执行状态需要在下次启动后核对；退出界面不表示这些执行已停止。"
-                : "确认停止本机及当前管理的远端后退出；窗口关闭只最小化。",
+            message: attached
+              ? "断开独立 Server 并退出工作台？"
+              : host.state().remoteRecoveryOnly
+                ? "本机执行已停止，仍有远端待核对。继续退出？"
+                : host.state().status === "failed" || unknown
+                  ? "本机服务异常，仅退出工作台界面？"
+                  : active
+                    ? `仍有 ${active} 项执行。停止执行并退出？`
+                    : "退出工作台？",
+            detail: attached
+              ? "仅关闭当前连接；独立 Server、执行与计划任务会继续运行。"
+              : host.state().remoteRecoveryOnly
+                ? "将再次尝试确认远端停止；若仍无法确认，可继续核对或明确选择仅断开并退出。"
+                : host.state().status === "failed" || unknown
+                  ? "未完成的执行状态需要在下次启动后核对；退出界面不表示这些执行已停止。"
+                  : "确认停止本机及当前管理的远端后退出；窗口关闭只最小化。",
           });
           return answer.response === 1;
         },
@@ -289,7 +312,32 @@ else {
         },
       });
       const selectedClaudeConfigs = new Set<string>(),
-        authorizedClaudePreviews = new Set<string>();
+        authorizedClaudePreviews = new Set<string>(),
+        selectedSshIdentities = new Set<string>();
+      const sources = new PrimarySources(
+        () => host.state(),
+        (method, path, body) => host.primarySourceRequest(method, path, body),
+        {
+          cwd: selectedDirectories,
+          skill: selectedSkillDirectories,
+          "codex-config": selectedNativeConfigs,
+          "codex-auth": selectedNativeAuthFiles,
+          "claude-config": selectedClaudeConfigs,
+          "ssh-identity": selectedSshIdentities,
+        },
+      );
+      host.on("state", (state) => {
+        if (state.status !== "ready") {
+          sources.invalidate();
+          authorizedImportPreviews.clear();
+          authorizedChatgptPreviews.clear();
+          authorizedClaudePreviews.clear();
+          groupRemoteSelections.clear();
+        }
+      });
+      const nativeOnly = () => {
+        if (attached) throw Object.assign(Error("请选择主 Server 上的执行设备来源。"), { statusCode: 400 });
+      };
       const handle = (channel: string, action: (value: unknown, frame: string) => unknown) =>
         ipcMain.handle(channel, async (event, value) => {
           if (!window || !trustedFrame(event.senderFrame, contents.id, event.sender.id))
@@ -307,11 +355,14 @@ else {
             };
           }
         });
+      handle("workbench:primary-source-list", (value) => sources.list(value));
+      handle("workbench:select-primary-source", (value) => sources.select(value));
       registerBrowserHandlers(handle, host, browserPresenter);
       registerRemoteHandlers(
         handle,
         host,
         async () => {
+          nativeOnly();
           browserPresenter?.invalidate();
           const result = await dialog.showOpenDialog(window!, {
             title: "选择 SSH 本机身份文件",
@@ -326,10 +377,12 @@ else {
             groupRemoteSelections.delete(groupRemoteSelections.keys().next().value!);
           groupRemoteSelections.set(selection.selectionId, selection);
         },
+        selectedSshIdentities,
       );
       handle("workbench:state", () => host.state());
       handle("workbench:snapshot", () => host.snapshot());
       handle("workbench:choose-skill-directory", async () => {
+        nativeOnly();
         browserPresenter?.invalidate();
         const result = await dialog.showOpenDialog(window!, {
           title: "选择 Skill 原目录",
@@ -356,6 +409,7 @@ else {
       handle("workbench:agent-resources", (value) => host.agentResources(executionId(value)));
       handle("workbench:select-agent-resources", (value) => host.selectAgentResources(resourceSelectionInput(value)));
       handle("workbench:choose-native-engine-file", async (value) => {
+        nativeOnly();
         const kind = engineFileKind(value);
         browserPresenter?.invalidate();
         const result = await dialog.showOpenDialog(window!, {
@@ -398,7 +452,9 @@ else {
       );
       handle("workbench:engine-configurations", () => host.engineConfigurations());
       handle("workbench:preview-claude-import", async (value) => {
+        const check = sources.capture();
         const preview = await host.previewClaudeImport(claudeImportInput(value, selectedClaudeConfigs));
+        check();
         authorizedClaudePreviews.add(engineConfigurationId(preview.id));
         return preview;
       });
@@ -406,9 +462,11 @@ else {
         host.confirmClaudeImport(nativeImportPreviewId(value, authorizedClaudePreviews)),
       );
       handle("workbench:preview-codex-import", async (value) => {
+        const check = sources.capture();
         const preview = await host.previewCodexImport(
           nativeImportInput(value, selectedNativeConfigs, selectedNativeAuthFiles),
         );
+        check();
         authorizedImportPreviews.add(engineConfigurationId(preview.id));
         return preview;
       });
@@ -417,8 +475,10 @@ else {
         host.confirmCodexImport(nativeImportPreviewId(value, authorizedImportPreviews)),
       );
       handle("workbench:preview-chatgpt-auth-import", async (value) => {
+        const check = sources.capture();
         const input = chatgptAuthImportInput(value, selectedNativeAuthFiles),
           preview = await host.previewChatgptAuthImport(input);
+        check();
         authorizedChatgptPreviews.set(engineConfigurationId(preview.id), input.id);
         return preview;
       });
@@ -498,6 +558,7 @@ else {
       handle("workbench:respond", (value) => host.respond(responseInput(value)));
       handle("workbench:quit", () => quit.request());
       handle("workbench:choose-directory", async () => {
+        nativeOnly();
         browserPresenter?.invalidate();
         const result = await dialog.showOpenDialog(window!, { title: "选择工作目录", properties: ["openDirectory"] });
         if (result.canceled || !result.filePaths[0]) return undefined;

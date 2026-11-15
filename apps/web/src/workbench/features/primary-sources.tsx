@@ -1,0 +1,209 @@
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import type { DesktopBridge, PrimarySourceListing, PrimarySourcePurpose } from "@cwb/desktop-contracts";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { errorMessage } from "../client";
+const titles: Record<PrimarySourcePurpose, string> = {
+  cwd: "选择工作目录",
+  skill: "选择 Skill 原目录",
+  "codex-config": "选择 Codex config.toml",
+  "claude-config": "选择 Claude settings.json",
+  "codex-auth": "选择 Codex auth.json",
+  "ssh-identity": "选择 SSH 身份文件",
+};
+export class PrimarySourceChooser {
+  private generation = 0;
+  private serial = 0;
+  private active = true;
+  mount() {
+    this.active = true;
+    return () => {
+      this.active = false;
+      this.generation++;
+      this.finish();
+    };
+  }
+  private listeners = new Set<() => void>();
+  private pending?: { id: number; purpose: PrimarySourcePurpose; resolve(value: string | undefined): void };
+  readonly bridge: DesktopBridge;
+  constructor(readonly original: DesktopBridge) {
+    this.bridge = {
+      ...original,
+      chooseDirectory: () => this.choose("cwd", () => original.chooseDirectory()),
+      chooseSkillDirectory: () => this.choose("skill", () => original.chooseSkillDirectory()),
+      chooseNativeEngineFile: (kind) =>
+        this.choose(kind === "config" ? "codex-config" : kind === "auth" ? "codex-auth" : "claude-config", () =>
+          original.chooseNativeEngineFile(kind),
+        ),
+      chooseSshIdentityFile: () => this.choose("ssh-identity", () => original.chooseSshIdentityFile()),
+    };
+  }
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  getState = () => this.pending;
+  private async choose(purpose: PrimarySourcePurpose, native: () => Promise<string | undefined>) {
+    const generation = this.generation;
+    const state = await this.original.state();
+    if (!this.active || generation !== this.generation) return undefined;
+    if (state.ownership !== "attached") return native();
+    if (this.pending) throw Error("请先完成当前来源选择。");
+    return new Promise<string | undefined>((resolve) => {
+      this.pending = { id: ++this.serial, purpose, resolve };
+      for (const fn of this.listeners) fn();
+    });
+  }
+  finish(value?: string) {
+    const pending = this.pending;
+    this.pending = undefined;
+    pending?.resolve(value);
+    for (const fn of this.listeners) fn();
+  }
+}
+export function PrimarySourceDialog({ chooser }: { chooser: PrimarySourceChooser }) {
+  const pending = useSyncExternalStore(chooser.subscribe, chooser.getState);
+  useEffect(() => chooser.mount(), [chooser]);
+  return pending ? <Picker key={pending.id} chooser={chooser} purpose={pending.purpose} /> : null;
+}
+function Picker({ chooser, purpose }: { chooser: PrimarySourceChooser; purpose: PrimarySourcePurpose }) {
+  const prefix = useId(),
+    dialog = useRef<HTMLDialogElement>(null),
+    ticket = useRef(0);
+  const [listing, setListing] = useState<PrimarySourceListing>(),
+    [path, setPath] = useState(""),
+    [selected, setSelected] = useState<string>(),
+    [busy, setBusy] = useState(true),
+    [error, setError] = useState<string>();
+  const directory = purpose === "cwd" || purpose === "skill";
+  const load = async (next?: string, cursor?: string) => {
+    const current = ++ticket.current;
+    setBusy(true);
+    setError(undefined);
+    setSelected(undefined);
+    try {
+      const value = await chooser.original.primarySourceList({
+        purpose,
+        ...(next ? { path: next } : {}),
+        ...(cursor ? { cursor } : {}),
+      });
+      if (current === ticket.current) {
+        setListing(value);
+        setPath(value.path);
+      }
+    } catch (failure) {
+      if (current === ticket.current) setError(errorMessage(failure, "无法读取主 Server 来源。"));
+    } finally {
+      if (current === ticket.current) setBusy(false);
+    }
+  };
+  useEffect(() => {
+    dialog.current?.showModal();
+    void load();
+    return () => {
+      ticket.current++;
+    };
+  }, []);
+  const close = () => {
+    ticket.current++;
+    chooser.finish();
+  };
+  const select = async () => {
+    const candidate = directory ? listing?.path : selected;
+    if (!candidate) return;
+    const current = ++ticket.current;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const value = await chooser.original.selectPrimarySource({ purpose, path: candidate });
+      if (current === ticket.current) chooser.finish(value.path);
+    } catch (failure) {
+      if (current === ticket.current) setError(errorMessage(failure, "无法选择主 Server 来源。"));
+    } finally {
+      if (current === ticket.current) setBusy(false);
+    }
+  };
+  return (
+    <dialog ref={dialog} className="remote-directory-dialog" aria-labelledby={`${prefix}-title`} onClose={close}>
+      <h2 id={`${prefix}-title`}>{titles[purpose]}</h2>
+      <p className="muted">
+        浏览主 Server 执行设备，文件内容不会下载到当前工作台。
+        {purpose === "skill" ? "持续引用原目录，外部修改在下一轮读取。" : ""}
+      </p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void load(path);
+        }}
+      >
+        <Label htmlFor={`${prefix}-path`}>主 Server 来源目录</Label>
+        <Input id={`${prefix}-path`} value={path} disabled={busy} onChange={(event) => setPath(event.target.value)} />
+        <Button type="submit" variant="outline" disabled={busy || !path}>
+          打开目录
+        </Button>
+      </form>
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+      <div
+        className="remote-directory-list"
+        role="region"
+        aria-label="主 Server 目录与文件"
+        aria-busy={busy}
+        tabIndex={0}
+      >
+        {listing?.parent && (
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => void load(listing.parent!)}>
+            上一级目录
+          </Button>
+        )}
+        {listing?.entries.map((entry) => (
+          <Button
+            key={entry.path}
+            type="button"
+            className="remote-source-entry"
+            variant={selected === entry.path ? "secondary" : "ghost"}
+            disabled={busy}
+            aria-pressed={entry.kind === "file" ? selected === entry.path : undefined}
+            onClick={() => (entry.kind === "directory" ? void load(entry.path) : setSelected(entry.path))}
+          >
+            {entry.name} · {entry.kind === "directory" ? "目录" : "文件"}
+          </Button>
+        ))}
+        {listing?.cursor && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void load(listing.path, listing.cursor)}
+          >
+            下一页
+          </Button>
+        )}
+      </div>
+      {!directory && (
+        <>
+          <Label htmlFor={`${prefix}-selected`}>已选文件</Label>
+          <Input id={`${prefix}-selected`} readOnly value={selected ?? ""} />
+        </>
+      )}
+      <div className="device-actions">
+        <Button autoFocus type="button" variant="outline" onClick={() => dialog.current?.close()}>
+          取消
+        </Button>
+        <Button
+          type="button"
+          disabled={busy || !listing || path !== listing.path || (!directory && !selected)}
+          onClick={() => void select()}
+        >
+          {busy ? "正在读取…" : directory ? "选择此目录" : "选择此文件"}
+        </Button>
+      </div>
+    </dialog>
+  );
+}

@@ -123,3 +123,31 @@ it("binds project CRUD to native directory grants and immutable journal identity
     remoteMutationInput({ ...remote, requestId, conversation: { id: "c", agentId: "a" } }, "conversation"),
   ).toThrow();
 });
+
+it("invalidates SSH identity and fingerprint preview capabilities on primary connection loss, including late native results", async () => {
+  const { EventEmitter } = await import("node:events");
+  const host = Object.assign(new EventEmitter(), {
+    previewRemoteHost: vi.fn(async () => ({
+      previewId: randomUUID(),
+      fingerprint: "SHA256:" + "a".repeat(43),
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    })),
+    confirmRemoteHost: vi.fn(),
+  });
+  const actions = new Map<string, (value?: unknown) => unknown>();
+  let finish: (value: string) => void = () => {};
+  registerRemoteHandlers(
+    (channel, action) => actions.set(channel, action),
+    host as unknown as RuntimeHost,
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const pending = actions.get("workbench:choose-ssh-identity-file")!();
+  host.emit("state", { status: "failed" });
+  finish("/selected/key");
+  await expect(pending).rejects.toMatchObject({ statusCode: 409 });
+  await expect(actions.get("workbench:preview-remote-host")!(input())).rejects.toMatchObject({ statusCode: 400 });
+  expect(host.previewRemoteHost).not.toHaveBeenCalled();
+});
