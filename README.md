@@ -3,15 +3,16 @@
 一个由服务端负责执行的 Agent 工作台，支持 Codex/Claude、项目与会话、群聊协作、Skills/MCP、
 知识库、定时计划、SSH 执行设备和同设备浏览器接管。
 
-项目正在按三种交付物组织。**当前提供源码构建与打包脚手架，尚未提供正式安装包或可用的
-Dashboard Web 服务。** 已实现的主要交互在 Electron 新版工作台中使用。
+当前提供 Electron、Server 和 Dashboard 的源码构建/运行入口，以及 Linux x64 Server
+单文件技术原型；**正式安装包和 macOS 实机验收尚未完成**。Dashboard 复用工作台界面，
+Server 浏览器宿主迁移尚未完成，连接独立 Server 时浏览器操作暂不可用。
 
-| 交付物                       | 目录                      | 当前状态                                                           |
-| ---------------------------- | ------------------------- | ------------------------------------------------------------------ |
-| Electron（Linux/macOS 目标） | `apps/desktop`            | 已有真实工作台；首批 Linux x64/macOS arm64，安装格式与资源携带待定 |
-| Server CLI                   | `apps/server/src/runtime` | 已有执行服务、回环 API 和 SSH 托管服务控制；安装分发待实现         |
-| Dashboard CLI                | `apps/dashboard`          | 仅帮助/占位入口，WebUI 托管、认证和 Server 连接尚未实现            |
-| 共用工作台前端               | `apps/web/src/workbench`  | 已接 Electron 窄桥；浏览器 transport 后续接入                      |
+| 交付物                       | 目录                      | 当前状态                                                                |
+| ---------------------------- | ------------------------- | ----------------------------------------------------------------------- |
+| Electron（Linux/macOS 目标） | `apps/desktop`            | 默认自有本机 Server，也可显式连接独立 primary；Linux 已有实际验收       |
+| Server CLI                   | `apps/server/src/runtime` | 执行服务、回环 API、SSH 托管服务与 Linux 单文件技术原型；正式分发待完成 |
+| Dashboard CLI                | `apps/dashboard`          | 回环网关、临时口令、固定业务接口和共享浏览器工作台；源码运行            |
+| 共用工作台前端               | `apps/web/src/workbench`  | Electron 窄桥和 Dashboard 同源连接共用业务页面                          |
 
 旧版 Bridge/tmux 产品入口及旧 pkg 打包链路已清理；它们不是新版 Server 或 Dashboard 的
 实现。原交互 Demo 仅作参考，不是可用的浏览器产品。
@@ -32,8 +33,8 @@ pnpm build:desktop
 pnpm build:dashboard
 ```
 
-三个 build 命令分别构建对应源码输出，**不会生成安装包**。`build:dashboard` 构建占位 CLI
-及共用前端，不意味着浏览器可以直接完成 Electron 的功能。
+三个 build 命令分别构建对应源码输出，**不会生成安装包**。`build:dashboard` 构建网关、
+共享宿主依赖和网页入口。浏览器宿主及平台原生能力的边界见下方说明。
 
 ## 运行已有 Electron 工作台
 
@@ -68,16 +69,33 @@ node apps/server/dist/runtime/cli.js \
 [远端服务](docs/implementation/remote-runtime.md)。目前不是执行一次安装脚本即可完成的分发包。
 
 任务、队列和 Cron 属于执行服务。未知副作用不自动重放；SSH 断开不表示远端任务已停止。
-Dashboard 与独立 Server 的客户端退出策略尚待设计，本轮没有改变当前 Electron 的停止行为。
+关闭网页、退出 Dashboard 或退出连接独立 Server 的 Electron，只断开客户端。默认由
+Electron 自己启动的本机 Server，仍在确认退出后停止；显式停止失败不会伪装为已停止。
 
-## Dashboard 占位入口
+## Dashboard 浏览器工作台
 
-```sh
-node apps/dashboard/dist/cli.js --help
+先启动独立 primary Server（上方前台入口即为 primary），再创建一个只允许当前用户读取的
+连接描述文件，内容恰为：
+
+```json
+{ "origin": "http://127.0.0.1:43123", "tokenFile": "/absolute/path/to/runtime-data/token" }
 ```
 
-其余启动参数目前返回非零退出码，并说明尚未实现；不会监听端口、连接服务或读取凭据。
-不要使用已删除的旧 Web/登录入口替代它。
+将端口替换为实际 Server 地址；描述文件和 token 文件必须为当前用户所有、0600 或更严
+权限的常规文件，路径不得经过符号链接。连接 SSH 转发端口时使用对应的本地回环地址。
+
+```sh
+node apps/dashboard/dist/cli.js start \
+  --server-connection /absolute/private-connection.json --port 43124
+```
+
+打开终端输出的 Dashboard 地址，输入同次启动输出的临时口令。口令每次启动更换；
+Server token 留在网关。只监听回环地址，可通过 SSH 转发访问。退出登录撤销当前会话，
+停止 Dashboard 网关也不停止 Server、执行或 Cron。
+
+项目目录、Skill 原目录、配置/auth 和 SSH 私钥从执行设备选择，不读取浏览器所在设备
+的同名路径。浏览器自动化/接管入口暂不可用，等待 Server 浏览器宿主迁移。
+详细启动参数、会话限制和分发边界见 [Dashboard README](apps/dashboard/README.md)。
 
 ## 打包脚手架
 
@@ -92,8 +110,7 @@ pnpm package:dashboard --plan
 `packaging/desktop`、`packaging/server`、`packaging/dashboard`。
 
 当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64，Dashboard 限本机或 SSH 转发。
-下一阶段讨论安装格式、原生资源携带与解包、Web 认证与连接、浏览器宿主和多客户端
-生命周期后，再实施具体交付能力。不默认增加公共云账号、自动更新或远端自动重启。
+后续继续实现 Server 浏览器宿主、多客户端接管、正式资源封装及平台安装验收。不默认增加公共云账号、自动更新或远端自动重启。
 
 ## 检查与文档
 
@@ -103,6 +120,7 @@ pnpm typecheck
 pnpm format:check
 ```
 
+- [当前交付实施与验收](docs/implementation/delivery-runtime.md)
 - [结构整理与清理记录](docs/implementation/delivery-reorganization.md)
 - [架构](docs/architecture.md)与[源码导航](docs/source-map.md)
 - [功能现状与缺口](docs/implementation/product-status-2026-11-15.md)

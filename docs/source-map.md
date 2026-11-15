@@ -6,16 +6,18 @@ in [delivery reorganization](implementation/delivery-reorganization.md).
 
 ## Execution, API and lifecycle
 
-| Area                                        | Start here                                                                                |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Server CLI and managed service              | `apps/server/src/runtime/cli.ts`, `bootstrap.ts`, `service-daemon.ts`                     |
-| Service assembly and engine execution       | `apps/server/src/runtime/service.ts`                                                      |
-| API authentication and feature registration | `apps/server/src/runtime/api.ts`                                                          |
-| Queue and engine contracts                  | `packages/runtime-core/src`                                                               |
-| Native Codex RPC and process adapter        | `packages/codex-client/src`, `packages/codex-runtime/src`                                 |
-| Native Claude adapter                       | `packages/claude-runtime/src`                                                             |
-| SQLite and feature ledgers                  | `packages/storage/src/sqlite.ts`, `runtime.ts`, `groups.ts`, `browsers.ts`, `projects.ts` |
-| SSH transport and quoting                   | `packages/remote-runtime/src`                                                             |
+| Area                                                            | Start here                                                                                |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Server CLI and managed service                                  | `apps/server/src/runtime/cli.ts`, `bootstrap.ts`, `service-daemon.ts`                     |
+| Service assembly and engine execution                           | `apps/server/src/runtime/service.ts`                                                      |
+| API authentication and feature registration                     | `apps/server/src/runtime/api.ts`                                                          |
+| Queue and engine contracts                                      | `packages/runtime-core/src`                                                               |
+| Native Codex RPC and process adapter                            | `packages/codex-client/src`, `packages/codex-runtime/src`                                 |
+| Native Claude adapter                                           | `packages/claude-runtime/src`                                                             |
+| SQLite and feature ledgers                                      | `packages/storage/src/sqlite.ts`, `runtime.ts`, `groups.ts`, `browsers.ts`, `projects.ts` |
+| SSH transport and quoting                                       | `packages/remote-runtime/src`                                                             |
+| Trusted instance-bound Server transport and private descriptors | `packages/server-connection/src`                                                          |
+| Shared fixed workbench facade, broker and selection policies    | `packages/workbench-host/src`                                                             |
 
 ## Server features
 
@@ -52,14 +54,17 @@ Paths below are relative to `apps/server/src/runtime`.
 `apps/web/src/demo` is a reference experience. It must not be used as evidence that Dashboard transport,
 service authentication or actual engine operations have been implemented.
 
+Dashboard browser entry, login and same-origin transport live in `apps/web/src/dashboard/`;
+the Node gateway, closed asset graph and event fanout live in `apps/dashboard/src/`.
+
 ## Delivery
 
 - `apps/desktop`: existing Electron host and its delivery target.
 - `apps/server`: actual Server CLI runtime and deployment target.
-- `apps/dashboard`: scaffold for a browser-workbench gateway; its real connection behavior is pending design.
+- `apps/dashboard`: loopback authentication, fixed RPC/SSE and the shared browser workbench for one independent primary Server; source-run delivery boundaries are tracked in the delivery runtime record.
 - `packaging/{desktop,server,dashboard}`: distinct package boundaries and pending choices.
 - Root `package.json`: supported development/build/package entry points after cleanup.
 
 For current feature completion and remaining work, use
 [the product status review](implementation/product-status-2026-11-15.md) and the latest
-[reorganization record](implementation/delivery-reorganization.md), not the existence of a UI control.
+[delivery runtime record](implementation/delivery-runtime.md), not the existence of a UI control.

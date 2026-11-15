@@ -35,4 +35,5 @@ A foreground Server is primary. Managed services default to worker; a primary
 managed Server requires explicit `service start --role primary`. Workers are
 rejected as a primary connection; attaching never enables another coordinator.
 The shared transport binds instance identity and preserves unknown write outcomes.
-Dashboard authentication/WebUI and browser-host migration remain later checkpoints.
+Dashboard authentication and its shared WebUI are described in [Dashboard](../dashboard/README.md).
+Server browser-host migration and multi-client takeover remain later checkpoints.

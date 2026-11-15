@@ -25,6 +25,11 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
   out of persisted event sequences, unref/clear their timer on cleanup, and preserve
   authorization invalidation on genuine disconnect. The real Electron source picker
   lost grants after idle reconnects; a 613-second validation passed after heartbeats.
+- Abort an owned SSE body reader directly when its stream is cancelled, then remove
+  the abort listener during reader cleanup. Aborting fetch alone left the actual
+  Dashboard process alive until the next heartbeat, even though its HTTP listener
+  had closed. Cover a silent body that does not propagate fetch abort, and verify
+  actual process exit rather than only the gateway close Promise.
 
 ## SSH And Remote Command Pitfalls
 
@@ -47,6 +52,14 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 - Normalize standalone DEL to Backspace at the web terminal boundary.
 
 ## Web And Settings Pitfalls
+
+- Test Host validation with `node:http.request` or an actual forwarded connection.
+  Node 22.23.4 fetch ignored manual Host overrides in both Dashboard test harnesses;
+  a headers object does not prove the transmitted Host. Do not relax a gate to make
+  such a test pass.
+- Browser cookies are not isolated by port. Parallel Dashboard instances use distinct
+  cookie names; logout expires only its own cookie and session, without clearing
+  other instances on the same host.
 
 - Electron `contextBridge` copies Error values without custom properties such as
   `statusCode`. Return a safe structured result through preload and reconstruct

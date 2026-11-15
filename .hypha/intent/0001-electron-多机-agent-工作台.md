@@ -61,9 +61,11 @@ status: in_progress
 
 - docs/implementation/remote-cron.md：托管启动自动恢复、统一放行、远端计划管理和独立 Docker/SSH/Electron 证据。
 
+- docs/implementation/delivery-runtime.md：三交付物方案、单文件原型、服务归属和Dashboard源码WebUI实际验收及平台边界。
+
 ## Next Step
 
-三产物结构、旧版清理、Linux x64 Server单文件原型、实例绑定连接与服务归属、托管primary/worker以及执行设备文件选择/安全Electron启动入口已完成相关验证，证据归docs/implementation/delivery-runtime.md。下一步实现Dashboard临时口令认证、受限网关及共享工作台，随后迁移Server浏览器宿主并完成正式分发/macOS验收。Electron默认自有本机Server，可通过私有启动描述文件连接独立primary，尚无连接热切换/设置页面；Dashboard仍占位，远端仍Node+script。Memory加工/注入、子话题及Agent跨设备浏览器范围不变。
+三产物结构、共享宿主与实例/服务归属、安全Electron外部连接以及Dashboard源码认证/固定RPC/SSE/共享工作台已完成相关独立验证，证据归docs/implementation/delivery-runtime.md。下一阶段迁移Server浏览器宿主及多客户端人工接管：独立Server使用用户提供Chromium，Electron自有Server复用内核；保留单控制端显式转交/失联回收、未知待核对和取消不续行。随后完成正式资源封装与Linux/macOS分发验收。当前Dashboard可源码运行，SEA仅help smoke、未嵌入UI且start明确拒绝；远端仍Node+script。Memory加工/注入、子话题及Agent跨设备浏览器范围不变。
 
 ## Change History
 
@@ -202,3 +204,5 @@ status: in_progress
 - 2026-11-15：用户继续授权托管角色检查点B；显式primary/默认worker、实例+角色控制约束、远端worker核对与primary保护、群调度等待控制发布已实现。Root独立源码与真实SEA双CLI/群/Cron/原生历史及待派群恢复、加密SSH误指primary不接管和正常worker生命周期验证通过；具体证据和本机平台/Node+script远端限制归delivery-runtime.md。下一阶段安全连接入口及Dashboard/浏览器宿主由本任务承接，Acceptance保持未勾选，既定后置范围不变。
 
 - 2026-11-15：用户继续授权阶段C；执行设备来源选择、安全Electron独立primary启动入口与退出归属闭环已实现。独立真实HTTP/Electron验证发现并修正异步焦点和静默事件流问题，613秒保活与原授权复用、客户端退出后原生Codex继续完成均通过。详细证据及同主机隔离、假账户、原生确认测试封装限制归delivery-runtime.md。下一阶段承接Dashboard认证/共享工作台，整体Acceptance仍未勾选，既定后置范围不变。
+
+- 2026-11-15：用户继续授权Dashboard阶段；共享Node宿主、临时口令认证、会话隔离/受限RPC、单上游SSE与共享Workbench已实现。Root真实HTTP/Chromium、原生双引擎受控模型、退出后在途执行和Cron继续、丢回执未知及换实例锁定验证通过；收尾实测SSE reader取消延迟后以3524ade窄修并复验正常退出。详细证据、Linux同主机/受控模型和源码分发限制归delivery-runtime.md。下一阶段承接Server浏览器宿主/人工接管与正式分发，整体Acceptance保持未勾选，既定后置范围不变。

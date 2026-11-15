@@ -74,8 +74,9 @@ Server 为状态权威，按环境选择 Electron 内核载体或用户提供的
 
 产品关键决定已记录，Linux x64 单文件原型已通过独立运行与资源安全验证。Server 共用连接与
 owned/attached 归属及显式托管 primary/worker 已接通；Electron 可通过私有启动描述文件
-连接独立 primary，并在执行设备上选择来源。Dashboard 认证/WebUI 和统一浏览器宿主仍待
-后续检查点；当前无主连接热切换或连接设置页面。Memory 整理/上下文注入继续后置，
+连接独立 primary，并在执行设备上选择来源。Dashboard 源码模式已接入临时口令认证、
+固定 RPC/SSE 和共享工作台，统一浏览器宿主仍待下一阶段；当前无主连接热切换或连接
+设置页面。Memory 整理/上下文注入继续后置，
 本版不恢复子话题或跨设备 Agent 浏览器调用。
 
 ## 首轮只读技术探针
@@ -384,3 +385,87 @@ attached 模式经真实按钮/主进程退出路径正常 exit 0，退出后 pr
 确认退出后停止自有 Server 并释放锁；确认回答使用既有测试封装。私有描述文件权限、
 符号链接、无效 UTF-8、未知/重复参数拒绝也再次通过。这是共用逻辑抽取的证据，尚不是
 Dashboard 登录和浏览器工作台验收。
+
+### 认证网关后端独立验证
+
+Root 使用真实独立 primary 与源模式 Dashboard CLI、自有临时凭据运行 HTTP 验证：未登录
+401；错误 Unicode 口令 401；实际恶意/越界 Host、跨 Origin 和跨会话 CSRF 拒绝；未知
+固定操作、额外 envelope 字段和查询拒绝。两个登录会话、两个并存网关的 cookie 独立，
+登出一端不影响另一端；真实 TCP 转发到不同本地端口仍能正常读取本会话。
+
+慢上传未完成时 SIGTERM 也能退出网关；在原端口重启后旧口令/cookie 均失效，新口令可
+登录。错误登录达到限速后返回 429，独立 primary 始终可用，未调用模型，stdout 不含
+Server 凭据。Host 测试使用原生 `http.request`：Node fetch 会忽略手动覆写的 Host，
+不能用“测试代码传了 Host”推断真实线上请求已携带该值。此轮只验收后端认证门禁，
+不等同于共享页面、SSE 或真实引擎任务已经接通。
+
+### 共享网页、事件流与真实任务验收
+
+认证后端提交为 `711307a`，共享网页/事件流完整检查点为 `a540834`。源码 Dashboard CLI 连接一个既有 primary，启动成功后输出
+地址与同次启动临时口令；固定回环监听，不回退创建 owned Server。浏览器使用随机实例
+cookie、独立 CSRF 和执行设备来源授权；Server 凭据留在 Node。共享页面复用既有
+Workbench，退出按钮在 Dashboard 中明确为“退出登录”，失败保留当前会话并显示错误。
+
+事件流由单个上游订阅向多浏览器分发，保留 runtime sequence/id，15 秒注释心跳不增加
+业务序号。缓存有条数/字节预算，慢流单独关闭；过旧游标、超大帧和超预算重放明确要求
+读取 snapshot，防止重连反复撞到同一大帧。浏览器只重连读取，不自动重试 RPC 写操作。
+网页资源只从 Vite Dashboard manifest 闭包加载到内存，每个 HTML 响应生成匹配 CSP
+nonce；源码、source map、Electron 入口和任意文件路径不成为静态资源。
+
+Root 在真实独立 Server/SQLite 与源模式 CLI 上独立验证：
+
+- 两个 cookie 会话均收到同一原始序号事件；跨会话目录授权拒绝，本会话完成项目和
+  Markdown 文档创建。真实不同本地端口的 TCP 转发可登录，不代表新增跨主机 SSH 验收。
+- Codex 与 Claude 原生 CLI 分别对本机受控模型完成一次 turn。登出与 SIGTERM 网关后，
+  已在途的 Codex 仍 running，释放响应后 completed；Cron 在网关退出后实际新触发一次
+  Claude 执行并 completed，primary 仍可用。
+- 自有故障代理在 Server 已创建 Agent 后丢弃回执，网关返回无安全拒绝分类的未知结果，
+  实际写入只发生一次。真正停止/重启 Server 更换实例后，旧网关拒绝继续派发新写入。
+- 真实 HTTP 验证每个 HTML nonce 不同且与 CSP 匹配，固定依赖资源 MIME 正确；源码、map、
+  Electron 入口返回 404，原始路径遍历被拒绝。Node 侧逐字节比较公开 HTML/资源，均无
+  同次临时口令与 Server token，没有把 Server token 注入网页来做比较。
+
+Root 使用专用隔离 Chromium，通过真实页面完成错误/正确口令、Enter 登录、项目与固定
+Agent 会话创建、消息提交并等待原生 Codex 完成；资源库登记 Server 上的 Skill 原目录、
+中央 Agent 提示词保存、知识库/Cron/设备入口检查也通过。执行设备选择器默认 Server
+HOME，Esc 与确认后均恢复调用按钮焦点。实际 axe：登录 28、选择器 25、会话 41 项
+pass，均无 violations；明暗主题、1320×900 和 760×850 截图人工核对，窄视口无横向溢出。
+实际交互期间没有捕获 CSP 违规或未处理 Promise 拒绝，DOM/存储无 Server token，
+HttpOnly cookie 对页面脚本不可见。
+
+在同一真实页面仅拦截登出 fetch 注入网络失败后，实际点击只发送一次请求、显示退出
+未确认且保留工作台；恢复请求后按钮返回登录页并清空口令。随后关闭网关正常 exit 0，
+原生 Codex 在途任务仍继续完成；此轮实际 UI fixture 的 Server/网关/引擎均已清理。
+
+边界：测试为本机 Linux 独立进程、隔离 HOME 和自有模型响应，不证明真实供应商登录、
+macOS 或新远端安装成功。Dashboard 是可运行的源码 WebUI；SEA 仍只 smoke-test help，
+未嵌入网页资产，SEA start 明确拒绝，正式 package 仍未实现。独立 Server 浏览器宿主
+及多客户端人工接管下一阶段承接，不能借网页客户端 Chromium 冒充执行设备宿主。
+
+### 最终关闭回归修正
+
+最终源码资产为 `dashboard-D4EUbYRz.js` / `workbench-CZoJoyk9.js`，真实 Chromium 登录/
+登出、CSP 和 Electron owned 启动均通过后，空工作台的一轮 SIGTERM 曾超过测试封装
+9 秒预算，按自有 PID 回滚。没有把这一轮算作成功退出，也没有通过强制 process.exit
+或关闭全局连接池绕过。
+
+Root 用外部封装/diagnostics_channel 追踪未修改的生产 CLI：HTTP close callback 已完成，
+残留句柄最后发送的路径明确为 `/events/stream?after=0`，不是 JSON 池或前端预连接。
+它在下一次心跳后才自然退出。`3524ade` 增加 stream abort 时立即 cancel 自有 reader，
+并在 finally 移除监听；新永久测试在旧实现中 cancel 为 0 次而失败，修复后通过。
+相关连接 9、Dashboard 11、desktop owned/attached 16 项及全仓检查通过。
+
+Root 相同真实 Chromium/生产 CLI 追踪复验：SIGTERM 后上游 SSE 立即不可读写，关闭
+回调时已释放，正常 exit 0 约 80ms，没有残留到下一秒。最终 UI 登录/登出无 CSP 或
+未处理错误；Electron 实际 owned 模式创建 SQLite、确认退出停止自有 Server 并释放锁
+也再次通过。原生确认回答仍使用前述测试封装，未扩张为 macOS 或原生 OS 点击验收。
+
+最终 `a540834` 已通过 Dashboard 后端 11 项、网页 transport/login/Workbench 18 项以及
+完整 `build:desktop` / `build:dashboard`、全仓格式/类型检查。Linux Dashboard SEA 原型
+实际 help smoke 与 start 提前拒绝也通过，仍未验收 UI 资产嵌入或正式安装包。
+`3524ade` 之后 Root 又重跑真实双 cookie SSE、双原生引擎、退出后在途执行及 Cron 新
+触发完成，全部通过；真实 Electron owned 启停/SQLite/锁释放再次通过。
+
+下一阶段为 Server 浏览器宿主迁移及多客户端人工控制权；随后才完成正式资源封装、
+Linux/macOS 安装分发与实机验收。当前 Dashboard 源码启动说明见
+[Dashboard README](../../apps/dashboard/README.md)，不新增公共账号服务或自动 Memory 注入。
