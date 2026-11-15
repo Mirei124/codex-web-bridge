@@ -1,3 +1,7 @@
+import { workbenchOperations } from "@cwb/desktop-contracts";
+import { dashboardAssets } from "./assets.js";
+import { fileURLToPath } from "node:url";
+import { DashboardEvents } from "./events.js";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createWorkbenchBroker } from "@cwb/workbench-host";
@@ -10,7 +14,13 @@ const equal = (a: string, b: string) => {
   return left.length === right.length && timingSafeEqual(left, right);
 };
 const sessionLifetime = 8 * 60 * 60 * 1000;
-type Session = { id: string; csrfToken: string; expiresAt: number; broker: ReturnType<typeof createWorkbenchBroker> };
+type Session = {
+  id: string;
+  csrfToken: string;
+  expiresAt: number;
+  broker: ReturnType<typeof createWorkbenchBroker>;
+  streams: Set<() => void>;
+};
 class RequestError extends Error {
   constructor(
     readonly status: number,
@@ -74,12 +84,23 @@ const empty = (request: IncomingMessage) => {
   )
     throw new RequestError(400, "This request accepts no body");
 };
-export async function startDashboard(options: { origin: string; token: string; port?: number }) {
+export async function startDashboard(options: {
+  origin: string;
+  token: string;
+  port?: number;
+  assets?: false | string;
+}) {
+  const serve =
+    options.assets === false
+      ? undefined
+      : dashboardAssets(options.assets ?? fileURLToPath(new URL("../../web/dist/", import.meta.url)));
   const host = new DashboardHost(options.origin, options.token);
-  await host.start().catch((error) => {
+  const initial = await host.start().catch((error) => {
     host.close();
     throw error;
   });
+  const events = new DashboardEvents(host, initial.sequence);
+  const unwatch = host.watch(initial.sequence);
   let password = token(),
     closing = false;
   const cookieName = `cwb_dashboard_${randomBytes(8).toString("hex")}`,
@@ -88,6 +109,8 @@ export async function startDashboard(options: { origin: string; token: string; p
     attemptWindow = Date.now();
   const destroy = (session: Session) => {
     sessions.delete(session.id);
+    for (const close of session.streams) close();
+    session.streams.clear();
     session.broker.close();
   };
   const find = (request: IncomingMessage) => {
@@ -118,11 +141,11 @@ export async function startDashboard(options: { origin: string; token: string; p
         throw new RequestError(403, "Same-origin request required");
       if (
         url.origin !== expectedOrigin ||
-        url.search ||
+        (url.pathname !== "/api/events" && url.search) ||
         !request.url?.startsWith("/") ||
         request.url.startsWith("//") ||
         request.url.includes("\\") ||
-        request.url !== url.pathname
+        request.url !== url.pathname + url.search
       )
         throw new RequestError(400, "Unsupported request target");
       if (closing) throw new RequestError(503, "Dashboard closing");
@@ -139,7 +162,13 @@ export async function startDashboard(options: { origin: string; token: string; p
         for (const session of sessions.values()) if (!active(session)) destroy(session);
         if (sessions.size >= 32) throw new RequestError(429, "当前登录会话已达上限。");
         const id = token(),
-          session: Session = { id, csrfToken: token(), expiresAt: Date.now() + sessionLifetime, broker: undefined! };
+          session: Session = {
+            id,
+            csrfToken: token(),
+            expiresAt: Date.now() + sessionLifetime,
+            broker: undefined!,
+            streams: new Set(),
+          };
         session.broker = createWorkbenchBroker({
           host,
           quit: () => {
@@ -159,6 +188,27 @@ export async function startDashboard(options: { origin: string; token: string; p
           json(response, 200, { csrfToken: session.csrfToken, expiresAt: session.expiresAt });
           return;
         }
+        if (request.method === "GET" && url.pathname === "/api/events") {
+          empty(request);
+          if (
+            [...url.searchParams.keys()].some((key) => key !== "after") ||
+            url.searchParams.getAll("after").length > 1
+          )
+            throw new RequestError(400, "Unknown event cursor field");
+          const cursor = url.searchParams.get("after") ?? "0";
+          if (!/^[0-9]+$/.test(cursor) || !Number.isSafeInteger(Number(cursor)))
+            throw new RequestError(400, "Invalid event cursor");
+          if (session.streams.size >= 8) throw new RequestError(429, "当前会话打开的事件流过多。");
+          let close = () => {};
+          close = events.open(
+            response,
+            Number(cursor),
+            () => session.streams.delete(close),
+            () => active(session),
+          );
+          if (!response.writableEnded) session.streams.add(close);
+          return;
+        }
         if (
           typeof request.headers["x-cwb-csrf"] !== "string" ||
           !equal(request.headers["x-cwb-csrf"], session.csrfToken)
@@ -174,9 +224,12 @@ export async function startDashboard(options: { origin: string; token: string; p
         if (request.method === "POST" && url.pathname === "/api/rpc") {
           const input = await body(request);
           exact(input, ["operation", "input"]);
+          if (!active(session)) throw new RequestError(401, "登录已过期。");
           if (typeof input.operation !== "string" || !/^[a-z][a-z-]{0,99}$/.test(input.operation))
             throw new RequestError(400, "Unknown fixed operation");
           const action = session.broker.actions.get(`workbench:${input.operation}`);
+          if (!action && (Object.values(workbenchOperations) as string[]).includes(input.operation))
+            throw new RequestError(409, "独立 Server 浏览器宿主尚未接入，不能借用前端浏览器代替。");
           if (!action || input.operation === "quit") throw new RequestError(400, "Unknown fixed operation");
           if (action.length === 0 && Object.hasOwn(input, "input"))
             throw new RequestError(400, "This operation accepts no input");
@@ -200,7 +253,11 @@ export async function startDashboard(options: { origin: string; token: string; p
         }
         throw new RequestError(404, "Unknown Dashboard endpoint");
       }
-      throw new RequestError(404, "Dashboard workbench assets are not served by this backend checkpoint");
+      if (request.method === "GET" || request.method === "HEAD") {
+        empty(request);
+        if (serve?.(url.pathname, response, request.method === "HEAD")) return;
+      }
+      throw new RequestError(404, "Unknown Dashboard asset");
     })().catch((error) => {
       if (!response.headersSent)
         json(response, error instanceof RequestError ? error.status : 500, {
@@ -221,6 +278,8 @@ export async function startDashboard(options: { origin: string; token: string; p
       closing = true;
       clearInterval(expiry);
       for (const session of sessions.values()) destroy(session);
+      unwatch();
+      events.close();
       host.close();
       password = "";
       await new Promise<void>((resolve, reject) => {
@@ -238,6 +297,8 @@ export async function startDashboard(options: { origin: string; token: string; p
     });
   } catch (error) {
     clearInterval(expiry);
+    unwatch();
+    events.close();
     host.close();
     password = "";
     throw error;

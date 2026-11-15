@@ -3141,3 +3141,32 @@ p {
   font-size: 17px;
   font-weight: 600;
 }
+
+.dashboard-login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  background: var(--background);
+  color: var(--foreground);
+}
+.dashboard-login-card {
+  width: min(420px, 100%);
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+}
+.dashboard-login-card h1 {
+  font-size: 24px;
+  font-weight: 600;
+  margin: 20px 0 12px;
+}
+.dashboard-login-card form {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0;
+}
+.dashboard-login-card p {
+  line-height: 1.7;
+}

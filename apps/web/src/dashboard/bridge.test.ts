@@ -1,0 +1,96 @@
+import { afterEach, it, expect, vi } from "vitest";
+import { DashboardTransport } from "./bridge";
+class Source extends EventTarget {
+  static all: Source[] = [];
+  onerror: (() => void) | null = null;
+  closed = false;
+  constructor(readonly url: string) {
+    super();
+    Source.all.push(this);
+  }
+  close() {
+    this.closed = true;
+  }
+  send(type: string, value: unknown) {
+    this.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(value) }));
+  }
+}
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  Source.all = [];
+});
+const setup = () => {
+  vi.stubGlobal("EventSource", Source);
+  const expired = vi.fn(),
+    transport = new DashboardTransport("csrf_private_ephemeral_123456789012345", expired);
+  return { expired, transport };
+};
+it("does not retry unknown writes and keeps login active after an unconfirmed logout", async () => {
+  const { transport, expired } = setup();
+  try {
+    const fetcher = vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(Error("ACK lost"));
+    const result = await transport.wire.sendMessage({ id: "e", conversationId: "c", input: "once" });
+    expect(result.ok).toBe(false);
+    expect(result).not.toHaveProperty("statusCode");
+    expect(fetcher).toHaveBeenCalledOnce();
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ message: "failed" }), { status: 503 }));
+    expect((await transport.wire.requestQuit()).ok).toBe(false);
+    expect(expired).not.toHaveBeenCalled();
+    const init = fetcher.mock.calls[1]![1]!;
+    expect(init.headers).not.toHaveProperty("Content-Type");
+    expect(init.body).toBeUndefined();
+  } finally {
+    transport.close();
+  }
+});
+it("uses the last runtime cursor for read-only reconnect and ends an expired session", async () => {
+  vi.useFakeTimers();
+  const { transport, expired } = setup();
+  try {
+    const runtime = vi.fn();
+    transport.wire.onRuntimeEvent(runtime);
+    const source = Source.all[0]!;
+    source.send("runtime", { sequence: 4, event: { type: "agent.created", agent: { id: "a" } } });
+    expect(runtime).toHaveBeenCalledOnce();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ csrfToken: "x" }), { status: 200 }));
+    source.onerror!();
+    await vi.advanceTimersByTimeAsync(501);
+    expect(Source.all[1]!.url).toBe("/api/events?after=4");
+    expect(source.closed).toBe(true);
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ message: "expired" }), { status: 401 }));
+    Source.all[1]!.onerror!();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(expired).toHaveBeenCalledOnce();
+    expect(Source.all[1]!.closed).toBe(true);
+  } finally {
+    transport.close();
+  }
+});
+it("re-reads only a snapshot whose response predates an overflow reset, preserving newer state", async () => {
+  const { transport } = setup();
+  let release: (response: Response) => void = () => {};
+  try {
+    const fetcher = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, value: { sequence: 10 } })));
+    transport.wire.onState(vi.fn());
+    const pending = transport.wire.snapshot();
+    Source.all[0]!.send("reset", { sequence: 10, reason: "snapshot-required" });
+    release(new Response(JSON.stringify({ ok: true, value: { sequence: 0 } })));
+    expect(await pending).toEqual({ ok: true, value: { sequence: 10 } });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls.every(([, init]) => JSON.parse(init!.body as string).operation === "snapshot")).toBe(
+      true,
+    );
+  } finally {
+    transport.close();
+  }
+});

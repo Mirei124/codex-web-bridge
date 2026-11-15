@@ -1,11 +1,13 @@
-import { createServer, request } from "node:http";
+import { createServer, request, type ServerResponse } from "node:http";
 import { connect } from "node:net";
 import { randomUUID } from "node:crypto";
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { startDashboard } from "./gateway.js";
 import { dashboardOptions } from "./options.js";
 const secret = "private_server_token_must_never_reach_browser_12345";
-async function fixture() {
+async function fixture(assets: false | string = false) {
+  const streams = new Set<ServerResponse>();
+  let sequence = 0;
   const instanceId = randomUUID();
   let calls = 0,
     release: (() => void) | undefined;
@@ -22,7 +24,7 @@ async function fixture() {
       if (req.url === "/connection/identity") return send({ protocolVersion: 1, instanceId, role: "primary" });
       if (req.url === "/snapshot")
         return send({
-          sequence: 0,
+          sequence,
           healthy: true,
           closing: false,
           engines: [],
@@ -32,6 +34,14 @@ async function fixture() {
           pending: [],
           steering: [],
         });
+      if (req.url?.startsWith("/events/stream")) {
+        streams.add(res);
+        res.once("close", () => streams.delete(res));
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        res.flushHeaders();
+        res.write(": fixture\n\n");
+        return;
+      }
       if (req.url === "/directories/select") return send({ instanceId, path: body.path });
       if (req.url === "/agents") {
         calls++;
@@ -51,7 +61,7 @@ async function fixture() {
   });
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   const address = upstream.address() as { port: number };
-  const dashboard = await startDashboard({ origin: `http://127.0.0.1:${address.port}`, token: secret });
+  const dashboard = await startDashboard({ origin: `http://127.0.0.1:${address.port}`, token: secret, assets });
   const post = (path: string, value?: unknown, headers: Record<string, string> = {}) =>
     fetch(dashboard.origin + path, {
       method: "POST",
@@ -70,6 +80,16 @@ async function fixture() {
   };
   return {
     dashboard,
+    get streamCount() {
+      return streams.size;
+    },
+    emit() {
+      const event = {
+        sequence: ++sequence,
+        event: { type: "execution.output", conversationId: "c", executionId: "e", text: `event-${sequence}` },
+      };
+      for (const stream of streams) stream.write(`id: ${sequence}\ndata: ${JSON.stringify(event)}\n\n`);
+    },
     post,
     login,
     get calls() {
@@ -236,7 +256,7 @@ it("uses a distinct cookie name for each gateway on the same host", async () => 
   let other: Awaited<ReturnType<typeof startDashboard>> | undefined;
   try {
     const address = f.upstream.address() as { port: number };
-    other = await startDashboard({ origin: `http://127.0.0.1:${address.port}`, token: secret });
+    other = await startDashboard({ origin: `http://127.0.0.1:${address.port}`, token: secret, assets: false });
     const a = await f.login(),
       response = await fetch(other.origin + "/api/login", {
         method: "POST",
@@ -254,5 +274,98 @@ it("uses a distinct cookie name for each gateway on the same host", async () => 
   } finally {
     await other?.close();
     await f.close();
+  }
+});
+
+it("fans out one real upstream SSE to independent authenticated browser streams and replays only newer events", async () => {
+  const f = await fixture(),
+    aborts: AbortController[] = [],
+    readers: ReadableStreamDefaultReader<Uint8Array>[] = [];
+  const readUntil = async (reader: ReadableStreamDefaultReader<Uint8Array>, needle: string) => {
+    let text = "";
+    while (!text.includes(needle)) {
+      const part = await reader.read();
+      if (part.done) throw Error("stream ended before " + needle);
+      text += new TextDecoder().decode(part.value);
+    }
+    return text;
+  };
+  const open = async (cookie: string, after: number) => {
+    const abort = new AbortController();
+    aborts.push(abort);
+    const response = await fetch(`${f.dashboard.origin}/api/events?after=${after}`, {
+      headers: { cookie },
+      signal: abort.signal,
+    });
+    expect(response.status).toBe(200);
+    const reader = response.body!.getReader();
+    readers.push(reader);
+    return { reader, abort };
+  };
+  try {
+    const a = await f.login(),
+      b = await f.login();
+    await vi.waitFor(() => expect(f.streamCount).toBe(1));
+    const x = await open(a.cookie, 0),
+      y = await open(b.cookie, 0);
+    await Promise.all([readUntil(x.reader, "event: state"), readUntil(y.reader, "event: state")]);
+    f.emit();
+    await Promise.all([readUntil(x.reader, "id: 1"), readUntil(y.reader, "id: 1")]);
+    x.abort.abort();
+    await x.reader.cancel().catch(() => {});
+    f.emit();
+    await readUntil(y.reader, "id: 2");
+    const resumed = await open(a.cookie, 1),
+      replay = await readUntil(resumed.reader, "id: 2");
+    expect(replay).not.toContain("id: 1");
+    expect(f.streamCount).toBe(1);
+    await f.post("/api/logout", undefined, b);
+    expect((await y.reader.read()).done).toBe(true);
+    f.emit();
+    expect(await readUntil(resumed.reader, "id: 3")).toContain("event-3");
+  } finally {
+    for (const abort of aborts) abort.abort();
+    for (const reader of readers) await reader.cancel().catch(() => {});
+    await f.close();
+  }
+});
+it("serves only the closed Dashboard manifest graph with a response-specific CSP nonce", async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises"),
+    { join } = await import("node:path"),
+    { tmpdir } = await import("node:os");
+  const directory = await mkdtemp(join(tmpdir(), "cwb-dashboard-assets-"));
+  let f: Awaited<ReturnType<typeof fixture>> | undefined;
+  try {
+    await mkdir(join(directory, ".vite"));
+    await mkdir(join(directory, "assets"));
+    await writeFile(
+      join(directory, ".vite/manifest.json"),
+      JSON.stringify({ "dashboard.html": { file: "assets/dashboard-abcdefgh.js" } }),
+    );
+    await writeFile(join(directory, "assets/dashboard-abcdefgh.js"), "console.log('build asset')");
+    await writeFile(
+      join(directory, "dashboard.html"),
+      '<html><script type="module" src="/assets/dashboard-abcdefgh.js"></script></html>',
+    );
+    f = await fixture(directory);
+    const first = await fetch(f.dashboard.origin),
+      policy = first.headers.get("content-security-policy")!,
+      html = await first.text();
+    const nonce = html.match(/nonce="([^"]+)"/)![1]!;
+    expect(policy).toContain(`'nonce-${nonce}'`);
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(html).not.toContain(secret);
+    expect(await (await fetch(f.dashboard.origin)).text()).not.toContain(`nonce="${nonce}"`);
+    expect((await fetch(f.dashboard.origin + "/assets/dashboard-abcdefgh.js")).status).toBe(200);
+    for (const path of [
+      "/desktop.html",
+      "/.vite/manifest.json",
+      "/src/dashboard/main.tsx",
+      "/assets/dashboard-abcdefgh.js.map",
+    ])
+      expect((await fetch(f.dashboard.origin + path)).status).toBe(404);
+  } finally {
+    await f?.close();
+    await rm(directory, { recursive: true, force: true });
   }
 });

@@ -7,8 +7,12 @@ export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: {
+    manifest: mode !== "reference-demo",
     outDir: mode === "reference-demo" ? "dist-reference" : "dist",
-    rollupOptions: { input: mode === "reference-demo" ? { demo: "demo.html" } : { desktop: "desktop.html" } },
+    rollupOptions: {
+      input:
+        mode === "reference-demo" ? { demo: "demo.html" } : { desktop: "desktop.html", dashboard: "dashboard.html" },
+    },
   },
   test: {
     environment: "jsdom",

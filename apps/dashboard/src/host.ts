@@ -22,7 +22,10 @@ export class DashboardHost extends WorkbenchApiClient {
   }
   async start() {
     await this.connection.connect();
-    await this.snapshot();
+    return await this.snapshot();
+  }
+  watch(sequence: number) {
+    return this.connection.events(sequence, (event) => this.emit("runtime-event", event));
   }
   protected call<T>(method: string, path: string, body?: unknown): Promise<T> {
     if (method !== "GET" && method !== "POST" && method !== "DELETE") throw Error("Unsupported fixed service method");

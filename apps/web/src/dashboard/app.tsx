@@ -1,0 +1,140 @@
+import React, { useEffect, useState, useRef } from "react";
+import { Workbench } from "../workbench/Workbench";
+import { connectDesktopBridge } from "../workbench/desktop-bridge";
+import { Button } from "../workbench/components/ui/button";
+import { Input } from "../workbench/components/ui/input";
+import { Label } from "../workbench/components/ui/label";
+import { DashboardTransport } from "./bridge";
+type Session = { csrfToken: string; expiresAt: number };
+const session = (value: unknown): Session => {
+  if (!value || typeof value !== "object") throw Error();
+  const v = value as Session;
+  if (typeof v.csrfToken !== "string" || !/^[A-Za-z0-9_-]{32,100}$/.test(v.csrfToken) || !Number.isFinite(v.expiresAt))
+    throw Error();
+  return v;
+};
+export function DashboardApp() {
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const [current, setCurrent] = useState<Session>(),
+    [checking, setChecking] = useState(true),
+    [password, setPassword] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState<string>();
+  useEffect(() => {
+    const abort = new AbortController();
+    void fetch("/api/session", { credentials: "same-origin", cache: "no-store", signal: abort.signal })
+      .then(async (response) => {
+        if (response.ok) setCurrent(session(await response.json()));
+        else if (response.status !== 401) throw Error();
+      })
+      .catch((failure) => {
+        if (!abort.signal.aborted) setError("无法读取登录状态，请检查 Dashboard 连接。");
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setChecking(false);
+      });
+    return () => abort.abort();
+  }, []);
+  useEffect(() => {
+    if (!checking && !current) passwordInput.current?.focus();
+  }, [checking, current]);
+  if (current)
+    return (
+      <Authenticated
+        key={current.csrfToken}
+        current={current}
+        expired={() => {
+          setCurrent(undefined);
+          setPassword("");
+          setError("当前会话已退出或过期，请输入启动终端中的临时口令。");
+        }}
+      />
+    );
+  return (
+    <main className="dashboard-login">
+      <section className="dashboard-login-card">
+        <div className="brand-mark" aria-hidden="true">
+          CWB
+        </div>
+        <h1>登录工作台</h1>
+        <p className="muted">输入 Dashboard 启动终端显示的临时口令。工作记录和执行由主 Server 管理。</p>
+        <form
+          aria-label="Dashboard 登录"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (busy || checking) return;
+            setBusy(true);
+            setError(undefined);
+            void fetch("/api/login", {
+              method: "POST",
+              credentials: "same-origin",
+              cache: "no-store",
+              redirect: "error",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ password }),
+              signal: AbortSignal.timeout(30000),
+            })
+              .then(async (response) => {
+                if (!response.ok)
+                  throw Error(response.status === 429 ? "登录尝试过多，请稍后重试。" : "临时口令不正确或服务不可用。");
+                setCurrent(session(await response.json()));
+                setPassword("");
+              })
+              .catch((failure) => setError(failure instanceof Error ? failure.message : "登录未完成，请重试。"))
+              .finally(() => setBusy(false));
+          }}
+        >
+          <Label htmlFor="dashboard-password">临时口令</Label>
+          <Input
+            ref={passwordInput}
+            id="dashboard-password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            maxLength={200}
+            autoFocus
+            value={password}
+            disabled={busy || checking}
+            onChange={(event) => setPassword(event.target.value)}
+            aria-describedby={error ? "dashboard-error" : undefined}
+          />
+          {error && (
+            <p id="dashboard-error" role="alert" className="form-error">
+              {error}
+            </p>
+          )}
+          <Button type="submit" disabled={busy || checking}>
+            {checking ? "正在检查登录…" : busy ? "正在登录…" : "登录"}
+          </Button>
+        </form>
+        <p className="muted">退出登录仅关闭当前会话，主 Server 的任务和计划仍会继续。</p>
+      </section>
+    </main>
+  );
+}
+function Authenticated({ current, expired }: { current: Session; expired(): void }) {
+  const [connection, setConnection] = useState<{ bridge: ReturnType<typeof connectDesktopBridge> }>();
+  useEffect(() => {
+    const transport = new DashboardTransport(current.csrfToken, expired);
+    setConnection({ bridge: connectDesktopBridge(transport.wire) });
+    const timer = setTimeout(
+      () => {
+        transport.close();
+        expired();
+      },
+      Math.max(0, current.expiresAt - Date.now()),
+    );
+    return () => {
+      clearTimeout(timer);
+      transport.close();
+    };
+  }, [current.csrfToken, current.expiresAt]);
+  return connection ? (
+    <Workbench bridge={connection.bridge} clientKind="dashboard" />
+  ) : (
+    <main className="dashboard-login">
+      <p>正在连接工作台…</p>
+    </main>
+  );
+}

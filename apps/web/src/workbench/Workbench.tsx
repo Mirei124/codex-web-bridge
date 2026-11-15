@@ -1,3 +1,4 @@
+import { errorMessage } from "./client";
 import { PrimarySourceChooser, PrimarySourceDialog } from "./features/primary-sources";
 import { EngineConfigurationsClient } from "./features/engine-configurations/client";
 import { useEffect, useState, useRef, useMemo, useSyncExternalStore, type SetStateAction } from "react";
@@ -33,7 +34,13 @@ import { GroupsPage } from "./features/groups-page";
 import { ActivityPanel } from "./features/requests";
 import { WorkspaceSidebar } from "./features/workspace/sidebar";
 
-export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
+export function Workbench({
+  bridge,
+  clientKind = "electron",
+}: {
+  bridge?: DesktopBridge;
+  clientKind?: "electron" | "dashboard";
+}) {
   if (!bridge)
     return (
       <main className="desktop-required">
@@ -41,18 +48,18 @@ export function Workbench({ bridge }: { bridge?: DesktopBridge }) {
         <p>请通过桌面应用打开此工作区。</p>
       </main>
     );
-  return <ExecutionWorkbench bridge={bridge} />;
+  return <ExecutionWorkbench bridge={bridge} clientKind={clientKind} />;
 }
-function ExecutionWorkbench({ bridge }: { bridge: DesktopBridge }) {
+function ExecutionWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; clientKind: "electron" | "dashboard" }) {
   const chooser = useMemo(() => new PrimarySourceChooser(bridge), [bridge]);
   return (
     <>
-      <ConnectedWorkbench bridge={chooser.bridge} />
+      <ConnectedWorkbench bridge={chooser.bridge} clientKind={clientKind} />
       <PrimarySourceDialog chooser={chooser} />
     </>
   );
 }
-function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
+function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; clientKind: "electron" | "dashboard" }) {
   const projectClient = useMemo(() => new ProjectClient(bridge), [bridge]);
   const projectState = useSyncExternalStore(projectClient.subscribe, projectClient.getState);
   useEffect(() => projectClient.start(), [projectClient]);
@@ -86,6 +93,7 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
   const browserClient = useMemo(() => new BrowserClient(bridge), [bridge]);
   const [browserAgent, setBrowserAgent] = useState<string>();
   const [navigationError, setNavigationError] = useState<string>();
+  const [quitting, setQuitting] = useState(false);
   const navigationEpoch = useRef(0);
   const [mode, setModeState] = useState<
     | "browser"
@@ -481,11 +489,16 @@ function ConnectedWorkbench({ bridge }: { bridge: DesktopBridge }) {
               type="button"
               size="sm"
               variant="ghost"
+              disabled={quitting}
               onClick={() => {
-                void bridge.requestQuit();
+                setQuitting(true);
+                void bridge
+                  .requestQuit()
+                  .catch((failure) => setNavigationError(errorMessage(failure, "退出未确认，请重试。")))
+                  .finally(() => setQuitting(false));
               }}
             >
-              退出
+              {clientKind === "dashboard" ? "退出登录" : "退出"}
             </Button>
           </div>
         </footer>

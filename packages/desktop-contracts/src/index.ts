@@ -1,3 +1,4 @@
+export { workbenchOperations } from "./operations.js";
 import type { PrimarySourceBridge } from "./primary-sources.js";
 export * from "./primary-sources.js";
 import type { CronManualReceipt } from "@cwb/runtime-core";

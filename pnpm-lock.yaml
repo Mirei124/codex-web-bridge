@@ -35,6 +35,9 @@ importers:
 
   apps/dashboard:
     dependencies:
+      '@cwb/runtime-core':
+        specifier: workspace:*
+        version: link:../../packages/runtime-core
       '@cwb/desktop-contracts':
         specifier: workspace:*
         version: link:../../packages/desktop-contracts

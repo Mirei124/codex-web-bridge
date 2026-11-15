@@ -14,6 +14,7 @@
   "dependencies": {
     "@cwb/desktop-contracts": "workspace:*",
     "@cwb/server-connection": "workspace:*",
-    "@cwb/workbench-host": "workspace:*"
+    "@cwb/workbench-host": "workspace:*",
+    "@cwb/runtime-core": "workspace:*"
   }
 }

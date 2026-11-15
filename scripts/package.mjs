@@ -31,7 +31,7 @@ const plans = {
     entry: "apps/dashboard/dist/cli.js",
     sources: ["apps/dashboard", "apps/web/src/workbench"],
     capability:
-      "Source CLI authentication and fixed RPC gateway implemented; shared WebUI is the next checkpoint. No release installer is implemented.",
+      "Authenticated source CLI and shared browser workbench implemented with loopback/SSH access. SEA WebUI assets and release installer are not implemented.",
   },
 };
 const args = process.argv.slice(2);

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isSea } from "node:sea";
 import { dashboardOptions } from "./options.js";
 import { readServerDescriptor } from "@cwb/server-connection";
 import { startDashboard } from "./gateway.js";
@@ -11,7 +12,8 @@ Connects one existing primary Server. Dashboard listens only on 127.0.0.1;
 access locally or through SSH forwarding. Credentials remain in the gateway.
 A fresh temporary password is printed once per start. Closing Dashboard only
 disconnects its clients; it never stops the independent Server.
-The browser workbench is added by the following implementation checkpoint.`;
+The shared workbench uses execution-device file selection. The independent Server
+browser host is not migrated yet; browser automation controls are unavailable.`;
 async function main() {
   let options;
   try {
@@ -23,6 +25,13 @@ async function main() {
   }
   if (!options) {
     console.info(usage);
+    return;
+  }
+  if (isSea()) {
+    console.error(
+      "Dashboard SEA WebUI assets are not embedded; use the source build. Only prototype --help is supported.",
+    );
+    process.exitCode = 2;
     return;
   }
   try {
