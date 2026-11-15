@@ -53,9 +53,14 @@ Web request, packaging, deployment, or settings behavior.
 
 - Remote services listen on the remote loopback interface and are accessed through
   SSH forwarding; do not expose an extra public application API port by default.
-- The target Electron frontend owns presentation and interaction. Corresponding local
-  or remote servers own execution, queues, cron, SSH, file/Git access, and engine configuration
-  management. The interface Demo may simulate these operations until backend work.
+- The target product ships Electron for Linux/macOS, a separately deployable Server CLI,
+  and a Dashboard CLI serving a browser workbench. Electron and Dashboard share the
+  workbench UI and service contracts; servers own execution, queues, cron, SSH, file/Git,
+  persistence, and engine configuration. See docs/product/decisions-2026-11-15.md.
+- Current reorganization scope is directories/build/package scaffolding and verified
+  legacy cleanup. Discuss Dashboard transport/authentication, browser hosting, install
+  formats, dependencies, and client/server lifecycle details before implementing them.
+  Do not claim packaging plans or placeholder CLIs are working installers or WebUI.
 - Engine configuration is owned by the application. Initialization may explicitly
   import existing native Codex/Claude configuration; later changes affect only
   application-managed data, without continuous synchronization or native config
