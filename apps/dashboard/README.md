@@ -1,19 +1,27 @@
-# Dashboard CLI scaffold
+# Dashboard source CLI
 
-The future Dashboard CLI will serve the shared browser workbench and connect to a
-Server. This workspace currently builds a help-only placeholder. It does not bind
-ports, read credentials or contact any device.
+Build with `pnpm build:dashboard`, then run:
 
-The CLI targets Linux x64 and macOS arm64, with a single-file executable preferred.
-The future WebUI is intended for loopback access or SSH forwarding only. No public
-listener has been implemented. Executable building is limited to the help-only
-Linux prototype described below.
+```sh
+node apps/dashboard/dist/cli.js start --server-connection /absolute/private-connection.json --port 0
+```
 
-Build with `pnpm build:dashboard`; inspect with
-`node apps/dashboard/dist/cli.js --help`. Other invocations fail explicitly.
-Transport, authentication, browser hosting and lifecycle require a later design.
+The descriptor has exactly `origin` (literal loopback HTTP origin with explicit port)
+and `tokenFile` (absolute path). Both files must be private regular files owned by
+the current user, with no symlink components. Server credentials remain in Node.
+A primary Server must already be running; this CLI never starts or stops it.
 
-A help-only Linux x64 SEA can be built with `pnpm prototype:dashboard --node
-/absolute/node22 --output /absolute/new-file`. This technical packaging probe does
-not add WebUI functionality; formal package delivery and macOS execution remain
-unimplemented or unverified.
+The gateway binds only 127.0.0.1, prints its URL and fresh temporary password once,
+and supports local access or an existing SSH forward. The forwarded browser port
+can differ from the listening port. Host/Origin checks do not trust forwarded headers.
+SIGINT/SIGTERM close only this gateway, its sessions and its Server connection.
+
+The current backend checkpoint implements temporary-password login, bounded in-memory
+sessions, per-instance HttpOnly/SameSite cookies, CSRF, fixed workbench RPC and
+per-session execution-device source authorization. Logout closes only that browser
+session. A dispatched mutation whose session closes remains outcome-unknown and is
+never automatically retried. The following checkpoint adds SSE and shared WebUI;
+this backend alone is not yet a usable browser workbench.
+
+Formal release packaging remains unimplemented. The existing Linux SEA tool's
+Dashboard smoke checks only CLI help; it does not embed or verify WebUI assets.

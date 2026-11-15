@@ -4,7 +4,7 @@ const args = process.argv.slice(2);
 const targets = {
   desktop: ["@cwb/server...", "@cwb/desktop...", "@cwb/web"],
   server: ["@cwb/server..."],
-  dashboard: ["@cwb/dashboard", "@cwb/desktop-contracts...", "@cwb/web"],
+  dashboard: ["@cwb/dashboard...", "@cwb/desktop-contracts...", "@cwb/web"],
 };
 if (args.length === 1 && args[0] === "--help") {
   console.info(

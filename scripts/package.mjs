@@ -25,13 +25,13 @@ const plans = {
     technicalPrototype: {
       platform: "linux-x64",
       build: "pnpm prototype:dashboard --node ABSOLUTE_NODE --output ABSOLUTE_FILE",
-      scope: "help-only SEA placeholder; no WebUI",
+      scope: "CLI help smoke only; WebUI assets are not embedded or verified",
     },
     plannedAccess: ["loopback", "ssh-forward"],
     entry: "apps/dashboard/dist/cli.js",
     sources: ["apps/dashboard", "apps/web/src/workbench"],
     capability:
-      "Help-only placeholder; Web hosting, server transport, authentication and lifecycle are not implemented.",
+      "Source CLI authentication and fixed RPC gateway implemented; shared WebUI is the next checkpoint. No release installer is implemented.",
   },
 };
 const args = process.argv.slice(2);

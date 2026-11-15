@@ -1,0 +1,258 @@
+import { createServer, request } from "node:http";
+import { connect } from "node:net";
+import { randomUUID } from "node:crypto";
+import { it, expect } from "vitest";
+import { startDashboard } from "./gateway.js";
+import { dashboardOptions } from "./options.js";
+const secret = "private_server_token_must_never_reach_browser_12345";
+async function fixture() {
+  const instanceId = randomUUID();
+  let calls = 0,
+    release: (() => void) | undefined;
+  const upstream = createServer((req, res) => {
+    void (async () => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined;
+      expect(req.headers.authorization).toBe(`Bearer ${secret}`);
+      const send = (value: unknown) => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(value));
+      };
+      if (req.url === "/connection/identity") return send({ protocolVersion: 1, instanceId, role: "primary" });
+      if (req.url === "/snapshot")
+        return send({
+          sequence: 0,
+          healthy: true,
+          closing: false,
+          engines: [],
+          agents: [],
+          conversations: [],
+          executions: [],
+          pending: [],
+          steering: [],
+        });
+      if (req.url === "/directories/select") return send({ instanceId, path: body.path });
+      if (req.url === "/agents") {
+        calls++;
+        if (body.id === "held")
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        return send(body);
+      }
+      if (req.url === "/conversations") {
+        calls++;
+        return send(body);
+      }
+      res.writeHead(404);
+      res.end();
+    })();
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  const address = upstream.address() as { port: number };
+  const dashboard = await startDashboard({ origin: `http://127.0.0.1:${address.port}`, token: secret });
+  const post = (path: string, value?: unknown, headers: Record<string, string> = {}) =>
+    fetch(dashboard.origin + path, {
+      method: "POST",
+      headers: {
+        origin: dashboard.origin,
+        ...(value === undefined ? {} : { "Content-Type": "application/json" }),
+        ...headers,
+      },
+      ...(value === undefined ? {} : { body: JSON.stringify(value) }),
+    });
+  const login = async () => {
+    const response = await post("/api/login", { password: dashboard.password });
+    expect(response.status).toBe(200);
+    const value = await response.json();
+    return { cookie: response.headers.get("set-cookie")!.split(";")[0]!, "x-cwb-csrf": value.csrfToken };
+  };
+  return {
+    dashboard,
+    post,
+    login,
+    get calls() {
+      return calls;
+    },
+    get release() {
+      return release;
+    },
+    upstream,
+    async close() {
+      release?.();
+      await dashboard.close();
+      await new Promise<void>((resolve) => {
+        upstream.close(() => resolve());
+        upstream.closeAllConnections();
+      });
+    },
+  };
+}
+it("requires same-origin login, private per-session cookies and CSRF, with independent source grants", async () => {
+  const f = await fixture();
+  try {
+    expect((await fetch(f.dashboard.origin + "/api/session")).status).toBe(401);
+    expect(
+      (await f.post("/api/login", { password: f.dashboard.password }, { origin: "http://127.0.0.1:1" })).status,
+    ).toBe(403);
+    expect((await f.post("/api/login", { password: "汉".repeat(f.dashboard.password.length) })).status).toBe(401);
+    const response = await f.post("/api/login", { password: f.dashboard.password });
+    const cookies = response.headers.get("set-cookie")!;
+    expect(cookies).toContain("HttpOnly");
+    expect(cookies).toContain("SameSite=Strict");
+    const a = { cookie: cookies.split(";")[0]!, "x-cwb-csrf": (await response.json()).csrfToken },
+      b = await f.login();
+    const session = await fetch(f.dashboard.origin + "/api/session", { headers: a });
+    expect(session.status).toBe(200);
+    expect(await session.text()).not.toContain(secret);
+    expect(
+      (
+        await f.post(
+          "/api/rpc",
+          { operation: "create-agent", input: { id: "a", engine: "codex" } },
+          { cookie: a.cookie },
+        )
+      ).status,
+    ).toBe(403);
+    expect((await f.post("/api/rpc", { operation: "raw-http", input: { url: "http://evil" } }, a)).status).toBe(400);
+    expect((await f.post("/api/rpc", { operation: "state", input: { unexpected: true } }, a)).status).toBe(400);
+    expect(
+      (await f.post("/api/rpc", { operation: "select-primary-source", input: { purpose: "cwd", path: "/server" } }, a))
+        .status,
+    ).toBe(200);
+    const input = { id: "conversation", agentId: "agent", cwd: "/server" };
+    expect((await (await f.post("/api/rpc", { operation: "create-conversation", input }, b)).json()).statusCode).toBe(
+      400,
+    );
+    expect(f.calls).toBe(0);
+    expect((await (await f.post("/api/rpc", { operation: "create-conversation", input }, a)).json()).ok).toBe(true);
+    expect(f.calls).toBe(1);
+    expect((await f.post("/api/logout", undefined, a)).status).toBe(200);
+    expect((await fetch(f.dashboard.origin + "/api/session", { headers: a })).status).toBe(401);
+    expect((await fetch(f.dashboard.origin + "/api/session", { headers: b })).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it("does not classify a dispatched write as rejected when logout wins its response", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.login(),
+      b = await f.login();
+    const pending = f.post("/api/rpc", { operation: "create-agent", input: { id: "held", engine: "codex" } }, a);
+    await new Promise<void>((resolve, reject) => {
+      let n = 0;
+      const timer = setInterval(() => {
+        if (f.release) {
+          clearInterval(timer);
+          resolve();
+        } else if (++n > 100) {
+          clearInterval(timer);
+          reject(Error("no dispatch"));
+        }
+      }, 10);
+    });
+    await f.post("/api/logout", undefined, a);
+    f.release!();
+    const value = await (await pending).json();
+    expect(value.ok).toBe(false);
+    expect(value).not.toHaveProperty("statusCode");
+    expect(f.calls).toBe(1);
+    expect((await fetch(f.dashboard.origin + "/api/session", { headers: b })).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it("supports SSH forwarded Host ports, rejects raw GET bodies and closes unfinished uploads", async () => {
+  const f = await fixture();
+  try {
+    const forwarded = await new Promise<number>((resolve) => {
+      const bytes = JSON.stringify({ password: f.dashboard.password });
+      const req = request(
+        f.dashboard.origin + "/api/login",
+        {
+          method: "POST",
+          headers: {
+            host: "127.0.0.1:43219",
+            origin: "http://127.0.0.1:43219",
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(bytes),
+          },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode!);
+        },
+      );
+      req.end(bytes);
+    });
+    expect(forwarded).toBe(200);
+    const a = await f.login();
+    const status = await new Promise<number>((resolve) => {
+      const req = request(
+        f.dashboard.origin + "/api/session",
+        { method: "GET", headers: { cookie: a.cookie, "Content-Type": "application/json", "Content-Length": 2 } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode!);
+        },
+      );
+      req.end("{}");
+    });
+    expect(status).toBe(400);
+    const socket = connect(Number(new URL(f.dashboard.origin).port), "127.0.0.1");
+    socket.on("error", (error) => expect((error as NodeJS.ErrnoException).code).toBe("ECONNRESET"));
+    await new Promise<void>((resolve) => socket.once("connect", resolve));
+    socket.write(
+      `POST /api/login HTTP/1.1\r\nHost: ${new URL(f.dashboard.origin).host}\r\nOrigin: ${f.dashboard.origin}\r\nContent-Type: application/json\r\nContent-Length: 10000\r\n\r\n{`,
+    );
+    const closed = new Promise<void>((resolve) => socket.once("close", () => resolve()));
+    await f.dashboard.close();
+    await closed;
+  } finally {
+    await f.close();
+  }
+});
+it("strictly parses all CLI options before any credential read or listener", () => {
+  expect(dashboardOptions(["--help"])).toBeUndefined();
+  expect(dashboardOptions(["start", "--server-connection", "/private.json", "--port", "0"])).toEqual({
+    descriptor: "/private.json",
+    port: 0,
+  });
+  for (const args of [
+    ["start"],
+    ["start", "--server-connection", "relative"],
+    ["start", "--server-connection", "/a", "--port", "-1"],
+    ["start", "--server-connection", "/a", "--port", "70000"],
+    ["start", "--server-connection", "/a", "--server-connection", "/b"],
+    ["start", "--server-connection", "/a", "--host", "0.0.0.0"],
+  ])
+    expect(() => dashboardOptions(args)).toThrow();
+});
+
+it("uses a distinct cookie name for each gateway on the same host", async () => {
+  const f = await fixture();
+  let other: Awaited<ReturnType<typeof startDashboard>> | undefined;
+  try {
+    const address = f.upstream.address() as { port: number };
+    other = await startDashboard({ origin: `http://127.0.0.1:${address.port}`, token: secret });
+    const a = await f.login(),
+      response = await fetch(other.origin + "/api/login", {
+        method: "POST",
+        headers: { origin: other.origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ password: other.password }),
+      });
+    const b = response.headers.get("set-cookie")!.split(";")[0]!;
+    expect(a.cookie.split("=")[0]).not.toBe(b.split("=")[0]);
+    const both = a.cookie + "; " + b;
+    expect((await fetch(other.origin + "/api/session", { headers: { cookie: both } })).status).toBe(200);
+    const logout = await f.post("/api/logout", undefined, { ...a, cookie: both });
+    expect(logout.headers.get("set-cookie")).not.toContain(b.split("=")[0]);
+    expect(logout.headers.get("clear-site-data")).toBeNull();
+    expect((await fetch(other.origin + "/api/session", { headers: { cookie: both } })).status).toBe(200);
+  } finally {
+    await other?.close();
+    await f.close();
+  }
+});

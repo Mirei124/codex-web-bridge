@@ -181,8 +181,7 @@ if (target === "server") {
   const reply = JSON.parse(smoke.stdout.trim());
   if (reply.ok !== true || reply.operation !== "status" || reply.status?.phase !== "stopped")
     throw Error("Unexpected Server SEA smoke receipt");
-} else if (!smoke.stdout.includes("scaffold only"))
-  throw Error("Dashboard SEA no longer reports its placeholder scope");
+} else if (!smoke.stdout.includes("CWB Dashboard CLI")) throw Error("Unexpected Dashboard SEA help receipt");
 await copyFile(binary, output, require("node:fs").constants.COPYFILE_EXCL);
 await chmod(output, 0o700);
 const report = {
@@ -200,7 +199,8 @@ const report = {
   isolatedEntrySmoke: "passed; no Node on PATH, no source modules",
   optionalNativeAccelerators: "excluded; JS/WASM fallback requires runtime verification",
   injectionLog: injection.trim(),
-  dashboardCapability: target === "dashboard" ? "help-only; no WebUI" : undefined,
+  dashboardCapability:
+    target === "dashboard" ? "CLI help smoke only; WebUI assets are not embedded or verified" : undefined,
 };
 await writeFile(join(work, "report.json"), JSON.stringify(report, null, 2), { mode: 0o600 });
 console.info(JSON.stringify(report, null, 2));

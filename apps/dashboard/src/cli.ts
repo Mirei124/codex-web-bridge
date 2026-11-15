@@ -1,15 +1,45 @@
 #!/usr/bin/env node
-const args = process.argv.slice(2);
-if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-  console.info(`CWB Dashboard CLI — scaffold only
+import { dashboardOptions } from "./options.js";
+import { readServerDescriptor } from "@cwb/server-connection";
+import { startDashboard } from "./gateway.js";
+const usage = `CWB Dashboard CLI
 
-Usage: cwb-dashboard --help
+Usage: cwb-dashboard start --server-connection /absolute/private-connection.json [--port PORT]
+       cwb-dashboard --help
 
-The future Dashboard will host the shared browser workbench and connect to a Server.
-Web hosting, transport, authentication and lifecycle are not implemented.
-This placeholder does not listen on a port, connect to a server or read credentials.`);
-} else {
-  console.error("CWB Dashboard is not implemented. Use --help to inspect the current scope.");
-  process.exitCode = 2;
+Connects one existing primary Server. Dashboard listens only on 127.0.0.1;
+access locally or through SSH forwarding. Credentials remain in the gateway.
+A fresh temporary password is printed once per start. Closing Dashboard only
+disconnects its clients; it never stops the independent Server.
+The browser workbench is added by the following implementation checkpoint.`;
+async function main() {
+  let options;
+  try {
+    options = dashboardOptions(process.argv.slice(2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Invalid Dashboard options");
+    process.exitCode = 2;
+    return;
+  }
+  if (!options) {
+    console.info(usage);
+    return;
+  }
+  try {
+    const credentials = readServerDescriptor(options.descriptor),
+      dashboard = await startDashboard({ ...credentials, port: options.port });
+    console.info(`Dashboard listening at ${dashboard.origin}\nTemporary password: ${dashboard.password}`);
+    const stop = () => {
+      void dashboard.close().catch(() => {
+        console.error("Dashboard shutdown could not be confirmed");
+        process.exitCode = 1;
+      });
+    };
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+  } catch {
+    console.error("Dashboard could not verify its primary Server or start its loopback listener");
+    process.exitCode = 1;
+  }
 }
-export {};
+void main();
