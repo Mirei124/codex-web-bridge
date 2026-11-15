@@ -1140,3 +1140,27 @@ HTTPS反代、Host/Origin/CSRF/Cookie隔离、不泄漏上游token或私有路�
 更换Server实例不静默采用。缺资源/坏hash/超预算/越界引用在凭据和连接前拒绝，资产
 相对图/HEAD/CSP保持。最终发布覆盖、并发、notice和环境路径canary单列验证。
 macOS与Electron安装包继续后续承接，不自动部署/发布外部渠道。
+
+### D1 验收：共享资产快照与可启动技术单文件
+
+源码和 SEA 使用同一份 manifest 可达图、HTML 引用及预算校验；只服务私有克隆的
+HTML/JS/CSS Buffer。SEA index 受固定 SHA256 约束，逐资源核对 size/hash，运行时
+不解压资产、不回退到源码 dist。start 在读取连接 descriptor 之前验证资产；help
+仍可独立使用。资源数量统一限制为200个加HTML，避免源码接受而嵌入后拒绝。
+
+Root 独立运行技术 Dashboard binary（官方 Node22.22.1）时，将 PATH 设为不存在
+目录、cwd/HOME 放入自有私有夹具，连接此前最终 c0c5… Server。实际 HTML+JS/CSS、
+HEAD、每次新 nonce/CSP、私有 manifest/源码路径404、登录/HttpOnly、真实传输 Host、
+Origin/CSRF、只读浏览器和不泄漏 Server token 检查通过。保持真实 SSE reader 打开，
+最终技术binary SHA256 `ba3f266aa029d25bfdd1a7e390f37dd400a7e1b2018dac84f0ad1630aa3e2c30`，
+SIGTERM 后29ms退出0，独立 Server仍可请求。此为技术二进制运行证据，不将 help
+smoke 或有源码宿主上的 PATH 隔离声称为最终无源码平台验收；D2另验最终发布 hash。
+公共 builder 改动后正式 Server 重新构建，binary SHA256 仍精确为 c0c5a5e9…73e5f7。
+
+D1 不声明正式 Dashboard 发布完成；D2继续私有fresh编译、实际UI声明/依赖来源及
+最终五文件发布，然后在无系统Node/源码的Debian容器和真实Chromium验收。
+
+同一D1最终binary另经实际HTTPS本机反代验证：自有测试CA正常校验，Secure/HttpOnly/
+SameSiteStrict、外部/后端不同端口、Host/Origin/CSRF、forwarded headers无授权、
+SSE及空body logout均通过。D1源码提交e3ef558，Dashboard30测试、SEA28通过/1真实
+publicCLI集成未设基底而skip，build:dashboard、全仓格式/13workspace类型通过。
