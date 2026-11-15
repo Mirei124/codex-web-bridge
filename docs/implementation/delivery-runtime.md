@@ -972,3 +972,38 @@ Gateway、测试服务与自有 SSH 夹具正常结束。
 用户已回答依赖随包问题：内置 Node/SQLite/服务端 SDK，原生 CLI 与登录自备，正式
 依据见产品决定。下一步 C 可继续正式 Linux Server package；macOS、Dashboard 和
 Electron 包仍独立承接，Memory/上下文加工继续后置。
+
+### C 的实施收敛：正式 Linux Server 构建
+
+依赖决定已确认，分两个绿检查点继续，不扩为安装器或外部发布：
+
+- C1 抽出共用 Node SEA builder，保留原 prototype 命令；正式 profile 在执行基底前核对
+  受审白名单 SHA256，复制至私有 staging 后只执行该固定副本。固定 linux-x64、
+  Node 22.22.1/ABI127/isSea=false，核对 SQLite ELF/ABI、同一 Node 内存 SQL 实测和
+  动态库需求；显式 binutils 构建依赖不隐藏忽略。保留 smoke 的 exit/signal 和有界诊断，
+  不允许通过 stderr 为空掩盖 SIGSEGV，不将 smoke 当完整平台验收。
+- C2 接 `package:server --target linux-x64 --node ABS --output-dir ABS_NEW_DIR`，保留
+  --plan，其他正式平台和 Dashboard/Electron 仍明确 gate。输出独立 binary、SHA256、
+  manifest、运行说明与原始第三方 notice。记录 bundle/lock/native/base 的真实 hash、
+  输入/依赖版本、缓存策略、外置工具和没有打包用户数据的边界，不给未知许可自写结论。
+
+正式 base 已独立从 Node 官方 HTTPS 归档和 SHASUMS256.txt 核对：
+node-v22.22.1-linux-x64.tar.xz 的 SHA256 为
+`9a6bc82f9b491279147219f6a18add1e18424dce90d41d2a5fcd69d4924ba3aa`；
+归档内 bin/node 与现有授权 Docker 镜像的 Node 文件均为
+`243fd8938011479f41b3de101842150fa990f33fbbb3f7aabd330857f2d79e1d`。
+镜像来源为 node@sha256:9c2c405e3ff9b9afb2873232d24bb06367d649aa3e6259cbe314da59578e81e9。
+builder 的受审来源清单固定这些事实，不接受调用者任意自报的可信 hash/来源；不自动
+下载引擎。更新 base 另行更新清单并复验，不把当前官方基底规则替换为“所有 Node22”。
+
+发布先在同 parent 私有 staging 完成构建和验证，再 exclusive mkdir 预留全新目标；
+逐文件 EXCL/hardlink 不覆盖发布，manifest 最后作为完成标识。失败仅按原 inode 回滚
+本次文件/空目录，不删除并发增加的外部内容；已有目标包括空目录/symlink 均拒绝。
+这是逐文件无覆盖与失败回滚，不声称整组瞬时原子，也不引入 renameat2/FFI。
+
+Node、SQLite、服务端 SDK 内置；Codex/Claude 与登录外置。SSH 指纹扫描使用系统
+ssh-keyscan，Git 工作区使用系统 Git；相应功能的外部工具依赖须在清单/运行说明中
+准确列出，不暗示整个产品无需任何系统工具。Root 使用最终 binary hash 在独立 Debian12
+uid1000/glibc2.36、无源码/node_modules/系统Node PATH环境，验证双原生 CLI 受控
+模型/原历史、SQLite重启、worker/primary自启动与严格停止、真实SSH单文件路径、
+本机UDS提供者和缓存失败边界。正式macOS不能沿用Linux /proc加载证明。
