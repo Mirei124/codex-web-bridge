@@ -17,9 +17,14 @@ It does not try to track implementation detail.
 - [Engineering Conventions](./engineering-conventions.md)
 - [Source Map](./source-map.md)
 
+## Delivery and Current Status
+
+- [Three-artifact reorganization and legacy cleanup](implementation/delivery-reorganization.md)
+- [Product status and remaining gaps](implementation/product-status-2026-11-15.md)
+
 ## Product Discovery
 
-- [Product discussion and feature confirmation](./product/README.md) — scope decisions and staged Demo planning for the future Electron application. These documents describe proposed behavior; they are not implementation claims.
+- [Product discussion and feature confirmation](./product/README.md) — scope decisions and staged Demo planning for the Electron, Server CLI and browser-workbench product. These documents describe proposed behavior; they are not implementation claims.
 
 ## Source of Truth
 
@@ -29,5 +34,7 @@ Implementation truth lives in:
 - `apps/web/src`
 - `packages/remote-runtime/src`
 - `packages/storage/src`
-- `packages/protocol/src`
+- `packages/runtime-core/src`
+- `apps/desktop/src`
+- `apps/dashboard/src`
 - `AGENTS.md`

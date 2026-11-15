@@ -10,10 +10,10 @@ Web request, packaging, deployment, or settings behavior.
   is implemented and its relevant checks pass, create a Git commit before starting
   the next independent portion. Do not commit known-broken or partial states merely
   to create a checkpoint.
-- Route `ServerEvent` values through the shared event-to-thread-ID logic. Events such
-  as `thread.updated` carry the ID in `event.thread.id`, while message, request,
-  terminal, and error events carry it in `event.threadId`. When adding an event
-  variant, update the shared routing logic and regression tests.
+- Route `RuntimeServiceEvent` values through `runtimeServiceEventConversationId`.
+  Conversation updates carry identity in `event.conversation.id`; execution, request,
+  steering and tool events use `event.conversationId`. Agent/project events have no
+  conversation ID. Update the shared routing helper and regression tests for new variants.
 - Keep explicit lifecycle operations strict. If a user asks to stop, exit, delete, or
   destroy a remote resource, propagate failure and update persisted state only after
   success. Reserve best-effort error suppression for rollback and shutdown cleanup.
@@ -25,19 +25,14 @@ Web request, packaging, deployment, or settings behavior.
   memory; mutate either only after the confirmed fingerprint has been accepted.
 - Pass user-provided remote environment values through the argument-based
   `commandLine`/`shellQuote` path. Never interpolate proxy URLs or other external
-  values into tmux command strings.
-- Treat host and thread PATH prefixes as literal lists of absolute directories.
-  Compose thread prefix, then host prefix, then remote PATH. Resolve Codex to an
-  absolute path during prerequisite checks and use that path in every tmux pane
-  command.
-- Deleting a bridge thread is different from exiting its remote session. Detach the
-  local runtime before deleting the database record, but leave the remote tmux
-  session and Codex history untouched.
+  values into remote shell command strings.
+- Resolve configured execution programs to absolute paths; do not reinterpret user
+  paths or environment values as shell syntax.
 - Web requests with an empty body must not send `Content-Type: application/json`.
   Fastify rejects empty JSON bodies before lifecycle handlers can run.
-- Start bridge-managed Codex app-server and viewer processes with
-  `-c check_for_update_on_startup=false`; do not mutate the remote user's global
-  Codex configuration to suppress bridge terminal upgrade prompts.
+- Start application-managed Codex app-server processes with
+  `-c check_for_update_on_startup=false`; do not mutate the execution user's global
+  Codex configuration to suppress update prompts.
 - Keep repository-wide formatting centralized in the root Prettier config and root
   `pnpm format` / `pnpm format:check` scripts.
 

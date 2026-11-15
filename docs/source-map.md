@@ -1,233 +1,65 @@
 # Source Map
 
-This document is for fast source-code navigation.
-
-Use it when you already know the symptom or feature area and want the shortest path
-to the relevant code.
-
-## Top-Level Areas
-
-### `apps/server/src`
-
-Bridge daemon and coordination layer.
-
-Primary responsibilities:
-
-- CLI entry points and command parsing
-- Fastify HTTP API
-- WebSocket event delivery
-- daemon lifecycle
-- mapping runtime failures into bridge/API errors
-
-Start here for:
-
-- login, session, CSRF, origin, and proxy behavior
-- host CRUD and thread CRUD API behavior
-- daemon start/stop/restart behavior
-- CLI flags not taking effect
-- runtime failures shown in the dashboard or CLI
-
-Important files:
-
-- [`apps/server/src/cli.ts`](../apps/server/src/cli.ts)
-  CLI entry point, daemon start/restart/config handling
-- [`apps/server/src/cli-command.ts`](../apps/server/src/cli-command.ts)
-  CLI grammar and option parsing
-- [`apps/server/src/server.ts`](../apps/server/src/server.ts)
-  HTTP routes, auth/session checks, origin validation, WebSocket upgrade
-- [`apps/server/src/runtime-manager.ts`](../apps/server/src/runtime-manager.ts)
-  bridge-side runtime orchestration across SSH, tmux, and Codex app-server
-- [`apps/server/src/control.ts`](../apps/server/src/control.ts)
-  local control socket that powers the CLI against the daemon
-- [`apps/server/src/daemon.ts`](../apps/server/src/daemon.ts)
-  daemon bootstrap and shutdown path
-- [`apps/server/src/host-key.ts`](../apps/server/src/host-key.ts)
-  SSH host-key verification and confirmation flow
-
-### `apps/web/src`
-
-Browser dashboard.
-
-Primary responsibilities:
-
-- login screen
-- host and thread UI
-- settings UI
-- notifications, unread state, and browser interaction
-- terminal and screenshot UI
-
-Start here for:
-
-- dashboard rendering bugs
-- wrong request payloads from the browser
-- form defaults and browser-side validation
-- notification/toast behavior
-- terminal input/output UI behavior
-
-Important files:
-
-- [`apps/web/src/App.tsx`](../apps/web/src/App.tsx)
-  main dashboard state, forms, notifications, thread interactions
-- [`apps/web/src/api.ts`](../apps/web/src/api.ts)
-  browser request wrapper and request payloads
-- [`apps/web/src/useThreadEvents.ts`](../apps/web/src/useThreadEvents.ts)
-  event socket lifecycle
-- [`apps/web/src/Terminal.tsx`](../apps/web/src/Terminal.tsx)
-  terminal widget integration
-
-### `packages/remote-runtime/src`
-
-Remote execution primitives over SSH and tmux.
-
-Primary responsibilities:
-
-- SSH command execution
-- PATH prefix injection
-- tmux session creation and teardown
-- Codex app-server and viewer pane startup
-- terminal streaming and screenshots
-
-Start here for:
-
-- remote program lookup failures
-- PATH / prepend-path behavior
-- tmux startup failures
-- `codex app-server` startup failures
-- terminal capture and screenshot issues
-
-Important files:
-
-- [`packages/remote-runtime/src/index.ts`](../packages/remote-runtime/src/index.ts)
-  SSH execution, tmux runtime, remote process startup
-
-### `packages/storage/src`
-
-Bridge persistence layer.
-
-Primary responsibilities:
-
-- SQLite schema
-- migrations
-- host/thread/message/request/session persistence
-
-Start here for:
-
-- data not being saved or loaded correctly
-- migration issues
-- SQLite driver behavior
-- host/thread record shape mismatches
-
-Important files:
-
-- [`packages/storage/src/index.ts`](../packages/storage/src/index.ts)
-  schema, migrations, read/write operations
-
-### `packages/codex-client/src`
-
-Typed JSON-RPC bridge to `codex app-server`.
-
-Primary responsibilities:
-
-- WebSocket connection to app-server
-- JSON-RPC request/response handling
-- thread/start, thread/resume, turn/start, interrupt, and approval responses
-
-Start here for:
-
-- Codex app-server protocol mismatches
-- request timeout behavior
-- event/request parsing from app-server
-
-Important files:
-
-- [`packages/codex-client/src/index.ts`](../packages/codex-client/src/index.ts)
-
-### `packages/protocol/src`
-
-Shared browser/server/control request and event types.
-
-Start here for:
-
-- payload shape mismatches between web and server
-- event type changes that must stay consistent across layers
-
-Important files:
-
-- [`packages/protocol/src/index.ts`](../packages/protocol/src/index.ts)
-
-### `packages/config/src`
-
-Daemon config file loading and validation.
-
-Start here for:
-
-- config parsing
-- data directory layout
-- public origin / bind host persistence
-
-Important files:
-
-- [`packages/config/src/index.ts`](../packages/config/src/index.ts)
-
-## Common Tasks
-
-### Add or change a CLI option
-
-Usually touch:
-
-- [`apps/server/src/cli-command.ts`](../apps/server/src/cli-command.ts)
-- [`apps/server/src/cli.ts`](../apps/server/src/cli.ts)
-- related API or runtime file if the option affects behavior
-
-### Debug host add / host edit failures
-
-Usually inspect in this order:
-
-- [`apps/web/src/App.tsx`](../apps/web/src/App.tsx)
-- [`apps/web/src/api.ts`](../apps/web/src/api.ts)
-- [`apps/server/src/server.ts`](../apps/server/src/server.ts)
-- [`packages/storage/src/index.ts`](../packages/storage/src/index.ts)
-- [`apps/server/src/host-key.ts`](../apps/server/src/host-key.ts)
-
-### Debug thread create / resume failures
-
-Usually inspect in this order:
-
-- [`apps/server/src/server.ts`](../apps/server/src/server.ts)
-- [`apps/server/src/runtime-manager.ts`](../apps/server/src/runtime-manager.ts)
-- [`packages/remote-runtime/src/index.ts`](../packages/remote-runtime/src/index.ts)
-- [`packages/codex-client/src/index.ts`](../packages/codex-client/src/index.ts)
-
-### Debug remote PATH / binary lookup issues
-
-Usually inspect in this order:
-
-- [`apps/server/src/runtime-manager.ts`](../apps/server/src/runtime-manager.ts)
-- [`packages/remote-runtime/src/index.ts`](../packages/remote-runtime/src/index.ts)
-- [`AGENTS.md`](../AGENTS.md)
-
-### Debug browser notifications or unread badges
-
-Usually inspect in this order:
-
-- [`apps/web/src/App.tsx`](../apps/web/src/App.tsx)
-- [`apps/web/src/useThreadEvents.ts`](../apps/web/src/useThreadEvents.ts)
-- [`apps/server/src/server.ts`](../apps/server/src/server.ts)
-- [`packages/protocol/src/index.ts`](../packages/protocol/src/index.ts)
-
-### Debug terminal input/output problems
-
-Usually inspect in this order:
-
-- [`apps/web/src/Terminal.tsx`](../apps/web/src/Terminal.tsx)
-- [`apps/web/src/App.tsx`](../apps/web/src/App.tsx)
-- [`apps/server/src/runtime-manager.ts`](../apps/server/src/runtime-manager.ts)
-- [`packages/remote-runtime/src/index.ts`](../packages/remote-runtime/src/index.ts)
-
-## Distinction Between Source and Build Output
-
-- edit `src/` files
-- treat `dist/` as generated output
-- when behavior differs between Node tests and the standalone binary, inspect both:
-  - source logic in `src/`
-  - pkg snapshot and native-addon behavior in the binary build
+This map follows the new runtime and workbench. The old Bridge CLI/daemon/tmux UI is superseded;
+Git history and implementation records preserve its previous design. Build/package scaffolding is tracked
+in [delivery reorganization](implementation/delivery-reorganization.md).
+
+## Execution, API and lifecycle
+
+| Area                                        | Start here                                                                                |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Server CLI and managed service              | `apps/server/src/runtime/cli.ts`, `bootstrap.ts`, `service-daemon.ts`                     |
+| Service assembly and engine execution       | `apps/server/src/runtime/service.ts`                                                      |
+| API authentication and feature registration | `apps/server/src/runtime/api.ts`                                                          |
+| Queue and engine contracts                  | `packages/runtime-core/src`                                                               |
+| Native Codex RPC and process adapter        | `packages/codex-client/src`, `packages/codex-runtime/src`                                 |
+| Native Claude adapter                       | `packages/claude-runtime/src`                                                             |
+| SQLite and feature ledgers                  | `packages/storage/src/sqlite.ts`, `runtime.ts`, `groups.ts`, `browsers.ts`, `projects.ts` |
+| SSH transport and quoting                   | `packages/remote-runtime/src`                                                             |
+
+## Server features
+
+Paths below are relative to `apps/server/src/runtime`.
+
+| Feature                                                                     | Directory/files                                                   |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Device registration, SSH lifecycle, instance-bound proxy and write journals | `remotes/`                                                        |
+| Application-owned profiles, native import and read-only receipts            | `engine-configuration/`                                           |
+| Agent prompt and Memory files                                               | `agent-files.ts`                                                  |
+| Skills and private MCP resources                                            | `resources/`                                                      |
+| Knowledge Markdown and conflict handling                                    | `knowledge-files.ts`, `knowledge-service.ts`, `markdown-files.ts` |
+| Cron timing, admission and durable manual receipts                          | `cron/`                                                           |
+| Group coordinator, member tools and remote workers                          | `groups/`                                                         |
+| Browser tools, ownership, continuation and reconciliation                   | `browser/`                                                        |
+| Projects                                                                    | `projects/`                                                       |
+| Read-only file/Git workspace                                                | `workspaces/`                                                     |
+
+## Frontend and Electron
+
+| Area                                                               | Start here                                                                       |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Workbench assembly and navigation                                  | `apps/web/src/workbench/Workbench.tsx`, `main.tsx`                               |
+| Client state and event projections                                 | `apps/web/src/workbench/client.ts`, `use-workbench.ts`                           |
+| Narrow desktop transport                                           | `apps/web/src/workbench/desktop-bridge.ts`, `remote-bridge.ts`, `wire-result.ts` |
+| Feature pages and page-independent draft/unknown-operation clients | `apps/web/src/workbench/features/`                                               |
+| UI primitives and theme                                            | `apps/web/src/workbench/components/`, `workbench.css`                            |
+| Electron entry, permissions and native selection                   | `apps/desktop/src/main.ts`, `preload.ts`                                         |
+| Owned server process and structured errors                         | `apps/desktop/src/runtime-host.ts`, `operation-errors.ts`                        |
+| Window composition and explicit quit                               | `apps/desktop/src/workbench-window.ts`, `quit-controller.ts`                     |
+| Browser process, scoped CDP, input shield and presentation         | `apps/desktop/src/browser/`                                                      |
+| Current client capability contracts                                | `packages/desktop-contracts/src`                                                 |
+
+`apps/web/src/demo` is a reference experience. It must not be used as evidence that Dashboard transport,
+service authentication or actual engine operations have been implemented.
+
+## Delivery
+
+- `apps/desktop`: existing Electron host and its delivery target.
+- `apps/server`: actual Server CLI runtime and deployment target.
+- `apps/dashboard`: scaffold for a browser-workbench gateway; its real connection behavior is pending design.
+- `packaging/{desktop,server,dashboard}`: distinct package boundaries and pending choices.
+- Root `package.json`: supported development/build/package entry points after cleanup.
+
+For current feature completion and remaining work, use
+[the product status review](implementation/product-status-2026-11-15.md) and the latest
+[reorganization record](implementation/delivery-reorganization.md), not the existence of a UI control.

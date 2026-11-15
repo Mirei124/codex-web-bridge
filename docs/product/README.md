@@ -89,3 +89,9 @@ Electron链路见[ChatGPT登录导入](../implementation/chatgpt-auth-import.md)
 - 2026-11-10：用户确认引擎配置改为初始化可导入原生配置、之后应用自主维护，覆盖 cc-switch 必须复用约束；见[本日决定](decisions-2026-11-10.md)。
 
 - 2026-11-11：[推理档位默认规则](decisions-2026-11-11.md)：未指定时使用引擎模型目录返回的默认值，未知模型要求手动选择，执行前保存实际值供安全重试复用。
+
+## 当前交付方向（2026-11-15）
+
+Electron（Linux/macOS）、独立 Server CLI 和 Dashboard CLI 浏览器工作台。先完成结构与
+打包脚手架、旧版清理，再讨论具体交付和 Web 能力。
+[本轮决定](decisions-2026-11-15.md) · [结构整理](../implementation/delivery-reorganization.md)。

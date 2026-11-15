@@ -1,17 +1,21 @@
 # Engineering Conventions
 
+The active product is the modular runtime and workbench. Sections explicitly marked
+as historical describe the retired Bridge and must not reintroduce its execution or
+packaging path. Current delivery scaffolding is documented in
+[delivery reorganization](implementation/delivery-reorganization.md).
+
 This file keeps only repo-specific pitfalls that have already caused bugs or regressions.
 
 ## Lifecycle Pitfalls
 
-- Deleting a bridge thread is not the same as exiting its remote session. Delete must detach local bridge state and leave remote tmux and Codex history intact.
 - Explicit stop, exit, destroy, password-change restart, and daemon restart paths must treat remote shutdown as strict, not best-effort. Persisted state should change only after the explicit lifecycle action succeeds.
 - First-run startup that generated a one-time password is transactional. If startup fails before the password is delivered, roll back only the config created by that startup attempt.
 - A fresh `thread/start` has no resumable rollout until the first accepted turn. Do not assume a viewer pane or `codex resume` target exists yet.
 
 ## Event And Projection Pitfalls
 
-- `ServerEvent` variants do not all carry thread identity in the same field. Update shared thread-routing logic whenever a new event shape is added, or WebSocket and CLI subscribers will diverge.
+- `RuntimeServiceEvent` variants carry conversation identity in different fields. Use `runtimeServiceEventConversationId` and update its regression tests when extending the protocol; Agent/project events have no conversation ID.
 - Persist pending requests and resolve them carefully across reconnect boundaries. Connection changes can invalidate outstanding interactions.
 - For control and CLI surfaces, prefer actionable Fastify response `message` values over generic HTTP `error` text.
 
@@ -28,7 +32,7 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
   directory paths when an SSH password is short. Filter only text payload fields;
   preserve protocol/control fields and verify short credentials through real HTTP.
 
-## Terminal Pitfalls
+## Historical Bridge Terminal Pitfalls
 
 - Fresh threads can stay headless. Screenshot, terminal input, and takeover flows must prepare the viewer lazily.
 - Standalone control bytes should go through tmux key semantics, while ordinary text and multi-byte escape sequences should stay intact as one raw payload.
@@ -75,7 +79,7 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 These notes are not required for every task, but they should be checked when touching
 the related subsystem.
 
-### Startup And Lifecycle
+### Historical Bridge Startup And Lifecycle
 
 - Treat first-run configuration that contains a generated, one-time credential as
   part of daemon startup. If startup fails before the credential can be delivered,
@@ -116,7 +120,7 @@ the related subsystem.
   variant separators like tabs, spaces, or underscores and should ignore unrelated
   surrounding lines when possible.
 
-### Terminal And Viewer
+### Historical Bridge Terminal And Viewer
 
 - Fresh Codex threads may remain headless until terminal functionality is requested.
   Screenshot, takeover, and terminal input paths must prepare the viewer pane and
@@ -167,6 +171,9 @@ the related subsystem.
 - Keep public-IP examples generic in deploy snippets and certificate paths. Replace
   hardcoded production addresses with placeholders so example files do not leak
   environment-specific values or get copied into the wrong deployment.
+  The following pkg notes are historical: the old pkg build scripts have been retired.
+  They are not a supported packaging path for the new Server or Electron product.
+
 - Build pkg executables from a Node-targeted bundle so workspace TypeScript exports
   and top-level await do not depend on pkg's CommonJS transformer. Keep native modules
   external to the bundle and list their resolved `.node` files as pkg assets relative

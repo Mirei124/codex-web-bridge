@@ -1,202 +1,112 @@
-# Codex Web Bridge
+# CWB Workbench
 
-The modular Electron workbench is now available as a development entry alongside the existing bridge. See [desktop runtime](docs/implementation/desktop-runtime.md) for setup, process boundaries, and current scope. With a system Electron executable: `CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm desktop:dev`.
+一个由服务端负责执行的 Agent 工作台，支持 Codex/Claude、项目与会话、群聊协作、Skills/MCP、
+知识库、定时计划、SSH 执行设备和同设备浏览器接管。
 
-Codex Web Bridge is a single-user bridge daemon, web dashboard, and CLI for running Codex sessions on local or remote machines over SSH.
+项目正在按三种交付物组织。**当前提供源码构建与打包脚手架，尚未提供正式安装包或可用的
+Dashboard Web 服务。** 已实现的主要交互在 Electron 新版工作台中使用。
 
-It keeps Codex running inside persistent `tmux` sessions, exposes structured conversation events in the browser, and lets you manage threads without moving your code or Codex credentials onto the bridge host.
+| 交付物                       | 目录                      | 当前状态                                                           |
+| ---------------------------- | ------------------------- | ------------------------------------------------------------------ |
+| Electron（Linux/macOS 目标） | `apps/desktop`            | 已有真实工作台；首批 Linux x64/macOS arm64，安装格式与资源携带待定 |
+| Server CLI                   | `apps/server/src/runtime` | 已有执行服务、回环 API 和 SSH 托管服务控制；安装分发待实现         |
+| Dashboard CLI                | `apps/dashboard`          | 仅帮助/占位入口，WebUI 托管、认证和 Server 连接尚未实现            |
+| 共用工作台前端               | `apps/web/src/workbench`  | 已接 Electron 窄桥；浏览器 transport 后续接入                      |
 
-<p align="center">
-  <img src="assets/dashboard.png" alt="Codex Web Bridge dashboard" width="720">
-</p>
+旧版 Bridge/tmux 产品入口及旧 pkg 打包链路已清理；它们不是新版 Server 或 Dashboard 的
+实现。原交互 Demo 仅作参考，不是可用的浏览器产品。
 
-## What It Does
+## 开发环境
 
-- Run Codex on any SSH-reachable machine.
-- Manage threads from a browser or CLI.
-- Stream structured Codex output instead of scraping terminal text.
-- Resume surviving sessions after SSH disconnects or daemon restarts.
-- Keep dashboard state in a local SQLite database.
+- Node.js 22.13+、pnpm 11；依赖安装需要相应平台的原生模块支持。
+- 使用引擎功能时安装对应 Codex/Claude 原生 CLI。应用显式导入配置后独立管理，不写回
+  原生配置；ChatGPT 登录由用户执行原生登录，再重新读取 auth.json。
+- Electron 开发可使用依赖提供的 Electron，或通过 `CWB_ELECTRON_EXECUTABLE` 指定系统版本。
+- 内嵌浏览器自动化当前需要原生 agent-browser 0.38.2；可用
+  `CWB_AGENT_BROWSER_EXECUTABLE` 指定其绝对路径。随包策略尚未决定。
 
-## How It Works
-
-The bridge daemon runs on one machine and connects to target machines over SSH. Each bridge thread maps to one remote `tmux` session:
-
-- One pane runs `codex app-server`.
-- A viewer pane is attached on demand after the first accepted turn.
-- The browser talks to the daemon over HTTP and WebSocket.
-- The CLI talks to the daemon over a private Unix socket.
-
-```text
-Browser ──HTTP/WS──> Bridge Daemon ──SSH──> tmux ──> codex app-server
-                    │                       └──> codex resume viewer
-                    ├── CLI via Unix socket
-                    └── SQLite state
+```sh
+pnpm install --frozen-lockfile
+pnpm build:server
+pnpm build:desktop
+pnpm build:dashboard
 ```
 
-## Who This Is For
+三个 build 命令分别构建对应源码输出，**不会生成安装包**。`build:dashboard` 构建占位 CLI
+及共用前端，不意味着浏览器可以直接完成 Electron 的功能。
 
-Use Codex Web Bridge if you want:
+## 运行已有 Electron 工作台
 
-- a lightweight self-hosted dashboard for Codex sessions
-- persistent remote sessions that survive your local disconnects
-- SSH-based execution without putting Codex login state on the bridge host
-- both browser and CLI control over the same session inventory
-
-## Prerequisites
-
-Bridge host:
-
-- Linux
-- Node.js 22.13+
-- pnpm 11
-
-Target machine:
-
-- SSH server
-- `tmux`
-- `codex` CLI available in `PATH` or reachable through a configured prepend path
-
-## Quick Start
-
-### 1. Install and build
-
-```bash
-git clone <repository-url> codex-web-bridge
-cd codex-web-bridge
-pnpm install
-pnpm build
+```sh
+pnpm desktop:dev
 ```
 
-### Standalone binary
+如使用系统 Electron：
 
-Build a self-contained executable:
-
-```bash
-pnpm build:binary
-./release/codex-web-bridge-linux-x64-gnu help
+```sh
+CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm desktop:dev
 ```
 
-### 2. Start the daemon
+默认应用数据目录为系统 appData 下的 `cwb_workbench`，可用 `CWB_DESKTOP_DATA_DIR` 覆盖。
+不要把旧版数据库当作新版初始化数据；本项目不迁移旧会话或同步原生 CLI 历史。
+当前平台能力和实机证据见[桌面运行时](docs/implementation/desktop-runtime.md)。Linux 检查
+通过不代表 macOS 或 Windows 已验收；Windows 引擎进程树确认停止目前不受支持。
 
-```bash
-pnpm cwb start
-pnpm cwb dashboard
+## Server CLI
+
+实际入口为 `apps/server/dist/runtime/cli.js`；构建后 `pnpm cwb` 也指向同一入口。
+必须显式提供数据目录和 token 文件。使用独立测试目录的运行示例：
+
+```sh
+node apps/server/dist/runtime/cli.js \
+  --data-dir /absolute/path/to/runtime-data \
+  --token-file /absolute/path/to/runtime-data/token
 ```
 
-On first start, the daemon generates a dashboard password and prints it once. Only the password hash is stored.
+远端服务保持回环监听，通过 SSH 转发访问；托管服务使用相同入口下的
+`service start|status|stop`。参数、私有文件及严格停止要求见
+[远端服务](docs/implementation/remote-runtime.md)。目前不是执行一次安装脚本即可完成的分发包。
 
-By default the dashboard listens on `http://127.0.0.1:3210`.
+任务、队列和 Cron 属于执行服务。未知副作用不自动重放；SSH 断开不表示远端任务已停止。
+Dashboard 与独立 Server 的客户端退出策略尚待设计，本轮没有改变当前 Electron 的停止行为。
 
-### 3. Add a host
+## Dashboard 占位入口
 
-```bash
-pnpm cwb host add user@target-machine --password
+```sh
+node apps/dashboard/dist/cli.js --help
 ```
 
-The CLI verifies the SSH host key before the host is saved.
+其余启动参数目前返回非零退出码，并说明尚未实现；不会监听端口、连接服务或读取凭据。
+不要使用已删除的旧 Web/登录入口替代它。
 
-### 4. Create a thread
+## 打包脚手架
 
-In the dashboard:
-
-- log in
-- add or select a host
-- create a thread with an absolute working directory
-
-Or from the CLI:
-
-```bash
-pnpm cwb thread create --host machine-a --cwd /srv/project
-pnpm cwb thread send THREAD_ID --text "Review the project structure"
-pnpm cwb thread wait THREAD_ID
+```sh
+pnpm package:desktop --plan
+pnpm package:server --plan
+pnpm package:dashboard --plan
 ```
 
-## Main User Flows
+只有显式 `--plan` 输出边界说明，包含真实源码入口、未定事项和 `artifactCreated: false`。
+省略 `--plan` 时明确失败，不创建可执行文件、压缩包或安装器。计划位于
+`packaging/desktop`、`packaging/server`、`packaging/dashboard`。
 
-### Create a new session
+当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64，Dashboard 限本机或 SSH 转发。
+下一阶段讨论安装格式、原生资源携带与解包、Web 认证与连接、浏览器宿主和多客户端
+生命周期后，再实施具体交付能力。不默认增加公共云账号、自动更新或远端自动重启。
 
-Create a bridge thread for a target host and working directory. The bridge starts a managed `tmux` session and creates a fresh Codex thread through `codex app-server`.
+## 检查与文档
 
-### Resume existing Codex history
-
-Use the dashboard Resume flow or CLI resume command to attach a bridge thread to an existing Codex thread ID on a host.
-
-### Interact with pending requests
-
-The dashboard renders approvals and question prompts as structured UI actions. You can approve file changes, command execution, permissions, and answer user-input prompts directly.
-
-### Use the terminal view
-
-The terminal is read-only by default. After the first accepted turn, you can explicitly take over the viewer pane and send keyboard input through tmux.
-
-## CLI Overview
-
-```text
-cwb start|stop|restart|status|dashboard
-cwb password [reset|set PASSWORD]
-
-cwb host list|get|add|upsert|delete
-cwb host codex-threads HOST_ID
-
-cwb thread list|get|create|resume|send
-cwb thread wait|watch|interrupt|exit|delete
-
-cwb request list|get|approve|decline|answer
-
-cwb terminal screenshot|watch|takeover|input
-```
-
-Add `--json` for machine-readable output.
-
-## Deployment
-
-### Loopback-only local use
-
-The default setup listens on `127.0.0.1` and is suitable for local browser access on the bridge host.
-
-### Public HTTPS with Caddy
-
-Use a reverse proxy for public access. The repository includes [deploy/Caddyfile.example](deploy/Caddyfile.example).
-
-Start the daemon with the matching public origin:
-
-```bash
-pnpm cwb start --origin "https://bridge.example.com"
-```
-
-### systemd service
-
-Use [deploy/systemd/codex-web-bridge.service.example](deploy/systemd/codex-web-bridge.service.example) as a starting point for a long-running service.
-
-## Interface Demo
-
-Preview the future Electron workspace with mock data, without starting the bridge daemon:
-
-```bash
-pnpm --filter @cwb/web dev:demo
-```
-
-Open the printed Vite URL at `/demo.html`. The demo includes the personal assistant, projects, Agents, independent conversations, group topics, file previews, approvals, and cron configuration. It does not connect to real models or remote devices. See [Demo scope and validation](docs/product/demo-implementation.md).
-
-## Development
-
-```bash
-pnpm typecheck
+```sh
 pnpm test
-pnpm build
-pnpm --filter @cwb/server test:integration
+pnpm typecheck
+pnpm format:check
 ```
 
-## Documentation
+- [结构整理与清理记录](docs/implementation/delivery-reorganization.md)
+- [架构](docs/architecture.md)与[源码导航](docs/source-map.md)
+- [功能现状与缺口](docs/implementation/product-status-2026-11-15.md)
+- [产品决定](docs/product/README.md)与[工程约定](docs/engineering-conventions.md)
 
-Agent-focused project documentation lives in [docs/README.md](docs/README.md).
-
-## Acknowledgements
-
-- [botmux](https://github.com/deepcoldy/botmux)
-- [animal-island-ui](https://github.com/guokaigdg/animal-island-ui)
-
-## License
-
-This project is licensed under the MIT License. See [LICENSE](LICENSE).
+历史实施记录保留各批次的能力和验收限制，不将早期 Demo、旧 Bridge 或打包计划视为当前
+功能完成的证明。Memory 自动整理/上下文注入、子话题等继续按既定后置范围处理。

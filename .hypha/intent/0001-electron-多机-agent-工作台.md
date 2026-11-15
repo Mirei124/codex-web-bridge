@@ -7,14 +7,15 @@ status: in_progress
 
 ## Objective
 
-将 Codex Web Bridge 演进为单用户、多机多 Agent 协作 Electron 应用。需求讨论与 Web Demo 已建立，用户后续授权真实重写，按检查点完善后端、远端 CLI 服务与桌面集成。macOS 优先。项目下直接管理会话，不设置任务实体；个人助理负责协调。目标采用前后端分离，执行与 cron 等业务由本机/远端服务端承担，Electron 负责界面；引擎配置由应用自主维护，初始化可导入现有原生配置（覆盖早期 cc-switch 必须复用约束）。
+将 Codex Web Bridge 演进为单用户、多机多 Agent 工作台，交付 Electron（Linux/macOS）、独立 Server CLI 与 Dashboard CLI 浏览器工作台。需求讨论与 Web Demo 已建立，用户后续授权真实重写，按检查点完善后端、远端 CLI 服务与桌面集成。首批架构为 Linux x64、macOS arm64；CLI 优先单文件，Dashboard 限本机或 SSH 转发。项目下直接管理会话，不设置任务实体；个人助理负责协调。目标采用前后端分离，执行与 cron 等业务由本机/远端服务端承担，Electron 与浏览器工作台负责界面；引擎配置由应用自主维护，初始化可导入现有原生配置（覆盖早期 cc-switch 必须复用约束）。
 
 ## Acceptance
 
 - [ ] 用户确认对象关系、协作、记忆、运行与退出等关键语义及首批 Demo 验收范围。
 - [ ] Web Demo 跑通已确认流程，并由用户确认交互细节。
 - [ ] Codex/Claude、本机与远端服务、自有配置与初始化导入、持久化与恢复落实并通过相关验证。
-- [ ] Electron macOS 版本完成人工验收，Windows/Linux 按确认后的范围推进。
+- [ ] Electron Linux x64/macOS arm64 交付完成人工验收，明确安装格式和平台能力边界。
+- [ ] Server CLI 独立部署与 Dashboard 浏览器工作台按确认方案实现，认证、连接、浏览器接管和多客户端生命周期通过相关验收。
 
 ## Evidence
 
@@ -62,7 +63,7 @@ status: in_progress
 
 ## Next Step
 
-2026-11-15 已完成新版功能与交付缺口核对，见 docs/implementation/product-status-2026-11-15.md；主要执行模块已有实现，但长期授权、个人助理管理、分屏独立窗口、通知、TUI 等不能视为全部完成。已询问下一批先交付预览版还是补功能、首批平台与依赖随包策略，按回答收敛实施方案；不提前引入打包器或承诺跨平台。现有 build:binary 是旧 Bridge 入口，不能当作新版安装包。Memory 整理/上下文注入、子话题、跨设备浏览器等既定边界保持不变，整产品 Acceptance 仍未完成。
+2026-11-15 已按用户要求完成三产物结构/打包脚手架和旧版清理，证据见 docs/implementation/delivery-reorganization.md；不接新Dashboard或安装器业务。用户已选择CLI优先单文件、Linux x64/macOS arm64、Dashboard限本机或SSH转发。下一步继续讨论认证/连接、独立与Electron自有Server生命周期、浏览器宿主和接管，再按确认方案实施；先验证原生模块/资源的单文件封装可行性，不能重用已退休pkg链路冒充完成。Memory整理/注入后置、子话题后置及Agent跨设备浏览器不做等边界保持。
 
 ## Change History
 
@@ -185,3 +186,5 @@ status: in_progress
 - 2026-11-14：用户已确认手动启动服务后自动恢复 Cron、每秒只放行1个、SSH断连继续。托管恢复/固定管理能力/共享未知保护/设备页面和实机冲突提示修正均已提交；独立Docker/OpenSSH/HTTP/Electron验证原身份补跑、断连继续、未知不重放、两设备隔离及严格退出清理通过。详细证据与完整Web首跑旧测试超时后单文件复跑、受控引擎/平台限制归remote-cron.md。部署交付和跨平台仍由原任务承接，Memory精调后置，Acceptance保持未勾选。
 
 - 2026-11-15：按用户继续授权核对原GuGu确认表、后续决定、新runtime/workbench与打包入口，形成product-status-2026-11-15.md。区分核心已验收、原已选未完整接通、明确后置及未决范围；发现旧build:binary不属于新版Electron交付。已询问预览版/功能优先、平台与依赖策略；等待选择时不擅自纳入或删除需求，不改变整体in_progress与Memory后置规则。
+
+- 2026-11-15：用户确认三交付物并要求先搭架子清旧版、再讨论实现。c131ea6/c6a3f34/f11eb50完成三入口/打包计划、旧Bridge退休及共享层抽取，独立真实HTTP/SQLite/receipt和产物/依赖审计通过。验收和限制归delivery-reorganization.md；新增Dashboard仍占位，未建安装器。用户随后选择CLI单文件优先、Linux x64/macOS arm64、Dashboard只本机/SSH；Objective/Acceptance按新目标更新，仍全部待完整验收，未改变已后置范围。
