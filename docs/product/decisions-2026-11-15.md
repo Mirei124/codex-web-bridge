@@ -193,3 +193,15 @@ Electron 断开时封锁新浏览器命令，在途未知保留待核对，不�
 Cron 继续运行；Server 保留原未知/封闭记录，不伪造解绑成功、停止证明或自动重放。
 本机浏览器或原生展示资源关闭未确认仍阻止退出，明确报告失败。Electron-owned
 Server 与显式停止 Server 的严格生命周期规则不变。
+
+## 后续确认：Server CLI 依赖随包
+
+在询问“内置 Node、SQLite 和服务端 SDK；Codex/Claude CLI 与登录由用户自行准备”后，
+用户选择：
+
+> 沿用此方案（推荐）
+
+Server 单文件封装 Node 运行时、SQLite 原生资源和必要服务端 SDK。Codex/Claude 原生
+CLI、其安装与原生账号登录由用户准备；应用仍仅显式导入并自主管理配置，不自动下载
+引擎或代替用户登录。先完成 Linux x64 正式构建和独立运行验收，再分别处理 macOS
+arm64、Dashboard WebUI 与 Electron 平台包，不由 Linux 成功推定其他交付物完成。

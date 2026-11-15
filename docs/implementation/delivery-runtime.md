@@ -936,3 +936,39 @@ Node 22.22.1 作基底，在 Linux 宿主运行；不把此测试当作 Debian �
 stdout/stderr；改用上述官方基底后构建与同样测试通过。不声称已证明崩溃根因，也不
 通过修改 A 逻辑掩盖；正式 C 构建需收敛可用基底及输出 signal 诊断。当前仍为原型，
 未放开正式 package 或 macOS 支持，依赖随包选择仍等待用户回答。
+
+### 单文件交付 B：远端显式单文件启动完成
+
+当前版 Node/serverEntry 登记结构保持原样可读可用；新增互斥的
+launch:{kind:single-executable,executable:ABS} 分支，不需迁移旧 Node 登记，也不靠
+文件名猜测入口。原始 HTTP 输入和共享 broker 同时严格检查嵌套字段、绝对路径及分支
+互斥。远端生命周期通过统一参数构造，只在 Node 模式加 script 前缀；两种方式均使用
+A 的 credential-read，并移除 manager 中的 Node -e 读取。凭据回执核对固定字段、角色、
+实例与格式，返回字符串先登记到脱敏清单，不进入 DTO/journal/UI。失败提示检查权限
+和更新远端 Server，不退回旧读取路径。
+
+实际 Dashboard 表单提供原生带 label 的启动方式 select，仅挂载并提交当前方式字段。
+切换方式/路径失效原 preview 和勾选，保持指纹确认前不登记、不保存 SSH 密码。完成
+完整 forms/accessibility 指导复核，沿用现有 shadcn/主题，不引入新依赖或改 HTTP 决定。
+
+Root 分别经实际加密 loopback SSH 运行当前 Node+script 与真实官方 Node 基底 SEA：
+两者均验证持久登记重启读回、拒绝误指 primary、primary 不被 coordinator 退出停止、
+worker 显式 start/connect/credential-read/direct HTTP/严格 stop；拒绝任何 TCP forwarding。
+SEA 另外验证实际 HTTP 对混合入口字段、嵌套未知字段和相对路径返回 400；含空格及
+$() 的程序名按字面执行，没有创建求值标记文件；公开状态/响应不含远端 token/密码。
+这是同 OS 的隔离 SSH 执行夹具，不冒充另一台物理设备或正式 Linux 包验收。
+
+实际 Chromium/Dashboard 通过真实侧栏登记：模式字段切换、旧 preview 失效、预览不
+提前写 host、确认后仅保存 single launch 字段；界面完成真实 SEA worker 启动、连接、
+停止，读取 lifecycle 记录，深浅色截图可用。长表单切换已有远端 workspace 时保留
+滚动位置可裁切标题，此既有 UI 精调问题未在本批扩改，不宣称视觉已全部精修。浏览器、
+Gateway、测试服务与自有 SSH 夹具正常结束。
+
+子 Agent 最终 Server 53 文件 331 项、Desktop 151 项、Web 221 项及两完整构建通过。
+首次与两个大 suite 并发时，未触及的 groups/service.test:830 对 200ms 轮询 outbox
+数量断言失败（330/331）；单独 Server 全套复跑 14.21 秒通过，未改无关群业务/测试。
+相关 remote 37、desktop policy 6、Web devices 12 项也通过。
+
+用户已回答依赖随包问题：内置 Node/SQLite/服务端 SDK，原生 CLI 与登录自备，正式
+依据见产品决定。下一步 C 可继续正式 Linux Server package；macOS、Dashboard 和
+Electron 包仍独立承接，Memory/上下文加工继续后置。
