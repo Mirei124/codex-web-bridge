@@ -17,6 +17,9 @@ Server 浏览器宿主迁移尚未完成，连接独立 Server 时浏览器操�
 旧版 Bridge/tmux 产品入口及旧 pkg 打包链路已清理；它们不是新版 Server 或 Dashboard 的
 实现。原交互 Demo 仅作参考，不是可用的浏览器产品。
 
+后续网络方向已修订为 HTTP 直连与用户自配 HTTPS 反代；当前源码仍使用回环/SSH，
+尚未完成该迁移。依据见[最新网络决定](docs/product/decisions-2026-11-15.md#后续网络修订http-直连与用户反代)。
+
 ## 开发环境
 
 - Node.js 22.13+、pnpm 11；依赖安装需要相应平台的原生模块支持。

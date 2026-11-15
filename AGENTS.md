@@ -46,8 +46,13 @@ Web request, packaging, deployment, or settings behavior.
 
 ## Target Product Architecture
 
-- Remote services listen on the remote loopback interface and are accessed through
-  SSH forwarding; do not expose an extra public application API port by default.
+- The latest network target is direct HTTP access to Server/Dashboard listening on
+  `0.0.0.0`, replacing application API SSH forwarding. Users provide HTTPS through
+  Nginx or another reverse proxy; do not add built-in certificate management. Clients
+  use a configured real IP/domain/public origin, never the wildcard bind address.
+  Internal CDP/MCP/daemon control endpoints remain private. Keep SSH device-management
+  capabilities separate from removing application port forwarding. The current source
+  still uses loopback/SSH until this migration is implemented and verified.
 - The target product ships Electron for Linux/macOS, a separately deployable Server CLI,
   and a Dashboard CLI serving a browser workbench. Electron and Dashboard share the
   workbench UI and service contracts; servers own execution, queues, cron, SSH, file/Git,
@@ -55,7 +60,8 @@ Web request, packaging, deployment, or settings behavior.
 - Delivery scaffolding and verified legacy cleanup are complete. Implement the confirmed
   delivery decisions through small validated checkpoints in docs/implementation/delivery-runtime.md.
   Dashboard has one primary Server per instance and a new temporary access password per
-  start; browser clients do not receive Server credentials. Default access is loopback/SSH.
+  start; browser clients do not receive Server credentials. Direct HTTP/reverse-proxy
+  hosting follows the latest decision in docs/product/decisions-2026-11-15.md.
   Do not claim packaging plans or placeholder CLIs are working installers or WebUI.
 - Browser authority belongs to the execution device Server. Standalone Server Chromium
   is user-provided; do not auto-download it. An Electron-owned local Server uses the

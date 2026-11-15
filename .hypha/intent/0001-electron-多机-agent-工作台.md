@@ -7,7 +7,7 @@ status: in_progress
 
 ## Objective
 
-将 Codex Web Bridge 演进为单用户、多机多 Agent 工作台，交付 Electron（Linux/macOS）、独立 Server CLI 与 Dashboard CLI 浏览器工作台。需求讨论与 Web Demo 已建立，用户后续授权真实重写，按检查点完善后端、远端 CLI 服务与桌面集成。首批架构为 Linux x64、macOS arm64；CLI 优先单文件，Dashboard 限本机或 SSH 转发。项目下直接管理会话，不设置任务实体；个人助理负责协调。目标采用前后端分离，执行与 cron 等业务由本机/远端服务端承担，Electron 与浏览器工作台负责界面；引擎配置由应用自主维护，初始化可导入现有原生配置（覆盖早期 cc-switch 必须复用约束）。
+将 Codex Web Bridge 演进为单用户、多机多 Agent 工作台，交付 Electron（Linux/macOS）、独立 Server CLI 与 Dashboard CLI 浏览器工作台。需求讨论与 Web Demo 已建立，用户后续授权真实重写，按检查点完善后端、远端 CLI 服务与桌面集成。首批架构为 Linux x64、macOS arm64；CLI 优先单文件，Dashboard 后续改为 HTTP 直连（HTTPS 由用户反代）。项目下直接管理会话，不设置任务实体；个人助理负责协调。目标采用前后端分离，执行与 cron 等业务由本机/远端服务端承担，Electron 与浏览器工作台负责界面；引擎配置由应用自主维护，初始化可导入现有原生配置（覆盖早期 cc-switch 必须复用约束）。
 
 ## Acceptance
 
@@ -65,7 +65,7 @@ status: in_progress
 
 ## Next Step
 
-三产物结构、共享宿主与实例/服务归属、安全Electron外部连接以及Dashboard源码认证/固定RPC/SSE/共享工作台已完成相关独立验证，证据归docs/implementation/delivery-runtime.md。下一阶段迁移Server浏览器宿主及多客户端人工接管：独立Server使用用户提供Chromium，Electron自有Server复用内核；保留单控制端显式转交/失联回收、未知待核对和取消不续行。随后完成正式资源封装与Linux/macOS分发验收。当前Dashboard可源码运行，SEA仅help smoke、未嵌入UI且start明确拒绝；远端仍Node+script。Memory加工/注入、子话题及Agent跨设备浏览器范围不变。
+三产物结构、共享宿主与实例/服务归属、安全Electron外部连接以及Dashboard源码WebUI已完成相关独立验证，证据归docs/implementation/delivery-runtime.md。用户最新明确后续删除SSH应用端口转发，Server/Dashboard按0.0.0.0 HTTP直连、HTTPS由用户Nginx等反代；下一阶段需整体调整origin/描述文件/发现/远端连接与Cookie等，当前代码尚未迁移，不公开内部CDP/MCP/daemon控制。浏览器仅本机控制/接管为用户新提出的范围提案，仍待明确；不先实现多客户端transfer账本或画面通道。独立Server Chromium宿主仍后续承接。正式资源封装与Linux/macOS分发待验收；Memory加工/注入、子话题及Agent跨设备浏览器既定边界不变。
 
 ## Change History
 
@@ -206,3 +206,5 @@ status: in_progress
 - 2026-11-15：用户继续授权阶段C；执行设备来源选择、安全Electron独立primary启动入口与退出归属闭环已实现。独立真实HTTP/Electron验证发现并修正异步焦点和静默事件流问题，613秒保活与原授权复用、客户端退出后原生Codex继续完成均通过。详细证据及同主机隔离、假账户、原生确认测试封装限制归delivery-runtime.md。下一阶段承接Dashboard认证/共享工作台，整体Acceptance仍未勾选，既定后置范围不变。
 
 - 2026-11-15：用户继续授权Dashboard阶段；共享Node宿主、临时口令认证、会话隔离/受限RPC、单上游SSE与共享Workbench已实现。Root真实HTTP/Chromium、原生双引擎受控模型、退出后在途执行和Cron继续、丢回执未知及换实例锁定验证通过；收尾实测SSE reader取消延迟后以3524ade窄修并复验正常退出。详细证据、Linux同主机/受控模型和源码分发限制归delivery-runtime.md。下一阶段承接Server浏览器宿主/人工接管与正式分发，整体Acceptance保持未勾选，既定后置范围不变。
+
+- 2026-11-15：用户讨论将人工浏览器范围缩为每设备只控制/接管本机Chromium，并明确后续删除SSH转发改0.0.0.0，随后确认“http,https由用户通过nginx等反代”。网络目标据此替代原回环/SSH交付约束，正式依据归decisions-2026-11-15.md；浏览器本机范围仍为待确认提案。新网络与浏览器控制逻辑未编码，当前仅记录方案/影响面；后续整体验证直连及反代门禁，不清除未知结果/实例/严格停止约束，Acceptance未勾选。
