@@ -351,3 +351,36 @@ attached 模式经真实按钮/主进程退出路径正常 exit 0，退出后 pr
 仓库回归包括 Server 首次全量 48 文件 295 项、desktop 30 文件 140 项、选择器/工作台/
 隔离桥相关 23 项、来源接口 5 项；焦点、文案与保活的小修另过相关既有回归和全仓检查。
 下一阶段承接 Dashboard 临时口令认证、受限网关和共享工作台，不增加公共账号系统。
+
+## 阶段 2：Dashboard 实施拆分
+
+承接阶段 C，继续由一个编码子 Agent 串行实施，Root 独立审查/验收。以下是本阶段待验证
+的工程方案，不是已经完成的声明：
+
+1. 抽出纯 Node 的 workbench host：固定业务 facade、参数策略、执行设备来源授权和
+   broker 与 Electron 共用；Electron 保留原生窗口、文件对话框、自有服务启动和浏览器 IPC。
+   私有连接描述文件读取与 Server 连接层共用，抽取先保持原行为并回归桌面流程。
+2. Dashboard CLI 接受一个私有主 Server 描述文件，固定回环监听；每次成功启动产生临时
+   口令。浏览器登录后使用网关内存中的独立会话，Server 凭据不进入网页/URL/存储。
+   使用 HttpOnly / SameSite Strict cookie、会话 CSRF、登录限速和严格 Host/Origin 校验。
+   校验兼容 SSH 转发的不同本地端口，不信任转发头；并存实例不共享 cookie 名。
+3. 提供固定 RPC 与 SSE 适配，保持实例约束、每浏览器会话独立来源/预览授权和未知结果
+   分类；单个 Server 事件订阅向多浏览器分发，断线恢复只读取核对，不重放写操作。
+4. 登录页使用原生表单语义，复用共享 Workbench 和执行设备选择器；退出登录只撤销当前
+   会话，停止网关也只关闭连接。Server 浏览器宿主迁移尚未完成时，浏览器入口明确不可用。
+   验证源模式构建、实际 HTTP/浏览器及独立服务在途任务，不据此宣称 SEA UI 资源或 macOS
+   安装包已验收。
+
+### 共享宿主抽取检查点
+
+`b764a19` 把固定业务 facade、参数策略、来源授权与 broker 抽为纯 Node
+`@cwb/workbench-host`，Electron 保留窗口/原生对话框/自有服务与浏览器 IPC。私有描述文件
+读取移到共用 Server 连接层；未引入 Electron 或 SQLite 到共享包。
+
+相关回归包括 desktop 全量 140、共享 broker 2、web wire/工作台 20、连接层 8 项，完整
+桌面构建及全仓格式/类型检查通过。Root 用 TypeScript AST 对照旧 RuntimeHost 的 158 个
+方法，新 facade/桌面宿主全部覆盖，除 call 可见性外方法体无变化；lockfile 独立解析无
+重复键，外部 packages/snapshots 未变化。真实隔离 Electron 默认 owned 启动实际 SQLite，
+确认退出后停止自有 Server 并释放锁；确认回答使用既有测试封装。私有描述文件权限、
+符号链接、无效 UTF-8、未知/重复参数拒绝也再次通过。这是共用逻辑抽取的证据，尚不是
+Dashboard 登录和浏览器工作台验收。
