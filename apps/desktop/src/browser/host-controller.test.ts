@@ -162,3 +162,13 @@ it("seals visible input synchronously before async transition work and isolates 
   expect(f.page.close).toHaveBeenCalledOnce();
   log.mockRestore();
 });
+
+it("immediately fences subscribers added after the trusted controller was revoked", async () => {
+  const f = fixture();
+  f.host.revoke();
+  const late = vi.fn();
+  const unsubscribe = f.host.onDisconnected(late);
+  expect(late).toHaveBeenCalledOnce();
+  unsubscribe();
+  await f.host.close();
+});

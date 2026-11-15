@@ -1,3 +1,4 @@
+import { connectLocalBrowserProvider, type LocalBrowserProviderClient } from "@cwb/server-connection/browser-local";
 import { WorkbenchApiClient } from "@cwb/workbench-host";
 import { ServerConnection, type ConnectionState } from "@cwb/server-connection";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -31,10 +32,23 @@ export interface RuntimeHostOptions {
   stopTimeoutMs?: number;
   browserHost?: DesktopBrowserHostPort;
 }
+export class LocalBrowserDetachError extends Error {
+  constructor(
+    readonly localClosed: boolean,
+    readonly cause: unknown,
+  ) {
+    super(localClosed ? "本机浏览器已关闭，但独立 Server 解绑尚未确认。" : "本机浏览器资源尚未确认关闭，请重试。");
+  }
+}
+export interface LocalBrowserBindingOptions {
+  descriptorPath: string;
+  browserHost: DesktopBrowserHostPort;
+}
 export interface AttachedRuntimeHostOptions {
   ownership: "attached";
   origin: string;
   token: string;
+  localBrowserBinding?: LocalBrowserBindingOptions;
   browserHost?: never;
   stopTimeoutMs?: never;
 }
@@ -54,12 +68,30 @@ export class RuntimeHost extends WorkbenchApiClient {
   private stopping?: Promise<void>;
   private status: DesktopState = { status: "starting" };
   private readonly options:
-    RuntimeHostOptions | Pick<AttachedRuntimeHostOptions, "ownership" | "browserHost" | "stopTimeoutMs">;
+    | RuntimeHostOptions
+    | {
+        ownership: "attached";
+        browserHost?: DesktopBrowserHostPort;
+        bindingDescriptorPath?: string;
+        stopTimeoutMs?: number;
+      };
+  private attachedStartup?: Promise<void>;
+  private localProvider?: LocalBrowserProviderClient;
+  private unsubscribeLocalProvider?: () => void;
+  private providerLost = false;
+  private localBindingPrepared = false;
+  private detachUnconfirmed = false;
   private attachedCredentials?: { origin: string; token: string };
   constructor(options: RuntimeHostOptions | AttachedRuntimeHostOptions) {
     super();
     if (options.ownership === "attached") {
-      this.options = { ownership: "attached" };
+      const binding = options.localBrowserBinding;
+      if (binding && (!isAbsolute(binding.descriptorPath) || typeof binding.browserHost?.revoke !== "function"))
+        throw operationError("本机浏览器绑定参数无效。", 400);
+      this.options = {
+        ownership: "attached",
+        ...(binding ? { browserHost: binding.browserHost, bindingDescriptorPath: binding.descriptorPath } : {}),
+      };
       this.attachedCredentials = { origin: options.origin, token: options.token };
     } else this.options = options;
   }
@@ -69,12 +101,27 @@ export class RuntimeHost extends WorkbenchApiClient {
     this.localBrowserControlCapability = undefined;
     this.connection?.close();
   }
-  static attach(options: { origin: string; token: string }): RuntimeHost {
+  static attach(options: {
+    origin: string;
+    token: string;
+    localBrowserBinding?: LocalBrowserBindingOptions;
+  }): RuntimeHost {
     return new RuntimeHost({ ...options, ownership: "attached" });
   }
   state(): DesktopState {
     return {
       ...this.status,
+      browserControl:
+        this.status.status === "ready" &&
+        !this.localBrowserControlRevoked &&
+        !this.providerLost &&
+        !!this.options.browserHost &&
+        !!this.browserIpc?.handshaken &&
+        (this.options.ownership === "attached"
+          ? !!this.localProvider && !this.localProvider.detached
+          : !!this.localBrowserControlCapability)
+          ? "native"
+          : "readonly",
       ownership: this.options.ownership === "attached" ? "attached" : "owned",
       ...(this.connection?.identity ? { instanceId: this.connection.identity.instanceId } : {}),
     };
@@ -84,36 +131,26 @@ export class RuntimeHost extends WorkbenchApiClient {
       return;
     if (state.phase === "connected") {
       if (!this.starting) this.setState({ status: "ready" });
-    } else if (state.phase === "offline" || state.phase === "mismatch")
+    } else if (state.phase === "offline" || state.phase === "mismatch") {
+      if (state.phase === "mismatch" && this.options.ownership === "attached") this.options.browserHost?.revoke?.();
       this.setState({ status: "failed", message: state.message ?? "服务连接需要核对。" });
+    }
   };
-  private async connect(origin: string, token: string) {
+  private async connect(origin: string, token: string, finalize = true) {
     this.connection = new ServerConnection({ origin, token, onState: this.connectionState });
     await this.connection.connect();
     const snapshot = await this.snapshot();
     this.connection.events(snapshot.sequence, (event) => this.emit("runtime-event", event));
-    this.starting = false;
-    this.setState({ status: "ready" });
+    if (finalize) {
+      this.starting = false;
+      this.setState({ status: "ready" });
+    }
   }
 
   async start(): Promise<void> {
     if (this.connection || this.starting || this.detached)
       throw new Error("服务连接不可重复启动，请建立新的明确连接。");
-    if (this.options.ownership === "attached") {
-      this.starting = true;
-      const credentials = this.attachedCredentials;
-      this.attachedCredentials = undefined;
-      try {
-        if (!credentials) throw new Error("附着连接凭据已清除。");
-        await this.connect(credentials.origin, credentials.token);
-      } catch (error) {
-        this.starting = false;
-        this.closeConnection();
-        this.setState({ status: "failed", message: "无法核对独立Server，请检查连接与实例。" });
-        throw error;
-      }
-      return;
-    }
+    if (this.options.ownership === "attached") return (this.attachedStartup = this.startAttached());
     if (this.child) throw new Error("本机服务不可重复启动，请重新启动应用。");
     if (!isAbsolute(this.options.nodeExecutable)) {
       const error = new Error("请设置 CWB_NODE_EXECUTABLE 为系统 Node 的绝对路径。");
@@ -253,14 +290,92 @@ export class RuntimeHost extends WorkbenchApiClient {
     }
   }
 
+  private async startAttached(): Promise<void> {
+    if (this.options.ownership !== "attached") throw Error("Invalid connection ownership");
+    this.starting = true;
+    const credentials = this.attachedCredentials;
+    this.attachedCredentials = undefined;
+    try {
+      if (!credentials) throw new Error("附着连接凭据已清除。");
+      await this.connect(credentials.origin, credentials.token, false);
+      const host = this.options.browserHost,
+        descriptorPath = this.options.bindingDescriptorPath;
+      if (host && descriptorPath) {
+        this.unsubscribeBrowserControl = host.onDisconnected(() => {
+          this.localBrowserControlRevoked = true;
+          this.setState({ ...this.status });
+        });
+        if (this.localBrowserControlRevoked) throw Error("本机浏览器宿主在绑定前已失效。");
+        const client = await connectLocalBrowserProvider({
+          descriptorPath,
+          expectedRuntimeInstanceId: this.connection!.identity!.instanceId,
+          hostInstanceId: host.instanceId,
+          prepare: (channel) => {
+            this.localBindingPrepared = true;
+            const parent = new BrowserIpcParent(channel, host);
+            this.browserIpc = parent;
+            return () => parent.dispose();
+          },
+        });
+        this.localProvider = client;
+        this.unsubscribeLocalProvider = client.onDisconnected(() => {
+          if (this.localProvider !== client) return;
+          this.providerLost = true;
+          if (!client.detached) {
+            this.detachUnconfirmed = true;
+            host.revoke?.();
+          }
+          this.setState({ ...this.status });
+        });
+        if (this.providerLost || this.localBrowserControlRevoked || !this.browserIpc?.handshaken || client.detached)
+          throw Error("本机浏览器绑定在启动完成前已失效。");
+      }
+      if (
+        this.detached ||
+        this.status.status === "stopping" ||
+        this.lifecycleFailure ||
+        this.connection!.getState().phase !== "connected"
+      )
+        throw Error("主 Server 连接在启动完成前已失效。");
+      this.starting = false;
+      this.setState({ status: "ready" });
+    } catch (error) {
+      this.starting = false;
+      this.detachUnconfirmed ||= this.localBindingPrepared;
+      if (this.localProvider?.detached) this.detachUnconfirmed = false;
+      if (this.localProvider && !this.localProvider.detached) {
+        try {
+          await this.localProvider.detach();
+          this.detachUnconfirmed = false;
+        } catch {
+          /* Preserve unknown binding for explicit stop verification. */
+        }
+      }
+      this.options.browserHost?.revoke?.();
+      let cleanupError: unknown;
+      try {
+        await this.cleanupBrowser();
+      } catch (failure) {
+        cleanupError = failure;
+      }
+      this.closeConnection();
+      this.setState({ status: "failed", message: "无法核对独立Server或指定本机浏览器绑定，请检查连接与实例。" });
+      if (cleanupError) throw new AggregateError([error, cleanupError], "启动失败且本机浏览器资源尚未确认关闭。");
+      throw error;
+    }
+  }
+
   stop(): Promise<void> {
     this.localBrowserControlCapability = undefined;
     if (this.options.ownership === "attached") {
-      this.attachedCredentials = undefined;
-      this.detached = true;
-      this.closeConnection();
-      this.setState({ status: "failed", message: "客户端已断开；独立Server及其任务仍由服务端管理。" });
-      return Promise.resolve();
+      if (this.browserCleanupFailed) {
+        this.browserCleanup = undefined;
+        this.browserCleanupFailed = false;
+      }
+      return (this.stopping ??= this.stopAttached().catch((error) => {
+        this.stopping = undefined;
+        throw error;
+      }));
     }
     if (!this.stopping && this.browserCleanupFailed) {
       this.browserCleanup = undefined;
@@ -270,6 +385,41 @@ export class RuntimeHost extends WorkbenchApiClient {
       this.stopping = undefined;
       throw error;
     }));
+  }
+  private async stopAttached(): Promise<void> {
+    this.attachedCredentials = undefined;
+    this.setState({ status: "stopping" });
+    await this.attachedStartup?.catch(() => undefined);
+    let detachError: unknown;
+    if (this.localProvider && !this.localProvider.detached) {
+      try {
+        await this.localProvider.detach();
+        this.detachUnconfirmed = false;
+      } catch (error) {
+        detachError = error;
+        this.detachUnconfirmed = true;
+        this.options.browserHost?.revoke?.();
+      }
+    }
+    try {
+      await this.cleanupBrowser();
+    } catch (error) {
+      this.lifecycleFailure = true;
+      this.setState({ status: "failed", message: "本机浏览器关闭未确认，请重试退出。" });
+      throw new LocalBrowserDetachError(false, error);
+    }
+    if (detachError || this.detachUnconfirmed) {
+      this.lifecycleFailure = true;
+      this.setState({ status: "failed", message: "本机浏览器已关闭，独立 Server 解绑尚待核对。" });
+      throw new LocalBrowserDetachError(true, detachError);
+    }
+    this.unsubscribeLocalProvider?.();
+    this.unsubscribeLocalProvider = undefined;
+    this.localProvider?.close();
+    this.localProvider = undefined;
+    this.detached = true;
+    this.closeConnection();
+    this.setState({ status: "failed", message: "客户端已断开；独立Server及其任务仍由服务端管理。" });
   }
   detachRemotesAndStop(): Promise<void> {
     if (this.options.ownership === "attached") return Promise.reject(new Error("附着客户端不能将退出解释为服务停止。"));
@@ -345,8 +495,31 @@ export class RuntimeHost extends WorkbenchApiClient {
   }
 
   protected callBrowserControl<T>(path: string, body?: unknown): Promise<T> {
+    if (this.options.ownership === "attached") {
+      const client = this.localProvider;
+      if (
+        this.status.status !== "ready" ||
+        this.connection?.getState().phase !== "connected" ||
+        !client ||
+        client.detached ||
+        this.providerLost ||
+        this.localBrowserControlRevoked ||
+        !this.browserIpc?.handshaken
+      )
+        return Promise.reject(operationError("浏览器人工操作仅允许当前可信本机提供者。", 403));
+      const match =
+        /^\/browsers\/agents\/([^/]+)\/(takeovers|review-confirmations|takeovers\/([^/]+)\/finish|operations\/([^/]+)\/reconcile)$/.exec(
+          path,
+        );
+      if (!match) return Promise.reject(operationError("不支持的本机浏览器操作。", 400));
+      const agentId = decodeURIComponent(match[1]!);
+      if (match[2] === "takeovers") return client.manual<T>("takeover", { agentId, ...(body as object) });
+      if (match[2] === "review-confirmations") return client.manual<T>("review", { agentId, ...(body as object) });
+      if (match[3])
+        return client.manual<T>("finish", { agentId, takeoverId: decodeURIComponent(match[3]), ...(body as object) });
+      return client.manual<T>("reconcile", { agentId, operationId: decodeURIComponent(match[4]!) });
+    }
     if (
-      this.options.ownership === "attached" ||
       !this.localBrowserControlCapability ||
       !this.browserIpc?.handshaken ||
       !this.child?.connected ||

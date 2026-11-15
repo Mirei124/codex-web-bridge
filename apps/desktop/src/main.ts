@@ -1,5 +1,5 @@
 import { createWorkbenchBroker } from "@cwb/workbench-host";
-import { readServerDescriptor, serverConnectionArgument } from "./server-startup.js";
+import { readServerDescriptor, serverConnectionArguments } from "./server-startup.js";
 import { app, type BaseWindow, type MessageBoxOptions, dialog, ipcMain, Menu, net, protocol } from "electron";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -15,8 +15,10 @@ import { operationStatus } from "./operation-errors.js";
 import { QuitController } from "./quit-controller.js";
 
 let connectionDescriptor: string | undefined;
+let localBrowserBindingDescriptor: string | undefined;
 try {
-  connectionDescriptor = serverConnectionArgument(process.argv, !!process.defaultApp);
+  ({ serverConnection: connectionDescriptor, localBrowserBinding: localBrowserBindingDescriptor } =
+    serverConnectionArguments(process.argv, !!process.defaultApp));
 } catch (error) {
   console.error(error instanceof Error ? error.message : "Invalid startup options");
   app.exit(2);
@@ -142,16 +144,26 @@ if (!app.requestSingleInstanceLock()) {
       });
       let attachedCredentials = connectionDescriptor ? readServerDescriptor(connectionDescriptor) : undefined;
       const attached = !!attachedCredentials;
-      const browserBinary = attached ? undefined : await browserExecutable(process.env.CWB_AGENT_BROWSER_EXECUTABLE);
+      const provideBrowser = !attached || !!localBrowserBindingDescriptor;
+      const browserBinary = provideBrowser
+        ? await browserExecutable(process.env.CWB_AGENT_BROWSER_EXECUTABLE)
+        : undefined;
       const browserLayer = surface.layer;
       const browserHost =
         browserBinary && browserLayer
           ? new BrowserHostController({ executable: browserBinary, parent: browserLayer.parent })
           : undefined;
+      if (localBrowserBindingDescriptor && !browserHost)
+        throw Error("指定本机浏览器绑定需要可用的原生浏览器与展示环境。");
       // Losing the trusted workbench removes the user's takeover surface; never leave old automation live.
       surface.onRendererLost(() => browserHost?.revoke());
       host = attachedCredentials
-        ? RuntimeHost.attach(attachedCredentials)
+        ? RuntimeHost.attach({
+            ...attachedCredentials,
+            ...(localBrowserBindingDescriptor && browserHost
+              ? { localBrowserBinding: { descriptorPath: localBrowserBindingDescriptor, browserHost } }
+              : {}),
+          })
         : new RuntimeHost({
             browserHost,
             nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
@@ -162,7 +174,7 @@ if (!app.requestSingleInstanceLock()) {
             claudeExecutable: process.env.CWB_CLAUDE_EXECUTABLE,
           });
       attachedCredentials = undefined;
-      if (!attached)
+      if (provideBrowser)
         browserPresenter = new BrowserPresenter({
           window,
           workbench: contents,
@@ -189,6 +201,7 @@ if (!app.requestSingleInstanceLock()) {
         surface!.forward("workbench:runtime-event", event);
       });
       host.on("state", (state) => {
+        if (state.browserControl !== "native") browserPresenter?.invalidate();
         surface!.forward("workbench:state-event", state);
       });
       quit = new QuitController({
@@ -213,7 +226,9 @@ if (!app.requestSingleInstanceLock()) {
                     ? `仍有 ${active} 项执行。停止执行并退出？`
                     : "退出工作台？",
             detail: attached
-              ? "仅关闭当前连接；独立 Server、执行与计划任务会继续运行。"
+              ? localBrowserBindingDescriptor
+                ? "先确认关闭当前本机浏览器并解绑，再断开连接；独立 Server、其他执行与计划任务会继续运行。"
+                : "仅关闭当前连接；独立 Server、执行与计划任务会继续运行。"
               : host.state().remoteRecoveryOnly
                 ? "将再次尝试确认远端停止；若仍无法确认，可继续核对或明确选择仅断开并退出。"
                 : host.state().status === "failed" || unknown

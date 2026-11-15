@@ -41,6 +41,7 @@ export async function browserExecutable(value: string | undefined): Promise<stri
   }
 }
 export interface DesktopBrowserHostPort extends BrowserCommandHostPort {
+  revoke?(): void;
   bind(runtimeInstanceId: string): void;
   onDisconnected(listener: () => void): () => void;
 }
@@ -125,6 +126,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
   }
   onDisconnected(listener: () => void): () => void {
     this.listeners.add(listener);
+    if (this.sealed) listener();
     return () => this.listeners.delete(listener);
   }
   /** Main-only surface loss: fence automation even when the child/pipe is still alive. */

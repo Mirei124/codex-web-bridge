@@ -61,6 +61,7 @@ export interface RuntimeSnapshot {
   resourceSelections?: AgentResourceSelection[];
 }
 export interface DesktopState {
+  browserControl?: "native" | "readonly";
   ownership?: "owned" | "attached";
   instanceId?: string;
   status: "starting" | "ready" | "failed" | "stopping";

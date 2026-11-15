@@ -2,10 +2,10 @@ import { it, expect } from "vitest";
 import { mkdtemp, writeFile, chmod, symlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { serverConnectionArgument, readServerDescriptor } from "./server-startup.js";
+import { serverConnectionArguments, readServerDescriptor } from "./server-startup.js";
 it("parses packaged/defaultApp arguments with explicit Chromium flags and rejects ambiguous application options", () => {
   expect(
-    serverConnectionArgument(
+    serverConnectionArguments(
       [
         "electron",
         "app",
@@ -18,18 +18,27 @@ it("parses packaged/defaultApp arguments with explicit Chromium flags and reject
       ],
       true,
     ),
-  ).toBe("/private/connection.json");
-  expect(serverConnectionArgument(["app", "--server-connection", "/private/connection.json"], false)).toBe(
-    "/private/connection.json",
-  );
+  ).toEqual({ serverConnection: "/private/connection.json" });
+  expect(serverConnectionArguments(["app", "--server-connection", "/private/connection.json"], false)).toEqual({
+    serverConnection: "/private/connection.json",
+  });
+  expect(
+    serverConnectionArguments(
+      ["app", "--server-connection", "/connection", "--local-browser-binding", "/binding"],
+      false,
+    ),
+  ).toEqual({ serverConnection: "/connection", localBrowserBinding: "/binding" });
   for (const args of [
     ["--unknown"],
+    ["--local-browser-binding", "/private/binding"],
+    ["--server-connection", "/private/connection", "--local-browser-binding", "relative"],
+    ["--server-connection", "/private/connection", "--local-browser-binding", "/a", "--local-browser-binding", "/b"],
     ["--server-connection", "relative"],
     ["--server-connection", "/one", "--server-connection", "/two"],
     ["--ozone-platform"],
     ["--server-connection=/one"],
   ])
-    expect(() => serverConnectionArgument(["app", ...args], false)).toThrow();
+    expect(() => serverConnectionArguments(["app", ...args], false)).toThrow();
 });
 it("reads only strict owned private regular descriptors and tokens, with safe errors", async () => {
   const root = await mkdtemp(join(tmpdir(), "cwb-startup-"));
