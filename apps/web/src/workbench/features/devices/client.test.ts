@@ -7,7 +7,7 @@ const target = { hostId: "host", instanceId: "instance" };
 const connected: RemoteState = {
   hostId: "host",
   phase: "connected",
-  runtime: { instanceId: "instance", phase: "ready", healthy: true, cron: "suspended" },
+  runtime: { role: "worker" as const, instanceId: "instance", phase: "ready", healthy: true, cron: "suspended" },
 };
 describe("device client captured async boundaries", () => {
   it("waits for a background snapshot before submitting without disabling editing", async () => {

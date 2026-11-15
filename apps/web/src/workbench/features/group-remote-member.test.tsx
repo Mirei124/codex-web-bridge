@@ -53,7 +53,7 @@ async function setup() {
   bridge.remoteHostState.mockResolvedValue({
     ...target,
     phase: "connected",
-    runtime: { instanceId: "instance", phase: "ready", healthy: true, cron: "suspended" },
+    runtime: { role: "worker" as const, instanceId: "instance", phase: "ready", healthy: true, cron: "suspended" },
   });
   bridge.remoteSnapshot.mockResolvedValue({
     ...target,

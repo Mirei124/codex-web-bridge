@@ -9,6 +9,7 @@ import { runtimeOptions, startRuntime, type RuntimeOptions } from "./bootstrap.j
 
 export const serviceProtocolVersion = 1;
 export interface Discovery {
+  role: "primary" | "worker";
   protocolVersion: 1;
   instanceId: string;
   pid: number;
@@ -20,6 +21,7 @@ export interface ServiceStatus extends Discovery {
   healthy: boolean;
 }
 interface Request {
+  role: "primary" | "worker";
   protocolVersion: 1;
   instanceId: string;
   operation: "status" | "stop";
@@ -82,8 +84,9 @@ async function readRecord(path: string): Promise<Discovery> {
     !value ||
     typeof value !== "object" ||
     Array.isArray(value) ||
-    Object.keys(value).sort().join(",") !== "address,instanceId,pid,protocolVersion" ||
+    Object.keys(value).sort().join(",") !== "address,instanceId,pid,protocolVersion,role" ||
     value.protocolVersion !== 1 ||
+    !["primary", "worker"].includes(value.role) ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value.instanceId) ||
     !Number.isSafeInteger(value.pid) ||
     value.pid <= 0
@@ -151,7 +154,10 @@ export async function serviceRequest(
     );
     socket.once("error", () => finish(new Error("Service control is unavailable; operation result is unconfirmed")));
     socket.once("connect", () =>
-      socket.write(JSON.stringify({ protocolVersion: 1, instanceId: discovery.instanceId, operation }) + "\n"),
+      socket.write(
+        JSON.stringify({ protocolVersion: 1, instanceId: discovery.instanceId, role: discovery.role, operation }) +
+          "\n",
+      ),
     );
     socket.on("data", (chunk) => {
       buffer += chunk.toString("utf8");
@@ -165,6 +171,7 @@ export async function serviceRequest(
           typeof value.ok !== "boolean" ||
           value.status?.instanceId !== discovery.instanceId ||
           value.status.pid !== discovery.pid ||
+          value.status.role !== discovery.role ||
           value.status.address !== discovery.address ||
           value.status.protocolVersion !== 1 ||
           !["running", "suspended"].includes(value.status.cron) ||
@@ -232,7 +239,7 @@ async function assertRecoverable(dataDir: string) {
 /** A failed stop retains this control plane and the runtime owner for an explicit retry. */
 interface ManagedRuntime {
   address: string;
-  service: { health(): { healthy: boolean }; cron: { start(): void; isReady(): boolean } };
+  service: { health(): { healthy: boolean }; cron: { start(): void; isReady(): boolean }; groups: { start(): void } };
   stop(): Promise<void>;
 }
 export async function runManagedService(
@@ -247,6 +254,9 @@ export async function runManagedService(
   const paths = servicePaths(options.dataDir);
   await noSymlinks(options.dataDir);
   await noSymlinks(options.tokenFile);
+  const role = options.role ?? "worker";
+  if (role !== "primary" && role !== "worker") throw new Error("Invalid managed service role");
+  options = { ...options, role };
   await mkdir(options.dataDir, { recursive: true, mode: 0o700 });
   await privateType(options.dataDir, "directory");
   // Retain control-file ownership after the database lock is released, until all old control cleanup finishes.
@@ -260,7 +270,9 @@ export async function runManagedService(
   let runtime: ManagedRuntime;
   try {
     runtime = await (
-      hooks.boot ?? ((value, cron) => startRuntime(value, { cron, groupCoordinator: false }, instanceId))
+      hooks.boot ??
+      ((value, cron) =>
+        startRuntime(value, { cron, groupCoordinator: role === "primary", startGroupCoordinator: false }, instanceId))
     )(options, false);
   } catch (error) {
     process.removeListener("SIGTERM", earlyStop);
@@ -271,7 +283,7 @@ export async function runManagedService(
 
   let phase: ServiceStatus["phase"] = "ready",
     stopping: Promise<void> | undefined;
-  const identity: Discovery = { protocolVersion: 1, instanceId, pid: process.pid, address: runtime.address };
+  const identity: Discovery = { protocolVersion: 1, instanceId, role, pid: process.pid, address: runtime.address };
   const status = (): ServiceStatus => ({
     ...identity,
     phase,
@@ -306,9 +318,10 @@ export async function runManagedService(
         !request ||
         typeof request !== "object" ||
         Array.isArray(request) ||
-        Object.keys(request).sort().join(",") !== "instanceId,operation,protocolVersion" ||
+        Object.keys(request).sort().join(",") !== "instanceId,operation,protocolVersion,role" ||
         request.protocolVersion !== 1 ||
         request.instanceId !== instanceId ||
+        request.role !== role ||
         !["status", "stop"].includes(request.operation)
       ) {
         socket.end(
@@ -416,8 +429,9 @@ export async function runManagedService(
     await chmod(paths.socket, 0o600);
     await publish(paths.discovery, identity);
     // Scheduling starts only after both the loopback runtime and its owned
-    // instance control/discovery are ready. The remote group coordinator stays off.
+    // instance control/discovery are ready. The explicit role alone determines group coordination.
     runtime.service.cron.start();
+    if (role === "primary") runtime.service.groups.start();
     hooks.ready?.(status());
   } catch (error) {
     process.removeListener("SIGTERM", signalStop);
@@ -471,7 +485,11 @@ async function launch(options: RuntimeOptions, args: string[]) {
           return;
         }
         if (data.type !== "cwb.service.ready") return;
-        if (data.status?.instanceId !== instanceId || data.status.pid !== child.pid) {
+        if (
+          data.status?.instanceId !== instanceId ||
+          data.status.pid !== child.pid ||
+          data.status.role !== (options.role ?? "worker")
+        ) {
           failed();
           return;
         }
@@ -483,7 +501,7 @@ async function launch(options: RuntimeOptions, args: string[]) {
       child.on("message", message);
     });
     const discovery = await readServiceDiscovery(options.dataDir);
-    if (!discovery || discovery.instanceId !== instanceId)
+    if (!discovery || discovery.instanceId !== instanceId || discovery.role !== (options.role ?? "worker"))
       throw new Error("Started service identity could not be verified");
     const confirmed = await serviceRequest(options.dataDir, discovery, "status");
     if (!confirmed.ok || confirmed.status.phase !== "ready") throw new Error("Started service was not ready");
@@ -527,7 +545,7 @@ export async function serviceCommand(args: string[]) {
     )
       throw new Error("Managed service entry requires its owned launcher");
     try {
-      await runManagedService(await runtimeOptions(rest.slice(2), true), rest[1], {
+      await runManagedService(await runtimeOptions(rest.slice(2), true, "managed"), rest[1], {
         ready: (status) => {
           if (process.connected) process.send?.({ type: "cwb.service.ready", status }, () => {});
         },
@@ -542,7 +560,7 @@ export async function serviceCommand(args: string[]) {
     return;
   }
   if (operation === "start") {
-    const options = await runtimeOptions(rest, true);
+    const options = await runtimeOptions(rest, true, "managed");
     servicePaths(options.dataDir);
     await noSymlinks(options.tokenFile);
     await noSymlinks(options.dataDir);
@@ -568,18 +586,32 @@ export async function serviceCommand(args: string[]) {
     console.info(JSON.stringify({ protocolVersion: 1, operation, ok: true, status }));
     return;
   }
-  const expectedInstance =
-    operation === "stop" && rest.length === 4 && rest[2] === "--instance-id" ? rest[3] : undefined;
+  const flags = new Map<string, string>();
+  for (let i = 0; i < rest.length; i += 2) {
+    const key = rest[i],
+      value = rest[i + 1];
+    if (
+      !["--data-dir", "--role", ...(operation === "stop" ? ["--instance-id"] : [])].includes(key) ||
+      !value ||
+      flags.has(key)
+    )
+      throw new Error("Expected --data-dir ABSOLUTE_PATH [--role primary|worker] [--instance-id UUID for stop]");
+    flags.set(key, value);
+  }
+  const dataDir = flags.get("--data-dir"),
+    expectedInstance = flags.get("--instance-id"),
+    expectedRole = flags.get("--role");
   if (
-    (rest.length !== 2 && !expectedInstance) ||
-    rest[0] !== "--data-dir" ||
-    (expectedInstance &&
+    !dataDir ||
+    (expectedRole !== undefined && expectedRole !== "primary" && expectedRole !== "worker") ||
+    (expectedInstance !== undefined &&
       !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(expectedInstance))
   )
-    throw new Error("Expected --data-dir ABSOLUTE_PATH [--instance-id UUID for stop]");
-  const dataDir = rest[1];
+    throw new Error("Invalid service paths, instance or role");
   servicePaths(dataDir);
   const discovery = await readServiceDiscovery(dataDir);
+  if (discovery && expectedRole && discovery.role !== expectedRole)
+    throw new Error("Service role does not match; no control operation was sent");
   if (expectedInstance && discovery?.instanceId !== expectedInstance) {
     console.info(
       JSON.stringify({

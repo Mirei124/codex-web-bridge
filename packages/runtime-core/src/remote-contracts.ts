@@ -20,6 +20,7 @@ export interface RemoteHost extends RemoteHostInput {
   hostKeySha256: string;
 }
 export interface RemoteRuntime {
+  role: "worker";
   instanceId: string;
   phase: string;
   healthy: boolean;

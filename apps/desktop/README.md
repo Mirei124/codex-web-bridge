@@ -11,8 +11,8 @@ that client: it does not stop the independent Server, its managed remote devices
 queued work or cron. Ownership is explicit construction state, never inferred from
 a data directory or discovery file.
 
-A foreground Server is currently primary. Existing managed remote services remain
-workers and are rejected as a primary connection; attaching never enables another
-coordinator. The shared transport binds instance identity and preserves unknown
+A foreground Server is primary. Managed services default to worker; a primary
+managed Server requires explicit `service start --role primary`. Workers are
+rejected as a primary connection; attaching never enables another coordinator. The shared transport binds instance identity and preserves unknown
 write outcomes. Electron user-facing external connections, execution-device file
 selection and browser-host migration require later checkpoints.

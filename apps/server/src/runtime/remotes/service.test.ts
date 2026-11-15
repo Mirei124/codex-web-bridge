@@ -42,6 +42,9 @@ async function setup() {
     connectCalls: 0,
     failStart: false,
     failStop: false,
+    role: "worker" as string | undefined,
+    stoppedStatus: undefined as Record<string, unknown> | undefined,
+    commands: [] as string[][],
     hold: undefined as ReturnType<typeof deferred<void>> | undefined,
     started: deferred<void>(),
   };
@@ -59,6 +62,7 @@ async function setup() {
     async disconnect() {}
     destroyTransport() {}
     async execute(_program: string, args: string[]): Promise<CommandResult> {
+      context.commands.push(args);
       const op = args[2];
       if (op === "start") {
         context.startCalls++;
@@ -83,9 +87,10 @@ async function setup() {
             phase: op === "stop" ? "stopped" : "ready",
             healthy: op !== "stop",
             cron: "suspended",
+            role: context.role,
             address: "http://127.0.0.1:12345",
           }
-        : { phase: "stopped", cron: "suspended" };
+        : (context.stoppedStatus ?? { phase: "stopped", cron: "suspended" });
       return { stdout: JSON.stringify({ protocolVersion: 1, operation: op, ok: true, status }), stderr: "", code: 0 };
     }
   }
@@ -264,4 +269,57 @@ it("retains owned targets when offline-exit evidence cannot be persisted", async
   failure.mockRestore();
   await manager.sealAndStop();
   expect(context.stopCalls).toBe(1);
+});
+
+it("refuses primary, unknown or missing live roles before ownership, token reads, start or stop", async () => {
+  for (const role of ["primary", undefined, "unexpected"]) {
+    const { manager, host, context } = await setup();
+    context.current = randomUUID();
+    context.role = role;
+    const original = context.current;
+    await expect(manager.connect(host.id, "fixture-password")).rejects.toThrow();
+    const attempted = await manager.lifecycle(host.id, "start", {
+      operationId: randomUUID(),
+      expectedRevision: 1,
+      password: "fixture-password",
+    });
+    expect(attempted.operation.state).toBe("rejected");
+    const stopped = await manager.lifecycle(host.id, "stop", {
+      operationId: randomUUID(),
+      expectedRevision: 1,
+      instanceId: original,
+      password: "fixture-password",
+    });
+    expect(stopped.operation.state).toBe("rejected");
+    await manager.sealAndStop();
+    expect(context.current).toBe(original);
+    expect(context.startCalls).toBe(0);
+    expect(context.stopCalls).toBe(0);
+    expect(
+      context.commands.every(
+        (args) => args[2] === "status" && args.includes("--role") && args[args.indexOf("--role") + 1] === "worker",
+      ),
+    ).toBe(true);
+  }
+});
+
+it("rejects malformed no-instance receipts before worker start ownership or dispatch", async () => {
+  for (const stoppedStatus of [
+    { phase: "stopped", cron: "suspended", instanceId: "" },
+    { phase: "stopped", cron: "suspended", role: "worker" },
+    { phase: "stopped", cron: "running" },
+  ]) {
+    const { manager, host, context } = await setup();
+    context.stoppedStatus = stoppedStatus;
+    const result = await manager.lifecycle(host.id, "start", {
+      operationId: randomUUID(),
+      expectedRevision: 1,
+      password: "fixture-password",
+    });
+    expect(result.operation.state).toBe("rejected");
+    await manager.sealAndStop();
+    expect(context.startCalls).toBe(0);
+    expect(context.stopCalls).toBe(0);
+    expect(context.commands.every((args) => args[2] === "status")).toBe(true);
+  }
 });

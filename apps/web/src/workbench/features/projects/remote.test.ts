@@ -24,7 +24,13 @@ function response<T>(
     state: {
       hostId: target.hostId,
       phase: "connected",
-      runtime: { instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+      runtime: {
+        role: "worker" as const,
+        instanceId: target.instanceId,
+        phase: "ready",
+        healthy: true,
+        cron: "suspended",
+      },
     },
     operation: {
       ...target,

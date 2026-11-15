@@ -74,6 +74,7 @@ async function setup(password = "fixture-ssh-password") {
             phase: op === "stop" ? "stopped" : "ready",
             healthy: op !== "stop",
             cron: "suspended",
+            role: "worker",
           },
         }),
         stderr: "",

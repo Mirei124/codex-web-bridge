@@ -28,6 +28,7 @@ async function setup() {
 }
 const identity = (pid = process.pid): Discovery => ({
   protocolVersion: 1,
+  role: "worker",
   instanceId: randomUUID(),
   pid,
   address: "http://127.0.0.1:12345",
@@ -123,7 +124,11 @@ it("keeps the private control plane after a failed strict stop, rejects a wrong 
     stop = vi.fn().mockRejectedValueOnce(new Error("owned stop failed")).mockResolvedValue(undefined),
     boot = vi.fn(async () => ({
       address: record.address,
-      service: { health: () => ({ healthy: true }), cron: { start: vi.fn(), isReady: () => true } },
+      service: {
+        groups: { start() {} },
+        health: () => ({ healthy: true }),
+        cron: { start: vi.fn(), isReady: () => true },
+      },
       stop,
     }));
   await runManagedService({ dataDir: root, tokenFile: join(root, "token"), port: 0 }, record.instanceId, { boot });
@@ -200,7 +205,7 @@ it("starts scheduling only after the owned control socket and discovery have bee
   });
   const boot = vi.fn(async () => ({
     address: record.address,
-    service: { health: () => ({ healthy: true }), cron: { start, isReady: () => ready } },
+    service: { groups: { start() {} }, health: () => ({ healthy: true }), cron: { start, isReady: () => ready } },
     stop: async () => {
       ready = false;
     },
@@ -217,4 +222,42 @@ it("starts scheduling only after the owned control socket and discovery have bee
   expect((await serviceRequest(root, discovered, "stop", 100)).status.cron).toBe("suspended");
   for (let i = 0; i < 30 && (await readServiceDiscovery(root).catch(() => true)); i++) await delay(10);
   expect(await readServiceDiscovery(root)).toBeUndefined();
+});
+
+it("keeps role immutable in control/discovery and rejects invalid role parameters before touching a running primary", async () => {
+  const root = await setup(),
+    instanceId = randomUUID(),
+    stop = vi.fn(async () => {});
+  await runManagedService({ dataDir: root, tokenFile: join(root, "token"), port: 0, role: "primary" }, instanceId, {
+    boot: async (options) => {
+      expect(options.role).toBe("primary");
+      return {
+        address: "http://127.0.0.1:12345",
+        service: {
+          groups: { start() {} },
+          health: () => ({ healthy: true }),
+          cron: { start() {}, isReady: () => true },
+        },
+        stop,
+      };
+    },
+  });
+  const record = (await readServiceDiscovery(root))!;
+  expect(record.role).toBe("primary");
+  await expect(serviceRequest(root, { ...record, role: "worker" }, "stop")).rejects.toThrow("identity or protocol");
+  expect(stop).not.toHaveBeenCalled();
+  for (const args of [
+    ["stop", "--data-dir", root, "--role", "worker"],
+    ["stop", "--data-dir", root, "--role", "invalid"],
+    ["status", "--data-dir", root, "--role", "primary", "--role", "worker"],
+    ["start", "--data-dir", root, "--token-file", join(root, "token"), "--role", "invalid"],
+  ])
+    await expect(serviceCommand(args)).rejects.toThrow();
+  expect((await readServiceDiscovery(root))!).toEqual(record);
+  expect(stop).not.toHaveBeenCalled();
+  await expect(
+    runtimeOptions(["--data-dir", root, "--token-file", join(root, "token"), "--role", "worker"]),
+  ).rejects.toThrow();
+  await serviceRequest(root, record, "stop");
+  expect(stop).toHaveBeenCalledOnce();
 });

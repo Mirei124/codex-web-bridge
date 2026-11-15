@@ -111,7 +111,7 @@ async function remoteSetup() {
   const state: RemoteState = {
     hostId,
     phase: "connected",
-    runtime: { instanceId, phase: "ready", healthy: true, cron: "suspended" },
+    runtime: { role: "worker" as const, instanceId, phase: "ready", healthy: true, cron: "suspended" },
   };
   vi.spyOn(f.service.remotes, "state").mockImplementation(() => state);
   vi.spyOn(f.service.remotes, "selectedGroupDirectory").mockReturnValue(f.dir);

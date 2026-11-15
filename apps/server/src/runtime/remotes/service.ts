@@ -372,6 +372,8 @@ export class RemoteHostService {
       host.serverEntry,
       "service",
       operation,
+      "--role",
+      "worker",
       "--data-dir",
       host.dataDir,
       ...(operation === "start"
@@ -402,9 +404,14 @@ export class RemoteHostService {
       };
     if (result.code !== 0 || !record(value.status) || !["running", "suspended"].includes(value.status.cron as string))
       throw new RemoteError("远端服务回执无法确认，未进行自动恢复。", 502);
-    if (value.status.phase === "stopped" && !value.status.instanceId) return { ok: true };
+    if (value.status.phase === "stopped" && !value.status.instanceId) {
+      if (Object.keys(value.status).sort().join(",") === "cron,phase" && value.status.cron === "suspended")
+        return { ok: true };
+      throw new RemoteError("远端无实例回执格式无效，未进行自动恢复。", 502);
+    }
     const status = value.status;
     if (
+      status.role !== "worker" ||
       !uuid(status.instanceId) ||
       !["ready", "stopping", "stop_failed", "stopped"].includes(status.phase as string) ||
       typeof status.healthy !== "boolean" ||
@@ -422,6 +429,7 @@ export class RemoteHostService {
     return {
       ok: true,
       runtime: {
+        role: "worker",
         instanceId: status.instanceId,
         phase: status.phase as string,
         healthy: status.healthy,
@@ -615,7 +623,12 @@ export class RemoteHostService {
           if (!checked.ok || checked.runtime?.instanceId !== input.instanceId)
             throw new RemoteError("目标远端实例已变化或无法核对，未发送停止命令。", 409);
         }
-        if (type === "start") this.owned.set(id, { runtime: this.owned.get(id)?.runtime, unconfirmedStart: true });
+        if (type === "start") {
+          const checked = await this.cli(session, host, "status");
+          if (!checked.ok || (checked.runtime && checked.runtime.phase !== "stopped"))
+            throw new RemoteError("远端已有实例或角色未核对；未发送启动命令。", 409);
+          this.owned.set(id, { runtime: this.owned.get(id)?.runtime, unconfirmedStart: true });
+        }
         dispatched = true;
         const result = await this.cli(session, host, type, input.instanceId);
         if (!result.ok) {

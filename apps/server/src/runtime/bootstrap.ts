@@ -10,6 +10,7 @@ import { buildRuntimeApi } from "./api.js";
 import { acquireRuntimeLock } from "./instance-lock.js";
 
 export interface RuntimeOptions {
+  role?: "primary" | "worker";
   dataDir: string;
   tokenFile: string;
   port: number;
@@ -17,9 +18,14 @@ export interface RuntimeOptions {
   claudeExecutable?: string;
 }
 /** Validate every explicit option before creating files or inspecting an existing service. */
-export async function runtimeOptions(args: readonly string[], absolute = false): Promise<RuntimeOptions> {
+export async function runtimeOptions(
+  args: readonly string[],
+  absolute = false,
+  mode?: "managed",
+): Promise<RuntimeOptions> {
   const values = new Map<string, string>();
   const allowed = new Set(["--data-dir", "--token-file", "--codex", "--claude", "--port"]);
+  if (mode === "managed") allowed.add("--role");
   for (let index = 0; index < args.length; index += 2) {
     const key = args[index],
       value = args[index + 1];
@@ -29,6 +35,9 @@ export async function runtimeOptions(args: readonly string[], absolute = false):
       );
     values.set(key, value);
   }
+  const role = mode === "managed" ? (values.get("--role") ?? "worker") : undefined;
+  if (role !== undefined && role !== "primary" && role !== "worker")
+    throw new Error("--role must be primary or worker");
   if (!values.has("--data-dir") || !values.has("--token-file"))
     throw new Error("--data-dir and --token-file are required");
   if (absolute && (!isAbsolute(values.get("--data-dir")!) || !isAbsolute(values.get("--token-file")!)))
@@ -40,6 +49,7 @@ export async function runtimeOptions(args: readonly string[], absolute = false):
     if (values.has(name) && !isAbsolute(values.get(name)!))
       throw new Error(`${name} must be an absolute executable path`);
   return {
+    ...(role ? { role } : {}),
     dataDir: resolve(values.get("--data-dir")!),
     tokenFile: resolve(values.get("--token-file")!),
     port,
@@ -53,7 +63,7 @@ export async function runtimeOptions(args: readonly string[], absolute = false):
 }
 export async function startRuntime(
   options: RuntimeOptions,
-  startup: { cron?: boolean; groupCoordinator?: boolean } = {},
+  startup: { cron?: boolean; groupCoordinator?: boolean; startGroupCoordinator?: boolean } = {},
   instanceId?: string,
   browserHost?: BrowserHostPort,
 ) {
@@ -124,7 +134,7 @@ export async function startRuntime(
     await service.browserTools.start();
     const address = await app.listen({ host: "127.0.0.1", port });
     if (cron) service.cron.start();
-    if (groupCoordinator) service.groups.start();
+    if (groupCoordinator && startup.startGroupCoordinator !== false) service.groups.start();
     service.startBrowserContinuations();
     return { address, service, stop };
   } catch (error) {

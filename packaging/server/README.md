@@ -44,3 +44,23 @@ Remote device registration still requires a separate Node executable and runtime
 script; a standalone binary cannot replace either field or be invoked as Node with
 `-e` for token reads. Standalone remote registration remains gated until its explicit
 launch mode is implemented. Formal packaging still fails explicitly without `--plan`.
+
+## Managed roles
+
+Managed `service start` defaults to `worker`. Use `--role primary` explicitly to
+start a coordinator for primary clients; `--role worker` is also accepted explicitly.
+The role is a launch argument, not a saved preference: starting a primary again after
+stop requires `--role primary` again. A foreground Server remains primary; passing
+managed-only role options to the foreground entry is rejected.
+
+`service status` and `service stop` accept an optional `--role primary|worker` fence.
+Stop can also bind `--instance-id UUID`. Wrong roles, wrong identities and invalid
+options are rejected before a stop is sent. An already running instance is never
+changed by another start command. Discovery and bound control receipts include role.
+Primary coordination and Cron begin only after the managed control socket and private
+discovery record are ready.
+
+SSH device management always requests and accepts `worker`, checks status before
+claiming a new launch, and cannot adopt or stop a primary. Missing/unknown live roles
+are unconfirmed, not assumed to be workers. The no-instance stopped receipt is a
+separate exact response, not a role-bearing live service.

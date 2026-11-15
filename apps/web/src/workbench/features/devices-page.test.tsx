@@ -25,7 +25,7 @@ const host: RemoteHost = {
 const connected: RemoteState = {
   hostId: "host",
   phase: "connected",
-  runtime: { instanceId: "instance", phase: "ready", healthy: true, cron: "suspended" },
+  runtime: { role: "worker" as const, instanceId: "instance", phase: "ready", healthy: true, cron: "suspended" },
 };
 const operation = (state: RemoteMutation["state"], requestId: string): RemoteMutation => ({
   ...target,

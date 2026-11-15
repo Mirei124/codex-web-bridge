@@ -114,8 +114,9 @@ export function validOperation(value: unknown): value is RemoteOperation {
 export function validRuntime(value: unknown): value is RemoteRuntime {
   return (
     record(value) &&
-    Object.keys(value).every((key) => ["instanceId", "phase", "healthy", "cron"].includes(key)) &&
+    Object.keys(value).every((key) => ["instanceId", "phase", "healthy", "cron", "role"].includes(key)) &&
     uuid(value.instanceId) &&
+    value.role === "worker" &&
     ["ready", "stopping", "stop_failed", "stopped"].includes(value.phase as string) &&
     typeof value.healthy === "boolean" &&
     ["running", "suspended"].includes(value.cron as string)

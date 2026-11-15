@@ -83,7 +83,13 @@ it("recovers a previous runtime instance confirmation using only the currently c
   bridge.remoteHostState.mockResolvedValue({
     hostId: target.hostId,
     phase: "connected",
-    runtime: { instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+    runtime: {
+      role: "worker" as const,
+      instanceId: target.instanceId,
+      phase: "ready",
+      healthy: true,
+      cron: "suspended",
+    },
   });
   bridge.remoteHostOperations.mockResolvedValue([]);
   bridge.remoteRuntimeOperations.mockResolvedValue([
