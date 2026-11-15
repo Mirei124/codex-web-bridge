@@ -56,6 +56,10 @@ Web request, packaging, deployment, or settings behavior.
   legacy cleanup. Discuss Dashboard transport/authentication, browser hosting, install
   formats, dependencies, and client/server lifecycle details before implementing them.
   Do not claim packaging plans or placeholder CLIs are working installers or WebUI.
+- Browser authority belongs to the execution device Server. Standalone Server Chromium
+  is user-provided; do not auto-download it. An Electron-owned local Server uses the
+  Electron Chromium environment. Human takeover has one controlling client with explicit
+  transfer; the new ownership/lifecycle behavior still needs implementation and validation.
 - Engine configuration is owned by the application. Initialization may explicitly
   import existing native Codex/Claude configuration; later changes affect only
   application-managed data, without continuous synchronization or native config

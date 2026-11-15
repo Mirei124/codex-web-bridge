@@ -63,7 +63,7 @@ status: in_progress
 
 ## Next Step
 
-三产物脚手架和旧版清理已完成，证据归 docs/implementation/delivery-reorganization.md。用户已确认CLI单文件优先、Linux x64/macOS arm64、Dashboard仅本机/SSH、每次启动临时口令，以及执行设备Server统一管理浏览器。当前仅记录需求，未接认证、Web transport或迁移浏览器宿主。下一轮收敛内置/独立Server退出归属、Chromium来源、多个客户端接管权切换；随后形成方案再实现。单文件原生模块/资源封装仍需验证。Memory整理/注入后置、子话题后置及Agent跨设备浏览器不做等边界保持。
+三产物结构/脚手架与旧版清理已完成。用户已确认CLI单文件优先、Linux x64/macOS arm64、Dashboard仅本机/SSH且每次启动临时口令、Server统一管理浏览器；退出按内置/独立Server归属区分；独立Server Chromium用户自行准备，Electron内置Server用自带内核；人工接管单控制端显式转交。决定见docs/product/decisions-2026-11-15.md，当前未实现对应新行为。下一轮收敛Dashboard主Server连接模型与失联人工控制权回收，然后形成实施方案；单文件资源封装与平台能力仍需技术验证。Memory加工/注入、子话题和Agent跨设备浏览器等既定后置范围不变。
 
 ## Change History
 
@@ -190,3 +190,5 @@ status: in_progress
 - 2026-11-15：用户确认三交付物并要求先搭架子清旧版、再讨论实现。c131ea6/c6a3f34/f11eb50完成三入口/打包计划、旧Bridge退休及共享层抽取，独立真实HTTP/SQLite/receipt和产物/依赖审计通过。验收和限制归delivery-reorganization.md；新增Dashboard仍占位，未建安装器。用户随后选择CLI单文件优先、Linux x64/macOS arm64、Dashboard只本机/SSH；Objective/Acceptance按新目标更新，仍全部待完整验收，未改变已后置范围。
 
 - 2026-11-15：用户明确选择Dashboard每次启动生成临时口令、浏览器宿主统一由执行设备Server管理。已同步产品决定和实施承接；保留原每Agent浏览器、取消不续行、未知待核对等规则，不将宿主迁移视为已实现。继续讨论退出归属、Chromium依赖及多客户端控制权，尚未进入新功能编码。
+
+- 2026-11-15：用户确认按服务归属处理退出、独立Server Chromium由用户下载而Electron内置Server复用自带内核、人工接管单控制端显式转交。已同步产品文档、AGENTS的长期约束与本任务承接；未更改运行逻辑。主Server连接模型、失联控制权回收继续讨论，未自动扩大浏览器跨设备调用或开始下载浏览器。
