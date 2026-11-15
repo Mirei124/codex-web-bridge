@@ -1,0 +1,99 @@
+import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
+import { engineConfigurationId, executionId, knowledgeListInput, knowledgeWriteInput } from "./bridge-policy.js";
+import { mcpResourceInput, resourceSelectionInput } from "./resource-policy.js";
+const bad = (): never => {
+  throw Object.assign(Error("远端资源请求格式无效。"), { statusCode: 400 });
+};
+function object(v: unknown, keys: string[]) {
+  return v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).every((k) => keys.includes(k))
+    ? (v as Record<string, unknown>)
+    : bad();
+}
+type Names =
+  | "remoteSkills"
+  | "remoteMcp"
+  | "remoteSkillSource"
+  | "remoteAgentResources"
+  | "remoteKnowledgeList"
+  | "remoteKnowledgeDocument"
+  | "selectRemoteSkillDirectory"
+  | "createRemoteSkill"
+  | "updateRemoteSkill"
+  | "removeRemoteSkill"
+  | "createRemoteMcp"
+  | "updateRemoteMcp"
+  | "removeRemoteMcp"
+  | "selectRemoteAgentResources"
+  | "createRemoteKnowledge"
+  | "saveRemoteKnowledge";
+const extras: Record<Names, string[]> = {
+  remoteSkills: [],
+  remoteMcp: [],
+  remoteSkillSource: ["resourceId"],
+  remoteAgentResources: ["agentId"],
+  remoteKnowledgeList: ["query", "offset", "limit"],
+  remoteKnowledgeDocument: ["documentId"],
+  selectRemoteSkillDirectory: ["path"],
+  createRemoteSkill: ["skill"],
+  updateRemoteSkill: ["resourceId", "patch"],
+  removeRemoteSkill: ["resourceId"],
+  createRemoteMcp: ["resource"],
+  updateRemoteMcp: ["resourceId", "patch"],
+  removeRemoteMcp: ["resourceId"],
+  selectRemoteAgentResources: ["agentId", "expectedRevision", "resourceIds"],
+  createRemoteKnowledge: ["document"],
+  saveRemoteKnowledge: ["documentId", "document"],
+};
+export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Parameters<RemoteDesktopBridge[K]>[0] {
+  const write = /^(create|update|remove|save|selectRemoteAgent)/.test(kind),
+    v = object(value, ["hostId", "instanceId", ...(write ? ["requestId"] : []), ...extras[kind]]),
+    result: Record<string, unknown> = {
+      hostId: engineConfigurationId(v.hostId),
+      instanceId: engineConfigurationId(v.instanceId),
+    };
+  if (write) result.requestId = engineConfigurationId(v.requestId);
+  if (extras[kind].includes("resourceId")) result.resourceId = engineConfigurationId(v.resourceId);
+  if (extras[kind].includes("agentId")) result.agentId = executionId(v.agentId);
+  if (extras[kind].includes("documentId")) result.documentId = engineConfigurationId(v.documentId);
+  if (kind === "remoteKnowledgeList") {
+    const { hostId, instanceId, ...query } = v;
+    Object.assign(result, knowledgeListInput(query));
+  }
+  if (kind === "selectRemoteSkillDirectory") {
+    if (typeof v.path !== "string" || !v.path.startsWith("/") || v.path.length > 4096 || /[\0\r\n]/.test(v.path)) bad();
+    result.path = v.path;
+  }
+  if (kind === "createRemoteSkill" || kind === "updateRemoteSkill") {
+    const create = kind === "createRemoteSkill",
+      s = object(
+        v[create ? "skill" : "patch"],
+        create ? ["id", "name", "selectionId"] : ["name", "expectedRevision", "selectionId"],
+      );
+    if (typeof s.name !== "string" || !s.name.trim() || s.name.length > 200) bad();
+    const skill: Record<string, unknown> = { name: s.name };
+    if (create) skill.id = engineConfigurationId(s.id);
+    else {
+      if (!Number.isSafeInteger(s.expectedRevision) || (s.expectedRevision as number) < 1) bad();
+      skill.expectedRevision = s.expectedRevision;
+    }
+    if (create || s.selectionId !== undefined) skill.selectionId = engineConfigurationId(s.selectionId);
+    result[create ? "skill" : "patch"] = skill;
+  }
+  if (kind === "createRemoteMcp") result.resource = mcpResourceInput(v.resource);
+  if (kind === "updateRemoteMcp") {
+    const p = object(v.patch, ["expectedRevision", "name", "command", "args", "env", "url", "headers"]);
+    const { id, ...patch } = mcpResourceInput({ ...p, id: result.resourceId }, true);
+    result.patch = patch;
+  }
+  if (kind === "selectRemoteAgentResources") {
+    const { hostId, instanceId, requestId, ...input } = v;
+    Object.assign(result, resourceSelectionInput(input));
+  }
+  if (kind === "createRemoteKnowledge" || kind === "saveRemoteKnowledge") {
+    const edit = kind === "saveRemoteKnowledge",
+      d = object(v.document, edit ? ["text", "expectedHash"] : ["id", "text"]);
+    const checked = knowledgeWriteInput(edit ? { ...d, id: result.documentId } : d, edit);
+    result.document = edit ? { text: checked.text, expectedHash: checked.expectedHash } : checked;
+  }
+  return result as unknown as Parameters<RemoteDesktopBridge[K]>[0];
+}

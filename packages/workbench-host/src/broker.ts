@@ -1,0 +1,279 @@
+import { PrimarySources } from "./primary-sources.js";
+import { registerRemoteHandlers } from "./remote-handlers.js";
+import type { WorkbenchApiClient } from "./api-client.js";
+import type { DesktopState, PrimarySourcePurpose } from "@cwb/desktop-contracts";
+import type { RemoteDirectorySelection } from "@cwb/runtime-core";
+import { workspaceInput } from "./workspace-policy.js";
+import {
+  groupId,
+  createGroupInput,
+  groupMessageInput,
+  groupPauseInput,
+  groupContinueInput,
+  groupRoutingInput,
+  remoteGroupMemberInput,
+  groupMemberInput,
+} from "./group-policy.js";
+import {
+  engineImportReceiptInput,
+  agentInput,
+  engineConfigurationId,
+  engineConfigurationInput,
+  engineFileKind,
+  claudeImportInput,
+  engineConfigurationTarget,
+  nativeImportInput,
+  chatgptAuthImportInput,
+  chatgptAuthConfirmationInput,
+  nativeImportPreviewId,
+  agentEngineConfigurationInput,
+  cronPlanInput,
+  cronPendingInput,
+  cronEnabledInput,
+  cronRunInput,
+  knowledgeDocumentId,
+  knowledgeListInput,
+  knowledgeWriteInput,
+  agentDocumentInput,
+  conversationInput,
+  directoryInput,
+  executionId,
+  messageInput,
+  responseInput,
+  steeringInput,
+} from "./bridge-policy.js";
+import { createProjectInput, updateProjectInput } from "./project-policy.js";
+import { mcpResourceInput, skillResourceInput, resourceSelectionInput } from "./resource-policy.js";
+export function createWorkbenchBroker(options: {
+  host: WorkbenchApiClient & { state(): DesktopState };
+  choose?: (purpose: PrimarySourcePurpose) => Promise<string | undefined>;
+  quit(): unknown;
+}) {
+  const { host } = options;
+  const actions = new Map<string, (value: unknown) => unknown>();
+  const handle = (channel: string, action: (value: unknown) => unknown) => {
+    if (actions.has(channel)) throw Error("Duplicate fixed workbench operation");
+    actions.set(channel, action);
+  };
+  const choose = (purpose: PrimarySourcePurpose) => {
+    if (host.state().ownership === "attached" || !options.choose)
+      throw Object.assign(Error("请选择主 Server 上的执行设备来源。"), { statusCode: 400 });
+    return options.choose(purpose);
+  };
+  const groupRemoteSelections = new Map<string, RemoteDirectorySelection>();
+  const selectedDirectories = new Set<string>();
+  const selectedSkillDirectories = new Set<string>();
+  const selectedNativeConfigs = new Set<string>(),
+    selectedNativeAuthFiles = new Set<string>(),
+    authorizedImportPreviews = new Set<string>(),
+    authorizedChatgptPreviews = new Map<string, string>();
+  const selectedClaudeConfigs = new Set<string>(),
+    authorizedClaudePreviews = new Set<string>(),
+    selectedSshIdentities = new Set<string>();
+  const sources = new PrimarySources(
+    () => host.state(),
+    (method, path, body) => host.primarySourceRequest(method, path, body),
+    {
+      cwd: selectedDirectories,
+      skill: selectedSkillDirectories,
+      "codex-config": selectedNativeConfigs,
+      "codex-auth": selectedNativeAuthFiles,
+      "claude-config": selectedClaudeConfigs,
+      "ssh-identity": selectedSshIdentities,
+    },
+  );
+  const onState = (state: DesktopState) => {
+    if (state.status !== "ready") {
+      sources.invalidate();
+      authorizedImportPreviews.clear();
+      authorizedChatgptPreviews.clear();
+      authorizedClaudePreviews.clear();
+      groupRemoteSelections.clear();
+    }
+  };
+  host.on("state", onState);
+  handle("workbench:primary-source-list", (value) => sources.list(value));
+  handle("workbench:select-primary-source", (value) => sources.select(value));
+  const disposeRemotes = registerRemoteHandlers(
+    handle,
+    host,
+    () => choose("ssh-identity"),
+    (selection) => {
+      for (const [id, value] of groupRemoteSelections)
+        if (Date.parse(value.expiresAt) <= Date.now()) groupRemoteSelections.delete(id);
+      if (groupRemoteSelections.size >= 200) groupRemoteSelections.delete(groupRemoteSelections.keys().next().value!);
+      groupRemoteSelections.set(selection.selectionId, selection);
+    },
+    selectedSshIdentities,
+  );
+  handle("workbench:state", () => host.state());
+  handle("workbench:snapshot", () => host.snapshot());
+  handle("workbench:choose-skill-directory", async () => {
+    const path = await choose("skill");
+    if (path) selectedSkillDirectories.add(path);
+    return path;
+  });
+  handle("workbench:skill-resources", () => host.skillResources());
+  handle("workbench:skill-source", (value) => host.skillSource(engineConfigurationId(value)));
+  handle("workbench:create-skill-resource", (value) =>
+    host.createSkillResource(skillResourceInput(value, selectedSkillDirectories)),
+  );
+  handle("workbench:update-skill-resource", (value) =>
+    host.updateSkillResource(skillResourceInput(value, selectedSkillDirectories, true)),
+  );
+  handle("workbench:delete-skill-resource", (value) => host.deleteSkillResource(engineConfigurationId(value)));
+  handle("workbench:mcp-resources", () => host.mcpResources());
+  handle("workbench:create-mcp-resource", (value) => host.createMcpResource(mcpResourceInput(value)));
+  handle("workbench:update-mcp-resource", (value) => host.updateMcpResource(mcpResourceInput(value, true)));
+  handle("workbench:delete-mcp-resource", (value) => host.deleteMcpResource(engineConfigurationId(value)));
+  handle("workbench:agent-resources", (value) => host.agentResources(executionId(value)));
+  handle("workbench:select-agent-resources", (value) => host.selectAgentResources(resourceSelectionInput(value)));
+  handle("workbench:choose-native-engine-file", async (value) => {
+    const kind = engineFileKind(value);
+    const path = await choose(kind === "config" ? "codex-config" : kind === "auth" ? "codex-auth" : "claude-config");
+    if (path)
+      (kind === "claude-config"
+        ? selectedClaudeConfigs
+        : kind === "config"
+          ? selectedNativeConfigs
+          : selectedNativeAuthFiles
+      ).add(path);
+    return path;
+  });
+  handle("workbench:groups", () => host.groups());
+  handle("workbench:group-snapshot", (value) => host.groupSnapshot(groupId(value)));
+  handle("workbench:create-group", (value) => host.createGroup(createGroupInput(value, selectedDirectories)));
+  handle("workbench:post-group-message", (value) => host.postGroupMessage(groupMessageInput(value)));
+  handle("workbench:set-group-paused", (value) => host.setGroupPaused(groupPauseInput(value)));
+  handle("workbench:continue-group", (value) => host.continueGroup(groupContinueInput(value)));
+  handle("workbench:configure-group-routing", (value) => host.configureGroupRouting(groupRoutingInput(value)));
+  handle("workbench:add-remote-group-member", (value) =>
+    host.addRemoteGroupMember(remoteGroupMemberInput(value, groupRemoteSelections)),
+  );
+  handle("workbench:reconcile-remote-group-member", (value) =>
+    host.reconcileRemoteGroupMember(groupMemberInput(value)),
+  );
+  handle("workbench:engine-configurations", () => host.engineConfigurations());
+  handle("workbench:preview-claude-import", async (value) => {
+    const check = sources.capture();
+    const preview = await host.previewClaudeImport(claudeImportInput(value, selectedClaudeConfigs));
+    check();
+    authorizedClaudePreviews.add(engineConfigurationId(preview.id));
+    return preview;
+  });
+  handle("workbench:confirm-claude-import", (value) =>
+    host.confirmClaudeImport(nativeImportPreviewId(value, authorizedClaudePreviews)),
+  );
+  handle("workbench:preview-codex-import", async (value) => {
+    const check = sources.capture();
+    const preview = await host.previewCodexImport(
+      nativeImportInput(value, selectedNativeConfigs, selectedNativeAuthFiles),
+    );
+    check();
+    authorizedImportPreviews.add(engineConfigurationId(preview.id));
+    return preview;
+  });
+  handle("workbench:engine-import-receipt", (value) => host.engineImportReceipt(engineImportReceiptInput(value)));
+  handle("workbench:confirm-codex-import", (value) =>
+    host.confirmCodexImport(nativeImportPreviewId(value, authorizedImportPreviews)),
+  );
+  handle("workbench:preview-chatgpt-auth-import", async (value) => {
+    const check = sources.capture();
+    const input = chatgptAuthImportInput(value, selectedNativeAuthFiles),
+      preview = await host.previewChatgptAuthImport(input);
+    check();
+    authorizedChatgptPreviews.set(engineConfigurationId(preview.id), input.id);
+    return preview;
+  });
+  handle("workbench:confirm-chatgpt-auth-import", (value) =>
+    host.confirmChatgptAuthImport(chatgptAuthConfirmationInput(value, authorizedChatgptPreviews)),
+  );
+  handle("workbench:create-engine-configuration", (value) =>
+    host.createEngineConfiguration(engineConfigurationInput(value)),
+  );
+  handle("workbench:update-engine-configuration", (value) =>
+    host.updateEngineConfiguration(engineConfigurationInput(value, true)),
+  );
+  handle("workbench:delete-engine-configuration", (value) =>
+    host.deleteEngineConfiguration(engineConfigurationTarget(value)),
+  );
+  handle("workbench:agent-engine-configuration", (value) => host.agentEngineConfiguration(executionId(value)));
+  handle("workbench:select-agent-engine-configuration", (value) =>
+    host.selectAgentEngineConfiguration(agentEngineConfigurationInput(value)),
+  );
+  handle("workbench:cron-manual-receipt", (value) => host.cronManualReceipt(cronRunInput(value)));
+  handle("workbench:cron-snapshot", () => host.cronSnapshot());
+  handle("workbench:create-cron-plan", (value) => {
+    const input = cronPlanInput(value, false);
+    if (!("conversationId" in input)) throw new Error("Invalid cron create request");
+    return host.createCronPlan(input);
+  });
+  handle("workbench:edit-cron-plan", (value) => {
+    const input = cronPlanInput(value, true);
+    if (!("expectedRevision" in input)) throw new Error("Invalid cron edit request");
+    return host.editCronPlan(input);
+  });
+  handle("workbench:enable-cron-plan", (value) => host.enableCronPlan(cronEnabledInput(value)));
+  handle("workbench:run-cron-plan", (value) => host.runCronPlan(cronRunInput(value)));
+  handle("workbench:cancel-cron-pending", (value) => host.cancelCronPending(cronPendingInput(value)));
+  handle("workbench:delete-cron-plan", (value) => host.deleteCronPlan(executionId(value)));
+  handle("workbench:knowledge-list", (value) => host.knowledgeList(knowledgeListInput(value)));
+  handle("workbench:knowledge-document", (value) => host.knowledgeDocument(knowledgeDocumentId(value)));
+  handle("workbench:create-knowledge-document", (value) =>
+    host.createKnowledgeDocument(knowledgeWriteInput(value, false)),
+  );
+  handle("workbench:save-knowledge-document", (value) => {
+    const input = knowledgeWriteInput(value, true);
+    return host.saveKnowledgeDocument({ ...input, expectedHash: input.expectedHash! });
+  });
+  handle("workbench:agent-documents", (value) => host.agentDocuments(executionId(value)));
+  handle("workbench:save-agent-document", (value) => host.saveAgentDocument(agentDocumentInput(value)));
+  handle("workbench:create-agent", (value) => host.createAgent(agentInput(value)));
+  handle("workbench:workspace-events", (value) => host.workspaceEvents(workspaceInput("workspaceEvents", value)));
+  handle("workbench:workspace-scope", (value) => host.workspaceScope(workspaceInput("workspaceScope", value)));
+  handle("workbench:workspace-tree", (value) => host.workspaceTree(workspaceInput("workspaceTree", value)));
+  handle("workbench:workspace-file", (value) => host.workspaceFile(workspaceInput("workspaceFile", value)));
+  handle("workbench:workspace-git-status", (value) =>
+    host.workspaceGitStatus(workspaceInput("workspaceGitStatus", value)),
+  );
+  handle("workbench:workspace-git-history", (value) =>
+    host.workspaceGitHistory(workspaceInput("workspaceGitHistory", value)),
+  );
+  handle("workbench:workspace-git-commit", (value) =>
+    host.workspaceGitCommit(workspaceInput("workspaceGitCommit", value)),
+  );
+  handle("workbench:workspace-git-diff", (value) => host.workspaceGitDiff(workspaceInput("workspaceGitDiff", value)));
+  handle("workbench:projects", () => host.projects());
+  handle("workbench:project", (value) => host.project(executionId(value)));
+  handle("workbench:project-operation", (value) => host.projectOperation(executionId(value)));
+  handle("workbench:create-project", (value) => host.createProject(createProjectInput(value, selectedDirectories)));
+  handle("workbench:update-project", (value) => host.updateProject(updateProjectInput(value, selectedDirectories)));
+  handle("workbench:create-conversation", (value) =>
+    host.createConversation(conversationInput(value, selectedDirectories)),
+  );
+  handle("workbench:change-directory", (value) => host.changeDirectory(directoryInput(value, selectedDirectories)));
+  handle("workbench:send-message", (value) => host.sendMessage(messageInput(value)));
+  handle("workbench:steer-message", (value) => host.steerMessage(steeringInput(value)));
+  handle("workbench:cancel-execution", (value) => host.cancelExecution(executionId(value)));
+  handle("workbench:reconcile-execution", (value) => host.reconcileExecution(executionId(value)));
+  handle("workbench:respond", (value) => host.respond(responseInput(value)));
+  handle("workbench:quit", () => options.quit());
+  handle("workbench:choose-directory", async () => {
+    const path = await choose("cwd");
+    if (path) selectedDirectories.add(path);
+    return path;
+  });
+  return {
+    actions: actions as ReadonlyMap<string, (value: unknown) => unknown>,
+    close() {
+      sources.invalidate();
+      authorizedImportPreviews.clear();
+      authorizedChatgptPreviews.clear();
+      authorizedClaudePreviews.clear();
+      groupRemoteSelections.clear();
+      host.off("state", onState);
+      disposeRemotes();
+      actions.clear();
+    },
+  };
+}

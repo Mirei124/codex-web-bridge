@@ -37,6 +37,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@cwb/workbench-host':
+        specifier: workspace:*
+        version: link:../../packages/workbench-host
       "@cwb/server-connection":
         specifier: workspace:*
         version: link:../../packages/server-connection
@@ -242,6 +245,18 @@ importers:
       '@cwb/runtime-core':
         specifier: workspace:*
         version: link:../runtime-core
+
+  packages/workbench-host:
+    dependencies:
+      '@cwb/desktop-contracts':
+        specifier: workspace:*
+        version: link:../desktop-contracts
+      '@cwb/runtime-core':
+        specifier: workspace:*
+        version: link:../runtime-core
+      '@cwb/server-connection':
+        specifier: workspace:*
+        version: link:../server-connection
 
 packages:
 

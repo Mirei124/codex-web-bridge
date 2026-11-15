@@ -1,3 +1,4 @@
+export { readServerDescriptor } from "./descriptor.js";
 import type { RuntimeEventEnvelope, ServerIdentity } from "@cwb/runtime-core";
 export type ConnectionState = {
   phase: "connecting" | "connected" | "offline" | "mismatch" | "closed";

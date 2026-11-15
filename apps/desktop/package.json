@@ -14,7 +14,8 @@
     "@cwb/desktop-contracts": "workspace:*",
     "@cwb/runtime-core": "workspace:*",
     "ws": "^8.21.1",
-    "@cwb/server-connection": "workspace:*"
+    "@cwb/server-connection": "workspace:*",
+    "@cwb/workbench-host": "workspace:*"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",
