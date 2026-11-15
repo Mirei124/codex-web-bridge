@@ -20,6 +20,8 @@ export interface RuntimeApiOptions {
   service: RuntimeService;
   token: string;
   allowedOrigins?: readonly string[];
+  /** Trusted owned-parent IPC only; never a CLI setting or HTTP registration. */
+  localBrowserControlCapability?: string;
   acceptsMutations?: (method: string, url: string) => boolean;
 }
 const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
@@ -32,7 +34,13 @@ const objectBody = (properties: object, required: string[]) => ({
 });
 
 /** Local authenticated API; callers must bind this instance only to loopback. */
-export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMutations }: RuntimeApiOptions) {
+export function buildRuntimeApi({
+  service,
+  token,
+  allowedOrigins = [],
+  acceptsMutations,
+  localBrowserControlCapability,
+}: RuntimeApiOptions) {
   if (token.length < 32) throw new Error("A local runtime token must contain at least 32 characters");
   const app = Fastify({ logger: false, bodyLimit: 1_100_000, ajv: { customOptions: { allowUnionTypes: true } } });
   const streams = new Set<() => void>();
@@ -65,7 +73,17 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
   registerResourceApi(app, service);
   registerRemoteApi(app, service.remotes);
   registerGroupApi(app, service.groups);
-  registerBrowserApi(app, service.browsers);
+  if (localBrowserControlCapability !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(localBrowserControlCapability))
+    throw Error("Invalid private browser control capability");
+  registerBrowserApi(
+    app,
+    service.browsers,
+    (value) =>
+      typeof value === "string" &&
+      !!localBrowserControlCapability &&
+      service.browsers.acceptsContinuations &&
+      sameToken(value, localBrowserControlCapability),
+  );
   registerProjectApi(app, service.projects);
   registerWorkspaceApi(app, service.workspaces);
   registerGroupWorkerApi(app, service.groupWorkers, service.instanceId);

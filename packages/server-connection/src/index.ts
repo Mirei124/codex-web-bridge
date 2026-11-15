@@ -135,7 +135,29 @@ export class ServerConnection {
       throw new ConnectionError("Verify the Server connection before sending an operation", 409);
     return this.fetchJson(method, path, body, this.generation) as Promise<T>;
   }
-  private async response(method: string, path: string, body: unknown, generation: number, signal?: AbortSignal) {
+  /** This capability is issued only on an owned local IPC channel, never a descriptor. */
+  async postLocalBrowserControl<T>(path: string, body: unknown, capability: string): Promise<T> {
+    this.assertOpen();
+    if (
+      !/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(this.origin) ||
+      !/^[A-Za-z0-9_-]{43}$/.test(capability) ||
+      !/^\/browsers\/agents\/[a-zA-Z0-9_-]{1,100}\/(?:takeovers(?:\/[a-zA-Z0-9_-]{1,100}\/finish)?|review-confirmations|operations\/[a-zA-Z0-9_-]{1,100}\/reconcile)$/.test(
+        path,
+      )
+    )
+      throw new ConnectionError("Local browser control requires its owned IPC connection", 403);
+    if (!this.binding || this.state.phase !== "connected")
+      throw new ConnectionError("Verify the Server connection before browser control", 409);
+    return this.fetchJson("POST", path, body, this.generation, capability) as Promise<T>;
+  }
+  private async response(
+    method: string,
+    path: string,
+    body: unknown,
+    generation: number,
+    signal?: AbortSignal,
+    localBrowserControlCapability?: string,
+  ) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
     timer.unref();
@@ -149,6 +171,7 @@ export class ServerConnection {
         cache: "no-store",
         headers: {
           Authorization: `Bearer ${this.token}`,
+          ...(localBrowserControlCapability ? { "x-cwb-local-browser-control": localBrowserControlCapability } : {}),
           ...(this.binding ? { "x-cwb-runtime-instance": this.binding.instanceId } : {}),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
@@ -165,13 +188,26 @@ export class ServerConnection {
       this.calls.delete(controller);
     }
   }
-  private async fetchJson(method: string, path: string, body: unknown, generation: number) {
+  private async fetchJson(
+    method: string,
+    path: string,
+    body: unknown,
+    generation: number,
+    localBrowserControlCapability?: string,
+  ) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
     timer.unref();
     this.calls.add(controller);
     try {
-      const response = await this.response(method, path, body, generation, controller.signal);
+      const response = await this.response(
+        method,
+        path,
+        body,
+        generation,
+        controller.signal,
+        localBrowserControlCapability,
+      );
       let value: unknown;
       try {
         value = await response.json();
@@ -187,7 +223,11 @@ export class ServerConnection {
         }
         const message =
           object(value) && typeof value.message === "string" ? value.message : "Server operation was rejected";
-        throw new ConnectionError(message.split(this.token).join("[redacted]"), response.status);
+        const safe = message.split(this.token).join("[redacted]");
+        throw new ConnectionError(
+          localBrowserControlCapability ? safe.split(localBrowserControlCapability).join("[redacted]") : safe,
+          response.status,
+        );
       }
       return value;
     } finally {

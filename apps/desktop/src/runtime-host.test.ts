@@ -329,7 +329,17 @@ it("refuses an old child's runtime-ready before the private host handshake", asy
   await expect(host.start()).rejects.toThrow("启动失败");
 });
 it("routes browser reads and persisted takeover/finish/reconcile only through fixed local service endpoints", async () => {
-  const { host, directory } = await fixture();
+  const browserHost = {
+    instanceId: "host",
+    bind() {},
+    onDisconnected: () => () => {},
+    grant: vi.fn(),
+    fence: vi.fn(),
+    finish: vi.fn(),
+    inspect: vi.fn(),
+    close: vi.fn(async () => {}),
+  };
+  const { host, directory } = await fixture("normal", { browserHost });
   await host.start();
   await host.browserPages();
   await host.browserPage("a");
@@ -354,4 +364,33 @@ it("routes browser reads and persisted takeover/finish/reconcile only through fi
       .filter((r: any) => r.url.startsWith("/browsers"))
       .some((r: any) => r.body?.owner || r.body?.claim || r.body?.hostId),
   ).toBe(false);
+});
+it("keeps the owned IPC browser proof out of public state and clears it on host revocation and stop", async () => {
+  const listeners = new Set<() => void>();
+  const browserHost = {
+    instanceId: "browser-host",
+    bind() {},
+    onDisconnected: (fn: () => void) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    grant: vi.fn(),
+    fence: vi.fn(),
+    finish: vi.fn(),
+    inspect: vi.fn(),
+    close: vi.fn(async () => {}),
+  };
+  const { host, directory } = await fixture("normal", { browserHost });
+  await host.start();
+  await host.takeOverBrowser({ agentId: "a", id: "take", expectedRevision: 1, expectedLeaseId: "lease" });
+  const requests = JSON.parse(await readFile(join(directory, "requests.json"), "utf8"));
+  expect(requests.filter((value: { localBrowserControl?: boolean }) => value.localBrowserControl)).toHaveLength(1);
+  expect(JSON.stringify(host.state())).not.toContain("fixture_browser_control");
+  for (const listener of listeners) listener();
+  await expect(
+    host.takeOverBrowser({ agentId: "a", id: "take2", expectedRevision: 1, expectedLeaseId: "lease" }),
+  ).rejects.toMatchObject({ statusCode: 403 });
+  expect(JSON.stringify(host)).not.toContain("fixture_browser_control");
+  await host.stop();
+  expect(JSON.stringify(host)).not.toContain("fixture_browser_control");
 });

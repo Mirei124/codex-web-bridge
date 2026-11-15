@@ -8,7 +8,34 @@ const object = (properties: object, required: string[]) => ({
   properties,
   required,
 });
-export function registerBrowserApi(app: FastifyInstance, service: BrowserService): void {
+export function registerBrowserApi(
+  app: FastifyInstance,
+  service: BrowserService,
+  authorized: (value: unknown) => boolean = () => false,
+): void {
+  const localControl = async (request: { headers: Record<string, unknown> }) => {
+    if (!authorized(request.headers["x-cwb-local-browser-control"]))
+      throw new RuntimeServiceError("浏览器人工操作仅允许可信同机 Electron 宿主。", 403);
+  };
+  const controlInput = async (request: { query: unknown; body: unknown; routeOptions: { url?: string } }) => {
+    const route = request.routeOptions.url ?? "";
+    const allowed = route.endsWith("/review-confirmations")
+      ? ["requestId", "fingerprint"]
+      : route.endsWith("/finish")
+        ? ["requestId", "expectedRevision"]
+        : route.endsWith("/takeovers")
+          ? ["id", "expectedRevision", "expectedLeaseId"]
+          : [];
+    if (
+      Object.keys(request.query as object).length ||
+      (request.body !== undefined &&
+        (!request.body ||
+          typeof request.body !== "object" ||
+          Array.isArray(request.body) ||
+          Object.keys(request.body).some((key) => !allowed.includes(key))))
+    )
+      throw new RuntimeServiceError("浏览器人工操作包含不支持的参数。", 400);
+  };
   app.addHook("preValidation", async (request) => {
     if (
       request.method === "POST" &&
@@ -55,6 +82,8 @@ export function registerBrowserApi(app: FastifyInstance, service: BrowserService
   app.post<{ Params: { agentId: string }; Body: { requestId: string; fingerprint: string } }>(
     "/browsers/agents/:agentId/review-confirmations",
     {
+      preValidation: controlInput,
+      preHandler: localControl,
       bodyLimit: 4096,
       schema: {
         params: object({ agentId: id }, ["agentId"]),
@@ -75,6 +104,8 @@ export function registerBrowserApi(app: FastifyInstance, service: BrowserService
   app.post<{ Params: { agentId: string; takeoverId: string }; Body: { requestId: string; expectedRevision: number } }>(
     "/browsers/agents/:agentId/takeovers/:takeoverId/finish",
     {
+      preValidation: controlInput,
+      preHandler: localControl,
       bodyLimit: 4096,
       schema: {
         params: object({ agentId: id, takeoverId: id }, ["agentId", "takeoverId"]),
@@ -99,6 +130,8 @@ export function registerBrowserApi(app: FastifyInstance, service: BrowserService
   app.post<{ Params: { agentId: string }; Body: { id: string; expectedRevision: number; expectedLeaseId: string } }>(
     "/browsers/agents/:agentId/takeovers",
     {
+      preValidation: controlInput,
+      preHandler: localControl,
       bodyLimit: 4096,
       schema: {
         params: object({ agentId: id }, ["agentId"]),
@@ -114,6 +147,8 @@ export function registerBrowserApi(app: FastifyInstance, service: BrowserService
   app.post<{ Params: { agentId: string; id: string } }>(
     "/browsers/agents/:agentId/operations/:id/reconcile",
     {
+      preValidation: controlInput,
+      preHandler: localControl,
       bodyLimit: 4096,
       schema: { params: object({ agentId: id, id }, ["agentId", "id"]) },
     },

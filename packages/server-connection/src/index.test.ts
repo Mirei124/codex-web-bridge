@@ -10,12 +10,19 @@ afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();
 });
 async function fixture(handler: (url: string, response: ServerResponse) => void) {
-  const requests: Array<{ url: string; instance: unknown; authorization: unknown; contentType: unknown }> = [];
+  const requests: Array<{
+    url: string;
+    instance: unknown;
+    authorization: unknown;
+    contentType: unknown;
+    browserControl?: unknown;
+  }> = [];
   const server = createServer((request, response) => {
     requests.push({
       url: request.url!,
       instance: request.headers["x-cwb-runtime-instance"],
       authorization: request.headers.authorization,
+      browserControl: request.headers["x-cwb-local-browser-control"],
       contentType: request.headers["content-type"],
     });
     if (request.url === "/connection/identity") {
@@ -203,4 +210,20 @@ it("releases an idle SSE response on close without waiting for remote body bytes
     connection.close();
     if (!cancelled.mock.calls.length) release();
   }
+});
+
+it("sends the private browser proof only on fixed owned-local human-control paths", async () => {
+  const capability = "b".repeat(43),
+    f = await fixture((_url, response) => response.end("{}"));
+  await f.connection.connect();
+  await expect(f.connection.postLocalBrowserControl("/resources/skills", {}, capability)).rejects.toMatchObject({
+    statusCode: 403,
+  });
+  await f.connection.postLocalBrowserControl(
+    "/browsers/agents/a/takeovers",
+    { id: "take", expectedRevision: 1, expectedLeaseId: "lease" },
+    capability,
+  );
+  await f.connection.call("GET", "/snapshot");
+  expect(f.requests.map((value) => value.browserControl)).toEqual([undefined, capability, undefined]);
 });

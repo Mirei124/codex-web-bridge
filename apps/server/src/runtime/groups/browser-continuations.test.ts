@@ -86,7 +86,8 @@ async function fixture() {
   configureFixtureAgent(service, "a");
   for (const id of ["c", "other"]) service.createConversation({ id, agentId: "a", cwd: directory });
   const token = "browser-continuation-test-token-at-least-32";
-  let app = buildRuntimeApi({ service, token });
+  const localBrowserControlCapability = "b".repeat(43);
+  let app = buildRuntimeApi({ service, token, localBrowserControlCapability });
   const headers = { authorization: `Bearer ${token}` };
   cleanup.push(async () => {
     cancellation = undefined;
@@ -119,21 +120,19 @@ async function fixture() {
       expectedLeaseId: "lease",
     });
   };
+  // These tests exercise trusted continuation recovery, including stopped-host proofs.
+  // Public HTTP authorization is covered separately and must not bypass its local capability gate.
   const finish = async (requestId = "finish", expectedRevision = service.browsers.snapshot("a").state.revision) => {
-    const response = await app.inject({
-      method: "POST",
-      url: "/browsers/agents/a/takeovers/take/finish",
-      headers,
-      payload: { requestId, expectedRevision },
-    });
-    expect(response.statusCode).toBe(200);
-    return response.json() as { continuation: BrowserContinuation };
+    const result = await service.browsers.completeTakeover("a", "take", { requestId, expectedRevision });
+    expect(result.continuation).toBeDefined();
+    return result as { continuation: BrowserContinuation };
   };
   return {
     begin,
     finish,
     host,
     headers,
+    ownedHeaders: { ...headers, "x-cwb-local-browser-control": localBrowserControlCapability },
     get service() {
       return service;
     },
@@ -162,7 +161,7 @@ async function fixture() {
       host.instanceId = "new-host";
       service = makeService();
       await service.groupTools.start();
-      app = buildRuntimeApi({ service, token });
+      app = buildRuntimeApi({ service, token, localBrowserControlCapability });
       service.startBrowserContinuations();
     },
   };

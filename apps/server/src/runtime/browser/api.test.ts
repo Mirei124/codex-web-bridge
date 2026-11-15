@@ -16,6 +16,8 @@ import { BrowserToolCommands, type BrowserToolScope } from "./tool-commands.js";
 import { configureFixtureAgent } from "../engine-configuration/test-fixture.js";
 const token = "browser-local-test-token-at-least-thirty-two";
 const headers = { authorization: `Bearer ${token}` };
+const localBrowserControlCapability = "b".repeat(43);
+const ownedHeaders = { ...headers, "x-cwb-local-browser-control": localBrowserControlCapability };
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
@@ -65,7 +67,11 @@ async function setup(withHost = true) {
   configureFixtureAgent(service, "a");
   service.createConversation({ id: "c1", agentId: "a", cwd: directory });
   service.createConversation({ id: "c2", agentId: "a", cwd: directory });
-  const app = buildRuntimeApi({ service, token });
+  const app = buildRuntimeApi({
+    service,
+    token,
+    localBrowserControlCapability: withHost ? localBrowserControlCapability : undefined,
+  });
   cleanup.push(async () => {
     await service.stopOwnedExecutions();
     await app.close();
@@ -157,7 +163,7 @@ describe("fixed browser control HTTP boundary", () => {
           payload: { id: "t", expectedRevision: 1, expectedLeaseId: "lease" },
         })
       ).statusCode,
-    ).toBe(503);
+    ).toBe(403);
     expect(store.browsers.states()).toEqual([]);
   });
   it("keeps unknown review across completion and resolves late records only after explicit lease review", async () => {
@@ -231,7 +237,7 @@ describe("fixed browser control HTTP boundary", () => {
     const take = await app.inject({
       method: "POST",
       url: "/browsers/agents/a/takeovers",
-      headers,
+      headers: ownedHeaders,
       payload: { id: "take", expectedRevision: revision, expectedLeaseId: "lease" },
     });
     expect(take.statusCode).toBe(200);
@@ -257,7 +263,8 @@ describe("fixed browser control HTTP boundary", () => {
       ).statusCode,
     ).toBe(400);
     expect(
-      (await app.inject({ method: "POST", url: "/browsers/agents/a/operations/take/reconcile", headers })).statusCode,
+      (await app.inject({ method: "POST", url: "/browsers/agents/a/operations/take/reconcile", headers: ownedHeaders }))
+        .statusCode,
     ).toBe(200);
     expect(host.inspect).toHaveBeenCalledTimes(1);
     expect(host.fence).toHaveBeenCalledTimes(1);
@@ -337,4 +344,68 @@ it("writes metadata before send, preserves unknown review against new IDs, and a
   await Promise.resolve();
   await Promise.resolve();
   expect(write).not.toHaveBeenCalled();
+});
+
+it("rejects public bearer human controls on routed/encoded forms and permits only the live owned IPC capability", async () => {
+  const { app, service, host } = await setup();
+  const take = vi.spyOn(service.browsers, "takeOver").mockImplementation(async () => service.browsers.snapshot("a"));
+  const finish = vi.spyOn(service.browsers, "completeTakeover");
+  const review = vi.spyOn(service.browsers, "confirmReview");
+  const reconcile = vi.spyOn(service.browsers, "reconcile");
+  const address = await app.listen({ host: "127.0.0.1", port: 0 });
+  const calls: [string, unknown][] = [
+    ["/browsers/agents/a/takeovers", { id: "take", expectedRevision: 1, expectedLeaseId: "lease" }],
+    ["/browsers/agents/%61/takeovers", { id: "take", expectedRevision: 1, expectedLeaseId: "lease" }],
+    ["/browsers/agents/a/takeovers/take/finish", { requestId: "finish", expectedRevision: 1 }],
+    ["/browsers/agents/a/review-confirmations", { requestId: "review", fingerprint: "a".repeat(64) }],
+    ["/browsers/agents/a/operations/take/reconcile", undefined],
+  ];
+  for (const [path, payload] of calls) {
+    const response = await fetch(address + path, {
+      method: "POST",
+      headers: { ...headers, ...(payload === undefined ? {} : { "Content-Type": "application/json" }) },
+      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+    });
+    expect(response.status).toBe(403);
+  }
+  expect(take).not.toHaveBeenCalled();
+  expect(finish).not.toHaveBeenCalled();
+  expect(review).not.toHaveBeenCalled();
+  expect(reconcile).not.toHaveBeenCalled();
+  const payload = { id: "take", expectedRevision: 1, expectedLeaseId: "lease" };
+  expect(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/browsers/agents/a/takeovers?unexpected=yes",
+        headers: ownedHeaders,
+        payload,
+      })
+    ).statusCode,
+  ).toBe(400);
+  expect(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/browsers/agents/%61/takeovers",
+        headers: ownedHeaders,
+        payload: { ...payload, unexpected: true },
+      })
+    ).statusCode,
+  ).toBe(400);
+  expect(take).not.toHaveBeenCalled();
+  const allowed = await fetch(address + "/browsers/agents/a/takeovers", {
+    method: "POST",
+    headers: { ...ownedHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  expect(allowed.status).toBe(200);
+  expect(take).toHaveBeenCalledOnce();
+  expect(await allowed.text()).not.toContain(localBrowserControlCapability);
+  service.browsers.hostDisconnected(host.instanceId);
+  expect(
+    (await app.inject({ method: "POST", url: "/browsers/agents/a/takeovers", headers: ownedHeaders, payload }))
+      .statusCode,
+  ).toBe(403);
+  expect(take).toHaveBeenCalledOnce();
 });

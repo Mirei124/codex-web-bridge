@@ -4,6 +4,9 @@ import type { DesktopBridge, NativeResponse, RuntimeSnapshot } from "@cwb/deskto
 /** Fixed service methods shared by trusted hosts; callers cannot supply arbitrary endpoint paths. */
 export abstract class WorkbenchApiClient extends EventEmitter {
   protected abstract call<T>(method: string, path: string, body?: unknown): Promise<T>;
+  protected callBrowserControl<T>(_path: string, _body?: unknown): Promise<T> {
+    return Promise.reject(Object.assign(Error("浏览器人工操作仅允许可信同机 Electron 宿主。"), { statusCode: 403 }));
+  }
   remoteEngineSources(
     input: Parameters<DesktopBridge["remoteEngineSources"]>[0],
   ): ReturnType<DesktopBridge["remoteEngineSources"]> {
@@ -518,7 +521,7 @@ export abstract class WorkbenchApiClient extends EventEmitter {
     input: Parameters<DesktopBridge["confirmBrowserReview"]>[0],
   ): ReturnType<DesktopBridge["confirmBrowserReview"]> {
     const { agentId, ...body } = input;
-    return this.call("POST", `/browsers/agents/${encodeURIComponent(agentId)}/review-confirmations`, body);
+    return this.callBrowserControl(`/browsers/agents/${encodeURIComponent(agentId)}/review-confirmations`, body);
   }
   browserReviewReceipt(id: string): ReturnType<DesktopBridge["browserReviewReceipt"]> {
     return this.call("GET", `/browsers/review-confirmations/${encodeURIComponent(id)}`);
@@ -536,12 +539,11 @@ export abstract class WorkbenchApiClient extends EventEmitter {
     input: Parameters<DesktopBridge["takeOverBrowser"]>[0],
   ): ReturnType<DesktopBridge["takeOverBrowser"]> {
     const { agentId, ...body } = input;
-    return this.call("POST", `/browsers/agents/${encodeURIComponent(agentId)}/takeovers`, body);
+    return this.callBrowserControl(`/browsers/agents/${encodeURIComponent(agentId)}/takeovers`, body);
   }
   finishBrowser(input: Parameters<DesktopBridge["finishBrowser"]>[0]): ReturnType<DesktopBridge["finishBrowser"]> {
     const { agentId, takeoverId, ...body } = input;
-    return this.call(
-      "POST",
+    return this.callBrowserControl(
       `/browsers/agents/${encodeURIComponent(agentId)}/takeovers/${encodeURIComponent(takeoverId)}/finish`,
       body,
     );
@@ -549,8 +551,7 @@ export abstract class WorkbenchApiClient extends EventEmitter {
   reconcileBrowser(
     input: Parameters<DesktopBridge["reconcileBrowser"]>[0],
   ): ReturnType<DesktopBridge["reconcileBrowser"]> {
-    return this.call(
-      "POST",
+    return this.callBrowserControl(
       `/browsers/agents/${encodeURIComponent(input.agentId)}/operations/${encodeURIComponent(input.id)}/reconcile`,
     );
   }

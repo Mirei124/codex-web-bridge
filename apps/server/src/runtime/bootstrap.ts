@@ -63,7 +63,12 @@ export async function runtimeOptions(
 }
 export async function startRuntime(
   options: RuntimeOptions,
-  startup: { cron?: boolean; groupCoordinator?: boolean; startGroupCoordinator?: boolean } = {},
+  startup: {
+    cron?: boolean;
+    groupCoordinator?: boolean;
+    startGroupCoordinator?: boolean;
+    localBrowserControlCapability?: string;
+  } = {},
   instanceId?: string,
   browserHost?: BrowserHostPort,
 ) {
@@ -110,6 +115,7 @@ export async function startRuntime(
     app = buildRuntimeApi({
       service,
       token,
+      localBrowserControlCapability: browserHost ? startup.localBrowserControlCapability : undefined,
       acceptsMutations: (_method, url) => !shutdown || /^\/remote-hosts\/[0-9a-f-]{36}\/(?:connect|stop)$/.test(url),
     });
   } catch (error) {

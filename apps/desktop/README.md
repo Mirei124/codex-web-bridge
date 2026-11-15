@@ -41,3 +41,11 @@ Dashboard authentication and its shared WebUI are described in [Dashboard](../da
 The remaining browser work is same-machine independent-Server binding and disconnect
 fencing. Standalone Chromium, remote page/input streams and cross-client human
 control handoff are out of scope; takeover stays in the providing Electron native view.
+
+Browser human-control POSTs require a separate capability issued only after the
+owned browser host completes its private IPC handshake. RuntimeHost keeps it in
+memory for fixed takeover/finish/review/reconcile requests to that local service;
+public state, connection descriptors and Dashboard never receive it. The public
+Server bearer alone cannot authorize these operations. Host loss, stopping and
+startup rollback invalidate the local capability. Attaching by HTTP, even to a
+loopback address, does not establish a same-machine browser provider.

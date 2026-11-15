@@ -12,11 +12,20 @@ await writeFile(join(directory, "owned.pid"), String(process.pid));
 await writeFile(join(directory, "launch.json"), JSON.stringify(args), { mode: 0o600 });
 const streams = new Set();
 const requests = [];
+const localBrowserControlCapability = "fixture_browser_control_".padEnd(43, "b");
+let browserAvailable = false;
 const server = createServer(async (request, response) => {
   if (!request.url.startsWith("/events/stream")) {
     let body = "";
     for await (const part of request) body += part;
-    requests.push({ method: request.method, url: request.url, body: body ? JSON.parse(body) : undefined });
+    requests.push({
+      method: request.method,
+      url: request.url,
+      ...(request.headers["x-cwb-local-browser-control"] !== undefined
+        ? { localBrowserControl: request.headers["x-cwb-local-browser-control"] === localBrowserControlCapability }
+        : {}),
+      body: body ? JSON.parse(body) : undefined,
+    });
     await writeFile(join(directory, "requests.json"), JSON.stringify(requests), { mode: 0o600 });
   }
   if (request.url === "/connection/identity") {
@@ -52,6 +61,7 @@ const browserReady = new Promise((resolve) => {
   const listener = (message) => {
     if (message?.type !== "cwb.browser.ready" || message.runtimeInstanceId !== "fixture-runtime") return;
     process.removeListener("message", listener);
+    browserAvailable = message.available === true;
     resolve();
   };
   process.on("message", listener);
@@ -60,7 +70,12 @@ const browserReady = new Promise((resolve) => {
 });
 if (!directory.includes("no-browser-handshake")) await browserReady;
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-if (!slow) process.send({ type: "cwb.runtime.ready", address: `http://127.0.0.1:${server.address().port}` });
+if (!slow)
+  process.send({
+    type: "cwb.runtime.ready",
+    address: `http://127.0.0.1:${server.address().port}`,
+    ...(browserAvailable ? { localBrowserControlCapability } : {}),
+  });
 let stops = 0;
 const stop = async () => {
   for (const response of streams) response.end();

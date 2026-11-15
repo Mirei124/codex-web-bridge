@@ -45,6 +45,9 @@ export class RuntimeHost extends WorkbenchApiClient {
   private browserCleanup?: Promise<void>;
   private browserCleanupFailed = false;
   private connection?: ServerConnection;
+  private localBrowserControlCapability?: string;
+  private localBrowserControlRevoked = false;
+  private unsubscribeBrowserControl?: () => void;
   private starting = false;
   private detached = false;
   private lifecycleFailure = false;
@@ -61,6 +64,9 @@ export class RuntimeHost extends WorkbenchApiClient {
     } else this.options = options;
   }
   private closeConnection() {
+    this.unsubscribeBrowserControl?.();
+    this.unsubscribeBrowserControl = undefined;
+    this.localBrowserControlCapability = undefined;
     this.connection?.close();
   }
   static attach(options: { origin: string; token: string }): RuntimeHost {
@@ -148,8 +154,13 @@ export class RuntimeHost extends WorkbenchApiClient {
     this.child = child;
     const browserIpc = new BrowserIpcParent(child, this.options.browserHost);
     this.browserIpc = browserIpc;
+    this.unsubscribeBrowserControl = this.options.browserHost?.onDisconnected(() => {
+      this.localBrowserControlRevoked = true;
+      this.localBrowserControlCapability = undefined;
+    });
     child.once("disconnect", () => {
       if (this.child !== child) return;
+      this.localBrowserControlCapability = undefined;
       browserIpc.dispose();
       void this.cleanupBrowser().catch(() => {
         this.setState({ status: "failed", message: "浏览器宿主断线，资源停止未确认。" });
@@ -175,7 +186,7 @@ export class RuntimeHost extends WorkbenchApiClient {
         child.once("error", failed);
         child.once("exit", failed);
         child.on("message", (message) => {
-          const value = message as { type?: string; address?: string };
+          const value = message as { type?: string; address?: string; localBrowserControlCapability?: unknown };
           if (this.child !== child || value.type !== "cwb.runtime.ready" || typeof value.address !== "string") return;
           if (!browserIpc.handshaken) {
             failed();
@@ -191,6 +202,22 @@ export class RuntimeHost extends WorkbenchApiClient {
           if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port) {
             failed();
             return;
+          }
+          if (this.options.browserHost && value.localBrowserControlCapability === undefined) {
+            failed();
+            return;
+          }
+          if (value.localBrowserControlCapability !== undefined) {
+            if (
+              !this.options.browserHost ||
+              this.localBrowserControlRevoked ||
+              typeof value.localBrowserControlCapability !== "string" ||
+              !/^[A-Za-z0-9_-]{43}$/.test(value.localBrowserControlCapability)
+            ) {
+              failed();
+              return;
+            }
+            this.localBrowserControlCapability = value.localBrowserControlCapability;
           }
           clearTimeout(timer);
           child.removeListener("error", failed);
@@ -217,6 +244,7 @@ export class RuntimeHost extends WorkbenchApiClient {
   }
 
   stop(): Promise<void> {
+    this.localBrowserControlCapability = undefined;
     if (this.options.ownership === "attached") {
       this.attachedCredentials = undefined;
       this.detached = true;
@@ -306,6 +334,17 @@ export class RuntimeHost extends WorkbenchApiClient {
       }));
   }
 
+  protected callBrowserControl<T>(path: string, body?: unknown): Promise<T> {
+    if (
+      this.options.ownership === "attached" ||
+      !this.localBrowserControlCapability ||
+      !this.browserIpc?.handshaken ||
+      !this.child?.connected ||
+      !this.connection
+    )
+      return Promise.reject(operationError("浏览器人工操作仅允许可信同机 Electron 宿主。", 403));
+    return this.connection.postLocalBrowserControl<T>(path, body, this.localBrowserControlCapability);
+  }
   protected async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     if (!this.connection) throw new Error("服务尚未就绪");
     if (method !== "GET" && method !== "POST" && method !== "DELETE") throw operationError("不支持的服务方法", 400);
