@@ -1,3 +1,4 @@
+import { applicationCommand, currentApplicationEntry } from "./application-entry.js";
 import { createServer, createConnection, type Socket } from "node:net";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -434,7 +435,14 @@ export async function runManagedService(
 }
 async function launch(options: RuntimeOptions, args: string[]) {
   const instanceId = randomUUID();
-  const child = spawn(process.execPath, [process.argv[1], "service", "serve", "--instance", instanceId, ...args], {
+  const command = applicationCommand(currentApplicationEntry(), [
+    "service",
+    "serve",
+    "--instance",
+    instanceId,
+    ...args,
+  ]);
+  const child = spawn(command.program, command.args, {
     detached: true,
     stdio: ["ignore", "ignore", "ignore", "ipc"],
     env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined },
