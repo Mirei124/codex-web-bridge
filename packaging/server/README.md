@@ -136,3 +136,25 @@ Unsafe permissions, symlinks, wrong identity, malformed credentials or failed
 status checks produce a fixed safe error without paths or credential fragments.
 The remote manager uses this command in both supported launch modes; the reply
 is validated against the connected worker instance before an HTTP request.
+
+## Shared builder and reviewed release profile
+
+The prototype CLI delegates to `scripts/sea/build.mjs`. Its Node API
+`buildSea({target: "server", node: ABSOLUTE_NODE, profile: "release"})` builds only
+inside a private staging directory and returns the binary and report. This profile
+is preparation for the formal package command; it does not publish an installer
+or change `package:server` yet.
+
+The reviewed base manifest pins the official Node 22.22.1 Linux x64 executable and
+archive SHA256, official checksum URL and immutable Docker source. The base is
+copied and hashed before any execution. Metadata, blob generation, injection and
+smoke all use that same private copy with Node/loader injection variables removed.
+A system Node with the same major version is not accepted as a reviewed base.
+
+Release-profile builds require binutils `readelf`. Both Node and SQLite must be
+x64 ELF files with only listed platform libraries and requirements no newer than
+Debian 12's glibc/libstdc++ baseline. SQLite is also loaded under the selected
+Node ABI and tested with in-memory SQL. Hashes, audits and the closed bundled
+input list appear in the report. A bounded entry smoke retains exit status and
+signal on failure, but is not a substitute for independent clean-system runtime,
+SDK, SSH and browser-provider verification. macOS is still gated.

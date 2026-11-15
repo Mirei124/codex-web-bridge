@@ -23,7 +23,7 @@
     "package:dashboard": "node scripts/package.mjs dashboard",
     "prototype:server": "node scripts/build-sea.mjs --target server",
     "prototype:dashboard": "node scripts/build-sea.mjs --target dashboard",
-    "test:sea": "node --test scripts/sea/*.test.cjs"
+    "test:sea": "node --test scripts/sea/*.test.cjs scripts/sea/*.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

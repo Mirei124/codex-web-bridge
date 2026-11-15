@@ -1,0 +1,228 @@
+import { build } from "esbuild";
+import { createHash } from "node:crypto";
+import { createRequire, isBuiltin } from "node:module";
+import { mkdtemp, readFile, writeFile, copyFile, chmod, lstat, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { checkedCopy, runBuild, buildEnvironment, buildTool, auditElf } from "./build-tools.mjs";
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const reviewed = JSON.parse(await readFile(new URL("./reviewed-bases.json", import.meta.url), "utf8"))["linux-x64"];
+/** Builds only in an owned private workspace. Publication belongs to its caller. */
+export async function buildSea({ target, node, profile = "prototype", workParent } = {}) {
+  if (
+    process.platform !== "linux" ||
+    process.arch !== "x64" ||
+    !["server", "dashboard"].includes(target) ||
+    !isAbsolute(node ?? "") ||
+    !["prototype", "release"].includes(profile) ||
+    (profile === "release" && target !== "server")
+  )
+    throw Error("Unsupported SEA build target/profile or non-absolute Node path");
+  const work = await mkdtemp(join(workParent ?? (await realpath(tmpdir())), "cwb-sea-build-"));
+  await chmod(work, 0o700);
+  try {
+    const checkedNode = join(work, "node-base");
+    const baseFile = await checkedCopy(node, checkedNode, {
+      expectedSha256: profile === "release" ? reviewed.binarySha256 : undefined,
+    });
+    const base = JSON.parse(
+      runBuild(
+        checkedNode,
+        [
+          "-p",
+          "JSON.stringify({version:process.version,platform:process.platform,arch:process.arch,modules:process.versions.modules,sea:require('node:sea').isSea()})",
+        ],
+        { cwd: work },
+      ),
+    );
+    if (
+      base.platform !== "linux" ||
+      base.arch !== "x64" ||
+      base.sea ||
+      !/^v22\.(\d+)\./.test(base.version) ||
+      Number(base.version.split(".")[1]) < 13 ||
+      (profile === "release" && (base.version !== reviewed.version || base.modules !== reviewed.modules))
+    )
+      throw Error("Node base identity or ABI does not match the chosen profile");
+    const lockSha256 = createHash("sha256")
+      .update(await readFile(join(root, "pnpm-lock.yaml")))
+      .digest("hex");
+    const require = createRequire(join(root, "package.json"));
+    const sqliteSource = resolve(dirname(require.resolve("better-sqlite3")), "../build/Release/better_sqlite3.node");
+    const sqlite = join(work, "better_sqlite3.node");
+    let nativeAudit;
+    if (target === "server") {
+      await checkedCopy(sqliteSource, sqlite, { mode: 0o600, maximum: 100_000_000 });
+      if (profile === "release") {
+        const readelf = await buildTool("readelf");
+        nativeAudit = {
+          base: await auditElf(checkedNode, reviewed.baseline, readelf),
+          sqlite: await auditElf(sqlite, reviewed.baseline, readelf),
+        };
+      }
+      const probe = JSON.parse(
+        runBuild(
+          checkedNode,
+          [
+            "-e",
+            `const Database=require(process.argv[1]);const db=new Database(':memory:',{nativeBinding:process.argv[2]});const row=db.prepare('select 1 as value, sqlite_version() as version').get();db.close();process.stdout.write(JSON.stringify({modules:process.versions.modules,arch:process.arch,...row}));`,
+            require.resolve("better-sqlite3"),
+            sqlite,
+          ],
+          { cwd: work },
+        ),
+      );
+      if (probe.value !== 1 || probe.arch !== "x64" || probe.modules !== base.modules)
+        throw Error("SQLite does not load under the chosen Node ABI");
+      nativeAudit = { ...nativeAudit, sqliteProbe: probe };
+    }
+    const nativeBytes = target === "server" ? await readFile(sqlite) : undefined;
+    const manifest = nativeBytes
+      ? {
+          "better_sqlite3.node": {
+            key: "sqlite-native",
+            size: nativeBytes.length,
+            sha256: createHash("sha256").update(nativeBytes).digest("hex"),
+          },
+        }
+      : {};
+    const loader = join(root, "scripts/sea/native-assets.cjs");
+    const nativeEntry = `const {createNativeAssetLoader}=require(${JSON.stringify(loader)}); const loader=createNativeAssetLoader({manifest:${JSON.stringify(manifest)},buildId:__CWB_SEA_BUILD_ID__,readAsset:key=>Buffer.from(require('node:sea').getAsset(key))}); module.exports=name=>loader.loadNative(name);`;
+    const plugins = [
+      {
+        name: "closed-sea-dependencies",
+        setup(context) {
+          context.onResolve({ filter: /^bindings$/ }, () => ({ path: "sqlite-bindings", namespace: "cwb-sea" }));
+          context.onLoad({ filter: /.*/, namespace: "cwb-sea" }, () => ({
+            contents: nativeEntry,
+            loader: "js",
+            resolveDir: root,
+          }));
+          // These optional accelerators use ssh2/ws's own tested JS/WASM fallback, not host modules.
+          context.onResolve({ filter: /^(?:cpu-features|bufferutil|utf-8-validate)$/ }, (args) => ({
+            path: args.path,
+            namespace: "cwb-optional",
+          }));
+          context.onResolve({ filter: /\.node$/ }, (args) => {
+            if (args.path.includes("sshcrypto.node")) return { path: "sshcrypto", namespace: "cwb-optional" };
+            throw Error("Unmapped native dependency: " + args.path);
+          });
+          context.onLoad({ filter: /.*/, namespace: "cwb-optional" }, () => ({
+            contents:
+              "throw Object.assign(new Error('Optional native accelerator is excluded from the SEA prototype'),{code:'MODULE_NOT_FOUND'});",
+            loader: "js",
+          }));
+        },
+      },
+    ];
+    const options = {
+      entryPoints: [join(root, `apps/${target}/src/${target === "server" ? "runtime/" : ""}cli.ts`)],
+      bundle: true,
+      write: false,
+      platform: "node",
+      format: "cjs",
+      target: "node22",
+      absWorkingDir: root,
+      logLevel: "silent",
+      metafile: true,
+      plugins,
+      define: { "import.meta.url": "__cwbSeaModuleUrl" },
+      banner: {
+        js: "if (!require('node:sea').isSea()) throw new Error('This generated entry requires a SEA executable'); const __cwbSeaModuleUrl = require('node:url').pathToFileURL(process.execPath).href;",
+      },
+    };
+    const preliminary = await build({
+      ...options,
+      define: { ...options.define, __CWB_SEA_BUILD_ID__: JSON.stringify("0".repeat(64)) },
+    });
+    const buildId = createHash("sha256")
+      .update(preliminary.outputFiles[0].contents)
+      .update(JSON.stringify(manifest))
+      .update(base.version)
+      .update(baseFile.sha256)
+      .update(lockSha256)
+      .digest("hex");
+    const result = await build({
+      ...options,
+      define: { ...options.define, __CWB_SEA_BUILD_ID__: JSON.stringify(buildId) },
+    });
+    for (const emitted of Object.values(result.metafile.outputs))
+      for (const dependency of emitted.imports)
+        if (dependency.external && !isBuiltin(dependency.path))
+          throw Error("Unclosed SEA resource: " + dependency.path);
+    const main = join(work, "main.cjs"),
+      blob = join(work, "sea.blob"),
+      config = join(work, "sea.json"),
+      binary = join(work, "binary");
+    await writeFile(main, result.outputFiles[0].contents, { mode: 0o600 });
+    await writeFile(
+      config,
+      JSON.stringify(
+        {
+          main,
+          output: blob,
+          disableExperimentalSEAWarning: true,
+          useSnapshot: false,
+          useCodeCache: false,
+          assets: target === "server" ? { "sqlite-native": sqlite } : {},
+        },
+        null,
+        2,
+      ),
+      { mode: 0o600 },
+    );
+    runBuild(checkedNode, ["--experimental-sea-config=" + config]);
+    await copyFile(checkedNode, binary);
+    await chmod(binary, 0o700);
+    const postject = join(dirname(require.resolve("postject/package.json")), "dist/cli.js");
+    const injection = runBuild(checkedNode, [
+      postject,
+      binary,
+      "NODE_SEA_BLOB",
+      blob,
+      "--sentinel-fuse",
+      "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
+    ]);
+    const smokeArgs = target === "server" ? ["service", "status", "--data-dir", join(work, "smoke-data")] : ["--help"];
+    const smokeOutput = runBuild(binary, smokeArgs, {
+      cwd: work,
+      timeout: 10000,
+      env: { ...buildEnvironment(), PATH: work, HOME: work, TMPDIR: work },
+    });
+    if (target === "server") {
+      const reply = JSON.parse(smokeOutput.trim());
+      if (reply.ok !== true || reply.operation !== "status" || reply.status?.phase !== "stopped")
+        throw Error("Unexpected Server SEA smoke receipt");
+    } else if (!smokeOutput.includes("CWB Dashboard CLI")) throw Error("Unexpected Dashboard SEA help receipt");
+    const report = {
+      target,
+      prototype: profile !== "release",
+      profile,
+      verifiedPlatforms: [],
+      base,
+      baseSha256: baseFile.sha256,
+      reviewedBase: profile === "release" ? structuredClone(reviewed) : undefined,
+      nativeAudit,
+      lockSha256,
+      buildId,
+      binary,
+      work,
+      bytes: (await lstat(binary)).size,
+      closedInputs: Object.keys(result.metafile.inputs).sort(),
+      bundledInputs: Object.keys(result.metafile.inputs).length,
+      sdkIncluded: Object.keys(result.metafile.inputs).some((name) => name.includes("claude-agent-sdk")),
+      nativeAssets: manifest,
+      isolatedEntrySmoke: "passed; no Node on PATH, no source modules",
+      optionalNativeAccelerators: "excluded; JS/WASM fallback requires runtime verification",
+      injectionLog: injection.trim(),
+      dashboardCapability:
+        target === "dashboard" ? "CLI help smoke only; WebUI assets are not embedded or verified" : undefined,
+    };
+    await writeFile(join(work, "report.json"), JSON.stringify(report, null, 2), { mode: 0o600 });
+    return { binary, report, work };
+  } catch (error) {
+    await rm(work, { recursive: true, force: true });
+    throw error;
+  }
+}
