@@ -656,3 +656,67 @@ CA 信任下登录/加载工作台/登出，确认 secure context、HttpOnly Coo
 本次 HTTP 迁移批次完成。接下来按浏览器计划实现独立同机 Server 的认证 Electron
 IPC 绑定、单提供者与断连/未知/取消门禁，再补正式 Linux/macOS 分发验收。Memory
 组织/上下文注入、子话题和跨设备浏览器继续遵守既定后置或排除范围。
+
+## 同机独立 Server 浏览器绑定实施（2026-11-15 开始）
+
+承接上方已确认的浏览器范围；这是实现参数，不新增产品选择。由一个编码子 Agent 串行
+实现，Root 审查和独立验收，绿色检查点分别提交。HTTP 直连和 owned IPC/人工控制能力
+已完成，以下不能通过普通 HTTP Bearer、回环地址或 SSH 推断本机绑定。
+
+1. **运行时动态 provider**：先不增加 CLI、socket 或 UI 入口。每个 runtime 只允许一个
+   活跃 provider；BrowserService/Tools/Commands 按捕获的宿主对象及绑定代次检查请求，
+   不永久捕获启动时可选 host。无 host 时不注入可用浏览器工具，绑定不更改已开始的
+   引擎上下文。确认解绑先停止新命令，排空原操作并取得原宿主 close ACK，再记录原
+   host stopProof 和清除绑定；失败保留原提供者供显式重试，不调用服务全局 seal，
+   不取消普通执行、队列或 Cron，不自动 finish/续行。断连仅封闭旧租约和未知结果，
+   旧回调不能更改新 provider，新 host 不能检查或证明旧 host 的操作。物理通道失联后
+   可显式绑定新 provider 供无旧租约的 Agent 使用，旧 Agent 仍因未知/缺少 stopProof
+   保持封闭；复用原账本和 retired 引用，不新建转交账本。仅逻辑撤权而原通道仍可关闭，
+   或确认解绑失败时，保留原占位并拒绝第二 provider，等待原关闭的显式重试。
+2. **私有本机 IPC**：Server 在执行用户拥有的 0700 子目录创建 0600 UDS 和每 runtime
+   新的 256-bit bootstrap 凭据文件，发布独立的私有绑定 descriptor。双方验证无链接、
+   文件/目录类型、owner UID、权限及读取前后的 fd 属性；凭据与业务 Bearer 分开。
+   用一次性 nonce、超时及方向不同的 HMAC 挑战绑定 protocol/runtime/host/双方 nonce/
+   binding generation，凭据不明文进入 socket 帧。HTTP 核验的 runtime 必须一致；
+   认证前只接收有上限的握手，认证后限制消息大小、背压与请求数。认证依据为本机
+   UDS 与同用户私有目录/凭据能力，不声称 Node 做了可移植的 kernel SO_PEERCRED 验证，
+   不为此引入 native 依赖。固定人工操作走该私有通道，普通 HTTP 门禁保持不变。
+3. **CLI 与 Electron 接入**：先发布并验收 foreground/managed Server 的本机绑定入口，
+   再为 Electron 增显式 `--local-browser-binding ABSOLUTE_DESCRIPTOR`，仅允许与
+   `--server-connection` 同用。普通 HTTP descriptor 仍只包含 origin/tokenFile，
+   Dashboard 不读取绑定字段。复用现有 BrowserIpcParent/HostController/Presenter；
+   单提供者，不隐式接管或自动重连。附着 Electron 退出先严格确认解绑与本地页关闭，
+   再断业务连接；不向独立 primary 发送 stop，不停止其非浏览器任务/Cron。
+
+独立验收区分受控 Node runtime/MCP、实际 Unix socket/身份与权限、真实 Electron/
+原生双引擎、异常/取消/未知及正常退出。Linux 证据不代替 macOS；最终源码可用也不
+代替正式安装包验收。旧未知结果及未完成接管不能因新绑定而消失，Memory/上下文
+注入、子话题与跨设备浏览器范围不变。
+
+### A：动态 provider 核心完成
+
+新增 runtime 单 provider registry、捕获宿主/代次的受限 facade、显式
+`attachBrowserProvider`/`detachBrowserProvider`，没有新增 HTTP/CLI/UI 绑定入口。
+无 host 启动的内部 MCP 不向执行注入浏览器能力；新绑定不修改原已开始的上下文。
+确认解绑先封新 IO、排空原命令/control、取得原 close ACK 再写原 stopProof，失败保留
+原占位供显式重试。全局关闭等待已开始的解绑收尾，不在关闭数据库后继续写证明。
+物理 loss 允许为无旧租约 Agent 显式绑定新提供者；旧租约/未知仍封闭。旧凭据、旧
+callback/receipt 和新宿主均不能解除原 host 门禁；逻辑撤权后进一步物理断连也能识别。
+原 owned HTTP 人工控制能力固定在初始 provider generation，不能被后续绑定复活。
+
+子 Agent 完整 Server 50 文件 311 项、聚焦浏览器/群续行 68 项及 Desktop/Dashboard
+构建通过。Root 独立运行实际 RuntimeService/SQLite/MCP HTTP（受控 adapter/host）：
+普通执行无 retroactive 工具、新执行实际 claim/run、扣住 close/失败无 proof、拒第二
+提供者、显式重试确认原关闭、新宿主/新 attempt/新 lease、旧 token 401 且继续脱敏，
+普通执行全程 running 后正常完成和严格关闭。另以真实 BrowserStore 验证旧 pending
+control 在 loss 后变 unknown、晚 applied 及旧 callback 无效、新宿主不 inspect 原 host、
+只为自己写 stopProof，以及缺原证明仍拒绝全局停止。
+
+实际 Electron 44.10.2 原生页/agent-browser 0.38.2 验证 owned 接管/finish/新 lease、
+原页面和人工内容保留、正常停止，以及 renderer/workbench 故障撤权和严格关闭失败后
+显式重试。该页面夹具使用受控执行适配器，人工内容通过 executeJavaScript 写入，
+不是 OS 键鼠或真实模型验收。另用生产 CLI 私有 ready pipe 复验能力签发、普通 Bearer
+403、可信方法通过权限校验、cap 不入快照/状态/SQLite 和停止清除。
+
+本检查点仅完成可信动态核心，独立 Server 的本机 socket、双向认证和 Electron 显式
+绑定仍未实现；当前 attached 前端仍不提供浏览器。下一步 B 实现私有本机 IPC，再接 C。
