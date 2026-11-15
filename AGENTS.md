@@ -51,9 +51,9 @@ Web request, packaging, deployment, or settings behavior.
   Nginx or another reverse proxy; do not add built-in certificate management. Clients
   use a configured real IP/domain/public origin, never the wildcard bind address.
   Internal CDP/MCP/daemon control endpoints remain private. Keep SSH device-management
-  capabilities separate from removing application port forwarding. Server/shared transport
-  and remote-device routing now use direct origins; Dashboard public hosting remains
-  a pending checkpoint of this migration.
+  capabilities separate from removing application port forwarding. Server, Dashboard,
+  shared transport and remote-device routing now support direct origins. Network access
+  requires an explicit public origin; a wildcard bind is never a connection target.
 - The target product ships Electron for Linux/macOS, a separately deployable Server CLI,
   and a Dashboard CLI serving a browser workbench. Electron and Dashboard share the
   workbench UI and service contracts; servers own execution, queues, cron, SSH, file/Git,

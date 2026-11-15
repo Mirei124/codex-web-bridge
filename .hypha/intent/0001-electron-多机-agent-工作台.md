@@ -65,7 +65,7 @@ status: in_progress
 
 ## Next Step
 
-三产物结构、共享宿主与实例/服务归属以及Dashboard源码WebUI已完成相关独立验证，证据归docs/implementation/delivery-runtime.md。下一批先整体迁移0.0.0.0 HTTP直连、外部反代origin/Cookie、描述文件/发现/远端连接，删除应用API SSH转发，保留SSH设备管理和内部私有端点。用户已确认浏览器仅由执行设备上可信同机Electron提供：已有owned路径复用，独立同机Server新增认证本机IPC、单宿主绑定、断连fence/原生接管与生命周期验收；无同机Electron的CLI无浏览器能力，Dashboard/远端客户端仅状态，不建独立Chromium/画面输入流/跨端transfer-reclaim账本。独立Server的非浏览器任务与Cron不因Electron退出而停；原未知/取消不续行门禁保留。上述新绑定和网络改造尚未编码。正式资源封装与Linux/macOS分发仍待验收；Memory加工/注入、子话题继续后置。
+三产物结构、共享宿主、实例/服务归属和 Dashboard 源码工作台已完成相关独立验证；Server/Dashboard 的 0.0.0.0 HTTP 直连、显式外部 origin、HTTPS 反代 Cookie/门禁及远端应用 API 去 SSH 转发也已实现，证据与实际 Linux/受控模型限制归 docs/implementation/delivery-runtime.md。下一批按其中浏览器检查点推进独立同机 Server 的可信 Electron 绑定：认证本机 IPC、单宿主约束、实例/用户身份、断连 fence、原生接管和严格生命周期；已有 owned IPC 及私有人工控制能力继续复用。无同机 Electron 的 CLI 无浏览器能力，Dashboard/远端客户端仅状态，不建独立 Chromium、画面输入流或跨端 transfer/reclaim 账本。独立 Server 的非浏览器任务与 Cron 不因 Electron 退出而停止，原未知结果与取消不续行门禁保留。该独立绑定尚未实现。之后补正式资源封装和 Linux x64/macOS arm64 分发实机验收，不把源码构建或 SEA 原型当成正式安装包。Memory 加工/上下文注入、子话题继续后置；整体 Acceptance 仍待完整验收。
 
 ## Change History
 

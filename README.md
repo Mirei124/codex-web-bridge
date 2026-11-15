@@ -12,14 +12,13 @@
 | ---------------------------- | ------------------------- | --------------------------------------------------------------------------- |
 | Electron（Linux/macOS 目标） | `apps/desktop`            | 默认自有本机 Server，也可显式连接独立 primary；Linux 已有实际验收           |
 | Server CLI                   | `apps/server/src/runtime` | 执行服务、HTTP(S) 直连、SSH 托管服务与 Linux 单文件技术原型；正式分发待完成 |
-| Dashboard CLI                | `apps/dashboard`          | 回环网关、临时口令、固定业务接口和共享浏览器工作台；源码运行                |
+| Dashboard CLI                | `apps/dashboard`          | HTTP 网关、临时口令、固定业务接口和共享浏览器工作台；源码运行               |
 | 共用工作台前端               | `apps/web/src/workbench`  | Electron 窄桥和 Dashboard 同源连接共用业务页面                              |
 
 旧版 Bridge/tmux 产品入口及旧 pkg 打包链路已清理；它们不是新版 Server 或 Dashboard 的
 实现。原交互 Demo 仅作参考，不是可用的浏览器产品。
 
-网络方向已修订为 HTTP 直连与用户自配 HTTPS 反代。Server、共用连接和远端设备的应用 API 已支持直接 origin；
-Dashboard 公开监听仍待完成。依据见[最新网络决定](docs/product/decisions-2026-11-15.md#后续网络修订http-直连与用户反代)。
+网络方向已修订为 HTTP 直连与用户自配 HTTPS 反代。Server、Dashboard、共用连接和远端设备的应用 API 已支持直接 origin。依据见[最新网络决定](docs/product/decisions-2026-11-15.md#后续网络修订http-直连与用户反代)。
 
 ## 开发环境
 
@@ -95,11 +94,14 @@ Electron 自己启动的本机 Server，仍在确认退出后停止；显式停�
 
 ```sh
 node apps/dashboard/dist/cli.js start \
-  --server-connection /absolute/private-connection.json --port 43124
+  --server-connection /absolute/private-connection.json --port 43124 \
+  --public-origin http://dashboard.example.com:43124
 ```
 
 打开终端输出的 Dashboard 地址，输入同次启动输出的临时口令。口令每次启动更换；
-Server token 留在网关。只监听回环地址，可通过 SSH 转发访问。退出登录撤销当前会话，
+Server token 留在网关。默认监听 `0.0.0.0`，网络访问需显式配置 `--public-origin`；
+省略该配置时只允许实际本机对端访问探测 origin。HTTPS 由用户反代，使用公开 HTTPS
+origin 并保留 Host；部署在根路径。反代示例见 Dashboard README。退出登录撤销当前会话，
 停止 Dashboard 网关也不停止 Server、执行或 Cron。
 
 项目目录、Skill 原目录、配置/auth 和 SSH 私钥从执行设备选择，不读取浏览器所在设备
@@ -119,9 +121,9 @@ pnpm package:dashboard --plan
 省略 `--plan` 时明确失败，不创建可执行文件、压缩包或安装器。计划位于
 `packaging/desktop`、`packaging/server`、`packaging/dashboard`。
 
-当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64；Dashboard 的目标为 HTTP
-直连与用户 HTTPS 反代，当前网关仍只监听回环。后续完成 Dashboard 直连、同机独立
-Server 的 Electron 浏览器绑定、正式资源封装及平台安装验收。不默认增加公共云账号、自动更新或远端自动重启。
+当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64；Dashboard 的 HTTP 直连
+与用户 HTTPS 反代已完成源码验收。后续完成同机独立 Server 的 Electron 浏览器
+绑定、正式资源封装及平台安装验收。不默认增加公共云账号、自动更新或远端自动重启。
 
 ## 检查与文档
 

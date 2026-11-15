@@ -7,7 +7,9 @@ and a Dashboard CLI serving the browser workbench. The workbench shares service 
 execution and persistent state belong to servers.
 
 Delivery scaffolding and legacy Bridge cleanup are complete. The source Dashboard now has authentication,
-fixed RPC/SSE and the shared workbench. Server/shared transport support direct HTTP(S) origins. Dashboard public hosting, same-machine independent-Server browser binding and formal installation packages remain planned. See [the implementation plan](implementation/delivery-runtime.md)
+fixed RPC/SSE and the shared workbench. Server, Dashboard and remote-device transport support direct
+HTTP(S) origins. Same-machine independent-Server browser binding and formal installation packages
+remain planned. See [the implementation plan](implementation/delivery-runtime.md)
 and [the latest product decisions](product/decisions-2026-11-15.md).
 
 ```text
@@ -67,8 +69,9 @@ SSH loss does not stop remote scheduling. User-paused and failed plans remain pa
 Standalone Server now defaults to HTTP on `0.0.0.0`, with explicit public origins and HTTPS supplied
 by the user's reverse proxy. The private discovery/probe address stays loopback; the Electron-owned
 Server explicitly binds loopback. Remote-device business requests use an explicitly configured API origin; SSH still verifies host keys,
-manages worker lifecycle and reads private credentials. No application TCP forward is created. Dashboard
-still binds loopback until its migration checkpoint. SSH device management remains; internal CDP/MCP/daemon control endpoints stay private.
+manages worker lifecycle and reads private credentials. No application TCP forward is created. Dashboard also defaults to wildcard HTTP listening with an
+explicit public origin; without one its loopback origin requires a real loopback peer. HTTPS origins
+use Secure cookies, and proxy forwarding headers never select the allowed origin. SSH device management remains; internal CDP/MCP/daemon control endpoints stay private.
 Instance identities and write journals remain required. Transport loss is not proof of stop, and
 explicit stop/exit operations persist success only after actual confirmation.
 

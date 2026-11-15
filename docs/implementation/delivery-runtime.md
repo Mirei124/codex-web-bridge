@@ -510,8 +510,8 @@ Linux/macOS 安装分发与实机验收。当前 Dashboard 源码启动说明见
    原生输入。复验独立 Server 非浏览器任务在 Electron 退出后继续。Linux/macOS 分列，
    不以单元测试或 Linux 运行替代 macOS 实机证据。
 
-本轮只更新计划；A/B 所述同机独立绑定及能力入口尚未编码。实施次序先完成已确认的
-HTTP 直连/用户反代改造，再按上述检查点绑定本机 Electron，最后完成正式分发验收。
+上述同机独立绑定尚未编码；owned 人工控制能力已在后续网络检查点①实现。HTTP 直连
+与用户反代现已完成下方四个检查点，下一批继续可信本机绑定，最后完成正式分发验收。
 
 ### 同轮已确认的网络方向变更
 
@@ -613,3 +613,46 @@ WCAG2A/AA axe 检查均零 violations/incomplete。夹具及浏览器已关闭�
 
 这些 SSH 进程和 worker 在同一 Linux 执行用户的隔离目录运行，不代表第二台物理设备、
 真实用户远端部署或 macOS 实机验收。Dashboard 本身仍回环监听，公开网关留待检查点④。
+
+### 检查点④验收：Dashboard 公开 HTTP 与用户 HTTPS 反代
+
+默认 bind 为 `0.0.0.0`，可显式选择 `127.0.0.1`。网络访问使用显式 public origin，
+CLI 打印该 canonical 地址而非通配 bind。未配置时，只允许真实 loopback 对端使用
+实际本机 origin。公开 Host/Origin 唯一配置，拒绝伪造转发头；HTTPS origin 登录和
+登出 Cookie 均带 Secure，HTTP 保留 HttpOnly/SameSite=Strict。不支持 URL 路径前缀。
+应用自身不终止 TLS、不管理证书，Server token 始终留在网关。
+
+Root 独立验证真实非 loopback 网卡 HTTP：两会话 Cookie/CSRF 隔离、未认证与跨源拒绝、
+多客户端原始序号 SSE、执行设备目录授权、共享知识库、浏览器控制不可用、未配置转发
+origin 拒绝；真实 Codex/Claude 原生 CLI 对受控本地模型完成执行。注销/网关退出后，
+primary、原在途执行和定时 Cron 继续；输出中无 Server token。另验证默认公开 listener
+实际可达，但未配置外部 Host 或外部对端伪造私有 Host 均返回 403。
+
+隔离 Node HTTPS 反代使用与后端不同端口，保留原 Host、无写重试/缓冲；验证 Secure/
+HttpOnly/SameSite Cookie、严格 Origin/CSRF/Host、伪造转发头拒绝、SSE、空正文登出和
+退出不停止 primary。测试进程仅添加私有测试 CA，正常 TLS 校验保持；伪造 HTTP Host
+测试独立固定合法 SNI，避免在 TLS 层被提前拒绝。实际 Chromium 在独立 HOME 的私有
+CA 信任下登录/加载工作台/登出，确认 secure context、HttpOnly Cookie 不可被脚本读取；
+未修改系统信任或关闭证书校验。工作台 WCAG2A/AA 检查零 violations/incomplete。
+
+真实 IP 的 plain HTTP Chrome 首次登录后空白，实测 `isSecureContext=false`、
+`crypto.randomUUID` 缺失而 `getRandomValues` 可用。因此先独立修复客户端 UUID：
+统一 helper 优先 native，否则用 16 字节 CSPRNG 生成 v4，不改全局 crypto、不使用弱
+随机数或新增依赖。重启 gateway 加载新资产后，实际非安全 HTTP 登录及新建 Agent
+通过；保存的 Agent ID 是合法 v4，浏览器原生 randomUUID 仍不存在，页面无 errors。
+该配置页 axe 零 violations，但有一条 color-contrast incomplete（9 个节点待人工核对）；
+不把它算作完整可访问性验收。本批未改配置页布局/CSS。
+
+子 Agent 的 Dashboard 12 项、Web 48 文件 216 项及 Desktop/Dashboard 完整构建通过；
+两项源码检查点分别提交为 `77ac5e8`（UUID）与 `71289ae`（网关），全仓格式和类型检查
+均通过。Root 收尾另运行完整 Server 49 文件 301 项、Desktop 30 文件 141 项，全部
+通过。所有 owned 浏览器、HTTP/HTTPS、SSH 和执行夹具已关闭清理，并核对自有进程
+标记无残留。以上是在 Linux
+同主机隔离进程/受控模型中运行，尚无 macOS、正式安装包或真实 Nginx 部署验收；源码
+构建与 package plan 不等于正式分发。Nginx 根路径配置示例见
+[Dashboard README](../../apps/dashboard/README.md)，代理 Host、SSE buffering 与 retry
+行为依据 [Nginx proxy 模块文档](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)。
+
+本次 HTTP 迁移批次完成。接下来按浏览器计划实现独立同机 Server 的认证 Electron
+IPC 绑定、单提供者与断连/未知/取消门禁，再补正式 Linux/macOS 分发验收。Memory
+组织/上下文注入、子话题和跨设备浏览器继续遵守既定后置或排除范围。

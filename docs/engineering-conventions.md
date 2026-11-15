@@ -53,6 +53,12 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 
 ## Web And Settings Pitfalls
 
+- Do not rely on browser `crypto.randomUUID()` in plain HTTP on a real IP/domain.
+  Loopback and HTTPS checks missed a blank workbench after login because they are
+  secure contexts. Use the shared client `randomId` helper: native UUID when available,
+  otherwise CSPRNG `getRandomValues` UUIDv4; never downgrade to `Math.random`. Validate
+  the real non-loopback HTTP page as well as HTTPS, without patching global crypto.
+
 - Test Host validation with `node:http.request` or an actual forwarded connection.
   Node 22.23.4 fetch ignored manual Host overrides in both Dashboard test harnesses;
   a headers object does not prove the transmitted Host. Do not relax a gate to make
