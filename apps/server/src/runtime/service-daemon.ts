@@ -17,6 +17,7 @@ export interface Discovery {
   address: string;
   publicOrigin?: string;
   bind?: string;
+  browserBindingDescriptorPath?: string;
 }
 export interface ServiceStatus extends Discovery {
   phase: "ready" | "stopping" | "stop_failed" | "stopped";
@@ -88,7 +89,17 @@ async function readRecord(path: string): Promise<Discovery> {
     typeof value !== "object" ||
     Array.isArray(value) ||
     Object.keys(value).some(
-      (key) => !["address", "instanceId", "pid", "protocolVersion", "role", "bind", "publicOrigin"].includes(key),
+      (key) =>
+        ![
+          "address",
+          "instanceId",
+          "pid",
+          "protocolVersion",
+          "role",
+          "bind",
+          "publicOrigin",
+          "browserBindingDescriptorPath",
+        ].includes(key),
     ) ||
     value.protocolVersion !== 1 ||
     !["primary", "worker"].includes(value.role) ||
@@ -97,6 +108,15 @@ async function readRecord(path: string): Promise<Discovery> {
     value.pid <= 0
   )
     throw new Error("Invalid service discovery identity or protocol");
+  if (
+    value.browserBindingDescriptorPath !== undefined &&
+    (value.role !== "primary" ||
+      typeof value.browserBindingDescriptorPath !== "string" ||
+      !isAbsolute(value.browserBindingDescriptorPath) ||
+      value.browserBindingDescriptorPath.length > 4096 ||
+      /[\0\r\n]/.test(value.browserBindingDescriptorPath))
+  )
+    throw Error("Invalid private browser binding metadata");
   if (value.bind !== undefined && !["0.0.0.0", "127.0.0.1"].includes(value.bind))
     throw new Error("Invalid service bind address");
   if (value.publicOrigin !== undefined && canonicalServerOrigin(value.publicOrigin) !== value.publicOrigin)
@@ -189,6 +209,7 @@ export async function serviceRequest(
           value.status.address !== discovery.address ||
           value.status.bind !== discovery.bind ||
           value.status.publicOrigin !== discovery.publicOrigin ||
+          value.status.browserBindingDescriptorPath !== discovery.browserBindingDescriptorPath ||
           value.status.protocolVersion !== 1 ||
           !["running", "suspended"].includes(value.status.cron) ||
           typeof value.status.healthy !== "boolean" ||
@@ -255,6 +276,7 @@ async function assertRecoverable(dataDir: string) {
 /** A failed stop retains this control plane and the runtime owner for an explicit retry. */
 interface ManagedRuntime {
   address: string;
+  browserBindingDescriptorPath?: string;
   service: { health(): { healthy: boolean }; cron: { start(): void; isReady(): boolean }; groups: { start(): void } };
   stop(): Promise<void>;
 }
@@ -292,7 +314,16 @@ export async function runManagedService(
     runtime = await (
       hooks.boot ??
       ((value, cron) =>
-        startRuntime(value, { cron, groupCoordinator: role === "primary", startGroupCoordinator: false }, instanceId))
+        startRuntime(
+          value,
+          {
+            cron,
+            groupCoordinator: role === "primary",
+            startGroupCoordinator: false,
+            localBrowserProvider: role === "primary",
+          },
+          instanceId,
+        ))
     )(options, false);
   } catch (error) {
     process.removeListener("SIGTERM", earlyStop);
@@ -309,6 +340,9 @@ export async function runManagedService(
     role,
     pid: process.pid,
     address: runtime.address,
+    ...(runtime.browserBindingDescriptorPath
+      ? { browserBindingDescriptorPath: runtime.browserBindingDescriptorPath }
+      : {}),
     bind: options.bind ?? "0.0.0.0",
     ...(options.publicOrigin ? { publicOrigin: options.publicOrigin } : {}),
   };

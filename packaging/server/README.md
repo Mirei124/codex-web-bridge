@@ -92,3 +92,27 @@ The private discovery address remains the actual `127.0.0.1` listener port, sepa
 from the configured public origin and proxy port. Internal browser/CDP, tool and daemon
 control endpoints remain private. Ordinary API Bearer credentials cannot authorize
 human browser takeover or review writes.
+
+## Independent same-machine browser binding
+
+An independent foreground primary and `service start --role primary` publish a
+private browser-provider descriptor. Foreground stdout reports
+`Local browser binding: ABSOLUTE_PATH`; managed start/status/stop metadata uses
+`browserBindingDescriptorPath`. This path is not included in HTTP health, identity
+or snapshot DTOs. Workers and Electron's inherited owned-parent IPC mode do not
+publish an endpoint.
+
+Descriptors are per runtime under an owned 0700 `browser-bindings` subdirectory;
+existing user directory permissions are never silently changed. The bootstrap key
+and Unix socket live in a short canonical private temporary directory. A Node
+provider can authenticate with the separate local protocol and install the native
+browser IPC adapter. This checkpoint does not yet connect Electron's attached UI.
+Ordinary HTTP credentials cannot register a provider or authorize manual browser
+operations. Human operations use only the authenticated fixed local RPC methods.
+
+Provider detach confirms the original host's close before recording its stop proof.
+It does not stop the independent Server, its non-browser executions or Cron. Server
+stop seals new binding/manual requests, retains the original channel for close ACKs,
+and drains callbacks before releasing transport, HTTP, database and runtime locks.
+Failed confirmation retains the recovery path for an explicit retry. Restart creates
+fresh per-runtime credentials; stale descriptors are not migrated or reused.

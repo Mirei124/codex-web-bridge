@@ -16,16 +16,17 @@
     "runtime": "node dist/runtime/cli.js"
   },
   "dependencies": {
-    "@cwb/storage": "workspace:*",
-    "@cwb/codex-client": "workspace:*",
-    "@cwb/remote-runtime": "workspace:*",
-    "fastify": "^5.3.2",
-    "ws": "^8.18.0",
-    "@cwb/runtime-core": "workspace:*",
-    "@cwb/codex-runtime": "workspace:*",
-    "cron-parser": "5.10.4",
-    "smol-toml": "1.9.1",
     "@cwb/claude-runtime": "workspace:*",
+    "@cwb/codex-client": "workspace:*",
+    "@cwb/codex-runtime": "workspace:*",
+    "@cwb/remote-runtime": "workspace:*",
+    "@cwb/runtime-core": "workspace:*",
+    "@cwb/server-connection": "workspace:*",
+    "@cwb/storage": "workspace:*",
+    "cron-parser": "5.10.4",
+    "fastify": "^5.3.2",
+    "smol-toml": "1.9.1",
+    "ws": "^8.18.0",
     "yaml": "2.8.3"
   },
   "devDependencies": {

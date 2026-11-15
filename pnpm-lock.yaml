@@ -84,6 +84,9 @@ importers:
       '@cwb/runtime-core':
         specifier: workspace:*
         version: link:../../packages/runtime-core
+      '@cwb/server-connection':
+        specifier: workspace:*
+        version: link:../../packages/server-connection
       '@cwb/codex-client':
         specifier: workspace:*
         version: link:../../packages/codex-client

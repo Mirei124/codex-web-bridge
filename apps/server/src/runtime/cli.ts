@@ -13,6 +13,7 @@ function notifyParent(message: {
   address?: string;
   remoteOnly?: boolean;
   localBrowserControlCapability?: string;
+  browserBindingDescriptorPath?: string;
 }) {
   if (process.connected) process.send?.(message, () => {});
 }
@@ -25,7 +26,7 @@ async function foreground(args: string[]) {
   try {
     runtime = await startRuntime(
       options,
-      { cron: true, groupCoordinator: true, localBrowserControlCapability },
+      { cron: true, groupCoordinator: true, localBrowserControlCapability, localBrowserProvider: !desktopBrowserIpc },
       instanceId,
       browserHost,
     );
@@ -34,8 +35,13 @@ async function foreground(args: string[]) {
     throw error;
   }
   console.info(`Runtime listening at ${runtime.address}; local token file: ${options.tokenFile}`);
+  if (runtime.browserBindingDescriptorPath)
+    console.info(`Local browser binding: ${runtime.browserBindingDescriptorPath}`);
   notifyParent({
     type: "cwb.runtime.ready",
+    ...(runtime.browserBindingDescriptorPath
+      ? { browserBindingDescriptorPath: runtime.browserBindingDescriptorPath }
+      : {}),
     address: runtime.address,
     ...(localBrowserControlCapability ? { localBrowserControlCapability } : {}),
   });
@@ -71,7 +77,7 @@ const args = process.argv.slice(2);
 (args.length === 1 && args[0] === "--help"
   ? Promise.resolve(
       console.info(
-        "Usage: cwb-server --data-dir PATH --token-file PATH [--port PORT] [--bind 0.0.0.0|127.0.0.1] [--public-origin HTTP_OR_HTTPS_ORIGIN] [--codex ABSOLUTE_PATH] [--claude ABSOLUTE_PATH]\nManaged: cwb-server service start (same options) [--role primary|worker]; service status|stop --data-dir ABSOLUTE_PATH [--role primary|worker] [--instance-id UUID for stop]\nDefault bind is 0.0.0.0. Network access requires --public-origin; without it only the private 127.0.0.1 probe is accepted. HTTPS is provided by your reverse proxy.",
+        "Usage: cwb-server --data-dir PATH --token-file PATH [--port PORT] [--bind 0.0.0.0|127.0.0.1] [--public-origin HTTP_OR_HTTPS_ORIGIN] [--codex ABSOLUTE_PATH] [--claude ABSOLUTE_PATH]\nManaged: cwb-server service start (same options) [--role primary|worker]; service status|stop --data-dir ABSOLUTE_PATH [--role primary|worker] [--instance-id UUID for stop]\nDefault bind is 0.0.0.0. Network access requires --public-origin; without it only the private 127.0.0.1 probe is accepted. HTTPS is provided by your reverse proxy.\nIndependent primary Servers publish a private Local browser binding descriptor; owned IPC and worker Servers do not. Electron UI integration is separate.",
       ),
     )
   : args[0] === "service"

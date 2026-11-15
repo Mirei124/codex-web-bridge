@@ -1,3 +1,4 @@
+import { startLocalBrowserProvider } from "./browser/local-provider.js";
 import { mkdir, readFile, writeFile, chmod, lstat } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -79,6 +80,7 @@ export async function startRuntime(
     groupCoordinator?: boolean;
     startGroupCoordinator?: boolean;
     localBrowserControlCapability?: string;
+    localBrowserProvider?: boolean;
   } = {},
   instanceId?: string,
   browserHost?: BrowserHostPort,
@@ -89,6 +91,8 @@ export async function startRuntime(
     options = { ...options, publicOrigin: canonicalServerOrigin(options.publicOrigin) };
   const cron = startup.cron ?? true,
     groupCoordinator = startup.groupCoordinator ?? true;
+  if (startup.localBrowserProvider && (browserHost || !groupCoordinator))
+    throw Error("Local browser binding requires an independent primary");
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   await mkdir(dirname(tokenFile), { recursive: true, mode: 0o700 });
   let token: string;
@@ -138,11 +142,20 @@ export async function startRuntime(
     await releaseLock();
     throw error;
   }
+  let localProvider: Awaited<ReturnType<typeof startLocalBrowserProvider>> | undefined;
   let stopping: Promise<void> | undefined;
   const stop = (detachRemotes = false) =>
     (stopping ??= (async () => {
       shutdown = true;
-      await service.stopOwnedExecutions(detachRemotes);
+      localProvider?.seal();
+      if (detachRemotes) await localProvider?.drain();
+      const results = await Promise.allSettled([service.stopOwnedExecutions(detachRemotes), localProvider?.drain()]);
+      const errors = results
+        .filter((result): result is PromiseRejectedResult => result.status === "rejected")
+        .map((result) => result.reason);
+      if (errors.length === 1) throw errors[0];
+      if (errors.length) throw new AggregateError(errors, "本机运行时及浏览器通道收尾未确认，不能仅断远端退出。");
+      await localProvider?.close();
       await app.close();
       store.close();
       await releaseLock();
@@ -158,10 +171,16 @@ export async function startRuntime(
     if (!bound || typeof bound === "string") throw new Error("Invalid runtime listener");
     const address = new URL(`http://127.0.0.1:${bound.port}`).origin;
     app.runtimeProbeAuthority = new URL(address).host;
+    if (startup.localBrowserProvider) localProvider = await startLocalBrowserProvider(service, dataDir);
     if (cron) service.cron.start();
     if (groupCoordinator && startup.startGroupCoordinator !== false) service.groups.start();
     service.startBrowserContinuations();
-    return { address, service, stop };
+    return {
+      address,
+      service,
+      stop,
+      ...(localProvider ? { browserBindingDescriptorPath: localProvider.descriptorPath } : {}),
+    };
   } catch (error) {
     await stop();
     throw error;
