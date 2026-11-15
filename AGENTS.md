@@ -80,8 +80,10 @@ Web request, packaging, deployment, or settings behavior.
   explicitly select it alongside the HTTP connection descriptor. Only the authenticated
   Node IPC path grants native browser control; renderer state contains a capability
   mode, never the descriptor, key or socket path. Normal detach preserves primary tasks.
-  The exceptional exit policy when local closure succeeds but Server acknowledgement
-  is unknown remains pending; retain the failure and original unknown records.
+  If local browser closure is confirmed but an independent Server detach acknowledgement
+  is unknown, show a pending-verification notice and allow Electron exit. Preserve Server
+  unknown/fenced records; do not stop the primary or invent detach/stop proof. Local
+  closure failures and owned/explicit Server stops remain strict.
 - Engine configuration is owned by the application. Initialization may explicitly
   import existing native Codex/Claude configuration; later changes affect only
   application-managed data, without continuous synchronization or native config

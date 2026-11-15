@@ -853,3 +853,30 @@ crypto.randomUUID 不存在，没有修改全局 crypto。登录、共享工作�
 12 项及两个完整构建通过；包含 native 撤权切只读后等待原隐藏回执再导航的回归。
 平台/模型/人工输入限制沿用 C1；正式安装包、目标 Electron 版本和 macOS 仍待验收。
 本机浏览器绑定的正常路径与只读客户端已完成，异常解绑退出策略仍待用户选择。
+
+### C3：解绑回执未知时的客户端退出
+
+用户在区分“退出 Electron 客户端”和“停止独立 Server”后确认允许：本机浏览器关闭
+已确认、独立 Server 解绑回执仍未知时，提示待核对后退出 Electron。覆盖前面 C1/C2
+暂缓的异常退出选择，正式依据归产品决定文档。
+
+main 仅在 attached 且收到 LocalBrowserDetachError.localClosed=true 时进入该分支，
+首次退出确认后显示单按钮信息性提示。RuntimeHost 还核对本机 cleanup 成功和
+原 detachUnconfirmed 内部事实，才关闭本机 IPC/HTTP 连接；不发 Server stop、人工
+确认或重放请求，不清除原 unknown/fenced 记录或伪造停止证明。随后继续严格关闭
+Presenter 和工作台内容，失败仍不退出。本机关闭未确认、owned 停止及显式 Server
+停止均保留原严格规则。重复 window.closed 回调只重复客户端已完成的收尾，不重发
+原解绑请求，待核对事实不变。
+
+Root 以生产 Electron main、真实独立 foreground Server 和 Codex/Claude 原生 CLI 完成
+受控浏览器工具/接管续行后，主动断开夹具自己的真实 UDS socket。实际观察本机网页全部
+关闭、main 能力切只读，Server 原浏览器记录 fenced 且没有 stopProof；选择原退出确认
+后出现待核对提示，Electron 退出码 0。退出前后独立 primary 身份不变，原 fenced/无
+proof 状态保留，在途普通原生执行及之后 Cron 均完成；没有将客户端退出视为 Server
+停止。最终幂等修正后同夹具复跑通过。夹具只替原生弹窗选择按钮，人工输入/模型/平台
+限制沿用 C1；不可恢复的原浏览器无停止证明，测试目录最终用自有进程 rollback 清理，
+不把测试清理宣称为产品严格停止成功。
+
+子 Agent Desktop 完整 32 文件 150 项通过，最后幂等窄改后相关真实 UDS 5 项复跑通过；
+Desktop 构建通过。回归覆盖未确认本机关闭时拒绝宽限退出、正常解绑不误走未知分支、
+独立服务健康且业务请求仅 GET、重复 stop 不增加 detach/manual 调用。

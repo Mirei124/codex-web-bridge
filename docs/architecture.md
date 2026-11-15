@@ -90,8 +90,10 @@ unknown browser effects are not replayed, and cancelled executions do not receiv
 The local binding transport is a Node-only server-connection subpath; its descriptor, credential and
 socket paths never enter ordinary HTTP or renderer state. Manual browser writes use that private
 channel. Normal client exit confirms browser closure and detaches without stopping the primary.
-The exceptional exit policy when local closure succeeds but Server acknowledgement is unknown remains
-a pending product decision; the current implementation preserves the failure and pending records.
+If local browser closure succeeds but independent Server detach acknowledgement is unknown, an
+informational notice allows Electron exit while preserving Server unknown/fenced records. This never
+stops the independent primary or invents detach/stop proof. Local closure failures, native presentation
+cleanup failures and owned/explicit Server stops remain strict.
 
 ## Deferred product scope
 

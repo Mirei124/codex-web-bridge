@@ -125,7 +125,8 @@ pnpm package:dashboard --plan
 
 当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64；Dashboard 的 HTTP 直连
 与用户 HTTPS 反代、同机独立 Server 的 Electron 浏览器绑定已完成相关 Linux 源码验收。
-后续完成正式资源封装及平台安装验收；Server 解绑回执未知时的退出交互仍待确认。不默认增加公共云账号、自动更新或远端自动重启。
+后续完成正式资源封装及平台安装验收。本机浏览器已确认关闭而独立 Server 解绑回执
+未知时，提示待核对后允许退出 Electron，保留 Server 记录与其他任务。不默认增加公共云账号、自动更新或远端自动重启。
 
 ## 检查与文档
 
