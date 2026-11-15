@@ -1,0 +1,59 @@
+import { fileURLToPath } from "node:url";
+const root = fileURLToPath(new URL("..", import.meta.url));
+const plans = {
+  desktop: {
+    entry: "apps/desktop/dist/main.js",
+    sources: ["apps/desktop", "apps/server/src/runtime", "apps/web/src/workbench"],
+    runtimeEntry: "apps/server/dist/runtime/cli.js",
+    uiEntry: "apps/web/dist/desktop.html",
+    targetSystems: ["Linux", "macOS"],
+    capability: "Existing Electron workbench; distribution packaging is not implemented.",
+  },
+  server: {
+    entry: "apps/server/dist/runtime/cli.js",
+    sources: ["apps/server/src/runtime"],
+    capability: "Existing runtime CLI and loopback API; installation packaging is not implemented.",
+  },
+  dashboard: {
+    entry: "apps/dashboard/dist/cli.js",
+    sources: ["apps/dashboard", "apps/web/src/workbench"],
+    capability:
+      "Help-only placeholder; Web hosting, server transport, authentication and lifecycle are not implemented.",
+  },
+};
+const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === "--help") {
+  console.info(
+    "Usage: node scripts/package.mjs <desktop|server|dashboard> [--plan]\nOnly explicit --plan succeeds; no installer or archive is produced.",
+  );
+} else if (
+  args.length < 1 ||
+  args.length > 2 ||
+  !Object.hasOwn(plans, args[0]) ||
+  (args.length === 2 && args[1] !== "--plan")
+) {
+  console.error("Choose one package target and optional --plan; no other options are supported.");
+  process.exitCode = 2;
+} else if (args[1] !== "--plan") {
+  console.error(
+    `Packaging ${args[0]} is not implemented. Use --plan to inspect its boundary; no artifact was created.`,
+  );
+  process.exitCode = 2;
+} else {
+  console.info(
+    JSON.stringify(
+      {
+        target: args[0],
+        status: "not_implemented",
+        root,
+        build: `pnpm build:${args[0]}`,
+        ...plans[args[0]],
+        excluded: ["legacy Bridge", "reference Demo", "user data"],
+        unresolved: ["format", "architectures", "minimum OS versions", "bundled dependencies", "signing"],
+        artifactCreated: false,
+      },
+      null,
+      2,
+    ),
+  );
+}
