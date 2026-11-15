@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./browser-local": "./dist/browser-local.js"
   },
   "types": "./dist/index.d.ts",
   "scripts": {

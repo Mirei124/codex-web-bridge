@@ -23,3 +23,32 @@ files must be owned, regular, private and free of symlink path components. The t
 is read by the trusted host, never sent to the renderer. Local browser-control POSTs
 are a separate fixed operation capability restricted to owned-parent IPC and a
 loopback HTTP connection; a remote HTTPS origin does not receive this capability.
+
+## Private local browser protocol
+
+`@cwb/server-connection/browser-local` is a separate Node-only entry; the ordinary
+HTTP descriptor still accepts exactly `origin` and `tokenFile`. This checkpoint
+provides protocol primitives, not Electron UI or automatic Server binding.
+
+`createLocalBrowserEndpoint({runtimeInstanceId, descriptorDirectory, bind})`
+creates a private per-runtime descriptor and a short canonical Unix socket directory.
+The directory is 0700; the descriptor, independent bootstrap key and socket are 0600. Both sides validate UID, type, permissions and absence of symlink components;
+key reads are bounded with file-descriptor identity checks. Authentication uses
+separate server/client HMAC proofs over both nonces, runtime, host and session
+identity. It does not claim kernel peer-UID inspection or accept a business Bearer.
+
+`connectLocalBrowserProvider({descriptorPath, expectedRuntimeInstanceId,
+hostInstanceId, prepare})` installs the existing native IPC listener in `prepare`
+before the Server sends hello. The final ACK carries the actual callback-provided
+registry generation, separately from the authentication session nonce. Native
+messages bind both identities and direction. Requests are bounded, never replayed,
+and preserve their original domain intent IDs. Late disconnect subscriptions fire
+immediately. The only manual RPC methods are takeover, finish, review and reconcile;
+no arbitrary HTTP, filesystem or executable operation exists.
+
+`seal()` rejects new bindings and manual work while preserving the original native
+close/receipt channel. The caller must drain RPCs and obtain strict domain/browser
+shutdown proof before endpoint `close()` closes its transport and removes only its
+own resources. Transport loss or listener disposal is never a browser stop proof.
+These primitives target Unix sockets on Linux/macOS; macOS runtime validation is
+still pending. Socket byte limits are checked before publication.
