@@ -18,8 +18,8 @@
 旧版 Bridge/tmux 产品入口及旧 pkg 打包链路已清理；它们不是新版 Server 或 Dashboard 的
 实现。原交互 Demo 仅作参考，不是可用的浏览器产品。
 
-网络方向已修订为 HTTP 直连与用户自配 HTTPS 反代。Server 和共用连接已支持直接 origin；
-远端设备的应用 API 去转发及 Dashboard 公开监听仍待完成。依据见[最新网络决定](docs/product/decisions-2026-11-15.md#后续网络修订http-直连与用户反代)。
+网络方向已修订为 HTTP 直连与用户自配 HTTPS 反代。Server、共用连接和远端设备的应用 API 已支持直接 origin；
+Dashboard 公开监听仍待完成。依据见[最新网络决定](docs/product/decisions-2026-11-15.md#后续网络修订http-直连与用户反代)。
 
 ## 开发环境
 
@@ -71,8 +71,9 @@ node apps/server/dist/runtime/cli.js \
 
 独立 Server 默认 `--bind 0.0.0.0`，也可指定 `127.0.0.1`。网络访问必须配置
 `--public-origin`；未配置时仅允许真实本机对端使用探测地址。HTTPS 由用户反代，外部
-origin 可与后端端口不同。Electron-owned Server 显式绑定回环。远端设备管理目前仍走
-原 SSH 转发，下一检查点迁移；托管入口为 `service start|status|stop`。参数及严格停止要求见
+origin 可与后端端口不同。Electron-owned Server 显式绑定回环。远端设备登记分别填写
+SSH 地址、API origin 与固定后端端口；SSH 负责指纹、启停和读取私有凭据，业务 API
+直接连接，不建立应用端口转发。托管入口为 `service start|status|stop`。参数及严格停止要求见
 [远端服务](docs/implementation/remote-runtime.md)。目前不是执行一次安装脚本即可完成的分发包。
 
 任务、队列和 Cron 属于执行服务。未知副作用不自动重放；SSH 断开不表示远端任务已停止。
@@ -119,7 +120,7 @@ pnpm package:dashboard --plan
 `packaging/desktop`、`packaging/server`、`packaging/dashboard`。
 
 当前已确认 CLI 优先单文件、首批 Linux x64/macOS arm64；Dashboard 的目标为 HTTP
-直连与用户 HTTPS 反代，当前网关仍只监听回环。后续完成远端/Dashboard 直连、同机独立
+直连与用户 HTTPS 反代，当前网关仍只监听回环。后续完成 Dashboard 直连、同机独立
 Server 的 Electron 浏览器绑定、正式资源封装及平台安装验收。不默认增加公共云账号、自动更新或远端自动重启。
 
 ## 检查与文档

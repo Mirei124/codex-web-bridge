@@ -590,3 +590,26 @@ Root 在真实非 loopback 网卡上验证 HTTP、共享 ServerConnection、Host
 这不是整体网络迁移完成：远端设备仍有旧应用 API 转发路径，Dashboard 仍只回环监听，
 分别留待检查点③/④。同机独立 Server 浏览器绑定和正式安装包仍未实现。上述 HTTPS
 验收使用隔离 Node 反代，不声称已在真实 Nginx 或 macOS 部署验收。
+
+### 检查点③验收：远端设备不再转发应用 API
+
+设备登记必填 canonical `apiOrigin` 和固定 `remotePort`（1–65535），不从 SSH 地址或
+反代 443 猜测。SSH 启动显式传递 bind、后端端口和公开 origin；status 先核对 worker、
+实例、公开 origin 与真实后端端口，匹配后才读取 token。所有业务请求直接使用登记
+origin，禁止重定向；移除了应用 session 的 forward。旧缺字段登记明确报错并保留文件。
+表单同步新增 URL 字段与必填固定端口，保留指纹确认和私钥选择授权。
+
+子 Agent 回归 Server 28 项、Web 18 项、Desktop policy 5 项及 Desktop/Dashboard
+完整构建通过；覆盖旧文件字节不变、origin 不符在读 token/owned 停服前拒绝，以及
+原丢 ACK、CAS、授权代次和资源/知识库/Cron 写回执。测试 transport 的转发方法显式抛错。
+
+Root 用真实加密 SSH 夹具拒绝所有 TCP forwarding，验证 primary 的 connect/start/
+stop 角色保护、不读取该 primary token、协调服务退出后 primary 存活，以及 worker
+启动、HTTP 直连 snapshot 和严格停止。SSH hostname 为 loopback，API 使用真实非
+loopback 网卡地址，forward 计数始终为零。另在真实 Chromium Dashboard 中填写新表单，
+核对 preview 后 hosts 仍为空，确认登记后显式启动/连接进入远端工作区，再从界面停止；
+持久化 origin/port 与输入一致，stop receipt 为 accepted/stopped。设备记录及工作区
+WCAG2A/AA axe 检查均零 violations/incomplete。夹具及浏览器已关闭并确认清理。
+
+这些 SSH 进程和 worker 在同一 Linux 执行用户的隔离目录运行，不代表第二台物理设备、
+真实用户远端部署或 macOS 实机验收。Dashboard 本身仍回环监听，公开网关留待检查点④。

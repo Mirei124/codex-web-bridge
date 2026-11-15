@@ -7,8 +7,7 @@ and a Dashboard CLI serving the browser workbench. The workbench shares service 
 execution and persistent state belong to servers.
 
 Delivery scaffolding and legacy Bridge cleanup are complete. The source Dashboard now has authentication,
-fixed RPC/SSE and the shared workbench. Server/shared transport support direct HTTP(S) origins. Remote-device direct routing, Dashboard
-public hosting, same-machine independent-Server browser binding and formal installation packages remain planned. See [the implementation plan](implementation/delivery-runtime.md)
+fixed RPC/SSE and the shared workbench. Server/shared transport support direct HTTP(S) origins. Dashboard public hosting, same-machine independent-Server browser binding and formal installation packages remain planned. See [the implementation plan](implementation/delivery-runtime.md)
 and [the latest product decisions](product/decisions-2026-11-15.md).
 
 ```text
@@ -18,7 +17,7 @@ Browser ── Dashboard CLI (source) ─────────────┤
                                               ├── engine adapters: Codex / Claude
                                               ├── durable queues / cron / approvals
                                               ├── projects / resources / knowledge
-                                              └── SSH → remote loopback Server runtime
+                                              └── direct HTTP(S) → remote worker (SSH management)
 ```
 
 A Dashboard is a client gateway, not a second scheduler or a separate execution database. Browser users
@@ -67,8 +66,9 @@ SSH loss does not stop remote scheduling. User-paused and failed plans remain pa
 
 Standalone Server now defaults to HTTP on `0.0.0.0`, with explicit public origins and HTTPS supplied
 by the user's reverse proxy. The private discovery/probe address stays loopback; the Electron-owned
-Server explicitly binds loopback. The existing remote-device path still uses verified SSH forwarding,
-and Dashboard still binds loopback until their respective migration checkpoints. SSH device management remains; internal CDP/MCP/daemon control endpoints stay private.
+Server explicitly binds loopback. Remote-device business requests use an explicitly configured API origin; SSH still verifies host keys,
+manages worker lifecycle and reads private credentials. No application TCP forward is created. Dashboard
+still binds loopback until its migration checkpoint. SSH device management remains; internal CDP/MCP/daemon control endpoints stay private.
 Instance identities and write journals remain required. Transport loss is not proof of stop, and
 explicit stop/exit operations persist success only after actual confirmation.
 

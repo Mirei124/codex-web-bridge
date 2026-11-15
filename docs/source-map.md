@@ -23,18 +23,18 @@ in [delivery reorganization](implementation/delivery-reorganization.md).
 
 Paths below are relative to `apps/server/src/runtime`.
 
-| Feature                                                                     | Directory/files                                                   |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Device registration, SSH lifecycle, instance-bound proxy and write journals | `remotes/`                                                        |
-| Application-owned profiles, native import and read-only receipts            | `engine-configuration/`                                           |
-| Agent prompt and Memory files                                               | `agent-files.ts`                                                  |
-| Skills and private MCP resources                                            | `resources/`                                                      |
-| Knowledge Markdown and conflict handling                                    | `knowledge-files.ts`, `knowledge-service.ts`, `markdown-files.ts` |
-| Cron timing, admission and durable manual receipts                          | `cron/`                                                           |
-| Group coordinator, member tools and remote workers                          | `groups/`                                                         |
-| Browser tools, ownership, continuation and reconciliation                   | `browser/`                                                        |
-| Projects                                                                    | `projects/`                                                       |
-| Read-only file/Git workspace                                                | `workspaces/`                                                     |
+| Feature                                                                               | Directory/files                                                   |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Device registration, SSH lifecycle, direct HTTP API and instance-bound write journals | `remotes/`                                                        |
+| Application-owned profiles, native import and read-only receipts                      | `engine-configuration/`                                           |
+| Agent prompt and Memory files                                                         | `agent-files.ts`                                                  |
+| Skills and private MCP resources                                                      | `resources/`                                                      |
+| Knowledge Markdown and conflict handling                                              | `knowledge-files.ts`, `knowledge-service.ts`, `markdown-files.ts` |
+| Cron timing, admission and durable manual receipts                                    | `cron/`                                                           |
+| Group coordinator, member tools and remote workers                                    | `groups/`                                                         |
+| Browser tools, ownership, continuation and reconciliation                             | `browser/`                                                        |
+| Projects                                                                              | `projects/`                                                       |
+| Read-only file/Git workspace                                                          | `workspaces/`                                                     |
 
 ## Frontend and Electron
 
