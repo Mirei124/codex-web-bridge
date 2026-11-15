@@ -16,16 +16,32 @@ export class PrimarySourceChooser {
   private generation = 0;
   private serial = 0;
   private active = true;
+  private lastFocused: HTMLElement | null = null;
   mount() {
     this.active = true;
+    // External-store callers may disable their invoker synchronously before choose().
+    // Remember focus only; native dialog still owns containment and keyboard behavior.
+    const remember = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target !== document.body && !target.closest("dialog"))
+        this.lastFocused = target;
+    };
+    document.addEventListener("focusin", remember);
     return () => {
+      document.removeEventListener("focusin", remember);
+      this.lastFocused = null;
       this.active = false;
       this.generation++;
       this.finish();
     };
   }
   private listeners = new Set<() => void>();
-  private pending?: { id: number; purpose: PrimarySourcePurpose; resolve(value: string | undefined): void };
+  private pending?: {
+    id: number;
+    purpose: PrimarySourcePurpose;
+    invoker: HTMLElement | null;
+    resolve(value: string | undefined): void;
+  };
   readonly bridge: DesktopBridge;
   constructor(readonly original: DesktopBridge) {
     this.bridge = {
@@ -48,28 +64,59 @@ export class PrimarySourceChooser {
   getState = () => this.pending;
   private async choose(purpose: PrimarySourcePurpose, native: () => Promise<string | undefined>) {
     const generation = this.generation;
+    const focused = document.activeElement;
+    const invoker =
+      focused instanceof HTMLElement && focused !== document.body && focused !== document.documentElement
+        ? focused
+        : this.lastFocused;
     const state = await this.original.state();
     if (!this.active || generation !== this.generation) return undefined;
     if (state.ownership !== "attached") return native();
     if (this.pending) throw Error("请先完成当前来源选择。");
     return new Promise<string | undefined>((resolve) => {
-      this.pending = { id: ++this.serial, purpose, resolve };
+      this.pending = { id: ++this.serial, purpose, invoker, resolve };
       for (const fn of this.listeners) fn();
     });
   }
-  finish(value?: string) {
+  finish(value?: string, id?: number) {
     const pending = this.pending;
+    if (id !== undefined && pending?.id !== id) return;
     this.pending = undefined;
     pending?.resolve(value);
     for (const fn of this.listeners) fn();
+    // A caller can disable its fieldset before our asynchronous dialog opens.
+    // Let native close restore focus first, then wait briefly for that invoker to re-enable.
+    const invoker = pending?.invoker,
+      generation = this.generation;
+    let frames = 0;
+    const restore = () => {
+      if (!this.active || this.pending || generation !== this.generation || !invoker?.isConnected) return;
+      if (invoker.matches(":disabled")) {
+        if (++frames < 30) requestAnimationFrame(restore);
+        return;
+      }
+      if (document.activeElement === document.body || document.activeElement === document.documentElement)
+        invoker.focus();
+    };
+    if (invoker) requestAnimationFrame(restore);
   }
 }
 export function PrimarySourceDialog({ chooser }: { chooser: PrimarySourceChooser }) {
   const pending = useSyncExternalStore(chooser.subscribe, chooser.getState);
   useEffect(() => chooser.mount(), [chooser]);
-  return pending ? <Picker key={pending.id} chooser={chooser} purpose={pending.purpose} /> : null;
+  return pending ? (
+    <Picker key={pending.id} chooser={chooser} purpose={pending.purpose} requestId={pending.id} />
+  ) : null;
 }
-function Picker({ chooser, purpose }: { chooser: PrimarySourceChooser; purpose: PrimarySourcePurpose }) {
+function Picker({
+  chooser,
+  purpose,
+  requestId,
+}: {
+  chooser: PrimarySourceChooser;
+  purpose: PrimarySourcePurpose;
+  requestId: number;
+}) {
   const prefix = useId(),
     dialog = useRef<HTMLDialogElement>(null),
     ticket = useRef(0);
@@ -109,7 +156,7 @@ function Picker({ chooser, purpose }: { chooser: PrimarySourceChooser; purpose: 
   }, []);
   const close = () => {
     ticket.current++;
-    chooser.finish();
+    chooser.finish(undefined, requestId);
   };
   const select = async () => {
     const candidate = directory ? listing?.path : selected;
@@ -119,7 +166,11 @@ function Picker({ chooser, purpose }: { chooser: PrimarySourceChooser; purpose: 
     setError(undefined);
     try {
       const value = await chooser.original.selectPrimarySource({ purpose, path: candidate });
-      if (current === ticket.current) chooser.finish(value.path);
+      if (current === ticket.current) {
+        // Close before removing the native dialog; its own focus restoration remains primary.
+        dialog.current?.close(value.path);
+        chooser.finish(value.path, requestId);
+      }
     } catch (failure) {
       if (current === ticket.current) setError(errorMessage(failure, "无法选择主 Server 来源。"));
     } finally {

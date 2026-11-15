@@ -1,9 +1,20 @@
-import { afterEach, it, expect, vi } from "vitest";
+import { flushSync } from "react-dom";
+import { useState } from "react";
+import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PrimarySourceChooser, PrimarySourceDialog } from "./primary-sources";
 import { makeBridge, deferred } from "../test-bridge";
 import type { PrimarySourceListing } from "@cwb/desktop-contracts";
 afterEach(cleanup);
+beforeEach(() => {
+  Object.defineProperty(HTMLDialogElement.prototype, "close", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = false;
+      queueMicrotask(() => this.dispatchEvent(new Event("close")));
+    },
+  });
+});
 it("keeps owned native selection and uses distinct fixed Server selections for every attached purpose", async () => {
   const { bridge } = makeBridge();
   const chooser = new PrimarySourceChooser(bridge);
@@ -92,4 +103,61 @@ it("does not open an abandoned chooser after a delayed ownership read", async ()
   expect(await pending).toBeUndefined();
   expect(chooser.getState()).toBeUndefined();
   expect(bridge.chooseSkillDirectory).not.toHaveBeenCalled();
+});
+
+it.each(["cancel", "select"])("restores the temporarily disabled async invoker after native %s", async (action) => {
+  const { bridge } = makeBridge();
+  bridge.state.mockResolvedValue({ status: "ready", ownership: "attached" });
+  bridge.primarySourceList.mockResolvedValue({
+    instanceId: "server",
+    purpose: "skill",
+    path: "/server",
+    parent: null,
+    entries: [],
+  });
+  bridge.selectPrimarySource.mockResolvedValue({ instanceId: "server", purpose: "skill", path: "/server" });
+  const close = vi.spyOn(HTMLDialogElement.prototype, "close");
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = true;
+      this.querySelector<HTMLButtonElement>("button[autofocus]")?.focus();
+    },
+  });
+  const chooser = new PrimarySourceChooser(bridge);
+  function Caller() {
+    const [busy, setBusy] = useState(false);
+    return (
+      <>
+        <fieldset disabled={busy}>
+          <button
+            onClick={async () => {
+              flushSync(() => setBusy(true));
+              // Chromium drops focus when an external store disables this fieldset.
+              (document.activeElement as HTMLElement)?.blur();
+              try {
+                await chooser.bridge.chooseSkillDirectory();
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            选择 Skill
+          </button>
+        </fieldset>
+        <PrimarySourceDialog chooser={chooser} />
+      </>
+    );
+  }
+  render(<Caller />);
+  const invoker = screen.getByRole("button", { name: "选择 Skill" });
+  invoker.focus();
+  fireEvent.click(invoker);
+  await waitFor(() => expect(screen.getByRole("button", { name: "选择此目录" })).toBeEnabled());
+  expect(invoker).toBeDisabled();
+  if (action === "cancel") fireEvent(screen.getByRole("dialog"), new Event("close"));
+  else fireEvent.click(screen.getByRole("button", { name: "选择此目录" }));
+  await waitFor(() => expect(invoker).toBeEnabled());
+  await waitFor(() => expect(invoker).toHaveFocus());
+  if (action === "select") expect(close).toHaveBeenCalled();
 });
