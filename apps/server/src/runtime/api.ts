@@ -1,3 +1,4 @@
+import { listSshIdentitySources, selectSshIdentitySource } from "./ssh-identity-sources.js";
 import { registerGroupWorkerApi } from "./groups/worker-api.js";
 import { registerGroupApi } from "./groups/api.js";
 import { registerBrowserApi } from "./browser/api.js";
@@ -209,26 +210,49 @@ export function buildRuntimeApi({ service, token, allowedOrigins = [], acceptsMu
       return { cancelled: true };
     },
   );
-  app.get<{ Querystring: { path?: string; cursor?: string } }>(
-    "/directories",
-    {
-      schema: {
-        querystring: objectBody(
-          { path: { type: "string", maxLength: 4096 }, cursor: { type: "string", maxLength: 8192 } },
-          [],
-        ),
+  for (const source of [false, true]) {
+    const route = source ? "/ssh-identity-sources" : "/directories";
+    app.get<{ Querystring: { path?: string; cursor?: string } }>(
+      route,
+      {
+        preValidation: async (request) => {
+          if (Object.keys(request.query).some((key) => !["path", "cursor"].includes(key)) || request.body !== undefined)
+            throw new RuntimeServiceError("来源查询包含不支持字段。", 400);
+        },
+        schema: {
+          querystring: objectBody(
+            { path: { type: "string", maxLength: 4096 }, cursor: { type: "string", maxLength: 8192 } },
+            [],
+          ),
+        },
       },
-    },
-    async (request) => ({
-      instanceId: service.instanceId,
-      ...(await listRuntimeDirectories(request.query.path, request.query.cursor)),
-    }),
-  );
-  app.post<{ Body: { path: string } }>(
-    "/directories/select",
-    { schema: { body: objectBody({ path: { type: "string", minLength: 1, maxLength: 4096 } }, ["path"]) } },
-    async (request) => ({ instanceId: service.instanceId, ...(await selectRuntimeDirectory(request.body.path)) }),
-  );
+      async (request) => ({
+        instanceId: service.instanceId,
+        ...(await (source ? listSshIdentitySources : listRuntimeDirectories)(request.query.path, request.query.cursor)),
+      }),
+    );
+    app.post<{ Body: { path: string } }>(
+      `${route}/select`,
+      {
+        preValidation: async (request) => {
+          const value = request.body;
+          if (
+            Object.keys(request.query as object).length ||
+            !value ||
+            typeof value !== "object" ||
+            Array.isArray(value) ||
+            Object.keys(value).some((key) => key !== "path")
+          )
+            throw new RuntimeServiceError("来源选择包含不支持字段。", 400);
+        },
+        schema: { body: objectBody({ path: { type: "string", minLength: 1, maxLength: 4096 } }, ["path"]) },
+      },
+      async (request) => ({
+        instanceId: service.instanceId,
+        ...(await (source ? selectSshIdentitySource : selectRuntimeDirectory)(request.body.path)),
+      }),
+    );
+  }
   app.get("/engines", async () => service.engines());
   app.get("/snapshot", async () => ({
     instanceId: service.instanceId,
