@@ -58,6 +58,7 @@ export class RuntimeHost extends WorkbenchApiClient {
   private browserIpc?: BrowserIpcParent;
   private browserCleanup?: Promise<void>;
   private browserCleanupFailed = false;
+  private localBrowserClosed = false;
   private connection?: ServerConnection;
   private localBrowserControlCapability?: string;
   private localBrowserControlRevoked = false;
@@ -421,6 +422,25 @@ export class RuntimeHost extends WorkbenchApiClient {
     this.closeConnection();
     this.setState({ status: "failed", message: "客户端已断开；独立Server及其任务仍由服务端管理。" });
   }
+  /** Explicit exit only: this releases client transports, never acknowledges Server detach. */
+  async disconnectWithUnconfirmedBrowserDetach(): Promise<void> {
+    if (
+      this.options.ownership !== "attached" ||
+      !this.options.browserHost ||
+      !this.detachUnconfirmed ||
+      !this.localBrowserClosed
+    )
+      throw Error("本机浏览器关闭尚未确认，不能仅断开退出。");
+    this.unsubscribeLocalProvider?.();
+    this.unsubscribeLocalProvider = undefined;
+    this.localProvider?.close();
+    this.localProvider = undefined;
+    this.detached = true;
+    this.closeConnection();
+    // Repeated window-close cleanup must not retry Server detach after this explicit client-only exit.
+    this.stopping = Promise.resolve();
+    this.setState({ status: "failed", message: "客户端已断开；独立 Server 的浏览器解绑结果仍待核对。" });
+  }
   detachRemotesAndStop(): Promise<void> {
     if (this.options.ownership === "attached") return Promise.reject(new Error("附着客户端不能将退出解释为服务停止。"));
     if (!this.status.serviceOnline || !this.status.remoteRecoveryOnly)
@@ -488,6 +508,9 @@ export class RuntimeHost extends WorkbenchApiClient {
   private cleanupBrowser(): Promise<void> {
     return (this.browserCleanup ??= Promise.resolve()
       .then(() => this.options.browserHost?.close())
+      .then(() => {
+        this.localBrowserClosed = true;
+      })
       .catch((error) => {
         this.browserCleanupFailed = true;
         throw error;

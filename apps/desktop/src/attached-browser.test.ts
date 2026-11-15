@@ -49,6 +49,7 @@ async function fixture(pauseBinding = false) {
   });
   let native: IpcBrowserHost | undefined, channel: LocalBrowserChannel | undefined;
   const manual = vi.fn(async (action: string, input: Record<string, unknown>) => ({ action, input }));
+  const detach = vi.fn(() => native!.close());
   const endpoint = await createLocalBrowserEndpoint({
     runtimeInstanceId: runtimeId,
     descriptorDirectory: root,
@@ -58,7 +59,7 @@ async function fixture(pauseBinding = false) {
       if (!native || native.instanceId !== context.hostInstanceId) throw Error("host mismatch");
       if (pauseBinding) await bindingGate;
       context.assertCurrent();
-      return { providerGeneration: randomUUID(), manual, detach: () => native!.close() };
+      return { providerGeneration: randomUUID(), manual, detach };
     },
   });
   cleanups.push(() => endpoint.close());
@@ -99,6 +100,7 @@ async function fixture(pauseBinding = false) {
     host,
     source,
     manual,
+    detach,
     requests,
     streams,
     endpoint,
@@ -167,6 +169,14 @@ it("fences lost transport, closes local resources and preserves the unconfirmed 
     f.host.takeOverBrowser({ agentId: "a", id: "x", expectedRevision: 1, expectedLeaseId: "lease" }),
   ).rejects.toMatchObject({ statusCode: 403 });
   await expect(f.host.stop()).rejects.toMatchObject({ localClosed: true });
+  const previous = f.detach.mock.calls.length;
+  await f.host.disconnectWithUnconfirmedBrowserDetach();
+  await f.host.stop(); // Native window destruction repeats client cleanup, never the unknown Server detach.
+  expect(f.detach).toHaveBeenCalledTimes(previous);
+  expect(f.manual).not.toHaveBeenCalled();
+  expect(f.host.state().message).toContain("待核对");
+  await expect(f.host.start()).rejects.toThrow();
+  expect((await fetch(f.origin + "/health")).ok).toBe(true);
   expect(f.host.state().browserControl).toBe("readonly");
   expect(f.requests.every((r) => r.startsWith("GET "))).toBe(true);
 });
@@ -190,4 +200,18 @@ it("waits for an in-flight explicit binding before confirming disconnect and nev
   expect(states).not.toContain("ready");
   expect(f.source.close).toHaveBeenCalled();
   expect((await fetch(f.origin + "/health")).ok).toBe(true);
+});
+
+it("refuses the unknown-detach exit when local close is unconfirmed and preserves strict retry", async () => {
+  const f = await fixture();
+  await f.host.start();
+  await expect(f.host.disconnectWithUnconfirmedBrowserDetach()).rejects.toThrow();
+  vi.mocked(f.source.close).mockRejectedValue(Error("local page still open"));
+  await expect(f.host.stop()).rejects.toMatchObject({ localClosed: false });
+  await expect(f.host.disconnectWithUnconfirmedBrowserDetach()).rejects.toThrow();
+  expect((await f.host.snapshot()).sequence).toBe(0);
+  vi.mocked(f.source.close).mockResolvedValue();
+  await f.host.stop();
+  await expect(f.host.disconnectWithUnconfirmedBrowserDetach()).rejects.toThrow();
+  expect(f.requests.every((request) => request.startsWith("GET "))).toBe(true);
 });

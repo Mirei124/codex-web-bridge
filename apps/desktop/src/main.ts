@@ -9,7 +9,7 @@ import { BrowserInputShield } from "./browser/input-shield.js";
 import { registerBrowserHandlers } from "./browser/handlers.js";
 import { WorkbenchWindow } from "./workbench-window.js";
 import { BrowserHostController, browserExecutable } from "./browser/host-controller.js";
-import { RuntimeHost, isRemoteOnlyShutdownError } from "./runtime-host.js";
+import { RuntimeHost, LocalBrowserDetachError, isRemoteOnlyShutdownError } from "./runtime-host.js";
 import { desktopRuntimeDirectory, applicationUrl, trustedFrame } from "./bridge-policy.js";
 import { operationStatus } from "./operation-errors.js";
 import { QuitController } from "./quit-controller.js";
@@ -247,6 +247,22 @@ if (!app.requestSingleInstanceLock()) {
           app.quit();
         },
         recover: async (error) => {
+          if (attached && error instanceof LocalBrowserDetachError && error.localClosed) {
+            window?.restore();
+            await showMessageBox({
+              type: "warning",
+              message: "本机浏览器已关闭，Server 解绑结果待核对",
+              detail:
+                "将断开并退出工作台；这不表示独立 Server 已确认解绑或网页操作已成功。独立 Server、其他执行与计划任务仍可能继续运行，请在下次连接后核对原浏览器状态和待确认操作。",
+              buttons: ["知道了，退出"],
+              defaultId: 0,
+              cancelId: 0,
+            });
+            await host.disconnectWithUnconfirmedBrowserDetach();
+            await browserPresenter?.close();
+            await surface!.closeContents();
+            return "exit";
+          }
           if (!isRemoteOnlyShutdownError(error)) return "unhandled";
           window?.restore();
           const choice = await showMessageBox({

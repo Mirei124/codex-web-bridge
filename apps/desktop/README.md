@@ -46,7 +46,10 @@ Dashboard authentication and its shared WebUI are described in [Dashboard](../da
 An explicit local provider uses authenticated local IPC for manual controls. Normal
 exit first confirms provider detach and local page closure, then disconnects HTTP;
 it never stops the independent Server or its other work. Failed closure remains
-retryable. Loss revokes local authority without automatically finishing takeover
+retryable. If local pages are confirmed closed but Server detach remains unknown,
+the confirmed quit shows a pending-verification warning, then disconnects and exits.
+This never acknowledges detach, clears unknown operations or stops the independent
+Server. An unconfirmed local page close still blocks exit. Loss revokes local authority without automatically finishing takeover
 or continuing the Agent. Standalone Chromium, remote page/input streams and cross-client human
 control handoff are out of scope; takeover stays in the providing Electron native view.
 
