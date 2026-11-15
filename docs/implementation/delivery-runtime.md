@@ -1101,3 +1101,42 @@ binary hash 的运行证据，不将只改读取约束解释为重新验了不�
 
 本批Linux Server构建已完成；macOS arm64、Dashboard完整WebUI单文件和Electron
 安装包仍分别待做。Memory整理/上下文注入、子话题等后置范围不变。
+
+## 下一批 D：Dashboard 完整 WebUI 单文件
+
+用户确认继续 Dashboard 完整 WebUI 单文件。复用已有临时口令/会话、单主 Server、
+共享工作台及受审 Linux Node 构建底座，不改客户端交互、不增加独立调度/数据库、
+原生浏览器宿主或远程画面。一个编码子 Agent 串行，Root 只读审查与独立验收；每块
+检查通过先提交，再进入下一块，用户笔记不纳入。
+
+1. D1 统一 source/embedded 资产验证和内存服务。严格校验 Dashboard 可达 manifest
+   图与 HTML 的 script/modulepreload/stylesheet 引用、URL/键唯一和 MIME；沿用
+   manifest/HTML各1MiB、每资源8MiB、总32MiB、200节点预算。仅纳入 dashboard.html
+   及可达JS/CSS，排除desktop/demo/map/source/任意文件路径。克隆私有Buffer快照，
+   SEA从固定namespace index/raw assets读取并校验SHA/size，不解压、不回退旧dist。
+   CLI start先验资产再读descriptor/连接上游，失败不监听、不输出口令；help不需资产。
+   nonce/CSP/HEAD及静态allowlist、SSE/会话/身份门禁保持。builder仅Dashboard增加
+   asset定义/index hash及构建身份，release base ELF审核移至公共分支；不为Dashboard
+   查找/打包SQLite、引擎SDK或浏览器。Server字节尽量不变并实构建对比已有c0c5…SHA。
+2. D2 接正式 package:dashboard --target linux-x64 --node ABS --output-dir ABS_NEW。
+   生成新binary、SHA、manifest、说明、原始notice，同existing publisher/EXCL/manifest-last
+   规则。正式构建必须在私有受控outDir fresh编译UI，不信任旧 apps/web/dist、不对
+   用户输出/已有源码构建目录执行emptyOutDir。固定生产mode、禁.env读取和用户VITE
+   环境混入，仅采用源码现有配置，必要编译在子进程中隔离。记录可达资源的URL/key/
+   size/SHA、index/gateway bundle/lock/base hash。由 Rollup chunk.modules 导出绑定
+   实际asset hash的私有provenance，补实际UI依赖的原始声明（含CSS生成来源）；不将
+   只有gateway的依赖清单当作完整UI notice，也不把provenance作为HTTP静态文件公开。
+
+本仓库安装 Vite7.3.6。构建 manifest 提供输出chunk的 imports/dynamicImports/css/assets
+映射；具体编译/插件以安装版本API和类型为准，参考[Vite7后端集成](https://v7.vite.dev/guide/backend-integration)
+和[JavaScript API](https://v7.vite.dev/guide/api-javascript)，不借此升级前端框架或改UI。
+D1技术SEA会真正可start内嵌工作台，随后D2才声明正式包；不得保留help-only冒充WebUI。
+
+Root以最终Dashboard binary hash，在无系统Node/源码/node_modules的非root Debian
+环境及真实Chromium验证：完整登录和实际业务页面/双引擎由独立Server执行、来源选择
+属于Server设备、只读浏览器无人工权限；普通HTTP非loopback（无randomUUID）与用户
+HTTPS反代、Host/Origin/CSRF/Cookie隔离、不泄漏上游token或私有路径。断开/重启及
+长流期间真实退出应快速结束Gateway，独立Server在途执行/Cron继续；未知写不重放、
+更换Server实例不静默采用。缺资源/坏hash/超预算/越界引用在凭据和连接前拒绝，资产
+相对图/HEAD/CSP保持。最终发布覆盖、并发、notice和环境路径canary单列验证。
+macOS与Electron安装包继续后续承接，不自动部署/发布外部渠道。
