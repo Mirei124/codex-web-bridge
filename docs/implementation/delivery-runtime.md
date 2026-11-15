@@ -794,3 +794,31 @@ cap 清除仍正常。所有夹具使用本机隔离目录与自有进程，不�
 下一步 C 接 Electron 的显式绑定、原生展示和只读客户端状态。尚未确定的退出异常边界
 已异步请用户选择：本机页已确认关闭而 Server 解绑回执未知时是否允许退出并保留待核对；
 回答前不实现这一异常退出取舍，正常接线与其他独立验收继续。
+
+### C1：Electron 显式绑定与原生浏览器完成
+
+Electron 接受 `--server-connection ABS --local-browser-binding ABS`，绑定参数必须与
+独立 Server 连接参数同时显式提供；相对路径、重复参数和无连接的绑定在应用数据或锁
+变更前拒绝。普通 attached 不根据 HTTP/loopback 地址自动创建本机提供者。先核对
+HTTP primary 身份，再认证本机通道、安装原 BrowserIpcParent 并等待最终绑定 ACK，
+之后才报告 ready。启动/退出串行化，最终 ACK 后立即断连也不能发布过期 ready。
+
+可信 main 保管 descriptor/凭据和原生展示；renderer state 只增加非秘密
+`browserControl: native | readonly`，不携带通道路径或 key。人工操作经固定本机 RPC
+执行，reconcile 映射原 operationId；原 owned IPC/cap 路径不变。正常 attached 退出
+确认原浏览器关闭和 Server 解绑后，仅断开 HTTP，不停止独立 primary。解绑异常保留
+带 localClosed 的分类错误；用户尚未决定“本机已关闭而 Server 回执未知”是否允许退出，
+本检查点不替用户选择这一异常恢复交互。
+
+Root 运行真实独立 foreground Server、生产 Electron main 和 Codex/Claude 原生 CLI，
+以受控本地模型和网页验证：显式绑定后 ready/native，renderer 不含路径/key，未创建
+owned 数据库；两引擎经认证通道完成真实网页工具、接管、续行和 PNG 回传。接管前后
+保持同一个 Electron WebContents 和原生引擎会话；被操作网页没有 workbench preload。
+接管期间调试器确实脱离；人工内容用夹具 JavaScript 写入，未声称验证 OS 键鼠输入。
+续行先拒绝旧页面引用，再读取新 snapshot，验证人工修改后继续操作并截图。
+
+实际退出走生产 QuitController，夹具仅选择原生确认弹窗的“退出”；退出完成后 primary
+实例不变，在途原生执行和之后 Cron 均完成，原 Agent 不再具备浏览器能力。测试使用
+本机 Electron 44.10.2，仓库目标版本仍为 45.2.3；不代表目标版本或 macOS 验收。
+下一步 C2 补齐普通 attached 与 Dashboard 的只读状态，不提供原生页面、接管或人工
+核对权限；上述退出异常问题仍等待用户回答。
