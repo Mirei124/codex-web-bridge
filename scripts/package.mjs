@@ -10,11 +10,14 @@ const plans = {
     capability: "Existing Electron workbench; distribution packaging is not implemented.",
   },
   server: {
+    distributionPreference: "single-executable",
     entry: "apps/server/dist/runtime/cli.js",
     sources: ["apps/server/src/runtime"],
     capability: "Existing runtime CLI and loopback API; installation packaging is not implemented.",
   },
   dashboard: {
+    distributionPreference: "single-executable",
+    plannedAccess: ["loopback", "ssh-forward"],
     entry: "apps/dashboard/dist/cli.js",
     sources: ["apps/dashboard", "apps/web/src/workbench"],
     capability:
@@ -48,8 +51,9 @@ if (args.length === 1 && args[0] === "--help") {
         root,
         build: `pnpm build:${args[0]}`,
         ...plans[args[0]],
+        targetArchitectures: ["linux-x64", "darwin-arm64"],
         excluded: ["legacy Bridge", "reference Demo", "user data"],
-        unresolved: ["format", "architectures", "minimum OS versions", "bundled dependencies", "signing"],
+        unresolved: ["format", "minimum OS versions", "bundled dependencies", "signing"],
         artifactCreated: false,
       },
       null,
