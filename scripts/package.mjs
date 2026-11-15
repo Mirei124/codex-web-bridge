@@ -11,12 +11,22 @@ const plans = {
   },
   server: {
     distributionPreference: "single-executable",
+    technicalPrototype: {
+      platform: "linux-x64",
+      build: "pnpm prototype:server --node ABSOLUTE_NODE --output ABSOLUTE_FILE",
+      scope: "SEA prototype; not a release package",
+    },
     entry: "apps/server/dist/runtime/cli.js",
     sources: ["apps/server/src/runtime"],
     capability: "Existing runtime CLI and loopback API; installation packaging is not implemented.",
   },
   dashboard: {
     distributionPreference: "single-executable",
+    technicalPrototype: {
+      platform: "linux-x64",
+      build: "pnpm prototype:dashboard --node ABSOLUTE_NODE --output ABSOLUTE_FILE",
+      scope: "help-only SEA placeholder; no WebUI",
+    },
     plannedAccess: ["loopback", "ssh-forward"],
     entry: "apps/dashboard/dist/cli.js",
     sources: ["apps/dashboard", "apps/web/src/workbench"],

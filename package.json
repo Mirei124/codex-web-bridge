@@ -20,12 +20,16 @@
     "build:dashboard": "node scripts/build.mjs dashboard",
     "package:desktop": "node scripts/package.mjs desktop",
     "package:server": "node scripts/package.mjs server",
-    "package:dashboard": "node scripts/package.mjs dashboard"
+    "package:dashboard": "node scripts/package.mjs dashboard",
+    "prototype:server": "node scripts/build-sea.mjs --target server",
+    "prototype:dashboard": "node scripts/build-sea.mjs --target dashboard",
+    "test:sea": "node --test scripts/sea/*.test.cjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
     "better-sqlite3": "^11.9.1",
     "esbuild": "^0.28.1",
+    "postject": "1.0.0-alpha.6",
     "prettier": "^3.6.2",
     "ssh2": "^1.17.0",
     "typescript": "^5.8.3",

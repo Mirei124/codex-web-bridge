@@ -17,6 +17,9 @@ importers:
       esbuild:
         specifier: ^0.28.1
         version: 0.28.1
+      postject:
+        specifier: 1.0.0-alpha.6
+        version: 1.0.0-alpha.6
       prettier:
         specifier: ^3.6.2
         version: 3.9.6
@@ -2599,6 +2602,15 @@ packages:
     engines: {node: '>= 14.6'}
     hasBin: true
 
+  commander@9.5.0:
+    resolution: {integrity: sha512-KRs7WVDKg86PWiuAqhDrAQnTXZKraVcCc6vFdL14qrZ/DcWwuRo7VoiYXalXO7S5GKpqYiVEwCbgFDfxNHKJBQ==}
+    engines: {node: ^12.20.0 || >=14}
+
+  postject@1.0.0-alpha.6:
+    resolution: {integrity: sha512-b9Eb8h2eVqNE8edvKdwqkrY6O7kAwmI8kcnBv1NScolYJbo59XUF0noFq+lxbC1yN20bmC0WBEbDC5H/7ASb0A==}
+    engines: {node: '>=14.0.0'}
+    hasBin: true
+
 snapshots:
 
   '@adobe/css-tools@4.5.0': {}
@@ -4820,3 +4832,8 @@ snapshots:
   "vary@1.1.2": {}
 
   "yaml@2.8.3": {}
+  commander@9.5.0: {}
+
+  postject@1.0.0-alpha.6:
+    dependencies:
+      commander: 9.5.0
