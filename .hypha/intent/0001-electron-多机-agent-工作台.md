@@ -63,7 +63,7 @@ status: in_progress
 
 ## Next Step
 
-2026-11-15 已按用户要求完成三产物结构/打包脚手架和旧版清理，证据见 docs/implementation/delivery-reorganization.md；不接新Dashboard或安装器业务。用户已选择CLI优先单文件、Linux x64/macOS arm64、Dashboard限本机或SSH转发。下一步继续讨论认证/连接、独立与Electron自有Server生命周期、浏览器宿主和接管，再按确认方案实施；先验证原生模块/资源的单文件封装可行性，不能重用已退休pkg链路冒充完成。Memory整理/注入后置、子话题后置及Agent跨设备浏览器不做等边界保持。
+三产物脚手架和旧版清理已完成，证据归 docs/implementation/delivery-reorganization.md。用户已确认CLI单文件优先、Linux x64/macOS arm64、Dashboard仅本机/SSH、每次启动临时口令，以及执行设备Server统一管理浏览器。当前仅记录需求，未接认证、Web transport或迁移浏览器宿主。下一轮收敛内置/独立Server退出归属、Chromium来源、多个客户端接管权切换；随后形成方案再实现。单文件原生模块/资源封装仍需验证。Memory整理/注入后置、子话题后置及Agent跨设备浏览器不做等边界保持。
 
 ## Change History
 
@@ -188,3 +188,5 @@ status: in_progress
 - 2026-11-15：按用户继续授权核对原GuGu确认表、后续决定、新runtime/workbench与打包入口，形成product-status-2026-11-15.md。区分核心已验收、原已选未完整接通、明确后置及未决范围；发现旧build:binary不属于新版Electron交付。已询问预览版/功能优先、平台与依赖策略；等待选择时不擅自纳入或删除需求，不改变整体in_progress与Memory后置规则。
 
 - 2026-11-15：用户确认三交付物并要求先搭架子清旧版、再讨论实现。c131ea6/c6a3f34/f11eb50完成三入口/打包计划、旧Bridge退休及共享层抽取，独立真实HTTP/SQLite/receipt和产物/依赖审计通过。验收和限制归delivery-reorganization.md；新增Dashboard仍占位，未建安装器。用户随后选择CLI单文件优先、Linux x64/macOS arm64、Dashboard只本机/SSH；Objective/Acceptance按新目标更新，仍全部待完整验收，未改变已后置范围。
+
+- 2026-11-15：用户明确选择Dashboard每次启动生成临时口令、浏览器宿主统一由执行设备Server管理。已同步产品决定和实施承接；保留原每Agent浏览器、取消不续行、未知待核对等规则，不将宿主迁移视为已实现。继续讨论退出归属、Chromium依赖及多客户端控制权，尚未进入新功能编码。
