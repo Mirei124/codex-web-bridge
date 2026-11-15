@@ -13,8 +13,8 @@ when using the Electron development executable). The descriptor has exactly:
 
 Both files must be private regular files owned by the current OS user (0600 or
 stricter), with no symlink path components. The token is read only in main; it is
-never returned to renderer. Only a literal loopback HTTP origin with an explicit
-port is accepted; an existing SSH local forward is usable. Invalid explicit input
+never returned to renderer. A configured HTTP or HTTPS origin with a real IP/domain
+is accepted; standard ports are canonicalized and TLS uses normal certificate validation. Invalid explicit input
 fails without starting a local Server. Use a separate `CWB_DESKTOP_DATA_DIR` for a
 second instance: an explicit connection cannot silently replace an existing one.
 There is no live primary switching or connection settings page yet.
@@ -49,3 +49,12 @@ public state, connection descriptors and Dashboard never receive it. The public
 Server bearer alone cannot authorize these operations. Host loss, stopping and
 startup rollback invalidate the local capability. Attaching by HTTP, even to a
 loopback address, does not establish a same-machine browser provider.
+
+Remote execution devices require an explicit API origin and a fixed backend port
+(1–65535), independently of their SSH hostname/port. SSH is used for host-key
+verification, lifecycle commands and private token reads; application HTTP calls
+connect directly to the registered API origin without SSH forwarding. Managed
+starts pass the configured port and public origin. Live worker role, instance,
+public origin and private discovery port are checked before credential access.
+Old device registrations missing the required endpoint metadata are rejected
+without migrating or deleting their files.

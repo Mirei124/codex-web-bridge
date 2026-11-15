@@ -48,7 +48,9 @@ async function setup(password = "fixture-ssh-password") {
     await app.close();
     store.close();
   });
-  const forwardClose = vi.fn(async () => {});
+  const forbiddenForward = vi.fn(() => {
+    throw new Error("Application forwarding is forbidden");
+  });
   class FakeSsh {
     onDisconnect() {
       return () => {};
@@ -57,7 +59,7 @@ async function setup(password = "fixture-ssh-password") {
     async disconnect() {}
     destroyTransport() {}
     async forwardRemotePort() {
-      return { port: Number(new URL(address).port), close: forwardClose };
+      return forbiddenForward();
     }
     async execute(_program: string, args: string[]): Promise<CommandResult> {
       if (args[0] === "-e") return { stdout: JSON.stringify({ token }), stderr: "", code: 0 };
@@ -71,6 +73,8 @@ async function setup(password = "fixture-ssh-password") {
             instanceId,
             pid: 1,
             address,
+            bind: "0.0.0.0",
+            publicOrigin: address,
             phase: op === "stop" ? "stopped" : "ready",
             healthy: op !== "stop",
             cron: "suspended",
@@ -95,7 +99,9 @@ async function setup(password = "fixture-ssh-password") {
   const preview = await manager.preview({
     id: hostId,
     name: "remote",
-    hostname: "127.0.0.1",
+    hostname: "ssh.example.test",
+    apiOrigin: address,
+    remotePort: Number(new URL(address).port),
     port: 22,
     username: "fixture",
     authentication: "password",
@@ -107,7 +113,7 @@ async function setup(password = "fixture-ssh-password") {
   await manager.confirm(preview.previewId, preview.fingerprint);
   await manager.connect(hostId, password);
   cleanup.push(() => manager.sealAndStop());
-  return { root, directory, store, service, app, manager, managerDir, hostId, instanceId, token, forwardClose };
+  return { root, directory, store, service, app, manager, managerDir, hostId, instanceId, token, forbiddenForward };
 }
 it("enforces the exact runtime instance before native mutations even with the right bearer token", async () => {
   const { app, service, token, store } = await setup();
@@ -235,25 +241,18 @@ it("never repeats a mutation after a lost HTTP acknowledgement and recovers only
   expect(reopened.runtimeOperations(hostId).find((op) => op.requestId === pendingId)?.state).toBe("unknown");
 });
 
-it("seals every new remote IO while a detached transport is finishing, including recovery connect", async () => {
-  const { manager, hostId, instanceId, forwardClose } = await setup();
-  let resolve!: () => void;
-  const closed = new Promise<void>((yes) => {
-    resolve = yes;
-  });
-  forwardClose.mockReturnValue(closed);
-  const detaching = manager.detachForExit();
-  await vi.waitFor(() => expect(forwardClose).toHaveBeenCalled());
+it("seals every new remote IO after direct transport detachment, including recovery connect", async () => {
+  const { manager, hostId, instanceId, forbiddenForward } = await setup();
+  await manager.detachForExit();
+  expect(forbiddenForward).not.toHaveBeenCalled();
   await expect(Promise.resolve().then(() => manager.connect(hostId, "fixture-ssh-password"))).rejects.toMatchObject({
     statusCode: 503,
   });
   await expect(Promise.resolve().then(() => manager.directoryList(hostId, instanceId, "/tmp"))).rejects.toMatchObject({
-    statusCode: 503,
+    statusCode: 409,
   });
   expect(manager.state(hostId).review?.needsReview).toBe(true);
   expect(manager.runtimeOperations(hostId, instanceId)).toEqual([]);
-  resolve();
-  await detaching;
 });
 
 it("preserves snapshot schema, IDs, engines and directory grants with a legitimate single-character SSH password", async () => {

@@ -54,7 +54,12 @@ export class RemoteHostStore {
   private readonly file: PrivateResourceFile<Document>;
   private recovered = false;
   constructor(readonly directory: string) {
-    this.file = new PrivateResourceFile(directory, "hosts.json", valid);
+    this.file = new PrivateResourceFile(
+      directory,
+      "hosts.json",
+      valid,
+      "远端登记无法安全读取；须含有效 API origin 和固定服务端口。旧版缺少这些字段的登记不受支持，文件未修改；请检查配置及权限。",
+    );
   }
   private load() {
     const loaded = this.file.load(() => ({ version: 1, hosts: [], operations: [] }));

@@ -1,4 +1,4 @@
-/** All device addressing is server-owned. No token, forwarded URL or SSH secret is public. */
+/** All device addressing is server-owned. No token or SSH secret is public. */
 export interface RemoteHostInput {
   id: string;
   name: string;
@@ -13,7 +13,8 @@ export interface RemoteHostInput {
   tokenFile: string;
   codex?: string;
   claude?: string;
-  remotePort?: number;
+  apiOrigin: string;
+  remotePort: number;
 }
 export interface RemoteHost extends RemoteHostInput {
   revision: 1;

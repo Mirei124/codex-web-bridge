@@ -10,6 +10,8 @@ const fresh = (): RemoteHostInput => ({
   id: crypto.randomUUID(),
   name: "",
   hostname: "",
+  apiOrigin: "",
+  remotePort: 43123,
   port: 22,
   username: "",
   authentication: "password",
@@ -45,6 +47,7 @@ export function HostForm({
   const fields = [
     ["name", "设备名称", "工作服务器"],
     ["hostname", "SSH 主机", "server.example.com"],
+    ["apiOrigin", "API 地址（HTTP/HTTPS origin）", "https://api.example.com"],
     ["username", "SSH 用户名", "user"],
     ["node", "远端 Node 路径", "/usr/bin/node"],
     ["serverEntry", "远端服务入口", "/opt/workbench/apps/server/dist/runtime/cli.js"],
@@ -75,11 +78,21 @@ export function HostForm({
             <Label htmlFor={`host-${key}`}>{label}</Label>
             <Input
               id={`host-${key}`}
+              type={key === "apiOrigin" ? "url" : "text"}
+              name={key}
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-describedby={key === "apiOrigin" ? "host-api-origin-hint" : undefined}
               required
               value={draft[key]}
               placeholder={placeholder}
               onChange={(event) => change({ [key]: event.target.value })}
             />
+            {key === "apiOrigin" && (
+              <p id="host-api-origin-hint" className="field-hint">
+                独立于 SSH 主机，仅填写协议、IP/域名和可选端口，不含路径。反代端口可与后端服务端口不同。
+              </p>
+            )}
           </div>
         ))}
         <div className="field">
@@ -135,8 +148,21 @@ export function HostForm({
             </Button>
           </div>
         )}
+        <div className="field">
+          <Label htmlFor="host-api-port">远端服务端口（固定）</Label>
+          <Input
+            id="host-api-port"
+            type="number"
+            min={1}
+            max={65535}
+            required
+            value={draft.remotePort}
+            onChange={(event) => change({ remotePort: Number(event.target.value) })}
+          />
+          <p className="field-hint">远端 HTTP 监听端口（1–65535）；启动服务时使用此固定端口。</p>
+        </div>
         <details>
-          <summary>远端引擎与端口（可选）</summary>
+          <summary>远端引擎（可选）</summary>
           {(["codex", "claude"] as const).map((key) => (
             <div className="field" key={key}>
               <Label htmlFor={`host-${key}`}>{key === "codex" ? "Codex" : "Claude"} 绝对路径</Label>
@@ -147,15 +173,6 @@ export function HostForm({
               />
             </div>
           ))}
-          <Label htmlFor="host-api-port">服务端口（0 为自动）</Label>
-          <Input
-            id="host-api-port"
-            type="number"
-            min={0}
-            max={65535}
-            value={draft.remotePort ?? 0}
-            onChange={(event) => change({ remotePort: Number(event.target.value) })}
-          />
         </details>
       </fieldset>
       {error && (

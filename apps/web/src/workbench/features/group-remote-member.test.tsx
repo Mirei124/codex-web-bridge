@@ -39,6 +39,8 @@ async function setup() {
       id: "host",
       name: "设备",
       hostname: "fixture",
+      apiOrigin: "https://api.example.test",
+      remotePort: 12345,
       port: 22,
       username: "user",
       authentication: "password",

@@ -1,3 +1,4 @@
+import { canonicalServerOrigin } from "@cwb/runtime-core";
 import { cronActions, cronActionResult, cronSnapshotReply, cronManualReceiptReply } from "./cron-actions.js";
 import { sourceKind, type EngineSourceKind } from "../engine-configuration/sources.js";
 import { RemoteEngineCapabilities } from "./engine-capabilities.js";
@@ -56,7 +57,7 @@ interface Session {
   hostId: string;
   ssh: SshConnection;
   runtime?: RemoteRuntime;
-  forward?: { port: number; close(): Promise<void> };
+  apiOrigin: string;
   token?: string;
   secrets: string[];
   password?: string;
@@ -79,7 +80,7 @@ interface RemoteOptions {
   hostVerifier?: typeof verifyHostKey;
   clock?: () => number;
 }
-/** Server-side only: public state never includes SSH credentials, bearer tokens or a forwarded URL. */
+/** Server-side only: public state never includes SSH credentials, bearer tokens. */
 export class RemoteHostService {
   readonly store: RemoteHostStore;
   private readonly engineCapabilities = new RemoteEngineCapabilities(() => this.now());
@@ -129,7 +130,10 @@ export class RemoteHostService {
   async preview(input: unknown) {
     this.assertOpen();
     if (!validHostInput(input))
-      throw new RemoteError("远端主机配置无效；预览不能提供密码，所有运行路径须为绝对路径。", 400);
+      throw new RemoteError(
+        "远端主机配置无效；须提供明确的 API origin、1–65535 固定服务端口及绝对运行路径，预览不能提供密码。",
+        400,
+      );
     const path = this.checkKnownHosts();
     let fingerprint: string;
     try {
@@ -157,7 +161,11 @@ export class RemoteHostService {
     if (this.previews.size >= 100) throw new RemoteError("待确认主机过多，请稍后重新预览。", 429);
     const previewId = randomUUID(),
       expiresAt = this.now() + 60_000;
-    this.previews.set(previewId, { host: structuredClone(input), fingerprint, expiresAt });
+    this.previews.set(previewId, {
+      host: { ...structuredClone(input), apiOrigin: canonicalServerOrigin(input.apiOrigin) },
+      fingerprint,
+      expiresAt,
+    });
     return { previewId, fingerprint, expiresAt: new Date(expiresAt).toISOString() };
   }
   async confirm(previewId: string, fingerprint: string) {
@@ -307,6 +315,7 @@ export class RemoteHostService {
     const session: Session = {
       ssh,
       hostId: host.id,
+      apiOrigin: canonicalServerOrigin(host.apiOrigin),
       generation: randomUUID(),
       secrets: [],
       password,
@@ -320,8 +329,6 @@ export class RemoteHostService {
       session.password = undefined;
       session.secrets = [];
       session.unsubscribe();
-      void session.forward?.close().catch(() => {});
-      session.forward = undefined;
       this.setState(host.id, {
         phase: "unknown",
         runtime: session.runtime,
@@ -339,8 +346,6 @@ export class RemoteHostService {
     session.token = undefined;
     session.password = undefined;
     session.secrets = [];
-    await session.forward?.close();
-    session.forward = undefined;
     try {
       await session.ssh.disconnect();
     } catch {
@@ -381,7 +386,11 @@ export class RemoteHostService {
             "--token-file",
             host.tokenFile,
             "--port",
-            String(host.remotePort ?? 0),
+            String(host.remotePort),
+            "--bind",
+            "0.0.0.0",
+            "--public-origin",
+            host.apiOrigin,
             ...(host.codex ? ["--codex", host.codex] : []),
             ...(host.claude ? ["--claude", host.claude] : []),
           ]
@@ -424,8 +433,16 @@ export class RemoteHostService {
     } catch {
       throw new RemoteError("远端回环地址无效。", 502);
     }
-    if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port || url.origin !== status.address)
-      throw new RemoteError("远端服务必须仅监听回环地址。", 502);
+    if (
+      url.protocol !== "http:" ||
+      url.hostname !== "127.0.0.1" ||
+      Number(url.port || 80) !== host.remotePort ||
+      url.origin !== status.address ||
+      typeof status.publicOrigin !== "string" ||
+      canonicalServerOrigin(status.publicOrigin) !== canonicalServerOrigin(host.apiOrigin) ||
+      !["0.0.0.0", "127.0.0.1"].includes(status.bind as string)
+    )
+      throw new RemoteError("远端 API origin、固定后端端口或监听配置不匹配；未取得凭据或接管服务。", 409);
     return {
       ok: true,
       runtime: {
@@ -461,9 +478,9 @@ export class RemoteHostService {
     }
   }
   private async fetchSnapshot(session: Session) {
-    if (!session.token || !session.forward) throw new RemoteError("远端尚未完成连接。", 409);
+    if (!session.token) throw new RemoteError("远端尚未完成连接。", 409);
     const secrets = [...session.secrets];
-    const response = await fetch(`http://127.0.0.1:${session.forward.port}/snapshot`, {
+    const response = await fetch(`${session.apiOrigin}/snapshot`, {
         redirect: "error",
         headers: { Authorization: `Bearer ${session.token}`, "x-cwb-runtime-instance": session.runtime!.instanceId },
         signal: AbortSignal.timeout(10_000),
@@ -503,7 +520,6 @@ export class RemoteHostService {
           throw new RemoteError("远端服务尚未就绪，请先核对其状态。", 409);
         session.runtime = result.runtime;
         this.owned.set(id, { runtime: result.runtime, unconfirmedStart: false });
-        session.forward = await session.ssh.forwardRemotePort(Number(new URL(result.address!).port));
         const token = await session.ssh.execute(host.node, ["-e", readTokenScript, host.tokenFile], {
           timeoutMs: 10_000,
           maxOutputBytes: 20_000,
@@ -524,7 +540,7 @@ export class RemoteHostService {
         session.token = credential.token;
         session.secrets.push(credential.token);
         await this.fetchSnapshot(session);
-        // Verify the control identity again after the forwarded snapshot; never bind to a replacement silently.
+        // Verify the control identity again after the direct HTTP snapshot; never bind to a replacement silently.
         const checked = await this.cli(session, host, "status");
         if (!checked.ok || checked.runtime?.instanceId !== result.runtime.instanceId)
           throw new RemoteError("连接期间远端实例已变化，请重新核对。", 409);
@@ -692,16 +708,16 @@ export class RemoteHostService {
       throw new RemoteError("远端 snapshot 实例不一致。", 409);
     return { hostId, instanceId, snapshot: value.snapshot };
   }
-  private async forward(
+  private async requestRemote(
     session: Session,
     instanceId: string,
     path: string,
     method: "GET" | "POST" | "DELETE" = "GET",
     body?: unknown,
   ) {
-    if (!session.forward || !session.token) throw new RemoteError("远端转发尚未就绪。", 409);
+    if (!session.token) throw new RemoteError("远端 API 连接尚未就绪。", 409);
     try {
-      const response = await fetch(`http://127.0.0.1:${session.forward.port}${path}`, {
+      const response = await fetch(`${session.apiOrigin}${path}`, {
         method,
         redirect: "error",
         headers: {
@@ -735,7 +751,13 @@ export class RemoteHostService {
       secrets = [...session.secrets];
     return this.run(hostId, true, async () => {
       if (this.sessions.get(hostId) !== session) throw new RemoteError("读取前连接已变化。", 409);
-      const result = await this.forward(session, instanceId, path, method, typeof body === "function" ? body() : body);
+      const result = await this.requestRemote(
+        session,
+        instanceId,
+        path,
+        method,
+        typeof body === "function" ? body() : body,
+      );
       if (!result.response.ok)
         throw new RemoteError(
           path.startsWith("/workspaces/") &&
@@ -1338,7 +1360,7 @@ export class RemoteHostService {
       });
       if (!fresh) return { operation, state: this.state(hostId) };
       try {
-        const result = await this.forward(session, instanceId, native.path, native.method ?? "POST", native.body);
+        const result = await this.requestRemote(session, instanceId, native.path, native.method ?? "POST", native.body);
         if (!result.response.ok) {
           if (record(result.value) && result.value.code === "INSTANCE_MISMATCH") {
             session.instanceBound = false;
@@ -1445,7 +1467,6 @@ export class RemoteHostService {
         session.password = undefined;
         session.secrets = [];
         session.ssh.destroyTransport();
-        await session.forward?.close();
         this.sessions.delete(id);
         this.setState(id, {
           phase: "unknown",

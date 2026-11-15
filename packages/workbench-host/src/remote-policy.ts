@@ -1,3 +1,4 @@
+import { canonicalServerOrigin } from "@cwb/runtime-core";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 import { isAbsolute } from "node:path";
 import {
@@ -62,6 +63,7 @@ export function remotePreviewInput(
     "codex",
     "claude",
     "remotePort",
+    "apiOrigin",
   ]);
   const hostname = text(input.hostname, 253);
   if (
@@ -76,11 +78,14 @@ export function remotePreviewInput(
     if (typeof input.identityFile !== "string" || !identities.has(input.identityFile))
       throw new InvalidRemoteInput("请使用专用 SSH 身份文件选择器授权执行设备私钥。");
   } else if (input.identityFile !== undefined) throw new InvalidRemoteInput("当前认证方式不接受执行设备身份文件。");
-  if (
-    input.remotePort !== undefined &&
-    (!Number.isInteger(input.remotePort) || (input.remotePort as number) < 0 || (input.remotePort as number) > 65535)
-  )
+  if (!Number.isInteger(input.remotePort) || (input.remotePort as number) < 1 || (input.remotePort as number) > 65535)
     throw new InvalidRemoteInput("远端服务端口无效。");
+  let apiOrigin: string;
+  try {
+    apiOrigin = canonicalServerOrigin(input.apiOrigin as string);
+  } catch {
+    throw new InvalidRemoteInput("API 地址必须为明确的 HTTP 或 HTTPS origin，不含路径或凭据。");
+  }
   return {
     id: uuid(input.id),
     name: text(input.name, 200),
@@ -95,7 +100,8 @@ export function remotePreviewInput(
     tokenFile: path(input.tokenFile),
     ...(input.codex !== undefined ? { codex: path(input.codex) } : {}),
     ...(input.claude !== undefined ? { claude: path(input.claude) } : {}),
-    ...(input.remotePort !== undefined ? { remotePort: input.remotePort as number } : {}),
+    remotePort: input.remotePort as number,
+    apiOrigin,
   };
 }
 export function remoteConfirmInput(value: unknown) {

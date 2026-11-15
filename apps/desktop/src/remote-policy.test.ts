@@ -17,6 +17,8 @@ const input = () => ({
   id: hostId,
   name: "remote",
   hostname: "127.0.0.1",
+  apiOrigin: "http://api.example.test:12345",
+  remotePort: 12345,
   port: 22,
   username: "fixture",
   authentication: "identity-file",
@@ -28,11 +30,16 @@ const input = () => ({
 });
 it("requires the dedicated local SSH identity capability and rejects password-bearing previews or shell-like hostname options", () => {
   expect(() => remotePreviewInput(input(), new Set())).toThrow("专用");
-  expect(remotePreviewInput(input(), new Set(["/selected/key"]))).toMatchObject({ identityFile: "/selected/key" });
+  expect(
+    remotePreviewInput({ ...input(), apiOrigin: "https://api.example.test:443" }, new Set(["/selected/key"])),
+  ).toMatchObject({ identityFile: "/selected/key", apiOrigin: "https://api.example.test", remotePort: 12345 });
   for (const invalid of [
     { ...input(), password: "secret" },
     { ...input(), hostname: "-Fconfig" },
     { ...input(), node: "relative" },
+    { ...input(), apiOrigin: undefined },
+    { ...input(), apiOrigin: "http://0.0.0.0:12345" },
+    { ...input(), remotePort: 0 },
   ])
     expect(() => remotePreviewInput(invalid, new Set(["/selected/key"]))).toThrow();
 });

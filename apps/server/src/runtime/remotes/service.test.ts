@@ -1,5 +1,5 @@
 import { afterEach, it, expect, vi } from "vitest";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -27,6 +27,8 @@ async function setup() {
     id: randomUUID(),
     name: "设备",
     hostname: "127.0.0.1",
+    apiOrigin: "http://api.example.test:12345",
+    remotePort: 12345,
     port: 22,
     username: "fixture",
     authentication: "password",
@@ -43,6 +45,7 @@ async function setup() {
     failStart: false,
     failStop: false,
     role: "worker" as string | undefined,
+    apiOrigin: host.apiOrigin as string | undefined,
     stoppedStatus: undefined as Record<string, unknown> | undefined,
     commands: [] as string[][],
     hold: undefined as ReturnType<typeof deferred<void>> | undefined,
@@ -89,6 +92,8 @@ async function setup() {
             cron: "suspended",
             role: context.role,
             address: "http://127.0.0.1:12345",
+            bind: "0.0.0.0",
+            publicOrigin: context.apiOrigin,
           }
         : (context.stoppedStatus ?? { phase: "stopped", cron: "suspended" });
       return { stdout: JSON.stringify({ protocolVersion: 1, operation: op, ok: true, status }), stderr: "", code: 0 };
@@ -321,5 +326,37 @@ it("rejects malformed no-instance receipts before worker start ownership or disp
     expect(context.startCalls).toBe(0);
     expect(context.stopCalls).toBe(0);
     expect(context.commands.every((args) => args[2] === "status")).toBe(true);
+  }
+});
+
+it("requires an explicit API origin and fixed port before SSH, and rejects legacy metadata without modifying it", async () => {
+  const { manager, host, context, root } = await setup();
+  for (const patch of [
+    { apiOrigin: undefined },
+    { apiOrigin: "http://0.0.0.0:12345" },
+    { apiOrigin: "https://api.example.test/path" },
+    { remotePort: 0 },
+    { remotePort: undefined },
+  ])
+    await expect(manager.preview({ ...host, ...patch })).rejects.toMatchObject({ statusCode: 400 });
+  expect(context.commands).toEqual([]);
+  const path = join(root, "hosts.json");
+  const legacy = JSON.parse(await readFile(path, "utf8"));
+  delete legacy.hosts[0].apiOrigin;
+  const bytes = JSON.stringify(legacy);
+  await writeFile(path, bytes, { mode: 0o600 });
+  expect(() => new RemoteHostStore(root).hosts()).toThrow("API origin");
+  expect(await readFile(path, "utf8")).toBe(bytes);
+});
+it("rejects mismatched or missing live public origins before token reads or lifecycle ownership", async () => {
+  for (const apiOrigin of [undefined, "https://other.example.test"]) {
+    const { manager, host, context } = await setup();
+    context.current = randomUUID();
+    context.apiOrigin = apiOrigin;
+    await expect(manager.connect(host.id, "private-password")).rejects.toMatchObject({ statusCode: 409 });
+    expect(context.commands).toHaveLength(1);
+    expect(context.commands[0][2]).toBe("status");
+    await manager.sealAndStop();
+    expect(context.stopCalls).toBe(0);
   }
 });

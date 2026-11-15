@@ -16,6 +16,7 @@ export class PrivateResourceFile<T> {
     readonly directory: string,
     filename: string,
     private readonly valid: (value: unknown) => value is T,
+    private readonly invalidMessage = "资源无法安全读取，请检查文件、格式与权限。",
   ) {
     this.path = join(directory, filename);
   }
@@ -36,7 +37,7 @@ export class PrivateResourceFile<T> {
       return { document: value, hash: file.hash };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return { document: empty(), hash: null };
-      throw new ResourceError("资源无法安全读取，请检查文件、格式与权限。", 422);
+      throw new ResourceError(this.invalidMessage, 422);
     }
   }
   save(document: T, hash: string | null): void {

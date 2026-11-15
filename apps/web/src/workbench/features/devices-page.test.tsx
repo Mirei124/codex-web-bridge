@@ -12,6 +12,8 @@ const host: RemoteHost = {
   id: "host",
   name: "工作设备",
   hostname: "example.test",
+  apiOrigin: "https://api.example.test",
+  remotePort: 12345,
   port: 22,
   username: "user",
   authentication: "password",
@@ -57,9 +59,15 @@ describe("remote device workbench", () => {
     const view = render(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "登记远端设备" }));
     fireEvent.change(screen.getByLabelText("设备名称"), { target: { value: "保留的设备草稿" } });
+    const origin = screen.getByLabelText("API 地址（HTTP/HTTPS origin）");
+    expect(origin).toHaveAttribute("type", "url");
+    expect(origin).toBeRequired();
+    fireEvent.change(origin, { target: { value: "https://api.other.test" } });
+    expect(screen.getByLabelText("远端服务端口（固定）")).toHaveValue(43123);
     view.rerender(<DevicesPage client={client} desktop={{ status: "ready" }} active={false} onLocal={() => {}} />);
     view.rerender(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
     expect(screen.getByLabelText("设备名称")).toHaveValue("保留的设备草稿");
+    expect(screen.getByLabelText("API 地址（HTTP/HTTPS origin）")).toHaveValue("https://api.other.test");
     expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
     expect(bridge.startRemoteHost).not.toHaveBeenCalled();
   });

@@ -160,7 +160,7 @@ export function DevicesPage({
       <header className="workspace-header">
         <div>
           <h1 id="devices-heading">设备</h1>
-          <p>通过 SSH 连接执行设备，工作记录分别保存在各设备。</p>
+          <p>通过 SSH 管理执行设备，应用 API 使用登记的 HTTP/HTTPS 地址直连；工作记录分别保存在各设备。</p>
         </div>
         <Button
           type="button"
@@ -288,6 +288,10 @@ export function DevicesPage({
               {!workspaceOpen ? (
                 <div className="device-overview">
                   <dl>
+                    <dt>API 地址</dt>
+                    <dd>{host.apiOrigin}</dd>
+                    <dt>固定服务端口</dt>
+                    <dd>{host.remotePort}</dd>
                     <dt>SSH 主机指纹</dt>
                     <dd>
                       <code>{host.hostKeySha256}</code>
@@ -421,7 +425,9 @@ export function DevicesPage({
           ) : (
             <div className="remote-empty">
               <h2>连接你的执行设备</h2>
-              <p>登记 SSH 主机，核对指纹后显式启动或连接服务。服务只监听远端回环地址，通过 SSH 转发访问。</p>
+              <p>
+                登记 SSH 主机与独立 API 地址，核对指纹后显式启动或连接服务。应用 API 直接连接，HTTPS 由用户反代提供。
+              </p>
               <p className="muted">远端需预先具备 Node、服务入口与执行引擎；应用不会自动安装。</p>
             </div>
           )}

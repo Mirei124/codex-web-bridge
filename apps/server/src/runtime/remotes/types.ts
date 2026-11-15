@@ -1,3 +1,4 @@
+import { canonicalServerOrigin } from "@cwb/runtime-core";
 import type { RemoteHostInput, RemoteHost, RemoteRuntime, RemoteState, RemoteOperation } from "@cwb/runtime-core";
 export type { RemoteHostInput, RemoteHost, RemoteRuntime, RemoteState, RemoteOperation } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
@@ -34,6 +35,7 @@ const fields = [
   "codex",
   "claude",
   "remotePort",
+  "apiOrigin",
 ];
 export function validHostInput(value: unknown): value is RemoteHostInput {
   if (
@@ -59,9 +61,13 @@ export function validHostInput(value: unknown): value is RemoteHostInput {
     [value.codex, value.claude].some((value) => value !== undefined && !path(value))
   )
     return false;
+  try {
+    canonicalServerOrigin(value.apiOrigin as string);
+  } catch {
+    return false;
+  }
   return (
-    value.remotePort === undefined ||
-    (Number.isInteger(value.remotePort) && (value.remotePort as number) >= 0 && (value.remotePort as number) <= 65535)
+    Number.isInteger(value.remotePort) && (value.remotePort as number) >= 1 && (value.remotePort as number) <= 65535
   );
 }
 export function validHost(value: unknown): value is RemoteHost {
