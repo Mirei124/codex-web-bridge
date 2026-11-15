@@ -20,8 +20,14 @@ Linux x64 and macOS arm64 are the first release targets, with a single executabl
 preferred. Formal package/installer creation remains unimplemented: `package:dashboard`
 without `--plan` fails explicitly, and a plan creates no artifact.
 
-The existing Linux SEA technical prototype can smoke-test CLI help only. It does not
-embed or validate the built WebUI asset graph; SEA `start` is therefore explicitly
-gated before reading the descriptor or connecting. This is not a distributable WebUI
-or macOS validation. UI asset embedding, platform baselines and release artifacts
-belong to the later packaging checkpoint.
+The Linux x64 SEA technical builder now embeds the reachable Dashboard WebUI graph
+as in-memory SEA assets. Source and embedded modes apply the same finite manifest,
+HTML entry, graph size and byte-budget validation; embedded mode additionally
+verifies the index and each file hash before connecting to a Server. No UI files
+are unpacked and there is no filesystem fallback in the executable.
+
+Build source assets first with `pnpm build:dashboard`, then use
+`pnpm prototype:dashboard --node ABSOLUTE_NODE --output ABSOLUTE_FILE`.
+Automatic help smoke is distinct from real HTTP/browser/lifecycle validation.
+Formal Dashboard packaging, fresh-build UI provenance/notices and macOS validation
+remain separate pending checkpoints; this prototype is not a formal release.

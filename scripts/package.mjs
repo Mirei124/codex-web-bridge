@@ -15,13 +15,13 @@ const plans = {
     technicalPrototype: {
       platform: "linux-x64",
       build: "pnpm prototype:dashboard --node ABSOLUTE_NODE --output ABSOLUTE_FILE",
-      scope: "CLI help smoke only; WebUI assets are not embedded or verified",
+      scope: "Complete embedded WebUI technical SEA; automatic help smoke only, runtime validation is separate",
     },
     plannedAccess: ["direct-http", "user-https-reverse-proxy"],
     entry: "apps/dashboard/dist/cli.js",
     sources: ["apps/dashboard", "apps/web/src/workbench"],
     capability:
-      "Authenticated source CLI and shared browser workbench implemented with explicit direct HTTP/HTTPS reverse-proxy access. SEA WebUI assets and release installer are not implemented.",
+      "Authenticated source CLI and shared browser workbench implemented with explicit direct HTTP/HTTPS reverse-proxy access. Technical SEA embeds the complete WebUI; formal Dashboard package and installer are not implemented.",
   },
 };
 const args = process.argv.slice(2);

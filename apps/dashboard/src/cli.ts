@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { isSea } from "node:sea";
+import { defaultDashboardBundle } from "./assets.js";
 import { dashboardOptions } from "./options.js";
 import { readServerDescriptor } from "@cwb/server-connection";
 import { startDashboard } from "./gateway.js";
@@ -13,8 +13,8 @@ without it only the actual 127.0.0.1 entry is accepted. HTTPS is provided by you
 reverse proxy; forwarded headers are not trusted. Credentials remain in the gateway.
 A fresh temporary password is printed once per start. Closing Dashboard only
 disconnects its clients; it never stops the independent Server.
-The shared workbench uses execution-device file selection. The independent Server
-browser host is not migrated yet; browser automation controls are unavailable.`;
+The shared workbench uses execution-device file selection. Browser state is read-only; native page display and human controls require the
+Server's explicitly authenticated same-machine Electron provider.`;
 async function main() {
   let options;
   try {
@@ -28,17 +28,12 @@ async function main() {
     console.info(usage);
     return;
   }
-  if (isSea()) {
-    console.error(
-      "Dashboard SEA WebUI assets are not embedded; use the source build. Only prototype --help is supported.",
-    );
-    process.exitCode = 2;
-    return;
-  }
   try {
+    const assets = defaultDashboardBundle();
     const credentials = readServerDescriptor(options.descriptor),
       dashboard = await startDashboard({
         ...credentials,
+        assets,
         port: options.port,
         bind: options.bind,
         publicOrigin: options.publicOrigin,

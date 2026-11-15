@@ -63,10 +63,17 @@ streaming, takeover, finish, reconciliation or review-confirmation writes. A Ser
 same-machine Electron provider; the Dashboard browser is never such a provider. Static serving is limited to the built
 Dashboard manifest graph; source files, source maps and the Electron entry are not served.
 
-Formal release packaging remains unimplemented. The existing Linux SEA tool's
-Dashboard smoke checks only CLI help; it does not embed or verify WebUI assets.
-SEA `start` is explicitly rejected before connecting or reading credentials until
-that separate packaging work is implemented.
+Formal Dashboard release packaging remains a separate checkpoint. The Linux x64
+technical SEA builder now embeds the complete reachable Dashboard HTML/JS/CSS graph
+in memory, with an index SHA-256 and per-file size/hash validation. It does not
+extract UI files or look for a dist directory at runtime. Source mode applies the
+same graph/HTML/budget validation before reading the Server connection descriptor.
+
+After `pnpm build:dashboard`, use
+`pnpm prototype:dashboard --node /absolute/reviewed-node --output /absolute/new-dashboard`.
+Run that binary with the same `start` options above. The builder's automatic smoke
+only checks help; full login/workbench/lifecycle validation is a separate check.
+This technical entry does not create a formal package, installer or macOS artifact.
 
 Engineering defaults: sessions expire absolutely after eight hours (no sliding
 renewal), with at most 32 sessions per gateway and eight SSE streams per session.

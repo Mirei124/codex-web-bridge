@@ -56,7 +56,10 @@ test("rejects unreviewed release bases before executing and cleans private stagi
       /not a reviewed official binary/,
     );
     assert.deepEqual(await readdir(root), ["fake-node"]);
-    await assert.rejects(buildSea({ target: "dashboard", node: fake, profile: "release" }), /Unsupported/);
+    await assert.rejects(
+      buildSea({ target: "dashboard", node: fake, profile: "release", workParent: root }),
+      /not a reviewed official binary/,
+    );
   }));
 test("requires explicit build tools and rejects non-x64/non-ELF native resources", () =>
   fixture(async (root) => {

@@ -355,12 +355,12 @@ it("serves only the closed Dashboard manifest graph with a response-specific CSP
     await mkdir(join(directory, "assets"));
     await writeFile(
       join(directory, ".vite/manifest.json"),
-      JSON.stringify({ "dashboard.html": { file: "assets/dashboard-abcdefgh.js" } }),
+      JSON.stringify({ "dashboard.html": { file: "assets/dashboard-abcdefgh.js", isEntry: true } }),
     );
     await writeFile(join(directory, "assets/dashboard-abcdefgh.js"), "console.log('build asset')");
     await writeFile(
       join(directory, "dashboard.html"),
-      '<html><script type="module" src="/assets/dashboard-abcdefgh.js"></script></html>',
+      '<html><head><script type="module" src="/assets/dashboard-abcdefgh.js"></script></head><body><div id="root"></div></body></html>',
     );
     f = await fixture(directory);
     const first = await fetch(f.dashboard.origin),

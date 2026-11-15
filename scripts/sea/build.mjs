@@ -15,8 +15,7 @@ export async function buildSea({ target, node, profile = "prototype", workParent
     process.arch !== "x64" ||
     !["server", "dashboard"].includes(target) ||
     !isAbsolute(node ?? "") ||
-    !["prototype", "release"].includes(profile) ||
-    (profile === "release" && target !== "server")
+    !["prototype", "release"].includes(profile)
   )
     throw Error("Unsupported SEA build target/profile or non-absolute Node path");
   const work = await mkdtemp(join(workParent ?? (await realpath(tmpdir())), "cwb-sea-build-"));
@@ -49,15 +48,18 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       .update(await readFile(join(root, "pnpm-lock.yaml")))
       .digest("hex");
     const require = createRequire(join(root, "package.json"));
-    const sqliteSource = resolve(dirname(require.resolve("better-sqlite3")), "../build/Release/better_sqlite3.node");
     const sqlite = join(work, "better_sqlite3.node");
     let nativeAudit;
+    if (profile === "release") {
+      nativeAudit = { base: await auditElf(checkedNode, reviewed.baseline, await buildTool("readelf")) };
+    }
     if (target === "server") {
+      const sqliteSource = resolve(dirname(require.resolve("better-sqlite3")), "../build/Release/better_sqlite3.node");
       await checkedCopy(sqliteSource, sqlite, { mode: 0o600, maximum: 100_000_000 });
       if (profile === "release") {
         const readelf = await buildTool("readelf");
         nativeAudit = {
-          base: await auditElf(checkedNode, reviewed.baseline, readelf),
+          ...nativeAudit,
           sqlite: await auditElf(sqlite, reviewed.baseline, readelf),
         };
       }
@@ -87,6 +89,34 @@ export async function buildSea({ target, node, profile = "prototype", workParent
           },
         }
       : {};
+    let dashboardIndex, dashboardIndexSha256;
+    const dashboardAssets = {};
+    if (target === "dashboard") {
+      const helper = join(work, "dashboard-assets.cjs");
+      const source = join(root, "apps/dashboard/src/assets.ts");
+      await build({
+        stdin: {
+          contents: `import {readDashboardBundle,dashboardBundleIndex} from ${JSON.stringify(source)};import {writeFileSync} from 'node:fs';import {join} from 'node:path';const bundle=readDashboardBundle(process.argv[2]);const index=dashboardBundleIndex(bundle);const bytes=Buffer.from(JSON.stringify(index));if(bytes.length>1000000)throw Error('Dashboard index budget exceeded');writeFileSync(join(process.argv[3],'dashboard-index.json'),bytes,{mode:0o600,flag:'wx'});for(const file of index.files)writeFileSync(join(process.argv[3],file.key),bundle.files.get(file.path),{mode:0o600,flag:'wx'});`,
+          resolveDir: root,
+          loader: "ts",
+        },
+        outfile: helper,
+        bundle: true,
+        platform: "node",
+        format: "cjs",
+        target: "node22",
+        logLevel: "silent",
+        define: { "import.meta.url": JSON.stringify(import.meta.url) },
+      });
+      runBuild(checkedNode, [helper, join(root, "apps/web/dist"), work], { cwd: work });
+      const indexPath = join(work, "dashboard-index.json");
+      const indexBytes = await readFile(indexPath);
+      if (indexBytes.length > 1_000_000) throw Error("Dashboard index budget exceeded");
+      dashboardIndex = JSON.parse(indexBytes);
+      dashboardIndexSha256 = createHash("sha256").update(indexBytes).digest("hex");
+      dashboardAssets["cwb-dashboard-index"] = indexPath;
+      for (const file of dashboardIndex.files) dashboardAssets[file.key] = join(work, file.key);
+    }
     const loader = join(root, "scripts/sea/native-assets.cjs");
     const nativeEntry = `const {createNativeAssetLoader}=require(${JSON.stringify(loader)}); const loader=createNativeAssetLoader({manifest:${JSON.stringify(manifest)},buildId:__CWB_SEA_BUILD_ID__,readAsset:key=>Buffer.from(require('node:sea').getAsset(key))}); module.exports=name=>loader.loadNative(name);`;
     const plugins = [
@@ -127,7 +157,10 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       logLevel: "silent",
       metafile: true,
       plugins,
-      define: { "import.meta.url": "__cwbSeaModuleUrl" },
+      define: {
+        "import.meta.url": "__cwbSeaModuleUrl",
+        ...(target === "dashboard" ? { __CWB_DASHBOARD_UI_INDEX_SHA256__: JSON.stringify(dashboardIndexSha256) } : {}),
+      },
       banner: {
         js: "if (!require('node:sea').isSea()) throw new Error('This generated entry requires a SEA executable'); const __cwbSeaModuleUrl = require('node:url').pathToFileURL(process.execPath).href;",
       },
@@ -136,9 +169,10 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       ...options,
       define: { ...options.define, __CWB_SEA_BUILD_ID__: JSON.stringify("0".repeat(64)) },
     });
+    const identity = target === "dashboard" ? { ...manifest, dashboardIndexSha256 } : manifest;
     const buildId = createHash("sha256")
       .update(preliminary.outputFiles[0].contents)
-      .update(JSON.stringify(manifest))
+      .update(JSON.stringify(identity))
       .update(base.version)
       .update(baseFile.sha256)
       .update(lockSha256)
@@ -151,6 +185,13 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       for (const dependency of emitted.imports)
         if (dependency.external && !isBuiltin(dependency.path))
           throw Error("Unclosed SEA resource: " + dependency.path);
+    if (
+      target === "dashboard" &&
+      Object.keys(result.metafile.inputs).some((name) =>
+        /better-sqlite3|claude-agent-sdk|apps\/server\/|apps\/desktop\//.test(name),
+      )
+    )
+      throw Error("Dashboard SEA includes an execution or native host dependency");
     const main = join(work, "main.cjs"),
       blob = join(work, "sea.blob"),
       config = join(work, "sea.json"),
@@ -165,7 +206,7 @@ export async function buildSea({ target, node, profile = "prototype", workParent
           disableExperimentalSEAWarning: true,
           useSnapshot: false,
           useCodeCache: false,
-          assets: target === "server" ? { "sqlite-native": sqlite } : {},
+          assets: target === "server" ? { "sqlite-native": sqlite } : dashboardAssets,
         },
         null,
         2,
@@ -228,7 +269,10 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       optionalNativeAccelerators: "excluded; JS/WASM fallback requires runtime verification",
       injectionLog: injection.trim(),
       dashboardCapability:
-        target === "dashboard" ? "CLI help smoke only; WebUI assets are not embedded or verified" : undefined,
+        target === "dashboard"
+          ? "Embedded WebUI; automatic help smoke only, runtime validation is separate"
+          : undefined,
+      ...(target === "dashboard" ? { dashboardAssets: dashboardIndex, dashboardIndexSha256 } : {}),
     };
     await writeFile(join(work, "report.json"), JSON.stringify(report, null, 2), { mode: 0o600 });
     return { binary, report, work };

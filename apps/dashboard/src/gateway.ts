@@ -1,7 +1,6 @@
 import { canonicalServerOrigin } from "@cwb/runtime-core";
 import { workbenchOperations } from "@cwb/desktop-contracts";
-import { dashboardAssets } from "./assets.js";
-import { fileURLToPath } from "node:url";
+import { dashboardAssets, defaultDashboardBundle, type DashboardBundle } from "./assets.js";
 import { DashboardEvents } from "./events.js";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -103,7 +102,7 @@ export async function startDashboard(options: {
   port?: number;
   bind?: string;
   publicOrigin?: string;
-  assets?: false | string;
+  assets?: false | string | DashboardBundle;
 }) {
   const bind = options.bind ?? "0.0.0.0";
   if (
@@ -116,10 +115,7 @@ export async function startDashboard(options: {
   const publicOrigin = options.publicOrigin === undefined ? undefined : canonicalServerOrigin(options.publicOrigin);
   let browserOrigin = publicOrigin;
   const secureCookie = publicOrigin?.startsWith("https:") ? "; Secure" : "";
-  const serve =
-    options.assets === false
-      ? undefined
-      : dashboardAssets(options.assets ?? fileURLToPath(new URL("../../web/dist/", import.meta.url)));
+  const serve = options.assets === false ? undefined : dashboardAssets(options.assets ?? defaultDashboardBundle());
   const host = new DashboardHost(options.origin, options.token);
   const initial = await host.start().catch((error) => {
     host.close();
