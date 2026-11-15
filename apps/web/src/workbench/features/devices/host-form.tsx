@@ -113,7 +113,7 @@ export function HostForm({
         </div>
         {draft.authentication === "identity-file" && (
           <div className="field">
-            <Label htmlFor="host-identity">本机 SSH 私钥</Label>
+            <Label htmlFor="host-identity">SSH 私钥（执行设备）</Label>
             <Input id="host-identity" readOnly required value={draft.identityFile ?? ""} />
             <Button
               type="button"
