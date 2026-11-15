@@ -1164,3 +1164,24 @@ D1 不声明正式 Dashboard 发布完成；D2继续私有fresh编译、实际UI
 SameSiteStrict、外部/后端不同端口、Host/Origin/CSRF、forwarded headers无授权、
 SSE及空body logout均通过。D1源码提交e3ef558，Dashboard30测试、SEA28通过/1真实
 publicCLI集成未设基底而skip，build:dashboard、全仓格式/13workspace类型通过。
+
+### D2a 验收：私有生产编译与资产来源
+
+正式 Dashboard SEA 构建已改为受审 Node 子进程中的 fresh Vite7 编译：私有全新outDir，
+production、envDir:false、清VITE_*、dashboard-only input、禁public拷贝和sourcemap。
+不复用或清空apps/web/dist。两个不同私有目录构建得到相同资产和provenance，环境
+canary未进入产物。记录实际chunk.modules、generated Vite/commonjs helper声明来源、
+CSS模块及保守css-watch-input（包括Tailwind compiler输入，不声称逐字贡献）。来源
+记录使用repo相对路径/真实包版本，逐asset size/SHA与内嵌index一致，provenanceSHA
+纳入Dashboard buildId/report。Dashboard无SQLite、执行SDK或原生浏览器依赖。
+
+Root 对受审release路线技术binary `ae7dd4809a146aff5028c5ffe118b280fb91339108b4bb2c5144ea25f94a44af`
+通过实际故障HTTP代理验收：真实独立Server完成Codex写入后丢回执，Dashboard明确
+未知/需核对，无可安全重试statusCode；实际执行完成且写入仅1次。Server严格stop/
+start改变instance后，原Dashboard拒绝后续snapshot且不静默采用新实例，没有重放。
+技术fixture/proxy均清理；最终五文件正式包仍由D2b承接。
+
+D2a源码提交a8f2ad9，5项新增构建回归、test:sea34/34（受审base集成开启、无skip）、
+全仓格式/13workspace类型通过。transformed module code 的绝对repo/work根先归一化
+再计normalizedCodeSha256，避免私有目录影响来源身份；此元数据修正发生在技术ae7d…
+行为验收后，正式最终binary仍待D2b按实际hash再验。
