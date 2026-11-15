@@ -1007,3 +1007,32 @@ ssh-keyscan，Git 工作区使用系统 Git；相应功能的外部工具依赖�
 uid1000/glibc2.36、无源码/node_modules/系统Node PATH环境，验证双原生 CLI 受控
 模型/原历史、SQLite重启、worker/primary自启动与严格停止、真实SSH单文件路径、
 本机UDS提供者和缓存失败边界。正式macOS不能沿用Linux /proc加载证明。
+
+### C1：受审 Linux SEA 构建核心完成
+
+抽出 buildSea({target,node,profile,workParent}) 共用构建核心，原 prototype CLI 仍按原
+参数运行；正式 profile 限 Server linux-x64，不开放 Dashboard release 或 package。
+受审 JSON 固定官方归档/原始 Node hash/镜像来源和 Debian12 库基线；复制/有界 hash
+验证完成前不执行输入基底，只执行私有 staging 副本。Node metadata 核对版本、ABI127、
+linux/x64/isSea=false；同一副本用于 probe/blob/postject/smoke。构建环境清除 Node/loader
+注入与调试/覆盖率缓存变量，错误保留 exit/signal 和有界 stdout/stderr 诊断。
+
+release 明确依赖 binutils readelf，校验 ELF64/x86_64/允许的标准 C/C++系统库和数字
+版本需求；当前官方 Node 最高 GLIBC2.28/GLIBCXX3.4.21/CXXABI1.3.9，SQLite 为
+2.29/3.4.20/1.3.9，同一 staged Node 实际执行内存 SQL 返回1、SQLite3.49.1。资产、
+Node原始hash与lock hash进入buildId，检查bundle无非内置外部模块；source/Node/ABI
+不一致明确失败。Root 代码审查发现并修正 lstat/open 间同 inode 增长可绕过初始上限；
+现在 open 后 fstat 再次校验 regular/mode/size 上限及初始 size/mtime/ctime，目标创建
+前拒绝该竞态，并有真实 fs.open 变更回归。
+
+Root 独立调用 release helper，验证未审核 shell 脚本在执行前拒绝（无标记副作用）、
+系统 Node SHA 不匹配拒绝、Dashboard release 拒绝、固定官方基底构建成功；最终有界
+复制修正后同检查重跑通过。该 release profile 候选在全新 Debian12 容器以 uid1000、
+network none、无源码/node_modules、执行 PATH 无 Node，真实 Codex0.168.0/Claude2.1.321
+完成4次受控模型调用、原生历史重启恢复、SQLite0600、删除导入回执持久、托管
+start/status/stop、非法参数和错误实例不停止等验证，正常结束。仍为候选运行证据，
+C2 最终发布文件须另绑定实际 hash 重跑，不由 builder 自动宣称平台全部验收。
+
+子 Agent test:sea18/18、原 Server 和 Dashboard prototype 的真实构建与隔离 smoke、
+全仓格式/类型检查通过；Dashboard prototype 仍只有 help，不把它视为 WebUI 单文件。
+下一步 C2 接正式输出目录、binary/SHA256/manifest/notice 和用户运行说明。
