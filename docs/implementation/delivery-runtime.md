@@ -880,3 +880,34 @@ proof 状态保留，在途普通原生执行及之后 Cron 均完成；没有�
 子 Agent Desktop 完整 32 文件 150 项通过，最后幂等窄改后相关真实 UDS 5 项复跑通过；
 Desktop 构建通过。回归覆盖未确认本机关闭时拒绝宽限退出、正常解绑不误走未知分支、
 独立服务健康且业务请求仅 GET、重复 stop 不增加 detach/manual 调用。
+
+## 下一批：Server CLI 单文件交付
+
+用户确认继续按 Server CLI、Dashboard CLI、Electron 平台包顺序推进。复用已有 Linux
+SEA 技术验证，不以 prototype 或 build 输出替代正式包验收。依赖随包策略已单独询问：
+是否继续内置 Node/SQLite/服务端 SDK，而由用户提供 Codex/Claude CLI 与登录；回答前
+不实现依赖捆绑取舍，先处理两种策略共同需要的远端单文件运行能力。
+
+一个编码子 Agent 串行实现，Root 独立审查/验证，每一绿检查点先提交再进入下一块：
+
+1. **固定只读凭据命令。** 新增 service credential-read，限定绝对 data-dir/token-file、
+   worker 角色和 UUID instance-id；读取前后确认同一 ready worker。使用受限大小、当前
+   UID/owner-only、无 symlink 的常规文件与 fd/路径复核，不暴露任意 shell/读取接口。
+   结果仅经可信本机 CLI/SSH stdout 返回固定 JSON；不进入 HTTP、普通 status、journal、
+   UI 或错误文本。拒绝非法参数不能触发生命周期操作。此块先完成 CLI/reader/tests。
+2. **显式远端启动方式。** 为设备登记/主机存储/请求校验/服务管理/表单接入显式的
+   node-script 与 single-executable 两种入口，不猜扩展名、不向单文件传 Node -e。
+   start/status/stop 复用已有 worker/instance 身份协议；两种入口统一使用新凭据命令。
+   当前版已有 Node+script 登记继续可用，不将本批新增字段缺失视为可丢弃的退休版数据。
+   保持 SSH 指纹、参数引用、直接 API origin、primary 保护、未知不重发和严格停止。
+3. **正式 Linux 单文件构建。** 前两块验收后再接入 package:server；复用并收敛 SEA
+   构建器，产出 binary、校验和与构建清单，核对 Node 基底/原生 ABI/资源闭包。先验证
+   Debian 12 非 root、无系统 Node/PATH/源码/node_modules 条件下的真实运行、持久恢复、
+   双引擎受控协议、托管自启动与真实 SSH 单文件远端生命周期。不能将宿主 glibc 2.44
+   或只有帮助输出的 smoke 当作系统基线证明。macOS arm64 原生加载及平台实机另验；
+   Dashboard/WebUI 封装与 Electron 安装包不在此块冒充完成。
+
+Node 22 SEA 仍须使用匹配版本的 Node 生成 blob 与基底，单嵌入 CommonJS 入口和资源
+封装约束已按[官方文档](https://r2.nodejs.org/docs/latest-v22.x/api/single-executable-applications.html)
+复核。构建工具普通细节由工程验证收敛；最低系统承诺、安装格式或依赖范围发生产品
+取舍时再讨论，不主动部署外部主机或发布渠道。
