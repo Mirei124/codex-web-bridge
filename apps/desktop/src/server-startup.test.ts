@@ -39,7 +39,7 @@ it("reads only strict owned private regular descriptors and tokens, with safe er
       descriptor = join(root, "connection.json");
     await writeFile(tokenFile, token, { mode: 0o600 });
     await writeFile(descriptor, JSON.stringify({ origin: "http://127.0.0.1:80", tokenFile }), { mode: 0o600 });
-    expect(readServerDescriptor(descriptor)).toEqual({ origin: "http://127.0.0.1:80", token });
+    expect(readServerDescriptor(descriptor)).toEqual({ origin: "http://127.0.0.1", token });
     await chmod(tokenFile, 0o644);
     expect(() => readServerDescriptor(descriptor)).toThrow("私有凭据无效");
     await chmod(tokenFile, 0o600);

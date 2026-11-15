@@ -1,3 +1,4 @@
+import { canonicalServerOrigin } from "@cwb/runtime-core";
 import { applicationCommand, currentApplicationEntry } from "./application-entry.js";
 import { createServer, createConnection, type Socket } from "node:net";
 import { spawn } from "node:child_process";
@@ -14,6 +15,8 @@ export interface Discovery {
   instanceId: string;
   pid: number;
   address: string;
+  publicOrigin?: string;
+  bind?: string;
 }
 export interface ServiceStatus extends Discovery {
   phase: "ready" | "stopping" | "stop_failed" | "stopped";
@@ -84,7 +87,9 @@ async function readRecord(path: string): Promise<Discovery> {
     !value ||
     typeof value !== "object" ||
     Array.isArray(value) ||
-    Object.keys(value).sort().join(",") !== "address,instanceId,pid,protocolVersion,role" ||
+    Object.keys(value).some(
+      (key) => !["address", "instanceId", "pid", "protocolVersion", "role", "bind", "publicOrigin"].includes(key),
+    ) ||
     value.protocolVersion !== 1 ||
     !["primary", "worker"].includes(value.role) ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value.instanceId) ||
@@ -92,13 +97,22 @@ async function readRecord(path: string): Promise<Discovery> {
     value.pid <= 0
   )
     throw new Error("Invalid service discovery identity or protocol");
+  if (value.bind !== undefined && !["0.0.0.0", "127.0.0.1"].includes(value.bind))
+    throw new Error("Invalid service bind address");
+  if (value.publicOrigin !== undefined && canonicalServerOrigin(value.publicOrigin) !== value.publicOrigin)
+    throw new Error("Invalid service public origin");
   let url: URL;
   try {
     url = new URL(value.address);
   } catch {
     throw new Error("Invalid service discovery address");
   }
-  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port || url.origin !== value.address)
+  if (
+    url.protocol !== "http:" ||
+    url.hostname !== "127.0.0.1" ||
+    Number(url.port || 80) < 1 ||
+    url.origin !== value.address
+  )
     throw new Error("Invalid service discovery address");
   return value;
 }
@@ -173,6 +187,8 @@ export async function serviceRequest(
           value.status.pid !== discovery.pid ||
           value.status.role !== discovery.role ||
           value.status.address !== discovery.address ||
+          value.status.bind !== discovery.bind ||
+          value.status.publicOrigin !== discovery.publicOrigin ||
           value.status.protocolVersion !== 1 ||
           !["running", "suspended"].includes(value.status.cron) ||
           typeof value.status.healthy !== "boolean" ||
@@ -256,7 +272,11 @@ export async function runManagedService(
   await noSymlinks(options.tokenFile);
   const role = options.role ?? "worker";
   if (role !== "primary" && role !== "worker") throw new Error("Invalid managed service role");
-  options = { ...options, role };
+  options = {
+    ...options,
+    role,
+    ...(options.publicOrigin ? { publicOrigin: canonicalServerOrigin(options.publicOrigin) } : {}),
+  };
   await mkdir(options.dataDir, { recursive: true, mode: 0o700 });
   await privateType(options.dataDir, "directory");
   // Retain control-file ownership after the database lock is released, until all old control cleanup finishes.
@@ -283,7 +303,15 @@ export async function runManagedService(
 
   let phase: ServiceStatus["phase"] = "ready",
     stopping: Promise<void> | undefined;
-  const identity: Discovery = { protocolVersion: 1, instanceId, role, pid: process.pid, address: runtime.address };
+  const identity: Discovery = {
+    protocolVersion: 1,
+    instanceId,
+    role,
+    pid: process.pid,
+    address: runtime.address,
+    bind: options.bind ?? "0.0.0.0",
+    ...(options.publicOrigin ? { publicOrigin: options.publicOrigin } : {}),
+  };
   const status = (): ServiceStatus => ({
     ...identity,
     phase,

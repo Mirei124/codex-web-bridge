@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile, chmod, lstat } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
+import { canonicalServerOrigin } from "@cwb/runtime-core";
 import type { BrowserHostPort } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { resolveClaudeExecutable } from "@cwb/claude-runtime";
@@ -14,6 +15,8 @@ export interface RuntimeOptions {
   dataDir: string;
   tokenFile: string;
   port: number;
+  bind?: string;
+  publicOrigin?: string;
   executable?: string;
   claudeExecutable?: string;
 }
@@ -24,7 +27,7 @@ export async function runtimeOptions(
   mode?: "managed",
 ): Promise<RuntimeOptions> {
   const values = new Map<string, string>();
-  const allowed = new Set(["--data-dir", "--token-file", "--codex", "--claude", "--port"]);
+  const allowed = new Set(["--data-dir", "--token-file", "--codex", "--claude", "--port", "--bind", "--public-origin"]);
   if (mode === "managed") allowed.add("--role");
   for (let index = 0; index < args.length; index += 2) {
     const key = args[index],
@@ -45,6 +48,12 @@ export async function runtimeOptions(
   const port = Number(values.get("--port") ?? "0");
   if (!/^[0-9]+$/.test(values.get("--port") ?? "0") || !Number.isInteger(port) || port < 0 || port > 65535)
     throw new Error("Invalid port");
+  const bind = values.get("--bind") ?? "0.0.0.0";
+  if (!["0.0.0.0", "127.0.0.1"].includes(bind))
+    throw new Error("--bind must be 0.0.0.0 or 127.0.0.1 so the private probe remains reachable");
+  const publicOrigin = values.has("--public-origin")
+    ? canonicalServerOrigin(values.get("--public-origin")!)
+    : undefined;
   for (const name of ["--codex", "--claude"])
     if (values.has(name) && !isAbsolute(values.get(name)!))
       throw new Error(`${name} must be an absolute executable path`);
@@ -53,6 +62,8 @@ export async function runtimeOptions(
     dataDir: resolve(values.get("--data-dir")!),
     tokenFile: resolve(values.get("--token-file")!),
     port,
+    bind,
+    publicOrigin,
     executable: values.has("--codex")
       ? await resolveCodexExecutable(values.get("--codex")!)
       : await resolveCodexExecutable().catch(() => undefined),
@@ -73,6 +84,9 @@ export async function startRuntime(
   browserHost?: BrowserHostPort,
 ) {
   const { dataDir, tokenFile, port, executable, claudeExecutable } = options;
+  if (!["0.0.0.0", "127.0.0.1"].includes(options.bind ?? "0.0.0.0")) throw new Error("Invalid runtime bind address");
+  if (options.publicOrigin !== undefined)
+    options = { ...options, publicOrigin: canonicalServerOrigin(options.publicOrigin) };
   const cron = startup.cron ?? true,
     groupCoordinator = startup.groupCoordinator ?? true;
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
@@ -115,6 +129,7 @@ export async function startRuntime(
     app = buildRuntimeApi({
       service,
       token,
+      publicOrigin: options.publicOrigin,
       localBrowserControlCapability: browserHost ? startup.localBrowserControlCapability : undefined,
       acceptsMutations: (_method, url) => !shutdown || /^\/remote-hosts\/[0-9a-f-]{36}\/(?:connect|stop)$/.test(url),
     });
@@ -138,7 +153,11 @@ export async function startRuntime(
   try {
     await service.groupTools.start();
     await service.browserTools.start();
-    const address = await app.listen({ host: "127.0.0.1", port });
+    await app.listen({ host: options.bind ?? "0.0.0.0", port });
+    const bound = app.server.address();
+    if (!bound || typeof bound === "string") throw new Error("Invalid runtime listener");
+    const address = new URL(`http://127.0.0.1:${bound.port}`).origin;
+    app.runtimeProbeAuthority = new URL(address).host;
     if (cron) service.cron.start();
     if (groupCoordinator && startup.startGroupCoordinator !== false) service.groups.start();
     service.startBrowserContinuations();

@@ -19,3 +19,5 @@ export * from "./browser-ipc.js";
 export * from "./browser-commands.js";
 export * from "./browser-command-ipc.js";
 export * from "./workspace-contracts.js";
+
+export * from "./server-origin.js";

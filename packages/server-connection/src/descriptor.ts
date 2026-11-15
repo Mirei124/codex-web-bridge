@@ -1,3 +1,4 @@
+import { canonicalServerOrigin } from "@cwb/runtime-core";
 import { constants, closeSync, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 import { isAbsolute, parse, join } from "node:path";
 const invalid = (): never => {
@@ -49,17 +50,13 @@ export function readServerDescriptor(path: string): { origin: string; token: str
     )
       invalid();
     const v = value as Record<string, unknown>;
-    if (
-      typeof v.origin !== "string" ||
-      !/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(v.origin) ||
-      typeof v.tokenFile !== "string"
-    )
-      invalid();
-    const port = Number(new URL(v.origin as string).port || 80);
+    if (typeof v.origin !== "string" || typeof v.tokenFile !== "string") invalid();
+    const origin = canonicalServerOrigin(v.origin as string);
+    const port = Number(new URL(origin).port || (origin.startsWith("https:") ? 443 : 80));
     if (port < 1 || port > 65535) invalid();
     const token = privateFile(v.tokenFile as string, 16384).trim();
     if (!/^[A-Za-z0-9_-]{32,16384}$/.test(token)) invalid();
-    return { origin: v.origin as string, token };
+    return { origin, token };
   } catch {
     return invalid();
   }

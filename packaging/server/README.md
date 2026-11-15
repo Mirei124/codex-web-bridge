@@ -1,7 +1,7 @@
 # Server CLI delivery boundary
 
 The existing runtime CLI is `apps/server/dist/runtime/cli.js`. Its execution,
-persistence, SSH and loopback API behavior stays unchanged.
+persistence and SSH management are shared with the desktop runtime.
 
 Target architectures: Linux x64 and macOS arm64. A single-file executable is the
 preferred CLI distribution. A Linux SEA prototype is implemented below; formal
@@ -66,3 +66,29 @@ SSH device management always requests and accepts `worker`, checks status before
 claiming a new launch, and cannot adopt or stop a primary. Missing/unknown live roles
 are unconfirmed, not assumed to be workers. The no-instance stopped receipt is a
 separate exact response, not a role-bearing live service.
+
+## Business HTTP listener
+
+Foreground and managed `service start` accept `--bind 0.0.0.0|127.0.0.1`
+(default `0.0.0.0`) and `--public-origin http://host:port` or
+`--public-origin https://host:port`. Network access requires an explicit public
+origin. Without it only the actual loopback probe is accepted, even when listening
+on all interfaces. Other bind addresses are rejected so the private probe remains
+reachable. An owned Electron Server explicitly uses `127.0.0.1`.
+
+For example, after building:
+
+```sh
+node apps/server/dist/runtime/cli.js service start --role primary \
+  --data-dir /absolute/server-data --token-file /absolute/server-token \
+  --port 43123 --public-origin https://server.example.test
+```
+
+TLS is provided by your reverse proxy; the application itself serves HTTP. Preserve
+the original public Host, disable SSE buffering, and disable upstream retries for
+writes. Forwarded headers do not change the permitted authority. Origins contain no
+path, credentials, query, fragment or wildcard; standard ports are canonicalized.
+The private discovery address remains the actual `127.0.0.1` listener port, separate
+from the configured public origin and proxy port. Internal browser/CDP, tool and daemon
+control endpoints remain private. Ordinary API Bearer credentials cannot authorize
+human browser takeover or review writes.

@@ -140,6 +140,8 @@ export class RuntimeHost extends WorkbenchApiClient {
         this.options.dataDirectory,
         "--token-file",
         this.options.tokenFile,
+        "--bind",
+        "127.0.0.1",
         "--port",
         "0",
         ...(this.options.codexExecutable !== undefined ? ["--codex", this.options.codexExecutable] : []),
@@ -199,7 +201,15 @@ export class RuntimeHost extends WorkbenchApiClient {
             failed();
             return;
           }
-          if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port) {
+          if (
+            url.protocol !== "http:" ||
+            url.hostname !== "127.0.0.1" ||
+            url.username ||
+            url.password ||
+            url.pathname !== "/" ||
+            url.search ||
+            url.hash
+          ) {
             failed();
             return;
           }

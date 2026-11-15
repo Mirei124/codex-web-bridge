@@ -40,11 +40,15 @@ async function fixture(handler: (url: string, response: ServerResponse) => void)
   });
   return { connection, requests };
 }
-it("accepts only literal loopback origins, including explicit port 80", () => {
-  expect(serverOrigin("http://127.0.0.1:80")).toBe("http://127.0.0.1:80");
+it("accepts canonical HTTP and HTTPS origins including standard ports", () => {
+  expect(serverOrigin("http://127.0.0.1:80")).toBe("http://127.0.0.1");
+  expect(serverOrigin("https://example.test:443")).toBe("https://example.test");
+  expect(serverOrigin("http://192.168.1.2:8080")).toBe("http://192.168.1.2:8080");
   for (const value of [
-    "http://localhost:4",
-    "https://127.0.0.1:4",
+    "http://*",
+    "http://*.example.test",
+    "http://0.0.0.0:4",
+    "http://[::]:4",
     "http://127.0.0.1:4/",
     "http://user@127.0.0.1:4",
     "http://127.0.0.1:4?x",

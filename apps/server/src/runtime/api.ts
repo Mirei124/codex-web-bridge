@@ -12,7 +12,7 @@ import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
-import { knowledgeIdPattern, type RuntimeEventEnvelope } from "@cwb/runtime-core";
+import { canonicalServerOrigin, knowledgeIdPattern, type RuntimeEventEnvelope } from "@cwb/runtime-core";
 import { sameToken } from "./auth.js";
 import { RuntimeService, RuntimeServiceError } from "./service.js";
 
@@ -20,6 +20,7 @@ export interface RuntimeApiOptions {
   service: RuntimeService;
   token: string;
   allowedOrigins?: readonly string[];
+  publicOrigin?: string;
   /** Trusted owned-parent IPC only; never a CLI setting or HTTP registration. */
   localBrowserControlCapability?: string;
   acceptsMutations?: (method: string, url: string) => boolean;
@@ -33,21 +34,40 @@ const objectBody = (properties: object, required: string[]) => ({
   required,
 });
 
-/** Local authenticated API; callers must bind this instance only to loopback. */
+/** Authenticated business API with an explicit public authority and private probe. */
 export function buildRuntimeApi({
   service,
   token,
   allowedOrigins = [],
   acceptsMutations,
+  publicOrigin,
   localBrowserControlCapability,
 }: RuntimeApiOptions) {
   if (token.length < 32) throw new Error("A local runtime token must contain at least 32 characters");
   const app = Fastify({ logger: false, bodyLimit: 1_100_000, ajv: { customOptions: { allowUnionTypes: true } } });
+  const api = app as typeof app & { runtimeProbeAuthority?: string };
+  const publicAddress = publicOrigin ? canonicalServerOrigin(publicOrigin) : undefined;
+  const matchesAuthority = (host: string, origin: string | undefined) => {
+    if (!origin) return false;
+    try {
+      return canonicalServerOrigin(`${new URL(origin).protocol}//${host}`) === origin;
+    } catch {
+      return false;
+    }
+  };
   const streams = new Set<() => void>();
   app.addHook("onRequest", async (request, reply) => {
     const host = request.headers.host ?? "";
-    if (!/^(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?$/i.test(host))
-      return reply.code(403).send({ message: "Invalid local Host" });
+    const privateAuthority = api.runtimeProbeAuthority;
+    const peer = request.raw.socket.remoteAddress;
+    const localProbe = peer === "127.0.0.1" || peer === "::ffff:127.0.0.1" || peer === "::1";
+    if (
+      privateAuthority
+        ? !(localProbe && matchesAuthority(host, `http://${privateAuthority}`)) &&
+          !matchesAuthority(host, publicAddress)
+        : !matchesAuthority(host, publicAddress) && !/^(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?$/i.test(host)
+    )
+      return reply.code(403).send({ message: "Host is not permitted" });
     const origin = request.headers.origin;
     if (origin && !allowedOrigins.includes(origin)) return reply.code(403).send({ message: "Origin is not permitted" });
     const authorization = request.headers.authorization;
@@ -587,5 +607,5 @@ export function buildRuntimeApi({
   app.addHook("preClose", async () => {
     for (const close of streams) close();
   });
-  return app;
+  return api;
 }

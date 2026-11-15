@@ -68,7 +68,16 @@ async function foreground(args: string[]) {
   process.on("SIGTERM", () => void stop());
 }
 const args = process.argv.slice(2);
-(args[0] === "service" ? serviceCommand(args.slice(1)) : foreground(args)).catch((error) => {
+(args.length === 1 && args[0] === "--help"
+  ? Promise.resolve(
+      console.info(
+        "Usage: cwb-server --data-dir PATH --token-file PATH [--port PORT] [--bind 0.0.0.0|127.0.0.1] [--public-origin HTTP_OR_HTTPS_ORIGIN] [--codex ABSOLUTE_PATH] [--claude ABSOLUTE_PATH]\nManaged: cwb-server service start (same options) [--role primary|worker]; service status|stop --data-dir ABSOLUTE_PATH [--role primary|worker] [--instance-id UUID for stop]\nDefault bind is 0.0.0.0. Network access requires --public-origin; without it only the private 127.0.0.1 probe is accepted. HTTPS is provided by your reverse proxy.",
+      ),
+    )
+  : args[0] === "service"
+    ? serviceCommand(args.slice(1))
+    : foreground(args)
+).catch((error) => {
   if (args[0] === "service")
     console.info(
       JSON.stringify({

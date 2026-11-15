@@ -1,3 +1,4 @@
+import { canonicalServerOrigin } from "@cwb/runtime-core";
 export { readServerDescriptor } from "./descriptor.js";
 import type { RuntimeEventEnvelope, ServerIdentity } from "@cwb/runtime-core";
 export type ConnectionState = {
@@ -15,12 +16,11 @@ const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const uuid = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 export function serverOrigin(value: string): string {
-  if (typeof value !== "string" || !/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(value))
-    throw new ConnectionError("Server address must be a literal loopback HTTP origin with a port", 400);
-  const url = new URL(value);
-  const port = Number(value.slice(value.lastIndexOf(":") + 1));
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ConnectionError("Invalid Server port", 400);
-  return `http://127.0.0.1:${port}`;
+  try {
+    return canonicalServerOrigin(value);
+  } catch {
+    throw new ConnectionError("Invalid Server HTTP or HTTPS origin", 400);
+  }
 }
 function requestPath(value: string): string {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || /[\\#\x00-\x20]/.test(value))
@@ -139,7 +139,7 @@ export class ServerConnection {
   async postLocalBrowserControl<T>(path: string, body: unknown, capability: string): Promise<T> {
     this.assertOpen();
     if (
-      !/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(this.origin) ||
+      !(new URL(this.origin).protocol === "http:" && new URL(this.origin).hostname === "127.0.0.1") ||
       !/^[A-Za-z0-9_-]{43}$/.test(capability) ||
       !/^\/browsers\/agents\/[a-zA-Z0-9_-]{1,100}\/(?:takeovers(?:\/[a-zA-Z0-9_-]{1,100}\/finish)?|review-confirmations|operations\/[a-zA-Z0-9_-]{1,100}\/reconcile)$/.test(
         path,
