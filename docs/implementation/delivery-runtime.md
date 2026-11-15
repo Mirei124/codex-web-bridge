@@ -524,3 +524,46 @@ origin 校验、服务发现、反代外部 origin/Cookie、远端连接及原�
 worker 和实例门禁、未知不重发、停止失败不伪装成功。SSH 设备管理保留，移除的是应用
 API 的端口转发路径。内部 CDP/MCP/daemon 控制端点继续私有，不全局替换成公开监听。
 无需内置 TLS、自签指纹或证书轮换实现；反代 Origin 适配仍需严格配置与实际 HTTP 验证。
+
+## HTTP 直连实施检查点（2026-11-15 开始）
+
+沿已确认顺序，由一个编码子 Agent 串行实现，Root 独立审查及实际运行验证。以下工程
+参数明确 bind 和可连接地址，不能通过公开监听或信任转发头来绕开原权限/实例约束。
+
+1. **先收紧人工浏览器控制**：浏览器范围内的普通 Server Bearer 只能读取状态/回执，人工 takeover、
+   finish、review-confirm 与控制核对 POST 要求专用能力。该能力只由有效 owned 浏览器
+   IPC 握手后的 Server 经私有 ready pipe 交给可信 RuntimeHost，固定方法使用；不进入
+   descriptor、Dashboard、DTO、日志或数据库。宿主失效拒绝，保持 owned 原生流程可用。
+2. **Server 和共用 origin**：业务默认 `--bind 0.0.0.0`，可显式指定 bind；增加可选
+   `--public-origin`，支持 HTTP/HTTPS 的真实 IP/域名和标准端口，拒绝凭据/路径/查询/
+   fragment/通配连接地址。HTTPS 使用正常系统证书验证，不实现 TLS 宿主或自签管理。
+   本机 discovery.address 保持实际 loopback probe，另存公开 origin；不把监听通配地址
+   当客户端地址。未配 public origin 时只允许本机 probe，网络访问必须明确配置外部 origin。
+3. **远端直连**：设备配置新增显式 apiOrigin，并要求固定的后端 remotePort；两者与
+   SSH hostname/端口独立，也不把反代 443 推成后端监听端口。SSH 继续负责登记/指纹/
+   启停/私有 token 读取，应用 HTTP 直接走配置 origin，不再调用 session.forward。
+   先核对 worker/instance/publicOrigin，再发送带实例约束请求。旧缺 origin 数据明确拒绝，
+   不自动迁移、不删用户数据、不重放原写操作。
+4. **Dashboard 和反代**：同样默认公开业务 bind，显式 public origin 确定唯一浏览器
+   scheme/Host/Origin 和 HTTPS Secure cookie，不读取 X-Forwarded-* 作为权限依据。
+   未配时使用实际本机 origin；反代需保留 Host 并部署于根路径。输出可连接地址，不输出
+   通配 bind 地址或 Server 凭据。会话/CSRF/事件隔离与客户端退出不停止 Server 保持。
+
+独立验收覆盖非 loopback 网卡 HTTP、受控 HTTPS 反代、Host/Origin/CSRF/私有人工控制、
+未转发的 SSH 管理和 direct API、原生执行/Cron、未知回执与换实例，以及真实 Electron/
+Dashboard。内部 CDP、工具 MCP 和 daemon control socket 不改为公开监听。
+
+### 检查点①验收：人工浏览器控制能力隔离
+
+已在生产 CLI/owned IPC 路径加入专用人工控制能力；普通业务 Bearer 不再授权 takeover、
+finish、review-confirm 或 reconcile。固定本机方法通过私有 ready pipe 获得能力，
+宿主断连/停止撤销；能力不写入快照、公开状态或 SQLite。尚未改变监听地址，也尚未
+实现同机独立 Server 绑定。
+
+自动化覆盖 Server 浏览器/群续行 58 项、共享连接 10 项和 Desktop 141 项；Desktop 与
+Dashboard 构建通过。Root 用实际生产 CLI + Electron 44.10.2 验证普通请求 403、可信
+固定方法通过鉴权进入领域校验，以及停止后能力清除。另用实际 Electron 原生页面和
+agent-browser 0.38.2 验证接管、finish、新租约保留同一页面与人工填入内容、正常关闭，
+以及故意 renderer/workbench 崩溃后的撤权和严格停止失败/显式重试。原生续行夹具使用
+受控执行适配器，人工填入通过 executeJavaScript；这些结果不替代双引擎模型执行或
+OS 键鼠输入验收，也不替代 macOS 实机验证。隔离夹具已关闭自身进程与测试页面。
