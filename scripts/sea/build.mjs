@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkedCopy, runBuild, buildEnvironment, buildTool, auditElf } from "./build-tools.mjs";
+import { dashboardBuildEnvironment } from "./dashboard-ui.mjs";
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const reviewed = JSON.parse(await readFile(new URL("./reviewed-bases.json", import.meta.url), "utf8"))["linux-x64"];
 /** Builds only in an owned private workspace. Publication belongs to its caller. */
@@ -89,9 +90,21 @@ export async function buildSea({ target, node, profile = "prototype", workParent
           },
         }
       : {};
-    let dashboardIndex, dashboardIndexSha256;
+    let dashboardIndex, dashboardIndexSha256, dashboardProvenance, dashboardProvenanceSha256;
     const dashboardAssets = {};
     if (target === "dashboard") {
+      let dashboardDirectory = join(root, "apps/web/dist");
+      if (profile === "release") {
+        runBuild(checkedNode, [join(root, "scripts/sea/dashboard-ui.mjs"), work], {
+          cwd: work,
+          env: dashboardBuildEnvironment(),
+        });
+        dashboardDirectory = join(work, "dashboard-ui");
+        const bytes = await readFile(join(work, "dashboard-provenance.json"));
+        if (bytes.length > 4_194_304) throw Error("Dashboard provenance exceeds budget");
+        dashboardProvenance = JSON.parse(bytes);
+        dashboardProvenanceSha256 = createHash("sha256").update(bytes).digest("hex");
+      }
       const helper = join(work, "dashboard-assets.cjs");
       const source = join(root, "apps/dashboard/src/assets.ts");
       await build({
@@ -108,12 +121,28 @@ export async function buildSea({ target, node, profile = "prototype", workParent
         logLevel: "silent",
         define: { "import.meta.url": JSON.stringify(import.meta.url) },
       });
-      runBuild(checkedNode, [helper, join(root, "apps/web/dist"), work], { cwd: work });
+      runBuild(checkedNode, [helper, dashboardDirectory, work], { cwd: work });
       const indexPath = join(work, "dashboard-index.json");
       const indexBytes = await readFile(indexPath);
       if (indexBytes.length > 1_000_000) throw Error("Dashboard index budget exceeded");
       dashboardIndex = JSON.parse(indexBytes);
       dashboardIndexSha256 = createHash("sha256").update(indexBytes).digest("hex");
+      if (dashboardProvenance) {
+        const records = dashboardProvenance.assets;
+        if (
+          dashboardProvenance.version !== 1 ||
+          !Array.isArray(records) ||
+          records.length !== dashboardIndex.files.length ||
+          new Set(records.map((file) => file.path)).size !== records.length ||
+          dashboardIndex.files.some(
+            (file) =>
+              !records.some(
+                (record) => record.path === file.path && record.size === file.size && record.sha256 === file.sha256,
+              ),
+          )
+        )
+          throw Error("Dashboard provenance does not match the validated asset graph");
+      }
       dashboardAssets["cwb-dashboard-index"] = indexPath;
       for (const file of dashboardIndex.files) dashboardAssets[file.key] = join(work, file.key);
     }
@@ -169,7 +198,10 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       ...options,
       define: { ...options.define, __CWB_SEA_BUILD_ID__: JSON.stringify("0".repeat(64)) },
     });
-    const identity = target === "dashboard" ? { ...manifest, dashboardIndexSha256 } : manifest;
+    const identity =
+      target === "dashboard"
+        ? { ...manifest, dashboardIndexSha256, ...(dashboardProvenanceSha256 ? { dashboardProvenanceSha256 } : {}) }
+        : manifest;
     const buildId = createHash("sha256")
       .update(preliminary.outputFiles[0].contents)
       .update(JSON.stringify(identity))
@@ -272,7 +304,13 @@ export async function buildSea({ target, node, profile = "prototype", workParent
         target === "dashboard"
           ? "Embedded WebUI; automatic help smoke only, runtime validation is separate"
           : undefined,
-      ...(target === "dashboard" ? { dashboardAssets: dashboardIndex, dashboardIndexSha256 } : {}),
+      ...(target === "dashboard"
+        ? {
+            dashboardAssets: dashboardIndex,
+            dashboardIndexSha256,
+            ...(dashboardProvenance ? { dashboardProvenance, dashboardProvenanceSha256 } : {}),
+          }
+        : {}),
     };
     await writeFile(join(work, "report.json"), JSON.stringify(report, null, 2), { mode: 0o600 });
     return { binary, report, work };

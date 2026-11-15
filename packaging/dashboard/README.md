@@ -31,3 +31,14 @@ Build source assets first with `pnpm build:dashboard`, then use
 Automatic help smoke is distinct from real HTTP/browser/lifecycle validation.
 Formal Dashboard packaging, fresh-build UI provenance/notices and macOS validation
 remain separate pending checkpoints; this prototype is not a formal release.
+
+The internal reviewed release profile now builds its UI fresh in a private directory
+with production mode, `.env` disabled and `VITE_*` environment variables removed.
+It uses only the Dashboard entry and never empties or reuses `apps/web/dist`.
+Each served asset's size and hash is bound to actual Rollup module identities and
+CSS compiler/watch inputs, including Tailwind sources. Watch inputs are a
+conservative generator dependency set, not a claim that their declarations are
+copied into the stylesheet. Generated Vite helpers retain their tool attribution.
+The provenance contains repository-relative identities, not private build paths,
+and is not an HTTP asset. Formal notice assembly/publication remains gated until
+the next packaging checkpoint.
