@@ -32,18 +32,31 @@ test("formal package plans are truthful and unsupported targets/invalid options 
       ["server", "--plan", "--node", "/missing"],
       ["desktop"],
       ["dashboard"],
+      ["dashboard", "--target", "darwin-arm64"],
+      ["dashboard", "--plan", "--node", "/missing"],
+      ["dashboard", "--target", "linux-x64", "--unknown", "value"],
+      ["dashboard", "--target", "linux-x64", "--target", "linux-x64"],
       ["server", "--target", "linux-x64", "--target", "linux-x64"],
     ]) {
       const result = command(args);
       assert.equal(result.status, 2, JSON.stringify({ args, stdout: result.stdout, stderr: result.stderr }));
       assert.ok(!result.stdout.includes('"artifactCreated": true'));
     }
+    const dashboardPlan = command(["dashboard", "--plan"]);
+    assert.equal(dashboardPlan.status, 0);
+    assert.equal(JSON.parse(dashboardPlan.stdout).status, "implemented");
+    assert.equal(JSON.parse(dashboardPlan.stdout).artifactCreated, false);
     const output = join(directory, "existing");
     await mkdir(output);
     const result = command(["server", "--target", "linux-x64", "--node", "/missing", "--output-dir", output]);
     assert.equal(result.status, 2);
     assert.deepEqual(await readdir(output), []);
     assert.deepEqual(await readdir(directory), ["existing"]);
+    assert.equal(
+      command(["dashboard", "--target", "linux-x64", "--node", "/missing", "--output-dir", output]).status,
+      2,
+    );
+    assert.deepEqual(await readdir(output), []);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -112,6 +125,93 @@ test(
       assert.equal(
         JSON.parse(await readFile(join(output, "manifest.json"), "utf8")).binarySha256,
         manifest.binarySha256,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "the Dashboard public CLI ships a fresh complete UI and original dependencies without private build inputs",
+  { skip: !process.env.CWB_TEST_REVIEWED_NODE },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), "cwb-dashboard-package-")),
+      output = join(directory, "dashboard"),
+      canary = "VITE_PRIVATE_DASHBOARD_CANARY_79af2";
+    try {
+      const result = command(
+        ["dashboard", "--target", "linux-x64", "--node", process.env.CWB_TEST_REVIEWED_NODE, "--output-dir", output],
+        { VITE_PRIVATE_CANARY: canary, NODE_ENV: "development" },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      const reply = JSON.parse(result.stdout);
+      assert.equal(reply.artifactCreated, true);
+      assert.deepEqual((await readdir(output)).sort(), [
+        "README.txt",
+        "SHA256SUMS",
+        "THIRD_PARTY_NOTICES.txt",
+        "cwb-dashboard",
+        "manifest.json",
+      ]);
+      const manifest = JSON.parse(await readFile(join(output, "manifest.json"), "utf8"));
+      assert.equal(manifest.product, "cwb-dashboard");
+      assert.equal(manifest.target, "linux-x64");
+      assert.equal(manifest.automaticChecks.freshProductionUi, true);
+      assert.equal(manifest.automaticChecks.elfBaseline, true);
+      assert.equal(manifest.sqlite, undefined);
+      assert.equal(manifest.nativeCache, undefined);
+      for (const name of ["react", "react-dom", "tailwindcss", "vite"])
+        assert.ok(
+          manifest.dependencies.some((dep) => dep.name === name),
+          name,
+        );
+      assert.ok(!manifest.dependencies.some((dep) => /sqlite|claude-agent-sdk/.test(dep.name)));
+      assert.ok(
+        manifest.dependencies
+          .find((dep) => dep.name === "tailwindcss")
+          .notices.some((notice) => notice.file === "theme.css"),
+      );
+      const provenance = manifest.dashboard.provenance;
+      assert.equal(
+        createHash("sha256").update(JSON.stringify(provenance)).digest("hex"),
+        manifest.dashboard.provenanceSha256,
+      );
+      for (const file of manifest.dashboard.index.files)
+        assert.ok(
+          provenance.assets.some(
+            (asset) => asset.path === file.path && asset.size === file.size && asset.sha256 === file.sha256,
+          ),
+        );
+      for (const name of await readdir(output)) {
+        const bytes = await readFile(join(output, name));
+        assert.ok(!bytes.includes(Buffer.from(canary)));
+        assert.ok(!bytes.includes(Buffer.from(directory)));
+        assert.ok(!bytes.includes(Buffer.from(root.slice(0, -1))));
+        const record = manifest.artifacts.find((artifact) => artifact.name === name);
+        if (record) {
+          assert.equal(createHash("sha256").update(bytes).digest("hex"), record.sha256);
+          assert.equal(bytes.length, record.bytes);
+        }
+      }
+      assert.equal(reply.sha256, manifest.binarySha256);
+      assert.equal((await lstat(join(output, "cwb-dashboard"))).mode & 0o777, 0o755);
+      assert.equal(await readFile(join(output, "SHA256SUMS"), "utf8"), `${manifest.binarySha256}  cwb-dashboard\n`);
+      assert.ok(
+        (await readFile(join(output, "THIRD_PARTY_NOTICES.txt"))).includes(Buffer.from("@rollup/plugin-commonjs")),
+      );
+      assert.deepEqual(await readdir(directory), ["dashboard"]);
+      assert.equal(
+        command([
+          "dashboard",
+          "--target",
+          "linux-x64",
+          "--node",
+          process.env.CWB_TEST_REVIEWED_NODE,
+          "--output-dir",
+          output,
+        ]).status,
+        2,
       );
     } finally {
       await rm(directory, { recursive: true, force: true });

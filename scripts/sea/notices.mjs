@@ -53,7 +53,40 @@ async function originalFile(root, file) {
 export async function collectNotices(root, build) {
   const canonical = await realpath(root),
     packages = new Map();
-  for (const input of build.report.closedInputs) {
+  const dashboard = build.report.target === "dashboard",
+    ui = build.report.dashboardProvenance;
+  const inputs = [...build.report.closedInputs],
+    cssOriginals = new Set();
+  if (dashboard) {
+    if (
+      !ui ||
+      ui.version !== 1 ||
+      !ui.sources ||
+      !Array.isArray(ui.generatedPackages) ||
+      sha(Buffer.from(JSON.stringify(ui))) !== build.report.dashboardProvenanceSha256
+    )
+      throw Error("Dashboard UI provenance is unavailable or changed");
+    for (const source of Object.values(ui.sources)) {
+      if (source.path === undefined) continue;
+      if (typeof source.path !== "string" || isAbsolute(source.path) || !inside(canonical, resolve(root, source.path)))
+        throw Error("Dashboard source is outside the source tree");
+      const bytes = await originalFile(canonical, resolve(root, source.path));
+      if (sha(bytes) !== source.sha256) throw Error("Dashboard source changed after UI compilation");
+      inputs.push(source.path);
+      if (source.kind === "css-watch-input" && source.package?.name && !source.package.name.startsWith("@cwb/"))
+        cssOriginals.add(resolve(root, source.path));
+    }
+    for (const owner of ui.generatedPackages) {
+      if (typeof owner.path !== "string" || isAbsolute(owner.path) || !inside(canonical, resolve(root, owner.path)))
+        throw Error("Dashboard generated source is outside the source tree");
+      const metadata = join(root, owner.path, "package.json"),
+        json = JSON.parse((await originalFile(canonical, metadata)).toString("utf8"));
+      if (json.name !== owner.name || json.version !== owner.version)
+        throw Error("Dashboard generated source package changed");
+      inputs.push(relative(root, metadata));
+    }
+  }
+  for (const input of new Set(inputs)) {
     if (input.startsWith("cwb-sea:") || input.startsWith("cwb-optional:")) continue;
     const source = resolve(root, input);
     if (!inside(root, source)) throw Error("Bundled dependency source is outside the source tree");
@@ -80,7 +113,7 @@ export async function collectNotices(root, build) {
   const sqliteInput = build.report.closedInputs.find(
     (input) => input.includes("better-sqlite3/") || input.includes("better-sqlite3@"),
   );
-  if (!sqliteInput) throw Error("Bundled SQLite source metadata was not found");
+  if (!dashboard && !sqliteInput) throw Error("Bundled SQLite source metadata was not found");
   const license = build.report.reviewedBase.license;
   if (!license || license.file !== "licenses/node-v22.22.1-LICENSE")
     throw Error("Reviewed Node license provenance is unavailable");
@@ -91,7 +124,8 @@ export async function collectNotices(root, build) {
   if (sha(nodeLicense) !== license.sha256) throw Error("Reviewed Node license content does not match its source hash");
   const chunks = [
     Buffer.from(
-      "CWB Server bundled dependencies — original notices\nNo license interpretation is supplied by this file.\n\n=== Node " +
+      (dashboard ? "CWB Dashboard" : "CWB Server") +
+        " bundled dependencies — original notices\nNo license interpretation is supplied by this file.\n\n=== Node " +
         build.report.base.version +
         " (official archive LICENSE) ===\n",
     ),
@@ -103,6 +137,8 @@ export async function collectNotices(root, build) {
     a[1].json.name.localeCompare(b[1].json.name),
   )) {
     const notices = [{ file: "package.json", sha256: sha(bytes) }];
+    total += bytes.length;
+    if (total > 67_108_864) throw Error("Bundled dependency notices exceed the bounded package size");
     chunks.push(Buffer.from(`\n\n=== ${json.name}@${json.version}: package.json (original) ===\n`), bytes);
     const names = (await readdir(directory)).filter((name) =>
       /^(?:licen[cs]e|copying|notice|copyright)(?:[._-]|$)/i.test(name),
@@ -115,7 +151,8 @@ export async function collectNotices(root, build) {
       const readme = (await readdir(directory)).find((name) => /^readme(?:\.|$)/i.test(name));
       if (readme) names.push(readme);
     }
-    for (const name of names.sort()) {
+    for (const file of cssOriginals) if (inside(directory, file)) names.push(relative(directory, file));
+    for (const name of [...new Set(names)].sort()) {
       const original = await originalFile(canonical, join(directory, name));
       total += original.length;
       if (total > 67_108_864) throw Error("Bundled dependency notices exceed the bounded package size");

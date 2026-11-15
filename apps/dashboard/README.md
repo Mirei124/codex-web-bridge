@@ -1,4 +1,4 @@
-# Dashboard source CLI
+# Dashboard CLI
 
 Build with `pnpm build:dashboard`, then run:
 
@@ -63,17 +63,30 @@ streaming, takeover, finish, reconciliation or review-confirmation writes. A Ser
 same-machine Electron provider; the Dashboard browser is never such a provider. Static serving is limited to the built
 Dashboard manifest graph; source files, source maps and the Electron entry are not served.
 
-Formal Dashboard release packaging remains a separate checkpoint. The Linux x64
-technical SEA builder now embeds the complete reachable Dashboard HTML/JS/CSS graph
-in memory, with an index SHA-256 and per-file size/hash validation. It does not
-extract UI files or look for a dist directory at runtime. Source mode applies the
-same graph/HTML/budget validation before reading the Server connection descriptor.
+Linux x64 formal single-executable packaging is available after building workspace
+dependencies:
 
-After `pnpm build:dashboard`, use
-`pnpm prototype:dashboard --node /absolute/reviewed-node --output /absolute/new-dashboard`.
-Run that binary with the same `start` options above. The builder's automatic smoke
-only checks help; full login/workbench/lifecycle validation is a separate check.
-This technical entry does not create a formal package, installer or macOS artifact.
+```sh
+pnpm build:dashboard
+pnpm package:dashboard --target linux-x64 --node /absolute/reviewed-node \
+  --output-dir /absolute/new-dashboard-directory
+```
+
+Use the original official Node 22.22.1 executable whose hash is recorded in
+`scripts/sea/reviewed-bases.json`; arbitrary system Node binaries are rejected.
+Run the resulting `cwb-dashboard start` with the same options above. The package
+includes Node, the gateway and complete HTML/JS/CSS, while its primary Server stays
+external. No source tree, system Node or UI extraction is needed at runtime.
+The five-file package includes hashes, provenance and original Node/UI/vendor notices.
+See [packaging details](../../packaging/dashboard/README.md) for build boundaries,
+manual upgrade and publication safety. macOS/installer targets remain pending.
+
+Formal builds compile UI fresh in a private directory with `.env` and `VITE_*`
+inputs disabled. Source and embedded modes use the same strict graph/entry/budget
+validation before reading the Server connection descriptor. Embedded assets also
+require index and per-file SHA-256 verification; no dist fallback is attempted.
+The separate technical `prototype:dashboard` command uses already-built assets;
+its automatic help smoke is distinct from real login/workbench/lifecycle validation.
 
 Engineering defaults: sessions expire absolutely after eight hours (no sliding
 renewal), with at most 32 sessions per gateway and eight SSE streams per session.

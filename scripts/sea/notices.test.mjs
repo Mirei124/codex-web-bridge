@@ -79,3 +79,76 @@ test("rejects a notice growing between lstat and open before copying any oversiz
       syncBuiltinESMExports();
     }
   }));
+
+async function dashboardFixture(root, build) {
+  const { createHash } = await import("node:crypto"),
+    hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  for (const name of ["ui-vendor", "vite", "tailwindcss"]) {
+    const directory = join(root, "node_modules", name);
+    await mkdir(directory);
+    await writeFile(
+      join(directory, "package.json"),
+      JSON.stringify({ name, version: "1.2.3", license: name === "ui-vendor" ? "SEE LICENSE IN README.md" : "MIT" }),
+    );
+    await writeFile(join(directory, "LICENSE"), `${name} original declaration / commonjs bundled vendor notice\n`);
+    await writeFile(join(directory, "README.md"), `${name} original README\n`);
+  }
+  const js = Buffer.from("export const UI = 1;\n"),
+    css = Buffer.from("/* 原始 Tailwind 声明 */\n@theme { --color: red; }\n");
+  await writeFile(join(root, "node_modules/ui-vendor/index.js"), js);
+  await writeFile(join(root, "node_modules/tailwindcss/theme.css"), css);
+  const ui = {
+    version: 1,
+    sources: {
+      ui: { kind: "module", path: "node_modules/ui-vendor/index.js", sha256: hash(js) },
+      css: {
+        kind: "css-watch-input",
+        path: "node_modules/tailwindcss/theme.css",
+        sha256: hash(css),
+        package: { name: "tailwindcss" },
+      },
+    },
+    generatedPackages: [{ path: "node_modules/vite", name: "vite", version: "1.2.3" }],
+  };
+  build.report = {
+    ...build.report,
+    target: "dashboard",
+    closedInputs: [],
+    dashboardProvenance: ui,
+    dashboardProvenanceSha256: hash(JSON.stringify(ui)),
+  };
+  return { ui, hash, css };
+}
+test("Dashboard combines emitted UI/CSS and generated helper original notices without requiring SQLite", () =>
+  fixture(async (root, build) => {
+    const { css } = await dashboardFixture(root, build),
+      result = await collectNotices(root, build);
+    assert.deepEqual(
+      result.dependencies.map((dep) => dep.name),
+      ["tailwindcss", "ui-vendor", "vite"],
+    );
+    assert.ok(result.bytes.includes(css));
+    assert.ok(result.bytes.includes(Buffer.from("vite original declaration / commonjs bundled vendor notice")));
+    assert.ok(
+      result.dependencies
+        .find((dep) => dep.name === "tailwindcss")
+        .notices.some((notice) => notice.file === "theme.css"),
+    );
+    assert.equal(result.dependencies.find((dep) => dep.name === "ui-vendor").license, "SEE LICENSE IN README.md");
+    assert.ok(
+      result.dependencies.find((dep) => dep.name === "ui-vendor").notices.some((notice) => notice.file === "README.md"),
+    );
+  }));
+test("Dashboard rejects missing provenance, stale raw UI sources and changed generated helper ownership", () =>
+  fixture(async (root, build) => {
+    const { ui, hash } = await dashboardFixture(root, build);
+    build.report.dashboardProvenanceSha256 = "0".repeat(64);
+    await assert.rejects(collectNotices(root, build), /provenance/);
+    build.report.dashboardProvenanceSha256 = hash(JSON.stringify(ui));
+    await writeFile(join(root, "node_modules/ui-vendor/index.js"), "changed source");
+    await assert.rejects(collectNotices(root, build), /changed after/);
+    ui.sources.ui.sha256 = hash("changed source");
+    ui.generatedPackages[0].version = "wrong";
+    build.report.dashboardProvenanceSha256 = hash(JSON.stringify(ui));
+    await assert.rejects(collectNotices(root, build), /package changed/);
+  }));

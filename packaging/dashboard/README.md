@@ -1,44 +1,65 @@
-# Dashboard delivery boundary
+# Dashboard Linux x64 package
 
-The source Dashboard CLI now connects one independent primary Server through a
-private descriptor and serves the shared browser workbench. Build with
-`pnpm build:dashboard`, then follow [the source CLI instructions](../../apps/dashboard/README.md).
+`package:dashboard` creates a Linux x64 single executable containing the reviewed
+Node 22.22.1 runtime, authenticated gateway and complete shared Dashboard WebUI.
+It needs no system Node, repository, runtime node_modules or UI extraction directory.
+SQLite, engine SDKs, native browser hosting, user data and login are not included.
+A separately running primary Server owns those execution responsibilities.
+macOS arm64, installers and automatic updates remain separate pending targets.
 
-The HTTP listener defaults to `0.0.0.0`; network access requires an explicit public
-origin. Without it, only the actual loopback entry is accepted. HTTPS is supplied
-by the user's reverse proxy, with a fixed public Host/Origin and Secure cookie.
-Forwarded headers never select the browser origin. Each start
-prints a fresh temporary password once. HttpOnly sessions, CSRF and a fixed RPC/SSE
-bridge keep Server credentials in the gateway. Logout closes the current session;
-closing the gateway does not stop the independent Server or its execution.
-Execution-device source selection is shared with Electron. Dashboard browser state,
-source tasks and unresolved records are read-only. Native metadata, page/input
-streaming and human control remain unavailable. Only a trusted same-machine
-Electron can provide an execution Server browser.
+Build workspace dependencies, then supply the official Node executable matching
+[scripts/sea/reviewed-bases.json](../../scripts/sea/reviewed-bases.json):
 
-Linux x64 and macOS arm64 are the first release targets, with a single executable
-preferred. Formal package/installer creation remains unimplemented: `package:dashboard`
-without `--plan` fails explicitly, and a plan creates no artifact.
+```sh
+pnpm build:dashboard
+pnpm package:dashboard --target linux-x64 --node /absolute/reviewed-node \
+  --output-dir /absolute/new-dashboard-directory
+```
 
-The Linux x64 SEA technical builder now embeds the reachable Dashboard WebUI graph
-as in-memory SEA assets. Source and embedded modes apply the same finite manifest,
-HTML entry, graph size and byte-budget validation; embedded mode additionally
-verifies the index and each file hash before connecting to a Server. No UI files
-are unpacked and there is no filesystem fallback in the executable.
+The command never downloads a base, engine or browser. A matching version string is
+insufficient: the original executable hash and ELF platform baseline are checked
+before it is used. Debian 12/glibc 2.36 is the compatibility target. Builder help
+smoke is distinct from independent real HTTP/browser/platform verification; the
+manifest does not claim the package command ran that full validation.
+`--plan` is read-only. Unsupported targets and invalid/mixed options fail explicitly.
 
-Build source assets first with `pnpm build:dashboard`, then use
-`pnpm prototype:dashboard --node ABSOLUTE_NODE --output ABSOLUTE_FILE`.
-Automatic help smoke is distinct from real HTTP/browser/lifecycle validation.
-Formal Dashboard packaging, fresh-build UI provenance/notices and macOS validation
-remain separate pending checkpoints; this prototype is not a formal release.
+The output directory must not already exist, including an empty directory, file or
+symlink. Five files are published: `cwb-dashboard`, `SHA256SUMS`, `manifest.json`,
+`README.txt` and `THIRD_PARTY_NOTICES.txt`. Publication reserves a new directory,
+links individual files without replacement and writes the manifest last. Failures
+roll back only this attempt's inodes, preserving foreign concurrent content. This
+is per-file no-clobber publication, not a claim of group-atomic visibility.
 
-The internal reviewed release profile now builds its UI fresh in a private directory
-with production mode, `.env` disabled and `VITE_*` environment variables removed.
-It uses only the Dashboard entry and never empties or reuses `apps/web/dist`.
-Each served asset's size and hash is bound to actual Rollup module identities and
-CSS compiler/watch inputs, including Tailwind sources. Watch inputs are a
-conservative generator dependency set, not a claim that their declarations are
-copied into the stylesheet. Generated Vite helpers retain their tool attribution.
-The provenance contains repository-relative identities, not private build paths,
-and is not an HTTP asset. Formal notice assembly/publication remains gated until
-the next packaging checkpoint.
+The formal build compiles only the Dashboard entry fresh in a private workspace:
+production mode, `.env` disabled, `VITE_*` environment variables removed, no reuse
+or emptying of `apps/web/dist`. The manifest binds Node/lock/gateway/index hashes,
+every reachable HTML/JS/CSS asset hash, and actual Rollup module/CSS provenance.
+CSS compiler/watch inputs include Tailwind imports and candidate scan dependencies;
+they are a conservative generator dependency set, not a claim that each declaration
+is copied into the output. Generated Vite helpers retain Vite's original combined
+vendor notices. UI/vendor package declarations and third-party CSS sources are
+preserved verbatim, not relabelled by this application. Provenance uses relative
+source identities and is not an HTTP asset.
+
+Source and embedded modes share strict entry/graph/byte-budget validation. The
+executable reads a fixed hash-checked index and raw in-memory assets; it does not
+look for dist files beside the program. Nonces are fresh per HTML response.
+
+Run `./cwb-dashboard --help`, or follow [the CLI instructions](../../apps/dashboard/README.md).
+A private two-field connection descriptor selects one primary Server; that Server's
+token stays inside the gateway. The HTTP listener defaults to `0.0.0.0`, with network
+access requiring an explicit public origin. Users provide HTTPS through a reverse
+proxy that preserves Host and disables SSE buffering/upstream write retries.
+Temporary passwords, HttpOnly/SameSite cookies, CSRF and fixed RPC/SSE are shared
+with source mode. Logout affects only one browser session. Closing Dashboard does
+not stop the primary Server, running execution or cron. Browser status is read-only;
+only the Server's trusted same-machine Electron provider controls native pages.
+
+For a manual upgrade, stop Dashboard with SIGINT/SIGTERM and confirm process exit.
+Check the new SHA256SUMS, copy the new executable to your chosen path and reuse your
+private connection files. Do not stop or replace the independent Server to upgrade
+only Dashboard. No user-data migration, installer or external release is performed.
+
+For a technical prototype using already-built source assets, the separate command
+`pnpm prototype:dashboard --node ABSOLUTE_NODE --output ABSOLUTE_FILE` remains
+available after `pnpm build:dashboard`; it is not the formal fresh-build package.

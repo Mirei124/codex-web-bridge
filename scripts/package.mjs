@@ -1,3 +1,4 @@
+import { packageDashboard } from "./package-dashboard.mjs";
 import { packageServer } from "./package-server.mjs";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -10,31 +11,18 @@ const plans = {
     targetSystems: ["Linux", "macOS"],
     capability: "Existing Electron workbench; distribution packaging is not implemented.",
   },
-  dashboard: {
-    distributionPreference: "single-executable",
-    technicalPrototype: {
-      platform: "linux-x64",
-      build: "pnpm prototype:dashboard --node ABSOLUTE_NODE --output ABSOLUTE_FILE",
-      scope: "Complete embedded WebUI technical SEA; automatic help smoke only, runtime validation is separate",
-    },
-    plannedAccess: ["direct-http", "user-https-reverse-proxy"],
-    entry: "apps/dashboard/dist/cli.js",
-    sources: ["apps/dashboard", "apps/web/src/workbench"],
-    capability:
-      "Authenticated source CLI and shared browser workbench implemented with explicit direct HTTP/HTTPS reverse-proxy access. Technical SEA embeds the complete WebUI; formal Dashboard package and installer are not implemented.",
-  },
 };
 const args = process.argv.slice(2);
-if (args[0] === "server") {
+if (args[0] === "server" || args[0] === "dashboard") {
   try {
-    await packageServer(args.slice(1));
+    await (args[0] === "server" ? packageServer : packageDashboard)(args.slice(1));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 2;
   }
 } else if (args.length === 1 && args[0] === "--help") {
   console.info(
-    "Usage: node scripts/package.mjs <desktop|server|dashboard> [--plan]\nServer supports an explicit linux-x64 single-executable build. Other targets only support --plan; no installer is produced.",
+    "Usage: node scripts/package.mjs <desktop|server|dashboard> [--plan]\nServer and Dashboard support explicit linux-x64 single-executable builds. Desktop only supports --plan; no installer is produced.",
   );
 } else if (
   args.length < 1 ||
