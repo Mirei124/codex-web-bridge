@@ -720,3 +720,39 @@ control 在 loss 后变 unknown、晚 applied 及旧 callback 无效、新宿主
 
 本检查点仅完成可信动态核心，独立 Server 的本机 socket、双向认证和 Electron 显式
 绑定仍未实现；当前 attached 前端仍不提供浏览器。下一步 B 实现私有本机 IPC，再接 C。
+
+### B1：私有本机通道与 Node 客户端完成
+
+新增 `@cwb/server-connection/browser-local` Node-only 子入口；普通 HTTP 入口/descriptor
+未改，未引入外部依赖。endpoint 使用执行用户拥有的 0700 canonical 临时目录，UDS 与
+256-bit key 文件均 0600；descriptor 放调用方的私有目录并按 runtime ID 命名。双端
+读取验证类型、无链接、UID、权限、fd/路径 inode 与读取前后属性；socket 在连接及认证
+完成时再次核对。短路径启动前限 100 UTF-8 bytes，不依赖 Linux abstract socket。
+该选择参考 [Node 22 IPC 路径说明](https://nodejs.org/docs/latest-v22.x/api/net.html#ipc-support)，
+不能用编译/路径设计替代 macOS 实机测试。
+
+HMAC 双向证明使用不同方向标签与双方 nonce，并绑定 runtime/host/session；bootstrap
+key 不明文进入帧，认证完成后客户端 key 清零。`prepare(channel)` 在 ready 前安装
+原 BrowserIpcParent，认证后才允许原协议消息，runtime/host 与消息方向始终核对。
+认证会话 ID 与最终 registry generation 分开，final bound ACK 返回后者。长度前缀的
+UTF-8 帧认证前限 16 KiB，认证后限 13 MiB，另限制缓冲/写背压/会话和并发请求。
+人工 RPC 固定为 takeover/finish/review/reconcile，保留业务 intent 身份；reconcile 的
+私有输入使用 operationId。transport RPC ID 单调且不重放；detach 另有固定方法。
+
+seal 拒绝新绑定，对原通道的有效但暂拒 RPC 返回结构化错误，保留原宿主关闭 ACK 路径；
+格式/身份/方向错误会断开对应会话。transport close 本身不声明浏览器已停止，domain
+必须先确认原 close/proof。断连拒绝 pending 请求、清理协议监听并通知订阅者；已断后的
+新订阅不会漏通知。consumer disposal 抛错不跳过其余协议收尾。
+
+Root 用不同 Node 进程、实际 Unix socket 和原 BrowserIpcParent/IpcBrowserHost 验证：
+错误 runtime、权限、descriptor 链接和实际错误 HMAC key 均在 prepare 前拒绝；未认证
+长度头预算拒绝；原 control 与75 万字节中文/emoji snapshot JSON 回执 hash 一致；
+返回 registry 真实 generation；固定 manual 字段/原 operationId、第二宿主拒绝、原
+close/proof、断后新订阅、seal 后仍能确认原关闭，以及 descriptor/key/socket 清理。
+另独立计算 HMAC 并手写认证帧，验证错误 client proof、旧 proof 对新 server nonce 的
+重放拒绝、认证后未知 manual 字段不 dispatch、重复 transport ID 不重放、错误原协议
+方向只断该提供者，以及认证后超预算长度头拒绝。
+
+子 Agent 共享连接 19 项（含 9 项实际 UDS）及类型/构建通过。上述独立夹具使用受控
+Node 宿主和 registry callback，未启动真实 Chromium、模型或跨 UID OS 账户；不称作独立 Server CLI 或 Electron 绑定已经可用。B2 接入实际 runtime/CLI 与
+固定人工 RPC 后，再做 Server 生命周期和 C 的真实本机 Electron 验收。
