@@ -116,3 +116,15 @@ stop seals new binding/manual requests, retains the original channel for close A
 and drains callbacks before releasing transport, HTTP, database and runtime locks.
 Failed confirmation retains the recovery path for an explicit retry. Restart creates
 fresh per-runtime credentials; stale descriptors are not migrated or reused.
+
+## Private worker credential command
+
+`cwb-server service credential-read --data-dir /absolute/private-data --role worker
+--instance-id UUID --token-file /absolute/private-token` is a fixed read-only command
+for a trusted SSH caller. It validates the same ready, healthy worker before and
+after a bounded credential read. It never starts or stops a service. Success emits
+one private JSON receipt containing the token; do not forward or log it in a UI.
+Unsafe permissions, symlinks, wrong identity, malformed credentials or failed
+status checks produce a fixed safe error without paths or credential fragments.
+The remote manager still uses its existing Node reader until the separate explicit
+standalone-launch integration is completed.

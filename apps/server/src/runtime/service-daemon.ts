@@ -1,3 +1,4 @@
+import { credentialOptions, credentialFailure, readPrivateCredential } from "./private-credential.js";
 import { canonicalServerOrigin } from "@cwb/runtime-core";
 import { applicationCommand, currentApplicationEntry } from "./application-entry.js";
 import { createServer, createConnection, type Socket } from "node:net";
@@ -594,9 +595,47 @@ async function launch(options: RuntimeOptions, args: string[]) {
     throw error;
   }
 }
+async function credentialReadCommand(args: string[]) {
+  try {
+    const options = credentialOptions(args);
+    servicePaths(options.dataDir);
+    const inspect = async () => {
+      const discovery = await readServiceDiscovery(options.dataDir);
+      if (!discovery || discovery.role !== "worker" || discovery.instanceId !== options.instanceId)
+        throw Error(credentialFailure);
+      const reply = await serviceRequest(options.dataDir, discovery, "status");
+      if (!reply.ok || reply.status.phase !== "ready" || !reply.status.healthy || reply.status.role !== "worker")
+        throw Error(credentialFailure);
+      return discovery;
+    };
+    const before = await inspect();
+    const token = readPrivateCredential(options.tokenFile);
+    const after = await inspect();
+    if (
+      before.pid !== after.pid ||
+      before.address !== after.address ||
+      before.bind !== after.bind ||
+      before.publicOrigin !== after.publicOrigin
+    )
+      throw Error(credentialFailure);
+    console.info(
+      JSON.stringify({
+        protocolVersion: 1,
+        operation: "credential-read",
+        ok: true,
+        role: "worker",
+        instanceId: options.instanceId,
+        token,
+      }),
+    );
+  } catch {
+    throw Error(credentialFailure);
+  }
+}
 export async function serviceCommand(args: string[]) {
   const operation = args[0],
     rest = args.slice(1);
+  if (operation === "credential-read") return credentialReadCommand(rest);
   if (!["start", "status", "stop", "serve"].includes(operation))
     throw new Error("Usage: service start|status|stop --data-dir ABSOLUTE_PATH");
   if (operation === "serve") {
