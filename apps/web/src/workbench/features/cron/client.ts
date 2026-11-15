@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { CronPlan, CronSnapshot } from "@cwb/runtime-core";
 export type CronBridge = Pick<
@@ -155,7 +156,7 @@ export class CronClient {
     return this.mutate({ kind: "enable", input: { id, enabled } });
   }
   async run(id: string) {
-    return this.mutate({ kind: "run", input: { id, requestId: crypto.randomUUID() } });
+    return this.mutate({ kind: "run", input: { id, requestId: randomId() } });
   }
   async cancel(id: string, runId: string) {
     return this.mutate({ kind: "cancel", input: { id, runId } });
@@ -257,7 +258,7 @@ export class CronClient {
     if (!pending?.observed || this.state.busy) return;
     if (pending.intent.kind === "create") this.advanceDraft(pending.intent.input);
     if (pending.intent.kind === "restored" && this.draft.id === pending.intent.input.id)
-      this.draft = { ...this.draft, id: crypto.randomUUID() };
+      this.draft = { ...this.draft, id: randomId() };
     // Ending uncertainty is not permission to adopt an externally changed edit baseline.
     this.confirmDelete = undefined;
     this.set({ ...this.state, pending: undefined, error: undefined, notice: "已结束本次核对；不会撤销或重发原提交。" });
@@ -268,10 +269,10 @@ export class CronClient {
   }
   private advanceDraft(original: CronDraft) {
     if (JSON.stringify(this.draft) === JSON.stringify(original)) this.draft = this.newDraft();
-    else if (this.draft.id === original.id) this.draft = { ...this.draft, id: crypto.randomUUID() };
+    else if (this.draft.id === original.id) this.draft = { ...this.draft, id: randomId() };
   }
   private newDraft(): CronDraft {
-    return { id: crypto.randomUUID(), name: "", expression: "0 9 * * *", conversationId: "", input: "" };
+    return { id: randomId(), name: "", expression: "0 9 * * *", conversationId: "", input: "" };
   }
   private emit() {
     this.set({ ...this.state });

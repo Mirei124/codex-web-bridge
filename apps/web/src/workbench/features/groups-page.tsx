@@ -1,3 +1,4 @@
+import { randomId } from "../random-id";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { CreateGroupInput, Group, GroupMember } from "@cwb/runtime-core";
@@ -28,8 +29,8 @@ interface RoutingDraft {
   mode: "mentions" | "assistant";
   assistantMemberId?: string;
 }
-const newCreate = (): CreateDraft => ({ id: crypto.randomUUID(), name: "", members: {} });
-const newMessage = (): MessageDraft => ({ id: crypto.randomUUID(), text: "", mentions: [] });
+const newCreate = (): CreateDraft => ({ id: randomId(), name: "", members: {} });
+const newMessage = (): MessageDraft => ({ id: randomId(), text: "", mentions: [] });
 const routing = (group: Group): RoutingDraft => ({
   expectedRevision: group.revision,
   mode: group.mode,
@@ -340,9 +341,9 @@ export function GroupsPage({
                             const next = { ...existing, members: { ...existing.members } };
                             if (event.target.checked)
                               next.members[agent.id] = {
-                                id: crypto.randomUUID(),
+                                id: randomId(),
                                 agentId: agent.id,
-                                conversationId: crypto.randomUUID(),
+                                conversationId: randomId(),
                                 cwd: "",
                               };
                             else delete next.members[agent.id];

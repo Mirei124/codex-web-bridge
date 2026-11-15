@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import type {
   BrowserLayout,
   BrowserPageMetadata,
@@ -137,7 +138,7 @@ export class BrowserClient {
     }
     const panel: NonNullable<BrowserClient["panel"]> = (this.panel = {
       agentId,
-      nonce: crypto.randomUUID(),
+      nonce: randomId(),
       sequence: 0,
       active: true,
       ready: false,
@@ -221,7 +222,7 @@ export class BrowserClient {
       return;
     const input: Takeover = {
       agentId,
-      id: crypto.randomUUID(),
+      id: randomId(),
       expectedRevision: page.state.revision,
       expectedLeaseId: page.state.owner.leaseId,
     };
@@ -253,7 +254,7 @@ export class BrowserClient {
   async confirmReview(agentId: string): Promise<void> {
     const draft = this.state.reviews[agentId];
     if (this.state.busy || !draft?.checked || !draft.basis?.canAcknowledge || draft.compare || draft.request) return;
-    const request = { agentId, requestId: crypto.randomUUID(), fingerprint: draft.basis.fingerprint };
+    const request = { agentId, requestId: randomId(), fingerprint: draft.basis.fingerprint };
     this.reviewDraft(agentId, { request, error: undefined });
     this.update({ busy: true });
     try {
@@ -314,7 +315,7 @@ export class BrowserClient {
     const input: Finish = {
       agentId,
       takeoverId: page.state.takeoverId,
-      requestId: crypto.randomUUID(),
+      requestId: randomId(),
       expectedRevision: page.state.revision,
     };
     await this.control(agentId, { kind: "finish", input });
@@ -441,7 +442,7 @@ export class BrowserClient {
       return;
     const input: Navigation = {
       ...panel.ticket,
-      id: crypto.randomUUID(),
+      id: randomId(),
       expectedTakeoverId: expected?.takeoverId ?? page.state.takeoverId,
       expectedRevision: expected?.revision ?? page.state.revision,
       navigation,

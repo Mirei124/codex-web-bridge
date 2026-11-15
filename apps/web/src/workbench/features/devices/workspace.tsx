@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import { RemoteCron } from "../cron/remote-page";
 import { RemoteEngineConfigurations } from "../engine-configurations/remote-page";
 import { RemoteAgentDocuments } from "../agent-documents/remote-page";
@@ -80,8 +81,8 @@ export function RemoteWorkspace({
       snapshot.engines.find((item) => item.available)?.id === "claude" ? "claude" : "codex",
     ),
     [title, setTitle] = useState("");
-  const [newId, setNewId] = useState(() => crypto.randomUUID());
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [newId, setNewId] = useState(() => randomId());
+  const [requestId, setRequestId] = useState(() => randomId());
   const [selection, setSelection] = useState<RemoteDirectorySelection>();
   const [bindingDrafts, setBindingDrafts] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, string>>({});
@@ -135,8 +136,8 @@ export function RemoteWorkspace({
     if (unknownForm || formBusy) return;
     setFormReviewed(false);
     setPanel(next);
-    setNewId(crypto.randomUUID());
-    setRequestId(crypto.randomUUID());
+    setNewId(randomId());
+    setRequestId(randomId());
     setName("");
     setTitle("");
     setSelection(undefined);
@@ -155,7 +156,7 @@ export function RemoteWorkspace({
           if (mounted.current) {
             setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。"));
             if (!knownRejection(failure)) setUnknownForm(true);
-            else setRequestId(crypto.randomUUID());
+            else setRequestId(randomId());
           }
         },
       )
@@ -164,7 +165,7 @@ export function RemoteWorkspace({
       });
   };
   const checkedExecution = async (id: string, action: "cancel" | "reconcile") => {
-    const requestId = crypto.randomUUID();
+    const requestId = randomId();
     let value: StoredExecution | undefined;
     try {
       value = await client.mutation(target, () =>
@@ -213,9 +214,7 @@ export function RemoteWorkspace({
   );
   const activityBridge = {
     respond: async (response: Parameters<DesktopBridge["respond"]>[0]) => {
-      await client.mutation(target, () =>
-        client.bridge.respondRemote({ ...target, requestId: crypto.randomUUID(), response }),
-      );
+      await client.mutation(target, () => client.bridge.respondRemote({ ...target, requestId: randomId(), response }));
     },
     cancelExecution: (id: string) => checkedExecution(id, "cancel"),
     reconcileExecution: (id: string) => checkedExecution(id, "reconcile"),
@@ -556,7 +555,7 @@ export function RemoteWorkspace({
                 client.mutation(target, () =>
                   client.bridge.selectRemoteEngineConfiguration({
                     ...target,
-                    requestId: crypto.randomUUID(),
+                    requestId: randomId(),
                     agentId: agent.id,
                     configurationId: selected || null,
                   }),
@@ -869,7 +868,7 @@ export function RemoteWorkspace({
                 .mutation(target, () =>
                   client.bridge.changeRemoteDirectory({
                     ...target,
-                    requestId: crypto.randomUUID(),
+                    requestId: randomId(),
                     conversationId: destination,
                     selectionId: value.selectionId,
                   }),

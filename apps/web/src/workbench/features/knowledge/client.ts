@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { KnowledgeDocument, KnowledgeList } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
@@ -97,7 +98,7 @@ export class KnowledgeClient {
       void this.load(id);
   }
   createDraft() {
-    const id = crypto.randomUUID();
+    const id = randomId();
     this.put({ id, text: "# 新文档\n\n", mode: "edit", saving: false });
     this.set({ selectedId: id, loadingDocument: false, documentError: undefined });
   }

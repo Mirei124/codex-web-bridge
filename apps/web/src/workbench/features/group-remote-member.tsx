@@ -1,3 +1,4 @@
+import { randomId } from "../random-id";
 import { useState, useSyncExternalStore } from "react";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
@@ -15,8 +16,8 @@ export interface GroupRemoteDraft {
   unknown?: boolean;
 }
 export const freshRemoteDraft = (): GroupRemoteDraft => ({
-  id: crypto.randomUUID(),
-  conversationId: crypto.randomUUID(),
+  id: randomId(),
+  conversationId: randomId(),
   hostId: "",
   agentId: "",
 });
@@ -130,8 +131,8 @@ export function GroupRemoteMember({
             onChange={(event) =>
               onChange({
                 ...value,
-                id: crypto.randomUUID(),
-                conversationId: crypto.randomUUID(),
+                id: randomId(),
+                conversationId: randomId(),
                 agentId: event.target.value,
               })
             }

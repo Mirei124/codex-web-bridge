@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { CreateProjectInput, Project, ProjectMutation, UpdateProjectInput, Conversation } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
@@ -122,7 +123,7 @@ export class ProjectClient {
     const key = "create:new",
       old = this.state.drafts.get(key);
     if (!old || (old.base && !old.pending && !old.busy))
-      this.put({ key, id: crypto.randomUUID(), name: "", group: "", cwd: "", busy: false });
+      this.put({ key, id: randomId(), name: "", group: "", cwd: "", busy: false });
     return key;
   }
   editDraft(project: Project) {
@@ -188,7 +189,7 @@ export class ProjectClient {
   async save(key: string): Promise<Project | undefined> {
     const draft = this.state.drafts.get(key);
     if (!draft || draft.busy || draft.pending || draft.latest || !draft.name.trim() || !draft.cwd) return;
-    const requestId = crypto.randomUUID();
+    const requestId = randomId();
     const mutation: Mutation = draft.base
       ? {
           kind: "update",
@@ -297,7 +298,7 @@ export class ProjectClient {
       kind: "update",
       input: {
         id: project.id,
-        requestId: crypto.randomUUID(),
+        requestId: randomId(),
         expectedRevision: project.revision,
         archived: !project.archived,
       },
@@ -324,7 +325,7 @@ export class ProjectClient {
   startConversation(project: Project, agentId: string) {
     const old = this.state.conversations.get(project.id);
     if (!old || old.completed)
-      this.putConversation({ id: crypto.randomUUID(), projectId: project.id, agentId, title: "", busy: false });
+      this.putConversation({ id: randomId(), projectId: project.id, agentId, title: "", busy: false });
   }
   private putConversation(draft: ProjectConversationDraft) {
     this.set({ conversations: new Map(this.state.conversations).set(draft.projectId, draft) });

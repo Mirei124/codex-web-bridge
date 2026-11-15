@@ -1,3 +1,4 @@
+import { randomId } from "../random-id";
 import { useEffect, useRef, useState, useId, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, StoredExecution, StoredSteering } from "@cwb/runtime-core";
@@ -205,7 +206,7 @@ export function ConversationView({
           const text = message;
           follow.current = true;
           void run(async () => {
-            await bridge.sendMessage({ id: crypto.randomUUID(), conversationId: conversation.id, input: text });
+            await bridge.sendMessage({ id: randomId(), conversationId: conversation.id, input: text });
             setMessage((current) => (current === text ? "" : current));
           });
         }}
@@ -258,7 +259,7 @@ export function ConversationView({
               onClick={() =>
                 void steerAction.run(async () => {
                   const text = message;
-                  const id = crypto.randomUUID();
+                  const id = randomId();
                   let result: StoredSteering | undefined;
                   let uncertainFailure: unknown;
                   try {

@@ -1,3 +1,4 @@
+import { randomId } from "../random-id";
 import { useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, EngineAvailability } from "@cwb/runtime-core";
@@ -18,7 +19,7 @@ export function CreateAgent({
   onCancel: () => void;
 }) {
   const [name, setName] = useState("");
-  const [id] = useState(() => crypto.randomUUID());
+  const [id] = useState(() => randomId());
   const [engine, setEngine] = useState<"codex" | "claude" | "">(() =>
     engines.some((value) => value.id === "codex" && value.available)
       ? "codex"
@@ -126,7 +127,7 @@ export function CreateConversation({
           if (!cwd) return;
           void run(async () => {
             const conversation = await bridge.createConversation({
-              id: crypto.randomUUID(),
+              id: randomId(),
               agentId: agent.id,
               cwd,
               title: title.trim() || "新会话",

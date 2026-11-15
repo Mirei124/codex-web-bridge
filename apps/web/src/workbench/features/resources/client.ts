@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type {
   AgentResourceSelection,
@@ -84,14 +85,14 @@ export const knownResourceRejection = (error: unknown) =>
   error.statusCode >= 400 &&
   error.statusCode < 500;
 const row = (key = "", existing = false): PrivateRow => ({
-  id: crypto.randomUUID(),
+  id: randomId(),
   key,
   value: "",
   intent: existing ? "keep" : "set",
   existing,
 });
 const fresh = (kind: "skill" | "mcp", transport: "stdio" | "http" = "stdio"): ResourceDraft => ({
-  id: crypto.randomUUID(),
+  id: randomId(),
   kind,
   transport,
   name: "",

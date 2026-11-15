@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import { useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { RemoteHostInput } from "@cwb/runtime-core";
@@ -7,7 +8,7 @@ import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import { knownRejection, type DevicesClient } from "./client";
 const fresh = (): RemoteHostInput => ({
-  id: crypto.randomUUID(),
+  id: randomId(),
   name: "",
   hostname: "",
   apiOrigin: "",

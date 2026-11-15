@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import { useState } from "react";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
@@ -18,8 +19,8 @@ export function RemoteProfileForm({
   onDone: () => void;
   onLock?: (value: boolean) => void;
 }) {
-  const [id] = useState(() => crypto.randomUUID());
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [id] = useState(() => randomId());
+  const [requestId, setRequestId] = useState(() => randomId());
   const [engine, setEngine] = useState<"codex" | "claude">("codex");
   const [name, setName] = useState(""),
     [model, setModel] = useState(""),
@@ -69,7 +70,7 @@ export function RemoteProfileForm({
                 setUnknown(true);
                 onLock?.(true);
               } else {
-                setRequestId(crypto.randomUUID());
+                setRequestId(randomId());
                 onLock?.(false);
               }
             },

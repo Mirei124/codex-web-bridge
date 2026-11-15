@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -167,7 +168,7 @@ export function ResourceEditor({
                         <Button
                           type="button"
                           variant="outline"
-                          onClick={() => patch({ args: [...draft.args, { id: crypto.randomUUID(), value: "" }] })}
+                          onClick={() => patch({ args: [...draft.args, { id: randomId(), value: "" }] })}
                         >
                           添加参数
                         </Button>

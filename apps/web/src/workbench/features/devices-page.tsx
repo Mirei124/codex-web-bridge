@@ -1,3 +1,4 @@
+import { randomId } from "../random-id";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopState } from "@cwb/desktop-contracts";
 import { Button } from "../components/ui/button";
@@ -132,7 +133,7 @@ export function DevicesPage({
   };
   const lifecycle = async (type: "start" | "stop", current: () => boolean) => {
     if (!host) return;
-    const operationId = crypto.randomUUID();
+    const operationId = randomId();
     const result = await client.run(host.id, () =>
       type === "start"
         ? client.bridge.startRemoteHost({

@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import { DevicesClient } from "../devices/client";
@@ -102,7 +103,7 @@ export class RemoteResourcesAdapter {
   ): Promise<T> {
     const generation = this.generation;
     this.check(generation);
-    const requestId = crypto.randomUUID();
+    const requestId = randomId();
     const result = await this.devices.mutation(this.target, () => {
       this.check(generation);
       return call(requestId);

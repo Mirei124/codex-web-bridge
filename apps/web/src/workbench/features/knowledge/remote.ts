@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import type { RemoteMutationResult } from "@cwb/runtime-core";
 import { DevicesClient } from "../devices/client";
@@ -49,7 +50,7 @@ export class RemoteKnowledgeAdapter {
   private async mutate<T>(call: (requestId: string) => Promise<RemoteMutationResult<T>>): Promise<T> {
     const generation = this.generation;
     this.check(generation);
-    const requestId = crypto.randomUUID();
+    const requestId = randomId();
     const result = await this.devices.mutation(this.target, () => {
       this.check(generation);
       return call(requestId);

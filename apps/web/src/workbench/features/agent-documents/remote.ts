@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import { AgentDocumentsClient, type AgentDocumentsBridge } from "./client";
 import { DevicesClient } from "../devices/client";
@@ -16,7 +17,7 @@ export class RemoteAgentDocumentsAdapter {
       saveAgentDocument: async (input) => {
         const generation = this.generation;
         this.check(generation);
-        const requestId = crypto.randomUUID();
+        const requestId = randomId();
         const result = await devices.mutation(this.target, () => {
           this.check(generation);
           return devices.bridge.saveRemoteAgentDocument({ ...this.target, requestId, ...input });

@@ -1,3 +1,4 @@
+import { randomId } from "../../random-id";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type {
   EngineConfigurationSummary,
@@ -37,7 +38,7 @@ export interface Draft {
 }
 export const fresh = (engine: Engine = "codex"): Draft => ({
   engine,
-  id: crypto.randomUUID(),
+  id: randomId(),
   name: "",
   model: "",
   baseUrl: "",
