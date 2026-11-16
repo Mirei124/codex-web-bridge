@@ -67,7 +67,7 @@ status: in_progress
 
 ## Next Step
 
-用户已授权按 `细节优化TODO.md` 开始实际优化，覆盖文件中此前暂缓备注。继续按 docs/implementation/trial-refinement.md 串行完成首次引导/默认 Agent 和目录、直接首聊及首轮后独立模型标题、资源发现/MCP 导入与 Agent 启动提示词管理、消息轨迹、Linux 远端安装和服务控制、同机浏览器多标签。默认设置基础/界面及首聊原子协议已有独立 HTTP、Dashboard、原生 Codex 受控验证；直接首聊界面和自动标题仍在实施，不将未完成各批报告为完成。用户确认首轮回复后总结名称，人工改名后不覆盖。
+用户已授权按 `细节优化TODO.md` 开始实际优化，覆盖文件中此前暂缓备注。继续按 docs/implementation/trial-refinement.md 串行完成首次引导/默认 Agent 和目录、直接首聊及首轮后独立模型标题、资源发现/MCP 导入与 Agent 启动提示词管理、消息轨迹、Linux 远端安装和服务控制、同机浏览器多标签。A批主Server默认设置/首次引导、原子Agent初始化、直接首聊/手动CAS及首轮独立模型标题已完成源码与独立HTTP、Dashboard、双原生受控验收（f34cf06为标题检查点）。设备worker的旧首聊入口仍列入D，B资源库/C消息轨迹/D安装控制/E浏览器多标签继续实施，不把后批报告为完成。用户确认首轮回复后总结名称，人工改名后不覆盖。
 
 Linux Server/Dashboard 单文件与 Electron AppImage 的既有交付证据归 delivery-runtime.md；旧产物不含本轮后续源码修改。macOS arm64 CI 预检已准备但未推送/触发，macOS CLI/DMG、签名/公证与原生 Mac 验收仍待后续。保持 Server 负责业务、HTTP 直连/用户 TLS 反代、仅可信同机 Electron 浏览器、未知不重放、严格串行与退出归属。Memory 整理和额外上下文注入仍到提示词精调时讨论，子话题仍后置，整体 Acceptance 不变。
 
@@ -220,3 +220,5 @@ Linux Server/Dashboard 单文件与 Electron AppImage 的既有交付证据归 d
 - 2026-11-16：用户选择“先准备 macOS CI 流程”。新增仅手动触发的arm64源码预检及独立本地检查，详细入口和边界归delivery-runtime.md；未推送/触发CI、未产出DMG、不声称Mac运行通过。Linux三类正式交付与既定后置范围不变，Acceptance保持未勾选。
 
 - 2026-11-16：用户要求“根据 细节优化TODO.md 做优化”，开始执行原暂缓的十项细节清单；随后确认“首轮回复后总结，手动更改后不覆盖”。分批实施与证据归trial-refinement.md，原始TODO保留。macOS CI未运行/DMG待办与Memory等既定后置范围由原任务继续承接，Acceptance不因当前局部优化勾选。
+
+- 2026-11-16：试用优化A批主Server入口完成：默认设置/首次提示、原子Agent初始化和首聊、手动改名及独立原生标题；代码及独立验收归trial-refinement.md。用户进一步确认E支持网页新标签/登录弹窗、人工期间Agent可做其他工作但不可操作浏览器、交还后系统通知当前执行会话或最近会话并普通排队。其余批次继续，worker首聊联通仍在D，旧交付包未重打，Acceptance不变。
