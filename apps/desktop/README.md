@@ -69,3 +69,16 @@ starts pass the configured port and public origin. Live worker role, instance,
 public origin and private discovery port are checked before credential access.
 Old device registrations missing the required endpoint metadata are rejected
 without migrating or deleting their files.
+
+The internal owned RuntimeHost now accepts two explicit mutually exclusive launch
+forms: existing `{ nodeExecutable, serverEntry }` for source development, or
+`{ launch: { kind: "single-executable", executable } }` for a trusted standalone
+Server. Paths are absolute and passed as literal arguments; standalone launch never
+receives a script argument. Both retain the inherited owned browser IPC handshake,
+private capability and strict shutdown acknowledgement/retry. Electron does not load
+SQLite; the separate Server supplies its own compatible runtime/native module.
+
+This is an internal launch capability, not an Electron package yet. Main/dev still
+use the existing source Node/script setup until a separate packaging checkpoint
+selects trusted bundled resource paths. No installer format or minimum desktop OS
+is implied by this change.

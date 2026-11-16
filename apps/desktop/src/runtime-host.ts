@@ -20,10 +20,8 @@ export class RuntimeStopError extends Error {
 }
 export const isRemoteOnlyShutdownError = (error: unknown): error is RuntimeStopError =>
   error instanceof RuntimeStopError && error.remoteOnly;
-export interface RuntimeHostOptions {
+export interface OwnedRuntimeOptions {
   ownership?: "owned";
-  nodeExecutable: string;
-  serverEntry: string;
   dataDirectory: string;
   tokenFile: string;
   codexExecutable?: string;
@@ -31,6 +29,37 @@ export interface RuntimeHostOptions {
   startupTimeoutMs?: number;
   stopTimeoutMs?: number;
   browserHost?: DesktopBrowserHostPort;
+}
+/** Existing source launches stay explicit; a standalone program never receives a script argument. */
+export type RuntimeHostOptions = OwnedRuntimeOptions &
+  (
+    | { nodeExecutable: string; serverEntry: string; launch?: never }
+    | { launch: { kind: "single-executable"; executable: string }; nodeExecutable?: never; serverEntry?: never }
+  );
+function ownedCommand(options: RuntimeHostOptions): { executable: string; prefix: string[]; standalone: boolean } {
+  const absolute = (value: unknown): value is string =>
+    typeof value === "string" && isAbsolute(value) && !/[\0\r\n]/.test(value);
+  if (!absolute(options.dataDirectory) || !absolute(options.tokenFile))
+    throw operationError("本机服务数据与凭据路径必须为绝对路径。", 400);
+  if (Object.hasOwn(options, "launch")) {
+    const launch = options.launch;
+    if (
+      Object.hasOwn(options, "nodeExecutable") ||
+      Object.hasOwn(options, "serverEntry") ||
+      !launch ||
+      typeof launch !== "object" ||
+      Array.isArray(launch) ||
+      Object.keys(launch).some((key) => !["kind", "executable"].includes(key)) ||
+      launch.kind !== "single-executable" ||
+      !absolute(launch.executable)
+    )
+      throw operationError("本机独立服务启动参数无效；请显式选择互斥的启动方式和绝对程序路径。", 400);
+    return { executable: launch.executable, prefix: [], standalone: true };
+  }
+  if (!absolute(options.nodeExecutable))
+    throw operationError("请设置 CWB_NODE_EXECUTABLE 为系统 Node 的绝对路径。", 400);
+  if (!absolute(options.serverEntry)) throw operationError("本机服务脚本必须为绝对路径。", 400);
+  return { executable: options.nodeExecutable, prefix: [options.serverEntry], standalone: false };
 }
 export class LocalBrowserDetachError extends Error {
   constructor(
@@ -52,7 +81,7 @@ export interface AttachedRuntimeHostOptions {
   browserHost?: never;
   stopTimeoutMs?: never;
 }
-/** Owns an independent system-Node service. No native SQLite module is loaded by Electron. */
+/** Owns a separate Node/script or standalone service; Electron never loads native SQLite. */
 export class RuntimeHost extends WorkbenchApiClient {
   private child?: ChildProcess;
   private browserIpc?: BrowserIpcParent;
@@ -153,27 +182,29 @@ export class RuntimeHost extends WorkbenchApiClient {
       throw new Error("服务连接不可重复启动，请建立新的明确连接。");
     if (this.options.ownership === "attached") return (this.attachedStartup = this.startAttached());
     if (this.child) throw new Error("本机服务不可重复启动，请重新启动应用。");
-    if (!isAbsolute(this.options.nodeExecutable)) {
-      const error = new Error("请设置 CWB_NODE_EXECUTABLE 为系统 Node 的绝对路径。");
-      this.setState({ status: "failed", message: error.message });
+    let program: ReturnType<typeof ownedCommand>;
+    try {
+      program = ownedCommand(this.options);
+    } catch (error) {
+      this.setState({ status: "failed", message: error instanceof Error ? error.message : "本机服务启动参数无效。" });
       throw error;
     }
     for (const [name, value] of [
       ["CWB_CODEX_EXECUTABLE", this.options.codexExecutable],
       ["CWB_CLAUDE_EXECUTABLE", this.options.claudeExecutable],
     ])
-      if (value !== undefined && (!value || !isAbsolute(value))) {
+      if (value !== undefined && (!value || !isAbsolute(value) || /[\0\r\n]/.test(value))) {
         const message = `请设置 ${name} 为引擎的绝对可执行路径。`;
         this.setState({ status: "failed", message });
-        throw new Error(message);
+        throw operationError(message, 400);
       }
     this.starting = true;
     const startupTimeout = this.options.startupTimeoutMs ?? 20_000;
     this.setState({ status: "starting" });
     const child = spawn(
-      this.options.nodeExecutable,
+      program.executable,
       [
-        this.options.serverEntry,
+        ...program.prefix,
         "--data-dir",
         this.options.dataDirectory,
         "--token-file",
@@ -218,10 +249,26 @@ export class RuntimeHost extends WorkbenchApiClient {
     });
     try {
       const address = await new Promise<string>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("本机服务启动超时。请检查 Node 与引擎安装。")), startupTimeout);
+        const timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                program.standalone
+                  ? "本机服务启动超时。请检查独立服务程序与引擎安装。"
+                  : "本机服务启动超时。请检查 Node 与引擎安装。",
+              ),
+            ),
+          startupTimeout,
+        );
         const failed = () => {
           clearTimeout(timer);
-          reject(new Error("本机服务启动失败。请检查系统 Node 版本、引擎与数据目录。"));
+          reject(
+            new Error(
+              program.standalone
+                ? "本机服务启动失败。请检查独立服务程序、引擎与数据目录。"
+                : "本机服务启动失败。请检查系统 Node 版本、引擎与数据目录。",
+            ),
+          );
         };
         child.once("error", failed);
         child.once("exit", failed);
