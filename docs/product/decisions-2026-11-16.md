@@ -22,3 +22,13 @@
 运行职责、独立/owned Server退出、只允许可信同机Electron提供浏览器、未知不重放、
 Memory整理/上下文注入后置等既有决定不变。实施检查点见
 [交付运行时](../implementation/delivery-runtime.md)。
+
+## macOS CI 准备
+
+在说明当前只有Linux执行环境并询问Mac SSH或先准备CI后，用户选择：
+
+> 先准备 macOS CI 流程
+
+先提交手动触发的macOS arm64 CI预检/源码检查流程，获取后续DMG的原生环境证据。
+本次不推送或触发外部构建，不使用签名/登录secret、不发布Release；不把预检报告当
+作DMG产物或完整macOS验收。真实DMG构建、签名/公证与实机体验按后续检查点承接。

@@ -1424,3 +1424,17 @@ AppRun实际构建回归已绿，b2未改其运行时或交互。
 Linux三交付物（Server/Dashboard单文件及Electron AppImage）本批完成。macOS arm64
 CLI与Electron DMG仍待Mac构建/实机或CI环境，不据Linux成功宣称完成。Memory整理/
 上下文注入到提示词精调再确定，子话题等既定后置保持，整体Acceptance未勾选。
+
+## 下一批 F：macOS arm64 CI 预检
+
+用户选择“先准备 macOS CI 流程”。F1先落手动workflow_dispatch、固定macos-15 arm64
+runner及完整commit SHA Actions，Node22.22.1/pnpm11.3.0/frozen lock。真实平台/ABI、
+Xcode工具、SQLite写读、SDK导入和相关源码构建/检查应有独立结果；不跑登录/模型、
+不依赖未审Mac Electron ZIP作GUI证据。可跳过Electron binary下载进行源码编译，不能
+将该编译当成Mac GUI成功。CI短canonical临时目录属于测试配置，不覆盖产品默认
+Mac路径/显示/权限的最终验收范围。
+
+流程只上传明确的预检诊断JSON/日志/摘要，不上传HOME/profile/原生认证、源码dist或
+伪DMG。失败保持非零，不把未实现Darwin打包或被跳过的检查标成已通过。真实Mac执行
+待用户后续手动触发；本轮只本地结构/门禁/模拟诊断验证，不从Linux声称Mac测试绿。
+一个编码子Agent串行，Root独立核对官方runner/action输入和本地校验，绿色提交。
