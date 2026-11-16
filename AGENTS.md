@@ -92,6 +92,9 @@ Web request, packaging, deployment, or settings behavior.
   a fresh private production UI build with verified asset/provenance hashes and original
   dependency declarations; do not reuse stale dist or mix user Vite environment values.
   macOS CLI packages and Electron installers remain separate pending targets.
+  Electron Linux delivery is AppImage with a Debian 12 / Ubuntu 22.04+ target baseline
+  and bundled native agent-browser; macOS arm64 follows as DMG. Preserve sandboxing
+  and verify actual platform behavior before claiming these delivery targets complete.
 - Engine configuration is owned by the application. Initialization may explicitly
   import existing native Codex/Claude configuration; later changes affect only
   application-managed data, without continuous synchronization or native config

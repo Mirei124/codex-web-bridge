@@ -1294,3 +1294,22 @@ E0源码提交44cb7ba；Desktop33files/153tests、production build、全仓格�
 13workspace类型和diffcheck通过。永久回归含真实子进程IPC、第一次shutdownFailed
 保持存活/第二次退出、含中文与$()的字面程序路径，以及非法混合/缺失/控制字符
 参数在spawn与数据写入前400拒绝。
+
+### E1 已确认交付范围及串行计划
+
+用户先“按建议，之后再打包为dmg”，随后明确“linux的话打包成appimage吧”。因此
+Linux最终产物改为AppImage，Debian12/Ubuntu22.04+目标基线、内置native agent-browser
+不变；macOS arm64后续DMG。正式决定归product/decisions-2026-11-16.md。
+
+1. E1a 私有fresh生产main/preload/desktop-only UI闭包与受限资源布局；复用既有UI
+   provenance/环境隔离约束，排除Dashboard/demo/map和开发目录fallback。packaged模式
+   只使用随包Server/native helper，开发入口保持显式Node/script设置。先完成可独立
+   测试的资源与启动接线，AppImage发布入口继续gate，绿色提交后再下一块。
+2. E1b 审核官方Electron45.2.3、Node22 Server、agent-browser0.38.2及AppImage工具
+   输入与原始声明；生成AppDir、desktop entry/图标及AppImage，固定hash/清单和新目录
+   no-clobber发布。中间AppDir用于验收，不将其称为已完成AppImage。不得以系统Electron
+   或全局npm shim替换受审输入，不默认加--no-sandbox或通过系统全局设置禁用sandbox。
+3. Root以最终hash验证无源码/系统Node路径运行、双原生CLI受控执行/浏览器接管与
+   owned严格退出、attached不停止primary、重启/数据路径及发布边界；分别检查实际
+   图形环境与Debian12/Ubuntu22.04依赖、AppImage挂载/提取回退边界。只有检查通过的
+   平台行为可声明完成，不擅自部署用户主机、签名/外部发布或增加自动更新。

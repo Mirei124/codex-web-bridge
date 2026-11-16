@@ -95,3 +95,5 @@ Electron链路见[ChatGPT登录导入](../implementation/chatgpt-auth-import.md)
 Electron（Linux/macOS）、独立 Server CLI 和 Dashboard CLI 浏览器工作台。先完成结构与
 打包脚手架、旧版清理，再讨论具体交付和 Web 能力。
 [本轮决定](decisions-2026-11-15.md) · [结构整理](../implementation/delivery-reorganization.md)。
+
+- 2026-11-16：[Electron交付决定](decisions-2026-11-16.md) 确认Linux AppImage（覆盖同轮目录压缩包建议）、Debian12/Ubuntu22.04+、内置agent-browser；macOS后续DMG。

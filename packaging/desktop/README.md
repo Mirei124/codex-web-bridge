@@ -7,5 +7,7 @@ Target architectures: Linux x64 and macOS arm64. The existing host remains `apps
 current boundary; packaging without `--plan` fails because no installer is implemented.
 The reference Demo and old Bridge are excluded from this delivery plan.
 
-Package formats, minimum OS versions, dependency bundling and
-signing are undecided. A successful source build does not verify an installable release.
+Confirmed delivery: Linux x64 AppImage, targeting Debian 12 / Ubuntu 22.04 and newer,
+with native agent-browser bundled and Electron providing Chromium. macOS arm64 follows
+as DMG. Codex/Claude CLI and login remain user-provided. Signing/notarization and actual
+platform verification remain pending; a source build is not an installable release.
