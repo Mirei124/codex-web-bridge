@@ -1257,3 +1257,40 @@ Server和浏览器必要helper，保留原始声明与hash/ELF依赖证据；产
 Node或开发目录。浏览器继续仅可信同机Electron提供，CLI/账号由用户准备。格式、
 最低系统及helper随包策略仍需结合确认和实际依赖核对，不提前宣称完整安装包已完成。
 一个编码子Agent串行，Root独立验收/文档；绿色检查点分别提交，不纳入用户TODO。
+
+### E0 验收：owned Server 单文件与目标 Electron 兼容
+
+RuntimeHost已增加互斥的single-executable owned启动方式，源码Node/script入口保留。
+分支与路径在spawn前验证，独立程序不再接收script参数。保持原私有Node IPC、browser
+capability和严格停止；main尚未选择正式packaged路径，package:desktop仍未实现。
+
+- 自有临时原型以最终c0c5… Server SEA直接stdio IPC启动，子进程PATH无Node，生产
+  BrowserIpcParent hello/ready/primary身份/capability通过。host首次拒绝关闭时Server
+  发shutdownFailed且继续存活，第二次确认后exit0，夹具数据清理。
+- Root独立以官方Electron45.2.3内嵌Node24.22.2作为测试父进程，运行生产RuntimeHost
+  single-executable分支→Node22 Server SEA。空PATH启动、owned/native状态与snapshot、
+  首次stop失败后serviceOnline及HTTP保留、再次确认严格停止/cap降readonly均通过。
+  此探针使用受控browser port，没有真实窗口；ELECTRON_RUN_AS_NODE只用于该QA父进程，
+  产品启动子进程清除此变量，不引入该模式或Electron SQLite ABI加载作为产品路线。
+- 另以目标官方Electron45.2.3真实生产main连接独立Server，验证私有绑定不进renderer、
+  Codex/Claude原生网页工具/PNG、接管后同原生线程/同WebContents续行、退出仅解绑、
+  primary在途任务及后续Cron继续。受控模型/测试账号、自有测试网页；原生弹窗由
+  fixture选按钮，人工内容由fixture JS填写。测试显式--no-sandbox，不能据此声称正式
+  分发sandbox配置、OS键鼠、无源码安装或系统基线已验。进程与临时测试数据已清理。
+
+目标Electron原始发行包已从官方发布取得，完整ZIP SHA256为
+`a87fe741f6d121285117e574da6c9a2e65210d410123bbc04713b099add0263b`，
+与[官方SHASUMS256](https://github.com/electron/electron/releases/download/v45.2.3/SHASUMS256.txt)
+一致，实际版本45.2.3/Node24.22.2/Linux x64。全6个ELF符号初审最高GLIBC2.25，
+发行包含完整Electron LICENSE与Chromium声明；仍需GTK/NSS/图形会话/sandbox等实际
+系统依赖验收，不将符号下界直接当兼容系统保证。宿主Electron44不再冒充目标版本。
+[官方分发说明](https://www.electronjs.org/docs/latest/tutorial/application-distribution/)
+作为后续目录布局参考；本检查点不生成正式Electron发行物。
+
+格式（目录压缩包/AppImage/deb）、Linux兼容基线和agent-browser原生helper随包策略
+尚待用户回答，独立技术接线先完成，不代选这些产品交付要求。
+
+E0源码提交44cb7ba；Desktop33files/153tests、production build、全仓格式/
+13workspace类型和diffcheck通过。永久回归含真实子进程IPC、第一次shutdownFailed
+保持存活/第二次退出、含中文与$()的字面程序路径，以及非法混合/缺失/控制字符
+参数在spawn与数据写入前400拒绝。
