@@ -661,6 +661,38 @@ export abstract class WorkbenchApiClient extends EventEmitter {
   async deleteSkillResource(id: string): Promise<void> {
     await this.call("DELETE", `/resources/skills/${encodeURIComponent(id)}`);
   }
+  previewNativeMcpImport(
+    input: Parameters<DesktopBridge["previewNativeMcpImport"]>[0],
+  ): ReturnType<DesktopBridge["previewNativeMcpImport"]> {
+    return this.call("POST", "/resources/mcp-imports/preview", input);
+  }
+  confirmNativeMcpImport(id: string): ReturnType<DesktopBridge["confirmNativeMcpImport"]> {
+    return this.call("POST", `/resources/mcp-imports/${encodeURIComponent(id)}/confirm`);
+  }
+  nativeMcpImportReceipt(id: string): ReturnType<DesktopBridge["nativeMcpImportReceipt"]> {
+    return this.call("GET", `/resources/mcp-imports/${encodeURIComponent(id)}`);
+  }
+  previewRemoteMcpImport(
+    input: Parameters<DesktopBridge["previewRemoteMcpImport"]>[0],
+  ): ReturnType<DesktopBridge["previewRemoteMcpImport"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/resources/mcp-imports/preview`, body);
+  }
+  confirmRemoteMcpImport(
+    input: Parameters<DesktopBridge["confirmRemoteMcpImport"]>[0],
+  ): ReturnType<DesktopBridge["confirmRemoteMcpImport"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/resources/mcp-imports/confirm`, body);
+  }
+  remoteMcpImportReceipt(
+    input: Parameters<DesktopBridge["remoteMcpImportReceipt"]>[0],
+  ): ReturnType<DesktopBridge["remoteMcpImportReceipt"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/mcp-imports/${encodeURIComponent(input.previewId)}?${query}`,
+    );
+  }
   nativeResourceDiscovery(): ReturnType<DesktopBridge["nativeResourceDiscovery"]> {
     return this.call("GET", "/resources/native-discovery");
   }

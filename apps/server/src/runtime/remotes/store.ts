@@ -185,6 +185,7 @@ export class RemoteHostStore {
       | "requestHash"
       | "nativeRequestHash"
       | "engineImport"
+      | "mcpImport"
       | "cronManual"
     >,
   ) {

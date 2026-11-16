@@ -126,6 +126,17 @@ export function makeBridge(snapshot = emptySnapshot()) {
       },
     ),
     deleteSkillResource: vi.fn(async (_id: string) => {}),
+    chooseNativeMcpFile: vi.fn<DesktopBridge["chooseNativeMcpFile"]>(async () => undefined),
+    previewNativeMcpImport: vi.fn<DesktopBridge["previewNativeMcpImport"]>(async () => {
+      throw Error("Import fixture not configured");
+    }),
+    confirmNativeMcpImport: vi.fn<DesktopBridge["confirmNativeMcpImport"]>(async () => {
+      throw Error("Import fixture not configured");
+    }),
+    nativeMcpImportReceipt: vi.fn<DesktopBridge["nativeMcpImportReceipt"]>(async (previewId) => ({
+      state: "not_found",
+      previewId,
+    })),
     nativeResourceDiscovery: vi.fn(async (): ReturnType<DesktopBridge["nativeResourceDiscovery"]> => ({
       initialized: false,
       sources: [],

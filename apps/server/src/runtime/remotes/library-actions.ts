@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 const requireHash = (text: string) => createHash("sha256").update(text).digest("hex");
 import { agentDocumentReply } from "./agent-document-replies.js";
 import type { RemoteAction } from "@cwb/runtime-core";
+import { isNativeMcpImportReceipt } from "@cwb/runtime-core";
 import { record, uuid, RemoteError } from "./types.js";
 import { skillReply, mcpReply, selectionReply, documentReply } from "./library-replies.js";
 function object(v: unknown, keys: string[]) {
@@ -14,6 +15,7 @@ const needId = (v: unknown): string => {
   return v;
 };
 export const libraryActions = new Set<RemoteAction>([
+  "confirmMcpImport",
   "saveAgentDocument",
   "createSkill",
   "updateSkill",
@@ -32,6 +34,16 @@ export function libraryAction(
   selected?: (id: string, purpose?: "cwd" | "skill") => string,
 ) {
   const target = () => needId(parameter);
+  if (action === "confirmMcpImport") {
+    const value = object(input, ["source", "previewId"]);
+    if (!["codex", "claude"].includes(value.source as string) || !uuid(value.previewId))
+      throw new RemoteError("MCP 预览身份无效。", 400);
+    return {
+      path: `/resources/mcp-imports/${value.previewId}/confirm`,
+      body: undefined,
+      target: value.previewId as string,
+    };
+  }
   if (action === "saveAgentDocument") {
     const v = object(input, ["field", "expectedHash", "text"]);
     if (
@@ -110,6 +122,16 @@ export function libraryAction(
   throw new RemoteError("不支持的资源动作。", 400);
 }
 export function libraryResult(action: RemoteAction, target: string, value: unknown, input?: unknown) {
+  if (action === "confirmMcpImport") {
+    if (
+      !isNativeMcpImportReceipt(value) ||
+      value.state !== "confirmed" ||
+      value.previewId !== target ||
+      value.source !== (input as { source: string }).source
+    )
+      throw new RemoteError("远端 MCP 确认回执无效。", 502);
+    return structuredClone(value);
+  }
   if (action === "saveAgentDocument") {
     const v = object(input, ["field", "expectedHash", "text"]),
       result = agentDocumentReply(value, v.field as "prompt" | "memory");

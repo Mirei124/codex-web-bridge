@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sourceKind, type EngineSourceKind } from "../engine-configuration/sources.js";
 import { enginePreviewReply } from "./engine-replies.js";
 import { record, uuid, RemoteError } from "./types.js";
+import { isNativeMcpImportPreview, type NativeMcpSource } from "@cwb/runtime-core";
 interface Context {
   hostId: string;
   instanceId: string;
@@ -24,11 +25,28 @@ const bad = (): never => {
 export class RemoteEngineCapabilities {
   private sources = new Map<string, Source>();
   private previews = new Map<string, Preview>();
+  private mcpPreviews = new Map<string, Context & { source: NativeMcpSource; expiresAt: number }>();
   constructor(private readonly now: () => number) {}
   clear(hostId: string, generation: string) {
+    for (const [id, value] of this.mcpPreviews)
+      if (value.hostId === hostId && value.generation === generation) this.mcpPreviews.delete(id);
     for (const [id, v] of this.sources) if (v.hostId === hostId && v.generation === generation) this.sources.delete(id);
     for (const [id, v] of this.previews)
       if (v.hostId === hostId && v.generation === generation) this.previews.delete(id);
+  }
+  mcpPreview(value: unknown, ctx: Context, source: NativeMcpSource) {
+    if (!isNativeMcpImportPreview(value) || value.source !== source)
+      throw new RemoteError("远端 MCP 预览回执无效。", 502);
+    for (const [id, old] of this.mcpPreviews) if (old.expiresAt <= this.now()) this.mcpPreviews.delete(id);
+    if (this.mcpPreviews.size >= 100) throw new RemoteError("待确认 MCP 预览过多。", 429);
+    this.mcpPreviews.set(this.previewKey(ctx, value.id), { ...ctx, source, expiresAt: this.now() + 5 * 60_000 });
+    return structuredClone(value);
+  }
+  authorizeMcp(previewId: unknown, ctx: Context, source: NativeMcpSource) {
+    if (!uuid(previewId)) bad();
+    const value = this.mcpPreviews.get(this.previewKey(ctx, previewId as string));
+    if (!value || value.generation !== ctx.generation || value.source !== source || value.expiresAt <= this.now())
+      bad();
   }
   private previewKey(ctx: Context, id: string) {
     return `${ctx.hostId}:${ctx.instanceId}:${id}`;

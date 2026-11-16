@@ -855,6 +855,64 @@ it("imports remote native sources through dedicated grants, edits private profil
   expect(JSON.stringify(manager.runtimeOperations(f.hostId, f.instanceId))).not.toContain(secret);
   expect(JSON.stringify(manager.runtimeOperations(f.hostId, f.instanceId))).not.toContain("/private/route");
 });
+it.each(["lost", "malformed"])(
+  "isolates native MCP purposes and persists original receipt indexes after a %s confirmation acknowledgement",
+  async (fault) => {
+    const f = await setup(),
+      path = join(f.root, "mcp-native.json"),
+      privateValue = "MCP_PRIVATE_SOURCE_VALUE";
+    await writeFile(
+      path,
+      JSON.stringify({ mcpServers: { fixture: { command: "must-not-run", env: { KEY: privateValue } } } }),
+    );
+    const provider = await f.manager.selectEngineSource(f.hostId, f.instanceId, "claude-config", path),
+      selected = await f.manager.selectEngineSource(f.hostId, f.instanceId, "claude-mcp", path);
+    await expect(
+      f.manager.previewMcpImport(f.hostId, f.instanceId, { source: "claude", selectionId: provider.selectionId }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    await expect(
+      f.manager.previewMcpImport(f.hostId, f.instanceId, { source: "codex", selectionId: selected.selectionId }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    const preview = await f.manager.previewMcpImport(f.hostId, f.instanceId, {
+      source: "claude",
+      selectionId: selected.selectionId,
+    });
+    expect(JSON.stringify(preview)).not.toContain(privateValue);
+    const requestId = randomUUID(),
+      input = { source: "claude", previewId: preview.id },
+      originalFetch = globalThis.fetch;
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      const response = await originalFetch(url, init);
+      if (init?.method === "POST" && String(url).endsWith(`/resources/mcp-imports/${preview.id}/confirm`))
+        if (fault === "lost") throw Error("lost ACK");
+        else return Response.json({ ...(await response.json()), rawSecret: privateValue });
+      return response;
+    });
+    expect(
+      (await f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "confirmMcpImport", input)).operation.state,
+    ).toBe("unknown");
+    await f.manager.connect(f.hostId, "fixture-ssh-password");
+    expect((await f.manager.runtimeMcpImportReceipt(f.hostId, f.instanceId, preview.id)).state).toBe("confirmed");
+    expect(
+      (await f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "confirmMcpImport", input)).operation.state,
+    ).toBe("unknown");
+    expect(
+      spy.mock.calls.filter(
+        ([url, init]) =>
+          init?.method === "POST" && String(url).endsWith(`/resources/mcp-imports/${preview.id}/confirm`),
+      ),
+    ).toHaveLength(1);
+    const reopened = new RemoteHostStore(f.managerDir),
+      journal = reopened.runtimeOperations(f.hostId);
+    expect(journal.find((item) => item.requestId === requestId)).toMatchObject({
+      mcpImport: { source: "claude", previewId: preview.id },
+    });
+    expect(JSON.stringify(journal)).not.toContain(privateValue);
+    await expect(
+      f.manager.previewMcpImport(f.hostId, f.instanceId, { source: "claude", selectionId: selected.selectionId }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  },
+);
 
 it("keeps Cron bodies exact, journals only original identities and reads manual receipts without replaying malformed-success writes", async () => {
   const f = await setup("word"),

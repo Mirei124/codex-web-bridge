@@ -3,10 +3,9 @@ import { PrimarySources } from "./primary-sources.js";
 import type { DesktopState, PrimarySourcePurpose } from "@cwb/desktop-contracts";
 const grants = () =>
   Object.fromEntries(
-    ["cwd", "skill", "codex-config", "claude-config", "codex-auth", "ssh-identity"].map((purpose) => [
-      purpose,
-      new Set<string>(),
-    ]),
+    ["cwd", "skill", "codex-config", "claude-config", "codex-auth", "ssh-identity", "codex-mcp", "claude-mcp"].map(
+      (purpose) => [purpose, new Set<string>()],
+    ),
   ) as Record<PrimarySourcePurpose, Set<string>>;
 it("uses purpose-fixed routes and distinct grants, invalidating on loss and rejecting late selections", async () => {
   let state: DesktopState = { status: "ready", ownership: "attached", instanceId: "instance-a" };

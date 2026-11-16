@@ -83,6 +83,15 @@ export function registerRemoteHandlers(
   handle("workbench:remote-native-resource-discovery", (value) =>
     host.remoteNativeResourceDiscovery(remoteLibraryInput(value, "remoteNativeResourceDiscovery")),
   );
+  handle("workbench:preview-remote-mcp-import", (value) =>
+    host.previewRemoteMcpImport(remoteEngineInput(value, "previewRemoteMcpImport")),
+  );
+  handle("workbench:confirm-remote-mcp-import", (value) =>
+    host.confirmRemoteMcpImport(remoteEngineInput(value, "confirmRemoteMcpImport")),
+  );
+  handle("workbench:remote-mcp-import-receipt", (value) =>
+    host.remoteMcpImportReceipt(remoteEngineInput(value, "remoteMcpImportReceipt")),
+  );
   handle("workbench:remote-mcp", (value) => host.remoteMcp(remoteLibraryInput(value, "remoteMcp")));
   handle("workbench:remote-skill-source", (value) =>
     host.remoteSkillSource(remoteLibraryInput(value, "remoteSkillSource")),

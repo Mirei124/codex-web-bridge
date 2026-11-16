@@ -1,5 +1,14 @@
 import type { DesktopState, PrimarySourcePurpose, PrimarySourceListing } from "@cwb/desktop-contracts";
-const purposes = ["cwd", "skill", "codex-config", "claude-config", "codex-auth", "ssh-identity"] as const;
+const purposes = [
+  "cwd",
+  "skill",
+  "codex-config",
+  "claude-config",
+  "codex-auth",
+  "codex-mcp",
+  "claude-mcp",
+  "ssh-identity",
+] as const;
 const fail = (message = "执行设备来源参数无效。", statusCode = 400): never => {
   throw Object.assign(Error(message), { statusCode });
 };
@@ -57,7 +66,8 @@ export class PrimarySources {
       query = new URLSearchParams();
     if (input.path !== undefined) query.set("path", input.path);
     if (input.cursor !== undefined) query.set("cursor", input.cursor);
-    if (["codex-config", "claude-config", "codex-auth"].includes(input.purpose)) query.set("kind", input.purpose);
+    if (["codex-config", "claude-config", "codex-auth", "codex-mcp", "claude-mcp"].includes(input.purpose))
+      query.set("kind", input.purpose);
     const data = await this.request("GET", `${this.route(input.purpose)}?${query}`);
     const instanceId = check();
     if (!data || typeof data !== "object") fail("Server 来源回执无效。", 502);
@@ -106,7 +116,7 @@ export class PrimarySources {
   async select(value: unknown) {
     const input = primarySourceInput(value, true),
       check = this.fence();
-    const engine = ["codex-config", "claude-config", "codex-auth"].includes(input.purpose);
+    const engine = ["codex-config", "claude-config", "codex-auth", "codex-mcp", "claude-mcp"].includes(input.purpose);
     const data = await this.request("POST", `${this.route(input.purpose)}/select`, {
       path: input.path,
       ...(engine ? { kind: input.purpose } : {}),

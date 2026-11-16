@@ -48,6 +48,7 @@ export interface RemoteOperation {
   runtime?: RemoteRuntime;
 }
 export type RemoteAction =
+  | "confirmMcpImport"
   | "createCronPlan"
   | "updateCronPlan"
   | "setCronPlanEnabled"
@@ -104,6 +105,7 @@ export interface RemoteMutation {
   /** Non-secret original confirmation identity survives disconnect/restart for GET-only recovery. */
   cronManual?: { planId: string; manualRequestId: string };
   engineImport?: { engine: "codex" | "claude"; previewId: string; configurationId?: string };
+  mcpImport?: { source: "codex" | "claude"; previewId: string };
   /** Explicit remote rejection classification; absent for unconfirmed outcomes. */
   statusCode?: number;
   state: "sending" | "accepted" | "rejected" | "unknown";
@@ -144,7 +146,7 @@ export interface RemoteReview {
   resolvedAt?: string;
 }
 
-export type RemoteEngineSourceKind = "codex-config" | "claude-config" | "codex-auth";
+export type RemoteEngineSourceKind = "codex-config" | "claude-config" | "codex-auth" | "codex-mcp" | "claude-mcp";
 export interface RemoteEngineSourceSelection {
   selectionId: string;
   hostId: string;

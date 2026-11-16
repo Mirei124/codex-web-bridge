@@ -5,6 +5,7 @@ import { registerRemoteHandlers } from "./remote-handlers.js";
 import type { WorkbenchApiClient } from "./api-client.js";
 import type { DesktopState, PrimarySourcePurpose } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
+import { isNativeMcpImportPreview, isNativeMcpImportReceipt } from "@cwb/runtime-core";
 import { workspaceInput } from "./workspace-policy.js";
 import {
   groupId,
@@ -65,6 +66,9 @@ export function createWorkbenchBroker(options: {
   const groupRemoteSelections = new Map<string, RemoteDirectorySelection>();
   const selectedDirectories = new Set<string>();
   const selectedSkillDirectories = new Set<string>();
+  const selectedCodexMcp = new Set<string>(),
+    selectedClaudeMcp = new Set<string>(),
+    authorizedMcpPreviews = new Set<string>();
   const selectedNativeConfigs = new Set<string>(),
     selectedNativeAuthFiles = new Set<string>(),
     authorizedImportPreviews = new Set<string>(),
@@ -82,6 +86,8 @@ export function createWorkbenchBroker(options: {
       "codex-auth": selectedNativeAuthFiles,
       "claude-config": selectedClaudeConfigs,
       "ssh-identity": selectedSshIdentities,
+      "codex-mcp": selectedCodexMcp,
+      "claude-mcp": selectedClaudeMcp,
     },
   );
   const onState = (state: DesktopState) => {
@@ -90,6 +96,7 @@ export function createWorkbenchBroker(options: {
       authorizedImportPreviews.clear();
       authorizedChatgptPreviews.clear();
       authorizedClaudePreviews.clear();
+      authorizedMcpPreviews.clear();
       groupRemoteSelections.clear();
     }
   };
@@ -168,6 +175,58 @@ export function createWorkbenchBroker(options: {
   );
   handle("workbench:delete-skill-resource", (value) => host.deleteSkillResource(engineConfigurationId(value)));
   handle("workbench:native-resource-discovery", () => host.nativeResourceDiscovery());
+  const mcpSource = (value: unknown): "codex" | "claude" => {
+    if (value !== "codex" && value !== "claude")
+      throw Object.assign(Error("请选择 MCP 原生来源。"), { statusCode: 400 });
+    return value;
+  };
+  handle("workbench:choose-native-mcp-file", async (value) => {
+    const source = mcpSource(value),
+      check = sources.capture(),
+      path = await choose(source === "codex" ? "codex-mcp" : "claude-mcp");
+    check();
+    if (path) {
+      const grants = source === "codex" ? selectedCodexMcp : selectedClaudeMcp;
+      if (grants.size >= 200) grants.delete(grants.values().next().value!);
+      grants.add(path);
+    }
+    return path;
+  });
+  handle("workbench:preview-native-mcp-import", async (value) => {
+    const check = sources.capture();
+    if (
+      !value ||
+      typeof value !== "object" ||
+      Array.isArray(value) ||
+      Object.keys(value).some((key) => !["source", "path"].includes(key))
+    )
+      throw Object.assign(Error("MCP 来源请求无效。"), { statusCode: 400 });
+    const input = value as { source?: unknown; path?: unknown },
+      source = mcpSource(input.source);
+    if (typeof input.path !== "string" || !(source === "codex" ? selectedCodexMcp : selectedClaudeMcp).has(input.path))
+      throw Object.assign(Error("请通过专用 MCP 文件选择器授权当前执行设备来源。"), { statusCode: 400 });
+    if (authorizedMcpPreviews.size >= 100) throw Object.assign(Error("待确认 MCP 预览过多。"), { statusCode: 429 });
+    const preview = await host.previewNativeMcpImport({ source, path: input.path });
+    check();
+    if (!isNativeMcpImportPreview(preview) || preview.source !== source)
+      throw Object.assign(Error("MCP 预览回执无效。"), { statusCode: 502 });
+    authorizedMcpPreviews.add(preview.id);
+    return preview;
+  });
+  handle("workbench:confirm-native-mcp-import", async (value) => {
+    const previewId = nativeImportPreviewId(value, authorizedMcpPreviews),
+      receipt = await host.confirmNativeMcpImport(previewId);
+    if (!isNativeMcpImportReceipt(receipt) || receipt.state !== "confirmed" || receipt.previewId !== previewId)
+      throw Object.assign(Error("MCP 确认结果需只读核对，不能重复提交。"), { statusCode: 502 });
+    return receipt;
+  });
+  handle("workbench:native-mcp-import-receipt", async (value) => {
+    const previewId = engineConfigurationId(value),
+      receipt = await host.nativeMcpImportReceipt(previewId);
+    if (!isNativeMcpImportReceipt(receipt) || receipt.previewId !== previewId)
+      throw Object.assign(Error("MCP 回执核对无效。"), { statusCode: 502 });
+    return receipt;
+  });
   handle("workbench:mcp-resources", () => host.mcpResources());
   handle("workbench:create-mcp-resource", (value) => host.createMcpResource(mcpResourceInput(value)));
   handle("workbench:update-mcp-resource", (value) => host.updateMcpResource(mcpResourceInput(value, true)));
@@ -316,6 +375,7 @@ export function createWorkbenchBroker(options: {
       authorizedImportPreviews.clear();
       authorizedChatgptPreviews.clear();
       authorizedClaudePreviews.clear();
+      authorizedMcpPreviews.clear();
       groupRemoteSelections.clear();
       host.off("state", onState);
       disposeRemotes();

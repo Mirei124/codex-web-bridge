@@ -338,22 +338,26 @@ if (!app.requestSingleInstanceLock()) {
                   ? "选择 Skill 原目录"
                   : purpose === "ssh-identity"
                     ? "选择 SSH 本机身份文件"
-                    : purpose === "codex-config"
-                      ? "选择原生 Codex config.toml"
-                      : purpose === "claude-config"
-                        ? "选择原生 Claude settings.json"
-                        : "选择原生 Codex auth.json",
+                    : purpose === "codex-mcp"
+                      ? "选择 Codex MCP 配置文件"
+                      : purpose === "claude-mcp"
+                        ? "选择 Claude MCP JSON 文件（通常为 ~/.claude.json）"
+                        : purpose === "codex-config"
+                          ? "选择原生 Codex config.toml"
+                          : purpose === "claude-config"
+                            ? "选择原生 Claude settings.json"
+                            : "选择原生 Codex auth.json",
             properties: directory
               ? ["openDirectory"]
-              : purpose === "ssh-identity"
+              : purpose === "ssh-identity" || purpose === "codex-mcp" || purpose === "claude-mcp"
                 ? ["openFile", "showHiddenFiles"]
                 : ["openFile"],
             ...(!directory && purpose !== "ssh-identity"
               ? {
                   filters: [
                     {
-                      name: purpose === "codex-config" ? "TOML 配置" : "JSON 配置",
-                      extensions: [purpose === "codex-config" ? "toml" : "json"],
+                      name: purpose === "codex-config" || purpose === "codex-mcp" ? "TOML 配置" : "JSON 配置",
+                      extensions: [purpose === "codex-config" || purpose === "codex-mcp" ? "toml" : "json"],
                     },
                   ],
                 }

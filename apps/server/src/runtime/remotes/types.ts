@@ -143,6 +143,7 @@ export function validRuntime(value: unknown): value is RemoteRuntime {
 }
 
 export const remoteActions = [
+  "confirmMcpImport",
   "createCronPlan",
   "updateCronPlan",
   "setCronPlanEnabled",
@@ -192,6 +193,7 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
           "requestHash",
           "nativeRequestHash",
           "engineImport",
+          "mcpImport",
           "cronManual",
           "statusCode",
           "state",
@@ -202,6 +204,7 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
         ].includes(key),
     ) ||
     !validEngineImportReference(value) ||
+    !validMcpImportReference(value) ||
     !validCronManualReference(value) ||
     !uuid(value.requestId) ||
     !uuid(value.hostId) ||
@@ -301,6 +304,17 @@ function validEngineImportReference(value: Record<string, unknown>): boolean {
   return value.action === "confirmEngineImport"
     ? v.configurationId === undefined && value.target === v.previewId
     : v.engine === "codex" && uuid(v.configurationId) && value.target === v.configurationId;
+}
+function validMcpImportReference(value: Record<string, unknown>) {
+  const reference = value.mcpImport;
+  if (value.action !== "confirmMcpImport") return reference === undefined;
+  return (
+    record(reference) &&
+    Object.keys(reference).every((key) => ["source", "previewId"].includes(key)) &&
+    ["codex", "claude"].includes(reference.source as string) &&
+    uuid(reference.previewId) &&
+    reference.previewId === value.target
+  );
 }
 
 function validCronManualReference(value: Record<string, unknown>): boolean {

@@ -2,7 +2,7 @@ import { listSourceFiles } from "../source-files.js";
 import { isAbsolute } from "node:path";
 import { readMarkdown } from "../markdown-files.js";
 import { EngineConfigurationError } from "./types.js";
-export const engineSourceKinds = ["codex-config", "claude-config", "codex-auth"] as const;
+export const engineSourceKinds = ["codex-config", "claude-config", "codex-auth", "codex-mcp", "claude-mcp"] as const;
 export type EngineSourceKind = (typeof engineSourceKinds)[number];
 export function sourceKind(value: unknown): EngineSourceKind {
   if (!engineSourceKinds.includes(value as EngineSourceKind))

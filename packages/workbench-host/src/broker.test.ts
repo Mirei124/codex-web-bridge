@@ -54,6 +54,34 @@ it("keeps unknown upstream failures unknown and rejects invalid input before dis
     broker.close();
   }
 });
+it("requires MCP-purpose grants per session and revokes confirmation authority after connection loss", async () => {
+  const host = new Host(),
+    previewId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  host.request.mockImplementation(async (_method, path, body) =>
+    path === "/resources/mcp-imports/preview" ? { id: previewId, source: "codex", items: [] } : (body ?? {}),
+  );
+  const a = createWorkbenchBroker({ host, quit: vi.fn() }),
+    b = createWorkbenchBroker({ host, quit: vi.fn() });
+  const run = (broker: typeof a, operation: string, value?: unknown) =>
+    Promise.resolve().then(() => broker.actions.get("workbench:" + operation)!(value));
+  try {
+    const input = { source: "codex", path: "/server/config.toml" };
+    await run(a, "select-primary-source", { purpose: "codex-config", path: input.path });
+    await expect(run(a, "preview-native-mcp-import", input)).rejects.toMatchObject({ statusCode: 400 });
+    await run(a, "select-primary-source", { purpose: "codex-mcp", path: input.path });
+    await expect(run(b, "preview-native-mcp-import", input)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(run(a, "preview-native-mcp-import", { ...input, ignored: true })).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    expect(await run(a, "preview-native-mcp-import", input)).toMatchObject({ id: previewId });
+    host.emit("state", { status: "failed" });
+    await expect(run(a, "confirm-native-mcp-import", previewId)).rejects.toMatchObject({ statusCode: 400 });
+    expect(host.request.mock.calls.filter(([, path]) => path.endsWith("/confirm"))).toHaveLength(0);
+  } finally {
+    a.close();
+    b.close();
+  }
+});
 
 it("exposes exactly five fixed browser reads to readonly clients without registering native control", async () => {
   const host = new Host(),

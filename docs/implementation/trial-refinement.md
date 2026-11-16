@@ -167,3 +167,39 @@ CAS优先、无效标题后主回复成功且不再命名、真实取消仅停�
 最终真实Dashboard再验证自动名/侧栏，10秒迟到首聊回执不覆盖已应用名称；实际控件
 改名后第二轮原生回复仍保人工标题，2轮无页面错误，截图已查看。自己的浏览器、测试
 代理、Dashboard/Server和临时HOME全部清理。旧AppImage未重打，本轮证据属于新源码。
+
+## B：原生资源登记与显式导入检查点
+
+- `3380a70`：Server 启动时从执行用户 HOME 首次登记支持的 Codex/Claude MCP，
+  不启动 MCP、不自动加入 Agent。Skill 持续发现 `~/.agents/skills`，引用原目录；
+  顶层目录链接保留原路径，内部链接仍不得越界或形成循环。稳定来源 ID 和 tombstone
+  防重复与删除复活；MCP 首次复制后不持续覆盖应用修订。来源缺失、解析失败或不支持
+  的项只产生安全元信息。Skill 每轮发现共享 32 MiB 读取预算，不能因失败项无上限读文件。
+- `3ea994a`：固定 discovery DTO、Node/Electron/Dashboard 和 worker 读取桥、资源页默认
+  折叠的来源说明。保留 ResourceClient 原草稿及 unknown 门禁。API 8、Web 14、Broker 6、
+  远端 policy 2 条相关回归与两类客户端构建通过。
+- `744f05f`：MCP 私密预览、显式确认及纯 GET 回执。显式重导入创建新副本，不覆盖应用
+  既有修订；原生来源变化在登记前拒绝。确认先持久 submitted 门禁，部分成功/丢 ACK
+  保持 pending，绝不重放。成功后移除预览中的私密定义，只保留原 revision 摘要；资源
+  后续已删除时回执列出 unavailableResourceIds，不复活原资源。完整资源回归 39 条通过。
+
+Root 独立真实验证均使用合成 HOME，未读取实际个人 Skill：
+
+- `/tmp/cwb-trial-native-discovery-root.mjs`：真实启动自动登记双引擎 MCP 和目录链接
+  Skill、新 Skill 在 GET 时发现、公开 DTO 无私密 canary、未启动 MCP/无模型请求；
+  应用内 revision 2 修改跨原生变化及重启保留，删除后重启不复活。
+- B2a 真实 Dashboard/Chromium：来源 details 默认折叠，展开显示三种缺失状态及
+  Skill 原目录/MCP 首次复制/不自动启用说明；测试服务、浏览器与 HOME 已清理。
+- `/tmp/cwb-trial-mcp-import-root.mjs`：真实 HTTP 预览不登记、额外字段 400、来源变化
+  409、确认成功/重复 409、应用修改后原回执不变、删除并重启仍保留不可用引用，零模型请求。
+
+后续 Node 检查点新增独立 `codex-mcp`/`claude-mcp` 来源授权，复用文件元数据选择器，
+不复用账号或供应商配置 grant。worker 外层 journal 只保留原 requestId、source/previewId
+索引，不保存来源正文或凭据。Root `/tmp/cwb-trial-remote-mcp-root.mjs` 真实 SSH + worker
+HTTP 验证：错误用途/引擎拒绝，预览无 secret，确认与原回执可读，同 requestId 不重登，
+journal 无 secret，重连旧 selection 失效；worker/SSH 与隔离 HOME 已严格清理。
+
+容量边界：私密导入账本最多保留 100 条记录；未提交预览 30 分钟后可清理，但 submitted
+和 confirmed 目前不自动删除，因此累计达到上限会明确报容量错误。未实现无限历史或
+自动压缩。GET not_found/pending 均不证明原确认未执行，客户端不得据此解锁重提。
+此处尚不代表显式导入表单、资源库提示词集中编辑或 C/D/E 已完成，也未重打旧发行包。

@@ -187,6 +187,35 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     },
   );
   app.post<{ Params: { id: string }; Body: unknown }>(
+    "/remote-hosts/:id/runtime/resources/mcp-imports/preview",
+    { schema: { params } },
+    async (request) => {
+      const input = body(request.body, ["instanceId", "source", "selectionId"]);
+      if (!uuid(input.instanceId) || !uuid(input.selectionId) || !["codex", "claude"].includes(input.source as string))
+        throw new RemoteError("MCP 来源预览请求无效。", 400);
+      return remotes.previewMcpImport(request.params.id, input.instanceId, {
+        source: input.source as "codex" | "claude",
+        selectionId: input.selectionId,
+      });
+    },
+  );
+  app.get<{ Params: { id: string; previewId: string }; Querystring: { instanceId: string } }>(
+    "/remote-hosts/:id/runtime/resources/mcp-imports/:previewId",
+    {
+      schema: { params: targetParams("previewId"), querystring: instanceQuery },
+      preValidation: async (request) => {
+        if (
+          Object.keys(request.query).some((key) => key !== "instanceId") ||
+          request.headers["transfer-encoding"] ||
+          Number(request.headers["content-length"] ?? 0) !== 0
+        )
+          throw new RemoteError("MCP 回执核对不接受正文或额外参数。", 400);
+      },
+    },
+    async (request) =>
+      remotes.runtimeMcpImportReceipt(request.params.id, request.query.instanceId, request.params.previewId),
+  );
+  app.post<{ Params: { id: string }; Body: unknown }>(
     "/remote-hosts/:id/runtime/engine-configurations/import-preview",
     async (request) => {
       const v = body(request.body, ["instanceId", "engine", "configSelectionId", "authSelectionId"]);
@@ -396,6 +425,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     },
   );
   const mutations = [
+    ["/resources/mcp-imports/confirm", "confirmMcpImport", ["source", "previewId"]],
     ["/cron/plans", "createCronPlan", ["plan"]],
     ["/cron/plans/:planId/edit", "updateCronPlan", ["patch"], "planId"],
     ["/cron/plans/:planId/enabled", "setCronPlanEnabled", ["enabled"], "planId"],

@@ -129,6 +129,13 @@ export interface DesktopBridge
   createSkillResource(input: SkillResourceInput): Promise<SkillResourceSummary>;
   updateSkillResource(input: SkillResourceUpdate): Promise<SkillResourceSummary>;
   deleteSkillResource(id: string): Promise<void>;
+  chooseNativeMcpFile(source: import("@cwb/runtime-core").NativeMcpSource): Promise<string | undefined>;
+  previewNativeMcpImport(input: {
+    source: import("@cwb/runtime-core").NativeMcpSource;
+    path: string;
+  }): Promise<import("@cwb/runtime-core").NativeMcpImportPreview>;
+  confirmNativeMcpImport(previewId: string): Promise<import("@cwb/runtime-core").NativeMcpImportReceipt>;
+  nativeMcpImportReceipt(previewId: string): Promise<import("@cwb/runtime-core").NativeMcpImportReceipt>;
   nativeResourceDiscovery(): Promise<import("@cwb/runtime-core").NativeResourceDiscovery>;
   mcpResources(): Promise<McpResourceSummary[]>;
   createMcpResource(input: McpResourceInput): Promise<McpResourceSummary>;

@@ -110,6 +110,15 @@ export interface RemoteDesktopBridge {
   ): Promise<RemoteMutationResult<AgentDocument>>;
 
   remoteSkills(input: RemoteTarget): Promise<SkillResourceSummary[]>;
+  previewRemoteMcpImport(
+    input: RemoteTarget & { source: import("@cwb/runtime-core").NativeMcpSource; selectionId: string },
+  ): Promise<import("@cwb/runtime-core").NativeMcpImportPreview>;
+  confirmRemoteMcpImport(
+    input: RemoteRequest & { source: import("@cwb/runtime-core").NativeMcpSource; previewId: string },
+  ): Promise<RemoteMutationResult<import("@cwb/runtime-core").NativeMcpImportReceipt>>;
+  remoteMcpImportReceipt(
+    input: RemoteTarget & { previewId: string },
+  ): Promise<import("@cwb/runtime-core").NativeMcpImportReceipt>;
   remoteNativeResourceDiscovery(input: RemoteTarget): Promise<import("@cwb/runtime-core").NativeResourceDiscovery>;
   remoteMcp(input: RemoteTarget): Promise<McpResourceSummary[]>;
   remoteSkillSource(input: RemoteTarget & { resourceId: string }): Promise<SkillSourceInspection>;

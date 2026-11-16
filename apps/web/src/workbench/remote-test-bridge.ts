@@ -62,6 +62,16 @@ export function remoteTestBridge() {
     remoteSkills: vi.fn<RemoteDesktopBridge["remoteSkills"]>(async () => {
       throw Error("Remote fixture not configured");
     }),
+    previewRemoteMcpImport: vi.fn<RemoteDesktopBridge["previewRemoteMcpImport"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    confirmRemoteMcpImport: vi.fn<RemoteDesktopBridge["confirmRemoteMcpImport"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
+    remoteMcpImportReceipt: vi.fn<RemoteDesktopBridge["remoteMcpImportReceipt"]>(async ({ previewId }) => ({
+      state: "not_found",
+      previewId,
+    })),
     remoteNativeResourceDiscovery: vi.fn(
       async (): ReturnType<RemoteDesktopBridge["remoteNativeResourceDiscovery"]> => ({
         initialized: false,

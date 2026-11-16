@@ -1,4 +1,9 @@
-import { canonicalServerOrigin, isNativeResourceDiscovery } from "@cwb/runtime-core";
+import {
+  canonicalServerOrigin,
+  isNativeResourceDiscovery,
+  isNativeMcpImportReceipt,
+  type NativeMcpSource,
+} from "@cwb/runtime-core";
 import { cronActions, cronActionResult, cronSnapshotReply, cronManualReceiptReply } from "./cron-actions.js";
 import { sourceKind, type EngineSourceKind } from "../engine-configuration/sources.js";
 import { RemoteEngineCapabilities } from "./engine-capabilities.js";
@@ -1104,6 +1109,43 @@ export class RemoteHostService {
       "file",
     );
   }
+  previewMcpImport(hostId: string, instanceId: string, input: { source: NativeMcpSource; selectionId: string }) {
+    if (!["codex", "claude"].includes(input.source)) throw new RemoteError("MCP 来源类型无效。", 400);
+    const session = this.connectedSession(hostId, instanceId),
+      ctx = { hostId, instanceId, generation: session.generation };
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      "/resources/mcp-imports/preview",
+      (value) => this.engineCapabilities.mcpPreview(value, ctx, input.source),
+      "POST",
+      () => ({
+        source: input.source,
+        path: this.engineCapabilities.source(
+          input.selectionId,
+          input.source === "codex" ? "codex-mcp" : "claude-mcp",
+          ctx,
+        ),
+      }),
+      "file",
+    );
+  }
+  runtimeMcpImportReceipt(hostId: string, instanceId: string, previewId: string) {
+    if (!uuid(previewId)) throw new RemoteError("MCP 预览身份无效。", 400);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/resources/mcp-imports/${previewId}`,
+      (value) => {
+        if (!isNativeMcpImportReceipt(value) || value.previewId !== previewId)
+          throw new RemoteError("远端 MCP 回执无效。", 502);
+        return structuredClone(value);
+      },
+      "GET",
+      undefined,
+      "file",
+    );
+  }
   previewEngineImport(
     hostId: string,
     instanceId: string,
@@ -1333,6 +1375,14 @@ export class RemoteHostService {
         action,
         target: shape.target,
         requestHash: hash,
+        ...(action === "confirmMcpImport"
+          ? {
+              mcpImport: {
+                source: (input as { source: NativeMcpSource }).source,
+                previewId: (input as { previewId: string }).previewId,
+              },
+            }
+          : {}),
         ...(action === "runCronPlan"
           ? {
               cronManual: {
@@ -1390,6 +1440,12 @@ export class RemoteHostService {
           action === "confirmEngineAuthImport" ? parameter : undefined,
         );
       }
+      if (action === "confirmMcpImport")
+        this.engineCapabilities.authorizeMcp(
+          (input as { previewId: string }).previewId,
+          { hostId, instanceId, generation: session.generation },
+          (input as { source: NativeMcpSource }).source,
+        );
       const projectAction = action === "createProject" || action === "updateProject";
       if (projectAction) native.body = { ...native.body, requestId };
       const nativeRequestHash =

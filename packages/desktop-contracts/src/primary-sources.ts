@@ -1,4 +1,5 @@
-export type PrimarySourcePurpose = "cwd" | "skill" | "codex-config" | "claude-config" | "codex-auth" | "ssh-identity";
+export type PrimarySourcePurpose =
+  "cwd" | "skill" | "codex-config" | "claude-config" | "codex-auth" | "ssh-identity" | "codex-mcp" | "claude-mcp";
 export interface PrimarySourceListing {
   instanceId: string;
   purpose: PrimarySourcePurpose;

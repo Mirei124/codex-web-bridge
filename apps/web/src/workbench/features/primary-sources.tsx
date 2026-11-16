@@ -11,6 +11,8 @@ const titles: Record<PrimarySourcePurpose, string> = {
   "claude-config": "选择 Claude settings.json",
   "codex-auth": "选择 Codex auth.json",
   "ssh-identity": "选择 SSH 身份文件",
+  "codex-mcp": "选择 Codex MCP 配置文件",
+  "claude-mcp": "选择 Claude MCP JSON 文件（通常为 ~/.claude.json）",
 };
 export class PrimarySourceChooser {
   private generation = 0;
@@ -46,6 +48,8 @@ export class PrimarySourceChooser {
   constructor(readonly original: DesktopBridge) {
     this.bridge = {
       ...original,
+      chooseNativeMcpFile: (source) =>
+        this.choose(source === "codex" ? "codex-mcp" : "claude-mcp", () => original.chooseNativeMcpFile(source)),
       chooseDirectory: () => this.choose("cwd", () => original.chooseDirectory()),
       chooseSkillDirectory: () => this.choose("skill", () => original.chooseSkillDirectory()),
       chooseNativeEngineFile: (kind) =>
