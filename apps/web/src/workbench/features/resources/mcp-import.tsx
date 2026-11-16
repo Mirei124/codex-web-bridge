@@ -1,0 +1,190 @@
+import { useEffect, useId, useSyncExternalStore } from "react";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
+import { Label } from "../../components/ui/label";
+import { McpImportClient, type McpImportIntent } from "./mcp-import-client";
+const sourceNames = { codex: "Codex", claude: "Claude" };
+const reasons = {
+  unsupported: "包含尚不支持的限制或字段，未导入",
+  invalid: "定义无效，未导入",
+  "missing-variable": "执行设备缺少所需环境变量，未导入",
+  disabled: "原生定义已停用，未导入",
+};
+export function McpImportSection({
+  client,
+  ready,
+  originals = [],
+  instanceId,
+  headingLevel = 2,
+}: {
+  client: McpImportClient;
+  ready: boolean;
+  originals?: readonly McpImportIntent[];
+  instanceId?: string;
+  headingLevel?: 2 | 3;
+}) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
+  const state = useSyncExternalStore(client.subscribe, client.getState),
+    prefix = useId(),
+    locked = client.locked();
+  useEffect(() => {
+    if (ready) void client.refreshRecords();
+  }, [client, ready]);
+  const history = new Map<string, McpImportIntent>();
+  for (const record of state.records) history.set(record.id, { previewId: record.id, source: record.source });
+  for (const record of state.archives) history.set(record.previewId, record);
+  for (const record of originals) history.set(record.previewId, record);
+  return (
+    <details className="resource-import">
+      <summary>从 Codex / Claude 配置导入 MCP</summary>
+      <p>
+        选择当前执行设备的原生文件，先预览再确认。每次确认创建新副本，不覆盖应用内已有修订，不启动 MCP，也不自动为 Agent
+        启用。
+      </p>
+      <p className="muted">
+        Codex 通常为 ~/.codex/config.toml；Claude 用户配置通常为 ~/.claude.json，项目配置为 .mcp.json。不会执行
+        headersHelper 或其他命令。
+      </p>
+      <form
+        aria-labelledby={`${prefix}-title`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void client.preview();
+        }}
+      >
+        <Heading id={`${prefix}-title`}>MCP 来源预览</Heading>
+        <fieldset disabled={!ready || !!state.busy || locked}>
+          <legend>原生格式</legend>
+          {(["codex", "claude"] as const).map((source) => (
+            <div key={source} className="checkbox-row">
+              <input
+                id={`${prefix}-${source}`}
+                type="radio"
+                name={`${prefix}-source`}
+                value={source}
+                checked={state.source === source}
+                onChange={() => client.selectSource(source)}
+              />
+              <Label htmlFor={`${prefix}-${source}`}>{sourceNames[source]}</Label>
+            </div>
+          ))}
+        </fieldset>
+        <Label htmlFor={`${prefix}-path`}>已授权的 MCP 来源文件</Label>
+        <Input
+          id={`${prefix}-path`}
+          name="sourceFile"
+          readOnly
+          value={state.path}
+          placeholder="通过专用文件选择器授权来源"
+        />
+        <div className="device-actions">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!ready || locked || (!!state.busy && state.busy !== "choose")}
+            onClick={() => void client.choose()}
+          >
+            {state.busy === "choose" ? "正在选择…" : "选择 MCP 来源文件"}
+          </Button>
+          <Button type="submit" disabled={!ready || locked || !!state.busy || !state.path}>
+            {state.busy === "preview" ? "正在预览…" : "预览 MCP 导入"}
+          </Button>
+        </div>
+      </form>
+      {state.error && (
+        <p role="alert" className="form-error">
+          {state.error}
+        </p>
+      )}
+      {state.notice && <p role="status">{state.notice}</p>}
+      {state.unknown ? (
+        <section>
+          <Heading>原确认待核对</Heading>
+          <p>
+            {sourceNames[state.unknown.source]} 原预览：{state.unknown.previewId}
+          </p>
+          {state.unknown.instanceId && (
+            <p>
+              原实例：{state.unknown.instanceId}；当前查询实例：{instanceId ?? "当前主 Server"}。只读核对，不重发。
+            </p>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!ready || !!state.busy}
+            onClick={() => void client.verify()}
+          >
+            {state.busy === "verify" ? "正在只读核对…" : "只读核对原确认"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={!!state.busy || !state.checked}
+            onClick={() => client.endUnknown()}
+          >
+            结束此编辑（不撤销原确认）
+          </Button>
+        </section>
+      ) : (
+        state.preview && (
+          <section>
+            <Heading>{sourceNames[state.preview.source]} MCP 预览</Heading>
+            <ul>
+              {state.preview.items.map((item) => (
+                <li key={item.ordinal}>
+                  #{item.ordinal}：
+                  {item.supported
+                    ? `${item.resource.name} · ${item.resource.transport} · 将创建新副本`
+                    : reasons[item.reason]}
+                </li>
+              ))}
+            </ul>
+            {!state.preview.items.length && <p>此文件没有可预览的 MCP 定义。</p>}
+            <Button
+              type="button"
+              disabled={!ready || !!state.busy || !state.preview.items.some((item) => item.supported)}
+              onClick={() => void client.confirm()}
+            >
+              {state.busy === "confirm" ? "正在确认…" : "确认创建 MCP 副本"}
+            </Button>
+            <Button type="button" variant="ghost" disabled={!!state.busy} onClick={() => client.clearPreview()}>
+              结束当前预览
+            </Button>
+          </section>
+        )
+      )}
+      {state.readError && (
+        <p role="alert" className="form-error">
+          {state.readError}
+        </p>
+      )}
+      <details>
+        <summary>原 MCP 导入确认记录（{history.size}）</summary>
+        <p className="muted">只枚举已开始或完成的确认。未查到成功回执不代表原请求未执行，核对不会重新发送确认。</p>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!ready || state.loadingRecords}
+          onClick={() => void client.refreshRecords()}
+        >
+          读取确认记录
+        </Button>
+        <ul>
+          {[...history.values()].map((item) => (
+            <li key={item.previewId}>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={!ready || !!state.busy || locked}
+                onClick={() => client.inspect(item)}
+              >
+                只读核对 {sourceNames[item.source]} {item.previewId.slice(0, 8)}
+              </Button>
+              {item.instanceId && <small> 原实例 {item.instanceId}</small>}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </details>
+  );
+}

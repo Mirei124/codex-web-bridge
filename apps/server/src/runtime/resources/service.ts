@@ -43,6 +43,9 @@ export class ResourceService {
   nativeMcpReceipt(previewId: string) {
     return this.imports.receipt(previewId);
   }
+  nativeMcpRecords() {
+    return this.imports.records();
+  }
   initializeNative(home: string, environment: Readonly<NodeJS.ProcessEnv>) {
     this.assertWritable();
     this.discovery ??= new NativeResourceDiscoveryService(

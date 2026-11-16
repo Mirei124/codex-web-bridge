@@ -139,6 +139,16 @@ export class NativeMcpImports {
   private load() {
     return this.file.load(() => ({ version: 1, previews: [] }));
   }
+  records(): import("@cwb/runtime-core").NativeMcpImportRecord[] {
+    return this.load()
+      .document.previews.filter((item) => item.state !== "preview")
+      .map((item) => ({
+        id: item.id,
+        source: item.source,
+        state: item.state === "confirmed" ? "confirmed" : "pending",
+        createdAt: new Date(item.createdAt).toISOString(),
+      }));
+  }
   preview(input: unknown): NativeMcpImportPreview {
     if (
       !record(input) ||

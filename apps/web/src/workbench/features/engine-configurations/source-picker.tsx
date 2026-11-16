@@ -27,6 +27,11 @@ export function EngineSourcePicker({
     [selected, setSelected] = useState<string>(),
     [busy, setBusy] = useState(true),
     [error, setError] = useState<string>();
+  const close = () => {
+    ticket.current++;
+    dialog.current?.close();
+    onClose();
+  };
   const load = async (next?: string, cursor?: string) => {
     const current = ++ticket.current;
     setBusy(true);
@@ -59,13 +64,17 @@ export function EngineSourcePicker({
     };
   }, []);
   const title =
-    kind === "codex-auth"
-      ? "选择远端auth.json"
-      : kind === "claude-config"
-        ? "选择远端Claude配置文件"
-        : "选择远端Codex配置文件";
+    kind === "codex-mcp"
+      ? "选择远端 Codex MCP 配置文件"
+      : kind === "claude-mcp"
+        ? "选择远端 Claude MCP JSON 文件"
+        : kind === "codex-auth"
+          ? "选择远端auth.json"
+          : kind === "claude-config"
+            ? "选择远端Claude配置文件"
+            : "选择远端Codex配置文件";
   return (
-    <dialog ref={dialog} className="remote-directory-dialog" aria-labelledby={`${prefix}-title`} onCancel={onClose}>
+    <dialog ref={dialog} className="remote-directory-dialog" aria-labelledby={`${prefix}-title`} onCancel={close}>
       <h2 id={`${prefix}-title`}>{title}</h2>
       <p className="muted">仅浏览此执行设备的目录与文件名。文件内容由远端服务读取，不回传原始配置或登录凭据。</p>
       <form
@@ -126,7 +135,7 @@ export function EngineSourcePicker({
       <Label htmlFor={`${prefix}-selected`}>已选来源文件</Label>
       <Input id={`${prefix}-selected`} readOnly value={selected ?? ""} />
       <div className="device-actions">
-        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+        <Button type="button" variant="outline" onClick={close}>
           取消
         </Button>
         <Button
@@ -139,7 +148,10 @@ export function EngineSourcePicker({
               .run(target.hostId, () => devices.bridge.selectRemoteEngineSource({ ...target, kind, path: selected! }))
               .then(
                 (value) => {
-                  if (current === ticket.current) onSelect(value);
+                  if (current === ticket.current) {
+                    dialog.current?.close();
+                    onSelect(value);
+                  }
                 },
                 (failure) => {
                   if (current === ticket.current) setError(errorMessage(failure, "无法授权此来源文件。"));

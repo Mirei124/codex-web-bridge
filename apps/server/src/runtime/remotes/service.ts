@@ -2,6 +2,7 @@ import {
   canonicalServerOrigin,
   isNativeResourceDiscovery,
   isNativeMcpImportReceipt,
+  isNativeMcpImportRecords,
   type NativeMcpSource,
 } from "@cwb/runtime-core";
 import { cronActions, cronActionResult, cronSnapshotReply, cronManualReceiptReply } from "./cron-actions.js";
@@ -1139,6 +1140,20 @@ export class RemoteHostService {
       (value) => {
         if (!isNativeMcpImportReceipt(value) || value.previewId !== previewId)
           throw new RemoteError("远端 MCP 回执无效。", 502);
+        return structuredClone(value);
+      },
+      "GET",
+      undefined,
+      "file",
+    );
+  }
+  runtimeMcpImportRecords(hostId: string, instanceId: string) {
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      "/resources/mcp-imports",
+      (value) => {
+        if (!isNativeMcpImportRecords(value)) throw new RemoteError("远端 MCP 确认记录无效。", 502);
         return structuredClone(value);
       },
       "GET",

@@ -64,6 +64,7 @@ it("previews native MCP through strict fixed HTTP routes and confirms once with 
   expect(preview.body).not.toContain("private-value");
   const id = preview.json().id;
   expect(service.resources.store.list()).toEqual([]);
+  expect((await get("/resources/mcp-imports")).json()).toEqual([]);
   expect((await get(`/resources/mcp-imports/${id}`)).json().state).toBe("not_found");
   expect((await post(`/resources/mcp-imports/${id}/confirm`, { ignored: true })).statusCode).toBe(400);
   expect((await postEmpty(`/resources/mcp-imports/${id}/confirm`)).json().state).toBe("confirmed");
@@ -71,6 +72,10 @@ it("previews native MCP through strict fixed HTTP routes and confirms once with 
   expect((await get(`/resources/mcp-imports/${id}?ignored=1`)).statusCode).toBe(400);
   expect((await get(`/resources/mcp-imports/${id}`)).json().state).toBe("confirmed");
   expect(service.resources.store.list()).toHaveLength(1);
+  expect((await get("/resources/mcp-imports")).json()).toEqual([
+    expect.objectContaining({ id, state: "confirmed", source: "claude" }),
+  ]);
+  expect((await get("/resources/mcp-imports?ignored=1")).statusCode).toBe(400);
 });
 it("exposes only fixed native-discovery metadata and rejects extra read parameters", async () => {
   const { get } = await setup();

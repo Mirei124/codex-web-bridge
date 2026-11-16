@@ -1,5 +1,11 @@
 import type { McpResourceSummary } from "./resource-contracts.js";
 export type NativeMcpSource = "codex" | "claude";
+export interface NativeMcpImportRecord {
+  id: string;
+  source: NativeMcpSource;
+  state: "pending" | "confirmed";
+  createdAt: string;
+}
 export interface NativeMcpImportPreview {
   id: string;
   source: NativeMcpSource;
@@ -26,6 +32,24 @@ const keys = (value: Record<string, unknown>, allowed: string[]) =>
 const id = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 const source = (value: unknown) => value === "codex" || value === "claude";
+export function isNativeMcpImportRecords(value: unknown): value is NativeMcpImportRecord[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= 100 &&
+    new Set(value.map((item) => object(item) && item.id)).size === value.length &&
+    value.every(
+      (item: unknown) =>
+        object(item) &&
+        keys(item, ["id", "source", "state", "createdAt"]) &&
+        id(item.id) &&
+        source(item.source) &&
+        ["pending", "confirmed"].includes(item.state as string) &&
+        typeof item.createdAt === "string" &&
+        item.createdAt.length <= 40 &&
+        Number.isFinite(Date.parse(item.createdAt)),
+    )
+  );
+}
 function summary(value: unknown): value is McpResourceSummary {
   if (
     !object(value) ||

@@ -133,6 +133,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
     confirmNativeMcpImport: vi.fn<DesktopBridge["confirmNativeMcpImport"]>(async () => {
       throw Error("Import fixture not configured");
     }),
+    nativeMcpImportRecords: vi.fn<DesktopBridge["nativeMcpImportRecords"]>(async () => []),
     nativeMcpImportReceipt: vi.fn<DesktopBridge["nativeMcpImportReceipt"]>(async (previewId) => ({
       state: "not_found",
       previewId,

@@ -265,6 +265,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     },
   );
   const libraryReads = [
+    ["/resources/mcp-imports", "runtimeMcpImportRecords", undefined],
     ["/agents/:agentId/documents", "runtimeAgentDocuments", "agentId"],
     ["/resources/skills", "runtimeSkills", undefined],
     ["/resources/mcp", "runtimeMcp", undefined],
@@ -281,7 +282,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
           if (Object.keys(request.query).some((k) => k !== "instanceId"))
             throw new RemoteError("不支持的查询字段。", 400);
           if (
-            path === "/resources/native-discovery" &&
+            ["/resources/native-discovery", "/resources/mcp-imports"].includes(path) &&
             (request.headers["transfer-encoding"] || Number(request.headers["content-length"] ?? 0) !== 0)
           )
             throw new RemoteError("资源发现查询不接受正文。", 400);

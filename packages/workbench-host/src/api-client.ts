@@ -669,6 +669,15 @@ export abstract class WorkbenchApiClient extends EventEmitter {
   confirmNativeMcpImport(id: string): ReturnType<DesktopBridge["confirmNativeMcpImport"]> {
     return this.call("POST", `/resources/mcp-imports/${encodeURIComponent(id)}/confirm`);
   }
+  nativeMcpImportRecords(): ReturnType<DesktopBridge["nativeMcpImportRecords"]> {
+    return this.call("GET", "/resources/mcp-imports");
+  }
+  remoteMcpImportRecords(
+    input: Parameters<DesktopBridge["remoteMcpImportRecords"]>[0],
+  ): ReturnType<DesktopBridge["remoteMcpImportRecords"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/mcp-imports?${query}`);
+  }
   nativeMcpImportReceipt(id: string): ReturnType<DesktopBridge["nativeMcpImportReceipt"]> {
     return this.call("GET", `/resources/mcp-imports/${encodeURIComponent(id)}`);
   }

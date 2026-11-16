@@ -1,6 +1,6 @@
 import { randomId } from "../../random-id";
 import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
-import type { RemoteDirectorySelection } from "@cwb/runtime-core";
+import type { RemoteDirectorySelection, NativeMcpSource, RemoteEngineSourceSelection } from "@cwb/runtime-core";
 import { DevicesClient } from "../devices/client";
 import { ResourceClient, type ResourceBridge } from "./client";
 /** No local event or catalog can enter a device-scoped resource library. */
@@ -10,13 +10,34 @@ export class RemoteResourcesAdapter {
   private connected = false;
   private generation = 0;
   private grants = new Map<string, RemoteDirectorySelection>();
+  private mcpGrants = new Map<string, RemoteEngineSourceSelection>();
   chooseDirectory: () => Promise<string | undefined> = async () => undefined;
+  chooseMcpFile: (source: NativeMcpSource) => Promise<string | undefined> = async () => undefined;
   constructor(
     readonly devices: DevicesClient,
     target: RemoteTarget,
   ) {
     this.target = { ...target };
     const bridge: ResourceBridge = {
+      chooseNativeMcpFile: (source) => this.chooseMcpFile(source),
+      previewNativeMcpImport: ({ source, path }) =>
+        this.read(() => {
+          const selected = this.mcpGrants.get(`${source}:${path}`);
+          if (!selected || !(Date.parse(selected.expiresAt) > Date.now()))
+            throw Object.assign(Error("请重新选择此设备的专用 MCP 来源文件。"), { statusCode: 400 });
+          return devices.bridge.previewRemoteMcpImport({ ...this.target, source, selectionId: selected.selectionId });
+        }),
+      confirmNativeMcpImport: (previewId) => {
+        const source = this.resources.imports.getState().preview?.source;
+        if (!source || this.resources.imports.getState().preview?.id !== previewId)
+          return Promise.reject(Object.assign(Error("请先在此设备预览 MCP 来源。"), { statusCode: 400 }));
+        return this.mutate((requestId) =>
+          devices.bridge.confirmRemoteMcpImport({ ...this.target, requestId, previewId, source }),
+        );
+      },
+      nativeMcpImportReceipt: (previewId) =>
+        this.read(() => devices.bridge.remoteMcpImportReceipt({ ...this.target, previewId })),
+      nativeMcpImportRecords: () => this.read(() => devices.bridge.remoteMcpImportRecords(this.target)),
       skillResources: () => this.read(() => devices.bridge.remoteSkills(this.target)),
       nativeResourceDiscovery: () => this.read(() => devices.bridge.remoteNativeResourceDiscovery(this.target)),
       mcpResources: () => this.read(() => devices.bridge.remoteMcp(this.target)),
@@ -64,9 +85,24 @@ export class RemoteResourcesAdapter {
     this.resources = new ResourceClient(bridge);
   }
   connection(connected: boolean, generation: number) {
-    if (!connected || generation !== this.generation) this.grants.clear();
+    if (!connected || generation !== this.generation) {
+      this.grants.clear();
+      this.mcpGrants.clear();
+    }
     this.connected = connected;
     this.generation = generation;
+  }
+  selectMcp(selection: RemoteEngineSourceSelection, source: NativeMcpSource, generation: number) {
+    this.check(generation);
+    if (
+      selection.hostId !== this.target.hostId ||
+      selection.instanceId !== this.target.instanceId ||
+      selection.kind !== (source === "codex" ? "codex-mcp" : "claude-mcp") ||
+      !(Date.parse(selection.expiresAt) > Date.now())
+    )
+      throw Object.assign(Error("MCP 来源不属于当前设备、用途或已过期。"), { statusCode: 400 });
+    this.mcpGrants.set(`${source}:${selection.path}`, selection);
+    return selection.path;
   }
   private check(generation: number) {
     if (!this.connected || generation !== this.generation)

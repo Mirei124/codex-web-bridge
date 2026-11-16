@@ -89,6 +89,9 @@ export function registerRemoteHandlers(
   handle("workbench:confirm-remote-mcp-import", (value) =>
     host.confirmRemoteMcpImport(remoteEngineInput(value, "confirmRemoteMcpImport")),
   );
+  handle("workbench:remote-mcp-import-records", (value) =>
+    host.remoteMcpImportRecords(remoteEngineInput(value, "remoteMcpImportRecords")),
+  );
   handle("workbench:remote-mcp-import-receipt", (value) =>
     host.remoteMcpImportReceipt(remoteEngineInput(value, "remoteMcpImportReceipt")),
   );

@@ -135,6 +135,7 @@ export interface DesktopBridge
     path: string;
   }): Promise<import("@cwb/runtime-core").NativeMcpImportPreview>;
   confirmNativeMcpImport(previewId: string): Promise<import("@cwb/runtime-core").NativeMcpImportReceipt>;
+  nativeMcpImportRecords(): Promise<import("@cwb/runtime-core").NativeMcpImportRecord[]>;
   nativeMcpImportReceipt(previewId: string): Promise<import("@cwb/runtime-core").NativeMcpImportReceipt>;
   nativeResourceDiscovery(): Promise<import("@cwb/runtime-core").NativeResourceDiscovery>;
   mcpResources(): Promise<McpResourceSummary[]>;

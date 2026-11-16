@@ -10,6 +10,7 @@ import type {
   NativeResourceDiscovery,
 } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
+import { McpImportClient, type McpImportBridge } from "./mcp-import-client";
 export type ResourceBridge = Pick<
   DesktopBridge,
   | "skillResources"
@@ -25,7 +26,8 @@ export type ResourceBridge = Pick<
   | "updateMcpResource"
   | "deleteMcpResource"
   | "selectAgentResources"
->;
+> &
+  McpImportBridge;
 export type ResourceSummary = SkillResourceSummary | McpResourceSummary;
 export interface PrivateRow {
   id: string;
@@ -148,6 +150,7 @@ function mapPatch(
 }
 /** Drafts and mutations belong to exact IDs; changing views never retargets a pending operation. */
 export class ResourceClient {
+  readonly imports: McpImportClient;
   private state: State = {
     skills: [],
     mcp: [],
@@ -163,7 +166,9 @@ export class ResourceClient {
   private lifecycle = 0;
   private sourceReads = new Map<string, number>();
   private agentReads = new Map<string, number>();
-  constructor(private readonly bridge: ResourceBridge) {}
+  constructor(private readonly bridge: ResourceBridge) {
+    this.imports = new McpImportClient(bridge, () => this.refresh());
+  }
   getState = () => this.state;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);

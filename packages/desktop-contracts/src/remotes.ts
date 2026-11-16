@@ -116,6 +116,7 @@ export interface RemoteDesktopBridge {
   confirmRemoteMcpImport(
     input: RemoteRequest & { source: import("@cwb/runtime-core").NativeMcpSource; previewId: string },
   ): Promise<RemoteMutationResult<import("@cwb/runtime-core").NativeMcpImportReceipt>>;
+  remoteMcpImportRecords(input: RemoteTarget): Promise<import("@cwb/runtime-core").NativeMcpImportRecord[]>;
   remoteMcpImportReceipt(
     input: RemoteTarget & { previewId: string },
   ): Promise<import("@cwb/runtime-core").NativeMcpImportReceipt>;

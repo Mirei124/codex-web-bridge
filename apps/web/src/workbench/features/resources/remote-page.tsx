@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { NativeMcpSource } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { DirectoryPicker } from "../devices/directory-picker";
 import { ResourcesPage } from "../resources-page";
 import { AgentResources } from "../agent-resources";
 import { RemoteResourcesAdapter } from "./remote";
+import { EngineSourcePicker } from "../engine-configurations/source-picker";
 interface Picker {
   generation: number;
   resolve(path?: string): void;
@@ -41,36 +43,62 @@ export function RemoteResources({
   );
   adapter.connection(connected, generation);
   const [picker, setPicker] = useState<Picker>();
+  const [mcpPicker, setMcpPicker] = useState<Picker & { source: NativeMcpSource }>();
+  const mcpPickerRef = useRef<(Picker & { source: NativeMcpSource }) | undefined>(undefined);
+  const deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot);
   const pickerRef = useRef<Picker | undefined>(undefined);
   const close = () => {
     const pending = pickerRef.current;
     pickerRef.current = undefined;
     setPicker(undefined);
     pending?.resolve();
+    const mcpPending = mcpPickerRef.current;
+    mcpPickerRef.current = undefined;
+    setMcpPicker(undefined);
+    mcpPending?.resolve();
   };
   useEffect(() => adapter.resources.start(), [adapter]);
   useEffect(() => {
-    onPicking(!!picker);
+    onPicking(!!picker || !!mcpPicker);
     return () => onPicking(false);
-  }, [picker, onPicking]);
+  }, [picker, mcpPicker, onPicking]);
   useEffect(() => {
-    if (mode !== "library" || !connected || (picker && picker.generation !== generation)) close();
+    if (
+      mode !== "library" ||
+      !connected ||
+      (picker && picker.generation !== generation) ||
+      (mcpPicker && mcpPicker.generation !== generation)
+    )
+      close();
   }, [mode, connected, generation]);
   useEffect(
     () => () => {
       pickerRef.current?.resolve();
+      mcpPickerRef.current?.resolve();
+      pickerRef.current = undefined;
+      mcpPickerRef.current = undefined;
     },
     [adapter],
   );
   adapter.chooseDirectory = () =>
     new Promise((resolve, reject) => {
-      if (!ready || pickerRef.current) {
+      if (!ready || pickerRef.current || mcpPickerRef.current) {
         reject(Object.assign(Error("请先连接当前设备，再选择Skill来源。"), { statusCode: 409 }));
         return;
       }
       const pending = { generation, resolve, reject };
       pickerRef.current = pending;
       setPicker(pending);
+    });
+  adapter.chooseMcpFile = (source) =>
+    new Promise((resolve, reject) => {
+      if (!ready || pickerRef.current || mcpPickerRef.current) {
+        reject(Object.assign(Error("请先连接此执行设备，再选择 MCP 来源。"), { statusCode: 409 }));
+        return;
+      }
+      const pending = { generation, source, resolve, reject };
+      mcpPickerRef.current = pending;
+      setMcpPicker(pending);
     });
   return (
     <>
@@ -79,7 +107,24 @@ export function RemoteResources({
           <Button type="button" variant="ghost" onClick={onClose}>
             返回远端会话
           </Button>
-          <ResourcesPage client={adapter.resources} ready={ready} deviceLabel={deviceLabel} headingLevel={2} />
+          <ResourcesPage
+            client={adapter.resources}
+            ready={ready}
+            deviceLabel={deviceLabel}
+            headingLevel={2}
+            instanceId={workspace.target.instanceId}
+            mcpOriginals={(deviceState.mutations[workspace.target.hostId] ?? []).flatMap((operation) =>
+              operation.mcpImport && ["sending", "unknown"].includes(operation.state)
+                ? [
+                    {
+                      previewId: operation.mcpImport.previewId,
+                      source: operation.mcpImport.source,
+                      instanceId: operation.instanceId,
+                    },
+                  ]
+                : [],
+            )}
+          />
         </section>
       )}
       {mode === "agent" && agentId && (
@@ -109,6 +154,28 @@ export function RemoteResources({
             } catch (error) {
               pickerRef.current = undefined;
               setPicker(undefined);
+              pending.reject(error);
+            }
+          }}
+        />
+      )}
+      {mcpPicker && (
+        <EngineSourcePicker
+          devices={devices}
+          target={workspace.target}
+          kind={mcpPicker.source === "codex" ? "codex-mcp" : "claude-mcp"}
+          onClose={close}
+          onSelect={(selection) => {
+            const pending = mcpPickerRef.current;
+            if (!pending) return;
+            try {
+              const path = adapter.selectMcp(selection, pending.source, pending.generation);
+              mcpPickerRef.current = undefined;
+              setMcpPicker(undefined);
+              pending.resolve(path);
+            } catch (error) {
+              mcpPickerRef.current = undefined;
+              setMcpPicker(undefined);
               pending.reject(error);
             }
           }}

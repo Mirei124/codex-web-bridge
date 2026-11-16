@@ -4,16 +4,22 @@ import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { ResourceClient } from "./resources/client";
 import { ResourceEditor } from "./resources/editor";
+import { McpImportSection } from "./resources/mcp-import";
+import type { McpImportIntent } from "./resources/mcp-import-client";
 export function ResourcesPage({
   client,
   ready,
   deviceLabel,
   headingLevel = 1,
+  mcpOriginals,
+  instanceId,
 }: {
   client: ResourceClient;
   ready: boolean;
   deviceLabel?: string;
   headingLevel?: 1 | 2;
+  mcpOriginals?: readonly McpImportIntent[];
+  instanceId?: string;
 }) {
   const Heading = headingLevel === 1 ? "h1" : "h2",
     Subheading = headingLevel === 1 ? "h2" : "h3";
@@ -100,6 +106,13 @@ export function ResourcesPage({
           </ul>
         </details>
       )}
+      <McpImportSection
+        client={client.imports}
+        ready={ready}
+        originals={mcpOriginals}
+        instanceId={instanceId}
+        headingLevel={headingLevel === 1 ? 2 : 3}
+      />
       <div className="resources-layout">
         <aside className="resource-catalog" aria-label="登记资源">
           <div className="resource-create-buttons">

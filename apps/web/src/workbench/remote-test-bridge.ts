@@ -68,6 +68,7 @@ export function remoteTestBridge() {
     confirmRemoteMcpImport: vi.fn<RemoteDesktopBridge["confirmRemoteMcpImport"]>(async () => {
       throw Error("Remote fixture not configured");
     }),
+    remoteMcpImportRecords: vi.fn<RemoteDesktopBridge["remoteMcpImportRecords"]>(async () => []),
     remoteMcpImportReceipt: vi.fn<RemoteDesktopBridge["remoteMcpImportReceipt"]>(async ({ previewId }) => ({
       state: "not_found",
       previewId,

@@ -61,6 +61,7 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
     )
       throw new ResourceError("MCP 导入核对不接受正文或额外查询参数。");
   };
+  app.get("/resources/mcp-imports", { preValidation: noQueryOrBody }, async () => service.resources.nativeMcpRecords());
   app.post<{ Body: { source: "codex" | "claude"; path: string } }>(
     "/resources/mcp-imports/preview",
     {

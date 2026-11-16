@@ -109,6 +109,8 @@ export const workbenchOperations = {
   chooseNativeMcpFile: "choose-native-mcp-file",
   previewNativeMcpImport: "preview-native-mcp-import",
   confirmNativeMcpImport: "confirm-native-mcp-import",
+  nativeMcpImportRecords: "native-mcp-import-records",
+  remoteMcpImportRecords: "remote-mcp-import-records",
   nativeMcpImportReceipt: "native-mcp-import-receipt",
   previewRemoteMcpImport: "preview-remote-mcp-import",
   confirmRemoteMcpImport: "confirm-remote-mcp-import",

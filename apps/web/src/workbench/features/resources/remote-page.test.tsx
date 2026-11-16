@@ -53,3 +53,105 @@ it("selects a remote Skill source through its dedicated chooser and keeps its dr
   view.rerender(<RemoteResources {...props} mode="library" />);
   expect(screen.getByLabelText("名称")).toHaveValue("设备技能");
 });
+it("imports MCP through the real remote resource entry using its dedicated file purpose and receipt", async () => {
+  Object.defineProperty(HTMLDialogElement.prototype, "close", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = false;
+    },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = true;
+    },
+  });
+  const { bridge } = makeBridge(),
+    devices = new DevicesClient(bridge),
+    target = { hostId: "host", instanceId: "instance" },
+    id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    resourceId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const resource = {
+    id: resourceId,
+    revision: 1,
+    kind: "mcp" as const,
+    name: "Remote imported",
+    transport: "stdio" as const,
+    environmentKeys: [],
+    headerNames: [],
+  };
+  bridge.remoteSkills.mockResolvedValue([]);
+  bridge.remoteMcp.mockResolvedValue([]);
+  bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: emptySnapshot() });
+  bridge.remoteEngineSources.mockImplementation(async ({ kind }) => ({
+    ...target,
+    kind,
+    path: "/remote",
+    parent: null,
+    entries: [{ name: ".claude.json", path: "/remote/.claude.json", kind: "file" }],
+  }));
+  bridge.selectRemoteEngineSource.mockImplementation(async ({ kind, path }) => ({
+    ...target,
+    kind,
+    path,
+    selectionId: "mcp-file-grant",
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  }));
+  bridge.previewRemoteMcpImport.mockResolvedValue({
+    id,
+    source: "claude",
+    items: [{ ordinal: 1, supported: true, resource }],
+  });
+  bridge.confirmRemoteMcpImport.mockImplementation(async (input) => ({
+    operation: {
+      ...target,
+      requestId: input.requestId,
+      action: "confirmMcpImport",
+      target: id,
+      requestHash: "a".repeat(64),
+      state: "accepted",
+      createdAt: "now",
+      updatedAt: "now",
+      mcpImport: { source: "claude", previewId: id },
+    },
+    state: { hostId: target.hostId, phase: "connected" },
+    result: { state: "confirmed", previewId: id, source: "claude", resources: [resource], unavailableResourceIds: [] },
+  }));
+  render(
+    <RemoteResources
+      devices={devices}
+      workspace={{ target, snapshot: emptySnapshot(), profiles: [], bindings: {} }}
+      connected
+      generation={1}
+      mode="library"
+      ready
+      deviceLabel="设备"
+      onClose={vi.fn()}
+      onManage={vi.fn()}
+      onPicking={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByText("从 Codex / Claude 配置导入 MCP"));
+  fireEvent.click(screen.getByRole("radio", { name: "Claude" }));
+  fireEvent.click(screen.getByRole("button", { name: "选择 MCP 来源文件" }));
+  await screen.findByRole("heading", { name: "选择远端 Claude MCP JSON 文件" });
+  fireEvent.click(await screen.findByRole("button", { name: ".claude.json · 文件" }));
+  fireEvent.click(screen.getByRole("button", { name: "选择此文件" }));
+  await waitFor(() => expect(screen.getByLabelText("已授权的 MCP 来源文件")).toHaveValue("/remote/.claude.json"));
+  fireEvent.click(screen.getByRole("button", { name: "预览 MCP 导入" }));
+  await screen.findByText(/Remote imported · stdio/);
+  fireEvent.click(screen.getByRole("button", { name: "确认创建 MCP 副本" }));
+  await screen.findByText(/原确认已完成/);
+  expect(bridge.previewRemoteMcpImport).toHaveBeenCalledWith({
+    ...target,
+    source: "claude",
+    selectionId: "mcp-file-grant",
+  });
+  expect(bridge.previewNativeMcpImport).not.toHaveBeenCalled();
+  expect(bridge.chooseNativeMcpFile).not.toHaveBeenCalled();
+  expect(bridge.selectRemoteEngineSource).toHaveBeenCalledWith({
+    ...target,
+    kind: "claude-mcp",
+    path: "/remote/.claude.json",
+  });
+});

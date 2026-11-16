@@ -37,6 +37,7 @@ it("previews without registration, explicitly copies once, preserves original re
     imports = f.create(),
     preview = imports.preview({ source: "claude", path: f.path });
   expect(f.store.list()).toEqual([]);
+  expect(imports.records()).toEqual([]);
   expect(preview.items.map((item) => item.supported)).toEqual([true, false]);
   expect(JSON.stringify(preview)).not.toMatch(/private-import-token|private\/path|must-not-run/);
   expect(imports.receipt(preview.id).state).toBe("not_found");
@@ -54,6 +55,10 @@ it("previews without registration, explicitly copies once, preserves original re
     before = readFileSync(privateFile);
   expect(before.toString()).not.toMatch(/private-import-token|private\/path/);
   for (let index = 0; index < 3; index++) imports.receipt(preview.id);
+  expect(imports.records()).toEqual([
+    expect.objectContaining({ id: preview.id, source: "claude", state: "confirmed" }),
+  ]);
+  expect(JSON.stringify(imports.records())).not.toMatch(/private-import-token|native.json|Authorization/);
   expect(readFileSync(privateFile)).toEqual(before);
 });
 it("rejects changed sources before submission and reimport creates a new copy without overwriting app revisions", () => {
@@ -85,6 +90,7 @@ it("persists a pending original identity after an accepted write loses acknowled
   expect(() => imports.confirm(preview.id)).toThrow("结果尚未确认");
   expect(f.store.list()).toHaveLength(1);
   expect(imports.receipt(preview.id)).toEqual({ state: "pending", previewId: preview.id, source: "claude" });
+  expect(imports.records()[0]).toMatchObject({ id: preview.id, state: "pending" });
   expect(() => f.create().confirm(preview.id)).toThrow("不能重复提交");
   expect(spy).toHaveBeenCalledTimes(1);
 });

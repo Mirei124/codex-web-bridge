@@ -5,6 +5,12 @@ import { DevicesClient } from "../devices/client";
 import { makeBridge, emptySnapshot } from "../../test-bridge";
 afterEach(cleanup);
 it("selects a remote native file through its purpose-specific picker and previews without reading local credentials", async () => {
+  Object.defineProperty(HTMLDialogElement.prototype, "close", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = false;
+    },
+  });
   Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
     configurable: true,
     value: function (this: HTMLDialogElement) {

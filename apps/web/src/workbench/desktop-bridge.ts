@@ -47,6 +47,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     chooseNativeMcpFile: (...args) => unwrap(wire.chooseNativeMcpFile(...args)),
     previewNativeMcpImport: (...args) => unwrap(wire.previewNativeMcpImport(...args)),
     confirmNativeMcpImport: (...args) => unwrap(wire.confirmNativeMcpImport(...args)),
+    nativeMcpImportRecords: (...args) => unwrap(wire.nativeMcpImportRecords(...args)),
     nativeMcpImportReceipt: (...args) => unwrap(wire.nativeMcpImportReceipt(...args)),
     nativeResourceDiscovery: (...args) => unwrap(wire.nativeResourceDiscovery(...args)),
     mcpResources: (...args) => unwrap(wire.mcpResources(...args)),

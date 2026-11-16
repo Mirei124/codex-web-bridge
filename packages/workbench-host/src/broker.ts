@@ -5,7 +5,7 @@ import { registerRemoteHandlers } from "./remote-handlers.js";
 import type { WorkbenchApiClient } from "./api-client.js";
 import type { DesktopState, PrimarySourcePurpose } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
-import { isNativeMcpImportPreview, isNativeMcpImportReceipt } from "@cwb/runtime-core";
+import { isNativeMcpImportPreview, isNativeMcpImportReceipt, isNativeMcpImportRecords } from "@cwb/runtime-core";
 import { workspaceInput } from "./workspace-policy.js";
 import {
   groupId,
@@ -226,6 +226,12 @@ export function createWorkbenchBroker(options: {
     if (!isNativeMcpImportReceipt(receipt) || receipt.previewId !== previewId)
       throw Object.assign(Error("MCP 回执核对无效。"), { statusCode: 502 });
     return receipt;
+  });
+  handle("workbench:native-mcp-import-records", async (value) => {
+    if (value !== undefined) throw Object.assign(Error("MCP 确认记录不接受参数。"), { statusCode: 400 });
+    const records = await host.nativeMcpImportRecords();
+    if (!isNativeMcpImportRecords(records)) throw Object.assign(Error("MCP 确认记录无效。"), { statusCode: 502 });
+    return records;
   });
   handle("workbench:mcp-resources", () => host.mcpResources());
   handle("workbench:create-mcp-resource", (value) => host.createMcpResource(mcpResourceInput(value)));

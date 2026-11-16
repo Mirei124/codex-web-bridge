@@ -203,3 +203,21 @@ journal 无 secret，重连旧 selection 失效；worker/SSH 与隔离 HOME 已�
 和 confirmed 目前不自动删除，因此累计达到上限会明确报容量错误。未实现无限历史或
 自动压缩。GET not_found/pending 均不证明原确认未执行，客户端不得据此解锁重提。
 此处尚不代表显式导入表单、资源库提示词集中编辑或 C/D/E 已完成，也未重打旧发行包。
+
+### B2b2：完整共享 MCP 导入表单
+
+Node 授权与 worker 桥检查点 `757fbd7`：账号/供应商配置与 MCP 文件使用不同 purpose，
+并以当前 host、instance 和连接代次隔离；记录原 previewId，重连不可复用选择授权。
+永久回归包括 Broker 7、worker 24（丢 ACK 与畸形成功回执均 unknown）、来源 policy 3 条。
+
+共享资源页增加显式选择、预览、创建副本和只读核对。主 Server 与 worker 复用同一
+McpImportClient；编辑状态独立于挂载的页面。GET not_found/pending 保持写锁，明确结束
+编辑不撤销或重发原确认，保留只读入口。新增固定、最多 100 条的已开始/已确认记录索引，
+不枚举未提交的私密预览，不返回文件路径或定义，使浏览器刷新后可找回原确认 ID。
+旧实例的 worker 未知记录可显示原实例与当前查询实例，仅发 GET，不自动重绑或重放。
+
+共享表单和真实 worker 组件入口等相关 Web 回归 21 条通过。最终完整 Web 57 文件249条、
+Server 59 文件367条通过；Server 测试显式使用隔离 HOME，未扫描个人 Skill。
+两类生产客户端构建通过，MCP UI 闭合图为 `workbench-E17koMLd.js`。源码仍不启动 MCP、
+不自动启用 Agent 资源、不覆盖已有修订。此表单的最终真实浏览器验收待 Root 执行，
+不能把前述 B2a 来源说明界面验收当作新导入流程验收。提示词集中编辑及 C/D/E 仍待实现。

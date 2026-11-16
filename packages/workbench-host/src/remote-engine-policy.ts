@@ -12,6 +12,7 @@ const kinds = ["codex-config", "claude-config", "codex-auth", "codex-mcp", "clau
 type Names =
   | "previewRemoteMcpImport"
   | "confirmRemoteMcpImport"
+  | "remoteMcpImportRecords"
   | "remoteMcpImportReceipt"
   | "remoteEngineSources"
   | "selectRemoteEngineSource"
@@ -25,6 +26,7 @@ type Names =
 const fields: Record<Names, string[]> = {
   previewRemoteMcpImport: ["source", "selectionId"],
   confirmRemoteMcpImport: ["source", "previewId"],
+  remoteMcpImportRecords: [],
   remoteMcpImportReceipt: ["previewId"],
   remoteEngineSources: ["kind", "path", "cursor"],
   selectRemoteEngineSource: ["kind", "path"],
