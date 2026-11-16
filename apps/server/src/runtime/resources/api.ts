@@ -53,7 +53,7 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
   });
   app.get("/resources/mcp", async () => service.resources.store.list());
   const skillFields = { name: fields.name, sourceRoot: { type: "string", minLength: 1, maxLength: 8192 } };
-  app.get("/resources/skills", async () => service.resources.skills.list());
+  app.get("/resources/skills", async () => service.resources.listSkills());
   app.post<{ Body: Record<string, unknown> }>(
     "/resources/skills",
     { schema: { body: object({ id, ...skillFields }, ["id", "name", "sourceRoot"]) } },

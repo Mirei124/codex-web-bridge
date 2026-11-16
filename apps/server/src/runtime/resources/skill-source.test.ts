@@ -61,6 +61,14 @@ it("keeps the original directory-link reference and notices retargeting while su
     nativeName: "other-skill",
   });
 });
+it("charges a shared discovery budget before reading and across failed metadata validation", () => {
+  const first = source("not valid skill metadata"),
+    second = source(),
+    budget = { remainingBytes: 24 };
+  expect(() => readSkillSource(first, budget)).toThrow("frontmatter");
+  expect(budget.remainingBytes).toBe(0);
+  expect(() => readSkillSource(second, budget)).toThrow("本轮读取预算");
+});
 it("rejects outside links and cycles rather than skipping them or reading their bytes", () => {
   const root = source(),
     outside = source();

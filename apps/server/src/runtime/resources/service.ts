@@ -4,6 +4,7 @@ import { McpResourceStore } from "./mcp-store.js";
 import { SkillResourceStore } from "./skill-store.js";
 import { readSkillSource } from "./skill-source.js";
 import { SkillStager } from "./skill-stage.js";
+import { NativeResourceDiscoveryService } from "./native-discovery.js";
 import {
   mcpSecretValues,
   record,
@@ -17,6 +18,7 @@ export class ResourceService {
   readonly store: McpResourceStore;
   readonly skills: SkillResourceStore;
   private readonly stages: SkillStager;
+  private discovery?: NativeResourceDiscoveryService;
   constructor(
     directory: string,
     private readonly runtime: RuntimeStorage,
@@ -26,6 +28,25 @@ export class ResourceService {
     this.store = new McpResourceStore(directory);
     this.skills = new SkillResourceStore(directory);
     this.stages = new SkillStager(directory);
+  }
+  initializeNative(home: string, environment: Readonly<NodeJS.ProcessEnv>) {
+    this.assertWritable();
+    this.discovery ??= new NativeResourceDiscoveryService(
+      this.store.directory,
+      home,
+      environment,
+      this.skills,
+      this.store,
+    );
+    return this.discovery.refresh();
+  }
+  nativeDiscovery() {
+    this.assertWritable();
+    return this.discovery?.refresh() ?? { initialized: false, sources: [], items: [] };
+  }
+  listSkills() {
+    if (this.discovery) this.nativeDiscovery();
+    return this.skills.list();
   }
   create(body: unknown) {
     this.assertWritable();

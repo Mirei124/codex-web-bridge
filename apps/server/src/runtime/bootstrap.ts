@@ -2,6 +2,7 @@ import { startLocalBrowserProvider } from "./browser/local-provider.js";
 import { mkdir, readFile, writeFile, chmod, lstat } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
+import { homedir } from "node:os";
 import { canonicalServerOrigin } from "@cwb/runtime-core";
 import type { BrowserHostPort } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
@@ -130,6 +131,7 @@ export async function startRuntime(
       agentDataDirectory: resolve(dataDir, "agents"),
       knowledgeDirectory: resolve(dataDir, "knowledge"),
     });
+    service.resources.initializeNative(homedir(), process.env);
     app = buildRuntimeApi({
       service,
       token,

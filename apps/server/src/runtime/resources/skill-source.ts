@@ -84,7 +84,7 @@ function metadata(markdown: string): { nativeName: string; description: string }
 }
 
 /** Always reads the authoritative directory. No fallback or source writes, including on failure. */
-export function readSkillSource(sourceRoot: string): SkillSourceSnapshot {
+export function readSkillSource(sourceRoot: string, sharedBudget?: { remainingBytes: number }): SkillSourceSnapshot {
   if (typeof sourceRoot !== "string" || !isAbsolute(sourceRoot) || /[\0\r\n]/.test(sourceRoot))
     throw new ResourceError("Skill 来源必须是绝对目录路径。");
   try {
@@ -131,6 +131,10 @@ export function readSkillSource(sourceRoot: string): SkillSourceSnapshot {
         if (!target.isFile()) throw new ResourceError("Skill 包含非常规文件，当前不支持。", 422);
         if (files.length >= maxFiles || target.size > maxFileBytes || bytes + target.size > maxBytes)
           throw new ResourceError("Skill 超过文件数或大小限制。", 413);
+        if (sharedBudget) {
+          sharedBudget.remainingBytes -= target.size;
+          if (sharedBudget.remainingBytes < 0) throw new ResourceError("Skill 发现超过本轮读取预算。", 413);
+        }
         const fd = openSync(resolved, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
         let buffer: Buffer;
         try {
