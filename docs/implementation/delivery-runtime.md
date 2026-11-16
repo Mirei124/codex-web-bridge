@@ -1238,3 +1238,22 @@ Memory整理/上下文注入等提示词精调阶段再讨论，子话题等既�
 D2b源码a0ab10a；最终test:sea37/37（真实Server/Dashboard publicCLI构建开启、无skip），
 全仓格式、13workspace类型、commit hooks和diffcheck通过。公共notice改动后实构建
 Server五个交付文件，与此前c0c5…baseline全部逐字节一致。
+
+## 下一批 E：Electron Linux x64 交付
+
+用户继续授权，先推进可在现有Linux环境实际验证的Electron交付。Linux格式和兼容
+基线已异步询问，回答前不选安装格式，也不把压缩目录称为系统安装器。macOS仍由
+后续受审基底和实机验证承接；不将宿主Electron44当作目标45.2.3正式分发输入。
+
+E0先验证与格式无关的owned Server接线：当前dev入口依赖系统Node+源码CLI，正式
+桌面应复用已验证Server单文件和独立Node/SQLite，保持原stdio IPC、BrowserIpcParent、
+私有ready/控制能力及严格停止协议。先在自有临时目录实证SEA child IPC；成功后给
+RuntimeHost增加明确类型的single-executable启动方式，源码Node/script开发入口仍可用。
+启动参数严格校验，不能把两种启动字段混用或将用户路径当shell；未知/停止失败不
+伪造成功。Electron本身不加载SQLite，不重写执行队列或增加Electron ABI原生副本。
+
+随后按用户选择的格式封装新私有生产main/preload/UI输出、受审官方Electron发行文件、
+Server和浏览器必要helper，保留原始声明与hash/ELF依赖证据；产品不会依赖仓库、系统
+Node或开发目录。浏览器继续仅可信同机Electron提供，CLI/账号由用户准备。格式、
+最低系统及helper随包策略仍需结合确认和实际依赖核对，不提前宣称完整安装包已完成。
+一个编码子Agent串行，Root独立验收/文档；绿色检查点分别提交，不纳入用户TODO。
