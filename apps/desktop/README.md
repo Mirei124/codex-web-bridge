@@ -90,6 +90,11 @@ CWB_DESKTOP_DATA_DIR and explicit user Codex/Claude executable paths remain supp
 Owned startup uses the bundled standalone Server; attached startup still never
 starts/stops an independent Server and only supplies a browser when explicitly bound.
 
-This is a private resource-tree checkpoint. Formal Linux AppImage assembly and
-publication remain gated; macOS DMG follows later. The runtime index excludes main
-itself to avoid a circular hash: outer release hashes verify the final main/AppImage.
+Formal Linux x64 AppImage assembly/publication is available through
+`pnpm package:desktop --target linux-x64` with explicit reviewed local inputs.
+See [packaging instructions](../../packaging/desktop/README.md) for all required
+flags, source snapshots, manual upgrade and external platform dependencies.
+The image contains the complete workbench, reviewed Server and native browser
+helper, without a system Node requirement. Codex/Claude CLIs/login remain external.
+macOS DMG follows later. The runtime index excludes main itself to avoid a circular
+hash: outer release hashes verify the final main/AppImage.

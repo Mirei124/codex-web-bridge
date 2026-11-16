@@ -5,9 +5,48 @@ DMG follows later. The product includes Electron 45.2.3, the reviewed standalone
 Server (Node/SQLite/server SDK) and native agent-browser 0.38.2. Codex/Claude CLIs
 and login remain user-provided. No standalone Chromium or browser download is added.
 
-`pnpm build:desktop` remains a source build. `pnpm package:desktop --plan` reports
-the boundary; without `--plan` it still fails because formal AppImage assembly and
-publication are the next checkpoint. A private resource tree is not an installer.
+`pnpm build:desktop` remains a source build. The formal Linux AppImage command is:
+
+```sh
+pnpm package:desktop --target linux-x64 \
+  --electron /absolute/electron-v45.2.3-linux-x64.zip \
+  --server-package /absolute/reviewed-server-package \
+  --browser /absolute/native-agent-browser-linux-x64 \
+  --appimagetool /absolute/appimagetool-1.9.1-x86_64.AppImage \
+  --runtime /absolute/runtime-20251108-x86_64 \
+  --runtime-sources /absolute/runtime-source-inputs \
+  --output-dir /absolute/new-desktop-package
+```
+
+`--plan` lists the fixed input hashes and upstream URLs without building. All inputs
+are local; no download, installer or external release is performed. The source
+input directory must contain exactly the named required snapshots:
+`runtime-20251108-source.tar.gz`, `fuse-3.15.0.tar.xz` and
+`squashfuse-0.5.2.tar.gz` (unrelated additional files are not read). The Server
+package supplies the reviewed binary plus its original manifest and notice sidecar.
+An existing output directory, file or symlink is always rejected.
+
+Five files are published: `CWB_Workbench-linux-x64.AppImage`, `README.txt`,
+`THIRD_PARTY_NOTICES.txt`, `SHA256SUMS` and `manifest.json`. Files appear without
+replacement; the manifest is the last completion marker. Failed publication rolls
+back only owned inodes, preserving foreign concurrent content. This is per-file
+no-clobber publication rather than a group-atomic rename.
+
+The image includes complete original Electron/Chromium, Server Node/SQLite/SDK,
+main/preload/UI and helper/axe declarations. Runtime MIT and its other original
+component/reference notices are retained separately; the whole runtime is not
+relabelled MIT. Supplemental musl/zstd/zlib/mimalloc reference versions are not
+asserted as the prebuilt runtime's actual versions. Three upstream source snapshots
+are inside `licenses/sources` with hashes and URLs, without claiming a complete
+relinking kit or supplying a legal interpretation. Small declarations are preserved
+verbatim in the source tree; published combined text matches the image copy.
+
+Run the image directly, or use `--appimage-extract-and-run` if FUSE is unavailable.
+Default Chromium sandboxing remains enabled. Exit explicitly and confirm owned
+shutdown before manually replacing the image; preserve your profile and connection
+files. See the shipped README for usage and external platform/CLI dependencies.
+Automatic runtime-version/ELF/build checks do not stand in for independent full
+GUI/OS/browser validation; record that separately against the final image hash.
 
 The technical build is available after workspace dependencies are built:
 
@@ -48,9 +87,9 @@ is added by the resource builder.
 The private workspace remains 0700; resource directories are explicitly 0755,
 ordinary files 0644 and native executables 0755 independently of umask. This matters
 when a future SquashFS image assigns root ownership; extracted user-owned files are
-not a substitute for checking mounted-image readability. Actual AppImage/FUSE and
-extract-and-run, OS-library baselines, complete original notices and safe publication
-will be checked in the formal assembly stage rather than claimed by this build.
+not a substitute for checking mounted-image readability. Formal assembly records the full tree and ELF symbol limits, while actual
+AppImage/FUSE/extract-and-run and graphical OS checks remain independent validation
+evidence rather than claims made by this private resource build.
 
 ## Technical AppImage assembly
 
@@ -80,6 +119,6 @@ exit status, signal and bounded output are checked without starting the GUI.
 The function returns a private technical image/report and supports a private
 `workParent`; use a filesystem with sufficient free space for the expanded Electron
 bundle and image rather than a small tmpfs. Failed builds remove only their newly
-created work. This stage does not publish a formal package or claim full OS/FUSE/
-browser verification. Complete original notices/source snapshots and the public
-five-file publication entry remain the next checkpoint.
+created work. This internal function does not itself publish a formal package or claim full
+OS/FUSE/browser verification. The public entry above adds complete original
+notices/source snapshots and the five-file publisher.

@@ -9,16 +9,16 @@ const inside = (root, file) => {
   const rel = relative(root, file);
   return !rel.startsWith("..") && !isAbsolute(rel);
 };
-async function originalFile(root, file) {
+export async function originalFile(root, file, maximum = 4_194_304) {
   const info = await lstat(file);
-  if (!info.isFile() || info.isSymbolicLink() || info.size > 4_194_304 || !inside(root, await realpath(file)))
+  if (!info.isFile() || info.isSymbolicLink() || info.size > maximum || !inside(root, await realpath(file)))
     throw Error("A bundled dependency notice is not a bounded original package file");
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const before = await handle.stat();
     if (
       !before.isFile() ||
-      before.size > 4_194_304 ||
+      before.size > maximum ||
       before.dev !== info.dev ||
       before.ino !== info.ino ||
       before.size !== info.size ||
@@ -53,8 +53,9 @@ async function originalFile(root, file) {
 export async function collectNotices(root, build) {
   const canonical = await realpath(root),
     packages = new Map();
-  const dashboard = build.report.target === "dashboard",
-    ui = build.report.dashboardProvenance;
+  const desktop = build.report.target === "desktop",
+    dashboard = build.report.target === "dashboard" || desktop,
+    ui = desktop ? build.report.uiProvenance : build.report.dashboardProvenance;
   const inputs = [...build.report.closedInputs],
     cssOriginals = new Set();
   if (dashboard) {
@@ -63,7 +64,8 @@ export async function collectNotices(root, build) {
       ui.version !== 1 ||
       !ui.sources ||
       !Array.isArray(ui.generatedPackages) ||
-      sha(Buffer.from(JSON.stringify(ui))) !== build.report.dashboardProvenanceSha256
+      sha(Buffer.from(JSON.stringify(ui))) !==
+        (desktop ? build.report.uiProvenanceSha256 : build.report.dashboardProvenanceSha256)
     )
       throw Error("Dashboard UI provenance is unavailable or changed");
     for (const source of Object.values(ui.sources)) {
@@ -114,25 +116,36 @@ export async function collectNotices(root, build) {
     (input) => input.includes("better-sqlite3/") || input.includes("better-sqlite3@"),
   );
   if (!dashboard && !sqliteInput) throw Error("Bundled SQLite source metadata was not found");
-  const license = build.report.reviewedBase.license;
-  if (!license || license.file !== "licenses/node-v22.22.1-LICENSE")
-    throw Error("Reviewed Node license provenance is unavailable");
-  const nodeLicense = await originalFile(
-    await realpath(fileURLToPath(new URL("../..", import.meta.url))),
-    fileURLToPath(new URL(license.file, import.meta.url)),
-  );
-  if (sha(nodeLicense) !== license.sha256) throw Error("Reviewed Node license content does not match its source hash");
-  const chunks = [
-    Buffer.from(
-      (dashboard ? "CWB Dashboard" : "CWB Server") +
-        " bundled dependencies — original notices\nNo license interpretation is supplied by this file.\n\n=== Node " +
-        build.report.base.version +
-        " (official archive LICENSE) ===\n",
-    ),
-    nodeLicense,
-  ];
+  let nodeLicense;
+  const chunks = [];
+  if (desktop)
+    chunks.push(
+      Buffer.from(
+        "CWB Desktop main/UI bundled dependencies — original notices\nNo license interpretation is supplied by this file.\n",
+      ),
+    );
+  else {
+    const license = build.report.reviewedBase.license;
+    if (!license || license.file !== "licenses/node-v22.22.1-LICENSE")
+      throw Error("Reviewed Node license provenance is unavailable");
+    nodeLicense = await originalFile(
+      await realpath(fileURLToPath(new URL("../..", import.meta.url))),
+      fileURLToPath(new URL(license.file, import.meta.url)),
+    );
+    if (sha(nodeLicense) !== license.sha256)
+      throw Error("Reviewed Node license content does not match its source hash");
+    chunks.push(
+      Buffer.from(
+        (dashboard ? "CWB Dashboard" : "CWB Server") +
+          " bundled dependencies — original notices\nNo license interpretation is supplied by this file.\n\n=== Node " +
+          build.report.base.version +
+          " (official archive LICENSE) ===\n",
+      ),
+      nodeLicense,
+    );
+  }
   const dependencies = [];
-  let total = nodeLicense.length;
+  let total = nodeLicense?.length ?? 0;
   for (const [directory, { json, bytes }] of [...packages].sort((a, b) =>
     a[1].json.name.localeCompare(b[1].json.name),
   )) {
@@ -161,5 +174,5 @@ export async function collectNotices(root, build) {
     }
     dependencies.push({ name: json.name, version: json.version, license: json.license ?? null, notices });
   }
-  return { bytes: Buffer.concat(chunks), dependencies, nodeLicenseSha256: sha(nodeLicense) };
+  return { bytes: Buffer.concat(chunks), dependencies, nodeLicenseSha256: nodeLicense ? sha(nodeLicense) : undefined };
 }

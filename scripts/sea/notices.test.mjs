@@ -152,3 +152,21 @@ test("Dashboard rejects missing provenance, stale raw UI sources and changed gen
     build.report.dashboardProvenanceSha256 = hash(JSON.stringify(ui));
     await assert.rejects(collectNotices(root, build), /package changed/);
   }));
+test("Desktop main/UI collects actual declarations without inventing a standalone Node runtime", () =>
+  fixture(async (root, build) => {
+    const { ui, hash } = await dashboardFixture(root, build);
+    build.report = {
+      target: "desktop",
+      closedInputs: [],
+      uiProvenance: ui,
+      uiProvenanceSha256: hash(JSON.stringify(ui)),
+    };
+    const result = await collectNotices(root, build);
+    assert.ok(result.bytes.toString().startsWith("CWB Desktop main/UI"));
+    assert.equal(result.nodeLicenseSha256, undefined);
+    assert.ok(!result.bytes.includes(Buffer.from("=== Node ")));
+    assert.deepEqual(
+      result.dependencies.map((dep) => dep.name),
+      ["tailwindcss", "ui-vendor", "vite"],
+    );
+  }));

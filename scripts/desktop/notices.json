@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "originals": [
+    {
+      "file": "agent-browser-0.38.2-LICENSE.txt",
+      "component": "agent-browser",
+      "version": "0.38.2",
+      "originalName": "LICENSE",
+      "sha256": "014bb31e83d5c2e76aea1cc6e82217346ab41362f32cb355ad0f5c10aa0aeaff",
+      "source": "https://registry.npmjs.org/agent-browser/-/agent-browser-0.38.2.tgz"
+    },
+    {
+      "file": "agent-browser-0.38.2-LICENSE-axe-core.txt",
+      "component": "agent-browser",
+      "version": "0.38.2",
+      "originalName": "LICENSE-axe-core.txt",
+      "sha256": "af175b9d96ee93c21a036152e1b905b0b95304d4ae8c2c921c7609100ba8df7e",
+      "source": "https://registry.npmjs.org/agent-browser/-/agent-browser-0.38.2.tgz"
+    },
+    {
+      "file": "agent-browser-0.38.2-LICENSE-axe-core-THIRD-PARTY.txt",
+      "component": "agent-browser",
+      "version": "0.38.2",
+      "originalName": "LICENSE-axe-core-THIRD-PARTY.txt",
+      "sha256": "cadf92d5df0bf94bb4d74f906d5207f6198923e4f96aff0b6793d793f5f80e77",
+      "source": "https://registry.npmjs.org/agent-browser/-/agent-browser-0.38.2.tgz"
+    },
+    {
+      "file": "agent-browser-0.38.2-package.json.txt",
+      "component": "agent-browser",
+      "version": "0.38.2",
+      "originalName": "package.json",
+      "sha256": "031e1c3f959565eb189783d6a3af87455f1c1c84d25c935f57998305af3baf71",
+      "source": "https://registry.npmjs.org/agent-browser/-/agent-browser-0.38.2.tgz"
+    },
+    {
+      "file": "runtime-20251108-LICENSE.txt",
+      "component": "AppImage runtime",
+      "originalName": "runtime-20251108-LICENSE",
+      "sha256": "aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1",
+      "source": "https://github.com/AppImage/type2-runtime/tree/20251108"
+    },
+    {
+      "file": "libfuse-3.15.0-LICENSE.txt",
+      "component": "AppImage runtime",
+      "originalName": "libfuse-3.15.0-LICENSE",
+      "sha256": "b8832d9caaa075bbbd2aef24efa09f8b7ab66a832812d88c602da0c7b4397fad",
+      "source": "https://github.com/AppImage/type2-runtime/tree/20251108"
+    },
+    {
+      "file": "libfuse-3.15.0-LGPL2.txt",
+      "component": "AppImage runtime",
+      "originalName": "libfuse-3.15.0-LGPL2.txt",
+      "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+      "source": "https://github.com/AppImage/type2-runtime/tree/20251108"
+    },
+    {
+      "file": "libfuse-3.15.0-GPL2.txt",
+      "component": "AppImage runtime",
+      "originalName": "libfuse-3.15.0-GPL2.txt",
+      "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "source": "https://github.com/AppImage/type2-runtime/tree/20251108"
+    },
+    {
+      "file": "squashfuse-0.5.2-LICENSE.txt",
+      "component": "AppImage runtime",
+      "originalName": "squashfuse-0.5.2-LICENSE",
+      "sha256": "9e909cc8a8ba27b1a649c964cf9eda37de911f3138c2b64e6d2f01703904ac13",
+      "source": "https://github.com/AppImage/type2-runtime/tree/20251108"
+    },
+    {
+      "file": "musl-v1.2.5-COPYRIGHT.txt",
+      "component": "musl",
+      "originalName": "musl-v1.2.5-COPYRIGHT",
+      "sha256": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af",
+      "source": "https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v1.2.5",
+      "referenceNoticeVersion": "1.2.5",
+      "prebuiltVersion": "not declared"
+    },
+    {
+      "file": "zstd-v1.5.6-LICENSE.txt",
+      "component": "zstd",
+      "originalName": "zstd-v1.5.6-LICENSE",
+      "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+      "source": "https://raw.githubusercontent.com/facebook/zstd/v1.5.6/LICENSE",
+      "referenceNoticeVersion": "1.5.6",
+      "prebuiltVersion": "not declared"
+    },
+    {
+      "file": "zlib-v1.3.1-LICENSE.txt",
+      "component": "zlib",
+      "originalName": "zlib-v1.3.1-LICENSE",
+      "sha256": "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+      "source": "https://raw.githubusercontent.com/madler/zlib/v1.3.1/LICENSE",
+      "referenceNoticeVersion": "1.3.1",
+      "prebuiltVersion": "not declared"
+    },
+    {
+      "file": "mimalloc-v2.1.7-LICENSE.txt",
+      "component": "mimalloc",
+      "originalName": "mimalloc-v2.1.7-LICENSE",
+      "sha256": "19c99805e7a44a34b297a75d1edea9985e300066dfc024d5c99d4236d4573b5d",
+      "source": "https://raw.githubusercontent.com/microsoft/mimalloc/v2.1.7/LICENSE",
+      "referenceNoticeVersion": "2.1.7",
+      "prebuiltVersion": "not declared"
+    },
+    {
+      "file": "runtime-20251108-Makefile.txt",
+      "component": "AppImage runtime",
+      "originalName": "runtime-20251108-Makefile",
+      "sha256": "71fd92c0e6c7c10ef5a932f5007e4dc61403ed471330e5841782b4233131b053",
+      "source": "https://github.com/AppImage/type2-runtime/tree/20251108"
+    },
+    {
+      "file": "runtime-20251108-install-dependencies.sh.txt",
+      "component": "AppImage runtime",
+      "originalName": "runtime-20251108-install-dependencies.sh",
+      "sha256": "45cf79ad6570c75c1f06bcbb629e4d55fbc5c6b1d44e974bb6037b1c209ed170",
+      "source": "https://github.com/AppImage/type2-runtime/tree/20251108"
+    }
+  ],
+  "sourceSnapshots": [
+    {
+      "name": "runtime-20251108-source.tar.gz",
+      "url": "https://codeload.github.com/AppImage/type2-runtime/tar.gz/refs/tags/20251108",
+      "bytes": 31045,
+      "sha256": "4c4f6df4647c9f01f871d7edd3716d8aeeffda9d22ffbebe3fccd95a6ab52c95"
+    },
+    {
+      "name": "fuse-3.15.0.tar.xz",
+      "url": "https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz",
+      "bytes": 4589124,
+      "sha256": "70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0"
+    },
+    {
+      "name": "squashfuse-0.5.2.tar.gz",
+      "url": "https://github.com/vasi/squashfuse/archive/0.5.2.tar.gz",
+      "bytes": 75404,
+      "sha256": "db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3"
+    }
+  ],
+  "sourcePolicy": "Upstream source snapshots and reference notices; not a claim of a complete relinking kit or inferred prebuilt component versions."
+}
