@@ -363,3 +363,26 @@ it("reports only this attempt's correlated tool results, including errors, befor
   await run.completion;
   expect(completions).toHaveLength(2);
 });
+it("sends an explicit empty tool catalog and no session persistence only for the isolated title purpose", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cwb-claude-title-"));
+  cleanup.push(() => rm(root, { recursive: true, force: true }));
+  const log = join(root, "args.json");
+  const state = await setup("success", {
+    purpose: "title",
+    prepareLaunch: () => ({
+      homeDirectory: join(root, "home"),
+      environment: { PATH: process.env.PATH, CWB_FIXTURE_MODE: "success", CWB_TITLE_ARGS_AUDIT: log },
+      model: "claude-sonnet-4-6",
+      baseUrl: "http://127.0.0.1:1",
+      authentication: { kind: "api-key", key: "fixture-only-key" },
+      mcpServers: {},
+      skills: [],
+    }),
+  });
+  await state.adapter.start(request()).completion;
+  const args = JSON.parse(await readFile(log, "utf8")) as string[];
+  expect(args).toContain("--tools=");
+  expect(args).toContain("--no-session-persistence");
+  expect(state.sessions.size).toBe(0);
+  expect(state.pending).toHaveLength(0);
+});

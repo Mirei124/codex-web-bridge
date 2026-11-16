@@ -130,3 +130,102 @@ it("manual rename preserves later typing, requires read-only resolution after un
   expect(screen.getByRole("button", { name: "保存名称" })).toBeEnabled();
   expect(bridge.renameConversation).toHaveBeenCalledTimes(1);
 });
+it("shows auxiliary naming separately, hides the closed native turn steering and still permits normal queued messages", async () => {
+  const { ConversationView } = await import("../conversation");
+  const { bridge } = setup();
+  render(
+    <ConversationView
+      bridge={bridge}
+      agent={{ id: "a", engine: "codex", name: "助手" }}
+      conversation={{
+        id: "c",
+        agentId: "a",
+        cwd: "/workspace",
+        title: "临时名称",
+        titleGeneration: {
+          executionId: "e",
+          state: "running",
+          startedAt: new Date().toISOString(),
+          stopConfirmed: false,
+        },
+      }}
+      executions={[
+        {
+          id: "e",
+          agentId: "a",
+          conversationId: "c",
+          input: "first",
+          output: "reply",
+          status: "running",
+          attempts: 1,
+          nativeTurnId: "closed-main",
+        },
+      ]}
+      canSend
+      canChangeDirectory={false}
+      agentBlocked={false}
+    />,
+  );
+  expect(screen.getByText("正在整理名称（独立辅助调用）")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "追加到当前回合" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("消息"), { target: { value: "next queued" } });
+  fireEvent.keyDown(screen.getByLabelText("消息"), { key: "Enter", keyCode: 13 });
+  await waitFor(() =>
+    expect(bridge.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: "c", input: "next queued" }),
+    ),
+  );
+  expect(bridge.steerMessage).not.toHaveBeenCalled();
+});
+it("retries a live title cleanup on Claude through cancel, while a restarted service keeps unknown without offering false reconciliation", async () => {
+  const { ActivityPanel } = await import("../requests");
+  const { bridge } = setup();
+  const execution = {
+    id: "e",
+    agentId: "a",
+    conversationId: "c",
+    input: "main reply completed",
+    status: "unknown" as const,
+    attempts: 1,
+  };
+  const conversation = {
+    id: "c",
+    agentId: "a",
+    cwd: "/workspace",
+    titleGeneration: {
+      executionId: "e",
+      state: "unknown" as const,
+      startedAt: new Date().toISOString(),
+      stopConfirmed: false,
+      canRetryStop: true,
+    },
+  };
+  bridge.cancelExecution.mockResolvedValueOnce({ ...execution, status: "completed" });
+  const page = render(
+    <ActivityPanel
+      bridge={bridge}
+      executions={[execution]}
+      conversations={[conversation]}
+      requests={[]}
+      canReconcile={false}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "重试停止名称辅助调用" }));
+  await screen.findByText("名称辅助调用已确认停止，主回复保留。");
+  expect(bridge.cancelExecution).toHaveBeenCalledWith("e");
+  expect(bridge.reconcileExecution).not.toHaveBeenCalled();
+  page.rerender(
+    <ActivityPanel
+      bridge={bridge}
+      executions={[execution]}
+      conversations={[{ ...conversation, titleGeneration: { ...conversation.titleGeneration, canRetryStop: false } }]}
+      requests={[]}
+      canReconcile
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "重试停止名称辅助调用" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "核对状态" })).not.toBeInTheDocument();
+  expect(screen.getByText(/当前服务无法确认原名称辅助调用已经停止/)).toBeInTheDocument();
+  expect(screen.queryByText("名称辅助调用已确认停止，主回复保留。")).not.toBeInTheDocument();
+  expect(bridge.cancelExecution).toHaveBeenCalledTimes(1);
+});

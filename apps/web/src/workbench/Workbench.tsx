@@ -942,6 +942,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
                   activity={
                     <ActivityPanel
                       bridge={bridge}
+                      conversations={snapshot?.conversations}
                       canReconcile={!!agentEngine?.readOnlyReconciliation}
                       executions={snapshot?.executions.filter((value) => value.agentId === agent.id) ?? []}
                       requests={requests}

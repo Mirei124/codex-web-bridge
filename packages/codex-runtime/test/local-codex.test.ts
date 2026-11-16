@@ -501,3 +501,60 @@ it("reports only matching completed tool items, including failures, while a turn
   await f.runtime.cancel("tool-execution");
   expect(f.toolCompletions).toHaveLength(2);
 });
+it.each(["title", "unsupported-title"])(
+  "uses private ephemeral read-only title protocol and rejects unverified same-process identity (%s)",
+  async (mode) => {
+    const cwd = await mkdtemp(join(tmpdir(), "cwb-title-protocol-"));
+    directories.push(cwd);
+    const log = join(cwd, "audit.jsonl"),
+      save = vi.fn(async () => {});
+    const adapter = new LocalCodexAdapter({
+      purpose: "title",
+      executable: process.execPath,
+      prepareLaunch: () => ({ environment: {}, model: "fixture", reasoningEffort: "low" }),
+      sessions: { load: async () => undefined, save },
+      onReasoningEffortResolved: async () => {},
+      onPendingRequest: async () => {
+        throw Error("Title has no interactions");
+      },
+      transportFactory: () => {
+        const transport = new StdioCodexTransport(process.execPath, cwd, [fixture, mode], {
+          ...process.env,
+          CWB_TITLE_AUDIT: log,
+        });
+        transports.push(transport);
+        return transport;
+      },
+    });
+    const run = adapter.start({
+      conversation: { id: "ephemeral", agentId: "a", cwd, promptSnapshot: { hash: "title", text: "short title" } },
+      execution: {
+        id: "auxiliary",
+        conversationId: "ephemeral",
+        agentId: "a",
+        input: "quoted conversation",
+        attempts: 1,
+        status: "running",
+      },
+      emitOutput: () => {},
+    });
+    if (mode === "title") await run.completion;
+    else await expect(run.completion).rejects.toThrow(/版本尚未验证/);
+    const records = (await readFile(log, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(save).not.toHaveBeenCalled();
+    expect(records.find((value) => value.method === "initialize").params.clientInfo.name).toBe("cwb-title");
+    if (mode === "title") {
+      expect(records.find((value) => value.method === "thread/start").params).toMatchObject({
+        ephemeral: true,
+        sandbox: "read-only",
+        approvalPolicy: "never",
+      });
+      expect(records.filter((value) => value.method === "turn/start")).toHaveLength(1);
+    } else {
+      expect(records.some((value) => value.method === "thread/start" || value.method === "turn/start")).toBe(false);
+    }
+  },
+);

@@ -27,6 +27,8 @@ export interface ClaudePendingRequest extends ClaudeRequestTarget {
   readonly input: Readonly<Record<string, unknown>>;
 }
 export interface LocalClaudeOptions {
+  /** Internal zero-tool auxiliary request; not a user-supplied execution option. */
+  purpose?: "title";
   executable: string;
   prepareLaunch(request: EngineStartRequest): ClaudeLaunchOptions | Promise<ClaudeLaunchOptions>;
   sessions: {
@@ -285,7 +287,8 @@ export class LocalClaudeAdapter implements NativeAdapter {
         const previous = await this.options.sessions.load(request.conversation.id);
         if (cancelled || closed) return;
         const sessionId = previous ?? randomUUID();
-        if (!previous && !resourcesControlled) await this.options.sessions.save(request.conversation.id, sessionId);
+        if (!previous && !resourcesControlled && this.options.purpose !== "title")
+          await this.options.sessions.save(request.conversation.id, sessionId);
         if (cancelled || closed) return;
         if (!resourcesControlled) await this.options.onTurnStarted(id, sessionId, active.target.nativeTurnId);
         if (cancelled || closed) return;
@@ -312,31 +315,40 @@ export class LocalClaudeAdapter implements NativeAdapter {
             env: environment,
             model: launch.model,
             ...(previous ? { resume: sessionId } : { sessionId }),
-            systemPrompt: {
-              type: "preset",
-              preset: "claude_code",
-              append: request.conversation.promptSnapshot?.text ?? "",
-            },
+            systemPrompt:
+              this.options.purpose === "title"
+                ? (request.conversation.promptSnapshot?.text ?? "Return only a short conversation title.")
+                : {
+                    type: "preset",
+                    preset: "claude_code",
+                    append: request.conversation.promptSnapshot?.text ?? "",
+                  },
+            ...(this.options.purpose === "title" ? { persistSession: false, maxTurns: 1 } : {}),
             settingSources: [],
             strictMcpConfig: true,
             mcpServers: {},
             ...(mcpFile ? { extraArgs: { "mcp-config": mcpFile.path } } : {}),
             plugins: (launch.skills ?? []).map((skill) => ({ type: "local", path: skill.pluginPath })),
             skills: (launch.skills ?? []).map((skill) => skill.pluginName + ":" + skill.name),
-            tools: [
-              "Bash",
-              "Read",
-              "Write",
-              "Edit",
-              "Glob",
-              "Grep",
-              "AskUserQuestion",
-              ...(launch.skills?.length ? ["Skill"] : []),
-            ],
+            tools:
+              this.options.purpose === "title"
+                ? []
+                : [
+                    "Bash",
+                    "Read",
+                    "Write",
+                    "Edit",
+                    "Glob",
+                    "Grep",
+                    "AskUserQuestion",
+                    ...(launch.skills?.length ? ["Skill"] : []),
+                  ],
             enableFileCheckpointing: false,
             settings: { disableAllHooks: true, autoMemoryEnabled: false },
             spawnClaudeCodeProcess: owner.spawn,
             canUseTool: async (toolName, input, context) => {
+              if (this.options.purpose === "title")
+                return { behavior: "deny", message: "Title generation has no tools" };
               if (cancelled || active.finishing) return { behavior: "deny", message: "Execution is stopping" };
               const answer = deferred<PermissionResult>();
               const redactInput = (value: unknown): unknown =>
@@ -396,7 +408,8 @@ export class LocalClaudeAdapter implements NativeAdapter {
           if (cancelled || closed || active.finishing) return;
           await assertClaudeSkillsReady(handle, launch.skills ?? []);
           if (cancelled || closed || active.finishing) return;
-          if (!previous) await this.options.sessions.save(request.conversation.id, sessionId);
+          if (!previous && this.options.purpose !== "title")
+            await this.options.sessions.save(request.conversation.id, sessionId);
           if (cancelled || closed || active.finishing) return;
           await this.options.onTurnStarted(id, sessionId, active.target.nativeTurnId);
           if (cancelled || closed || active.finishing) return;

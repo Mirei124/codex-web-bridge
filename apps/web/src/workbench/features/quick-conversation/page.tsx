@@ -62,7 +62,7 @@ export function QuickConversation({
     <section className="creation-pane">
       <h1>新会话</h1>
       <p className="muted">
-        直接发送第一条消息。Agent 创建会话后固定，工作目录已准备好；名称先根据首消息生成，也可手动改名。
+        直接发送第一条消息。Agent 创建会话后固定，工作目录已准备好；首轮回复后会独立总结名称，手动修改后不再覆盖。
       </p>
       {bindingError && (
         <div role="alert" className="form-error">

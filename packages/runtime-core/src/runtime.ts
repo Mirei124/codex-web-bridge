@@ -103,6 +103,13 @@ export class Runtime {
     return value;
   }
 
+  updateConversationTitleGeneration(
+    conversationId: string,
+    titleGeneration: import("./contracts.js").ConversationTitleGeneration,
+  ): void {
+    const conversation = this.requireConversation(conversationId);
+    this.conversations.set(conversationId, Object.freeze({ ...conversation, titleGeneration }));
+  }
   updateConversationTitle(
     conversationId: string,
     title: string,

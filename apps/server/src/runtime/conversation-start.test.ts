@@ -18,6 +18,8 @@ async function setup() {
     starts = vi.fn();
   const service = new RuntimeService({
     store,
+    // This fixture verifies atomic storage/queueing, not a native auxiliary model.
+    titleFactory: () => ({ completion: Promise.resolve({ cancelled: true }), cancel: async () => {} }),
     agentDataDirectory: join(root, "agents"),
     adapterFactory: () => ({
       id: "codex",

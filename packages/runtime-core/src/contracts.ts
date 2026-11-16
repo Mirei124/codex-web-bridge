@@ -27,6 +27,16 @@ export interface AgentFileWrite {
   readonly afterHash: string;
   readonly state: "pending" | "applied" | "not_applied" | "conflict";
 }
+export interface ConversationTitleGeneration {
+  readonly executionId: string;
+  readonly state: "running" | "applied" | "failed" | "unknown" | "cancelled" | "superseded";
+  readonly startedAt: string;
+  readonly finishedAt?: string;
+  readonly stopConfirmed: boolean;
+  /** Runtime projection only; never a persisted proof or an authority supplied by clients. */
+  readonly canRetryStop?: boolean;
+  readonly error?: string;
+}
 export interface Conversation {
   readonly id: string;
   readonly agentId: string;
@@ -36,6 +46,7 @@ export interface Conversation {
   readonly title?: string;
   readonly titleRevision?: number;
   readonly titleSource?: "provisional" | "automatic" | "manual";
+  readonly titleGeneration?: ConversationTitleGeneration;
   /** Server-derived read-only ownership; dedicated group conversations are not private chat targets. */
   readonly purpose?: {
     readonly kind: "group-member" | "group-worker";

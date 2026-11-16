@@ -781,6 +781,7 @@ export function RemoteWorkspace({
                       )
                     }
                     bridge={activityBridge}
+                    conversations={snapshot.conversations}
                     canReconcile={!!engineInfo?.readOnlyReconciliation}
                     executions={snapshot.executions.filter((value) => value.agentId === agent.id)}
                     requests={snapshot.pending.filter((value) => value.conversationId === conversation.id)}
@@ -835,6 +836,7 @@ export function RemoteWorkspace({
                   <ActivityPanel
                     label={`群成员执行 ${conversation.purpose!.groupId} ${conversation.purpose!.memberId}`}
                     bridge={activityBridge}
+                    conversations={snapshot.conversations}
                     canReconcile={!!engine?.readOnlyReconciliation}
                     disabled={
                       !canWrite ||

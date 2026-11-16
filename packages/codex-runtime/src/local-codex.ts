@@ -1,3 +1,4 @@
+import { codexTitleArguments, supportsCodexTitleMode } from "./title-policy.js";
 import {
   CodexClient,
   CodexRpcError,
@@ -79,6 +80,8 @@ export interface CodexLaunchOptions {
   readonly skills?: readonly NativeSkill[];
 }
 export interface LocalCodexOptions {
+  /** Internal auxiliary request; never accepted by the business HTTP API. */
+  purpose?: "title";
   executable: string;
   prepareLaunch?(request: EngineStartRequest): CodexLaunchOptions;
   prepareInspection?(conversationId: string, nativeTurnId: string): CodexLaunchOptions;
@@ -149,13 +152,18 @@ export class LocalCodexAdapter implements EngineAdapter {
     const launch = this.options.prepareLaunch?.(request);
     const transport =
       this.options.transportFactory?.(request.conversation.cwd) ??
-      new StdioCodexTransport(this.options.executable, request.conversation.cwd, undefined, launch!.environment);
+      new StdioCodexTransport(
+        this.options.executable,
+        request.conversation.cwd,
+        this.options.purpose === "title" ? codexTitleArguments : undefined,
+        launch!.environment,
+      );
     const client = new CodexClient({
       url: "stdio://",
       transportFactory: () => transport,
       requestTimeoutMs: this.options.requestTimeoutMs ?? 30_000,
       connectTimeoutMs: this.options.requestTimeoutMs ?? 10_000,
-      clientInfo: { name: "cwb-runtime", version: "0.1.0" },
+      clientInfo: { name: this.options.purpose === "title" ? "cwb-title" : "cwb-runtime", version: "0.1.0" },
     });
     const done = deferred<{ output?: string; cancelled?: boolean }>();
     const ready = deferred<void>();
@@ -453,6 +461,8 @@ export class LocalCodexAdapter implements EngineAdapter {
     void (async () => {
       await client.connect();
       if (stopping()) return;
+      if (this.options.purpose === "title" && !supportsCodexTitleMode(client.serverUserAgent))
+        throw new EngineFailure("当前 Codex 版本尚未验证无工具标题模式，保留临时名称。", false);
       if (launch?.chatgptAuth) {
         if (launch.chatgptAuth.expiresAt <= Date.now()) {
           this.options.onAuthenticationRequired?.(request.execution.id);
@@ -520,7 +530,12 @@ export class LocalCodexAdapter implements EngineAdapter {
           : undefined;
       if (stopping()) return;
       const response = await client.request<{ thread: { id: string } }>(existing ? "thread/resume" : "thread/start", {
-        ...(existing ? { threadId: existing } : { ephemeral: false, serviceName: "cwb-runtime" }),
+        ...(existing
+          ? { threadId: existing }
+          : {
+              ephemeral: this.options.purpose === "title",
+              serviceName: this.options.purpose === "title" ? "cwb-title" : "cwb-runtime",
+            }),
         cwd: request.conversation.cwd,
         ...(resourceConfig || skillConfig
           ? {
@@ -534,9 +549,9 @@ export class LocalCodexAdapter implements EngineAdapter {
         ...(request.conversation.promptSnapshot
           ? { developerInstructions: request.conversation.promptSnapshot.text }
           : {}),
-        approvalPolicy: "on-request",
+        approvalPolicy: this.options.purpose === "title" ? "never" : "on-request",
         approvalsReviewer: "user",
-        sandbox: "workspace-write",
+        sandbox: this.options.purpose === "title" ? "read-only" : "workspace-write",
       });
       if (stopping()) return;
       if (typeof response.thread?.id !== "string") throw new Error("Codex returned no native thread ID");
@@ -544,7 +559,7 @@ export class LocalCodexAdapter implements EngineAdapter {
       if (launch?.mcpServers !== undefined) await assertMcpReady(client, nativeThreadId, launch.mcpServers);
       if (stopping()) return;
       // A new thread that failed readiness has no model history and may have no resumable rollout.
-      await this.options.sessions.save(request.conversation.id, nativeThreadId);
+      if (this.options.purpose !== "title") await this.options.sessions.save(request.conversation.id, nativeThreadId);
       if (stopping()) return;
       this.options.beforeTurn?.(request.execution.id);
       startingTurn = true;

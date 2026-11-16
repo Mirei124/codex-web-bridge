@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 const mode = process.argv[2] ?? "complete";
 const input = createInterface({ input: process.stdin });
@@ -18,6 +18,8 @@ const complete = (status = "completed") =>
   notify("turn/completed", { threadId, turn: { id: turnId, status, error: null } });
 input.on("line", (line) => {
   const rpc = JSON.parse(line);
+  if (process.env.CWB_TITLE_AUDIT && rpc.method)
+    appendFileSync(process.env.CWB_TITLE_AUDIT, JSON.stringify(rpc) + "\n");
   if (rpc.id === "refresh-1" && rpc.error) writeFileSync(join(process.cwd(), "refresh-rejected"), "rejected");
   if (rpc.method === "account/login/start") {
     if (
@@ -31,7 +33,7 @@ input.on("line", (line) => {
     result(rpc.id, { type: "chatgptAuthTokens" });
   }
   if (rpc.method === "initialize") {
-    if (mode !== "no-init") result(rpc.id, {});
+    if (mode !== "no-init") result(rpc.id, mode === "title" ? { userAgent: "cwb-title/0.168.0 (fixture)" } : {});
   }
   if (rpc.method === "config/read")
     result(rpc.id, { config: { mcp_servers: { project_poison: { command: "must-not-run" } } } });
@@ -197,7 +199,7 @@ input.on("line", (line) => {
         method: mode === "approval" ? "item/commandExecution/requestApproval" : "item/tool/requestUserInput",
         params: { threadId, turnId, command: "fixture-only" },
       });
-    } else if (mode === "complete" || mode === "mcp-ready" || mode === "skill-ready") complete();
+    } else if (mode === "complete" || mode === "title" || mode === "mcp-ready" || mode === "skill-ready") complete();
   }
   if (rpc.method === "turn/steer") {
     if (mode === "steer-timeout") return;

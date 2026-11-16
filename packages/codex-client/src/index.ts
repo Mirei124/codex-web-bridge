@@ -46,6 +46,10 @@ export class CodexRpcError extends Error {
 export class CodexClient extends EventEmitter {
   private socket?: CodexTransport;
   private sequence = 0;
+  private serverAgent?: string;
+  get serverUserAgent(): string | undefined {
+    return this.serverAgent;
+  }
   private readonly pending = new Map<
     number,
     { resolve(v: any): void; reject(e: Error): void; timer: NodeJS.Timeout }
@@ -56,6 +60,7 @@ export class CodexClient extends EventEmitter {
 
   async connect(): Promise<void> {
     if (this.socket?.readyState === WebSocket.OPEN) return;
+    this.serverAgent = undefined;
     const socket = (this.options.transportFactory ?? this.options.webSocketFactory ?? ((url) => new WebSocket(url)))(
       this.options.url,
     );
@@ -79,10 +84,16 @@ export class CodexClient extends EventEmitter {
         reject(error);
       });
     });
-    await this.request("initialize", {
+    const identity = await this.request<{ userAgent?: unknown }>("initialize", {
       clientInfo: this.options.clientInfo ?? { name: "codex-web-bridge", version: "0.1.0", title: "Codex Web Bridge" },
       capabilities: { experimentalApi: true },
     });
+    if (
+      typeof identity?.userAgent === "string" &&
+      identity.userAgent.length <= 4096 &&
+      !/[\x00-\x1f\x7f]/.test(identity.userAgent)
+    )
+      this.serverAgent = identity.userAgent;
     this.notify("initialized");
   }
 

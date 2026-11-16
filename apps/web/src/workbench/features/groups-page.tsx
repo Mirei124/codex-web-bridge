@@ -825,6 +825,7 @@ export function GroupsPage({
                 </Button>
                 <ActivityPanel
                   label="本群本机执行与授权"
+                  conversations={snapshot?.conversations}
                   canReconcileFor={(execution) =>
                     !!snapshot?.engines.find(
                       (engine) => engine.id === snapshot.agents.find((agent) => agent.id === execution.agentId)?.engine,

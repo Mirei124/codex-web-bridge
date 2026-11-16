@@ -15,6 +15,7 @@ async function setup() {
     store = new RuntimeStorage(join(root, "runtime.sqlite")),
     service = new RuntimeService({
       store,
+      titleFactory: () => ({ completion: Promise.resolve({ cancelled: true }), cancel: async () => {} }),
       agentDataDirectory: join(root, "agents"),
       adapterFactory: () => ({
         id: "codex",

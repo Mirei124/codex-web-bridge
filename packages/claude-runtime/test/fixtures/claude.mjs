@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { appendFileSync } from "node:fs";
 const mode = process.env.CWB_FIXTURE_MODE;
+if (process.env.CWB_TITLE_ARGS_AUDIT)
+  appendFileSync(process.env.CWB_TITLE_ARGS_AUDIT, JSON.stringify(process.argv.slice(2)));
 if (
   process.env.CWB_EXPECT_CREDENTIAL_ISOLATION === "1" &&
   ["ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CWB_CODEX_API_KEY", "CODEX_HOME", "CLAUDE_CODE_OAUTH_TOKEN"].some(

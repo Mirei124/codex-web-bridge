@@ -72,7 +72,8 @@ export function ConversationView({
   const [localSteer, setLocalSteer] = useState<{ id: string; input: string }>();
   const unconfirmedSteer = steeringDraft ? steeringDraft.value : localSteer;
   const setUnconfirmedSteer = steeringDraft?.set ?? setLocalSteer;
-  const target = executions.find((item) => item.status === "running" && item.nativeTurnId);
+  const namingOwnsSlot = !!conversation.titleGeneration && !conversation.titleGeneration.stopConfirmed;
+  const target = namingOwnsSlot ? undefined : executions.find((item) => item.status === "running" && item.nativeTurnId);
   const unfinished = executions.some((item) => !["completed", "failed", "cancelled"].includes(item.status));
   const scroll = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -86,6 +87,14 @@ export function ConversationView({
         <div>
           <Heading>{conversation.title ?? "会话"}</Heading>
           <p title={conversation.cwd}>{conversation.cwd}</p>
+          {conversation.titleGeneration?.state === "running" && <p role="status">正在整理名称（独立辅助调用）</p>}
+          {conversation.titleGeneration?.state === "unknown" && !conversation.titleGeneration.stopConfirmed && (
+            <p role="status">名称辅助进程收尾待核对</p>
+          )}
+          {conversation.titleGeneration?.stopConfirmed &&
+            ["failed", "unknown", "cancelled"].includes(conversation.titleGeneration.state) && (
+              <p className="muted">自动名称未更新，可手动改名。</p>
+            )}
         </div>
         <div className="conversation-header-actions">
           <Button
@@ -246,9 +255,13 @@ export function ConversationView({
         <div className="composer-footer">
           <span id={`${fieldId}-hint`}>
             {blocked
-              ? canReconcile
-                ? "先在右侧核对未确认的执行，再继续工作。"
-                : "当前引擎暂不能核对未知执行，Agent 仍保持暂停。"
+              ? namingOwnsSlot
+                ? conversation.titleGeneration?.canRetryStop
+                  ? "名称辅助调用收尾未确认，请在右侧重试停止。"
+                  : "名称辅助调用缺少停止证明，Agent 保持待核对。"
+                : canReconcile
+                  ? "先在右侧核对未确认的执行，再继续工作。"
+                  : "当前引擎暂不能核对未知执行，Agent 仍保持暂停。"
               : "Enter 发送，Shift+Enter 换行"}
           </span>
           {target && canSteer && (

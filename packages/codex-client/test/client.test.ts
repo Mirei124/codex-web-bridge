@@ -55,3 +55,15 @@ describe("CodexClient", () => {
     expect(closed).toBe(true);
   });
 });
+it("retains only bounded initialize userAgent metadata for internal native capability checks", async () => {
+  const socket = new FakeSocket(),
+    client = new CodexClient({ url: "ws://test", webSocketFactory: () => socket as unknown as WebSocket });
+  const connected = client.connect();
+  socket.open();
+  await Promise.resolve();
+  socket.reply(1, { userAgent: "cwb-title/0.168.0 (fixture)", codexHome: "/private/do-not-retain" });
+  await connected;
+  expect(client.serverUserAgent).toBe("cwb-title/0.168.0 (fixture)");
+  expect(Object.values(client)).not.toContain("/private/do-not-retain");
+  client.close();
+});

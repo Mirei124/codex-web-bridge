@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { StoredExecution, StoredPendingRequest } from "@cwb/runtime-core";
+import type { StoredExecution, StoredPendingRequest, Conversation } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -385,6 +385,7 @@ export function ActivityPanel({
   bridge,
   executions,
   requests,
+  conversations = [],
   canReconcile = true,
   canReconcileFor,
   disabled = false,
@@ -396,10 +397,20 @@ export function ActivityPanel({
   label?: string;
   disabled?: boolean;
   executions: StoredExecution[];
+  conversations?: readonly Conversation[];
   requests: StoredPendingRequest[];
 }) {
   const { run, busy, error } = useAction();
   const [notice, setNotice] = useState<string>();
+  const [titleStopNoticeId, setTitleStopNoticeId] = useState<string>();
+  const titleStopNoticeCurrent =
+    !titleStopNoticeId ||
+    (executions.some((execution) => execution.id === titleStopNoticeId) &&
+      conversations.some(
+        (conversation) =>
+          conversation.titleGeneration?.executionId === titleStopNoticeId &&
+          (conversation.titleGeneration.stopConfirmed || conversation.titleGeneration.canRetryStop),
+      ));
   const unfinished = executions.filter((value) =>
     ["queued", "running", "retrying", "unknown", "paused"].includes(value.status),
   );
@@ -429,7 +440,46 @@ export function ActivityPanel({
                 <div>
                   <p>{execution.input.slice(0, 80)}</p>
                   <span className="field-hint">{executionLabels[execution.status]}</span>
-                  {execution.status === "unknown" && !(canReconcileFor?.(execution) ?? canReconcile) ? (
+                  {execution.status === "unknown" &&
+                  conversations.some(
+                    (conversation) =>
+                      conversation.id === execution.conversationId &&
+                      conversation.titleGeneration?.executionId === execution.id &&
+                      !conversation.titleGeneration.stopConfirmed,
+                  ) ? (
+                    <div>
+                      <p className="field-hint">
+                        主回复已返回，名称辅助调用尚缺收尾证明；主回合历史不能代替其停止证明。
+                      </p>
+                      {conversations.find((conversation) => conversation.id === execution.conversationId)
+                        ?.titleGeneration?.canRetryStop ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busy || disabled}
+                          onClick={() =>
+                            void run(async () => {
+                              setNotice(undefined);
+                              setTitleStopNoticeId(execution.id);
+                              const result = await bridge.cancelExecution(execution.id);
+                              setNotice(
+                                !["completed", "cancelled", "failed"].includes(result.status)
+                                  ? "名称辅助调用仍未确认停止，保持暂停。"
+                                  : "名称辅助调用已确认停止，主回复保留。",
+                              );
+                            })
+                          }
+                        >
+                          重试停止名称辅助调用
+                        </Button>
+                      ) : (
+                        <p className="field-hint">
+                          当前服务无法确认原名称辅助调用已经停止。重启后缺少证明时仍保持待核对，不会重跑，也不会仅凭主回合历史解除暂停。
+                        </p>
+                      )}
+                    </div>
+                  ) : execution.status === "unknown" && !(canReconcileFor?.(execution) ?? canReconcile) ? (
                     <p className="field-hint">当前引擎暂不支持原生历史核对。未知执行保持暂停，不会自动重试。</p>
                   ) : execution.status === "unknown" ? (
                     <Button
@@ -439,6 +489,8 @@ export function ActivityPanel({
                       disabled={busy || disabled}
                       onClick={() => {
                         void run(async () => {
+                          setNotice(undefined);
+                          setTitleStopNoticeId(undefined);
                           const result = await bridge.reconcileExecution(execution.id);
                           setNotice(
                             result.status === "unknown" ? "尚未确认原生执行状态，仍保持暂停。" : "执行状态已核对。",
@@ -456,6 +508,8 @@ export function ActivityPanel({
                       disabled={busy || disabled}
                       onClick={() => {
                         void run(async () => {
+                          setNotice(undefined);
+                          setTitleStopNoticeId(undefined);
                           await bridge.cancelExecution(execution.id);
                         });
                       }}
@@ -468,7 +522,7 @@ export function ActivityPanel({
             ))
           )}
         </section>
-        {notice && (
+        {notice && titleStopNoticeCurrent && (
           <p role="status" className="field-hint">
             {notice}
           </p>

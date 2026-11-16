@@ -1,3 +1,5 @@
+import { ConversationTitles } from "./conversation-titles.js";
+import { nativeTitleEngine, type TitleEngineFactory } from "./title-engine.js";
 import { isAbsolute } from "node:path";
 import { realpath, stat } from "node:fs/promises";
 import { WorkbenchSettings } from "./workbench-preferences.js";
@@ -68,6 +70,8 @@ import { BrowserService } from "./browser/service.js";
 export { RuntimeServiceError };
 export interface RuntimeServiceOptions {
   store: RuntimeStorage;
+  titleFactory?: TitleEngineFactory;
+  titleTimeoutMs?: number;
   executable?: string;
   claudeExecutable?: string;
   agentDataDirectory: string;
@@ -86,6 +90,7 @@ export interface RuntimeServiceOptions {
 /** Service composition owns durable state. Core observer callbacks never perform persistence. */
 export class RuntimeService {
   private readonly preferences: WorkbenchSettings;
+  private readonly titles: ConversationTitles;
   readonly instanceId: string;
   readonly connectionRole: "primary" | "worker";
   readonly store: RuntimeStorage;
@@ -402,6 +407,42 @@ export class RuntimeService {
     }
     for (const agent of this.store.agents()) this.runtime.createAgent(agent);
     for (const conversation of this.store.conversations()) this.runtime.createConversation(conversation);
+    this.titles = new ConversationTitles({
+      store: this.store,
+      timeoutMs: options.titleTimeoutMs,
+      factory:
+        options.titleFactory ??
+        nativeTitleEngine({
+          codexExecutable: options.executable,
+          claudeExecutable: options.claudeExecutable,
+        }),
+      publish: (conversation) => {
+        this.commit(() => {
+          const event = this.store.updateConversation(conversation);
+          this.runtime.updateConversationTitleGeneration(conversation.id, conversation.titleGeneration!);
+          if (conversation.title !== undefined)
+            this.runtime.updateConversationTitle(
+              conversation.id,
+              conversation.title,
+              conversation.titleRevision ?? 0,
+              conversation.titleSource ?? "provisional",
+            );
+          return event;
+        });
+      },
+      cleanupUnknown: (id) => {
+        const current = this.store.execution(id);
+        if (current)
+          this.commit(() =>
+            this.store.saveExecution({
+              ...current,
+              status: "unknown",
+              error: "主回复已返回，但标题辅助进程的收尾尚未确认；请重试停止。",
+            }),
+          );
+      },
+    });
+    this.titles.recover();
     const registry = new CronActionRegistry();
     registry.register({
       type: "agent.message",
@@ -998,6 +1039,16 @@ export class RuntimeService {
       worker = this.store.groups.workerConversation(conversation.id);
     return {
       ...conversation,
+      ...(conversation.titleGeneration
+        ? {
+            titleGeneration: {
+              ...conversation.titleGeneration,
+              canRetryStop:
+                !conversation.titleGeneration.stopConfirmed &&
+                !!this.titles?.ownsExecution(conversation.titleGeneration.executionId),
+            },
+          }
+        : {}),
       ...(member
         ? { purpose: { kind: "group-member" as const, groupId: member.groupId, memberId: member.id } }
         : worker
@@ -1184,11 +1235,16 @@ export class RuntimeService {
       agentId: agent.id,
       cwd,
       ...(project ? { projectId: project.id } : {}),
-      title: input.input
-        .trim()
-        .replace(/[\x00-\x1f\x7f]/g, " ")
-        .replace(/\s+/g, " ")
-        .slice(0, 40),
+      title:
+        Array.from(
+          input.input
+            .trim()
+            .replace(/[\x00-\x1f\x7f]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim(),
+        )
+          .slice(0, 40)
+          .join("") || "新会话",
       titleRevision: 0,
       titleSource: "provisional",
       promptSnapshot: { hash: prompt.hash, text: prompt.text },
@@ -1518,6 +1574,8 @@ export class RuntimeService {
       !this.liveIds.has(execution.id)
     )
       throw new RuntimeServiceError("Target turn is no longer running; message was not appended");
+    if (this.titles.ownsExecution(execution.id))
+      throw new RuntimeServiceError("主回合已结束，正在整理名称；请发送普通消息排队。", 409);
     const adapter = this.adapterForAgent(execution.agentId);
     if (this.store.hasUnknown(execution.agentId) || !adapter.steerExecution)
       throw new RuntimeServiceError("Native steering is unavailable");
@@ -1545,6 +1603,13 @@ export class RuntimeService {
     if (!stored) throw new RuntimeServiceError("Execution does not exist", 404);
     this.write(() => this.store.browsers.cancel(id, stored.attempts));
     this.drainBrowserContinuations();
+    if (await this.titles.cancel(id)) {
+      const completion = this.nativeCompletions.get(id)?.completion;
+      if (completion) await completion;
+      return this.store.execution(id)!;
+    }
+    if (this.titles.requiresStopProof(id))
+      throw new RuntimeServiceError("当前服务缺少原名称辅助调用的停止证明，仍保持待核对；不会重新执行标题。", 409);
     if (stored.status === "unknown")
       throw new RuntimeServiceError("No live handle proves this execution can be stopped; native review is required");
     if (["completed", "failed", "cancelled"].includes(stored.status)) return stored;
@@ -1574,6 +1639,8 @@ export class RuntimeService {
     this.assertWritable();
     const current = this.store.execution(id);
     if (!current) throw new RuntimeServiceError("Execution does not exist", 404);
+    if (this.titles.requiresStopProof(id))
+      throw new RuntimeServiceError("标题辅助进程缺少停止证明，不能仅凭主回合历史解除；不会重新执行标题。", 409);
     if (current.status !== "unknown") return current;
     const adapter = this.adapterForAgent(current.agentId);
     if (!current.nativeTurnId || !adapter.inspectTurn) return current;
@@ -1690,6 +1757,7 @@ export class RuntimeService {
     }
     this.remoteDetachAllowed = false;
     this.cron.seal();
+    this.titles.seal();
     if (this.browserTimer) clearTimeout(this.browserTimer);
     this.browserTimer = undefined;
     this.browsers.seal();
@@ -1774,7 +1842,8 @@ export class RuntimeService {
     const stillOwned = [...this.liveIds].some(
       (id) => !["completed", "failed", "cancelled"].includes(this.runtime.getExecution(id).status),
     );
-    if (stillOwned) failures.push(new Error("Local owned process or persistence/lifecycle state is unconfirmed"));
+    if (stillOwned || this.titles.hasOwnedJobs)
+      failures.push(new Error("Local owned process or persistence/lifecycle state is unconfirmed"));
     let localConfirmed = failures.length === 0 && !this.fault;
     const remoteFailure = await remoteStop;
     if (remoteFailure) failures.push(remoteFailure);
@@ -1803,6 +1872,7 @@ export class RuntimeService {
     return (
       this.remoteDetachAllowed &&
       !this.fault &&
+      !this.titles.hasOwnedJobs &&
       ![...this.liveIds].some(
         (id) => !["completed", "failed", "cancelled"].includes(this.runtime.getExecution(id).status),
       )
@@ -1889,6 +1959,7 @@ export class RuntimeService {
       this.browserTools.release(request.execution.id, request.execution.attempts);
       throw safe;
     }
+    let browserSettledEarly = false;
     return {
       cancel: async () => {
         this.groupTools.revoke(request.execution.id);
@@ -1907,7 +1978,7 @@ export class RuntimeService {
         request.execution.attempts,
         handle.completion
           .then(
-            (result) => {
+            async (result) => {
               const tail = output.push("", true);
               if (tail) {
                 this.commit(() => this.store.appendOutput(request.execution.id, tail));
@@ -1917,6 +1988,27 @@ export class RuntimeService {
                 ...result,
                 ...(result.output !== undefined ? { output: redact(result.output, profile, resourceSecrets) } : {}),
               };
+              if (
+                !result.cancelled &&
+                this.titles.shouldGenerate(this.store.execution(request.execution.id)!, safeResult.output ?? "")
+              ) {
+                this.groupTools.release(request.execution.id, request.execution.attempts);
+                this.browserTools.release(request.execution.id, request.execution.attempts);
+                await this.browsers.executionEnded(request.execution.id, request.execution.attempts);
+                browserSettledEarly = true;
+                this.commit(() =>
+                  this.store.saveExecution({
+                    ...this.store.execution(request.execution.id)!,
+                    output: safeResult.output,
+                  }),
+                );
+                await this.titles.generate(
+                  this.store.execution(request.execution.id)!,
+                  profile,
+                  safeResult.output ?? "",
+                  [...resourceSecrets, ...this.engineConfigurations.store.secretValues(), ...this.resources.secrets()],
+                );
+              }
               this.commit(() =>
                 this.store.saveExecution({
                   ...this.store.execution(request.execution.id)!,
@@ -1942,7 +2034,11 @@ export class RuntimeService {
               throw safe;
             },
           )
-          .finally(() => this.browsers.executionEnded(request.execution.id, request.execution.attempts)),
+          .finally(() =>
+            browserSettledEarly
+              ? undefined
+              : this.browsers.executionEnded(request.execution.id, request.execution.attempts),
+          ),
       ),
     };
   }
