@@ -1,0 +1,180 @@
+import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { RuntimeService } from "./service.js";
+import { buildRuntimeApi } from "./api.js";
+import { configureFixtureAgent } from "./engine-configuration/test-fixture.js";
+const closes: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const close of closes.splice(0).reverse()) await close();
+});
+async function setup() {
+  const root = await mkdtemp(join(tmpdir(), "cwb-first-message-")),
+    path = join(root, "runtime.sqlite"),
+    store = new RuntimeStorage(path),
+    starts = vi.fn();
+  const service = new RuntimeService({
+    store,
+    agentDataDirectory: join(root, "agents"),
+    adapterFactory: () => ({
+      id: "codex",
+      capabilities: {
+        changeDirectoryInSession: true,
+        insertAtToolBoundary: false,
+        releaseExecutionWhileWaiting: false,
+      },
+      respondApproval: async () => {},
+      respondUserInput: async () => {},
+      start(request) {
+        starts(request);
+        return { completion: Promise.resolve({ output: "First reply" }), cancel: async () => {} };
+      },
+    }),
+  });
+  service.createAgent({ id: "a", engine: "codex" });
+  configureFixtureAgent(service, "a");
+  const defaults = service.workbenchPreferences();
+  service.saveWorkbenchPreferences({
+    expectedRevision: 0,
+    defaultAgentId: "a",
+    defaultCwd: defaults.defaultCwd,
+    onboardingHandled: true,
+  });
+  const app = buildRuntimeApi({ service, token: "conversation-start-private-token-32-chars" }),
+    headers = { authorization: "Bearer conversation-start-private-token-32-chars" };
+  closes.push(async () => {
+    await service.stopOwnedExecutions();
+    await app.close();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  return { root, path, store, service, app, headers, starts };
+}
+const input = {
+  id: "start-1",
+  conversationId: "conversation-1",
+  executionId: "execution-1",
+  preferencesRevision: 1,
+  input: "中文 首条消息",
+};
+it("atomically starts with Server defaults and receipt never reinterprets or replays the original intent", async () => {
+  const f = await setup(),
+    events: number[] = [];
+  f.service.subscribe((event) => events.push(event.sequence));
+  const response = await f.app.inject({
+    method: "POST",
+    url: "/conversation-starts",
+    headers: f.headers,
+    payload: input,
+  });
+  expect(response.statusCode).toBe(200);
+  const receipt = response.json();
+  expect(receipt).toMatchObject({
+    state: "accepted",
+    intent: input,
+    resolved: { agentId: "a", cwd: join(f.root, "workspace"), title: "中文 首条消息" },
+  });
+  await vi.waitFor(() => expect(f.store.execution(input.executionId)?.status).toBe("completed"));
+  expect(f.starts).toHaveBeenCalledTimes(1);
+  expect(events).toEqual([...events].sort((a, b) => a - b));
+  f.service.saveWorkbenchPreferences({
+    expectedRevision: 1,
+    defaultAgentId: null,
+    defaultCwd: f.root,
+    onboardingHandled: true,
+  });
+  expect(
+    (
+      await f.app.inject({
+        method: "POST",
+        url: "/conversation-starts",
+        headers: f.headers,
+        payload: { ...input, input: "changed" },
+      })
+    ).statusCode,
+  ).toBe(409);
+  const sequence = f.store.eventsAfter(0, 1000).at(-1)?.sequence;
+  for (let i = 0; i < 3; i++)
+    expect((await f.app.inject({ url: "/conversation-starts/start-1", headers: f.headers })).json()).toMatchObject({
+      intent: input,
+      resolved: { agentId: "a", cwd: join(f.root, "workspace") },
+    });
+  expect(f.store.eventsAfter(0, 1000).at(-1)?.sequence).toBe(sequence);
+  expect(f.starts).toHaveBeenCalledTimes(1);
+  expect(f.service.conversationStartReceipt("missing")).toEqual({ state: "not_found" });
+});
+it("rolls back receipt, conversation and queue together before any core scheduling on insert failure", async () => {
+  const f = await setup();
+  vi.spyOn(f.store, "createExecution").mockImplementationOnce(() => {
+    throw Error("database failure");
+  });
+  await expect(f.service.startConversation(input)).rejects.toThrow("database failure");
+  expect(f.store.conversationStart(input.id)).toBeUndefined();
+  expect(f.store.conversations()).toHaveLength(0);
+  expect(f.store.executions()).toHaveLength(0);
+  expect(f.starts).not.toHaveBeenCalled();
+});
+it("project default directory wins over global; stale defaults and strict unknown/body/query fields reject before creating", async () => {
+  const f = await setup(),
+    projectDirectory = join(f.root, "project");
+  await mkdir(projectDirectory);
+  await f.service.projects.create({
+    requestId: "project-request",
+    id: "project",
+    name: "Project",
+    cwd: projectDirectory,
+  });
+  const result = await f.service.startConversation({ ...input, projectId: "project" });
+  expect(result.state === "accepted" && result.resolved.cwd).toBe(projectDirectory);
+  for (const payload of [
+    { ...input, id: "other", conversationId: "other-c", executionId: "other-e", preferencesRevision: 0 },
+    { ...input, id: "other", conversationId: "other-c", executionId: "other-e", unexpected: true },
+  ])
+    expect(
+      (await f.app.inject({ method: "POST", url: "/conversation-starts", headers: f.headers, payload })).statusCode,
+    ).toBe(payload.preferencesRevision === 0 ? 409 : 400);
+  expect((await f.app.inject({ url: "/conversation-starts/start-1?extra=x", headers: f.headers })).statusCode).toBe(
+    400,
+  );
+  expect(
+    (await f.app.inject({ url: "/conversation-starts/start-1", headers: f.headers, payload: { extra: true } }))
+      .statusCode,
+  ).toBe(400);
+  expect(f.store.conversations()).toHaveLength(1);
+});
+it("manual title CAS survives directory changes and rejects group conversation ownership", async () => {
+  const f = await setup();
+  await f.service.startConversation(input);
+  await vi.waitFor(() => expect(f.store.execution(input.executionId)?.status).toBe("completed"));
+  const renamed = f.service.renameConversation({
+    conversationId: input.conversationId,
+    expectedRevision: 0,
+    title: "手动名称",
+  });
+  expect(renamed).toMatchObject({ title: "手动名称", titleRevision: 1, titleSource: "manual" });
+  expect(() =>
+    f.service.renameConversation({ conversationId: input.conversationId, expectedRevision: 0, title: "old" }),
+  ).toThrow(/已改变/);
+  expect(f.service.changeDirectory(input.conversationId, f.root)).toMatchObject({
+    title: "手动名称",
+    titleRevision: 1,
+    titleSource: "manual",
+  });
+  vi.spyOn(f.store.groups, "conversation").mockReturnValue({ id: "member" } as never);
+  expect(() =>
+    f.service.renameConversation({ conversationId: input.conversationId, expectedRevision: 1, title: "forbidden" }),
+  ).toThrow(/群专用/);
+  expect(
+    (
+      await f.app.inject({
+        method: "POST",
+        url: `/conversations/${input.conversationId}/title`,
+        headers: f.headers,
+        payload: { expectedRevision: 1, title: "name", unexpected: true },
+      })
+    ).statusCode,
+  ).toBe(400);
+});

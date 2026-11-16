@@ -103,6 +103,18 @@ export class Runtime {
     return value;
   }
 
+  updateConversationTitle(
+    conversationId: string,
+    title: string,
+    titleRevision: number,
+    titleSource: "provisional" | "automatic" | "manual",
+  ): Conversation {
+    const conversation = this.requireConversation(conversationId);
+    const value = Object.freeze({ ...conversation, title, titleRevision, titleSource });
+    this.conversations.set(conversationId, value);
+    return value;
+  }
+
   /** Directory changes preserve identity, but require an explicitly capable adapter. */
   changeDirectory(conversationId: string, cwd: string): Conversation {
     this.validateDirectoryChange(conversationId);

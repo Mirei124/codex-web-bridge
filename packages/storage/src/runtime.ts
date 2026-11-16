@@ -28,6 +28,7 @@ export class RuntimeStorage {
   constructor(path: string) {
     this.storage = new SqliteDatabase(path);
     this.storage.db.exec(`
+      CREATE TABLE IF NOT EXISTS runtime_conversation_starts(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agent_engine_configuration(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id), configuration_id TEXT);
       CREATE TABLE IF NOT EXISTS runtime_agent_resources(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id),revision INTEGER NOT NULL,resource_ids TEXT NOT NULL);
@@ -311,6 +312,21 @@ export class RuntimeStorage {
         .prepare("INSERT INTO runtime_agents(id,payload) VALUES(?,?)")
         .run(agent.id, JSON.stringify(agent));
       return this.event({ type: "agent.created", agent });
+    });
+  }
+  conversationStart(id: string): import("@cwb/runtime-core").ConversationStartRecord | undefined {
+    return this.payload("SELECT payload FROM runtime_conversation_starts WHERE id=?", id);
+  }
+  createConversationStart(
+    record: import("@cwb/runtime-core").ConversationStartRecord,
+    conversation: Conversation,
+    execution: StoredExecution,
+  ): RuntimeEventEnvelope[] {
+    return this.transaction(() => {
+      this.storage.db
+        .prepare("INSERT INTO runtime_conversation_starts(id,payload) VALUES(?,?)")
+        .run(record.request.id, JSON.stringify(record));
+      return [this.createConversation(conversation), this.createExecution(execution)];
     });
   }
   createConversation(conversation: Conversation): RuntimeEventEnvelope {

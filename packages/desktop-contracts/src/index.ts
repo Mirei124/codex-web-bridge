@@ -94,6 +94,11 @@ export interface DesktopBridge
   saveWorkbenchPreferences(
     input: import("@cwb/runtime-core").WorkbenchPreferencesUpdate,
   ): Promise<import("@cwb/runtime-core").WorkbenchPreferences>;
+  startConversation(
+    input: import("@cwb/runtime-core").ConversationStartInput,
+  ): Promise<import("@cwb/runtime-core").ConversationStartReceipt>;
+  conversationStartReceipt(id: string): Promise<import("@cwb/runtime-core").ConversationStartReceipt>;
+  renameConversation(input: import("@cwb/runtime-core").ConversationTitleInput): Promise<Conversation>;
   groups(): Promise<Group[]>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;
   createGroup(input: CreateGroupInput): Promise<GroupSnapshot>;

@@ -291,6 +291,18 @@ export function makeBridge(snapshot = emptySnapshot()) {
     deleteCronPlan: vi.fn(async () => {}),
     state: vi.fn(async (): Promise<DesktopState> => ({ status: "ready", instanceId: "test-runtime" })),
     snapshot: vi.fn(async () => snapshot),
+    startConversation: vi.fn<DesktopBridge["startConversation"]>(async () => {
+      throw Error("not configured");
+    }),
+    conversationStartReceipt: vi.fn<DesktopBridge["conversationStartReceipt"]>(async () => ({ state: "not_found" })),
+    renameConversation: vi.fn<DesktopBridge["renameConversation"]>(async (input) => ({
+      id: input.conversationId,
+      agentId: "a",
+      cwd: "/workspace",
+      title: input.title,
+      titleRevision: input.expectedRevision + 1,
+      titleSource: "manual",
+    })),
     workbenchPreferences: vi.fn(async (): ReturnType<DesktopBridge["workbenchPreferences"]> => ({
       preferences: { revision: 0, defaultAgentId: null, defaultCwd: "/workspace", onboardingHandled: false },
       nativeDefaults: {

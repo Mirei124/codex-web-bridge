@@ -1,3 +1,5 @@
+import { isAbsolute } from "node:path";
+import { realpath, stat } from "node:fs/promises";
 import { WorkbenchSettings } from "./workbench-preferences.js";
 import { reimportChatgptMessage } from "./engine-configuration/chatgpt-auth.js";
 import { RuntimeShutdownError } from "./service-errors.js";
@@ -1023,6 +1025,177 @@ export class RuntimeService {
     this.files.ensure(agent.id);
     this.commit(() => this.store.createAgent(agent));
     return this.runtime.createAgent(agent);
+  }
+  conversationStartReceipt(id: string): import("@cwb/runtime-core").ConversationStartReceipt {
+    const record = this.store.conversationStart(id);
+    if (!record) return { state: "not_found" };
+    const execution = this.store.execution(record.request.executionId);
+    const conversation = this.store.conversations().find((value) => value.id === record.request.conversationId);
+    if (!execution || !conversation) throw new RuntimeServiceError("首消息记录需要核对", 503);
+    return {
+      state: "accepted",
+      intent: { ...record.request, input: execution.input },
+      resolved: record.resolved,
+      conversation: this.projectConversation(conversation),
+      execution,
+    };
+  }
+  async startConversation(
+    input: import("@cwb/runtime-core").ConversationStartInput,
+  ): Promise<import("@cwb/runtime-core").ConversationStartReceipt> {
+    this.assertWritable();
+    const validId = (value: unknown): value is string =>
+      typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.keys(input).some(
+        (key) =>
+          ![
+            "id",
+            "conversationId",
+            "executionId",
+            "agentId",
+            "projectId",
+            "cwd",
+            "preferencesRevision",
+            "input",
+          ].includes(key),
+      ) ||
+      ![input.id, input.conversationId, input.executionId].every(validId) ||
+      (input.agentId !== undefined && !validId(input.agentId)) ||
+      (input.projectId !== undefined && !validId(input.projectId)) ||
+      typeof input.input !== "string" ||
+      !input.input.trim() ||
+      input.input.length > 1_000_000 ||
+      (input.preferencesRevision !== undefined &&
+        (!Number.isSafeInteger(input.preferencesRevision) || input.preferencesRevision < 0))
+    )
+      throw new RuntimeServiceError("首消息参数无效", 400);
+    if (this.store.browsers.forExecution(input.executionId)) throw new RuntimeServiceError("执行身份已被系统保留", 409);
+    if (
+      this.store.conversationStart(input.id) ||
+      this.store.execution(input.executionId) ||
+      this.store.conversations().some((value) => value.id === input.conversationId)
+    )
+      throw new RuntimeServiceError("原首消息身份已存在，请只读核对；不会再次创建或发送", 409);
+    const defaults =
+      !input.agentId || (!input.cwd && !input.projectId) || input.preferencesRevision !== undefined
+        ? this.workbenchPreferences()
+        : undefined;
+    if (input.preferencesRevision !== undefined && input.preferencesRevision !== defaults?.revision)
+      throw new RuntimeServiceError("默认设置已改变，请重新核对首消息的 Agent 和工作目录", 409);
+    const agentId = input.agentId ?? defaults?.defaultAgentId;
+    const agent = this.store.agents().find((value) => value.id === agentId);
+    if (!agent || !this.available.has(agent.engine)) throw new RuntimeServiceError("请先设置可用的默认 Agent", 409);
+    this.agentConfiguration(agent.id);
+    if (this.store.hasUnknown(agent.id)) throw new RuntimeServiceError("Agent 尚有结果未知的执行，请先核对", 409);
+    const project = input.projectId ? this.projects.read(input.projectId) : undefined;
+    const requestedCwd = input.cwd ?? project?.cwd ?? defaults?.defaultCwd;
+    if (
+      typeof requestedCwd !== "string" ||
+      !isAbsolute(requestedCwd) ||
+      requestedCwd.length > 4096 ||
+      /[\0\r\n]/.test(requestedCwd)
+    )
+      throw new RuntimeServiceError("工作目录必须是执行设备上的绝对目录", 400);
+    let cwd: string;
+    try {
+      cwd = await realpath(requestedCwd);
+      if (!(await stat(cwd)).isDirectory()) throw Error();
+    } catch {
+      throw new RuntimeServiceError("工作目录不存在或不可访问", 400);
+    }
+    this.assertWritable();
+    if (project && this.projects.read(project.id).revision !== project.revision)
+      throw new RuntimeServiceError("项目默认目录已改变，请重新核对", 409);
+    if (defaults && this.workbenchPreferences().revision !== defaults.revision)
+      throw new RuntimeServiceError("默认设置已改变，请重新核对", 409);
+    // No IO or await after this preflight: all durable rows commit together before core scheduling.
+    if (
+      this.store.conversationStart(input.id) ||
+      this.store.execution(input.executionId) ||
+      this.store.conversations().some((value) => value.id === input.conversationId)
+    )
+      throw new RuntimeServiceError("首消息身份已存在，请只读核对", 409);
+    if (this.store.hasUnknown(agent.id)) throw new RuntimeServiceError("Agent 尚有结果未知的执行，请先核对", 409);
+    this.agentConfiguration(agent.id);
+    const prompt = this.agentDocuments(agent.id).prompt;
+    const conversation: Conversation = {
+      id: input.conversationId,
+      agentId: agent.id,
+      cwd,
+      ...(project ? { projectId: project.id } : {}),
+      title: input.input
+        .trim()
+        .replace(/[\x00-\x1f\x7f]/g, " ")
+        .replace(/\s+/g, " ")
+        .slice(0, 40),
+      titleRevision: 0,
+      titleSource: "provisional",
+      promptSnapshot: { hash: prompt.hash, text: prompt.text },
+    };
+    const execution: Execution = {
+      id: input.executionId,
+      conversationId: conversation.id,
+      agentId: agent.id,
+      input: input.input,
+      status: "queued",
+      attempts: 0,
+    };
+    const { input: _message, ...request } = input;
+    const resolved = {
+      id: conversation.id,
+      agentId: conversation.agentId,
+      cwd: conversation.cwd,
+      title: conversation.title,
+      ...(conversation.projectId ? { projectId: conversation.projectId } : {}),
+    };
+    const events = this.write(() => this.store.createConversationStart({ request, resolved }, conversation, execution));
+    this.write(() => this.runtime.createConversation(conversation));
+    for (const event of events) this.commit(() => event);
+    this.liveIds.add(execution.id);
+    this.write(() =>
+      this.runtime.submit({ id: execution.id, conversationId: conversation.id, input: execution.input }),
+    );
+    return this.conversationStartReceipt(input.id);
+  }
+  renameConversation(input: import("@cwb/runtime-core").ConversationTitleInput): Conversation {
+    this.assertWritable();
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.keys(input).some((key) => !["conversationId", "expectedRevision", "title"].includes(key)) ||
+      typeof input.conversationId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,100}$/.test(input.conversationId) ||
+      !Number.isSafeInteger(input.expectedRevision) ||
+      input.expectedRevision < 0 ||
+      typeof input.title !== "string" ||
+      !input.title.trim() ||
+      input.title.trim().length > 120 ||
+      /[\0-\x1f\x7f]/.test(input.title)
+    )
+      throw new RuntimeServiceError("会话名称参数无效", 400);
+    const conversation = this.store.conversations().find((value) => value.id === input.conversationId);
+    if (!conversation) throw new RuntimeServiceError("会话不存在", 404);
+    if (this.store.groups.conversation(conversation.id) || this.store.groups.workerConversation(conversation.id))
+      throw new RuntimeServiceError("群专用会话不接受私聊改名", 409);
+    if ((conversation.titleRevision ?? 0) !== input.expectedRevision)
+      throw new RuntimeServiceError("会话名称已改变，请读取后比较", 409);
+    const updated = {
+      ...conversation,
+      title: input.title.trim(),
+      titleRevision: input.expectedRevision + 1,
+      titleSource: "manual" as const,
+    };
+    this.commit(() => {
+      const event = this.store.updateConversation(updated);
+      this.runtime.updateConversationTitle(updated.id, updated.title, updated.titleRevision, updated.titleSource);
+      return event;
+    });
+    return this.projectConversation(updated);
   }
   createConversation(conversation: Conversation): Conversation {
     this.assertWritable();

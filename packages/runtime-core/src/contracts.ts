@@ -34,6 +34,8 @@ export interface Conversation {
   readonly projectId?: string;
   readonly cwd: string;
   readonly title?: string;
+  readonly titleRevision?: number;
+  readonly titleSource?: "provisional" | "automatic" | "manual";
   /** Server-derived read-only ownership; dedicated group conversations are not private chat targets. */
   readonly purpose?: {
     readonly kind: "group-member" | "group-worker";

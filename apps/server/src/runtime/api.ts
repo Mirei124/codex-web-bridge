@@ -216,6 +216,93 @@ export function buildRuntimeApi({
     async (request) => service.cron.manualReceipt(request.params.id, request.params.requestId),
   );
   app.get("/cron/snapshot", async () => service.cron.snapshot());
+  app.post<{ Body: import("@cwb/runtime-core").ConversationStartInput }>(
+    "/conversation-starts",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          Object.keys(request.query as object).length ||
+          !request.body ||
+          typeof request.body !== "object" ||
+          Array.isArray(request.body) ||
+          Object.keys(request.body).some(
+            (key) =>
+              ![
+                "id",
+                "conversationId",
+                "executionId",
+                "agentId",
+                "projectId",
+                "cwd",
+                "preferencesRevision",
+                "input",
+              ].includes(key),
+          )
+        )
+          return reply.code(400).send({ message: "Invalid first-message input" });
+      },
+      schema: {
+        body: objectBody(
+          {
+            id,
+            conversationId: id,
+            executionId: id,
+            agentId: id,
+            projectId: id,
+            cwd: { type: "string", minLength: 1, maxLength: 4096 },
+            preferencesRevision: { type: "integer", minimum: 0 },
+            input: text,
+          },
+          ["id", "conversationId", "executionId", "input"],
+        ),
+      },
+    },
+    async (request) => service.startConversation(request.body),
+  );
+  app.get<{ Params: { id: string } }>(
+    "/conversation-starts/:id",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          !/^[A-Za-z0-9_-]{1,100}$/.test(request.params.id) ||
+          Object.keys(request.query as object).length ||
+          request.headers["transfer-encoding"] ||
+          (request.headers["content-length"] && request.headers["content-length"] !== "0")
+        )
+          return reply.code(400).send({ message: "Invalid first-message receipt read" });
+      },
+    },
+    async (request) => service.conversationStartReceipt(request.params.id),
+  );
+  app.post<{
+    Params: { id: string };
+    Body: Omit<import("@cwb/runtime-core").ConversationTitleInput, "conversationId">;
+  }>(
+    "/conversations/:id/title",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          !/^[A-Za-z0-9_-]{1,100}$/.test(request.params.id) ||
+          Object.keys(request.query as object).length ||
+          !request.body ||
+          typeof request.body !== "object" ||
+          Array.isArray(request.body) ||
+          Object.keys(request.body).some((key) => !["expectedRevision", "title"].includes(key))
+        )
+          return reply.code(400).send({ message: "Invalid conversation title" });
+      },
+      schema: {
+        body: objectBody(
+          {
+            expectedRevision: { type: "integer", minimum: 0 },
+            title: { type: "string", minLength: 1, maxLength: 120 },
+          },
+          ["expectedRevision", "title"],
+        ),
+      },
+    },
+    async (request) => service.renameConversation({ ...request.body, conversationId: request.params.id }),
+  );
   app.post<{
     Params: { id: string };
     Body: { expectedRevision: number; name: string; expression: string; input: string };

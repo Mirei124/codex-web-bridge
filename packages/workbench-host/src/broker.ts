@@ -1,3 +1,4 @@
+import { conversationStartInput, conversationTitleInput } from "./conversation-start-policy.js";
 import { PrimarySources } from "./primary-sources.js";
 import { registerRemoteHandlers } from "./remote-handlers.js";
 import type { WorkbenchApiClient } from "./api-client.js";
@@ -117,6 +118,11 @@ export function createWorkbenchBroker(options: {
   );
   handle("workbench:state", () => host.state());
   handle("workbench:snapshot", () => host.snapshot());
+  handle("workbench:start-conversation", (value) =>
+    host.startConversation(conversationStartInput(value, selectedDirectories)),
+  );
+  handle("workbench:conversation-start-receipt", (value) => host.conversationStartReceipt(executionId(value)));
+  handle("workbench:rename-conversation", (value) => host.renameConversation(conversationTitleInput(value)));
   handle("workbench:preferences", () => host.workbenchPreferences());
   handle("workbench:save-preferences", async (value) => {
     const check = sources.capture();

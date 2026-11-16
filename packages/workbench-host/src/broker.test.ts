@@ -116,3 +116,38 @@ it("requires session directory grant for changed defaults and rejects malformed 
     broker.close();
   }
 });
+it("keeps default first-message paths Server-owned and explicit paths session-authorized with narrow title/receipt operations", async () => {
+  const host = new Host(),
+    broker = createWorkbenchBroker({ host, quit: vi.fn() }),
+    start = broker.actions.get("workbench:start-conversation")!,
+    rename = broker.actions.get("workbench:rename-conversation")!;
+  const input = {
+    id: "request",
+    conversationId: "conversation",
+    executionId: "execution",
+    input: "message",
+    preferencesRevision: 0,
+  };
+  try {
+    expect(() => start({ ...input, cwd: "/server" })).toThrow(expect.objectContaining({ statusCode: 400 }));
+    expect(() => start({ ...input, unexpected: true })).toThrow(expect.objectContaining({ statusCode: 400 }));
+    expect(host.request).not.toHaveBeenCalled();
+    await start(input);
+    expect(host.request).toHaveBeenLastCalledWith("POST", "/conversation-starts", input);
+    await broker.actions.get("workbench:select-primary-source")!({ purpose: "cwd", path: "/server" });
+    await start({ ...input, cwd: "/server" });
+    expect(host.request).toHaveBeenLastCalledWith("POST", "/conversation-starts", { ...input, cwd: "/server" });
+    await broker.actions.get("workbench:conversation-start-receipt")!("request");
+    expect(host.request).toHaveBeenLastCalledWith("GET", "/conversation-starts/request", undefined);
+    expect(() =>
+      rename({ conversationId: "conversation", expectedRevision: 0, title: "title", agentId: "evil" }),
+    ).toThrow(expect.objectContaining({ statusCode: 400 }));
+    await rename({ conversationId: "conversation", expectedRevision: 0, title: "title" });
+    expect(host.request).toHaveBeenLastCalledWith("POST", "/conversations/conversation/title", {
+      expectedRevision: 0,
+      title: "title",
+    });
+  } finally {
+    broker.close();
+  }
+});
