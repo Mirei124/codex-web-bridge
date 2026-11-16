@@ -1313,3 +1313,37 @@ Linux最终产物改为AppImage，Debian12/Ubuntu22.04+目标基线、内置nati
    owned严格退出、attached不停止primary、重启/数据路径及发布边界；分别检查实际
    图形环境与Debian12/Ubuntu22.04依赖、AppImage挂载/提取回退边界。只有检查通过的
    平台行为可声明完成，不擅自部署用户主机、签名/外部发布或增加自动更新。
+
+### E1a 验收：独立发行资源与固定启动
+
+资源构建在全新私有workspace中fresh生成main/preload/desktop-only UI。main闭包只
+external Electron/Node，SQLite/SDK留在随包Server，ws可选native使用既有JS fallback。
+固定resources/app包含package metadata、编译main/preload、可达UI、Server/helper及
+受main固定SHA约束的index；main本身由最终外层发布hash约束，不做循环自证。UI
+私有内存allowlist服务，二进制以有界FD流hash、不常驻百MB Buffer。排除source/demo/
+Dashboard/map与任意文件fallback。生产树dirs0755/files0644/bin0755，外层work0700，
+避免SquashFS root-owned时0600资源仅在提取模式能读的假通过。
+
+packaged模式由编译常量显式选择，启动前校验固定index/role/path/size/SHA与权限；
+开发Node/helper/UI URL覆盖明确拒绝。保留用户profile与自备Codex/Claude绝对路径。
+owned用E0 Server单文件，attached不启动/停止primary，浏览器仍需可信本机绑定。
+本阶段仅私有资源目录，AppImage发布入口仍gate，不把中间目录当最终交付。
+
+Root以官方45.2.3默认sandbox（无--no-sandbox）验收：技术树最终MDEUfF在空PATH、
+无系统Node下通过生产packaged main/preload/UI与随包Server/helper启动；显式提供
+用户自备原生Codex路径，创建Agent后严格owned退出，同profile重启Agent仍在且是
+新Server实例，native capability和renderer无私有资源路径通过。另前一技术树4sSnGO
+完成attached双原生CLI受控网页/PNG、接管同原生线程/同WebContents续行及退出后
+primary在途执行/Cron继续。后续修正为开发覆盖拒绝/权限和mode校验，最终AppImage
+仍按实际hash另验，不以该阶段代表安装完成。测试bootstrap仅选择原生弹窗与给main
+提供技术资源app路径；未改main编译bytes，不声称OS键鼠或pristine AppImage入口验收。
+
+原生agent-browser0.38.2原包由npm固定版本SRI独立核对，Linux x64 member SHA256
+`a54b765192db774666f0513fa8b545a298753b6f29e73bcdf4a1e78f18e7c0e1`，与本地受审
+资源精确一致；保留原Apache-2.0、axe及第三方原始声明，不泛称MIT。AppImage官方
+appimagetool1.9.1/runtime20251108最小闭环已验证显式runtime、固定epoch、2线程、
+禁xattrs、无FUSE提取运行；此为工具技术探针，不声称产品AppImage已完成。
+
+E1a提交4c12eed；Desktop158/158、真实assets的desktop-package2/2、受审base的
+SEA37/37均无skip，build/全仓格式/13workspace类型通过。通用UI helper改动后正式
+Dashboard五文件与ae7d…baseline逐字节全部相同。
