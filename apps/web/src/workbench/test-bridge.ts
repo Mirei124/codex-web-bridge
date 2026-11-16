@@ -291,6 +291,20 @@ export function makeBridge(snapshot = emptySnapshot()) {
     deleteCronPlan: vi.fn(async () => {}),
     state: vi.fn(async (): Promise<DesktopState> => ({ status: "ready" })),
     snapshot: vi.fn(async () => snapshot),
+    workbenchPreferences: vi.fn(async () => ({
+      preferences: { revision: 0, defaultAgentId: null, defaultCwd: "/workspace", onboardingHandled: false },
+      nativeDefaults: {
+        codexConfig: "/home/test/.codex/config.toml",
+        codexAuth: "/home/test/.codex/auth.json",
+        claudeConfig: "/home/test/.claude/settings.json",
+      },
+    })),
+    saveWorkbenchPreferences: vi.fn(async (input) => ({
+      revision: input.expectedRevision + 1,
+      defaultAgentId: input.defaultAgentId,
+      defaultCwd: input.defaultCwd,
+      onboardingHandled: input.onboardingHandled,
+    })),
     projects: vi.fn(async () => snapshot.projects ?? []),
     project: vi.fn(async (id: string) => {
       const project = snapshot.projects?.find((x) => x.id === id);

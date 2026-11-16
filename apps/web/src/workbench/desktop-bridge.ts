@@ -83,6 +83,8 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     deleteCronPlan: (...args) => unwrap(wire.deleteCronPlan(...args)),
     state: (...args) => unwrap(wire.state(...args)),
     snapshot: (...args) => unwrap(wire.snapshot(...args)),
+    workbenchPreferences: (...args) => unwrap(wire.workbenchPreferences(...args)),
+    saveWorkbenchPreferences: (...args) => unwrap(wire.saveWorkbenchPreferences(...args)),
     chooseDirectory: (...args) => unwrap(wire.chooseDirectory(...args)),
     knowledgeList: (...args) => unwrap(wire.knowledgeList(...args)),
     knowledgeDocument: (...args) => unwrap(wire.knowledgeDocument(...args)),

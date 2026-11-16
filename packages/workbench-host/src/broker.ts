@@ -117,6 +117,33 @@ export function createWorkbenchBroker(options: {
   );
   handle("workbench:state", () => host.state());
   handle("workbench:snapshot", () => host.snapshot());
+  handle("workbench:preferences", () => host.workbenchPreferences());
+  handle("workbench:save-preferences", async (value) => {
+    const check = sources.capture();
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      throw Object.assign(Error("默认设置参数无效"), { statusCode: 400 });
+    const input = value as Parameters<typeof host.saveWorkbenchPreferences>[0];
+    if (
+      Object.keys(input).some(
+        (key) => !["expectedRevision", "defaultAgentId", "defaultCwd", "onboardingHandled"].includes(key),
+      ) ||
+      !Number.isSafeInteger(input.expectedRevision) ||
+      input.expectedRevision < 0 ||
+      (input.defaultAgentId !== null &&
+        (typeof input.defaultAgentId !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(input.defaultAgentId))) ||
+      typeof input.defaultCwd !== "string" ||
+      !input.defaultCwd.startsWith("/") ||
+      input.defaultCwd.length > 4096 ||
+      /[\0\r\n]/.test(input.defaultCwd) ||
+      typeof input.onboardingHandled !== "boolean"
+    )
+      throw Object.assign(Error("默认设置参数无效"), { statusCode: 400 });
+    const current = await host.workbenchPreferences();
+    check();
+    if (input.defaultCwd !== current.preferences.defaultCwd && !selectedDirectories.has(input.defaultCwd))
+      throw Object.assign(Error("请先通过执行设备目录选择器授权默认工作目录"), { statusCode: 400 });
+    return host.saveWorkbenchPreferences(input);
+  });
   handle("workbench:choose-skill-directory", async () => {
     const path = await choose("skill");
     if (path) selectedSkillDirectories.add(path);

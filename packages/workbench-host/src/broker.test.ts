@@ -93,3 +93,26 @@ it("exposes exactly five fixed browser reads to readonly clients without registe
     broker.close();
   }
 });
+it("requires session directory grant for changed defaults and rejects malformed settings before dispatch", async () => {
+  const host = new Host();
+  host.request.mockImplementation(async (method, path, body) =>
+    path === "/workbench-preferences" && method === "GET"
+      ? { preferences: { revision: 0, defaultCwd: "/default", defaultAgentId: null, onboardingHandled: false } }
+      : path === "/directories/select"
+        ? { instanceId: "instance-a", path: "/server" }
+        : body,
+  );
+  const broker = createWorkbenchBroker({ host, quit: vi.fn() });
+  const save = broker.actions.get("workbench:save-preferences")!;
+  const input = { expectedRevision: 0, defaultAgentId: null, defaultCwd: "/server", onboardingHandled: true };
+  try {
+    await expect(save({ ...input, url: "http://evil" })).rejects.toMatchObject({ statusCode: 400 });
+    expect(host.request).not.toHaveBeenCalled();
+    await expect(save(input)).rejects.toMatchObject({ statusCode: 400 });
+    await broker.actions.get("workbench:select-primary-source")!({ purpose: "cwd", path: "/server" });
+    await save(input);
+    expect(host.request).toHaveBeenLastCalledWith("POST", "/workbench-preferences", input);
+  } finally {
+    broker.close();
+  }
+});

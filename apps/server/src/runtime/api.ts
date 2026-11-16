@@ -1,3 +1,4 @@
+import { nativeConfigurationDefaults } from "./workbench-preferences.js";
 import { listSshIdentitySources, selectSshIdentitySource } from "./ssh-identity-sources.js";
 import { registerGroupWorkerApi } from "./groups/worker-api.js";
 import { registerGroupApi } from "./groups/api.js";
@@ -89,6 +90,50 @@ export function buildRuntimeApi({
       message: code >= 500 ? "Runtime operation failed; inspect health and persisted execution state" : error.message,
     });
   });
+  app.get(
+    "/workbench-preferences",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          Object.keys(request.query as object).length ||
+          request.headers["transfer-encoding"] ||
+          (request.headers["content-length"] && request.headers["content-length"] !== "0")
+        )
+          return reply.code(400).send({ message: "This read accepts no input" });
+      },
+    },
+    async () => ({ preferences: service.workbenchPreferences(), nativeDefaults: nativeConfigurationDefaults() }),
+  );
+  app.post(
+    "/workbench-preferences",
+    {
+      preValidation: async (request, reply) => {
+        const body = request.body;
+        if (
+          !body ||
+          typeof body !== "object" ||
+          Array.isArray(body) ||
+          Object.keys(body).some(
+            (key) => !["expectedRevision", "defaultAgentId", "defaultCwd", "onboardingHandled"].includes(key),
+          )
+        )
+          return reply.code(400).send({ message: "Invalid workbench preferences" });
+      },
+      schema: {
+        body: objectBody(
+          {
+            expectedRevision: { type: "integer", minimum: 0 },
+            defaultAgentId: { anyOf: [id, { type: "null" }] },
+            defaultCwd: { type: "string", minLength: 1, maxLength: 4096 },
+            onboardingHandled: { type: "boolean" },
+          },
+          ["expectedRevision", "defaultAgentId", "defaultCwd", "onboardingHandled"],
+        ),
+      },
+    },
+    async (request) =>
+      service.saveWorkbenchPreferences(request.body as import("@cwb/runtime-core").WorkbenchPreferencesUpdate),
+  );
   registerEngineConfigurationApi(app, service);
   registerResourceApi(app, service);
   registerRemoteApi(app, service.remotes);

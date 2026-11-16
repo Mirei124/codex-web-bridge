@@ -87,6 +87,13 @@ export interface AgentDocuments {
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
 export interface DesktopBridge
   extends PrimarySourceBridge, RemoteDesktopBridge, BrowserDesktopBridge, ProjectDesktopBridge, WorkspaceDesktopBridge {
+  workbenchPreferences(): Promise<{
+    preferences: import("@cwb/runtime-core").WorkbenchPreferences;
+    nativeDefaults: import("@cwb/runtime-core").NativeConfigurationDefaults;
+  }>;
+  saveWorkbenchPreferences(
+    input: import("@cwb/runtime-core").WorkbenchPreferencesUpdate,
+  ): Promise<import("@cwb/runtime-core").WorkbenchPreferences>;
   groups(): Promise<Group[]>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;
   createGroup(input: CreateGroupInput): Promise<GroupSnapshot>;

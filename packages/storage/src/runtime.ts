@@ -61,6 +61,20 @@ export class RuntimeStorage {
     }
   }
 
+  workbenchPreferences(): import("@cwb/runtime-core").WorkbenchPreferences | undefined {
+    const row = this.storage.db
+      .prepare("SELECT value FROM runtime_metadata WHERE key='workbench-preferences'")
+      .get() as { value: string } | undefined;
+    return row ? JSON.parse(row.value) : undefined;
+  }
+  saveWorkbenchPreferences(value: import("@cwb/runtime-core").WorkbenchPreferences): void {
+    this.storage.db
+      .prepare(
+        "INSERT INTO runtime_metadata(key,value) VALUES('workbench-preferences',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
+      .run(JSON.stringify(value));
+  }
+
   cronPlans(): CronPlan[] {
     return this.payloads<CronPlan>("SELECT payload FROM runtime_cron_plans ORDER BY rowid");
   }

@@ -1,3 +1,4 @@
+import { WorkbenchSettings } from "./workbench-preferences.js";
 import { reimportChatgptMessage } from "./engine-configuration/chatgpt-auth.js";
 import { RuntimeShutdownError } from "./service-errors.js";
 import { RemoteHostService } from "./remotes/service.js";
@@ -82,6 +83,7 @@ export interface RuntimeServiceOptions {
 
 /** Service composition owns durable state. Core observer callbacks never perform persistence. */
 export class RuntimeService {
+  private readonly preferences: WorkbenchSettings;
   readonly instanceId: string;
   readonly connectionRole: "primary" | "worker";
   readonly store: RuntimeStorage;
@@ -119,6 +121,12 @@ export class RuntimeService {
     this.instanceId = options.instanceId ?? randomUUID();
     this.connectionRole = options.groupCoordinator === false ? "worker" : "primary";
     this.store = options.store;
+    this.preferences = new WorkbenchSettings(
+      this.store,
+      resolve(options.agentDataDirectory, ".."),
+      (id) => this.store.agents().find((agent) => agent.id === id),
+      (engine) => this.available.has(engine),
+    );
     this.remotes = new RemoteHostService(options.remoteDirectory ?? resolve(options.agentDataDirectory, "../remotes"));
     this.store.initializeOwnedEngineConfiguration();
     this.claudeHomeDirectory = options.claudeHomeDirectory ?? resolve(options.agentDataDirectory, "../claude-homes");
@@ -798,6 +806,15 @@ export class RuntimeService {
       });
       this.commit(() => event);
     }
+  }
+
+  workbenchPreferences() {
+    this.assertWritable();
+    return this.preferences.read();
+  }
+  saveWorkbenchPreferences(input: import("@cwb/runtime-core").WorkbenchPreferencesUpdate) {
+    this.assertWritable();
+    return this.preferences.update(input);
   }
 
   engines() {

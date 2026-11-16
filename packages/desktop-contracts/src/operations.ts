@@ -144,6 +144,8 @@ export const workbenchOperations = {
   deleteCronPlan: "delete-cron-plan",
   state: "state",
   snapshot: "snapshot",
+  workbenchPreferences: "preferences",
+  saveWorkbenchPreferences: "save-preferences",
   chooseDirectory: "choose-directory",
   knowledgeList: "knowledge-list",
   knowledgeDocument: "knowledge-document",
