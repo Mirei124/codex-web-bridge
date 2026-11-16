@@ -9,10 +9,14 @@ export interface ParsedNativeMcp {
   readonly reason?: "unsupported" | "invalid" | "missing-variable" | "disabled";
 }
 class MissingVariable extends Error {}
+const environmentValue = (env: Readonly<NodeJS.ProcessEnv>, name: string): string | undefined =>
+  Object.hasOwn(env, name) && typeof env[name] === "string" ? env[name] : undefined;
+const assign = (target: Record<string, string>, key: string, value: string) =>
+  Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
 /** Environment expansion is data substitution, never a shell/helper invocation. */
 function expand(text: string, env: Readonly<NodeJS.ProcessEnv>) {
   return text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_all, key: string, fallback?: string) => {
-    const value = env[key] ?? fallback;
+    const value = environmentValue(env, key) ?? fallback;
     if (value === undefined) throw new MissingVariable();
     return value;
   });
@@ -88,8 +92,9 @@ export function parseNativeMcp(
           if (!Array.isArray(raw.env_vars) || raw.env_vars.length > 100) throw new Error();
           for (const name of raw.env_vars) {
             if (typeof name !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error();
-            if (env[name] === undefined) throw new MissingVariable();
-            environment[name] = env[name]!;
+            const inherited = environmentValue(env, name);
+            if (inherited === undefined) throw new MissingVariable();
+            assign(environment, name, inherited);
           }
         }
         value = {
@@ -109,13 +114,14 @@ export function parseNativeMcp(
         if (raw.env_http_headers !== undefined) {
           const names = map(raw.env_http_headers, env, false);
           for (const [header, name] of Object.entries(names)) {
-            if (env[name] === undefined) throw new MissingVariable();
-            headers[header] = env[name]!;
+            const inherited = environmentValue(env, name);
+            if (inherited === undefined) throw new MissingVariable();
+            assign(headers, header, inherited);
           }
         }
         if (raw.bearer_token_env_var !== undefined) {
           if (typeof raw.bearer_token_env_var !== "string") throw new Error();
-          const token = env[raw.bearer_token_env_var];
+          const token = environmentValue(env, raw.bearer_token_env_var);
           if (token === undefined) throw new MissingVariable();
           if (Object.keys(headers).some((name) => name.toLowerCase() === "authorization")) throw new Error();
           headers.Authorization = "Bearer " + token;

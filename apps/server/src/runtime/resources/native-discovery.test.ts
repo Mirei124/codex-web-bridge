@@ -152,3 +152,36 @@ it("rejects unsupported transport/restrictions and missing variables; data defau
     )[0]?.reason,
   ).toBe("unsupported");
 });
+it("uses only own string environment values and never treats prototype properties as variables", () => {
+  const env = Object.assign(Object.create({ PROTO_TOKEN: "inherited-marker" }), {
+    OWN_TOKEN: "owned-marker",
+  }) as NodeJS.ProcessEnv;
+  const id = (key: string) => nativeResourceId("claude", "/synthetic", key);
+  const claude = parseNativeMcp(
+    JSON.stringify({
+      mcpServers: {
+        inherited: { command: "runner", args: ["${PROTO_TOKEN}"] },
+        fallback: { command: "runner", args: ["${constructor:-literal-default}"] },
+        owned: { command: "runner", env: { TOKEN: "${OWN_TOKEN}" } },
+      },
+    }),
+    "claude",
+    id,
+    env,
+  );
+  expect(claude[0]?.reason).toBe("missing-variable");
+  expect(claude[1]?.value).toMatchObject({ args: ["literal-default"] });
+  expect(claude[2]?.value).toMatchObject({ env: { TOKEN: "owned-marker" } });
+  const codex = parseNativeMcp(
+    '[mcp_servers.inherited]\ncommand="runner"\nenv_vars=["PROTO_TOKEN"]\n[mcp_servers.web]\nurl="https://example.test"\nbearer_token_env_var="PROTO_TOKEN"',
+    "codex",
+    id,
+    env,
+  );
+  expect(codex.map((item) => item.reason)).toEqual(["missing-variable", "missing-variable"]);
+  const special = Object.create(null) as NodeJS.ProcessEnv;
+  special.__proto__ = "own-value";
+  expect(
+    parseNativeMcp('[mcp_servers.guard]\ncommand="runner"\nenv_vars=["__proto__"]', "codex", id, special)[0]?.reason,
+  ).toBe("invalid");
+});
