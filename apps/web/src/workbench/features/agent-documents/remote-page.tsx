@@ -12,6 +12,7 @@ export function RemoteAgentDocuments({
   active,
   ready,
   deviceLabel,
+  adapter: sharedAdapter,
 }: {
   devices: DevicesClient;
   workspace: DeviceWorkspace;
@@ -21,10 +22,11 @@ export function RemoteAgentDocuments({
   active: boolean;
   ready: boolean;
   deviceLabel: string;
+  adapter?: RemoteAgentDocumentsAdapter;
 }) {
   const adapter = useMemo(
-    () => new RemoteAgentDocumentsAdapter(devices, workspace.target),
-    [devices, workspace.target.hostId, workspace.target.instanceId],
+    () => sharedAdapter ?? new RemoteAgentDocumentsAdapter(devices, workspace.target),
+    [sharedAdapter, devices, workspace.target.hostId, workspace.target.instanceId],
   );
   adapter.connection(connected, generation);
   return active && agent ? (

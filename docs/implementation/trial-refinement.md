@@ -220,4 +220,16 @@ McpImportClient；编辑状态独立于挂载的页面。GET not_found/pending �
 Server 59 文件367条通过；Server 测试显式使用隔离 HOME，未扫描个人 Skill。
 两类生产客户端构建通过，MCP UI 闭合图为 `workbench-E17koMLd.js`。源码仍不启动 MCP、
 不自动启用 Agent 资源、不覆盖已有修订。此表单的最终真实浏览器验收待 Root 执行，
-不能把前述 B2a 来源说明界面验收当作新导入流程验收。提示词集中编辑及 C/D/E 仍待实现。
+不能把前述 B2a 来源说明界面验收当作新导入流程验收。此时提示词集中编辑及 C/D/E 尚待实现。
+
+### B3：资源库集中管理同一 Agent 提示词
+
+主资源页复用 Workbench 已有 AgentDocumentsClient 和原提示词编辑器；worker 将同一
+RemoteAgentDocumentsAdapter 提升至 Workspace，同时供 Agent 配置页和资源库使用。
+只在展开提示词区后读取文件。编辑仍保存同一个 Agent 的 prompt.md，保留 CAS、原提交
+unknown、后续输入和各 Agent 草稿；不新增模板继承、项目覆盖或 Memory 注入。
+
+新增真实 Workbench/worker 入口及共享草稿、冲突、未知状态回归 3 条，相关文件编辑
+回归合计 15 条通过。完整 Web 58 文件252条、两类生产客户端构建通过，UI 闭合图
+`workbench-Cmvch2PV.js`。该块未改 Server 行为，沿用 MCP 块的完整 Server367条结果。
+最终真实浏览器 MCP 导入/提示词共用 CAS 联合验收仍待 Root，旧发行包未重打；C/D/E 未实现。

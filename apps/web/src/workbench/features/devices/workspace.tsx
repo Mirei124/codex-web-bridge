@@ -2,6 +2,7 @@ import { randomId } from "../../random-id";
 import { RemoteCron } from "../cron/remote-page";
 import { RemoteEngineConfigurations } from "../engine-configurations/remote-page";
 import { RemoteAgentDocuments } from "../agent-documents/remote-page";
+import { RemoteAgentDocumentsAdapter } from "../agent-documents/remote";
 import { RemoteKnowledge } from "../knowledge/remote-page";
 import { RemoteResources } from "../resources/remote-page";
 import { useEffect, useMemo, useRef, useState, useCallback, useId, type Dispatch, type SetStateAction } from "react";
@@ -73,6 +74,11 @@ export function RemoteWorkspace({
     }
   }, [requestedGroup, visible]);
   const { target, snapshot } = workspace;
+  const agentDocumentsAdapter = useMemo(
+    () => new RemoteAgentDocumentsAdapter(client, target),
+    [client, target.hostId, target.instanceId],
+  );
+  agentDocumentsAdapter.connection(connected, connectionGeneration);
   const [agentId, setAgentId] = useState<string>();
   const [conversationId, setConversationId] = useState<string>();
   const [panel, setPanel] = useState<Panel>("conversation");
@@ -463,6 +469,7 @@ export function RemoteWorkspace({
         onClose={() => setPanel("conversation")}
       />
       <RemoteAgentDocuments
+        adapter={agentDocumentsAdapter}
         devices={client}
         workspace={workspace}
         agent={agent}
@@ -473,6 +480,7 @@ export function RemoteWorkspace({
         deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
       />
       <RemoteResources
+        documents={agentDocumentsAdapter.documents}
         devices={client}
         workspace={workspace}
         connected={connected}

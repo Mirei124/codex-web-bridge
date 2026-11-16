@@ -64,7 +64,7 @@ export function AgentConfiguration({
           (["prompt", "memory"] as const).map((field) => {
             const draft = client.draft(agent.id, field);
             return draft ? (
-              <DocumentEditor
+              <AgentDocumentEditor
                 key={field}
                 client={client}
                 agentId={agent.id}
@@ -81,7 +81,7 @@ export function AgentConfiguration({
     </section>
   );
 }
-function DocumentEditor({
+export function AgentDocumentEditor({
   client,
   agentId,
   field,

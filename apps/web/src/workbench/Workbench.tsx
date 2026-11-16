@@ -758,7 +758,12 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
         ) : mode === "knowledge" ? (
           <KnowledgePage client={knowledgeClient} ready={ready} onServiceCheck={() => void refresh()} />
         ) : mode === "resources" ? (
-          <ResourcesPage client={resourceClient} ready={ready} />
+          <ResourcesPage
+            client={resourceClient}
+            ready={ready}
+            agents={snapshot?.agents ?? []}
+            documents={agentDocumentsClient}
+          />
         ) : mode === "authorizations" && snapshot ? (
           <AuthorizationPage
             bridge={bridge}

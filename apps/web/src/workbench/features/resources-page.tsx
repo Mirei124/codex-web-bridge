@@ -6,6 +6,9 @@ import { ResourceClient } from "./resources/client";
 import { ResourceEditor } from "./resources/editor";
 import { McpImportSection } from "./resources/mcp-import";
 import type { McpImportIntent } from "./resources/mcp-import-client";
+import type { Agent } from "@cwb/runtime-core";
+import type { AgentDocumentsClient } from "./agent-documents/client";
+import { AgentPromptLibrary } from "./resources/agent-prompts";
 export function ResourcesPage({
   client,
   ready,
@@ -13,6 +16,8 @@ export function ResourcesPage({
   headingLevel = 1,
   mcpOriginals,
   instanceId,
+  agents,
+  documents,
 }: {
   client: ResourceClient;
   ready: boolean;
@@ -20,6 +25,8 @@ export function ResourcesPage({
   headingLevel?: 1 | 2;
   mcpOriginals?: readonly McpImportIntent[];
   instanceId?: string;
+  agents?: readonly Agent[];
+  documents?: AgentDocumentsClient;
 }) {
   const Heading = headingLevel === 1 ? "h1" : "h2",
     Subheading = headingLevel === 1 ? "h2" : "h3";
@@ -113,6 +120,14 @@ export function ResourcesPage({
         instanceId={instanceId}
         headingLevel={headingLevel === 1 ? 2 : 3}
       />
+      {documents && (
+        <AgentPromptLibrary
+          client={documents}
+          agents={agents ?? []}
+          ready={ready}
+          headingLevel={headingLevel === 1 ? 2 : 3}
+        />
+      )}
       <div className="resources-layout">
         <aside className="resource-catalog" aria-label="登记资源">
           <div className="resource-create-buttons">

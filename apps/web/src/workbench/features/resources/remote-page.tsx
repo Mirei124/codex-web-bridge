@@ -7,6 +7,7 @@ import { ResourcesPage } from "../resources-page";
 import { AgentResources } from "../agent-resources";
 import { RemoteResourcesAdapter } from "./remote";
 import { EngineSourcePicker } from "../engine-configurations/source-picker";
+import type { AgentDocumentsClient } from "../agent-documents/client";
 interface Picker {
   generation: number;
   resolve(path?: string): void;
@@ -24,6 +25,7 @@ export function RemoteResources({
   onClose,
   onManage,
   onPicking,
+  documents,
 }: {
   devices: DevicesClient;
   workspace: DeviceWorkspace;
@@ -36,6 +38,7 @@ export function RemoteResources({
   onClose(): void;
   onManage(): void;
   onPicking(value: boolean): void;
+  documents?: AgentDocumentsClient;
 }) {
   const adapter = useMemo(
     () => new RemoteResourcesAdapter(devices, workspace.target),
@@ -108,6 +111,8 @@ export function RemoteResources({
             返回远端会话
           </Button>
           <ResourcesPage
+            agents={workspace.snapshot.agents}
+            documents={documents}
             client={adapter.resources}
             ready={ready}
             deviceLabel={deviceLabel}
