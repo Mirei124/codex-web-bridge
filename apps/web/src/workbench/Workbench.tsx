@@ -1,3 +1,5 @@
+import { PreferencesClient } from "./features/preferences/client";
+import { PreferencesPage } from "./features/preferences/page";
 import { errorMessage } from "./client";
 import { PrimarySourceChooser, PrimarySourceDialog } from "./features/primary-sources";
 import { EngineConfigurationsClient } from "./features/engine-configurations/client";
@@ -60,6 +62,8 @@ function ExecutionWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   );
 }
 function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; clientKind: "electron" | "dashboard" }) {
+  const preferencesClient = useMemo(() => new PreferencesClient(bridge), [bridge]);
+  const preferencesState = useSyncExternalStore(preferencesClient.subscribe, preferencesClient.getState);
   const projectClient = useMemo(() => new ProjectClient(bridge), [bridge]);
   const projectState = useSyncExternalStore(projectClient.subscribe, projectClient.getState);
   useEffect(() => projectClient.start(), [projectClient]);
@@ -96,6 +100,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   const [quitting, setQuitting] = useState(false);
   const navigationEpoch = useRef(0);
   const [mode, setModeState] = useState<
+    | "preferences"
     | "browser"
     | "project"
     | "project-editor"
@@ -136,8 +141,19 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
       });
   };
   useEffect(() => {
-    if (!selectedAgent && snapshot?.agents[0]) setSelectedAgent(snapshot.agents[0].id);
-  }, [selectedAgent, snapshot?.agents]);
+    if (
+      !selectedAgent &&
+      (preferencesState.value || preferencesState.error || preferencesState.readError) &&
+      snapshot?.agents[0]
+    ) {
+      const preferred = snapshot.agents.find(
+        (agent) =>
+          agent.id === preferencesState.value?.defaultAgentId &&
+          snapshot.engines.some((engine) => engine.id === agent.engine && engine.available),
+      );
+      setSelectedAgent(preferred?.id ?? snapshot.agents[0].id);
+    }
+  }, [selectedAgent, snapshot?.agents, preferencesState.value, preferencesState.error, preferencesState.readError]);
   const [dark, setDark] = useState(() => localStorage.getItem("cwb-workbench-theme") === "dark");
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -166,6 +182,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
   const requests = snapshot?.pending.filter((value) => value.conversationId === selectedConversation) ?? [];
   const ready = desktop.status === "ready" && !!snapshot?.healthy && !snapshot.closing;
+  useEffect(() => preferencesClient.connect(desktop), [preferencesClient, desktop]);
   useEffect(() => {
     if (ready) void projectClient.refresh();
   }, [projectClient, ready]);
@@ -290,6 +307,13 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
         <Button type="button" variant={mode === "devices" ? "secondary" : "ghost"} onClick={() => setMode("devices")}>
           设备
         </Button>
+        <Button
+          type="button"
+          variant={mode === "preferences" ? "secondary" : "ghost"}
+          onClick={() => setMode("preferences")}
+        >
+          默认设置
+        </Button>
         <nav className="navigation-section project-navigation" aria-label="项目">
           <div className="navigation-heading">
             <h2>项目</h2>
@@ -396,7 +420,8 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
                       current === "authorizations" ||
                       current === "knowledge" ||
                       current === "cron" ||
-                      current === "engine-configurations"
+                      current === "engine-configurations" ||
+                      current === "preferences"
                         ? current
                         : selectedProject
                           ? "project"
@@ -523,6 +548,38 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
             </Button>
           </div>
         )}
+        {ready && preferencesState.value && !preferencesState.value.onboardingHandled && (
+          <aside className="connection-banner" aria-label="首次配置提示">
+            <p>首次使用？可以从当前 Server 的 Codex 或 Claude 原生配置导入。导入需要预览并明确确认，不会持续同步。</p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                engineConfigurationsClient.patch("tab", "import");
+                setMode("engine-configurations");
+              }}
+            >
+              去预览导入
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={preferencesState.busy || preferencesState.unknown}
+              onClick={() => void preferencesClient.save({ onboardingHandled: true }, true)}
+            >
+              不再提醒
+            </Button>
+            {preferencesState.error && <p role="alert">{preferencesState.error} 请到默认设置只读核对。</p>}
+          </aside>
+        )}
+        {mode === "preferences" && (
+          <PreferencesPage
+            client={preferencesClient}
+            snapshot={snapshot}
+            ready={ready}
+            onConfigure={() => setMode("engine-configurations")}
+          />
+        )}
         <DevicesPage
           client={devicesClient}
           requested={deviceRequest}
@@ -554,6 +611,8 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
           active={mode === "engine-configurations"}
           ready={ready}
           onChanged={configurationChanged}
+          nativeDefaults={preferencesState.nativeDefaults}
+          authorizeSource={(input) => bridge.selectPrimarySource(input)}
         />
         <CronPage
           client={cronClient}
@@ -569,7 +628,8 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
             }
           }}
         />
-        {mode === "groups" ||
+        {mode === "preferences" ||
+        mode === "groups" ||
         mode === "devices" ||
         mode === "cron" ||
         mode === "engine-configurations" ? null : mode === "browser" ? (

@@ -29,7 +29,11 @@ export function EngineConfigurations({
   onChanged,
   deviceLabel,
   headingLevel = 1,
+  nativeDefaults,
+  authorizeSource,
 }: {
+  nativeDefaults?: import("@cwb/runtime-core").NativeConfigurationDefaults;
+  authorizeSource?: DesktopBridge["selectPrimarySource"];
   deviceLabel?: string;
   headingLevel?: 1 | 2;
   bridge?: EngineConfigurationsBridge;
@@ -226,6 +230,30 @@ export function EngineConfigurations({
                     <div>
                       <Label htmlFor={`${prefix}-chatgpt-auth-path`}>新的 auth.json</Label>
                       <Input id={`${prefix}-chatgpt-auth-path`} readOnly value={authImport.path ?? ""} />
+                      {nativeDefaults && authorizeSource && (
+                        <div>
+                          <p className="muted">
+                            建议认证路径：<code>{nativeDefaults.codexAuth}</code>
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={locked || !ready}
+                            onClick={() =>
+                              void operation(async () => {
+                                const selected = await authorizeSource({
+                                  purpose: "codex-auth",
+                                  path: nativeDefaults.codexAuth,
+                                });
+                                setAuthImport({ ...authImport, path: selected.path, preview: undefined });
+                              })
+                            }
+                          >
+                            授权使用建议认证文件
+                          </Button>
+                        </div>
+                      )}
+
                       <Button
                         type="button"
                         variant="outline"
@@ -551,6 +579,34 @@ export function EngineConfigurations({
                   {importEngine === "claude" ? "Claude settings.json" : "Codex config.toml"}
                 </Label>
                 <Input id={`${prefix}-native-config-path`} readOnly value={configPath ?? ""} />
+                {nativeDefaults && authorizeSource && (
+                  <div>
+                    <p className="muted">
+                      建议路径（执行用户）：
+                      <code>
+                        {importEngine === "claude" ? nativeDefaults.claudeConfig : nativeDefaults.codexConfig}
+                      </code>
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy || importUnknown || !ready}
+                      onClick={() =>
+                        void operation(async () => {
+                          const selected = await authorizeSource({
+                            purpose: importEngine === "claude" ? "claude-config" : "codex-config",
+                            path: importEngine === "claude" ? nativeDefaults.claudeConfig : nativeDefaults.codexConfig,
+                          });
+                          setConfigPath(selected.path);
+                          setPreview(undefined);
+                        })
+                      }
+                    >
+                      授权使用建议配置文件
+                    </Button>
+                  </div>
+                )}
+
                 <Button
                   type="button"
                   variant="outline"
@@ -574,6 +630,31 @@ export function EngineConfigurations({
                 <div className="field">
                   <Label htmlFor={`${prefix}-native-auth-path`}>auth.json（可选）</Label>
                   <Input id={`${prefix}-native-auth-path`} readOnly value={authPath ?? ""} />
+                  {nativeDefaults && authorizeSource && (
+                    <div>
+                      <p className="muted">
+                        建议认证路径：<code>{nativeDefaults.codexAuth}</code>
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busy || importUnknown || !ready}
+                        onClick={() =>
+                          void operation(async () => {
+                            const selected = await authorizeSource({
+                              purpose: "codex-auth",
+                              path: nativeDefaults.codexAuth,
+                            });
+                            setAuthPath(selected.path);
+                            setPreview(undefined);
+                          })
+                        }
+                      >
+                        授权使用建议认证文件
+                      </Button>
+                    </div>
+                  )}
+
                   <div className="form-actions">
                     <Button
                       type="button"

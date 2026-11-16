@@ -289,9 +289,9 @@ export function makeBridge(snapshot = emptySnapshot()) {
     ),
     cancelCronPending: vi.fn(async () => {}),
     deleteCronPlan: vi.fn(async () => {}),
-    state: vi.fn(async (): Promise<DesktopState> => ({ status: "ready" })),
+    state: vi.fn(async (): Promise<DesktopState> => ({ status: "ready", instanceId: "test-runtime" })),
     snapshot: vi.fn(async () => snapshot),
-    workbenchPreferences: vi.fn(async () => ({
+    workbenchPreferences: vi.fn(async (): ReturnType<DesktopBridge["workbenchPreferences"]> => ({
       preferences: { revision: 0, defaultAgentId: null, defaultCwd: "/workspace", onboardingHandled: false },
       nativeDefaults: {
         codexConfig: "/home/test/.codex/config.toml",
