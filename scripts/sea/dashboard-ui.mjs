@@ -17,7 +17,8 @@ export function dashboardBuildEnvironment(input = process.env) {
   return { ...env, NODE_ENV: "production" };
 }
 /** Only an existing private build workspace is accepted; never empty a caller's directory. */
-export async function dashboardOutputDirectory(work) {
+export async function dashboardOutputDirectory(work, target = "dashboard") {
+  if (!["dashboard", "desktop"].includes(target)) throw Error("Unsupported workbench UI target");
   if (!isAbsolute(work)) throw Error("Dashboard build workspace must be absolute and private");
   const info = await lstat(work);
   if (
@@ -28,7 +29,7 @@ export async function dashboardOutputDirectory(work) {
     (await realpath(work)) !== work
   )
     throw Error("Dashboard build workspace must be absolute and private");
-  const output = join(work, "dashboard-ui");
+  const output = join(work, `${target}-ui`);
   try {
     await lstat(output);
     throw Error("Dashboard build output already exists");
@@ -117,9 +118,10 @@ async function packageOwner(root, file) {
   throw Error("Dashboard source package metadata is unavailable");
 }
 /** One production Vite invocation, isolated by its caller in a sanitized subprocess. */
-export async function buildDashboardUi(work) {
+export const buildDashboardUi = (work) => buildWorkbenchUi(work, "dashboard");
+export async function buildWorkbenchUi(work, target) {
   const root = await realpath(repository),
-    output = await dashboardOutputDirectory(work),
+    output = await dashboardOutputDirectory(work, target),
     web = join(root, "apps/web");
   const require = createRequire(join(web, "package.json")),
     vitePath = require.resolve("vite");
@@ -139,7 +141,7 @@ export async function buildDashboardUi(work) {
       copyPublicDir: false,
       manifest: true,
       sourcemap: false,
-      rollupOptions: { input: join(web, "dashboard.html") },
+      rollupOptions: { input: join(web, `${target}.html`) },
     },
     plugins: [
       {
@@ -193,7 +195,7 @@ export async function buildDashboardUi(work) {
             for (const emitted of Object.values(bundle).sort((a, b) => a.fileName.localeCompare(b.fileName))) {
               if (emitted.fileName === ".vite/manifest.json") continue;
               if (
-                emitted.fileName !== "dashboard.html" &&
+                emitted.fileName !== `${target}.html` &&
                 !/^assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(js|css)$/.test(emitted.fileName)
               )
                 throw Error("Unexpected Dashboard production resource");
@@ -216,7 +218,7 @@ export async function buildDashboardUi(work) {
             }
             if (
               !assets.some((asset) => asset.kind === "javascript") ||
-              !assets.some((asset) => asset.path === "dashboard.html") ||
+              !assets.some((asset) => asset.path === `${target}.html`) ||
               !cssInputs.some((key) => sources.get(key).package?.name === "tailwindcss")
             )
               throw Error("Dashboard production provenance is incomplete");
@@ -225,8 +227,8 @@ export async function buildDashboardUi(work) {
               production: {
                 mode: "production",
                 envFiles: false,
-                entry: "apps/web/dashboard.html",
-                input: "dashboard-only",
+                entry: `apps/web/${target}.html`,
+                input: `${target}-only`,
               },
               tools: { vite: version },
               generatedPackages,
@@ -241,10 +243,10 @@ export async function buildDashboardUi(work) {
   if (!provenance) throw Error("Dashboard build did not provide provenance");
   const bytes = Buffer.from(JSON.stringify(provenance));
   if (bytes.length > 4_194_304) throw Error("Dashboard provenance exceeds budget");
-  await writeFile(join(work, "dashboard-provenance.json"), bytes, { flag: "wx", mode: 0o600 });
+  await writeFile(join(work, `${target}-provenance.json`), bytes, { flag: "wx", mode: 0o600 });
   return { directory: output, provenance };
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv.length !== 3) throw Error("Invalid private Dashboard build arguments");
-  await buildDashboardUi(process.argv[2]);
+  if (process.argv.length !== 3 && process.argv.length !== 4) throw Error("Invalid private Dashboard build arguments");
+  await buildWorkbenchUi(process.argv[2], process.argv[3] ?? "dashboard");
 }

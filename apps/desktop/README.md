@@ -78,7 +78,18 @@ receives a script argument. Both retain the inherited owned browser IPC handshak
 private capability and strict shutdown acknowledgement/retry. Electron does not load
 SQLite; the separate Server supplies its own compatible runtime/native module.
 
-This is an internal launch capability, not an Electron package yet. Main/dev still
-use the existing source Node/script setup until a separate packaging checkpoint
-selects trusted bundled resource paths. No installer format or minimum desktop OS
-is implied by this change.
+Source main/dev retain the Node/script setup. A separate build-time distribution
+mode now validates a fixed index before opening the workbench or starting services:
+preload, desktop-only UI, the reviewed standalone Server and native browser helper.
+It never accepts renderer-supplied resource paths. Binaries are hashed through a
+bounded file descriptor; the small UI assets are private memory snapshots.
+
+In distribution mode explicit CWB_NODE_EXECUTABLE, CWB_AGENT_BROWSER_EXECUTABLE and
+CWB_DESKTOP_UI_URL development overrides are rejected. Profile selection through
+CWB_DESKTOP_DATA_DIR and explicit user Codex/Claude executable paths remain supported.
+Owned startup uses the bundled standalone Server; attached startup still never
+starts/stops an independent Server and only supplies a browser when explicitly bound.
+
+This is a private resource-tree checkpoint. Formal Linux AppImage assembly and
+publication remain gated; macOS DMG follows later. The runtime index excludes main
+itself to avoid a circular hash: outer release hashes verify the final main/AppImage.

@@ -1,3 +1,4 @@
+import { packagedResources, validatePackagedEnvironment } from "./packaged-resources.js";
 import { createWorkbenchBroker } from "@cwb/workbench-host";
 import { readServerDescriptor, serverConnectionArguments } from "./server-startup.js";
 import { app, type BaseWindow, type MessageBoxOptions, dialog, ipcMain, Menu, net, protocol } from "electron";
@@ -14,9 +15,14 @@ import { desktopRuntimeDirectory, applicationUrl, trustedFrame } from "./bridge-
 import { operationStatus } from "./operation-errors.js";
 import { QuitController } from "./quit-controller.js";
 
+declare const __CWB_DESKTOP_DISTRIBUTION__: boolean;
+declare const __CWB_DESKTOP_ASSET_INDEX_SHA256__: string;
+const distribution = typeof __CWB_DESKTOP_DISTRIBUTION__ !== "undefined" && __CWB_DESKTOP_DISTRIBUTION__;
+
 let connectionDescriptor: string | undefined;
 let localBrowserBindingDescriptor: string | undefined;
 try {
+  if (distribution) validatePackagedEnvironment(process.env);
   ({ serverConnection: connectionDescriptor, localBrowserBinding: localBrowserBindingDescriptor } =
     serverConnectionArguments(process.argv, !!process.defaultApp));
 } catch (error) {
@@ -73,6 +79,9 @@ if (!app.requestSingleInstanceLock()) {
   void app
     .whenReady()
     .then(async () => {
+      const resources = distribution
+        ? packagedResources(app.getAppPath(), __CWB_DESKTOP_ASSET_INDEX_SHA256__)
+        : undefined;
       // A failed initialization still has an explicit, retryable owned cleanup path.
       quit = new QuitController({
         confirm: async () =>
@@ -102,12 +111,16 @@ if (!app.requestSingleInstanceLock()) {
       protocol.handle("cwb", async (request) => {
         const url = new URL(request.url);
         if (url.hostname !== "workbench") return new Response("Not found", { status: 404 });
-        const assetRoot = join(root, "apps/web/dist");
-        const pathname = url.pathname === "/index.html" ? "/desktop.html" : url.pathname;
-        const path = resolve(assetRoot, "." + decodeURIComponent(pathname));
-        const subpath = relative(assetRoot, path);
-        if (subpath.startsWith("..") || !subpath) return new Response("Not found", { status: 404 });
-        const response = await net.fetch(pathToFileURL(path).href);
+        let response: Response;
+        if (resources) response = resources.response(url.pathname);
+        else {
+          const assetRoot = join(root, "apps/web/dist");
+          const pathname = url.pathname === "/index.html" ? "/desktop.html" : url.pathname;
+          const path = resolve(assetRoot, "." + decodeURIComponent(pathname));
+          const subpath = relative(assetRoot, path);
+          if (subpath.startsWith("..") || !subpath) return new Response("Not found", { status: 404 });
+          response = await net.fetch(pathToFileURL(path).href);
+        }
         const headers = new Headers(response.headers);
         headers.set("Content-Security-Policy", contentSecurityPolicy);
         return new Response(response.body, { status: response.status, headers });
@@ -122,7 +135,7 @@ if (!app.requestSingleInstanceLock()) {
           backgroundColor: "#f7f7f8",
         },
         webPreferences: {
-          preload: join(dirname(fileURLToPath(import.meta.url)), "preload.cjs"),
+          preload: resources?.preload ?? join(dirname(fileURLToPath(import.meta.url)), "preload.cjs"),
           contextIsolation: true,
           sandbox: true,
           nodeIntegration: false,
@@ -146,7 +159,7 @@ if (!app.requestSingleInstanceLock()) {
       const attached = !!attachedCredentials;
       const provideBrowser = !attached || !!localBrowserBindingDescriptor;
       const browserBinary = provideBrowser
-        ? await browserExecutable(process.env.CWB_AGENT_BROWSER_EXECUTABLE)
+        ? await browserExecutable(resources?.browserExecutable ?? process.env.CWB_AGENT_BROWSER_EXECUTABLE)
         : undefined;
       const browserLayer = surface.layer;
       const browserHost =
@@ -166,8 +179,12 @@ if (!app.requestSingleInstanceLock()) {
           })
         : new RuntimeHost({
             browserHost,
-            nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
-            serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
+            ...(resources
+              ? { launch: { kind: "single-executable" as const, executable: resources.serverExecutable } }
+              : {
+                  nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
+                  serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
+                }),
             dataDirectory: join(app.getPath("userData"), desktopRuntimeDirectory),
             tokenFile: join(app.getPath("userData"), desktopRuntimeDirectory, "local-token"),
             codexExecutable: process.env.CWB_CODEX_EXECUTABLE,

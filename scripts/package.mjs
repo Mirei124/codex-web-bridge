@@ -9,7 +9,11 @@ const plans = {
     runtimeEntry: "apps/server/dist/runtime/cli.js",
     uiEntry: "apps/web/dist/desktop.html",
     targetSystems: ["Linux", "macOS"],
-    capability: "Existing Electron workbench; distribution packaging is not implemented.",
+    plannedFormat: { "linux-x64": "AppImage", "darwin-arm64": "DMG" },
+    linuxCompatibilityTargets: ["Debian 12+", "Ubuntu 22.04+"],
+    bundled: ["Electron 45.2.3", "reviewed standalone Server with Node/SQLite/SDK", "native agent-browser 0.38.2"],
+    capability:
+      "Private fresh main/preload/UI resources and trusted owned standalone launch implemented; formal AppImage assembly/publication is not implemented.",
   },
 };
 const args = process.argv.slice(2);
@@ -48,7 +52,7 @@ if (args[0] === "server" || args[0] === "dashboard") {
         ...plans[args[0]],
         targetArchitectures: ["linux-x64", "darwin-arm64"],
         excluded: ["legacy Bridge", "reference Demo", "user data"],
-        unresolved: ["format", "minimum OS versions", "bundled dependencies", "signing"],
+        unresolved: ["AppImage assembly/platform validation/publication", "macOS DMG", "signing"],
         artifactCreated: false,
       },
       null,

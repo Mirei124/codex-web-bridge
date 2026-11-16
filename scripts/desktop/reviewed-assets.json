@@ -1,0 +1,25 @@
+{
+  "linux-x64": {
+    "electron": {
+      "version": "45.2.3",
+      "archiveSha256": "a87fe741f6d121285117e574da6c9a2e65210d410123bbc04713b099add0263b",
+      "archiveUrl": "https://github.com/electron/electron/releases/download/v45.2.3/electron-v45.2.3-linux-x64.zip"
+    },
+    "server": {
+      "sha256": "c0c5a5e9862a064bc8b2e29389655ba7fdd83eab40bd5200b8f7a274b573e5f7",
+      "source": "independently verified Linux x64 cwb-server package; reviewed Node 22.22.1"
+    },
+    "browser": {
+      "version": "0.38.2",
+      "sha256": "a54b765192db774666f0513fa8b545a298753b6f29e73bcdf4a1e78f18e7c0e1",
+      "archiveUrl": "https://registry.npmjs.org/agent-browser/-/agent-browser-0.38.2.tgz",
+      "archiveIntegrity": "sha512-b/7hvo2RrqocvybjB9kwpX12kGkxkFvtdJ4XPDoott5TLK2n3aPX+lYg7ALd+2YvPi2LrTKGzQYu/rxZC2Y7ZA==",
+      "member": "package/bin/agent-browser-linux-x64",
+      "originalNotices": {
+        "LICENSE": "014bb31e83d5c2e76aea1cc6e82217346ab41362f32cb355ad0f5c10aa0aeaff",
+        "cli/src/native/a11y/LICENSE-axe-core.txt": "af175b9d96ee93c21a036152e1b905b0b95304d4ae8c2c921c7609100ba8df7e",
+        "cli/src/native/a11y/LICENSE-axe-core-THIRD-PARTY.txt": "cadf92d5df0bf94bb4d74f906d5207f6198923e4f96aff0b6793d793f5f80e77"
+      }
+    }
+  }
+}
