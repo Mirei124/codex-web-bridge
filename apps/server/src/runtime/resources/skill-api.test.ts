@@ -46,8 +46,32 @@ async function setup() {
   const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload, headers }),
     get = (url: string) => app.inject({ url, headers }),
     remove = (id: string) => app.inject({ method: "DELETE", url: "/resources/skills/" + id, headers });
-  return { root, sourceRoot, markdown, service, post, get, remove };
+  const postEmpty = (url: string) => app.inject({ method: "POST", url, headers });
+  return { root, sourceRoot, markdown, service, post, postEmpty, get, remove };
 }
+it("previews native MCP through strict fixed HTTP routes and confirms once with a read-only receipt", async () => {
+  const { root, service, post, postEmpty, get } = await setup(),
+    path = join(root, "native.json");
+  await writeFile(
+    path,
+    JSON.stringify({ mcpServers: { fixture: { command: "must-not-run", env: { KEY: "private-value" } } } }),
+  );
+  expect(
+    (await post("/resources/mcp-imports/preview", { source: "claude", path, ignored: "private" })).statusCode,
+  ).toBe(400);
+  const preview = await post("/resources/mcp-imports/preview", { source: "claude", path });
+  expect(preview.statusCode).toBe(200);
+  expect(preview.body).not.toContain("private-value");
+  const id = preview.json().id;
+  expect(service.resources.store.list()).toEqual([]);
+  expect((await get(`/resources/mcp-imports/${id}`)).json().state).toBe("not_found");
+  expect((await post(`/resources/mcp-imports/${id}/confirm`, { ignored: true })).statusCode).toBe(400);
+  expect((await postEmpty(`/resources/mcp-imports/${id}/confirm`)).json().state).toBe("confirmed");
+  expect((await postEmpty(`/resources/mcp-imports/${id}/confirm`)).statusCode).toBe(409);
+  expect((await get(`/resources/mcp-imports/${id}?ignored=1`)).statusCode).toBe(400);
+  expect((await get(`/resources/mcp-imports/${id}`)).json().state).toBe("confirmed");
+  expect(service.resources.store.list()).toHaveLength(1);
+});
 it("exposes only fixed native-discovery metadata and rejects extra read parameters", async () => {
   const { get } = await setup();
   const response = await get("/resources/native-discovery");

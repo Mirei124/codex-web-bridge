@@ -5,7 +5,7 @@ import {
   lstatSync,
   openSync,
   opendirSync,
-  readFileSync,
+  readSync,
   realpathSync,
   statSync,
   type Stats,
@@ -141,7 +141,13 @@ export function readSkillSource(sourceRoot: string, sharedBudget?: { remainingBy
           const opened = fstatSync(fd);
           if (!opened.isFile() || !same(target, opened))
             throw new ResourceError("Skill 来源在读取期间变化，请重新读取。", 409);
-          buffer = readFileSync(fd);
+          const bounded = Buffer.alloc(opened.size + 1);
+          let offset = 0,
+            count: number;
+          while (offset < bounded.length && (count = readSync(fd, bounded, offset, bounded.length - offset, null)))
+            offset += count;
+          if (offset !== opened.size) throw new ResourceError("Skill 来源在读取期间变化，请重新读取。", 409);
+          buffer = bounded.subarray(0, offset);
           if (!same(opened, fstatSync(fd))) throw new ResourceError("Skill 来源在读取期间变化，请重新读取。", 409);
           checks.push(() => same(opened, statSync(resolved)));
         } finally {

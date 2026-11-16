@@ -64,7 +64,9 @@ export function nativeResourceId(source: Source, path: string, key: string) {
   return `${text.slice(0, 8)}-${text.slice(8, 12)}-${text.slice(12, 16)}-${text.slice(16, 20)}-${text.slice(20)}`;
 }
 /** Native configuration may be 0644, but must be a bounded regular leaf; never interpret helpers. */
-function readSource(path: string): string {
+export function readNativeResourceFile(path: string): string {
+  if (!isAbsolute(path) || path.length > 4096 || /[\0\r\n]/.test(path))
+    throw new ResourceError("原生资源来源路径无效。");
   const before = lstatSync(path);
   if (
     !before.isFile() ||
@@ -184,7 +186,7 @@ export class NativeResourceDiscoveryService {
         const path = source === "codex" ? join(this.home, ".codex/config.toml") : join(this.home, ".claude.json");
         try {
           const parsed = parseNativeMcp(
-            readSource(path),
+            readNativeResourceFile(path),
             source,
             (key) => nativeResourceId(source, path, key),
             this.env,

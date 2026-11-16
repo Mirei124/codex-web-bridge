@@ -27,6 +27,7 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
   // Fastify's default removeAdditional must never silently discard unsupported native settings.
   app.addHook("preValidation", async (request) => {
     const path = request.url.split("?")[0]!;
+    if (path.startsWith("/resources/mcp-imports")) return;
     if (!path.startsWith("/resources/") && !/^\/agents\/[^/]+\/resources$/.test(path)) return;
     if (!request.body || typeof request.body !== "object" || Array.isArray(request.body)) return;
     const allowed = path.startsWith("/resources/skills")
@@ -52,6 +53,49 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
     }
   });
   app.get("/resources/mcp", async () => service.resources.store.list());
+  const noQueryOrBody = async (request: { query: unknown; headers: Record<string, unknown> }) => {
+    if (
+      Object.keys(request.query as object).length ||
+      request.headers["transfer-encoding"] ||
+      Number(request.headers["content-length"] ?? 0) !== 0
+    )
+      throw new ResourceError("MCP 导入核对不接受正文或额外查询参数。");
+  };
+  app.post<{ Body: { source: "codex" | "claude"; path: string } }>(
+    "/resources/mcp-imports/preview",
+    {
+      preValidation: async (request) => {
+        if (
+          Object.keys(request.query as object).length ||
+          !request.body ||
+          typeof request.body !== "object" ||
+          Array.isArray(request.body) ||
+          Object.keys(request.body).some((key) => !["source", "path"].includes(key))
+        )
+          throw new ResourceError("MCP 来源预览请求无效。");
+      },
+      schema: {
+        body: object(
+          {
+            source: { type: "string", enum: ["codex", "claude"] },
+            path: { type: "string", minLength: 1, maxLength: 4096 },
+          },
+          ["source", "path"],
+        ),
+      },
+    },
+    async (request) => service.resources.previewNativeMcp(request.body),
+  );
+  app.post<{ Params: { id: string } }>(
+    "/resources/mcp-imports/:id/confirm",
+    { preValidation: noQueryOrBody, schema: { params: object({ id }, ["id"]) } },
+    async (request) => service.resources.confirmNativeMcp(request.params.id),
+  );
+  app.get<{ Params: { id: string } }>(
+    "/resources/mcp-imports/:id",
+    { preValidation: noQueryOrBody, schema: { params: object({ id }, ["id"]) } },
+    async (request) => service.resources.nativeMcpReceipt(request.params.id),
+  );
   app.get(
     "/resources/native-discovery",
     {

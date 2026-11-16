@@ -5,6 +5,7 @@ import { SkillResourceStore } from "./skill-store.js";
 import { readSkillSource } from "./skill-source.js";
 import { SkillStager } from "./skill-stage.js";
 import { NativeResourceDiscoveryService } from "./native-discovery.js";
+import { NativeMcpImports } from "./native-imports.js";
 import {
   mcpSecretValues,
   record,
@@ -19,6 +20,7 @@ export class ResourceService {
   readonly skills: SkillResourceStore;
   private readonly stages: SkillStager;
   private discovery?: NativeResourceDiscoveryService;
+  private readonly imports: NativeMcpImports;
   constructor(
     directory: string,
     private readonly runtime: RuntimeStorage,
@@ -28,6 +30,18 @@ export class ResourceService {
     this.store = new McpResourceStore(directory);
     this.skills = new SkillResourceStore(directory);
     this.stages = new SkillStager(directory);
+    this.imports = new NativeMcpImports(directory, this.store);
+  }
+  previewNativeMcp(input: unknown) {
+    this.assertWritable();
+    return this.imports.preview(input);
+  }
+  confirmNativeMcp(previewId: string) {
+    this.assertWritable();
+    return this.imports.confirm(previewId);
+  }
+  nativeMcpReceipt(previewId: string) {
+    return this.imports.receipt(previewId);
   }
   initializeNative(home: string, environment: Readonly<NodeJS.ProcessEnv>) {
     this.assertWritable();
