@@ -1438,3 +1438,24 @@ Mac路径/显示/权限的最终验收范围。
 伪DMG。失败保持非零，不把未实现Darwin打包或被跳过的检查标成已通过。真实Mac执行
 待用户后续手动触发；本轮只本地结构/门禁/模拟诊断验证，不从Linux声称Mac测试绿。
 一个编码子Agent串行，Root独立核对官方runner/action输入和本地校验，绿色提交。
+
+### F1 完成：手动 macOS arm64 源码预检流程
+
+入口为 `.github/workflows/macos-arm64-preflight.yml`，运行说明见
+[scripts/ci/README.md](../../scripts/ci/README.md)。仅 workflow_dispatch，固定 macos-15
+arm64、Node22.22.1/ABI127、pnpm11.3.0，官方 Actions 全 commit SHA，contents:read，
+checkout 不保存凭据，无 secret、自动触发、Release 或签名。源码安装沿用 frozen lock
+及仓库现有 build-script allowlist，测试 workspace 串行；工具与平台门禁先于安装。
+
+真实 Mac 上必须完成 SQLite WAL 写读/重开/0600、SDK/编译后适配器导入、构建/格式/
+类型及源码测试，才可把预检标为通过。报告只上传固定 JSON/日志/摘要，保存7天；失败
+仍非零并保留诊断。Electron binary 下载明确跳过，只验证源码，不运行 Linux 打包器，
+不调用模型或登录。DMG、签名、公证、原生 GUI 和 macOS CLI 正式包仍未完成。
+
+Root 独立核对官方 runner 文档与三个 Actions release/tag 对应 commit 及输入；使用
+官方 actionlint1.7.12（下载核对 release digest）校验最终 YAML 通过。新增4项测试
+无skip通过，实际 Linux prepare→finalize 在任何安装/构建前退出1并保留 failed、
+空 checks、dmgProduced=false；伪造成功不能绕过实际平台门禁，已有目录拒绝覆盖。
+首轮负例误改 cat 路径，修正为精确 upload 路径后复验通过；不是 Mac 执行证据。
+全仓格式与相关本地检查已通过，依赖/锁文件未增加。本轮没有推送或触发 GitHub CI，
+后续由用户手动执行后评估真实 Mac 结果，再推进受审 Mac 基底、CLI 和 DMG 打包。

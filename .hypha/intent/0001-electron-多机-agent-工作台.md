@@ -65,7 +65,7 @@ status: in_progress
 
 ## Next Step
 
-Linux x64三交付物已完成：Server/Dashboard单文件与Electron AppImage，公开package入口均输出带原声明、hash/manifest的全新目录。Electron默认使用随包Server/helper，当前最终AppImage SHA d85a53bd70adc2368d820b6c56bc9ab07032c8d07ebf507f43f5c9cef35717a4；Debian12/Ubuntu22.04无Node离线原生UI退出/重启、107文件审计、ali仅私有tmp真实FUSE/清理，以及最终资源双原生CLI受控浏览器/接管和attached任务Cron继续证据归docs/implementation/delivery-runtime.md。用户最终确定Linux AppImage、Debian12/Ubuntu22.04+基线、内置agent-browser，macOS arm64后续DMG。下一阶段补macOS CLI受审基底/原生模块/实机证据与Electron DMG；当前执行环境只有Linux，等待可用Mac SSH别名或用户选择先准备macOS CI流程，未决定签名/公证或外部发布。保持HTTP直连/用户TLS反代、仅可信同机Electron提供浏览器、未知不重放、取消不续行、owned严格停止和attached仅断开。Memory整理/上下文注入到提示词精调再确定，子话题后置，整体Acceptance仍未完成。
+Linux x64三交付物已完成：Server/Dashboard单文件与Electron AppImage，公开package入口均输出带原声明、hash/manifest的全新目录。Electron默认使用随包Server/helper，当前最终AppImage SHA d85a53bd70adc2368d820b6c56bc9ab07032c8d07ebf507f43f5c9cef35717a4；Debian12/Ubuntu22.04无Node离线原生UI退出/重启、107文件审计、ali仅私有tmp真实FUSE/清理，以及最终资源双原生CLI受控浏览器/接管和attached任务Cron继续证据归docs/implementation/delivery-runtime.md。用户最终确定Linux AppImage、Debian12/Ubuntu22.04+基线、内置agent-browser，macOS arm64后续DMG。下一阶段补macOS CLI受审基底/原生模块/实机证据与Electron DMG；用户已选择先准备macOS CI：手动macos-15 arm64预检流程、固定工具链、平台/原生SQLite与源码检查、诊断报告已准备；本地门禁与工作流校验通过，不推送或触发外部CI。下一步由用户手动运行CI收集真实Mac结果，再推进macOS CLI受审基底与DMG打包、签名/公证和原生桌面验收；这些尚未完成。保持HTTP直连/用户TLS反代、仅可信同机Electron提供浏览器、未知不重放、取消不续行、owned严格停止和attached仅断开。Memory整理/上下文注入到提示词精调再确定，子话题后置，整体Acceptance仍未完成。
 
 ## Change History
 
@@ -212,3 +212,5 @@ Linux x64三交付物已完成：Server/Dashboard单文件与Electron AppImage�
 - 2026-11-15：用户在讨论“有electron连接的server可以在同台机器上操作electron的浏览器，其他远程cli不支持操作浏览器”后明确确认“好的按这个更新实现计划”。正式范围改为可信同机Electron提供宿主：保留owned IPC，补独立同机Server本机绑定；取消独立Chromium、远程画面/键鼠及跨客户端控制转交/收回新实现。Dashboard及远端客户端只状态，原Agent租约/未知/取消抑制与服务归属保留。具体串行检查点归delivery-runtime.md，正式决定归decisions-2026-11-15.md，AGENTS/入口说明同步；本轮只更新计划，尚未实现新绑定，Acceptance保持未勾选。
 
 - 2026-11-16：用户先“按建议，之后再打包为dmg”，随后“linux的话打包成appimage吧”，最终确认Linux AppImage、Debian12/Ubuntu22.04+、内置agent-browser及macOS arm64后续DMG。决定归decisions-2026-11-16.md；Linux正式AppImage及独立受控验收完成，交付证据归delivery-runtime.md。macOS CLI/DMG与实际Mac环境由原任务承接，不据Linux完成勾选整体Acceptance，Memory等后置不变。
+
+- 2026-11-16：用户选择“先准备 macOS CI 流程”。新增仅手动触发的arm64源码预检及独立本地检查，详细入口和边界归delivery-runtime.md；未推送/触发CI、未产出DMG、不声称Mac运行通过。Linux三类正式交付与既定后置范围不变，Acceptance保持未勾选。

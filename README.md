@@ -3,8 +3,8 @@
 一个由服务端负责执行的 Agent 工作台，支持 Codex/Claude、项目与会话、群聊协作、Skills/MCP、
 知识库、定时计划、SSH 执行设备和同设备浏览器接管。
 
-当前提供 Electron、Server 和 Dashboard 的源码构建/运行入口，以及 Linux x64 Server
-独立单文件构建。**Electron 安装包、Dashboard 单文件与 macOS arm64 分发尚未完成**。Dashboard 复用工作台界面，
+当前提供 Electron、Server 和 Dashboard 的源码构建/运行入口，以及 Linux x64 Server、
+Dashboard 单文件和 Electron AppImage。**macOS arm64 CLI 与 DMG 分发尚未完成**。Dashboard 复用工作台界面，
 浏览器可由 Electron-owned 模式或显式绑定的同机 Electron 提供；Dashboard 和普通
 连接客户端仅显示浏览器状态，纯远端 CLI 不提供浏览器能力。
 
@@ -12,7 +12,7 @@
 | ---------------------------- | ------------------------- | ------------------------------------------------------------------------- |
 | Electron（Linux/macOS 目标） | `apps/desktop`            | 默认自有本机 Server，也可显式连接独立 primary；Linux 已有实际验收         |
 | Server CLI                   | `apps/server/src/runtime` | 执行服务、HTTP(S) 直连、SSH 托管服务与 Linux x64 单文件构建；macOS 待验收 |
-| Dashboard CLI                | `apps/dashboard`          | HTTP 网关、临时口令、固定业务接口和共享浏览器工作台；源码运行             |
+| Dashboard CLI                | `apps/dashboard`          | HTTP 网关、临时口令、共享浏览器工作台及 Linux x64 单文件                  |
 | 共用工作台前端               | `apps/web/src/workbench`  | Electron 窄桥和 Dashboard 同源连接共用业务页面                            |
 
 旧版 Bridge/tmux 产品入口及旧 pkg 打包链路已清理；它们不是新版 Server 或 Dashboard 的
@@ -127,6 +127,7 @@ chmod +x CWB_Workbench-linux-x64.AppImage
 窗口关闭仅最小化，通过界面“退出”确认关闭。配置默认位于 `cwb_workbench` 应用数据
 目录。启动参数、依赖、手动升级和固定构建输入见
 [Electron 打包说明](packaging/desktop/README.md)。macOS arm64 后续采用 DMG。
+已准备[手动 macOS arm64 CI 预检](scripts/ci/README.md)，尚未触发；预检不生成 DMG。
 
 ## 交付构建
 
