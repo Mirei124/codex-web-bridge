@@ -1,3 +1,6 @@
+import { QuickConversationClient } from "./features/quick-conversation/client";
+import { QuickConversation } from "./features/quick-conversation/page";
+import { ConversationTitlesClient, RenameConversation } from "./features/quick-conversation/titles";
 import { PreferencesClient } from "./features/preferences/client";
 import { PreferencesPage } from "./features/preferences/page";
 import { errorMessage } from "./client";
@@ -9,12 +12,12 @@ import { BrowserClient } from "./features/browser/client";
 import { BrowserPage } from "./features/browser/page";
 import type { Conversation } from "@cwb/runtime-core";
 import { ProjectClient } from "./features/projects/client";
-import { ProjectEditor, ProjectPage, ProjectConversationForm } from "./features/projects/page";
+import { ProjectEditor, ProjectPage } from "./features/projects/page";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
 import { useWorkbench } from "./use-workbench";
-import { CreateAgent, CreateConversation } from "./features/create-forms";
+import { CreateAgent } from "./features/create-forms";
 import { ConversationView } from "./features/conversation";
 import { AgentDocumentsClient } from "./features/agent-documents/client";
 import { AgentConfiguration } from "./features/agent-configuration";
@@ -62,6 +65,11 @@ function ExecutionWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   );
 }
 function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; clientKind: "electron" | "dashboard" }) {
+  const quickClient = useMemo(() => new QuickConversationClient(bridge), [bridge]);
+  const quickState = useSyncExternalStore(quickClient.subscribe, quickClient.getState);
+  const titlesClient = useMemo(() => new ConversationTitlesClient(bridge), [bridge]);
+  const titlesInstance = useRef<string | undefined>(undefined);
+  const [quickDraftKey, setQuickDraftKey] = useState<string>();
   const preferencesClient = useMemo(() => new PreferencesClient(bridge), [bridge]);
   const preferencesState = useSyncExternalStore(preferencesClient.subscribe, preferencesClient.getState);
   const projectClient = useMemo(() => new ProjectClient(bridge), [bridge]);
@@ -174,15 +182,39 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
     setSelectedConversation(value.id);
     setMode("conversation");
   };
-  const beginProjectConversation = () => {
-    if (!project) return;
-    projectClient.startConversation(project, selectedAgent ?? snapshot?.agents[0]?.id ?? "");
-    setMode("project-conversation");
+  const beginConversation = (forProject = false) => {
+    const defaults = preferencesClient.getState().value;
+    if (!defaults) {
+      setNavigationError("请先读取工作台默认设置，再开始新会话。");
+      setMode("preferences");
+      return;
+    }
+    const currentProject = forProject ? project : undefined;
+    const key = currentProject
+      ? `project:${currentProject.id}`
+      : `private:${selectedAgent ?? defaults.defaultAgentId ?? ""}`;
+    setQuickDraftKey(
+      quickClient.begin(
+        key,
+        selectedAgent ?? defaults.defaultAgentId ?? snapshot?.agents[0]?.id ?? "",
+        defaults,
+        currentProject,
+      ),
+    );
+    setMode(currentProject ? "project-conversation" : "create-conversation");
   };
+  const beginProjectConversation = () => beginConversation(true);
   const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
   const requests = snapshot?.pending.filter((value) => value.conversationId === selectedConversation) ?? [];
   const ready = desktop.status === "ready" && !!snapshot?.healthy && !snapshot.closing;
   useEffect(() => preferencesClient.connect(desktop), [preferencesClient, desktop]);
+  useEffect(() => {
+    quickClient.connect(desktop);
+    if (desktop.instanceId && titlesInstance.current !== desktop.instanceId) {
+      titlesInstance.current = desktop.instanceId;
+      titlesClient.reset();
+    }
+  }, [quickClient, titlesClient, desktop]);
   useEffect(() => {
     if (ready) void projectClient.refresh();
   }, [projectClient, ready]);
@@ -457,7 +489,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
               variant="ghost"
               size="sm"
               disabled={!ready || !agent}
-              onClick={() => (project ? beginProjectConversation() : setMode("create-conversation"))}
+              onClick={() => beginConversation(!!project)}
             >
               新建
             </Button>
@@ -663,18 +695,24 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
               void refresh();
             }}
           />
-        ) : mode === "project-conversation" && project ? (
-          <ProjectConversationForm
-            key={project.id}
-            client={projectClient}
-            project={project}
-            agents={snapshot?.agents ?? []}
-            bridge={bridge}
+        ) : mode === "project-conversation" && project && quickDraftKey ? (
+          <QuickConversation
+            client={quickClient}
+            draftKey={quickDraftKey}
+            snapshot={snapshot}
             ready={ready}
             onCancel={() => setMode("project")}
             onCreated={(value) => {
               openConversation(value);
               void refresh();
+            }}
+            onConfigure={(id) => {
+              setSelectedAgent(id);
+              setMode("agent-configuration");
+            }}
+            onReloadDefaults={async () => {
+              await preferencesClient.refresh();
+              return preferencesClient.getState().value;
             }}
           />
         ) : mode === "project" && project ? (
@@ -756,14 +794,24 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
               void refresh();
             }}
           />
-        ) : mode === "create-conversation" && agent ? (
-          <CreateConversation
-            bridge={bridge}
-            agent={agent}
+        ) : mode === "create-conversation" && quickDraftKey ? (
+          <QuickConversation
+            client={quickClient}
+            draftKey={quickDraftKey}
+            snapshot={snapshot}
+            ready={ready}
             onCancel={() => setMode("welcome")}
             onCreated={(value) => {
               openConversation(value);
               void refresh();
+            }}
+            onConfigure={(id) => {
+              setSelectedAgent(id);
+              setMode("agent-configuration");
+            }}
+            onReloadDefaults={async () => {
+              await preferencesClient.refresh();
+              return preferencesClient.getState().value;
             }}
           />
         ) : mode === "conversation" && conversation && agent ? (
@@ -795,20 +843,30 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
             <div className={`conversation-layout has-file-workspace ${workspaceOpen ? "" : "workspace-collapsed"}`}>
               <ConversationView
                 key={conversation.id}
+                draft={{
+                  text: quickState.messages.get(conversation.id) ?? "",
+                  set: (value) => {
+                    const previous = quickClient.getState().messages.get(conversation.id) ?? "";
+                    quickClient.setMessage(conversation.id, typeof value === "function" ? value(previous) : value);
+                  },
+                }}
                 workspaceControl={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    id="local-workspace-control"
-                    aria-expanded={workspaceOpen}
-                    aria-controls={workspaceOpen ? "local-file-workspace" : undefined}
-                    onClick={() => setWorkspaceOpen((value) => !value)}
-                  >
-                    工作区
-                    {requests.some((request) => request.state === "pending")
-                      ? ` · 待处理 ${requests.filter((request) => request.state === "pending").length}`
-                      : ""}
-                  </Button>
+                  <>
+                    <RenameConversation client={titlesClient} conversation={conversation} ready={ready} />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      id="local-workspace-control"
+                      aria-expanded={workspaceOpen}
+                      aria-controls={workspaceOpen ? "local-file-workspace" : undefined}
+                      onClick={() => setWorkspaceOpen((value) => !value)}
+                    >
+                      工作区
+                      {requests.some((request) => request.state === "pending")
+                        ? ` · 待处理 ${requests.filter((request) => request.state === "pending").length}`
+                        : ""}
+                    </Button>
+                  </>
                 }
                 bridge={bridge}
                 agent={agent}
@@ -890,7 +948,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
               <Button
                 type="button"
                 disabled={!ready}
-                onClick={() => setMode(agent ? "create-conversation" : "create-agent")}
+                onClick={() => (agent ? beginConversation() : setMode("create-agent"))}
               >
                 {agent ? "新建会话" : "创建第一个 Agent"}
               </Button>

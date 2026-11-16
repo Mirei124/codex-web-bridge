@@ -3183,3 +3183,18 @@ p {
 .browser-readonly li {
   overflow-wrap: anywhere;
 }
+
+.conversation-title-form {
+  width: 100%;
+  min-width: 0;
+}
+.conversation-title-form .form-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-top: 8px;
+}
+.workspace-header .conversation-title-form p {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}

@@ -2,7 +2,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ConversationView } from "./features/conversation";
-import { CreateAgent, CreateConversation } from "./features/create-forms";
+import { CreateAgent } from "./features/create-forms";
 import { ActivityPanel } from "./features/requests";
 import { Workbench } from "./Workbench";
 import { deferred, emptySnapshot, makeBridge } from "./test-bridge";
@@ -11,7 +11,7 @@ const agent = { id: "a", engine: "codex", name: "研究助理" };
 const conversation = { id: "c", agentId: "a", cwd: "/tmp/work", title: "项目讨论" };
 afterEach(cleanup);
 describe("real workbench forms", () => {
-  it("creates a named Agent with a fixed engine and a conversation with a native-picked directory", async () => {
+  it("creates a named Agent with a fixed engine", async () => {
     const { bridge } = makeBridge();
     const created = vi.fn();
     const first = render(
@@ -23,17 +23,6 @@ describe("real workbench forms", () => {
       expect(bridge.createAgent).toHaveBeenCalledWith(expect.objectContaining({ engine: "codex", name: "中文助理" })),
     );
     first.unmount();
-    render(<CreateConversation bridge={bridge} agent={agent} onCreated={() => {}} onCancel={() => {}} />);
-    expect(screen.getByLabelText("Agent")).toHaveAttribute("readonly");
-    fireEvent.click(screen.getByRole("button", { name: "选择文件夹" }));
-    await waitFor(() => expect(screen.getByLabelText("工作目录")).toHaveValue("/tmp/chosen"));
-    fireEvent.change(screen.getByLabelText("会话名称"), { target: { value: "新讨论" } });
-    fireEvent.click(screen.getByRole("button", { name: "创建会话" }));
-    await waitFor(() =>
-      expect(bridge.createConversation).toHaveBeenCalledWith(
-        expect.objectContaining({ agentId: "a", cwd: "/tmp/chosen", title: "新讨论" }),
-      ),
-    );
   });
   it("does not send IME confirmation or Shift+Enter and preserves new typing while a message is submitting", async () => {
     const { bridge } = makeBridge();

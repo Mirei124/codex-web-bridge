@@ -1,0 +1,132 @@
+import React from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ConversationStartInput, ConversationStartReceipt } from "@cwb/runtime-core";
+import { Workbench } from "../../Workbench";
+import { emptySnapshot, makeBridge, deferred } from "../../test-bridge";
+import { QuickConversationClient } from "./client";
+import { QuickConversation } from "./page";
+import { ConversationTitlesClient, RenameConversation } from "./titles";
+afterEach(cleanup);
+function setup() {
+  const snapshot = emptySnapshot();
+  snapshot.agents = [{ id: "a", engine: "codex", name: "默认助理" }];
+  const f = makeBridge(snapshot);
+  f.bridge.agentEngineConfiguration.mockImplementation(async (agentId) => ({ agentId, configurationId: "profile" }));
+  return { ...f, snapshot };
+}
+function receipt(intent: ConversationStartInput): Extract<ConversationStartReceipt, { state: "accepted" }> {
+  const conversation = {
+    id: intent.conversationId,
+    agentId: intent.agentId!,
+    cwd: "/workspace",
+    title: "自动临时名",
+    titleRevision: 0,
+    titleSource: "provisional" as const,
+  };
+  return {
+    state: "accepted",
+    intent,
+    resolved: conversation,
+    conversation,
+    execution: {
+      id: intent.executionId,
+      conversationId: intent.conversationId,
+      agentId: conversation.agentId,
+      input: intent.input,
+      status: "queued",
+      attempts: 0,
+    },
+  };
+}
+it("actual home entry opens message-first with defaults; IME does not send and later typing transfers after a delayed acceptance", async () => {
+  const { bridge, snapshot } = setup(),
+    pending = deferred<ConversationStartReceipt>();
+  bridge.startConversation.mockReturnValueOnce(pending.promise);
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "新建会话" }));
+  const text = await screen.findByLabelText("第一条消息");
+  expect(screen.getByText("Agent 和工作目录").closest("details")).not.toHaveAttribute("open");
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  fireEvent.change(text, { target: { value: "首条中文" } });
+  fireEvent.keyDown(text, { key: "Enter", isComposing: true, keyCode: 229 });
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  fireEvent.keyDown(text, { key: "Enter", shiftKey: true });
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  fireEvent.keyDown(text, { key: "Enter", keyCode: 13 });
+  await waitFor(() => expect(bridge.startConversation).toHaveBeenCalledTimes(1));
+  const original = bridge.startConversation.mock.calls[0][0];
+  expect(original).toMatchObject({ agentId: "a", preferencesRevision: 0, input: "首条中文" });
+  expect(original.cwd).toBeUndefined();
+  expect(bridge.chooseDirectory).not.toHaveBeenCalled();
+  fireEvent.change(text, { target: { value: "后续草稿" } });
+  const result = receipt(original);
+  snapshot.conversations.push(result.conversation);
+  snapshot.executions.push(result.execution);
+  pending.resolve(result);
+  expect(await screen.findByLabelText("消息")).toHaveValue("后续草稿");
+  expect(bridge.createConversation).not.toHaveBeenCalled();
+});
+it("failed binding reads are explicit and retryable; unknown first message remains locked across navigation and has a safe abandon outlet", async () => {
+  const { bridge, snapshot } = setup();
+  bridge.agentEngineConfiguration.mockRejectedValueOnce(Error("binding read failed"));
+  const client = new QuickConversationClient(bridge);
+  client.connect({ status: "ready", instanceId: "runtime" });
+  client.begin("draft", "a", { revision: 0, defaultAgentId: "a", defaultCwd: "/workspace", onboardingHandled: true });
+  const props = {
+    client,
+    draftKey: "draft",
+    snapshot,
+    ready: true,
+    onCreated: vi.fn(),
+    onCancel: vi.fn(),
+    onConfigure: vi.fn(),
+    onReloadDefaults: async () => undefined,
+  };
+  const view = render(<QuickConversation {...props} />);
+  expect(await screen.findByText("binding read failed")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "重新核对 Agent 配置" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  bridge.startConversation.mockRejectedValueOnce(Error("lost ACK"));
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "原消息" } });
+  fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
+  await screen.findByRole("button", { name: "只读核对原首消息" });
+  view.unmount();
+  render(<QuickConversation {...props} />);
+  expect(screen.getByLabelText("第一条消息")).toHaveValue("原消息");
+  expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "只读核对原首消息" }));
+  await screen.findByText(/尚未查到原首消息回执/);
+  expect(bridge.startConversation).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "放弃此首消息并开始新草稿（不撤销原提交）" }));
+  expect(screen.getByLabelText("第一条消息")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "只读核对已放弃的首消息" })).toBeInTheDocument();
+  expect(bridge.startConversation).toHaveBeenCalledTimes(1);
+});
+it("manual rename preserves later typing, requires read-only resolution after unknown, and never retries the mutation", async () => {
+  const { bridge, snapshot } = setup(),
+    conversation = {
+      id: "c",
+      agentId: "a",
+      cwd: "/workspace",
+      title: "临时名",
+      titleRevision: 0,
+      titleSource: "provisional" as const,
+    };
+  snapshot.conversations = [conversation];
+  const client = new ConversationTitlesClient(bridge);
+  render(<RenameConversation client={client} conversation={conversation} ready />);
+  fireEvent.click(screen.getByRole("button", { name: "修改名称" }));
+  fireEvent.change(screen.getByLabelText("会话名称"), { target: { value: "我的名称" } });
+  bridge.renameConversation.mockRejectedValueOnce(Error("ACK lost"));
+  fireEvent.click(screen.getByRole("button", { name: "保存名称" }));
+  await screen.findByText(/原改名待核对/);
+  expect(screen.getByRole("button", { name: "保存名称" })).toBeDisabled();
+  snapshot.conversations = [{ ...conversation, title: "我的名称", titleRevision: 1, titleSource: "manual" }];
+  fireEvent.click(screen.getByRole("button", { name: "只读核对名称" }));
+  await screen.findByText(/最近读取：我的名称/);
+  expect(bridge.renameConversation).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "结束核对（不撤销原提交）" }));
+  expect(screen.getByRole("button", { name: "保存名称" })).toBeEnabled();
+  expect(bridge.renameConversation).toHaveBeenCalledTimes(1);
+});
