@@ -1017,6 +1017,63 @@ export class RuntimeService {
   runtimeEvents(after: number, limit: number) {
     return this.store.eventsAfter(after, limit).map((event) => this.projectEvent(event));
   }
+  agentSetupReceipt(id: string): import("@cwb/runtime-core").AgentSetupReceipt {
+    const record = this.store.agentSetup(id);
+    return record ? { state: "accepted", ...record } : { state: "not_found" };
+  }
+  setupAgent(input: import("@cwb/runtime-core").AgentSetupInput): import("@cwb/runtime-core").AgentSetupReceipt {
+    this.assertWritable();
+    const validId = (value: unknown): value is string =>
+      typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.keys(input).some(
+        (key) =>
+          !["id", "agentId", "engine", "name", "configurationId", "setDefault", "expectedPreferencesRevision"].includes(
+            key,
+          ),
+      ) ||
+      !validId(input.id) ||
+      !validId(input.agentId) ||
+      !["codex", "claude"].includes(input.engine) ||
+      typeof input.name !== "string" ||
+      !input.name.trim() ||
+      input.name.trim().length > 100 ||
+      /[\x00-\x1f\x7f]/.test(input.name) ||
+      (input.configurationId !== null && !validId(input.configurationId)) ||
+      typeof input.setDefault !== "boolean" ||
+      (input.setDefault
+        ? !Number.isSafeInteger(input.expectedPreferencesRevision) || (input.expectedPreferencesRevision as number) < 0
+        : input.expectedPreferencesRevision !== undefined)
+    )
+      throw new RuntimeServiceError("Agent 创建设置参数无效", 400);
+    if (this.store.agentSetup(input.id) || this.store.agents().some((agent) => agent.id === input.agentId))
+      throw new RuntimeServiceError("原 Agent 创建身份已存在，请只读核对", 409);
+    if (!this.available.has(input.engine)) throw new RuntimeServiceError("执行引擎不可用", 409);
+    if (input.configurationId !== null) {
+      const profile = this.engineConfigurations.list().find((value) => value.id === input.configurationId);
+      if (!profile || profile.engine !== input.engine) throw new RuntimeServiceError("引擎配置不存在或引擎不匹配", 409);
+    }
+    const current = input.setDefault ? this.workbenchPreferences() : undefined;
+    if (current && current.revision !== input.expectedPreferencesRevision)
+      throw new RuntimeServiceError("默认设置已改变，请读取并比较后创建", 409);
+    const agent = { id: input.agentId, engine: input.engine, name: input.name.trim() };
+    const preferences = current ? { ...current, revision: current.revision + 1, defaultAgentId: agent.id } : undefined;
+    this.files.ensure(agent.id);
+    this.commit(() => {
+      const event = this.store.createAgentSetup({
+        intent: input,
+        agent,
+        configurationId: input.configurationId,
+        ...(preferences ? { preferences } : {}),
+      });
+      this.runtime.createAgent(agent);
+      return event;
+    });
+    return this.agentSetupReceipt(input.id);
+  }
   createAgent(agent: Agent): Agent {
     this.assertWritable();
     if (!this.available.has(agent.engine)) throw new RuntimeServiceError("Engine is not available", 400);

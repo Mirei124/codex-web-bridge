@@ -216,6 +216,62 @@ export function buildRuntimeApi({
     async (request) => service.cron.manualReceipt(request.params.id, request.params.requestId),
   );
   app.get("/cron/snapshot", async () => service.cron.snapshot());
+  app.post<{ Body: import("@cwb/runtime-core").AgentSetupInput }>(
+    "/agent-setups",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          Object.keys(request.query as object).length ||
+          !request.body ||
+          typeof request.body !== "object" ||
+          Array.isArray(request.body) ||
+          Object.keys(request.body).some(
+            (key) =>
+              ![
+                "id",
+                "agentId",
+                "engine",
+                "name",
+                "configurationId",
+                "setDefault",
+                "expectedPreferencesRevision",
+              ].includes(key),
+          )
+        )
+          return reply.code(400).send({ message: "Invalid Agent setup" });
+      },
+      schema: {
+        body: objectBody(
+          {
+            id,
+            agentId: id,
+            engine: { type: "string", enum: ["codex", "claude"] },
+            name: { type: "string", minLength: 1, maxLength: 100 },
+            configurationId: { anyOf: [id, { type: "null" }] },
+            setDefault: { type: "boolean" },
+            expectedPreferencesRevision: { type: "integer", minimum: 0 },
+          },
+          ["id", "agentId", "engine", "name", "configurationId", "setDefault"],
+        ),
+      },
+    },
+    async (request) => service.setupAgent(request.body),
+  );
+  app.get<{ Params: { id: string } }>(
+    "/agent-setups/:id",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          !/^[A-Za-z0-9_-]{1,100}$/.test(request.params.id) ||
+          Object.keys(request.query as object).length ||
+          request.headers["transfer-encoding"] ||
+          (request.headers["content-length"] && request.headers["content-length"] !== "0")
+        )
+          return reply.code(400).send({ message: "Invalid Agent setup receipt read" });
+      },
+    },
+    async (request) => service.agentSetupReceipt(request.params.id),
+  );
   app.post<{ Body: import("@cwb/runtime-core").ConversationStartInput }>(
     "/conversation-starts",
     {

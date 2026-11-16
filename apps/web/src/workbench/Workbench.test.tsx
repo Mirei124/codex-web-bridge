@@ -18,9 +18,10 @@ describe("real workbench forms", () => {
       <CreateAgent bridge={bridge} engines={emptySnapshot().engines} onCreated={created} onCancel={() => {}} />,
     );
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "中文助理" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
     await waitFor(() =>
-      expect(bridge.createAgent).toHaveBeenCalledWith(expect.objectContaining({ engine: "codex", name: "中文助理" })),
+      expect(bridge.setupAgent).toHaveBeenCalledWith(expect.objectContaining({ engine: "codex", name: "中文助理" })),
     );
     first.unmount();
   });

@@ -83,6 +83,8 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     deleteCronPlan: (...args) => unwrap(wire.deleteCronPlan(...args)),
     state: (...args) => unwrap(wire.state(...args)),
     snapshot: (...args) => unwrap(wire.snapshot(...args)),
+    setupAgent: (...args) => unwrap(wire.setupAgent(...args)),
+    agentSetupReceipt: (...args) => unwrap(wire.agentSetupReceipt(...args)),
     startConversation: (...args) => unwrap(wire.startConversation(...args)),
     conversationStartReceipt: (...args) => unwrap(wire.conversationStartReceipt(...args)),
     renameConversation: (...args) => unwrap(wire.renameConversation(...args)),

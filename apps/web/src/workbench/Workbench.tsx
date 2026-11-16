@@ -1,3 +1,4 @@
+import { AgentSetupClient } from "./features/agent-setup/client";
 import { QuickConversationClient } from "./features/quick-conversation/client";
 import { QuickConversation } from "./features/quick-conversation/page";
 import { ConversationTitlesClient, RenameConversation } from "./features/quick-conversation/titles";
@@ -65,6 +66,12 @@ function ExecutionWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   );
 }
 function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; clientKind: "electron" | "dashboard" }) {
+  const agentSetupClient = useMemo(() => new AgentSetupClient(bridge), [bridge]);
+  const [returnToAgentSetup, setReturnToAgentSetup] = useState(false);
+  const beginAgentSetup = () => {
+    agentSetupClient.newDraft();
+    setMode("create-agent");
+  };
   const quickClient = useMemo(() => new QuickConversationClient(bridge), [bridge]);
   const quickState = useSyncExternalStore(quickClient.subscribe, quickClient.getState);
   const titlesClient = useMemo(() => new ConversationTitlesClient(bridge), [bridge]);
@@ -210,11 +217,12 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   useEffect(() => preferencesClient.connect(desktop), [preferencesClient, desktop]);
   useEffect(() => {
     quickClient.connect(desktop);
+    agentSetupClient.connect(desktop);
     if (desktop.instanceId && titlesInstance.current !== desktop.instanceId) {
       titlesInstance.current = desktop.instanceId;
       titlesClient.reset();
     }
-  }, [quickClient, titlesClient, desktop]);
+  }, [quickClient, titlesClient, agentSetupClient, desktop]);
   useEffect(() => {
     if (ready) void projectClient.refresh();
   }, [projectClient, ready]);
@@ -431,7 +439,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
         <div className="navigation-section">
           <div className="navigation-heading">
             <h2>Agent</h2>
-            <Button variant="ghost" size="sm" type="button" disabled={!ready} onClick={() => setMode("create-agent")}>
+            <Button variant="ghost" size="sm" type="button" disabled={!ready} onClick={beginAgentSetup}>
               新建
             </Button>
           </div>
@@ -638,6 +646,21 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
             setMode("browser");
           }}
         />
+        {mode === "engine-configurations" && returnToAgentSetup && (
+          <div className="project-context-bar">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setReturnToAgentSetup(false);
+                setMode("create-agent");
+              }}
+            >
+              返回新建 Agent
+            </Button>
+            <span>创建草稿已保留，导入后可直接选择此配置。</span>
+          </div>
+        )}
         <EngineConfigurations
           client={engineConfigurationsClient}
           active={mode === "engine-configurations"}
@@ -785,13 +808,29 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
         ) : mode === "create-agent" ? (
           <CreateAgent
             bridge={bridge}
+            client={agentSetupClient}
             engines={snapshot?.engines ?? []}
             onCancel={() => setMode("welcome")}
-            onCreated={(value) => {
+            onConfigure={() => {
+              setReturnToAgentSetup(true);
+              engineConfigurationsClient.patch("tab", "import");
+              setMode("engine-configurations");
+            }}
+            onCreated={(value, receipt) => {
+              setReturnToAgentSetup(false);
               setSelectedAgent(value.id);
               setSelectedConversation(undefined);
-              setMode("agent-configuration");
-              void refresh();
+              void (async () => {
+                await Promise.all([refresh(), preferencesClient.refresh()]);
+                const defaults = preferencesClient.getState().value;
+                if (receipt.configurationId && defaults) {
+                  setQuickDraftKey(quickClient.begin(`private:${value.id}`, value.id, defaults));
+                  setMode("create-conversation");
+                } else setMode("agent-configuration");
+              })().catch((failure) => {
+                setNavigationError(errorMessage(failure, "Agent 已创建，读取后续状态失败，请核对。"));
+                setMode("agent-configuration");
+              });
             }}
           />
         ) : mode === "create-conversation" && quickDraftKey ? (
@@ -945,11 +984,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
               <p>
                 {agent ? "选择已有会话，或为新的工作开启一段会话。" : "创建一个 Agent，在自己的工作目录中开始会话。"}
               </p>
-              <Button
-                type="button"
-                disabled={!ready}
-                onClick={() => (agent ? beginConversation() : setMode("create-agent"))}
-              >
+              <Button type="button" disabled={!ready} onClick={() => (agent ? beginConversation() : beginAgentSetup())}>
                 {agent ? "新建会话" : "创建第一个 Agent"}
               </Button>
             </div>

@@ -25,3 +25,5 @@ export * from "./server-origin.js";
 export * from "./workbench-preferences.js";
 
 export * from "./conversation-start.js";
+
+export * from "./agent-setup.js";

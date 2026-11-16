@@ -87,9 +87,10 @@ it("selects a fixed installed Claude engine and lists only matching profiles wit
   expect(screen.getByLabelText("执行引擎")).toHaveValue("claude");
   expect(screen.getByRole("option", { name: "Codex（未安装）" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: "Claude 助手" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
   await waitFor(() =>
-    expect(bridge.createAgent).toHaveBeenCalledWith(expect.objectContaining({ engine: "claude", name: "Claude 助手" })),
+    expect(bridge.setupAgent).toHaveBeenCalledWith(expect.objectContaining({ engine: "claude", name: "Claude 助手" })),
   );
   page.unmount();
   bridge.engineConfigurations.mockResolvedValue([

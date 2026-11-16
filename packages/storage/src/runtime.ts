@@ -28,6 +28,7 @@ export class RuntimeStorage {
   constructor(path: string) {
     this.storage = new SqliteDatabase(path);
     this.storage.db.exec(`
+      CREATE TABLE IF NOT EXISTS runtime_agent_setups(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_conversation_starts(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agent_engine_configuration(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id), configuration_id TEXT);
@@ -312,6 +313,20 @@ export class RuntimeStorage {
         .prepare("INSERT INTO runtime_agents(id,payload) VALUES(?,?)")
         .run(agent.id, JSON.stringify(agent));
       return this.event({ type: "agent.created", agent });
+    });
+  }
+  agentSetup(id: string): import("@cwb/runtime-core").AgentSetupRecord | undefined {
+    return this.payload("SELECT payload FROM runtime_agent_setups WHERE id=?", id);
+  }
+  createAgentSetup(record: import("@cwb/runtime-core").AgentSetupRecord): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      this.storage.db
+        .prepare("INSERT INTO runtime_agent_setups(id,payload) VALUES(?,?)")
+        .run(record.intent.id, JSON.stringify(record));
+      const event = this.createAgent(record.agent);
+      this.setAgentEngineConfiguration(record.agent.id, record.configurationId);
+      if (record.preferences) this.saveWorkbenchPreferences(record.preferences);
+      return event;
     });
   }
   conversationStart(id: string): import("@cwb/runtime-core").ConversationStartRecord | undefined {

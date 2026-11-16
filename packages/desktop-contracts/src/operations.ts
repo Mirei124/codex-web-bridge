@@ -144,6 +144,8 @@ export const workbenchOperations = {
   deleteCronPlan: "delete-cron-plan",
   state: "state",
   snapshot: "snapshot",
+  setupAgent: "setup-agent",
+  agentSetupReceipt: "agent-setup-receipt",
   startConversation: "start-conversation",
   conversationStartReceipt: "conversation-start-receipt",
   renameConversation: "rename-conversation",

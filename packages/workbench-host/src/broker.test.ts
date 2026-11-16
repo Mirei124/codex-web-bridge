@@ -151,3 +151,29 @@ it("keeps default first-message paths Server-owned and explicit paths session-au
     broker.close();
   }
 });
+it("maps atomic Agent setup and receipt without accepting credentials or ignored preference options", async () => {
+  const host = new Host(),
+    broker = createWorkbenchBroker({ host, quit: vi.fn() }),
+    setup = broker.actions.get("workbench:setup-agent")!;
+  const input = {
+    id: "setup",
+    agentId: "agent",
+    engine: "codex",
+    name: "助手",
+    configurationId: null,
+    setDefault: false,
+  };
+  try {
+    expect(() => setup({ ...input, key: "secret" })).toThrow(expect.objectContaining({ statusCode: 400 }));
+    expect(() => setup({ ...input, expectedPreferencesRevision: 0 })).toThrow(
+      expect.objectContaining({ statusCode: 400 }),
+    );
+    expect(host.request).not.toHaveBeenCalled();
+    await setup(input);
+    expect(host.request).toHaveBeenLastCalledWith("POST", "/agent-setups", input);
+    await broker.actions.get("workbench:agent-setup-receipt")!("setup");
+    expect(host.request).toHaveBeenLastCalledWith("GET", "/agent-setups/setup", undefined);
+  } finally {
+    broker.close();
+  }
+});

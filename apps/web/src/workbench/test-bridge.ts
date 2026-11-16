@@ -291,6 +291,13 @@ export function makeBridge(snapshot = emptySnapshot()) {
     deleteCronPlan: vi.fn(async () => {}),
     state: vi.fn(async (): Promise<DesktopState> => ({ status: "ready", instanceId: "test-runtime" })),
     snapshot: vi.fn(async () => snapshot),
+    setupAgent: vi.fn<DesktopBridge["setupAgent"]>(async (intent) => ({
+      state: "accepted",
+      intent,
+      agent: { id: intent.agentId, engine: intent.engine, name: intent.name },
+      configurationId: intent.configurationId,
+    })),
+    agentSetupReceipt: vi.fn<DesktopBridge["agentSetupReceipt"]>(async () => ({ state: "not_found" })),
     startConversation: vi.fn<DesktopBridge["startConversation"]>(async () => {
       throw Error("not configured");
     }),
