@@ -112,6 +112,22 @@ origin 并保留 Host；部署在根路径。反代示例见 Dashboard README。
 不会根据地址自动启用。绑定文件和凭据仅供可信本机进程使用，不传入 Dashboard 或网页。
 详细启动参数、会话限制和分发边界见 [Dashboard README](apps/dashboard/README.md)。
 
+## Electron Linux AppImage
+
+Linux x64 已提供 AppImage，内置 Electron、独立 Server 和原生 agent-browser，程序自身
+无需系统 Node 或应用源码。Codex/Claude CLI、其运行依赖和登录仍由用户准备。
+
+```sh
+chmod +x CWB_Workbench-linux-x64.AppImage
+./CWB_Workbench-linux-x64.AppImage
+```
+
+没有 FUSE 的环境可加 `--appimage-extract-and-run`。保留默认 Chromium sandbox，
+系统需有相应图形库和用户命名空间支持；首版验证基线为 Debian 12 / Ubuntu 22.04。
+窗口关闭仅最小化，通过界面“退出”确认关闭。配置默认位于 `cwb_workbench` 应用数据
+目录。启动参数、依赖、手动升级和固定构建输入见
+[Electron 打包说明](packaging/desktop/README.md)。macOS arm64 后续采用 DMG。
+
 ## 交付构建
 
 ```sh
@@ -145,9 +161,9 @@ Dashboard 输出对应的 `cwb-dashboard` 和同样四份辅助文件，内置 N
 SQLite 或原生浏览器宿主。正式构建在私有目录重新编译 UI，并记录资源哈希及实际
 依赖来源。启动和反代配置见 [Dashboard 打包说明](packaging/dashboard/README.md)。
 
-`--plan` 均不创建产物。Electron 当前只支持计划输出，实际打包仍明确失败。
-CLI 首批目标为 Linux x64/macOS arm64；Linux Server/Dashboard 单文件已完成，
-macOS 和 Electron 安装包分别验收。不默认增加公共云账号、自动更新
+`--plan` 均不创建产物。Electron 的 Linux AppImage 正式构建已接通，完整命令与固定
+输入见上述打包说明；目标目录同样必须全新。CLI 首批目标为 Linux x64/macOS arm64；
+Linux Server/Dashboard 单文件及 Electron AppImage 已完成，macOS CLI/DMG 分别验收。不默认增加公共云账号、自动更新
 或远端自动重启。本机浏览器已关闭而独立 Server 解绑回执未知时，提示后允许退出
 Electron，保留 Server 待核对记录与其他任务。
 

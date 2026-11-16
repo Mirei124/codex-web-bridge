@@ -10,3 +10,9 @@ pnpm-lock.yaml
 
 # User-maintained notes outside this implementation scope
 /细节优化TODO.md
+
+# Preserve these applied Hypha draft bytes: their SHA256 is recorded in .applied.json.
+# This is a narrow audit exemption, not a blanket exclusion of drafts or formal tasks.
+/.hypha/.drafts/edit-826841907c89.md
+/.hypha/.drafts/edit-c2bf71413221.md
+/.hypha/.drafts/edit-e3541e6960c3.md

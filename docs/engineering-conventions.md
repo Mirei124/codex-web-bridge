@@ -177,6 +177,7 @@ the related subsystem.
 
 ### Deployment And Packaging
 
+- SquashFS all-root ownership makes 0600 payloads unreadable to ordinary users. Normalize AppDir directories/executables to 0755 and data to 0644 under a private work parent, then verify mounted readability as well as extract-and-run. Keep namespace policy changes confined to test containers; never add a default no-sandbox fallback.
 - Build formal Dashboard assets in a fresh private output directory with production mode, disabled env-file/public-directory reads and sanitized Vite environment values. Bind rendered module/CSS provenance to emitted asset hashes; preserve the actual UI vendor declarations, including generated helpers. Never reuse stale source dist or empty a user-selected directory.
 - The tested system Node 22.23.4 produced an injected SEA that crashed with SIGSEGV and empty stderr; the reviewed official Node base worked. Pin the actual executable hash before executing a build input, and preserve exit status/signal in bounded diagnostics. Do not infer SEA compatibility from the major/minor version alone.
 - SEA config embeds its main-script filename. Generate with relative main/output paths from the private work directory so the binary does not carry private build paths. Keep status-smoke data/HOME/TMPDIR in a separate short canonical temp directory; tying it to a long release parent exceeded the Unix control-socket path limit.

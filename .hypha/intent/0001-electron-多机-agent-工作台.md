@@ -65,7 +65,7 @@ status: in_progress
 
 ## Next Step
 
-Linux x64 Server与Dashboard正式单文件构建已完成，最终产物/受控模型/无系统Node/真实浏览器及服务归属证据归docs/implementation/delivery-runtime.md。Electron E0已补owned Server单文件启动方式，保持原私有IPC和严格退出；官方45.2.3发行ZIP已校验，目标Node24父进程→Node22 Server IPC和实际45.2.3生产窗口/双原生引擎浏览器兼容已验证，但main尚未选packaged路径，也未生成Electron发行物。待用户确认Linux交付格式、兼容系统基线和agent-browser helper随包策略，再补私有fresh main/preload/UI构建、正式Electron资源布局/发布/依赖与sandbox/安装退出验收。macOS arm64 CLI与Electron仍需受审输入及实机证据。HTTP直连/用户TLS反代、仅可信同机Electron提供浏览器、Dashboard只读、未知不重放、取消不续行和严格显式停止保持。Memory整理/上下文注入到提示词精调再确定，子话题后置，整体Acceptance仍未完成。
+Linux x64三交付物已完成：Server/Dashboard单文件与Electron AppImage，公开package入口均输出带原声明、hash/manifest的全新目录。Electron默认使用随包Server/helper，当前最终AppImage SHA d85a53bd70adc2368d820b6c56bc9ab07032c8d07ebf507f43f5c9cef35717a4；Debian12/Ubuntu22.04无Node离线原生UI退出/重启、107文件审计、ali仅私有tmp真实FUSE/清理，以及最终资源双原生CLI受控浏览器/接管和attached任务Cron继续证据归docs/implementation/delivery-runtime.md。用户最终确定Linux AppImage、Debian12/Ubuntu22.04+基线、内置agent-browser，macOS arm64后续DMG。下一阶段补macOS CLI受审基底/原生模块/实机证据与Electron DMG；当前执行环境只有Linux，等待可用Mac SSH别名或用户选择先准备macOS CI流程，未决定签名/公证或外部发布。保持HTTP直连/用户TLS反代、仅可信同机Electron提供浏览器、未知不重放、取消不续行、owned严格停止和attached仅断开。Memory整理/上下文注入到提示词精调再确定，子话题后置，整体Acceptance仍未完成。
 
 ## Change History
 
@@ -210,3 +210,5 @@ Linux x64 Server与Dashboard正式单文件构建已完成，最终产物/受控
 - 2026-11-15：用户讨论将人工浏览器范围缩为每设备只控制/接管本机Chromium，并明确后续删除SSH转发改0.0.0.0，随后确认“http,https由用户通过nginx等反代”。网络目标据此替代原回环/SSH交付约束，正式依据归decisions-2026-11-15.md；浏览器本机范围仍为待确认提案。新网络与浏览器控制逻辑未编码，当前仅记录方案/影响面；后续整体验证直连及反代门禁，不清除未知结果/实例/严格停止约束，Acceptance未勾选。
 
 - 2026-11-15：用户在讨论“有electron连接的server可以在同台机器上操作electron的浏览器，其他远程cli不支持操作浏览器”后明确确认“好的按这个更新实现计划”。正式范围改为可信同机Electron提供宿主：保留owned IPC，补独立同机Server本机绑定；取消独立Chromium、远程画面/键鼠及跨客户端控制转交/收回新实现。Dashboard及远端客户端只状态，原Agent租约/未知/取消抑制与服务归属保留。具体串行检查点归delivery-runtime.md，正式决定归decisions-2026-11-15.md，AGENTS/入口说明同步；本轮只更新计划，尚未实现新绑定，Acceptance保持未勾选。
+
+- 2026-11-16：用户先“按建议，之后再打包为dmg”，随后“linux的话打包成appimage吧”，最终确认Linux AppImage、Debian12/Ubuntu22.04+、内置agent-browser及macOS arm64后续DMG。决定归decisions-2026-11-16.md；Linux正式AppImage及独立受控验收完成，交付证据归delivery-runtime.md。macOS CLI/DMG与实际Mac环境由原任务承接，不据Linux完成勾选整体Acceptance，Memory等后置不变。

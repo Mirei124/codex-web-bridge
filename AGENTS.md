@@ -91,7 +91,9 @@ Web request, packaging, deployment, or settings behavior.
   completion marker, not a claim of automatic full runtime validation. Dashboard embeds
   a fresh private production UI build with verified asset/provenance hashes and original
   dependency declarations; do not reuse stale dist or mix user Vite environment values.
-  macOS CLI packages and Electron installers remain separate pending targets.
+  Linux Electron AppImage packaging is implemented with reviewed Electron 45.2.3,
+  fixed resource hashes and complete original notices/source snapshots. macOS CLI
+  packages and Electron DMG remain separate pending targets.
   Electron Linux delivery is AppImage with a Debian 12 / Ubuntu 22.04+ target baseline
   and bundled native agent-browser; macOS arm64 follows as DMG. Preserve sandboxing
   and verify actual platform behavior before claiming these delivery targets complete.

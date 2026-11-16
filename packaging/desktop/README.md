@@ -20,7 +20,7 @@ pnpm package:desktop --target linux-x64 \
 
 `--plan` lists the fixed input hashes and upstream URLs without building. All inputs
 are local; no download, installer or external release is performed. The source
-input directory must contain exactly the named required snapshots:
+input directory must contain the named required snapshots:
 `runtime-20251108-source.tar.gz`, `fuse-3.15.0.tar.xz` and
 `squashfuse-0.5.2.tar.gz` (unrelated additional files are not read). The Server
 package supplies the reviewed binary plus its original manifest and notice sidecar.
@@ -59,7 +59,7 @@ It creates a new private workspace and reports its `app` directory; it never emp
 an existing output directory or downloads programs. Inputs must match
 [reviewed-assets.json](../../scripts/desktop/reviewed-assets.json) before execution.
 The helper is a native binary, not the npm/Node shim. The original helper package,
-Apache declaration and bundled axe notices are recorded for later formal assembly.
+Apache declaration and bundled axe notices are retained in formal assembly.
 
 The directory is intended as Electron `resources/app`: ESM main and sandboxed CJS
 preload are closed fresh bundles, with only Electron/Node externals. Optional ws
@@ -86,7 +86,7 @@ is added by the resource builder.
 
 The private workspace remains 0700; resource directories are explicitly 0755,
 ordinary files 0644 and native executables 0755 independently of umask. This matters
-when a future SquashFS image assigns root ownership; extracted user-owned files are
+when SquashFS assigns root ownership; extracted user-owned files are
 not a substitute for checking mounted-image readability. Formal assembly records the full tree and ELF symbol limits, while actual
 AppImage/FUSE/extract-and-run and graphical OS checks remain independent validation
 evidence rather than claims made by this private resource build.

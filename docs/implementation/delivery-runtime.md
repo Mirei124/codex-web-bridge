@@ -1370,3 +1370,57 @@ e21bc5960946951276280694697750f2b60ac06c48216cf16620824c1aabdd35后导入，代�
 
 E1b2继续正式CLI、完整原声明/source快照、外层manifest/SHA及新五文件发布；当前
 技术image尚无最终完整声明，publicpackage保持gate，不作为最终交付。
+
+### E1b2 最终交付：Linux x64 AppImage
+
+正式public CLI、完整原始声明/source快照及新五文件发布提交8d16f84。构建离线接收
+固定Electron ZIP、已验Server发布目录、native helper、appimagetool、runtime及明确
+runtime-sources目录，不隐式联网。Server原manifest/notice独立pin并原文保留；main/
+preload/UI的13个vendor声明、helper/axe、Electron/Chromium完整原文、runtime及静态
+组件/引用许可分开记录，不把Electron主进程标成Node22或整个runtime泛称MIT。
+三份upstream source snapshots进licenses/sources并记录hash/URL，referenceNoticeVersion
+与prebuilt实际未声明版本区分，不声称完整重链接套件或作法律解释。
+
+Root从公开命令独立构建最终目录
+`release/desktop-linux-x64-verified-20261116-a/`（Git忽略，仅本地交付，不是外部发布）。
+固定五文件为CWB_Workbench-linux-x64.AppImage、README.txt、THIRD_PARTY_NOTICES.txt、
+SHA256SUMS、manifest.json；逐文件no-clobber，manifest-last，不覆盖已有目标。
+AppImage大小169118200bytes，SHA256：
+
+`d85a53bd70adc2368d820b6c56bc9ab07032c8d07ebf507f43f5c9cef35717a4`
+
+- Root公开构建设置VITE canary，最终hash与编码Agent候选相同。实际展开107个文件，
+  全部size/hash/mode与manifest一致，五文件hash和SHA256SUMS相符，无应用checkout/
+  node_modules、私有repo/build路径或canary；main/preload/UI/Server/helper的独立
+  component身份也核对。原始声明与源快照是数据，不是应用的源码运行依赖。
+- 同一最终hash在Debian12/glibc2.36、Ubuntu22.04/glibc2.35容器uid1000、离线、无
+  系统Node/应用checkout下，各两轮pristine AppImage extract-and-run真实入口启动。
+  用用户自备native Codex路径创建Agent；原生Xvfb屏幕截图后由鼠标点真实退出按钮，
+  未替换dialog。每轮exit0、owned Server锁及进程消失；同profile重启Agent保留且
+  Server instance更换。无页面异常，renderer实际Seccomp2+NoNewPrivs1、无no-sandbox。
+  测试仅放开自身容器namespace策略，无宿主挂载/外部网络；共用宿主kernel，不将
+  容器当成完整物理OS安装或覆盖所有更新版本的桌面/驱动组合。
+- 在用户此前授权的ali主机只用私有/tmp副本，核最终SHA后真实FUSE挂载，runtime
+  index所列6份preload/UI/Server/helper资源hash一致且mode均world-readable。挂载
+  已确认卸载、进程结束后删除副本/目录；未安装依赖、执行远端GUI、启动服务或接触
+  用户账号/应用数据。这里补真实挂载与可读性，GUI行为由上述无FUSE模式独立验证。
+- 另以最终AppImage展开的精确资源和官方45.2.3生产main验证attached：Codex/Claude
+  原生CLI连接自有受控模型完成网页工具/PNG，接管后同线程/同WebContents续行，私有
+  绑定不进renderer，退出后独立primary在途执行及Cron继续。此项bootstrap选择原生
+  对话按钮、人工内容由fixture JS填写，与上面的pristine原生鼠标退出证据分开。
+
+同一最终资源另在当前Wayfire会话不指定Ozone后端覆盖，也完成上述双原生引擎/
+浏览器/接管/退出链路；仍按测试bootstrap与受控模型边界记录，不扩大为全部显示栈。
+
+验收脚本首轮漏解包preload安全结果而只读超时；修脚本后产品无改通过，先前未声称
+该轮完成退出验证。正式各轮均有实际退出/锁清理回执。自有测试进程、容器、ali副本
+和旧技术scratch已清理；平台镜像与受审输入可作复用缓存，正式三类交付目录保留。
+
+b2 public Desktop CLI3/3真实完整image、notice6/6、共享publisher6/6、SEA38/38真受审
+base/Server与Dashboard公开构建均无skip；格式/13workspace类型通过。Server/Dashboard
+各五文件再实构建后仍与原final baseline逐字节一致。Desktop158项及前序资源/归档/
+AppRun实际构建回归已绿，b2未改其运行时或交互。
+
+Linux三交付物（Server/Dashboard单文件及Electron AppImage）本批完成。macOS arm64
+CLI与Electron DMG仍待Mac构建/实机或CI环境，不据Linux成功宣称完成。Memory整理/
+上下文注入到提示词精调再确定，子话题等既定后置保持，整体Acceptance未勾选。

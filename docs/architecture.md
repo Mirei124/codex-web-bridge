@@ -9,9 +9,9 @@ execution and persistent state belong to servers.
 Delivery scaffolding and legacy Bridge cleanup are complete. The source Dashboard now has authentication,
 fixed RPC/SSE and the shared workbench. Server, Dashboard and remote-device transport support direct
 HTTP(S) origins. Same-machine independent Servers support explicit authenticated local Electron
-browser binding; ordinary clients receive read-only browser state. Linux x64 Server and Dashboard single-executable packaging is implemented. Electron
-installers and macOS arm64 validation remain planned. See [the implementation plan](implementation/delivery-runtime.md)
-and [the latest product decisions](product/decisions-2026-11-15.md).
+browser binding; ordinary clients receive read-only browser state. Linux x64 Server/Dashboard single-executable and Electron AppImage packaging is implemented.
+macOS arm64 CLI/DMG builds and validation remain planned. See [the implementation plan](implementation/delivery-runtime.md)
+and [the latest delivery decisions](product/decisions-2026-11-16.md).
 
 ```text
 Electron host ── existing narrow bridge ── Server runtime
@@ -47,7 +47,10 @@ Server connection; the browser receives neither that connection token nor an arb
 - `packages/desktop-contracts`: current narrow client/desktop capability contracts; their name does not
   imply a completed transport-neutral browser client.
 - `packaging`: separate delivery boundaries for desktop, server and dashboard. Server and Dashboard
-  have reviewed Linux x64 SEA profiles; desktop installers and macOS remain separate targets.
+  have reviewed Linux x64 SEA profiles; Electron has a reviewed Linux AppImage build. macOS remains
+  a separate CLI/DMG target.
+- `scripts/desktop`: closed production resources, reviewed Electron/helper/AppImage inputs, ZIP/ELF
+  checks and complete original notices/source snapshots for the Linux AppImage publisher.
 - `scripts/sea`: audited Node/native inputs, fresh private production UI compilation and module/CSS
   provenance, shared SEA construction, original dependency notices and
   per-file publication without replacement. The manifest is the last completion marker; it does not
