@@ -7,7 +7,9 @@
     },
     "server": {
       "sha256": "c0c5a5e9862a064bc8b2e29389655ba7fdd83eab40bd5200b8f7a274b573e5f7",
-      "source": "independently verified Linux x64 cwb-server package; reviewed Node 22.22.1"
+      "source": "independently verified Linux x64 cwb-server package; reviewed Node 22.22.1",
+      "manifestSha256": "9571c28bbbc5802ddf2ea332c2abacb2e40be8582a8f77404b82b12931f86431",
+      "noticesSha256": "0335a40e06d331379f0f84a34e78997febf6464e7638ff822d2b76a54015f90a"
     },
     "browser": {
       "version": "0.38.2",
@@ -20,6 +22,17 @@
         "cli/src/native/a11y/LICENSE-axe-core.txt": "af175b9d96ee93c21a036152e1b905b0b95304d4ae8c2c921c7609100ba8df7e",
         "cli/src/native/a11y/LICENSE-axe-core-THIRD-PARTY.txt": "cadf92d5df0bf94bb4d74f906d5207f6198923e4f96aff0b6793d793f5f80e77"
       }
+    },
+    "appimagetool": {
+      "version": "1.9.1",
+      "sha256": "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0",
+      "url": "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
+    },
+    "runtime": {
+      "version": "20251108",
+      "sha256": "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d",
+      "url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64",
+      "versionOutput": "AppImage runtime version: https://github.com/AppImage/type2-runtime/commit/dd6cebe"
     }
   }
 }

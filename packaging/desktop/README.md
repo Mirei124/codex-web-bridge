@@ -51,3 +51,35 @@ when a future SquashFS image assigns root ownership; extracted user-owned files 
 not a substitute for checking mounted-image readability. Actual AppImage/FUSE and
 extract-and-run, OS-library baselines, complete original notices and safe publication
 will be checked in the formal assembly stage rather than claimed by this build.
+
+## Technical AppImage assembly
+
+The internal `buildAppImage` function in `scripts/desktop/build-appimage.mjs` now
+accepts the reviewed official Electron ZIP, Server package directory, native helper,
+appimagetool AppImage and raw runtime. All are explicit absolute inputs; fixed hashes
+are checked before any input program executes. Server's original manifest and
+notice sidecar are checked independently, not reconstructed from the current main
+bundle's dependency list. There is no network/download fallback.
+
+Before extraction, a bounded classic-ZIP directory review rejects traversal,
+duplicate paths, links/special types and excessive sizes. The platform `unzip`
+extractor is followed by an exact file/type/size audit. The owned staging tree drops
+Electron's default demo app and adds only the fresh verified `resources/app`, a
+static CWB wordmark SVG, desktop entry and AppRun. AppRun uses POSIX shell builtins
+and a literal executable/argument vector, preserves the caller's cwd, works with an
+empty PATH and adds no sandbox-disabling flag.
+
+The pinned appimagetool is privately extracted without FUSE. It is given the pinned
+runtime explicitly, epoch zero, two SquashFS workers, no xattrs and all-root image
+ownership. All image files remain readable with the reviewed 0755/0644 modes.
+ELF symbol limits are audited separately from the GTK/NSS/X11/other OS libraries
+listed in DT_NEEDED; that list is not a claim that those libraries are bundled.
+The native runtime's `--appimage-version` smoke writes its commit ID to stderr;
+exit status, signal and bounded output are checked without starting the GUI.
+
+The function returns a private technical image/report and supports a private
+`workParent`; use a filesystem with sufficient free space for the expanded Electron
+bundle and image rather than a small tmpfs. Failed builds remove only their newly
+created work. This stage does not publish a formal package or claim full OS/FUSE/
+browser verification. Complete original notices/source snapshots and the public
+five-file publication entry remain the next checkpoint.
