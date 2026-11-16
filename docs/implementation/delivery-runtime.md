@@ -1347,3 +1347,26 @@ appimagetool1.9.1/runtime20251108最小闭环已验证显式runtime、固定epoc
 E1a提交4c12eed；Desktop158/158、真实assets的desktop-package2/2、受审base的
 SEA37/37均无skip，build/全仓格式/13workspace类型通过。通用UI helper改动后正式
 Dashboard五文件与ae7d…baseline逐字节全部相同。
+
+### E1b1 验收：受审 AppDir 与技术 AppImage
+
+提交a2f13e7完成固定Electron ZIP/Server包/helper/AppImage工具/runtime的先hash后执行，
+ZIP目录表及展开后固定布局审计、私有AppDir、固定AppRun/desktop entry/SVG字标和
+真实SquashFS构建。AppRun保持字面argv与cwd，仅sh内建定位/exec，不依赖系统Node，
+不添加sandbox禁用参数。固定runtime/epoch0、2线程、no-xattrs、all-root及可读mode。
+8个ELF符号上界与官方OS库依赖分别记录，不将GTK/NSS混入Node最小库白名单。
+
+技术image SHA256为418481f766f8a748c6047032867f4512c0de631832eba05b4ab72b8c71018f1d，
+163580408bytes；不同私有工作目录两次字节一致。6项相关回归（archive3、AppRun/
+输入门禁/真实构建3）均启用实际受审输入且无skip，格式/13workspace类型通过。
+/tmp容量不足的一次构建已失败清自身workspace，改用release父目录后25.8秒通过；
+上游runtime version写stderr已按实际协议核对，不将空stdout当成功版本。
+
+Root已预先建Debian12/Ubuntu22.04无Node图形依赖镜像，以官方Electron45.2.3最小
+真实窗口验证默认sandbox及sandboxed preload；容器仅放开自身namespace系统调用
+策略、无网络无宿主挂载，不改宿主策略。Ubuntu固定官方20261113 rootfs核对SHA
+e21bc5960946951276280694697750f2b60ac06c48216cf16620824c1aabdd35后导入，代替
+不可用的registry；不把共用宿主kernel的容器当完整物理OS安装。
+
+E1b2继续正式CLI、完整原声明/source快照、外层manifest/SHA及新五文件发布；当前
+技术image尚无最终完整声明，publicpackage保持gate，不作为最终交付。
