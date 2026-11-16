@@ -18,6 +18,7 @@ export class RemoteResourcesAdapter {
     this.target = { ...target };
     const bridge: ResourceBridge = {
       skillResources: () => this.read(() => devices.bridge.remoteSkills(this.target)),
+      nativeResourceDiscovery: () => this.read(() => devices.bridge.remoteNativeResourceDiscovery(this.target)),
       mcpResources: () => this.read(() => devices.bridge.remoteMcp(this.target)),
       skillSource: (resourceId) => this.read(() => devices.bridge.remoteSkillSource({ ...this.target, resourceId })),
       agentResources: (agentId) => this.read(() => devices.bridge.remoteAgentResources({ ...this.target, agentId })),

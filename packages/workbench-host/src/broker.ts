@@ -167,6 +167,7 @@ export function createWorkbenchBroker(options: {
     host.updateSkillResource(skillResourceInput(value, selectedSkillDirectories, true)),
   );
   handle("workbench:delete-skill-resource", (value) => host.deleteSkillResource(engineConfigurationId(value)));
+  handle("workbench:native-resource-discovery", () => host.nativeResourceDiscovery());
   handle("workbench:mcp-resources", () => host.mcpResources());
   handle("workbench:create-mcp-resource", (value) => host.createMcpResource(mcpResourceInput(value)));
   handle("workbench:update-mcp-resource", (value) => host.updateMcpResource(mcpResourceInput(value, true)));

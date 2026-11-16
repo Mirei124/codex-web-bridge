@@ -80,6 +80,9 @@ export function registerRemoteHandlers(
     host.saveRemoteAgentDocument(remoteAgentDocumentSaveInput(value)),
   );
   handle("workbench:remote-skills", (value) => host.remoteSkills(remoteLibraryInput(value, "remoteSkills")));
+  handle("workbench:remote-native-resource-discovery", (value) =>
+    host.remoteNativeResourceDiscovery(remoteLibraryInput(value, "remoteNativeResourceDiscovery")),
+  );
   handle("workbench:remote-mcp", (value) => host.remoteMcp(remoteLibraryInput(value, "remoteMcp")));
   handle("workbench:remote-skill-source", (value) =>
     host.remoteSkillSource(remoteLibraryInput(value, "remoteSkillSource")),

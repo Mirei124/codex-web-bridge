@@ -661,6 +661,18 @@ export abstract class WorkbenchApiClient extends EventEmitter {
   async deleteSkillResource(id: string): Promise<void> {
     await this.call("DELETE", `/resources/skills/${encodeURIComponent(id)}`);
   }
+  nativeResourceDiscovery(): ReturnType<DesktopBridge["nativeResourceDiscovery"]> {
+    return this.call("GET", "/resources/native-discovery");
+  }
+  remoteNativeResourceDiscovery(
+    input: Parameters<DesktopBridge["remoteNativeResourceDiscovery"]>[0],
+  ): ReturnType<DesktopBridge["remoteNativeResourceDiscovery"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/native-discovery?${query}`,
+    );
+  }
   mcpResources(): ReturnType<DesktopBridge["mcpResources"]> {
     return this.call("GET", "/resources/mcp");
   }

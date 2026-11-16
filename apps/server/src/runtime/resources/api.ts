@@ -52,6 +52,20 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
     }
   });
   app.get("/resources/mcp", async () => service.resources.store.list());
+  app.get(
+    "/resources/native-discovery",
+    {
+      preValidation: async (request) => {
+        if (
+          Object.keys(request.query as object).length ||
+          request.headers["transfer-encoding"] ||
+          Number(request.headers["content-length"] ?? 0) !== 0
+        )
+          throw new ResourceError("资源发现查询不接受正文或额外参数。");
+      },
+    },
+    async () => service.resources.nativeDiscovery(),
+  );
   const skillFields = { name: fields.name, sourceRoot: { type: "string", minLength: 1, maxLength: 8192 } };
   app.get("/resources/skills", async () => service.resources.listSkills());
   app.post<{ Body: Record<string, unknown> }>(

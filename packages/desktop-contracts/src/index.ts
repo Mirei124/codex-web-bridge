@@ -129,6 +129,7 @@ export interface DesktopBridge
   createSkillResource(input: SkillResourceInput): Promise<SkillResourceSummary>;
   updateSkillResource(input: SkillResourceUpdate): Promise<SkillResourceSummary>;
   deleteSkillResource(id: string): Promise<void>;
+  nativeResourceDiscovery(): Promise<import("@cwb/runtime-core").NativeResourceDiscovery>;
   mcpResources(): Promise<McpResourceSummary[]>;
   createMcpResource(input: McpResourceInput): Promise<McpResourceSummary>;
   updateMcpResource(input: McpResourceUpdate): Promise<McpResourceSummary>;

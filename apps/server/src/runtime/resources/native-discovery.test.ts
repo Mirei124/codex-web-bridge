@@ -6,6 +6,7 @@ import { NativeResourceDiscoveryService, nativeResourceId } from "./native-disco
 import { McpResourceStore } from "./mcp-store.js";
 import { SkillResourceStore } from "./skill-store.js";
 import { parseNativeMcp } from "./native-mcp.js";
+import { isNativeResourceDiscovery } from "@cwb/runtime-core";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -51,6 +52,11 @@ it("populates first open from execution home without launching helpers and expos
     }),
   );
   const result = f.service().refresh();
+  expect(isNativeResourceDiscovery(result)).toBe(true);
+  expect(isNativeResourceDiscovery({ ...result, raw: "must-not-leak" })).toBe(false);
+  expect(isNativeResourceDiscovery({ ...result, items: [{ ...result.items[0], secret: "must-not-leak" }] })).toBe(
+    false,
+  );
   expect(f.skills.list()).toHaveLength(1);
   expect(f.mcp.list()).toHaveLength(2);
   expect(result.items.map((item) => item.outcome)).toEqual([

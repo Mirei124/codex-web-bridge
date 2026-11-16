@@ -1,4 +1,4 @@
-import { canonicalServerOrigin } from "@cwb/runtime-core";
+import { canonicalServerOrigin, isNativeResourceDiscovery } from "@cwb/runtime-core";
 import { cronActions, cronActionResult, cronSnapshotReply, cronManualReceiptReply } from "./cron-actions.js";
 import { sourceKind, type EngineSourceKind } from "../engine-configuration/sources.js";
 import { RemoteEngineCapabilities } from "./engine-capabilities.js";
@@ -836,6 +836,20 @@ export class RemoteHostService {
   }
   runtimeMcp(hostId: string, instanceId: string) {
     return this.readRuntime(hostId, instanceId, "/resources/mcp", mcpsReply, "GET", undefined, "file");
+  }
+  runtimeNativeResourceDiscovery(hostId: string, instanceId: string) {
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      "/resources/native-discovery",
+      (value) => {
+        if (!isNativeResourceDiscovery(value)) throw new RemoteError("远端资源发现回执无效。", 502);
+        return structuredClone(value);
+      },
+      "GET",
+      undefined,
+      "file",
+    );
   }
   runtimeSkillSource(hostId: string, instanceId: string, id: string) {
     if (!uuid(id)) throw new RemoteError("资源ID无效。", 400);

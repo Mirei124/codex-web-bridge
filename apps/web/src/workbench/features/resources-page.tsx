@@ -58,6 +58,48 @@ export function ResourcesPage({
           {state.error}
         </p>
       )}
+      {state.discovery && (
+        <details className="resource-discovery">
+          <summary>原生资源发现与首次登记</summary>
+          <p>
+            Skill 持续发现并引用执行用户 ~/.agents/skills 原目录。MCP 仅首次复制支持的配置，后续由本应用管理；不会启动
+            MCP，也不会自动为 Agent 启用资源。
+          </p>
+          {!state.discovery.initialized && <p>此执行设备尚未完成原生资源初始化。</p>}
+          <ul>
+            {state.discovery.sources.map((item) => (
+              <li key={item.source}>
+                {{ skills: "~/.agents/skills", codex: "Codex MCP", claude: "Claude MCP" }[item.source]}：
+                {
+                  {
+                    available: "已读取",
+                    missing: "来源不存在",
+                    unreadable: "来源无法安全读取或解析",
+                    limit: "达到本轮发现上限",
+                  }[item.state]
+                }
+              </li>
+            ))}
+          </ul>
+          <ul>
+            {state.discovery.items.map((item) => (
+              <li key={item.id}>
+                {{ skills: "Skill", codex: "Codex MCP", claude: "Claude MCP" }[item.source]} #{item.ordinal}：
+                {
+                  {
+                    registered: "已登记（初次结果）",
+                    existing: "保留已有登记",
+                    unsupported: "包含尚不支持的设置，未导入",
+                    invalid: "定义无效，未导入",
+                    "missing-variable": "缺少环境变量，未导入",
+                    disabled: "原生配置已停用，未导入",
+                  }[item.outcome]
+                }
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <div className="resources-layout">
         <aside className="resource-catalog" aria-label="登记资源">
           <div className="resource-create-buttons">

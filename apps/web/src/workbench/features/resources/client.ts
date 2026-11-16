@@ -7,12 +7,14 @@ import type {
   McpResourceUpdate,
   SkillResourceSummary,
   SkillSourceInspection,
+  NativeResourceDiscovery,
 } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 export type ResourceBridge = Pick<
   DesktopBridge,
   | "skillResources"
   | "mcpResources"
+  | "nativeResourceDiscovery"
   | "skillSource"
   | "agentResources"
   | "chooseSkillDirectory"
@@ -66,6 +68,7 @@ export interface SelectionDraft {
   unknown: boolean;
 }
 interface State {
+  discovery?: NativeResourceDiscovery;
   skills: SkillResourceSummary[];
   mcp: McpResourceSummary[];
   loading: boolean;
@@ -201,13 +204,18 @@ export class ResourceClient {
     const read = ++this.read,
       life = this.lifecycle;
     this.set({ loading: true, error: undefined });
-    const results = await Promise.allSettled([this.bridge.skillResources(), this.bridge.mcpResources()]);
+    const results = await Promise.allSettled([
+      this.bridge.skillResources(),
+      this.bridge.mcpResources(),
+      this.bridge.nativeResourceDiscovery(),
+    ]);
     if (read !== this.read || life !== this.lifecycle) return false;
     const skills = results[0].status === "fulfilled" ? results[0].value : this.state.skills,
       mcp = results[1].status === "fulfilled" ? results[1].value : this.state.mcp;
     this.set({
       skills,
       mcp,
+      discovery: results[2].status === "fulfilled" ? results[2].value : this.state.discovery,
       loading: false,
       error:
         results

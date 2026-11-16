@@ -239,6 +239,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     ["/agents/:agentId/documents", "runtimeAgentDocuments", "agentId"],
     ["/resources/skills", "runtimeSkills", undefined],
     ["/resources/mcp", "runtimeMcp", undefined],
+    ["/resources/native-discovery", "runtimeNativeResourceDiscovery", undefined],
     ["/resources/skills/:resourceId/source", "runtimeSkillSource", "resourceId"],
     ["/agents/:agentId/resources", "runtimeAgentResources", "agentId"],
     ["/knowledge/documents/:documentId", "runtimeKnowledgeDocument", "documentId"],
@@ -250,6 +251,11 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
         preValidation: async (request) => {
           if (Object.keys(request.query).some((k) => k !== "instanceId"))
             throw new RemoteError("不支持的查询字段。", 400);
+          if (
+            path === "/resources/native-discovery" &&
+            (request.headers["transfer-encoding"] || Number(request.headers["content-length"] ?? 0) !== 0)
+          )
+            throw new RemoteError("资源发现查询不接受正文。", 400);
         },
         schema: { params: target ? targetParams(target) : params, querystring: instanceQuery },
       },

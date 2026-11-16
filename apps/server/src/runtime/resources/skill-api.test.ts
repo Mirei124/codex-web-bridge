@@ -48,6 +48,13 @@ async function setup() {
     remove = (id: string) => app.inject({ method: "DELETE", url: "/resources/skills/" + id, headers });
   return { root, sourceRoot, markdown, service, post, get, remove };
 }
+it("exposes only fixed native-discovery metadata and rejects extra read parameters", async () => {
+  const { get } = await setup();
+  const response = await get("/resources/native-discovery");
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ initialized: false, sources: [], items: [] });
+  expect((await get("/resources/native-discovery?path=/untrusted")).statusCode).toBe(400);
+});
 it("registers a reference, reads external updates without cached fallback and keeps missing sources browsable and repairable", async () => {
   const { root, sourceRoot, markdown, service, post, get, remove } = await setup(),
     id = randomUUID(),

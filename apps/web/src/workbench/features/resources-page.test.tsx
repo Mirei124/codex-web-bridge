@@ -8,6 +8,28 @@ import { makeBridge } from "../test-bridge";
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 afterEach(cleanup);
 describe("real resource management forms", () => {
+  it("shows collapsed execution-device discovery outcomes without changing an unsaved resource draft", async () => {
+    const { bridge } = makeBridge();
+    bridge.nativeResourceDiscovery.mockResolvedValue({
+      initialized: true,
+      sources: [
+        { source: "codex", state: "available" },
+        { source: "claude", state: "missing" },
+      ],
+      items: [{ source: "codex", ordinal: 1, id, outcome: "unsupported" }],
+    });
+    const client = new ResourceClient(bridge);
+    render(<ResourcesPage client={client} ready />);
+    await screen.findByText(/来源不存在/);
+    const details = screen.getByText("原生资源发现与首次登记").closest("details")!;
+    expect(details.open).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "登记 MCP" }));
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "Keep draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "重新读取资源库" }));
+    await waitFor(() => expect(client.getState().loading).toBe(false));
+    expect(screen.getByLabelText("名称")).toHaveValue("Keep draft");
+    expect(screen.getByText(/包含尚不支持的设置/)).toBeTruthy();
+  });
   it("discards only the selected unregistered draft without a server deletion and cannot bypass an unknown result", async () => {
     const { bridge } = makeBridge(),
       client = new ResourceClient(bridge);

@@ -22,6 +22,7 @@ export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDeskt
     remoteAgentDocuments: (...args) => unwrap(wire.remoteAgentDocuments(...args)),
     saveRemoteAgentDocument: (...args) => unwrap(wire.saveRemoteAgentDocument(...args)),
     remoteSkills: (...args) => unwrap(wire.remoteSkills(...args)),
+    remoteNativeResourceDiscovery: (...args) => unwrap(wire.remoteNativeResourceDiscovery(...args)),
     remoteMcp: (...args) => unwrap(wire.remoteMcp(...args)),
     remoteSkillSource: (...args) => unwrap(wire.remoteSkillSource(...args)),
     remoteAgentResources: (...args) => unwrap(wire.remoteAgentResources(...args)),

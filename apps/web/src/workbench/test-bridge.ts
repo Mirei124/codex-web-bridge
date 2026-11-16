@@ -126,6 +126,11 @@ export function makeBridge(snapshot = emptySnapshot()) {
       },
     ),
     deleteSkillResource: vi.fn(async (_id: string) => {}),
+    nativeResourceDiscovery: vi.fn(async (): ReturnType<DesktopBridge["nativeResourceDiscovery"]> => ({
+      initialized: false,
+      sources: [],
+      items: [],
+    })),
     mcpResources: vi.fn(async (): ReturnType<DesktopBridge["mcpResources"]> => []),
     createMcpResource: vi.fn(
       async (

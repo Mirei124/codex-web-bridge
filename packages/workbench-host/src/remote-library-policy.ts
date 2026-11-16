@@ -11,6 +11,7 @@ function object(v: unknown, keys: string[]) {
 }
 type Names =
   | "remoteSkills"
+  | "remoteNativeResourceDiscovery"
   | "remoteMcp"
   | "remoteSkillSource"
   | "remoteAgentResources"
@@ -28,6 +29,7 @@ type Names =
   | "saveRemoteKnowledge";
 const extras: Record<Names, string[]> = {
   remoteSkills: [],
+  remoteNativeResourceDiscovery: [],
   remoteMcp: [],
   remoteSkillSource: ["resourceId"],
   remoteAgentResources: ["agentId"],
