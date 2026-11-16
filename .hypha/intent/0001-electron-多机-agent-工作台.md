@@ -19,6 +19,8 @@ status: in_progress
 
 ## Evidence
 
+- docs/implementation/trial-refinement.md：试用清单的当前优化范围、检查点和独立验收。
+
 - docs/product/background.md：用户回答与背景。
 - docs/product/gugu-feature-confirmation.md：稳定 ID 的功能取舍。
 - docs/product/requirements-round-2.md：第二轮讨论；R01/R03/R06 的三项核心结论已确认，其余建议仍待确认。
@@ -65,7 +67,9 @@ status: in_progress
 
 ## Next Step
 
-Linux x64三交付物已完成：Server/Dashboard单文件与Electron AppImage，公开package入口均输出带原声明、hash/manifest的全新目录。Electron默认使用随包Server/helper，当前最终AppImage SHA d85a53bd70adc2368d820b6c56bc9ab07032c8d07ebf507f43f5c9cef35717a4；Debian12/Ubuntu22.04无Node离线原生UI退出/重启、107文件审计、ali仅私有tmp真实FUSE/清理，以及最终资源双原生CLI受控浏览器/接管和attached任务Cron继续证据归docs/implementation/delivery-runtime.md。用户最终确定Linux AppImage、Debian12/Ubuntu22.04+基线、内置agent-browser，macOS arm64后续DMG。下一阶段补macOS CLI受审基底/原生模块/实机证据与Electron DMG；用户已选择先准备macOS CI：手动macos-15 arm64预检流程、固定工具链、平台/原生SQLite与源码检查、诊断报告已准备；本地门禁与工作流校验通过，不推送或触发外部CI。下一步由用户手动运行CI收集真实Mac结果，再推进macOS CLI受审基底与DMG打包、签名/公证和原生桌面验收；这些尚未完成。保持HTTP直连/用户TLS反代、仅可信同机Electron提供浏览器、未知不重放、取消不续行、owned严格停止和attached仅断开。Memory整理/上下文注入到提示词精调再确定，子话题后置，整体Acceptance仍未完成。
+用户已授权按 `细节优化TODO.md` 开始实际优化，覆盖文件中此前暂缓备注。继续按 docs/implementation/trial-refinement.md 串行完成首次引导/默认 Agent 和目录、直接首聊及首轮后独立模型标题、资源发现/MCP 导入与 Agent 启动提示词管理、消息轨迹、Linux 远端安装和服务控制、同机浏览器多标签。默认设置基础/界面及首聊原子协议已有独立 HTTP、Dashboard、原生 Codex 受控验证；直接首聊界面和自动标题仍在实施，不将未完成各批报告为完成。用户确认首轮回复后总结名称，人工改名后不覆盖。
+
+Linux Server/Dashboard 单文件与 Electron AppImage 的既有交付证据归 delivery-runtime.md；旧产物不含本轮后续源码修改。macOS arm64 CI 预检已准备但未推送/触发，macOS CLI/DMG、签名/公证与原生 Mac 验收仍待后续。保持 Server 负责业务、HTTP 直连/用户 TLS 反代、仅可信同机 Electron 浏览器、未知不重放、严格串行与退出归属。Memory 整理和额外上下文注入仍到提示词精调时讨论，子话题仍后置，整体 Acceptance 不变。
 
 ## Change History
 
@@ -214,3 +218,5 @@ Linux x64三交付物已完成：Server/Dashboard单文件与Electron AppImage�
 - 2026-11-16：用户先“按建议，之后再打包为dmg”，随后“linux的话打包成appimage吧”，最终确认Linux AppImage、Debian12/Ubuntu22.04+、内置agent-browser及macOS arm64后续DMG。决定归decisions-2026-11-16.md；Linux正式AppImage及独立受控验收完成，交付证据归delivery-runtime.md。macOS CLI/DMG与实际Mac环境由原任务承接，不据Linux完成勾选整体Acceptance，Memory等后置不变。
 
 - 2026-11-16：用户选择“先准备 macOS CI 流程”。新增仅手动触发的arm64源码预检及独立本地检查，详细入口和边界归delivery-runtime.md；未推送/触发CI、未产出DMG、不声称Mac运行通过。Linux三类正式交付与既定后置范围不变，Acceptance保持未勾选。
+
+- 2026-11-16：用户要求“根据 细节优化TODO.md 做优化”，开始执行原暂缓的十项细节清单；随后确认“首轮回复后总结，手动更改后不覆盖”。分批实施与证据归trial-refinement.md，原始TODO保留。macOS CI未运行/DMG待办与Memory等既定后置范围由原任务继续承接，Acceptance不因当前局部优化勾选。
