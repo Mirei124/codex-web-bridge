@@ -54,6 +54,22 @@ describe("Dashboard source and embedded closed assets", () => {
     expect(result.files.get(entry)![0]).not.toBe(0);
     expect(typeof serve).toBe("function");
   });
+  it("accepts the fixed light/dark declaration while rejecting other meta behavior", () => {
+    for (const meta of [
+      '<meta name="color-scheme" content="light dark">',
+      '<meta name="color-scheme" content="only dark">',
+      '<meta name="color-scheme" content="light dark" http-equiv="refresh">',
+    ]) {
+      const b = bundle();
+      const html = Buffer.from(b.files.get("dashboard.html")!)
+        .toString()
+        .replace("<head>", "<head>" + meta);
+      (b.files as Map<string, Uint8Array>).set("dashboard.html", Buffer.from(html));
+      if (meta === '<meta name="color-scheme" content="light dark">')
+        expect(() => dashboardBundleIndex(b)).not.toThrow();
+      else expect(() => dashboardBundleIndex(b)).toThrow();
+    }
+  });
   it("serves private byte snapshots after caller mutation and preserves HEAD semantics", () => {
     const source = bundle(),
       serve = dashboardAssets(source);

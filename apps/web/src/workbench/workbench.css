@@ -22,7 +22,7 @@
 :root {
   color-scheme: light;
   --background: #fff;
-  --foreground: #282a30;
+  --foreground: #242529;
   --primary: #354f85;
   --primary-foreground: #fff;
   --secondary: #eef0f3;
@@ -31,13 +31,14 @@
   --input: #a4a8b1;
   --ring: #5274b8;
   --destructive: #ad3b41;
-  --nav: #f6f7f8;
+  --nav: #f6f6f7;
   --subtle: #fafafb;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans CJK SC", sans-serif;
   font-size: 14px;
   line-height: 1.6;
   background: var(--background);
   color: var(--foreground);
+  accent-color: var(--primary);
 }
 :root.dark {
   color-scheme: dark;
@@ -91,18 +92,83 @@ p {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: clip;
   width: var(--workspace-nav-width, 246px);
   flex-shrink: 0;
   background: var(--nav);
   border-right: 1px solid var(--border);
 }
+/* Keep the sidebar width shared with native browser bounds; only its contents change. */
+.workspace-navigation-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.workspace-navigation-content > * {
+  flex-shrink: 0;
+}
+.workbench-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 0 12px 14px;
+  flex-shrink: 0;
+}
+.workbench-tools > button {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  min-inline-size: 0;
+  block-size: auto;
+  min-block-size: 34px;
+  white-space: normal;
+  text-align: start;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--muted-foreground);
+}
+.workbench-tools > button > svg {
+  flex-shrink: 0;
+}
+.workbench-tools > button[aria-current="page"] {
+  color: var(--foreground);
+  background: var(--secondary);
+  font-weight: 600;
+}
+.navigation-count {
+  margin-inline-start: auto;
+  color: var(--destructive);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.workspace-navigation-content > button {
+  justify-content: flex-start;
+  margin: 0 12px 10px;
+  padding-inline: 9px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.workbench:not(.browser-workbench) {
+  background: var(--nav);
+}
+.workbench:not(.browser-workbench) > .workspace-nav {
+  border-right-color: transparent;
+}
+.workbench:not(.browser-workbench) > .workspace-body {
+  margin: 8px 8px 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 28px 22px 25px;
+  gap: 9px;
+  padding: 19px 17px 17px;
+  flex-shrink: 0;
 }
 .brand-mark {
   font-size: 23px;
@@ -125,7 +191,7 @@ p {
   font-size: 11px;
 }
 .navigation-section {
-  padding: 7px 13px 15px;
+  padding: 13px 12px;
 }
 .navigation-heading {
   display: flex;
@@ -153,7 +219,7 @@ p {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 10px;
+  padding: 8px;
   border-radius: 7px;
   text-align: left;
   min-width: 0;
@@ -199,9 +265,8 @@ p {
 .conversation-navigation {
   border-top: 1px solid var(--border);
   flex: 1;
-  overflow: auto;
-  min-height: 100px;
-  padding-top: 16px;
+  min-height: 120px;
+  padding-top: 13px;
 }
 .conversation-nav-item {
   display: flex;
@@ -238,8 +303,10 @@ p {
   color: var(--muted-foreground);
 }
 .nav-footer {
-  padding: 15px 16px;
+  padding: 12px 14px;
   border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--nav);
 }
 .nav-footer p {
   display: flex;
@@ -396,7 +463,7 @@ p {
   flex-direction: column;
 }
 .workspace-header {
-  padding: 21px 28px 18px;
+  padding: 17px 24px;
   border-bottom: 1px solid var(--border);
   display: flex;
   gap: 16px;
@@ -430,7 +497,7 @@ p {
 .message-scroll {
   flex: 1;
   overflow: auto;
-  padding: 28px 32px;
+  padding: 26px max(24px, calc((100% - 760px) / 2));
   overscroll-behavior: contain;
   scroll-behavior: auto;
 }
@@ -504,7 +571,7 @@ p {
 }
 .composer {
   border-top: 1px solid var(--border);
-  padding: 18px 25px 21px;
+  padding: 16px max(24px, calc((100% - 760px) / 2)) 18px;
   display: grid;
   gap: 8px;
 }
@@ -518,6 +585,8 @@ p {
   resize: vertical;
   line-height: 1.7;
   border-color: var(--input);
+  border-radius: 10px;
+  padding: 12px 14px;
   box-shadow: none;
   font-size: 14px;
 }
@@ -532,7 +601,7 @@ p {
   color: var(--muted-foreground);
 }
 .activity-panel {
-  width: 292px;
+  width: 272px;
   flex-shrink: 0;
   border-left: 1px solid var(--border);
   background: var(--subtle);
@@ -3491,4 +3560,26 @@ p {
 .browser-tab [aria-pressed="true"] {
   text-decoration: underline;
   text-underline-offset: 0.3em;
+}
+
+@media (max-width: 900px) {
+  .workbench-tools {
+    padding-inline: 8px;
+    gap: 2px;
+  }
+  .workbench-tools > button {
+    padding-inline: 6px;
+    gap: 5px;
+  }
+}
+@media (max-width: 560px) {
+  .workbench-tools {
+    grid-template-columns: minmax(0, 1fr);
+    max-block-size: 200px;
+    overflow-y: auto;
+  }
+  .workbench:not(.browser-workbench) > .workspace-body {
+    margin: 4px 4px 4px 0;
+    border-radius: 8px;
+  }
 }

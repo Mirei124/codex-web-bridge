@@ -41,6 +41,7 @@ import { DevicesPage } from "./features/devices-page";
 import { GroupsClient } from "./features/groups-client";
 import { GroupsPage } from "./features/groups-page";
 import { ActivityPanel } from "./features/requests";
+import { WorkbenchIcon } from "./components/workbench-icon";
 import { WorkspaceSidebar } from "./features/workspace/sidebar";
 
 export function Workbench({
@@ -284,281 +285,233 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
             <span>{desktop.ownership === "attached" ? "独立 Server 工作区" : "本机工作区"}</span>
           </div>
         </header>
-        <Button
-          type="button"
-          variant={mode === "browser" ? "secondary" : "ghost"}
-          disabled={!ready}
-          onClick={() => {
-            if (mode !== "browser") {
-              setBrowserAgent(selectedAgent);
-              setMode("browser");
-            }
-          }}
-        >
-          <svg
-            aria-hidden="true"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-          >
-            <circle cx="12" cy="12" r="9" />
-            <path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" />
-          </svg>
-          浏览器
-        </Button>
-        <Button
-          type="button"
-          variant={mode === "authorizations" ? "secondary" : "ghost"}
-          onClick={() => setMode("authorizations")}
-        >
-          授权管理{snapshot?.pending.length ? ` (${snapshot.pending.length})` : ""}
-        </Button>
-        <Button type="button" variant={mode === "cron" ? "secondary" : "ghost"} onClick={() => setMode("cron")}>
-          <svg
-            aria-hidden="true"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-          >
-            <circle cx="12" cy="12" r="8" />
-            <path d="M12 7v5l3 2" />
-          </svg>
-          计划任务
-        </Button>
-        <Button
-          type="button"
-          variant={mode === "knowledge" ? "secondary" : "ghost"}
-          onClick={() => setMode("knowledge")}
-        >
-          知识库
-        </Button>
-        <Button
-          type="button"
-          variant={mode === "engine-configurations" ? "secondary" : "ghost"}
-          onClick={() => setMode("engine-configurations")}
-        >
-          引擎配置
-        </Button>
-        <Button
-          type="button"
-          variant={mode === "resources" ? "secondary" : "ghost"}
-          onClick={() => setMode("resources")}
-        >
-          资源库
-        </Button>
-        <Button type="button" variant={mode === "groups" ? "secondary" : "ghost"} onClick={() => setMode("groups")}>
-          群聊
-        </Button>
-        {clientKind === "electron" && (
-          <Button
-            type="button"
-            variant={mode === "local-server" ? "secondary" : "ghost"}
-            onClick={() => setMode("local-server")}
-          >
-            本机 Server 管理
-          </Button>
-        )}
-        <Button type="button" variant={mode === "devices" ? "secondary" : "ghost"} onClick={() => setMode("devices")}>
-          设备
-        </Button>
-        <Button
-          type="button"
-          variant={mode === "preferences" ? "secondary" : "ghost"}
-          onClick={() => setMode("preferences")}
-        >
-          默认设置
-        </Button>
-        <nav className="navigation-section project-navigation" aria-label="项目">
-          <div className="navigation-heading">
-            <h2>项目</h2>
+        <nav className="workbench-tools" aria-label="工作台功能">
+          {(
+            [
+              ["browser", "浏览器"],
+              ["authorizations", "授权管理"],
+              ["cron", "计划任务"],
+              ["groups", "群聊"],
+              ["knowledge", "知识库"],
+              ["resources", "资源库"],
+              ["engine-configurations", "引擎配置"],
+              ["devices", "设备"],
+              ["preferences", "默认设置"],
+              ...(clientKind === "electron" ? [["local-server", "本机服务"] as const] : []),
+            ] as const
+          ).map(([target, label]) => (
             <Button
+              key={target}
               type="button"
               variant="ghost"
-              size="sm"
-              disabled={!ready}
+              aria-current={mode === target ? "page" : undefined}
+              disabled={target === "browser" && !ready}
               onClick={() => {
-                setProjectDraftKey(projectClient.createDraft());
-                setSelectedProject(undefined);
-                setMode("project-editor");
+                if (target === "browser" && mode !== "browser") setBrowserAgent(selectedAgent);
+                setMode(target);
               }}
             >
-              新建项目
+              <WorkbenchIcon name={target} />
+              <span>{label}</span>
+              {target === "authorizations" && !!snapshot?.pending.length && (
+                <span className="navigation-count">{snapshot.pending.length}</span>
+              )}
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!ready || projectState.loading}
-              onClick={() => void projectClient.refresh()}
-            >
-              刷新项目
-            </Button>
-          </div>
-          <button
-            type="button"
-            className={`project-nav-item ${!selectedProject ? "selected" : ""}`}
-            aria-current={!selectedProject ? "page" : undefined}
-            onClick={() => {
-              setSelectedProject(undefined);
-              setSelectedConversation(undefined);
-              setMode("welcome");
-            }}
-          >
-            无项目会话
-          </button>
-          <div className="project-nav-list">
-            {[
-              ...new Set(
-                projectState.projects
-                  .filter((value) => showArchived || !value.archived)
-                  .map((value) => value.group ?? "未分组"),
-              ),
-            ].map((group) => (
-              <details key={group} open>
-                <summary>{group}</summary>
-                <ul>
-                  {projectState.projects
-                    .filter((value) => (showArchived || !value.archived) && (value.group ?? "未分组") === group)
-                    .map((value) => (
-                      <li key={value.id}>
-                        <button
-                          type="button"
-                          className={`project-nav-item ${selectedProject === value.id ? "selected" : ""}`}
-                          aria-current={selectedProject === value.id ? "page" : undefined}
-                          onClick={() => {
-                            setSelectedProject(value.id);
-                            setSelectedConversation(undefined);
-                            setMode("project");
-                          }}
-                        >
-                          {value.name}
-                          {value.archived && <small>已归档</small>}
-                        </button>
-                      </li>
-                    ))}
-                </ul>
-              </details>
-            ))}
-          </div>
-          <label className="project-archive-filter">
-            <input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />{" "}
-            显示归档项目
-          </label>
-          {projectState.error && (
-            <p role="alert" className="form-error">
-              {projectState.error}
-            </p>
-          )}
+          ))}
         </nav>
-        <div className="navigation-section">
-          <div className="navigation-heading">
-            <h2>Agent</h2>
-            <Button variant="ghost" size="sm" type="button" disabled={!ready} onClick={beginAgentSetup}>
-              新建
-            </Button>
-          </div>
-          {snapshot?.agents.length ? (
-            <div className="agent-list">
-              {snapshot.agents.map((value) => (
-                <button
-                  type="button"
-                  className={`agent-nav-item ${selectedAgent === value.id ? "selected" : ""}`}
-                  key={value.id}
-                  onClick={() => {
-                    setSelectedAgent(value.id);
-                    setSelectedConversation(undefined);
-                    setMode((current) =>
-                      current === "groups" ||
-                      current === "devices" ||
-                      current === "resources" ||
-                      current === "authorizations" ||
-                      current === "knowledge" ||
-                      current === "cron" ||
-                      current === "engine-configurations" ||
-                      current === "preferences"
-                        ? current
-                        : selectedProject
-                          ? "project"
-                          : "welcome",
-                    );
-                  }}
-                >
-                  <span className="agent-avatar" aria-hidden="true">
-                    {(value.name ?? "A").slice(0, 1)}
-                  </span>
-                  <span>
-                    <strong>{value.name ?? value.id}</strong>
-                    <small>{engineName(value.engine)}</small>
-                  </span>
-                  {selectedAgent === value.id && <span className="selected-marker" aria-hidden="true" />}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="nav-empty">还没有 Agent</p>
-          )}
-        </div>
-        {agent && (
-          <Button type="button" variant="ghost" disabled={!ready} onClick={() => setMode("agent-configuration")}>
-            Agent 配置
-          </Button>
-        )}
-        <div className="navigation-section conversation-navigation">
-          <div className="navigation-heading">
-            <h2>会话</h2>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!ready || !agent}
-              onClick={() => beginConversation(!!project)}
-            >
-              新建
-            </Button>
-          </div>
-          {conversations.length ? (
-            conversations.map((value) => (
-              <button
+        <div className="workspace-navigation-content">
+          <nav className="navigation-section project-navigation" aria-label="项目">
+            <div className="navigation-heading">
+              <h2>项目</h2>
+              <Button
                 type="button"
-                className={`conversation-nav-item ${selectedConversation === value.id && mode === "conversation" ? "selected" : ""}`}
-                key={value.id}
+                variant="ghost"
+                size="sm"
+                disabled={!ready}
                 onClick={() => {
-                  openConversation(value);
+                  setProjectDraftKey(projectClient.createDraft());
+                  setSelectedProject(undefined);
+                  setMode("project-editor");
                 }}
               >
-                <svg
-                  aria-hidden="true"
-                  width="14"
-                  height="14"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                >
-                  <path d="M4 3h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H6l-4 2V5a2 2 0 0 1 2-2Z" />
-                </svg>
-                <span>
-                  {value.title ?? "会话"}
-                  {selectedProject && (
-                    <small className="project-conversation-agent">
-                      {snapshot?.agents.find((item) => item.id === value.agentId)?.name ?? value.agentId}
-                    </small>
-                  )}
-                </span>
-                {snapshot?.pending.some((request) => request.conversationId === value.id) && (
-                  <span className="request-indicator" aria-label="有待处理请求" />
-                )}
-              </button>
-            ))
-          ) : (
-            <p className="nav-empty">{agent ? "创建会话，开始工作" : "先选择一个 Agent"}</p>
+                新建项目
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={!ready || projectState.loading}
+                onClick={() => void projectClient.refresh()}
+              >
+                刷新项目
+              </Button>
+            </div>
+            <button
+              type="button"
+              className={`project-nav-item ${!selectedProject ? "selected" : ""}`}
+              aria-current={!selectedProject ? "page" : undefined}
+              onClick={() => {
+                setSelectedProject(undefined);
+                setSelectedConversation(undefined);
+                setMode("welcome");
+              }}
+            >
+              无项目会话
+            </button>
+            <div className="project-nav-list">
+              {[
+                ...new Set(
+                  projectState.projects
+                    .filter((value) => showArchived || !value.archived)
+                    .map((value) => value.group ?? "未分组"),
+                ),
+              ].map((group) => (
+                <details key={group} open>
+                  <summary>{group}</summary>
+                  <ul>
+                    {projectState.projects
+                      .filter((value) => (showArchived || !value.archived) && (value.group ?? "未分组") === group)
+                      .map((value) => (
+                        <li key={value.id}>
+                          <button
+                            type="button"
+                            className={`project-nav-item ${selectedProject === value.id ? "selected" : ""}`}
+                            aria-current={selectedProject === value.id ? "page" : undefined}
+                            onClick={() => {
+                              setSelectedProject(value.id);
+                              setSelectedConversation(undefined);
+                              setMode("project");
+                            }}
+                          >
+                            {value.name}
+                            {value.archived && <small>已归档</small>}
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                </details>
+              ))}
+            </div>
+            <label className="project-archive-filter">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(event) => setShowArchived(event.target.checked)}
+              />{" "}
+              显示归档项目
+            </label>
+            {projectState.error && (
+              <p role="alert" className="form-error">
+                {projectState.error}
+              </p>
+            )}
+          </nav>
+          <div className="navigation-section">
+            <div className="navigation-heading">
+              <h2>Agent</h2>
+              <Button variant="ghost" size="sm" type="button" disabled={!ready} onClick={beginAgentSetup}>
+                新建
+              </Button>
+            </div>
+            {snapshot?.agents.length ? (
+              <div className="agent-list">
+                {snapshot.agents.map((value) => (
+                  <button
+                    type="button"
+                    aria-pressed={selectedAgent === value.id}
+                    className={`agent-nav-item ${selectedAgent === value.id ? "selected" : ""}`}
+                    key={value.id}
+                    onClick={() => {
+                      setSelectedAgent(value.id);
+                      setSelectedConversation(undefined);
+                      setMode((current) =>
+                        current === "groups" ||
+                        current === "devices" ||
+                        current === "resources" ||
+                        current === "authorizations" ||
+                        current === "knowledge" ||
+                        current === "cron" ||
+                        current === "engine-configurations" ||
+                        current === "preferences"
+                          ? current
+                          : selectedProject
+                            ? "project"
+                            : "welcome",
+                      );
+                    }}
+                  >
+                    <span className="agent-avatar" aria-hidden="true">
+                      {(value.name ?? "A").slice(0, 1)}
+                    </span>
+                    <span>
+                      <strong>{value.name ?? value.id}</strong>
+                      <small>{engineName(value.engine)}</small>
+                    </span>
+                    {selectedAgent === value.id && <span className="selected-marker" aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="nav-empty">还没有 Agent</p>
+            )}
+          </div>
+          {agent && (
+            <Button type="button" variant="ghost" disabled={!ready} onClick={() => setMode("agent-configuration")}>
+              Agent 配置
+            </Button>
           )}
+          <div className="navigation-section conversation-navigation">
+            <div className="navigation-heading">
+              <h2>会话</h2>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={!ready || !agent}
+                onClick={() => beginConversation(!!project)}
+              >
+                新建
+              </Button>
+            </div>
+            {conversations.length ? (
+              conversations.map((value) => (
+                <button
+                  type="button"
+                  aria-current={selectedConversation === value.id && mode === "conversation" ? "page" : undefined}
+                  className={`conversation-nav-item ${selectedConversation === value.id && mode === "conversation" ? "selected" : ""}`}
+                  key={value.id}
+                  onClick={() => {
+                    openConversation(value);
+                  }}
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                  >
+                    <path d="M4 3h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H6l-4 2V5a2 2 0 0 1 2-2Z" />
+                  </svg>
+                  <span>
+                    {value.title ?? "会话"}
+                    {selectedProject && (
+                      <small className="project-conversation-agent">
+                        {snapshot?.agents.find((item) => item.id === value.agentId)?.name ?? value.agentId}
+                      </small>
+                    )}
+                  </span>
+                  {snapshot?.pending.some((request) => request.conversationId === value.id) && (
+                    <span className="request-indicator" aria-label="有待处理请求" />
+                  )}
+                </button>
+              ))
+            ) : (
+              <p className="nav-empty">{agent ? "创建会话，开始工作" : "先选择一个 Agent"}</p>
+            )}
+          </div>
         </div>
         <footer className="nav-footer">
           <p role="status">

@@ -968,3 +968,37 @@ ServerConnection HTTP/SSE 10项通过；Desktop 构建与全仓 format/typecheck
 `demo.css`、`docs/product/demo-implementation.md`），交互和权限以最新 product
 决定为准；此轮未改旧 Demo 或原始 `细节优化TODO.md`。Memory / 额外上下文
 注入继续后置，不能把受控模型通过称为外部模型自主任务质量通过。
+
+## F1：真实工作台壳层与导航精调（2026-11-17）
+
+以保留的旧 Demo 为布局、层级和浅深配色参考，首批只调整真实工作台壳层：
+
+- 功能入口改为有图标和完整文字的紧凑双列，当前页使用明确选中背景与
+  `aria-current`；Agent 选择另用 `aria-pressed`，会话当前页也可被辅助技术识别。
+- 项目、Agent 和会话共享独立滚动区；连接状态、主题和退出固定在底部，
+  不随长列表离开视野。Electron 本机管理入口简写为“本机服务”，Dashboard 仍不提供该入口。
+- 普通工作区采用轻边框与圆角，会话正文和输入区在宽桌面保持 760px 阅读宽度，
+  窄桌面保留工作区开关、路径省略和按钮换行。正文呈现、工具预览和权限语义不变。
+- HTML 声明浅深色原生控件支持。Dashboard 的有限 HTML 验证器只增加固定的
+  `name="color-scheme" content="light dark"`，其他未知或额外属性仍拒绝。
+
+旧 `demo.html`、Demo 源码与 reference mode 保持独立，没有将样例数据、过时目录规则、
+模拟权限或模拟浏览器能力带入真实工作台。首批不修改 browser 模式原生视图预留宽度、
+顶部坐标或控制门禁；普通工作区圆角边距明确排除 browser 模式。
+
+验收使用独立临时 HOME、真实 Server/Dashboard 与原生 Codex 接本机受控模型，
+创建项目、Agent 和一轮真实持久化会话；未调用外部模型账号。实际查看旧 Demo 浅深色、
+新工作台与会话浅深色，检查 1440×960、980×720、1920×1080：无页面横向溢出，
+宽屏收起工作区后消息宽度实测 760px；紧凑桌面侧栏滚动 164px 后 footer 仍在窗口底部，
+页面 scrollTop 保持 0。实际设置导航选中、会话进入和工作区关闭正常。稳定浅深色会话
+各一次 axe WCAG 2A/2AA 扫描均为 0 个违规、0 个待查；浏览器无脚本错误。
+
+Web 全部 67 文件 291 测试、Web 类型检查与生产构建通过；Dashboard 全部 3 文件 33 测试（含资产验证 19 测试）
+和类型/构建通过，根 `pnpm format:check` 通过。构建保留既有大 chunk 提示。
+本轮验收限共享 Web 壳层，不将其当作新增 Electron 原生层遮挡/input 或打包验收。
+Memory 整理和注入继续后置，其他功能页内部密度和会话细节留给后续有界批次。
+验收后自己的浏览器、Dashboard、Server 与 Demo Vite 均已严格退出，临时 HOME 已清理。
+
+![真实工作台浅色](../../assets/trial-workbench-shell-light.png)
+
+![真实工作台深色](../../assets/trial-workbench-shell-dark.png)

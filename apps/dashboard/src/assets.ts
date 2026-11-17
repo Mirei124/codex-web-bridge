@@ -188,7 +188,8 @@ function validateHtml(html: string, entry: string, files: ReadonlyMap<string, Bu
       [...attrs.keys()].some((key) => !["charset", "name", "content"].includes(key)) ||
       !(
         (attrs.size === 1 && attrs.get("charset")?.toLowerCase() === "utf-8") ||
-        (attrs.size === 2 && attrs.get("name") === "viewport" && typeof attrs.get("content") === "string")
+        (attrs.size === 2 && attrs.get("name") === "viewport" && typeof attrs.get("content") === "string") ||
+        (attrs.size === 2 && attrs.get("name") === "color-scheme" && attrs.get("content") === "light dark")
       )
     )
       return invalid();
