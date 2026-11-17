@@ -1,3 +1,4 @@
+import { ClaudeTraceCollector } from "./traces.js";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { query, type Query, type PermissionResult, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -219,6 +220,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
       terminal = false,
       output = "";
     const activeTools = new Set<string>();
+    let traces: ClaudeTraceCollector | undefined;
     let finishPromise: Promise<void> | undefined,
       outcome: { result?: { output?: string; cancelled?: boolean }; error?: unknown } | undefined;
     let releasePrompt = () => {};
@@ -255,6 +257,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
         try {
           handle?.close();
           await owner.stop();
+          traces?.close();
           mcpFile?.remove();
           mcpFile = undefined;
           for (const [requestId, pending] of active.pending) {
@@ -419,6 +422,25 @@ export class LocalClaudeAdapter implements NativeAdapter {
         }
         admission.resolve();
         for await (const message of handle) {
+          if (
+            !cancelled &&
+            !closed &&
+            !active.finishing &&
+            this.active.get(id) === active &&
+            this.options.purpose !== "title" &&
+            this.options.onTrace
+          ) {
+            traces ??= new ClaudeTraceCollector(
+              {
+                executionId: id,
+                attempt: request.execution.attempts,
+                nativeThreadId: sessionId,
+                nativeTurnId: active.target.nativeTurnId,
+              },
+              this.options.onTrace,
+            );
+            traces.observe(message);
+          }
           if (message.type === "assistant")
             for (const block of message.message.content) {
               if (block.type === "text") output += block.text;

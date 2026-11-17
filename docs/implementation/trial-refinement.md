@@ -264,3 +264,26 @@ engine/observed 来源；没有时间就不编造耗时。分页 through 是当�
 验证错误身份拒绝、去重、revision顺序、会话隔离、SQLite无秘密 canary，以及实际 snapshot
 和 trace.updated 不含正文。执行、服务和临时目录已清理。本块尚未接原生事件采集、HTTP
 轨迹读取或 UI，C2/C3/C4 仍待实现；旧发行产物未重打。
+
+### C2：原生公开事件采集（2026-11-17）
+
+以实际安装 Codex 的 `app-server generate-json-schema` 产物核对字段，接入公开 reasoning
+summary/text delta、item started/completed。按索引汇总同一 reasoning item，完成正文校对
+已有片段，不把 delta 与完整正文重复相加。工具只取 command/aggregatedOutput、文件
+path/diff、web query；MCP/dynamic 仅名称和状态，不复制任意参数/结果。Claude 使用已完成
+assistant 的公开 thinking 块，不保存 signature/redacted_thinking；Bash 文本结果、文件路径、
+WebSearch query 按名称白名单采集，其他工具只有安全元数据。本块没有开启 Claude token
+级 partial streaming，也不限制普通 Codex 对话为标题功能的受验版本。
+
+原生 durationMs 明确存在时使用 engine 来源，否则只有实际观察到开始/结束的区间使用
+observed 来源。仅有完成或完整 thinking 的记录不补造耗时。取消或确认关闭时仍未完成的
+item 标为 unknown；不把关闭确认当作工具成功。原有 metadata-only tool.completed 不变。
+所有正文仍经 C1 保存前安全处理，adapter 的有界累积器超限整体省略并保留省略标记。
+
+Codex 32条通过、2条原生 opt-in 跳过；Claude17条通过、1条原生 opt-in 跳过；Server相关
+39条通过，依赖构建通过。新增实际 adapter 子进程 fixture 和 collector 回归覆盖公开思考、
+私密字段排除、身份/终态、时长来源和累积预算。另以
+`/tmp/cwb-trace-native-c2-coding.mjs` 运行实际安装的双引擎，受控本地 provider 各2次请求，
+真实 printf 工具的 input/output、完成状态和时间来源经 Server 写入 SQLite 验证通过；服务与
+临时目录严格清理。此项不等同真实模型 thinking 流验收，后者尚未单独执行。C3固定读取桥
+和C4界面仍待实现，旧发行包没有更新。

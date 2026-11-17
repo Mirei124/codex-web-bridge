@@ -3,6 +3,7 @@ import {
   NativeActionRejected,
   type NativeMcpServer,
   type NativeToolCompletion,
+  type NativeTraceObservation,
   type NativeSkill,
 } from "@cwb/runtime-core";
 import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
@@ -44,6 +45,7 @@ async function setup(
   const resolved: Array<string | number> = [];
   const authenticationRequired: string[] = [];
   const toolCompletions: NativeToolCompletion[] = [];
+  const traces: NativeTraceObservation[] = [];
   const adapter = new LocalCodexAdapter({
     executable: process.execPath,
     ...(mcpServers || skills || chatgpt
@@ -76,6 +78,7 @@ async function setup(
         saved.push(native);
       },
     },
+    onTrace: (value) => traces.push(value),
     onToolCompleted: (completion) => {
       toolCompletions.push(completion);
     },
@@ -117,6 +120,7 @@ async function setup(
     pending,
     authenticationRequired,
     toolCompletions,
+    traces,
     saved,
     output,
     resolved,
@@ -498,6 +502,17 @@ it("reports only matching completed tool items, including failures, while a turn
     expect.objectContaining({ toolId: "tool-2", toolKind: "mcp", outcome: "completed" }),
   ]);
   expect(JSON.stringify(f.toolCompletions)).not.toContain("private-tool-body");
+  expect(f.traces).toEqual([
+    expect.objectContaining({ kind: "reasoning", text: "public thought" }),
+    expect.objectContaining({
+      toolKind: "command",
+      input: "private-tool-body",
+      output: "private-tool-body",
+      state: "failed",
+    }),
+    expect.objectContaining({ toolKind: "mcp", state: "completed" }),
+  ]);
+  expect(f.traces[1]?.timing).toBeUndefined();
   await f.runtime.cancel("tool-execution");
   expect(f.toolCompletions).toHaveLength(2);
 });

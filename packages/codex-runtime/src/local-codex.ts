@@ -1,3 +1,4 @@
+import { CodexTraceCollector } from "./traces.js";
 import { codexTitleArguments, supportsCodexTitleMode } from "./title-policy.js";
 import {
   CodexClient,
@@ -174,6 +175,7 @@ export class LocalCodexAdapter implements EngineAdapter {
     let nativeThreadId: string | undefined;
     let turnId: string | undefined;
     let output = "";
+    let traces: CodexTraceCollector | undefined;
     const messages = new Map<string, string>();
     const completedTools = new Set<string>();
     let cancelRequested = false;
@@ -195,6 +197,7 @@ export class LocalCodexAdapter implements EngineAdapter {
       try {
         client.close();
         await transport.stop();
+        traces?.close();
         for (const [id, pending] of requests) {
           // If initial persistence failed there is no valid pending request to resolve.
           try {
@@ -250,6 +253,12 @@ export class LocalCodexAdapter implements EngineAdapter {
       if (!params || params.threadId !== nativeThreadId || finishing) return;
       if (startingTurn) {
         earlyNotifications.push(notification);
+        return;
+      }
+      try {
+        traces?.observe(notification.method, params);
+      } catch (error) {
+        fail(error);
         return;
       }
       if (
@@ -577,6 +586,16 @@ export class LocalCodexAdapter implements EngineAdapter {
       };
       if (typeof started.turn?.id !== "string") throw new Error("Codex returned no turn ID");
       turnId = started.turn.id;
+      if (this.options.purpose !== "title" && this.options.onTrace)
+        traces = new CodexTraceCollector(
+          {
+            executionId: request.execution.id,
+            attempt: request.execution.attempts,
+            nativeThreadId,
+            nativeTurnId: turnId,
+          },
+          this.options.onTrace,
+        );
       await this.options.onTurnStarted?.(request.execution.id, nativeThreadId, turnId);
       startingTurn = false;
       ready.resolve();

@@ -47,7 +47,7 @@ export function normalizeTrace(
           : Buffer.from(safeDisplay(redact(raw)), "utf8").toString("utf8"),
       text = tracePrefix(safe, limits[field]);
     body[field] = text;
-    if (oversized || text !== safe) truncatedFields.push(field);
+    if (oversized || text !== safe || raw === "[oversized native detail omitted]") truncatedFields.push(field);
   }
   const timing = value.timing;
   return {

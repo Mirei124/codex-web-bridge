@@ -80,7 +80,14 @@ input.on("line", (line) => {
         type: "assistant",
         session_id: session,
         uuid: "tools",
-        message: { role: "assistant", content: [use, { ...use, id: "tool-2" }] },
+        message: {
+          role: "assistant",
+          content: [
+            { type: "thinking", thinking: "public thought", signature: "private-signature" },
+            use,
+            { ...use, id: "tool-2" },
+          ],
+        },
       });
       const returned = { type: "tool_result", tool_use_id: "tool-1", is_error: true, content: "private-tool-body" };
       const reply = (id, content) =>

@@ -32,6 +32,12 @@ it("redacts the whole bounded window before clipping so secrets crossing truncat
   );
   expect(oversized.output).toBe("[oversized detail omitted]");
   expect(oversized.truncatedFields).toEqual(["output"]);
+  const adapterOmitted = normalizeTrace(
+    { ...base, output: "[oversized native detail omitted]" },
+    { conversationId: "c", agentId: "a" },
+    redact,
+  );
+  expect(adapterOmitted.truncatedFields).toEqual(["output"]);
 });
 it("keeps only safe URL origins and excludes image/base64 and local control endpoints", () => {
   const normalized = normalizeTrace(

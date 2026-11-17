@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { readFileSync, statSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
-import { EngineOutcomeUnknown, type NativeToolCompletion, type EngineStartRequest } from "@cwb/runtime-core";
+import {
+  EngineOutcomeUnknown,
+  type NativeToolCompletion,
+  type NativeTraceObservation,
+  type EngineStartRequest,
+} from "@cwb/runtime-core";
 import { LocalClaudeAdapter, type ClaudePendingRequest, type LocalClaudeOptions } from "../src/local-claude.js";
 import { OwnedClaudeProcess } from "../src/owned-process.js";
 const cleanup: Array<() => Promise<void>> = [];
@@ -345,7 +350,9 @@ it("natural completion also stops a descendant that holds the native stdout pipe
 
 it("reports only this attempt's correlated tool results, including errors, before terminal completion", async () => {
   const completions: NativeToolCompletion[] = [],
+    traces: NativeTraceObservation[] = [],
     f = await setup("tool-events", {
+      onTrace: (value) => traces.push(value),
       onToolCompleted: (completion) => {
         completions.push(completion);
       },
@@ -359,6 +366,14 @@ it("reports only this attempt's correlated tool results, including errors, befor
   expect(completions[0].nativeThreadId).toBe(f.sessions.get("c"));
   expect(completions[0].nativeTurnId).toBe(f.turns[0]);
   expect(JSON.stringify(completions)).not.toContain("private-tool-body");
+  expect(traces.filter((value) => value.kind === "reasoning")).toEqual([
+    expect.objectContaining({ text: "public thought" }),
+  ]);
+  expect(JSON.stringify(traces)).not.toContain("private-signature");
+  expect(traces.find((value) => value.itemId === "tool-1" && value.state === "failed")).toMatchObject({
+    output: "private-tool-body",
+    timing: { source: "observed" },
+  });
   await run.cancel();
   await run.completion;
   expect(completions).toHaveLength(2);

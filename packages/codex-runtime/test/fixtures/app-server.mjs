@@ -118,7 +118,11 @@ input.on("line", (line) => {
         };
         notify("item/completed", { threadId: "wrong-thread", turnId, item });
         notify("item/completed", { threadId, turnId: "wrong-turn", item });
-        notify("item/completed", { threadId, turnId, item: { ...item, type: "reasoning" } });
+        notify("item/completed", {
+          threadId,
+          turnId,
+          item: { id: "reasoning-1", type: "reasoning", summary: ["public thought"] },
+        });
         notify("item/completed", { threadId, turnId, item });
         notify("item/completed", { threadId, turnId, item });
         notify("item/completed", {
