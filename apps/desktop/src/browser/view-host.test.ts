@@ -47,6 +47,7 @@ vi.mock("electron", () => ({
     });
     destroyed = false;
     setBounds = vi.fn();
+    setVisible = vi.fn();
     constructor(public options: unknown) {
       control.views.push(this);
     }
@@ -309,4 +310,113 @@ it("rejects malformed native screenshot bytes", async () => {
   const { host, view } = await fixture("invalid-native-screenshot");
   view.webContents.capturePage.mockResolvedValueOnce({ toPNG: () => Buffer.from("not PNG") });
   await expect(host.run(host.generation, { kind: "screenshot" })).rejects.toThrow("格式");
+});
+
+describe("Agent browser tab ownership", () => {
+  it("switches only after fencing and gives each selection a fresh generation on the original document", async () => {
+    const { host, view: first } = await fixture("tabs-switch");
+    const original = host.listTabs()[0].id;
+    const generation = host.generation;
+    const second = await host.createTab("https://example.test/");
+    expect(host.listTabs()).toEqual([
+      { id: original, selected: false },
+      { id: second, selected: true },
+    ]);
+    expect(first.setVisible).toHaveBeenLastCalledWith(false);
+    expect(first.webContents.throttling).toBe(true);
+    const next = host.presentation.contents;
+    expect(next).not.toBe(first.webContents);
+    const secondGeneration = host.generation;
+    await host.selectTab(original);
+    expect(host.presentation.contents).toBe(first.webContents);
+    expect(host.generation).not.toBe(generation);
+    expect(host.generation).not.toBe(secondGeneration);
+    expect(first.webContents.loadURL).toHaveBeenCalledOnce();
+    expect(first.setVisible).toHaveBeenLastCalledWith(true);
+    expect(next.getBackgroundThrottling()).toBe(true);
+  });
+  it("does not create another page when draining the old generation fails, and remains retryable", async () => {
+    const { host } = await fixture("tabs-drain");
+    const original = host.listTabs()[0].id;
+    control.stopFailure = true;
+    await expect(host.createTab()).rejects.toThrow("CLI still running");
+    expect(host.listTabs()).toEqual([{ id: original, selected: true }]);
+    expect(host.state).toBe("fenced");
+    control.stopFailure = false;
+    await host.createTab();
+    expect(host.state).toBe("fenced");
+  });
+  it("retains all documents and failed-start handles until explicit close confirms cleanup", async () => {
+    const { host, view } = await fixture("tabs-failed-create");
+    control.startFailure = true;
+    control.stopFailure = true;
+    await expect(host.createTab()).rejects.toThrow();
+    control.stopFailure = false;
+    control.startFailure = false;
+    await host.createTab();
+    const pages = [...control.views];
+    await host.close();
+    expect(view.destroyed).toBe(true);
+    expect(pages.every((page) => page.destroyed)).toBe(true);
+  });
+  it("keeps human mode across new/select/close, uses one partition and replaces the last tab", async () => {
+    const { host, view } = await fixture("tabs-human");
+    const first = host.listTabs()[0].id;
+    await host.takeOver();
+    const second = await host.createTab();
+    expect(host.state).toBe("human");
+    expect(control.views.at(-1).options.webPreferences.partition).toBe(view.options.webPreferences.partition);
+    await host.selectTab(first);
+    expect(host.state).toBe("human");
+    await host.closeTab(second);
+    expect(host.presentation.contents).toBe(view.webContents);
+    await host.closeTab(first);
+    expect(view.destroyed).toBe(true);
+    expect(host.listTabs()).toHaveLength(1);
+    expect(host.listTabs()[0].id).not.toBe(first);
+    expect(host.state).toBe("human");
+  });
+});
+
+it("seals tab mutations synchronously during close and shares the same close result", async () => {
+  const { host } = await fixture("tabs-close-gate");
+  control.release = () => undefined;
+  const closing = host.close();
+  expect(host.close()).toBe(closing);
+  await expect(host.createTab()).rejects.toThrow("已关闭");
+  await expect(host.selectTab(host.listTabs()[0].id)).rejects.toThrow("已关闭");
+  expect(() => host.run("old", { kind: "snapshot" })).toThrow();
+  control.release!();
+  control.release = undefined;
+  await closing;
+  expect(host.state).toBe("closed");
+});
+it("installs the singleflight before a native control callback can reenter tab mutation", async () => {
+  const { host, view } = await fixture("tabs-reentry");
+  let nested: Promise<unknown> | undefined;
+  view.webContents.debugger.sendCommand.mockImplementation(async () => {
+    nested = host.createTab();
+    void nested.catch(() => undefined);
+    return {};
+  });
+  await host.takeOver();
+  await expect(nested).rejects.toThrow("正忙");
+  expect(host.listTabs()).toHaveLength(1);
+});
+
+it("bounds retained creation handles as well as successfully registered tabs", async () => {
+  const { host } = await fixture("tabs-handle-limit");
+  control.startFailure = true;
+  for (let index = 0; index < 31; index++) {
+    // Explicitly regrant the original selected page so the next creation exercises failed automation startup.
+    control.startFailure = false;
+    if (host.state === "fenced") await host.grant();
+    control.startFailure = true;
+    await expect(host.createTab()).rejects.toThrow("CLI start failed");
+  }
+  expect(host.listTabs()).toHaveLength(1);
+  await expect(host.createTab()).rejects.toThrow("达到上限");
+  control.startFailure = false;
+  await host.close();
+  expect(host.state).toBe("closed");
 });

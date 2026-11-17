@@ -138,7 +138,11 @@ D 只读预研确认的实施拆分：
 
 实现上冻结目标和意图，交接回执确认后只派一次，未知核对不重放，不伪装成真人群消息
 绕过既有群路由。尚无会话时采用记录就绪并提示无可投递会话，不暗中创建上下文。
-现有执行接管仍保留原会话自动续行、取消后不续行规则。E 尚未编码。
+现有执行接管仍保留原会话自动续行、取消后不续行规则。
+
+群成员会话作为通知目标时，通知通过该群成员专属会话排队，仅该 Agent 可见；
+不广播到群 transcript，也不伪装真人消息触发其他成员。Agent 最终回复进入原群，
+并继续遵守既有显式分派规则。此确认属于 E4 后续范围，E1 不实现通知投递。
 
 ## A2c：独立原生模型标题与严格收尾
 
@@ -651,3 +655,28 @@ Root 最终以 `dashboard-DBn8KqSZ.js` 核对新构建，再由实际控件创�
 D4 完成范围为源码 worker HTTP 后端、Desktop/Dashboard 固定桥与共享工作区 UI；未重打
 Server、Dashboard 或 Electron 发行包，不以旧包包含本轮功能。E 浏览器 tabs 尚未开始，
 Memory/额外上下文注入、跨设备浏览器和 macOS CLI/DMG 的既定边界不变。
+
+## E1：Agent 浏览器标签容器基础
+
+本检查点仅提供主进程内部 `createTab`、`selectTab`、`closeTab`、`listTabs`，保留既有
+单一 `presentation` 调用契约；尚未接通界面、模型工具、Server 标签命令或网页
+`window.open` / 登录弹窗，不将容器基础宣称为完整多标签产品。
+
+每 Agent 标签共享原独立 partition。切换先封闭并严格收尾旧页自动化，再隐藏旧 view、
+选择新 view；重新授权建立新 generation / driver，旧 snapshot ticket 不可复用。
+后台页自身 JavaScript 仍可运行，不承诺冻结页面。人工模式切页保持人工模式；关闭最后
+标签建立受控 `about:blank`。失败保留 fenced 状态与独立清理句柄，最多保留 32 个句柄；
+关闭期间同步阻止新操作，共享关闭结果，确认全部资源关闭后才释放 Agent 所有权。
+后续对外接线必须同步更新 Server 命令身份，并使 presenter 失效及重新布局。
+
+相关 Desktop 5 文件 44 项测试通过，Desktop TypeScript 与 preload 构建通过。
+Root 使用真实 Electron 45.2.3、原生 agent-browser 0.38.2 与受控 HTTP 两页验证：
+旧 view 隐藏、新 view 可见；切回保留原 URL、更新 generation，旧 generation 快照被拒，
+新快照实际成功；人工切页保持 human 且无法取得自动化 generation；关闭选中页切到另页，
+最后页替换为空白页并保持 human；严格关闭后退出 0，runner 清理自有临时 profile。
+测试夹具首次在 ESM 顶层等待 `app.whenReady()` 导致加载器等待，改为 ready 回调后通过；
+该现象属于夹具，不计为产品缺陷。
+
+曾尝试完整 Desktop suite，但 sandbox 禁止回环监听（`listen EPERM 127.0.0.1`）与部分
+子进程启动，结果 159 通过、31 失败及 7 个监听异常，不能据此声称完整 suite 通过。
+本检查点不扩展空闲人工浏览、交给 Agent 通知或跨设备能力，也未重打发行包。

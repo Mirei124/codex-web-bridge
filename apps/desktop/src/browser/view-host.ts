@@ -1,7 +1,7 @@
 import { browserCommandLimits } from "@cwb/runtime-core";
 import { BrowserAutomationActivation } from "./automation-activation.js";
 import { isBrowserBackground } from "./view-layer.js";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { View, WebContentsView, WebContents, Session } from "electron";
 import { AgentBrowserDriver, type BrowserResult, type DriverOptions } from "./agent-browser-driver.js";
 import { BrowserHostError, browserUrl, commandArgs, type BrowserCommand } from "./commands.js";
@@ -19,7 +19,7 @@ export interface ViewHostOptions {
   hidden?: boolean;
   onGone?: () => void;
 }
-const owners = new Map<string, BrowserViewHost>();
+const owners = new Map<string, BrowserTabPage>();
 export function agentPartition(agentId: string): string {
   if (typeof agentId !== "string" || !agentId || agentId.length > 256 || /[\u0000-\u001f]/.test(agentId))
     throw new BrowserHostError("Agent 浏览器身份无效。");
@@ -40,10 +40,11 @@ export function validateBounds(bounds: BrowserBounds): void {
 }
 
 /** Main-owned isolated page, scoped transport and CLI; scheduling remains in the server. */
-export class BrowserViewHost {
+export class BrowserTabPage {
   private state_: "starting" | "agent" | "fenced" | "human" | "closed" = "starting";
   private lifecycle?: Promise<void>;
   private attached = false;
+  private closing = false;
   private view?: WebContentsView;
   private contents?: WebContents;
   private transport?: ScopedCdp;
@@ -51,7 +52,10 @@ export class BrowserViewHost {
   private session?: Session;
   private activation?: BrowserAutomationActivation;
 
-  private constructor(private readonly options: ViewHostOptions) {}
+  private constructor(
+    private readonly options: ViewHostOptions,
+    private readonly ownershipKey: string,
+  ) {}
   /** Main-only presentation handle; never crosses preload. */
   get presentation() {
     if (!this.view || !this.contents || this.contents.isDestroyed()) throw new BrowserHostError("浏览器已关闭。");
@@ -65,15 +69,15 @@ export class BrowserViewHost {
       throw new BrowserHostError("浏览器当前不可由 Agent 操作。");
     return this.transport.generation;
   }
-  static async create(options: ViewHostOptions): Promise<BrowserViewHost> {
+  static async create(options: ViewHostOptions, ownershipKey: string, automate = true): Promise<BrowserTabPage> {
     const partition = agentPartition(options.agentId);
     validateBounds(options.bounds);
     if (options.hidden && !isBrowserBackground(options.parent))
       throw new BrowserHostError("后台浏览器必须使用可信工作台兄弟层。");
-    if (owners.has(options.agentId)) throw new BrowserHostError("该 Agent 的浏览器已被占用。");
-    if (options.initialUrl) browserUrl(options.initialUrl);
-    const host = new BrowserViewHost(options);
-    owners.set(options.agentId, host);
+    if (owners.has(ownershipKey)) throw new BrowserHostError("该 Agent 的浏览器已被占用。");
+    if (options.initialUrl && options.initialUrl !== "about:blank") browserUrl(options.initialUrl);
+    const host = new BrowserTabPage(options, ownershipKey);
+    owners.set(ownershipKey, host);
     try {
       const { WebContentsView } = await import("electron");
       host.assertStarting();
@@ -112,7 +116,8 @@ export class BrowserViewHost {
         "浏览器初始网页加载超时。",
       );
       host.assertStarting();
-      await host.startAutomation();
+      if (automate) await host.startAutomation();
+      else host.state_ = "fenced";
       return host;
     } catch (error) {
       await host.close().catch(() => undefined); // rollback does not hide the original failure
@@ -229,6 +234,7 @@ export class BrowserViewHost {
   }
   close(): Promise<void> {
     if (this.state_ === "closed") return Promise.resolve();
+    this.closing = true;
     this.state_ = "fenced";
     this.transport?.fence();
     if (this.lifecycle) return this.lifecycle.catch(() => undefined).then(() => this.close());
@@ -271,7 +277,7 @@ export class BrowserViewHost {
     if (restorationError && this.activation?.active) throw restorationError;
     this.session?.removeListener("will-download", this.onDownload);
     this.state_ = "closed";
-    owners.delete(this.options.agentId);
+    owners.delete(this.ownershipKey);
   }
   private readonly onDownload = (event: Electron.Event, item: Electron.DownloadItem) => {
     event.preventDefault();
@@ -296,10 +302,209 @@ export class BrowserViewHost {
     this.driver?.invalidateRefs();
   };
   private readonly onGone = () => {
-    if (this.state_ === "closed") return;
+    if (this.state_ === "closed" || this.closing) return;
     this.state_ = "fenced";
     this.transport?.fence();
     this.options.onGone?.();
     void this.driver?.stop().catch(() => undefined); // crash fencing; explicit close still retries and reports cleanup failure
   };
+}
+
+export interface BrowserTabMetadata {
+  readonly id: string;
+  readonly selected: boolean;
+}
+/** Agent-owned tab container. Only the selected page can own an automation generation.
+ * Background documents retain their own JavaScript; switching is not a page freeze.
+ * These methods are main-only and are not renderer or model capability entry points.
+ */
+export class BrowserViewHost {
+  private static readonly agents = new Map<string, BrowserViewHost>();
+  private readonly tabs = new Map<string, BrowserTabPage>();
+  private readonly handles = new Set<string>();
+  private selected?: string;
+  private lifecycle?: Promise<unknown>;
+  private closed = false;
+  private closing = false;
+  private closingWork?: Promise<void>;
+  private constructor(private readonly options: ViewHostOptions) {}
+  static async create(options: ViewHostOptions): Promise<BrowserViewHost> {
+    agentPartition(options.agentId);
+    validateBounds(options.bounds);
+    if (this.agents.has(options.agentId)) throw new BrowserHostError("该 Agent 的浏览器已被占用。");
+    const host = new BrowserViewHost(options);
+    this.agents.set(options.agentId, host);
+    try {
+      await host.exclusive(() => host.addPage(options.initialUrl));
+      return host;
+    } catch (error) {
+      await host.close().catch(() => undefined); // Failed cleanup keeps the Agent and individual page handles owned.
+      throw error;
+    }
+  }
+  static async closeOwned(agentId: string): Promise<void> {
+    await this.agents.get(agentId)?.close();
+  }
+  private get page(): BrowserTabPage {
+    const page = this.selected && this.tabs.get(this.selected);
+    if (!page) throw new BrowserHostError("浏览器尚无选中标签。");
+    return page;
+  }
+  get state(): string {
+    return this.closed ? "closed" : (this.selected && this.tabs.get(this.selected)?.state) || "fenced";
+  }
+  get generation(): string {
+    return this.page.generation;
+  }
+  get presentation() {
+    return this.page.presentation;
+  }
+  listTabs(): readonly BrowserTabMetadata[] {
+    return [...this.tabs.keys()].map((id) => ({ id, selected: id === this.selected }));
+  }
+  private async addPage(url?: string, automate = true): Promise<string> {
+    const id = randomUUID();
+    this.handles.add(id);
+    const page = await BrowserTabPage.create({ ...this.options, initialUrl: url }, id, automate);
+    if (this.closing) {
+      await page.close();
+      throw new BrowserHostError("浏览器正在关闭。");
+    }
+    this.tabs.set(id, page);
+    this.selected = id;
+    return id;
+  }
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    if (this.closed || this.closing || this.lifecycle)
+      return Promise.reject(new BrowserHostError("浏览器标签控制正忙或已关闭。"));
+    let resolve!: (value: T | PromiseLike<T>) => void;
+    let reject!: (reason: unknown) => void;
+    const result = new Promise<T>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    this.lifecycle = result; // Install the gate before work can emit synchronous native events.
+    try {
+      resolve(work());
+    } catch (error) {
+      reject(error);
+    }
+    void result
+      .finally(() => {
+        if (this.lifecycle === result) this.lifecycle = undefined;
+      })
+      .catch(() => undefined);
+    return result;
+  }
+
+  /** Explicitly creates and selects a tab; popup adoption is a separate capability. */
+  createTab(url = "about:blank"): Promise<string> {
+    if (url !== "about:blank") browserUrl(url);
+    return this.exclusive(async () => {
+      if (this.handles.size >= 32) throw new BrowserHostError("浏览器标签数量达到上限。");
+      const previous = this.page;
+      const mode = previous.state;
+      if (!["agent", "human", "fenced"].includes(mode)) throw new BrowserHostError("浏览器当前不能新建标签。");
+      await previous.release();
+      previous.presentation.view.setVisible(false);
+      const id = await this.addPage(url, mode === "agent");
+      if (mode === "human") await this.page.takeOver();
+      else if (mode === "fenced") await this.page.release();
+      return id;
+    });
+  }
+  selectTab(id: string): Promise<void> {
+    return this.exclusive(async () => {
+      const next = this.tabs.get(id);
+      if (!next) throw new BrowserHostError("浏览器标签不存在。");
+      if (id === this.selected) return;
+      const mode = this.page.state;
+      if (!["agent", "human", "fenced"].includes(mode)) throw new BrowserHostError("浏览器当前不能切换标签。");
+      await this.page.release();
+      this.page.presentation.view.setVisible(false);
+      this.selected = id;
+      next.presentation.view.setVisible(true);
+      if (mode === "agent") await next.grant();
+      else if (mode === "human") await next.takeOver();
+    });
+  }
+  closeTab(id: string): Promise<void> {
+    return this.exclusive(async () => {
+      const page = this.tabs.get(id);
+      if (!page) throw new BrowserHostError("浏览器标签不存在。");
+      const mode = this.page.state;
+      if (id === this.selected) await page.release();
+      await page.close();
+      this.tabs.delete(id);
+      this.handles.delete(id);
+      if (id !== this.selected) return;
+      const next = this.tabs.keys().next().value;
+      this.selected = next;
+      if (!next) {
+        await this.addPage(undefined, mode === "agent");
+        if (mode === "human") await this.page.takeOver();
+        else if (mode !== "agent") await this.page.release();
+      } else {
+        this.page.presentation.view.setVisible(true);
+        if (mode === "agent") await this.page.grant();
+        else if (mode === "human") await this.page.takeOver();
+      }
+    });
+  }
+  setBounds(bounds: BrowserBounds): void {
+    validateBounds(bounds);
+    this.options.bounds = bounds;
+    for (const page of this.tabs.values()) page.setBounds(bounds);
+  }
+  run(generation: string, command: BrowserCommand): Promise<BrowserResult> {
+    if (this.lifecycle || this.closing) throw new BrowserHostError("浏览器标签切换期间不可自动操作。");
+    return this.page.run(generation, command);
+  }
+  grant(): Promise<string> {
+    return this.exclusive(() => this.page.grant());
+  }
+  release(): Promise<void> {
+    return this.exclusive(() => this.page.release());
+  }
+  takeOver(): Promise<void> {
+    return this.exclusive(() => this.page.takeOver());
+  }
+  finishHuman(): Promise<{ agentId: string }> {
+    return this.exclusive(() => this.page.finishHuman());
+  }
+  close(): Promise<void> {
+    if (this.closed) return Promise.resolve();
+    if (this.closingWork) return this.closingWork;
+    this.closing = true;
+    // Defer cleanup only after installing the shared close promise; all entry points are already sealed.
+    this.closingWork = Promise.resolve()
+      .then(() => this.closeAll())
+      .finally(() => {
+        this.closingWork = undefined;
+      });
+    for (const page of this.tabs.values()) void page.takeOver().catch(() => undefined);
+    return this.closingWork;
+  }
+  private async closeAll(): Promise<void> {
+    // Revoke immediately, including a page whose creation/selection is still settling.
+    const stops = [...this.tabs.values()].map((page) => page.close());
+    const results = await Promise.allSettled([...stops, this.lifecycle]);
+    const failures = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    // Retry original handles as well, including a failed create which never returned a page.
+    const cleanup = await Promise.allSettled([...this.handles].map((id) => BrowserTabPage.closeOwned(id)));
+    const errors = cleanup.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (errors.length || failures.length)
+      throw new AggregateError(
+        [...failures, ...errors].map((r) => r.reason),
+        [
+          "浏览器标签尚未确认关闭。",
+          ...failures.map((r) => String(r.reason)),
+          ...errors.map((r) => String(r.reason)),
+        ].join(" "),
+      );
+    this.closed = true;
+    this.tabs.clear();
+    this.handles.clear();
+    BrowserViewHost.agents.delete(this.options.agentId);
+  }
 }
