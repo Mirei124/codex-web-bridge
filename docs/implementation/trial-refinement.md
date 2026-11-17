@@ -589,3 +589,21 @@ Root `/tmp/cwb-local-full-ui-coordinator-root.mjs`真实Electron45.2.3/preload/U
 D3a/b完成的范围为源码Electron owned可停后重建、Linux x64外部完整五文件安装及独立primary
 显式管理；当前AppImage的单binary不被伪装成安装源，本批没有重打发行包。macOS安装/DMG仍
 未完成，用户可用Mac只读环境不等于已完成Mac交付；D4 worker首聊联通及E浏览器tabs另批推进。
+
+### D4a：worker 原子首聊与默认设置后端固定桥（2026-11-17）
+
+新增 worker 固定 HTTP action 映射：首聊只调用 A 批 `/conversation-starts` 原子服务，
+外层 requestId 必须与原首聊 id 一致，独立 conversationId/executionId 保留；默认设置和
+手动标题分别复用原设备偏好 CAS 与标题 CAS。目录只接受当前连接/设备/实例的 cwd
+selectionId，拒绝 renderer 直接提交路径；既有 worker role 与 instance fencing 不放宽。
+
+本地 journal 仅保存原 identity、映射意图 hash 与安全结果引用，不保存首消息/标题/目录。
+重复原 ID 不重发；失 ACK 保留 unknown，显式重连后仅 GET 原回执，核对原始完整 intent
+hash 才将本地记录确认。not_found 仍不证明未提交。原始核对后才对显示正文/标题脱敏，
+短 SSH 密码不改写 Agent ID 或路径。默认读取严格验证固定偏好与三项原生默认路径 DTO。
+
+真实 HTTP worker fixture 的原子首聊/失 ACK/重复不重放/重连只读核对/手动改名 CAS 和
+短密码投影回归通过；相关 runtime 27 条、service 15 条共 42 条通过，Core 构建与 Server
+类型检查通过。本检查点仅完成 Server 后端协议与 HTTP 路由；Electron/Dashboard 窄桥、
+共享 worker 首聊与设置/改名 UI 尚待 D4b，不以主 Server A 批界面代替。未重打发行包，
+E 浏览器 tabs 未开始。

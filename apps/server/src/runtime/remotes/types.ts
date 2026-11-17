@@ -171,6 +171,9 @@ export const remoteActions = [
   "createAgent",
   "createEngineConfiguration",
   "bindEngineConfiguration",
+  "startConversation",
+  "renameConversation",
+  "saveWorkbenchPreferences",
   "createConversation",
   "changeDirectory",
   "sendMessage",
@@ -214,7 +217,10 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
     !/^[-_A-Za-z0-9]+$/.test(value.target) ||
     typeof value.requestHash !== "string" ||
     !/^[a-f0-9]{64}$/.test(value.requestHash) ||
-    ((value.action === "createProject" || value.action === "updateProject" || value.nativeRequestHash !== undefined) &&
+    ((value.action === "createProject" ||
+      value.action === "updateProject" ||
+      value.action === "startConversation" ||
+      value.nativeRequestHash !== undefined) &&
       (typeof value.nativeRequestHash !== "string" || !/^[a-f0-9]{64}$/.test(value.nativeRequestHash))) ||
     !["sending", "accepted", "rejected", "unknown"].includes(value.state as string) ||
     !text(value.createdAt, 40) ||

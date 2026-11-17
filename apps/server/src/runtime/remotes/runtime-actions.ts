@@ -142,6 +142,65 @@ export function nativeAction(
         target: parameter!,
       };
     }
+    case "startConversation": {
+      const value = object(input, [
+        "id",
+        "conversationId",
+        "executionId",
+        "agentId",
+        "projectId",
+        "selectionId",
+        "preferencesRevision",
+        "input",
+      ]);
+      for (const key of ["id", "conversationId", "executionId"]) needId(value[key]);
+      if (
+        (value.agentId !== undefined && !id(value.agentId)) ||
+        (value.projectId !== undefined && !id(value.projectId)) ||
+        (value.selectionId !== undefined && !uuid(value.selectionId)) ||
+        (value.preferencesRevision !== undefined &&
+          (!Number.isSafeInteger(value.preferencesRevision) || (value.preferencesRevision as number) < 0)) ||
+        typeof value.input !== "string" ||
+        !value.input.trim() ||
+        value.input.length > 1_000_000
+      )
+        throw new RemoteError("首消息参数无效。", 400);
+      const { selectionId, ...rest } = value;
+      return {
+        path: "/conversation-starts",
+        body: { ...rest, ...(selectionId === undefined ? {} : { cwd: selectedPath?.(selectionId as string) }) },
+        target: needId(value.id),
+      };
+    }
+    case "renameConversation": {
+      const value = object(input, ["expectedRevision", "title"]);
+      if (
+        !Number.isSafeInteger(value.expectedRevision) ||
+        (value.expectedRevision as number) < 0 ||
+        typeof value.title !== "string" ||
+        !value.title.trim() ||
+        value.title.length > 120
+      )
+        throw new RemoteError("会话标题参数无效。", 400);
+      return { path: `/conversations/${encodeURIComponent(needId(parameter))}/title`, body: value, target: parameter! };
+    }
+    case "saveWorkbenchPreferences": {
+      const value = object(input, ["expectedRevision", "defaultAgentId", "selectionId", "onboardingHandled"]);
+      if (
+        !Number.isSafeInteger(value.expectedRevision) ||
+        (value.expectedRevision as number) < 0 ||
+        (value.defaultAgentId !== null && !id(value.defaultAgentId)) ||
+        !uuid(value.selectionId) ||
+        typeof value.onboardingHandled !== "boolean"
+      )
+        throw new RemoteError("默认设置参数无效。", 400);
+      const { selectionId, ...rest } = value;
+      return {
+        path: "/workbench-preferences",
+        body: { ...rest, defaultCwd: selectedPath?.(selectionId as string) },
+        target: "preferences",
+      };
+    }
     case "createConversation": {
       const outer = object(input, ["conversation"]),
         value = object(outer.conversation, ["id", "agentId", "projectId", "title", "selectionId"]);
@@ -200,6 +259,15 @@ export function nativeAction(
 }
 export function validNativeResult(action: RemoteAction, target: string, value: unknown): boolean {
   if (!record(value)) return false;
+  if (action === "startConversation") return conversationStartReply(value, target);
+  if (action === "saveWorkbenchPreferences") return preferencesReply(value);
+  if (action === "renameConversation")
+    return (
+      value.id === target &&
+      id(value.agentId) &&
+      typeof value.title === "string" &&
+      Number.isSafeInteger(value.titleRevision)
+    );
   if (action === "createGroupBinding")
     return (
       value.id === target &&
@@ -267,6 +335,13 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
   );
 }
 export function resultRef(value: Record<string, unknown>): RemoteResultRef {
+  if (record(value.intent) && typeof value.intent.id === "string" && conversationStartReply(value, value.intent.id))
+    return {
+      id: value.execution.id,
+      conversationId: value.conversation.id,
+      agentId: value.conversation.agentId,
+      state: "accepted",
+    };
   if (projectMutationReply(value)) return { id: value.project.id, revision: value.project.revision };
   const reference: Record<string, unknown> = {};
   for (const key of ["id", "agentId", "conversationId", "configurationId"])
@@ -295,4 +370,67 @@ export function resultRef(value: Record<string, unknown>): RemoteResultRef {
       reference[key] = value[key];
   if (typeof value.responded === "boolean") reference.responded = value.responded;
   return reference;
+}
+
+export function preferencesReply(value: unknown): boolean {
+  return (
+    record(value) &&
+    Object.keys(value).sort().join(",") === "defaultAgentId,defaultCwd,onboardingHandled,revision" &&
+    Number.isSafeInteger(value.revision) &&
+    (value.revision as number) >= 0 &&
+    (value.defaultAgentId === null || id(value.defaultAgentId)) &&
+    typeof value.defaultCwd === "string" &&
+    isAbsolute(value.defaultCwd) &&
+    value.defaultCwd.length <= 4096 &&
+    typeof value.onboardingHandled === "boolean"
+  );
+}
+export function conversationStartReply(
+  value: unknown,
+  target: string,
+): value is import("@cwb/runtime-core").ConversationStartReceipt & { state: "accepted" } {
+  if (
+    !record(value) ||
+    Object.keys(value).sort().join(",") !== "conversation,execution,intent,resolved,state" ||
+    Buffer.byteLength(JSON.stringify(value), "utf8") > 6_000_000 ||
+    value.state !== "accepted" ||
+    !record(value.intent) ||
+    !record(value.resolved) ||
+    !record(value.conversation) ||
+    !record(value.execution)
+  )
+    return false;
+  const { intent, resolved, conversation, execution } = value;
+  return (
+    Object.keys(intent).every((key) =>
+      ["id", "conversationId", "executionId", "agentId", "projectId", "cwd", "preferencesRevision", "input"].includes(
+        key,
+      ),
+    ) &&
+    intent.id === target &&
+    id(intent.conversationId) &&
+    id(intent.executionId) &&
+    typeof intent.input === "string" &&
+    !!intent.input.trim() &&
+    intent.input.length <= 1_000_000 &&
+    resolved.id === intent.conversationId &&
+    conversation.id === intent.conversationId &&
+    execution.id === intent.executionId &&
+    execution.conversationId === conversation.id &&
+    execution.agentId === conversation.agentId &&
+    resolved.agentId === conversation.agentId &&
+    resolved.cwd === conversation.cwd &&
+    resolved.projectId === conversation.projectId &&
+    id(conversation.agentId) &&
+    typeof conversation.cwd === "string" &&
+    isAbsolute(conversation.cwd) &&
+    (intent.agentId === undefined || intent.agentId === conversation.agentId) &&
+    (intent.projectId === undefined || intent.projectId === conversation.projectId) &&
+    (intent.cwd === undefined || intent.cwd === conversation.cwd) &&
+    typeof conversation.title === "string" &&
+    Number.isSafeInteger(conversation.titleRevision) &&
+    ["queued", "running", "retrying", "completed", "failed", "cancelled", "paused", "unknown"].includes(
+      execution.status as string,
+    )
+  );
 }

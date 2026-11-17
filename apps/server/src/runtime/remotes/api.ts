@@ -103,6 +103,22 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     required: ["instanceId"],
     properties: { instanceId: params.properties.id },
   };
+  app.get<{ Params: { id: string }; Querystring: { instanceId: string } }>(
+    "/remote-hosts/:id/runtime/workbench-preferences",
+    async (request) => {
+      const q = body(request.query, ["instanceId"]);
+      if (!uuid(q.instanceId)) throw new RemoteError("实例 ID 无效。", 400);
+      return remotes.runtimeWorkbenchPreferences(request.params.id, q.instanceId);
+    },
+  );
+  app.get<{ Params: { id: string; requestId: string }; Querystring: { instanceId: string } }>(
+    "/remote-hosts/:id/runtime/conversation-starts/:requestId",
+    async (request) => {
+      const q = body(request.query, ["instanceId"]);
+      if (!uuid(q.instanceId)) throw new RemoteError("实例 ID 无效。", 400);
+      return remotes.runtimeConversationStartReceipt(request.params.id, q.instanceId, request.params.requestId);
+    },
+  );
   const resourceId = { type: "string", pattern: "^[-_A-Za-z0-9]{1,100}$" };
   const targetParams = (key: string) => ({
     type: "object",
@@ -476,6 +492,17 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     ["/agents", "createAgent", ["agent"]],
     ["/engine-configurations", "createEngineConfiguration", ["configuration"]],
     ["/agents/:agentId/engine-configuration", "bindEngineConfiguration", ["configurationId"], "agentId"],
+    [
+      "/conversation-starts",
+      "startConversation",
+      ["id", "conversationId", "executionId", "agentId", "projectId", "selectionId", "preferencesRevision", "input"],
+    ],
+    [
+      "/workbench-preferences",
+      "saveWorkbenchPreferences",
+      ["expectedRevision", "defaultAgentId", "selectionId", "onboardingHandled"],
+    ],
+    ["/conversations/:conversationId/title", "renameConversation", ["expectedRevision", "title"], "conversationId"],
     ["/conversations", "createConversation", ["conversation"]],
     ["/conversations/:conversationId/directory", "changeDirectory", ["selectionId"], "conversationId"],
     ["/executions", "sendMessage", ["execution"]],

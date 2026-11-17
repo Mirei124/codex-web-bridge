@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { SshConnection, CommandResult } from "@cwb/remote-runtime";
 import { RuntimeStorage } from "@cwb/storage/runtime";
+import { configureFixtureAgent } from "../engine-configuration/test-fixture.js";
 import { RuntimeService } from "../service.js";
 import { buildRuntimeApi } from "../api.js";
 import { HostKeyError } from "./host-key.js";
@@ -31,6 +32,8 @@ async function setup(
     service = new RuntimeService({
       store,
       instanceId,
+      // This fixture exercises worker transport, never an auxiliary native model.
+      titleFactory: () => ({ completion: Promise.resolve({ cancelled: true }), cancel: async () => {} }),
       agentDataDirectory: join(remoteDir, "agents"),
       adapterFactory: () => ({
         id: "codex",
@@ -1102,3 +1105,112 @@ it.each([{ role: "primary" }, { instanceId: randomUUID() }, { extra: "private-re
     });
   },
 );
+it("routes atomic first chat, device defaults and title CAS without replaying an unknown request", async () => {
+  const f = await setup();
+  f.service.createAgent({ id: "first-agent", engine: "codex" });
+  configureFixtureAgent(f.service, "first-agent");
+  const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  const preferences = await f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), "saveWorkbenchPreferences", {
+    expectedRevision: 0,
+    defaultAgentId: "first-agent",
+    selectionId: selection.selectionId,
+    onboardingHandled: true,
+  });
+  expect(preferences.operation.state).toBe("accepted");
+  const defaults = await f.manager.runtimeWorkbenchPreferences(f.hostId, f.instanceId);
+  expect(defaults.preferences).toMatchObject({ defaultAgentId: "first-agent", defaultCwd: f.directory });
+  const id = randomUUID(),
+    conversationId = randomUUID(),
+    executionId = randomUUID();
+  const intent = { id, conversationId, executionId, preferencesRevision: 1, input: "original private first message" };
+  const nativeFetch = globalThis.fetch;
+  let nativeFailure = "";
+  let posts = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const response = await nativeFetch(input, init);
+    if (String(input).endsWith("/conversation-starts") && init?.method === "POST") {
+      posts++;
+      if (!response.ok) nativeFailure = `native response ${response.status}: ${await response.text()}`;
+      throw new Error("lost ACK after commit");
+    }
+    return response;
+  });
+  const unknown = await f.manager.mutateRuntime(f.hostId, f.instanceId, id, "startConversation", intent);
+  expect(nativeFailure).toBe("");
+  expect(unknown.operation.state).toBe("unknown");
+  expect(f.store.conversations().find((value) => value.id === conversationId)).toMatchObject({
+    agentId: "first-agent",
+    cwd: f.directory,
+  });
+  const duplicate = await f.manager.mutateRuntime(f.hostId, f.instanceId, id, "startConversation", intent);
+  expect(duplicate.operation.state).toBe("unknown");
+  expect(posts).toBe(1);
+  await expect(
+    f.manager.mutateRuntime(f.hostId, f.instanceId, id, "startConversation", { ...intent, input: "different" }),
+  ).rejects.toThrow();
+  await f.manager.connect(f.hostId, "fixture-ssh-password");
+  const receipt = await f.manager.runtimeConversationStartReceipt(f.hostId, f.instanceId, id);
+  expect(receipt).toMatchObject({ state: "accepted", intent, execution: { id: executionId } });
+  expect(f.manager.runtimeOperations(f.hostId, f.instanceId).find((op) => op.requestId === id)?.state).toBe("accepted");
+  expect(posts).toBe(1);
+  const titleRevision = f.store.conversations().find((value) => value.id === conversationId)!.titleRevision!;
+  const renamed = await f.manager.mutateRuntime(
+    f.hostId,
+    f.instanceId,
+    randomUUID(),
+    "renameConversation",
+    { expectedRevision: titleRevision, title: "Manual title" },
+    conversationId,
+  );
+  expect(renamed.operation.state).toBe("accepted");
+  const stale = await f.manager.mutateRuntime(
+    f.hostId,
+    f.instanceId,
+    randomUUID(),
+    "renameConversation",
+    { expectedRevision: titleRevision, title: "Stale title" },
+    conversationId,
+  );
+  expect(stale.operation).toMatchObject({ state: "rejected", statusCode: 409 });
+  expect(f.store.conversations().find((value) => value.id === conversationId)?.title).toBe("Manual title");
+  expect(JSON.stringify(f.manager.runtimeOperations(f.hostId))).not.toContain(intent.input);
+  await expect(
+    f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), "startConversation", {
+      ...intent,
+      id: randomUUID(),
+      cwd: f.directory,
+    }),
+  ).rejects.toMatchObject({ statusCode: 400 });
+});
+it("validates raw first-chat identity before redacting only display text and keeps native paths exact", async () => {
+  const f = await setup("a");
+  f.service.createAgent({ id: "agent-a", engine: "codex" });
+  configureFixtureAgent(f.service, "agent-a");
+  const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  const id = randomUUID();
+  const intent = {
+    id,
+    conversationId: randomUUID(),
+    executionId: randomUUID(),
+    agentId: "agent-a",
+    selectionId: selection.selectionId,
+    input: "a private display message",
+  };
+  const reply = await f.manager.mutateRuntime(f.hostId, f.instanceId, id, "startConversation", intent);
+  expect(reply.operation.state).toBe("accepted");
+  expect(reply.result).toMatchObject({
+    intent: {
+      id,
+      agentId: "agent-a",
+      cwd: f.directory,
+      input: "[已隐藏] priv[已隐藏]te displ[已隐藏]y mess[已隐藏]ge",
+    },
+    conversation: { agentId: "agent-a", cwd: f.directory },
+  });
+  const read = await f.manager.runtimeConversationStartReceipt(f.hostId, f.instanceId, id);
+  expect(read).toMatchObject({ state: "accepted", intent: { id, agentId: "agent-a", cwd: f.directory } });
+  expect(JSON.stringify(read)).not.toContain('"input":"a private display message"');
+  expect(await f.manager.runtimeConversationStartReceipt(f.hostId, f.instanceId, randomUUID())).toEqual({
+    state: "not_found",
+  });
+});

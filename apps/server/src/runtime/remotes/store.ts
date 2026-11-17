@@ -237,16 +237,19 @@ export class RemoteHostStore {
     return operation;
   }
   confirmRuntimeProject(requestId: string, nativeRequestHash: string, reference: RemoteResultRef) {
+    return this.confirmRuntimeIntent(requestId, nativeRequestHash, reference);
+  }
+  confirmRuntimeIntent(requestId: string, nativeRequestHash: string, reference: RemoteResultRef) {
     const { document, hash } = this.load(),
       index = document.runtimeOperations?.findIndex((op) => op.requestId === requestId) ?? -1;
-    if (index < 0) throw new RemoteError("原项目请求不存在。", 404);
+    if (index < 0) throw new RemoteError("原请求不存在。", 404);
     const current = document.runtimeOperations![index];
     if (
-      !["createProject", "updateProject"].includes(current.action) ||
+      !["createProject", "updateProject", "startConversation"].includes(current.action) ||
       current.nativeRequestHash !== nativeRequestHash ||
       current.state === "rejected"
     )
-      throw new RemoteError("原项目请求未通过意图核对。", 409);
+      throw new RemoteError("原请求未通过意图核对。", 409);
     if (current.state === "accepted") return current;
     const { error: _error, ...rest } = current,
       operation: RemoteMutation = {
@@ -255,7 +258,7 @@ export class RemoteHostStore {
         updatedAt: new Date().toISOString(),
         resultRef: reference,
       };
-    if (!validMutation(operation)) throw new RemoteError("项目核对记录无效。", 422);
+    if (!validMutation(operation)) throw new RemoteError("原意图核对记录无效。", 422);
     document.runtimeOperations![index] = operation;
     this.file.save(document, hash);
     return operation;
