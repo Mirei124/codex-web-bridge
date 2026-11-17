@@ -229,5 +229,13 @@ it("sends the private browser proof only on fixed owned-local human-control path
     capability,
   );
   await f.connection.call("GET", "/snapshot");
-  expect(f.requests.map((value) => value.browserControl)).toEqual([undefined, capability, undefined]);
+  await f.connection.postLocalBrowserControl(
+    "/browsers/agents/a/human-sessions/control",
+    { action: "open", sessionId: "manual", expectedRevision: 1 },
+    capability,
+  );
+  await expect(
+    f.connection.postLocalBrowserControl("/browsers/agents/a/human-sessions/other", {}, capability),
+  ).rejects.toMatchObject({ statusCode: 403 });
+  expect(f.requests.map((value) => value.browserControl)).toEqual([undefined, capability, undefined, capability]);
 });

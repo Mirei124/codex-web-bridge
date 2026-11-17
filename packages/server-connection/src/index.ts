@@ -141,7 +141,7 @@ export class ServerConnection {
     if (
       !(new URL(this.origin).protocol === "http:" && new URL(this.origin).hostname === "127.0.0.1") ||
       !/^[A-Za-z0-9_-]{43}$/.test(capability) ||
-      !/^\/browsers\/agents\/[a-zA-Z0-9_-]{1,100}\/(?:takeovers(?:\/[a-zA-Z0-9_-]{1,100}\/finish)?|review-confirmations|operations\/[a-zA-Z0-9_-]{1,100}\/reconcile)$/.test(
+      !/^\/browsers\/agents\/[a-zA-Z0-9_-]{1,100}\/(?:takeovers(?:\/[a-zA-Z0-9_-]{1,100}\/finish)?|human-sessions\/control|review-confirmations|operations\/[a-zA-Z0-9_-]{1,100}\/reconcile)$/.test(
         path,
       )
     )

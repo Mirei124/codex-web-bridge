@@ -917,3 +917,15 @@ Server activeOwner / cancelled 检查及 generation CAS 回执收敛，并要求
 实际 Electron 45.2.3 `/tmp/cwb-popup-agent-recovery.mjs` 验证选中登录 popup
 自关后返回 opener 且 fenced、旧代次不可 snapshot，显式选页后才产生新 generation，
 保留真实 opener、session 隔离和 sandbox，严格关闭退出0。未调用外部模型。
+
+## E5c：正式 owned 入口的人工控制路径修复
+
+真实 CLI 验收发现 `ServerConnection.postLocalBrowserControl` 的固定路径白名单遗漏
+`human-sessions/control`，导致正式 owned RuntimeHost 的手动浏览/交给 Agent 被403
+拒绝；E3/E4 原生夹具自行组装私有 HTTP 请求，未经过这一生产层，因此此前覆盖不足。
+补入唯一固定路径，仍要求 owned loopback IPC capability，其他路径保持拒绝。
+
+ServerConnection 10 项真实 HTTP / SSE 回归通过，新增人工路径携带私有 proof、
+普通 GET 不携带和相似路径拒绝断言；包构建通过。sandbox 首跑本地 listen EPERM，
+允许 loopback 后原样通过。正式 RuntimeHost、真实 Codex CLI 和 Electron 的群私有
+通知已通过，Claude 同范围验证由后续验收记录补齐。
