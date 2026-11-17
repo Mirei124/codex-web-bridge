@@ -473,3 +473,17 @@ Root `/tmp/cwb-install-ui-fixture-root.mjs` 实际Dashboard/Chromium加隔离Ope
 Server、HOME及专用Docker SSH/SFTP容器和上下文全部关闭删除。
 
 D2已完成；D3独立本机管理、D4worker首聊、E浏览器tabs仍待后续检查点，不自动开始或重打发行包。
+
+### D3 开始前：owned 停止/重启语义确认（2026-11-17，尚未实现）
+
+用户明确选择保留 Electron 管理界面，允许停止后重新启动自有 Server。覆盖原“只能
+退出时停止”的限制：显式 stop 先阻止新工作，确认原 Server/browser/Presenter/IPC 全部
+关闭后才显示 stopped；失败保持原对象/代次可重试并拒新 provider。显式 start 重建新的
+RuntimeHost、Controller 和 Presenter，通过稳定 facade 保留窄桥入口，旧事件/回执及源
+授权按代次失效，多次点击不重复 spawn。普通 attached 退出只 detach，独立 primary
+显式管理和 app quit owned 严格收尾仍保持，不引入任意远端主 Server 热切换。
+
+D3 先实现代次/生命周期底座，再 Electron-main 离线独立管理固定能力和共享UI入口。
+本批先使用用户显式选择的外部 Linux x64 正式五文件包；当前 AppImage 内部 executable
+不是完整安装源，不拼凑原始声明。不在 Electron main 加载 SQLite，不把 token/本机绑定
+路径或凭据回传 renderer；Dashboard 不获离线本机管理能力。macOS 安装/打包仍另行验证。

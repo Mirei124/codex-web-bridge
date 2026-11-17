@@ -205,3 +205,22 @@ Server 单文件封装 Node 运行时、SQLite 原生资源和必要服务端 SD
 CLI、其安装与原生账号登录由用户准备；应用仍仅显式导入并自主管理配置，不自动下载
 引擎或代替用户登录。先完成 Linux x64 正式构建和独立运行验收，再分别处理 macOS
 arm64、Dashboard WebUI 与 Electron 平台包，不由 Linux 成功推定其他交付物完成。
+
+## 后续确认：自有 Server 停止后保留 Electron 管理界面（2026-11-17）
+
+用户明确选择：
+
+> 保留 Electron 管理界面，允许停止后重新启动自有 Server
+
+因此，自有 Server 可由专用本机管理入口显式停止，而非只能通过退出 Electron 停止。
+停止必须严格确认原 RuntimeHost、浏览器页面、IPC 和原生展示资源关闭，成功后才显示
+stopped；失败保留原代次并允许重试，不能先替换宿主或伪造停止证明。重启创建新的
+RuntimeHost、Controller 和 Presenter，不复用已停止的对象；旧请求、事件、来源授权及
+回执必须按代次隔离，重复点击不能重复启动。
+
+管理界面在主 Server 离线时仍可使用，但不放宽其它工作台写操作的 ready 门禁。该确认
+不引入远端 Primary 热切换，也不改变 attached 普通断开不停止独立 Server 的语义。
+明确退出 Electron 时，其自有 Server 和本机浏览器仍必须严格停止。独立本机 primary
+的显式管理与 owned 生命周期区分，不能因地址是本机就推断拥有它。
+
+此处记录产品决定；本机管理与 owned 重启实现仍需后续独立验证，不作为已上线证明。

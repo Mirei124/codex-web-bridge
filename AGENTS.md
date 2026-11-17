@@ -75,7 +75,11 @@ Web request, packaging, deployment, or settings behavior.
   Do not implement standalone Chromium hosting or cross-client control handoff.
   Losing Electron fences browser commands and preserves unknown results; never auto
   replay operations or continue a cancelled execution. Independent Servers survive
-  client exit; an Electron-owned Server stops only after confirmed Electron exit.
+  client exit. An Electron-owned Server may be explicitly stopped and restarted while
+  its Electron management window remains open. Confirm the old Server, browser and
+  presenter closure before reporting stopped or constructing a new host generation;
+  failure stays retryable and blocks replacement. Confirmed Electron exit still
+  strictly stops its owned Server. This supersedes the earlier exit-only stop rule.
   Independent primary Servers publish a private local binding descriptor; Electron must
   explicitly select it alongside the HTTP connection descriptor. Only the authenticated
   Node IPC path grants native browser control; renderer state contains a capability
