@@ -930,7 +930,15 @@ export class RuntimeService {
       const normalized = normalizeTrace(
         observation,
         { conversationId: execution.conversationId, agentId: execution.agentId },
-        (text) => redact(text, profile, secrets),
+        (text) =>
+          new SecretOutput([
+            ...secrets,
+            ...(profile.authentication.kind === "api-key"
+              ? [profile.authentication.key]
+              : profile.authentication.kind === "chatgpt"
+                ? [profile.authentication.accessToken]
+                : []),
+          ]).push(text, observation.state === "completed" || observation.state === "failed"),
       );
       return this.store.traces.save(normalized, observation.eventId);
     });

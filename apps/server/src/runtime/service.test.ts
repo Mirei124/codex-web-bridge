@@ -34,6 +34,74 @@ afterEach(async () => {
 const flush = async () => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 };
+it("withholds split secret prefixes from running and unknown trace snapshots before SQLite and WAL writes", async () => {
+  const f = await setup();
+  await f.create();
+  const secret = "CANARY_TRACE_STREAM_WITHHELD_PRIVATE_VALUE",
+    prefix = secret.slice(0, 24);
+  configureFixtureAgent(f.service, "a", secret);
+  await f.post("/executions", { id: "e", conversationId: "c", input: "run" });
+  await flush();
+  const callbacks = f.callbacks();
+  await callbacks.sessions.save("c", "thread");
+  await callbacks.onTurnStarted!("e", "thread", "turn");
+  const identity = {
+    executionId: "e",
+    attempt: 1,
+    nativeThreadId: "thread",
+    nativeTurnId: "turn",
+    revision: 1,
+    state: "running" as const,
+  };
+  const assertPrivate = async () => {
+    const bytes = (await readFile(f.path)).toString("utf8") + (await readFile(f.path + "-wal")).toString("utf8");
+    expect(bytes).not.toContain(prefix);
+    expect(JSON.stringify(f.service.tracePage("c"))).not.toContain(prefix);
+  };
+  callbacks.onTrace!({ ...identity, itemId: "r", eventId: "r1", kind: "reasoning", text: `thinking ${prefix}` });
+  callbacks.onTrace!({
+    ...identity,
+    itemId: "tool",
+    eventId: "t1",
+    kind: "tool",
+    toolKind: "command",
+    input: `command ${prefix}`,
+    output: `output ${prefix}`,
+  });
+  await assertPrivate();
+  callbacks.onTrace!({
+    ...identity,
+    itemId: "r",
+    eventId: "r2",
+    revision: 2,
+    kind: "reasoning",
+    text: `thinking ${secret} finished`,
+  });
+  callbacks.onTrace!({
+    ...identity,
+    itemId: "tool",
+    eventId: "t2",
+    revision: 2,
+    kind: "tool",
+    toolKind: "command",
+    state: "completed",
+    input: `command ${secret} finished`,
+    output: `output ${secret} finished`,
+  });
+  await assertPrivate();
+  callbacks.onTrace!({
+    ...identity,
+    itemId: "r",
+    eventId: "r3",
+    revision: 3,
+    state: "unknown",
+    kind: "reasoning",
+    text: `cancelled ${prefix}`,
+  });
+  await assertPrivate();
+  f.starts[0]!.result.resolve({ cancelled: true });
+  await flush();
+});
 it("persists only exact active trace identities with pre-storage redaction and metadata-only notifications", async () => {
   const f = await setup();
   await f.create();
