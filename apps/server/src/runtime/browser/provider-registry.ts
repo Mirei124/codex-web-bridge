@@ -128,6 +128,12 @@ export class BrowserProviderRegistry {
       finish: (request) => call("finish", () => source.finish(request), request),
       inspect: (request) => call("inspect", () => source.inspect(request), request),
       close: () => call("close", () => source.close()),
+      ...(typeof source.human === "function"
+        ? {
+            human: (request: Parameters<NonNullable<BrowserHostPort["human"]>>[0], inspect: boolean) =>
+              call("human", () => source.human!(request, inspect), request),
+          }
+        : {}),
       ...(typeof command.runCommand === "function" && typeof command.inspectCommand === "function"
         ? {
             runCommand: (request: Parameters<BrowserCommandHostPort["runCommand"]>[0]) =>

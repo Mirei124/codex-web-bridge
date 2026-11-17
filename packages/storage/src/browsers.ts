@@ -4,6 +4,7 @@ import type {
   BrowserContinuation,
   BrowserCommandIntent,
   BrowserReviewConfirmation,
+  BrowserHumanSession,
 } from "@cwb/runtime-core";
 import type { SqliteDatabase } from "./sqlite.js";
 
@@ -14,6 +15,9 @@ export class BrowserLedger {
     private readonly transact: <T>(operation: () => T) => T,
   ) {
     db.exec(`
+      CREATE TABLE IF NOT EXISTS runtime_browser_human_sessions(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES runtime_agents(id),revision INTEGER NOT NULL,payload TEXT NOT NULL);
+      CREATE UNIQUE INDEX IF NOT EXISTS runtime_browser_human_active ON runtime_browser_human_sessions(agent_id) WHERE json_extract(payload,'$.phase') != 'closed';
+      CREATE TABLE IF NOT EXISTS runtime_browser_human_requests(id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES runtime_browser_human_sessions(id),payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_browser_reviewed_leases(scope TEXT PRIMARY KEY,proof_id TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_browser_review_confirmations(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES runtime_agents(id),payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_browser_commands(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,request_id TEXT NOT NULL,agent_id TEXT NOT NULL REFERENCES runtime_agents(id),lease_id TEXT NOT NULL,generation TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(execution_id,attempt,request_id));
@@ -28,6 +32,61 @@ export class BrowserLedger {
   }
   atomic<T>(operation: () => T): T {
     return this.transact(operation);
+  }
+  humanSession(id: string): BrowserHumanSession | undefined {
+    return this.read("SELECT payload FROM runtime_browser_human_sessions WHERE id=?", id);
+  }
+  humanSessions(): BrowserHumanSession[] {
+    return (
+      this.db.prepare("SELECT payload FROM runtime_browser_human_sessions ORDER BY rowid").all() as {
+        payload: string;
+      }[]
+    ).map((row) => JSON.parse(row.payload));
+  }
+  activeHumanSession(agentId: string): BrowserHumanSession | undefined {
+    return this.read(
+      "SELECT payload FROM runtime_browser_human_sessions WHERE agent_id=? AND json_extract(payload,'$.phase') != 'closed'",
+      agentId,
+    );
+  }
+  humanRequest(id: string): BrowserHumanSession | undefined {
+    return this.read("SELECT payload FROM runtime_browser_human_requests WHERE id=?", id);
+  }
+  saveHumanSession(value: BrowserHumanSession, expectedRevision: number): void {
+    this.atomic(() => {
+      if (value.request.sessionId !== value.id || value.request.agentId !== value.agentId)
+        throw Error("Human request does not belong to session");
+      if (value.revision !== expectedRevision + 1) throw Error("Human session revision must advance exactly once");
+      const old = this.humanSession(value.id),
+        request = this.humanRequest(value.request.id);
+      if (
+        expectedRevision === 0 &&
+        (value.request.kind !== "open" || value.request.id !== value.id || value.phase !== "opening")
+      )
+        throw Error("Human session must begin with an independent open intent");
+      if (
+        old &&
+        (old.agentId !== value.agentId || old.browserRevision !== value.browserRevision || old.phase === "closed")
+      )
+        throw Error("Human session identity changed or already closed");
+      if (request && JSON.stringify(request.request) !== JSON.stringify(value.request))
+        throw Error("Human request identity changed");
+      if (expectedRevision === 0)
+        this.db
+          .prepare("INSERT INTO runtime_browser_human_sessions(id,agent_id,revision,payload) VALUES(?,?,?,?)")
+          .run(value.id, value.agentId, value.revision, JSON.stringify(value));
+      else if (
+        this.db
+          .prepare("UPDATE runtime_browser_human_sessions SET revision=?,payload=? WHERE id=? AND revision=?")
+          .run(value.revision, JSON.stringify(value), value.id, expectedRevision).changes !== 1
+      )
+        throw Error("Human session CAS failed");
+      this.db
+        .prepare(
+          "INSERT INTO runtime_browser_human_requests(id,session_id,payload) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
+        )
+        .run(value.request.id, value.id, JSON.stringify(value));
+    });
   }
   continuation(id: string): BrowserContinuation | undefined {
     return this.read("SELECT payload FROM runtime_browser_continuations WHERE id=?", id);

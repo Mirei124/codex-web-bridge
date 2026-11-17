@@ -768,3 +768,29 @@ BrowserPage、BrowserClient、Presenter、ViewLayer 和 ViewHost：后台 Login 
 snapshot 夹具，不声称完成真实引擎任务与 Server 全链路或原生 OS 像素/输入隔离复验。
 首次夹具将 `window.open` 的 Window 返回值跨 CDP 序列化失败，改为返回布尔值后通过，
 属于夹具问题。没有重打发行包；E3 空闲人工浏览、E4 通知及完整登录弹窗自动返回仍未实现。
+
+## E3a：空闲人工浏览的独立持久身份与调度门禁
+
+本检查点只完成 Server 协调基础，尚未开放空闲人工浏览 UI 或可信本机 IPC/native
+实现。新增独立 `BrowserHumanSession` / request / receipt，完全不借用 execution、
+conversation 或 BrowserOwner，也不写 execution 外键。现有宿主未实现可选 trusted
+`human` port 时，开始请求明确拒绝且不创建 reservation；Server CLI 无宿主能力不变。
+
+Server 在 native dispatch 前持久 reservation；同 Agent 新自动 browser claim 被拒绝，
+其他 Agent 浏览器和原执行任务状态不受影响。开/关回执须核对原 session、request、
+provider、runtime 与 revision，只有确认 applied 才显示 human 或 closed；明确拒绝关闭
+仍保留 human。并发新 session、陈旧 revision 与重复身份换内容均拒绝。原 session /
+关闭 request 重复调用只读原结果，unknown 仅允许 inspect 原请求，不重发 native 操作。
+
+持久 ledger 保留请求与每 Agent 唯一未关闭 session，以 CAS 更新。服务重启和 provider
+失联保留 unknown；旧 runtime 不能向新宿主重放，迟到 applied 不能恢复人工状态。
+严格 detach / shutdown 只有宿主 close 成功才持久化 closed 与 stopProof；关闭失败仍保留
+reservation 并阻止新 claim。现有 execution takeover / continuation 语义不修改。
+
+Node 22.22.1 / ABI 127 下，相关 Server browser 与原 ledger 10 文件 78 项通过；随后
+追加的服务飞行中失联与独立 SQLite 文件重开/CAS/原子回滚两文件 7 项通过；Core /
+Storage 构建及 Server、Desktop、Web 类型检查通过。首次 sandbox
+广测因本地监听 EPERM 失败，在允许 loopback 的环境原样重跑通过，不放宽产品门禁。
+本批无 frontend 或原生入口，未进行 native 产品验收、未重打发行包。E3b 仍需实现独立
+trusted host IPC、原生人工开/关与 presenter 身份核对，再开放手动状态/结束入口；E4
+普通 FIFO 通知仍未实现，不宣称“交给 Agent”或已通知。

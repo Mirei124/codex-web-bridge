@@ -39,6 +39,7 @@ export interface BrowserOperation {
   readonly error?: string;
 }
 export interface BrowserSnapshot {
+  readonly humanSession?: BrowserHumanSession;
   readonly review?: import("./browser-commands.js").BrowserReviewSummary;
   readonly available: boolean;
   readonly state: BrowserState;
@@ -55,7 +56,33 @@ export interface BrowserHostPort {
   fence(request: BrowserControlRequest): Promise<BrowserControlReceipt>;
   finish(request: BrowserControlRequest): Promise<BrowserControlReceipt>;
   inspect(request: BrowserControlRequest): Promise<BrowserControlReceipt>;
+  /** Trusted local provider only; independent from execution leases. */
+  human?(request: BrowserHumanRequest, inspect: boolean): Promise<BrowserHumanReceipt>;
   close(): Promise<void>;
+}
+/** No execution/conversation identity: manual browsing must never manufacture a lease. */
+export interface BrowserHumanRequest {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly agentId: string;
+  readonly kind: "open" | "close";
+  readonly expectedRevision: number;
+  readonly hostInstanceId: string;
+  readonly runtimeInstanceId: string;
+}
+export interface BrowserHumanReceipt extends BrowserHumanRequest {
+  readonly state: "applied" | "not-applied" | "unknown";
+}
+export interface BrowserHumanSession {
+  readonly id: string;
+  readonly agentId: string;
+  readonly revision: number;
+  readonly browserRevision: number;
+  readonly request: BrowserHumanRequest;
+  readonly phase: "opening" | "human" | "closing" | "unknown" | "closed";
+  readonly receipt?: BrowserHumanReceipt;
+  readonly stopProof?: { readonly hostInstanceId: string; readonly runtimeInstanceId: string };
+  readonly error?: string;
 }
 export interface BrowserContinuation {
   readonly group?: {

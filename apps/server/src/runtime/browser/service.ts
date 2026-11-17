@@ -13,6 +13,9 @@ import type {
   BrowserSnapshot,
   BrowserState,
   BrowserContinuation,
+  BrowserHumanSession,
+  BrowserHumanRequest,
+  BrowserHumanReceipt,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeServiceError } from "../service-errors.js";
@@ -35,9 +38,18 @@ export class BrowserService {
   private unsubscribeHost?: () => void;
   private readonly settlements = new Map<string, Promise<void>>();
   private readonly flights = new Map<string, Promise<BrowserSnapshot>>();
+  private readonly humanFlights = new Map<string, Promise<BrowserHumanSession>>();
   constructor(private readonly options: Options) {
     this.providers = new BrowserProviderRegistry(options.host, options.instanceId);
     this.hostOnline = this.providers.available;
+    for (const session of options.store.browsers.humanSessions())
+      if (session.phase !== "closed")
+        this.saveHuman({
+          ...session,
+          revision: session.revision + 1,
+          phase: "unknown",
+          error: "上一服务的手动浏览结果待核对，不会重放。",
+        });
     for (const state of options.store.browsers.states())
       if (state.phase !== "idle")
         options.write(() =>
@@ -75,10 +87,15 @@ export class BrowserService {
     return this.providers.detach(
       hostInstanceId,
       async () => {
-        await Promise.allSettled([...this.flights.values(), ...this.settlements.values()]);
+        await Promise.allSettled([
+          ...this.flights.values(),
+          ...this.settlements.values(),
+          ...this.humanFlights.values(),
+        ]);
         await drainCommands();
       },
       () => {
+        this.closeHumanProof(hostInstanceId);
         for (const state of this.options.store.browsers.states())
           if (state.hostInstanceId === hostInstanceId && !stopped(state))
             this.save(
@@ -108,6 +125,7 @@ export class BrowserService {
       !stopped(state) &&
       (!this.hostOnline || state.hostInstanceId !== this.providers.host?.instanceId);
     return {
+      humanSession: this.options.store.browsers.activeHumanSession(agentId),
       available: this.providers.available && this.hostOnline && !this.sealed,
       review: this.review(agentId),
       state: unavailable
@@ -129,6 +147,8 @@ export class BrowserService {
     this.writable();
     this.agent(agentId);
     this.freeFlight(agentId);
+    if (this.options.store.browsers.activeHumanSession(agentId))
+      throw new RuntimeServiceError("该 Agent 正在手动浏览或等待核对，请先结束手动浏览。", 409);
     if (this.options.store.browsers.unresolvedCommands(agentId).length)
       throw new RuntimeServiceError("该 Agent 的网页操作仍待人工核对，不能创建新租约绕过。", 409);
     if (
@@ -162,6 +182,180 @@ export class BrowserService {
       runtimeInstanceId: this.options.instanceId,
     };
     return this.begin(state, request, "claiming");
+  }
+  /** Internal trusted-provider coordination. No HTTP/renderer entry point in this checkpoint. */
+  openHumanSession(
+    agentId: string,
+    input: { sessionId: string; expectedRevision: number },
+  ): Promise<BrowserHumanSession> {
+    this.writable();
+    this.agent(agentId);
+    if (!validId(input.sessionId) || !Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0)
+      throw new RuntimeServiceError("手动浏览参数无效。", 400);
+    const ledger = this.options.store.browsers,
+      old = ledger.humanSession(input.sessionId);
+    if (old) {
+      if (old.agentId !== agentId || old.browserRevision !== input.expectedRevision)
+        throw new RuntimeServiceError("手动浏览身份已用于不同内容。", 409);
+      return Promise.resolve(old);
+    }
+    this.freeFlight(agentId);
+    const state = this.snapshot(agentId).state;
+    if (!this.providers.host?.human) throw new RuntimeServiceError("当前可信宿主尚不支持空闲手动浏览。", 503);
+    if (
+      state.phase !== "idle" ||
+      state.revision !== input.expectedRevision ||
+      ledger.activeHumanSession(agentId) ||
+      ledger.unresolvedCommands(agentId).length
+    )
+      throw new RuntimeServiceError("浏览器已占用或状态待核对，不能开始手动浏览。", 409);
+    const request: BrowserHumanRequest = {
+      id: input.sessionId,
+      sessionId: input.sessionId,
+      agentId,
+      kind: "open",
+      expectedRevision: input.expectedRevision,
+      hostInstanceId: this.providers.host.instanceId,
+      runtimeInstanceId: this.options.instanceId,
+    };
+    const session: BrowserHumanSession = {
+      id: input.sessionId,
+      agentId,
+      browserRevision: state.revision,
+      revision: 1,
+      request,
+      phase: "opening",
+    };
+    this.saveHuman(session);
+    return this.runHuman(session, false);
+  }
+  closeHumanSession(
+    agentId: string,
+    input: { sessionId: string; requestId: string; expectedRevision: number },
+  ): Promise<BrowserHumanSession> {
+    this.writable();
+    if (!validId(input.requestId) || !validId(input.sessionId) || !Number.isSafeInteger(input.expectedRevision))
+      throw new RuntimeServiceError("手动浏览结束参数无效。", 400);
+    const ledger = this.options.store.browsers,
+      old = ledger.humanRequest(input.requestId),
+      session = ledger.humanSession(input.sessionId);
+    if (old) {
+      if (
+        old.id !== input.sessionId ||
+        old.agentId !== agentId ||
+        old.request.kind !== "close" ||
+        old.request.expectedRevision !== input.expectedRevision
+      )
+        throw new RuntimeServiceError("结束身份已用于不同内容。", 409);
+      return Promise.resolve(session!);
+    }
+    this.freeFlight(agentId);
+    if (
+      !session ||
+      session.agentId !== agentId ||
+      session.phase !== "human" ||
+      session.revision !== input.expectedRevision ||
+      !this.currentHumanHost(session.request)
+    )
+      throw new RuntimeServiceError("手动浏览身份或宿主已变化，请核对原记录。", 409);
+    const next: BrowserHumanSession = {
+      ...session,
+      revision: session.revision + 1,
+      phase: "closing",
+      receipt: undefined,
+      request: { ...session.request, id: input.requestId, kind: "close", expectedRevision: input.expectedRevision },
+      error: undefined,
+    };
+    this.saveHuman(next);
+    return this.runHuman(next, false);
+  }
+  inspectHumanSession(agentId: string, sessionId: string): Promise<BrowserHumanSession> {
+    this.writable();
+    const session = this.options.store.browsers.humanSession(sessionId);
+    if (!session || session.agentId !== agentId) throw new RuntimeServiceError("手动浏览记录不存在。", 404);
+    if (session.phase !== "unknown") return Promise.resolve(session);
+    this.freeFlight(agentId);
+    if (!this.currentHumanHost(session.request))
+      throw new RuntimeServiceError("原手动浏览宿主不可用，不能替换或重放。", 409);
+    return this.runHuman(session, true);
+  }
+  private currentHumanHost(request: BrowserHumanRequest): boolean {
+    return (
+      this.hostOnline &&
+      this.providers.available &&
+      this.providers.host?.instanceId === request.hostInstanceId &&
+      request.runtimeInstanceId === this.options.instanceId &&
+      !!this.providers.host.human
+    );
+  }
+  private runHuman(session: BrowserHumanSession, inspect: boolean): Promise<BrowserHumanSession> {
+    const flight = (async () => {
+      let receipt: BrowserHumanReceipt | undefined;
+      try {
+        const result = await timeout(
+          Promise.resolve().then(() =>
+            this.currentHumanHost(session.request) && !this.sealed
+              ? this.providers.host!.human!(structuredClone(session.request), inspect)
+              : undefined,
+          ),
+          "手动浏览回执待核对。",
+        );
+        if (
+          result &&
+          this.currentHumanHost(session.request) &&
+          !this.sealed &&
+          ["applied", "not-applied", "unknown"].includes(result.state) &&
+          Object.keys(result).every((key) => key === "state" || Object.hasOwn(session.request, key)) &&
+          Object.keys(session.request).every(
+            (key) => result[key as keyof BrowserHumanReceipt] === session.request[key as keyof BrowserHumanRequest],
+          )
+        )
+          receipt = result;
+      } catch {
+        /* Only native IO is uncertain; persistence errors propagate. */
+      }
+      const current = this.options.store.browsers.humanSession(session.id)!;
+      const phase =
+        receipt?.state === "applied"
+          ? session.request.kind === "open"
+            ? "human"
+            : "closed"
+          : receipt?.state === "not-applied"
+            ? session.request.kind === "open"
+              ? "closed"
+              : "human"
+            : "unknown";
+      const next: BrowserHumanSession = {
+        ...current,
+        revision: current.revision + 1,
+        phase,
+        receipt,
+        error: phase === "unknown" ? "手动浏览结果未确认；保留原身份，不会重放。" : undefined,
+      };
+      this.saveHuman(next);
+      return next;
+    })();
+    this.humanFlights.set(session.agentId, flight);
+    void flight
+      .finally(() => {
+        if (this.humanFlights.get(session.agentId) === flight) this.humanFlights.delete(session.agentId);
+      })
+      .catch(() => undefined);
+    return flight;
+  }
+  private saveHuman(session: BrowserHumanSession): void {
+    this.options.write(() => this.options.store.browsers.saveHumanSession(session, session.revision - 1));
+  }
+  private closeHumanProof(hostInstanceId: string): void {
+    for (const session of this.options.store.browsers.humanSessions())
+      if (session.phase !== "closed" && session.request.hostInstanceId === hostInstanceId)
+        this.saveHuman({
+          ...session,
+          revision: session.revision + 1,
+          phase: "closed",
+          error: undefined,
+          stopProof: { hostInstanceId, runtimeInstanceId: this.options.instanceId },
+        });
   }
   continuation(id: string): BrowserContinuation {
     const intent = this.options.store.browsers.continuation(id);
@@ -652,6 +846,14 @@ export class BrowserService {
   hostDisconnected(instanceId: string): void {
     if (instanceId !== this.providers.host?.instanceId) return;
     this.hostOnline = false;
+    for (const session of this.options.store.browsers.humanSessions())
+      if (session.phase !== "closed" && session.request.hostInstanceId === instanceId)
+        this.saveHuman({
+          ...session,
+          revision: session.revision + 1,
+          phase: "unknown",
+          error: "手动浏览宿主已断开，请核对原状态。",
+        });
     for (const state of this.options.store.browsers.states())
       if (state.hostInstanceId === instanceId && !stopped(state)) {
         const operation = state.actionId ? this.options.store.browsers.operation(state.actionId) : undefined;
@@ -672,13 +874,21 @@ export class BrowserService {
     const detach = this.providers.pendingDetach;
     if (detach) await Promise.allSettled([detach]);
     // A rejected detach is still rejected to its caller; this stop independently verifies the original host below.
-    const results = await Promise.allSettled([...this.flights.values()]);
+    const results = await Promise.allSettled([...this.flights.values(), ...this.humanFlights.values()]);
     const errors = results
       .filter((value): value is PromiseRejectedResult => value.status === "rejected")
       .map((value) => value.reason);
     const host =
       this.hostOnline || this.providers.host?.canCloseDisconnected === true ? this.providers.host : undefined;
     const owned = this.options.store.browsers.states().filter((state) => state.hostInstanceId && !stopped(state));
+    for (const session of this.options.store.browsers.humanSessions())
+      if (session.phase !== "closed" && session.phase !== "unknown")
+        this.saveHuman({
+          ...session,
+          revision: session.revision + 1,
+          phase: "unknown",
+          error: "手动浏览宿主停止尚待确认。",
+        });
     for (const state of owned)
       if (state.phase !== "fenced")
         this.save(
@@ -687,6 +897,12 @@ export class BrowserService {
         );
     if (owned.some((state) => !host || state.hostInstanceId !== host.instanceId))
       errors.push(new Error("旧浏览器宿主资源尚无停止证明，不能以缺失或不同宿主宣称已停止。"));
+    if (
+      this.options.store.browsers
+        .humanSessions()
+        .some((session) => session.phase !== "closed" && (!host || session.request.hostInstanceId !== host.instanceId))
+    )
+      errors.push(new Error("手动浏览宿主尚无停止证明。"));
     try {
       if (host) {
         const identity = host.instanceId;
@@ -695,6 +911,7 @@ export class BrowserService {
           "浏览器宿主停止未能确认。",
         );
         if (host.instanceId !== identity) throw new Error("Browser host changed during close");
+        this.closeHumanProof(identity);
         for (const state of this.options.store.browsers.states())
           if (state.hostInstanceId === identity && !stopped(state))
             this.save(
@@ -881,7 +1098,8 @@ export class BrowserService {
     this.options.write(() => this.options.store.browsers.save(state, revision, operation));
   }
   private freeFlight(agentId: string): void {
-    if (this.flights.has(agentId)) throw new RuntimeServiceError("浏览器控制仍在收尾，请读取原记录。", 409);
+    if (this.flights.has(agentId) || this.humanFlights.has(agentId))
+      throw new RuntimeServiceError("浏览器控制仍在收尾，请读取原记录。", 409);
   }
   private agent(agentId: string): void {
     if (!this.options.store.agents().some((agent) => agent.id === agentId))
