@@ -64,7 +64,7 @@ export interface DesktopState {
   browserControl?: "native" | "readonly";
   ownership?: "owned" | "attached";
   instanceId?: string;
-  status: "starting" | "ready" | "failed" | "stopping";
+  status: "starting" | "ready" | "failed" | "stopping" | "stopped";
   message?: string;
   serviceOnline?: boolean;
   remoteRecoveryOnly?: boolean;
