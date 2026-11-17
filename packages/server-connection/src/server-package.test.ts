@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtemp, writeFile, chmod, rm, symlink, readFile } from "node:fs/promises";
+import { mkdtemp, writeFile, chmod, rm, symlink, readFile, lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
@@ -118,4 +118,32 @@ describe("five-file Server package integrity", () => {
     await symlink(root, alias);
     await expect(validateServerPackage(alias)).rejects.toThrow();
   });
+});
+it("copies all five original files to an exclusive destination and preserves existing targets", async () => {
+  const { copyServerPackageToNewDirectory } = await import("./server-package.js");
+  const { root, files } = await fixture(),
+    destination = `${root}-installed`;
+  roots.push(destination);
+  const selected = await validateServerPackage(root),
+    installed = await copyServerPackageToNewDirectory(selected, destination);
+  expect(installed.bundleHash).toBe(selected.bundleHash);
+  for (const [name, bytes] of files) expect(await readFile(join(destination, name))).toEqual(bytes);
+  await expect(copyServerPackageToNewDirectory(selected, destination)).rejects.toMatchObject({ statusCode: 409 });
+  expect(await readFile(join(destination, "manifest.json"))).toEqual(files.get("manifest.json"));
+});
+
+it("rejects forged file descriptors before reserving or writing a destination", async () => {
+  const { copyServerPackageToNewDirectory } = await import("./server-package.js"),
+    { root } = await fixture(),
+    source = await validateServerPackage(root),
+    destination = `${root}-forged`;
+  roots.push(destination);
+  for (const patch of [{ name: "../escaped" }, { sha256: "f".repeat(64) }, { mode: 0o777 }, { bytes: 1 }]) {
+    const forged = { ...source, files: [{ ...source.files[0], ...patch }, ...source.files.slice(1)] } as typeof source;
+    await expect(copyServerPackageToNewDirectory(forged, destination)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(lstat(destination)).rejects.toMatchObject({ code: "ENOENT" });
+  }
+  const extra = { ...source, files: [...source.files, { ...source.files[0] }] };
+  await expect(copyServerPackageToNewDirectory(extra, destination)).rejects.toMatchObject({ statusCode: 409 });
+  await expect(lstat(destination)).rejects.toMatchObject({ code: "ENOENT" });
 });

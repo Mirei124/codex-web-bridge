@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { lstat, open, readdir } from "node:fs/promises";
+import { lstat, open, readdir, mkdir } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { isAbsolute, join, parse, resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -241,7 +241,18 @@ export async function assertServerPackageUnchanged(source: ValidatedServerPackag
     if (
       checked.bundleHash !== source.bundleHash ||
       !same(checked.directoryIdentity, source.directoryIdentity) ||
-      checked.files.some((file, index) => !same(file.identity, source.files[index]!.identity))
+      checked.files.length !== source.files.length ||
+      checked.files.some((file, index) => {
+        const original = source.files[index];
+        return (
+          !original ||
+          file.name !== original.name ||
+          file.bytes !== original.bytes ||
+          file.sha256 !== original.sha256 ||
+          file.mode !== original.mode ||
+          !same(file.identity, original.identity)
+        );
+      })
     )
       throw Error();
   } catch {
@@ -257,4 +268,83 @@ export async function streamServerPackageFile(
   if (!expected) invalid();
   const result = await read(source.directory, name, expected.identity, consume);
   if (result.file.sha256 !== expected.sha256) invalid("上传期间包来源已变化；目标需只读核对。", 409);
+}
+
+/** Local copy only: exclusive destination, unchanged original bytes and manifest last. Unknown targets are retained. */
+export async function copyServerPackageToNewDirectory(
+  source: ValidatedServerPackage,
+  destination: string,
+): Promise<ValidatedServerPackage> {
+  if (
+    typeof destination !== "string" ||
+    !isAbsolute(destination) ||
+    resolve(destination) !== destination ||
+    destination === "/" ||
+    destination.length > 4096 ||
+    /[\0\r\n]/.test(destination)
+  )
+    invalid("安装目标必须为新的绝对目录。", 400);
+  if (process.platform !== "linux") invalid("当前本机复制实现仅支持Linux。", 422);
+  await assertServerPackageUnchanged(source);
+  let parent = parse(destination).root;
+  const parts = destination.slice(parent.length).split("/").filter(Boolean);
+  for (const part of parts.slice(0, -1)) {
+    parent = join(parent, part);
+    const info = await lstat(parent);
+    if (!info.isDirectory() || info.isSymbolicLink()) invalid("安装目标父目录不能经过符号链接。", 422);
+  }
+  try {
+    await mkdir(destination, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") invalid("安装目标已存在，不会覆盖或复用。", 409);
+    throw error;
+  }
+  const info = await lstat(destination);
+  if (!info.isDirectory() || info.isSymbolicLink() || (info.mode & 0o777) !== 0o700)
+    invalid("新安装目录未能安全确认。", 503);
+  const directoryHandle = await open(destination, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    const reserved = await directoryHandle.stat();
+    if (!reserved.isDirectory() || reserved.dev !== info.dev || reserved.ino !== info.ino)
+      invalid("新安装目录身份未确认。", 503);
+    for (const name of serverPackageNames) {
+      const file = source.files.find((file) => file.name === name)!;
+      const handle = await open(
+        `/proc/self/fd/${directoryHandle.fd}/${file.name}`,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+        file.mode,
+      );
+      try {
+        await handle.chmod(file.mode);
+        let position = 0;
+        await streamServerPackageFile(source, file.name, async (chunk) => {
+          const buffer = Buffer.from(chunk);
+          let offset = 0;
+          while (offset < buffer.length) {
+            const result = await handle.write(buffer, offset, buffer.length - offset, position);
+            if (result.bytesWritten <= 0) throw Error("Local package write was not confirmed");
+            offset += result.bytesWritten;
+            position += result.bytesWritten;
+          }
+        });
+        if (position !== file.bytes) throw Error("Local package size was not confirmed");
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+    }
+    await directoryHandle.sync();
+    const result = await validateServerPackage(destination),
+      final = await lstat(destination);
+    if (
+      final.isSymbolicLink() ||
+      final.dev !== reserved.dev ||
+      final.ino !== reserved.ino ||
+      result.bundleHash !== source.bundleHash
+    )
+      invalid("目标五文件尚未确认一致，请保留目录并只读核对。", 503);
+    return result;
+  } finally {
+    await directoryHandle.close();
+  }
 }
