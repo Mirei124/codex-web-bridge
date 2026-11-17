@@ -67,6 +67,8 @@ import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
 import { ResourceError } from "./resources/mcp-definition.js";
 import { BrowserService } from "./browser/service.js";
+import { normalizeTrace } from "./traces.js";
+import { isNativeTraceObservation, traceIdentityText, type NativeTraceObservation } from "@cwb/runtime-core";
 export { RuntimeServiceError };
 export interface RuntimeServiceOptions {
   store: RuntimeStorage;
@@ -329,6 +331,7 @@ export class RuntimeService {
         save: async (id, nativeId) => this.write(() => this.store.bindNativeThread(id, nativeId)),
       },
       onToolCompleted: (completion) => this.toolCompleted(completion),
+      onTrace: (observation) => this.traceObserved(observation),
       onTurnStarted: async (id, _nativeThreadId, nativeTurnId) =>
         this.commit(() => this.store.bindNativeTurn(id, nativeTurnId)),
       onPendingRequest: async (request) =>
@@ -359,6 +362,7 @@ export class RuntimeService {
         onRequestResolved: callbacks.onRequestResolved,
         onLifecycleError: callbacks.onLifecycleError,
         onToolCompleted: callbacks.onToolCompleted,
+        onTrace: callbacks.onTrace,
         prepareLaunch: (request) => {
           const profile = this.executionConfiguration(request.execution.id);
           if (profile.engine !== "claude") throw new EngineConfigurationError("执行引擎与配置不匹配。", 409);
@@ -903,6 +907,67 @@ export class RuntimeService {
         outcome: completion.outcome,
       }),
     );
+  }
+  private traceObserved(observation: NativeTraceObservation): void {
+    if (this.closing || this.fault || !isNativeTraceObservation(observation)) return;
+    const execution = this.store.execution(observation.executionId);
+    if (
+      !execution ||
+      execution.status !== "running" ||
+      execution.attempts !== observation.attempt ||
+      execution.nativeTurnId !== observation.nativeTurnId ||
+      this.store.nativeThreadId(execution.conversationId) !== observation.nativeThreadId
+    )
+      return;
+    this.commit(() => {
+      const profile = this.executionConfiguration(execution.id),
+        secrets = [
+          ...this.engineConfigurations.store.secretValues(),
+          ...this.resources.secrets(),
+          ...this.groupTools.secrets(execution.id),
+          ...this.browserTools.secrets(execution.id),
+        ];
+      const normalized = normalizeTrace(
+        observation,
+        { conversationId: execution.conversationId, agentId: execution.agentId },
+        (text) => redact(text, profile, secrets),
+      );
+      return this.store.traces.save(normalized, observation.eventId);
+    });
+  }
+  tracePage(
+    conversationId: string,
+    query: { executionId?: string; after?: number; limit?: number; through?: number } = {},
+  ) {
+    if (
+      !traceIdentityText(conversationId) ||
+      !query ||
+      typeof query !== "object" ||
+      Array.isArray(query) ||
+      Object.keys(query).some((key) => !["executionId", "after", "limit", "through"].includes(key)) ||
+      (query.executionId !== undefined && !traceIdentityText(query.executionId))
+    )
+      throw new RuntimeServiceError("轨迹查询身份或字段无效。", 400);
+    const after = query.after ?? 0,
+      limit = query.limit ?? 50,
+      through = query.through ?? this.store.latestSequence();
+    if (
+      !Number.isSafeInteger(after) ||
+      after < 0 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isSafeInteger(through) ||
+      through < after ||
+      through > this.store.latestSequence()
+    )
+      throw new RuntimeServiceError("轨迹分页游标无效。", 400);
+    if (
+      !this.store.conversations().some((conversation) => conversation.id === conversationId) ||
+      (query.executionId && this.store.execution(query.executionId)?.conversationId !== conversationId)
+    )
+      throw new RuntimeServiceError("轨迹所属会话或执行不存在。", 404);
+    return this.store.traces.page(conversationId, query);
   }
   private adapterForAgent(agentId: string): NativeAdapter {
     const agent = this.store.agents().find((value) => value.id === agentId);

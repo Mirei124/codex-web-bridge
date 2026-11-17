@@ -16,6 +16,7 @@ import {
   type EngineStartRequest,
   type NativeRequestTarget,
   type NativeToolCompletion,
+  type NativeTraceObservation,
   type NativeMcpServer,
   type NativeSkill,
 } from "@cwb/runtime-core";
@@ -95,6 +96,7 @@ export interface LocalCodexOptions {
   onRequestResolved?(executionId: string, requestId: string | number, target: NativeRequestTarget): Promise<void>;
   onLifecycleError?(executionId: string, error: unknown): void;
   onToolCompleted?(completion: NativeToolCompletion): void;
+  onTrace?(observation: NativeTraceObservation): void;
   onAuthenticationRequired?(executionId: string): void;
   /** Test seam for an actual JSONL fixture subprocess; production uses Codex's stdio transport. */
   transportFactory?: (cwd: string) => StdioCodexTransport;

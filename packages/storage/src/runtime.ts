@@ -17,6 +17,8 @@ import { GroupLedger } from "./groups.js";
 import { BrowserLedger } from "./browsers.js";
 import { ProjectLedger } from "./projects.js";
 import { SqliteDatabase } from "./sqlite.js";
+import { TraceLedger } from "./traces.js";
+export { tracePrefix } from "./traces.js";
 
 /** Runtime tables and durable ledgers share one SQLite connection. */
 export class RuntimeStorage {
@@ -24,6 +26,7 @@ export class RuntimeStorage {
   readonly groups: GroupLedger;
   readonly browsers: BrowserLedger;
   readonly projects: ProjectLedger;
+  readonly traces: TraceLedger;
   private transactionDepth = 0;
   constructor(path: string) {
     this.storage = new SqliteDatabase(path);
@@ -56,6 +59,12 @@ export class RuntimeStorage {
         this.storage.db,
         (operation) => this.transaction(operation),
         (event) => this.event(event),
+      );
+      this.traces = new TraceLedger(
+        this.storage.db,
+        (operation) => this.transaction(operation),
+        (event) => this.event(event),
+        () => this.latestSequence(),
       );
     } catch (error) {
       this.storage.close();

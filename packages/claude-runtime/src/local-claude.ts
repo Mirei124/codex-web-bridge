@@ -10,6 +10,7 @@ import {
   type NativeUserAnswers,
   type NativeRequestTarget,
   type NativeToolCompletion,
+  type NativeTraceObservation,
   type EngineExecution,
   type EngineStartRequest,
 } from "@cwb/runtime-core";
@@ -41,6 +42,7 @@ export interface LocalClaudeOptions {
   beforeTurn?(executionId: string): void;
   onLifecycleError?(executionId: string, error: unknown): void;
   onToolCompleted?(completion: NativeToolCompletion): void;
+  onTrace?(observation: NativeTraceObservation): void;
   stopTimeoutMs?: number;
   /** Controlled test seam; production uses the owned POSIX process group. */
   processFactory?: () => OwnedClaudeProcess;

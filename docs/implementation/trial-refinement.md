@@ -245,3 +245,22 @@ unsupported 项，显式确认仅创建一个副本，页面没有合成 secret�
 截图 `/tmp/cwb-trial-mcp-prompt-root.png` 已查看。测试浏览器、Dashboard、Server 和
 临时目录均已关闭清理。B 已完成编码及本轮联合验收；MCP 记录容量上限仍如上，不新增
 Memory 注入。后续继续 C 的独立安全轨迹契约与持久化，不将旧事件补造为真实时间数据。
+
+### C1：安全轨迹契约与持久化（2026-11-17）
+
+新增独立 TraceObservation/TraceLedger，不改变 NativeToolCompletion 的 metadata-only
+边界。运行中 execution 的 attempt、原生 thread/turn 必须精确匹配；Agent/会话身份由
+Server 推导。eventId 去重，旧 revision、身份冲突及终态倒退均保持原记录。全局事件只发
+轻量身份和 revision，正文不进入 snapshot。
+
+文本先在完整有界字段上遮蔽已知秘密，再按 UTF-8 字节截断；超大字段整体省略，图片和
+编码数据不存储，工具 input/output 仅允许已定义类型，URL 只保留安全 origin。每 attempt
+限制256项、2048次普通更新及1MiB正文，达到上限仍保留已有项终态。时间只接受明确的
+engine/observed 来源；没有时间就不编造耗时。分页 through 是当前投影的序列上界，
+不是不可变历史快照；后续客户端必须订阅优先并追赶 through 后的更新，保留较新 revision。
+
+完整 Server60文件372条、Storage8文件25条、runtime-core4文件21条及 Server 依赖构建
+通过。Root `/tmp/cwb-trial-traces-root.mjs` 使用实际 RuntimeService/SQLite 与受控 adapter
+验证错误身份拒绝、去重、revision顺序、会话隔离、SQLite无秘密 canary，以及实际 snapshot
+和 trace.updated 不含正文。执行、服务和临时目录已清理。本块尚未接原生事件采集、HTTP
+轨迹读取或 UI，C2/C3/C4 仍待实现；旧发行产物未重打。

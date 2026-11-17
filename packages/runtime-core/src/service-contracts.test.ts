@@ -12,6 +12,8 @@ const pending = {
 describe("rewrite event routing", () => {
   it("routes every service event variant through one helper", () => {
     const cases: Array<[RuntimeServiceEvent, string | undefined]> = [
+      [{ type: "trace.updated", conversationId: "c", executionId: "e", attempt: 1, itemId: "i", revision: 1 }, "c"],
+      [{ type: "trace.limited", conversationId: "c", executionId: "e", attempt: 1 }, "c"],
       [
         {
           type: "tool.completed",

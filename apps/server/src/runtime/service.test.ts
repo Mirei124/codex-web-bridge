@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EngineOutcomeUnknown, type NativeToolCompletion, type EngineStartRequest } from "@cwb/runtime-core";
+import {
+  EngineOutcomeUnknown,
+  type NativeToolCompletion,
+  type NativeTraceObservation,
+  type EngineStartRequest,
+} from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, StdioCodexTransport, type LocalCodexOptions } from "@cwb/codex-runtime";
 import { NativeActionRejected } from "@cwb/runtime-core";
@@ -29,6 +34,68 @@ afterEach(async () => {
 const flush = async () => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 };
+it("persists only exact active trace identities with pre-storage redaction and metadata-only notifications", async () => {
+  const f = await setup();
+  await f.create();
+  const longSecret = "TRACE_PERSISTENCE_PRIVATE_CANARY";
+  configureFixtureAgent(f.service, "a", longSecret);
+  configureFixtureAgent(f.service, "a", "key");
+  await f.post("/executions", { id: "e", conversationId: "c", input: "run" });
+  await flush();
+  const callbacks = f.callbacks();
+  await callbacks.sessions.save("c", "thread-key");
+  await callbacks.onTurnStarted!("e", "thread-key", "turn-key");
+  const base: NativeTraceObservation = {
+    executionId: "e",
+    attempt: 1,
+    nativeThreadId: "thread-key",
+    nativeTurnId: "turn-key",
+    itemId: "item-key",
+    eventId: "event-key",
+    revision: 1,
+    kind: "tool",
+    toolKind: "command",
+    state: "completed",
+    input: `trace-only-marker key ${longSecret}`,
+  };
+  for (const patch of [
+    { attempt: 2 },
+    { nativeThreadId: "other" },
+    { nativeTurnId: "old" },
+    { executionId: "missing" },
+  ])
+    callbacks.onTrace!({ ...base, ...patch });
+  callbacks.onTrace!({ ...base, conversationId: "other" } as NativeTraceObservation);
+  expect(f.service.tracePage("c").availability).toBe("unavailable");
+  callbacks.onTrace!(base);
+  callbacks.onTrace!({ ...base, input: "duplicate must not replace" });
+  const page = f.service.tracePage("c");
+  expect(page.items).toHaveLength(1);
+  const item = page.items[0]!.item;
+  expect(item).toMatchObject({
+    conversationId: "c",
+    agentId: "a",
+    nativeThreadId: "thread-key",
+    nativeTurnId: "turn-key",
+    itemId: "item-key",
+  });
+  expect(item.input).toContain("[REDACTED]");
+  expect(item.input).not.toContain(longSecret);
+  expect(item.timing).toBeUndefined();
+  const events = f.store.eventsAfter(0, 500).filter((row) => row.event.type === "trace.updated");
+  expect(events).toHaveLength(1);
+  expect(JSON.stringify(events)).not.toContain("trace-only-marker");
+  expect(
+    JSON.stringify({ conversations: f.service.conversationProjection(), executions: f.store.executions() }),
+  ).not.toContain("trace-only-marker");
+  expect(() => f.service.tracePage("c", { executionId: "missing" })).toThrow("所属会话或执行不存在");
+  const dbBytes = (await readFile(f.path)).toString("utf8") + (await readFile(f.path + "-wal")).toString("utf8");
+  expect(dbBytes).not.toContain(longSecret);
+  f.starts[0]!.result.resolve({ output: "done" });
+  await flush();
+  callbacks.onTrace!({ ...base, revision: 2, eventId: "late" });
+  expect(f.service.tracePage("c").items[0]!.item.revision).toBe(1);
+});
 
 async function setup(seed?: (store: RuntimeStorage) => void) {
   const directory = await mkdtemp(join(tmpdir(), "cwb-runtime-service-"));
