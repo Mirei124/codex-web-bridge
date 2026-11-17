@@ -7,6 +7,16 @@ export abstract class WorkbenchApiClient extends EventEmitter {
   protected callBrowserControl<T>(_path: string, _body?: unknown): Promise<T> {
     return Promise.reject(Object.assign(Error("浏览器人工操作仅允许可信同机 Electron 宿主。"), { statusCode: 403 }));
   }
+  previewRemoteBootstrap(
+    input: Parameters<DesktopBridge["previewRemoteBootstrap"]>[0],
+  ): ReturnType<DesktopBridge["previewRemoteBootstrap"]> {
+    return this.call("POST", "/remote-bootstrap/preview", input);
+  }
+  probeRemoteBootstrap(
+    input: Parameters<DesktopBridge["probeRemoteBootstrap"]>[0],
+  ): ReturnType<DesktopBridge["probeRemoteBootstrap"]> {
+    return this.call("POST", "/remote-bootstrap/probe", input);
+  }
   conversationTraces(
     input: Parameters<DesktopBridge["conversationTraces"]>[0],
   ): ReturnType<DesktopBridge["conversationTraces"]> {

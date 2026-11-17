@@ -1,4 +1,4 @@
-import { canonicalServerOrigin } from "@cwb/runtime-core";
+import { canonicalServerOrigin, validRemoteBootstrapTarget } from "@cwb/runtime-core";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 import { isAbsolute } from "node:path";
 import {
@@ -353,4 +353,21 @@ export function remoteProjectMutationInput<K extends keyof ProjectMutationInputs
     };
   }
   return result as unknown as ProjectMutationInputs[K];
+}
+
+export function remoteBootstrapInput(value: unknown, identities: ReadonlySet<string>) {
+  if (
+    !validRemoteBootstrapTarget(value) ||
+    (value.authentication === "identity-file" && !identities.has(value.identityFile!))
+  )
+    throw new InvalidRemoteInput("SSH 探测参数无效；身份文件需通过执行设备选择器授权。");
+  return value;
+}
+export function remoteBootstrapProbeInput(value: unknown) {
+  const input = object(value, ["challengeId", "fingerprint", "password"]);
+  const challengeId = uuid(input.challengeId),
+    fingerprint = text(input.fingerprint, 100);
+  if (!/^SHA256:[A-Za-z0-9+/]{43}$/.test(fingerprint)) throw new InvalidRemoteInput("SSH 指纹格式无效。");
+  const secret = password(input.password);
+  return { challengeId, fingerprint, ...(secret === undefined ? {} : { password: secret }) };
 }

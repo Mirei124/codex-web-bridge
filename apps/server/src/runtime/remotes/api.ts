@@ -34,6 +34,8 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       return remotes.runtimeConversationTraces(request.params.id, request.query.instanceId, conversationId, query);
     },
   );
+  app.post<{ Body: unknown }>("/remote-bootstrap/preview", async (request) => remotes.previewBootstrap(request.body));
+  app.post<{ Body: unknown }>("/remote-bootstrap/probe", async (request) => remotes.probeBootstrap(request.body));
   app.get("/remote-hosts", async () => remotes.list());
   app.post<{ Body: unknown }>("/remote-hosts/preview", async (request) => remotes.preview(request.body));
   app.post<{ Body: unknown }>("/remote-hosts/confirm", async (request) => {

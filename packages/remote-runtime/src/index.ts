@@ -10,7 +10,7 @@ export interface CommandResult {
   signal?: string;
 }
 export interface CommandStream extends EventEmitter {
-  on(event: "data", listener: (chunk: Buffer) => void): this;
+  on(event: "data" | "stderr", listener: (chunk: Buffer) => void): this;
   close(): void;
 }
 export interface RemoteExecutor {
@@ -175,6 +175,7 @@ export class SshConnection implements RemoteExecutor {
     const output = new EventEmitter() as CommandStream;
     output.addListener("error", () => {});
     channel.on("data", (chunk: Buffer) => output.emit("data", Buffer.from(chunk)));
+    channel.stderr.on("data", (chunk: Buffer) => output.emit("stderr", Buffer.from(chunk)));
     channel.on("close", () => output.emit("close"));
     channel.on("error", (error: Error) => output.emit("error", error));
     output.close = () => channel.close();

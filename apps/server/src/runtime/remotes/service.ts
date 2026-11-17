@@ -1,6 +1,9 @@
+import { bootstrapProbe } from "./bootstrap.js";
 import { normalizeTrace } from "../traces.js";
 import {
   canonicalServerOrigin,
+  validRemoteBootstrapTarget,
+  type RemoteBootstrapTarget,
   isConversationTraceQuery,
   isTracePage,
   type TraceQuery,
@@ -92,6 +95,10 @@ interface RemoteOptions {
 export class RemoteHostService {
   readonly store: RemoteHostStore;
   private readonly engineCapabilities = new RemoteEngineCapabilities(() => this.now());
+  private readonly bootstrapChallenges = new Map<
+    string,
+    { target: RemoteBootstrapTarget; fingerprint: string; expiresAt: number }
+  >();
   private readonly previews = new Map<string, { host: RemoteHostInput; fingerprint: string; expiresAt: number }>();
   private readonly sessions = new Map<string, Session>();
   private readonly selections = new Map<
@@ -135,13 +142,7 @@ export class RemoteHostService {
     }
     return path;
   }
-  async preview(input: unknown) {
-    this.assertOpen();
-    if (!validHostInput(input))
-      throw new RemoteError(
-        "远端主机配置无效；须提供明确的 API origin、1–65535 固定服务端口及绝对运行路径，预览不能提供密码。",
-        400,
-      );
+  private async previewFingerprint(input: RemoteBootstrapTarget): Promise<string> {
     const path = this.checkKnownHosts();
     let fingerprint: string;
     try {
@@ -164,6 +165,69 @@ export class RemoteHostService {
         );
       fingerprint = error.details.fingerprint;
     }
+    return fingerprint;
+  }
+  async previewBootstrap(input: unknown) {
+    this.assertOpen();
+    if (!validRemoteBootstrapTarget(input))
+      throw new RemoteError("SSH 探测目标无效；只接受连接信息，不接受密码或服务路径。", 400);
+    const fingerprint = await this.previewFingerprint(input);
+    this.assertOpen();
+    for (const [id, value] of this.bootstrapChallenges)
+      if (value.expiresAt <= this.now()) this.bootstrapChallenges.delete(id);
+    if (this.bootstrapChallenges.size >= 100) throw new RemoteError("SSH 探测待确认过多，请稍后再试。", 429);
+    const challengeId = randomUUID(),
+      expiresAt = this.now() + 60_000;
+    this.bootstrapChallenges.set(challengeId, { target: structuredClone(input), fingerprint, expiresAt });
+    return { challengeId, fingerprint, expiresAt: new Date(expiresAt).toISOString() };
+  }
+  probeBootstrap(input: unknown) {
+    this.assertOpen();
+    if (
+      !record(input) ||
+      Object.keys(input).some((key) => !["challengeId", "fingerprint", "password"].includes(key)) ||
+      !uuid(input.challengeId) ||
+      typeof input.fingerprint !== "string" ||
+      (input.password !== undefined &&
+        (typeof input.password !== "string" ||
+          !input.password ||
+          input.password.length > 16384 ||
+          input.password.includes("\0")))
+    )
+      throw new RemoteError("SSH 探测确认参数无效。", 400);
+    const challenge = this.bootstrapChallenges.get(input.challengeId);
+    if (!challenge || challenge.expiresAt <= this.now() || challenge.fingerprint !== input.fingerprint)
+      throw new RemoteError("SSH 探测确认已过期或指纹不匹配，请重新核对。", 409);
+    this.bootstrapChallenges.delete(input.challengeId);
+    return this.run(`bootstrap:${input.challengeId}`, false, async () => {
+      await this.confirmFingerprint(challenge.target, challenge.fingerprint);
+      this.assertOpen();
+      const ssh = this.createSsh(
+        { ...challenge.target, hostKeySha256: challenge.fingerprint },
+        input.password as string | undefined,
+      );
+      try {
+        const result = await bootstrapProbe(ssh);
+        this.assertOpen();
+        return result;
+      } finally {
+        try {
+          await ssh.disconnect();
+        } catch {
+          ssh.destroyTransport();
+          throw new RemoteError("SSH 探测连接未确认关闭，请重新核对。", 502);
+        }
+      }
+    });
+  }
+  async preview(input: unknown) {
+    this.assertOpen();
+    if (!validHostInput(input))
+      throw new RemoteError(
+        "远端主机配置无效；须提供明确的 API origin、1–65535 固定服务端口及绝对运行路径，预览不能提供密码。",
+        400,
+      );
+    const fingerprint = await this.previewFingerprint(input);
     this.assertOpen();
     for (const [id, value] of this.previews) if (value.expiresAt <= this.now()) this.previews.delete(id);
     if (this.previews.size >= 100) throw new RemoteError("待确认主机过多，请稍后重新预览。", 429);
@@ -176,11 +240,7 @@ export class RemoteHostService {
     });
     return { previewId, fingerprint, expiresAt: new Date(expiresAt).toISOString() };
   }
-  async confirm(previewId: string, fingerprint: string) {
-    this.assertOpen();
-    const preview = this.previews.get(previewId);
-    if (!preview || preview.expiresAt <= this.now() || fingerprint !== preview.fingerprint)
-      throw new RemoteError("主机确认已过期或指纹不匹配，请重新预览。", 409);
+  private async confirmFingerprint(target: RemoteBootstrapTarget, fingerprint: string) {
     let release!: () => void;
     const previous = this.confirmation;
     this.confirmation = new Promise<void>((resolve) => {
@@ -189,24 +249,25 @@ export class RemoteHostService {
     await previous;
     try {
       this.assertOpen();
-      if (preview.expiresAt <= this.now()) throw new RemoteError("主机预览已过期，请重新预览。", 409);
-      const path = this.checkKnownHosts();
-      try {
-        await (this.options.hostVerifier ?? verifyHostKey)(
-          { ...preview.host, hostKeySha256: fingerprint },
-          true,
-          true,
-          { knownHostsPath: path },
-        );
-      } catch {
-        throw new RemoteError("确认期间 SSH 指纹发生变化或无法重新核对，请重新预览。", 409);
-      }
+      await (this.options.hostVerifier ?? verifyHostKey)({ ...target, hostKeySha256: fingerprint }, true, true, {
+        knownHostsPath: this.checkKnownHosts(),
+      });
       this.assertOpen();
       this.checkKnownHosts();
-      return this.store.register({ ...preview.host, revision: 1, hostKeySha256: fingerprint });
+    } catch {
+      throw new RemoteError("确认期间 SSH 指纹发生变化或无法重新核对，请重新预览。", 409);
     } finally {
       release();
     }
+  }
+  async confirm(previewId: string, fingerprint: string) {
+    this.assertOpen();
+    const preview = this.previews.get(previewId);
+    if (!preview || preview.expiresAt <= this.now() || fingerprint !== preview.fingerprint)
+      throw new RemoteError("主机确认已过期或指纹不匹配，请重新预览。", 409);
+    await this.confirmFingerprint(preview.host, fingerprint);
+    if (preview.expiresAt <= this.now()) throw new RemoteError("主机预览已过期，请重新预览。", 409);
+    return this.store.register({ ...preview.host, revision: 1, hostKeySha256: fingerprint });
   }
   list() {
     return this.store.hosts();
@@ -252,8 +313,7 @@ export class RemoteHostService {
     if (active && password !== undefined && active.password !== password)
       throw new RemoteError("已有 SSH 连接使用不同凭据；请先断开再重新认证。", 409);
   }
-  private makeSession(host: RemoteHost, password?: string): Session {
-    this.checkPassword(host, password);
+  private createSsh(host: RemoteBootstrapTarget & { hostKeySha256: string }, password?: string): SshConnection {
     if (
       password !== undefined &&
       (host.authentication !== "password" ||
@@ -320,6 +380,11 @@ export class RemoteHostService {
     } catch {
       throw new RemoteError("SSH 身份配置不受支持。", 422);
     }
+    return ssh;
+  }
+  private makeSession(host: RemoteHost, password?: string): Session {
+    this.checkPassword(host, password);
+    const ssh = this.createSsh(host, password);
     const session: Session = {
       ssh,
       hostId: host.id,

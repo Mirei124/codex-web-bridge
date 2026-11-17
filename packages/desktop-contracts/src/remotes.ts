@@ -46,6 +46,15 @@ export interface RemoteRequest extends RemoteTarget {
   requestId: string;
 }
 export interface RemoteDesktopBridge {
+  previewRemoteBootstrap(
+    input: import("@cwb/runtime-core").RemoteBootstrapTarget,
+  ): Promise<import("@cwb/runtime-core").RemoteBootstrapChallenge>;
+  probeRemoteBootstrap(input: {
+    challengeId: string;
+    fingerprint: string;
+    password?: string;
+  }): Promise<import("@cwb/runtime-core").RemoteBootstrapResult>;
+
   remoteConversationTraces(
     input: RemoteTarget & import("@cwb/runtime-core").ConversationTraceQuery,
   ): Promise<import("@cwb/runtime-core").TracePage>;

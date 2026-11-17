@@ -359,3 +359,23 @@ Root `/tmp/cwb-trial-traces-partial-root.mjs` 独立验证20字符known-key前�
 -WAL均不存在，rev2完整内容/rev3完成后仍无key、3次事件无正文，服务与临时目录清理。
 此修正不改变UI资产。最终文案构建为 `workbench-BULKHrt1.js`，与实际UI验过版本仅空状态
 说明不同，原生公开thinking和非token级Claude说明保持不变。
+
+### D1a：登记前 SSH 指纹与有限探测（2026-11-17）
+
+新增独立bootstrap target，仅包含SSH连接信息，不再要求完整HostInput的Node/API/服务路径。
+无密码challenge后，显式确认相同指纹才接收本次凭据并认证；challenge单次、60秒有效，
+共享host-key确认与SSH配置构造。探测不登记host、不建立owned或forward，不保留密码；
+接受指纹后可保存known_hosts信任，设备最终登记仍走独立preview/confirm。
+
+固定shell只保留原PATH前32个绝对目录（总量16KiB），再补常见目录；command-v结果必须
+absolute、普通可执行文件，不运行候选、不source/eval、不全盘搜索。uname固定系统路径。
+返回home、platform/arch及Node/Codex/Claude/cwb-server路径，缺失由后续表单手填；只有
+Linux x64标supported，不暗示已安装引擎。stdout/stderr合计32KiB、整体15秒、严格NUL
+协议/字段/UTF-8边界，不回显任意远端错误。关闭探测SSH连接保持严格。
+
+固定HTTP与Electron/Dashboard窄桥已接通，每客户端独立challenge授权、断连失效，密码
+不能进入preview。Server相关29条、共享SSH5条、broker9条、Server/桌面依赖构建及全仓
+类型检查通过。Root `/tmp/cwb-bootstrap-probe-root.mjs` 实际加密SSH验证空格HOME和
+custom PATH优先，Node/Codex/Claude/Server及同名uname候选marker均未执行，错误指纹
+拒绝、单次probe返回绝对路径、重放拒绝、known_hosts/host不提前保存且密码不落盘。
+所有临时SSH/manager/目录已清理。此时D1表单尚未接入，D2安装/D3管理/D4worker首聊未实现。

@@ -87,6 +87,8 @@ export const workbenchOperations = {
   selectRemoteDirectory: "select-remote-directory",
   remoteEngineConfigurations: "remote-engine-configurations",
   remoteAgentEngineConfiguration: "remote-agent-engine-configuration",
+  previewRemoteBootstrap: "preview-remote-bootstrap",
+  probeRemoteBootstrap: "probe-remote-bootstrap",
   remoteConversationTraces: "remote-conversation-traces",
   remoteExecution: "remote-execution",
   remoteRuntimeOperations: "remote-runtime-operations",

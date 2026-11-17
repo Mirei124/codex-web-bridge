@@ -8,6 +8,8 @@ import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { WorkbenchApiClient as RuntimeHost } from "./api-client.js";
 import {
   remoteHostId,
+  remoteBootstrapInput,
+  remoteBootstrapProbeInput,
   remotePreviewInput,
   remoteConfirmInput,
   remoteConnectionInput,
@@ -144,6 +146,7 @@ export function registerRemoteHandlers(
   handle("workbench:update-remote-project", (value) =>
     host.updateRemoteProject(remoteProjectMutationInput(value, "update")),
   );
+  const bootstrapPreviews = new Map<string, { fingerprint: string; expiresAt: number }>();
   const previews = new Map<string, { fingerprint: string; expiresAt: number }>();
   let sourceGeneration = 0;
   const onState = (state: DesktopState) => {
@@ -151,6 +154,7 @@ export function registerRemoteHandlers(
       sourceGeneration++;
       identities.clear();
       previews.clear();
+      bootstrapPreviews.clear();
     }
   };
   host.on?.("state", onState);
@@ -161,6 +165,31 @@ export function registerRemoteHandlers(
       throw Object.assign(Error("主 Server 连接已变化，请重新选择身份来源。"), { statusCode: 409 });
     if (path) identities.add(path);
     return path;
+  });
+  handle("workbench:preview-remote-bootstrap", async (value) => {
+    const generation = sourceGeneration,
+      result = await host.previewRemoteBootstrap(remoteBootstrapInput(value, identities));
+    if (generation !== sourceGeneration)
+      throw Object.assign(Error("主 Server 连接已变化，请重新核对指纹。"), { statusCode: 409 });
+    for (const [id, entry] of bootstrapPreviews) if (entry.expiresAt <= Date.now()) bootstrapPreviews.delete(id);
+    if (bootstrapPreviews.size >= 100) throw Object.assign(Error("待确认探测过多。"), { statusCode: 429 });
+    bootstrapPreviews.set(result.challengeId, {
+      fingerprint: result.fingerprint,
+      expiresAt: Date.parse(result.expiresAt),
+    });
+    return result;
+  });
+  handle("workbench:probe-remote-bootstrap", async (value) => {
+    const input = remoteBootstrapProbeInput(value),
+      preview = bootstrapPreviews.get(input.challengeId),
+      generation = sourceGeneration;
+    if (!preview || preview.expiresAt <= Date.now() || preview.fingerprint !== input.fingerprint)
+      throw Object.assign(Error("请在当前客户端核对探测指纹。"), { statusCode: 409 });
+    bootstrapPreviews.delete(input.challengeId);
+    const result = await host.probeRemoteBootstrap(input);
+    if (generation !== sourceGeneration)
+      throw Object.assign(Error("主 Server 连接已变化，探测结果已失效。"), { statusCode: 409 });
+    return result;
   });
   handle("workbench:remote-hosts", () => host.remoteHosts());
   handle("workbench:preview-remote-host", async (value) => {
@@ -244,6 +273,7 @@ export function registerRemoteHandlers(
   handle("workbench:respond-remote", (value) => host.respondRemote(remoteMutationInput(value, "respond")));
   return () => {
     sourceGeneration++;
+    bootstrapPreviews.clear();
     identities.clear();
     previews.clear();
     host.off?.("state", onState);

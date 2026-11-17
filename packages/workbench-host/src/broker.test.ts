@@ -14,6 +14,40 @@ class Host extends WorkbenchApiClient {
     return (await this.request(method, path, body)) as T;
   }
 }
+it("isolates bootstrap confirmations by broker and keeps passwords out of the fingerprint preview", async () => {
+  const host = new Host(),
+    a = createWorkbenchBroker({ host, quit: vi.fn() }),
+    b = createWorkbenchBroker({ host, quit: vi.fn() });
+  const challengeId = "00000000-0000-4000-8000-000000000001",
+    fingerprint = "SHA256:" + "a".repeat(43),
+    target = { hostname: "example.test", port: 22, username: "user", authentication: "password" };
+  const call = (broker: typeof a, action: string, value: unknown) =>
+    Promise.resolve().then(() => broker.actions.get("workbench:" + action)!(value));
+  try {
+    await expect(call(a, "preview-remote-bootstrap", { ...target, password: "forbidden" })).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    await expect(
+      call(a, "preview-remote-bootstrap", { ...target, authentication: "identity-file", identityFile: "/private/key" }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(host.request).not.toHaveBeenCalled();
+    host.request.mockResolvedValueOnce({
+      challengeId,
+      fingerprint,
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    });
+    await call(a, "preview-remote-bootstrap", target);
+    expect(host.request).toHaveBeenLastCalledWith("POST", "/remote-bootstrap/preview", target);
+    const confirm = { challengeId, fingerprint, password: "single-use-password" };
+    await expect(call(b, "probe-remote-bootstrap", confirm)).rejects.toMatchObject({ statusCode: 409 });
+    await call(a, "probe-remote-bootstrap", confirm);
+    expect(host.request).toHaveBeenLastCalledWith("POST", "/remote-bootstrap/probe", confirm);
+    await expect(call(a, "probe-remote-bootstrap", confirm)).rejects.toMatchObject({ statusCode: 409 });
+  } finally {
+    a.close();
+    b.close();
+  }
+});
 it("exposes only fixed trace reads and rejects unrecognized scope fields before dispatch", async () => {
   const host = new Host(),
     broker = createWorkbenchBroker({ host, quit: vi.fn() });
