@@ -1,0 +1,114 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { mkdtemp, writeFile, chmod, rm, symlink, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { assertServerPackageUnchanged, streamServerPackageFile, validateServerPackage } from "./server-package.js";
+const roots: string[] = [];
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true })));
+});
+const sha = (value: Buffer | string) => createHash("sha256").update(value).digest("hex");
+async function fixture() {
+  const root = await mkdtemp(join(tmpdir(), "cwb-package-validator-"));
+  roots.push(root);
+  await chmod(root, 0o700);
+  const binary = Buffer.alloc(140000);
+  binary.write("\x7fELF", 0, "binary");
+  binary[4] = 2;
+  binary[5] = 1;
+  binary.writeUInt16LE(62, 18);
+  const files = new Map<string, Buffer>([
+    ["cwb-server", binary],
+    ["README.txt", Buffer.from("original readme")],
+    ["THIRD_PARTY_NOTICES.txt", Buffer.from("original notices")],
+    ["SHA256SUMS", Buffer.from(`${sha(binary)}  cwb-server\n`)],
+  ]);
+  const artifacts = [...files].map(([name, value]) => ({
+    name,
+    bytes: value.length,
+    sha256: sha(value),
+    mode: name === "cwb-server" ? "755" : "644",
+  }));
+  const manifest = {
+    formatVersion: 1,
+    product: "cwb-server",
+    target: "linux-x64",
+    distribution: "single-executable",
+    buildId: "a".repeat(64),
+    binarySha256: sha(binary),
+    artifacts,
+  };
+  files.set("manifest.json", Buffer.from(JSON.stringify(manifest)));
+  for (const [name, bytes] of files) {
+    await writeFile(join(root, name), bytes);
+    await chmod(join(root, name), name === "cwb-server" ? 0o755 : 0o644);
+  }
+  return { root, manifest, files };
+}
+describe("five-file Server package integrity", () => {
+  it("validates and streams exact original bytes without executing the binary", async () => {
+    const { root, files } = await fixture();
+    const source = await validateServerPackage(root);
+    const chunks: Buffer[] = [];
+    await streamServerPackageFile(source, "cwb-server", async (chunk) => {
+      chunks.push(Buffer.from(chunk));
+    });
+    expect(Buffer.concat(chunks)).toEqual(files.get("cwb-server"));
+    expect(source.bundleHash).toMatch(/^[a-f0-9]{64}$/);
+    await assertServerPackageUnchanged(source);
+  });
+  it("rejects stale identities before streaming and mutations while streaming", async () => {
+    const { root } = await fixture();
+    const source = await validateServerPackage(root);
+    await writeFile(join(root, "README.txt"), "changed");
+    let dispatched = false;
+    await expect(
+      streamServerPackageFile(source, "README.txt", async () => {
+        dispatched = true;
+      }),
+    ).rejects.toThrow();
+    expect(dispatched).toBe(false);
+    await expect(assertServerPackageUnchanged(source)).rejects.toThrow();
+    let changed = false;
+    await expect(
+      streamServerPackageFile(source, "cwb-server", async () => {
+        if (!changed) {
+          changed = true;
+          await writeFile(join(root, "cwb-server"), Buffer.alloc(150000));
+        }
+      }),
+    ).rejects.toThrow();
+  });
+  it("rejects extra files, symlinks, wide modes and hash corruption", async () => {
+    const { root } = await fixture();
+    await writeFile(join(root, "extra"), "x");
+    await expect(validateServerPackage(root)).rejects.toThrow();
+    await rm(join(root, "extra"));
+    await chmod(join(root, "README.txt"), 0o666);
+    await expect(validateServerPackage(root)).rejects.toThrow();
+    await chmod(join(root, "README.txt"), 0o644);
+    const original = await readFile(join(root, "README.txt"));
+    await rm(join(root, "README.txt"));
+    await symlink("THIRD_PARTY_NOTICES.txt", join(root, "README.txt"));
+    await expect(validateServerPackage(root)).rejects.toThrow();
+    await rm(join(root, "README.txt"));
+    await writeFile(join(root, "README.txt"), original);
+    await chmod(join(root, "README.txt"), 0o644);
+    await writeFile(join(root, "cwb-server"), Buffer.alloc(64));
+    await expect(validateServerPackage(root)).rejects.toThrow();
+  });
+  it("rejects other targets, malformed manifest and symlink ancestor", async () => {
+    const { root, manifest } = await fixture();
+    const path = join(root, "manifest.json");
+    await writeFile(path, JSON.stringify({ ...manifest, target: "darwin-arm64" }));
+    await expect(validateServerPackage(root)).rejects.toThrow();
+    await writeFile(path, JSON.stringify({ ...manifest, unexpected: true }));
+    await expect(validateServerPackage(root)).rejects.toThrow();
+    await writeFile(path, JSON.stringify(manifest));
+    const alias = `${root}-link`;
+    roots.push(alias);
+    await symlink(root, alias);
+    await expect(validateServerPackage(alias)).rejects.toThrow();
+  });
+});
