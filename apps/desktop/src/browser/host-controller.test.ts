@@ -48,6 +48,28 @@ function fixture() {
   return { host, page, create, request };
 }
 describe("trusted main browser controller", () => {
+  it("allows only tab inspection and explicit selection under the original owner after normal self-close", async () => {
+    const f = fixture();
+    await f.host.grant(f.request("grant"));
+    f.page.state = "fenced";
+    Object.assign(f.page, {
+      canRecover: (command: { kind: string }) => ["tabs_list", "tabs_select"].includes(command.kind),
+    });
+    const { kind: _kind, ...identity } = f.request("list", "grant", "gen1");
+    const request = { ...identity, generation: "gen1", command: { kind: "tabs_list" as const } };
+    expect(() => f.host.runCommand({ ...request, id: "snapshot", command: { kind: "snapshot" } })).toThrow();
+    expect(() => f.host.runCommand({ ...request, owner: { ...request.owner, executionId: "other" } })).toThrow();
+    expect(await f.host.runCommand(request)).toMatchObject({ state: "applied" });
+    expect(
+      await f.host.runCommand({
+        ...request,
+        id: "select",
+        command: { kind: "tabs_select", tabId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" },
+      }),
+    ).toMatchObject({ state: "applied", generation: "gen1", nextGeneration: "gen-selected" });
+    expect(f.page.run).not.toHaveBeenCalled();
+    await f.host.close();
+  });
   it("deduplicates full action identity and regrants the existing hidden page with a new generation", async () => {
     const f = fixture();
     const grant = f.request("first");

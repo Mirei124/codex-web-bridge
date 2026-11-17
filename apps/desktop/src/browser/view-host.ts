@@ -402,6 +402,8 @@ export class BrowserViewHost {
   private closed = false;
   private closing = false;
   private closingWork?: Promise<void>;
+  private returning = false;
+  private recovery = false;
   private constructor(private readonly options: ViewHostOptions) {}
   static async create(options: ViewHostOptions): Promise<BrowserViewHost> {
     agentPartition(options.agentId);
@@ -471,9 +473,15 @@ export class BrowserViewHost {
     if (!page || this.closing) return;
     // Fence a selected page synchronously; never change the Server's generation behind its back.
     if (id === this.selected) {
-      if (page.state === "human" && !this.lifecycle) {
+      if (["human", "agent"].includes(page.state) && !this.lifecycle && !this.returning) {
+        this.recovery = page.state === "agent";
+        this.returning = true;
         this.options.onPageChanging?.();
-        void this.closeTab(id, true).catch(() => this.options.onGone?.());
+        void this.closeTab(id, true)
+          .catch(() => this.options.onGone?.())
+          .finally(() => {
+            this.returning = false;
+          });
         return;
       }
       void page.release().catch(() => undefined);
@@ -547,7 +555,13 @@ export class BrowserViewHost {
       if (this.closingTabs.has(id)) throw new BrowserHostError("浏览器标签正在关闭。");
       const next = this.tabs.get(id);
       if (!next) throw new BrowserHostError("浏览器标签不存在。");
-      if (id === this.selected) return;
+      if (id === this.selected) {
+        if (this.recovery) {
+          await next.grant();
+          this.recovery = false;
+        }
+        return;
+      }
       const mode = this.page.state;
       if (!["agent", "human", "fenced"].includes(mode)) throw new BrowserHostError("浏览器当前不能切换标签。");
       await this.page.release();
@@ -555,15 +569,17 @@ export class BrowserViewHost {
       this.page.presentation.view.setVisible(false);
       this.selected = id;
       next.presentation.view.setVisible(true);
-      if (mode === "agent") await next.grant();
-      else if (mode === "human") await next.takeOver();
+      if (mode === "agent" || this.recovery) {
+        await next.grant();
+        this.recovery = false;
+      } else if (mode === "human") await next.takeOver();
     });
   }
   closeTab(id: string, returning = false): Promise<void> {
     return this.exclusive(async () => {
       const page = this.tabs.get(id);
       if (!page) throw new BrowserHostError("浏览器标签不存在。");
-      const mode = this.page.state;
+      const mode = returning && this.recovery ? "fenced" : this.page.state;
       if (id === this.selected) await page.release();
       await page.close();
       this.tabs.delete(id);
@@ -594,6 +610,16 @@ export class BrowserViewHost {
     this.options.bounds = bounds;
     for (const page of this.tabs.values()) page.setBounds(bounds);
   }
+  /** Only an explicit Server-authorized tab selection can restore a normally closed selected page. */
+  canRecover(command: BrowserCommand): boolean {
+    return (
+      this.recovery &&
+      !this.returning &&
+      !this.lifecycle &&
+      !this.closing &&
+      ["tabs_list", "tabs_select"].includes(command.kind)
+    );
+  }
   run(generation: string, command: BrowserCommand): Promise<BrowserResult> {
     if (this.lifecycle || this.closing) throw new BrowserHostError("浏览器标签切换期间不可自动操作。");
     return this.page.run(generation, command);
@@ -602,9 +628,11 @@ export class BrowserViewHost {
     return this.exclusive(() => this.page.grant());
   }
   release(): Promise<void> {
+    this.recovery = false;
     return this.exclusive(() => this.page.release());
   }
   takeOver(): Promise<void> {
+    this.recovery = false;
     return this.exclusive(() => this.page.takeOver());
   }
   finishHuman(): Promise<{ agentId: string }> {

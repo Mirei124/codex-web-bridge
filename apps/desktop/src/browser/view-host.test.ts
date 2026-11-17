@@ -219,14 +219,19 @@ describe("visible browser host strict lifecycle", () => {
     expect(host.listTabs()[0].selected).toBe(true);
     await vi.waitFor(() => expect(host.listTabs()).toHaveLength(1));
   });
-  it("fences selected page close without selecting another tab or publishing a generation", async () => {
+  it("returns an agent self-close to fenced blank until an explicit tab selection grants a generation", async () => {
     const { host, view } = await fixture();
     const selected = host.listTabs()[0].id;
     view.webContents.emit("close");
     expect(() => host.generation).toThrow("不可由 Agent 操作");
-    expect(host.listTabs()).toEqual([{ id: selected, selected: true }]);
-    await vi.waitFor(() => expect(host.state).toBe("fenced"));
-    expect(view.webContents.isDestroyed()).toBe(false);
+    await vi.waitFor(() => expect(host.canRecover({ kind: "tabs_list" })).toBe(true));
+    expect(host.state).toBe("fenced");
+    expect(view.webContents.isDestroyed()).toBe(true);
+    expect(host.listTabs()[0].id).not.toBe(selected);
+    expect(host.canRecover({ kind: "snapshot" })).toBe(false);
+    await host.selectTab(host.listTabs()[0].id);
+    expect(host.state).toBe("agent");
+    expect(host.canRecover({ kind: "tabs_list" })).toBe(false);
   });
   it("returns a self-closing human popup to its opener without granting automation", async () => {
     const { host, view, options } = await fixture("manual-popup", true);

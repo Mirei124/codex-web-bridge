@@ -903,3 +903,17 @@ Desktop view-host / host-controller / presenter 3 文件 55 项及 Desktop TypeS
 Agent 模式恢复与 Codex/Claude 真实 CLI 工具链验收继续进行。完成两项后先前端精调，
 以 `apps/web/src/demo/Demo.tsx` 旧 Demo 为布局参考，规则依最新 product；Memory /
 额外上下文注入继续后置。本批未改原 Demo、用户原始 TODO 或发行包。
+
+## E5b：Agent 页面自关后的显式授权恢复
+
+正常选中页 self-close 与崩溃分开：严格关闭原页后返回 opener（缺失则空白），
+但保持 fenced，不创建自动化代次、不自动继续原操作。仅在恢复待选状态接受
+原 owner / lease / generation 的 `tabs_list` 和显式 `tabs_select`；后者沿已有
+Server activeOwner / cancelled 检查及 generation CAS 回执收敛，并要求新快照。
+普通 snapshot / 点击与其他 owner 拒绝。未知变更的原 command review 门禁仍阻止
+恢复，必须人工核对；takeover / release 清除恢复资格。页面崩溃仍撤销宿主，
+严格关闭失败也不伪报恢复。选中页替换前失效旧 presenter 票据。
+
+实际 Electron 45.2.3 `/tmp/cwb-popup-agent-recovery.mjs` 验证选中登录 popup
+自关后返回 opener 且 fenced、旧代次不可 snapshot，显式选页后才产生新 generation，
+保留真实 opener、session 隔离和 sandbox，严格关闭退出0。未调用外部模型。

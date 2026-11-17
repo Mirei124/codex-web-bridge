@@ -61,7 +61,8 @@ type Page = Pick<
   | "createTab"
   | "selectTab"
   | "closeTab"
->;
+> &
+  Partial<Pick<BrowserViewHost, "canRecover">>;
 interface Entry {
   page?: Page;
   generation?: string;
@@ -97,12 +98,14 @@ export class BrowserHostController implements DesktopBrowserHostPort {
         entry.owner.conversationId !== request.owner.conversationId ||
         entry.owner.attempt !== request.owner.attempt ||
         entry.generation !== request.generation ||
-        entry.page.state !== "agent"
+        (entry.page.state !== "agent" && !entry.page.canRecover?.(request.command))
       )
         throw new BrowserHostError("浏览器操作不属于当前占用。");
     },
     page: (request) => ({
-      state: this.entries.get(request.agentId)!.page!.state,
+      state: this.entries.get(request.agentId)!.page!.canRecover?.(request.command)
+        ? "agent"
+        : this.entries.get(request.agentId)!.page!.state,
       run: () => this.runPageCommand(request),
     }),
   });
