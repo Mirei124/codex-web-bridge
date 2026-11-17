@@ -31,8 +31,12 @@ The fixed backend flow is:
    that a submission never reached the Server. Pending records read after restart
    remain unknown and are never automatically dispatched again.
 5. `POST /server-installs/:requestId/inspect {password?}` explicitly performs only
-   remote reads. `verification` describes files observed at `checkedAt`; it never
-   rewrites the original `state`. A historical `confirmed` receipt is not a claim
+   remote reads in a lifecycle-owned background task and promptly returns
+   `inspection: {state: "checking", startedAt}`. Poll the original local receipt;
+   an HTTP timeout is not a mismatch. The previous `verification` remains visible
+   until the check finishes. A restarted Server projects an unfinished inspection
+   as unknown and never automatically restarts it. `verification` describes files
+   observed at `checkedAt`; it never rewrites the original `state`. A historical `confirmed` receipt is not a claim
    that the target remains unchanged today.
 
 `phase` distinguishes `preflight`, `transferring` and `complete`. Unknown outcomes

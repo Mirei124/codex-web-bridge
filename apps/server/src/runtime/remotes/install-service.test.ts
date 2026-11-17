@@ -120,7 +120,9 @@ describe("durable Server install intents", () => {
     expect(await readFile(join(f.root, "ledger", "installs.sqlite"))).toEqual(before);
     const inspected = await reopened.inspect({ requestId, password: "PRIVATE_PASSWORD_CANARY" });
     expect(inspected.state).toBe("confirmed");
-    expect(inspected.verification?.state).toBe("matching");
+    expect(inspected.inspection?.state).toBe("checking");
+    await Promise.all([...f.tasks.values()]);
+    expect(reopened.receipt(requestId)?.verification?.state).toBe("matching");
     expect(f.uploads()).toBe(1);
     expect(f.inspections()).toBe(1);
   });
@@ -146,6 +148,7 @@ describe("durable Server install intents", () => {
     expect(f.uploads()).toBe(0);
     await expect(service.confirm(input)).rejects.toThrow();
     await service.inspect({ requestId });
+    await Promise.all([...f.tasks.values()]);
     expect(service.receipt(requestId)).toMatchObject({
       state: "unknown",
       phase: "preflight",

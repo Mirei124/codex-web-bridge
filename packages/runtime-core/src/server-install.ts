@@ -22,6 +22,7 @@ export interface ServerInstallReceipt {
   reason?: "auth-or-connection" | "unsupported-target" | "source-changed" | "transfer-unconfirmed" | "interrupted";
   createdAt: string;
   updatedAt: string;
+  inspection?: { state: "checking" | "unknown"; startedAt: string };
   verification?: { state: "matching" | "unconfirmed"; checkedAt: string };
 }
 export interface ServerInstallPreview {
@@ -80,6 +81,7 @@ export function validServerInstallReceipt(value: unknown): value is ServerInstal
           "createdAt",
           "updatedAt",
           "verification",
+          "inspection",
           "phase",
           "reason",
         ].includes(key),
@@ -108,6 +110,14 @@ export function validServerInstallReceipt(value: unknown): value is ServerInstal
   )
     return false;
   if (value.state === "sending" && value.reason !== undefined) return false;
+  if (
+    value.inspection !== undefined &&
+    (!object(value.inspection) ||
+      Object.keys(value.inspection).sort().join(",") !== "startedAt,state" ||
+      !["checking", "unknown"].includes(value.inspection.state as string) ||
+      !date(value.inspection.startedAt))
+  )
+    return false;
   return (
     value.verification === undefined ||
     (object(value.verification) &&

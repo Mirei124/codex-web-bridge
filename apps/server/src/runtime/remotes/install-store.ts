@@ -61,7 +61,7 @@ export class ServerInstallStore {
       );
     });
   }
-  get(requestId: string, live = false): ServerInstallReceipt | null {
+  get(requestId: string, live = false, checking = false): ServerInstallReceipt | null {
     try {
       lstatSync(join(this.directory, "installs.sqlite"));
     } catch (error) {
@@ -74,9 +74,15 @@ export class ServerInstallStore {
       if (!row) return null;
       const receipt = parseReceipt(row.document);
       // Reading a pending write never proves a rejection or authorizes replay, including after restart.
-      return receipt.state === "sending" && !live
-        ? { ...receipt, state: "unknown", reason: receipt.reason ?? "interrupted" }
-        : receipt;
+      return {
+        ...receipt,
+        ...(receipt.state === "sending" && !live
+          ? { state: "unknown" as const, reason: receipt.reason ?? ("interrupted" as const) }
+          : {}),
+        ...(receipt.inspection?.state === "checking" && !checking
+          ? { inspection: { ...receipt.inspection, state: "unknown" as const } }
+          : {}),
+      };
     }, true);
   }
   list(after?: string): { receipts: ServerInstallReceipt[]; next?: string } {
@@ -132,14 +138,32 @@ export class ServerInstallStore {
       );
     });
   }
+  checking(requestId: string): ServerInstallReceipt {
+    return this.using((db) => {
+      const row = db.prepare("SELECT document FROM server_install_receipts WHERE request_id=?").get(requestId) as
+        { document: string } | undefined;
+      if (!row) throw new RemoteError("未找到原安装请求。", 404);
+      const original = parseReceipt(row.document),
+        next: ServerInstallReceipt = {
+          ...original,
+          inspection: { state: "checking", startedAt: new Date().toISOString() },
+        };
+      db.prepare("UPDATE server_install_receipts SET document=? WHERE request_id=?").run(
+        JSON.stringify(next),
+        requestId,
+      );
+      return next;
+    });
+  }
   verify(requestId: string, state: "matching" | "unconfirmed"): ServerInstallReceipt {
     return this.using((db) => {
       const row = db.prepare("SELECT document FROM server_install_receipts WHERE request_id=?").get(requestId) as
         { document: string } | undefined;
       if (!row) throw new RemoteError("未找到原安装请求；这不证明它未提交。", 404);
       const original = parseReceipt(row.document);
+      const { inspection: _inspection, ...retained } = original;
       const next = {
-        ...original,
+        ...retained,
         state: original.state === "sending" ? ("unknown" as const) : original.state,
         ...(original.state === "sending" ? { reason: "interrupted" as const } : {}),
         verification: { state, checkedAt: new Date().toISOString() },

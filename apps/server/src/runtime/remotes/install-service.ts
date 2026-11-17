@@ -48,6 +48,7 @@ export class ServerInstalls {
   >();
   private readonly store: ServerInstallStore;
   private readonly active = new Set<string>();
+  private readonly inspections = new Set<string>();
   constructor(
     directory: string,
     private readonly options: Options,
@@ -67,7 +68,7 @@ export class ServerInstalls {
     this.options.assertOpen();
     const selectionId = randomUUID();
     this.selections.set(selectionId, { source, expiresAt: Date.now() + 600000 });
-    return { selectionId, source: summary(source) };
+    return { selectionId, path: source.directory, kind: "server-package", source: summary(source) };
   }
   async preview(input: unknown) {
     this.options.assertOpen();
@@ -113,16 +114,20 @@ export class ServerInstalls {
     const page = this.store.list(after as string | undefined);
     return {
       ...page,
-      receipts: page.receipts.map((receipt) =>
-        receipt.state === "sending" && !this.active.has(receipt.requestId)
-          ? { ...receipt, state: "unknown" as const, reason: receipt.reason ?? ("interrupted" as const) }
-          : receipt,
-      ),
+      receipts: page.receipts.map((receipt) => ({
+        ...receipt,
+        ...(receipt.state === "sending" && !this.active.has(receipt.requestId)
+          ? { state: "unknown" as const, reason: receipt.reason ?? ("interrupted" as const) }
+          : {}),
+        ...(receipt.inspection?.state === "checking" && !this.inspections.has(receipt.requestId)
+          ? { inspection: { ...receipt.inspection, state: "unknown" as const } }
+          : {}),
+      })),
     };
   }
   receipt(requestId: unknown) {
     if (!uuid(requestId)) throw new RemoteError("安装请求ID无效。", 400);
-    return this.store.get(requestId, this.active.has(requestId));
+    return this.store.get(requestId, this.active.has(requestId), this.inspections.has(requestId));
   }
   async confirm(input: unknown) {
     this.options.assertOpen();
@@ -232,24 +237,44 @@ export class ServerInstalls {
       throw new RemoteError("安装核对参数无效。", 400);
     const receipt = this.store.get(input.requestId);
     if (!receipt) throw new RemoteError("未找到原安装请求；不证明请求未提交。", 404);
-    return this.options.run(`install:${receipt.requestId}`, async () => {
-      const ssh = this.options.ssh(
-        { ...receipt.target, hostKeySha256: receipt.fingerprint },
-        input.password as string | undefined,
-      );
-      try {
-        await ssh.connect();
-        await ssh.withServerPackageTransfer((transfer) => transfer.inspect(receipt.destination, receipt.source.files));
-        return this.store.verify(receipt.requestId, "matching");
-      } catch {
-        return this.store.verify(receipt.requestId, "unconfirmed");
-      } finally {
+    if (this.active.has(receipt.requestId) || this.inspections.has(receipt.requestId))
+      throw new RemoteError("原请求仍有任务，请先只读轮询。", 409);
+    const checking = this.store.checking(receipt.requestId);
+    this.inspections.add(receipt.requestId);
+    let task: Promise<unknown>;
+    try {
+      task = this.options.run(`install:${receipt.requestId}`, async () => {
+        let ssh: SshConnection | undefined;
         try {
-          await ssh.disconnect();
+          ssh = this.options.ssh(
+            { ...receipt.target, hostKeySha256: receipt.fingerprint },
+            input.password as string | undefined,
+          );
+          await ssh.connect();
+          await ssh.withServerPackageTransfer((transfer) =>
+            transfer.inspect(receipt.destination, receipt.source.files),
+          );
+          this.store.verify(receipt.requestId, "matching");
         } catch {
-          ssh.destroyTransport();
+          this.store.verify(receipt.requestId, "unconfirmed");
+        } finally {
+          if (ssh)
+            try {
+              await ssh.disconnect();
+            } catch {
+              ssh.destroyTransport();
+            }
         }
-      }
-    });
+      });
+    } catch {
+      this.inspections.delete(receipt.requestId);
+      return this.store.verify(receipt.requestId, "unconfirmed");
+    }
+    void task
+      .catch(() => {
+        /* Durable checking becomes unknown when no live task remains. */
+      })
+      .finally(() => this.inspections.delete(receipt.requestId));
+    return structuredClone(checking);
   }
 }
