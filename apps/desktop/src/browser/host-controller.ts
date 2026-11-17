@@ -47,7 +47,18 @@ export interface DesktopBrowserHostPort extends BrowserCommandHostPort {
 }
 type Page = Pick<
   BrowserViewHost,
-  "generation" | "state" | "grant" | "release" | "takeOver" | "finishHuman" | "close" | "run"
+  | "generation"
+  | "state"
+  | "grant"
+  | "release"
+  | "takeOver"
+  | "finishHuman"
+  | "close"
+  | "run"
+  | "listTabs"
+  | "createTab"
+  | "selectTab"
+  | "closeTab"
 >;
 interface Entry {
   page?: Page;
@@ -86,8 +97,53 @@ export class BrowserHostController implements DesktopBrowserHostPort {
       )
         throw new BrowserHostError("浏览器操作不属于当前占用。");
     },
-    page: (request) => this.entries.get(request.agentId)!.page!,
+    page: (request) => ({
+      state: this.entries.get(request.agentId)!.page!.state,
+      run: () => this.runPageCommand(request),
+    }),
   });
+  private async runPageCommand(
+    request: BrowserCommandRequest,
+  ): Promise<import("./agent-browser-driver.js").BrowserResult> {
+    const entry = this.entries.get(request.agentId)!;
+    const page = entry.page!;
+    const command = request.command;
+    if (command.kind === "tabs_list") return { generation: request.generation, data: page.listTabs() };
+    if (!["tabs_create", "tabs_select", "tabs_close"].includes(command.kind))
+      return page.run(request.generation, command);
+    let finish!: () => void;
+    const flight = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    this.flights.set(request.agentId, flight);
+    this.changing(request.agentId);
+    try {
+      if (command.kind === "tabs_create") await page.createTab(command.url);
+      else if (command.kind === "tabs_select") await page.selectTab(command.tabId);
+      else if (command.kind === "tabs_close") await page.closeTab(command.tabId);
+      if (
+        this.sealed ||
+        this.runtime !== request.runtimeInstanceId ||
+        this.entries.get(request.agentId) !== entry ||
+        entry.owner?.leaseId !== request.owner.leaseId ||
+        entry.owner.executionId !== request.owner.executionId ||
+        entry.owner.conversationId !== request.owner.conversationId ||
+        entry.owner.attempt !== request.owner.attempt ||
+        entry.generation !== request.generation
+      )
+        throw new BrowserHostError("标签切换期间占用已失效。", "unknown");
+      const nextGeneration = page.generation;
+      entry.generation = nextGeneration;
+      return { generation: request.generation, nextGeneration, data: page.listTabs() };
+    } catch (error) {
+      // A partial native transition must never leave an untracked page automatable.
+      await page.release().catch(() => undefined);
+      throw new BrowserHostError(error instanceof Error ? error.message : "标签切换未确认。", "unknown");
+    } finally {
+      if (this.flights.get(request.agentId) === flight) this.flights.delete(request.agentId);
+      finish();
+    }
+  }
   runCommand(request: BrowserCommandRequest): Promise<BrowserCommandReceipt> {
     return this.commands.run(request);
   }
@@ -203,7 +259,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
       }
       // Register the Agent before create: a partial-start handle is still reachable through closeOwned.
       if (!entry.page)
-        entry.page = await (this.options.create ?? BrowserViewHost.create)({
+        entry.page = await (this.options.create ?? BrowserViewHost.create.bind(BrowserViewHost))({
           agentId: request.agentId,
           parent: this.options.parent,
           bounds: { x: 0, y: 0, width: 800, height: 600 },

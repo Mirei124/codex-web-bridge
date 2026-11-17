@@ -1,5 +1,9 @@
 import type { BrowserHostPort, BrowserOwner } from "./browser-contracts.js";
 export type BrowserCommand =
+  | { kind: "tabs_list" }
+  | { kind: "tabs_create"; url: string }
+  | { kind: "tabs_select"; tabId: string }
+  | { kind: "tabs_close"; tabId: string }
   | { kind: "snapshot" }
   | { kind: "navigate"; url: string }
   | { kind: "click"; ref: string; snapshotId: string }
@@ -8,6 +12,10 @@ export type BrowserCommand =
   | { kind: "scroll"; direction: "up" | "down"; pixels: number }
   | { kind: "screenshot" };
 export const browserCommandKeys: Record<BrowserCommand["kind"], readonly string[]> = {
+  tabs_list: ["kind"],
+  tabs_create: ["kind", "url"],
+  tabs_select: ["kind", "tabId"],
+  tabs_close: ["kind", "tabId"],
   snapshot: ["kind"],
   navigate: ["kind", "url"],
   click: ["kind", "ref", "snapshotId"],
@@ -34,8 +42,10 @@ export function isBrowserCommand(value: unknown): value is BrowserCommand {
     allowed.some((key) => !Object.hasOwn(item, key))
   )
     return false;
-  if (item.kind === "snapshot" || item.kind === "screenshot") return true;
-  if (item.kind === "navigate") {
+  if (item.kind === "tabs_select" || item.kind === "tabs_close")
+    return typeof item.tabId === "string" && /^[0-9a-f-]{36}$/.test(item.tabId);
+  if (item.kind === "tabs_list" || item.kind === "snapshot" || item.kind === "screenshot") return true;
+  if (item.kind === "navigate" || item.kind === "tabs_create") {
     try {
       browserCommandUrl(item.url);
       return true;
@@ -65,7 +75,10 @@ export function isBrowserCommand(value: unknown): value is BrowserCommand {
   );
 }
 export function browserCommandMutates(command: BrowserCommand): boolean {
-  return command.kind !== "snapshot" && command.kind !== "screenshot";
+  return command.kind !== "snapshot" && command.kind !== "screenshot" && command.kind !== "tabs_list";
+}
+export function browserCommandChangesTab(command: BrowserCommand): boolean {
+  return ["tabs_create", "tabs_select", "tabs_close"].includes(command.kind);
 }
 /** Trusted service-generated scope. Never accepted as model tool arguments. */
 export interface BrowserCommandRequest {
@@ -84,6 +97,8 @@ export interface BrowserCommandReceipt {
   generation: string;
   state: "pending" | "applied" | "not-sent" | "unknown";
   result?: BrowserCommandResult;
+  /** Confirmed selected-page identity after a tab command; request identity remains generation. */
+  nextGeneration?: string;
 }
 export interface BrowserCommandHostPort extends BrowserHostPort {
   runCommand(request: BrowserCommandRequest): Promise<BrowserCommandReceipt>;

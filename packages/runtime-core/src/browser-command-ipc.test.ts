@@ -5,6 +5,7 @@ import {
   browserCommandLimits,
   isBrowserCommandIpc,
   isBrowserCommandReceipt,
+  isBrowserCommandRequest,
   browserCommandReceiptMatches,
 } from "./browser-command-ipc.js";
 const request = {
@@ -94,4 +95,36 @@ it("requires results appropriate to the originating command and matching generat
   ).toBe(true);
   expect(browserCommandReceiptMatches({ ...request, command: { kind: "screenshot" } }, receipt)).toBe(false);
   expect(browserCommandReceiptMatches(request, { id: "action", generation: "old", state: "unknown" })).toBe(false);
+});
+
+it("keeps tab receipts scoped to the old generation and only accepts applied transition identities", () => {
+  const tab = { ...request, command: { kind: "tabs_select" as const, tabId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } };
+  const receipt = {
+    id: request.id,
+    generation: request.generation,
+    nextGeneration: "new-gen",
+    state: "applied" as const,
+    result: { kind: "json" as const, data: [{ id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", selected: true }] },
+  };
+  expect(isBrowserCommandRequest(tab)).toBe(true);
+  expect(isBrowserCommandRequest({ ...tab, command: { ...tab.command, owner: "forged" } })).toBe(false);
+  expect(isBrowserCommandReceipt(receipt)).toBe(true);
+  expect(browserCommandReceiptMatches(tab, receipt)).toBe(true);
+  expect(browserCommandReceiptMatches(tab, { ...receipt, result: { kind: "json", data: [] } })).toBe(false);
+  expect(
+    browserCommandReceiptMatches(tab, {
+      ...receipt,
+      result: { kind: "json", data: [receipt.result.data[0], receipt.result.data[0]] },
+    }),
+  ).toBe(false);
+  expect(
+    browserCommandReceiptMatches(tab, {
+      ...receipt,
+      result: { kind: "json", data: [{ ...receipt.result.data[0], selected: false }] },
+    }),
+  ).toBe(false);
+  expect(browserCommandReceiptMatches(request, receipt)).toBe(false);
+  expect(browserCommandReceiptMatches(tab, { ...receipt, nextGeneration: undefined })).toBe(false);
+  expect(browserCommandReceiptMatches(tab, { ...receipt, generation: "new-gen" })).toBe(false);
+  expect(isBrowserCommandReceipt({ ...receipt, state: "unknown", result: undefined })).toBe(false);
 });

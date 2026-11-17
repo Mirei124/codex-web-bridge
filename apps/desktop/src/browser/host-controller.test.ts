@@ -1,8 +1,19 @@
 import { describe, it, expect, vi } from "vitest";
+import { BrowserViewHost } from "./view-host.js";
 import { BrowserHostController, browserExecutable } from "./host-controller.js";
 import type { BrowserControlRequest } from "@cwb/runtime-core";
 function fixture() {
   const page = {
+    run: vi.fn(async (generation: string) => ({ generation, data: {} })),
+    listTabs: vi.fn(() => [{ id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", selected: true }]),
+    createTab: vi.fn(async () => {
+      page.generation = "gen-tab";
+      return "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    }),
+    selectTab: vi.fn(async (_id: string) => {
+      page.generation = "gen-selected";
+    }),
+    closeTab: vi.fn(async (_id: string) => {}),
     generation: "gen1",
     state: "agent",
     grant: vi.fn(async () => {
@@ -171,4 +182,95 @@ it("immediately fences subscribers added after the trusted controller was revoke
   expect(late).toHaveBeenCalledOnce();
   unsubscribe();
   await f.host.close();
+});
+
+it("routes tab transitions through command dedupe, refreshes ownership and rejects queued old generations", async () => {
+  const f = fixture();
+  const granted = f.request("grant");
+  await f.host.grant(granted);
+  const { kind: _kind, ...scope } = granted;
+  const request = {
+    ...scope,
+    id: "tab",
+    generation: "gen1",
+    command: { kind: "tabs_create" as const, url: "https://example.com/" },
+  };
+  let proceed!: () => void;
+  f.page.createTab.mockImplementationOnce(async () => {
+    await new Promise<void>((r) => {
+      proceed = r;
+    });
+    f.page.generation = "gen-tab";
+    return "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  });
+  const changed = vi.fn();
+  f.host.onTransition(changed);
+  const first = f.host.runCommand(request);
+  const queued = f.host.runCommand({ ...request, id: "old", command: { kind: "snapshot" } });
+  await vi.waitFor(() => expect(proceed).toBeTypeOf("function"));
+  expect(() => f.host.fence(f.request("take", "takeover", "gen1"))).toThrow("正忙");
+  proceed();
+  const receipt = await first;
+  expect(receipt).toMatchObject({
+    state: "applied",
+    generation: "gen1",
+    nextGeneration: "gen-tab",
+    result: { kind: "json" },
+  });
+  expect(await queued).toMatchObject({ state: "not-sent" });
+  expect(await f.host.inspectCommand(request)).toEqual(receipt);
+  expect(await f.host.runCommand(request)).toEqual(receipt);
+  expect(f.page.createTab).toHaveBeenCalledOnce();
+  expect(changed).toHaveBeenCalledOnce();
+  expect(
+    await f.host.runCommand({ ...request, id: "list", generation: "gen-tab", command: { kind: "tabs_list" } }),
+  ).toMatchObject({ state: "applied" });
+  await f.host.close();
+});
+it("does not publish a new generation after host shutdown races a tab transition", async () => {
+  const f = fixture();
+  await f.host.grant(f.request("grant"));
+  let proceed!: () => void;
+  f.page.createTab.mockImplementationOnce(async () => {
+    await new Promise<void>((r) => {
+      proceed = r;
+    });
+    f.page.generation = "late";
+    return "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  });
+  const { kind: _kind, ...scope } = f.request("tab");
+  const run = f.host.runCommand({
+    ...scope,
+    generation: "gen1",
+    command: { kind: "tabs_create", url: "https://example.com/" },
+  });
+  await vi.waitFor(() => expect(proceed).toBeTypeOf("function"));
+  const close = f.host.close();
+  proceed();
+  expect(await run).toMatchObject({ state: "unknown" });
+  await close;
+  expect(f.page.release).toHaveBeenCalled();
+});
+
+it("preserves the default tab-container factory receiver", async () => {
+  const f = fixture();
+  const create = vi.spyOn(BrowserViewHost, "create").mockImplementation(async function (this: typeof BrowserViewHost) {
+    expect(this).toBe(BrowserViewHost);
+    return f.page as unknown as BrowserViewHost;
+  });
+  try {
+    const host = new BrowserHostController({
+      executable: "/native/browser",
+      parent: { addChildView() {}, removeChildView() {} },
+    });
+    host.bind("runtime");
+    expect(await host.grant({ ...f.request("default"), hostInstanceId: host.instanceId })).toMatchObject({
+      state: "applied",
+      generation: "gen1",
+    });
+    expect(create).toHaveBeenCalledOnce();
+    await host.close();
+  } finally {
+    create.mockRestore();
+  }
 });

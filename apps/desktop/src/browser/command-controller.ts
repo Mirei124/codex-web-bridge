@@ -124,6 +124,7 @@ export class BrowserCommandController {
         id: request.id,
         generation: request.generation,
         state: "applied",
+        ...("nextGeneration" in value && value.nextGeneration ? { nextGeneration: value.nextGeneration } : {}),
         result:
           "png" in value
             ? { kind: "image", mimeType: "image/png", data: value.png.toString("base64") }

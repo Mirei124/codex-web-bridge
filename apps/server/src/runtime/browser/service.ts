@@ -1,5 +1,6 @@
 import { BrowserProviderRegistry } from "./provider-registry.js";
 import { randomUUID, createHash } from "node:crypto";
+import { browserCommandChangesTab } from "@cwb/runtime-core";
 import type {
   BrowserControlReceipt,
   BrowserControlRequest,
@@ -493,6 +494,41 @@ export class BrowserService {
     };
     const result = await this.begin(state, request, "fencing");
     if (result.operation?.state !== "applied") throw new RuntimeServiceError("浏览器自动操作停止尚未确认。", 503);
+  }
+  /** Reconcile only the original lease/provider. Unknown transitions never restore a leased phase. */
+  commandTabTransition(request: BrowserCommandRequest, nextGeneration?: string): boolean {
+    this.writable();
+    const state = this.options.store.browsers.state(request.agentId);
+    if (
+      !browserCommandChangesTab(request.command) ||
+      (nextGeneration !== undefined && !validId(nextGeneration)) ||
+      !state ||
+      !["leased", "fenced"].includes(state.phase) ||
+      state.hostInstanceId !== request.hostInstanceId ||
+      state.runtimeInstanceId !== request.runtimeInstanceId ||
+      !this.providers.available ||
+      this.providers.host?.instanceId !== request.hostInstanceId ||
+      !state.owner ||
+      ["leaseId", "executionId", "conversationId", "attempt"].some(
+        (key) => state.owner![key as keyof BrowserOwner] !== request.owner[key as keyof BrowserOwner],
+      ) ||
+      !this.options.activeOwner(request.agentId, request.owner) ||
+      this.options.store.browsers.cancelled(request.owner.executionId, request.owner.attempt)
+    )
+      return false;
+    if (state.generation !== request.generation)
+      return nextGeneration !== undefined && state.generation === nextGeneration;
+    this.save(
+      {
+        ...state,
+        revision: state.revision + 1,
+        ...(nextGeneration
+          ? { generation: nextGeneration }
+          : { phase: "fenced" as const, error: "浏览器标签切换结果未确认，请人工核对。" }),
+      },
+      state.revision,
+    );
+    return true;
   }
   assertCommandScope(request: BrowserCommandRequest): void {
     this.writable();

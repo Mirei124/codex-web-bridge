@@ -9,7 +9,8 @@ import { bounded, type ScopedCdp } from "./scoped-cdp.js";
 
 type Owned = { child: ChildProcess; exited: Promise<void>; done: boolean };
 export type BrowserResult =
-  { generation: string; data: unknown; snapshotId?: string } | { generation: string; png: Buffer };
+  | { generation: string; data: unknown; snapshotId?: string; nextGeneration?: string }
+  | { generation: string; png: Buffer };
 export interface DriverOptions {
   /** Trusted absolute native binary, not a shell script/npm wrapper. Version is pinned below. */
   executable: string;

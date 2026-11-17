@@ -22,6 +22,7 @@ export function browserUrl(value: string): string {
 /** No selectors, raw JavaScript, extra CLI flags, upload or caller-selected paths. */
 export function commandArgs(command: BrowserCommand): string[] {
   if (!isBrowserCommand(command)) throw new BrowserHostError("不支持此浏览器操作。");
+  if (command.kind.startsWith("tabs_")) throw new BrowserHostError("标签操作不能传给网页驱动。");
   if (command.kind === "snapshot") return ["snapshot", "-i"];
   if (command.kind === "screenshot") return [];
   if (command.kind === "navigate") return ["open", browserUrl(command.url)];
@@ -44,6 +45,7 @@ export function commandArgs(command: BrowserCommand): string[] {
       throw new BrowserHostError("不支持此按键。");
     return ["press", command.key];
   }
+  if (command.kind !== "scroll") throw new BrowserHostError("不支持此浏览器操作。");
   if (
     !["up", "down"].includes(command.direction) ||
     !Number.isInteger(command.pixels) ||

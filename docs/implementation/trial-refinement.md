@@ -680,3 +680,36 @@ Root 使用真实 Electron 45.2.3、原生 agent-browser 0.38.2 与受控 HTTP �
 曾尝试完整 Desktop suite，但 sandbox 禁止回环监听（`listen EPERM 127.0.0.1`）与部分
 子进程启动，结果 159 通过、31 失败及 7 个监听异常，不能据此声称完整 suite 通过。
 本检查点不扩展空闲人工浏览、交给 Agent 通知或跨设备能力，也未重打发行包。
+
+## E2a：Server 标签命令与代次收敛
+
+本检查点接通执行侧 MCP 的 `tabs_list`、`tabs_create`、`tabs_select`、`tabs_close`，
+沿用 Server 写前记录、每 Agent FIFO、原 requestId 查询与宿主去重，调用 E1 的原生标签
+容器。仅 `snapshot` 懒占用页面；已有租约可以在需新快照时列出标签，其他操作仍受快照
+门禁约束。返回标签元数据限制为最多 32 个唯一 ID，且恰有一个选中页。
+
+标签变化的请求、持久元数据和回执 `generation` 保留原身份。只有已确认的标签变化
+回执携带 `nextGeneration`；Host 同步当前所有权，Server 核对原 provider、runtime、owner
+及旧代次后更新状态。切页同步使 presenter 失效，旧面板必须重新选择和布局；旧 snapshot
+不可沿用。队列同时冻结入队代次与标签 epoch，包括首次 claim 尚无代次时入队的请求，
+防止旧请求转而作用于新标签。宿主关闭与切页竞态不能发布新的已应用代次。
+
+未知标签变化保持 fenced 和人工核对记录，不自动重发。后续原 requestId 查询即使取得
+已应用回执，也只收敛代次并保留 fenced，不恢复自动操作；旧 lease/provider 的迟到回执
+不能覆盖当前所有权。此次尚未增加可信 Electron 标签 UI、网页 `window.open`/登录弹窗、
+空闲人工浏览或就绪通知，也未重打发行包。
+
+相关 browser/storage 回归 23 文件 160 项全部通过，默认 factory 修复后 controller
+12 项回归通过（允许本地回环监听的验证环境）；
+runtime-core、storage、Desktop、Server TypeScript 构建及 Desktop preload 构建通过。
+Root 使用真实 Electron 45.2.3 与原生 agent-browser 0.38.2 验证默认 factory grant、
+标签列举/创建/选择/关闭、旧请求代次与新代次回执、重复 run/inspect 去重、旧代次拒绝、
+切页后实际 snapshot 及严格关闭，runner exit 0，临时 profile 已清理。
+
+原生验证发现 E1 的静态 `BrowserViewHost.create` 依赖类 receiver，而默认 controller
+factory 调用丢失 `this`，导致真实 grant 返回 unknown。此次绑定默认静态 factory 并补充
+receiver 回归；注入 fake factory 的测试无法单独覆盖这个真实入口。
+
+最终重复广测的宿主验证环境出现 Node ABI 137 与已安装 SQLite ABI 127 不匹配，
+结果为 105 项通过、56 项环境失败；显式 `/usr/bin/node` 仍属该 ABI，未重建依赖。
+不以这次重复运行声称最终 161 项全部通过。

@@ -177,7 +177,19 @@ export class BrowserLedger {
         value.hostInstanceId,
         value.runtimeInstanceId,
       ].every((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,256}$/.test(id)) ||
-      !["snapshot", "navigate", "click", "fill", "press", "scroll", "screenshot"].includes(value.kind) ||
+      ![
+        "snapshot",
+        "navigate",
+        "click",
+        "fill",
+        "press",
+        "scroll",
+        "screenshot",
+        "tabs_list",
+        "tabs_create",
+        "tabs_select",
+        "tabs_close",
+      ].includes(value.kind) ||
       typeof value.createdAt !== "string" ||
       value.createdAt.length > 64 ||
       !Number.isSafeInteger(value.attempt) ||
@@ -263,7 +275,7 @@ export class BrowserLedger {
           this.saveCommandIntent({
             ...value,
             state: "unknown",
-            reviewRequired: value.reviewRequired || !["snapshot", "screenshot"].includes(value.kind),
+            reviewRequired: value.reviewRequired || !["snapshot", "screenshot", "tabs_list"].includes(value.kind),
           });
     });
   }

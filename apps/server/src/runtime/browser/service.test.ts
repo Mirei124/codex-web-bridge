@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import type { BrowserControlRequest, BrowserControlReceipt, BrowserHostPort } from "@cwb/runtime-core";
+import { BrowserToolCommands, type BrowserToolScope } from "./tool-commands.js";
+import type { BrowserCommandRequest, BrowserCommandReceipt } from "@cwb/runtime-core";
 import { BrowserService } from "./service.js";
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -458,4 +460,117 @@ it("keeps a physically lost Agent unknown while a fresh provider serves another 
   await expect(f.service.close()).rejects.toThrow("浏览器停止失败");
   expect(f.service.snapshot("a").state.stopProof).toBeUndefined();
   expect(f.service.snapshot("b").state.stopProof?.hostInstanceId).toBe("host-2");
+});
+
+it("CASes confirmed tab generations only for the original live owner and keeps unknown transitions fenced", async () => {
+  const f = fixture();
+  await f.claim();
+  const state = f.service.snapshot("a").state;
+  const request = {
+    id: "tab",
+    agentId: "a",
+    owner: f.owner,
+    generation: state.generation!,
+    hostInstanceId: state.hostInstanceId!,
+    runtimeInstanceId: state.runtimeInstanceId!,
+    command: { kind: "tabs_select" as const, tabId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" },
+  };
+  expect(f.service.commandTabTransition({ ...request, owner: { ...f.owner, leaseId: "other" } }, "forged")).toBe(false);
+  expect(f.service.commandTabTransition(request, "new-gen")).toBe(true);
+  expect(f.service.snapshot("a").state).toMatchObject({ phase: "leased", generation: "new-gen" });
+  expect(f.service.commandTabTransition(request, "late-gen")).toBe(false);
+  const next = { ...request, generation: "new-gen" };
+  expect(f.service.commandTabTransition(next)).toBe(true);
+  expect(f.service.snapshot("a").state.phase).toBe("fenced");
+  expect(f.service.commandTabTransition(next, "inspected-gen")).toBe(true);
+  expect(f.service.snapshot("a").state).toMatchObject({ phase: "fenced", generation: "inspected-gen" });
+  expect(() => f.service.assertCommandScope({ ...next, generation: "inspected-gen" })).toThrow("活动租约");
+  f.deactivate();
+  expect(f.service.commandTabTransition({ ...next, generation: "inspected-gen" }, "late-after-end")).toBe(false);
+  expect(f.service.snapshot("a").state.generation).toBe("inspected-gen");
+});
+
+const toolText = (result: Awaited<ReturnType<BrowserToolCommands["command"]>>) =>
+  result.content.map((item) => (item.type === "text" ? item.text : "")).join("");
+function toolFixture() {
+  const f = fixture();
+  const runCommand = vi.fn(async (request: BrowserCommandRequest): Promise<BrowserCommandReceipt> => ({
+    id: request.id,
+    generation: request.generation,
+    state: "applied",
+    ...(request.command.kind.startsWith("tabs_") && request.command.kind !== "tabs_list"
+      ? { nextGeneration: "next-gen" }
+      : {}),
+    result: {
+      kind: "json",
+      data: [{ id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", selected: true }],
+      ...(request.command.kind === "snapshot" ? { snapshotId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } : {}),
+    },
+  }));
+  const inspectCommand = vi.fn(async (request: BrowserCommandRequest) => runCommand(request));
+  const commands = new BrowserToolCommands({
+    store: f.store,
+    browsers: f.service,
+    host: { ...f.host, runCommand, inspectCommand },
+    check() {},
+    write: (operation) => operation(),
+  });
+  const scope: BrowserToolScope = {
+    agentId: "a",
+    executionId: "e-a",
+    conversationId: "c-a",
+    attempt: 1,
+    leaseId: f.owner.leaseId,
+  };
+  return { ...f, commands, scope, runCommand, inspectCommand };
+}
+it("fences queued pre-claim operations across a tab change, permits listing before a fresh snapshot and never replays", async () => {
+  const f = toolFixture();
+  const first = f.commands.command(f.scope, "snap", { kind: "snapshot" }, 1);
+  const tab = f.commands.command(f.scope, "tab", { kind: "tabs_create", url: "https://example.com/" }, 2);
+  const stale = f.commands.command(f.scope, "stale", { kind: "snapshot" }, 3);
+  expect(toolText(await first)).toContain('"state":"applied"');
+  expect(toolText(await tab)).toContain('"state":"applied"');
+  expect(toolText(await stale)).toContain('"state":"not-sent"');
+  expect(f.runCommand.mock.calls.map(([request]) => request.id)).toEqual(["snap", "tab"]);
+  expect(f.scope.generation).toBe("next-gen");
+  expect(f.scope.snapshotGeneration).toBeUndefined();
+  expect(f.store.browsers.commandIntent("e-a", 1, "tab")).toMatchObject({ generation: "gen-a", state: "applied" });
+  expect(toolText(await f.commands.command(f.scope, "list", { kind: "tabs_list" }, 4))).toContain('"state":"applied"');
+  expect(toolText(await f.commands.command(f.scope, "press", { kind: "press", key: "Enter" }, 5))).toContain(
+    '"needsSnapshot":true',
+  );
+  const before = f.runCommand.mock.calls.length;
+  f.inspectCommand.mockResolvedValueOnce({
+    id: "tab",
+    generation: "gen-a",
+    nextGeneration: "next-gen",
+    state: "applied",
+    result: { kind: "json", data: [{ id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", selected: true }] },
+  });
+  await f.commands.receipt(f.scope, "tab");
+  expect(f.runCommand).toHaveBeenCalledTimes(before);
+  expect(f.scope.tabEpoch).toBe(1);
+});
+it("keeps unknown tab transitions fenced even after an applied inspect receipt and never restores snapshots", async () => {
+  const f = toolFixture();
+  await f.commands.command(f.scope, "snap", { kind: "snapshot" }, 1);
+  f.runCommand.mockResolvedValueOnce({ id: "tab", generation: "gen-a", state: "unknown" });
+  await f.commands.command(f.scope, "tab", { kind: "tabs_select", tabId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }, 2);
+  expect(f.runCommand).toHaveBeenCalledTimes(2);
+  expect(f.service.snapshot("a").state.phase).toBe("fenced");
+  expect(f.store.browsers.unresolvedCommands("a")).toHaveLength(1);
+  const before = f.runCommand.mock.calls.length;
+  f.inspectCommand.mockResolvedValueOnce({
+    id: "tab",
+    generation: "gen-a",
+    nextGeneration: "next-gen",
+    state: "applied",
+    result: { kind: "json", data: [{ id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", selected: true }] },
+  });
+  await f.commands.receipt(f.scope, "tab");
+  expect(f.runCommand).toHaveBeenCalledTimes(before);
+  expect(f.service.snapshot("a").state).toMatchObject({ phase: "fenced", generation: "next-gen" });
+  expect(f.scope.snapshotGeneration).toBeUndefined();
+  expect(f.store.browsers.unresolvedCommands("a")).toHaveLength(1);
 });

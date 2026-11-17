@@ -20,7 +20,7 @@ const MCP_NAME = "cwb_internal_browser",
   SKILL_NAME = "cwb-browser",
   PLUGIN_NAME = "cwb-internal-browser";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Operate this Agent's application-owned shared browser through restricted tools.\n---\nUse only ${MCP_NAME} for this application's embedded browser. status and receipt never create a page. Start browser work with snapshot; the first snapshot lazily claims the page for this actual execution. Every fresh lease needs a fresh snapshot.\nFor each intended browser command choose one stable requestId and keep its arguments unchanged. If a response is unknown or lost, call receipt with that original requestId. Do not invent a new requestId to replay the action. A successful transport alone is not proof that the page action succeeded.\nSnapshot returns data.refs and snapshotId. Pass the matching @e reference and snapshotId to click/fill. Mutations invalidate old references; take a new snapshot before using references again. Screenshot returns an actual image. No raw selectors, JavaScript, executable, path, owner, Agent, engine or device parameters are accepted.\nIf status or a result requires human review, stop browser operations and ask the user to use the application's browser takeover/review controls. Normal final answers do not resolve review. Human completion is coordinated by the application in the original private/group conversation; do not send your own continuation. You may continue non-browser work.\n`;
+const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Operate this Agent's application-owned shared browser through restricted tools.\n---\nUse only ${MCP_NAME} for this application's embedded browser. status and receipt never create a page. Start browser work with snapshot; the first snapshot lazily claims the page for this actual execution. Every fresh lease needs a fresh snapshot.\nFor each intended browser command choose one stable requestId and keep its arguments unchanged. If a response is unknown or lost, call receipt with that original requestId. Do not invent a new requestId to replay the action. A successful transport alone is not proof that the page action succeeded.\nSnapshot returns data.refs and snapshotId. Pass the matching @e reference and snapshotId to click/fill. Mutations invalidate old references; take a new snapshot before using references again. Screenshot returns an actual image. tabs_list returns tab IDs; tabs_create accepts an HTTP/HTTPS URL, tabs_select and tabs_close accept tabId. Creating/selecting/closing a tab can change the selected page and invalidates all old references; take a fresh snapshot afterward. No raw selectors, JavaScript, executable, path, owner, Agent, engine or device parameters are accepted.\nIf status or a result requires human review, stop browser operations and ask the user to use the application's browser takeover/review controls. Normal final answers do not resolve review. Human completion is coordinated by the application in the original private/group conversation; do not send your own continuation. You may continue non-browser work.\n`;
 interface Capability extends BrowserToolScope, BrowserMcpScope {
   token: string;
   active: boolean;
@@ -211,6 +211,7 @@ export class BrowserTools {
     const fields: Record<string, object> = {
       requestId,
       url: { type: "string", maxLength: 8192 },
+      tabId: { type: "string", pattern: "^[0-9a-f-]{36}$" },
       ref: { type: "string", pattern: "^@e[1-9][0-9]{0,6}$" },
       snapshotId: { type: "string", minLength: 36, maxLength: 36 },
       text: { type: "string", maxLength: 32768 },
@@ -225,7 +226,7 @@ export class BrowserTools {
           : name === "receipt"
             ? ["requestId"]
             : ["requestId", ...browserCommandKeys[name as BrowserCommand["kind"]].filter((key) => key !== "kind")];
-      const read = ["status", "receipt", "snapshot", "screenshot"].includes(name);
+      const read = ["status", "receipt", "snapshot", "screenshot", "tabs_list"].includes(name);
       return {
         name,
         description:

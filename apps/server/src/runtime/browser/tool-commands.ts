@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   browserCommandMutates,
+  browserCommandChangesTab,
   browserCommandReceiptMatches,
   isBrowserCommandReceipt,
   type BrowserCommand,
@@ -22,6 +23,7 @@ export interface BrowserToolScope {
   generation?: string;
   providerGeneration?: string;
   snapshotGeneration?: string;
+  tabEpoch?: number;
 }
 interface Work {
   scope: BrowserToolScope;
@@ -34,6 +36,9 @@ interface Work {
   sent: boolean;
   cancelled: boolean;
   preflight?: BrowserMcpResult;
+  queuedGeneration?: string;
+  queuedTabEpoch: number;
+  tabReceiptAccepted?: boolean;
   abort?: () => void;
 }
 const text = (value: unknown, isError = false): BrowserMcpResult => ({
@@ -120,7 +125,17 @@ export class BrowserToolCommands {
     const rpcKey = this.rpcKey(scope, rpcId);
     if (this.rpc.has(rpcKey))
       return Promise.resolve(text({ requestId: id, state: "not-sent", message: "该 MCP 请求仍在处理中。" }, true));
-    const work: Work = { scope, id, hash, command: structuredClone(command), bytes, sent: false, cancelled: false };
+    const work: Work = {
+      scope,
+      id,
+      hash,
+      command: structuredClone(command),
+      bytes,
+      sent: false,
+      cancelled: false,
+      queuedGeneration: scope.generation,
+      queuedTabEpoch: scope.tabEpoch ?? 0,
+    };
     this.works.set(key, work);
     this.bytes += bytes;
     this.rpc.set(rpcKey, work);
@@ -210,6 +225,11 @@ export class BrowserToolCommands {
     try {
       this.options.check(scope);
       if (work.cancelled) throw new RuntimeServiceError("该网页请求已取消，尚未发送。", 409);
+      if (
+        work.queuedTabEpoch !== (scope.tabEpoch ?? 0) ||
+        (work.queuedGeneration && work.queuedGeneration !== scope.generation)
+      )
+        throw new RuntimeServiceError("排队期间浏览器标签已变化，请重新读取页面。", 409);
       if (this.options.store.browsers.unresolvedCommands(scope.agentId).length)
         throw new RuntimeServiceError("该 Agent 的网页操作仍待人工核对，请勿更换 requestId 重放。", 409);
       if (!scope.generation) {
@@ -239,7 +259,7 @@ export class BrowserToolCommands {
       }
       this.options.check(scope);
       if (work.cancelled) throw new RuntimeServiceError("该网页请求已取消，尚未发送。", 409);
-      if (scope.snapshotGeneration !== scope.generation && command.kind !== "snapshot")
+      if (scope.snapshotGeneration !== scope.generation && !["snapshot", "tabs_list"].includes(command.kind))
         return text(
           {
             requestId: id,
@@ -305,6 +325,7 @@ export class BrowserToolCommands {
       }
       if (!isBrowserCommandReceipt(receipt) || !browserCommandReceiptMatches(request, receipt))
         throw Error("Unconfirmed browser result");
+      this.acceptTabReceipt(work, receipt);
       this.mark(
         work,
         receipt.state === "pending" ? "unknown" : receipt.state,
@@ -314,8 +335,10 @@ export class BrowserToolCommands {
         scope.snapshotGeneration = scope.generation;
       return this.result(scope, id, receipt);
     } catch (error) {
-      if (work.request)
+      if (work.request) {
         this.mark(work, work.sent ? "unknown" : "not-sent", work.sent && browserCommandMutates(command));
+        if (work.sent && browserCommandChangesTab(command)) this.options.browsers.commandTabTransition(work.request);
+      }
       const validation = error instanceof RuntimeServiceError && !work.sent;
       return text(
         {
@@ -330,6 +353,19 @@ export class BrowserToolCommands {
         },
         true,
       );
+    }
+  }
+  private acceptTabReceipt(work: Work, receipt: BrowserCommandReceipt): void {
+    if (!work.request || !browserCommandChangesTab(work.command) || work.tabReceiptAccepted) return;
+    if (receipt.state === "applied" && receipt.nextGeneration && !work.cancelled) {
+      if (this.options.browsers.commandTabTransition(work.request, receipt.nextGeneration)) {
+        work.tabReceiptAccepted = true;
+        work.scope.tabEpoch = (work.scope.tabEpoch ?? 0) + 1;
+        work.scope.generation = receipt.nextGeneration;
+        work.scope.snapshotGeneration = undefined;
+      }
+    } else if (receipt.state === "unknown" || receipt.state === "pending" || work.cancelled) {
+      this.options.browsers.commandTabTransition(work.request);
     }
   }
   private mark(work: Work, state: BrowserCommandIntent["state"], review = false): void {
@@ -378,6 +414,7 @@ export class BrowserToolCommands {
       this.options.check(scope);
       if (!isBrowserCommandReceipt(receipt) || !browserCommandReceiptMatches(work.request, receipt))
         throw Error("Invalid receipt");
+      this.acceptTabReceipt(work, receipt);
       if (receipt.state !== "pending") this.mark(work, receipt.state);
       if (receipt.state === "applied" && work.command.kind === "snapshot" && !work.cancelled)
         scope.snapshotGeneration = work.request.generation;

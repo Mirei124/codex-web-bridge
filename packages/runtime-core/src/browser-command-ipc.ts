@@ -1,4 +1,9 @@
-import { isBrowserCommand, type BrowserCommandReceipt, type BrowserCommandRequest } from "./browser-commands.js";
+import {
+  browserCommandChangesTab,
+  isBrowserCommand,
+  type BrowserCommandReceipt,
+  type BrowserCommandRequest,
+} from "./browser-commands.js";
 import { isBrowserControl } from "./browser-ipc.js";
 /** Separate limits: this protocol never widens the small control/proof envelope. */
 export const browserCommandLimits = {
@@ -79,12 +84,13 @@ function json(value: unknown, depth = 0): boolean {
 export function isBrowserCommandReceipt(value: unknown): value is BrowserCommandReceipt {
   if (
     !record(value) ||
-    !keys(value, ["id", "generation", "state"], ["result"]) ||
+    !keys(value, ["id", "generation", "state"], ["result", "nextGeneration"]) ||
     !id(value.id) ||
     !id(value.generation) ||
     !["pending", "applied", "not-sent", "unknown"].includes(value.state as string)
   )
     return false;
+  if (value.nextGeneration !== undefined && (!id(value.nextGeneration) || value.state !== "applied")) return false;
   if (value.state !== "applied") return value.result === undefined && size(value, 4096);
   const result = value.result;
   if (!record(result)) return false;
@@ -128,7 +134,27 @@ export function isBrowserCommandIpc(value: unknown): value is BrowserCommandIpc 
 /** A structurally valid envelope still cannot substitute another operation's result shape. */
 export function browserCommandReceiptMatches(request: BrowserCommandRequest, receipt: BrowserCommandReceipt): boolean {
   if (receipt.id !== request.id || receipt.generation !== request.generation) return false;
-  if (receipt.state !== "applied") return true;
+  if (receipt.state !== "applied") return receipt.nextGeneration === undefined;
+  if (browserCommandChangesTab(request.command) !== (receipt.nextGeneration !== undefined)) return false;
+  if (request.command.kind.startsWith("tabs_")) {
+    if (receipt.result?.kind !== "json" || receipt.result.snapshotId !== undefined) return false;
+    const tabs = receipt.result.data;
+    return (
+      Array.isArray(tabs) &&
+      tabs.length >= 1 &&
+      tabs.length <= 32 &&
+      tabs.every(
+        (tab) =>
+          record(tab) &&
+          keys(tab, ["id", "selected"]) &&
+          typeof tab.id === "string" &&
+          /^[0-9a-f-]{36}$/.test(tab.id) &&
+          typeof tab.selected === "boolean",
+      ) &&
+      new Set(tabs.map((tab) => tab.id)).size === tabs.length &&
+      tabs.filter((tab) => tab.selected).length === 1
+    );
+  }
   if (request.command.kind === "screenshot") return receipt.result?.kind === "image";
   if (receipt.result?.kind !== "json") return false;
   return request.command.kind === "snapshot"
