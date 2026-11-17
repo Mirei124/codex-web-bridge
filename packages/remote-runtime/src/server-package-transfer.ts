@@ -156,16 +156,40 @@ export class ServerPackageTransfer {
     await this.ancestors(target);
     const directory = await this.stat(target);
     if (!directory.isDirectory() || directory.isSymbolicLink() || (directory.mode & 0o7777) !== 0o700) invalid();
-    const listing = await this.operation<import("ssh2").FileEntry[]>((done) =>
-      this.sftp.readdir(target, (error, list) => done(error, list)),
-    );
-    if (
-      listing
-        .map((item) => item.filename)
-        .sort()
-        .join("\0") !== [...names].sort().join("\0")
-    )
-      invalid();
+    const handle = await this.operation<Buffer>((done) => this.sftp.opendir(target, done));
+    const found = new Set<string>();
+    try {
+      let eof = false;
+      for (let page = 0; page < 8; page++) {
+        const listing = await this.operation<import("ssh2").FileEntry[] | null>((done) =>
+          this.sftp.readdir(handle, (error, list) => {
+            if (error && (error as Error & { code?: number }).code === 1) done(undefined, null);
+            else done(error, list);
+          }),
+        );
+        if (listing === null) {
+          eof = true;
+          break;
+        }
+        if (!Array.isArray(listing) || listing.length > 16) invalid();
+        for (const item of listing) {
+          const name = item.filename;
+          if (name === "." || name === "..") continue;
+          if (
+            typeof name !== "string" ||
+            name.length > 64 ||
+            !names.includes(name as (typeof names)[number]) ||
+            found.has(name) ||
+            found.size >= 5
+          )
+            invalid();
+          found.add(name);
+        }
+      }
+      if (!eof || found.size !== 5) invalid();
+    } finally {
+      await this.operation<void>((done) => this.sftp.close(handle, (error) => done(error, undefined)));
+    }
     for (const file of files) await this.verifyFile(posix.join(target, file.name), file);
   }
 }

@@ -7,6 +7,7 @@ function fixture() {
     modes = new Map<string, number>(),
     order: string[] = [];
   let failManifest = false;
+  const readDirectories = new Set<string>();
   const stat = (path: string) =>
     ({
       size: bytes.get(path)?.length ?? 0,
@@ -55,7 +56,17 @@ function fixture() {
       const count = value.copy(buffer, offset, position, position + length);
       cb(undefined, count);
     },
-    readdir(path: string, cb: Function) {
+    opendir(path: string, cb: Function) {
+      readDirectories.delete(path);
+      cb(undefined, Buffer.from(`dir:${path}`));
+    },
+    readdir(handle: Buffer, cb: Function) {
+      const path = handle.toString().slice(4);
+      if (readDirectories.has(path)) {
+        cb(Object.assign(Error("eof"), { code: 1 }));
+        return;
+      }
+      readDirectories.add(path);
       cb(
         undefined,
         [...bytes.keys()].filter((p) => p.startsWith(`${path}/`)).map((p) => ({ filename: p.slice(path.length + 1) })),
@@ -109,6 +120,12 @@ describe("fixed Server package SFTP", () => {
     await expect(f.transfer.inspect("/owned/new", f.source.files)).rejects.toThrow();
     f.bytes.set("/owned/new/cwb-server", Buffer.from("abc"));
     f.bytes.set("/owned/new/extra", Buffer.from("x"));
+    await expect(f.transfer.inspect("/owned/new", f.source.files)).rejects.toThrow();
+  });
+  it("rejects a flooded directory page without collecting further pages", async () => {
+    const f = fixture();
+    await f.transfer.install("/owned/new", f.source);
+    for (let index = 0; index < 100; index++) f.bytes.set(`/owned/new/extra-${index}`, Buffer.from("x"));
     await expect(f.transfer.inspect("/owned/new", f.source.files)).rejects.toThrow();
   });
   it("rejects invalid paths and fixed-file schemas before mkdir", async () => {
