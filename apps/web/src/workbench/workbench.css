@@ -3399,3 +3399,43 @@ p {
   flex: 1;
   min-height: 0;
 }
+
+.bootstrap-probe {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  margin-block: 14px;
+  min-width: 0;
+}
+.bootstrap-probe h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.bootstrap-probe p {
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+}
+.bootstrap-probe code {
+  overflow-wrap: anywhere;
+}
+.bootstrap-confirmation {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.bootstrap-results {
+  display: grid;
+  gap: 5px 12px;
+  grid-template-columns: minmax(70px, 100px) minmax(0, 1fr);
+  font-size: 11px;
+  margin-top: 10px;
+}
+.bootstrap-results > div {
+  display: contents;
+}
+.bootstrap-results dt {
+  color: var(--muted-foreground);
+}
+.bootstrap-results dd {
+  overflow-wrap: anywhere;
+}

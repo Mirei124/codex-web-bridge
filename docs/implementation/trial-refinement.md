@@ -12,7 +12,7 @@
 | A    | 1、2、3 | 执行设备原生配置默认路径、首次导入引导、默认 Agent/工作目录、直接输入新会话、自动标题与手动改名 | 主 Server 完成，worker 见 D |
 | B    | 5、8、9 | 首开资源登记、引用 `~/.agents/skills`、Codex/Claude MCP 初始化与后续导入、启动提示词资源管理    | 已完成并联合验收            |
 | C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 主/worker会话完成并联合验收 |
-| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | 待实施                      |
+| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1完成，其余待实施          |
 | E    | 7       | 同机 Electron 浏览器多标签、人工打开操作后交给 Agent                                            | 待实施                      |
 
 ## 行为约束与验收
@@ -379,3 +379,26 @@ Linux x64标supported，不暗示已安装引擎。stdout/stderr合计32KiB、�
 custom PATH优先，Node/Codex/Claude/Server及同名uname候选marker均未执行，错误指纹
 拒绝、单次probe返回绝对路径、重放拒绝、known_hosts/host不提前保存且密码不落盘。
 所有临时SSH/manager/目录已清理。此时D1表单尚未接入，D2安装/D3管理/D4worker首聊未实现。
+
+### D1b：共享探测表单与联合验收（2026-11-17）
+
+共享HostForm在完整登记前支持仅填写SSH连接信息获取指纹，显式勾选后才输入本次密码并
+探测；发出后清空密码，不复用于设备连接。探测期间其它路径仍可编辑，回执按目标和字段
+版本门禁，仅回填未改空字段，用户后来清空的值也保留。更换target/认证/身份文件会失效
+旧proof和结果，只清旧自动值，保留手填值。默认发现SEA时选单文件分支而不强制Node；
+用户明确选的模式/路径不被覆盖。Codex/Claude继续使用原有可选输入，可手填/修正。
+API origin不推测，固定端口、完整设备preview/confirm及直接HTTP路由不变。
+
+mandatory现代Web指导已实际search/retrieve并读forms/accessibility，使用原生label/input/
+checkbox/button、可见状态/错误，不加依赖或模态阻断。新增4条共享表单回归及既有设备页
+相关16条通过；完整Web61文件267条、Server61文件378条（合成HOME）、共享SSH5条、broker9条
+通过，Desktop/Dashboard生产构建和类型检查通过，UI为`workbench-DwDex_Zn.js`。
+
+Root `/tmp/cwb-bootstrap-ui-fixture-root.mjs` 实际Dashboard/Chromium加自有SSH验证：仅
+hostname/username/port即可challenge，无需API/name/path；确认后password控件消失，
+5秒ACK期间手填dataDir保持，空白默认自动选择SEA且server/token/codex/claude绝对路径正确。
+第二次probe期间改Node模式并手填node，回执保留mode/node/data；改target后旧自动token
+清空、结果失效而手填data/node保持。无alerts/横向溢出，浅深截图
+`/tmp/cwb-bootstrap-light-root.png`、`/tmp/cwb-bootstrap-dark-root.png` 已查看。浏览器、
+Dashboard、Server、SSH及临时HOME均关闭清理。D1已完成，D2上传安装、D3独立本机服务管理、
+D4worker首聊联通仍待实施；未重打发行包，也未自动安装引擎。

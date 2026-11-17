@@ -1,7 +1,8 @@
+import { BootstrapProbe } from "./bootstrap-probe";
 import { randomId } from "../../random-id";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { RemoteHostInput } from "@cwb/runtime-core";
+import type { RemoteHostInput, RemoteBootstrapResult } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -43,15 +44,81 @@ export function HostForm({
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(fresh);
+  const versions = useRef<Partial<Record<keyof HostDraft, number>>>({});
+  const autoValues = useRef(new Map<keyof HostDraft, unknown>());
+  const [probeBusy, setProbeBusy] = useState(false);
+
   const [preview, setPreview] = useState<{ previewId: string; fingerprint: string; expiresAt: string }>();
   const [checked, setChecked] = useState(false),
     [busy, setBusy] = useState(false),
     [unknown, setUnknown] = useState(false);
   const [error, setError] = useState<string>();
   const change = (patch: Partial<HostDraft>) => {
-    setDraft((value) => ({ ...value, ...patch }));
+    const keys = Object.keys(patch) as (keyof HostDraft)[];
+    for (const key of keys) {
+      versions.current[key] = (versions.current[key] ?? 0) + 1;
+      autoValues.current.delete(key);
+    }
+    const clear = keys.some((key) => ["hostname", "port", "username", "authentication", "identityFile"].includes(key))
+      ? new Map(autoValues.current)
+      : undefined;
+    if (clear) autoValues.current.clear();
+    const defaults: Partial<HostDraft> = {
+      mode: "node-script",
+      node: "",
+      serverEntry: "",
+      executable: "",
+      dataDir: "",
+      tokenFile: "",
+      codex: undefined,
+      claude: undefined,
+    };
+    setDraft((value) => {
+      const next = { ...value, ...patch };
+      if (clear)
+        for (const [key, auto] of clear)
+          if (!(key in patch) && value[key] === auto) Object.assign(next, { [key]: defaults[key] });
+      return next;
+    });
     setPreview(undefined);
     setChecked(false);
+  };
+  const prepareProbeApply = () => {
+    const before = { ...versions.current };
+    return (result: RemoteBootstrapResult) => {
+      setDraft((current) => {
+        if (
+          ["hostname", "port", "username", "authentication", "identityFile"].some(
+            (key) => (versions.current[key as keyof HostDraft] ?? 0) !== (before[key as keyof HostDraft] ?? 0),
+          )
+        )
+          return current;
+        const patch: Partial<HostDraft> = {};
+        const offer = <K extends keyof HostDraft>(key: K, value: HostDraft[K]) => {
+          if (
+            (versions.current[key] ?? 0) !== (before[key] ?? 0) ||
+            (current[key] !== "" && current[key] !== undefined)
+          )
+            return;
+          patch[key] = value;
+          autoValues.current.set(key, value);
+        };
+        offer("node", result.programs.node ?? "");
+        offer("executable", result.programs.server ?? "");
+        offer("codex", result.programs.codex);
+        offer("claude", result.programs.claude);
+        const directory = result.home.replace(/\/$/, "") + "/.local/share/cwb_workbench/remote-runtime";
+        offer("dataDir", directory);
+        offer("tokenFile", directory + "/runtime.token");
+        if (result.programs.server && (versions.current.mode ?? 0) === 0 && !current.node && !current.serverEntry) {
+          patch.mode = "single-executable";
+          autoValues.current.set("mode", "single-executable");
+        }
+        return { ...current, ...patch };
+      });
+      setPreview(undefined);
+      setChecked(false);
+    };
   };
   const fields = [
     ["name", "设备名称", "工作服务器"],
@@ -74,7 +141,7 @@ export function HostForm({
       aria-label="登记远端设备"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!ready || busy || unknown) return;
+        if (!ready || busy || unknown || probeBusy) return;
         setBusy(true);
         setError(undefined);
         const { mode, node, serverEntry, executable, ...base } = draft;
@@ -89,7 +156,9 @@ export function HostForm({
       }}
     >
       <h2>登记远端设备</h2>
-      <p className="muted">先核对 SSH 主机指纹。登记不会安装或启动远端服务。</p>
+      <p className="muted">
+        可先仅填写 SSH 连接信息并探测路径，再补全 API 地址与服务配置。登记不会安装或启动远端服务。
+      </p>
       <fieldset disabled={!ready || busy || unknown}>
         <legend>连接与服务路径</legend>
         <div className="field">
@@ -180,6 +249,19 @@ export function HostForm({
             </Button>
           </div>
         )}
+        <BootstrapProbe
+          bridge={bridge}
+          target={{
+            hostname: draft.hostname,
+            port: draft.port,
+            username: draft.username,
+            authentication: draft.authentication,
+            ...(draft.identityFile ? { identityFile: draft.identityFile } : {}),
+          }}
+          ready={ready && !busy && !unknown}
+          onBusy={setProbeBusy}
+          prepareApply={prepareProbeApply}
+        />
         <div className="field">
           <Label htmlFor="host-api-port">远端服务端口（固定）</Label>
           <Input
@@ -284,7 +366,7 @@ export function HostForm({
         <Button type="button" variant="outline" disabled={busy || unknown} onClick={onCancel}>
           取消
         </Button>
-        <Button type="submit" disabled={!ready || busy || unknown}>
+        <Button type="submit" disabled={!ready || busy || unknown || probeBusy}>
           {busy ? "正在核对…" : "预览主机指纹"}
         </Button>
       </div>
