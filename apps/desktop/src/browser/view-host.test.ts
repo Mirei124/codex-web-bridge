@@ -102,10 +102,11 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) await host.close();
   control.views.length = 0;
 });
-async function fixture(id = "agent-a") {
+async function fixture(id = "agent-a", manual = false) {
   const parent = { addChildView: vi.fn(), removeChildView: vi.fn() };
   const options = {
     agentId: id,
+    manual,
     parent,
     bounds: { x: 0, y: 0, width: 500, height: 500 },
     driver: { executable: "/native/agent-browser" },
@@ -500,4 +501,17 @@ it("bounds retained creation handles as well as successfully registered tabs", a
   control.startFailure = false;
   await host.close();
   expect(host.state).toBe("closed");
+});
+
+it("creates a manual document without a CDP generation and later grants a fresh automation transport", async () => {
+  const before = control.generation;
+  const { host } = await fixture("manual-agent", true);
+  expect(host.state).toBe("human");
+  expect(control.generation).toBe(before);
+  expect(() => host.generation).toThrow();
+  await host.finishHuman();
+  expect(host.state).toBe("fenced");
+  await host.grant();
+  expect(host.state).toBe("agent");
+  expect(control.generation).toBeGreaterThan(before);
 });

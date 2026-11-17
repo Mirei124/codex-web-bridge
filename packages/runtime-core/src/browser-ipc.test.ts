@@ -46,3 +46,28 @@ describe("private browser IPC schema", () => {
     ).toBe(false);
   });
 });
+
+it("keeps manual IPC independent and rejects owner/extra fields or wrong host identities", () => {
+  const request = {
+    id: "manual",
+    sessionId: "manual",
+    agentId: "a",
+    kind: "open",
+    expectedRevision: 0,
+    hostInstanceId: "host",
+    runtimeInstanceId: "runtime",
+  };
+  const message = {
+    type: "cwb.browser.request",
+    version: 1,
+    id: "rpc",
+    method: "human",
+    hostInstanceId: "host",
+    runtimeInstanceId: "runtime",
+    request,
+  };
+  expect(isBrowserIpc(message)).toBe(true);
+  expect(isBrowserIpc({ ...message, method: "human-inspect" })).toBe(true);
+  for (const extra of [{ owner: {} }, { generation: "fake" }, { expectedRevision: -1 }, { hostInstanceId: "other" }])
+    expect(isBrowserIpc({ ...message, request: { ...request, ...extra } })).toBe(false);
+});

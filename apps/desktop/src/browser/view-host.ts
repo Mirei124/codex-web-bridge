@@ -9,6 +9,8 @@ import { bounded, ScopedCdp } from "./scoped-cdp.js";
 
 export type BrowserBounds = { x: number; y: number; width: number; height: number };
 export interface ViewHostOptions {
+  /** Trusted main-only creation mode; never starts an automation transport. */
+  manual?: boolean;
   /** Server-validated stable Agent identity; never a renderer-supplied partition. */
   agentId: string;
   parent: Pick<View, "addChildView" | "removeChildView">;
@@ -405,7 +407,10 @@ export class BrowserViewHost {
     const host = new BrowserViewHost(options);
     this.agents.set(options.agentId, host);
     try {
-      await host.exclusive(() => host.addPage(options.initialUrl));
+      await host.exclusive(async () => {
+        await host.addPage(options.initialUrl, !options.manual);
+        if (options.manual) await host.page.takeOver();
+      });
       return host;
     } catch (error) {
       await host.close().catch(() => undefined); // Failed cleanup keeps the Agent and individual page handles owned.

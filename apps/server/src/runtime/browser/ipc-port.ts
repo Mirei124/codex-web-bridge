@@ -2,6 +2,8 @@ import { BrowserCommandIpcClient } from "./command-ipc-port.js";
 import { randomUUID } from "node:crypto";
 import type {
   BrowserControlRequest,
+  BrowserHumanRequest,
+  BrowserHumanReceipt,
   BrowserControlReceipt,
   BrowserCommandHostPort,
   BrowserCommandRequest,
@@ -24,10 +26,10 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
   private pending = new Map<
     string,
     {
-      resolve(value?: BrowserControlReceipt): void;
+      resolve(value?: BrowserControlReceipt | BrowserHumanReceipt): void;
       reject(error: Error): void;
       timer: ReturnType<typeof setTimeout>;
-      request?: BrowserControlRequest;
+      request?: BrowserControlRequest | BrowserHumanRequest;
     }
   >();
   private commands: BrowserCommandIpcClient;
@@ -121,7 +123,12 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
   private async control(method: BrowserIpcMethod, request: BrowserControlRequest): Promise<BrowserControlReceipt> {
     const result = await this.call(method, request);
     if (!result) throw new Error("Browser host omitted its receipt");
-    return result;
+    return result as BrowserControlReceipt;
+  }
+  async human(request: BrowserHumanRequest, inspect: boolean): Promise<BrowserHumanReceipt> {
+    const result = await this.call(inspect ? "human-inspect" : "human", request);
+    if (!result) throw Error("Browser host omitted its human receipt");
+    return result as BrowserHumanReceipt;
   }
   async close(): Promise<void> {
     await this.call("close");
@@ -134,7 +141,10 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
     this.channel.removeListener("message", this.message);
     this.channel.removeListener("disconnect", this.disconnect);
   }
-  private call(method: BrowserIpcMethod, request?: BrowserControlRequest): Promise<BrowserControlReceipt | undefined> {
+  private call(
+    method: BrowserIpcMethod,
+    request?: BrowserControlRequest | BrowserHumanRequest,
+  ): Promise<BrowserControlReceipt | BrowserHumanReceipt | undefined> {
     const id = randomUUID();
     const message: BrowserIpcMessage = {
       type: "cwb.browser.request",
@@ -149,7 +159,7 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
     if (
       !this.online ||
       !this.channel.connected ||
-      (this.revoked && !["close", "inspect"].includes(method)) ||
+      (this.revoked && !["close", "inspect", "human-inspect"].includes(method)) ||
       this.pending.size >= 32
     )
       return Promise.reject(new Error("Browser parent IPC unavailable or busy"));
@@ -190,12 +200,14 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
       return;
     }
     if (pending.request && value.receipt) {
-      const { state: _state, generation, ...identity } = value.receipt;
+      const { state: _state, generation, ...identity } = value.receipt as BrowserControlReceipt;
       const expected = { ...pending.request };
       delete (expected as { generation?: string }).generation;
       if (
         JSON.stringify(identity) !== JSON.stringify(expected) ||
-        (pending.request.generation !== undefined && generation !== pending.request.generation)
+        ("generation" in pending.request &&
+          pending.request.generation !== undefined &&
+          generation !== pending.request.generation)
       ) {
         pending.reject(new Error("Browser host receipt identity mismatch"));
         return;

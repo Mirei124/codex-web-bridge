@@ -8,9 +8,11 @@ import type {
   BrowserCommandRequest,
   BrowserCommandReceipt,
   BrowserControlRequest,
+  BrowserHumanRequest,
+  BrowserHumanReceipt,
   BrowserControlReceipt,
 } from "@cwb/runtime-core";
-import { isBrowserControl } from "@cwb/runtime-core";
+import { isBrowserControl, isBrowserHuman } from "@cwb/runtime-core";
 import type { ViewHostOptions } from "./view-host.js";
 import { BrowserViewHost } from "./view-host.js";
 import { BrowserHostError } from "./commands.js";
@@ -64,6 +66,7 @@ interface Entry {
   page?: Page;
   generation?: string;
   owner?: BrowserControlRequest["owner"];
+  humanSessionId?: string;
 }
 /** Trusted main-only adapter. No renderer channel can call this object or choose its executable/partition. */
 export class BrowserHostController implements DesktopBrowserHostPort {
@@ -73,6 +76,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
   private closing?: Promise<void>;
   private entries = new Map<string, Entry>();
   private actions = new Map<string, { request: BrowserControlRequest; result: Promise<BrowserControlReceipt> }>();
+  private humanActions = new Map<string, { request: BrowserHumanRequest; result: Promise<BrowserHumanReceipt> }>();
   private flights = new Map<string, Promise<unknown>>();
   private listeners = new Set<() => void>();
   private readonly commands = new BrowserCommandController({
@@ -193,6 +197,58 @@ export class BrowserHostController implements DesktopBrowserHostPort {
     for (const listener of this.listeners) listener();
     void this.close().catch(() => undefined); // Explicit close keeps/report failures and may be retried.
   }
+  human(request: BrowserHumanRequest, inspect: boolean): Promise<BrowserHumanReceipt> {
+    if (
+      !isBrowserHuman(request) ||
+      request.hostInstanceId !== this.instanceId ||
+      request.runtimeInstanceId !== this.runtime
+    )
+      throw new BrowserHostError("手动浏览宿主或服务实例不匹配。");
+    const old = this.humanActions.get(request.id);
+    if (old) {
+      if (JSON.stringify(old.request) !== JSON.stringify(request)) throw new BrowserHostError("手动浏览动作身份冲突。");
+      return old.result;
+    }
+    if (inspect) return Promise.resolve({ ...request, state: "unknown" });
+    if (this.sealed || this.flights.has(request.agentId) || this.flights.size >= 32 || this.humanActions.size >= 10000)
+      throw new BrowserHostError("手动浏览宿主已封闭、正忙或达到上限。");
+    this.changing(request.agentId);
+    const identity = structuredClone(request);
+    const result = Promise.resolve()
+      .then(() => this.applyHuman(identity))
+      .catch(() => ({ ...identity, state: "unknown" as const }));
+    this.humanActions.set(identity.id, { request: identity, result });
+    this.flights.set(identity.agentId, result);
+    void result.finally(() => {
+      if (this.flights.get(identity.agentId) === result) this.flights.delete(identity.agentId);
+    });
+    return result;
+  }
+  private async applyHuman(request: BrowserHumanRequest): Promise<BrowserHumanReceipt> {
+    let entry = this.entries.get(request.agentId);
+    if (request.kind === "open") {
+      if (this.sealed || entry?.owner || entry?.humanSessionId) return { ...request, state: "not-applied" };
+      if (!entry) this.entries.set(request.agentId, (entry = {}));
+      entry.humanSessionId = request.sessionId; // Reserve before native IO, including partial creation.
+      if (!entry.page)
+        entry.page = await (this.options.create ?? BrowserViewHost.create.bind(BrowserViewHost))({
+          agentId: request.agentId,
+          parent: this.options.parent,
+          bounds: { x: 0, y: 0, width: 800, height: 600 },
+          hidden: true,
+          manual: true,
+          driver: { executable: this.options.executable },
+          onGone: () => this.revoke(),
+        });
+      else await entry.page.takeOver();
+    } else {
+      if (!entry?.page || entry.owner || entry.humanSessionId !== request.sessionId)
+        return { ...request, state: "not-applied" };
+      await entry.page.finishHuman(); // Strict fencing; keep the document for the next explicit lease/manual session.
+      entry.humanSessionId = undefined;
+    }
+    return { ...request, state: this.sealed ? "unknown" : "applied" };
+  }
   grant(request: BrowserControlRequest): Promise<BrowserControlReceipt> {
     return this.perform(request, "grant");
   }
@@ -252,7 +308,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
   private async apply(request: BrowserControlRequest): Promise<BrowserControlReceipt> {
     let entry = this.entries.get(request.agentId);
     if (request.kind === "grant") {
-      if (entry?.owner || this.sealed) return { ...request, state: "not-applied" };
+      if (entry?.owner || entry?.humanSessionId || this.sealed) return { ...request, state: "not-applied" };
       if (!entry) {
         entry = {};
         this.entries.set(request.agentId, entry);

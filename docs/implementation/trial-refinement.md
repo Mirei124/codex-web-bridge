@@ -794,3 +794,16 @@ Storage 构建及 Server、Desktop、Web 类型检查通过。首次 sandbox
 本批无 frontend 或原生入口，未进行 native 产品验收、未重打发行包。E3b 仍需实现独立
 trusted host IPC、原生人工开/关与 presenter 身份核对，再开放手动状态/结束入口；E4
 普通 FIFO 通知仍未实现，不宣称“交给 Agent”或已通知。
+
+## E3b1：独立人工浏览的可信 native / IPC 基础
+
+共同私有 browser IPC 新增 `human` / `human-inspect`，owned pipe 与认证本机 binding
+复用相同身份白名单；人工 request / receipt 无 execution owner 或自动化 generation。
+宿主在 native IO 前独立保留 session，拒绝同 Agent 自动 grant，重复请求返回原结果，
+inspect 不重做操作；原生结束失败保留 unknown 与 reservation。严格宿主关闭仍等待
+人工飞行请求和所有原生句柄收尾。新建 manual 页面不启动 CDP 或 agent-browser，结束
+只 fence 原文档，下一次明确 grant 才创建新的自动化 transport。
+
+Node 22.22.1 / ABI 127 下，5 文件 52 项回归通过，覆盖独立身份、字段和宿主门禁、
+原生不创建自动化代次、结束失败及只读核对；Core 构建、Desktop / Server 类型检查通过。
+此 checkpoint 尚无 presenter/manual UI 与真实 Electron 产品验收；不宣称 E3b 完成。

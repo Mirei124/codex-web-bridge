@@ -274,3 +274,49 @@ it("preserves the default tab-container factory receiver", async () => {
     create.mockRestore();
   }
 });
+
+describe("independent manual host sessions", () => {
+  const manual = (f: ReturnType<typeof fixture>, extra = {}) => ({
+    id: "manual",
+    sessionId: "manual",
+    agentId: "a",
+    kind: "open" as const,
+    expectedRevision: 0,
+    hostInstanceId: f.host.instanceId,
+    runtimeInstanceId: "runtime",
+    ...extra,
+  });
+  it("creates without automation, reserves against grants, and fences before releasing identity", async () => {
+    const f = fixture(),
+      request = manual(f);
+    expect(await f.host.human(request, true)).toMatchObject({ state: "unknown" });
+    expect(f.create).not.toHaveBeenCalled();
+    expect(await f.host.human(request, false)).toMatchObject({ state: "applied" });
+    expect(f.create.mock.calls[0]![0]).toMatchObject({ manual: true, hidden: true });
+    expect(await f.host.grant(f.request("blocked"))).toMatchObject({ state: "not-applied" });
+    expect(await f.host.human(request, false)).toMatchObject({ state: "applied" });
+    expect(f.create).toHaveBeenCalledOnce();
+    expect(() => f.host.human({ ...request, sessionId: "different" }, true)).toThrow("冲突");
+    expect(
+      await f.host.human({ ...request, id: "close-wrong", kind: "close", sessionId: "other" }, false),
+    ).toMatchObject({ state: "not-applied" });
+    expect(await f.host.human({ ...request, id: "close", kind: "close", expectedRevision: 2 }, false)).toMatchObject({
+      state: "applied",
+    });
+    expect(f.page.finishHuman).toHaveBeenCalledOnce();
+    expect(await f.host.grant(f.request("fresh"))).toMatchObject({ state: "applied" });
+  });
+  it("retains manual reservation on unknown native finish and never repeats inspect IO", async () => {
+    const f = fixture(),
+      request = manual(f);
+    await f.host.human(request, false);
+    f.page.finishHuman.mockRejectedValueOnce(Error("native uncertain"));
+    const close = { ...request, id: "close", kind: "close" as const, expectedRevision: 2 };
+    expect(await f.host.human(close, false)).toMatchObject({ state: "unknown" });
+    expect(await f.host.human(close, true)).toMatchObject({ state: "unknown" });
+    expect(f.page.finishHuman).toHaveBeenCalledOnce();
+    expect(await f.host.grant(f.request("blocked"))).toMatchObject({ state: "not-applied" });
+    await f.host.close();
+    expect(f.page.close).toHaveBeenCalledOnce();
+  });
+});

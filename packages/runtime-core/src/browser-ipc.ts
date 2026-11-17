@@ -1,7 +1,12 @@
-import type { BrowserControlRequest, BrowserControlReceipt } from "./browser-contracts.js";
+import type {
+  BrowserControlRequest,
+  BrowserControlReceipt,
+  BrowserHumanRequest,
+  BrowserHumanReceipt,
+} from "./browser-contracts.js";
 /** Private owned-process IPC only. These non-secret correlation IDs are never an authorization API. */
 export const browserIpcVersion = 1;
-export type BrowserIpcMethod = "grant" | "fence" | "finish" | "inspect" | "close";
+export type BrowserIpcMethod = "grant" | "fence" | "finish" | "inspect" | "close" | "human" | "human-inspect";
 export type BrowserIpcMessage =
   | { type: "cwb.browser.hello"; version: 1; runtimeInstanceId: string }
   | { type: "cwb.browser.ready"; version: 1; runtimeInstanceId: string; hostInstanceId?: string; available: boolean }
@@ -12,7 +17,7 @@ export type BrowserIpcMessage =
       hostInstanceId: string;
       id: string;
       method: BrowserIpcMethod;
-      request?: BrowserControlRequest;
+      request?: BrowserControlRequest | BrowserHumanRequest;
     }
   | {
       type: "cwb.browser.result";
@@ -21,7 +26,7 @@ export type BrowserIpcMessage =
       hostInstanceId: string;
       id: string;
       ok: boolean;
-      receipt?: BrowserControlReceipt;
+      receipt?: BrowserControlReceipt | BrowserHumanReceipt;
     }
   | { type: "cwb.browser.disconnected"; version: 1; runtimeInstanceId: string; hostInstanceId: string };
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -63,6 +68,29 @@ export function isBrowserControl(
     (!receipt || ["applied", "not-applied", "unknown"].includes(value.state as string))
   );
 }
+export function isBrowserHuman(
+  value: unknown,
+  receipt = false,
+): value is BrowserHumanRequest & Partial<BrowserHumanReceipt> {
+  return (
+    record(value) &&
+    keys(value, [
+      "id",
+      "sessionId",
+      "agentId",
+      "kind",
+      "expectedRevision",
+      "hostInstanceId",
+      "runtimeInstanceId",
+      ...(receipt ? ["state"] : []),
+    ]) &&
+    [value.id, value.sessionId, value.agentId, value.hostInstanceId, value.runtimeInstanceId].every(id) &&
+    ["open", "close"].includes(value.kind as string) &&
+    Number.isSafeInteger(value.expectedRevision) &&
+    (value.expectedRevision as number) >= 0 &&
+    (!receipt || ["applied", "not-applied", "unknown"].includes(value.state as string))
+  );
+}
 export function isBrowserIpc(value: unknown): value is BrowserIpcMessage {
   if (!record(value) || value.version !== 1 || !id(value.runtimeInstanceId)) return false;
   let size: number;
@@ -89,10 +117,17 @@ export function isBrowserIpc(value: unknown): value is BrowserIpcMessage {
     return (
       keys(value, [...common, "ok", "receipt"]) &&
       typeof value.ok === "boolean" &&
-      (value.receipt === undefined || (value.ok && isBrowserControl(value.receipt, true)))
+      (value.receipt === undefined ||
+        (value.ok && (isBrowserControl(value.receipt, true) || isBrowserHuman(value.receipt, true))))
     );
   if (value.type !== "cwb.browser.request" || !keys(value, [...common, "method", "request"])) return false;
   if (value.method === "close") return value.request === undefined;
+  if (value.method === "human" || value.method === "human-inspect")
+    return (
+      isBrowserHuman(value.request) &&
+      value.request.runtimeInstanceId === value.runtimeInstanceId &&
+      value.request.hostInstanceId === value.hostInstanceId
+    );
   if (!["grant", "fence", "finish", "inspect"].includes(value.method as string) || !isBrowserControl(value.request))
     return false;
   return (

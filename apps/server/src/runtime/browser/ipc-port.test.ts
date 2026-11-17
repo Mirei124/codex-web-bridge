@@ -142,3 +142,28 @@ it("logical page loss preserves only close/inspect on the live pipe, including a
   expect(host.canCloseDisconnected).toBe(false);
   await expect(host.close()).rejects.toThrow("unavailable");
 });
+
+it("transports independent manual identities and rejects substituted session receipts", async () => {
+  const f = fixture(),
+    host = (await IpcBrowserHost.connect(f.channel, "runtime"))!;
+  cleanup.push(() => host.dispose());
+  const request = {
+    id: "manual",
+    sessionId: "manual",
+    agentId: "a",
+    kind: "open" as const,
+    expectedRevision: 0,
+    hostInstanceId: "host",
+    runtimeInstanceId: "runtime",
+  };
+  const opening = host.human(request, false),
+    rpc = f.latest();
+  expect(rpc.method).toBe("human");
+  f.reply(rpc, { receipt: { ...request, state: "applied" } });
+  expect(await opening).toEqual({ ...request, state: "applied" });
+  const inspecting = host.human(request, true),
+    inspect = f.latest();
+  expect(inspect.method).toBe("human-inspect");
+  f.reply(inspect, { receipt: { ...request, sessionId: "other", state: "applied" } });
+  await expect(inspecting).rejects.toThrow("identity mismatch");
+});

@@ -1,5 +1,11 @@
 import { BrowserCommandIpcParent } from "./command-ipc-parent.js";
-import { isBrowserIpc, type BrowserIpcMessage, type BrowserCommandIpc } from "@cwb/runtime-core";
+import {
+  isBrowserIpc,
+  type BrowserIpcMessage,
+  type BrowserCommandIpc,
+  type BrowserControlRequest,
+  type BrowserHumanRequest,
+} from "@cwb/runtime-core";
 import type { DesktopBrowserHostPort } from "./host-controller.js";
 export interface BrowserParentChannel {
   readonly connected: boolean;
@@ -79,8 +85,12 @@ export class BrowserIpcParent {
     )
       return;
     this.active++;
-    const operation = Promise.resolve().then(() =>
-      value.method === "close" ? this.host!.close().then(() => undefined) : this.host![value.method](value.request!),
+    const operation = Promise.resolve().then(async () =>
+      value.method === "close"
+        ? this.host!.close().then(() => undefined)
+        : value.method === "human" || value.method === "human-inspect"
+          ? this.host!.human!(value.request as BrowserHumanRequest, value.method === "human-inspect")
+          : this.host![value.method](value.request as BrowserControlRequest),
     );
     void operation
       .then(

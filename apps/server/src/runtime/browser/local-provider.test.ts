@@ -67,7 +67,7 @@ async function fixture() {
                         receipt: {
                           ...value.request,
                           state: "applied",
-                          generation: value.request.generation ?? randomUUID(),
+                          ...("owner" in value.request ? { generation: value.request.generation ?? randomUUID() } : {}),
                         },
                       }
                     : {}),
