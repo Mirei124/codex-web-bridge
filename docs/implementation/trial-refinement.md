@@ -7,13 +7,13 @@
 
 一个编码 Agent 串行实现并自评审、完成必要回归和原生验收；Root 负责规划与需求确认。每个独立绿色检查点提交。
 
-| 批次 | 原条目  | 目标                                                                                            | 状态                                  |
-| ---- | ------- | ----------------------------------------------------------------------------------------------- | ------------------------------------- |
-| A    | 1、2、3 | 执行设备原生配置默认路径、首次导入引导、默认 Agent/工作目录、直接输入新会话、自动标题与手动改名 | 主 Server 完成，worker 见 D           |
-| B    | 5、8、9 | 首开资源登记、引用 `~/.agents/skills`、Codex/Claude MCP 初始化与后续导入、启动提示词资源管理    | 已完成并联合验收                      |
-| C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 主/worker会话完成并联合验收           |
-| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1/D2/D3/D4源码完成                   |
-| E    | 7       | 同机 Electron 浏览器多标签、人工打开操作后交给 Agent                                            | E1–E4 已完成；恢复/真实引擎验收进行中 |
+| 批次 | 原条目  | 目标                                                                                            | 状态                                    |
+| ---- | ------- | ----------------------------------------------------------------------------------------------- | --------------------------------------- |
+| A    | 1、2、3 | 执行设备原生配置默认路径、首次导入引导、默认 Agent/工作目录、直接输入新会话、自动标题与手动改名 | 主 Server 完成，worker 见 D             |
+| B    | 5、8、9 | 首开资源登记、引用 `~/.agents/skills`、Codex/Claude MCP 初始化与后续导入、启动提示词资源管理    | 已完成并联合验收                        |
+| C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 主/worker会话完成并联合验收             |
+| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1/D2/D3/D4源码完成                     |
+| E    | 7       | 同机 Electron 浏览器多标签、人工打开操作后交给 Agent                                            | E1–E5 完成；真实 CLI + 受控模型验收通过 |
 
 ## 行为约束与验收
 
@@ -929,3 +929,42 @@ ServerConnection 10 项真实 HTTP / SSE 回归通过，新增人工路径携带
 普通 GET 不携带和相似路径拒绝断言；包构建通过。sandbox 首跑本地 listen EPERM，
 允许 loopback 后原样通过。正式 RuntimeHost、真实 Codex CLI 和 Electron 的群私有
 通知已通过，Claude 同范围验证由后续验收记录补齐。
+
+## E5d：真实 Codex / Claude CLI 与受控模型端到端验收
+
+在实际 Electron 45.2.3、原生 agent-browser 0.38.2、Node 22.22.1 / ABI127、
+真实 Server / SQLite / owned IPC 上，使用已安装 Codex 0.169.0 与 Claude Code
+2.1.321，连接独立本机受控 Responses / Messages SSE 模型服务。以下均由真实
+引擎 CLI 处理 native 协议、MCP 工具与会话恢复；模型回复由夹具确定，**不是实际
+外部模型推理验收**，未调用外部付费账号、读取/修改原生账号秘密或回写配置。
+
+- `/tmp/cwb-e5-engine-native.cjs`：两引擎私聊及群会话的 snapshot/ref、导航、
+  fill、click、PNG screenshot 完整通过；PNG 实际进入引擎模型请求，页面 DOM
+  与输入一致且各点击一次，群/浏览器工具目录组合成功，完成后释放 lease。
+- `/tmp/cwb-e5-handover-native.cjs`：两引擎通过生产 RuntimeHost 的 trusted
+  takeover / finish 接口恢复原 native 会话与同一页面；旧引用拒绝，新代次
+  快照读到人工填写值，随后只点击一次并返回实际截图。
+- `/tmp/cwb-e5-ready-native.cjs`：两引擎通过生产 owned 手动浏览/交接接口投递
+  browser-ready 至群成员私有会话，最终回复进入原群；通知不进入群 transcript、
+  peer 无 delivery，真人 epoch 不变，重复交接不创建第二条执行。该范围包含
+  E5c 修复后的真实 ServerConnection 路径，不再绕过生产控制入口。
+- `/tmp/cwb-e5-cancel-native.cjs`：两引擎实际任务在 human 接管期间取消，
+  finish 返回 suppressed-cancelled、不创建 continuation execution；新的显式
+  ServerConnection 连接同一 Server 后只读核对，执行仍 cancelled，无自动续行。
+  此项为客户端重连核对，不宣称本轮另做 provider 物理失联/重绑的原生验收。
+
+四个最终原生夹具均退出0，严格停止自有 Server、关闭 Electron/原生页面与模型
+HTTP 服务后，清理本轮自有临时数据/profile；没有放宽 Chromium sandbox。早期
+夹具中的旧普通 HTTP 控制入口403、open 多余字段400、过早读取尚未入队执行404
+以及跨群复用成员 ID409，均按正式协议修正夹具后通过，没有改变产品拒绝规则。
+
+相关 Desktop host/view/command 与 Server browser generation/取消门禁4文件71项、
+ServerConnection HTTP/SSE 10项通过；Desktop 构建与全仓 format/typecheck hook
+通过。初次广测误用系统 Node24 导致 SQLite ABI不符，改用明确 Node22 后原样
+通过；本地监听受 sandbox 限制的 HTTP 测试获允许 loopback 后原样通过。
+
+本轮没有打包、重新设计前端或重做 OS 物理输入/像素隔离验收。下一步先前端精调，
+参考旧 Demo 的布局（`apps/web/demo.html`、`apps/web/src/demo/Demo.tsx` /
+`demo.css`、`docs/product/demo-implementation.md`），交互和权限以最新 product
+决定为准；此轮未改旧 Demo 或原始 `细节优化TODO.md`。Memory / 额外上下文
+注入继续后置，不能把受控模型通过称为外部模型自主任务质量通过。
