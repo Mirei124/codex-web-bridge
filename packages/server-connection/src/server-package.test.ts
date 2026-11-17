@@ -69,7 +69,7 @@ describe("five-file Server package integrity", () => {
       }),
     ).rejects.toThrow();
     expect(dispatched).toBe(false);
-    await expect(assertServerPackageUnchanged(source)).rejects.toThrow();
+    await expect(assertServerPackageUnchanged(source)).rejects.toMatchObject({ statusCode: 409 });
     let changed = false;
     await expect(
       streamServerPackageFile(source, "cwb-server", async () => {
@@ -79,6 +79,13 @@ describe("five-file Server package integrity", () => {
         }
       }),
     ).rejects.toThrow();
+  });
+  it("classifies removal of a previously selected file as source conflict", async () => {
+    const { root } = await fixture(),
+      source = await validateServerPackage(root);
+    await rm(join(root, "README.txt"));
+    await expect(assertServerPackageUnchanged(source)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(validateServerPackage(root)).rejects.toMatchObject({ statusCode: 422 });
   });
   it("rejects extra files, symlinks, wide modes and hash corruption", async () => {
     const { root } = await fixture();

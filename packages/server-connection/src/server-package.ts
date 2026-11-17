@@ -236,13 +236,17 @@ export async function validateServerPackage(path: string): Promise<ValidatedServ
   }
 }
 export async function assertServerPackageUnchanged(source: ValidatedServerPackage) {
-  const checked = await validateServerPackage(source.directory);
-  if (
-    checked.bundleHash !== source.bundleHash ||
-    !same(checked.directoryIdentity, source.directoryIdentity) ||
-    checked.files.some((file, index) => !same(file.identity, source.files[index]!.identity))
-  )
-    invalid("包来源已变化，请重新选择并确认。", 409);
+  try {
+    const checked = await validateServerPackage(source.directory);
+    if (
+      checked.bundleHash !== source.bundleHash ||
+      !same(checked.directoryIdentity, source.directoryIdentity) ||
+      checked.files.some((file, index) => !same(file.identity, source.files[index]!.identity))
+    )
+      throw Error();
+  } catch {
+    invalid("包来源已变化或不可用，请重新选择并确认。", 409);
+  }
 }
 export async function streamServerPackageFile(
   source: ValidatedServerPackage,
