@@ -239,6 +239,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
           manual: true,
           driver: { executable: this.options.executable },
           onGone: () => this.revoke(),
+          onPageChanging: () => this.changing(request.agentId),
         });
       else await entry.page.takeOver();
     } else {
@@ -322,6 +323,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
           hidden: true,
           driver: { executable: this.options.executable },
           onGone: () => this.revoke(),
+          onPageChanging: () => this.changing(request.agentId),
         });
       else await entry.page.grant();
       if (this.sealed) {

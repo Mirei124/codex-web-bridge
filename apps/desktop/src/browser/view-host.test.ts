@@ -228,6 +228,39 @@ describe("visible browser host strict lifecycle", () => {
     await vi.waitFor(() => expect(host.state).toBe("fenced"));
     expect(view.webContents.isDestroyed()).toBe(false);
   });
+  it("returns a self-closing human popup to its opener without granting automation", async () => {
+    const { host, view, options } = await fixture("manual-popup", true);
+    const changing = vi.fn();
+    Object.assign(options, { onPageChanging: changing });
+    const opener = host.listTabs()[0].id;
+    const native = new (view.constructor as any)({ webPreferences: view.options.webPreferences });
+    native.webContents.session = view.webContents.session;
+    view.webContents.setWindowOpenHandler.mock.calls[0]
+      [0]({ url: "about:blank" })
+      .createWindow({ webContents: native.webContents });
+    await host.selectTab(host.listTabs()[1].id);
+    native.webContents.emit("close");
+    expect(changing).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(host.listTabs()).toEqual([{ id: opener, selected: true }]));
+    expect(host.state).toBe("human");
+    expect(() => host.generation).toThrow();
+  });
+  it("uses a human blank page when the self-closing popup's opener was closed", async () => {
+    const { host, view } = await fixture("manual-orphan", true);
+    const opener = host.listTabs()[0].id;
+    const native = new (view.constructor as any)({ webPreferences: view.options.webPreferences });
+    native.webContents.session = view.webContents.session;
+    view.webContents.setWindowOpenHandler.mock.calls[0]
+      [0]({ url: "about:blank" })
+      .createWindow({ webContents: native.webContents });
+    await host.selectTab(host.listTabs()[1].id);
+    await host.closeTab(opener);
+    native.webContents.emit("close");
+    await vi.waitFor(() => expect(native.webContents.isDestroyed()).toBe(true));
+    await vi.waitFor(() => expect(host.state).toBe("human"));
+    expect(host.listTabs()).toHaveLength(1);
+    expect(() => host.generation).toThrow();
+  });
   it("retains unsafe native popup handles for strict shutdown cleanup", async () => {
     const { host, view } = await fixture();
     const native = new (view.constructor as any)({ webPreferences: { sandbox: false } });

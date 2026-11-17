@@ -20,6 +20,8 @@ export interface ViewHostOptions {
   /** Background means a composited sibling UNDER the workbench, never a detached invisible page. */
   hidden?: boolean;
   onGone?: () => void;
+  /** Synchronous presentation barrier before an unsolicited document replacement. */
+  onPageChanging?: () => void;
   canPopup?: () => boolean;
   onPopup?: (options: BrowserWindowConstructorOptions) => WebContents;
   onPageClose?: () => void;
@@ -394,6 +396,7 @@ export class BrowserViewHost {
   private readonly tabs = new Map<string, BrowserTabPage>();
   private readonly handles = new Set<string>();
   private readonly closingTabs = new Set<string>();
+  private readonly openers = new Map<string, string>();
   private selected?: string;
   private lifecycle?: Promise<unknown>;
   private closed = false;
@@ -449,17 +452,18 @@ export class BrowserViewHost {
         if (id === this.selected) this.options.onGone?.();
       },
       canPopup: () => !this.closing && !this.closed && this.handles.size < 32,
-      onPopup: (native) => this.adoptPopup(native),
+      onPopup: (native) => this.adoptPopup(native, id),
       onPageClose: () => this.pageRequestedClose(id),
     };
   }
-  private adoptPopup(native: BrowserWindowConstructorOptions): WebContents {
+  private adoptPopup(native: BrowserWindowConstructorOptions, opener: string): WebContents {
     if (this.closing || this.closed || this.handles.size >= 32)
       throw new BrowserHostError("浏览器正在关闭或标签数量达到上限。");
     const id = randomUUID();
     this.handles.add(id); // Own before constructing: even failed adoption remains strictly cleanable.
     const page = BrowserTabPage.adopt(this.pageOptions(id), id, native, this.page.presentation.contents.session);
     this.tabs.set(id, page);
+    this.openers.set(id, opener);
     return page.presentation.contents;
   }
   private pageRequestedClose(id: string): void {
@@ -467,6 +471,11 @@ export class BrowserViewHost {
     if (!page || this.closing) return;
     // Fence a selected page synchronously; never change the Server's generation behind its back.
     if (id === this.selected) {
+      if (page.state === "human" && !this.lifecycle) {
+        this.options.onPageChanging?.();
+        void this.closeTab(id, true).catch(() => this.options.onGone?.());
+        return;
+      }
       void page.release().catch(() => undefined);
       this.options.onGone?.();
       return;
@@ -476,6 +485,7 @@ export class BrowserViewHost {
       .then(async () => {
         await page.close();
         this.tabs.delete(id);
+        this.openers.delete(id);
         this.handles.delete(id);
         this.closingTabs.delete(id);
       })
@@ -549,7 +559,7 @@ export class BrowserViewHost {
       else if (mode === "human") await next.takeOver();
     });
   }
-  closeTab(id: string): Promise<void> {
+  closeTab(id: string, returning = false): Promise<void> {
     return this.exclusive(async () => {
       const page = this.tabs.get(id);
       if (!page) throw new BrowserHostError("浏览器标签不存在。");
@@ -558,8 +568,15 @@ export class BrowserViewHost {
       await page.close();
       this.tabs.delete(id);
       this.handles.delete(id);
+      const opener = this.openers.get(id);
+      this.openers.delete(id);
       if (id !== this.selected) return;
-      const next = [...this.tabs.keys()].find((key) => !this.closingTabs.has(key));
+      const next =
+        opener && this.tabs.has(opener) && !this.closingTabs.has(opener)
+          ? opener
+          : returning
+            ? undefined
+            : [...this.tabs.keys()].find((key) => !this.closingTabs.has(key));
       this.selected = next;
       if (!next) {
         await this.addPage(undefined, mode === "agent");
