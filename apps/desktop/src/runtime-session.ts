@@ -99,24 +99,44 @@ export class RuntimeSession {
       return value;
     });
   }
+  private failed(error: unknown): unknown {
+    this.phase = "failed";
+    this.message = error instanceof Error ? error.message : "本机生命周期未确认。";
+    try {
+      this.changed();
+    } catch (notification) {
+      return new AggregateError([error, notification], "本机生命周期及状态广播未确认。");
+    }
+    return error;
+  }
   start(): Promise<void> {
     if (this.phase === "stopping" || (this.closed && this.ownership === "attached"))
       return Promise.reject(conflict("当前客户端不能重新启动此服务。"));
     if (this.starting) return this.starting;
     if (this.current && !this.closed) return Promise.reject(conflict("原服务尚未确认关闭，不能启动第二个实例。"));
-    if (this.ownership === "attached" && this.closed) return Promise.reject(conflict("附着连接不能重启独立服务。"));
+    let resolve!: () => void, reject!: (error: unknown) => void;
+    const flight = new Promise<void>((done, failed) => {
+      resolve = done;
+      reject = failed;
+    });
+    this.starting = flight;
+    this.closed = false;
     this.phase = "starting";
     this.message = undefined;
-    this.changed();
     const epoch = ++this.epoch;
-    return (this.starting = (async () => {
+    void (async () => {
       try {
+        this.changed();
+        if (epoch !== this.epoch) {
+          resolve();
+          return;
+        }
         const generation = await this.create();
         this.current = generation;
-        this.closed = false;
-        // A stop that arrived during factory preparation owns the exact cleanup below.
-        // Never swallow a failed cleanup inside a superseded start Promise.
-        if (epoch !== this.epoch) return;
+        if (epoch !== this.epoch) {
+          resolve();
+          return;
+        }
         const state = () => {
           if (this.current === generation && !this.phase) this.changed();
         };
@@ -130,32 +150,36 @@ export class RuntimeSession {
           generation.host.off("runtime-event", event);
         };
         await generation.host.start();
-        if (epoch !== this.epoch) return;
-        this.phase = undefined;
-        this.changed();
-      } catch (error) {
         if (epoch === this.epoch) {
-          this.phase = "failed";
-          this.message = error instanceof Error ? error.message : "本机服务启动未确认。";
+          this.phase = undefined;
           this.changed();
         }
-        throw error;
+        resolve();
+      } catch (error) {
+        reject(epoch === this.epoch ? this.failed(error) : error);
       } finally {
-        this.starting = undefined;
+        if (this.starting === flight) this.starting = undefined;
       }
-    })());
+    })();
+    return flight;
   }
   stop(detachRemotes = false): Promise<void> {
     if (this.stopping) return this.stopping;
     if (this.closed) return Promise.resolve();
+    let resolve!: () => void, reject!: (error: unknown) => void;
+    const flight = new Promise<void>((done, failed) => {
+      resolve = done;
+      reject = failed;
+    });
+    this.stopping = flight;
     const starting = this.starting;
     this.epoch++;
     this.phase = "stopping";
     this.message = undefined;
-    this.current?.invalidatePresentation();
-    this.changed();
-    return (this.stopping = (async () => {
+    void (async () => {
       try {
+        this.changed();
+        this.current?.invalidatePresentation();
         await starting?.catch(() => {});
         const generation = this.current;
         if (generation) {
@@ -168,14 +192,13 @@ export class RuntimeSession {
         this.closed = true;
         this.phase = "stopped";
         this.changed();
+        resolve();
       } catch (error) {
-        this.phase = "failed";
-        this.message = error instanceof Error ? error.message : "原服务或浏览器关闭未确认。";
-        this.changed();
-        throw error;
+        reject(this.failed(error));
       } finally {
-        this.stopping = undefined;
+        if (this.stopping === flight) this.stopping = undefined;
       }
-    })());
+    })();
+    return flight;
   }
 }

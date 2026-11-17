@@ -126,3 +126,38 @@ it("does not restart or turn an attached connection into owned", async () => {
   expect(factory).toHaveBeenCalledTimes(1);
   expect(session.facade.state().ownership).toBe("attached");
 });
+it("broadcasts and preserves retry after a synchronous native invalidation failure", async () => {
+  const a = generation("a"),
+    factory = vi.fn(async () => a.entry),
+    session = new RuntimeSession("owned", factory);
+  await session.facade.start();
+  const states: string[] = [];
+  session.facade.on("state", (state) => states.push(state.status));
+  a.invalidatePresentation.mockImplementationOnce(() => {
+    throw Error("native fence failed");
+  });
+  await expect(session.facade.stop()).rejects.toThrow("native fence failed");
+  expect(states).toEqual(["stopping", "failed"]);
+  await expect(session.facade.start()).rejects.toMatchObject({ statusCode: 409 });
+  expect(factory).toHaveBeenCalledTimes(1);
+  await session.facade.stop();
+  expect(session.facade.state().status).toBe("stopped");
+});
+it("installs single-flight before a synchronous state listener reenters start and stop", async () => {
+  const a = generation("a"),
+    factory = vi.fn(async () => a.entry),
+    session = new RuntimeSession("owned", factory);
+  let start: Promise<void> | undefined, stop: Promise<void> | undefined;
+  session.facade.on("state", (state) => {
+    if (state.status === "starting") start = session.facade.start();
+    if (state.status === "stopping") stop = session.facade.stop();
+  });
+  const initial = session.facade.start();
+  expect(start).toBe(initial);
+  await initial;
+  expect(factory).toHaveBeenCalledTimes(1);
+  const ending = session.facade.stop();
+  expect(stop).toBe(ending);
+  await ending;
+  expect(a.host.stop).toHaveBeenCalledTimes(1);
+});
