@@ -1,0 +1,54 @@
+# Linux Server package installation
+
+Installation copies a prebuilt formal Linux x64 Server package from the **primary
+Server's filesystem** to a new directory on an explicitly confirmed SSH target.
+It does not build a release, execute the copied binary, start a service, or install
+Node, Codex or Claude.
+
+The source directory contains exactly `cwb-server`, `README.txt`,
+`THIRD_PARTY_NOTICES.txt`, `SHA256SUMS` and `manifest.json`. The Node-only
+`@cwb/server-connection/server-package` validator checks the opened files, bounded
+sizes, original manifest hashes, modes and Linux x64 ELF header. Its `bundleHash`
+is an integrity reference, **not** publisher signature verification. Original
+notices remain byte-for-byte unchanged.
+
+The fixed backend flow is:
+
+1. `GET /server-package-sources` browses directories on the primary Server.
+   `POST /server-package-sources/select {path}` validates the five files and
+   returns a short-lived source selection and summary. This purpose is separate
+   from cwd, Skill and engine-config selections.
+2. `POST /server-installs/preview {selectionId,target,destination}` freezes the
+   source metadata and creates an independent SSH fingerprint challenge. The
+   `target` is a strict bootstrap SSH target; it contains no password. A D1 probe
+   challenge cannot authorize installation.
+3. `POST /server-installs/confirm {requestId,previewId,fingerprint,password?}`
+   records the original nonsecret intent before any SFTP mutation and promptly
+   returns `sending`. The Server owns the background task; an HTTP disconnect
+   neither retries nor cancels it. Each original request ID can dispatch only once.
+4. `GET /server-installs/:requestId` and paginated `GET /server-installs?after=…`
+   read local receipts without connecting to SSH. A missing receipt does not prove
+   that a submission never reached the Server. Pending records read after restart
+   remain unknown and are never automatically dispatched again.
+5. `POST /server-installs/:requestId/inspect {password?}` explicitly performs only
+   remote reads. `verification` describes files observed at `checkedAt`; it never
+   rewrites the original `state`. A historical `confirmed` receipt is not a claim
+   that the target remains unchanged today.
+
+`phase` distinguishes `preflight`, `transferring` and `complete`. Unknown outcomes
+carry a fixed reason: `auth-or-connection`, `unsupported-target`, `source-changed`,
+`transfer-unconfirmed` or `interrupted`; raw SSH diagnostics and passwords are not
+persisted. `sending` and a successful HTTP response are not verified installation.
+
+SFTP reserves the destination with an exclusive mkdir and each fixed filename with
+exclusive creation. Existing targets are never overwritten. The original manifest
+is written last, and every file is read back for exact size, SHA256 and mode.
+Directory inspection uses a bounded handle-based listing. Installation never
+calls a remote shell with the target path.
+
+SFTP cannot establish inode ownership for safe rollback. A failed or unknown
+operation leaves the destination for explicit read-only verification and manual
+handling. Its manifest may be absent, partial, or fully written with a lost ACK;
+its filename alone never proves completion. No failed target is automatically
+removed, reused, overwritten or replayed. The shared chooser/installation UI is a
+separate checkpoint from these backend APIs.

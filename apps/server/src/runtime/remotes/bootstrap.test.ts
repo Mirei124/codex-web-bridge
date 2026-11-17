@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, writeFile, readFile, access, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -108,7 +109,7 @@ it("requires a single-use confirmed challenge through strict HTTP and never regi
       .code((error as { statusCode?: number }).statusCode ?? 500)
       .send({ message: error instanceof Error ? error.message : "Invalid request" }),
   );
-  registerRemoteApi(app, manager);
+  registerRemoteApi(app, manager, randomUUID());
   const target = { hostname: "example.test", port: 22, username: "user", authentication: "password" };
   try {
     expect(

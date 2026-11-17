@@ -407,7 +407,7 @@ it("rejects nested launch extras and mixed startup fields before host-key scanni
 it("rejects unknown nested launch fields through the actual preview route without stripping or scanning", async () => {
   const { manager, host, verify } = await setup(),
     app = Fastify();
-  registerRemoteApi(app, manager);
+  registerRemoteApi(app, manager, randomUUID());
   const { node, serverEntry, ...base } = host,
     calls = verify.mock.calls.length;
   try {

@@ -1,3 +1,4 @@
+import { ServerInstalls } from "./install-service.js";
 import { bootstrapProbe } from "./bootstrap.js";
 import { normalizeTrace } from "../traces.js";
 import {
@@ -100,6 +101,7 @@ export class RemoteHostService {
     { target: RemoteBootstrapTarget; fingerprint: string; expiresAt: number }
   >();
   private readonly previews = new Map<string, { host: RemoteHostInput; fingerprint: string; expiresAt: number }>();
+  readonly installations: ServerInstalls;
   private readonly sessions = new Map<string, Session>();
   private readonly selections = new Map<
     string,
@@ -125,6 +127,13 @@ export class RemoteHostService {
   ) {
     this.store = new RemoteHostStore(directory);
     this.now = options.clock ?? Date.now;
+    this.installations = new ServerInstalls(join(directory, "server-installs"), {
+      assertOpen: () => this.assertOpen(),
+      fingerprint: (target) => this.previewFingerprint(target),
+      confirm: (target, fingerprint) => this.confirmFingerprint(target, fingerprint),
+      ssh: (target, password) => this.createSsh(target, password),
+      run: (id, action) => this.run(id, false, action),
+    });
   }
   private assertOpen() {
     if (this.sealed) throw new RemoteError("本机服务正在停止，不能开始新的远端操作。", 503);

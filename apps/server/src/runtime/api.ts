@@ -138,7 +138,7 @@ export function buildRuntimeApi({
   registerEngineConfigurationApi(app, service);
   registerResourceApi(app, service);
   registerTraceApi(app, service);
-  registerRemoteApi(app, service.remotes);
+  registerRemoteApi(app, service.remotes, service.instanceId);
   registerGroupApi(app, service.groups);
   if (localBrowserControlCapability !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(localBrowserControlCapability))
     throw Error("Invalid private browser control capability");

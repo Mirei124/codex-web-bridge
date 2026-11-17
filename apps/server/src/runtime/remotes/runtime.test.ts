@@ -693,7 +693,7 @@ it("rejects unsupported library fields through real HTTP without AJV stripping",
   const { default: Fastify } = await import("fastify");
   const { registerRemoteApi } = await import("./api.js");
   const api = Fastify();
-  registerRemoteApi(api, f.manager);
+  registerRemoteApi(api, f.manager, randomUUID());
   cleanup.push(() => api.close());
   const base = `/remote-hosts/${f.hostId}/runtime`,
     identity = { instanceId: f.instanceId, requestId: randomUUID() };
@@ -763,7 +763,7 @@ it("reads and CAS-saves fixed Agent documents verbatim, rejects extra native/pro
   const { default: Fastify } = await import("fastify"),
     { registerRemoteApi } = await import("./api.js");
   const proxy = Fastify();
-  registerRemoteApi(proxy, f.manager);
+  registerRemoteApi(proxy, f.manager, randomUUID());
   cleanup.push(() => proxy.close());
   for (const payload of [
     { field: "memory", expectedHash: before.memory.hash, text: "x", path: "/arbitrary" },

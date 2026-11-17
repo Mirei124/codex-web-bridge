@@ -1,3 +1,4 @@
+import { registerServerInstallApi } from "./install-api.js";
 import { traceHttpInput, noTraceBody } from "../trace-api.js";
 import { sourceKind } from "../engine-configuration/sources.js";
 import type { WorkspaceQuery } from "./workspace-replies.js";
@@ -16,7 +17,8 @@ function password(value: unknown): string | undefined {
     throw new RemoteError("SSH 密码格式无效。", 400);
   return value;
 }
-export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostService) {
+export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostService, instanceId: string) {
+  registerServerInstallApi(app, remotes.installations, instanceId);
   const params = {
     type: "object",
     additionalProperties: false,
