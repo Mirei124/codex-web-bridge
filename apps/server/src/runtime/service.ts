@@ -594,6 +594,8 @@ export class RuntimeService {
         );
       },
       continuationReady: () => this.drainBrowserContinuations(),
+      freezeHumanHandoff: (agentId) => this.freezeHumanHandoff(agentId),
+      humanReady: () => this.drainHumanHandoffs(),
     });
     this.browserTools = new BrowserTools({
       store: this.store,
@@ -616,6 +618,7 @@ export class RuntimeService {
   }
   startBrowserContinuations(): void {
     if (this.browserTimer || this.closing || !this.browsers.continuationCoordinatorOpen) return;
+    this.drainHumanHandoffs();
     this.drainBrowserContinuations();
     this.browserTimer = setTimeout(() => {
       this.browserTimer = undefined;
@@ -677,6 +680,99 @@ export class RuntimeService {
       });
     this.commit(() => event);
     return true;
+  }
+  private freezeHumanHandoff(agentId: string): NonNullable<import("@cwb/runtime-core").BrowserHumanSession["handoff"]> {
+    const executions = this.store.executions().filter((e) => e.agentId === agentId);
+    const running = executions.find((e) => e.status === "running" && this.liveIds.has(e.id));
+    // Durable insertion order defines recent use; untouched private conversations fall back to creation order.
+    const execution = running ?? executions.at(-1);
+    const conversation = execution
+      ? this.store.conversations().find((c) => c.id === execution.conversationId)
+      : this.store
+          .conversations()
+          .filter(
+            (c) =>
+              c.agentId === agentId &&
+              !this.store.groups.conversation(c.id) &&
+              !this.store.groups.workerConversation(c.id),
+          )
+          .at(-1);
+    const member = conversation && this.store.groups.conversation(conversation.id);
+    const source =
+      member &&
+      this.store.groups
+        .deliveries(member.groupId)
+        .filter((d) => d.memberId === member.id && d.executionId === execution?.id)
+        .at(-1);
+    return {
+      executionId: randomUUID(),
+      ...(conversation && !this.store.groups.workerConversation(conversation.id) && (!member || source)
+        ? { conversationId: conversation.id }
+        : {}),
+      ...(source ? { groupDeliveryId: randomUUID(), sourceDeliveryId: source.id } : {}),
+    };
+  }
+  private drainHumanHandoffs(): void {
+    if (this.closing || this.fault) return;
+    for (const session of this.store.browsers.humanSessions()) {
+      const handoff = session.handoff;
+      // A shutdown proof is not evidence that the user's explicit handoff was accepted.
+      if (
+        !handoff?.conversationId ||
+        session.phase !== "closed" ||
+        session.request.kind !== "close" ||
+        session.receipt?.state !== "applied"
+      )
+        continue;
+      if (this.store.execution(handoff.executionId)) continue;
+      const target = this.store
+        .conversations()
+        .find((c) => c.id === handoff.conversationId && c.agentId === session.agentId);
+      if (!target) continue; // Frozen missing targets remain pending; never select a replacement.
+      if (handoff.groupDeliveryId) {
+        const source = this.store.groups.delivery(handoff.sourceDeliveryId!);
+        const member = source && this.store.groups.member(source.memberId);
+        if (
+          !source ||
+          !member ||
+          member.remote ||
+          member.agentId !== session.agentId ||
+          member.conversationId !== target.id
+        )
+          continue;
+        this.write(() => this.store.groups.addBrowserReady(session));
+        continue;
+      }
+      if (this.store.hasUnknown(session.agentId)) continue;
+      try {
+        this.agentConfiguration(session.agentId);
+      } catch (error) {
+        if (error instanceof EngineConfigurationError || error instanceof RuntimeServiceError) continue;
+        throw error;
+      }
+      const request = {
+        id: handoff.executionId,
+        conversationId: handoff.conversationId,
+        input: JSON.stringify({
+          type: "browser-ready",
+          sessionId: session.id,
+          notice: "浏览器已可用。这是应用系统通知，请重新读取浏览器状态。",
+        }),
+      };
+      const event = this.write(() =>
+        this.store.browsers.atomic(() =>
+          this.store.createExecution({
+            ...request,
+            agentId: session.agentId,
+            status: "queued",
+            attempts: 0,
+          }),
+        ),
+      );
+      this.liveIds.add(request.id);
+      this.write(() => this.runtime.submit(request));
+      this.commit(() => event);
+    }
   }
   private drainBrowserContinuations(): void {
     if (this.closing || this.fault || !this.browsers.continuationCoordinatorOpen) return;
@@ -1529,6 +1625,20 @@ export class RuntimeService {
     const member = this.store.groups.member(delivery.memberId);
     if (!member || member.groupId !== delivery.groupId || delivery.input === undefined)
       throw new RuntimeServiceError("群投递身份无效。", 409);
+    if (delivery.browserReady) {
+      const session = this.store.browsers.humanSession(delivery.browserReady.sessionId);
+      if (
+        !session ||
+        session.phase !== "closed" ||
+        session.receipt?.state !== "applied" ||
+        session.agentId !== member.agentId ||
+        session.handoff?.conversationId !== member.conversationId ||
+        session.handoff.executionId !== delivery.executionId ||
+        session.handoff.groupDeliveryId !== delivery.id ||
+        session.handoff.sourceDeliveryId !== delivery.browserReady.sourceDeliveryId
+      )
+        throw new Error("Browser ready delivery lacks confirmed frozen handoff");
+    }
     const continuation = delivery.continuation
       ? this.store.browsers.continuation(delivery.continuation.intentId)
       : undefined;
@@ -1547,8 +1657,18 @@ export class RuntimeService {
       }
       if (!this.browsers.acceptsContinuations || this.store.hasUnknown(member.agentId)) return false;
     }
-    this.agentConfiguration(member.agentId);
-    if (this.store.hasUnknown(member.agentId)) throw new RuntimeServiceError("Agent 有未知执行，请核对后继续。", 409);
+    if (delivery.browserReady) {
+      if (this.store.hasUnknown(member.agentId)) return false;
+      try {
+        this.agentConfiguration(member.agentId);
+      } catch (error) {
+        if (error instanceof EngineConfigurationError || error instanceof RuntimeServiceError) return false;
+        throw error;
+      }
+    } else {
+      this.agentConfiguration(member.agentId);
+      if (this.store.hasUnknown(member.agentId)) throw new RuntimeServiceError("Agent 有未知执行，请核对后继续。", 409);
+    }
     if (this.store.execution(delivery.executionId)) throw new RuntimeServiceError("群执行身份已存在，请核对。", 409);
     const request = { id: delivery.executionId, conversationId: member.conversationId, input: delivery.input };
     let admitted = false;
@@ -1592,6 +1712,8 @@ export class RuntimeService {
   }
   submit(request: { id: string; conversationId: string; input: string }): StoredExecution {
     this.assertWritable();
+    if (this.store.browsers.humanSessions().some((s) => s.handoff?.executionId === request.id))
+      throw new RuntimeServiceError("该执行身份已为浏览器就绪通知保留。", 409);
     if (this.store.browsers.forExecution(request.id))
       throw new RuntimeServiceError("该执行身份已为系统继续消息保留。", 409);
     if (

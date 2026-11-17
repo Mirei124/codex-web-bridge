@@ -65,7 +65,12 @@ export async function startLocalBrowserProvider(service: RuntimeService, dataDir
                 if (input.action === "close")
                   return service.browsers.closeHumanSession(
                     agentId,
-                    input as unknown as { sessionId: string; requestId: string; expectedRevision: number },
+                    input as unknown as {
+                      sessionId: string;
+                      requestId: string;
+                      expectedRevision: number;
+                      handoff?: boolean;
+                    },
                   );
                 return service.browsers.inspectHumanSession(agentId, input.sessionId as string);
               case "takeover":

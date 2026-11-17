@@ -69,6 +69,9 @@ export class BrowserLedger {
         (old.agentId !== value.agentId || old.browserRevision !== value.browserRevision || old.phase === "closed")
       )
         throw Error("Human session identity changed or already closed");
+      if (old?.handoff && JSON.stringify(old.handoff) !== JSON.stringify(value.handoff))
+        throw Error("Human handoff target is immutable");
+      if (request && !!request.handoff !== !!value.handoff) throw Error("Human request handoff intent changed");
       if (request && JSON.stringify(request.request) !== JSON.stringify(value.request))
         throw Error("Human request identity changed");
       if (expectedRevision === 0)

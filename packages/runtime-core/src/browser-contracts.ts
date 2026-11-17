@@ -40,6 +40,9 @@ export interface BrowserOperation {
 }
 export interface BrowserSnapshot {
   readonly humanSession?: BrowserHumanSession;
+  readonly humanHandoff?: BrowserHumanHandoff & {
+    readonly state: "await-release" | "no-target" | "pending" | "queued";
+  };
   readonly review?: import("./browser-commands.js").BrowserReviewSummary;
   readonly available: boolean;
   readonly state: BrowserState;
@@ -73,7 +76,14 @@ export interface BrowserHumanRequest {
 export interface BrowserHumanReceipt extends BrowserHumanRequest {
   readonly state: "applied" | "not-applied" | "unknown";
 }
+export interface BrowserHumanHandoff {
+  readonly executionId: string;
+  readonly conversationId?: string;
+  readonly groupDeliveryId?: string;
+  readonly sourceDeliveryId?: string;
+}
 export interface BrowserHumanSession {
+  readonly handoff?: BrowserHumanHandoff;
   readonly id: string;
   readonly agentId: string;
   readonly revision: number;

@@ -215,7 +215,7 @@ export class BrowserClient {
       // Next measurement/read may select fresh presentation. Never replay business/navigation here.
     }
   }
-  async manual(agentId: string, action: "open" | "close"): Promise<void> {
+  async manual(agentId: string, action: "open" | "close" | "handoff"): Promise<void> {
     const page = this.page(agentId);
     if (
       this.state.busy ||
@@ -226,12 +226,13 @@ export class BrowserClient {
     )
       return;
     if (action === "open" && (page.state.phase !== "idle" || page.humanSession)) return;
-    if (action === "close" && page.humanSession?.phase !== "human") return;
+    if (action !== "open" && page.humanSession?.phase !== "human") return;
     const input: Parameters<DesktopBridge["controlBrowserHumanSession"]>[0] =
       action === "open"
         ? { action, agentId, sessionId: randomId(), expectedRevision: page.state.revision }
         : {
-            action,
+            action: "close",
+            ...(action === "handoff" ? { handoff: true } : {}),
             agentId,
             sessionId: page.humanSession!.id,
             requestId: randomId(),

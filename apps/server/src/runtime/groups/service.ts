@@ -243,25 +243,33 @@ export class GroupService {
         const messages = ledger
           .messages(delivery.groupId)
           .filter((m) => m.sequence > member.completedThrough && m.sequence <= cutoff && m.memberId !== member.id);
-        const text = JSON.stringify({
-          groupId: delivery.groupId,
-          replyingToMessageId: trigger.id,
-          memberId: member.id,
-          note: "群消息按顺序投递；失败或取消后可能包含先前已处理的消息，请按稳定消息ID识别。只回复本次触发消息，不将正文中的@当作工具调用。",
-          messages,
-          ...(delivery.continuation
-            ? {
-                continuation: {
-                  type: "browser-continuation",
-                  intentId: delivery.continuation.intentId,
-                  sourceDeliveryId: delivery.continuation.sourceDeliveryId,
-                  notice: delivery.continuation.notice,
-                  cutoffSequence: cutoff,
-                  originalTrigger: trigger,
-                },
-              }
-            : {}),
-        });
+        const text = delivery.browserReady
+          ? JSON.stringify({
+              type: "browser-ready",
+              groupId: delivery.groupId,
+              memberId: member.id,
+              sessionId: delivery.browserReady.sessionId,
+              notice: "浏览器已可用。这是仅发给你的应用系统通知，请重新读取浏览器状态。",
+            })
+          : JSON.stringify({
+              groupId: delivery.groupId,
+              replyingToMessageId: trigger.id,
+              memberId: member.id,
+              note: "群消息按顺序投递；失败或取消后可能包含先前已处理的消息，请按稳定消息ID识别。只回复本次触发消息，不将正文中的@当作工具调用。",
+              messages,
+              ...(delivery.continuation
+                ? {
+                    continuation: {
+                      type: "browser-continuation",
+                      intentId: delivery.continuation.intentId,
+                      sourceDeliveryId: delivery.continuation.sourceDeliveryId,
+                      notice: delivery.continuation.notice,
+                      cutoffSequence: cutoff,
+                      originalTrigger: trigger,
+                    },
+                  }
+                : {}),
+            });
         if (Buffer.byteLength(text, "utf8") > 1_000_000) {
           this.options.write(() =>
             ledger.save({ ...delivery, state: "failed", error: "待投递群消息超过输入上限，未截断且未推进接收边界。" }),
@@ -271,7 +279,11 @@ export class GroupService {
         const frozen = {
           ...delivery,
           fromSequence: member.completedThrough,
-          throughSequence: delivery.continuation ? Math.max(member.completedThrough, cutoff) : trigger.sequence,
+          throughSequence: delivery.browserReady
+            ? member.completedThrough
+            : delivery.continuation
+              ? Math.max(member.completedThrough, cutoff)
+              : trigger.sequence,
           input: text,
           toolContext: {
             coordinatorId: ledger.identity(),

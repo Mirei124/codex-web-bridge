@@ -86,12 +86,19 @@ export function registerBrowserHandlers(
     return host.takeOverBrowser(input as unknown as Parameters<DesktopBridge["takeOverBrowser"]>[0]);
   });
   handle("workbench:control-browser-human-session", (value) => {
-    const candidate = value as { action?: string } | undefined;
+    const candidate = value as { action?: string; handoff?: boolean } | undefined;
     const fields =
       candidate?.action === "open"
         ? ["action", "agentId", "sessionId", "expectedRevision"]
         : candidate?.action === "close"
-          ? ["action", "agentId", "sessionId", "requestId", "expectedRevision"]
+          ? [
+              "action",
+              "agentId",
+              "sessionId",
+              "requestId",
+              "expectedRevision",
+              ...(candidate?.handoff !== undefined ? ["handoff"] : []),
+            ]
           : candidate?.action === "inspect"
             ? ["action", "agentId", "sessionId"]
             : [];
@@ -99,7 +106,10 @@ export function registerBrowserHandlers(
     const input = object(value, fields);
     id(input.agentId);
     id(input.sessionId);
-    if (input.action === "close") id(input.requestId);
+    if (input.action === "close") {
+      id(input.requestId);
+      if (input.handoff !== undefined && typeof input.handoff !== "boolean") invalid("交接意图无效。");
+    }
     if (
       input.action !== "inspect" &&
       (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 0)

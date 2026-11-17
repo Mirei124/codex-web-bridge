@@ -33,7 +33,14 @@ export interface BrowserPageMetadata {
 }
 export type BrowserHumanControl =
   | { action: "open"; agentId: string; sessionId: string; expectedRevision: number }
-  | { action: "close"; agentId: string; sessionId: string; requestId: string; expectedRevision: number }
+  | {
+      action: "close";
+      agentId: string;
+      sessionId: string;
+      requestId: string;
+      expectedRevision: number;
+      handoff?: boolean;
+    }
   | { action: "inspect"; agentId: string; sessionId: string };
 export interface BrowserDesktopBridge {
   controlBrowserHumanSession(input: BrowserHumanControl): Promise<BrowserHumanSession>;

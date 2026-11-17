@@ -98,7 +98,13 @@ export function registerBrowserApi(
   );
   app.post<{
     Params: { agentId: string };
-    Body: { action: "open" | "close" | "inspect"; sessionId: string; requestId?: string; expectedRevision?: number };
+    Body: {
+      action: "open" | "close" | "inspect";
+      sessionId: string;
+      requestId?: string;
+      expectedRevision?: number;
+      handoff?: boolean;
+    };
   }>(
     "/browsers/agents/:agentId/human-sessions/control",
     {
@@ -110,13 +116,20 @@ export function registerBrowserApi(
           body?.action === "open"
             ? ["action", "sessionId", "expectedRevision"]
             : body?.action === "close"
-              ? ["action", "sessionId", "requestId", "expectedRevision"]
+              ? [
+                  "action",
+                  "sessionId",
+                  "requestId",
+                  "expectedRevision",
+                  ...(body.handoff !== undefined ? ["handoff"] : []),
+                ]
               : body?.action === "inspect"
                 ? ["action", "sessionId"]
                 : [];
         if (
           !body ||
           !allowed.length ||
+          (body.handoff !== undefined && typeof body.handoff !== "boolean") ||
           Object.keys(request.query as object).length ||
           Object.keys(body).sort().join(",") !== allowed.sort().join(",")
         )
@@ -127,6 +140,7 @@ export function registerBrowserApi(
         body: object(
           {
             action: { enum: ["open", "close", "inspect"] },
+            handoff: { type: "boolean" },
             sessionId: id,
             requestId: id,
             expectedRevision: { type: "integer", minimum: 0 },
@@ -136,13 +150,14 @@ export function registerBrowserApi(
       },
     },
     async (request) => {
-      const { action, sessionId, requestId, expectedRevision } = request.body;
+      const { action, sessionId, requestId, expectedRevision, handoff } = request.body;
       if (action === "open")
         return service.openHumanSession(request.params.agentId, { sessionId, expectedRevision: expectedRevision! });
       if (action === "close")
         return service.closeHumanSession(request.params.agentId, {
           sessionId,
           requestId: requestId!,
+          handoff,
           expectedRevision: expectedRevision!,
         });
       return service.inspectHumanSession(request.params.agentId, sessionId);

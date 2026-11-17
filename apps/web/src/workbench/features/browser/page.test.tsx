@@ -479,7 +479,12 @@ it("offers idle manual browsing and an accurate independent end action without a
   await waitFor(() => expect(screen.getByText("手动浏览中")).toBeInTheDocument());
   expect(screen.getByText("可直接操作网页；结束手动浏览后释放浏览器。")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "完成接管" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "结束手动浏览" }));
+  fireEvent.click(screen.getByRole("button", { name: "交给 Agent" }));
+  await waitFor(() =>
+    expect(f.bridge.controlBrowserHumanSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({ action: "close", handoff: true }),
+    ),
+  );
   await waitFor(() => expect(screen.getByRole("button", { name: "手动浏览" })).toBeEnabled());
   expect(f.bridge.finishBrowser).not.toHaveBeenCalled();
 });
@@ -519,6 +524,7 @@ it("shows independent manual state to readonly clients without native/manual act
   );
   expect(await screen.findByText("手动浏览中")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "结束手动浏览" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "交给 Agent" })).not.toBeInTheDocument();
   expect(f.bridge.controlBrowserHumanSession).not.toHaveBeenCalled();
   expect(f.bridge.browserPageMetadata).not.toHaveBeenCalled();
 });

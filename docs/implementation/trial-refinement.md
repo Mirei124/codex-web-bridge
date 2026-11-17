@@ -842,3 +842,49 @@ React BrowserPage、HostController、Presenter、ViewLayer 与原生页面，并
 文件；使用真实协调和传输，不是 snapshot mock。只替换了应用启动装配以隔离测试数据，
 没有运行真实引擎任务、重打发行包或复验 OS 原生像素/物理输入隔离。最终握手能力声明
 另由相关协议/IPC 单测覆盖。E4 就绪通知及完整登录弹窗自动返回仍在后续范围。
+
+## E4：空闲手动浏览交给 Agent 的持久通知
+
+可信同机 Electron 的人工面板新增“交给 Agent”，点击时冻结会话目标和唯一通知执行 ID，
+不在开始手动浏览时预选目标。原“结束手动浏览”保留只释放行为；“交给 Agent”在同一
+严格关闭协议上增加通知意图。owned 私有 HTTP capability 与独立 authenticated binding
+共用此边界；Dashboard / 远端仍只有状态，没有交接操作。
+
+目标优先为该 Agent 当前实际运行的会话；否则取其持久执行表插入顺序中最近入队的会话。
+该 Agent 还没有执行记录时，回退到最近创建的普通私聊会话。群专属会话须有已有群投递
+记录才能保持原群回复路由，worker 会话不作为本机通知目标。没有可投递目标时记录
+no-target 并显示“浏览器已可用；该 Agent 尚无可投递会话”，不创建会话，不选其他
+Agent。目标一经持久化即固定；配置不可用、目标消失、群暂停或轮数门禁只保留等待，
+不重新选择。没有增加 Agent prompt / Memory / Skill / 引擎或跨会话背景加工。
+
+原生 close 的 applied 回执持久化且 reservation 释放后，才允许生成普通 FIFO 通知执行，
+输入标记 browser-ready / “浏览器已可用”，不使用 native steering。unknown 保留原意图，
+“核对状态”仅 inspect；严格宿主关闭证明本身不替代用户交接 applied 回执。通知执行 ID
+与群 delivery ID 均由原意图固定，使用既有 browser continuation 生命周期协调器核对
+未入队记录，不另建产品 scheduler；数据库重开、重连或重复点击不生成新的投递 ID。
+已存在执行直接核对原记录，沿用普通执行的 unknown / 失败 / 取消处理，不自动重放。
+
+群目标通过已有成员专属会话的 browser-ready delivery 投递，输入只含该成员系统通知，
+不插入群真人消息、不广播通知、不重置真人轮次。完成回复复用原群 member 输出和既有
+显式分派工具/轮数门禁；不额外唤醒其他成员，不推进群消息已读边界。原执行接管的
+browser-continuation 和取消后不续行规则保持独立。
+
+Node 22.22.1 / ABI 127 下，Server browser、群续行、Storage、共同本机协议、Desktop
+相关 15 文件 113 项通过；Web client/page 2 文件 28 项通过。Core、Storage、contracts、
+server-connection、workbench-host、Server、Desktop 构建与 Web 类型检查通过，改动格式
+和 diff 空白检查通过。新增回归覆盖当前执行优先、已有 FIFO、未知释放延迟投递、冻结后
+切换活动会话不改投、SQLite 重开恢复与去重、no-target 隔离、群私有输入/原群回复/不唤醒
+peer，以及客户端丢回执只核对。最初 sandbox 监听 EPERM 在允许 loopback 后原样通过。
+
+两个独立临时夹具使用真实 Electron 45.2.3、Node 22 Server、SQLite、BrowserClient、
+React BrowserPage、HostController / Presenter / ViewLayer，通过 agent-browser 实际点击
+manual、导航及“交给 Agent”。owned pipe + capability 和独立认证 binding 均验证：
+原生 fenced、无 execution owner、冻结私聊普通执行完成一次、重复请求不增执行。
+独立 detach 后真实 HTTP 确认 primary 仍存活，再单独停止清理；两次 Electron 退出 0。
+首轮 owned 夹具漏调用生产 bootstrap 已有的 browserTools.start，执行 prepare 正确拒绝
+未启动的 MCP；修正夹具后通过。失败夹具也由严格收尾退出，自有 automation session、
+Server 临时数据与 Electron profile 均已清理。
+
+验收夹具为 `/tmp/cwb-e4-native.mjs` / `/tmp/cwb-e4i-native.mjs` 及对应 Server/UI 文件，
+仅替换应用启动装配和受控引擎 adapter；没有运行真实 Codex/Claude 模型请求，没有重打
+发行包，也没有复验 OS 原生像素/物理输入隔离或完整登录弹窗自动返回。

@@ -36,7 +36,14 @@ function manualInput(action: unknown, input: unknown): input is Record<string, u
       input.action === "open"
         ? ["action", "agentId", "sessionId", "expectedRevision"]
         : input.action === "close"
-          ? ["action", "agentId", "sessionId", "requestId", "expectedRevision"]
+          ? [
+              "action",
+              "agentId",
+              "sessionId",
+              "requestId",
+              "expectedRevision",
+              ...(input.handoff !== undefined ? ["handoff"] : []),
+            ]
           : input.action === "inspect"
             ? ["action", "agentId", "sessionId"]
             : [];
@@ -46,9 +53,11 @@ function manualInput(action: unknown, input: unknown): input is Record<string, u
       keys.every(
         (key) =>
           key === "action" ||
-          (key === "expectedRevision"
-            ? Number.isSafeInteger(input[key]) && (input[key] as number) >= 0
-            : localId(input[key])),
+          (key === "handoff"
+            ? typeof input[key] === "boolean"
+            : key === "expectedRevision"
+              ? Number.isSafeInteger(input[key]) && (input[key] as number) >= 0
+              : localId(input[key])),
       )
     );
   }

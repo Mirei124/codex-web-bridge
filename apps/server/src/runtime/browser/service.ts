@@ -28,6 +28,8 @@ interface Options {
   write<T>(operation: () => T): T;
   activeOwner(agentId: string, owner: BrowserOwner): boolean;
   continuationReady?(): void;
+  freezeHumanHandoff?(agentId: string): NonNullable<BrowserHumanSession["handoff"]>;
+  humanReady?(): void;
 }
 const validId = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
 /** IDs correlate proofs; none are bearer capabilities. Host authorization is trusted injection only. */
@@ -124,8 +126,26 @@ export class BrowserService {
       !!state.hostInstanceId &&
       !stopped(state) &&
       (!this.hostOnline || state.hostInstanceId !== this.providers.host?.instanceId);
+    const manual = this.options.store.browsers
+      .humanSessions()
+      .filter((s) => s.agentId === agentId)
+      .at(-1);
+    const handoff = manual?.handoff;
     return {
       humanSession: this.options.store.browsers.activeHumanSession(agentId),
+      humanHandoff: handoff
+        ? {
+            ...handoff,
+            state:
+              manual?.phase !== "closed" || manual.receipt?.state !== "applied"
+                ? "await-release"
+                : !handoff.conversationId
+                  ? "no-target"
+                  : this.options.store.execution(handoff.executionId)
+                    ? "queued"
+                    : "pending",
+          }
+        : undefined,
       available: this.providers.available && this.hostOnline && !this.sealed,
       review: this.review(agentId),
       state: unavailable
@@ -231,7 +251,7 @@ export class BrowserService {
   }
   closeHumanSession(
     agentId: string,
-    input: { sessionId: string; requestId: string; expectedRevision: number },
+    input: { sessionId: string; requestId: string; expectedRevision: number; handoff?: boolean },
   ): Promise<BrowserHumanSession> {
     this.writable();
     if (!validId(input.requestId) || !validId(input.sessionId) || !Number.isSafeInteger(input.expectedRevision))
@@ -244,7 +264,8 @@ export class BrowserService {
         old.id !== input.sessionId ||
         old.agentId !== agentId ||
         old.request.kind !== "close" ||
-        old.request.expectedRevision !== input.expectedRevision
+        old.request.expectedRevision !== input.expectedRevision ||
+        !!old.handoff !== !!input.handoff
       )
         throw new RuntimeServiceError("结束身份已用于不同内容。", 409);
       return Promise.resolve(session!);
@@ -262,10 +283,12 @@ export class BrowserService {
       ...session,
       revision: session.revision + 1,
       phase: "closing",
+      handoff: input.handoff ? (session.handoff ?? this.options.freezeHumanHandoff?.(agentId)) : undefined,
       receipt: undefined,
       request: { ...session.request, id: input.requestId, kind: "close", expectedRevision: input.expectedRevision },
       error: undefined,
     };
+    if (input.handoff && !next.handoff) throw new RuntimeServiceError("当前服务不支持交给 Agent。", 503);
     this.saveHuman(next);
     return this.runHuman(next, false);
   }
@@ -333,6 +356,7 @@ export class BrowserService {
         error: phase === "unknown" ? "手动浏览结果未确认；保留原身份，不会重放。" : undefined,
       };
       this.saveHuman(next);
+      if (next.phase === "closed" && next.handoff && receipt?.state === "applied") this.options.humanReady?.();
       return next;
     })();
     this.humanFlights.set(session.agentId, flight);

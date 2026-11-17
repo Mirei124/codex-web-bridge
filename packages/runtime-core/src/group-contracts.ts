@@ -49,7 +49,12 @@ export interface GroupMessage {
   readonly createdAt: string;
 }
 export type GroupDeliverySource =
-  "user-mention" | "agent-mention" | "assistant-router" | "assistant-dispatch" | "browser-continuation";
+  | "user-mention"
+  | "agent-mention"
+  | "assistant-router"
+  | "assistant-dispatch"
+  | "browser-continuation"
+  | "browser-ready";
 export interface GroupToolContext {
   readonly coordinatorId: string;
   readonly groupId: string;
@@ -62,6 +67,7 @@ export interface GroupToolContext {
   readonly dispatchRootExecutionId?: string;
 }
 export interface GroupDelivery {
+  readonly browserReady?: { readonly sessionId: string; readonly sourceDeliveryId: string };
   /** Missing on the earlier mentions-only ledger means a human explicit mention. */
   readonly source?: GroupDeliverySource;
   readonly purpose?: "reply" | "router";

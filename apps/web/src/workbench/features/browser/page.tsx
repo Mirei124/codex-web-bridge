@@ -370,6 +370,16 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
             <Button
               type="button"
               size="sm"
+              disabled={blocked || manual.phase !== "human" || !page?.available}
+              onClick={() => void client.manual(agentId, "handoff")}
+            >
+              交给 Agent
+            </Button>
+          )}
+          {manual && (
+            <Button
+              type="button"
+              size="sm"
               variant="outline"
               disabled={blocked || manual.phase !== "human" || !page?.available}
               onClick={() => void client.manual(agentId, "close")}
@@ -451,6 +461,17 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
         )}
         {(state.intents[agentId] || state.manualIntents[agentId] || state.navigations[agentId]) && (
           <p className="muted">原操作结果尚未确认，已保留记录；请使用“核对状态”。</p>
+        )}
+        {page?.humanHandoff && (
+          <p className="muted" role="status">
+            {page.humanHandoff.state === "no-target"
+              ? "浏览器已可用；该 Agent 尚无可投递会话，未创建会话或发送通知。"
+              : page.humanHandoff.state === "queued"
+                ? "已向该 Agent 的冻结会话排队发送“浏览器已可用”系统通知。"
+                : page.humanHandoff.state === "pending"
+                  ? "浏览器已可用；通知目标已固定，等待会话队列、群设置或 Agent 配置允许投递。"
+                  : "交接目标已固定；手动浏览释放尚未确认，未发送通知。"}
+          </p>
         )}
         {continuation?.state === "suppressed-cancelled" && <p className="muted">原任务已取消，不再发送继续消息。</p>}
         {continuation && ["pending", "await-review", "queued"].includes(continuation.state) && (

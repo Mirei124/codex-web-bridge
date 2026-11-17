@@ -514,14 +514,25 @@ it("authorizes independent manual controls and rejects unknown fields before coe
   const opened = await f.app.inject({ method: "POST", url, headers: ownedHeaders, payload: input });
   expect(opened.statusCode).toBe(200);
   expect(opened.json()).toMatchObject({ id: "manual", phase: "human", revision: 2 });
+  for (const handoff of ["true", 1, {}])
+    expect(
+      (
+        await f.app.inject({
+          method: "POST",
+          url,
+          headers: ownedHeaders,
+          payload: { action: "close", sessionId: "manual", requestId: "close", expectedRevision: 2, handoff },
+        })
+      ).statusCode,
+    ).toBe(400);
   const closed = await f.app.inject({
     method: "POST",
     url,
     headers: ownedHeaders,
-    payload: { action: "close", sessionId: "manual", requestId: "close", expectedRevision: 2 },
+    payload: { action: "close", sessionId: "manual", requestId: "close", expectedRevision: 2, handoff: true },
   });
   expect(closed.statusCode).toBe(200);
-  expect(closed.json()).toMatchObject({ phase: "closed" });
+  expect(closed.json()).toMatchObject({ phase: "closed", handoff: { executionId: expect.any(String) } });
   expect(f.service.browsers.snapshot("a").humanSession).toBeUndefined();
   expect(f.host.grant).not.toHaveBeenCalled();
 });

@@ -480,6 +480,51 @@ export class GroupLedger {
       );
     return delivery;
   }
+  addBrowserReady(session: import("@cwb/runtime-core").BrowserHumanSession): GroupDelivery {
+    const handoff = session.handoff!;
+    const old = this.delivery(handoff.groupDeliveryId!);
+    if (old) {
+      if (old.executionId !== handoff.executionId || old.browserReady?.sessionId !== session.id)
+        throw Error("Browser ready delivery identity conflict");
+      return old;
+    }
+    const source = this.delivery(handoff.sourceDeliveryId!),
+      member = source && this.member(source.memberId);
+    if (
+      !source ||
+      !member ||
+      member.remote ||
+      member.agentId !== session.agentId ||
+      member.conversationId !== handoff.conversationId
+    )
+      throw Error("Browser ready target changed");
+    const delivery: GroupDelivery = {
+      id: handoff.groupDeliveryId!,
+      groupId: source.groupId,
+      memberId: source.memberId,
+      triggerMessageId: source.triggerMessageId,
+      executionId: handoff.executionId,
+      state: "pending",
+      source: "browser-ready",
+      purpose: "reply",
+      browserReady: { sessionId: session.id, sourceDeliveryId: source.id },
+    };
+    this.db
+      .prepare(
+        "INSERT INTO runtime_group_deliveries(id,group_id,member_id,trigger_message_id,execution_id,state,payload,admission_key) VALUES(?,?,?,?,?,?,?,?)",
+      )
+      .run(
+        delivery.id,
+        delivery.groupId,
+        delivery.memberId,
+        delivery.triggerMessageId,
+        delivery.executionId,
+        delivery.state,
+        JSON.stringify(delivery),
+        `browser-ready:${session.id}`,
+      );
+    return delivery;
+  }
   /** Strict local attempt-zero cancellation only; deferred or attempted slots remain charged. */
   refundUnstartedBrowserContinuation(deliveryId: string, executionId: string): void {
     this.atomic(() => {

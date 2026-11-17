@@ -295,3 +295,39 @@ it("retains an unknown manual intent and reconciles its session without repeatin
   });
   expect(f.client.getSnapshot().manualIntents.a).toEqual(original);
 });
+
+it("preserves an uncertain handoff identity and only inspects, without repeating close", async () => {
+  const f = fixture();
+  const session = {
+    id: "manual",
+    agentId: "a",
+    revision: 2,
+    browserRevision: 0,
+    phase: "human" as const,
+    request: {
+      id: "manual",
+      sessionId: "manual",
+      agentId: "a",
+      kind: "open" as const,
+      expectedRevision: 0,
+      hostInstanceId: "host",
+      runtimeInstanceId: "runtime",
+    },
+  };
+  f.setPage({ available: true, state: { agentId: "a", revision: 0, phase: "idle" }, humanSession: session });
+  await f.client.refresh("a");
+  f.bridge.controlBrowserHumanSession.mockRejectedValueOnce(Error("lost handoff receipt"));
+  await f.client.manual("a", "handoff");
+  const input = f.client.getSnapshot().manualIntents.a;
+  expect(input).toMatchObject({ action: "close", handoff: true, sessionId: "manual" });
+  await f.client.manual("a", "handoff");
+  expect(f.bridge.controlBrowserHumanSession).toHaveBeenCalledTimes(1);
+  f.bridge.controlBrowserHumanSession.mockResolvedValue({ ...session, phase: "unknown" });
+  await f.client.check("a");
+  expect(f.bridge.controlBrowserHumanSession).toHaveBeenLastCalledWith({
+    action: "inspect",
+    agentId: "a",
+    sessionId: "manual",
+  });
+  expect(f.client.getSnapshot().manualIntents.a).toEqual(input);
+});
