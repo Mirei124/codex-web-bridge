@@ -432,6 +432,10 @@ export class BrowserViewHost {
   listTabs(): readonly BrowserTabMetadata[] {
     return [...this.tabs.keys()].map((id) => ({ id, selected: id === this.selected }));
   }
+  /** Main-only document metadata; sanitized by the trusted presenter before IPC. */
+  tabContents(id: string): WebContents | undefined {
+    return this.tabs.get(id)?.presentation.contents;
+  }
   private pageOptions(id: string, initialUrl?: string): ViewHostOptions {
     return {
       ...this.options,

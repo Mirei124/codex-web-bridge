@@ -23,7 +23,19 @@ function fixture() {
     getTitle: () => "Page title",
     navigationHistory: { canGoBack: () => true, canGoForward: () => false, goBack: vi.fn(), goForward: vi.fn() },
   };
-  const page = { state: "agent", presentation: { view: {}, contents: wc }, setBounds: vi.fn() };
+  const page = {
+    state: "agent",
+    presentation: { view: {}, contents: wc },
+    setBounds: vi.fn(),
+    listTabs: vi.fn(() => [
+      { id: "tab1", selected: true },
+      { id: "tab2", selected: false },
+    ]),
+    tabContents: vi.fn(() => wc),
+    createTab: vi.fn(async () => "new"),
+    selectTab: vi.fn(async (_id: string) => {}),
+    closeTab: vi.fn(async (_id: string) => {}),
+  };
   const layer = { present: vi.fn(), syncViewport: vi.fn() };
   const shield = { view: { setBounds: vi.fn() }, close: vi.fn(async () => {}) };
   let lost!: () => void;
@@ -197,7 +209,7 @@ it("never creates a browser without an existing service-owned page and exposes b
   const f = fixture();
   await expect(f.presenter.select("frame", { agentId: "none", panelNonce: "panel" })).rejects.toThrow("尚无");
   expect(await f.presenter.metadata("none")).toMatchObject({ hasPage: false });
-  expect(await f.presenter.metadata("a")).toEqual({
+  expect(await f.presenter.metadata("a")).toMatchObject({
     agentId: "a",
     hasPage: true,
     title: "Page title",
@@ -216,5 +228,94 @@ it("never underlays a valid repeated human layout just because metadata is polle
   f.layout(ticket, 2);
   f.layout(ticket, 3);
   expect(f.layer.present.mock.calls).toEqual([[f.page.presentation.view], [f.page.presentation.view]]);
+  await f.presenter.close();
+});
+
+it("human tab mutations revoke old presentation and preserve takeover; agent input is denied", async () => {
+  const f = fixture();
+  let ticket = await f.select();
+  const request = (identity: any, id: string, navigation: any) => ({
+    ...identity,
+    id,
+    expectedRevision: 2,
+    expectedTakeoverId: "takeover",
+    navigation,
+  });
+  await expect(f.presenter.navigate("frame", request(ticket, "denied", { kind: "tabs_create" }))).rejects.toThrow();
+  expect(f.page.createTab).not.toHaveBeenCalled();
+  f.human();
+  for (const navigation of [
+    { kind: "tabs_create" },
+    { kind: "tabs_select", tabId: "tab2" },
+    { kind: "tabs_close", tabId: "tab2" },
+  ]) {
+    ticket = await f.select();
+    const input = request(ticket, navigation.kind, navigation);
+    await expect(f.presenter.navigate("frame", input)).resolves.toEqual({ id: input.id, outcome: "applied" });
+    expect(() => f.layout(ticket)).toThrow();
+    await expect(f.presenter.inspectNavigation("frame", input)).resolves.toEqual({ id: input.id, outcome: "applied" });
+    expect(f.page.state).toBe("human");
+  }
+  expect(f.page.createTab).toHaveBeenCalledOnce();
+  expect(f.page.selectTab).toHaveBeenCalledWith("tab2");
+  expect(f.page.closeTab).toHaveBeenCalledWith("tab2");
+  await f.presenter.close();
+});
+it("tab results remain unknown on native failure or superseding control, never replayed", async () => {
+  const f = fixture();
+  f.human();
+  const pending = deferred<string>();
+  f.page.createTab.mockImplementationOnce(() => pending.promise);
+  const ticket = await f.select();
+  const input = {
+    ...ticket,
+    id: "tabchange",
+    expectedRevision: 2,
+    expectedTakeoverId: "takeover",
+    navigation: { kind: "tabs_create" as const },
+  };
+  const result = f.presenter.navigate("frame", input);
+  await vi.waitFor(() => expect(f.page.createTab).toHaveBeenCalledOnce());
+  await expect(f.select("replacement")).rejects.toThrow();
+  f.presenter.transition("a");
+  pending.resolve("new");
+  await expect(result).resolves.toEqual({ id: input.id, outcome: "unknown" });
+  await expect(f.presenter.inspectNavigation("frame", input)).resolves.toEqual({ id: input.id, outcome: "unknown" });
+  expect(f.page.createTab).toHaveBeenCalledOnce();
+  await f.presenter.close();
+});
+it("tab metadata strips privileged URL and document control characters", async () => {
+  const f = fixture();
+  f.wc.getURL = () => "https://user:secret@example.com";
+  f.wc.getTitle = () => "<img>\u0000title";
+  const result = await f.presenter.metadata("a");
+  expect(result.tabs).toEqual([
+    { id: "tab1", selected: true, title: "<img> title", url: "" },
+    { id: "tab2", selected: false, title: "<img> title", url: "" },
+  ]);
+  await f.presenter.close();
+});
+
+it("keeps failed strict tab close unknown and rejects tabs outside the selected Agent", async () => {
+  const f = fixture();
+  f.human();
+  let ticket = await f.select();
+  const base = { id: "close", expectedRevision: 2, expectedTakeoverId: "takeover" };
+  await expect(
+    f.presenter.navigate("frame", {
+      ...ticket,
+      ...base,
+      id: "foreign-request",
+      navigation: { kind: "tabs_select", tabId: "foreign" },
+    }),
+  ).rejects.toThrow();
+  expect(f.page.selectTab).not.toHaveBeenCalled();
+  f.page.closeTab.mockRejectedValueOnce(Error("close unconfirmed"));
+  ticket = await f.select();
+  const input = { ...ticket, ...base, navigation: { kind: "tabs_close" as const, tabId: "tab2" } };
+  await expect(f.presenter.navigate("frame", input)).resolves.toEqual({ id: "close", outcome: "unknown" });
+  await expect(f.presenter.inspectNavigation("frame", input)).resolves.toEqual({ id: "close", outcome: "unknown" });
+  expect(f.page.closeTab).toHaveBeenCalledOnce();
+  expect(() => f.layout(ticket)).toThrow();
   await f.presenter.close();
 });

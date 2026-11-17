@@ -453,11 +453,16 @@ export class BrowserClient {
     };
     this.update({ busy: true, navigations: { ...this.state.navigations, [agentId]: input }, error: undefined });
     try {
+      // Native tab mutation revokes the old presentation even if the RPC result is lost.
+      if (navigation.kind.startsWith("tabs_")) {
+        panel.ticket = undefined;
+        this.update({ visible: false });
+      }
       const result = await this.bridge.navigateBrowserPanel(input);
       if (result.outcome === "applied") {
         this.update({ navigations: { ...this.state.navigations, [agentId]: undefined } });
-        this.feedback(agentId, { notice: "网页导航已确认。" });
-      } else this.feedback(agentId, { notice: "导航结果待核对，不会重复导航。" });
+        this.feedback(agentId, { notice: "网页操作已确认。" });
+      } else this.feedback(agentId, { notice: "网页操作结果待核对，不会重复执行。" });
     } catch (error) {
       if (known(error)) this.update({ navigations: { ...this.state.navigations, [agentId]: undefined } });
       this.feedback(agentId, { error: errorMessage(error, "网页导航结果待核对。") });

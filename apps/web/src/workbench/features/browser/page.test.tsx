@@ -386,3 +386,57 @@ it("opens readonly browser status through the actual attached Workbench sidebar"
   expect(f.bridge.selectBrowserPanel).not.toHaveBeenCalled();
   expect(f.bridge.takeOverBrowser).not.toHaveBeenCalled();
 });
+
+it("discovers background tabs and permits explicit tab actions only during human takeover", async () => {
+  const f = fixture();
+  f.bridge.browserPageMetadata.mockResolvedValue({
+    agentId: "a",
+    hasPage: true,
+    title: "Main",
+    url: "https://example.com",
+    canGoBack: false,
+    canGoForward: false,
+    nativeState: "human",
+    tabs: [
+      { id: "main", selected: true, title: "Main", url: "https://example.com" },
+      { id: "popup", selected: false, title: "Login <script>", url: "https://example.com/login" },
+    ],
+  });
+  f.bridge.navigateBrowserPanel.mockImplementation(async (input) => ({ id: input.id, outcome: "applied" }));
+  render(
+    <BrowserPage
+      nativeControl
+      client={f.client}
+      snapshot={f.snapshot}
+      requestedAgent="a"
+      ready
+      onSource={() => {}}
+      onAuthorizations={() => {}}
+    />,
+  );
+  const popup = await screen.findByRole("button", { name: "Login <script>" });
+  await waitFor(() => expect(popup).not.toBeDisabled());
+  expect(popup).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(popup);
+  await waitFor(() =>
+    expect(f.bridge.navigateBrowserPanel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        navigation: { kind: "tabs_select", tabId: "popup" },
+        expectedTakeoverId: "takeover",
+        expectedRevision: 2,
+      }),
+    ),
+  );
+  await waitFor(() => expect(screen.getByRole("button", { name: "新建标签" })).not.toBeDisabled());
+  fireEvent.click(screen.getByRole("button", { name: "新建标签" }));
+  await waitFor(() =>
+    expect(f.bridge.navigateBrowserPanel).toHaveBeenCalledWith(
+      expect.objectContaining({ navigation: { kind: "tabs_create" } }),
+    ),
+  );
+  f.setPage({ ...f.page(), state: { ...f.page().state, phase: "leased", revision: 3 } });
+  await act(() => f.client.refresh("a"));
+  expect(popup).toBeDisabled();
+  expect(screen.getByRole("button", { name: "关闭标签：Login <script>" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "新建标签" })).toBeDisabled();
+});

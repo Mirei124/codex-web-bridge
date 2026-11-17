@@ -15,7 +15,11 @@ export interface BrowserLayout extends BrowserPanelIdentity {
   viewport: { width: number; height: number };
   rect: { x: number; y: number; width: number; height: number };
 }
-export type BrowserHumanNavigation = { kind: "back" | "forward" | "reload" } | { kind: "url"; url: string };
+export type BrowserHumanNavigation =
+  | { kind: "back" | "forward" | "reload" }
+  | { kind: "tabs_create" }
+  | { kind: "url"; url: string }
+  | { kind: "tabs_select" | "tabs_close"; tabId: string };
 export interface BrowserPageMetadata {
   agentId: string;
   hasPage: boolean;
@@ -23,6 +27,8 @@ export interface BrowserPageMetadata {
   url: string;
   canGoBack: boolean;
   canGoForward: boolean;
+  tabs?: readonly { id: string; selected: boolean; title: string; url: string }[];
+  nativeState?: string;
 }
 export interface BrowserDesktopBridge {
   browserPageMetadata(agentId: string): Promise<BrowserPageMetadata>;

@@ -115,8 +115,12 @@ export function registerBrowserHandlers(
     id(input.id);
     id(input.expectedTakeoverId);
     revision(input.expectedRevision);
-    const nav = input.navigation as { kind?: string; url?: string } | undefined;
-    if (!nav || !["back", "forward", "reload", "url"].includes(nav.kind ?? "")) invalid("浏览器导航类型无效。");
+    const nav = input.navigation as { kind?: string; url?: string; tabId?: string } | undefined;
+    if (
+      !nav ||
+      !["back", "forward", "reload", "url", "tabs_create", "tabs_select", "tabs_close"].includes(nav.kind ?? "")
+    )
+      invalid("浏览器导航类型无效。");
     if (nav?.kind === "url") {
       try {
         browserUrl(nav.url as string);
@@ -124,7 +128,9 @@ export function registerBrowserHandlers(
         invalid("网页地址无效。");
       }
     }
-    object(nav, nav?.kind === "url" ? ["kind", "url"] : ["kind"]);
+    const tab = nav?.kind === "tabs_select" || nav?.kind === "tabs_close";
+    if (tab) id(nav.tabId);
+    object(nav, nav?.kind === "url" ? ["kind", "url"] : tab ? ["kind", "tabId"] : ["kind"]);
     return view().navigate(frame, value as Parameters<BrowserPresenter["navigate"]>[1]);
   });
   handle("workbench:inspect-browser-navigation", (value, frame) => {

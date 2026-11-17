@@ -3467,3 +3467,28 @@ p {
   height: auto;
   text-align: start;
 }
+
+.browser-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  align-items: center;
+  padding-block: 0.25rem;
+}
+.browser-tabs > * {
+  flex: none;
+}
+.browser-tab {
+  display: flex;
+  align-items: center;
+}
+.browser-tab-title {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-tab [aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}

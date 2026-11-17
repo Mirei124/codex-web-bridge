@@ -741,3 +741,30 @@ opener 存在、sandbox/contextIsolation/webSecurity 为 true、nodeIntegration 
 同 Agent 同 session、另一 Agent 不同 session；切回原页后弹窗自关只删除后台标签且原页
 仍为 agent，严格关闭后退出 0，自有 profile 已清理。本轮仅源码与生产源码构建，不重打
 发行包，不将本检查点宣称为完整多标签人工交接产品。
+
+## E2c：可信 Electron 人工标签栏
+
+本机浏览器面板显示同 Agent 的可滚动标签列表、选中标记和后台 popup，支持明确人工
+接管期间新建空白标签、切换和严格关闭；Agent 操作、空闲和只读客户端不开放这些按钮。
+标题以 React 文本显示，沿用控制字符清理与长度限制；URL 只允许原有安全 HTTP(S)
+地址或受控空白页，不暴露凭据、私有 IPC、原生句柄或 partition。
+
+复用既有固定 `navigate-browser-panel` / 原 requestId 查询通道，严格校验新增命令字段，
+由可信本机 presenter 核对 Server 的 human、revision、takeover 与当前面板身份，再作用于
+该 Agent 原生容器；不调用 Agent lease 命令。切页同步失效旧面板/layout，操作飞行期间
+不签发新展示票据，成功后重新选择与布局。人工标签没有自动化授权，不改 Server 原租约
+代次；完成接管仍由 Server 处理，后续 grant 才建立新的自动化 generation。原生失败或
+控制状态变化保留 unknown 回执，不重放或伪报关闭成功；原生 fenced 显示待核对提示。
+
+Node 22.22.1 / ABI 127 下，相关 Desktop 与 workbench-host 六文件 69 项、Web browser
+client/page 两文件 23 项回归通过，覆盖人工门禁、外 Agent 标签拒绝、旧票据失效、飞行
+中宿主变化、严格关闭失败、字段白名单及安全元数据。Desktop/contracts TypeScript、
+Web TypeScript 与 preload 构建通过。
+
+真实 Electron 45.2.3 与原生 agent-browser 0.38.2 在独立临时 profile 中运行实际 React
+BrowserPage、BrowserClient、Presenter、ViewLayer 和 ViewHost：后台 Login popup 可发现，
+人工点击切换、新建、关闭选中新页及回原页成功，原生容器始终 human，接管身份保留，
+严格关闭退出 0，随后清理自有 profile 与 automation session。此验收使用受控 Server
+snapshot 夹具，不声称完成真实引擎任务与 Server 全链路或原生 OS 像素/输入隔离复验。
+首次夹具将 `window.open` 的 Window 返回值跨 CDP 序列化失败，改为返回布尔值后通过，
+属于夹具问题。没有重打发行包；E3 空闲人工浏览、E4 通知及完整登录弹窗自动返回仍未实现。

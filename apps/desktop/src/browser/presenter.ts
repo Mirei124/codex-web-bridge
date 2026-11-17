@@ -15,6 +15,11 @@ interface Page {
   readonly state: string;
   readonly presentation: { view: WebContentsView; contents: WebContents };
   setBounds(bounds: BrowserBounds): void;
+  listTabs(): readonly { id: string; selected: boolean }[];
+  tabContents(id: string): WebContents | undefined;
+  createTab(): Promise<string>;
+  selectTab(id: string): Promise<void>;
+  closeTab(id: string): Promise<void>;
 }
 interface Shield {
   readonly view: WebContentsView;
@@ -37,6 +42,8 @@ export class BrowserPresenter {
   private shield?: Shield;
   private shieldCreating?: Promise<Shield>;
   private closed = false;
+  private epoch = 0;
+  private tabFlight?: string;
   private shieldUnavailable = false;
   private nav = new Map<
     string,
@@ -67,12 +74,13 @@ export class BrowserPresenter {
   /** Synchronous control/viewport barrier; no asynchronous polling window. */
   readonly invalidate = (): void => {
     if (this.closed) return;
+    this.epoch++;
     this.current = undefined;
     this.pending = undefined;
     this.options.layer.present();
   };
   transition(agentId: string): void {
-    if (this.current?.agentId === agentId || this.pending) this.invalidate();
+    if (this.current?.agentId === agentId || this.tabFlight === agentId || this.pending) this.invalidate();
   }
   async metadata(agentId: string) {
     if (!identity(agentId)) throw Object.assign(Error("浏览器身份无效。"), { statusCode: 400 });
@@ -88,9 +96,30 @@ export class BrowserPresenter {
     } catch {
       /* Never expose another scheme or embedded credentials. */
     }
+    const safeDocument = (contents: WebContents) => {
+      let url = "";
+      try {
+        const actual = contents.getURL();
+        url = actual === "about:blank" ? actual : browserUrl(actual);
+      } catch {
+        /* Never expose privileged schemes or credentials. */
+      }
+      return {
+        title: contents
+          .getTitle()
+          .replace(/[\u0000-\u001f]/g, " ")
+          .slice(0, 512),
+        url,
+      };
+    };
     return {
       agentId,
       hasPage: true,
+      nativeState: page.state,
+      tabs: page.listTabs().map((tab) => {
+        const contents = page.tabContents(tab.id);
+        return { ...tab, ...(contents ? safeDocument(contents) : { title: "", url: "" }) };
+      }),
       title: contents
         .getTitle()
         .replace(/[\u0000-\u001f]/g, " ")
@@ -109,7 +138,7 @@ export class BrowserPresenter {
       this.invalidate();
   }
   async select(frame: string, input: { agentId: string; panelNonce: string }): Promise<BrowserPanelIdentity> {
-    if (this.closed || this.shieldUnavailable) throw conflict();
+    if (this.closed || this.shieldUnavailable || this.tabFlight) throw conflict();
     if (!identity(input?.agentId) || !identity(input?.panelNonce))
       throw Object.assign(Error("浏览器面板身份无效。"), { statusCode: 400 });
     this.invalidate();
@@ -233,10 +262,15 @@ export class BrowserPresenter {
       input.expectedRevision !== selection.revision ||
       input.expectedTakeoverId !== selection.takeoverId ||
       !input.navigation ||
-      !["back", "forward", "reload", "url"].includes(input.navigation.kind)
+      !["back", "forward", "reload", "url", "tabs_create", "tabs_select", "tabs_close"].includes(input.navigation.kind)
     )
       throw conflict();
     if (input.navigation.kind === "url") browserUrl(input.navigation.url);
+    if (
+      (input.navigation.kind === "tabs_select" || input.navigation.kind === "tabs_close") &&
+      !identity(input.navigation.tabId)
+    )
+      throw conflict();
     const signature = JSON.stringify({ frame, input });
     const old = this.nav.get(input.id);
     if (old) {
@@ -270,8 +304,32 @@ export class BrowserPresenter {
       page?.state !== "human"
     )
       throw conflict();
-    const contents = page.presentation.contents;
     const action = input.navigation;
+    if (action.kind === "tabs_create" || action.kind === "tabs_select" || action.kind === "tabs_close") {
+      if (this.tabFlight || (action.kind !== "tabs_create" && !page.listTabs().some((tab) => tab.id === action.tabId)))
+        throw conflict();
+      this.tabFlight = current.agentId;
+      this.invalidate(); // Old tickets/layout cannot reveal the replacement document.
+      const epoch = this.epoch;
+      try {
+        if (action.kind === "tabs_create") await page.createTab();
+        else if (action.kind === "tabs_select") await page.selectTab(action.tabId);
+        else await page.closeTab(action.tabId);
+        const after = await this.options.snapshot(current.agentId);
+        const confirmed =
+          this.epoch === epoch &&
+          page.state === "human" &&
+          after.state.phase === "human" &&
+          after.state.revision === input.expectedRevision &&
+          after.state.takeoverId === input.expectedTakeoverId;
+        return { id: input.id, outcome: confirmed ? "applied" : "unknown" };
+      } catch {
+        return { id: input.id, outcome: "unknown" };
+      } finally {
+        this.tabFlight = undefined;
+      }
+    }
+    const contents = page.presentation.contents;
     try {
       if (action.kind === "url") await contents.loadURL(browserUrl(action.url));
       else if (action.kind === "reload") contents.reload();

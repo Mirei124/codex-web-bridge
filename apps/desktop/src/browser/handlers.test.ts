@@ -159,3 +159,33 @@ it("uses the current presenter and rejects a late result from its retired object
   expect(error.statusCode).toBeUndefined();
   expect(await handlers.get("workbench:browser-page-metadata")!("agent", "frame")).toEqual({ current: true });
 });
+
+it("validates human tab command fields before the trusted presenter sees them", async () => {
+  const f = fixture();
+  const input = {
+    panelNonce: "panel",
+    ticket: "ticket",
+    id: "request",
+    expectedTakeoverId: "takeover",
+    expectedRevision: 2,
+  };
+  for (const navigation of [
+    { kind: "tabs_select", tabId: "../foreign" },
+    { kind: "tabs_close" },
+    { kind: "tabs_create", url: "file:///secret" },
+    { kind: "tabs_select", tabId: "tab", agentId: "other" },
+  ]) {
+    expect(() => f.call("navigate-browser-panel", { ...input, navigation })).toThrow(
+      expect.objectContaining({ statusCode: 400 }),
+    );
+  }
+  expect(f.presenter.navigate).not.toHaveBeenCalled();
+  for (const navigation of [
+    { kind: "tabs_create" },
+    { kind: "tabs_select", tabId: "tab" },
+    { kind: "tabs_close", tabId: "tab" },
+  ]) {
+    await f.call("navigate-browser-panel", { ...input, navigation });
+    expect(f.presenter.navigate).toHaveBeenLastCalledWith("trusted-frame", { ...input, navigation });
+  }
+});

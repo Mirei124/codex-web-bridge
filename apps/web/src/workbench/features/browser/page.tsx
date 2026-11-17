@@ -62,7 +62,8 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
     !page.state.stopProof &&
     (page.state.phase === "leased" ||
       (page.state.phase === "fenced" && !!review?.records.length && !!page.state.owner));
-  const canNavigate = human && !blocked && state.visible;
+  const canNavigate =
+    human && !blocked && state.visible && (!metadata?.nativeState || metadata.nativeState === "human");
   const [minimumTop, setMinimumTop] = useState(() =>
     window.innerWidth < browserPanelInsets.narrowWidth ? browserPanelInsets.narrowTop : browserPanelInsets.top,
   );
@@ -201,6 +202,58 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
               <p className="muted">先创建 Agent，再在会话中使用网页工具。</p>
             )}
           </div>
+        )}
+        <div className="browser-tabs" role="group" aria-label="网页标签">
+          {metadata?.tabs?.map((tab) => (
+            <div key={tab.id} className="browser-tab">
+              <Button
+                type="button"
+                size="sm"
+                variant={tab.selected ? "secondary" : "ghost"}
+                aria-pressed={tab.selected}
+                title={tab.url || tab.title}
+                disabled={!canNavigate}
+                onClick={() => {
+                  setDirty(false);
+                  setBinding(undefined);
+                  void client.navigate(agentId, { kind: "tabs_select", tabId: tab.id });
+                }}
+              >
+                <span className="browser-tab-title">{tab.title || tab.url || "空白页"}</span>
+                {tab.selected && <span aria-hidden="true"> ✓</span>}
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label={`关闭标签：${tab.title || tab.url || "空白页"}`}
+                disabled={!canNavigate}
+                onClick={() => {
+                  setDirty(false);
+                  setBinding(undefined);
+                  void client.navigate(agentId, { kind: "tabs_close", tabId: tab.id });
+                }}
+              >
+                ×
+              </Button>
+            </div>
+          ))}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!canNavigate}
+            onClick={() => {
+              setDirty(false);
+              setBinding(undefined);
+              void client.navigate(agentId, { kind: "tabs_create" });
+            }}
+          >
+            新建标签
+          </Button>
+        </div>
+        {metadata?.nativeState === "fenced" && (
+          <p role="status">原生网页已暂停，结果待核对；请核对状态，不会自动切页或重放操作。</p>
         )}
         <div className="browser-address-row">
           <div className="browser-history" role="group" aria-label="网页历史">
