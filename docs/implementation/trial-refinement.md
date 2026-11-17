@@ -12,7 +12,7 @@
 | A    | 1、2、3 | 执行设备原生配置默认路径、首次导入引导、默认 Agent/工作目录、直接输入新会话、自动标题与手动改名 | 主 Server 完成，worker 见 D |
 | B    | 5、8、9 | 首开资源登记、引用 `~/.agents/skills`、Codex/Claude MCP 初始化与后续导入、启动提示词资源管理    | 已完成并联合验收            |
 | C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 主/worker会话完成并联合验收 |
-| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1/D2/D3完成，D4待实施      |
+| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1/D2/D3/D4源码完成         |
 | E    | 7       | 同机 Electron 浏览器多标签、人工打开操作后交给 Agent                                            | 待实施                      |
 
 ## 行为约束与验收
@@ -621,3 +621,33 @@ URL 或未知字段。授权仍由原 worker 连接/设备/实例目录服务核
 body，400/409 分类和 unknown mutation envelope 保留。共享 contracts/host 构建及 Web、
 Desktop、Dashboard 类型检查通过。本检查点只完成固定桥，worker 共享首聊/设置/改名
 界面仍属 D4b2；未重打发行包，未推进 E。
+
+### D4b2：worker 默认设置、直接首聊与改名界面（2026-11-17）
+
+设备工作区复用 A 批 QuickConversationClient、PreferencesClient 与 ConversationTitlesClient，
+接通 worker 默认 Agent/目录、直接首发、项目首发和手动改名。新会话直接展示首条消息，首次
+提交使用固定独立请求/会话/执行 identity 原子 create+send；项目采用项目默认目录，普通会话
+采用该设备的偏好 revision。自选目录及保存默认目录只提交当前连接 selectionId，不把显示
+路径当成 mutation 授权；保存未变默认目录也重新获取当前设备的选择授权。
+
+适配器固定 host+instance，连接代次变化撤销旧目录授权；各设备草稿与未知操作互不覆盖。
+原请求未知仅 GET 原回执，not_found 不解锁重发；Server 核对原 intent hash 后才恢复客户端
+保留的显示正文，客户端再核对原 identity。迟 ACK 不切回另一设备或已离开的面板，后续输入
+保留至原会话 composer，包括等待 ACK 时离开首聊、之后从会话列表重新打开的情况。默认
+设置与标题保留 A 批 CAS/原未知只读核对、保留草稿和显式结束核对交互。
+
+完整 Web 67 文件 285 项通过；最终导航期间迟 ACK、目录授权失效、未知只读核对与 host
+隔离的追加聚焦回归4项通过，Web 类型、相关格式检查及生产源码构建通过。最终资产为
+`workbench-6b40IFlK.js`、`dashboard-DBn8KqSZ.js`、`desktop-66A7CzLJ.js`，CSS仍为
+`workbench-GvVEEHTS.css`。Root 独立实际 Dashboard/Chromium 与真实 primary/worker HTTP
+验证设备默认设置保存、原子首发、受控回复/自动标题及手动改名，并查看浅色截图。SSH
+发现与引擎执行由受控 fixture 替代，本轮不将其当成新增真实 SSH 或原生模型验收。
+
+Root 最终以 `dashboard-DBn8KqSZ.js` 核对新构建，再由实际控件创建首聊，原会话显示受控
+回复与自动标题，无横向溢出。两轮夹具各仅一条 execution，退出均为 exit0；自有浏览器
+已关闭，primary/worker、Dashboard 及测试资源均清理。浅图
+`/tmp/cwb-worker-ui-light-root.png` 与最终深图 `/tmp/cwb-worker-ui-dark-root.png` 均已查看。
+
+D4 完成范围为源码 worker HTTP 后端、Desktop/Dashboard 固定桥与共享工作区 UI；未重打
+Server、Dashboard 或 Electron 发行包，不以旧包包含本轮功能。E 浏览器 tabs 尚未开始，
+Memory/额外上下文注入、跨设备浏览器和 macOS CLI/DMG 的既定边界不变。

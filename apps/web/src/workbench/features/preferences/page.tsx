@@ -9,7 +9,9 @@ export function PreferencesPage({
   snapshot,
   ready,
   onConfigure,
+  deviceLabel = "当前主 Server",
 }: {
+  deviceLabel?: string;
   client: PreferencesClient;
   snapshot?: RuntimeSnapshot;
   ready: boolean;
@@ -28,7 +30,7 @@ export function PreferencesPage({
   return (
     <section className="creation-pane">
       <h1>工作台默认设置</h1>
-      <p className="muted">保存在当前主 Server，供新会话使用。已有会话的 Agent 和工作目录不会改变。</p>
+      <p className="muted">保存在{deviceLabel}，供新会话使用。已有会话的 Agent 和工作目录不会改变。</p>
       {state.error && (
         <p role="alert" className="form-error">
           {state.error}

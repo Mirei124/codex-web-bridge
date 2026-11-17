@@ -1479,3 +1479,22 @@ Root真实105MiB原正式包CLI和生产Electron/preload/UI验证复制、显式
 验证。详见[试用优化D3](trial-refinement.md)。本批仅源码检查点，未重打现Linux三类发行包；
 AppImage现有单binary不被当作完整安装包。macOS CLI/DMG尚未实现/验收，已提供的Darwin
 arm64机器与手动CI流程不等于Mac发行成功。D4/E仍待后续，不追加Memory或跨设备浏览器范围。
+
+## 试用优化 D4：worker 直接首聊源码联通（2026-11-17）
+
+worker 固定 HTTP action 与 Desktop/Dashboard 窄桥接通设备默认设置、原子首聊/原请求回执
+和标题 CAS。共享工作区复用 A 批客户端与界面，普通和项目会话均直接输入首条消息，单次
+原子创建并排队执行；默认 Agent/目录保存于执行设备，目录写入仅携当前连接 selectionId。
+不把 renderer 显示路径当授权，不放宽 worker role、instance、目录选择及未知结果门禁。
+
+按 host+instance 隔离草稿与待核对意图，断连/换代撤销目录授权；未知首发只读核对原请求，
+迟 ACK 不导航回旧设备，等待期间的后续输入保留至原会话。改名沿用手动标题 CAS，默认设置
+与标题未知提交保留原稿及明确核对步骤，不自动重发。完整 Web 285 项、最终追加聚焦回归、
+类型/格式和 Web 生产源码构建通过，细节见[试用优化 D4](trial-refinement.md)。
+
+Root 真实 Dashboard/Chromium、primary 与 worker HTTP 验证默认保存、首发、受控回复/
+自动标题及手动改名。SSH discovery 与引擎是受控替身，本轮不冒称新增真实 SSH、原生模型
+或安装包验收。最终核对新 Dashboard 资产后再次从实际控件首发，原会话回复/自动标题与
+布局正常，无横向溢出；浅/深截图均已查看。两轮各仅一条 execution，夹具均 exit0，
+自有浏览器、Dashboard、primary/worker 及临时测试资源已清理。D4 完成源码联通；现 Server/Dashboard/Electron 发行包未重打，E 浏览器 tabs
+及 macOS CLI/DMG 仍待后续，不追加 Memory 注入或跨设备浏览器范围。

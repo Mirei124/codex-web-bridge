@@ -1,0 +1,140 @@
+import type { RemoteTarget } from "@cwb/desktop-contracts";
+import type {
+  ConversationStartInput,
+  ConversationStartReceipt,
+  RemoteDirectorySelection,
+  RemoteMutationResult,
+} from "@cwb/runtime-core";
+import { randomId } from "../../random-id";
+import { DevicesClient } from "../devices/client";
+import { PreferencesClient } from "../preferences/client";
+import { QuickConversationClient } from "./client";
+import { ConversationTitlesClient } from "./titles";
+/** Fixed worker identity; paths are display values, mutations consume server-issued selections. */
+export class RemoteQuickAdapter {
+  readonly quick: QuickConversationClient;
+  readonly preferences: PreferencesClient;
+  readonly titles: ConversationTitlesClient;
+  private connected = false;
+  private generation = 0;
+  private grants = new Map<string, RemoteDirectorySelection>();
+  private intents = new Map<string, ConversationStartInput>();
+  constructor(
+    readonly devices: DevicesClient,
+    readonly target: RemoteTarget,
+    choose: () => Promise<RemoteDirectorySelection | undefined>,
+  ) {
+    const chooseDirectory = async () => {
+      const generation = this.generation;
+      this.check(generation);
+      const selection = await choose();
+      this.check(generation);
+      if (!selection) return;
+      if (selection.hostId !== target.hostId || selection.instanceId !== target.instanceId)
+        throw Error("目录不属于当前设备。");
+      this.grants.set(selection.path, selection);
+      return selection.path;
+    };
+    this.quick = new QuickConversationClient({
+      chooseDirectory,
+      agentEngineConfiguration: (agentId) =>
+        this.read(() => devices.bridge.remoteAgentEngineConfiguration({ ...target, agentId })),
+      startConversation: async (input) => {
+        this.intents.set(input.id, input);
+        const { cwd, ...intent } = input;
+        const selectionId = cwd ? this.grant(cwd).selectionId : undefined;
+        const receipt = await this.mutate(() =>
+          devices.bridge.startRemoteConversation({
+            ...target,
+            requestId: input.id,
+            ...intent,
+            ...(selectionId ? { selectionId } : {}),
+          }),
+        );
+        return this.receipt(receipt, input.id);
+      },
+      conversationStartReceipt: async (requestId) =>
+        this.receipt(
+          await this.read(() => devices.bridge.remoteConversationStartReceipt({ ...target, requestId })),
+          requestId,
+        ),
+    });
+    this.preferences = new PreferencesClient({
+      chooseDirectory,
+      workbenchPreferences: () => this.read(() => devices.bridge.remoteWorkbenchPreferences(target)),
+      saveWorkbenchPreferences: async ({ defaultCwd, ...input }) => {
+        // Even an unchanged default directory needs a fresh current-connection grant.
+        let grant = this.grants.get(defaultCwd);
+        if (!grant || Date.parse(grant.expiresAt) <= Date.now())
+          grant = await this.read(() => devices.bridge.selectRemoteDirectory({ ...target, path: defaultCwd }));
+        this.grants.set(defaultCwd, grant);
+        return this.mutate(() =>
+          devices.bridge.saveRemoteWorkbenchPreferences({
+            ...target,
+            ...input,
+            requestId: randomId(),
+            selectionId: this.grant(defaultCwd).selectionId,
+          }),
+        );
+      },
+    });
+    this.titles = new ConversationTitlesClient({
+      snapshot: () => this.read(async () => (await devices.bridge.remoteSnapshot(target)).snapshot),
+      renameConversation: (input) =>
+        this.mutate(() => devices.bridge.renameRemoteConversation({ ...target, requestId: randomId(), ...input })),
+    });
+  }
+  connection(connected: boolean, generation: number) {
+    if (!connected || generation !== this.generation) this.grants.clear();
+    this.connected = connected;
+    this.generation = generation;
+    const state = {
+      status: connected ? ("ready" as const) : ("failed" as const),
+      instanceId: `${this.target.hostId}:${this.target.instanceId}`,
+    };
+    this.quick.connect(state);
+    this.preferences.connect(state);
+  }
+  private check(generation: number) {
+    if (!this.connected || generation !== this.generation)
+      throw Object.assign(Error("设备连接已变化，请重新连接。"), { statusCode: 409 });
+  }
+  private grant(path: string) {
+    const value = this.grants.get(path);
+    if (!value || Date.parse(value.expiresAt) <= Date.now())
+      throw Object.assign(Error("目录授权已失效，请重新选择远端目录。"), { statusCode: 400 });
+    return value;
+  }
+  private receipt(receipt: ConversationStartReceipt, id: string): ConversationStartReceipt {
+    const intent = this.intents.get(id);
+    // Worker service verifies the original full intent hash before returning its redacted receipt.
+    if (receipt.state !== "accepted" || !intent) return receipt;
+    for (const field of ["id", "conversationId", "executionId", "agentId", "projectId", "preferencesRevision"] as const)
+      if (receipt.intent[field] !== intent[field]) throw Error("回执与原首消息身份不符，请核对原记录。");
+    return {
+      ...receipt,
+      intent: { ...receipt.intent, input: intent.input, ...(intent.cwd ? { cwd: intent.cwd } : {}) },
+    };
+  }
+  private async read<T>(call: () => Promise<T>) {
+    const generation = this.generation;
+    this.check(generation);
+    const value = await this.devices.workspaceRead(this.target.hostId, () => {
+      this.check(generation);
+      return call();
+    });
+    this.check(generation);
+    return value;
+  }
+  private async mutate<T>(call: () => Promise<RemoteMutationResult<T>>): Promise<T> {
+    const generation = this.generation;
+    this.check(generation);
+    const value = await this.devices.mutation(this.target, () => {
+      this.check(generation);
+      return call();
+    });
+    if (!this.connected || generation !== this.generation || value === undefined)
+      throw Error("原操作结果待核对，不会重新提交。");
+    return value;
+  }
+}

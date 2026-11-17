@@ -29,7 +29,9 @@ export function RemoteProjects({
   onConversation,
   onClose,
   onPicking,
+  onStartConversation,
 }: {
+  onStartConversation?: (project: import("@cwb/runtime-core").Project) => void;
   devices: DevicesClient;
   workspace: DeviceWorkspace;
   connected: boolean;
@@ -95,6 +97,10 @@ export function RemoteProjects({
     setSelected(requested.projectId);
     if (requested.newConversation && requested.projectId) {
       const project = state.projects.find((value) => value.id === requested.projectId)!;
+      if (onStartConversation) {
+        onStartConversation(project);
+        return;
+      }
       client.startConversation(project, agentId ?? workspace.snapshot.agents[0]?.id ?? "");
       setMode("conversation");
     } else setMode(requested.projectId ? "page" : "list");
@@ -222,6 +228,10 @@ export function RemoteProjects({
                 setMode("editor");
               }}
               onNewConversation={() => {
+                if (onStartConversation) {
+                  onStartConversation(project);
+                  return;
+                }
                 client.startConversation(project, agentId ?? workspace.snapshot.agents[0]?.id ?? "");
                 setMode("conversation");
               }}

@@ -1,3 +1,7 @@
+import { RemoteQuickAdapter } from "../quick-conversation/remote";
+import { QuickConversation } from "../quick-conversation/page";
+import { RenameConversation } from "../quick-conversation/titles";
+import { PreferencesPage } from "../preferences/page";
 import { remoteTraceSource } from "../traces/sources";
 import { randomId } from "../../random-id";
 import { RemoteCron } from "../cron/remote-page";
@@ -6,7 +10,17 @@ import { RemoteAgentDocuments } from "../agent-documents/remote-page";
 import { RemoteAgentDocumentsAdapter } from "../agent-documents/remote";
 import { RemoteKnowledge } from "../knowledge/remote-page";
 import { RemoteResources } from "../resources/remote-page";
-import { useEffect, useMemo, useRef, useState, useCallback, useId, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+  useId,
+  type Dispatch,
+  type SetStateAction,
+  useSyncExternalStore,
+} from "react";
 import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
@@ -29,7 +43,8 @@ type Panel =
   | "resources"
   | "knowledge"
   | "engine-configurations"
-  | "cron";
+  | "cron"
+  | "preferences";
 interface Unconfirmed {
   input: string;
   id: string;
@@ -75,6 +90,44 @@ export function RemoteWorkspace({
     }
   }, [requestedGroup, visible]);
   const { target, snapshot } = workspace;
+  const directoryChoice = useRef<((value?: RemoteDirectorySelection) => void) | undefined>(undefined);
+  const [quickPicking, setQuickPicking] = useState(false);
+  const quickAdapter = useMemo(
+    () =>
+      new RemoteQuickAdapter(
+        client,
+        target,
+        () =>
+          new Promise((resolve) => {
+            directoryChoice.current = resolve;
+            setQuickPicking(true);
+          }),
+      ),
+    [client, target.hostId, target.instanceId],
+  );
+  const preferenceState = useSyncExternalStore(quickAdapter.preferences.subscribe, quickAdapter.preferences.getState);
+  const quickState = useSyncExternalStore(quickAdapter.quick.subscribe, quickAdapter.quick.getState);
+  useEffect(() => {
+    quickAdapter.connection(connected, connectionGeneration);
+    if (!connected) {
+      directoryChoice.current?.();
+      directoryChoice.current = undefined;
+      setQuickPicking(false);
+    }
+    return () => {
+      quickAdapter.connection(false, connectionGeneration);
+      directoryChoice.current?.();
+      directoryChoice.current = undefined;
+      setQuickPicking(false);
+    };
+  }, [quickAdapter, connected, connectionGeneration]);
+  useEffect(() => {
+    if (!visible) {
+      directoryChoice.current?.();
+      directoryChoice.current = undefined;
+      setQuickPicking(false);
+    }
+  }, [visible]);
   const traceConnection = useRef({ connected, generation: connectionGeneration });
   traceConnection.current = { connected, generation: connectionGeneration };
   const traceSource = useMemo(
@@ -94,27 +147,35 @@ export function RemoteWorkspace({
   agentDocumentsAdapter.connection(connected, connectionGeneration);
   const [agentId, setAgentId] = useState<string>();
   const [conversationId, setConversationId] = useState<string>();
+  const [quickDraftKey, setQuickDraftKey] = useState("private");
   const [panel, setPanel] = useState<Panel>("conversation");
+  useEffect(() => {
+    if (
+      panel === "new-conversation" &&
+      preferenceState.value &&
+      quickDraftKey === "private" &&
+      !quickAdapter.quick.getState().drafts.has("private")
+    )
+      quickAdapter.quick.begin("private", preferenceState.value.defaultAgentId ?? agentId ?? "", preferenceState.value);
+  }, [panel, preferenceState.value, quickAdapter, agentId, quickDraftKey]);
+
   const [name, setName] = useState(""),
     [engine, setEngine] = useState<"codex" | "claude">(() =>
       snapshot.engines.find((item) => item.available)?.id === "claude" ? "claude" : "codex",
-    ),
-    [title, setTitle] = useState("");
+    );
   const [newId, setNewId] = useState(() => randomId());
   const [requestId, setRequestId] = useState(() => randomId());
-  const [selection, setSelection] = useState<RemoteDirectorySelection>();
   const [bindingDrafts, setBindingDrafts] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [sendErrorResets, setSendErrorResets] = useState<Record<string, number>>({});
   const [uncertainSends, setUncertainSends] = useState<Record<string, Unconfirmed>>({});
   const [uncertainSteers, setUncertainSteers] = useState<Record<string, Unconfirmed | undefined>>({});
-  const [selectionGeneration, setSelectionGeneration] = useState(connectionGeneration);
   const [formReviewed, setFormReviewed] = useState(false);
   const [uncertainActions, setUncertainActions] = useState<Record<string, boolean>>({});
   const [unknownForm, setUnknownForm] = useState(false);
   const [formBusy, setFormBusy] = useState(false),
     [error, setError] = useState<string>();
-  const [directoryFor, setDirectoryFor] = useState<"new" | string>();
+  const [directoryFor, setDirectoryFor] = useState<string>();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -123,20 +184,17 @@ export function RemoteWorkspace({
     };
   }, []);
   useEffect(() => {
-    pollPaused(!!directoryFor || projectPicking || resourcePicking || enginePicking);
+    pollPaused(!!directoryFor || quickPicking || projectPicking || resourcePicking || enginePicking);
     return () => pollPaused(false);
-  }, [directoryFor, projectPicking, resourcePicking, enginePicking, pollPaused]);
+  }, [directoryFor, quickPicking, projectPicking, resourcePicking, enginePicking, pollPaused]);
   // Grants belong to a transport generation: disconnect always invalidates a selected receipt.
   useEffect(() => {
     if (!connected) {
-      setSelection(undefined);
       setDirectoryFor(undefined);
     }
   }, [connected]);
   useEffect(() => {
-    setSelection(undefined);
     setDirectoryFor(undefined);
-    setSelectionGeneration(connectionGeneration);
   }, [connectionGeneration]);
   const agent = snapshot.agents.find((value) => value.id === agentId);
   const conversation = snapshot.conversations.find(
@@ -158,8 +216,6 @@ export function RemoteWorkspace({
     setNewId(randomId());
     setRequestId(randomId());
     setName("");
-    setTitle("");
-    setSelection(undefined);
     setError(undefined);
   };
   const formAction = (call: () => Promise<unknown>, after: () => void) => {
@@ -241,7 +297,13 @@ export function RemoteWorkspace({
   const setMessage: Dispatch<SetStateAction<string>> = (value) => {
     if (!conversation) return;
     const id = conversation.id;
-    setMessages((current) => ({ ...current, [id]: typeof value === "function" ? value(current[id] ?? "") : value }));
+    setMessages((current) => ({
+      ...current,
+      [id]:
+        typeof value === "function"
+          ? value(current[id] ?? quickAdapter.quick.getState().messages.get(id) ?? "")
+          : value,
+    }));
   };
   const setSteer: Dispatch<SetStateAction<Unconfirmed | undefined>> = (value) => {
     if (!conversation) return;
@@ -289,6 +351,29 @@ export function RemoteWorkspace({
           </select>
         </div>
         <div className="device-actions">
+          <Button type="button" variant="outline" disabled={!connected} onClick={() => setPanel("preferences")}>
+            默认设置
+          </Button>
+          {!agent && (
+            <Button
+              type="button"
+              disabled={!canWrite}
+              onClick={() => {
+                setQuickDraftKey("private");
+                if (preferenceState.value)
+                  quickAdapter.quick.begin(
+                    "private",
+                    preferenceState.value.defaultAgentId ?? "",
+                    preferenceState.value,
+                  );
+                else void quickAdapter.preferences.refresh();
+                setPanel("new-conversation");
+              }}
+            >
+              新建会话
+            </Button>
+          )}
+
           <Button type="button" variant="outline" disabled={unknownForm || formBusy} onClick={() => setPanel("cron")}>
             计划任务
           </Button>
@@ -356,7 +441,20 @@ export function RemoteWorkspace({
                       nonce: ++projectNonce.current,
                     });
                     setPanel("projects");
-                  } else begin("new-conversation");
+                  } else {
+                    setQuickDraftKey("private");
+                    if (preferenceState.value) {
+                      quickAdapter.quick.begin(
+                        "private",
+                        preferenceState.value.defaultAgentId ?? agent.id,
+                        preferenceState.value,
+                      );
+                      setPanel("new-conversation");
+                    } else {
+                      setPanel("new-conversation");
+                      void quickAdapter.preferences.refresh();
+                    }
+                  }
                 }}
               >
                 新建会话
@@ -436,6 +534,18 @@ export function RemoteWorkspace({
         agentId={agentId}
         onPicking={setProjectPicking}
         onClose={() => setPanel("conversation")}
+        onStartConversation={(project) => {
+          const defaults = preferenceState.value;
+          if (!defaults) {
+            setError("请先读取此设备的默认设置，再开始项目会话。");
+            void quickAdapter.preferences.refresh();
+            return;
+          }
+          const key = `project:${project.id}`;
+          quickAdapter.quick.begin(key, defaults.defaultAgentId ?? agentId ?? "", defaults, project);
+          setQuickDraftKey(key);
+          setPanel("new-conversation");
+        }}
         onConversation={(value) => {
           setAgentId(value.agentId);
           setConversationId(value.id);
@@ -613,59 +723,56 @@ export function RemoteWorkspace({
             保存 Agent 连接
           </Button>
         </form>
-      ) : panel === "new-conversation" && agent ? (
-        <form
-          className="device-form"
-          aria-label="创建远端会话"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!selection || selectionGeneration !== connectionGeneration) return;
-            formAction(
-              () =>
-                client.mutation(target, () =>
-                  client.bridge.createRemoteConversation({
-                    ...target,
-                    requestId,
-                    conversation: { id: newId, agentId: agent.id, selectionId: selection.selectionId, title },
-                  }),
-                ),
-              () => {
-                setConversationId(newId);
-                setPanel("conversation");
-                setSelection(undefined);
-              },
-            );
-          }}
-        >
-          <h2>新建远端会话</h2>
-          <p className="muted">此会话固定使用 {agent.name ?? agent.id}。</p>
-          <div className="field">
-            <Label htmlFor={`${workspaceId}-remote-title`}>会话名称</Label>
-            <Input
-              id={`${workspaceId}-remote-title`}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              disabled={formBusy || unknownForm}
-            />
-          </div>
-          <div className="field">
-            <Label htmlFor={`${workspaceId}-remote-cwd`}>远端工作目录</Label>
-            <Input id={`${workspaceId}-remote-cwd`} readOnly value={selection?.path ?? ""} />
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!canWrite || formBusy || unknownForm || busy}
-              onClick={() => setDirectoryFor("new")}
-            >
-              浏览远端目录
-            </Button>
-          </div>
-          <Button type="submit" disabled={!canWrite || !selection || formBusy || unknownForm}>
-            创建会话
-          </Button>
-        </form>
+      ) : panel === "preferences" ? (
+        <PreferencesPage
+          client={quickAdapter.preferences}
+          snapshot={snapshot}
+          ready={canWrite && !busy}
+          deviceLabel="当前远端设备"
+          onConfigure={() => setPanel("engine-configurations")}
+        />
+      ) : panel === "new-conversation" ? (
+        <>
+          {!quickState.drafts.has(quickDraftKey) && (
+            <div role="status">
+              <p>{preferenceState.readError ?? "正在读取此设备的默认设置。"}</p>
+              <Button
+                type="button"
+                disabled={!connected || preferenceState.loading}
+                onClick={() => void quickAdapter.preferences.refresh()}
+              >
+                重新读取默认设置
+              </Button>
+            </div>
+          )}
+          <QuickConversation
+            client={quickAdapter.quick}
+            draftKey={quickDraftKey}
+            snapshot={snapshot}
+            ready={canWrite && !busy}
+            onCreated={(value) => {
+              setMessages((current) => ({
+                ...current,
+                [value.id]: quickAdapter.quick.getState().messages.get(value.id) ?? current[value.id] ?? "",
+              }));
+              setAgentId(value.agentId);
+              setConversationId(value.id);
+              setPanel("conversation");
+            }}
+            onCancel={() => setPanel("conversation")}
+            onConfigure={(id) => {
+              setAgentId(id);
+              setPanel("agent");
+            }}
+            onReloadDefaults={async () => {
+              await quickAdapter.preferences.refresh();
+              return quickAdapter.preferences.getState().value;
+            }}
+          />
+        </>
       ) : conversation && agent ? (
         <>
+          <RenameConversation client={quickAdapter.titles} conversation={conversation} ready={canWrite && !busy} />
           {!workspace.bindings[agent.id] && (
             <div className="connection-banner" role="status">
               此 Agent 尚未选择连接配置。
@@ -772,7 +879,10 @@ export function RemoteWorkspace({
               )}
               headingLevel={2}
               sendErrorResetKey={sendErrorResets[conversation.id] ?? 0}
-              draft={{ text: messages[conversation.id] ?? "", set: setMessage }}
+              draft={{
+                text: messages[conversation.id] ?? quickState.messages.get(conversation.id) ?? "",
+                set: setMessage,
+              }}
               steeringDraft={{ value: uncertainSteers[conversation.id], set: setSteer }}
               onChangeDirectory={async () => {
                 setDirectoryFor(conversation.id);
@@ -818,7 +928,7 @@ export function RemoteWorkspace({
       ) : (
         <section className="remote-empty">
           <h2>{snapshot.agents.length ? "选择远端会话" : "在此设备开始工作"}</h2>
-          <p>先创建连接配置与 Agent，再选择远端目录开启会话。所有执行与记录保存在此设备。</p>
+          <p>先创建连接配置与 Agent，再直接发送首条消息开启会话。所有执行与记录保存在此设备。</p>
           <p className="muted">
             服务就绪后恢复已启用的计划，SSH 断开不暂停调度。本页定时读取状态，不自动重连或重发操作。
           </p>
@@ -878,6 +988,23 @@ export function RemoteWorkspace({
             })}
         </section>
       )}
+      {quickPicking && connected && (
+        <DirectoryPicker
+          key={`${target.instanceId}:${connectionGeneration}:quick`}
+          client={client}
+          target={target}
+          onClose={() => {
+            directoryChoice.current?.();
+            directoryChoice.current = undefined;
+            setQuickPicking(false);
+          }}
+          onSelect={(value) => {
+            directoryChoice.current?.(value);
+            directoryChoice.current = undefined;
+            setQuickPicking(false);
+          }}
+        />
+      )}
       {directoryFor && connected && (
         <DirectoryPicker
           key={`${target.instanceId}:${directoryFor}`}
@@ -887,22 +1014,19 @@ export function RemoteWorkspace({
           onSelect={(value) => {
             const destination = directoryFor;
             setDirectoryFor(undefined);
-            if (destination === "new") setSelection(value);
-            else {
-              setFormBusy(true);
-              void client
-                .mutation(target, () =>
-                  client.bridge.changeRemoteDirectory({
-                    ...target,
-                    requestId: randomId(),
-                    conversationId: destination,
-                    selectionId: value.selectionId,
-                  }),
-                )
-                .then(() => setDirectoryEpoch((value) => value + 1))
-                .catch((failure) => setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。")))
-                .finally(() => setFormBusy(false));
-            }
+            setFormBusy(true);
+            void client
+              .mutation(target, () =>
+                client.bridge.changeRemoteDirectory({
+                  ...target,
+                  requestId: randomId(),
+                  conversationId: destination,
+                  selectionId: value.selectionId,
+                }),
+              )
+              .then(() => setDirectoryEpoch((value) => value + 1))
+              .catch((failure) => setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。")))
+              .finally(() => setFormBusy(false));
           }}
         />
       )}
