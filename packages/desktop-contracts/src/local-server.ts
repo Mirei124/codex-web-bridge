@@ -22,3 +22,47 @@ export interface LocalServerBridge {
   localOwnedServerCommand(input: OwnedServerCommand): Promise<OwnedServerReceipt>;
   localOwnedServerReceipt(requestId: string): Promise<OwnedServerReceipt | null>;
 }
+
+export interface LocalServiceStatus {
+  phase: "ready" | "stopping" | "stop_failed" | "stopped";
+  role?: "primary";
+  instanceId?: string;
+  pid?: number;
+  address?: string;
+  publicOrigin?: string;
+  healthy?: boolean;
+  cron: "running" | "suspended";
+}
+export interface LocalServerOperation {
+  requestId: string;
+  action: "install" | "start" | "stop";
+  installId: string;
+  state: "sending" | "confirmed" | "unknown";
+  createdAt: string;
+  updatedAt?: string;
+  directory?: string;
+  source?: import("@cwb/runtime-core").ServerPackageSummary;
+  expectedInstanceId?: string;
+  status?: LocalServiceStatus;
+  reason?: "source-changed" | "copy-unconfirmed" | "command-unconfirmed" | "interrupted";
+}
+export interface LocalPackageSelection {
+  selectionId: string;
+  path: string;
+  source: import("@cwb/runtime-core").ServerPackageSummary;
+}
+export interface LocalInstallPreview {
+  previewId: string;
+  requestId: string;
+  directory: string;
+  source: import("@cwb/runtime-core").ServerPackageSummary;
+  expiresAt: string;
+}
+export interface LocalServerDetection {
+  platform: string;
+  architecture: string;
+  supported: boolean;
+  programs: { node?: string; codex?: string; claude?: string; server?: string };
+  installations: LocalServerOperation[];
+  next?: string;
+}

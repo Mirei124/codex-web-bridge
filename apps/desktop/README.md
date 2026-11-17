@@ -115,3 +115,23 @@ to leave its independent Server and tasks running. App exit still strictly close
 its owned Server. Independent local-primary installation/management is a separate
 checkpoint; this owned path does not turn an HTTP address into local authority or
 pretend the embedded executable is a complete five-file installation source.
+
+The main-process `LocalServerManager` is separate from the currently connected
+workbench. On Linux x64 it accepts an explicitly selected external formal Server
+**five-file directory**; it validates and copies the original files into an
+exclusive profile-owned installation, preserving notices and writing the manifest
+last. Copy/detection/receipt reads do not execute the selected program. A retained
+partial directory is not a successful installation; the original unknown outcome
+is never replayed or silently replaced.
+
+Only explicit status/start/stop actions invoke the verified installed executable
+with fixed `service` arguments and role `primary`. Its persistent data is in the
+profile's `independent-primary` directory, separate from the Electron-owned Server.
+Stop requires a freshly inspected instance and matching private directory identity;
+an unknown start can be inspected and stopped with a **new** operation ID without
+rewriting the original result. Closing this manager drains local copy/CLI tasks and
+does not stop its independent daemon. Records use private immutable intent/outcome
+files; Electron main does not load SQLite or expose Server tokens/local binding
+paths. The internal API is not yet a renderer installation UI. macOS local Server
+installation remains unsupported, and the current AppImage executable alone is not
+a complete formal five-file source. No release artifact is rebuilt by this change.

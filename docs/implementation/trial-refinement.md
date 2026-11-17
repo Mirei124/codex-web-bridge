@@ -528,3 +528,30 @@ attached/browser readonly，owned stop跨preload409，profile无runtime-owned-v1
 UI退出code0且无错误对话框，原primary HTTP identity实例与Agent不变，再由Root严格stop。
 本批全部自有Electron/Server/profile/CDP/tmp已清理。D3a仅完成owned生命周期与可达入口；
 D3b独立LocalServerManager/外部完整五文件安装与独立primary启停、D4/E仍未完成。
+
+### D3b1：独立本机管理器与五文件复制（2026-11-17）
+
+`455be93`增加Linux本机exclusive五文件复制：fresh validator逐项核对冻结来源的名称/顺序/
+大小/SHA/权限/identity，再按固定名称在已打开的目标目录fd内独占写入，manifest最后，逐文件
+fsync和最终完整复核。已有空目录/文件/symlink不覆盖；失败保留目标待核对，不伪造回滚或成功。
+损坏/伪造Validated对象不能把路径或额外文件带入复制，写前409且不创建目标。共享包26条通过。
+
+Node-main LocalServerManager使用当前profile独立的server-installations、independent-primary和
+owner-only原intent/outcome账本，不在Electron载入SQLite。选择与预览按frame owner有界授权；
+安装只复制明确选择的外部正式五文件，不执行任何程序，不自动启动/连接，不把现AppImage内的
+单binary当完整包。receipt/index纯本地读，重启遗留sending投影unknown，原ID重复409不重放。
+
+显式status/start/stop才执行已验证安装副本的固定service CLI；role固定primary，数据目录与
+owned分开，控制socket路径长度预检，不做PID kill或任意dataDir扫描。stop须用户先显式status，
+以当前instance/pid/address和私有目录dev/ino核对，再携原expectedInstanceId发新操作。未知start
+保留原unknown，可显式读当前状态后用新IDstop，不要求人工adopt也不改历史结果。CLI响应仅保留
+安全状态字段，去除私有binding路径，stderr/raw diagnostics不入账本或renderer。sealAndDrain收
+本地任务/CLI子进程，不停止已启动独立daemon。Linux x64之外明确拒安装/启停；暂未接UI窄桥。
+
+Node-main管理9条与受控真实子进程输出/注入变量/上限3条、Desktop类型与源构建通过。Root
+`/tmp/cwb-local-manager-cli-root.mjs`使用原正式105MiB五文件实际验证：跨ownerpreview409；
+install/detect零runner调用；复制confirmed；显式start为primary ready，状态无私有binding；
+duplicate409且无额外CLI；sealAndDrain后新manager读同实例仍活；wrong expectedInstance拒停，
+fresh status后新ID严格stop到confirmed/stopped。profile含空格，CLI使用合成HOME/TMP，无模型
+调用，全部daemon/profile/tmp严格关闭清理。未重打发行包。D3b完整Electron管理UI仍待下一块；
+D4与E不在此检查点完成范围。
