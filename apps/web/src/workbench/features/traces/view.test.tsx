@@ -1,0 +1,200 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ConversationTraceQuery, TracePage, RuntimeTraceItem } from "@cwb/runtime-core";
+import { Workbench } from "../../Workbench";
+import { emptySnapshot, makeBridge } from "../../test-bridge";
+import { ConversationView } from "../conversation";
+import { RemoteWorkspace } from "../devices/workspace";
+import { DevicesClient } from "../devices/client";
+import { copyMessage } from "./message-actions";
+const agent = { id: "a", engine: "codex", name: "轨迹助理" },
+  conversation = { id: "c", agentId: "a", cwd: "/workspace", title: "轨迹会话" },
+  execution = {
+    id: "e",
+    conversationId: "c",
+    agentId: "a",
+    input: "用户原文",
+    output: "助手原文",
+    status: "completed" as const,
+    attempts: 1,
+    resolvedReasoningEffort: "high",
+  };
+const base = {
+  conversationId: "c",
+  agentId: "a",
+  executionId: "e",
+  attempt: 1,
+  nativeThreadId: "thread",
+  nativeTurnId: "turn",
+  revision: 1,
+  state: "completed" as const,
+  firstObservedAt: "2026-11-17T00:00:00.000Z",
+  observedAt: "2026-11-17T00:00:00.100Z",
+  truncatedFields: [],
+};
+const items: RuntimeTraceItem[] = [
+  { ...base, itemId: "reason", kind: "reasoning", text: "公开推理内容" },
+  {
+    ...base,
+    itemId: "tool",
+    kind: "tool",
+    toolKind: "command",
+    name: "Command",
+    input: "printf hello",
+    output: "hello",
+    timing: {
+      source: "observed",
+      startedAt: "2026-11-17T00:00:00.000Z",
+      finishedAt: "2026-11-17T00:00:00.100Z",
+      durationMs: 100,
+    },
+  },
+];
+function page(query: ConversationTraceQuery): TracePage {
+  return {
+    conversationId: query.conversationId,
+    items: (query.after ?? 0) < 2 ? items.map((item, index) => ({ sequence: index + 1, item })) : [],
+    after: query.after ?? 0,
+    sequence: 2,
+    snapshotSequence: 2,
+    hasMore: false,
+    limited: false,
+    availability: "recorded",
+  };
+}
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  delete (document as unknown as { execCommand?: unknown }).execCommand;
+});
+it("actual primary conversation entry exposes collapsed traces, persisted effort and keyboard-operable timeline tabs", async () => {
+  const snapshot = emptySnapshot();
+  snapshot.agents = [agent];
+  snapshot.conversations = [conversation];
+  snapshot.executions = [execution];
+  const { bridge } = makeBridge(snapshot);
+  bridge.conversationTraces.mockImplementation(async (query) => page(query));
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: /轨迹助理/ }));
+  fireEvent.click(screen.getByRole("button", { name: "轨迹会话" }));
+  await waitFor(() =>
+    expect(bridge.conversationTraces).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "c" })),
+  );
+  expect(screen.getByText("推理等级：high")).toBeInTheDocument();
+  const summary = await screen.findByText("推理与工具 · 2 项");
+  expect(summary.closest("details")).not.toHaveAttribute("open");
+  fireEvent.click(summary);
+  fireEvent.click(screen.getByText(/尝试 1 · 公开推理/));
+  expect(screen.getByText("公开推理内容")).toBeInTheDocument();
+  const messages = screen.getByRole("tab", { name: "对话" });
+  messages.focus();
+  fireEvent.keyDown(messages, { key: "ArrowRight" });
+  expect(screen.getByRole("tab", { name: "轨迹" })).toHaveFocus();
+  expect(screen.getByRole("tab", { name: "轨迹" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("heading", { name: "调用轨迹" })).toBeInTheDocument();
+  expect(screen.getByText(/观察时间轴/)).toBeInTheDocument();
+  expect(screen.getByText("主回合总耗时未记录")).toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole("tab", { name: "轨迹" }), { key: "Home" });
+  expect(screen.getByRole("tab", { name: "对话" })).toHaveFocus();
+});
+it("quotes original text into the existing draft without sending and reports clipboard rejection visibly", async () => {
+  const { bridge } = makeBridge();
+  const writeText = vi.fn(async () => {
+    throw Error("denied");
+  });
+  vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+  render(
+    <ConversationView
+      bridge={bridge}
+      agent={agent}
+      conversation={conversation}
+      executions={[execution]}
+      canSend
+      canChangeDirectory={false}
+      agentBlocked={false}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("消息"), { target: { value: "已有草稿" } });
+  fireEvent.click(screen.getByRole("button", { name: "引用第1轮助手消息" }));
+  expect(screen.getByLabelText("消息")).toHaveValue("已有草稿\n\n> 助手原文\n\n");
+  expect(screen.getByLabelText("消息")).toHaveFocus();
+  expect(bridge.sendMessage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "复制第1轮用户消息" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("用户原文"));
+  expect(await screen.findByText("denied")).toBeInTheDocument();
+});
+it("supports an explicit HTTP copy fallback and keeps focus, with clear failure when the fallback is unavailable", async () => {
+  vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: undefined } }));
+  const copy = vi.fn(() => true);
+  Object.defineProperty(document, "execCommand", { value: copy, configurable: true });
+  const input = document.createElement("button");
+  document.body.append(input);
+  input.focus();
+  try {
+    await copyMessage("HTTP original");
+    expect(copy).toHaveBeenCalledWith("copy");
+    expect(document.activeElement).toBe(input);
+    expect(document.querySelector("textarea")).toBeNull();
+    copy.mockReturnValue(false);
+    await expect(copyMessage("no-copy")).rejects.toThrow("剪贴板不可用");
+  } finally {
+    input.remove();
+  }
+});
+it("worker conversation entry reads only the captured worker trace source and never primary trace bodies", async () => {
+  const { bridge } = makeBridge(),
+    snapshot = emptySnapshot();
+  snapshot.agents = [agent];
+  snapshot.conversations = [conversation];
+  snapshot.executions = [execution];
+  bridge.remoteConversationTraces.mockImplementation(async (query) => page(query));
+  const client = new DevicesClient(bridge);
+  render(
+    <RemoteWorkspace
+      client={client}
+      workspace={{ target: { hostId: "host", instanceId: "worker" }, snapshot, profiles: [], bindings: {} }}
+      connected
+      connectionGeneration={1}
+      writable
+      busy={false}
+      pollPaused={() => {}}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("远端 Agent"), { target: { value: "a" } });
+  fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: "c" } });
+  await waitFor(() =>
+    expect(bridge.remoteConversationTraces).toHaveBeenCalledWith(
+      expect.objectContaining({ hostId: "host", instanceId: "worker", conversationId: "c" }),
+    ),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "轨迹" }));
+  expect(screen.getByRole("heading", { name: "调用轨迹" })).toBeInTheDocument();
+  expect(bridge.conversationTraces).not.toHaveBeenCalled();
+});
+it("does not offer message actions for the browser continuation placeholder", () => {
+  const { bridge } = makeBridge();
+  render(
+    <ConversationView
+      bridge={bridge}
+      agent={agent}
+      conversation={conversation}
+      executions={[
+        {
+          ...execution,
+          origin: {
+            kind: "browser-continuation",
+            intentId: "intent",
+            takeoverId: "takeover",
+            sourceExecutionId: "source",
+            sourceAttempt: 1,
+          },
+        },
+      ]}
+      canSend
+      canChangeDirectory={false}
+      agentBlocked={false}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "引用第1轮用户消息" })).not.toBeInTheDocument();
+});

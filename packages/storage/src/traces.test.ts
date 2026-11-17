@@ -66,7 +66,17 @@ it("deduplicates event/item identities, keeps originals on conflicts and preserv
     expect(store.traces.save({ ...base, revision: 2, input: "wrong duplicate" }, "one")).toBeUndefined();
     expect(store.traces.save({ ...base, input: "same revision conflict" }, "two")).toBeUndefined();
     store.traces.save(
-      { ...base, revision: 2, input: undefined, state: "completed", timing: { source: "observed", durationMs: 12 } },
+      {
+        ...base,
+        revision: 2,
+        input: undefined,
+        state: "completed",
+        timing: {
+          source: "engine",
+          durationMs: 12,
+          observedWindow: { startedAt: "2026-11-17T00:00:00.000Z", finishedAt: "2026-11-17T00:00:00.015Z" },
+        },
+      },
       "done",
     );
     const page = store.traces.page("c");
@@ -75,7 +85,11 @@ it("deduplicates event/item identities, keeps originals on conflicts and preserv
       input: "safe input",
       state: "completed",
       revision: 2,
-      timing: { source: "observed", durationMs: 12 },
+      timing: {
+        source: "engine",
+        durationMs: 12,
+        observedWindow: { startedAt: "2026-11-17T00:00:00.000Z", finishedAt: "2026-11-17T00:00:00.015Z" },
+      },
     });
     expect(store.traces.save({ ...base, revision: 3, state: "running" }, "late")).toBeUndefined();
     expect(store.traces.page("other").items).toEqual([]);

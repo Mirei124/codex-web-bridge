@@ -37,6 +37,9 @@ it("assembles indexed public reasoning, preserves item identity and ignores fore
 });
 it("projects only whitelisted tool fields and native duration, never arbitrary MCP or binary payload", () => {
   const f = fixture();
+  f.send("item/started", {
+    item: { id: "command", type: "commandExecution", command: "echo hello", status: "inProgress" },
+  });
   f.send("item/completed", {
     item: {
       id: "command",
@@ -54,6 +57,8 @@ it("projects only whitelisted tool fields and native duration, never arbitrary M
     output: "hello",
     timing: { source: "engine", durationMs: 123 },
   });
+  expect(f.values.at(-1)?.timing?.observedWindow?.startedAt).toBeDefined();
+  expect(f.values.at(-1)?.timing?.observedWindow?.finishedAt).toBeDefined();
   f.send("item/completed", {
     item: {
       id: "mcp",

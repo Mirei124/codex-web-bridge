@@ -24,7 +24,12 @@ export function primaryTraceSource(bridge: DesktopBridge, instanceId: string): T
     },
   };
 }
-export function remoteTraceSource(bridge: DesktopBridge, target: RemoteTarget, current: () => boolean): TraceSource {
+export function remoteTraceSource(
+  bridge: DesktopBridge,
+  target: RemoteTarget,
+  current: () => boolean,
+  schedule?: <T>(read: () => Promise<T>) => Promise<T>,
+): TraceSource {
   const captured = { hostId: target.hostId, instanceId: target.instanceId };
   const check = () => {
     if (!current()) throw Error("原执行设备连接已变化，请重新打开会话核对。");
@@ -32,10 +37,13 @@ export function remoteTraceSource(bridge: DesktopBridge, target: RemoteTarget, c
   return {
     pollMs: 2000,
     async read(query) {
-      check();
-      const page = await bridge.remoteConversationTraces({ ...captured, ...query });
-      check();
-      return page;
+      const perform = async () => {
+        check();
+        const page = await bridge.remoteConversationTraces({ ...captured, ...query });
+        check();
+        return page;
+      };
+      return schedule ? schedule(perform) : perform();
     },
   };
 }

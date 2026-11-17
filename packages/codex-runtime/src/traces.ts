@@ -177,7 +177,18 @@ export class CodexTraceCollector {
       Number.isFinite(native.durationMs) &&
       native.durationMs >= 0 &&
       native.durationMs <= 7 * 86400000
-        ? { source: "engine", durationMs: native.durationMs }
+        ? {
+            source: "engine",
+            durationMs: native.durationMs,
+            ...(item.start
+              ? {
+                  observedWindow: {
+                    startedAt: item.start.wall,
+                    ...(completed ? { finishedAt: new Date().toISOString() } : {}),
+                  },
+                }
+              : {}),
+          }
         : item.start
           ? {
               source: "observed",

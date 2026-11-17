@@ -73,4 +73,25 @@ it("bounds Unicode by bytes without cutting code points and rejects raw/unknown-
   expect(isNativeTraceObservation({ ...base, toolKind: "mcp", output: "raw result" })).toBe(false);
   expect(isNativeTraceObservation({ ...base, params: { raw: "must not store" } })).toBe(false);
   expect(isNativeTraceObservation({ ...base, timing: { source: "observed", durationMs: -1 } })).toBe(false);
+  const timing = {
+    source: "engine" as const,
+    durationMs: 2,
+    observedWindow: { startedAt: "2026-11-17T00:00:00.000Z", finishedAt: "2026-11-17T00:00:00.003Z" },
+  };
+  expect(normalizeTrace({ ...base, timing }, { conversationId: "c", agentId: "a" }, (text) => text).timing).toEqual(
+    timing,
+  );
+  expect(isNativeTraceObservation({ ...base, timing })).toBe(true);
+  expect(
+    isNativeTraceObservation({
+      ...base,
+      timing: { ...timing, observedWindow: { ...timing.observedWindow, finishedAt: "2026-11-16T00:00:00.003Z" } },
+    }),
+  ).toBe(false);
+  expect(
+    isNativeTraceObservation({
+      ...base,
+      timing: { ...timing, observedWindow: { ...timing.observedWindow, raw: "forbidden" } },
+    }),
+  ).toBe(false);
 });

@@ -1,3 +1,4 @@
+import { remoteTraceSource } from "../traces/sources";
 import { randomId } from "../../random-id";
 import { RemoteCron } from "../cron/remote-page";
 import { RemoteEngineConfigurations } from "../engine-configurations/remote-page";
@@ -74,6 +75,18 @@ export function RemoteWorkspace({
     }
   }, [requestedGroup, visible]);
   const { target, snapshot } = workspace;
+  const traceConnection = useRef({ connected, generation: connectionGeneration });
+  traceConnection.current = { connected, generation: connectionGeneration };
+  const traceSource = useMemo(
+    () =>
+      remoteTraceSource(
+        client.bridge,
+        target,
+        () => traceConnection.current.connected && traceConnection.current.generation === connectionGeneration,
+        readWorkspace,
+      ),
+    [client, target.hostId, target.instanceId, connectionGeneration, readWorkspace],
+  );
   const agentDocumentsAdapter = useMemo(
     () => new RemoteAgentDocumentsAdapter(client, target),
     [client, target.hostId, target.instanceId],
@@ -725,6 +738,9 @@ export function RemoteWorkspace({
           >
             <ConversationView
               key={conversation.id}
+              traceSource={traceSource}
+              traceReady={visible && connected}
+              pending={snapshot.pending.filter((request) => request.conversationId === conversation.id)}
               workspaceControl={
                 <Button
                   type="button"

@@ -192,6 +192,11 @@ it("reads only instance-bound trace pages, redacts text without rewriting native
       kind: "reasoning",
       state: "completed",
       text: "visible fixture-ssh-password",
+      timing: {
+        source: "engine",
+        durationMs: 10,
+        observedWindow: { startedAt: "2026-11-17T00:00:00.000Z", finishedAt: "2026-11-17T00:00:00.012Z" },
+      },
       observedAt: new Date().toISOString(),
       truncatedFields: [],
     },
@@ -200,6 +205,11 @@ it("reads only instance-bound trace pages, redacts text without rewriting native
   const page = await f.manager.runtimeConversationTraces(f.hostId, f.instanceId, "trace-conversation");
   expect(page.items[0]?.item.nativeThreadId).toBe("thread-fixture-ssh-password");
   expect(page.items[0]?.item.text).toBe("visible [已隐藏]");
+  expect(page.items[0]?.item.timing).toMatchObject({
+    source: "engine",
+    durationMs: 10,
+    observedWindow: { finishedAt: "2026-11-17T00:00:00.012Z" },
+  });
   expect(() => f.manager.runtimeConversationTraces(f.hostId, randomUUID(), "trace-conversation")).toThrow(
     "设备已断开或实例已变化",
   );

@@ -22,6 +22,8 @@ export interface TraceTiming {
   readonly durationMs?: number;
   readonly startedAt?: string;
   readonly finishedAt?: string;
+  /** Adapter receipt window, independent of any engine-reported duration. */
+  readonly observedWindow?: { readonly startedAt: string; readonly finishedAt?: string };
 }
 export type TraceTextField = "name" | "text" | "input" | "output";
 export interface RuntimeTraceItem extends Omit<NativeTraceObservation, "eventId"> {
@@ -142,11 +144,25 @@ export function isNativeTraceObservation(value: unknown): value is NativeTraceOb
     const t = value.timing;
     if (
       !object(t) ||
-      Object.keys(t).some((key) => !["source", "durationMs", "startedAt", "finishedAt"].includes(key)) ||
+      Object.keys(t).some(
+        (key) => !["source", "durationMs", "startedAt", "finishedAt", "observedWindow"].includes(key),
+      ) ||
       !["engine", "observed"].includes(t.source as string) ||
       (t.durationMs === undefined && t.startedAt === undefined && t.finishedAt === undefined)
     )
       return false;
+    if (t.observedWindow !== undefined) {
+      const window = t.observedWindow;
+      if (
+        !object(window) ||
+        Object.keys(window).some((key) => !["startedAt", "finishedAt"].includes(key)) ||
+        !date(window.startedAt) ||
+        (window.finishedAt !== undefined &&
+          (!date(window.finishedAt) ||
+            Date.parse(window.finishedAt as string) < Date.parse(window.startedAt as string)))
+      )
+        return false;
+    }
     if (
       t.durationMs !== undefined &&
       (typeof t.durationMs !== "number" ||

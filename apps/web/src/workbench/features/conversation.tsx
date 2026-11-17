@@ -1,7 +1,10 @@
+import { MessageActions } from "./traces/message-actions";
+import { Effort, TraceDetails, TraceTimeline, useConversationTraces } from "./traces/view";
+import type { TraceSource } from "./traces/client";
 import { randomId } from "../random-id";
 import { useEffect, useRef, useState, useId, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { Agent, Conversation, StoredExecution, StoredSteering } from "@cwb/runtime-core";
+import type { Agent, Conversation, StoredExecution, StoredSteering, StoredPendingRequest } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
 import { Label } from "../components/ui/label";
@@ -34,6 +37,9 @@ export function ConversationView({
   steeringDraft,
   sendErrorResetKey,
   workspaceControl,
+  traceSource,
+  traceReady = true,
+  pending = [],
 }: {
   bridge: Pick<DesktopBridge, "steerMessage" | "snapshot"> & {
     sendMessage: (input: Parameters<DesktopBridge["sendMessage"]>[0]) => Promise<unknown>;
@@ -51,6 +57,9 @@ export function ConversationView({
   onChangeDirectory?: () => Promise<void>;
   headingLevel?: 1 | 2;
   workspaceControl?: ReactNode;
+  traceSource?: TraceSource;
+  traceReady?: boolean;
+  pending?: StoredPendingRequest[];
   draft?: { text: string; set: Dispatch<SetStateAction<string>> };
   steeringDraft?: {
     value?: { id: string; input: string };
@@ -58,6 +67,20 @@ export function ConversationView({
   };
 }) {
   const fieldId = useId();
+  const [tab, setTab] = useState<"messages" | "traces">("messages");
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const { state: traceState, client: traceClient } = useConversationTraces(traceSource, conversation.id, traceReady);
+  const quote = (text: string) => {
+    setMessage(
+      (current) =>
+        `${current ? current + "\n\n" : ""}${text
+          .split("\n")
+          .map((line) => "> " + line)
+          .join("\n")}\n\n`,
+    );
+    composer.current?.focus();
+  };
+
   const [localMessage, setLocalMessage] = useState("");
   const message = draft?.text ?? localMessage;
   const setMessage = draft?.set ?? setLocalMessage;
@@ -140,72 +163,138 @@ export function ConversationView({
         </p>
       )}
       {unfinished && <p className="muted">执行结束后可切换目录，会话记录将保留。</p>}
-      <div
-        className="message-scroll"
-        role="region"
-        tabIndex={0}
-        ref={scroll}
-        onScroll={() => {
-          const element = scroll.current;
-          if (element) follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 90;
-        }}
-        aria-label="会话消息"
-      >
-        {executions.length === 0 && (
-          <div className="conversation-empty">
-            <div className="agent-mark">{(agent.name ?? "A").slice(0, 1)}</div>
-            <h2>与 {agent.name ?? "Agent"} 开始工作</h2>
-            <p>发送消息，工作记录会保存在这个会话中。</p>
-          </div>
-        )}
-        {executions.map((execution) => (
-          <article className="exchange" key={execution.id}>
-            <div
-              className={`message ${execution.origin?.kind === "browser-continuation" ? "system-message" : "user-message"}`}
-            >
-              <span className="speaker">{execution.origin?.kind === "browser-continuation" ? "系统通知" : "你"}</span>
-              <div className="message-text">
-                {execution.origin?.kind === "browser-continuation" ? "人工接管已完成，继续原任务" : execution.input}
-              </div>
-            </div>
-            <div className="message agent-message">
-              <div className="speaker-row">
-                <span className="speaker">{agent.name ?? "Agent"}</span>
-                <span className={`execution-status status-${execution.status}`}>
-                  {executionLabels[execution.status]}
-                </span>
-              </div>
-              {execution.output ? (
-                <div className="message-text">{execution.output}</div>
-              ) : ["running", "retrying"].includes(execution.status) ? (
-                <p className="muted" role="status">
-                  正在处理…
-                </p>
-              ) : null}
-              {steering
-                .filter((item) => item.executionId === execution.id)
-                .map((item) => (
-                  <div className="message steering-message" key={item.id}>
-                    <span className="speaker">你 · 追加到当前回合</span>
-                    <div className="message-text">{item.input}</div>
-                    <p className="muted">
-                      {
-                        {
-                          sending: "正在追加…",
-                          accepted: "引擎已接受，按原生时机处理",
-                          rejected: "未追加",
-                          unknown: "追加结果未知，请勿自动重发",
-                        }[item.state]
-                      }
-                    </p>
-                    {item.error && <p className="execution-error">{item.error}</p>}
-                  </div>
-                ))}
-              {execution.error && <p className="execution-error">{execution.error}</p>}
-            </div>
-          </article>
+      <div className="conversation-tabs" role="tablist" aria-label="会话视图">
+        {(["messages", "traces"] as const).map((value) => (
+          <button
+            type="button"
+            role="tab"
+            key={value}
+            id={`${fieldId}-${value}-tab`}
+            aria-selected={tab === value}
+            tabIndex={tab === value ? 0 : -1}
+            onClick={() => setTab(value)}
+            onKeyDown={(event) => {
+              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+              event.preventDefault();
+              const next =
+                event.key === "Home"
+                  ? "messages"
+                  : event.key === "End"
+                    ? "traces"
+                    : value === "messages"
+                      ? "traces"
+                      : "messages";
+              setTab(next);
+              document.getElementById(`${fieldId}-${next}-tab`)?.focus();
+            }}
+          >
+            {value === "messages" ? "对话" : "轨迹"}
+          </button>
         ))}
       </div>
+      {tab === "traces" ? (
+        <div className="message-scroll" role="tabpanel" tabIndex={0} aria-labelledby={`${fieldId}-traces-tab`}>
+          <TraceTimeline
+            executions={executions}
+            agent={agent}
+            state={traceState}
+            pending={pending}
+            title={conversation.titleGeneration}
+            refresh={() => void traceClient?.refresh()}
+            more={() => void traceClient?.loadMore()}
+          />
+        </div>
+      ) : (
+        <div className="conversation-message-panel" role="tabpanel" aria-labelledby={`${fieldId}-messages-tab`}>
+          <div
+            className="message-scroll"
+            role="region"
+            tabIndex={0}
+            ref={scroll}
+            onScroll={() => {
+              const element = scroll.current;
+              if (element) follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 90;
+            }}
+            aria-label="会话消息"
+          >
+            {traceState.error && (
+              <p className="form-error" role="alert">
+                {traceState.error}
+              </p>
+            )}
+            {traceState.limited && <p className="muted">部分轨迹已省略，可在轨迹页只读核对。</p>}
+            {executions.length === 0 && (
+              <div className="conversation-empty">
+                <div className="agent-mark">{(agent.name ?? "A").slice(0, 1)}</div>
+                <h2>与 {agent.name ?? "Agent"} 开始工作</h2>
+                <p>发送消息，工作记录会保存在这个会话中。</p>
+              </div>
+            )}
+            {executions.map((execution, round) => (
+              <article className="exchange" key={execution.id}>
+                <div
+                  className={`message ${execution.origin?.kind === "browser-continuation" ? "system-message" : "user-message"}`}
+                >
+                  <span className="speaker">
+                    {execution.origin?.kind === "browser-continuation" ? "系统通知" : "你"}
+                  </span>
+                  <div className="message-text">
+                    {execution.origin?.kind === "browser-continuation" ? "人工接管已完成，继续原任务" : execution.input}
+                  </div>
+                  {!execution.origin && (
+                    <MessageActions text={execution.input} label={`第${round + 1}轮用户消息`} quote={quote} />
+                  )}
+                </div>
+                <div className="message agent-message">
+                  <div className="speaker-row">
+                    <span className="speaker">{agent.name ?? "Agent"}</span>
+                    <span className={`execution-status status-${execution.status}`}>
+                      {executionLabels[execution.status]}
+                    </span>
+                  </div>
+                  <Effort agent={agent} execution={execution} />
+                  {execution.output && (
+                    <MessageActions text={execution.output} label={`第${round + 1}轮助手消息`} quote={quote} />
+                  )}
+                  {execution.output ? (
+                    <div className="message-text">{execution.output}</div>
+                  ) : ["running", "retrying"].includes(execution.status) ? (
+                    <p className="muted" role="status">
+                      正在处理…
+                    </p>
+                  ) : null}
+                  <TraceDetails
+                    items={traceState.items
+                      .filter((row) => row.item.executionId === execution.id)
+                      .map((row) => row.item)}
+                  />
+                  {steering
+                    .filter((item) => item.executionId === execution.id)
+                    .map((item) => (
+                      <div className="message steering-message" key={item.id}>
+                        <span className="speaker">你 · 追加到当前回合</span>
+                        <div className="message-text">{item.input}</div>
+                        <MessageActions text={item.input} label={`第${round + 1}轮追加消息`} quote={quote} />
+                        <p className="muted">
+                          {
+                            {
+                              sending: "正在追加…",
+                              accepted: "引擎已接受，按原生时机处理",
+                              rejected: "未追加",
+                              unknown: "追加结果未知，请勿自动重发",
+                            }[item.state]
+                          }
+                        </p>
+                        {item.error && <p className="execution-error">{item.error}</p>}
+                      </div>
+                    ))}
+                  {execution.error && <p className="execution-error">{execution.error}</p>}
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
       <form
         className="composer"
         aria-label="发送消息"
@@ -222,6 +311,7 @@ export function ConversationView({
       >
         <Label htmlFor={`${fieldId}-message`}>消息</Label>
         <Textarea
+          ref={composer}
           id={`${fieldId}-message`}
           name="message"
           value={message}

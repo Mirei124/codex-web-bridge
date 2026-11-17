@@ -1,3 +1,4 @@
+import { primaryTraceSource } from "./features/traces/sources";
 import { AgentSetupClient } from "./features/agent-setup/client";
 import { QuickConversationClient } from "./features/quick-conversation/client";
 import { QuickConversation } from "./features/quick-conversation/page";
@@ -107,6 +108,10 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   const [agentBinding, setAgentBinding] = useState<{ agentId: string; configurationId: string | null }>();
   const agentDocumentsClient = useMemo(() => new AgentDocumentsClient(bridge), [bridge]);
   const { desktop, snapshot, error, refresh } = useWorkbench(bridge);
+  const traceSource = useMemo(
+    () => (desktop.instanceId ? primaryTraceSource(bridge, desktop.instanceId) : undefined),
+    [bridge, desktop.instanceId],
+  );
   const [selectedAgent, setSelectedAgent] = useState<string>();
   const [selectedConversation, setSelectedConversation] = useState<string>();
   const browserClient = useMemo(() => new BrowserClient(bridge), [bridge]);
@@ -887,6 +892,9 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
             <div className={`conversation-layout has-file-workspace ${workspaceOpen ? "" : "workspace-collapsed"}`}>
               <ConversationView
                 key={conversation.id}
+                traceSource={traceSource}
+                traceReady={ready}
+                pending={requests}
                 draft={{
                   text: quickState.messages.get(conversation.id) ?? "",
                   set: (value) => {

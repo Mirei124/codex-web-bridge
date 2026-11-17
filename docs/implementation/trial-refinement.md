@@ -11,7 +11,7 @@
 | ---- | ------- | ----------------------------------------------------------------------------------------------- | --------------------------- |
 | A    | 1、2、3 | 执行设备原生配置默认路径、首次导入引导、默认 Agent/工作目录、直接输入新会话、自动标题与手动改名 | 主 Server 完成，worker 见 D |
 | B    | 5、8、9 | 首开资源登记、引用 `~/.agents/skills`、Codex/Claude MCP 初始化与后续导入、启动提示词资源管理    | 已完成并联合验收            |
-| C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 待实施                      |
+| C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 主/worker会话完成并联合验收 |
 | D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | 待实施                      |
 | E    | 7       | 同机 Electron 浏览器多标签、人工打开操作后交给 Agent                                            | 待实施                      |
 
@@ -285,7 +285,7 @@ Codex 32条通过、2条原生 opt-in 跳过；Claude17条通过、1条原生 op
 私密字段排除、身份/终态、时长来源和累积预算。另以
 `/tmp/cwb-trace-native-c2-coding.mjs` 运行实际安装的双引擎，受控本地 provider 各2次请求，
 真实 printf 工具的 input/output、完成状态和时间来源经 Server 写入 SQLite 验证通过；服务与
-临时目录严格清理。此项不等同真实模型 thinking 流验收，后者尚未单独执行。C3固定读取桥
+临时目录严格清理。此处工具实测之后，Root 已补充实际原生公开 reasoning/thinking 响应验收，见下文。C3固定读取桥
 和C4界面仍待实现，旧发行包没有更新。
 
 ### C3a：固定分页读取通路（2026-11-17）
@@ -317,3 +317,45 @@ primary 来源在读取前后复核原 instance，worker 来源不订阅本机 S
 新增6条竞态/来源回归通过，完整Web59文件258条及Web类型检查通过。mandatory现代Web
 指导已实际search/retrieve；本块只实现状态层，不新增可见布局或新浏览器API。C4仍需把
 投影接入消息/轨迹界面并做实际交互验收，当前不能称用户已能浏览轨迹。
+
+### C 最终联合验收与界面（2026-11-17）
+
+C1 `127fdfd`、C2 `7d412c3`、C3a `c806fc1`、C3b `ea2716a` 后，C4 将共享会话界面
+接入主 Server 和设备 worker 的独立来源。对话/轨迹 tabs 使用标准按钮、ARIA关系和
+roving键盘；推理/工具 details 默认关闭。复制按钮反馈成功/失败，HTTP无Async Clipboard时
+使用显式用户操作内的有界复制fallback；引用使用原文追加现有草稿并聚焦输入框，不发送，
+浏览器续行系统占位不提供用户消息引用。历史Codex档位来自执行记录，Claude标明引擎未提供。
+
+轨迹按轮/attempt列出公开推理和安全工具摘要；未记录的主回合/请求时间不补造，标题辅助
+调用单列。额外严格observedWindow保留adapter真实观察起止窗口，同时独立保留engine
+报告durationMs。条带只映射观察窗口，不用engine时长倒推绝对起点；无窗口不画假条带。
+原始字段预算、存储/DTO严格校验与worker正文遮蔽继续适用。
+
+Root `/tmp/cwb-trace-native-root.mjs` 与派生reasoning helper 使用实际Codex/Claude及本地
+受控provider验证公开reasoning/thinking、printf真实工具input/output/completed和非负
+engine/observed时长，通过原生adapter、Server到固定GET；Claude signature canary不进
+公开page，错会话execution查询404。不是外部账号/模型请求，也不是Claude token级UI流。
+
+Root 实际Dashboard/Chromium（`workbench-DYv-q2lk.js`）验证双引擎真实轨迹：details全默认
+关闭、Codex历史low/Claude未提供正确；quote保留已有草稿且追加助手原文，无额外回合，copy
+显示已复制；ArrowLeft切tab并保留正确焦点。engine duration与observed区间独立，无时长的
+thinking不画条带；3项历史刷新后恢复，无alerts，980×900无横向溢出。浅/深截图
+`/tmp/cwb-trace-light-root.png`、`/tmp/cwb-trace-dark-root.png` 已查看。所有浏览器、
+Dashboard、Server与临时HOME严格关闭清理。之后仅将空details说明改为“暂无已读取”，避免
+分页未读时误断言引擎未提供，针对性回归和最终构建通过。
+
+完整Web60文件263条、Server60文件373条（合成HOME）、Storage8文件26条、core5文件22条
+通过；Codex32条通过/2条原生opt-in跳过，Claude沿C2的17通过/1原生opt-in跳过。C4真实入口
+相关31条、最终投影/界面11条通过，Desktop/Dashboard生产构建通过。C完成本轮主/worker
+会话范围；D远端安装/本机管理、E浏览器tabs仍待串行实施。旧发行AppImage/SEA未重打，
+macOS CI/DMG和Memory额外注入没有扩展。
+
+提交前额外安全检查发现：running reasoning/tool快照可能只收到已知secret前缀，普通完整值
+遮蔽会让早期前缀留在SQLite/WAL。`08e15a2` 复用SecretOutput对running/unknown快照保留
+潜在后缀，未完整结束不flush；确认完整终态仍遮蔽完整值。新增回归先真实red复现SQLite/
+WAL泄漏，再验证运行片段、完整片段及unknown收尾均不落前缀。新增后Service37+归一化3
+共40条针对性回归及Server依赖构建通过；前述完整Server373条是新增该用例之前的结果。
+Root `/tmp/cwb-trial-traces-partial-root.mjs` 独立验证20字符known-key前缀立即查询SQLite和
+-WAL均不存在，rev2完整内容/rev3完成后仍无key、3次事件无正文，服务与临时目录清理。
+此修正不改变UI资产。最终文案构建为 `workbench-BULKHrt1.js`，与实际UI验过版本仅空状态
+说明不同，原生公开thinking和非token级Claude说明保持不变。

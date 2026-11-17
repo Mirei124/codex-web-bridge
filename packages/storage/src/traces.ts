@@ -141,6 +141,16 @@ export class TraceLedger {
                 ...(timing.durationMs === undefined ? {} : { durationMs: timing.durationMs }),
                 ...(timing.startedAt === undefined ? {} : { startedAt: timing.startedAt }),
                 ...(timing.finishedAt === undefined ? {} : { finishedAt: timing.finishedAt }),
+                ...(timing.observedWindow === undefined
+                  ? {}
+                  : {
+                      observedWindow: {
+                        startedAt: timing.observedWindow.startedAt,
+                        ...(timing.observedWindow.finishedAt === undefined
+                          ? {}
+                          : { finishedAt: timing.observedWindow.finishedAt }),
+                      },
+                    }),
               },
             }
           : {}),
