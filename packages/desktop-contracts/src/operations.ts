@@ -23,6 +23,7 @@ export const workbenchOperations = {
   browserPages: "browser-pages",
   browserPage: "browser-page",
   takeOverBrowser: "take-over-browser",
+  controlBrowserHumanSession: "control-browser-human-session",
   finishBrowser: "finish-browser",
   browserOperation: "browser-operation",
   reconcileBrowser: "reconcile-browser",

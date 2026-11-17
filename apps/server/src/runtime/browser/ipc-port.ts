@@ -21,6 +21,7 @@ export interface BrowserIpcChannel {
 }
 /** Child side. Only the inherited owned-parent pipe is accepted, never an HTTP host registration. */
 export class IpcBrowserHost implements BrowserCommandHostPort {
+  readonly human?: (request: BrowserHumanRequest, inspect: boolean) => Promise<BrowserHumanReceipt>;
   private online = true;
   private revoked = false;
   private pending = new Map<
@@ -40,7 +41,9 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
     private readonly runtimeInstanceId: string,
     private readonly timeoutMs: number,
     commandTimeoutMs: number,
+    humanAvailable = false,
   ) {
+    if (humanAvailable) this.human = (request, inspect) => this.humanControl(request, inspect);
     this.commands = new BrowserCommandIpcClient(
       channel,
       runtimeInstanceId,
@@ -74,7 +77,14 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
         cleanup();
         resolve(
           value.available
-            ? new IpcBrowserHost(channel, value.hostInstanceId!, runtimeInstanceId, timeoutMs, commandTimeoutMs)
+            ? new IpcBrowserHost(
+                channel,
+                value.hostInstanceId!,
+                runtimeInstanceId,
+                timeoutMs,
+                commandTimeoutMs,
+                value.humanAvailable === true,
+              )
             : undefined,
         );
       };
@@ -125,7 +135,7 @@ export class IpcBrowserHost implements BrowserCommandHostPort {
     if (!result) throw new Error("Browser host omitted its receipt");
     return result as BrowserControlReceipt;
   }
-  async human(request: BrowserHumanRequest, inspect: boolean): Promise<BrowserHumanReceipt> {
+  private async humanControl(request: BrowserHumanRequest, inspect: boolean): Promise<BrowserHumanReceipt> {
     const result = await this.call(inspect ? "human-inspect" : "human", request);
     if (!result) throw Error("Browser host omitted its human receipt");
     return result as BrowserHumanReceipt;

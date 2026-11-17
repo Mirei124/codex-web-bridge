@@ -56,6 +56,18 @@ export async function startLocalBrowserProvider(service: RuntimeService, dataDir
             if (state.hostInstanceId && state.hostInstanceId !== source.instanceId && !stopped)
               throw new RuntimeServiceError("旧宿主尚无停止证明，新提供者不能核对或恢复该租约。", 409);
             switch (action) {
+              case "human":
+                if (input.action === "open")
+                  return service.browsers.openHumanSession(
+                    agentId,
+                    input as unknown as { sessionId: string; expectedRevision: number },
+                  );
+                if (input.action === "close")
+                  return service.browsers.closeHumanSession(
+                    agentId,
+                    input as unknown as { sessionId: string; requestId: string; expectedRevision: number },
+                  );
+                return service.browsers.inspectHumanSession(agentId, input.sessionId as string);
               case "takeover":
                 return service.browsers.takeOver(agentId, {
                   id: input.id as string,

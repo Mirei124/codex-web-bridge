@@ -9,7 +9,14 @@ export const browserIpcVersion = 1;
 export type BrowserIpcMethod = "grant" | "fence" | "finish" | "inspect" | "close" | "human" | "human-inspect";
 export type BrowserIpcMessage =
   | { type: "cwb.browser.hello"; version: 1; runtimeInstanceId: string }
-  | { type: "cwb.browser.ready"; version: 1; runtimeInstanceId: string; hostInstanceId?: string; available: boolean }
+  | {
+      type: "cwb.browser.ready";
+      version: 1;
+      runtimeInstanceId: string;
+      hostInstanceId?: string;
+      available: boolean;
+      humanAvailable?: boolean;
+    }
   | {
       type: "cwb.browser.request";
       version: 1;
@@ -104,8 +111,9 @@ export function isBrowserIpc(value: unknown): value is BrowserIpcMessage {
   if (value.type === "cwb.browser.hello") return keys(value, common);
   if (value.type === "cwb.browser.ready")
     return (
-      keys(value, [...common, "available", "hostInstanceId"]) &&
+      keys(value, [...common, "available", "hostInstanceId", "humanAvailable"]) &&
       typeof value.available === "boolean" &&
+      (value.humanAvailable === undefined || (value.available && typeof value.humanAvailable === "boolean")) &&
       (value.available ? id(value.hostInstanceId) : value.hostInstanceId === undefined)
     );
   if (!id(value.hostInstanceId)) return false;

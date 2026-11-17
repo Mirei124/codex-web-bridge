@@ -11,6 +11,7 @@ function fixture() {
       "browserPage",
       "takeOverBrowser",
       "finishBrowser",
+      "controlBrowserHumanSession",
       "browserOperation",
       "reconcileBrowser",
     ].map((key) => [key, vi.fn(async () => ({}))]),
@@ -188,4 +189,13 @@ it("validates human tab command fields before the trusted presenter sees them", 
     await f.call("navigate-browser-panel", { ...input, navigation });
     expect(f.presenter.navigate).toHaveBeenLastCalledWith("trusted-frame", { ...input, navigation });
   }
+});
+
+it("strictly validates independent manual identities and accepts revision zero only for manual controls", async () => {
+  const f = fixture(),
+    input = { action: "open", agentId: "a", sessionId: "manual", expectedRevision: 0 };
+  expect(() => f.call("control-browser-human-session", { ...input, owner: {} })).toThrow();
+  expect(() => f.call("control-browser-human-session", { ...input, action: "close" })).toThrow();
+  await f.call("control-browser-human-session", input);
+  expect(f.host.controlBrowserHumanSession).toHaveBeenCalledWith(input);
 });

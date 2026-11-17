@@ -578,11 +578,12 @@ export class RuntimeHost extends WorkbenchApiClient {
       )
         return Promise.reject(operationError("浏览器人工操作仅允许当前可信本机提供者。", 403));
       const match =
-        /^\/browsers\/agents\/([^/]+)\/(takeovers|review-confirmations|takeovers\/([^/]+)\/finish|operations\/([^/]+)\/reconcile)$/.exec(
+        /^\/browsers\/agents\/([^/]+)\/(takeovers|review-confirmations|human-sessions\/control|takeovers\/([^/]+)\/finish|operations\/([^/]+)\/reconcile)$/.exec(
           path,
         );
       if (!match) return Promise.reject(operationError("不支持的本机浏览器操作。", 400));
       const agentId = decodeURIComponent(match[1]!);
+      if (match[2] === "human-sessions/control") return client.manual<T>("human", { agentId, ...(body as object) });
       if (match[2] === "takeovers") return client.manual<T>("takeover", { agentId, ...(body as object) });
       if (match[2] === "review-confirmations") return client.manual<T>("review", { agentId, ...(body as object) });
       if (match[3])

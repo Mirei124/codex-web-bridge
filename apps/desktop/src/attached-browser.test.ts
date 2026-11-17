@@ -125,6 +125,9 @@ it("awaits authenticated native binding, maps only fixed manual RPCs, and detach
     instanceId: f.runtimeId,
   });
   expect(f.source.bind).toHaveBeenCalledWith(f.runtimeId);
+  const manual = { action: "open" as const, agentId: "a", sessionId: "manual", expectedRevision: 0 };
+  await f.host.controlBrowserHumanSession(manual);
+  expect(f.manual).toHaveBeenLastCalledWith("human", manual);
   const takeover = { agentId: "a", id: "intent", expectedRevision: 1, expectedLeaseId: "lease" };
   await f.host.takeOverBrowser(takeover);
   expect(f.manual).toHaveBeenLastCalledWith("takeover", takeover);

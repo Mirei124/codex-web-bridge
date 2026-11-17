@@ -72,7 +72,9 @@ export class BrowserIpcParent {
         version: 1,
         runtimeInstanceId: this.runtime,
         available: !!this.host,
-        ...(this.host ? { hostInstanceId: this.host.instanceId } : {}),
+        ...(this.host
+          ? { hostInstanceId: this.host.instanceId, humanAvailable: typeof this.host.human === "function" }
+          : {}),
       });
       return;
     }

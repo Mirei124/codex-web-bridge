@@ -33,6 +33,7 @@ const bridge: DesktopBridgeWire = {
   browserPages: () => invoke("workbench:browser-pages"),
   browserPage: (input) => invoke("workbench:browser-page", input),
   takeOverBrowser: (input) => invoke("workbench:take-over-browser", input),
+  controlBrowserHumanSession: (input) => invoke("workbench:control-browser-human-session", input),
   finishBrowser: (input) => invoke("workbench:finish-browser", input),
   browserOperation: (input) => invoke("workbench:browser-operation", input),
   reconcileBrowser: (input) => invoke("workbench:reconcile-browser", input),

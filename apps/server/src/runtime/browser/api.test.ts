@@ -37,6 +37,10 @@ async function setup(withHost = true) {
     fence: vi.fn(async (request) => receipt(request)),
     finish: vi.fn(async (request) => receipt(request)),
     inspect: vi.fn(async (request) => receipt(request)),
+    human: vi.fn(async (request: import("@cwb/runtime-core").BrowserHumanRequest) => ({
+      ...request,
+      state: "applied" as const,
+    })),
     close: vi.fn(async () => undefined),
   } satisfies BrowserHostPort;
   const service = new RuntimeService({
@@ -495,4 +499,29 @@ it("issues browser MCP only for later attempts, retires old provider authority a
   for (const work of f.starts) work.resolve({ output: "completed normally" });
   await vi.waitFor(() => expect(f.store.execution("ordinary")?.status).toBe("completed"));
   await vi.waitFor(() => expect(f.store.execution("browser-attempt")?.status).toBe("completed"));
+});
+
+it("authorizes independent manual controls and rejects unknown fields before coercion", async () => {
+  const f = await setup(),
+    url = "/browsers/agents/a/human-sessions/control";
+  const input = { action: "open", sessionId: "manual", expectedRevision: 0 };
+  expect((await f.app.inject({ method: "POST", url, headers, payload: input })).statusCode).toBe(403);
+  for (const extra of [{ owner: {} }, { action: "eval" }, { expectedRevision: -1 }])
+    expect(
+      (await f.app.inject({ method: "POST", url, headers: ownedHeaders, payload: { ...input, ...extra } })).statusCode,
+    ).toBe(400);
+  expect(f.host.human).not.toHaveBeenCalled();
+  const opened = await f.app.inject({ method: "POST", url, headers: ownedHeaders, payload: input });
+  expect(opened.statusCode).toBe(200);
+  expect(opened.json()).toMatchObject({ id: "manual", phase: "human", revision: 2 });
+  const closed = await f.app.inject({
+    method: "POST",
+    url,
+    headers: ownedHeaders,
+    payload: { action: "close", sessionId: "manual", requestId: "close", expectedRevision: 2 },
+  });
+  expect(closed.statusCode).toBe(200);
+  expect(closed.json()).toMatchObject({ phase: "closed" });
+  expect(f.service.browsers.snapshot("a").humanSession).toBeUndefined();
+  expect(f.host.grant).not.toHaveBeenCalled();
 });

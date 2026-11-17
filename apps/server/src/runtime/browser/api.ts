@@ -46,6 +46,7 @@ export function registerBrowserApi(
     )
       throw new RuntimeServiceError("普通执行不接受来源或其它内部元数据。", 400);
     if (request.method !== "POST" || !request.url.startsWith("/browsers/")) return;
+    if (request.routeOptions.url === "/browsers/agents/:agentId/human-sessions/control") return;
     const takeover = /^\/browsers\/agents\/[^/]+\/takeovers(?:\?|$)/.test(request.url);
     const finish = /^\/browsers\/agents\/[^/]+\/takeovers\/[^/]+\/finish(?:\?|$)/.test(request.url);
     const review = /^\/browsers\/agents\/[^/]+\/review-confirmations(?:\?|$)/.test(request.url);
@@ -94,6 +95,58 @@ export function registerBrowserApi(
       },
     },
     async (request) => service.confirmReview(request.params.agentId, request.body),
+  );
+  app.post<{
+    Params: { agentId: string };
+    Body: { action: "open" | "close" | "inspect"; sessionId: string; requestId?: string; expectedRevision?: number };
+  }>(
+    "/browsers/agents/:agentId/human-sessions/control",
+    {
+      preHandler: localControl,
+      bodyLimit: 4096,
+      preValidation: async (request) => {
+        const body = request.body as Record<string, unknown> | undefined;
+        const allowed =
+          body?.action === "open"
+            ? ["action", "sessionId", "expectedRevision"]
+            : body?.action === "close"
+              ? ["action", "sessionId", "requestId", "expectedRevision"]
+              : body?.action === "inspect"
+                ? ["action", "sessionId"]
+                : [];
+        if (
+          !body ||
+          !allowed.length ||
+          Object.keys(request.query as object).length ||
+          Object.keys(body).sort().join(",") !== allowed.sort().join(",")
+        )
+          throw new RuntimeServiceError("手动浏览请求包含不支持的字段。", 400);
+      },
+      schema: {
+        params: object({ agentId: id }, ["agentId"]),
+        body: object(
+          {
+            action: { enum: ["open", "close", "inspect"] },
+            sessionId: id,
+            requestId: id,
+            expectedRevision: { type: "integer", minimum: 0 },
+          },
+          ["action", "sessionId"],
+        ),
+      },
+    },
+    async (request) => {
+      const { action, sessionId, requestId, expectedRevision } = request.body;
+      if (action === "open")
+        return service.openHumanSession(request.params.agentId, { sessionId, expectedRevision: expectedRevision! });
+      if (action === "close")
+        return service.closeHumanSession(request.params.agentId, {
+          sessionId,
+          requestId: requestId!,
+          expectedRevision: expectedRevision!,
+        });
+      return service.inspectHumanSession(request.params.agentId, sessionId);
+    },
   );
   app.get("/browsers", async () => service.list());
   app.get<{ Params: { id: string } }>(

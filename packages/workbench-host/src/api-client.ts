@@ -676,6 +676,12 @@ export abstract class WorkbenchApiClient extends EventEmitter {
     const { agentId, ...body } = input;
     return this.callBrowserControl(`/browsers/agents/${encodeURIComponent(agentId)}/takeovers`, body);
   }
+  controlBrowserHumanSession(
+    input: Parameters<DesktopBridge["controlBrowserHumanSession"]>[0],
+  ): ReturnType<DesktopBridge["controlBrowserHumanSession"]> {
+    const { agentId, ...body } = input;
+    return this.callBrowserControl(`/browsers/agents/${encodeURIComponent(agentId)}/human-sessions/control`, body);
+  }
   finishBrowser(input: Parameters<DesktopBridge["finishBrowser"]>[0]): ReturnType<DesktopBridge["finishBrowser"]> {
     const { agentId, takeoverId, ...body } = input;
     return this.callBrowserControl(

@@ -1,5 +1,6 @@
 import type {
   BrowserSnapshot,
+  BrowserHumanSession,
   BrowserOperation,
   BrowserReviewSummary,
   BrowserReviewConfirmation,
@@ -30,7 +31,12 @@ export interface BrowserPageMetadata {
   tabs?: readonly { id: string; selected: boolean; title: string; url: string }[];
   nativeState?: string;
 }
+export type BrowserHumanControl =
+  | { action: "open"; agentId: string; sessionId: string; expectedRevision: number }
+  | { action: "close"; agentId: string; sessionId: string; requestId: string; expectedRevision: number }
+  | { action: "inspect"; agentId: string; sessionId: string };
 export interface BrowserDesktopBridge {
+  controlBrowserHumanSession(input: BrowserHumanControl): Promise<BrowserHumanSession>;
   browserPageMetadata(agentId: string): Promise<BrowserPageMetadata>;
   browserReview(agentId: string): Promise<BrowserReviewSummary>;
   confirmBrowserReview(input: {
@@ -62,7 +68,8 @@ export interface BrowserDesktopBridge {
   navigateBrowserPanel(
     input: BrowserPanelIdentity & {
       id: string;
-      expectedTakeoverId: string;
+      expectedTakeoverId?: string;
+      expectedHumanSessionId?: string;
       expectedRevision: number;
       navigation: BrowserHumanNavigation;
     },

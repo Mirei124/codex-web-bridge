@@ -27,7 +27,15 @@ const id = (value: unknown): string => {
 /** Fixed local service endpoints and main presentation only; no caller-selected owner, channel, or host. */
 export function registerBrowserHandlers(
   handle: (channel: string, action: (value: unknown, frame: string) => unknown) => void,
-  host: Pick<RuntimeHost, "state" | "confirmBrowserReview" | "takeOverBrowser" | "finishBrowser" | "reconcileBrowser">,
+  host: Pick<
+    RuntimeHost,
+    | "state"
+    | "controlBrowserHumanSession"
+    | "confirmBrowserReview"
+    | "takeOverBrowser"
+    | "finishBrowser"
+    | "reconcileBrowser"
+  >,
   presenter?: BrowserPresenter | (() => BrowserPresenter | undefined),
 ): void {
   const current = () => (typeof presenter === "function" ? presenter() : presenter);
@@ -77,6 +85,31 @@ export function registerBrowserHandlers(
     view().transition(input.agentId as string);
     return host.takeOverBrowser(input as unknown as Parameters<DesktopBridge["takeOverBrowser"]>[0]);
   });
+  handle("workbench:control-browser-human-session", (value) => {
+    const candidate = value as { action?: string } | undefined;
+    const fields =
+      candidate?.action === "open"
+        ? ["action", "agentId", "sessionId", "expectedRevision"]
+        : candidate?.action === "close"
+          ? ["action", "agentId", "sessionId", "requestId", "expectedRevision"]
+          : candidate?.action === "inspect"
+            ? ["action", "agentId", "sessionId"]
+            : [];
+    if (!fields.length) invalid("手动浏览动作无效。");
+    const input = object(value, fields);
+    id(input.agentId);
+    id(input.sessionId);
+    if (input.action === "close") id(input.requestId);
+    if (
+      input.action !== "inspect" &&
+      (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 0)
+    )
+      invalid("手动浏览版本无效。");
+    view().transition(input.agentId as string);
+    return host.controlBrowserHumanSession(
+      input as unknown as Parameters<DesktopBridge["controlBrowserHumanSession"]>[0],
+    );
+  });
   handle("workbench:finish-browser", (value) => {
     const input = object(value, ["agentId", "takeoverId", "requestId", "expectedRevision"]);
     id(input.agentId);
@@ -111,9 +144,17 @@ export function registerBrowserHandlers(
     return view().layout(frame, value as Parameters<BrowserPresenter["layout"]>[1]);
   });
   handle("workbench:navigate-browser-panel", (value, frame) => {
-    const input = object(value, ["ticket", "panelNonce", "id", "expectedTakeoverId", "expectedRevision", "navigation"]);
+    const manual = !!value && typeof value === "object" && "expectedHumanSessionId" in value;
+    const input = object(value, [
+      "ticket",
+      "panelNonce",
+      "id",
+      manual ? "expectedHumanSessionId" : "expectedTakeoverId",
+      "expectedRevision",
+      "navigation",
+    ]);
     id(input.id);
-    id(input.expectedTakeoverId);
+    id(manual ? input.expectedHumanSessionId : input.expectedTakeoverId);
     revision(input.expectedRevision);
     const nav = input.navigation as { kind?: string; url?: string; tabId?: string } | undefined;
     if (

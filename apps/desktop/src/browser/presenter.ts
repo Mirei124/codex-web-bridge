@@ -31,6 +31,8 @@ interface Selection extends BrowserPanelIdentity {
   sequence: number;
   revision: number;
   takeoverId?: string;
+  humanSessionId?: string;
+  humanConfirmed: boolean;
 }
 export type HumanNavigationInput = Parameters<BrowserDesktopBridge["navigateBrowserPanel"]>[0];
 const identity = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
@@ -168,7 +170,11 @@ export class BrowserPresenter {
       panelNonce: input.panelNonce,
       ticket: randomUUID(),
       sequence: 0,
-      revision: snapshot.state.revision,
+      revision: snapshot.humanSession?.revision ?? snapshot.state.revision,
+      humanSessionId: snapshot.humanSession?.id,
+      humanConfirmed: snapshot.humanSession
+        ? snapshot.humanSession.phase === "human"
+        : snapshot.state.phase === "human",
       takeoverId: snapshot.state.takeoverId,
     };
     this.pending = undefined;
@@ -240,7 +246,7 @@ export class BrowserPresenter {
       }
       page.setBounds(bounds);
       const view = page.presentation.view;
-      if (page.state === "human") this.options.layer.present(view);
+      if (page.state === "human" && current.humanConfirmed) this.options.layer.present(view);
       else {
         const shield = this.shield?.view;
         if (!shield) return false;
@@ -257,7 +263,11 @@ export class BrowserPresenter {
     const selection = this.selection(frame, input);
     if (
       !identity(input.id) ||
-      !identity(input.expectedTakeoverId) ||
+      (input.expectedHumanSessionId !== undefined
+        ? !identity(input.expectedHumanSessionId) ||
+          input.expectedTakeoverId !== undefined ||
+          input.expectedHumanSessionId !== selection.humanSessionId
+        : !identity(input.expectedTakeoverId) || !!selection.humanSessionId) ||
       !Number.isSafeInteger(input.expectedRevision) ||
       input.expectedRevision !== selection.revision ||
       input.expectedTakeoverId !== selection.takeoverId ||
@@ -297,13 +307,7 @@ export class BrowserPresenter {
     const snapshot = await this.options.snapshot(current.agentId);
     this.selection(frame, input);
     const page = this.options.page(current.agentId);
-    if (
-      snapshot.state.phase !== "human" ||
-      snapshot.state.takeoverId !== input.expectedTakeoverId ||
-      snapshot.state.revision !== input.expectedRevision ||
-      page?.state !== "human"
-    )
-      throw conflict();
+    if (!this.matchesHuman(snapshot, input) || page?.state !== "human") throw conflict();
     const action = input.navigation;
     if (action.kind === "tabs_create" || action.kind === "tabs_select" || action.kind === "tabs_close") {
       if (this.tabFlight || (action.kind !== "tabs_create" && !page.listTabs().some((tab) => tab.id === action.tabId)))
@@ -316,12 +320,7 @@ export class BrowserPresenter {
         else if (action.kind === "tabs_select") await page.selectTab(action.tabId);
         else await page.closeTab(action.tabId);
         const after = await this.options.snapshot(current.agentId);
-        const confirmed =
-          this.epoch === epoch &&
-          page.state === "human" &&
-          after.state.phase === "human" &&
-          after.state.revision === input.expectedRevision &&
-          after.state.takeoverId === input.expectedTakeoverId;
+        const confirmed = this.epoch === epoch && page.state === "human" && this.matchesHuman(after, input);
         return { id: input.id, outcome: confirmed ? "applied" : "unknown" };
       } catch {
         return { id: input.id, outcome: "unknown" };
@@ -340,6 +339,20 @@ export class BrowserPresenter {
     } catch {
       return { id: input.id, outcome: "unknown" };
     }
+  }
+  private matchesHuman(snapshot: BrowserSnapshot, input: HumanNavigationInput): boolean {
+    if (input.expectedHumanSessionId !== undefined)
+      return (
+        snapshot.humanSession?.phase === "human" &&
+        snapshot.humanSession.id === input.expectedHumanSessionId &&
+        snapshot.humanSession.revision === input.expectedRevision
+      );
+    return (
+      !snapshot.humanSession &&
+      snapshot.state.phase === "human" &&
+      snapshot.state.takeoverId === input.expectedTakeoverId &&
+      snapshot.state.revision === input.expectedRevision
+    );
   }
   inspectNavigation(
     frame: string,

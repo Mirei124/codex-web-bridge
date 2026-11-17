@@ -235,3 +235,63 @@ it("preserves the checked draft after CAS conflict and requires an explicit rere
   expect(f.client.getSnapshot().reviews.a?.checked).toBe(false);
   expect(f.bridge.confirmBrowserReview).toHaveBeenCalledOnce();
 });
+
+it("starts independent manual browsing, navigates without a takeover owner, and ends without continuation", async () => {
+  const f = fixture();
+  f.setPage({ available: true, state: { agentId: "a", revision: 0, phase: "idle" } });
+  await f.enter();
+  f.bridge.controlBrowserHumanSession.mockImplementation(async (input) => {
+    const session = {
+      id: input.sessionId,
+      agentId: "a",
+      revision: input.action === "open" ? 2 : 4,
+      browserRevision: 0,
+      phase: input.action === "open" ? ("human" as const) : ("closed" as const),
+      request: {
+        id: input.sessionId,
+        sessionId: input.sessionId,
+        agentId: "a",
+        kind: "open" as const,
+        expectedRevision: 0,
+        hostInstanceId: "host",
+        runtimeInstanceId: "runtime",
+      },
+    };
+    f.setPage({ ...f.page(), humanSession: session.phase === "closed" ? undefined : session });
+    return session;
+  });
+  await f.client.manual("a", "open");
+  expect(f.client.getSnapshot().manualIntents.a).toBeUndefined();
+  const session = f.page().humanSession!;
+  f.bridge.navigateBrowserPanel.mockImplementation(async (input) => ({ id: input.id, outcome: "applied" }));
+  await f.client.navigate("a", { kind: "reload" });
+  expect(f.bridge.navigateBrowserPanel).toHaveBeenCalledWith(
+    expect.objectContaining({ expectedHumanSessionId: session.id, expectedRevision: 2 }),
+  );
+  expect(f.bridge.navigateBrowserPanel.mock.calls[0]![0]).not.toHaveProperty("expectedTakeoverId");
+  await f.client.manual("a", "close");
+  expect(f.bridge.controlBrowserHumanSession.mock.calls.at(-1)![0]).toMatchObject({
+    action: "close",
+    sessionId: session.id,
+    expectedRevision: 2,
+  });
+  expect(f.bridge.finishBrowser).not.toHaveBeenCalled();
+  expect(f.bridge.takeOverBrowser).not.toHaveBeenCalled();
+});
+it("retains an unknown manual intent and reconciles its session without repeating open", async () => {
+  const f = fixture();
+  f.setPage({ available: true, state: { agentId: "a", revision: 0, phase: "idle" } });
+  await f.enter();
+  f.bridge.controlBrowserHumanSession.mockRejectedValue(Error("lost reply"));
+  await f.client.manual("a", "open");
+  const original = f.client.getSnapshot().manualIntents.a!;
+  await f.client.manual("a", "open");
+  expect(f.bridge.controlBrowserHumanSession).toHaveBeenCalledOnce();
+  await f.client.check("a");
+  expect(f.bridge.controlBrowserHumanSession.mock.calls.at(-1)![0]).toEqual({
+    action: "inspect",
+    agentId: "a",
+    sessionId: original.sessionId,
+  });
+  expect(f.client.getSnapshot().manualIntents.a).toEqual(original);
+});

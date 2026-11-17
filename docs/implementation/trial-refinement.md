@@ -807,3 +807,38 @@ inspect 不重做操作；原生结束失败保留 unknown 与 reservation。严
 Node 22.22.1 / ABI 127 下，5 文件 52 项回归通过，覆盖独立身份、字段和宿主门禁、
 原生不创建自动化代次、结束失败及只读核对；Core 构建、Desktop / Server 类型检查通过。
 此 checkpoint 尚无 presenter/manual UI 与真实 Electron 产品验收；不宣称 E3b 完成。
+
+## E3b2：空闲手动浏览的本机入口与独立面板身份
+
+可信 Electron 的空闲浏览器面板新增“手动浏览”，显示独立手动状态与“结束手动浏览”。
+开始后可直接操作原生网页、输入地址及新建/切换/关闭标签；结束确认后释放 Server
+reservation 并 fence 原文档，后续明确开始或 Agent grant 才重新获得对应控制权。此流程
+不创建 execution、conversation 或租约 owner，不暂停 Agent 的其他工作，不发 E4 通知，
+也不显示“已通知 Agent”。Dashboard 和远端只显示手动状态，不开放人工按钮或画面。
+
+owned HTTP 的固定控制入口要求原私有 IPC capability；独立 Server 通过认证 local binding
+的固定 `human` RPC，二者最终复用相同私有 native IPC。握手显式声明 human port 能力，
+未声明或无实现时不向 Server 暴露该 port，保持 E3a 的拒绝且不占 reservation 语义。
+严格校验 action 对应字段，AJV 剥除字段前拒绝多余输入；renderer 不接收 binding 文件、
+key、socket 或可选择的 URL。Presenter 区分 takeover 与独立 session，核对 session ID /
+revision，标签变更失效旧票据；开始、结束与宿主变化沿用同步展示屏障。未知控制保留
+原意图，“核对状态”只 inspect 原 session，不重做开关；Server 未确认 human 的迟到原生
+human 页面仍加输入 shield，不能仅凭 native 状态开放输入。失联与严格退出沿用既有规则。
+
+最终 Node 22.22.1 / ABI 127 下，Server/Desktop/共同协议等 10 文件 73 项、Web browser
+client/page 两文件 27 项通过；Core、contracts、server-connection、workbench-host、
+Desktop、Server 构建与 Web 类型检查通过，preload 构建通过。最初 sandbox 广测中的
+loopback EPERM，在允许本地监听后原样通过；新增 UI 文案断言随实际统一反馈修正。
+
+两个独立临时夹具使用实际 Electron 45.2.3、真实 Node 22 Server、SQLite、BrowserClient、
+React BrowserPage、HostController、Presenter、ViewLayer 与原生页面，并由 agent-browser
+实际点击。owned pipe + 私有 HTTP capability 路径，以及独立 Server + 认证 local binding
+路径，均验证：空闲开始、地址导航、新建和关闭原生标签、结束释放，Server 回 idle 且
+无 human reservation / execution owner，native 为 fenced 且不存在 automation generation。
+独立路径严格 detach 后再次读取真实 HTTP，确认 primary 仍运行，再由夹具单独停止清理。
+两次 Electron 退出 0，自有 profile、Server 临时数据和 automation session 已清理。
+
+验收源夹具为 `/tmp/cwb-e3b-native.mjs` / `/tmp/cwb-e3bi-native.mjs` 及各自 Server/UI
+文件；使用真实协调和传输，不是 snapshot mock。只替换了应用启动装配以隔离测试数据，
+没有运行真实引擎任务、重打发行包或复验 OS 原生像素/物理输入隔离。最终握手能力声明
+另由相关协议/IPC 单测覆盖。E4 就绪通知及完整登录弹窗自动返回仍在后续范围。

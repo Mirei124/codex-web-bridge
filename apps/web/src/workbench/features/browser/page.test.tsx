@@ -440,3 +440,85 @@ it("discovers background tabs and permits explicit tab actions only during human
   expect(screen.getByRole("button", { name: "关闭标签：Login <script>" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "新建标签" })).toBeDisabled();
 });
+
+it("offers idle manual browsing and an accurate independent end action without a task notification promise", async () => {
+  const f = fixture();
+  f.setPage({ available: true, state: { agentId: "a", revision: 0, phase: "idle" } });
+  f.bridge.controlBrowserHumanSession.mockImplementation(async (input) => {
+    const session = {
+      id: input.sessionId,
+      agentId: "a",
+      revision: 2,
+      browserRevision: 0,
+      phase: input.action === "open" ? ("human" as const) : ("closed" as const),
+      request: {
+        id: input.sessionId,
+        sessionId: input.sessionId,
+        agentId: "a",
+        kind: "open" as const,
+        expectedRevision: 0,
+        hostInstanceId: "host",
+        runtimeInstanceId: "runtime",
+      },
+    };
+    f.setPage({ ...f.page(), humanSession: session.phase === "closed" ? undefined : session });
+    return session;
+  });
+  render(
+    <BrowserPage
+      nativeControl
+      client={f.client}
+      snapshot={f.snapshot}
+      requestedAgent="a"
+      ready
+      onSource={() => {}}
+      onAuthorizations={() => {}}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "手动浏览" }));
+  await waitFor(() => expect(screen.getByText("手动浏览中")).toBeInTheDocument());
+  expect(screen.getByText("可直接操作网页；结束手动浏览后释放浏览器。")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "完成接管" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "结束手动浏览" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "手动浏览" })).toBeEnabled());
+  expect(f.bridge.finishBrowser).not.toHaveBeenCalled();
+});
+
+it("shows independent manual state to readonly clients without native/manual actions", async () => {
+  const f = fixture();
+  f.setPage({
+    available: true,
+    state: { agentId: "a", revision: 0, phase: "idle" },
+    humanSession: {
+      id: "manual",
+      agentId: "a",
+      revision: 2,
+      browserRevision: 0,
+      phase: "human",
+      request: {
+        id: "manual",
+        sessionId: "manual",
+        agentId: "a",
+        kind: "open",
+        expectedRevision: 0,
+        hostInstanceId: "host",
+        runtimeInstanceId: "runtime",
+      },
+    },
+  });
+  render(
+    <BrowserPage
+      nativeControl={false}
+      client={f.client}
+      snapshot={f.snapshot}
+      requestedAgent="a"
+      ready
+      onSource={() => {}}
+      onAuthorizations={() => {}}
+    />,
+  );
+  expect(await screen.findByText("手动浏览中")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "结束手动浏览" })).not.toBeInTheDocument();
+  expect(f.bridge.controlBrowserHumanSession).not.toHaveBeenCalled();
+  expect(f.bridge.browserPageMetadata).not.toHaveBeenCalled();
+});

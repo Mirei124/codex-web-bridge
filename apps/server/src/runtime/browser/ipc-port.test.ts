@@ -7,7 +7,7 @@ afterEach(() => {
   for (const close of cleanup.splice(0)) close();
   vi.useRealTimers();
 });
-function fixture(available = true) {
+function fixture(available = true, humanAvailable = true) {
   const channel = Object.assign(new EventEmitter(), {
     connected: true,
     send: vi.fn((message: BrowserIpcMessage, callback: (error: Error | null) => void) => {
@@ -17,7 +17,7 @@ function fixture(available = true) {
           version: 1,
           runtimeInstanceId: "runtime",
           available,
-          ...(available ? { hostInstanceId: "host" } : {}),
+          ...(available ? { hostInstanceId: "host", humanAvailable } : {}),
         });
       callback(null);
       return true;
@@ -156,14 +156,21 @@ it("transports independent manual identities and rejects substituted session rec
     hostInstanceId: "host",
     runtimeInstanceId: "runtime",
   };
-  const opening = host.human(request, false),
+  const opening = host.human!(request, false),
     rpc = f.latest();
   expect(rpc.method).toBe("human");
   f.reply(rpc, { receipt: { ...request, state: "applied" } });
   expect(await opening).toEqual({ ...request, state: "applied" });
-  const inspecting = host.human(request, true),
+  const inspecting = host.human!(request, true),
     inspect = f.latest();
   expect(inspect.method).toBe("human-inspect");
   f.reply(inspect, { receipt: { ...request, sessionId: "other", state: "applied" } });
   await expect(inspecting).rejects.toThrow("identity mismatch");
+});
+
+it("does not advertise a manual port unless the trusted host explicitly supports it", async () => {
+  const f = fixture(true, false),
+    host = (await IpcBrowserHost.connect(f.channel, "runtime"))!;
+  cleanup.push(() => host.dispose());
+  expect(host.human).toBeUndefined();
 });

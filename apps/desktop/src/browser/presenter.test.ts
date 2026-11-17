@@ -93,6 +93,9 @@ it("clips actual native geometry to shared navigation/header reservations and sh
   expect(f.layer.present).toHaveBeenLastCalledWith(f.page.presentation.view, f.shield.view);
   f.human();
   expect(f.layout(ticket, 2)).toBe(true);
+  expect(f.layer.present).toHaveBeenLastCalledWith(f.page.presentation.view, f.shield.view);
+  const confirmed = await f.select("confirmed");
+  expect(f.layout(confirmed)).toBe(true);
   expect(f.layer.present).toHaveBeenLastCalledWith(f.page.presentation.view);
   f.presenter.transition("a");
   expect(f.layer.present).toHaveBeenLastCalledWith();
@@ -318,4 +321,55 @@ it("keeps failed strict tab close unknown and rejects tabs outside the selected 
   expect(f.page.closeTab).toHaveBeenCalledOnce();
   expect(() => f.layout(ticket)).toThrow();
   await f.presenter.close();
+});
+
+it("binds manual navigation to independent session revision and rejects execution takeover aliases", async () => {
+  const f = fixture();
+  f.page.state = "human";
+  const session = { id: "manual", agentId: "a", revision: 2, phase: "human" };
+  f.snapshot.mockImplementation(
+    async () =>
+      ({ available: true, state: { agentId: "a", revision: 0, phase: "idle" }, humanSession: session }) as any,
+  );
+  const ticket = await f.select();
+  const input = {
+    ...ticket,
+    id: "manual-nav",
+    expectedHumanSessionId: "manual",
+    expectedRevision: 2,
+    navigation: { kind: "tabs_select" as const, tabId: "tab2" },
+  };
+  expect(() => f.presenter.navigate("frame", { ...input, expectedTakeoverId: "manual" })).toThrow();
+  expect(await f.presenter.navigate("frame", input)).toMatchObject({ outcome: "applied" });
+  expect(f.page.selectTab).toHaveBeenCalledWith("tab2");
+  const next = await f.select("next");
+  session.revision = 3;
+  await expect(f.presenter.navigate("frame", { ...input, ...next, id: "old-rev" })).rejects.toThrow();
+  expect(f.page.selectTab).toHaveBeenCalledOnce();
+});
+
+it("keeps native input shielded when a late human page has an unknown Server manual receipt", async () => {
+  const f = fixture();
+  f.page.state = "human";
+  f.snapshot.mockImplementation(
+    async () =>
+      ({
+        available: true,
+        state: { agentId: "a", revision: 0, phase: "idle" },
+        humanSession: { id: "manual", agentId: "a", revision: 3, phase: "unknown" },
+      }) as any,
+  );
+  const ticket = await f.select();
+  expect(f.layout(ticket)).toBe(true);
+  expect(f.layer.present).toHaveBeenLastCalledWith(f.page.presentation.view, f.shield.view);
+  await expect(
+    f.presenter.navigate("frame", {
+      ...ticket,
+      id: "blocked-manual",
+      expectedHumanSessionId: "manual",
+      expectedRevision: 3,
+      navigation: { kind: "reload" },
+    }),
+  ).rejects.toThrow();
+  expect(f.wc.reload).not.toHaveBeenCalled();
 });

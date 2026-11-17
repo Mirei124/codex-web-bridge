@@ -5,7 +5,7 @@ import { isBrowserIpc, isBrowserCommandIpc, type BrowserIpcMessage, type Browser
 import { LocalBrowserFrames } from "./browser-local-frame.js";
 import { localBrowserResources, localId, readLocalBrowserDescriptor } from "./browser-local-private.js";
 export { readLocalBrowserDescriptor } from "./browser-local-private.js";
-export type LocalBrowserAction = "takeover" | "finish" | "review" | "reconcile";
+export type LocalBrowserAction = "takeover" | "finish" | "review" | "reconcile" | "human";
 export interface LocalBrowserBinding {
   providerGeneration: string;
   manual(action: LocalBrowserAction, input: Record<string, unknown>): Promise<unknown>;
@@ -30,6 +30,28 @@ const mac = (key: Buffer, role: "server" | "client", context: string[]) =>
 const proofMatches = (value: unknown, proof: string) =>
   isNonce(value) && timingSafeEqual(Buffer.from(value), Buffer.from(proof));
 function manualInput(action: unknown, input: unknown): input is Record<string, unknown> {
+  if (action === "human") {
+    if (!object(input)) return false;
+    const keys =
+      input.action === "open"
+        ? ["action", "agentId", "sessionId", "expectedRevision"]
+        : input.action === "close"
+          ? ["action", "agentId", "sessionId", "requestId", "expectedRevision"]
+          : input.action === "inspect"
+            ? ["action", "agentId", "sessionId"]
+            : [];
+    return (
+      keys.length > 0 &&
+      exact(input, keys) &&
+      keys.every(
+        (key) =>
+          key === "action" ||
+          (key === "expectedRevision"
+            ? Number.isSafeInteger(input[key]) && (input[key] as number) >= 0
+            : localId(input[key])),
+      )
+    );
+  }
   const keys =
     action === "takeover"
       ? ["agentId", "id", "expectedRevision", "expectedLeaseId"]

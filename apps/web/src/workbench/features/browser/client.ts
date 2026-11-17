@@ -20,6 +20,7 @@ interface ReviewDraft {
   error?: string;
 }
 interface State {
+  manualIntents: Record<string, Parameters<DesktopBridge["controlBrowserHumanSession"]>[0] | undefined>;
   reviews: Record<string, ReviewDraft | undefined>;
   pages: BrowserSnapshot[];
   metadata: Record<string, BrowserPageMetadata>;
@@ -43,6 +44,7 @@ const known = (error: unknown) =>
 /** Renderer projection and intent identity only. Scheduling/continuation remain on the service. */
 export class BrowserClient {
   private state: State = {
+    manualIntents: {},
     reviews: {},
     pages: [],
     metadata: {},
@@ -61,7 +63,7 @@ export class BrowserClient {
     ready: boolean;
     measure: () => Geometry;
     presenting?: Promise<void>;
-    revision?: number;
+    revision?: string;
   };
   private readSequence = 0;
   private pendingCancels = new Set<string>();
@@ -123,7 +125,8 @@ export class BrowserClient {
       });
       const panel = this.panel;
       if (native && panel?.active) {
-        const revision = this.page(panel.agentId)?.state.revision;
+        const snapshot = this.page(panel.agentId);
+        const revision = `${snapshot?.state.revision}:${snapshot?.humanSession?.id ?? ""}:${snapshot?.humanSession?.revision ?? ""}`;
         if (panel.revision !== revision) {
           panel.ticket = undefined;
           panel.revision = revision;
@@ -210,6 +213,60 @@ export class BrowserClient {
       panel.ticket = undefined;
       this.update({ visible: false, ...(known(error) ? {} : { error: errorMessage(error, "网页展示结果待核对。") }) });
       // Next measurement/read may select fresh presentation. Never replay business/navigation here.
+    }
+  }
+  async manual(agentId: string, action: "open" | "close"): Promise<void> {
+    const page = this.page(agentId);
+    if (
+      this.state.busy ||
+      this.state.manualIntents[agentId] ||
+      this.state.intents[agentId] ||
+      this.state.navigations[agentId] ||
+      !page?.available
+    )
+      return;
+    if (action === "open" && (page.state.phase !== "idle" || page.humanSession)) return;
+    if (action === "close" && page.humanSession?.phase !== "human") return;
+    const input: Parameters<DesktopBridge["controlBrowserHumanSession"]>[0] =
+      action === "open"
+        ? { action, agentId, sessionId: randomId(), expectedRevision: page.state.revision }
+        : {
+            action,
+            agentId,
+            sessionId: page.humanSession!.id,
+            requestId: randomId(),
+            expectedRevision: page.humanSession!.revision,
+          };
+    this.update({
+      manualIntents: { ...this.state.manualIntents, [agentId]: input },
+      busy: true,
+      error: undefined,
+      notice: undefined,
+    });
+    const panel = this.panel;
+    if (panel?.agentId === agentId) {
+      panel.ticket = undefined;
+      this.update({ visible: false });
+    }
+    try {
+      const result = await this.bridge.controlBrowserHumanSession(input);
+      if (result.id !== input.sessionId || result.agentId !== agentId) throw Error("手动浏览回执身份不匹配。");
+      if (!["unknown", "opening", "closing"].includes(result.phase))
+        this.update({ manualIntents: { ...this.state.manualIntents, [agentId]: undefined } });
+      this.feedback(agentId, {
+        notice:
+          result.phase === "human"
+            ? "可直接操作网页；结束手动浏览后释放浏览器。"
+            : result.phase === "closed"
+              ? "手动浏览已结束。"
+              : "手动浏览结果待核对，不会自动重试。",
+      });
+    } catch (error) {
+      if (known(error)) this.update({ manualIntents: { ...this.state.manualIntents, [agentId]: undefined } });
+      this.feedback(agentId, { error: errorMessage(error, "手动浏览结果待核对，请核对原请求。") });
+    } finally {
+      this.update({ busy: false });
+      await this.refresh(agentId);
     }
   }
   async takeOver(agentId: string): Promise<void> {
@@ -376,6 +433,15 @@ export class BrowserClient {
     this.update({ busy: true, error: undefined });
     try {
       let page = await this.bridge.browserPage(agentId);
+      const manual = this.state.manualIntents[agentId],
+        sessionId = manual?.sessionId ?? page.humanSession?.id;
+      if (sessionId) {
+        const result = await this.bridge.controlBrowserHumanSession({ action: "inspect", agentId, sessionId });
+        if (result.id !== sessionId || result.agentId !== agentId) throw Error("手动浏览核对身份不匹配。");
+        if (!["unknown", "opening", "closing"].includes(result.phase))
+          this.update({ manualIntents: { ...this.state.manualIntents, [agentId]: undefined } });
+        page = await this.bridge.browserPage(agentId);
+      }
       const intent = this.state.intents[agentId];
       const actionId =
         intent?.kind === "takeover"
@@ -415,7 +481,10 @@ export class BrowserClient {
       }
       this.feedback(agentId, {
         notice:
-          this.state.intents[agentId] || this.state.navigations[agentId]
+          this.state.intents[agentId] ||
+          this.state.manualIntents[agentId] ||
+          page.humanSession?.phase === "unknown" ||
+          this.state.navigations[agentId]
             ? "原操作仍未确认，已保留原记录。"
             : "已核对浏览器状态。",
       });
@@ -429,26 +498,32 @@ export class BrowserClient {
   async navigate(
     agentId: string,
     navigation: BrowserHumanNavigation,
-    expected?: { takeoverId: string; revision: number },
+    expected?: { takeoverId?: string; humanSessionId?: string; revision: number },
   ): Promise<void> {
     const page = this.page(agentId),
       panel = this.panel;
     if (
       this.state.busy ||
       this.state.navigations[agentId] ||
+      this.state.manualIntents[agentId] ||
       this.state.intents[agentId] ||
       !panel?.active ||
       panel.agentId !== agentId ||
       !panel.ticket ||
-      page?.state.phase !== "human" ||
-      !page.state.takeoverId
+      !(page?.humanSession?.phase === "human" || (page?.state.phase === "human" && !!page.state.takeoverId))
     )
       return;
     const input: Navigation = {
       ...panel.ticket,
       id: randomId(),
-      expectedTakeoverId: expected?.takeoverId ?? page.state.takeoverId,
-      expectedRevision: expected?.revision ?? page.state.revision,
+      ...(expected
+        ? expected.humanSessionId
+          ? { expectedHumanSessionId: expected.humanSessionId }
+          : { expectedTakeoverId: expected.takeoverId }
+        : page!.humanSession
+          ? { expectedHumanSessionId: page!.humanSession.id }
+          : { expectedTakeoverId: page!.state.takeoverId }),
+      expectedRevision: expected?.revision ?? page!.humanSession?.revision ?? page!.state.revision,
       navigation,
     };
     this.update({ busy: true, navigations: { ...this.state.navigations, [agentId]: input }, error: undefined });

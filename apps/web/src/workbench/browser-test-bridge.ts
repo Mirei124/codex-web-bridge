@@ -12,6 +12,7 @@ export function browserTestBridge() {
     browserPages: vi.fn<BrowserDesktopBridge["browserPages"]>(async () => []),
     browserPage: vi.fn<BrowserDesktopBridge["browserPage"]>(unavailable),
     takeOverBrowser: vi.fn<BrowserDesktopBridge["takeOverBrowser"]>(unavailable),
+    controlBrowserHumanSession: vi.fn<BrowserDesktopBridge["controlBrowserHumanSession"]>(unavailable),
     finishBrowser: vi.fn<BrowserDesktopBridge["finishBrowser"]>(unavailable),
     browserOperation: vi.fn<BrowserDesktopBridge["browserOperation"]>(unavailable),
     reconcileBrowser: vi.fn<BrowserDesktopBridge["reconcileBrowser"]>(unavailable),

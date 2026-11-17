@@ -4,6 +4,13 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Badge } from "../../components/ui/badge";
 import { BrowserClient } from "./client";
+const manualLabels = {
+  opening: "正在开始手动浏览",
+  human: "手动浏览中",
+  closing: "正在结束手动浏览",
+  unknown: "手动浏览待核对",
+  closed: "手动浏览已结束",
+};
 const phaseLabels = {
   idle: "尚未使用",
   claiming: "正在连接网页",
@@ -30,7 +37,7 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
   const [choosing, setChoosing] = useState(false);
   const [draft, setDraft] = useState("");
   const [dirty, setDirty] = useState(false);
-  const [binding, setBinding] = useState<{ takeoverId: string; revision: number }>();
+  const [binding, setBinding] = useState<{ takeoverId?: string; humanSessionId?: string; revision: number }>();
   const composing = useRef(false),
     editing = useRef(false),
     header = useRef<HTMLElement>(null),
@@ -51,9 +58,12 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
         : sourceId
           ? "原任务"
           : "尚无任务占用";
-  const blocked = state.busy || !ready || !!state.intents[agentId] || !!state.navigations[agentId];
-  const human = page?.state.phase === "human" && !!page.state.takeoverId;
-  const canFinish = human || (page?.state.phase === "fenced" && !!page.state.takeoverId && !!page.state.stopProof);
+  const blocked =
+    state.busy || !ready || !!state.manualIntents[agentId] || !!state.intents[agentId] || !!state.navigations[agentId];
+  const manual = page?.humanSession;
+  const human = manual?.phase === "human" || (page?.state.phase === "human" && !!page.state.takeoverId);
+  const canFinish =
+    (!manual && human) || (page?.state.phase === "fenced" && !!page.state.takeoverId && !!page.state.stopProof);
   const reviewDraft = state.reviews[agentId];
   const review = page?.review;
   const canTakeOver =
@@ -139,7 +149,11 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
     }
   };
   const currentBinding = () =>
-    page?.state.takeoverId ? { takeoverId: page.state.takeoverId, revision: page.state.revision } : undefined;
+    manual?.phase === "human"
+      ? { humanSessionId: manual.id, revision: manual.revision }
+      : page?.state.takeoverId
+        ? { takeoverId: page.state.takeoverId, revision: page.state.revision }
+        : undefined;
   const candidate = page?.continuation;
   const owner = page?.state.owner;
   const continuation =
@@ -175,12 +189,14 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
           </Button>
           <Badge variant="secondary">
             {page
-              ? page.state.phase === "idle" && metadata?.hasPage
-                ? "空闲"
-                : phaseLabels[page.state.phase]
+              ? manual
+                ? manualLabels[manual.phase]
+                : page.state.phase === "idle" && metadata?.hasPage
+                  ? "空闲"
+                  : phaseLabels[page.state.phase]
               : "正在读取"}
           </Badge>
-          <span className="browser-source">{sourceLabel}</span>
+          <span className="browser-source">{manual ? "独立手动浏览" : sourceLabel}</span>
         </div>
         {choosing && (
           <div id="browser-agent-choices" className="browser-agent-choices" role="group" aria-label="选择浏览器 Agent">
@@ -252,7 +268,7 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
             新建标签
           </Button>
         </div>
-        {metadata?.nativeState === "fenced" && (
+        {metadata?.nativeState === "fenced" && (page?.state.phase !== "idle" || !!manual) && (
           <p role="status">原生网页已暂停，结果待核对；请核对状态，不会自动切页或重放操作。</p>
         )}
         <div className="browser-address-row">
@@ -307,7 +323,7 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
               value={draft}
               readOnly={!human}
               disabled={!agentId}
-              placeholder="网页地址将在 Agent 首次使用后显示"
+              placeholder="开始手动浏览后输入网页地址"
               autoComplete="off"
               spellCheck={false}
               inputMode="url"
@@ -340,6 +356,27 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
           </form>
         </div>
         <div className="browser-actions" role="group" aria-label="浏览器操作">
+          {!manual && page?.state.phase === "idle" && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={blocked || !page.available}
+              onClick={() => void client.manual(agentId, "open")}
+            >
+              手动浏览
+            </Button>
+          )}
+          {manual && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={blocked || manual.phase !== "human" || !page?.available}
+              onClick={() => void client.manual(agentId, "close")}
+            >
+              结束手动浏览
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
@@ -397,18 +434,22 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
         </div>
         <p className="browser-feedback" role="status">
           {state.notice ??
-            (human
-              ? sourceCancelled
-                ? "原任务已取消，完成接管后不再发送继续消息。"
-                : "人工接管期间可直接操作网页，完成后会通知原任务继续。"
-              : "自动浏览器操作期间，网页不接受人工输入。")}
+            (manual
+              ? manual.phase === "human"
+                ? "可直接操作网页；结束手动浏览后释放浏览器。"
+                : "手动浏览状态待核对，原操作不会自动重放。"
+              : human
+                ? sourceCancelled
+                  ? "原任务已取消，完成接管后不再发送继续消息。"
+                  : "人工接管期间可直接操作网页，完成后会通知原任务继续。"
+                : "自动浏览器操作期间，网页不接受人工输入。")}
         </p>
-        {(state.error || state.readError || page?.state.error) && (
+        {(state.error || state.readError || manual?.error || page?.state.error) && (
           <p role="alert" className="form-error">
-            {state.error ?? state.readError ?? page?.state.error}
+            {state.error ?? state.readError ?? manual?.error ?? page?.state.error}
           </p>
         )}
-        {(state.intents[agentId] || state.navigations[agentId]) && (
+        {(state.intents[agentId] || state.manualIntents[agentId] || state.navigations[agentId]) && (
           <p className="muted">原操作结果尚未确认，已保留记录；请使用“核对状态”。</p>
         )}
         {continuation?.state === "suppressed-cancelled" && <p className="muted">原任务已取消，不再发送继续消息。</p>}
@@ -512,7 +553,7 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
           </h2>
           <p>
             {!metadata?.hasPage
-              ? "Agent 首次在任务中使用网页工具后，会在这里显示。"
+              ? "点击“手动浏览”打开网页，或在任务中使用网页工具。"
               : "正在核对控制与展示状态；可使用上方“核对状态”检查。"}
           </p>
         </div>
@@ -585,15 +626,23 @@ function ReadonlyBrowserPage({
           <div>
             <Badge variant="secondary">
               {page
-                ? page.state.phase === "idle"
-                  ? "空闲"
-                  : phaseLabels[page.state.phase]
+                ? page.humanSession
+                  ? manualLabels[page.humanSession.phase]
+                  : page.state.phase === "idle"
+                    ? "空闲"
+                    : phaseLabels[page.state.phase]
                 : ready
                   ? "正在读取"
                   : "连接已断开"}
             </Badge>
           </div>
-          <p>{owner ? `原任务：${source?.title ?? owner.conversationId}` : "尚无任务占用"}</p>
+          <p>
+            {page?.humanSession
+              ? "独立手动浏览"
+              : owner
+                ? `原任务：${source?.title ?? owner.conversationId}`
+                : "尚无任务占用"}
+          </p>
           <div className="browser-actions">
             <Button
               type="button"
