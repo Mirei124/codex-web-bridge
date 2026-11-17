@@ -42,6 +42,10 @@ async function fixture(assets: false | string = false) {
         res.write(": fixture\n\n");
         return;
       }
+      if (req.url?.startsWith("/remote-hosts/")) {
+        calls++;
+        return send({ method: req.method, url: req.url, body });
+      }
       if (req.url === "/directories/select") return send({ instanceId, path: body.path });
       if (req.url === "/agents") {
         calls++;
@@ -494,6 +498,64 @@ it("never exposes Electron local-management capabilities through authenticated D
       expect(await response.text()).not.toContain(secret);
     }
     expect(f.calls).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+it("routes authenticated worker conversation capabilities through the fixed broker and rejects raw cwd", async () => {
+  const f = await fixture();
+  try {
+    const session = await f.login();
+    const target = { hostId: randomUUID(), instanceId: randomUUID() },
+      requestId = randomUUID(),
+      selectionId = randomUUID();
+    const rpc = async (operation: string, value: unknown) => {
+      const response = await f.post("/api/rpc", { operation, input: value }, session);
+      return { response, result: await response.json() };
+    };
+    for (const [operation, value, path] of [
+      ["remote-workbench-preferences", target, `workbench-preferences?instanceId=${target.instanceId}`],
+      [
+        "remote-conversation-start-receipt",
+        { ...target, requestId },
+        `conversation-starts/${requestId}?instanceId=${target.instanceId}`,
+      ],
+      [
+        "start-remote-conversation",
+        { ...target, requestId, id: requestId, conversationId: "c", executionId: "e", input: "first", selectionId },
+        "conversation-starts",
+      ],
+      [
+        "save-remote-workbench-preferences",
+        { ...target, requestId, expectedRevision: 0, defaultAgentId: null, selectionId, onboardingHandled: true },
+        "workbench-preferences",
+      ],
+      [
+        "rename-remote-conversation",
+        { ...target, requestId, conversationId: "c", expectedRevision: 0, title: "manual" },
+        "conversations/c/title",
+      ],
+    ] as const) {
+      const { response, result } = await rpc(operation, value);
+      expect(response.status).toBe(200);
+      expect(result).toMatchObject({ ok: true, value: { url: `/remote-hosts/${target.hostId}/runtime/${path}` } });
+      expect(JSON.stringify(result)).not.toContain(secret);
+    }
+    expect(f.calls).toBe(5);
+    const rejected = await rpc("start-remote-conversation", {
+      ...target,
+      requestId,
+      id: requestId,
+      conversationId: "c",
+      executionId: "e",
+      input: "first",
+      cwd: "/arbitrary",
+    });
+    expect(rejected.result).toMatchObject({ ok: false, statusCode: 400 });
+    const unsupported = await rpc("remote-workbench-preferences", { ...target, url: "/arbitrary" });
+    expect(unsupported.result).toMatchObject({ ok: false, statusCode: 400 });
+    expect(f.calls).toBe(5);
   } finally {
     await f.close();
   }

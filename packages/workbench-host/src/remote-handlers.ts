@@ -1,3 +1,4 @@
+import { remoteConversationInput } from "./remote-conversation-policy.js";
 import { isConversationTraceQuery } from "@cwb/runtime-core";
 import { remoteCronInput } from "./remote-cron-policy.js";
 import { remoteEngineInput } from "./remote-engine-policy.js";
@@ -27,6 +28,21 @@ export function registerRemoteHandlers(
   onDirectorySelected?: (selection: RemoteDirectorySelection) => void,
   identities = new Set<string>(),
 ) {
+  handle("workbench:remote-workbench-preferences", (value) =>
+    host.remoteWorkbenchPreferences(remoteConversationInput(value, "remoteWorkbenchPreferences")),
+  );
+  handle("workbench:save-remote-workbench-preferences", (value) =>
+    host.saveRemoteWorkbenchPreferences(remoteConversationInput(value, "saveRemoteWorkbenchPreferences")),
+  );
+  handle("workbench:start-remote-conversation", (value) =>
+    host.startRemoteConversation(remoteConversationInput(value, "startRemoteConversation")),
+  );
+  handle("workbench:remote-conversation-start-receipt", (value) =>
+    host.remoteConversationStartReceipt(remoteConversationInput(value, "remoteConversationStartReceipt")),
+  );
+  handle("workbench:rename-remote-conversation", (value) =>
+    host.renameRemoteConversation(remoteConversationInput(value, "renameRemoteConversation")),
+  );
   handle("workbench:remote-cron-snapshot", (value) =>
     host.remoteCronSnapshot(remoteCronInput(value, "remoteCronSnapshot")),
   );

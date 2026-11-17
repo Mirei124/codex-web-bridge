@@ -43,6 +43,11 @@ const bridge: DesktopBridgeWire = {
   navigateBrowserPanel: (input) => invoke("workbench:navigate-browser-panel", input),
   inspectBrowserNavigation: (input) => invoke("workbench:inspect-browser-navigation", input),
 
+  remoteWorkbenchPreferences: (input) => invoke("workbench:remote-workbench-preferences", input),
+  saveRemoteWorkbenchPreferences: (input) => invoke("workbench:save-remote-workbench-preferences", input),
+  startRemoteConversation: (input) => invoke("workbench:start-remote-conversation", input),
+  remoteConversationStartReceipt: (input) => invoke("workbench:remote-conversation-start-receipt", input),
+  renameRemoteConversation: (input) => invoke("workbench:rename-remote-conversation", input),
   remoteHosts: () => invoke("workbench:remote-hosts"),
   previewRemoteHost: (input) => invoke("workbench:preview-remote-host", input),
   confirmRemoteHost: (input) => invoke("workbench:confirm-remote-host", input),

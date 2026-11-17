@@ -26,6 +26,81 @@ async function fixture(mode = "normal", options: Partial<RuntimeHostOptions> = {
   return { host, directory };
 }
 describe("owned external-Node service", () => {
+  it("maps worker atomic first-message, defaults CAS and title CAS to fixed HTTP routes", async () => {
+    const { host, directory } = await fixture();
+    await host.start();
+    const target = {
+        hostId: "12345678-1234-4234-8234-123456789abc",
+        instanceId: "12345678-1234-4234-8234-123456789abd",
+      },
+      requestId = "12345678-1234-4234-8234-123456789abe",
+      selectionId = "12345678-1234-4234-8234-123456789abf";
+    await host.remoteWorkbenchPreferences(target);
+    await host.remoteConversationStartReceipt({ ...target, requestId });
+    await host.startRemoteConversation({
+      ...target,
+      requestId,
+      id: requestId,
+      conversationId: "c",
+      executionId: "e",
+      input: "first",
+      selectionId,
+    });
+    await host.saveRemoteWorkbenchPreferences({
+      ...target,
+      requestId,
+      selectionId,
+      expectedRevision: 2,
+      defaultAgentId: "a",
+      onboardingHandled: true,
+    });
+    await host.renameRemoteConversation({
+      ...target,
+      requestId,
+      conversationId: "c",
+      expectedRevision: 3,
+      title: "manual",
+    });
+    const requests = JSON.parse(await readFile(join(directory, "requests.json"), "utf8")).filter((r: { url: string }) =>
+      r.url.includes("/runtime/"),
+    );
+    expect(requests).toHaveLength(5);
+    expect(requests[0]).toMatchObject({
+      method: "GET",
+      url: `/remote-hosts/${target.hostId}/runtime/workbench-preferences?instanceId=${target.instanceId}`,
+    });
+    expect(requests[0].body).toBeUndefined();
+    expect(requests[1].url).toBe(
+      `/remote-hosts/${target.hostId}/runtime/conversation-starts/${requestId}?instanceId=${target.instanceId}`,
+    );
+    expect(requests[1].body).toBeUndefined();
+    expect(requests[2]).toMatchObject({
+      method: "POST",
+      url: `/remote-hosts/${target.hostId}/runtime/conversation-starts`,
+      body: {
+        instanceId: target.instanceId,
+        requestId,
+        id: requestId,
+        conversationId: "c",
+        executionId: "e",
+        input: "first",
+        selectionId,
+      },
+    });
+    expect(requests[3].body).toEqual({
+      instanceId: target.instanceId,
+      requestId,
+      selectionId,
+      expectedRevision: 2,
+      defaultAgentId: "a",
+      onboardingHandled: true,
+    });
+    expect(requests[4]).toMatchObject({
+      method: "POST",
+      url: `/remote-hosts/${target.hostId}/runtime/conversations/c/title`,
+      body: { instanceId: target.instanceId, requestId, expectedRevision: 3, title: "manual" },
+    });
+  });
   it("maps remote Project intents and original receipts to fixed routes without accepting raw cwd", async () => {
     const { host, directory } = await fixture();
     await host.start();

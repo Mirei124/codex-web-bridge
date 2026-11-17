@@ -607,3 +607,17 @@ hash 才将本地记录确认。not_found 仍不证明未提交。原始核对�
 类型检查通过。本检查点仅完成 Server 后端协议与 HTTP 路由；Electron/Dashboard 窄桥、
 共享 worker 首聊与设置/改名 UI 尚待 D4b，不以主 Server A 批界面代替。未重打发行包，
 E 浏览器 tabs 未开始。
+
+### D4b1：worker 首聊与设置/标题 Desktop、Dashboard 固定桥（2026-11-17）
+
+在 D4a 之上接通五个封闭方法：worker 设备默认设置读取/CAS 保存、原子首聊、原请求
+只读回执、手动标题 CAS。Desktop preload 与 Dashboard operation table 共用严格 Node
+broker 校验；首聊外层 requestId 必须匹配原 id，保留独立 conversationId/executionId。
+默认目录和首聊自选目录仅接收 selectionId，不接受 renderer 提交 cwd/defaultCwd、任意
+URL 或未知字段。授权仍由原 worker 连接/设备/实例目录服务核对，桥层不新增路径授权。
+
+相关 Desktop policy、真实子进程 HTTP 路由及 Dashboard RPC 三文件 28 条通过，renderer
+复制 envelope 与 Dashboard transport 两文件 11 条通过；默认设置与原回执 GET 无请求
+body，400/409 分类和 unknown mutation envelope 保留。共享 contracts/host 构建及 Web、
+Desktop、Dashboard 类型检查通过。本检查点只完成固定桥，worker 共享首聊/设置/改名
+界面仍属 D4b2；未重打发行包，未推进 E。

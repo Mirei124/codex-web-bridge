@@ -128,3 +128,53 @@ it("keeps independent local management CAS/errors across the isolated wire witho
     "statusCode",
   );
 });
+
+it("preserves worker first-message results and safe classification through the copied preload envelope", async () => {
+  const input = {
+    hostId: "h",
+    instanceId: "i",
+    requestId: "r",
+    id: "r",
+    conversationId: "c",
+    executionId: "e",
+    input: "first",
+    preferencesRevision: 0,
+  };
+  const operation = {
+    requestId: "r",
+    hostId: "h",
+    instanceId: "i",
+    action: "startConversation",
+    target: "r",
+    requestHash: "a".repeat(64),
+    state: "unknown",
+    createdAt: "now",
+    updatedAt: "now",
+  };
+  const start = vi.fn(async () =>
+    copied({ ok: true as const, value: { operation, state: { hostId: "h", phase: "unknown" } } }),
+  );
+  const bridge = connectDesktopBridge({
+    startRemoteConversation: start,
+    saveRemoteWorkbenchPreferences: async () =>
+      copied({ ok: false, message: "Invalid directory capability", statusCode: 400 }),
+    renameRemoteConversation: async () => copied({ ok: false, message: "Title revision changed", statusCode: 409 }),
+    remoteConversationStartReceipt: async () => copied({ ok: false, message: "Connection outcome unknown" }),
+    remoteWorkbenchPreferences: async () =>
+      copied({
+        ok: true,
+        value: {
+          preferences: { revision: 2, defaultAgentId: "worker-agent", defaultCwd: "/worker", onboardingHandled: true },
+          nativeDefaults: { codexConfig: "/worker/codex", codexAuth: "/worker/auth", claudeConfig: "/worker/claude" },
+        },
+      }),
+  } as unknown as DesktopBridgeWire);
+  expect(await bridge.startRemoteConversation(input)).toMatchObject({ operation: { state: "unknown" } });
+  expect(start).toHaveBeenCalledWith(input);
+  await expect(bridge.saveRemoteWorkbenchPreferences({} as never)).rejects.toMatchObject({ statusCode: 400 });
+  await expect(bridge.renameRemoteConversation({} as never)).rejects.toMatchObject({ statusCode: 409 });
+  await expect(bridge.remoteConversationStartReceipt({} as never)).rejects.not.toHaveProperty("statusCode");
+  expect(await bridge.remoteWorkbenchPreferences({ hostId: "h", instanceId: "i" })).toMatchObject({
+    preferences: { defaultCwd: "/worker" },
+  });
+});

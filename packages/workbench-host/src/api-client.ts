@@ -445,6 +445,44 @@ export abstract class WorkbenchApiClient extends EventEmitter {
       body,
     );
   }
+  remoteWorkbenchPreferences(
+    input: Parameters<DesktopBridge["remoteWorkbenchPreferences"]>[0],
+  ): ReturnType<DesktopBridge["remoteWorkbenchPreferences"]> {
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/workbench-preferences?${new URLSearchParams({ instanceId: input.instanceId })}`,
+    );
+  }
+  saveRemoteWorkbenchPreferences(
+    input: Parameters<DesktopBridge["saveRemoteWorkbenchPreferences"]>[0],
+  ): ReturnType<DesktopBridge["saveRemoteWorkbenchPreferences"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/workbench-preferences`, body);
+  }
+  startRemoteConversation(
+    input: Parameters<DesktopBridge["startRemoteConversation"]>[0],
+  ): ReturnType<DesktopBridge["startRemoteConversation"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/conversation-starts`, body);
+  }
+  remoteConversationStartReceipt(
+    input: Parameters<DesktopBridge["remoteConversationStartReceipt"]>[0],
+  ): ReturnType<DesktopBridge["remoteConversationStartReceipt"]> {
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/conversation-starts/${encodeURIComponent(input.requestId)}?${new URLSearchParams({ instanceId: input.instanceId })}`,
+    );
+  }
+  renameRemoteConversation(
+    input: Parameters<DesktopBridge["renameRemoteConversation"]>[0],
+  ): ReturnType<DesktopBridge["renameRemoteConversation"]> {
+    const { hostId, conversationId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/conversations/${encodeURIComponent(conversationId)}/title`,
+      body,
+    );
+  }
   remoteHosts(): ReturnType<DesktopBridge["remoteHosts"]> {
     return this.call("GET", "/remote-hosts");
   }
