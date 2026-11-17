@@ -1,5 +1,6 @@
 import type { DesktopState, PrimarySourcePurpose, PrimarySourceListing } from "@cwb/desktop-contracts";
 const purposes = [
+  "server-package",
   "cwd",
   "skill",
   "codex-config",
@@ -54,11 +55,13 @@ export class PrimarySources {
     };
   }
   private route(purpose: PrimarySourcePurpose) {
-    return purpose === "cwd" || purpose === "skill"
-      ? "/directories"
-      : purpose === "ssh-identity"
-        ? "/ssh-identity-sources"
-        : "/engine-import-sources";
+    return purpose === "server-package"
+      ? "/server-package-sources"
+      : purpose === "cwd" || purpose === "skill"
+        ? "/directories"
+        : purpose === "ssh-identity"
+          ? "/ssh-identity-sources"
+          : "/engine-import-sources";
   }
   async list(value: unknown): Promise<PrimarySourceListing> {
     const input = primarySourceInput(value, false),
@@ -79,13 +82,16 @@ export class PrimarySources {
       (v.parent !== null && !path(v.parent)) ||
       !Array.isArray(v.entries) ||
       v.entries.length > 200 ||
-      (input.purpose === "cwd" || input.purpose === "skill" || input.purpose === "ssh-identity"
+      (input.purpose === "server-package" ||
+      input.purpose === "cwd" ||
+      input.purpose === "skill" ||
+      input.purpose === "ssh-identity"
         ? v.instanceId !== instanceId
         : v.instanceId !== undefined && v.instanceId !== instanceId) ||
       (v.cursor !== undefined && (typeof v.cursor !== "string" || v.cursor.length > 8192))
     )
       fail("Server 来源回执无效。", 502);
-    const directory = input.purpose === "cwd" || input.purpose === "skill";
+    const directory = input.purpose === "server-package" || input.purpose === "cwd" || input.purpose === "skill";
     if (!directory && v.kind !== input.purpose) fail("Server 来源用途不匹配。", 502);
     const entries = (v.entries as unknown[]).map((entry) => {
       if (!entry || typeof entry !== "object") fail("Server 来源项目无效。", 502);
@@ -131,7 +137,10 @@ export class PrimarySources {
       !v.path.startsWith("/") ||
       /[\0\r\n]/.test(v.path) ||
       v.path.length > 4096 ||
-      (input.purpose === "cwd" || input.purpose === "skill" || input.purpose === "ssh-identity"
+      (input.purpose === "server-package" ||
+      input.purpose === "cwd" ||
+      input.purpose === "skill" ||
+      input.purpose === "ssh-identity"
         ? v.instanceId !== instanceId
         : v.instanceId !== undefined && v.instanceId !== instanceId)
     )

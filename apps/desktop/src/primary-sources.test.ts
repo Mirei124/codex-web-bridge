@@ -3,9 +3,17 @@ import { PrimarySources } from "./primary-sources.js";
 import type { DesktopState, PrimarySourcePurpose } from "@cwb/desktop-contracts";
 const grants = () =>
   Object.fromEntries(
-    ["cwd", "skill", "codex-config", "claude-config", "codex-auth", "ssh-identity", "codex-mcp", "claude-mcp"].map(
-      (purpose) => [purpose, new Set<string>()],
-    ),
+    [
+      "server-package",
+      "cwd",
+      "skill",
+      "codex-config",
+      "claude-config",
+      "codex-auth",
+      "ssh-identity",
+      "codex-mcp",
+      "claude-mcp",
+    ].map((purpose) => [purpose, new Set<string>()]),
   ) as Record<PrimarySourcePurpose, Set<string>>;
 it("uses purpose-fixed routes and distinct grants, invalidating on loss and rejecting late selections", async () => {
   let state: DesktopState = { status: "ready", ownership: "attached", instanceId: "instance-a" };
@@ -21,6 +29,13 @@ it("uses purpose-fixed routes and distinct grants, invalidating on loss and reje
   expect(sets.skill.has("/server/path")).toBe(true);
   expect(sets.cwd.size).toBe(0);
   expect(request).toHaveBeenLastCalledWith("POST", "/directories/select", { path: "/server/path" });
+  request.mockResolvedValueOnce({ instanceId: "instance-a", path: "/server/package", kind: "server-package" });
+  await sources.select({ purpose: "server-package", path: "/server/package" });
+  expect(request).toHaveBeenLastCalledWith("POST", "/server-package-sources/select", { path: "/server/package" });
+  expect(sets["server-package"].has("/server/package")).toBe(true);
+  expect(sets.cwd.has("/server/package")).toBe(false);
+  expect(sets.skill.has("/server/package")).toBe(false);
+
   request.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
@@ -29,6 +44,7 @@ it("uses purpose-fixed routes and distinct grants, invalidating on loss and reje
   );
   const pending = sources.select({ purpose: "cwd", path: "/server/path" });
   sources.invalidate();
+  expect(sets["server-package"].size).toBe(0);
   state = { ...state, status: "failed" };
   state = { ...state, status: "ready" };
   release({ instanceId: "instance-a", path: "/server/path" });

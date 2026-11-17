@@ -54,5 +54,14 @@ SFTP cannot establish inode ownership for safe rollback. A failed or unknown
 operation leaves the destination for explicit read-only verification and manual
 handling. Its manifest may be absent, partial, or fully written with a lost ACK;
 its filename alone never proves completion. No failed target is automatically
-removed, reused, overwritten or replayed. The shared chooser/installation UI is a
-separate checkpoint from these backend APIs.
+removed, reused, overwritten or replayed.
+
+Electron and Dashboard expose this flow through Devices → 上传安装 Server. The
+package chooser grants only the primary Server package-directory purpose; an SSH
+identity-file target additionally needs that client's dedicated private-key chooser
+grant. Neither grant can be substituted for cwd, Skill or engine credentials. The
+shared client retains drafts and original IDs across page changes, restores receipt
+indexes after reload, and polls only fixed read endpoints. Later direct reads and
+index results cannot be overwritten by an older confirmation response. Ending an
+editor does not cancel or replay its original operation. Existing release binaries
+have not been rebuilt by this source checkpoint.

@@ -1,3 +1,4 @@
+import { ServerInstallClient } from "./install-client";
 import type { DesktopBridge, RuntimeSnapshot, RemoteTarget } from "@cwb/desktop-contracts";
 import type {
   EngineConfigurationSummary,
@@ -66,7 +67,10 @@ export class DevicesClient {
       if (this.workspaceReads.get(hostId) === pending) this.workspaceReads.delete(hostId);
     }
   }
-  constructor(readonly bridge: DesktopBridge) {}
+  readonly installations: ServerInstallClient;
+  constructor(readonly bridge: DesktopBridge) {
+    this.installations = new ServerInstallClient(bridge);
+  }
   getSnapshot = () => this.value;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);

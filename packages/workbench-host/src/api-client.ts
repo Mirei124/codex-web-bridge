@@ -7,6 +7,42 @@ export abstract class WorkbenchApiClient extends EventEmitter {
   protected callBrowserControl<T>(_path: string, _body?: unknown): Promise<T> {
     return Promise.reject(Object.assign(Error("浏览器人工操作仅允许可信同机 Electron 宿主。"), { statusCode: 403 }));
   }
+  serverPackageSource(
+    path: string,
+  ): Promise<{ instanceId: string; selectionId: string; source: import("@cwb/runtime-core").ServerPackageSummary }> {
+    return this.call("POST", "/server-package-sources/select", { path });
+  }
+  serverInstallPreview(input: {
+    selectionId: string;
+    target: import("@cwb/runtime-core").RemoteBootstrapTarget;
+    destination: string;
+  }): ReturnType<DesktopBridge["previewServerInstall"]> {
+    return this.call("POST", "/server-installs/preview", input);
+  }
+  confirmServerInstall(
+    input: Parameters<DesktopBridge["confirmServerInstall"]>[0],
+  ): ReturnType<DesktopBridge["confirmServerInstall"]> {
+    return this.call("POST", "/server-installs/confirm", input);
+  }
+  serverInstallReceipt(id: string): ReturnType<DesktopBridge["serverInstallReceipt"]> {
+    return this.call<{ receipt: import("@cwb/runtime-core").ServerInstallReceipt | null }>(
+      "GET",
+      `/server-installs/${encodeURIComponent(id)}`,
+    ).then((value) => value.receipt);
+  }
+  serverInstallReceipts(input?: { after?: string }): ReturnType<DesktopBridge["serverInstallReceipts"]> {
+    return this.call("GET", `/server-installs${input?.after ? `?after=${encodeURIComponent(input.after)}` : ""}`);
+  }
+  inspectServerInstall(
+    input: Parameters<DesktopBridge["inspectServerInstall"]>[0],
+  ): ReturnType<DesktopBridge["inspectServerInstall"]> {
+    const { requestId, ...body } = input;
+    return this.call(
+      "POST",
+      `/server-installs/${encodeURIComponent(requestId)}/inspect`,
+      body.password ? body : undefined,
+    );
+  }
   previewRemoteBootstrap(
     input: Parameters<DesktopBridge["previewRemoteBootstrap"]>[0],
   ): ReturnType<DesktopBridge["previewRemoteBootstrap"]> {

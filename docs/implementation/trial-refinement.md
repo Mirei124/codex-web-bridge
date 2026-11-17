@@ -12,7 +12,7 @@
 | A    | 1、2、3 | 执行设备原生配置默认路径、首次导入引导、默认 Agent/工作目录、直接输入新会话、自动标题与手动改名 | 主 Server 完成，worker 见 D |
 | B    | 5、8、9 | 首开资源登记、引用 `~/.agents/skills`、Codex/Claude MCP 初始化与后续导入、启动提示词资源管理    | 已完成并联合验收            |
 | C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 主/worker会话完成并联合验收 |
-| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1完成，其余待实施          |
+| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1/D2完成，D3/D4待实施      |
 | E    | 7       | 同机 Electron 浏览器多标签、人工打开操作后交给 Agent                                            | 待实施                      |
 
 ## 行为约束与验收
@@ -402,3 +402,74 @@ hostname/username/port即可challenge，无需API/name/path；确认后password�
 `/tmp/cwb-bootstrap-light-root.png`、`/tmp/cwb-bootstrap-dark-root.png` 已查看。浏览器、
 Dashboard、Server、SSH及临时HOME均关闭清理。D1已完成，D2上传安装、D3独立本机服务管理、
 D4worker首聊联通仍待实施；未重打发行包，也未自动安装引擎。
+
+### D2a：正式五文件源与保守 SFTP 后端（2026-11-17）
+
+`1c158ef` 新增 Node-only `@cwb/server-connection/server-package`：主 Server 上的正式
+Linux x64 五文件包必须包含 cwb-server/README.txt/THIRD_PARTY_NOTICES.txt/SHA256SUMS/
+manifest.json，opened-FD 有界读取、文件身份/模式/SHA256/ELF 与原 manifest 一致；二进制按块
+读取且不执行，原始 notices 不改写。冻结 metadata 和 bundleHash 仅为完整性引用，不是发行者
+签名认证。`0aecced` 将曾有效来源的改坏/移除/不可读统一作为确认冲突409，首次无效包仍422。
+
+`9f09f78` 的固定 SFTP 只接受独占新目录和五个固定名，wx创建、manifest-last，每文件和最终
+整体读回大小/hash/mode。`0d51650` 改为目录 handle 分页，最多8页/每页16条、只允许5个有效
+文件名，额外项立即拒绝并严格close。不使用路径字符串执行shell，不执行或启动上传程序，
+不装Node/引擎。SFTP不能证明inode归属，所以失败/未知保留目标，不自动删除、覆盖或重放；
+manifest可能缺失、部分存在或完整写入但ACK丢失，文件名存在不构成成功证明。
+
+`10afb98` 新增独立来源选择、安装指纹challenge与原请求SQLite账本，D1探测不能授权写入。
+确认前校验原冻结源，任何mkdir之前持久原requestId与非秘密metadata，随后立即返回sending，
+后台任务由Server生命周期持有，不随HTTP断开取消或重复。phase/reason固定白名单，区分
+准备失败/不支持平台/源变化/复制待核对，不保存密码或raw SSH诊断。重复ID409，GET原回执
+和分页索引只读本机账本，不触SSH；重启pending投影unknown且不重派。历史state与后来目标
+verification分离，用户改目标不会被旧confirmed冒充当前一致。
+
+`b931364` 将完整目标检查也改成后台只读inspection，避免105MiB以上哈希受客户端30秒请求
+超时影响。显式inspect立即返回checking并保留previous verification/checkedAt；GET轮询完成，
+重启遗留checking投影unknown、不自动重读，用户可显式再核对。没有提升所有API的全局timeout。
+
+Root `/tmp/cwb-real-sftp-install-root.mjs` 真实隔离OpenSSH/internal-sftp上传正式包全部五文件，
+install与独立inspect读回一致；目标含空格、引号和`;$()`按字面处理，重复目标拒绝且source.stream
+调用数0，未执行binary。真实HTTP验证sending立即返回到confirmed、duplicate409、只读index、
+matching后外部README变化变unconfirmed且历史confirmed保留、Server重启原ID仍拒重放。
+`/tmp/cwb-install-source-change-root.mjs` 验证README改坏/删除均409、无回执/索引行且目标未创建。
+`/tmp/cwb-install-async-inspect-root.mjs` 真实SFTP验证后台checking到matching、保留previous
+verification、后续外改unconfirmed，重建manager后unknown且GET/index不创建SSH，SQLite无密码。
+Root服务和本机临时目录清理，专用Docker保留给后续UI验收。
+
+本批针对性Server4文件48条、storage26条、remote-runtime10条、server-connection24条及生产
+Server build/全仓format/types通过。尝试完整Server suite的临时HOME加递归清理命令被自动审批
+拒绝，命令未执行；本次未重跑完整Server suite，不把既有全量结果归于此批。来源/安装共享UI为
+下一检查点，D3/D4尚未完成，既有Linux发行包未重打。Root另只读SSH确认用户提供的`mac`环境
+为Darwin arm64，后续临时根为`/Users/connor/Documents/tmp`（只新建自有子目录）。这提供了可用
+macOS实机，替代此前仅Linux执行环境的限制；本批未向Mac写入，不声称DMG或macOS CI已实际构建运行。
+
+### D2b：共享来源授权、安装界面与最终联合验收（2026-11-17）
+
+Electron/Dashboard共用设备侧栏“上传安装 Server”入口。server-package为独立主Server目录
+purpose，固定列表/选择/预览/确认/原回执/索引/显式只读核对窄桥全部联通；安装target的identity-file
+也必须有当前client的ssh-identity授权，不能借cwd/Skill/账号权限。连接失效撤销来源和确认权；
+已派发写入后的断连保留unknown分类，不以迟到409假装确定未执行，不增加每session state监听器。
+
+共享页面无关InstallClient保留源/目标草稿、原requestId与本地待核对索引；提交后清密码并锁住原
+意图，离页/返回不重复确认。sending与后台inspection只轮询本地receipt；not_found不证明未提交，
+只能显式结束编辑并保留原ID供只读核对，新草稿才有新identity，不撤销安装或删除目录。索引刷新
+按每ID读/更新版本合并，旧sending能变confirmed，迟到index/confirm不能覆盖较新direct read。
+显示历史state、当前inspection与上次verification的时间，不伪造字节百分比、不自动登记或启动。
+
+mandatory现代Web指导已实际search/retrieve并完整读取823行forms/dialog/progress。沿现主题，
+原生label/input/select/checkbox/button、命名form/fieldset、既有native source dialog与焦点收尾，
+明确来源为主Server设备而非浏览器下载目录，无新依赖。相关Web7文件37条、Desktop3文件20条、
+broker2文件10条、Dashboard3文件30条通过；Desktop/Dashboard生产源构建、全仓format/types通过。
+新增来源purpose也在已有选择器/Node授权回归中覆盖。稳定资产为`workbench-D6cqIdV1.js`、
+`dashboard-DQLE2th-.js`、`workbench-GvVEEHTS.css`，不是新发行AppImage/SEA。
+
+Root `/tmp/cwb-install-ui-fixture-root.mjs` 实际Dashboard/Chromium加隔离OpenSSH/SFTP验证：
+专用picker选择原正式大包，SSH目标preview/check/password确认；密码清除且原表单锁定，5秒迟ACK
+没有把已经轮询到的transferring降回preflight。上传中reload，索引仅1条并恢复相同requestId，后台
+继续到原复制confirmed；UI显式inspect立即checking再读回五文件bytes/SHA/mode一致，密码清空。
+未执行上传binary。980x900无横向溢出/noalerts/页面无合成密码；浅深截图
+`/tmp/cwb-install-ui-light-root.png`、`/tmp/cwb-install-ui-dark-root.png` 已查看。浏览器、Dashboard、
+Server、HOME及专用Docker SSH/SFTP容器和上下文全部关闭删除。
+
+D2已完成；D3独立本机管理、D4worker首聊、E浏览器tabs仍待后续检查点，不自动开始或重打发行包。

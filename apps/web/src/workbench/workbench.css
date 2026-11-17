@@ -3439,3 +3439,31 @@ p {
 .bootstrap-results dd {
   overflow-wrap: anywhere;
 }
+
+.server-install-page {
+  height: auto;
+  overflow: visible;
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+.server-install-page form,
+.server-install-page fieldset {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+}
+.server-install-page fieldset {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.server-install-page code,
+.server-install-page li button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.server-install-page li button {
+  height: auto;
+  text-align: start;
+}

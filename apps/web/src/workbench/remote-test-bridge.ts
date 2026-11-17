@@ -2,6 +2,24 @@ import { vi } from "vitest";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 export function remoteTestBridge() {
   return {
+    chooseServerPackageDirectory: vi.fn<RemoteDesktopBridge["chooseServerPackageDirectory"]>(async () => {
+      throw Error("Install fixture not configured");
+    }),
+    previewServerInstall: vi.fn<RemoteDesktopBridge["previewServerInstall"]>(async () => {
+      throw Error("Install fixture not configured");
+    }),
+    confirmServerInstall: vi.fn<RemoteDesktopBridge["confirmServerInstall"]>(async () => {
+      throw Error("Install fixture not configured");
+    }),
+    serverInstallReceipt: vi.fn<RemoteDesktopBridge["serverInstallReceipt"]>(async () => {
+      throw Error("Install fixture not configured");
+    }),
+    serverInstallReceipts: vi.fn<RemoteDesktopBridge["serverInstallReceipts"]>(async () => {
+      throw Error("Install fixture not configured");
+    }),
+    inspectServerInstall: vi.fn<RemoteDesktopBridge["inspectServerInstall"]>(async () => {
+      throw Error("Install fixture not configured");
+    }),
     previewRemoteBootstrap: vi.fn<RemoteDesktopBridge["previewRemoteBootstrap"]>(async () => {
       throw Error("Remote fixture not configured");
     }),

@@ -1,3 +1,4 @@
+import { ServerInstallPage } from "./devices/install-page";
 import { randomId } from "../random-id";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopState } from "@cwb/desktop-contracts";
@@ -34,6 +35,7 @@ export function DevicesPage({
   const viewGeneration = useRef(0);
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [selected, setSelected] = useState<string>();
+  const [installing, setInstalling] = useState(false);
   const [register, setRegister] = useState(false),
     [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [readingWorkspace, setReadingWorkspace] = useState(false);
@@ -108,6 +110,7 @@ export function DevicesPage({
     viewGeneration.current++;
     setSelected(id);
     setRegister(false);
+    setInstalling(false);
     setWorkspaceOpen(false);
     setReadingWorkspace(false);
     setPassword("");
@@ -194,11 +197,24 @@ export function DevicesPage({
             onClick={() => {
               viewGeneration.current++;
               setRegister(true);
+              setInstalling(false);
               setWorkspaceOpen(false);
               setPassword("");
             }}
           >
             登记远端设备
+          </Button>
+          <Button
+            type="button"
+            variant={installing ? "secondary" : "ghost"}
+            disabled={!writable}
+            onClick={() => {
+              setInstalling(true);
+              setRegister(false);
+              setWorkspaceOpen(false);
+            }}
+          >
+            上传安装 Server
           </Button>
           {state.hosts.map((value) => (
             <Button
@@ -231,7 +247,14 @@ export function DevicesPage({
               {notice}
             </p>
           )}
-          {register ? (
+          {installing ? (
+            <ServerInstallPage
+              client={client.installations}
+              ready={writable}
+              active={active}
+              onClose={() => setInstalling(false)}
+            />
+          ) : register ? (
             <HostForm
               client={client}
               bridge={client.bridge}

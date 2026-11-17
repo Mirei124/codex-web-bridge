@@ -46,6 +46,27 @@ export interface RemoteRequest extends RemoteTarget {
   requestId: string;
 }
 export interface RemoteDesktopBridge {
+  chooseServerPackageDirectory(): Promise<string | undefined>;
+  previewServerInstall(input: {
+    sourcePath: string;
+    target: import("@cwb/runtime-core").RemoteBootstrapTarget;
+    destination: string;
+  }): Promise<import("@cwb/runtime-core").ServerInstallPreview>;
+  confirmServerInstall(input: {
+    requestId: string;
+    previewId: string;
+    fingerprint: string;
+    password?: string;
+  }): Promise<import("@cwb/runtime-core").ServerInstallReceipt>;
+  serverInstallReceipt(requestId: string): Promise<import("@cwb/runtime-core").ServerInstallReceipt | null>;
+  serverInstallReceipts(input?: {
+    after?: string;
+  }): Promise<{ receipts: import("@cwb/runtime-core").ServerInstallReceipt[]; next?: string }>;
+  inspectServerInstall(input: {
+    requestId: string;
+    password?: string;
+  }): Promise<import("@cwb/runtime-core").ServerInstallReceipt>;
+
   previewRemoteBootstrap(
     input: import("@cwb/runtime-core").RemoteBootstrapTarget,
   ): Promise<import("@cwb/runtime-core").RemoteBootstrapChallenge>;

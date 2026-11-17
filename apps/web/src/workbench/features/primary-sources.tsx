@@ -5,6 +5,7 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { errorMessage } from "../client";
 const titles: Record<PrimarySourcePurpose, string> = {
+  "server-package": "选择主 Server 正式五文件包目录",
   cwd: "选择工作目录",
   skill: "选择 Skill 原目录",
   "codex-config": "选择 Codex config.toml",
@@ -48,6 +49,7 @@ export class PrimarySourceChooser {
   constructor(readonly original: DesktopBridge) {
     this.bridge = {
       ...original,
+      chooseServerPackageDirectory: () => this.choose("server-package", () => original.chooseServerPackageDirectory()),
       chooseNativeMcpFile: (source) =>
         this.choose(source === "codex" ? "codex-mcp" : "claude-mcp", () => original.chooseNativeMcpFile(source)),
       chooseDirectory: () => this.choose("cwd", () => original.chooseDirectory()),
@@ -129,7 +131,7 @@ function Picker({
     [selected, setSelected] = useState<string>(),
     [busy, setBusy] = useState(true),
     [error, setError] = useState<string>();
-  const directory = purpose === "cwd" || purpose === "skill";
+  const directory = purpose === "server-package" || purpose === "cwd" || purpose === "skill";
   const load = async (next?: string, cursor?: string) => {
     const current = ++ticket.current;
     setBusy(true);

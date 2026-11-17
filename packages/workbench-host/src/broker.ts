@@ -1,3 +1,4 @@
+import { registerServerInstallHandlers } from "./server-install-handlers.js";
 import { isConversationTraceQuery } from "@cwb/runtime-core";
 import { agentSetupInput } from "./agent-setup-policy.js";
 import { conversationStartInput, conversationTitleInput } from "./conversation-start-policy.js";
@@ -66,6 +67,7 @@ export function createWorkbenchBroker(options: {
   };
   const groupRemoteSelections = new Map<string, RemoteDirectorySelection>();
   const selectedDirectories = new Set<string>();
+  const selectedServerPackages = new Set<string>();
   const selectedSkillDirectories = new Set<string>();
   const selectedCodexMcp = new Set<string>(),
     selectedClaudeMcp = new Set<string>(),
@@ -82,6 +84,7 @@ export function createWorkbenchBroker(options: {
     (method, path, body) => host.primarySourceRequest(method, path, body),
     {
       cwd: selectedDirectories,
+      "server-package": selectedServerPackages,
       skill: selectedSkillDirectories,
       "codex-config": selectedNativeConfigs,
       "codex-auth": selectedNativeAuthFiles,
@@ -91,9 +94,18 @@ export function createWorkbenchBroker(options: {
       "claude-mcp": selectedClaudeMcp,
     },
   );
+  const disposeInstalls = registerServerInstallHandlers(
+    handle,
+    host,
+    sources,
+    selectedServerPackages,
+    selectedSshIdentities,
+    choose,
+  );
   const onState = (state: DesktopState) => {
     if (state.status !== "ready") {
       sources.invalidate();
+      disposeInstalls.invalidate();
       authorizedImportPreviews.clear();
       authorizedChatgptPreviews.clear();
       authorizedClaudePreviews.clear();
@@ -383,6 +395,7 @@ export function createWorkbenchBroker(options: {
     actions: actions as ReadonlyMap<string, (value: unknown) => unknown>,
     close() {
       sources.invalidate();
+      disposeInstalls.invalidate();
       authorizedImportPreviews.clear();
       authorizedChatgptPreviews.clear();
       authorizedClaudePreviews.clear();
@@ -390,6 +403,7 @@ export function createWorkbenchBroker(options: {
       groupRemoteSelections.clear();
       host.off("state", onState);
       disposeRemotes();
+      disposeInstalls.close();
       actions.clear();
     },
   };

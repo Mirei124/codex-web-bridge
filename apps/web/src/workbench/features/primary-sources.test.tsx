@@ -29,6 +29,7 @@ it("keeps owned native selection and uses distinct fixed Server selections for e
   });
   render(<PrimarySourceDialog chooser={chooser} />);
   const cases = [
+    ["server-package", () => chooser.bridge.chooseServerPackageDirectory()],
     ["cwd", () => chooser.bridge.chooseDirectory()],
     ["skill", () => chooser.bridge.chooseSkillDirectory()],
     ["codex-config", () => chooser.bridge.chooseNativeEngineFile("config")],
@@ -50,16 +51,15 @@ it("keeps owned native selection and uses distinct fixed Server selections for e
       pending = choose();
     });
     await waitFor(() => expect(screen.getByLabelText("主 Server 来源目录")).toBeEnabled());
-    if (purpose !== "cwd" && purpose !== "skill") fireEvent.click(screen.getByRole("button", { name: "key · 文件" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: purpose === "cwd" || purpose === "skill" ? "选择此目录" : "选择此文件" }),
-    );
+    const directory = purpose === "server-package" || purpose === "cwd" || purpose === "skill";
+    if (!directory) fireEvent.click(screen.getByRole("button", { name: "key · 文件" }));
+    fireEvent.click(screen.getByRole("button", { name: directory ? "选择此目录" : "选择此文件" }));
     await act(async () => {
       expect(await pending!).toBe("/server/selected");
     });
     expect(bridge.selectPrimarySource).toHaveBeenLastCalledWith({
       purpose,
-      path: purpose === "cwd" || purpose === "skill" ? "/server" : "/server/key",
+      path: directory ? "/server" : "/server/key",
     });
   }
   expect(bridge.chooseDirectory).toHaveBeenCalledOnce();

@@ -329,24 +329,26 @@ if (!app.requestSingleInstanceLock()) {
         quit: () => quit.request(),
         choose: async (purpose) => {
           browserPresenter?.invalidate();
-          const directory = purpose === "cwd" || purpose === "skill";
+          const directory = purpose === "server-package" || purpose === "cwd" || purpose === "skill";
           const result = await dialog.showOpenDialog(window!, {
             title:
-              purpose === "cwd"
-                ? "选择工作目录"
-                : purpose === "skill"
-                  ? "选择 Skill 原目录"
-                  : purpose === "ssh-identity"
-                    ? "选择 SSH 本机身份文件"
-                    : purpose === "codex-mcp"
-                      ? "选择 Codex MCP 配置文件"
-                      : purpose === "claude-mcp"
-                        ? "选择 Claude MCP JSON 文件（通常为 ~/.claude.json）"
-                        : purpose === "codex-config"
-                          ? "选择原生 Codex config.toml"
-                          : purpose === "claude-config"
-                            ? "选择原生 Claude settings.json"
-                            : "选择原生 Codex auth.json",
+              purpose === "server-package"
+                ? "选择主 Server 正式五文件包目录"
+                : purpose === "cwd"
+                  ? "选择工作目录"
+                  : purpose === "skill"
+                    ? "选择 Skill 原目录"
+                    : purpose === "ssh-identity"
+                      ? "选择 SSH 本机身份文件"
+                      : purpose === "codex-mcp"
+                        ? "选择 Codex MCP 配置文件"
+                        : purpose === "claude-mcp"
+                          ? "选择 Claude MCP JSON 文件（通常为 ~/.claude.json）"
+                          : purpose === "codex-config"
+                            ? "选择原生 Codex config.toml"
+                            : purpose === "claude-config"
+                              ? "选择原生 Claude settings.json"
+                              : "选择原生 Codex auth.json",
             properties: directory
               ? ["openDirectory"]
               : purpose === "ssh-identity" || purpose === "codex-mcp" || purpose === "claude-mcp"
