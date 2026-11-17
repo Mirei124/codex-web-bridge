@@ -1,3 +1,5 @@
+import { ServerPackageTransfer } from "./server-package-transfer.js";
+export { ServerPackageTransfer, type PackageTransferSource, type TransferFile } from "./server-package-transfer.js";
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
 import { createServer, type Server, type Socket } from "node:net";
@@ -242,6 +244,19 @@ export class SshConnection implements RemoteExecutor {
       return await new Promise((resolve, reject) =>
         sftp.realpath(path, (error, value) => (error ? reject(error) : resolve(value))),
       );
+    } finally {
+      sftp.end();
+    }
+  }
+  async withServerPackageTransfer<T>(action: (transfer: ServerPackageTransfer) => Promise<T>): Promise<T> {
+    const client = this.requireClient();
+    const sftp = await new Promise<import("ssh2").SFTPWrapper>((resolve, reject) =>
+      client.sftp((error, value) =>
+        error ? reject(Error("Server package SFTP channel was not established.")) : resolve(value),
+      ),
+    );
+    try {
+      return await action(new ServerPackageTransfer(sftp));
     } finally {
       sftp.end();
     }
