@@ -55,6 +55,14 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw Error("not configured");
       },
     ),
+    localOwnedServerState: vi.fn<DesktopBridge["localOwnedServerState"]>(async () => ({
+      revision: 0,
+      desktop: { status: "stopped", ownership: "owned" },
+    })),
+    localOwnedServerCommand: vi.fn<DesktopBridge["localOwnedServerCommand"]>(async () => {
+      throw Error("Local fixture not configured");
+    }),
+    localOwnedServerReceipt: vi.fn<DesktopBridge["localOwnedServerReceipt"]>(async () => null),
     ...remoteTestBridge(),
     ...browserTestBridge(),
     workspaceEvents: vi.fn(

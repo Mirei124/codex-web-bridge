@@ -1,3 +1,4 @@
+import { RuntimeSession } from "./runtime-session.js";
 import { packagedResources, validatePackagedEnvironment } from "./packaged-resources.js";
 import { createWorkbenchBroker } from "@cwb/workbench-host";
 import { readServerDescriptor, serverConnectionArguments } from "./server-startup.js";
@@ -158,48 +159,65 @@ if (!app.requestSingleInstanceLock()) {
       let attachedCredentials = connectionDescriptor ? readServerDescriptor(connectionDescriptor) : undefined;
       const attached = !!attachedCredentials;
       const provideBrowser = !attached || !!localBrowserBindingDescriptor;
-      const browserBinary = provideBrowser
-        ? await browserExecutable(resources?.browserExecutable ?? process.env.CWB_AGENT_BROWSER_EXECUTABLE)
-        : undefined;
       const browserLayer = surface.layer;
-      const browserHost =
-        browserBinary && browserLayer
-          ? new BrowserHostController({ executable: browserBinary, parent: browserLayer.parent })
+      let browserHost: BrowserHostController | undefined;
+      const runtimeSession = new RuntimeSession(attached ? "attached" : "owned", async () => {
+        const binary = provideBrowser
+          ? await browserExecutable(resources?.browserExecutable ?? process.env.CWB_AGENT_BROWSER_EXECUTABLE)
           : undefined;
-      if (localBrowserBindingDescriptor && !browserHost)
-        throw Error("指定本机浏览器绑定需要可用的原生浏览器与展示环境。");
-      // Losing the trusted workbench removes the user's takeover surface; never leave old automation live.
+        if (!window || window.isDestroyed() || contents.isDestroyed())
+          throw Error("工作台窗口已关闭，不能创建新的本机宿主。");
+        const controller =
+          binary && browserLayer
+            ? new BrowserHostController({ executable: binary, parent: browserLayer.parent })
+            : undefined;
+        if (localBrowserBindingDescriptor && !controller)
+          throw Error("指定本机浏览器绑定需要可用的原生浏览器与展示环境。");
+        if (attached && !attachedCredentials) throw Error("原附着凭据已释放，不能回退为自有Server或隐式重新连接。");
+        const generationHost = attached
+          ? RuntimeHost.attach({
+              ...attachedCredentials!,
+              ...(localBrowserBindingDescriptor && controller
+                ? { localBrowserBinding: { descriptorPath: localBrowserBindingDescriptor, browserHost: controller } }
+                : {}),
+            })
+          : new RuntimeHost({
+              browserHost: controller,
+              ...(resources
+                ? { launch: { kind: "single-executable" as const, executable: resources.serverExecutable } }
+                : {
+                    nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
+                    serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
+                  }),
+              dataDirectory: join(app.getPath("userData"), desktopRuntimeDirectory),
+              tokenFile: join(app.getPath("userData"), desktopRuntimeDirectory, "local-token"),
+              codexExecutable: process.env.CWB_CODEX_EXECUTABLE,
+              claudeExecutable: process.env.CWB_CLAUDE_EXECUTABLE,
+            });
+        attachedCredentials = undefined;
+        const presenter = provideBrowser
+          ? new BrowserPresenter({
+              window,
+              workbench: contents,
+              layer: browserLayer,
+              page: (id) => controller?.page(id),
+              snapshot: (id) => generationHost.browserPage(id),
+            })
+          : undefined;
+        const untransition = controller?.onTransition((id) => presenter?.transition(id));
+        browserHost = controller;
+        browserPresenter = presenter;
+        return {
+          host: generationHost,
+          invalidatePresentation: () => presenter?.invalidate(),
+          closePresentation: async () => {
+            await presenter?.close();
+            untransition?.();
+          },
+        };
+      });
+      host = runtimeSession.facade;
       surface.onRendererLost(() => browserHost?.revoke());
-      host = attachedCredentials
-        ? RuntimeHost.attach({
-            ...attachedCredentials,
-            ...(localBrowserBindingDescriptor && browserHost
-              ? { localBrowserBinding: { descriptorPath: localBrowserBindingDescriptor, browserHost } }
-              : {}),
-          })
-        : new RuntimeHost({
-            browserHost,
-            ...(resources
-              ? { launch: { kind: "single-executable" as const, executable: resources.serverExecutable } }
-              : {
-                  nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
-                  serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
-                }),
-            dataDirectory: join(app.getPath("userData"), desktopRuntimeDirectory),
-            tokenFile: join(app.getPath("userData"), desktopRuntimeDirectory, "local-token"),
-            codexExecutable: process.env.CWB_CODEX_EXECUTABLE,
-            claudeExecutable: process.env.CWB_CLAUDE_EXECUTABLE,
-          });
-      attachedCredentials = undefined;
-      if (provideBrowser)
-        browserPresenter = new BrowserPresenter({
-          window,
-          workbench: contents,
-          layer: browserLayer,
-          page: (id) => browserHost?.page(id),
-          snapshot: (id) => host.browserPage(id),
-        });
-      browserHost?.onTransition((id) => browserPresenter!.transition(id));
       window.on("closed", () => {
         window = undefined;
         browserHost?.revoke();
@@ -369,7 +387,13 @@ if (!app.requestSingleInstanceLock()) {
         },
       });
       for (const [channel, action] of broker.actions) handle(channel, action);
-      registerBrowserHandlers(handle, host, browserPresenter);
+      handle("workbench:local-owned-server-state", (value) => {
+        if (value !== undefined) throw Object.assign(Error("本机状态不接受参数。"), { statusCode: 400 });
+        return runtimeSession.ownedState();
+      });
+      handle("workbench:local-owned-server-command", (value) => runtimeSession.ownedCommand(value));
+      handle("workbench:local-owned-server-receipt", (value) => runtimeSession.ownedReceipt(value));
+      registerBrowserHandlers(handle, host, () => browserPresenter);
       Menu.setApplicationMenu(
         Menu.buildFromTemplate([
           {

@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { DesktopState } from "@cwb/desktop-contracts";
+import type { DesktopState, OwnedServerState, OwnedServerCommand, OwnedServerReceipt } from "@cwb/desktop-contracts";
 import type { RuntimeHost } from "./runtime-host.js";
 export interface RuntimeGeneration {
   host: RuntimeHost;
@@ -66,8 +66,10 @@ export class RuntimeSession {
     const recovery = [
       "snapshot",
       "remoteHosts",
-      "remoteState",
-      "remoteOperations",
+      "remoteHostState",
+      "remoteHostOperations",
+      "connectRemoteHost",
+      "disconnectRemoteHost",
       "remoteRuntimeOperations",
       "remoteSnapshot",
       "stopRemoteHost",
@@ -98,6 +100,67 @@ export class RuntimeSession {
         throw Error("原本机服务代次已结束，结果需核对；不会在新实例重放。");
       return value;
     });
+  }
+  private readonly commands = new Map<string, OwnedServerReceipt>();
+  ownedState(): OwnedServerState {
+    return { revision: this.epoch, desktop: this.state() };
+  }
+  ownedReceipt(requestId: unknown): OwnedServerReceipt | null {
+    if (
+      typeof requestId !== "string" ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(requestId)
+    )
+      throw Object.assign(Error("本机操作ID无效。"), { statusCode: 400 });
+    const receipt = this.commands.get(requestId);
+    return receipt ? structuredClone(receipt) : null;
+  }
+  ownedCommand(input: unknown): OwnedServerReceipt {
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.keys(input).sort().join(",") !== "action,expectedRevision,requestId"
+    )
+      throw Object.assign(Error("本机生命周期参数无效。"), { statusCode: 400 });
+    const command = { ...(input as OwnedServerCommand) };
+    this.ownedReceipt(command.requestId);
+    if (
+      !Number.isSafeInteger(command.expectedRevision) ||
+      command.expectedRevision < 0 ||
+      !["start", "stop"].includes(command.action)
+    )
+      throw Object.assign(Error("本机生命周期参数无效。"), { statusCode: 400 });
+    if (this.ownership !== "owned") throw conflict("附着客户端不能停止或重启独立Server；请使用显式独立服务管理。");
+    if (this.commands.has(command.requestId)) throw conflict("原操作已存在，请只读核对，不重复执行。");
+    if (command.expectedRevision !== this.epoch) throw conflict("本机服务代次已变化，请刷新状态后再操作。");
+    if (this.starting || this.stopping) throw conflict("本机生命周期操作仍在进行，请只读核对。");
+    if (command.action === "start" && this.current && !this.closed)
+      throw conflict("原服务尚未确认关闭，不能重复启动。");
+    const receipt: OwnedServerReceipt = { ...command, state: "sending" };
+    this.commands.set(command.requestId, receipt);
+    const task = command.action === "start" ? this.start() : this.stop();
+    void task
+      .then(
+        () => {
+          this.commands.set(command.requestId, { ...command, state: "confirmed", result: this.ownedState() });
+        },
+        (error) => {
+          this.commands.set(command.requestId, {
+            ...command,
+            state: "unknown",
+            result: this.ownedState(),
+            message: error instanceof Error ? error.message : "本机生命周期结果未确认，请核对原状态。",
+          });
+        },
+      )
+      .finally(() => {
+        while (this.commands.size > 200) {
+          const first = this.commands.keys().next().value!;
+          if (this.commands.get(first)?.state === "sending") break;
+          this.commands.delete(first);
+        }
+      });
+    return structuredClone(receipt);
   }
   private failed(error: unknown): unknown {
     this.phase = "failed";

@@ -98,3 +98,20 @@ The image contains the complete workbench, reviewed Server and native browser
 helper, without a system Node requirement. Codex/Claude CLIs/login remain external.
 macOS DMG follows later. The runtime index excludes main itself to avoid a circular
 hash: outer release hashes verify the final main/AppImage.
+
+Source Electron exposes **本机 Server 管理** even when its primary connection is
+not ready. Its owned Server can be explicitly stopped while keeping the management
+window open, then restarted only after the original Server, browser IPC and native
+presentation have confirmed closure. Each restart constructs a new RuntimeHost,
+Controller and Presenter generation; late IO/events and old source grants cannot
+cross that boundary. Failed stop or presentation cleanup keeps the original object
+available for strict retry and prevents starting a replacement.
+
+The fixed main-only owned state/command/receipt methods use an expected lifecycle
+revision and original UUID. Reads never replay a lifecycle command; duplicate IDs
+are rejected. These bounded receipts belong to the current Electron process, not
+to a remote Server or browser localStorage. Ordinary attached disconnect continues
+to leave its independent Server and tasks running. App exit still strictly closes
+its owned Server. Independent local-primary installation/management is a separate
+checkpoint; this owned path does not turn an HTTP address into local authority or
+pretend the embedded executable is a complete five-file installation source.

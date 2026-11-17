@@ -161,3 +161,50 @@ it("installs single-flight before a synchronous state listener reenters start an
   await ending;
   expect(a.host.stop).toHaveBeenCalledTimes(1);
 });
+it("keeps original command IDs readable and rejects duplicate/CAS/malformed lifecycle intents", async () => {
+  const a = generation("a"),
+    b = generation("b"),
+    factory = vi.fn().mockResolvedValueOnce(a.entry).mockResolvedValueOnce(b.entry),
+    session = new RuntimeSession("owned", factory);
+  await session.facade.start();
+  const command = {
+    requestId: "00000000-0000-4000-8000-000000000001",
+    expectedRevision: session.ownedState().revision,
+    action: "stop" as const,
+  };
+  expect(session.ownedCommand(command).state).toBe("sending");
+  expect(() => session.ownedCommand(command)).toThrow(expect.objectContaining({ statusCode: 409 }));
+  await session.facade.stop();
+  await Promise.resolve();
+  expect(session.ownedReceipt(command.requestId)).toMatchObject({
+    state: "confirmed",
+    result: { desktop: { status: "stopped" } },
+  });
+  expect(() =>
+    session.ownedCommand({ ...command, requestId: "00000000-0000-4000-8000-000000000002", action: "start" }),
+  ).toThrow(expect.objectContaining({ statusCode: 409 }));
+  expect(() => session.ownedCommand({ ...command, extra: true })).toThrow(expect.objectContaining({ statusCode: 400 }));
+  session.ownedCommand({
+    ...command,
+    requestId: "00000000-0000-4000-8000-000000000003",
+    expectedRevision: session.ownedState().revision,
+    action: "start",
+  });
+  await session.facade.start();
+  await Promise.resolve();
+  expect(session.ownedState().desktop.instanceId).toBe("b");
+  expect(factory).toHaveBeenCalledTimes(2);
+  await session.facade.stop();
+});
+it("retains only the existing remote recovery routes after a remote-only stop failure", async () => {
+  const a = generation("a"),
+    session = new RuntimeSession("owned", async () => a.entry);
+  await session.facade.start();
+  a.host.state = () => ({ status: "failed", ownership: "owned", serviceOnline: true, remoteRecoveryOnly: true });
+  a.host.stop.mockRejectedValueOnce(new RuntimeStopError("remote only", true));
+  (a.host as unknown as Record<string, unknown>).remoteHostState = vi.fn(async () => ({ phase: "unknown" }));
+  await expect(session.facade.stop()).rejects.toThrow("remote only");
+  expect(await session.facade.remoteHostState("host")).toEqual({ phase: "unknown" });
+  await expect(session.facade.createAgent({ id: "a", engine: "codex" })).rejects.toMatchObject({ statusCode: 409 });
+  await session.facade.stop();
+});

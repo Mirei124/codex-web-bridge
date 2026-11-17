@@ -257,7 +257,12 @@ export async function startDashboard(options: {
             throw new RequestError(400, "Unknown fixed operation");
           const action = session.broker.actions.get(`workbench:${input.operation}`);
           if (!action && (Object.values(workbenchOperations) as string[]).includes(input.operation))
-            throw new RequestError(409, "独立 Server 浏览器宿主尚未接入，不能借用前端浏览器代替。");
+            throw new RequestError(
+              409,
+              input.operation.startsWith("local-")
+                ? "本机Server管理仅当前Electron可用，Dashboard不能控制浏览器所在设备。"
+                : "独立 Server 浏览器宿主尚未接入，不能借用前端浏览器代替。",
+            );
           if (!action || input.operation === "quit") throw new RequestError(400, "Unknown fixed operation");
           if (action.length === 0 && Object.hasOwn(input, "input"))
             throw new RequestError(400, "This operation accepts no input");

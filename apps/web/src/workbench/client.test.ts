@@ -101,3 +101,27 @@ it("projects a device project event without changing conversations or accepting 
     applyRuntimeEvent(after, { sequence: 2, event: { type: "project.updated", project: { ...project, revision: 1 } } }),
   ).toBe(after);
 });
+it("fences an old snapshot while an owned restart loads a new instance", async () => {
+  const { bridge, states, emit } = makeBridge();
+  bridge.state.mockResolvedValue({ status: "ready", ownership: "owned", instanceId: "a" });
+  const old = deferred<RuntimeSnapshot>();
+  bridge.snapshot.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ ...emptySnapshot(), sequence: 3 });
+  const client = new WorkbenchClient(bridge),
+    close = client.start();
+  await flush();
+  for (const listener of states) listener({ status: "stopping", ownership: "owned", instanceId: "a" });
+  expect(client.getState().snapshot).toBeUndefined();
+  emit({
+    sequence: 999,
+    event: { type: "conversation.updated", conversation: { id: "retired", agentId: "a", cwd: "/old" } },
+  });
+  for (const listener of states) listener({ status: "stopped", ownership: "owned" });
+  for (const listener of states) listener({ status: "ready", ownership: "owned", instanceId: "b" });
+  await flush();
+  expect(bridge.snapshot).toHaveBeenCalledTimes(2);
+  old.resolve({ ...emptySnapshot(), sequence: 888 });
+  await flush();
+  expect(client.getState().snapshot?.sequence).toBe(3);
+  expect(client.getState().snapshot?.conversations).toEqual([]);
+  close();
+});

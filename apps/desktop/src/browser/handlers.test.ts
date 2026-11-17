@@ -139,3 +139,23 @@ it("allows only frame-bound native teardown after authority loss so old presenta
     panelNonce: "original-nonce",
   });
 });
+it("uses the current presenter and rejects a late result from its retired object", async () => {
+  const handlers = new Map<string, (value: unknown, frame: string) => unknown>();
+  let resolve!: (value: unknown) => void;
+  const old = { metadata: vi.fn(() => new Promise((done) => (resolve = done))) },
+    fresh = { metadata: vi.fn(async () => ({ current: true })) };
+  let presenter = old as any;
+  const host = { state: () => ({ status: "ready", browserControl: "native", instanceId: "runtime" }) };
+  registerBrowserHandlers(
+    (key, action) => handlers.set(key, action),
+    host as any,
+    () => presenter,
+  );
+  const pending = handlers.get("workbench:browser-page-metadata")!("agent", "frame") as Promise<unknown>;
+  presenter = fresh;
+  resolve({ retired: true });
+  const error = await pending.catch((error) => error);
+  expect(error).toBeInstanceOf(Error);
+  expect(error.statusCode).toBeUndefined();
+  expect(await handlers.get("workbench:browser-page-metadata")!("agent", "frame")).toEqual({ current: true });
+});

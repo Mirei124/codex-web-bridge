@@ -1,3 +1,5 @@
+import { OwnedServerClient } from "./features/local-server/client";
+import { LocalServerPage } from "./features/local-server/page";
 import { primaryTraceSource } from "./features/traces/sources";
 import { AgentSetupClient } from "./features/agent-setup/client";
 import { QuickConversationClient } from "./features/quick-conversation/client";
@@ -97,6 +99,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
     groupId?: string;
     nonce: number;
   }>();
+  const ownedServerClient = useMemo(() => new OwnedServerClient(bridge), [bridge]);
   const devicesClient = useMemo(() => new DevicesClient(bridge), [bridge]);
   const engineConfigurationsClient = useMemo(() => new EngineConfigurationsClient(bridge), [bridge]);
   const resourceClient = useMemo(() => new ResourceClient(bridge), [bridge]);
@@ -125,6 +128,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
     | "project"
     | "project-editor"
     | "project-conversation"
+    | "local-server"
     | "devices"
     | "groups"
     | "welcome"
@@ -249,15 +253,17 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   const status =
     desktop.status === "starting"
       ? "正在连接"
-      : desktop.status === "stopping"
-        ? "正在停止"
-        : desktop.status === "failed"
-          ? "连接已断开"
-          : snapshot?.healthy === false
-            ? "服务需要检查"
-            : desktop.ownership === "attached"
-              ? "独立 Server 已连接"
-              : "本机服务已连接";
+      : desktop.status === "stopped"
+        ? "本机服务已停止"
+        : desktop.status === "stopping"
+          ? "正在停止"
+          : desktop.status === "failed"
+            ? "连接已断开"
+            : snapshot?.healthy === false
+              ? "服务需要检查"
+              : desktop.ownership === "attached"
+                ? "独立 Server 已连接"
+                : "本机服务已连接";
   return (
     <div
       className={`workbench ${mode === "browser" ? "browser-workbench" : ""}`}
@@ -349,6 +355,15 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
         <Button type="button" variant={mode === "groups" ? "secondary" : "ghost"} onClick={() => setMode("groups")}>
           群聊
         </Button>
+        {clientKind === "electron" && (
+          <Button
+            type="button"
+            variant={mode === "local-server" ? "secondary" : "ghost"}
+            onClick={() => setMode("local-server")}
+          >
+            本机 Server 管理
+          </Button>
+        )}
         <Button type="button" variant={mode === "devices" ? "secondary" : "ghost"} onClick={() => setMode("devices")}>
           设备
         </Button>
@@ -625,6 +640,9 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
             onConfigure={() => setMode("engine-configurations")}
           />
         )}
+        {clientKind === "electron" && mode === "local-server" && (
+          <LocalServerPage client={ownedServerClient} desktop={desktop} active />
+        )}
         <DevicesPage
           client={devicesClient}
           requested={deviceRequest}
@@ -690,6 +708,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
         />
         {mode === "preferences" ||
         mode === "groups" ||
+        mode === "local-server" ||
         mode === "devices" ||
         mode === "cron" ||
         mode === "engine-configurations" ? null : mode === "browser" ? (

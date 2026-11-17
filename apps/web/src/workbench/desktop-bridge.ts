@@ -4,6 +4,9 @@ import type { DesktopBridge, DesktopBridgeWire } from "@cwb/desktop-contracts";
 
 export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
   return {
+    localOwnedServerState: (...args) => unwrap(wire.localOwnedServerState(...args)),
+    localOwnedServerCommand: (...args) => unwrap(wire.localOwnedServerCommand(...args)),
+    localOwnedServerReceipt: (...args) => unwrap(wire.localOwnedServerReceipt(...args)),
     primarySourceList: (...args) => unwrap(wire.primarySourceList(...args)),
     selectPrimarySource: (...args) => unwrap(wire.selectPrimarySource(...args)),
 

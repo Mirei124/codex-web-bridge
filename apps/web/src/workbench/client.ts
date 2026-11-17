@@ -70,6 +70,7 @@ export class WorkbenchClient {
   private disposers: Array<() => void> = [];
   private buffered: RuntimeEventEnvelope[] = [];
   private refreshPending?: Promise<void>;
+  private runtimeEpoch = 0;
   constructor(readonly bridge: DesktopBridge) {}
   getState = (): WorkbenchState => this.state;
   subscribe = (listener: () => void) => {
@@ -84,15 +85,20 @@ export class WorkbenchClient {
     let stateVersion = 0;
     this.disposers = [
       this.bridge.onRuntimeEvent((event) => {
-        if (!this.active || generation !== this.generation) return;
+        if (
+          !this.active ||
+          generation !== this.generation ||
+          this.state.desktop.status === "stopping" ||
+          this.state.desktop.status === "stopped"
+        )
+          return;
         if (!this.state.snapshot || this.refreshPending) this.buffered.push(event);
         if (this.state.snapshot) this.set({ ...this.state, snapshot: applyRuntimeEvent(this.state.snapshot, event) });
       }),
       this.bridge.onState((desktop) => {
         stateVersion++;
         if (!this.active || generation !== this.generation) return;
-        this.set({ ...this.state, desktop });
-        if (desktop.status === "ready") void this.refresh();
+        this.desktop(desktop);
       }),
     ];
     const before = stateVersion;
@@ -100,8 +106,7 @@ export class WorkbenchClient {
       .state()
       .then((desktop) => {
         if (!this.active || generation !== this.generation || stateVersion !== before) return;
-        this.set({ ...this.state, desktop });
-        if (desktop.status === "ready") void this.refresh();
+        this.desktop(desktop);
       })
       .catch((error) => {
         if (generation === this.generation) this.report(error);
@@ -115,18 +120,32 @@ export class WorkbenchClient {
       this.disposers = [];
     };
   }
+  private desktop(desktop: DesktopState) {
+    const previous = this.state.desktop;
+    const changed =
+      (previous.instanceId !== undefined && previous.instanceId !== desktop.instanceId) ||
+      ((desktop.status === "stopping" || desktop.status === "stopped") && previous.status !== desktop.status);
+    if (changed) {
+      this.runtimeEpoch++;
+      this.refreshPending = undefined;
+      this.buffered = [];
+      this.set({ desktop });
+    } else this.set({ ...this.state, desktop });
+    if (desktop.status === "ready") void this.refresh();
+  }
   refresh(): Promise<void> {
     if (this.refreshPending) return this.refreshPending;
-    const generation = this.generation;
+    const generation = this.generation,
+      epoch = this.runtimeEpoch;
     const pending = Promise.resolve().then(async () => {
       try {
         let snapshot = await this.bridge.snapshot();
-        if (!this.active || generation !== this.generation) return;
+        if (!this.active || generation !== this.generation || epoch !== this.runtimeEpoch) return;
         for (const event of this.buffered) snapshot = applyRuntimeEvent(snapshot, event);
         this.buffered = [];
         this.set({ ...this.state, snapshot, error: undefined });
       } catch (error) {
-        if (generation === this.generation) this.report(error);
+        if (generation === this.generation && epoch === this.runtimeEpoch) this.report(error);
       } finally {
         if (this.refreshPending === pending) this.refreshPending = undefined;
       }

@@ -7,13 +7,13 @@
 
 一个编码 Agent 串行实现，Root 独立评审和验收，每个独立绿色检查点提交。
 
-| 批次 | 原条目  | 目标                                                                                            | 状态                        |
-| ---- | ------- | ----------------------------------------------------------------------------------------------- | --------------------------- |
-| A    | 1、2、3 | 执行设备原生配置默认路径、首次导入引导、默认 Agent/工作目录、直接输入新会话、自动标题与手动改名 | 主 Server 完成，worker 见 D |
-| B    | 5、8、9 | 首开资源登记、引用 `~/.agents/skills`、Codex/Claude MCP 初始化与后续导入、启动提示词资源管理    | 已完成并联合验收            |
-| C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 主/worker会话完成并联合验收 |
-| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1/D2完成，D3/D4待实施      |
-| E    | 7       | 同机 Electron 浏览器多标签、人工打开操作后交给 Agent                                            | 待实施                      |
+| 批次 | 原条目  | 目标                                                                                            | 状态                          |
+| ---- | ------- | ----------------------------------------------------------------------------------------------- | ----------------------------- |
+| A    | 1、2、3 | 执行设备原生配置默认路径、首次导入引导、默认 Agent/工作目录、直接输入新会话、自动标题与手动改名 | 主 Server 完成，worker 见 D   |
+| B    | 5、8、9 | 首开资源登记、引用 `~/.agents/skills`、Codex/Claude MCP 初始化与后续导入、启动提示词资源管理    | 已完成并联合验收              |
+| C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 主/worker会话完成并联合验收   |
+| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1/D2完成，D3进行中、D4待实施 |
+| E    | 7       | 同机 Electron 浏览器多标签、人工打开操作后交给 Agent                                            | 待实施                        |
 
 ## 行为约束与验收
 
@@ -487,3 +487,44 @@ D3 先实现代次/生命周期底座，再 Electron-main 离线独立管理固�
 本批先使用用户显式选择的外部 Linux x64 正式五文件包；当前 AppImage 内部 executable
 不是完整安装源，不拼凑原始声明。不在 Electron main 加载 SQLite，不把 token/本机绑定
 路径或凭据回传 renderer；Dashboard 不获离线本机管理能力。macOS 安装/打包仍另行验证。
+
+### D3a：自有 Server 停止留窗口与代次重启（2026-11-17）
+
+决定已通过`3a6afda`更新AGENTS与产品记录。`334a135`的RuntimeSession提供稳定main-only
+facade，内部每次start创建新RuntimeHost/Controller/Presenter，strict stop成功前不替换原对象。
+`9a86f5e`进一步覆盖同步native invalidate抛错与state监听重入：先安装single-flight再广播，
+失败有可重试failed状态，不停留在伪stopping或重复spawn。prepare期间stop也保留实际新对象
+供原close重试，不吞清理失败。remoteOnly错误不会在普通owned stop中被自动转换成强制退出。
+
+main真实接入async代次factory，固定startup ownership；attached凭据消费后不可落回owned。
+Browser handlers每次捕获当前Presenter并在异步回执后核对对象/实例/能力，旧操作不能影响新页。
+旧gen事件/IO被fence，Node broker来源授权在stopping时清空；仅保留既有remote-only核对与停止
+固定方法，不放宽普通写入。WorkbenchClient清掉旧snapshot flight/buffer，旧回执不覆盖新实例。
+
+Electron侧栏“本机Server管理”不依赖主Server ready，自有状态/command/receipt是trustedFrame
+固定IPC，带原UUID与expected lifecycle revision；重复/CAS请求拒绝，主界面不直接操作任意PID、
+路径或HTTP服务。按钮stop留窗口，失败仍原host可重试；确认stopped后按钮start重建新实例。
+原请求回执只在当前Electron进程内有界保留，读回不重放；Dashboard隐藏入口且固定RPC409，
+普通attached不会获owned停止权限。app退出仍strict关闭owned；未加入Electron SQLite/native SDK。
+
+现代Web指导实际重新search/retrieve forms/accessibility，完整1006行与此前逐行读取版本字节
+一致，复用对应语义、状态和错误反馈。页面复用现workspace-header/agent-configuration-content/
+agent-document-editor布局，未另起主题。Node生命周期/Host/BrowserHandler4文件33条、
+Web4文件29条和Dashboard30条、Desktop/Dashboard源build与全仓types通过；最终布局后聚焦UI/
+client9条通过。当前未重打发行包，独立primary安装/管理仍为D3b。
+
+Root `/tmp/cwb-runtime-session-root.mjs` 真实Node子Server/合成HOME验证single-flight、Agent
+持久化→stop锁移除且writes409→start新instance/原数据保留，再stop与presentation清理计数。
+实际Electron45.2.3/preload/UI验证：stop立即sending到confirmed/stopped，CDP窗口仍活，停态
+writes/duplicate均409；停态reload可进入管理页，按钮start新instance且原Agent保留，拒写未创建
+幽灵Agent，native能力恢复。最终UmkBVH2m两轮UI stop/start均存活，布局截图
+`/tmp/cwb-local-owned-layout-stopped-root.png`已查看；浅深停态截图
+`/tmp/cwb-local-owned-stopped-light-root.png`、`/tmp/cwb-local-owned-stopped-dark-root.png`已看。
+显式点击退出后observer记录exitCode0/signalnull、before-quit/will-quit/quit且errorDialogs0。
+未证实的首夹具提前结束没有当作产品finding，最终smoke无autoquit复现。
+
+Root `/tmp/cwb-local-attached-coordinator-root.mjs` 极简真实Electron验证独立primary连接保持
+attached/browser readonly，owned stop跨preload409，profile无runtime-owned-v1、无owned fallback。
+UI退出code0且无错误对话框，原primary HTTP identity实例与Agent不变，再由Root严格stop。
+本批全部自有Electron/Server/profile/CDP/tmp已清理。D3a仅完成owned生命周期与可达入口；
+D3b独立LocalServerManager/外部完整五文件安装与独立primary启停、D4/E仍未完成。

@@ -1,3 +1,5 @@
+import type { LocalServerBridge } from "./local-server.js";
+export * from "./local-server.js";
 export { workbenchOperations } from "./operations.js";
 import type { PrimarySourceBridge } from "./primary-sources.js";
 export * from "./primary-sources.js";
@@ -86,7 +88,13 @@ export interface AgentDocuments {
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
 export interface DesktopBridge
-  extends PrimarySourceBridge, RemoteDesktopBridge, BrowserDesktopBridge, ProjectDesktopBridge, WorkspaceDesktopBridge {
+  extends
+    LocalServerBridge,
+    PrimarySourceBridge,
+    RemoteDesktopBridge,
+    BrowserDesktopBridge,
+    ProjectDesktopBridge,
+    WorkspaceDesktopBridge {
   workbenchPreferences(): Promise<{
     preferences: import("@cwb/runtime-core").WorkbenchPreferences;
     nativeDefaults: import("@cwb/runtime-core").NativeConfigurationDefaults;

@@ -28,22 +28,35 @@ const id = (value: unknown): string => {
 export function registerBrowserHandlers(
   handle: (channel: string, action: (value: unknown, frame: string) => unknown) => void,
   host: Pick<RuntimeHost, "state" | "confirmBrowserReview" | "takeOverBrowser" | "finishBrowser" | "reconcileBrowser">,
-  presenter?: BrowserPresenter,
+  presenter?: BrowserPresenter | (() => BrowserPresenter | undefined),
 ): void {
+  const current = () => (typeof presenter === "function" ? presenter() : presenter);
   const register = handle;
   handle = (channel, action) =>
     register(channel, (value, frame) => {
       // Teardown may only hide an already-owned frame/nonce; it cannot show or input a page.
       const teardown = channel === "workbench:cancel-browser-panel" || channel === "workbench:hide-browser-panel";
-      if (!presenter || (!teardown && host.state().browserControl !== "native"))
+      const captured = current();
+      const initial = captured && !teardown ? host.state() : undefined;
+      const instanceId = initial?.instanceId;
+      if (!captured || (!teardown && initial?.browserControl !== "native"))
         throw Object.assign(Error("当前客户端只能读取浏览器状态；人工操作和网页显示仅允许可信本机提供者。"), {
           statusCode: 409,
         });
-      return action(value, frame);
+      const result = action(value, frame);
+      return Promise.resolve(result).then((value) => {
+        if (
+          captured !== current() ||
+          (!teardown && (instanceId !== host.state().instanceId || host.state().browserControl !== "native"))
+        )
+          throw Error("原浏览器宿主代次已结束，结果待核对；不会在新页面重放。");
+        return value;
+      });
     });
   const view = () => {
-    if (!presenter) return invalid("浏览器展示不可用。");
-    return presenter;
+    const selected = current();
+    if (!selected) return invalid("浏览器展示不可用。");
+    return selected;
   };
   handle("workbench:confirm-browser-review", (value) => {
     const input = object(value, ["agentId", "requestId", "fingerprint"]);
