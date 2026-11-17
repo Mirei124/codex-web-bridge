@@ -21,6 +21,25 @@ export interface LocalServerBridge {
   localOwnedServerState(): Promise<OwnedServerState>;
   localOwnedServerCommand(input: OwnedServerCommand): Promise<OwnedServerReceipt>;
   localOwnedServerReceipt(requestId: string): Promise<OwnedServerReceipt | null>;
+  localServerDetect(after?: string): Promise<LocalServerDetection>;
+  localServerChoosePackage(): Promise<LocalPackageSelection | undefined>;
+  localServerInstallPreview(selectionId: string): Promise<LocalInstallPreview>;
+  localServerInstall(input: { previewId: string; requestId: string }): Promise<LocalServerOperation>;
+  localServerStatus(installId: string): Promise<LocalServiceStatus>;
+  localServerCommand(input: {
+    requestId: string;
+    installId: string;
+    action: "start" | "stop";
+    expectedInstanceId?: string;
+  }): Promise<LocalServerOperation>;
+  localServerReceipt(requestId: string): Promise<LocalServerOperation | null>;
+  localServerOperations(input: {
+    kind: "install" | "service";
+    after?: string;
+  }): Promise<{ operations: LocalServerOperation[]; next?: string }>;
+  localServerInspect(
+    installId: string,
+  ): Promise<{ installId: string; directory: string; source: import("@cwb/runtime-core").ServerPackageSummary }>;
 }
 
 export interface LocalServiceStatus {

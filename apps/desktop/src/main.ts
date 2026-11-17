@@ -1,4 +1,6 @@
 import { RuntimeSession } from "./runtime-session.js";
+import { LocalServerManager } from "./local-server/manager.js";
+import { registerLocalServerHandlers } from "./local-server/handlers.js";
 import { packagedResources, validatePackagedEnvironment } from "./packaged-resources.js";
 import { createWorkbenchBroker } from "@cwb/workbench-host";
 import { readServerDescriptor, serverConnectionArguments } from "./server-startup.js";
@@ -46,6 +48,7 @@ let browserPresenter: BrowserPresenter | undefined;
 let mayExit = false;
 let host: RuntimeHost;
 let quit: QuitController;
+let localManager: LocalServerManager | undefined;
 const showMessageBox = (options: MessageBoxOptions) => {
   browserPresenter?.invalidate();
   return window && !window.isDestroyed() ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
@@ -96,6 +99,7 @@ if (!app.requestSingleInstanceLock()) {
             })
           ).response === 1,
         stop: async () => {
+          await localManager?.sealAndDrain();
           await host?.stop();
           await browserPresenter?.close();
           await BrowserInputShield.closeOwned();
@@ -106,6 +110,7 @@ if (!app.requestSingleInstanceLock()) {
           app.quit();
         },
         failed: async (error) => {
+          localManager?.resumeAfterCancelledQuit();
           dialog.showErrorBox("未能确认资源已关闭", error instanceof Error ? error.message : "请重试退出。");
         },
       });
@@ -145,6 +150,8 @@ if (!app.requestSingleInstanceLock()) {
       });
       window = surface.window;
       const contents = surface.contents;
+      localManager = new LocalServerManager(dataDirectory);
+      contents.on("did-start-navigation", () => localManager?.revokeAllSources());
       contents.setWindowOpenHandler(() => ({ action: "deny" }));
       contents.on("will-navigate", (event) => event.preventDefault());
       contents.on("will-attach-webview", (event) => event.preventDefault());
@@ -217,11 +224,15 @@ if (!app.requestSingleInstanceLock()) {
         };
       });
       host = runtimeSession.facade;
-      surface.onRendererLost(() => browserHost?.revoke());
+      surface.onRendererLost(() => {
+        browserHost?.revoke();
+        localManager?.revokeAllSources();
+      });
       window.on("closed", () => {
         window = undefined;
         browserHost?.revoke();
         void Promise.allSettled([
+          localManager!.sealAndDrain(),
           host.stop(),
           (async () => {
             await browserPresenter?.close();
@@ -273,6 +284,7 @@ if (!app.requestSingleInstanceLock()) {
           return answer.response === 1;
         },
         stop: async () => {
+          await localManager!.sealAndDrain();
           await host.stop();
           await browserPresenter?.close();
           await surface!.closeContents();
@@ -309,13 +321,17 @@ if (!app.requestSingleInstanceLock()) {
             defaultId: 0,
             cancelId: 0,
           });
-          if (choice.response !== 1) return "stay";
+          if (choice.response !== 1) {
+            localManager!.resumeAfterCancelledQuit();
+            return "stay";
+          }
           await host.detachRemotesAndStop();
           await browserPresenter?.close();
           await surface!.closeContents();
           return "exit";
         },
         failed: async (error) => {
+          localManager!.resumeAfterCancelledQuit();
           window?.restore();
           await showMessageBox({
             type: "error",
@@ -393,6 +409,14 @@ if (!app.requestSingleInstanceLock()) {
       });
       handle("workbench:local-owned-server-command", (value) => runtimeSession.ownedCommand(value));
       handle("workbench:local-owned-server-receipt", (value) => runtimeSession.ownedReceipt(value));
+      registerLocalServerHandlers(handle, localManager, async () => {
+        browserPresenter?.invalidate();
+        const result = await dialog.showOpenDialog(window!, {
+          title: "选择此 Electron 执行设备上的正式 Server 五文件包目录",
+          properties: ["openDirectory"],
+        });
+        return result.canceled ? undefined : result.filePaths[0];
+      });
       registerBrowserHandlers(handle, host, () => browserPresenter);
       Menu.setApplicationMenu(
         Menu.buildFromTemplate([
@@ -419,6 +443,7 @@ if (!app.requestSingleInstanceLock()) {
       dialog.showErrorBox("无法启动工作台", error instanceof Error ? error.message : "桌面初始化失败");
       const cleanup = await Promise.allSettled([
         (async () => {
+          await localManager?.sealAndDrain();
           await host?.stop();
           await browserPresenter?.close();
           await BrowserInputShield.closeOwned();

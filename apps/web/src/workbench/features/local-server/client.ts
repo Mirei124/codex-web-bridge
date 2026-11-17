@@ -1,3 +1,4 @@
+import { IndependentServerClient } from "./independent-client";
 import type { DesktopBridge, OwnedServerState, OwnedServerReceipt } from "@cwb/desktop-contracts";
 import { randomId } from "../../random-id";
 import { errorMessage } from "../../client";
@@ -16,7 +17,10 @@ export class OwnedServerClient {
   private listeners = new Set<() => void>();
   private reads = 0;
   private receiptReads = 0;
-  constructor(readonly bridge: DesktopBridge) {}
+  readonly independent: IndependentServerClient;
+  constructor(readonly bridge: DesktopBridge) {
+    this.independent = new IndependentServerClient(bridge);
+  }
   getState = () => this.value;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);

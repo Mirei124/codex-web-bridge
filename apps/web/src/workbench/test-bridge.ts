@@ -55,6 +55,31 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw Error("not configured");
       },
     ),
+    localServerDetect: vi.fn<DesktopBridge["localServerDetect"]>(async () => ({
+      platform: "linux",
+      architecture: "x64",
+      supported: true,
+      programs: {},
+      installations: [],
+    })),
+    localServerChoosePackage: vi.fn<DesktopBridge["localServerChoosePackage"]>(async () => undefined),
+    localServerInstallPreview: vi.fn<DesktopBridge["localServerInstallPreview"]>(async () => {
+      throw Error("Local manager fixture not configured");
+    }),
+    localServerInstall: vi.fn<DesktopBridge["localServerInstall"]>(async () => {
+      throw Error("Local manager fixture not configured");
+    }),
+    localServerStatus: vi.fn<DesktopBridge["localServerStatus"]>(async () => {
+      throw Error("Local manager fixture not configured");
+    }),
+    localServerCommand: vi.fn<DesktopBridge["localServerCommand"]>(async () => {
+      throw Error("Local manager fixture not configured");
+    }),
+    localServerReceipt: vi.fn<DesktopBridge["localServerReceipt"]>(async () => null),
+    localServerOperations: vi.fn<DesktopBridge["localServerOperations"]>(async () => ({ operations: [] })),
+    localServerInspect: vi.fn<DesktopBridge["localServerInspect"]>(async () => {
+      throw Error("Local manager fixture not configured");
+    }),
     localOwnedServerState: vi.fn<DesktopBridge["localOwnedServerState"]>(async () => ({
       revision: 0,
       desktop: { status: "stopped", ownership: "owned" },

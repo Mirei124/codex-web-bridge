@@ -473,3 +473,28 @@ it("binds one canonical public browser origin and HTTPS cookies without trusting
     await f.close();
   }
 });
+
+it("never exposes Electron local-management capabilities through authenticated Dashboard RPC", async () => {
+  const f = await fixture();
+  try {
+    const session = await f.login();
+    for (const operation of [
+      "local-server-detect",
+      "local-server-choose-package",
+      "local-server-install-preview",
+      "local-server-install",
+      "local-server-status",
+      "local-server-command",
+      "local-server-receipt",
+      "local-server-operations",
+      "local-server-inspect",
+    ]) {
+      const response = await f.post("/api/rpc", { operation }, session);
+      expect(response.status).toBe(409);
+      expect(await response.text()).not.toContain(secret);
+    }
+    expect(f.calls).toBe(0);
+  } finally {
+    await f.close();
+  }
+});

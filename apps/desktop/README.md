@@ -112,9 +112,9 @@ revision and original UUID. Reads never replay a lifecycle command; duplicate ID
 are rejected. These bounded receipts belong to the current Electron process, not
 to a remote Server or browser localStorage. Ordinary attached disconnect continues
 to leave its independent Server and tasks running. App exit still strictly closes
-its owned Server. Independent local-primary installation/management is a separate
-checkpoint; this owned path does not turn an HTTP address into local authority or
-pretend the embedded executable is a complete five-file installation source.
+its owned Server. Independent local-primary management below stays separate; this
+owned path does not turn an HTTP address into local authority or pretend the
+embedded executable is a complete five-file installation source.
 
 The main-process `LocalServerManager` is separate from the currently connected
 workbench. On Linux x64 it accepts an explicitly selected external formal Server
@@ -132,6 +132,12 @@ an unknown start can be inspected and stopped with a **new** operation ID withou
 rewriting the original result. Closing this manager drains local copy/CLI tasks and
 does not stop its independent daemon. Records use private immutable intent/outcome
 files; Electron main does not load SQLite or expose Server tokens/local binding
-paths. The internal API is not yet a renderer installation UI. macOS local Server
+paths. The Electron-only management page now exposes a native directory chooser,
+preview/confirm copy, persisted operation records and explicit file/status/start/stop
+buttons through fixed trusted-frame IPC. It remains usable after owned stop or a
+failed upstream connection. Merely opening the page, choosing an installation or
+polling records does not execute the package. A Server status read is an explicit
+CLI action; a receipt or historical copy confirmation is not current service health.
+Dashboard has no such local-management RPC capability. macOS local Server
 installation remains unsupported, and the current AppImage executable alone is not
 a complete formal five-file source. No release artifact is rebuilt by this change.

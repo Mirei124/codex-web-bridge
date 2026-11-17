@@ -1459,3 +1459,23 @@ Root 独立核对官方 runner 文档与三个 Actions release/tag 对应 commit
 首轮负例误改 cat 路径，修正为精确 upload 路径后复验通过；不是 Mac 执行证据。
 全仓格式与相关本地检查已通过，依赖/锁文件未增加。本轮没有推送或触发 GitHub CI，
 后续由用户手动执行后评估真实 Mac 结果，再推进受审 Mac 基底、CLI 和 DMG 打包。
+
+## 试用优化 D3：本机 Server 管理源码检查点（2026-11-17）
+
+用户明确允许停止owned Server后保留Electron管理窗口，再显式重启。D3a以可替换代次的
+RuntimeSession保留固定窄桥，strict原Server/browser/Presenter/IPC关闭成功才stopped，新start
+创建新host；旧IO/来源不跨代次，失败保留原对象重试，不用普通stop代替quit的特殊恢复语义。
+实际Electron两轮停启/数据保留/新instance、plain attached不fallback/退出不stop独立服务均绿。
+
+D3b的Node-main独立LocalServerManager与Electron-only界面在主Server离线时仍可用。Linux x64
+用户明确选择外部正式五文件，逐项校验后独占复制、manifest-last、原声明不改；不自动下载、
+安装引擎或执行包。独立primary使用专用profile，显式status/start/instance-fenced stop；
+receipt/index不重放，状态/命令不将token或私有绑定路径交renderer。退出收完本地任务但独立
+服务继续，owned正常quit仍严格停止；Dashboard不获得本机管理能力。
+
+Root真实105MiB原正式包CLI和生产Electron/preload/UI验证复制、显式primary启停、无自动
+连接，以及实际UI退出exit0后同独立instance存活，再按expectedInstance严格stop清理。
+原生文件对话框路径由fixture选择，不冒称物理点击；命令反馈UX修正由真实组件回归和build
+验证。详见[试用优化D3](trial-refinement.md)。本批仅源码检查点，未重打现Linux三类发行包；
+AppImage现有单binary不被当作完整安装包。macOS CLI/DMG尚未实现/验收，已提供的Darwin
+arm64机器与手动CI流程不等于Mac发行成功。D4/E仍待后续，不追加Memory或跨设备浏览器范围。

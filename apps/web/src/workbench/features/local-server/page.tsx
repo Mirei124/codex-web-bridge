@@ -1,3 +1,4 @@
+import { IndependentServerPanel } from "./independent-page";
 import { useEffect, useId, useSyncExternalStore } from "react";
 import type { DesktopState } from "@cwb/desktop-contracts";
 import type { OwnedServerClient } from "./client";
@@ -119,6 +120,7 @@ export function LocalServerPage({
             </p>
           )}
         </section>
+        <IndependentServerPanel client={client.independent} active={active} />
       </div>
     </section>
   );

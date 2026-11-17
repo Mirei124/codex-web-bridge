@@ -7,13 +7,13 @@
 
 一个编码 Agent 串行实现，Root 独立评审和验收，每个独立绿色检查点提交。
 
-| 批次 | 原条目  | 目标                                                                                            | 状态                          |
-| ---- | ------- | ----------------------------------------------------------------------------------------------- | ----------------------------- |
-| A    | 1、2、3 | 执行设备原生配置默认路径、首次导入引导、默认 Agent/工作目录、直接输入新会话、自动标题与手动改名 | 主 Server 完成，worker 见 D   |
-| B    | 5、8、9 | 首开资源登记、引用 `~/.agents/skills`、Codex/Claude MCP 初始化与后续导入、启动提示词资源管理    | 已完成并联合验收              |
-| C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 主/worker会话完成并联合验收   |
-| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1/D2完成，D3进行中、D4待实施 |
-| E    | 7       | 同机 Electron 浏览器多标签、人工打开操作后交给 Agent                                            | 待实施                        |
+| 批次 | 原条目  | 目标                                                                                            | 状态                        |
+| ---- | ------- | ----------------------------------------------------------------------------------------------- | --------------------------- |
+| A    | 1、2、3 | 执行设备原生配置默认路径、首次导入引导、默认 Agent/工作目录、直接输入新会话、自动标题与手动改名 | 主 Server 完成，worker 见 D |
+| B    | 5、8、9 | 首开资源登记、引用 `~/.agents/skills`、Codex/Claude MCP 初始化与后续导入、启动提示词资源管理    | 已完成并联合验收            |
+| C    | 4       | 消息复制/引用、折叠推理和工具、真实推理档位、按回合的轨迹与时间线                               | 主/worker会话完成并联合验收 |
+| D    | 6、10   | 远端二进制路径探测、Linux Server 上传安装、本机/远端启动停止管理                                | D1/D2/D3完成，D4待实施      |
+| E    | 7       | 同机 Electron 浏览器多标签、人工打开操作后交给 Agent                                            | 待实施                      |
 
 ## 行为约束与验收
 
@@ -555,3 +555,37 @@ duplicate409且无额外CLI；sealAndDrain后新manager读同实例仍活；wron
 fresh status后新ID严格stop到confirmed/stopped。profile含空格，CLI使用合成HOME/TMP，无模型
 调用，全部daemon/profile/tmp严格关闭清理。未重打发行包。D3b完整Electron管理UI仍待下一块；
 D4与E不在此检查点完成范围。
+
+### D3b2：Electron 离线独立管理窄桥与界面（2026-11-17）
+
+在`8f7fb93`后端上接通固定trustedFrame main/preload方法。专用原生目录选择器只选择当前
+Electron设备上的外部完整五文件；不接受renderer直接提交路径。chooser开始前捕获来源代次，
+导航/renderer失联/退出撤权后迟到选择不生效，授权不与主Server或SSH来源混用。普通主Server
+不在线或owned已stopped时管理页仍可达；Dashboard隐藏入口，全部9个新local管理RPC认证后
+仍409，不建立第二套SSH凭据库或在Electron载入SQLite。
+
+页面明确区分owned与固定profile的独立primary。选择安装、检测、复制、索引/receipt轮询及
+文件核对只做FS，不运行包内程序。只有用户显式读取服务状态/启动/停止才执行已验证CLI；
+安装不自动启动/连接当前工作区。状态读取是观察，不把历史confirmed当当前健康。命令提交后
+清除先前状态、禁用启停，按钮旁aria status显示原sending/confirmed/unknown及原ID；必须显式
+重新读取状态才能再操作，不自动执行status。此处修复实际GUI发现的“start已确认但仍显示旧
+stopped、反馈藏在折叠历史”问题；新增组件回归及最终build通过，未重复同体积GUI夹具。
+
+客户端按每ID读版本合并索引/原回执，迟ACK或旧index不降级新confirmed。未知请求结束编辑仍
+保留原ID记录，not_found不证明未执行，不自动重发。记录支持固定分页；原始写入结果与显式
+当前状态区分。退出先seal/drain本地任务/固定CLI，保留独立daemon；收尾失败留窗口可核对，
+即使outcome写失败也先收完status子进程，取消退出后恢复管理操作并撤销旧来源授权。
+
+Root `/tmp/cwb-local-full-ui-coordinator-root.mjs`真实Electron45.2.3/preload/UI完成：先停owned
+但管理窗口仍活；专用chooser选择原正式105MiB包、预览确认复制、记录恢复、显式status/start
+到primary ready，owned仍stopped且未自动连接。原生文件对话框选择由受控fixture替代物理点击，
+不称OS文件选择输入验收。实际UI退出按钮使Electron exit0，随后fresh Manager读独立primary
+同instance仍活，再按expectedInstance严格stop并清理profile。CDP在真实退出时关闭属于预期，
+父进程退出码实证成功；命名CDP session与全部自有进程/临时资源均清理。
+
+最终相关Web3文件13条、Desktop5文件27条、Dashboard3文件31条通过，Desktop/Dashboard
+源码构建、Web最终构建与类型检查通过；最终资产`workbench-g7b298KZ.js`、
+`desktop-RBC_inPO.js`、`dashboard-B6WykQuz.js`，CSS仍`workbench-GvVEEHTS.css`。
+D3a/b完成的范围为源码Electron owned可停后重建、Linux x64外部完整五文件安装及独立primary
+显式管理；当前AppImage的单binary不被伪装成安装源，本批没有重打发行包。macOS安装/DMG仍
+未完成，用户可用Mac只读环境不等于已完成Mac交付；D4 worker首聊联通及E浏览器tabs另批推进。

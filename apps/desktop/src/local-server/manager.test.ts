@@ -297,3 +297,38 @@ it("never executes a corrupted install, rejects symlink roots and unsupported pl
     new LocalServerManager(f.root, { platform: "darwin", architecture: "arm64" }).selectPackage(f.source, "a"),
   ).rejects.toMatchObject({ statusCode: 422 });
 });
+
+it("drains outstanding status children even when outcome persistence fails and can recover after cancelled quit", async () => {
+  const f = await fixture();
+  let startDone!: (value: string) => void, statusDone!: (value: string) => void, entered!: () => void;
+  const statusEntered = new Promise<void>((done) => (entered = done));
+  let statusCalls = 0;
+  const runner = vi.fn(async (_path: string, args: readonly string[]) => {
+    if (args[1] === "start") return new Promise<string>((done) => (startDone = done));
+    if (++statusCalls === 1) return reply("status", { phase: "stopped", cron: "suspended" });
+    entered();
+    return new Promise<string>((done) => (statusDone = done));
+  });
+  const manager = new LocalServerManager(f.root, { runner }),
+    installed = await install(manager, f.source);
+  vi.spyOn(manager.ledger, "finish").mockRejectedValue(Error("private-fs-diagnostic"));
+  const operation = await manager.command({ requestId: randomUUID(), installId: installed.requestId, action: "start" });
+  const reading = manager.status(installed.requestId);
+  await statusEntered;
+  let finished = false;
+  const closing = manager.sealAndDrain().catch((error: Error) => {
+    finished = true;
+    return error;
+  });
+  startDone(reply("start", ready));
+  await new Promise((done) => setTimeout(done, 10));
+  expect(finished).toBe(false);
+  statusDone(reply("status", ready));
+  await reading;
+  const error = await closing;
+  expect(error?.message).toContain("收尾回执未确认");
+  expect(error?.message).not.toContain("private-fs");
+  expect((await manager.receipt(operation.requestId))?.state).toBe("unknown");
+  expect(() => manager.resumeAfterCancelledQuit()).not.toThrow();
+  await expect(manager.selectPackage(f.source, "new-frame")).resolves.toHaveProperty("selectionId");
+});

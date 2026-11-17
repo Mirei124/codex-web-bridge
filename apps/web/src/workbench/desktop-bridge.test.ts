@@ -114,3 +114,17 @@ it("preserves browser navigation unknown outcomes and fixed takeover identities 
   ).rejects.toMatchObject({ statusCode: 409 });
   expect(takeOverBrowser).toHaveBeenCalledOnce();
 });
+
+it("keeps independent local management CAS/errors across the isolated wire without inventing write rejection", async () => {
+  const wire = {
+    localServerCommand: async () => copied({ ok: false, message: "实例变化，未发送停止", statusCode: 409 }),
+    localServerInstall: async () => copied({ ok: false, message: "原复制回执未知" }),
+  } as unknown as DesktopBridgeWire;
+  const bridge = connectDesktopBridge(wire);
+  await expect(
+    bridge.localServerCommand({ requestId: "id", installId: "install", action: "stop", expectedInstanceId: "old" }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  await expect(bridge.localServerInstall({ previewId: "preview", requestId: "id" })).rejects.not.toHaveProperty(
+    "statusCode",
+  );
+});

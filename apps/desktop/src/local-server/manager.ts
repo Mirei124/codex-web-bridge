@@ -58,6 +58,7 @@ export class LocalServerManager {
   private readonly selections = new Map<string, Grant>();
   private readonly previews = new Map<string, Preview>();
   private readonly ownerEpochs = new Map<string, number>();
+  private sourceEpoch = 0;
   private active?: { requestId?: string; promise: Promise<unknown> };
   private sealed = false;
   private readonly statusReads = new Set<Promise<LocalServiceStatus>>();
@@ -98,6 +99,15 @@ export class LocalServerManager {
     for (const map of [this.selections, this.previews])
       for (const [key, item] of map) if (item.owner === owner) map.delete(key);
   }
+  sourceContext(owner: string) {
+    return `${this.sourceEpoch}:${this.ownerEpochs.get(owner) ?? 0}`;
+  }
+  revokeAllSources() {
+    this.sourceEpoch++;
+    this.ownerEpochs.clear();
+    this.selections.clear();
+    this.previews.clear();
+  }
   private async exclusive<T>(task: () => Promise<T>): Promise<T> {
     this.writable();
     if (this.active) reject("已有本机管理操作进行中，请核对原回执。", 409);
@@ -137,14 +147,18 @@ export class LocalServerManager {
     // Keep lifecycle ownership without an unhandled rejection; drain still observes failure.
     void slot.promise.catch(() => {});
   }
-  async selectPackage(path: string, owner: string): Promise<LocalPackageSelection> {
+  async selectPackage(
+    path: string,
+    owner: string,
+    context = this.sourceContext(owner),
+  ): Promise<LocalPackageSelection> {
     this.writable();
     this.prune();
     if (!absolute(path) || !owner || this.selections.size >= 100)
       reject("请重新通过本机专用目录选择器选择完整五文件包。", 400);
-    const epoch = this.ownerEpochs.get(owner) ?? 0;
+    if (context !== this.sourceContext(owner)) reject("本机来源授权已失效。", 409);
     const source = await validateServerPackage(path);
-    if (this.sealed || (this.ownerEpochs.get(owner) ?? 0) !== epoch) reject("本机来源授权已失效。", 409);
+    if (this.sealed || context !== this.sourceContext(owner)) reject("本机来源授权已失效。", 409);
     const selectionId = randomUUID();
     this.selections.set(selectionId, { owner, source, expires: Date.now() + 600000 });
     return { selectionId, path, source: summary(source) };
@@ -381,10 +395,18 @@ export class LocalServerManager {
   }
   async sealAndDrain() {
     this.sealed = true;
-    this.selections.clear();
-    this.previews.clear();
+    this.revokeAllSources();
     // This drains only local copy / CLI children, never stops an independent daemon.
-    while (this.active) await this.active.promise;
+    let failed = false;
+    while (this.active) {
+      const result = await Promise.allSettled([this.active.promise]);
+      if (result.some((item) => item.status === "rejected")) failed = true;
+    }
     await Promise.allSettled(this.statusReads);
+    if (failed) throw Error("本机管理任务收尾回执未确认；保留原记录，请核对后重试退出。");
+  }
+  resumeAfterCancelledQuit() {
+    if (this.active || this.statusReads.size) reject("本机任务仍在收尾，不能恢复管理操作。", 409);
+    this.sealed = false;
   }
 }
