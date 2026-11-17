@@ -167,6 +167,62 @@ it("enforces the exact runtime instance before native mutations even with the ri
     ).json().instanceId,
   ).toBe(service.instanceId);
 });
+it("reads only instance-bound trace pages, redacts text without rewriting native identities and rejects malformed remote DTOs", async () => {
+  const f = await setup("fixture-ssh-password");
+  f.store.createAgent({ id: "trace-agent", engine: "codex" });
+  f.store.createConversation({ id: "trace-conversation", agentId: "trace-agent", cwd: f.directory });
+  f.store.createExecution({
+    id: "trace-execution",
+    conversationId: "trace-conversation",
+    agentId: "trace-agent",
+    input: "fixture",
+    status: "completed",
+    attempts: 1,
+  });
+  f.store.traces.save(
+    {
+      conversationId: "trace-conversation",
+      agentId: "trace-agent",
+      executionId: "trace-execution",
+      attempt: 1,
+      nativeThreadId: "thread-fixture-ssh-password",
+      nativeTurnId: "turn",
+      itemId: "item",
+      revision: 1,
+      kind: "reasoning",
+      state: "completed",
+      text: "visible fixture-ssh-password",
+      observedAt: new Date().toISOString(),
+      truncatedFields: [],
+    },
+    "trace-event",
+  );
+  const page = await f.manager.runtimeConversationTraces(f.hostId, f.instanceId, "trace-conversation");
+  expect(page.items[0]?.item.nativeThreadId).toBe("thread-fixture-ssh-password");
+  expect(page.items[0]?.item.text).toBe("visible [已隐藏]");
+  expect(() => f.manager.runtimeConversationTraces(f.hostId, randomUUID(), "trace-conversation")).toThrow(
+    "设备已断开或实例已变化",
+  );
+  expect(() =>
+    f.manager.runtimeConversationTraces(f.hostId, f.instanceId, "trace-conversation", { limit: 101 }),
+  ).toThrow();
+  const response = await f.app.inject({
+    url: `/remote-hosts/${f.hostId}/runtime/conversations/trace-conversation/traces?instanceId=${f.instanceId}&extra=1`,
+    headers: { authorization: `Bearer ${f.token}` },
+  });
+  expect(response.statusCode).toBe(400);
+  const original = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) =>
+    String(input).includes("/traces?")
+      ? new Response(JSON.stringify({ ...page, private: "forbidden" }), {
+          headers: { "content-type": "application/json" },
+        })
+      : original(input, init),
+  );
+  await expect(f.manager.runtimeConversationTraces(f.hostId, f.instanceId, "trace-conversation")).rejects.toMatchObject(
+    { statusCode: 502 },
+  );
+});
 it("runs a real HTTP directory-granted workspace while keeping credentials and message bodies off the local journal", async () => {
   const { manager, hostId, instanceId, directory, store, managerDir } = await setup(),
     agentId = randomUUID(),

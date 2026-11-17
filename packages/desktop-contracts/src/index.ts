@@ -101,6 +101,9 @@ export interface DesktopBridge
   startConversation(
     input: import("@cwb/runtime-core").ConversationStartInput,
   ): Promise<import("@cwb/runtime-core").ConversationStartReceipt>;
+  conversationTraces(
+    input: import("@cwb/runtime-core").ConversationTraceQuery,
+  ): Promise<import("@cwb/runtime-core").TracePage>;
   conversationStartReceipt(id: string): Promise<import("@cwb/runtime-core").ConversationStartReceipt>;
   renameConversation(input: import("@cwb/runtime-core").ConversationTitleInput): Promise<Conversation>;
   groups(): Promise<Group[]>;

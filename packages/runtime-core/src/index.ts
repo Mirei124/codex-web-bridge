@@ -9,6 +9,7 @@ export * from "./engine-configuration-contracts.js";
 
 export * from "./native-contracts.js";
 export * from "./trace-contracts.js";
+export * from "./trace-page.js";
 export * from "./resource-contracts.js";
 export * from "./resource-discovery.js";
 export * from "./resource-imports.js";

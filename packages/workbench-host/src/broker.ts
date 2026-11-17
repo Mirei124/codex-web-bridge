@@ -1,3 +1,4 @@
+import { isConversationTraceQuery } from "@cwb/runtime-core";
 import { agentSetupInput } from "./agent-setup-policy.js";
 import { conversationStartInput, conversationTitleInput } from "./conversation-start-policy.js";
 import { PrimarySources } from "./primary-sources.js";
@@ -125,6 +126,10 @@ export function createWorkbenchBroker(options: {
     selectedSshIdentities,
   );
   handle("workbench:state", () => host.state());
+  handle("workbench:conversation-traces", (value) => {
+    if (!isConversationTraceQuery(value)) throw Object.assign(Error("轨迹读取参数无效。"), { statusCode: 400 });
+    return host.conversationTraces(value);
+  });
   handle("workbench:snapshot", () => host.snapshot());
   handle("workbench:setup-agent", (value) => host.setupAgent(agentSetupInput(value)));
   handle("workbench:agent-setup-receipt", (value) => host.agentSetupReceipt(executionId(value)));

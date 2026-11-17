@@ -1,3 +1,4 @@
+import { isConversationTraceQuery } from "@cwb/runtime-core";
 import { remoteCronInput } from "./remote-cron-policy.js";
 import { remoteEngineInput } from "./remote-engine-policy.js";
 import { remoteAgentDocumentsInput, remoteAgentDocumentSaveInput } from "./remote-agent-documents-policy.js";
@@ -207,6 +208,14 @@ export function registerRemoteHandlers(
   handle("workbench:remote-agent-engine-configuration", (value) =>
     host.remoteAgentEngineConfiguration(remoteTargetInput(value, "binding")),
   );
+  handle("workbench:remote-conversation-traces", (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      throw Object.assign(Error("远端轨迹参数无效。"), { statusCode: 400 });
+    const { hostId, instanceId, ...query } = value as Record<string, unknown>;
+    remoteTargetInput({ hostId, instanceId }, "snapshot");
+    if (!isConversationTraceQuery(query)) throw Object.assign(Error("轨迹读取参数无效。"), { statusCode: 400 });
+    return host.remoteConversationTraces({ hostId: hostId as string, instanceId: instanceId as string, ...query });
+  });
   handle("workbench:remote-execution", (value) => host.remoteExecution(remoteTargetInput(value, "execution")));
   handle("workbench:remote-runtime-operations", (value) =>
     host.remoteRuntimeOperations(remoteTargetInput(value, "operations")),

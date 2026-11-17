@@ -71,6 +71,21 @@ it("persists only exact active trace identities with pre-storage redaction and m
   callbacks.onTrace!({ ...base, input: "duplicate must not replace" });
   const page = f.service.tracePage("c");
   expect(page.items).toHaveLength(1);
+  const read = await f.app.inject({ url: "/conversations/c/traces?executionId=e&limit=1", headers });
+  expect(read.statusCode).toBe(200);
+  expect(read.json().items).toHaveLength(1);
+  expect((await f.app.inject({ url: "/conversations/c/traces?url=/snapshot", headers })).statusCode).toBe(400);
+  expect((await f.app.inject({ url: "/conversations/c/traces?after=-1", headers })).statusCode).toBe(400);
+  expect((await f.app.inject({ url: "/conversations/c/traces?executionId=missing", headers })).statusCode).toBe(404);
+  expect(
+    (
+      await f.app.inject({
+        url: "/conversations/c/traces",
+        headers: { ...headers, "content-length": "1" },
+        payload: "x",
+      })
+    ).statusCode,
+  ).toBe(400);
   const item = page.items[0]!.item;
   expect(item).toMatchObject({
     conversationId: "c",

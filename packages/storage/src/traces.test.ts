@@ -29,6 +29,35 @@ function fixture(path = ":memory:") {
   store.createExecution({ id: "e", conversationId: "c", agentId: "a", input: "start", status: "running", attempts: 1 });
   return store;
 }
+it("bounds a multi-execution page by transfer bytes without losing the remaining cursor range", () => {
+  const store = fixture();
+  try {
+    for (let e = 0; e < 3; e++) {
+      const executionId = `large-${e}`;
+      store.createExecution({
+        id: executionId,
+        conversationId: "c",
+        agentId: "a",
+        input: "fixture",
+        status: "completed",
+        attempts: 1,
+      });
+      for (let i = 0; i < 10; i++)
+        store.traces.save(
+          { ...base, executionId, itemId: `item-${i}`, input: "i ".repeat(15000), output: "o ".repeat(30000) },
+          `event-${i}`,
+        );
+    }
+    const first = store.traces.page("c", { limit: 100 });
+    expect(first.hasMore).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(first))).toBeLessThan(2 * 1024 * 1024);
+    const rest = store.traces.page("c", { limit: 100, after: first.sequence, through: first.snapshotSequence });
+    expect(rest.hasMore).toBe(false);
+    expect(first.items.length + rest.items.length).toBe(30);
+  } finally {
+    store.close();
+  }
+});
 it("deduplicates event/item identities, keeps originals on conflicts and preserves status-only completion details", () => {
   const store = fixture();
   try {

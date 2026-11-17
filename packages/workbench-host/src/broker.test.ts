@@ -14,6 +14,34 @@ class Host extends WorkbenchApiClient {
     return (await this.request(method, path, body)) as T;
   }
 }
+it("exposes only fixed trace reads and rejects unrecognized scope fields before dispatch", async () => {
+  const host = new Host(),
+    broker = createWorkbenchBroker({ host, quit: vi.fn() });
+  const call = (channel: string, input: unknown) =>
+    Promise.resolve().then(() => broker.actions.get("workbench:" + channel)!(input));
+  const hostId = "00000000-0000-4000-8000-000000000001",
+    instanceId = "00000000-0000-4000-8000-000000000002";
+  try {
+    await call("conversation-traces", { conversationId: "c", after: 5, limit: 20 });
+    expect(host.request).toHaveBeenLastCalledWith("GET", "/conversations/c/traces?after=5&limit=20", undefined);
+    await call("remote-conversation-traces", { hostId, instanceId, conversationId: "c", through: 9 });
+    expect(host.request).toHaveBeenLastCalledWith(
+      "GET",
+      `/remote-hosts/${hostId}/runtime/conversations/c/traces?instanceId=${instanceId}&through=9`,
+      undefined,
+    );
+    host.request.mockClear();
+    await expect(call("conversation-traces", { conversationId: "c", url: "/snapshot" })).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    await expect(
+      call("remote-conversation-traces", { hostId, instanceId, conversationId: "c", after: -1 }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(host.request).not.toHaveBeenCalled();
+  } finally {
+    broker.close();
+  }
+});
 it("isolates each broker's directory authorization and disposes all session state listeners", async () => {
   const host = new Host(),
     a = createWorkbenchBroker({ host, quit: vi.fn() }),

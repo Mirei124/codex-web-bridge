@@ -209,8 +209,15 @@ export class TraceLedger {
         `SELECT l.limited FROM runtime_trace_limits l JOIN runtime_executions e ON e.id=l.execution_id WHERE e.conversation_id=?${query.executionId ? " AND l.execution_id=?" : ""}`,
       )
       .all(...parameters) as { limited: number }[];
-    const selected = rows.slice(0, limit),
-      hasMore = rows.length > limit;
+    const selected: typeof rows = [];
+    let bytes = 0;
+    for (const row of rows.slice(0, limit)) {
+      const size = Buffer.byteLength(row.payload, "utf8") + 100;
+      if (bytes + size > 2 * 1024 * 1024) break;
+      selected.push(row);
+      bytes += size;
+    }
+    const hasMore = rows.length > selected.length;
     return {
       conversationId,
       ...(query.executionId ? { executionId: query.executionId } : {}),

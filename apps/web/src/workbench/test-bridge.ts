@@ -318,6 +318,17 @@ export function makeBridge(snapshot = emptySnapshot()) {
     startConversation: vi.fn<DesktopBridge["startConversation"]>(async () => {
       throw Error("not configured");
     }),
+    conversationTraces: vi.fn<DesktopBridge["conversationTraces"]>(async (input) => ({
+      conversationId: input.conversationId,
+      ...(input.executionId ? { executionId: input.executionId } : {}),
+      items: [],
+      after: input.after ?? 0,
+      sequence: input.through ?? input.after ?? 0,
+      snapshotSequence: input.through ?? input.after ?? 0,
+      hasMore: false,
+      limited: false,
+      availability: "unavailable",
+    })),
     conversationStartReceipt: vi.fn<DesktopBridge["conversationStartReceipt"]>(async () => ({ state: "not_found" })),
     renameConversation: vi.fn<DesktopBridge["renameConversation"]>(async (input) => ({
       id: input.conversationId,

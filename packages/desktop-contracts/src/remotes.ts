@@ -46,6 +46,9 @@ export interface RemoteRequest extends RemoteTarget {
   requestId: string;
 }
 export interface RemoteDesktopBridge {
+  remoteConversationTraces(
+    input: RemoteTarget & import("@cwb/runtime-core").ConversationTraceQuery,
+  ): Promise<import("@cwb/runtime-core").TracePage>;
   remoteCronSnapshot(input: RemoteTarget): Promise<CronSnapshot>;
   remoteCronManualReceipt(
     input: RemoteTarget & { planId: string; manualRequestId: string },

@@ -92,6 +92,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     setupAgent: (...args) => unwrap(wire.setupAgent(...args)),
     agentSetupReceipt: (...args) => unwrap(wire.agentSetupReceipt(...args)),
     startConversation: (...args) => unwrap(wire.startConversation(...args)),
+    conversationTraces: (...args) => unwrap(wire.conversationTraces(...args)),
     conversationStartReceipt: (...args) => unwrap(wire.conversationStartReceipt(...args)),
     renameConversation: (...args) => unwrap(wire.renameConversation(...args)),
     workbenchPreferences: (...args) => unwrap(wire.workbenchPreferences(...args)),

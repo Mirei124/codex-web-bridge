@@ -182,6 +182,9 @@ export function remoteTestBridge() {
     remoteAgentEngineConfiguration: vi.fn<RemoteDesktopBridge["remoteAgentEngineConfiguration"]>(async () => {
       throw new Error("Remote fixture not configured");
     }),
+    remoteConversationTraces: vi.fn<RemoteDesktopBridge["remoteConversationTraces"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
     remoteExecution: vi.fn<RemoteDesktopBridge["remoteExecution"]>(async () => {
       throw new Error("Remote fixture not configured");
     }),

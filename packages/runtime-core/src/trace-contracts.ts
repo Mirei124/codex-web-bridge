@@ -57,6 +57,15 @@ export interface TracePage {
   readonly limited: boolean;
   readonly availability: "recorded" | "unavailable";
 }
+export interface TraceQuery {
+  executionId?: string;
+  after?: number;
+  limit?: number;
+  through?: number;
+}
+export interface ConversationTraceQuery extends TraceQuery {
+  conversationId: string;
+}
 export const traceIdentityText = (value: unknown): value is string =>
   typeof value === "string" &&
   value.length > 0 &&

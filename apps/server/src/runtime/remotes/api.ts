@@ -1,3 +1,4 @@
+import { traceHttpInput, noTraceBody } from "../trace-api.js";
 import { sourceKind } from "../engine-configuration/sources.js";
 import type { WorkspaceQuery } from "./workspace-replies.js";
 import type { FastifyInstance } from "fastify";
@@ -24,6 +25,15 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       id: { type: "string", pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
     },
   };
+  app.get<{ Params: { id: string; conversationId: string }; Querystring: { instanceId?: string } }>(
+    "/remote-hosts/:id/runtime/conversations/:conversationId/traces",
+    { preValidation: noTraceBody },
+    async (request) => {
+      if (!uuid(request.params.id) || !uuid(request.query.instanceId)) throw new RemoteError("远端实例无效。", 400);
+      const { conversationId, ...query } = traceHttpInput(request.params.conversationId, request.query, ["instanceId"]);
+      return remotes.runtimeConversationTraces(request.params.id, request.query.instanceId, conversationId, query);
+    },
+  );
   app.get("/remote-hosts", async () => remotes.list());
   app.post<{ Body: unknown }>("/remote-hosts/preview", async (request) => remotes.preview(request.body));
   app.post<{ Body: unknown }>("/remote-hosts/confirm", async (request) => {

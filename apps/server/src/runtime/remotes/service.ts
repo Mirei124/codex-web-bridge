@@ -1,5 +1,9 @@
+import { normalizeTrace } from "../traces.js";
 import {
   canonicalServerOrigin,
+  isConversationTraceQuery,
+  isTracePage,
+  type TraceQuery,
   isNativeResourceDiscovery,
   isNativeMcpImportReceipt,
   isNativeMcpImportRecords,
@@ -1253,6 +1257,53 @@ export class RemoteHostService {
           throw new RemoteError("远端配置绑定格式无效。", 502);
         return value;
       },
+    );
+  }
+  runtimeConversationTraces(hostId: string, instanceId: string, conversationId: string, query: TraceQuery = {}) {
+    if (!isConversationTraceQuery({ conversationId, ...query })) throw new RemoteError("轨迹读取参数无效。", 400);
+    const params = new URLSearchParams(
+      Object.entries(query)
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value]) => [key, String(value)]),
+    );
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/conversations/${encodeURIComponent(conversationId)}/traces?${params}`,
+      (value, session) => {
+        if (
+          !isTracePage(value) ||
+          value.conversationId !== conversationId ||
+          value.executionId !== query.executionId ||
+          value.after !== (query.after ?? 0) ||
+          (query.through !== undefined && value.snapshotSequence !== query.through)
+        )
+          throw new RemoteError("远端轨迹响应无效。", 502);
+        const items = value.items.map(({ sequence, item }) => {
+          const { firstObservedAt, observedAt, truncatedFields, conversationId, agentId, ...observation } = item;
+          const safe = normalizeTrace(
+            { ...observation, eventId: "remote-read" },
+            { conversationId, agentId },
+            (text) =>
+              redact(text, [...session.secrets, ...(session.password ? [session.password] : [])], "text") as string,
+          );
+          return {
+            sequence,
+            item: {
+              ...safe,
+              firstObservedAt,
+              observedAt,
+              truncatedFields: [...new Set([...truncatedFields, ...safe.truncatedFields])],
+            },
+          };
+        });
+        const result = { ...value, items };
+        if (!isTracePage(result)) throw new RemoteError("远端轨迹响应超限。", 502);
+        return result;
+      },
+      "GET",
+      undefined,
+      "file",
     );
   }
   runtimeExecution(hostId: string, instanceId: string, executionId: string) {

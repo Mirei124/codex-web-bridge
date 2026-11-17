@@ -1,4 +1,5 @@
 import { nativeConfigurationDefaults } from "./workbench-preferences.js";
+import { registerTraceApi } from "./trace-api.js";
 import { listSshIdentitySources, selectSshIdentitySource } from "./ssh-identity-sources.js";
 import { registerGroupWorkerApi } from "./groups/worker-api.js";
 import { registerGroupApi } from "./groups/api.js";
@@ -136,6 +137,7 @@ export function buildRuntimeApi({
   );
   registerEngineConfigurationApi(app, service);
   registerResourceApi(app, service);
+  registerTraceApi(app, service);
   registerRemoteApi(app, service.remotes);
   registerGroupApi(app, service.groups);
   if (localBrowserControlCapability !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(localBrowserControlCapability))

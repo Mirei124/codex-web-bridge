@@ -287,3 +287,18 @@ Codex 32条通过、2条原生 opt-in 跳过；Claude17条通过、1条原生 op
 真实 printf 工具的 input/output、完成状态和时间来源经 Server 写入 SQLite 验证通过；服务与
 临时目录严格清理。此项不等同真实模型 thinking 流验收，后者尚未单独执行。C3固定读取桥
 和C4界面仍待实现，旧发行包没有更新。
+
+### C3a：固定分页读取通路（2026-11-17）
+
+主 Server 增加固定 GET `/conversations/:conversationId/traces`，worker 增加原设备实例绑定的
+固定代理。Electron preload、共享 Node broker、Dashboard 操作表及 Web 窄桥已联通
+`conversationTraces`/`remoteConversationTraces`；不开放任意路径请求。查询字段、身份、游标、
+GET 正文及远端完整 DTO 严格验证，未知字段不会由 AJV 静默丢弃。worker 仅对正文再次遮蔽
+连接凭据，不改写 thread/turn/item 身份。页数上限100，单页另有2MiB预算与继续游标，适配
+既有有界传输。
+
+Server 相关2文件61条、Storage8文件26条、core5文件22条、broker8条通过；Server/桌面
+依赖构建与相关类型检查通过。回归包含真实 worker HTTP读取（受控 SSH transport）、
+原实例门禁、正文含SSH密码而原生ID含同子串的分离处理、畸形上游DTO502、跨执行大页
+字节预算及续读不漏项。此时共享轨迹 projection 和显示尚未接入，不能称轨迹界面完成。
+C3b将以独立历史/live游标实现subscribe-first与分页期间更新追赶。
