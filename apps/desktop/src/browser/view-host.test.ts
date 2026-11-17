@@ -22,6 +22,7 @@ vi.mock("electron", () => ({
         setPermissionCheckHandler: vi.fn(),
         setDevicePermissionHandler: vi.fn(),
       }),
+      getLastWebPreferences: () => (this.options as any)?.webPreferences ?? {},
       debugger: { sendCommand: vi.fn() },
       setWindowOpenHandler: vi.fn(),
       loadURL: vi.fn(async () => {
@@ -49,6 +50,7 @@ vi.mock("electron", () => ({
     setBounds = vi.fn();
     setVisible = vi.fn();
     constructor(public options: unknown) {
+      if ((options as any)?.webContents) this.webContents = (options as any).webContents;
       control.views.push(this);
     }
   },
@@ -151,7 +153,7 @@ describe("visible browser host strict lifecycle", () => {
     const replacement = await BrowserViewHost.create(options);
     hosts.push(replacement);
   });
-  it("isolates permissions and prevents downloads/popups and privileged navigation", async () => {
+  it("isolates permissions and prevents downloads and privileged navigation", async () => {
     const { view } = await fixture();
     expect(view.options.webPreferences).toMatchObject({
       sandbox: true,
@@ -161,13 +163,92 @@ describe("visible browser host strict lifecycle", () => {
     });
     expect(view.options.webPreferences.preload).toBeUndefined();
     expect(view.webContents.session.setDevicePermissionHandler.mock.calls[0][0]()).toBe(false);
-    expect(view.webContents.setWindowOpenHandler.mock.calls[0][0]()).toEqual({ action: "deny" });
+    expect(view.webContents.setWindowOpenHandler.mock.calls[0][0]({ url: "file:///etc/passwd" })).toEqual({
+      action: "deny",
+    });
     const preventDefault = vi.fn(),
       cancel = vi.fn();
     view.webContents.emit("will-navigate", { preventDefault }, "file:///etc/passwd");
     expect(preventDefault).toHaveBeenCalledTimes(1);
     view.webContents.session.emit("will-download", { preventDefault }, { cancel });
     expect(cancel).toHaveBeenCalledTimes(1);
+  });
+  it("adopts native popups in the background without changing automation generation", async () => {
+    const { host, view } = await fixture();
+    const generation = host.generation;
+    const handler = view.webContents.setWindowOpenHandler.mock.calls[0][0];
+    expect(handler({ url: "file:///etc/passwd" })).toEqual({ action: "deny" });
+    const response = handler({ url: "about:blank" });
+    expect(response.overrideBrowserWindowOptions.webPreferences).toMatchObject({
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      partition: view.options.webPreferences.partition,
+    });
+    const native = new (view.constructor as any)({ webPreferences: view.options.webPreferences });
+    native.webContents.session = view.webContents.session;
+    const contents = response.createWindow({ webContents: native.webContents });
+    const popup = control.views.at(-1);
+    expect(popup.options).toEqual({ webContents: native.webContents });
+    expect(contents).toBe(popup.webContents);
+    expect(popup.webContents.loadURL).not.toHaveBeenCalled();
+    expect(popup.setVisible).toHaveBeenCalledWith(false);
+    expect(host.listTabs()).toHaveLength(2);
+    expect(host.listTabs()[0].selected).toBe(true);
+    expect(host.generation).toBe(generation);
+    popup.webContents.emit("close");
+    await expect(host.selectTab(host.listTabs()[1].id)).rejects.toThrow("正在关闭");
+    await vi.waitFor(() => expect(host.listTabs()).toHaveLength(1));
+    expect(host.generation).toBe(generation);
+  });
+  it("rejects a popup that starts closing while selection waits for the old driver", async () => {
+    const { host, view } = await fixture();
+    const native = new (view.constructor as any)({ webPreferences: view.options.webPreferences });
+    native.webContents.session = view.webContents.session;
+    view.webContents.setWindowOpenHandler.mock.calls[0]
+      [0]({ url: "about:blank" })
+      .createWindow({ webContents: native.webContents });
+    const popupId = host.listTabs()[1].id;
+    control.release = () => {};
+    const selecting = host.selectTab(popupId);
+    native.webContents.emit("close");
+    control.release?.();
+    control.release = undefined;
+    await expect(selecting).rejects.toThrow("正在关闭");
+    expect(host.listTabs()[0].selected).toBe(true);
+    await vi.waitFor(() => expect(host.listTabs()).toHaveLength(1));
+  });
+  it("fences selected page close without selecting another tab or publishing a generation", async () => {
+    const { host, view } = await fixture();
+    const selected = host.listTabs()[0].id;
+    view.webContents.emit("close");
+    expect(() => host.generation).toThrow("不可由 Agent 操作");
+    expect(host.listTabs()).toEqual([{ id: selected, selected: true }]);
+    await vi.waitFor(() => expect(host.state).toBe("fenced"));
+    expect(view.webContents.isDestroyed()).toBe(false);
+  });
+  it("retains unsafe native popup handles for strict shutdown cleanup", async () => {
+    const { host, view } = await fixture();
+    const native = new (view.constructor as any)({ webPreferences: { sandbox: false } });
+    native.webContents.session = view.webContents.session;
+    const response = view.webContents.setWindowOpenHandler.mock.calls[0][0]({ url: "about:blank" });
+    expect(() => response.createWindow({ webContents: native.webContents })).toThrow("安全隔离");
+    expect(host.listTabs()).toHaveLength(1);
+    await host.close();
+    expect(native.webContents.isDestroyed()).toBe(true);
+  });
+  it("denies popup creation at the handle limit and while closing", async () => {
+    const { host, view } = await fixture();
+    const handler = view.webContents.setWindowOpenHandler.mock.calls[0][0];
+    for (let i = 1; i < 32; i++) {
+      const native = new (view.constructor as any)({ webPreferences: view.options.webPreferences });
+      native.webContents.session = view.webContents.session;
+      handler({ url: "about:blank" }).createWindow({ webContents: native.webContents });
+    }
+    expect(handler({ url: "https://example.com" })).toEqual({ action: "deny" });
+    const closing = host.close();
+    expect(handler({ url: "about:blank" })).toEqual({ action: "deny" });
+    await closing;
   });
   it("keeps a failed-start cleanup handle available for strict shutdown retry", async () => {
     const parent = { addChildView: vi.fn(), removeChildView: vi.fn() };

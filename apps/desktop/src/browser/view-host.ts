@@ -2,7 +2,7 @@ import { browserCommandLimits } from "@cwb/runtime-core";
 import { BrowserAutomationActivation } from "./automation-activation.js";
 import { isBrowserBackground } from "./view-layer.js";
 import { createHash, randomUUID } from "node:crypto";
-import type { View, WebContentsView, WebContents, Session } from "electron";
+import type { WebContentsView, View, WebContents, Session, BrowserWindowConstructorOptions } from "electron";
 import { AgentBrowserDriver, type BrowserResult, type DriverOptions } from "./agent-browser-driver.js";
 import { BrowserHostError, browserUrl, commandArgs, type BrowserCommand } from "./commands.js";
 import { bounded, ScopedCdp } from "./scoped-cdp.js";
@@ -18,6 +18,9 @@ export interface ViewHostOptions {
   /** Background means a composited sibling UNDER the workbench, never a detached invisible page. */
   hidden?: boolean;
   onGone?: () => void;
+  canPopup?: () => boolean;
+  onPopup?: (options: BrowserWindowConstructorOptions) => WebContents;
+  onPageClose?: () => void;
 }
 const owners = new Map<string, BrowserTabPage>();
 export function agentPartition(agentId: string): string {
@@ -41,6 +44,7 @@ export function validateBounds(bounds: BrowserBounds): void {
 
 /** Main-owned isolated page, scoped transport and CLI; scheduling remains in the server. */
 export class BrowserTabPage {
+  private static ViewConstructor?: typeof WebContentsView;
   private state_: "starting" | "agent" | "fenced" | "human" | "closed" = "starting";
   private lifecycle?: Promise<void>;
   private attached = false;
@@ -80,6 +84,7 @@ export class BrowserTabPage {
     owners.set(ownershipKey, host);
     try {
       const { WebContentsView } = await import("electron");
+      this.ViewConstructor = WebContentsView;
       host.assertStarting();
       host.view = new WebContentsView({
         webPreferences: {
@@ -92,24 +97,7 @@ export class BrowserTabPage {
           webSecurity: true,
         },
       });
-      host.session = host.view.webContents.session;
-      host.contents = host.view.webContents;
-      host.activation = new BrowserAutomationActivation(host.contents);
-      host.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-      host.session.setPermissionCheckHandler(() => false);
-      host.session.setDevicePermissionHandler(() => false);
-      host.session.on("will-download", host.onDownload);
-      host.view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-      host.view.webContents.on("will-navigate", host.onNavigate);
-      host.view.webContents.on("will-redirect", host.onNavigate);
-      host.view.webContents.on("will-frame-navigate", host.onFrameNavigate);
-      host.view.webContents.on("will-attach-webview", (event) => event.preventDefault());
-      host.view.webContents.on("did-start-navigation", host.onNavigation);
-      host.view.webContents.on("render-process-gone", host.onGone);
-      host.view.webContents.on("destroyed", host.onGone);
-      options.parent.addChildView(host.view);
-      host.attached = true;
-      host.view.setBounds(options.bounds);
+      host.initialize();
       await bounded(
         host.view.webContents.loadURL(options.initialUrl ?? "about:blank"),
         15000,
@@ -123,6 +111,87 @@ export class BrowserTabPage {
       await host.close().catch(() => undefined); // rollback does not hide the original failure
       throw error;
     }
+  }
+  /** Adopt Electron's already-created child synchronously: recreating its URL loses opener. */
+  static adopt(
+    options: ViewHostOptions,
+    ownershipKey: string,
+    native: BrowserWindowConstructorOptions,
+    expectedSession: Session,
+  ): BrowserTabPage {
+    const host = new BrowserTabPage(options, ownershipKey);
+    owners.set(ownershipKey, host);
+    if (!this.ViewConstructor) throw new BrowserHostError("浏览器尚未初始化。");
+    host.contents = (native as BrowserWindowConstructorOptions & { webContents?: WebContents }).webContents;
+    if (!host.contents) throw new BrowserHostError("弹窗缺少原生网页句柄。");
+    const preferences = (
+      host.contents as WebContents & { getLastWebPreferences(): Electron.WebPreferences }
+    ).getLastWebPreferences();
+    if (
+      host.contents.session !== expectedSession ||
+      !preferences.sandbox ||
+      !preferences.contextIsolation ||
+      preferences.nodeIntegration ||
+      preferences.nodeIntegrationInSubFrames ||
+      preferences.nodeIntegrationInWorker ||
+      preferences.webviewTag ||
+      preferences.webSecurity === false ||
+      preferences.preload
+    )
+      throw new BrowserHostError("弹窗安全隔离配置无效。");
+    host.view = new this.ViewConstructor({ webContents: host.contents });
+    host.initialize();
+    host.view.setVisible(false);
+    host.state_ = "fenced";
+    return host;
+  }
+  private initialize(): void {
+    if (!this.view) throw new BrowserHostError("浏览器页面尚未创建。");
+    this.session = this.view.webContents.session;
+    this.contents = this.view.webContents;
+    this.activation = new BrowserAutomationActivation(this.contents);
+    this.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    this.session.setPermissionCheckHandler(() => false);
+    this.session.setDevicePermissionHandler(() => false);
+    this.session.on("will-download", this.onDownload);
+    this.view.webContents.setWindowOpenHandler(({ url }) => {
+      if (!this.options.onPopup || this.closing || !this.options.canPopup?.()) return { action: "deny" };
+      try {
+        if (url !== "about:blank") browserUrl(url);
+      } catch {
+        return { action: "deny" };
+      }
+      return {
+        action: "allow",
+        outlivesOpener: true,
+        overrideBrowserWindowOptions: {
+          webPreferences: {
+            partition: agentPartition(this.options.agentId),
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+            nodeIntegrationInSubFrames: false,
+            nodeIntegrationInWorker: false,
+            webviewTag: false,
+            webSecurity: true,
+          },
+        },
+        createWindow: this.options.onPopup,
+      };
+    });
+    (this.contents as NodeJS.EventEmitter).on("close", () => {
+      if (!this.closing) this.options.onPageClose?.();
+    });
+    this.view.webContents.on("will-navigate", this.onNavigate);
+    this.view.webContents.on("will-redirect", this.onNavigate);
+    this.view.webContents.on("will-frame-navigate", this.onFrameNavigate);
+    this.view.webContents.on("will-attach-webview", (event) => event.preventDefault());
+    this.view.webContents.on("did-start-navigation", this.onNavigation);
+    this.view.webContents.on("render-process-gone", this.onGone);
+    this.view.webContents.on("destroyed", this.onGone);
+    this.options.parent.addChildView(this.view);
+    this.attached = true;
+    this.view.setBounds(this.options.bounds);
   }
   private async startAutomation(): Promise<void> {
     if (!this.contents || this.contents.isDestroyed()) throw new BrowserHostError("浏览器页面已关闭。");
@@ -256,22 +325,22 @@ export class BrowserTabPage {
         this.options.parent.removeChildView(this.view);
         this.attached = false;
       }
-      if (this.contents && !this.contents.isDestroyed()) {
-        const contents = this.contents;
-        let destroyed!: () => void;
-        const exited = new Promise<void>((resolve) => {
-          destroyed = resolve;
-          contents.once("destroyed", destroyed);
-        });
-        try {
-          contents.close({ waitForBeforeUnload: false });
-          await bounded(exited, 3000, "浏览器网页尚未关闭。");
-        } finally {
-          contents.removeListener("destroyed", destroyed);
-        }
-      }
-      if (this.contents && !this.contents.isDestroyed()) throw new BrowserHostError("浏览器网页尚未关闭。", "unknown");
     }
+    if (this.contents && !this.contents.isDestroyed()) {
+      const contents = this.contents;
+      let destroyed!: () => void;
+      const exited = new Promise<void>((resolve) => {
+        destroyed = resolve;
+        contents.once("destroyed", destroyed);
+      });
+      try {
+        contents.close({ waitForBeforeUnload: false });
+        await bounded(exited, 3000, "浏览器网页尚未关闭。");
+      } finally {
+        contents.removeListener("destroyed", destroyed);
+      }
+    }
+    if (this.contents && !this.contents.isDestroyed()) throw new BrowserHostError("浏览器网页尚未关闭。", "unknown");
     if (this.contents?.isDestroyed()) this.activation?.destroyed();
     // A crashed renderer may not acknowledge reset; only actual WC destruction can replace that ACK.
     if (restorationError && this.activation?.active) throw restorationError;
@@ -322,6 +391,7 @@ export class BrowserViewHost {
   private static readonly agents = new Map<string, BrowserViewHost>();
   private readonly tabs = new Map<string, BrowserTabPage>();
   private readonly handles = new Set<string>();
+  private readonly closingTabs = new Set<string>();
   private selected?: string;
   private lifecycle?: Promise<unknown>;
   private closed = false;
@@ -362,10 +432,50 @@ export class BrowserViewHost {
   listTabs(): readonly BrowserTabMetadata[] {
     return [...this.tabs.keys()].map((id) => ({ id, selected: id === this.selected }));
   }
+  private pageOptions(id: string, initialUrl?: string): ViewHostOptions {
+    return {
+      ...this.options,
+      initialUrl,
+      onGone: () => {
+        if (id === this.selected) this.options.onGone?.();
+      },
+      canPopup: () => !this.closing && !this.closed && this.handles.size < 32,
+      onPopup: (native) => this.adoptPopup(native),
+      onPageClose: () => this.pageRequestedClose(id),
+    };
+  }
+  private adoptPopup(native: BrowserWindowConstructorOptions): WebContents {
+    if (this.closing || this.closed || this.handles.size >= 32)
+      throw new BrowserHostError("浏览器正在关闭或标签数量达到上限。");
+    const id = randomUUID();
+    this.handles.add(id); // Own before constructing: even failed adoption remains strictly cleanable.
+    const page = BrowserTabPage.adopt(this.pageOptions(id), id, native, this.page.presentation.contents.session);
+    this.tabs.set(id, page);
+    return page.presentation.contents;
+  }
+  private pageRequestedClose(id: string): void {
+    const page = this.tabs.get(id);
+    if (!page || this.closing) return;
+    // Fence a selected page synchronously; never change the Server's generation behind its back.
+    if (id === this.selected) {
+      void page.release().catch(() => undefined);
+      this.options.onGone?.();
+      return;
+    }
+    this.closingTabs.add(id); // Synchronous: selection cannot race the deferred native-close cleanup.
+    void Promise.resolve()
+      .then(async () => {
+        await page.close();
+        this.tabs.delete(id);
+        this.handles.delete(id);
+        this.closingTabs.delete(id);
+      })
+      .catch(() => this.options.onGone?.());
+  }
   private async addPage(url?: string, automate = true): Promise<string> {
     const id = randomUUID();
     this.handles.add(id);
-    const page = await BrowserTabPage.create({ ...this.options, initialUrl: url }, id, automate);
+    const page = await BrowserTabPage.create(this.pageOptions(id, url), id, automate);
     if (this.closing) {
       await page.close();
       throw new BrowserHostError("浏览器正在关闭。");
@@ -415,12 +525,14 @@ export class BrowserViewHost {
   }
   selectTab(id: string): Promise<void> {
     return this.exclusive(async () => {
+      if (this.closingTabs.has(id)) throw new BrowserHostError("浏览器标签正在关闭。");
       const next = this.tabs.get(id);
       if (!next) throw new BrowserHostError("浏览器标签不存在。");
       if (id === this.selected) return;
       const mode = this.page.state;
       if (!["agent", "human", "fenced"].includes(mode)) throw new BrowserHostError("浏览器当前不能切换标签。");
       await this.page.release();
+      if (this.closingTabs.has(id) || !this.tabs.has(id)) throw new BrowserHostError("浏览器标签正在关闭。");
       this.page.presentation.view.setVisible(false);
       this.selected = id;
       next.presentation.view.setVisible(true);
@@ -438,7 +550,7 @@ export class BrowserViewHost {
       this.tabs.delete(id);
       this.handles.delete(id);
       if (id !== this.selected) return;
-      const next = this.tabs.keys().next().value;
+      const next = [...this.tabs.keys()].find((key) => !this.closingTabs.has(key));
       this.selected = next;
       if (!next) {
         await this.addPage(undefined, mode === "agent");

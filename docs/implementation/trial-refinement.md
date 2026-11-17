@@ -713,3 +713,31 @@ receiver 回归；注入 fake factory 的测试无法单独覆盖这个真实入
 最终重复广测的宿主验证环境出现 Node ABI 137 与已安装 SQLite ABI 127 不匹配，
 结果为 105 项通过、56 项环境失败；显式 `/usr/bin/node` 仍属该 ABI，未重建依赖。
 不以这次重复运行声称最终 161 项全部通过。
+
+## E2b：网页原生弹窗纳入 Agent 标签
+
+网页 `window.open`、`target="_blank"` 现在通过 Electron 原生 `createWindow` 同步收纳为
+同 Agent 的后台标签，保留 Electron 提供的原始 `webContents`、真实 opener、空白页后续
+导航与 `postMessage`；没有 deny 后另行 loadURL 代替弹窗。创建前覆盖安全 preferences，
+收纳时再检查实际 preferences 与同 Agent session，禁止特权 URL，沿用 32 个资源句柄上限。
+失败收纳仍持有原生句柄，严格关闭可以重试清理；不同 Agent 的 partition 保持隔离。
+
+弹窗不自动切换选中页或 generation，正在执行的自动命令仍属于原页面与原身份。Agent
+通过既有 `tabs_list` / `tabs_select` 显式切换，再沿 E2a 的回执收敛代次与快照门禁。
+后台页 `window.close()` 异步严格关闭并移除标签，不改变当前租约；同步登记关闭状态，
+阻止新选择及等待旧 driver 收尾的选择竞态。选中页请求自关则封锁自动化并通知宿主失效，
+保留页面供后续核对与恢复，不擅自选回原页、不发布新代次；尚未实现完整登录弹窗自动
+返回体验。可信 Electron 标签栏、人工选页 UI、空闲浏览与就绪通知仍属后续检查点。
+
+相关 Desktop 5 文件 51 项回归通过，包含后台创建不变代次、容量/关闭门禁、异常原生句柄
+清理、两类自关与选页竞态；显式 Node 22.22.1 / ABI 127 重跑通过。Desktop TypeScript
+与 preload 构建通过。独立临时原生夹具 `/tmp/cwb-popup-probe.mjs` 在实际 Electron
+45.2.3 验证空白弹窗导航、真实 opener/postMessage、target_blank、自关、实际安全
+preferences 与跨 partition session 隔离，退出 0。
+
+Root `/tmp/cwb-popup-product-root.mjs` 独立使用实际 `BrowserViewHost` 与受控 HTTP
+验证空白弹窗到登录页、opener 回调、后台收纳保留选中页与 generation；显式选页后实际
+opener 存在、sandbox/contextIsolation/webSecurity 为 true、nodeIntegration 为 false，
+同 Agent 同 session、另一 Agent 不同 session；切回原页后弹窗自关只删除后台标签且原页
+仍为 agent，严格关闭后退出 0，自有 profile 已清理。本轮仅源码与生产源码构建，不重打
+发行包，不将本检查点宣称为完整多标签人工交接产品。
