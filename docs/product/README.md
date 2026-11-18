@@ -1,58 +1,20 @@
 # 产品需求讨论入口
 
-当前阶段：用户已于 2026-11-09 授权真实重写，由子 Agent 编码；按 [模块化运行时方案](../implementation/runtime-rewrite.md) 分批实施。纯界面 Demo 保留作为交互参考。最终交付形态是 Electron 应用，按「需求讨论 → Web Demo → 体验细节确认 → 后端与运行时完善 → Electron 集成」推进。旧 Demo 保留模拟行为；真实后端和 Electron 通过独立入口分批实现与验收。
+当前产品交付 Electron（Linux/macOS）、独立 Server CLI 和 Dashboard CLI 浏览器工作台。
+已实现范围与剩余验收以[当前状态](../implementation/product-status-2026-11-15.md)、
+[交付运行时记录](../implementation/delivery-runtime.md)和[架构](../architecture.md)为准。
+本目录保存用户需求与取舍依据；日期较早的提案和阶段记录不能覆盖后续决定，也不代表当前实现状态。
 
-1. 阅读 [背景与推进约定](background.md)，先回答其中的范围问题。
-2. 编辑 [GuGu 功能确认清单](gugu-feature-confirmation.md)，按稳定 ID 标记取舍、优先级和要求。
-3. 先按 [Demo 启动与验证说明](demo-implementation.md) 体验首版，再按 [未决事项清单](pending-decisions.md) 分批收敛剩余行为；第二轮讨论保留详细背景。
+## 阅读入口
 
-清单中的建议与问题均非已确认需求。功能是否纳入由用户填写；空白或「待确认」不代表批准。无需一次填完，可先给核心模块定方向。后续新增条目保留现有 ID；删除需求改为「不做」，保留讨论依据。
+- 最新交付方向：[11-15 决定](decisions-2026-11-15.md)、[11-16 Electron 交付决定](decisions-2026-11-16.md)。
+- 浏览器宿主、未知结果与范围边界：[11-11 决定](decisions-2026-11-11.md)、[11-12 决定](decisions-2026-11-12.md)、[11-13 决定](decisions-2026-11-13.md)。
+- 引擎配置自主维护：[11-10 决定](decisions-2026-11-10.md)；切目录保留会话等规则：[11-09 决定](decisions-2026-11-09.md)。
+- 原始范围与待确认条目：[背景](background.md)、[GuGu 功能确认清单](gugu-feature-confirmation.md)、[第二轮需求](requirements-round-2.md)、[未决事项](pending-decisions.md)。清单中的建议与空白不代表批准；删除需求标为“不做”，保留讨论依据。
+- 参考界面：[Demo 启动与验证](demo-implementation.md)。纯界面 Demo 保留用于后续界面参考，模拟行为不作为真实后端或 Dashboard 能力的证明。
 
-## 当前进度与下一步
-
-| 阶段               | 状态              | 退出条件                                 |
-| ------------------ | ----------------- | ---------------------------------------- |
-| 参考资料与功能盘点 | 本轮完成初稿      | 三个仓库快照、背景、可编辑清单入库       |
-| 产品定位与范围讨论 | 第二轮讨论中      | 用户明确核心对象、首批范围与目标平台     |
-| 交互与验收细化     | 讨论稿已建立      | 首批功能有页面流转、异常状态、验收用例   |
-| Web Demo           | 首版待评审        | 演示关键流程，等待用户体验反馈与逐项验收 |
-| 后端与运行时       | 本机/SSH分批完成  | 继续剩余模块、部署及恢复与生命周期验收   |
-| Electron           | 本机/设备分批接通 | macOS 安装包与完整产品仍待验收           |
-
-当前 Skills/MCP 服务端、双引擎加载及资源桌面界面已验证；远端托管服务基础也已通过
-独立进程验收，设备中央页、远端目录与双引擎会话执行、原生仅断开退出和重启核对
-已完成受控真实 Electron 验证。详见[资源库实现](../implementation/resource-library.md)、
-[远端运行时](../implementation/remote-runtime.md)及[设备桌面证据](../implementation/remote-desktop.md)。
-群聊桌面与同设备内嵌浏览器已完成相应检查点，当前继续项目/会话组织和右侧真实文件/Git工作区；子话题本版推迟，浏览器跨设备调用不做。远端 cron 分批恢复、部署与安装包验收仍未完成。
-
-本机与 SSH 跨设备群聊、受限群工具、助理分派和50回合门禁后端已完成受控真实双引擎验证；
-Electron中央群聊页、本机/远端成员选择及执行授权入口已接通，并完成真实桌面双引擎回复、
-助理分派、50回合暂停/继续、重启及720px布局验证；浅深主题可访问性和离线入口也已验证。见[桌面群聊记录](../implementation/group-desktop.md)、
-[群聊实施记录](../implementation/group-chat.md)及[群工具与助理分派](../implementation/group-collaboration.md)。
-
-同设备内嵌浏览器的独立宿主、持久占用/接管及普通/群续行已完成相应检查点；取消抑制、
-回合计数及分派去重通过真实双 CLI 验证。Electron main 与本机服务的可信 IPC 接线、
-同页重新授权及崩溃撤权/严格退出已完成检查；原生层级已修正为显式工作台视图，
-并以真实 OS 输入、窗口合成像素和后台 CDP/截图复验。固定本机控制接口及原生展示/
-输入遮罩已完成第一检查点，接管、缩放与遮罩丢失边界通过实机测试。浏览器中央页、
-工具栏/接管按钮、原 private/group 来源跳转已接通，普通续行、取消不续行、浅深及720px
-经独立真实 Electron 验证。双引擎受限浏览器 MCP、原生单次审批、真实图片返回及人工核对界面
-现已接通；普通/本机群操作与同原生会话接管续行通过真实 CLI 和回环模型服务验证。未知网页
-副作用跨执行/租约/重启保持待核对，确认不重放、不篡改原生结果，见 [11-13 决定](decisions-2026-11-13.md)
-及[内嵌浏览器实施记录](../implementation/embedded-browser.md)。公网模型自主任务、跨平台与打包仍需实测。
-
-本机及SSH设备内的项目创建、分组、归档恢复和全局Agent会话均已接通；默认目录更新只影响
-新会话。右侧文件/Git/历史/活动栏可关闭，成功或失败工具返回后均能在整轮回复结束前自动刷新。
-远端项目中央页、真实目录选择、未知结果原请求核对和CAS冲突保留草稿已通过实际Electron验证；
-只读Git不运行仓库过滤器或按需拉取对象。详细证据、raw比较及平台限制见
-[项目工作区记录](../implementation/project-workspace.md)。下一阶段承接远端资源/知识库入口、
-托管cron恢复策略讨论、实际设备部署与macOS/安装包验收。
-
-Codex另已支持显式导入ChatGPT登录auth.json、失效提醒和同配置重新导入，真实CLI及
-Electron链路见[ChatGPT登录导入](../implementation/chatgpt-auth-import.md)。不自动登录、
-刷新或写回原生配置。
-
-需求与详细执行证据以此目录为准；Hypha 长期任务 `0001` 链接本目录，维护总体阶段和验收。原始用户决策保留在背景和确认清单，第二轮中标为建议的部分仍待确认，不另建重复知识条目。
+下方变更记录保留当时阶段语境；后续决定覆盖冲突的旧建议。详细验收证据保留在各模块的
+`docs/implementation` 记录中，不在此重复维护功能进度副本。Hypha 长期任务 `0001` 链接本目录。
 
 ## 变更记录
 
@@ -92,8 +54,8 @@ Electron链路见[ChatGPT登录导入](../implementation/chatgpt-auth-import.md)
 
 ## 当前交付方向（2026-11-15）
 
-Electron（Linux/macOS）、独立 Server CLI 和 Dashboard CLI 浏览器工作台。先完成结构与
-打包脚手架、旧版清理，再讨论具体交付和 Web 能力。
+本节记录当时的交付方向与推进顺序；结构清理与 Linux 打包的后续结果见
+[交付运行时记录](../implementation/delivery-runtime.md)。
 [本轮决定](decisions-2026-11-15.md) · [结构整理](../implementation/delivery-reorganization.md)。
 
 - 2026-11-16：[Electron交付决定](decisions-2026-11-16.md) 确认Linux AppImage（覆盖同轮目录压缩包建议）、Debian12/Ubuntu22.04+、内置agent-browser；macOS后续DMG。

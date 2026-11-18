@@ -11,7 +11,7 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 
 - Explicit stop, exit, destroy, password-change restart, and daemon restart paths must treat remote shutdown as strict, not best-effort. Persisted state should change only after the explicit lifecycle action succeeds.
 - First-run startup that generated a one-time password is transactional. If startup fails before the password is delivered, roll back only the config created by that startup attempt.
-- A fresh `thread/start` has no resumable rollout until the first accepted turn. Do not assume a viewer pane or `codex resume` target exists yet.
+- A fresh `thread/start` has no resumable rollout until the first accepted turn. Persist rollout availability; do not assume a viewer pane or `codex resume` target exists yet.
 
 ## Event And Projection Pitfalls
 
@@ -36,7 +36,7 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 - Never interpolate external values such as proxy URLs into tmux command strings. Route them through argument-based quoting.
 - Host and thread prepend PATH settings are literal absolute-directory prefixes, not shell fragments. Thread prefix takes precedence over host prefix.
 - Do not rely on a pre-existing tmux server inheriting PATH from the current SSH command. Resolve Codex to an absolute path first and reuse that path in later tmux commands.
-- Some SSH servers omit `exit-status` on exec close. Treat a non-empty absolute result from discovery commands such as `command -v` as usable, and recover final status at the `SshConnection.execute` boundary.
+- Some SSH servers omit `exit-status` on exec close. Treat a non-empty absolute result from discovery commands such as `command -v` as usable, and recover final status at the `SshConnection.execute` boundary with a per-command shell marker kept out of returned stderr.
 - SSH host-key confirmation for Web flows must not persist the host or stash the host password in daemon memory until the fingerprint is explicitly accepted.
 
 - Keep SSH authentication separate from remote HTTP payload redaction. Recursively
@@ -88,7 +88,7 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
   prove rejection. Verify unknown-field behavior through the real HTTP route.
 
 - Empty-body web requests must not send `Content-Type: application/json`, or Fastify can reject them before lifecycle handlers run.
-- Create-thread defaults belong on the server, not in browser-local storage.
+- Create-thread defaults belong on the server, not in browser-local storage. Load them only for creation, keep resume discovery independent, and fall back to an available host if the remembered host was removed.
 - Runtime settings changed through the running server must be persisted and marked as restart-required; the request handler must not try to replace its own daemon process.
 
 - An optional edit field must also be optional in the HTTP validation schema. When the
@@ -118,29 +118,8 @@ the related subsystem.
   escalates the already validated daemon PID to `SIGKILL`. Keep restart, password
   changes, and explicit stop on this same shutdown path.
 
-### Events, Requests, And Status
-
-- When translating Fastify error responses to CLI/control errors, prefer the response
-  `message` over `error`. Fastify's `error` field may only contain a generic HTTP
-  status such as "Internal Server Error", while `message` carries the actionable
-  runtime failure.
-- Persist Web create-thread form defaults on the server, not in browser-local
-  storage. Load them only for the create flow, keep resume discovery independent, and
-  fall back to an available host if the remembered host was removed.
-- Subscribe the dashboard event socket to every listed thread when implementing
-  cross-thread completion alerts; a selected-thread-only subscription cannot reliably
-  drive unread state or background notifications.
-
 ### SSH And PATH
 
-- Some SSH servers close an exec channel without sending `exit-status`. For discovery
-  commands such as `command -v`, accept a non-empty absolute result when the status is
-  `null`, then use that resolved absolute executable path for subsequent tmux/Codex
-  commands.
-- Recover remote command status at the `SshConnection.execute` boundary with a
-  per-command shell marker instead of relying exclusively on the SSH channel's
-  optional `exit-status`. Keep the marker out of returned stderr so callers retain
-  normal command semantics.
 - Do not assume remote tmux format output has one exact separator or arrives without
   noise. Parsing for values such as pane dimensions or pane metadata must tolerate
   variant separators like tabs, spaces, or underscores and should ignore unrelated
@@ -148,27 +127,14 @@ the related subsystem.
 
 ### Historical Bridge Terminal And Viewer
 
-- Fresh Codex threads may remain headless until terminal functionality is requested.
-  Screenshot, takeover, and terminal input paths must prepare the viewer pane and
-  terminal stream on demand before capturing or accepting input.
-- Normalize xterm's standalone DEL byte (`0x7f`) to terminal Backspace (`0x08`) at
-  the Web input boundary before forwarding it through tmux.
-- Send standalone C0 control bytes from terminal input through tmux `send-keys`
-  semantics, for example Ctrl-C, Ctrl-D, Enter, Tab, Escape, and Backspace. Preserve
-  multi-byte ANSI sequences and ordinary text as one raw buffer so arrow, navigation,
-  function, and Alt-key sequences are never split across SSH calls.
-- Treat xterm escape sequences for navigation/function keys as tmux key names, not
-  pasted bytes. Use a unique tmux paste buffer per text input because
-  `paste-buffer -d` deletes the buffer and concurrent inputs otherwise race.
+- Subscribe the old dashboard event socket to every listed thread for cross-thread completion alerts; selected-thread-only subscriptions cannot drive background notifications reliably.
+- Treat xterm navigation/function escape sequences as tmux key names rather than pasted bytes.
+
 - Headless canvas does not reliably resolve the CSS generic `monospace` family.
   Choose an installed concrete monospace/CJK font and render screenshots at the actual
   tmux pane dimensions.
 
 ### Codex Runtime
-
-- A Codex `thread/start` ID has no resumable rollout until its first accepted turn.
-  Persist rollout availability and do not launch the terminal viewer with
-  `codex resume` for a fresh empty thread.
 
 - Persisted native thread settings can override a new process configuration. Codex
   `turn/start.effort=null` inherits the old value; it does not clear it. Resolve an
@@ -228,3 +194,11 @@ the related subsystem.
   before repository commands run; do not fall back to reads that can launch a
   promisor helper or fetch objects. Forward only the fixed upgrade diagnostic through
   the remote error boundary, never arbitrary remote error bodies.
+
+## Repository Cleanup Review (2026-11-18)
+
+- Audited tracked source, script entry points, package scripts, CI, packaging inputs and documentation references. Removed compiler-confirmed unused imports/local bindings; all workspaces pass `tsc --noEmit --noUnusedLocals --noUnusedParameters` without making those flags a new repository policy.
+- Consolidated the product index and duplicate conventions; retained product decisions and module validation evidence. Historical implementation plans now point to current architecture and delivery records.
+- Retained the reference Demo/build/assets, supported SEA prototype entry, packaging notices/hashes/source snapshots and pending macOS scaffolding. TypeScript ambient declarations are implicit compiler inputs, not orphan modules.
+- Left ignored build/release output, local reference checkouts, Hypha records, user notes and untracked reference images unchanged. No whole source or script file was proven obsolete; filename-reference absence alone is not deletion evidence.
+- Regression checks: Web 291, Server 401, storage 27, desktop 213 and SSH 10 passed. Desktop passed with `--maxWorkers=1`; concurrent runs exposed intermittent ledger identity-check failures in unchanged local-server tests. SQLite suites used Node 22.22.1 with the binary hash pinned in `scripts/sea/reviewed-bases.json`; no dependency rebuild or lockfile change was needed.
