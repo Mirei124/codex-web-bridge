@@ -1,5 +1,5 @@
 import { canonicalServerOrigin } from "@cwb/runtime-core";
-import type { RemoteHostInput, RemoteHost, RemoteRuntime, RemoteState, RemoteOperation } from "@cwb/runtime-core";
+import type { RemoteHostInput, RemoteHost, RemoteRuntime, RemoteOperation } from "@cwb/runtime-core";
 export type { RemoteHostInput, RemoteHost, RemoteRuntime, RemoteState, RemoteOperation } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 export class RemoteError extends Error {

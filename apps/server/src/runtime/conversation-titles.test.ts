@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, expect, it, vi } from "vitest";
 import { RuntimeStorage } from "@cwb/storage/runtime";
-import { EngineFailure, EngineOutcomeUnknown, type EngineExecution, type Conversation } from "@cwb/runtime-core";
+import { EngineFailure, EngineOutcomeUnknown, type Conversation } from "@cwb/runtime-core";
 import { RuntimeService } from "./service.js";
 import { configureFixtureAgent } from "./engine-configuration/test-fixture.js";
 import type { TitleEngineInput } from "./title-engine.js";

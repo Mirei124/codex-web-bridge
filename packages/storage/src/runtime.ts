@@ -5,7 +5,6 @@ import type {
   AgentFileWrite,
   KnowledgeFileWrite,
   Conversation,
-  Execution,
   RuntimeServiceEvent,
   RuntimeEventEnvelope,
   StoredExecution,

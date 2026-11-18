@@ -184,7 +184,7 @@ it("keeps unsaved routing across a pause and requires explicit comparison on CAS
   await screen.findByRole("heading", { name: "设计群" });
   fireEvent.change(screen.getByLabelText("回复模式"), { target: { value: "assistant" } });
   fireEvent.change(screen.getByLabelText("群助理"), { target: { value: "member" } });
-  f.bridge.setGroupPaused.mockImplementation(async (input) => {
+  f.bridge.setGroupPaused.mockImplementation(async () => {
     f.groups.g = {
       ...f.groups.g,
       group: {

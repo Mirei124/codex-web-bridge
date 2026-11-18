@@ -1,5 +1,5 @@
 import { randomId } from "../../random-id";
-import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
+import type { RemoteTarget } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection, NativeMcpSource, RemoteEngineSourceSelection } from "@cwb/runtime-core";
 import { DevicesClient } from "../devices/client";
 import { ResourceClient, type ResourceBridge } from "./client";

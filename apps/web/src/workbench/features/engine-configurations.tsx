@@ -1,11 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore, useId } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type {
-  EngineConfigurationInput,
-  EngineConfigurationSummary,
-  EngineConfigurationUpdate,
-  EngineImportPreview,
-} from "@cwb/runtime-core";
+import type { EngineConfigurationSummary } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Input } from "../components/ui/input";
@@ -16,9 +11,7 @@ import {
   EngineConfigurationsClient,
   type EngineConfigurationsBridge,
   type Engine,
-  fresh,
   edit,
-  knownRejection,
 } from "./engine-configurations/client";
 const engineLabel = (engine: Engine) => (engine === "claude" ? "Claude" : "Codex");
 export function EngineConfigurations({
@@ -55,7 +48,6 @@ export function EngineConfigurations({
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const {
     profiles,
-    drafts,
     draft,
     tab,
     busy,
@@ -78,8 +70,7 @@ export function EngineConfigurations({
     <K extends keyof typeof state>(key: K) =>
     (value: (typeof state)[K] | ((current: (typeof state)[K]) => (typeof state)[K])) =>
       client.patch(key, value);
-  const setDrafts = setter("drafts"),
-    setDraft = setter("draft"),
+  const setDraft = setter("draft"),
     setTab = setter("tab"),
     setError = setter("error"),
     setNotice = setter("notice"),
@@ -89,8 +80,7 @@ export function EngineConfigurations({
     setImportPaths = setter("importPaths"),
     setAuthPath = setter("authPath"),
     setPreview = setter("preview"),
-    setAuthImport = setter("authImport"),
-    setImportUnknown = setter("importUnknown");
+    setAuthImport = setter("authImport");
   const configPath = importPaths[importEngine];
   const setConfigPath = (path: string) => setImportPaths((current) => ({ ...current, [importEngine]: path }));
   const refresh = () => client.refresh(),

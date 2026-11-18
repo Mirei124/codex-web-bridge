@@ -8,7 +8,7 @@ import type {
   EngineStartRequest,
   BrowserContinuation,
 } from "@cwb/runtime-core";
-import { EngineFailure, EngineOutcomeUnknown } from "@cwb/runtime-core";
+import { EngineOutcomeUnknown } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../service.js";
 import { checkToolContext } from "./context.js";

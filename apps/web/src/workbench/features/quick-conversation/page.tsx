@@ -1,6 +1,6 @@
 import { errorMessage } from "../../client";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
+import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { WorkbenchPreferences } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";

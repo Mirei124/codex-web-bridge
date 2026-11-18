@@ -62,7 +62,6 @@ import {
   type RemoteHost,
   type RemoteRuntime,
   type RemoteState,
-  type RemoteOperation,
   type OperationInput,
 } from "./types.js";
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { it, expect, afterEach, vi } from "vitest";
 import { mkdtemp, rm, writeFile, chmod, lstat, readFile, symlink } from "node:fs/promises";
 import { createConnection, createServer } from "node:net";
 import { join } from "node:path";

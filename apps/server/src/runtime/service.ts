@@ -18,7 +18,6 @@ import {
   type AgentDocumentField,
   type AgentFileWrite,
   type Conversation,
-  type EngineAdapter,
   type EngineStartRequest,
   type Execution,
   type RuntimeEventEnvelope,
@@ -42,11 +41,7 @@ import { RuntimeServiceError } from "./service-errors.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { resolve, join } from "node:path";
 import { EngineConfigurationService } from "./engine-configuration/service.js";
-import {
-  EngineConfigurationError,
-  type CodexConfiguration,
-  type EngineConfiguration,
-} from "./engine-configuration/types.js";
+import { EngineConfigurationError, type EngineConfiguration } from "./engine-configuration/types.js";
 import {
   agentNativeHome,
   ownedEnvironment,

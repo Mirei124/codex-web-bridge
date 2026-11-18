@@ -1,5 +1,4 @@
-import React from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Workbench } from "../../Workbench";
 import { emptySnapshot, makeBridge } from "../../test-bridge";

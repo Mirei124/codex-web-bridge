@@ -1,5 +1,4 @@
-import React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { KnowledgePage } from "./knowledge-page";
 import { KnowledgeClient } from "./knowledge/client";

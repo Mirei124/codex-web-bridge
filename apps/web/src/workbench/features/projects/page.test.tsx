@@ -1,4 +1,3 @@
-import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Conversation, Project, ProjectMutation } from "@cwb/runtime-core";

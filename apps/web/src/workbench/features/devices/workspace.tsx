@@ -21,7 +21,7 @@ import {
   type SetStateAction,
   useSyncExternalStore,
 } from "react";
-import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
+import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";

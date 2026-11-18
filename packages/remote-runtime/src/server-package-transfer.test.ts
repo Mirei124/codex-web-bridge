@@ -39,7 +39,7 @@ function fixture() {
       }
       cb(undefined, Buffer.from(path));
     },
-    write(handle: Buffer, buffer: Buffer, offset: number, length: number, position: number, cb: Function) {
+    write(handle: Buffer, buffer: Buffer, offset: number, length: number, _position: number, cb: Function) {
       const path = handle.toString();
       bytes.set(path, Buffer.concat([bytes.get(path)!, buffer.subarray(offset, offset + length)]));
       if (failManifest && path.endsWith("manifest.json")) cb(Error("lost ack"));

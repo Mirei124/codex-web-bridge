@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Workbench } from "../workbench/Workbench";
 import { connectDesktopBridge } from "../workbench/desktop-bridge";
 import { Button } from "../workbench/components/ui/button";
@@ -27,7 +27,7 @@ export function DashboardApp() {
         if (response.ok) setCurrent(session(await response.json()));
         else if (response.status !== 401) throw Error();
       })
-      .catch((failure) => {
+      .catch(() => {
         if (!abort.signal.aborted) setError("无法读取登录状态，请检查 Dashboard 连接。");
       })
       .finally(() => {

@@ -494,7 +494,7 @@ describe("rewrite runtime HTTP service", () => {
   });
 
   it("reads durable completed data from a second SQLite connection without replay", async () => {
-    const { post, create, starts, store, path } = await setup();
+    const { post, create, starts, path } = await setup();
     await create();
     await post("/executions", { id: "e", conversationId: "c", input: "hello" });
     await flush();
@@ -823,7 +823,7 @@ describe("Agent document configuration", () => {
     expect(store.fileWrites()[0]).not.toHaveProperty("text");
   });
   it("isolates invalid Agent files and observes an external repair without restarting", async () => {
-    const { service, store, create, directory } = await setup();
+    const { service, create, directory } = await setup();
     await create();
     await create("b", "other");
     const path = service.agentDocuments("a").paths.memory;

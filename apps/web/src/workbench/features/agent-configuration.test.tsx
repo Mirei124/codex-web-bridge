@@ -1,5 +1,4 @@
-import React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AgentDocumentsClient } from "./agent-documents/client";
 import { AgentConfiguration } from "./agent-configuration";

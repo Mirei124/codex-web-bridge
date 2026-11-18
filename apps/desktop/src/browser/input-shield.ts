@@ -11,14 +11,14 @@ export class BrowserInputShield {
   private assertOpen(): void {
     if (this.expectedClose || this.failed) throw Error("浏览器输入遮挡已关闭。");
   }
-  private constructor(private readonly lost: () => void) {}
+  private constructor() {}
   get view(): WebContentsView {
     if (this.failed || this.expectedClose || !this.view_ || !this.contents || this.contents.isDestroyed())
       throw Error("浏览器输入遮挡不可用。");
     return this.view_;
   }
   static async create(lost: () => void): Promise<BrowserInputShield> {
-    const owner = new BrowserInputShield(lost);
+    const owner = new BrowserInputShield();
     owned.add(owner);
     try {
       const { WebContentsView } = await import("electron");
