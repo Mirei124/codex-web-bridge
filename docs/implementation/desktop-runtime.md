@@ -25,8 +25,8 @@ CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm --filter @cwb/desktop dev
 开发启动脚本从系统 Node 下运行，将当前 Node 绝对路径通过 `CWB_NODE_EXECUTABLE` 显式传给宿主。直接启动 Electron 时也必须指定该变量；应使用与工作区原生依赖安装时兼容的系统 Node。系统 Electron 可通过 CWB_ELECTRON_EXECUTABLE 显式选择；否则使用锁定的 electron npm 依赖。当前环境为减少下载复用了系统 Electron，npm 包只安装了类型；需要使用 npm 二进制时先完成 Electron 自身的二进制安装。
 
 开发脚本会先使用实际选中的 Node 打开并关闭内存 SQLite，确认原生模块可加载；不打开应用数据库。
-例如依赖安装于 Node 22（ABI 127），而当前系统已升级为 Node 24（ABI 137）时，需显式设置
-`CWB_NODE_EXECUTABLE=/absolute/path/to/compatible/node` 再启动。检查失败会在打开 Electron
+项目统一使用 Node 24（ABI 137），切换 Node 后先运行 `pnpm install --frozen-lockfile`
+及 `pnpm rebuild better-sqlite3`，并将 `CWB_NODE_EXECUTABLE` 指向 Node 24 的绝对路径。检查失败会在打开 Electron
 前返回固定诊断，避免窗口只显示泛化的服务启动失败；不会自动重建原生依赖或修改用户数据。
 
 默认 Electron userData/profile 位于 `app.getPath("appData")/cwb_workbench`，目录名不含空格；

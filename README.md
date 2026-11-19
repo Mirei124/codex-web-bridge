@@ -22,7 +22,7 @@ Dashboard 单文件和 Electron AppImage。**macOS arm64 CLI 与 DMG 分发尚�
 
 ## 开发环境
 
-- Node.js 22.13+、pnpm 11；依赖安装需要相应平台的原生模块支持。
+- Node.js 24.x（`.node-version` 固定 24.22.3）、pnpm 11；依赖安装需要相应平台的原生模块支持。
 - 使用引擎功能时安装对应 Codex/Claude 原生 CLI。应用显式导入配置后独立管理，不写回
   原生配置；ChatGPT 登录由用户执行原生登录，再重新读取 auth.json。
 - Electron 开发可使用依赖提供的 Electron，或通过 `CWB_ELECTRON_EXECUTABLE` 指定系统版本。
