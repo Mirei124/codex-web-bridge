@@ -386,3 +386,44 @@ it("keeps server-projected group and worker conversations out of ordinary privat
   expect(screen.queryByRole("button", { name: "群专用不可写" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "远端worker不可写" })).not.toBeInTheDocument();
 });
+
+describe("dashboard navigation layout", () => {
+  it("keeps the selected conversation and draft while filtering and collapsing navigation", async () => {
+    const f = makeBridge({
+      ...emptySnapshot(),
+      agents: [agent],
+      conversations: [conversation, { ...conversation, id: "other", title: "另一段工作" }],
+    });
+    f.bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
+    render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+    fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
+    const message = screen.getByRole("textbox", { name: "消息" });
+    await waitFor(() => expect(message).toBeEnabled());
+    fireEvent.change(message, { target: { value: "尚未发送的草稿" } });
+    const search = screen.getByRole("searchbox", { name: "查找项目与会话" });
+    fireEvent.change(search, { target: { value: "另一段" } });
+    expect(screen.queryByRole("button", { name: "项目讨论" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "项目讨论" })).toBeVisible();
+    expect(message).toHaveValue("尚未发送的草稿");
+    fireEvent.click(screen.getByRole("button", { name: "收起导航" }));
+    expect(screen.getByRole("button", { name: "展开导航" })).toHaveAttribute("aria-expanded", "false");
+    expect(message).toHaveValue("尚未发送的草稿");
+    expect(screen.getByRole("button", { name: "深色外观" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "展开导航" }));
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "项目讨论" })).toHaveAttribute("aria-current", "page");
+    expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+  });
+  it("routes the welcome shortcuts to real pages without adding Dashboard native controls", async () => {
+    const f = makeBridge({ ...emptySnapshot(), agents: [agent], conversations: [conversation] });
+    render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+    const shortcut = await screen.findByRole("button", { name: /知识库 浏览工作资料/ });
+    fireEvent.click(shortcut);
+    expect(await screen.findByRole("heading", { name: "知识库" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "本机服务" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "工作台首页" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "查找工作" }), { target: { value: "不存在" } });
+    expect(screen.getByText("没有匹配的项目或会话")).toBeVisible();
+    expect(screen.getByRole("searchbox", { name: "查找项目与会话" })).toHaveValue("不存在");
+  });
+});

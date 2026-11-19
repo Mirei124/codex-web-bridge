@@ -1,6 +1,34 @@
 /** Small, shared navigation symbols; the adjacent text supplies each accessible name. */
 export function WorkbenchIcon({ name }: { name: string }) {
   const paths: Record<string, React.ReactNode> = {
+    folder: <path d="M3 7h7l2 2h9v11H3ZM3 7V4h7l2 3" />,
+    rename: (
+      <>
+        <path d="m4 16 12-12 4 4L8 20H4ZM13 7l4 4" />
+      </>
+    ),
+    home: (
+      <>
+        <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
+        <path d="M9 21v-8h6v8" />
+      </>
+    ),
+    panel: (
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M9 4v16" />
+      </>
+    ),
+    theme: (
+      <>
+        <path d="M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z" />
+      </>
+    ),
+    logout: (
+      <>
+        <path d="M9 4H4v16h5M9 12h12m-4-4 4 4-4 4" />
+      </>
+    ),
     browser: (
       <>
         <circle cx="12" cy="12" r="9" />

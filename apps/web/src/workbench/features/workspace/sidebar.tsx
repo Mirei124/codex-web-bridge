@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useId, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { DesktopBridge, WorkspaceTarget } from "@cwb/desktop-contracts";
 import type { WorkspaceGitChangeKind } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
@@ -25,6 +25,7 @@ export function WorkspaceSidebar({
   generation = 0,
   ready,
   activity,
+  idle = false,
   pendingCount,
   id,
   controlId,
@@ -38,6 +39,7 @@ export function WorkspaceSidebar({
   generation?: number;
   ready: boolean;
   activity: ReactNode;
+  idle?: boolean;
   pendingCount: number;
   id: string;
   controlId: string;
@@ -55,6 +57,11 @@ export function WorkspaceSidebar({
     if (ready) return client.start(sequence);
     client.stop();
   }, [client, ready, cwd, generation]);
+  const [fileFilter, setFileFilter] = useState("");
+  useEffect(() => setFileFilter(""), [client, cwd]);
+  const matchingEntries = state.tree?.entries.filter((entry) =>
+    entry.name.toLocaleLowerCase().includes(fileFilter.trim().toLocaleLowerCase()),
+  );
   const live = ready && !!state.scope;
   return (
     <aside className="file-workspace" id={id} aria-label="会话工作区">
@@ -128,8 +135,49 @@ export function WorkspaceSidebar({
         className="file-workspace-panel"
         tabIndex={state.tab === "activity" ? undefined : 0}
       >
+        {(state.tab === "files" || (state.tab === "activity" && idle)) && (
+          <div className={`workspace-discovery ${state.tab === "activity" ? "is-idle" : ""}`}>
+            {state.tab === "activity" && (
+              <>
+                <h3>在工作区继续</h3>
+                <p>浏览当前会话的文件、Git 和执行记录。</p>
+              </>
+            )}
+            <label htmlFor={`${prefix}-file-filter`}>筛选当前目录文件</label>
+            <input
+              id={`${prefix}-file-filter`}
+              type="search"
+              placeholder="按文件名查找…"
+              value={fileFilter}
+              onChange={(event) => {
+                setFileFilter(event.target.value);
+                if (state.tab !== "files") client.selectTab("files");
+              }}
+              aria-describedby={`${prefix}-file-filter-hint`}
+            />
+            <small id={`${prefix}-file-filter-hint`}>仅筛选当前目录已加载的条目</small>
+            {state.tab === "activity" && (
+              <div className="workspace-quick-actions">
+                <Button type="button" variant="ghost" disabled={!live} onClick={() => client.selectTab("files")}>
+                  文件<small>浏览当前目录</small>
+                </Button>
+                <Button type="button" variant="ghost" disabled={!live} onClick={() => client.selectTab("git")}>
+                  Git<small>查看工作区变更</small>
+                </Button>
+                <Button type="button" variant="ghost" disabled={!live} onClick={() => client.selectTab("history")}>
+                  历史<small>查看提交记录</small>
+                </Button>
+                <Button type="button" variant="ghost" disabled={!ready} onClick={() => void client.open()}>
+                  刷新工作区<small>重新读取状态</small>
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
         {state.tab === "activity" ? (
-          activity
+          idle ? null : (
+            activity
+          )
         ) : (
           <>
             {!ready && <p role="status">连接不可用。重新连接后可读取此工作区。</p>}
@@ -162,7 +210,7 @@ export function WorkspaceSidebar({
                 {state.tree && (
                   <>
                     <ul className="workspace-file-list">
-                      {state.tree.entries.map((entry) => (
+                      {matchingEntries?.map((entry) => (
                         <li key={entry.path}>
                           <Button
                             type="button"
@@ -188,6 +236,9 @@ export function WorkspaceSidebar({
                       ))}
                     </ul>
                     {state.tree.entries.length === 0 && <p className="muted">此目录为空。</p>}
+                    {state.tree.entries.length > 0 && !matchingEntries?.length && (
+                      <p className="muted">已加载条目中没有匹配文件。</p>
+                    )}
                     {state.tree.cursor && (
                       <Button
                         type="button"

@@ -158,7 +158,7 @@ it("keeps the browser mounted until Workbench navigation has a hide ACK, and rou
   const hide = deferred<void>();
   f.bridge.cancelBrowserPanel.mockReturnValueOnce(hide.promise);
   fireEvent.click(
-    within(screen.getByRole("complementary", { name: "工作区导航" })).getByRole("button", { name: "资源库" }),
+    within(screen.getByRole("navigation", { name: "工作台功能" })).getByRole("button", { name: "资源库" }),
   );
   expect(screen.getByRole("region", { name: "本机浏览器" })).toBeInTheDocument();
   hide.resolve();
@@ -365,7 +365,7 @@ it("allows Workbench navigation after native authority is revoked and original p
   await screen.findByText("只读状态");
   await waitFor(() => expect(f.bridge.cancelBrowserPanel).toHaveBeenCalled());
   fireEvent.click(
-    within(screen.getByRole("complementary", { name: "工作区导航" })).getByRole("button", { name: "资源库" }),
+    within(screen.getByRole("navigation", { name: "工作台功能" })).getByRole("button", { name: "资源库" }),
   );
   await waitFor(() => expect(screen.queryByRole("region", { name: "浏览器状态" })).not.toBeInTheDocument());
   expect(screen.queryByText("原网页尚未确认隐藏，暂时不能切换页面。")).not.toBeInTheDocument();
@@ -375,7 +375,7 @@ it("opens readonly browser status through the actual attached Workbench sidebar"
   const f = fixture();
   f.bridge.state.mockResolvedValue({ status: "ready", ownership: "attached", browserControl: "readonly" });
   render(<Workbench bridge={f.bridge} />);
-  const navigation = within(screen.getByRole("complementary", { name: "工作区导航" }));
+  const navigation = within(screen.getByRole("navigation", { name: "工作台功能" }));
   const button = await navigation.findByRole("button", { name: "浏览器" });
   await waitFor(() => expect(button).not.toBeDisabled());
   fireEvent.click(button);

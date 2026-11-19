@@ -201,3 +201,35 @@ it("rechecks directory identity on manual refresh instead of reusing a stale sco
   await waitFor(() => expect(f.bridge.workspaceScope).toHaveBeenCalledTimes(2));
   expect(screen.queryByRole("region", { name: "文件内容" })).toBeNull();
 });
+
+it("opens real file content from the idle workspace search and preserves the local filter across tabs", async () => {
+  const f = fixture();
+  render(
+    <WorkspaceSidebar
+      bridge={f.bridge}
+      target={{ conversationId: "c" }}
+      cwd="/work"
+      sequence={0}
+      ready
+      pendingCount={0}
+      id="idle-workspace"
+      controlId="control"
+      onClose={() => {}}
+      idle
+      activity={<p>不应重复空活动面板</p>}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "在工作区继续" })).toBeVisible();
+  expect(screen.queryByText("不应重复空活动面板")).not.toBeInTheDocument();
+  const search = screen.getByRole("searchbox", { name: "筛选当前目录文件" });
+  fireEvent.change(search, { target: { value: "HELLO" } });
+  expect(screen.getByRole("tab", { name: "文件" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(await screen.findByRole("button", { name: "hello.html" }));
+  expect(await screen.findByRole("region", { name: "文件内容" })).toHaveTextContent("<script>unsafe()</script>");
+  fireEvent.change(search, { target: { value: "missing" } });
+  expect(screen.getByText("已加载条目中没有匹配文件。")).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "Git" }));
+  fireEvent.click(screen.getByRole("tab", { name: "文件" }));
+  expect(screen.getByRole("searchbox", { name: "筛选当前目录文件" })).toHaveValue("missing");
+  expect(screen.queryByRole("button", { name: "hello.html" })).not.toBeInTheDocument();
+});

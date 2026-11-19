@@ -1,3 +1,4 @@
+import { WorkbenchIcon } from "../components/workbench-icon";
 import { MessageActions } from "./traces/message-actions";
 import { Effort, TraceDetails, TraceTimeline, useConversationTraces } from "./traces/view";
 import type { TraceSource } from "./traces/client";
@@ -122,7 +123,8 @@ export function ConversationView({
         <div className="conversation-header-actions">
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
+            aria-label={directoryAction.busy ? "选择目录中…" : "切换目录"}
             disabled={!canChangeDirectory || unfinished || directoryAction.busy}
             title={unfinished ? "请等待未完成的执行结束后切换" : "保留当前会话并切换工作目录"}
             onClick={() =>
@@ -133,7 +135,8 @@ export function ConversationView({
               })
             }
           >
-            {directoryAction.busy ? "选择目录中…" : "切换目录"}
+            <WorkbenchIcon name="folder" />
+            <span className="rail-label">{directoryAction.busy ? "选择目录中…" : "切换目录"}</span>
           </Button>
           {workspaceControl}
         </div>
@@ -309,11 +312,14 @@ export function ConversationView({
           });
         }}
       >
-        <Label htmlFor={`${fieldId}-message`}>消息</Label>
+        <Label className="composer-label" htmlFor={`${fieldId}-message`}>
+          消息
+        </Label>
         <Textarea
           ref={composer}
           id={`${fieldId}-message`}
           name="message"
+          rows={2}
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           placeholder="描述你想完成的工作…"

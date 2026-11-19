@@ -88,6 +88,17 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   useEffect(() => projectClient.start(), [projectClient]);
   const [selectedProject, setSelectedProject] = useState<string>();
   const [workspaceOpen, setWorkspaceOpen] = useState(true);
+  const [navigationSearch, setNavigationSearch] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => window.matchMedia?.("(max-width: 760px)").matches ?? false,
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.("(max-width: 760px)");
+    if (!query) return;
+    const update = () => setSidebarCollapsed(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [projectDraftKey, setProjectDraftKey] = useState<string>();
   const [showArchived, setShowArchived] = useState(false);
 
@@ -145,6 +156,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   >("welcome");
   const setMode = (next: SetStateAction<typeof mode>) => {
     const target = typeof next === "function" ? next(mode) : next;
+    if (window.matchMedia?.("(max-width: 760px)").matches) setSidebarCollapsed(true);
     if (target === mode) return;
     const epoch = ++navigationEpoch.current;
     if (!browserClient.hasPanel) {
@@ -188,10 +200,16 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
   const conversation = snapshot?.conversations.find((value) => !value.purpose && value.id === selectedConversation);
   const project = projectState.projects.find((value) => value.id === selectedProject);
+  const search = navigationSearch.trim().toLocaleLowerCase();
+  const matchesNavigation = (title: string) => title.toLocaleLowerCase().includes(search);
+  const navigationProjects = projectState.projects.filter((value) => matchesNavigation(value.name));
   const conversations =
     snapshot?.conversations.filter(
       (value) =>
-        !value.purpose && value.projectId === selectedProject && (selectedProject || value.agentId === selectedAgent),
+        !value.purpose &&
+        value.projectId === selectedProject &&
+        (selectedProject || value.agentId === selectedAgent) &&
+        matchesNavigation(value.title ?? "会话"),
     ) ?? [];
   const openConversation = (value: Conversation) => {
     setSelectedProject(value.projectId);
@@ -267,24 +285,33 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
                 : "本机服务已连接";
   return (
     <div
-      className={`workbench ${mode === "browser" ? "browser-workbench" : ""}`}
+      className={`workbench ${mode === "browser" ? "browser-workbench" : ""} ${sidebarCollapsed ? "navigation-collapsed" : ""}`}
       style={{ "--workspace-nav-width": `${browserPanelInsets.left}px` } as React.CSSProperties}
     >
-      <aside className="workspace-nav" aria-label="工作区导航">
-        <header className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <rect x="4" y="4" width="7" height="7" rx="1.5" />
-              <rect x="15" y="4" width="7" height="7" rx="1.5" />
-              <rect x="4" y="15" width="7" height="7" rx="1.5" />
-              <path d="M15 15h7v7h-7z" />
-            </svg>
-          </div>
-          <div>
-            <strong>工作台</strong>
-            <span>{desktop.ownership === "attached" ? "独立 Server 工作区" : "本机工作区"}</span>
-          </div>
-        </header>
+      <aside className="workbench-rail" aria-label="功能与外观">
+        <Button
+          type="button"
+          variant="ghost"
+          className="rail-home"
+          title="工作台首页"
+          onClick={() => setMode("welcome")}
+          aria-label="工作台首页"
+          aria-current={mode === "welcome" ? "page" : undefined}
+        >
+          <WorkbenchIcon name="home" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          aria-label={sidebarCollapsed && mode !== "browser" ? "展开导航" : "收起导航"}
+          title={mode === "browser" ? "浏览器保持固定导航边界" : "切换导航"}
+          aria-expanded={!sidebarCollapsed || mode === "browser"}
+          aria-controls="workbench-navigation"
+          disabled={mode === "browser"}
+          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+        >
+          <WorkbenchIcon name="panel" />
+        </Button>
         <nav className="workbench-tools" aria-label="工作台功能">
           {(
             [
@@ -304,6 +331,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
               key={target}
               type="button"
               variant="ghost"
+              title={label}
               aria-current={mode === target ? "page" : undefined}
               disabled={target === "browser" && !ready}
               onClick={() => {
@@ -312,13 +340,76 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
               }}
             >
               <WorkbenchIcon name={target} />
-              <span>{label}</span>
+              <span className="rail-label">{label}</span>
               {target === "authorizations" && !!snapshot?.pending.length && (
                 <span className="navigation-count">{snapshot.pending.length}</span>
               )}
             </Button>
           ))}
         </nav>
+        <div className="rail-footer">
+          {" "}
+          <div>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              title={dark ? "浅色外观" : "深色外观"}
+              onClick={() => setDark(!dark)}
+            >
+              <WorkbenchIcon name="theme" />
+              <span className="rail-label">{dark ? "浅色外观" : "深色外观"}</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              title={clientKind === "dashboard" ? "退出登录" : "退出"}
+              disabled={quitting}
+              onClick={() => {
+                setQuitting(true);
+                void bridge
+                  .requestQuit()
+                  .catch((failure) => setNavigationError(errorMessage(failure, "退出未确认，请重试。")))
+                  .finally(() => setQuitting(false));
+              }}
+            >
+              <WorkbenchIcon name="logout" />
+              <span className="rail-label">{clientKind === "dashboard" ? "退出登录" : "退出"}</span>
+            </Button>
+          </div>
+        </div>
+      </aside>
+      <aside
+        id="workbench-navigation"
+        className="workspace-nav"
+        aria-label="工作区导航"
+        hidden={sidebarCollapsed && mode !== "browser"}
+      >
+        <header className="brand">
+          <div className="brand-mark" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <rect x="4" y="4" width="7" height="7" rx="1.5" />
+              <rect x="15" y="4" width="7" height="7" rx="1.5" />
+              <rect x="4" y="15" width="7" height="7" rx="1.5" />
+              <path d="M15 15h7v7h-7z" />
+            </svg>
+          </div>
+          <div>
+            <strong>工作台</strong>
+            <span>{desktop.ownership === "attached" ? "独立 Server 工作区" : "本机工作区"}</span>
+          </div>
+        </header>
+        <div className="navigation-search">
+          <label htmlFor="navigation-search">查找项目与会话</label>
+          <input
+            id="navigation-search"
+            type="search"
+            placeholder="搜索标题…"
+            value={navigationSearch}
+            onChange={(event) => setNavigationSearch(event.target.value)}
+          />
+        </div>
         <div className="workspace-navigation-content">
           <nav className="navigation-section project-navigation" aria-label="项目">
             <div className="navigation-heading">
@@ -361,7 +452,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
             <div className="project-nav-list">
               {[
                 ...new Set(
-                  projectState.projects
+                  navigationProjects
                     .filter((value) => showArchived || !value.archived)
                     .map((value) => value.group ?? "未分组"),
                 ),
@@ -369,7 +460,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
                 <details key={group} open>
                   <summary>{group}</summary>
                   <ul>
-                    {projectState.projects
+                    {navigationProjects
                       .filter((value) => (showArchived || !value.archived) && (value.group ?? "未分组") === group)
                       .map((value) => (
                         <li key={value.id}>
@@ -509,7 +600,9 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
                 </button>
               ))
             ) : (
-              <p className="nav-empty">{agent ? "创建会话，开始工作" : "先选择一个 Agent"}</p>
+              <p className="nav-empty">
+                {search ? "没有匹配的会话" : agent ? "创建会话，开始工作" : "先选择一个 Agent"}
+              </p>
             )}
           </div>
         </div>
@@ -518,26 +611,6 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
             <span className={`connection-dot ${ready ? "connected" : ""}`} />
             {status}
           </p>
-          <div>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setDark(!dark)}>
-              {dark ? "浅色外观" : "深色外观"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={quitting}
-              onClick={() => {
-                setQuitting(true);
-                void bridge
-                  .requestQuit()
-                  .catch((failure) => setNavigationError(errorMessage(failure, "退出未确认，请重试。")))
-                  .finally(() => setQuitting(false));
-              }}
-            >
-              {clientKind === "dashboard" ? "退出登录" : "退出"}
-            </Button>
-          </div>
         </footer>
       </aside>
       <main className="workspace-body">
@@ -879,13 +952,15 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
                     <RenameConversation client={titlesClient} conversation={conversation} ready={ready} />
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="ghost"
+                      title="切换工作区"
                       id="local-workspace-control"
                       aria-expanded={workspaceOpen}
                       aria-controls={workspaceOpen ? "local-file-workspace" : undefined}
                       onClick={() => setWorkspaceOpen((value) => !value)}
                     >
-                      工作区
+                      <WorkbenchIcon name="panel" />
+                      <span className="rail-label">工作区</span>
                       {requests.some((request) => request.state === "pending")
                         ? ` · 待处理 ${requests.filter((request) => request.state === "pending").length}`
                         : ""}
@@ -924,6 +999,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
                   id="local-file-workspace"
                   controlId="local-workspace-control"
                   onClose={() => setWorkspaceOpen(false)}
+                  idle={!snapshot?.executions.some((value) => value.agentId === agent.id) && requests.length === 0}
                   activity={
                     <ActivityPanel
                       bridge={bridge}
@@ -966,6 +1042,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
                 <path d="M20 5v30M5 20h30M9.5 9.5l21 21M9.5 30.5l21-21" />
                 <circle cx="20" cy="20" r="5" fill="var(--background)" />
               </svg>
+              <span className="welcome-eyebrow">你的工作，从这里开始</span>
               <h1>{agent ? (agent.name ?? "Agent") : "开始你的工作"}</h1>
               <p>
                 {agent ? "选择已有会话，或为新的工作开启一段会话。" : "创建一个 Agent，在自己的工作目录中开始会话。"}
@@ -973,6 +1050,71 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
               <Button type="button" disabled={!ready} onClick={() => (agent ? beginConversation() : beginAgentSetup())}>
                 {agent ? "新建会话" : "创建第一个 Agent"}
               </Button>
+              <div className="welcome-search">
+                <label htmlFor="welcome-search">查找工作</label>
+                <input
+                  id="welcome-search"
+                  type="search"
+                  placeholder="搜索项目与会话标题…"
+                  value={navigationSearch}
+                  onChange={(event) => setNavigationSearch(event.target.value)}
+                />
+                {search && (
+                  <div className="welcome-search-results" aria-label="标题搜索结果" role="region">
+                    {navigationProjects
+                      .filter((value) => showArchived || !value.archived)
+                      .map((value) => (
+                        <Button
+                          key={value.id}
+                          type="button"
+                          variant="ghost"
+                          onClick={() => {
+                            setSelectedProject(value.id);
+                            setSelectedConversation(undefined);
+                            setMode("project");
+                          }}
+                        >
+                          {value.name}
+                          <small>项目</small>
+                        </Button>
+                      ))}
+                    {conversations.map((value) => (
+                      <Button key={value.id} type="button" variant="ghost" onClick={() => openConversation(value)}>
+                        {value.title ?? "会话"}
+                        <small>会话</small>
+                      </Button>
+                    ))}
+                    {!navigationProjects.some((value) => showArchived || !value.archived) && !conversations.length && (
+                      <p>没有匹配的项目或会话</p>
+                    )}
+                  </div>
+                )}
+              </div>
+              <nav className="welcome-shortcuts" aria-label="快捷入口">
+                {(
+                  [
+                    ["knowledge", "知识库", "浏览工作资料"],
+                    ["resources", "资源库", "管理 Skills 与 MCP"],
+                    ["engine-configurations", "引擎配置", "管理应用引擎"],
+                    ["browser", "浏览器状态", "查看执行设备能力"],
+                  ] as const
+                ).map(([target, label, description]) => (
+                  <Button
+                    key={target}
+                    type="button"
+                    variant="ghost"
+                    disabled={!ready}
+                    onClick={() => {
+                      if (target === "browser") setBrowserAgent(selectedAgent);
+                      setMode(target);
+                    }}
+                  >
+                    <WorkbenchIcon name={target} />
+                    <strong>{label}</strong>
+                    <span>{description}</span>
+                  </Button>
+                ))}
+              </nav>
             </div>
             <div className="welcome-footer">
               <span>{desktop.ownership === "attached" ? "工作记录保存在主 Server" : "工作记录保存在本机"}</span>

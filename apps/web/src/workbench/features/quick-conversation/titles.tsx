@@ -1,3 +1,4 @@
+import { WorkbenchIcon } from "../../components/workbench-icon";
 import { useId, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Conversation, ConversationTitleInput } from "@cwb/runtime-core";
@@ -142,8 +143,16 @@ export function RenameConversation({
     prefix = useId();
   if (!d)
     return (
-      <Button type="button" variant="outline" disabled={!ready} onClick={() => client.open(conversation)}>
-        修改名称
+      <Button
+        type="button"
+        variant="ghost"
+        aria-label="修改名称"
+        title="修改名称"
+        disabled={!ready}
+        onClick={() => client.open(conversation)}
+      >
+        <WorkbenchIcon name="rename" />
+        <span className="rail-label">修改名称</span>
       </Button>
     );
   return (
