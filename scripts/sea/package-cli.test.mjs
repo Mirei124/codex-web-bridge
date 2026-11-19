@@ -91,7 +91,7 @@ test(
         manifest = JSON.parse(manifestBytes);
       assert.equal(manifest.formatVersion, 1);
       assert.equal(manifest.target, "linux-x64");
-      assert.equal(manifest.base.version, "v22.22.1");
+      assert.equal(manifest.base.version, "v24.22.3");
       assert.ok(
         manifest.dependencies.some(
           (d) => d.name === "@anthropic-ai/claude-agent-sdk" && d.license === "SEE LICENSE IN README.md",

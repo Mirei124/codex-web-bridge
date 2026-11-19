@@ -88,7 +88,7 @@ Web request, packaging, deployment, or settings behavior.
   is unknown, show a pending-verification notice and allow Electron exit. Preserve Server
   unknown/fenced records; do not stop the primary or invent detach/stop proof. Local
   closure failures and owned/explicit Server stops remain strict.
-- Linux x64 Server and Dashboard packaging use a reviewed Node 22.22.1 SEA profile.
+- Linux x64 Server and Dashboard packaging use a reviewed Node 24.22.3 SEA profile.
   Keep the fixed official base/asset hashes and ABI/ELF checks; a matching version string
   alone is not sufficient. Codex/Claude CLIs and login remain user-provided. Package
   publication must never replace an existing destination; the manifest is the last

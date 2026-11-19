@@ -1,7 +1,7 @@
 # Dashboard Linux x64 package
 
 `package:dashboard` creates a Linux x64 single executable containing the reviewed
-Node 22.22.1 runtime, authenticated gateway and complete shared Dashboard WebUI.
+Node 24.22.3 runtime, authenticated gateway and complete shared Dashboard WebUI.
 It needs no system Node, repository, runtime node_modules or UI extraction directory.
 SQLite, engine SDKs, native browser hosting, user data and login are not included.
 A separately running primary Server owns those execution responsibilities.

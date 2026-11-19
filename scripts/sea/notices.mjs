@@ -126,7 +126,7 @@ export async function collectNotices(root, build) {
     );
   else {
     const license = build.report.reviewedBase.license;
-    if (!license || license.file !== "licenses/node-v22.22.1-LICENSE")
+    if (!license || license.file !== "licenses/node-v24.22.3-LICENSE")
       throw Error("Reviewed Node license provenance is unavailable");
     nodeLicense = await originalFile(
       await realpath(fileURLToPath(new URL("../..", import.meta.url))),

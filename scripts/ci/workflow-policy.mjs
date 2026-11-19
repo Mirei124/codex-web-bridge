@@ -35,7 +35,7 @@ export function validateWorkflow(text) {
   if (checkout?.with?.["persist-credentials"] !== false) fail("Checkout must not persist credentials");
   const setup = actions.find((step) => step.uses.startsWith("actions/setup-node@"));
   if (
-    setup?.with?.["node-version"] !== "22.22.1" ||
+    setup?.with?.["node-version"] !== "24.22.3" ||
     setup.with.architecture !== "arm64" ||
     setup.with["package-manager-cache"] !== false
   )

@@ -6,5 +6,5 @@ await build({
   platform: "node",
   format: "cjs",
   external: ["electron"],
-  target: "node22",
+  target: "node24",
 });

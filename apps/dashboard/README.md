@@ -72,7 +72,7 @@ pnpm package:dashboard --target linux-x64 --node /absolute/reviewed-node \
   --output-dir /absolute/new-dashboard-directory
 ```
 
-Use the original official Node 22.22.1 executable whose hash is recorded in
+Use the original official Node 24.22.3 executable whose hash is recorded in
 `scripts/sea/reviewed-bases.json`; arbitrary system Node binaries are rejected.
 Run the resulting `cwb-dashboard start` with the same options above. The package
 includes Node, the gateway and complete HTML/JS/CSS, while its primary Server stays

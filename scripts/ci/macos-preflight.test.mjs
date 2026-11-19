@@ -10,7 +10,7 @@ import { validateWorkflow, validateRepositoryWorkflow } from "./workflow-policy.
 const script = fileURLToPath(new URL("./macos-preflight.mjs", import.meta.url));
 test("requires actual arm64 macOS exact Node/ABI and does not expose an override switch", () => {
   assert.doesNotThrow(() => assertMacRuntime(expected));
-  for (const change of [{ platform: "linux" }, { arch: "x64" }, { node: "v24.0.0" }, { modules: "137" }])
+  for (const change of [{ platform: "linux" }, { arch: "x64" }, { node: "v24.0.0" }, { modules: "127" }])
     assert.throws(() => assertMacRuntime({ ...expected, ...change }));
   for (const args of [
     [],

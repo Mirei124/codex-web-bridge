@@ -1,5 +1,6 @@
 # Preserve the reviewed upstream license bytes, including upstream whitespace.
 scripts/sea/licenses/node-v22.22.1-LICENSE -text -whitespace
+scripts/sea/licenses/node-v24.22.3-LICENSE -text -whitespace
 
 # Preserve original helper/runtime vendor declarations verbatim.
 scripts/desktop/notices/** -text -whitespace

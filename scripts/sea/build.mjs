@@ -40,8 +40,8 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       base.platform !== "linux" ||
       base.arch !== "x64" ||
       base.sea ||
-      !/^v22\.(\d+)\./.test(base.version) ||
-      Number(base.version.split(".")[1]) < 13 ||
+      !/^v24\.\d+\.\d+$/.test(base.version) ||
+      base.modules !== "137" ||
       (profile === "release" && (base.version !== reviewed.version || base.modules !== reviewed.modules))
     )
       throw Error("Node base identity or ABI does not match the chosen profile");
@@ -117,7 +117,7 @@ export async function buildSea({ target, node, profile = "prototype", workParent
         bundle: true,
         platform: "node",
         format: "cjs",
-        target: "node22",
+        target: "node24",
         logLevel: "silent",
         define: { "import.meta.url": JSON.stringify(import.meta.url) },
       });
@@ -181,7 +181,7 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       write: false,
       platform: "node",
       format: "cjs",
-      target: "node22",
+      target: "node24",
       absWorkingDir: root,
       logLevel: "silent",
       metafile: true,

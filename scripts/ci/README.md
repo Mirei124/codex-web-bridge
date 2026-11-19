@@ -6,8 +6,8 @@ branch, use **Actions → macOS arm64 source preflight (no DMG) → Run workflow
 This repository change does not push, trigger a run, request secrets or create a
 Release. No Apple account, signing identity or native engine login is required.
 
-The job uses the explicit standard `macos-15` arm64 runner and exact Node 22.22.1
-(ABI127). Official checkout/setup-node/upload-artifact actions are pinned to full
+The job uses the explicit standard `macos-15` arm64 runner and exact Node 24.22.3
+(ABI137). Official checkout/setup-node/upload-artifact actions are pinned to full
 reviewed commit SHAs in `actions.json`; checkout does not persist credentials,
 permissions remain contents-read and automatic package-manager caching is disabled.
 It installs pnpm 11.3.0 using the selected Node's npm with dependency scripts disabled

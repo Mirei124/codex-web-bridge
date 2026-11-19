@@ -8,7 +8,7 @@ Dashboard and Electron distribution packaging remain separate and gated.
 ```sh
 pnpm package:server --plan
 pnpm package:server --target linux-x64 \
-  --node /absolute/reviewed-node22.22.1 \
+  --node /absolute/reviewed-node24.22.3 \
   --output-dir /absolute/new-server-package
 ```
 
@@ -16,10 +16,14 @@ The base must match [reviewed-bases.json](../../scripts/sea/reviewed-bases.json)
 including the official executable SHA256. The builder copies and hashes it before
 execution; it does not accept any system Node merely because its major version
 matches. The source manifest records the official archive/checksum URL, archive
-hash and immutable Docker source. No download, remote installer, automatic updater
+hash and exact original license hash. No download, remote installer, automatic updater
 or external release publication is performed.
 
-The source checkout needs its frozen pnpm dependencies and binutils `readelf`.
+The source checkout needs Node 24, its frozen pnpm dependencies and binutils `readelf`.
+Build native SQLite on the target baseline (Debian 12 or a compatible toolchain).
+Rebuilding it on a newer distribution can require newer glibc/GLIBCXX symbols and
+will correctly fail the release ELF gate; changing Node alone does not lower those
+requirements. See the [Node 24 migration evidence](../../docs/implementation/node24-runtime.md).
 The output parent must already be a real writable directory; the destination must
 not exist, including as an empty directory, file or symlink. Build staging is private
 and under the same parent. A separate short temporary directory is used for managed
@@ -34,7 +38,7 @@ The completed directory contains:
   SQLite ABI/ELF audit, bundle/lock hashes, tool and dependency versions, original
   notice hashes, external dependencies and the automatic validation scope.
 - `THIRD_PARTY_NOTICES.txt`: original vendor declarations and metadata. Node's
-  original LICENSE is preserved from the hash-verified official archive; Node 22
+  original LICENSE is preserved from the hash-verified official archive; Node 24
   does not provide a `--license` CLI option. Custom SDK license declarations are
   preserved, not relabeled as MIT or replaced with a new legal interpretation.
 - `README.txt`: runtime, dependency, upgrade and cache instructions.
@@ -110,7 +114,7 @@ primary. Credentials remain private, and status/stop preserve instance fences.
 
 ## Shared SEA tools and native cache
 
-`pnpm prototype:server --node /absolute/node22 --output /absolute/new-file` remains
+`pnpm prototype:server --node /absolute/node24 --output /absolute/new-file` remains
 an experimental interface to the shared builder. `prototype:dashboard` remains
 help-only and does not embed or verify WebUI assets. These prototype commands are
 separate from the formal Linux Server package.
@@ -130,6 +134,6 @@ permissive entries are rejected without being silently repaired. These Linux che
 do not establish macOS support.
 
 `pnpm test:sea` runs helper, publication, notice and cache regressions. Set
-`CWB_TEST_REVIEWED_NODE=/absolute/reviewed-node22.22.1` to also run the real public
+`CWB_TEST_REVIEWED_NODE=/absolute/reviewed-node24.22.3` to also run the real public
 CLI long-output-path package/hash/canary regression; without that explicit build
 input the integration case is reported skipped, not passed.

@@ -8,13 +8,13 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 export const expected = Object.freeze({
   platform: "darwin",
   arch: "arm64",
-  node: "v22.22.1",
-  modules: "127",
+  node: "v24.22.3",
+  modules: "137",
   pnpm: "11.3.0",
 });
 export function assertMacRuntime(value) {
   for (const key of ["platform", "arch", "node", "modules"])
-    if (value[key] !== expected[key]) throw Error("macOS preflight requires darwin/arm64, Node22.22.1 and ABI127");
+    if (value[key] !== expected[key]) throw Error("macOS preflight requires darwin/arm64, Node24.22.3 and ABI137");
 }
 export function parseOptions(args) {
   if (

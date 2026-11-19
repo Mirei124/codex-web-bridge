@@ -133,16 +133,16 @@ chmod +x CWB_Workbench-linux-x64.AppImage
 
 ```sh
 pnpm package:server --target linux-x64 \
-  --node /absolute/path/to/reviewed-node22 \
+  --node /absolute/path/to/reviewed-node24 \
   --output-dir /absolute/path/to/new-server-package
 
 pnpm package:dashboard --target linux-x64 \
-  --node /absolute/path/to/reviewed-node22 \
+  --node /absolute/path/to/reviewed-node24 \
   --output-dir /absolute/path/to/new-dashboard-package
 ```
 
 构建需 Node/pnpm 开发环境和 GNU binutils（readelf）。`--node` 必须是受审的官方
-Node 22.22.1 Linux x64 原始程序，先按固定 SHA256 验证，再执行私有副本；系统发行版
+Node 24.22.3 Linux x64 原始程序，先按固定 SHA256 验证，再执行私有副本；系统发行版
 同版本 Node 不会自动视为兼容。获取基底与精确校验值见 [Server 打包说明](packaging/server/README.md)。
 
 输出 `cwb-server`、`SHA256SUMS`、`manifest.json`、`README.txt` 和原始第三方声明。
@@ -175,7 +175,7 @@ pnpm test
 pnpm typecheck
 pnpm format:check
 # 包含真实受审 Node 构建的交付回归
-CWB_TEST_REVIEWED_NODE=/absolute/path/to/reviewed-node22 pnpm test:sea
+CWB_TEST_REVIEWED_NODE=/absolute/path/to/reviewed-node24 pnpm test:sea
 ```
 
 - [当前交付实施与验收](docs/implementation/delivery-runtime.md)
