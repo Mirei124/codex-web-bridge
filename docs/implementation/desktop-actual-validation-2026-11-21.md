@@ -188,3 +188,11 @@ Claude 24 passed、2 未启用 native opt-in skipped，Desktop build 通过。
 严格停止旧 Server 后重新启动，在同一真实 Claude 会话只再执行一次单文件 Read。
 第二轮已完成，实际工具轨迹 `Read · 完成`，观察区间 33 ms，返回相同测试标记；
 旧回合 unknown 记录没有回填。截图 `real-claude-read-completed.png`。
+
+## 发行包生产图修复
+
+当前源码首次 Dashboard 打包在闭合资产 graph 的重复边门禁失败。私有生产 Vite
+manifest 实证 `dashboard.html.dynamicImports` 两次列出 projects/page；原因是
+ProjectEditor/ProjectPage 分别写了同一模块的 dynamic import。合并为一个共享 loader，
+保留各组件 lazy 路由、按需加载及全部资产拒绝门禁。新私有生产构建重复边为 0，
+未经修改的 `readDashboardBundle` 接收闭合 30 文件图；未采用手改 manifest 或放宽校验。

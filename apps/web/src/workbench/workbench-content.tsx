@@ -76,12 +76,13 @@ const PreferencesPage = routePage(async () => {
   const module = await import("./features/preferences/page");
   return { default: module.ConnectedPreferencesPage };
 });
+const loadProjectRoutes = () => import("./features/projects/page");
 const ProjectEditor = routePage(async () => {
-  const module = await import("./features/projects/page");
+  const module = await loadProjectRoutes();
   return { default: module.ConnectedProjectEditor };
 });
 const ProjectPage = routePage(async () => {
-  const module = await import("./features/projects/page");
+  const module = await loadProjectRoutes();
   return { default: module.ConnectedProjectPage };
 });
 const QuickConversation = routePage(async () => {
