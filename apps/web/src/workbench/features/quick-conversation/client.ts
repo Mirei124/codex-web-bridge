@@ -8,7 +8,14 @@ import type {
 } from "@cwb/runtime-core";
 import { randomId } from "../../random-id";
 import { errorMessage } from "../../client";
-import { knownRejection } from "../engine-configurations/client";
+import {
+  IntentStore,
+  archiveDraft,
+  inspectIntent,
+  intentBlocked,
+  knownIntentRejection,
+  retainDraft,
+} from "../../store/intent-store";
 export interface QuickDraft {
   key: string;
   originKey?: string;
@@ -31,9 +38,8 @@ interface State {
   drafts: ReadonlyMap<string, QuickDraft>;
   messages: ReadonlyMap<string, string>;
 }
-export class QuickConversationClient {
-  private state: State = { drafts: new Map(), messages: new Map() };
-  private listeners = new Set<() => void>();
+export class QuickConversationClient extends IntentStore<State> {
+  protected state: State = { drafts: new Map(), messages: new Map() };
   private instance?: string;
   private generation = 0;
   private ready = false;
@@ -42,26 +48,17 @@ export class QuickConversationClient {
       DesktopBridge,
       "startConversation" | "conversationStartReceipt" | "chooseDirectory" | "agentEngineConfiguration"
     >,
-  ) {}
-  getState = () => this.state;
-  subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-  private set(patch: Partial<State>) {
-    this.state = { ...this.state, ...patch };
-    for (const listener of this.listeners) listener();
+  ) {
+    super();
   }
   private put(draft: QuickDraft) {
-    this.set({ drafts: new Map(this.state.drafts).set(draft.key, draft) });
+    this.update({ drafts: retainDraft(this.state.drafts, draft.key, draft) });
   }
   connect(state: DesktopState) {
     if (state.instanceId && state.instanceId !== this.instance) {
       this.instance = state.instanceId;
       this.generation++;
-      this.set({ drafts: new Map(), messages: new Map() });
+      this.update({ drafts: new Map(), messages: new Map() });
     }
     this.ready = state.status === "ready" && !!state.instanceId;
   }
@@ -95,7 +92,7 @@ export class QuickConversationClient {
     this.put({ ...d, cwd: undefined, defaultCwd: value.defaultCwd, preferencesRevision: value.revision });
   }
   setMessage(conversationId: string, text: string) {
-    this.set({ messages: new Map(this.state.messages).set(conversationId, text) });
+    this.update({ messages: new Map(this.state.messages).set(conversationId, text) });
   }
   private accept(key: string, receipt: ConversationStartReceipt) {
     const d = this.state.drafts.get(key);
@@ -120,7 +117,7 @@ export class QuickConversationClient {
       return;
     }
     const text = d.text === expected.input ? "" : d.text;
-    this.set({ messages: new Map(this.state.messages).set(receipt.conversation.id, text) });
+    this.update({ messages: new Map(this.state.messages).set(receipt.conversation.id, text) });
     this.put({ ...d, text, busy: false, pending: undefined, receipt, error: undefined });
   }
   abandon(key: string) {
@@ -137,11 +134,12 @@ export class QuickConversationClient {
       error: undefined,
       text: d.text === d.pending.input ? "" : d.text,
     };
-    this.set({ drafts: new Map(this.state.drafts).set(archived.key, archived).set(key, next) });
+    this.update({ drafts: archiveDraft(this.state.drafts, archived.key, archived, key, next) });
   }
   async submit(key: string) {
     const d = this.state.drafts.get(key);
-    if (!this.ready || !d || d.busy || d.picking || d.pending || d.receipt || !d.text.trim() || !d.agentId) return;
+    if (!this.ready || !d || intentBlocked(d.busy, d.pending, d.receipt) || d.picking || !d.text.trim() || !d.agentId)
+      return;
     const input: ConversationStartInput = {
       id: d.id,
       conversationId: d.conversationId,
@@ -162,7 +160,7 @@ export class QuickConversationClient {
       this.put({
         ...current,
         busy: false,
-        pending: knownRejection(error) ? undefined : input,
+        pending: knownIntentRejection(error) ? undefined : input,
         error: errorMessage(error, "首消息提交结果未知，请只读核对原请求，不会自动重发。"),
       });
     }
@@ -173,7 +171,7 @@ export class QuickConversationClient {
     const generation = this.generation;
     this.put({ ...d, busy: true });
     try {
-      const receipt = await this.bridge.conversationStartReceipt(d.pending.id);
+      const receipt = await inspectIntent(d.pending, (original) => this.bridge.conversationStartReceipt(original.id));
       if (generation === this.generation) this.accept(key, receipt);
     } catch (error) {
       if (generation !== this.generation) return;
