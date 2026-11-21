@@ -211,3 +211,11 @@ Server binary SHA256 `0b5b0e5ea3e91257af48ad94b58647e7012005885442fd9ff87302d8e8
 manifest SHA256 `9b360b9ef2847b848bcaf29a44089cea8dc00ccf4688bfa925670db881b59114`；
 原 notices SHA256 不变。Desktop reviewed Server 输入仅在上述独立验收后刷新。
 Dashboard SHA256 `9e193d7e4ebc1cd196ae4f9adf1a47acce792510f6c7dd64a32766477d9737b0`。
+
+AppImage 首次实际构建进一步发现 Desktop 的 build-only graph 适配器缺陷：仅将
+`desktop.html` 根 key 改为 `dashboard.html`，却遗漏路由块对 `desktop.html` 的循环
+回引。真实 Desktop manifest 证实此图；新增小模块同时重命名精确入口身份与
+imports/dynamicImports 的精确引用，资产路径/字节保持原样，冲突 alias 拒绝。
+缺失边、重复边、未知字段和非法资源路径不删除，继续交原验证器拒绝。
+实际固定 Server/helper 资源构建及适配器回归 3/3 passed、无 skip，包含私有输入隔离、
+完整 provenance/hash 与权限检查。
