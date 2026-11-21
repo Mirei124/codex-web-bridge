@@ -244,3 +244,20 @@ conventions 立即生效。每批一个或多个独立提交，完成后在本�
   任务浏览器已关闭、fixture 服务已停止。
 - 验证边界：Electron browser API 使用内存 fixture，未重跑 OS 原生视图合成/输入；未连接
   真实 SSH，未打包 SEA/AppImage。两类 source build 保留既有大 chunk 警告，留待 R5。
+
+### R4 完成记录（2026-11-21）
+
+- 共享基础 `57127dd`；resources `57807f9`、engine-configurations `2fab455`、
+  browser `9ef0b21`、quick-conversation `d05f2d5`、preferences `3e99a90` 分别迁移。
+  保留各 feature 原测试零修改；基础覆盖快照订阅、丢 ACK、重复提交、只读核对、显式归档
+  与 CAS。browser 不增加通用 abandon；preferences 无 request identity/receipt，继续用其
+  显式读取后结束核对策略。各 client 保留自身世代、接受回执校验与草稿内容策略。
+- Node 24.22.3：Web 全量 **358/358** 通过；最后 preferences 原 client/page **6/6**
+  通过。各提交 hook 的全仓 typecheck 与 format:check 通过。
+- 独立 Chromium + 内存 bridge（`127.0.0.1:4196`）核对首消息草稿跨资源页保留；
+  丢 ACK 后同 identity 只读核对，原 write 计数仍为 1。设置丢 ACK 后写入保持禁用，
+  完成只读读取才可结束核对，设置 write 计数仍为 1。未连接用户 Server、SSH 或数据。
+- 查看 `/tmp/cwb-r4-fixture/r4-{light,dark}-{1440,360}.png`：1440×960、360×800
+  浅深主题均无 document 横向溢出；360px 设置页原 action 行局部按钮裁切仍存在，本批
+  无 CSS 修改。console 只有 Vite/React 开发提示，无 console error 或未捕获异常。
+  验收未覆盖 OS 原生 Electron 视图、真实 SSH 或打包。
