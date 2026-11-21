@@ -7,6 +7,7 @@ import { resolveRoute } from "./navigation/resolve";
 import type { PlainKind, WorkbenchRoute } from "./navigation/routes";
 import { useNavigation } from "./navigation/use-navigation";
 import { useAgentBinding, useWorkbenchSession } from "./use-workbench-session";
+import { applyWorkbenchTheme } from "./components/design-provider";
 
 export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" | "dashboard") {
   const { agentSetupClient, quickClient, preferencesClient, projectClient, groupsClient, browserClient } =
@@ -102,7 +103,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   }, [route, groupsClient, desktop.status]);
   const [dark, setDark] = useState(() => localStorage.getItem("cwb-workbench-theme") === "dark");
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
+    applyWorkbenchTheme(dark);
     localStorage.setItem("cwb-workbench-theme", dark ? "dark" : "light");
   }, [dark]);
   const agent = snapshot?.agents.find((value) => value.id === selectedAgent);

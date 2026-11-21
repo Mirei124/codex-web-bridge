@@ -1,0 +1,12 @@
+/* Keep the existing semantic palette authoritative during the component migration.
+ * Apply on body so both in-tree components and Semi portals inherit the same tokens. */
+body,
+body[theme-mode="dark"] {
+  --semi-color-bg-0: var(--background);
+  --semi-color-bg-1: var(--background);
+  --semi-color-bg-2: var(--subtle);
+  --semi-color-text-0: var(--foreground);
+  --semi-color-text-1: var(--muted-foreground);
+  --semi-color-border: var(--border);
+  --semi-color-focus-border: var(--ring);
+}

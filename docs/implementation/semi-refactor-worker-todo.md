@@ -10,28 +10,38 @@
 
 ## 实施与验证队列
 
-| 批次 | 具体工作                                                                                     | 状态   | 验证/阻塞                                                                                                  |
-| ---- | -------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
-| S0   | 逐条核查原 TODO 1–10；列出生产路由、嵌套功能及组件映射                                       | 待验收 | 静态源码审计完成；实际行为仍由后续真实环境验收                                                             |
-| S1a  | 固定 semi-ui/semi-icons 2.105.0；两个生产入口导入 react19-adapter；保留 Demo；锁文件最小变更 | 待实施 | 主 agent 分配后执行；React19 StrictMode/命令式 Modal/Toast 必测                                            |
-| S1b  | 统一 ConfigProvider、主题和图标；语义 token 映射；更新 AGENTS/工程约定现行选型               | 待实施 | 默认主题优先；不增加主题平台/云依赖；浅深、刷新、Portal 主题一致                                           |
-| S1c  | Modal/Dropdown/Select/Tooltip 与原生 browser 遮挡集成；保留原关闭/未知请求权威               | 待实施 | 原生 OS 命中测试，不能仅用 DOM 截图证明；246px 不变                                                        |
-| S1d  | Node24 构建/类型/测试；Dashboard fresh-production provenance 与依赖声明                      | 待实施 | 官方未声明 Node24 专属认证；必须实测；检查重复 YAML key 与锁文件引用闭包                                   |
-| S2a  | rail/sidebar/welcome/首启提示/默认设置/新 Agent 改 Semi                                      | 待实施 | 已实现默认行为保留；不自动创建 Agent 或自动导入登录                                                        |
-| S2b  | quick-conversation、本地/远端项目、新建/改名、目录选择改 Semi                                | 待实施 | 首消息未知只读核对、CAS、人工改名不被自动名称覆盖                                                          |
-| S3a  | conversation/messages/reasoning/tools/message-actions/traces 改 Semi                         | 待实施 | 保留 HTTP 复制 fallback、公开推理边界、折叠默认与分页预算                                                  |
-| S3b  | browser tab/地址/状态/接管/核对控件改 Semi                                                   | 待实施 | 仅提供者本机写，非同机只读；取消不续行；未知不重放                                                         |
-| S4a  | resources、Skill/MCP 详情/编辑/原生导入、Agent resources 改 Semi                             | 待实施 | 原目录引用、显式选择启用、私密字段保留、缺失/unsupported 可见                                              |
-| S4b  | engine-configurations/source-picker、prompt library/Agent documents 改 Semi                  | 待实施 | 导入预览确认、CAS、prompt 下一新会话生效；root 已裁定保留首次自动 MCP 发现/导入/报告，敏感账号显式导入不变 |
-| S5a  | devices/host/profile/probe/directory/install/workspace 改 Semi                               | 待实施 | 不把缺 Node 当 SEA 缺依赖；指纹确认后才变更；拷贝预览确认与五文件保留                                      |
-| S5b  | local-server owned/independent 管理改 Semi                                                   | 待实施 | 原代次严格停止、失败可重试；安装未知不自动启动；离线管理仍可用                                             |
-| S6a  | groups、cron、knowledge、authorizations、requests 改 Semi                                    | 待实施 | 本地/远端双入口、resident draft、Server 权威与串行不变                                                     |
-| S6b  | primary-source chooser/dialog、Dashboard login/expired/logout、离线/error/empty 状态改 Semi  | 待实施 | Cookie/CSRF/服务端凭据隔离不变；焦点返回和键盘验证                                                         |
-| S6c  | 清理无引用旧 UI、手绘图标/冗余 CSS；保留 markdown 与业务协议层                               | 待实施 | 依据实际引用再删除；workbench.css 只删；不污染 reference Demo                                              |
-| S7   | root 独立真实 Electron+Server、Dashboard、浅深/窄屏/键盘与资产验证                           | 待实施 | 子 agent 只交 diff/证据，不自行标已验收                                                                    |
+| 批次 | 具体工作                                                                                    | 状态   | 验证/阻塞                                                                                                                       |
+| ---- | ------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| S0   | 逐条核查原 TODO 1–10；列出生产路由、嵌套功能及组件映射                                      | 待验收 | 静态源码审计完成；实际行为仍由后续真实环境验收                                                                                  |
+| S1a  | 固定 semi-ui/semi-icons 2.105.0；React19 双入口；provider/主题与现行约定                    | 待验收 | Node24 typecheck/build、冻结离线安装、锁唯一键/旧562包无变化、StrictMode Portal及命令式Modal/Toast测试通过；root实际验收pending |
+| S1b  | 统一 ConfigProvider、主题和图标；语义 token 映射；更新 AGENTS/工程约定现行选型              | 待实施 | 默认主题优先；不增加主题平台/云依赖；浅深、刷新、Portal 主题一致                                                                |
+| S1c  | Modal/Dropdown/Select/Tooltip 与原生 browser 遮挡集成；保留原关闭/未知请求权威              | 待实施 | 原生 OS 命中测试，不能仅用 DOM 截图证明；246px 不变                                                                             |
+| S1d  | Node24 构建/类型/测试；Dashboard fresh-production provenance 与依赖声明                     | 待实施 | 官方未声明 Node24 专属认证；必须实测；检查重复 YAML key 与锁文件引用闭包                                                        |
+| S2a  | rail/sidebar/welcome/首启提示/默认设置/新 Agent 改 Semi                                     | 待实施 | 已实现默认行为保留；不自动创建 Agent 或自动导入登录                                                                             |
+| S2b  | quick-conversation、本地/远端项目、新建/改名、目录选择改 Semi                               | 待实施 | 首消息未知只读核对、CAS、人工改名不被自动名称覆盖                                                                               |
+| S3a  | conversation/messages/reasoning/tools/message-actions/traces 改 Semi                        | 待实施 | 保留 HTTP 复制 fallback、公开推理边界、折叠默认与分页预算                                                                       |
+| S3b  | browser tab/地址/状态/接管/核对控件改 Semi                                                  | 待实施 | 仅提供者本机写，非同机只读；取消不续行；未知不重放                                                                              |
+| S4a  | resources、Skill/MCP 详情/编辑/原生导入、Agent resources 改 Semi                            | 待实施 | 原目录引用、显式选择启用、私密字段保留、缺失/unsupported 可见                                                                   |
+| S4b  | engine-configurations/source-picker、prompt library/Agent documents 改 Semi                 | 待实施 | 导入预览确认、CAS、prompt 下一新会话生效；root 已裁定保留首次自动 MCP 发现/导入/报告，敏感账号显式导入不变                      |
+| S5a  | devices/host/profile/probe/directory/install/workspace 改 Semi                              | 待实施 | 不把缺 Node 当 SEA 缺依赖；指纹确认后才变更；拷贝预览确认与五文件保留                                                           |
+| S5b  | local-server owned/independent 管理改 Semi                                                  | 待实施 | 原代次严格停止、失败可重试；安装未知不自动启动；离线管理仍可用                                                                  |
+| S6a  | groups、cron、knowledge、authorizations、requests 改 Semi                                   | 待实施 | 本地/远端双入口、resident draft、Server 权威与串行不变                                                                          |
+| S6b  | primary-source chooser/dialog、Dashboard login/expired/logout、离线/error/empty 状态改 Semi | 待实施 | Cookie/CSRF/服务端凭据隔离不变；焦点返回和键盘验证                                                                              |
+| S6c  | 清理无引用旧 UI、手绘图标/冗余 CSS；保留 markdown 与业务协议层                              | 待实施 | 依据实际引用再删除；workbench.css 只删；不污染 reference Demo                                                                   |
+| S7   | root 独立真实 Electron+Server、Dashboard、浅深/窄屏/键盘与资产验证                          | 待实施 | 子 agent 只交 diff/证据，不自行标已验收                                                                                         |
 
 ## 验证记录
 
 - 本文及审计文档：root Prettier、git diff --check 与提交 hook 的全仓格式检查、13 个 workspace 类型检查通过。
 - 现代前端技能已 search/retrieve css、dark-mode、form-factor-adaptation 并读全文。CLI 提示技能版本较旧；本批不改用户技能目录。
 - Semi 官方 Quick Start 与 registry 查询已核实；具体源码与未验证项详见审计，不能宣称 S1 已通过。
+
+## 2026-11-21 新增需求（root 已通知，后续批次细化）
+
+- U1：来源 UI 移除建议授权按钮/说明，将建议路径放 placeholder 并默认填充。授权仍纳入正常选择/导入流程，不能跳过来源契约。
+- U2：rail 拖动展开后 icon+文字；U3：三区调宽与中右任意内容 tab 集合/左右 split。先提交成熟 dock/split 框架比较给 root，不在 S1 自研拖拽。
+- U4：新会话使用正式消息界面，composer 上方目录可点选、发送左侧 icon 菜单；消息仅正文与操作行，轨迹按消息摘要可展开工具参数/结果和模型/等级/时间。切引擎冲突由 root 向用户确认，未回答保持 Agent/engine 固定。
+- U5：新项目只选目录，名称自动生成；U6：会话/项目列表默认全部并增加筛选。
+- native 布局协调：后续 resize 需要同步受控 pane 测量、Server/desktop 安全 bounds 与实际 hit testing；不能保留假的 246px 坐标。S1 保持现契约，后续由 root 审查统一方案。
+
+S1a 补充：原生展示层与来源 Modal 另批提交。直接导入官方 exports 的 ESM 组件子路径，避免测试执行未使用的 Lottie/canvas；没有 mock Semi。新增215传递包；旧Claude链zod peer警告保持原状，不扩大升级。
