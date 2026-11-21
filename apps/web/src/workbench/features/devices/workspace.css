@@ -1,0 +1,133 @@
+.remote-workspace > .agent-configuration {
+  height: auto;
+  overflow: visible;
+  flex: none;
+}
+.remote-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 480px;
+}
+.remote-workspace-toolbar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: end;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+.remote-workspace-toolbar > div:not(.device-actions) {
+  min-width: 160px;
+  flex: 1;
+}
+.remote-workspace-toolbar label {
+  display: block;
+  margin-bottom: 6px;
+}
+.remote-workspace-toolbar .device-actions {
+  margin-top: 0;
+}
+.remote-conversation-layout {
+  flex: 1;
+  min-height: 420px;
+  margin: 0 -24px -24px;
+}
+.remote-conversation-layout .workspace-header {
+  padding: 18px 24px;
+}
+.remote-conversation-layout .workspace-header h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+@media (max-width: 1100px) {
+  .remote-conversation-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .remote-conversation-layout .activity-panel {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    max-height: 350px;
+    overflow: auto;
+  }
+}
+.remote-workspace-shell {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.remote-workspace-shell[hidden] {
+  display: none;
+}
+@media (max-width: 1250px) {
+  .remote-conversation-layout {
+    flex-direction: column;
+  }
+  .remote-conversation-layout .conversation-view {
+    min-height: 520px;
+  }
+  .remote-conversation-layout .activity-panel {
+    width: auto;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    max-height: 380px;
+  }
+}
+.remote-conversation-layout {
+  height: clamp(420px, calc(100vh - 330px), 760px);
+  flex: none;
+}
+@media (max-width: 1250px) {
+  .remote-conversation-layout {
+    height: auto;
+  }
+  .remote-conversation-layout .conversation-view {
+    height: 520px;
+    flex: none;
+  }
+}
+.remote-workspace-shell,
+.remote-workspace {
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .remote-conversation-layout {
+    margin-inline: 0;
+    width: 100%;
+  }
+  .remote-conversation-layout .workspace-header {
+    padding-inline: 0;
+    flex-wrap: wrap;
+  }
+  .remote-conversation-layout .message-scroll,
+  .remote-conversation-layout .composer {
+    padding-inline: 12px;
+  }
+  .remote-conversation-layout .composer-footer {
+    flex-wrap: wrap;
+  }
+}
+.remote-conversation-layout.has-file-workspace {
+  height: clamp(500px, calc(100vh - 220px), 760px);
+}
+.remote-conversation-layout.has-file-workspace > .conversation-view {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.remote-workspace > .remote-engine-configurations {
+  flex: none;
+  min-width: 0;
+}
+
+.remote-workspace > .remote-cron {
+  flex: none;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .remote-conversation-layout.has-file-workspace > .conversation-view {
+    min-height: 570px;
+    flex-shrink: 0;
+  }
+}

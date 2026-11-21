@@ -1,4 +1,4 @@
-import type { CreateGroupInput, Group } from "@cwb/runtime-core";
+import type { Group } from "@cwb/runtime-core";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Badge } from "../components/ui/badge";
@@ -9,22 +9,9 @@ import { randomId } from "../random-id";
 import { executionLabels } from "./conversation";
 import { knownRejection } from "./devices/client";
 import { GroupRemoteMember } from "./group-remote-member";
-import { type GroupMessageIntent } from "./groups-client";
 import { useGroupsModel } from "./groups-page-model";
 import "./groups-page.css";
 import { ActivityPanel } from "./requests";
-interface CreateDraft {
-  id: string;
-  name: string;
-  members: Record<string, CreateGroupInput["members"][number]>;
-  unknown?: CreateGroupInput;
-}
-interface MessageDraft {
-  id: string;
-  text: string;
-  mentions: string[];
-  unknown?: GroupMessageIntent;
-}
 interface RoutingDraft {
   expectedRevision: number;
   mode: "mentions" | "assistant";
