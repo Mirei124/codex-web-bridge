@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../../clients-context";
 import { errorMessage } from "../../client";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -219,4 +220,12 @@ export function QuickConversation({
         ))}
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedQuickConversation(
+  props: Omit<import("react").ComponentProps<typeof QuickConversation>, "client">,
+) {
+  const { quickClient } = useWorkbenchClients();
+  return <QuickConversation {...props} client={quickClient} />;
 }

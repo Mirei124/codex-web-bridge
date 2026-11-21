@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useSyncExternalStore } from "react";
 import { MarkdownContent } from "../components/markdown-content";
 import { Button } from "../components/ui/button";
@@ -266,4 +267,12 @@ export function ResourcesPage({
       </div>
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedResourcesPage(
+  props: Omit<import("react").ComponentProps<typeof ResourcesPage>, "client" | "documents">,
+) {
+  const { resourceClient, agentDocumentsClient } = useWorkbenchClients();
+  return <ResourcesPage {...props} client={resourceClient} documents={agentDocumentsClient} />;
 }

@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { browserPanelInsets, type RuntimeSnapshot } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
@@ -731,4 +732,10 @@ function ReadonlyBrowserPage({
       )}
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedBrowserPage(props: Omit<import("react").ComponentProps<typeof BrowserPage>, "client">) {
+  const { browserClient } = useWorkbenchClients();
+  return <BrowserPage {...props} client={browserClient} />;
 }

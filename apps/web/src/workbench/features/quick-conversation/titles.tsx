@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../../clients-context";
 import { WorkbenchIcon } from "../../components/workbench-icon";
 import { useId, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
@@ -218,4 +219,12 @@ export function RenameConversation({
       </div>
     </form>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedRenameConversation(
+  props: Omit<import("react").ComponentProps<typeof RenameConversation>, "client">,
+) {
+  const { titlesClient } = useWorkbenchClients();
+  return <RenameConversation {...props} client={titlesClient} />;
 }

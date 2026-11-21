@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useSyncExternalStore } from "react";
 import { MarkdownContent } from "../components/markdown-content";
 import { Button } from "../components/ui/button";
@@ -328,4 +329,10 @@ function KnowledgeEditor({
       )}
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedKnowledgePage(props: Omit<import("react").ComponentProps<typeof KnowledgePage>, "client">) {
+  const { knowledgeClient } = useWorkbenchClients();
+  return <KnowledgePage {...props} client={knowledgeClient} />;
 }

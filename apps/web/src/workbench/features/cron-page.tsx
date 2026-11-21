@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { CronRun } from "@cwb/runtime-core";
@@ -402,4 +403,10 @@ export function CronPage({
       </div>
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedCronPage(props: Omit<import("react").ComponentProps<typeof CronPage>, "client">) {
+  const { cronClient } = useWorkbenchClients();
+  return <CronPage {...props} client={cronClient} />;
 }

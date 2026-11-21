@@ -1,0 +1,230 @@
+import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type { Conversation } from "@cwb/runtime-core";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useWorkbenchClients } from "./clients-context";
+import type { BindingDrafts } from "./features/engine-binding";
+import { resolveRoute } from "./navigation/resolve";
+import type { PlainKind, WorkbenchRoute } from "./navigation/routes";
+import { useNavigation } from "./navigation/use-navigation";
+import { useAgentBinding, useWorkbenchSession } from "./use-workbench-session";
+
+export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" | "dashboard") {
+  const { agentSetupClient, quickClient, preferencesClient, projectClient, groupsClient, browserClient } =
+    useWorkbenchClients();
+  const session = useWorkbenchSession(bridge);
+  const { desktop, snapshot, ready } = session;
+  const [returnToAgentSetup, setReturnToAgentSetup] = useState(false);
+  const beginAgentSetup = () => {
+    agentSetupClient.newDraft();
+    page("create-agent");
+  };
+  const quickState = useSyncExternalStore(quickClient.subscribe, quickClient.getState);
+  const [quickDraftKey, setQuickDraftKey] = useState<string>();
+  const preferencesState = useSyncExternalStore(preferencesClient.subscribe, preferencesClient.getState);
+  const projectState = useSyncExternalStore(projectClient.subscribe, projectClient.getState);
+  const [workspaceOpen, setWorkspaceOpen] = useState(true);
+  const [navigationSearch, setNavigationSearch] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => window.matchMedia?.("(max-width: 760px)").matches ?? false,
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.("(max-width: 760px)");
+    if (!query) return;
+    const update = () => setSidebarCollapsed(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  const [projectDraftKey, setProjectDraftKey] = useState<string>();
+  const [showArchived, setShowArchived] = useState(false);
+
+  const groupsState = useSyncExternalStore(groupsClient.subscribe, groupsClient.getSnapshot);
+  const bindingDrafts = useRef<BindingDrafts>(new Map());
+  const [quitting, setQuitting] = useState(false);
+  const { route, navigate, navigationError, setNavigationError, capture } = useNavigation({
+    hasPanel: () => browserClient.hasPanel,
+    leave: () => browserClient.leave(),
+    ready: desktop.status === "ready" && !!snapshot,
+    readyVersion: snapshot,
+    resolve: async (target) => resolveRoute(target, { bridge, snapshot, clientKind }),
+    collapse: () => {
+      if (window.matchMedia?.("(max-width: 760px)").matches) setSidebarCollapsed(true);
+    },
+  });
+  const currentNavigation = capture();
+  const mode = route.kind;
+  const selectedConversation = route.kind === "conversation" ? route.conversationId : undefined;
+  const conversation = snapshot?.conversations.find((value) => !value.purpose && value.id === selectedConversation);
+  const preferred = snapshot?.agents.find(
+    (value) =>
+      value.id === preferencesState.value?.defaultAgentId &&
+      snapshot.engines.some((engine) => engine.id === value.engine && engine.available),
+  );
+  const selectedAgent =
+    conversation?.agentId ??
+    ("agentId" in route ? route.agentId : undefined) ??
+    preferred?.id ??
+    snapshot?.agents[0]?.id;
+  const { agentBinding, configurationChanged } = useAgentBinding(bridge, ready, selectedAgent);
+  const selectedProject = conversation?.projectId ?? ("projectId" in route ? route.projectId : undefined);
+  const selectedGroup = route.kind === "groups" ? route.groupId : undefined;
+  const browserAgent = route.kind === "browser" ? route.browserAgentId : undefined;
+  const context = { agentId: selectedAgent, projectId: selectedProject };
+  const rememberedRoutes = useRef(new Map<WorkbenchRoute["kind"], WorkbenchRoute>());
+  useEffect(() => {
+    rememberedRoutes.current.set(route.kind, route);
+  }, [route]);
+  const page = (kind: PlainKind | "browser" | "groups" | "devices") => {
+    const previous = rememberedRoutes.current.get(kind);
+    navigate({
+      ...previous,
+      ...context,
+      ...(kind === "browser" ? { browserAgentId: selectedAgent } : {}),
+      kind,
+    } as WorkbenchRoute);
+  };
+  const deviceRequest = useMemo(
+    () =>
+      route.kind === "devices" && route.hostId
+        ? {
+            hostId: route.hostId,
+            conversationId: route.remoteConversationId,
+            groupId: route.groupId,
+            groupName: groupsState.groups.find((group) => group.id === route.groupId)?.name,
+            openWorkspace: !!(route.remoteConversationId || route.groupId),
+            nonce: 0,
+          }
+        : undefined,
+    [route, groupsState.groups],
+  );
+  useEffect(() => {
+    if (route.kind === "devices" && route.groupId && desktop.status === "ready")
+      void groupsClient.reload().catch(() => {});
+  }, [route, groupsClient, desktop.status]);
+  const [dark, setDark] = useState(() => localStorage.getItem("cwb-workbench-theme") === "dark");
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("cwb-workbench-theme", dark ? "dark" : "light");
+  }, [dark]);
+  const agent = snapshot?.agents.find((value) => value.id === selectedAgent);
+  const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
+  const project = projectState.projects.find((value) => value.id === selectedProject);
+  const search = navigationSearch.trim().toLocaleLowerCase();
+  const matchesNavigation = (title: string) => title.toLocaleLowerCase().includes(search);
+  const navigationProjects = projectState.projects.filter((value) => matchesNavigation(value.name));
+  const conversations =
+    snapshot?.conversations.filter(
+      (value) =>
+        !value.purpose &&
+        value.projectId === selectedProject &&
+        (selectedProject || value.agentId === selectedAgent) &&
+        matchesNavigation(value.title ?? "会话"),
+    ) ?? [];
+  const openConversation = (value: Conversation) => {
+    navigate({ kind: "conversation", conversationId: value.id });
+  };
+  const beginConversation = (forProject = false) => {
+    const defaults = preferencesClient.getState().value;
+    if (!defaults) {
+      setNavigationError("请先读取工作台默认设置，再开始新会话。");
+      page("preferences");
+      return;
+    }
+    const currentProject = forProject ? project : undefined;
+    const key = currentProject
+      ? `project:${currentProject.id}`
+      : `private:${selectedAgent ?? defaults.defaultAgentId ?? ""}`;
+    setQuickDraftKey(
+      quickClient.begin(
+        key,
+        selectedAgent ?? defaults.defaultAgentId ?? snapshot?.agents[0]?.id ?? "",
+        defaults,
+        currentProject,
+      ),
+    );
+    if (currentProject)
+      navigate({ kind: "project-conversation", projectId: currentProject.id, agentId: selectedAgent });
+    else
+      navigate({
+        kind: "create-conversation",
+        agentId: selectedAgent ?? defaults.defaultAgentId ?? snapshot?.agents[0]?.id ?? "",
+      });
+  };
+  const beginProjectConversation = () => beginConversation(true);
+  useEffect(() => {
+    if (snapshot?.projects) projectClient.observe(snapshot.projects);
+  }, [projectClient, snapshot?.projects]);
+  useEffect(() => {
+    if (route.kind === "project-editor") {
+      if (route.projectId && !project) return;
+      setProjectDraftKey(project ? projectClient.editDraft(project) : projectClient.createDraft());
+    }
+    if ((route.kind === "create-conversation" || route.kind === "project-conversation") && preferencesState.value) {
+      if (route.kind === "project-conversation" && !project) return;
+      const currentProject = route.kind === "project-conversation" ? project : undefined;
+      const key = currentProject ? `project:${currentProject.id}` : `private:${selectedAgent ?? ""}`;
+      if (selectedAgent)
+        setQuickDraftKey(quickClient.begin(key, selectedAgent, preferencesState.value, currentProject));
+    }
+  }, [route, project, projectClient, quickClient, preferencesState.value, selectedAgent]);
+  const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
+  const requests = snapshot?.pending.filter((value) => value.conversationId === selectedConversation) ?? [];
+  return {
+    ...session,
+    returnToAgentSetup,
+    setReturnToAgentSetup,
+    beginAgentSetup,
+    quickState,
+    quickDraftKey,
+    setQuickDraftKey,
+    preferencesState,
+    projectState,
+    workspaceOpen,
+    setWorkspaceOpen,
+    navigationSearch,
+    setNavigationSearch,
+    sidebarCollapsed,
+    setSidebarCollapsed,
+    projectDraftKey,
+    setProjectDraftKey,
+    showArchived,
+    setShowArchived,
+    groupsState,
+    bindingDrafts,
+    agentBinding,
+    configurationChanged,
+    quitting,
+    setQuitting,
+    route,
+    navigate,
+    navigationError,
+    setNavigationError,
+    capture,
+    currentNavigation,
+    mode,
+    selectedConversation,
+    conversation,
+    preferred,
+    selectedAgent,
+    selectedProject,
+    selectedGroup,
+    browserAgent,
+    context,
+    page,
+    deviceRequest,
+    dark,
+    setDark,
+    agent,
+    agentEngine,
+    project,
+    search,
+    navigationProjects,
+    conversations,
+    openConversation,
+    beginConversation,
+    beginProjectConversation,
+    executions,
+    requests,
+  };
+}
+
+export type WorkbenchShell = ReturnType<typeof useWorkbenchShell>;

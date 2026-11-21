@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../../clients-context";
 import { useId, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
@@ -168,4 +169,12 @@ export function PreferencesPage({
       </details>
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedPreferencesPage(
+  props: Omit<import("react").ComponentProps<typeof PreferencesPage>, "client">,
+) {
+  const { preferencesClient } = useWorkbenchClients();
+  return <PreferencesPage {...props} client={preferencesClient} />;
 }

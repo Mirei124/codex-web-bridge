@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useSyncExternalStore } from "react";
 import { Button } from "../components/ui/button";
 import { ResourceClient } from "./resources/client";
@@ -135,4 +136,10 @@ export function AgentResources({
       )}
     </form>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedAgentResources(props: Omit<import("react").ComponentProps<typeof AgentResources>, "client">) {
+  const { resourceClient } = useWorkbenchClients();
+  return <AgentResources {...props} client={resourceClient} />;
 }

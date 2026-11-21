@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, Project } from "@cwb/runtime-core";
@@ -435,4 +436,16 @@ export function ProjectConversationForm({
       </form>
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedProjectEditor(props: Omit<import("react").ComponentProps<typeof ProjectEditor>, "client">) {
+  const { projectClient } = useWorkbenchClients();
+  return <ProjectEditor {...props} client={projectClient} />;
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedProjectPage(props: Omit<import("react").ComponentProps<typeof ProjectPage>, "client">) {
+  const { projectClient } = useWorkbenchClients();
+  return <ProjectPage {...props} client={projectClient} />;
 }

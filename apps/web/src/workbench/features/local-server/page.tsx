@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../../clients-context";
 import { IndependentServerPanel } from "./independent-page";
 import { useEffect, useId, useSyncExternalStore } from "react";
 import type { DesktopState } from "@cwb/desktop-contracts";
@@ -124,4 +125,12 @@ export function LocalServerPage({
       </div>
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedLocalServerPage(
+  props: Omit<import("react").ComponentProps<typeof LocalServerPage>, "client">,
+) {
+  const { ownedServerClient } = useWorkbenchClients();
+  return <LocalServerPage {...props} client={ownedServerClient} />;
 }

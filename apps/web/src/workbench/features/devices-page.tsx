@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../clients-context";
 import { ServerInstallPage } from "./devices/install-page";
 import { randomId } from "../random-id";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -494,4 +495,10 @@ export function DevicesPage({
       </div>
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedDevicesPage(props: Omit<import("react").ComponentProps<typeof DevicesPage>, "client">) {
+  const { devicesClient } = useWorkbenchClients();
+  return <DevicesPage {...props} client={devicesClient} />;
 }

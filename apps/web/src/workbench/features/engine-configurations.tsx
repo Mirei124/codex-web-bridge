@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useMemo, useSyncExternalStore, useId } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
@@ -762,4 +763,12 @@ export function EngineConfigurations({
       </div>
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedEngineConfigurations(
+  props: Omit<import("react").ComponentProps<typeof EngineConfigurations>, "client">,
+) {
+  const { engineConfigurationsClient } = useWorkbenchClients();
+  return <EngineConfigurations {...props} client={engineConfigurationsClient} />;
 }

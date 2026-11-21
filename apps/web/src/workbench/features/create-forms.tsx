@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useMemo, useId, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, AgentSetupReceipt, EngineAvailability } from "@cwb/runtime-core";
@@ -178,4 +179,10 @@ export function CreateAgent({
       ))}
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedCreateAgent(props: Omit<import("react").ComponentProps<typeof CreateAgent>, "client">) {
+  const { agentSetupClient } = useWorkbenchClients();
+  return <CreateAgent {...props} client={agentSetupClient} />;
 }

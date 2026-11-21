@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useSyncExternalStore } from "react";
 import type { Agent, AgentDocumentField } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
@@ -184,4 +185,12 @@ export function AgentDocumentEditor({
       </div>
     </form>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedAgentConfiguration(
+  props: Omit<import("react").ComponentProps<typeof AgentConfiguration>, "client">,
+) {
+  const { agentDocumentsClient } = useWorkbenchClients();
+  return <AgentConfiguration {...props} client={agentDocumentsClient} />;
 }

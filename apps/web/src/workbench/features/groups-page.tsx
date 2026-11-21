@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "../clients-context";
 import { randomId } from "../random-id";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -875,4 +876,12 @@ export function GroupsPage({
       </div>
     </section>
   );
+}
+
+/** Production entry; the underlying view remains independently testable. */
+export function ConnectedGroupsPage(
+  props: Omit<import("react").ComponentProps<typeof GroupsPage>, "client" | "devices">,
+) {
+  const { groupsClient, devicesClient } = useWorkbenchClients();
+  return <GroupsPage {...props} client={groupsClient} devices={devicesClient} />;
 }
