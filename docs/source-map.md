@@ -53,7 +53,7 @@ Paths below are relative to `apps/server/src/runtime`.
 | Browser process, scoped CDP, input shield and presentation         | `apps/desktop/src/browser/`                                                      |
 | Current client capability contracts                                | `packages/desktop-contracts/src`                                                 |
 
-`apps/web/src/demo` is a reference experience. It must not be used as evidence that Dashboard transport,
+`apps/web/reference/demo` is a reference experience. It must not be used as evidence that Dashboard transport,
 service authentication or actual engine operations have been implemented.
 
 Dashboard browser entry, login and same-origin transport live in `apps/web/src/dashboard/`;

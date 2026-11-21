@@ -1,6 +1,8 @@
 # 纯界面 Demo
 
-用户已授权开始实现。独立入口 `/demo.html`，通过 `pnpm --filter @cwb/web dev:demo` 启动，无需 daemon、模型或 SSH。原 bridge 入口用于既有功能，Demo 不调用其 API。
+用户已授权开始实现。参考源码已隔离在 `apps/web/reference/demo/`，不进入生产模块图。独立入口 `/demo.html`，通过 `pnpm --filter @cwb/web dev:demo` 启动，无需 daemon、模型或 SSH。原 bridge 入口用于既有功能，Demo 不调用其 API。
+
+当前独立验证入口：`pnpm --filter @cwb/web build:demo` 与 `pnpm --filter @cwb/web test:demo`。构建输出为 `dist-reference/`，以下首版验证记录是历史状态。
 
 ## 首版设计
 

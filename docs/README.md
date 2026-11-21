@@ -38,3 +38,5 @@ Implementation truth lives in:
 - `apps/desktop/src`
 - `apps/dashboard/src`
 - `AGENTS.md`
+
+- [Reference UI Demo](../apps/web/reference/demo/README.md) — isolated interaction examples and standalone dev/build/test commands; excluded from production bundles.

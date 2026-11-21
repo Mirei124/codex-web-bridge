@@ -901,7 +901,7 @@ Desktop view-host / host-controller / presenter 3 文件 55 项及 Desktop TypeS
 `/tmp/cwb-popup-recovery.mjs` 验证真实 opener/postMessage、选中 popup 自关后返回
 原页、human 模式保持、Agent partition 隔离及严格关闭退出0。无真实引擎调用。
 Agent 模式恢复与 Codex/Claude 真实 CLI 工具链验收继续进行。完成两项后先前端精调，
-以 `apps/web/src/demo/Demo.tsx` 旧 Demo 为布局参考，规则依最新 product；Memory /
+以 `apps/web/reference/demo/Demo.tsx` 旧 Demo 为布局参考，规则依最新 product；Memory /
 额外上下文注入继续后置。本批未改原 Demo、用户原始 TODO 或发行包。
 
 ## E5b：Agent 页面自关后的显式授权恢复
@@ -964,7 +964,7 @@ ServerConnection HTTP/SSE 10项通过；Desktop 构建与全仓 format/typecheck
 通过；本地监听受 sandbox 限制的 HTTP 测试获允许 loopback 后原样通过。
 
 本轮没有打包、重新设计前端或重做 OS 物理输入/像素隔离验收。下一步先前端精调，
-参考旧 Demo 的布局（`apps/web/demo.html`、`apps/web/src/demo/Demo.tsx` /
+参考旧 Demo 的布局（`apps/web/demo.html`、`apps/web/reference/demo/Demo.tsx` /
 `demo.css`、`docs/product/demo-implementation.md`），交互和权限以最新 product
 决定为准；此轮未改旧 Demo 或原始 `细节优化TODO.md`。Memory / 额外上下文
 注入继续后置，不能把受控模型通过称为外部模型自主任务质量通过。

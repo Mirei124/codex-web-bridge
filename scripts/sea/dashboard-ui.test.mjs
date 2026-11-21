@@ -115,6 +115,11 @@ test(
             sources.some((source) => source.kind === "css-watch-input" && source.path.endsWith("/tailwindcss/" + name)),
           );
         assert.ok(sources.every((source) => !source.path || !source.path.includes("src/desktop/")));
+        assert.ok(
+          sources.every(
+            (source) => source.kind === "css-watch-input" || !source.path || !source.path.includes("reference/demo/"),
+          ),
+        );
         const names = await readdir(join(directory, "dashboard-ui"));
         assert.ok(!names.includes("desktop.html"));
         assert.ok(!names.includes("demo.html"));

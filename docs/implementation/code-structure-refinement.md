@@ -306,3 +306,20 @@ conventions 立即生效。每批一个或多个独立提交，完成后在本�
 - 原 Server service/files/remotes/cron **69/69**，额外 cron HTTP/FIFO、Claude、Agent
   setup、首消息与轨迹契约 **16/16**；workbench-host **10/10**。测试零修改，Server
   typecheck 通过。事件路由、strict lifecycle 和错误分类未改；本批无界面修改。
+
+### R7 完成记录（2026-11-21）
+
+- Demo 全树从 `apps/web/src/demo` 原样迁到 `apps/web/reference/demo`，保留 `/demo.html`
+  与 `dev:demo`、`build:demo`，新增显式 `test:demo`；普通 Web test/typecheck 仍覆盖
+  reference。HTML 入口与 tsconfig include、当前架构/source map/产品 Demo/文档索引已同步。
+  本计划上文原始诊断路径保留作历史记录。
+- 原 Demo **6/6**、独立 `build:demo` 通过，输出仅 `dist-reference/`。真实 private
+  production 双构建/provenance **5/5**，实际 module/generated-module 图没有 reference
+  Demo；保留 Tailwind 全仓保守 CSS watch-input 记录（watch 不代表产物字节贡献），未过滤
+  或削弱 hash/provenance。无新增依赖。
+- 用 reference-demo Vite mode 的独立 loopback 服务实际打开 `/demo.html`，查看
+  1440×960 与 360×800 浅深四图，无横向溢出、未捕获浏览器异常。移动未改 Demo 源码。
+  截图 `/tmp/cwb-r4-fixture/r7-demo-*.png`；不代表任何生产运行能力或安装包已验证。
+
+- 最终 native-browser 内存 fixture 复核：1440×960 下 rail **50px** + sidebar
+  **196px** = **246px**，无横向溢出；原生 OS 视图合成/输入仍未在本轮重验。

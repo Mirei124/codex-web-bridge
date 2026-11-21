@@ -9,7 +9,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dev:demo": "vite --mode reference-demo --open /demo.html",
-    "build:demo": "tsc -b && vite build --mode reference-demo"
+    "build:demo": "tsc -b && vite build --mode reference-demo",
+    "test:demo": "vitest run reference/demo"
   },
   "dependencies": {
     "@cwb/desktop-contracts": "workspace:*",
