@@ -125,6 +125,7 @@ export function WorkspaceContent({
                       <li key={entry.path}>
                         <Button
                           htmlType="button"
+                          type="tertiary"
                           theme="borderless"
                           size="small"
                           onClick={() =>

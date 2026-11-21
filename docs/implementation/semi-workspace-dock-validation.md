@@ -24,3 +24,7 @@
 ## 范围限制
 
 布局仅每 bridge/generation 内存缓存；refresh 持久恢复待中央统一 dock 的稳定身份方案。`primary` 不能作为跨 Server 持久作用域，origin 相同不证明同一账户或数据。未新增 DesktopState/跨包协议。多 conversation、中央统一 dock、rail/三区 resize、native 实际 bounds 同步、U1/U4/U5/U6 和其他页面 Semi 迁移都待后续授权。Agent/engine 创建后固定，composer 首发前才选 Agent/引擎的边界未改变。
+
+## 文件行对比度修正
+
+官方 Semi Button 的 type=tertiary 避免 primary 蓝字与浅色选中背景只有4.37对比度；保留 aria-pressed=true、既有背景与轮廓。相关 sidebar/dock9测试、Web typecheck通过。独立生产 Dashboard18982，口令 `/tmp/cwb-semi-s1/dashboard-contrast-password`，构建 `file-contrast-final/dashboard-ui`。真实选中 alpha.txt 后浅深 axe均0 violations/28passes，原Dropdown 1 incomplete；`file-contrast-{light,dark}-a11y.json`、`file-contrast-{light,dark}.png` 保存在同一私有fixture目录，截图已目视。18979保持root原验收构建，未重启。此修正待root审查。

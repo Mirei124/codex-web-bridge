@@ -226,6 +226,7 @@ it("opens real file content from the idle workspace search and preserves the loc
   expect(screen.getByRole("tab", { name: "文件" })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(await screen.findByRole("button", { name: "hello.html" }));
   expect(await screen.findByRole("region", { name: "文件内容" })).toHaveTextContent("<script>unsafe()</script>");
+  expect(screen.getByRole("button", { name: "hello.html" })).toHaveAttribute("aria-pressed", "true");
   fireEvent.change(search, { target: { value: "missing" } });
   expect(screen.getByText("已加载条目中没有匹配文件。")).toBeVisible();
   fireEvent.click(screen.getByRole("tab", { name: "Git" }));
