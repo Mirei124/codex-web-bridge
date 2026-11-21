@@ -1,0 +1,154 @@
+# 代码结构与前端设计调整建议（2026-11-21）
+
+本文是对当前仓库（基于 `0eb3401`）的架构/前端审查结论与改进任务书，供后续编码 Agent
+按批次实施。审查范围：`apps/web/src/workbench`、`apps/server/src/runtime`、
+`packages/workbench-host`、各 feature client、样式组织与构建产物。
+
+这是**结构性重构**，不是功能开发。所有产品行为、协议语义和既有验收结论必须保持不变。
+
+## 总体约束（每一批都适用）
+
+- 遵守根 `AGENTS.md` 全部规则。小而独立的绿色检查点逐个提交；不提交半成品。
+- 不改变任何产品规则与运行语义：意图/回执/未知核对门禁、CAS revision、严格生命周期、
+  同 Agent 串行、浏览器租约与原生视图边界（rail+sidebar 共 246px 契约）、凭据不进 renderer。
+- 重构批次不顺带加功能、不顺带改文案或交互，除非该批明确要求。
+- 每批完成后：相关 `pnpm -r test` 范围、`pnpm -r typecheck`、`pnpm format:check` 通过；
+  涉及界面的批次另做真实浏览器（Chromium fixture 或 Dashboard）浅/深主题与窄屏核对，
+  确认无横向溢出、无 console error。验收方式参考 `docs/implementation/trial-refinement.md` 的既有标准。
+- 不引入新的运行时依赖，除非本文明确允许；本仓库对依赖有固定 hash 审查纪律。
+
+## 现状诊断摘要
+
+| 问题                                                                                                                                                                                      | 位置与证据                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 导航是 19 值字符串 `mode` useState，无 URL 路由；刷新回 welcome、后退无效、无深链                                                                                                         | `apps/web/src/workbench/Workbench.tsx:137`                                                                                    |
+| `setMode` 里混入浏览器面板 `leave()` 与 epoch 守卫，导航与浏览器生命周期耦合                                                                                                              | `Workbench.tsx:157` 附近                                                                                                      |
+| Workbench.tsx 1128 行，顶层手工 `new XxxClient(bridge)` 约 20 个并逐层传 props                                                                                                            | `Workbench.tsx` 整体                                                                                                          |
+| 各 feature client 重复实现同一套 store/草稿/CAS/未知回执门禁                                                                                                                              | `features/resources/client.ts`(593 行)、`features/browser/client.ts`(550)、`features/engine-configurations/client.ts`(472) 等 |
+| 选型为 shadcn/ui + Tailwind（已装 Tailwind 4），但实际 `components/ui` 只有 5 个组件，feature 零 utility class，样式集中在单个 3847 行 `workbench.css`，颜色/尺寸为字面量                 | `apps/web/src/workbench/workbench.css`、`components/ui/`                                                                      |
+| 大 feature 组件：`features/devices/workspace.tsx` 1035 行 27 个 useState、`features/groups-page.tsx` 878、`features/engine-configurations.tsx` 765；构建有大 chunk 警告，无路由级代码分割 | 对应文件                                                                                                                      |
+| 服务端中枢过大：`apps/server/src/runtime/service.ts` 2282 行、`runtime/remotes/service.ts` 1859、`runtime/api.ts` 804；`packages/workbench-host/src/api-client.ts` 1090                   | 对应文件                                                                                                                      |
+| `apps/web/src/demo/Demo.tsx` 2664 行参考代码住在生产 src 树内                                                                                                                             | `apps/web/src/demo/`                                                                                                          |
+
+## 批次 R1：样式体系定向（优先级最高，先于前端精调推进）
+
+决定已选 shadcn/ui 方向，本批把它落实为可执行约定：
+
+1. 建立 token 层：把 `docs/design/dashboard-layout-2026-11-19.md` 中的颜色
+   （`#faf9f6`、`#f3f4f6`、`#e5e7eb` 等）与尺寸常量（50px rail、260px sidebar、246px
+   原生浏览器边界、760px 阅读宽度）收敛为 CSS custom properties，并接入 Tailwind 4
+   theme。`workbench.css` 中对应字面量替换为 token 引用；深色沿用现有主题体系，不改变
+   最终渲染值（可用浅/深截图对比核对）。
+2. 补齐当前 UI 实际需要的 shadcn/ui 组件：Dialog、Tabs、Select、Tooltip、DropdownMenu、
+   ScrollArea（按现有 `components/ui/button.tsx` 的引入方式，radix 原语按需加入
+   `apps/web/package.json`；这是本文唯一允许的新依赖类别，版本固定）。本批只引入组件，
+   替换现有自绘实现可分散到后续触碰相应页面的批次。
+3. 定下并写入 `docs/engineering-conventions.md`：新前端代码使用 Tailwind utilities 与
+   shadcn 组件；`workbench.css` 冻结为只删不增；feature 迁移时将其样式就近拆分或改为
+   utilities。不要求一次性迁移 3847 行。
+4. 禁止回归项：原生浏览器模式的预留宽度/坐标与 browser 模式排除圆角边距的现状不动。
+
+验收：浅/深主题、1440×960 与 360px 窄屏实际截图与现状一致（token 替换不改变视觉）；
+axe 扫描不低于现状（0 违规）。
+
+## 批次 R2：导航路由化与导航控制器
+
+1. 把 `mode` + `selectedProject`/`selectedGroup`/会话选择等并列 useState 收敛为一个
+   discriminated union 路由状态（如 `{kind:"conversation", conversationId}`、
+   `{kind:"project", projectId}`…），消灭非法组合。
+2. 做 hash 路由双向映射（自实现即可，不引入 react-router）：路由状态 ↔ `location.hash`，
+   支持刷新回到原页面、浏览器前进/后退、可复制的深链。Electron 与 Dashboard 共用；
+   Dashboard 的单资产服务与 SEA 内嵌不受影响（hash 不参与服务端路由）。
+   深链落在已不存在的实体时回落 welcome 并提示，不自动创建任何东西。
+3. 抽出导航控制器：浏览器面板 `leave()` 与 epoch 守卫从 `setMode` 移入控制器的
+   "导航守卫"钩子；守卫失败保持现页并显示现有 `navigationError` 行为。窄屏自动收起
+   sidebar 的行为保留。
+4. 路由状态里只放标识符，绝不放草稿内容、凭据或回执正文。
+
+验收：既有 Web 测试全绿；新增路由映射单测（每个 kind 往返、非法 hash 回落）；真实浏览器
+核对刷新/后退/深链三件事，以及浏览器面板打开时切换页面仍先 `leave()` 成功再切换。
+
+## 批次 R3：客户端装配容器（composition root 收缩）
+
+1. 新建 `WorkbenchClients` 容器：一次性构造现有约 20 个 `XxxClient`，通过 React Context
+   提供；bridge 变更时整体重建（语义与现在逐个 `useMemo([bridge])` 等价）。
+2. 各 feature 页面改为从 context 取自己的 client；`Workbench.tsx` 收缩为壳层（rail、
+   sidebar、路由分发），目标 300 行以内。props 只保留真正的跨 feature 协调参数。
+3. `clientKind`（electron/dashboard）与能力差异（如 Dashboard 无"本机服务"入口、浏览器
+   只读状态）保持显式传递，不在 context 里做隐式探测。
+4. 本批不改任何 client 内部实现，纯搬装配位置。
+
+验收：Web 全量测试与两类构建通过；真实浏览器抽查每个页面可达、草稿跨页面保留行为不变。
+
+## 批次 R4：意图-回执 store 基类去重
+
+这是产品核心纪律的收口，收益最大也最需谨慎：
+
+1. 从现有 client 中提炼共享基础设施（建议放 `apps/web/src/workbench/store/` 或
+   `packages/workbench-host`）：订阅/快照 store、草稿保留、CAS revision 提交、
+   未知回执（unknown-intent）只读核对与显式放弃门禁、错误态。形如
+   `IntentStore<TDraft, TReceipt>`。
+2. 对基类单独编写完备单测：丢 ACK 保持 pending 不重放、重复提交拒绝、未知只读核对、
+   显式放弃产生新 identity 而保留原意图、CAS 旧版本冲突。以现有各 client 测试中的
+   同类断言为蓝本。
+3. 逐个迁移 client（每个一个检查点）：resources、engine-configurations、browser、
+   quick-conversation、preferences……迁移时保留该 client 的既有测试原样通过，
+   作为行为未变的证据；只删被基类覆盖的重复实现。
+4. 任一 client 行为与基类有真实差异时，在子类显式覆盖并注明，不为了去重改语义。
+
+验收：每个迁移检查点上，该 feature 原测试零修改通过（测试若必须改，说明行为变了，退回）。
+
+## 批次 R5：大组件拆分与路由级代码分割
+
+1. 对 R2 的每个路由页面做 `React.lazy` + Suspense 分割；确认构建大 chunk 警告消除或
+   显著缓解。Dashboard 内嵌 SEA 的资产图（`apps/dashboard/src/assets.ts` 的校验）需要
+   同步支持多 chunk，不得为绕过校验而内联。
+2. 拆分三个最大 feature 组件：`devices/workspace.tsx`、`groups-page.tsx`、
+   `engine-configurations.tsx`，按容器（client 接线）/展示（纯 props）分层，页面级
+   useState 下放到就近子组件。
+3. 顺带把被触碰组件的样式按 R1 约定迁出 `workbench.css`。
+
+验收：构建产物 chunk 列表记录在提交信息或本文件附注；界面真实核对涉及页面交互不变。
+
+## 批次 R6：服务端与共享包的增量拆分规则
+
+不做激进重写，定规则并做首批搬迁：
+
+1. 在 `docs/engineering-conventions.md` 增加规则：`runtime/service.ts`、
+   `runtime/remotes/service.ts`、`runtime/api.ts`、`workbench-host/api-client.ts`
+   四个文件**只减不增**——新 feature 一律独立模块 + 装配处注册（现有范例：
+   `conversation-titles.ts`、`remotes/api.ts`、`browser/`、`cron/` 目录）。
+2. 首批搬迁各选 1–2 个内聚片段（例如 service.ts 中的 Agent 文件编排、api.ts 中某组
+   路由、api-client.ts 中某个 feature 的方法群）作为样板，验证搬迁手法与测试覆盖方式；
+   后续在触碰相应区域时按规则持续搬。
+3. 搬迁不改导出契约与错误类型；`RuntimeServiceEvent` 路由继续走
+   `runtimeServiceEventConversationId`（AGENTS.md 规则）。
+
+## 批次 R7：Demo 参考代码隔离
+
+1. 确认 `apps/web/src/demo`（含 2664 行 `Demo.tsx`）不进入生产 bundle 后，将其移出
+   `src`（建议 `references/demo-ui/` 或 `apps/web/reference/`），保留 `dev:demo` 入口
+   可运行；相应调整 vite mode 配置与 tsconfig include。
+2. `docs/README.md` / `docs/product/demo-implementation.md` 中的路径引用同步更新。
+3. 若移动成本高于收益，可降级为：从默认 typecheck/测试范围排除并在目录 README 标注
+   仅参考。二选一，说明理由。
+
+## 低优先：契约校验样板收敛
+
+`packages/runtime-core` 各 `*-contracts.ts` 的手写严格校验（多余字段 400）保留手写路线，
+**不引入 zod 等 schema 依赖**（SEA 体积与依赖审查成本）。可在 runtime-core 内抽一个小的
+仓库自有校验工具（必填/类型/多余字段拒绝），新契约使用，旧契约触碰时迁移。
+
+## 明确不做
+
+- 不合并 monorepo 分层；apps 薄、packages 承载契约与运行时的结构保留。
+- 不引入全局状态库（redux/zustand 等）；现有 client+`useSyncExternalStore` 模式保留。
+- 不动浏览器原生视图契约、人工接管门禁、Dashboard 只读浏览器边界。
+- 不重打包装产物；本计划完成不代表 AppImage/SEA 已含新代码（按既有规则需重新构建）。
+- Memory 整理/上下文注入、子话题等后置项不因重构顺带启动。
+
+## 实施顺序与交接
+
+建议顺序 R1 → R2 → R3 → R4 → R5 → R6 → R7；R6 的"只减不增"规则可在 R1 时先写入
+conventions 立即生效。每批一个或多个独立提交，完成后在本文件追加该批的检查点哈希与
+验收摘要（格式参考 `trial-refinement.md`），不改写上文诊断。
