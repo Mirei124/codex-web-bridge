@@ -181,3 +181,39 @@ conventions 立即生效。每批一个或多个独立提交，完成后在本�
 - 本机临时截图、axe JSON、布局值和汇总留在 `/tmp/cwb-r1-fixture/verification-summary.json`
   及同目录供本次复核；它们不属于持久发布资产。独立 fixture 服务与浏览器会话已关闭。
   未重打包 SEA/AppImage，未重跑 Electron 原生合成或 OS 输入隔离验收。
+
+## R2 验收记录（2026-11-21）
+
+完成检查点：`1d88988`（标识符路由与导航守卫）、`c7f1072`（Workbench 接入、hash history 与恢复验证）。
+
+- 顶层 `mode` 与 Agent / project / conversation / group / browser 选择收口为
+  `WorkbenchRoute` discriminated union；会话由 conversationId 推导固定 Agent 与项目，
+  browserAgentId 与导航 Agent 分开，保留原选择语义。项目编辑与首消息草稿继续归原 client，
+  hash 仅含实体标识符，不含目录、凭据、草稿或回执正文。
+- 自实现严格 hash 双向映射，无 router 新依赖；覆盖全部 18 个 kind，拒绝未知/重复字段、
+  空标识符与非法编码。刷新、复制链接、Back/Forward 与直接修改 hash 共用解析和守卫。
+  初始实体路由等待 snapshot；成功只读查询证明目标不存在才回 welcome 并提示，查询失败
+  保留 URL 与读取错误，绝不创建实体或隐式连接设备。Dashboard 仍无本机服务入口或原生控制。
+- 浏览器 leave 与 epoch 从 Workbench 抽入 controller，所有竞争导航共享未决 leave，
+  不能因 hasPanel 在途中变化而绕过。历史项保存导航 index；Back/Forward 先补偿回当前项，
+  leave 成功再回目标项，失败保留原页、原 hash、原 index 与现有 navigationError，
+  不通过覆盖历史项假装恢复。Agent 创建后的异步读取与完成回调有 epoch 门禁。
+- group 选择、浏览器 Agent、设备 host 与远端会话标识同步到路由；远端标识受 host 作用域约束，
+  群成员会话不会作为普通私聊打开。设备选择保持原有显式打开/连接门禁，远端路由只应用一次，
+  后续 snapshot 轮询不切走用户已选的子面板。窄屏选择目标后自动收起导航的行为保留。
+- Node `24.22.3` 下 Web 全量 **351/351**，全仓 `pnpm -r typecheck`、
+  `pnpm format:check` 与 Web 生产 build 通过。新增覆盖各 kind 往返/非法 hash、初始延迟加载、
+  缺失实体与读取失败、重挂载恢复、history index、拒绝后重试、竞争导航与远端轮询保页。
+  测试 setup 每例重置文档 URL，避免新增 history 持久行为跨 case 泄漏；既有业务断言保留。
+- 独立 Chromium fixture 加载真实 Workbench + 内存 bridge，无用户 Server/SSH/数据访问。
+  实际核对会话刷新、Back/Forward、复制的延迟项目会话深链选中正确项目/Agent/会话、项目刷新、
+  已删除会话回 welcome、直接改 hash、窄屏自动收起。原生接口 fixture 中 leave 未 ACK 时
+  hash 保持 browser，ACK 后才到 resources；Back 拒绝时 hash 与 index **3→3** 不变，
+  重试 Back 后到 resources，Forward 再回 browser。
+- **1440×960、360×800 浅/深四张截图**均已查看，布局无横向溢出；console 仅有 Vite/React
+  开发提示，未观察到 console error 或未捕获异常。未修改 CSS、246px 原生边界、未知回执/CAS
+  门禁或凭据边界。截图与具体证据边界在 `/tmp/cwb-r2-fixture/verification-summary.json`；
+  临时浏览器已关闭，fixture 服务已结束。
+- 验证边界：原生 browser ACK 通过内存接口 fixture，未重跑真实 Electron 原生合成/OS 输入；
+  远端作用域由单测验证，未连接真实 SSH。未打包 SEA/AppImage，未做 R3+；build 的既有大 chunk
+  警告保持，留待 R5。
