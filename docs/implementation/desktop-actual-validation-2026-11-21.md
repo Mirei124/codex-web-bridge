@@ -88,3 +88,41 @@ CDP 仅为本次测试的 loopback 端口，结束后已关闭。
 
 部分自动等待曾因匹配旧 ref、隐藏控件或错误状态文本超时；重新取快照和语义定位后，
 以上通过项均以实际内容/状态或进程证据确认，未把等待超时当成功。
+
+## 明确授权后的真实账号补验
+
+用户随后明确允许导入现有认证文件进行测试。本次审批通过后，复用上文任务独立
+`/tmp/cwb-actual-e2e/profile`，经真实 Electron 的“授权使用建议配置文件 / 认证文件”
+→ 预览 → 确认导入完成；未复制删字段认证文件绕过产品校验。
+
+首次预览发现正常原生配置已新增字段，旧解析器拒绝导入。`653ce54` 修复：
+
+- `approvals_reviewer`、`service_tier`、`notice`、`desktop`、`marketplaces` 作为
+  明确排除的 CLI/UI 设置展示，不执行或导入其中内容。
+- 当前原生认证的 `oauth_provenance` 与 `login_owner_id` 先验证已知结构；只接收
+  官方 `https://auth.openai.com` 来源和受限字符串，未知字段/来源继续拒绝。
+  两项不持久化，不参与外部 access token 调用，也不启用刷新。
+- 语义依据为上游 [TokenData 定义](https://github.com/openai/codex/blob/main/codex-rs/login/src/token_data.rs)：
+  前者记录 refresh token 的 OAuth authority，后者标识一次完成的原生登录。
+  新增回归覆盖正常导入、不持久化、错误来源/结构及未知字段拒绝。
+
+Server **402/402**、全仓 `format:check` / `typecheck`、`pnpm build:desktop` 通过。
+自审确认未放宽未知安全字段、认证混用、过期、账号一致性或固定官方调用地址检查。
+
+真实操作结果：
+
+| 检查           | 结果                                                                                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 导入与绑定     | 预览识别 ChatGPT 登录；确认后绑定隔离 Agent，使用原生模型 `gpt-6.1-sol`、实际推理 `low`                                                                                   |
+| 外部调用       | UI 仅发送一轮“请仅回复 CWB_REAL_ACCOUNT_OK，不使用工具。”；真实 Codex 返回 `CWB_REAL_ACCOUNT_OK`，显示已完成，工具 0 项                                                   |
+| 持久化         | 页面刷新后用户/助手消息仍在；SQLite 执行 `0b58eea8-6ae0-465b-bbed-8bf4d80f42a2` 为 `completed`，`attempts=1`，`output=CWB_REAL_ACCOUNT_OK`，`resolvedReasoningEffort=low` |
+| 退出           | UI 退出并确认原生对话框，Electron exit 0；ownedServer PID 222400 消失、runtime.lock 删除、9338 无监听；agent-browser 关闭，原生输入会话 `errors=[]`                       |
+| 原生与临时认证 | 原生 config/auth 前后私有摘要一致；退出后仅删除任务独立 profile 中含导入 token 的 managed store，证据目录再扫描 token 匹配 0；未改原生登录                                |
+
+安全本机证据：`/tmp/cwb-actual-e2e/real-account-completed.png`（已查看，只有测试工作台）
+与 `real-account-result.json`（模型、结果、执行 ID 及清理布尔状态）。SQLite 保留非敏感
+消息/执行记录；临时 profile 的连接配置已清除，后续执行需重新显式导入。
+
+本补验取代上文“真实外部模型仍需要明确授权”的当前限制；此前审批拒绝记录仍保留。
+仅证明本次 Codex 真实账号单轮执行，不代表 Claude、工具调用、自动标题、所有模型、
+发行包或原生 Wayland 已通过。自动标题仍显示“自动名称未更新，可手动改名”。
