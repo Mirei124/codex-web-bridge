@@ -54,6 +54,25 @@ describe("Dashboard source and embedded closed assets", () => {
     expect(result.files.get(entry)![0]).not.toBe(0);
     expect(typeof serve).toBe("function");
   });
+  it("closes and hashes dynamic route chunks, rejecting missing or altered embedded bytes", () => {
+    const b = bundle(),
+      route = "assets/route-abcdefgh.js",
+      css = "assets/route-abcdefgh.css";
+    const manifest = b.manifest as Record<string, object>;
+    manifest["dashboard.html"] = { ...manifest["dashboard.html"], dynamicImports: ["route.tsx"] };
+    manifest["route.tsx"] = { file: route, isDynamicEntry: true, css: [css], imports: ["_shared.js"] };
+    const files = b.files as Map<string, Uint8Array>;
+    files.set(route, Buffer.from("export const route=1;"));
+    files.set(css, Buffer.from(".route{color:red}"));
+    const e = embedded(b),
+      result = readEmbeddedDashboardBundle(e.bytes, e.hash, e.load);
+    expect(result.files.get(route)).toEqual(files.get(route));
+    expect(result.files.get(css)).toEqual(files.get(css));
+    files.set(route, Buffer.from("altered"));
+    expect(() => readEmbeddedDashboardBundle(e.bytes, e.hash, e.load)).toThrow();
+    files.delete(route);
+    expect(() => dashboardBundleIndex(b)).toThrow();
+  });
   it("accepts the fixed light/dark declaration while rejecting other meta behavior", () => {
     for (const meta of [
       '<meta name="color-scheme" content="light dark">',

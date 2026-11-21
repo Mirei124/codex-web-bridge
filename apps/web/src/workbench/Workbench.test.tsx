@@ -70,7 +70,7 @@ describe("real workbench forms", () => {
     expect(screen.queryByRole("button", { name: "创建第一个 Agent" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /研究助理/ }));
     fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
-    expect(screen.getByLabelText("消息")).toBeDisabled();
+    expect(await screen.findByLabelText("消息")).toBeDisabled();
     expect(screen.getByRole("button", { name: "核对状态" })).toBeInTheDocument();
   });
   it("filters native approval choices and submits structured input without raw JSON editing", async () => {

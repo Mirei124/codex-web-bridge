@@ -202,7 +202,7 @@ it("keeps missing-engine configuration editable while disabling native operation
   const { bridge } = makeBridge(snapshot);
   render(<Workbench bridge={bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: "Claude 会话" }));
-  expect(screen.getByLabelText("消息")).toBeDisabled();
+  expect(await screen.findByLabelText("消息")).toBeDisabled();
   expect(screen.getByRole("button", { name: "切换目录" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "追加到当前回合" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "核对状态" })).not.toBeInTheDocument();

@@ -1,27 +1,101 @@
+import { lazy, Suspense, type ComponentType } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { errorMessage } from "./client";
 import { Button } from "./components/ui/button";
-import { ConversationRoute } from "./conversation-route";
-import { ConnectedAgentConfiguration as AgentConfiguration } from "./features/agent-configuration";
-import { ConnectedAgentResources as AgentResources } from "./features/agent-resources";
-import { AuthorizationPage } from "./features/authorization-page";
-import { ConnectedBrowserPage as BrowserPage } from "./features/browser/page";
-import { ConnectedCreateAgent as CreateAgent } from "./features/create-forms";
-import { ConnectedCronPage as CronPage } from "./features/cron-page";
-import { ConnectedDevicesPage as DevicesPage } from "./features/devices-page";
-import { EngineBinding } from "./features/engine-binding";
-import { ConnectedEngineConfigurations as EngineConfigurations } from "./features/engine-configurations";
-import { ConnectedGroupsPage as GroupsPage } from "./features/groups-page";
-import { ConnectedKnowledgePage as KnowledgePage } from "./features/knowledge-page";
-import { ConnectedLocalServerPage as LocalServerPage } from "./features/local-server/page";
-import { ConnectedPreferencesPage as PreferencesPage } from "./features/preferences/page";
-import { ConnectedProjectEditor as ProjectEditor, ConnectedProjectPage as ProjectPage } from "./features/projects/page";
-import { ConnectedQuickConversation as QuickConversation } from "./features/quick-conversation/page";
-import { ConnectedResourcesPage as ResourcesPage } from "./features/resources-page";
-import { WelcomeRoute } from "./welcome-route";
 
 import { useWorkbenchClients } from "./clients-context";
 import type { WorkbenchShell } from "./use-workbench-shell";
+
+/** Each page suspends independently so hidden resident pages never hide the active route.
+ * Resident pages still mount on startup and keep their existing active-gated effects and drafts.
+ */
+function routePage<Props extends object>(load: () => Promise<{ default: ComponentType<Props> }>) {
+  const Page = lazy(load);
+  return function RoutePage(props: Props) {
+    return (
+      <Suspense fallback={null}>
+        <Page {...props} />
+      </Suspense>
+    );
+  };
+}
+
+const ConversationRoute = routePage(async () => {
+  const module = await import("./conversation-route");
+  return { default: module.ConversationRoute };
+});
+const AgentConfiguration = routePage(async () => {
+  const module = await import("./features/agent-configuration");
+  return { default: module.ConnectedAgentConfiguration };
+});
+const AgentResources = routePage(async () => {
+  const module = await import("./features/agent-resources");
+  return { default: module.ConnectedAgentResources };
+});
+const AuthorizationPage = routePage(async () => {
+  const module = await import("./features/authorization-page");
+  return { default: module.AuthorizationPage };
+});
+const BrowserPage = routePage(async () => {
+  const module = await import("./features/browser/page");
+  return { default: module.ConnectedBrowserPage };
+});
+const CreateAgent = routePage(async () => {
+  const module = await import("./features/create-forms");
+  return { default: module.ConnectedCreateAgent };
+});
+const CronPage = routePage(async () => {
+  const module = await import("./features/cron-page");
+  return { default: module.ConnectedCronPage };
+});
+const DevicesPage = routePage(async () => {
+  const module = await import("./features/devices-page");
+  return { default: module.ConnectedDevicesPage };
+});
+const EngineBinding = routePage(async () => {
+  const module = await import("./features/engine-binding");
+  return { default: module.EngineBinding };
+});
+const EngineConfigurations = routePage(async () => {
+  const module = await import("./features/engine-configurations");
+  return { default: module.ConnectedEngineConfigurations };
+});
+const GroupsPage = routePage(async () => {
+  const module = await import("./features/groups-page");
+  return { default: module.ConnectedGroupsPage };
+});
+const KnowledgePage = routePage(async () => {
+  const module = await import("./features/knowledge-page");
+  return { default: module.ConnectedKnowledgePage };
+});
+const LocalServerPage = routePage(async () => {
+  const module = await import("./features/local-server/page");
+  return { default: module.ConnectedLocalServerPage };
+});
+const PreferencesPage = routePage(async () => {
+  const module = await import("./features/preferences/page");
+  return { default: module.ConnectedPreferencesPage };
+});
+const ProjectEditor = routePage(async () => {
+  const module = await import("./features/projects/page");
+  return { default: module.ConnectedProjectEditor };
+});
+const ProjectPage = routePage(async () => {
+  const module = await import("./features/projects/page");
+  return { default: module.ConnectedProjectPage };
+});
+const QuickConversation = routePage(async () => {
+  const module = await import("./features/quick-conversation/page");
+  return { default: module.ConnectedQuickConversation };
+});
+const ResourcesPage = routePage(async () => {
+  const module = await import("./features/resources-page");
+  return { default: module.ConnectedResourcesPage };
+});
+const WelcomeRoute = routePage(async () => {
+  const module = await import("./welcome-route");
+  return { default: module.WelcomeRoute };
+});
 
 export function WorkbenchContent({
   shell,

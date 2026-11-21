@@ -94,7 +94,7 @@ export function relativeModuleId(root, id) {
       generated,
     };
   }
-  if (!generated || !["vite/modulepreload-polyfill.js", "commonjsHelpers.js"].includes(raw))
+  if (!generated || !["vite/modulepreload-polyfill.js", "vite/preload-helper.js", "commonjsHelpers.js"].includes(raw))
     throw Error("Unknown generated Dashboard module");
   return { id: "generated:" + raw, generated };
 }

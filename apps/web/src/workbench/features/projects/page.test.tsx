@@ -137,12 +137,12 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
   );
   render(<Workbench bridge={f.bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: p.name }));
-  expect(screen.getByRole("heading", { name: p.name, level: 1 })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: p.name, level: 1 })).toBeInTheDocument();
   const beta = screen
     .getAllByRole("button", { name: /Beta session/ })
     .find((x) => x.classList.contains("conversation-nav-item"))!;
   fireEvent.click(beta);
-  expect(screen.getByRole("heading", { name: "Beta session", level: 1 })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Beta session", level: 1 })).toBeInTheDocument();
   expect(document.querySelector(".project-context-bar")).toHaveTextContent(p.name);
   expect(document.querySelector(".agent-nav-item.selected")).toHaveTextContent("Beta Agent");
   fireEvent.click(screen.getByRole("button", { name: "项目概览" }));

@@ -29,7 +29,7 @@ it("uses the same prompt draft from the real Workbench resource entry and Agent 
   });
   render(<Workbench bridge={bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: "资源库" }));
-  fireEvent.click(screen.getByText("管理 Agent 启动提示词"));
+  fireEvent.click(await screen.findByText("管理 Agent 启动提示词"));
   fireEvent.change(await screen.findByLabelText("提示词"), { target: { value: "Shared draft" } });
   expect(screen.queryByLabelText("Memory")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Agent 配置" }));
@@ -43,7 +43,7 @@ it("uses the same prompt draft from the real Workbench resource entry and Agent 
     expectedHash: "a".repeat(64),
   });
   fireEvent.click(screen.getByRole("button", { name: "资源库" }));
-  fireEvent.click(screen.getByText("管理 Agent 启动提示词"));
+  fireEvent.click(await screen.findByText("管理 Agent 启动提示词"));
   await waitFor(() => expect(screen.getByLabelText("提示词")).toHaveValue("Shared draft"));
   fireEvent.change(screen.getByLabelText("提示词"), { target: { value: "Keep local" } });
   current = document("a", "External", "d".repeat(64));

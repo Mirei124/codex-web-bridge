@@ -261,3 +261,19 @@ conventions 立即生效。每批一个或多个独立提交，完成后在本�
   浅深主题均无 document 横向溢出；360px 设置页原 action 行局部按钮裁切仍存在，本批
   无 CSS 修改。console 只有 Vite/React 开发提示，无 console error 或未捕获异常。
   验收未覆盖 OS 原生 Electron 视图、真实 SSH 或打包。
+
+### R5 路由分割检查点（2026-11-21）
+
+- 每个页面模块采用 React.lazy 与独立 Suspense；devices/groups/engine-configurations/cron
+  仍从启动挂载并保留原 active 门控与后续常驻生命周期，未增加首次访问门禁。6 个 UI 测试
+  文件仅将首次异步渲染/读取后的同步查询改为等待，业务断言不变；client 测试均不改。
+- Web **358/358**；Dashboard assets **20/20**，覆盖动态 route/CSS 的闭合图、嵌入 hash
+  校验与缺失/篡改拒绝。真实 private production 双构建/provenance **5/5**；仅将 Vite
+  7.3.6 真实生成的 `vite/preload-helper.js` 加入精确 allowlist，继续记录 code hash 与
+  原 generatedPackages 归属；无新增依赖或放宽阈值。desktop/dashboard source build 通过。
+- 实际 Web build：最大共享 workbench **379.72 kB / gzip 112.02 kB**；devices
+  **83.02 / 22.35 kB**，groups **21.56 / 7.09 kB**，engine-configurations
+  **16.21 / 5.20 kB**，cron **9.50 / 3.36 kB**；其他路由约 2.97–21.36 kB。
+  原大 chunk 警告消除；未打包 SEA/AppImage。
+- 独立 Chromium fixture 实际跨引擎页往返保留群聊创建草稿，无横向溢出、无浏览器异常。
+  组件分拆与样式迁移是本批下一检查点，尚未宣称整批完成。

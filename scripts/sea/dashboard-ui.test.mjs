@@ -46,6 +46,7 @@ test("uses explicit bounded source identities and rejects outside or unrecognize
     relativeModuleId(root, "\0vite/modulepreload-polyfill.js").id,
     "generated:vite/modulepreload-polyfill.js",
   );
+  assert.equal(relativeModuleId(root, "\0vite/preload-helper.js").id, "generated:vite/preload-helper.js");
   assert.throws(() => relativeModuleId(root, "/outside/private/source.js"), /outside/);
   assert.throws(() => relativeModuleId(root, "\0unknown-helper"), /Unknown/);
   assert.throws(() => relativeModuleId(root, join(root, "input.js") + "?private=/tmp/private"), /query/);
@@ -117,6 +118,11 @@ test(
         const names = await readdir(join(directory, "dashboard-ui"));
         assert.ok(!names.includes("desktop.html"));
         assert.ok(!names.includes("demo.html"));
+        const manifest = JSON.parse(await readFile(join(directory, "dashboard-ui/.vite/manifest.json"), "utf8"));
+        assert.ok(Object.values(manifest).some((entry) => entry.dynamicImports?.length));
+        assert.ok(
+          sources.some((source) => source.id === "generated:vite/preload-helper.js" && source.normalizedCodeSha256),
+        );
         for (const asset of record.assets) {
           const actual = await readFile(join(directory, "dashboard-ui", asset.path));
           assert.equal(digest(actual), asset.sha256);

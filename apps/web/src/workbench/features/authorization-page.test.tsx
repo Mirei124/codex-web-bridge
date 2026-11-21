@@ -110,7 +110,7 @@ describe("global authorization management", () => {
     const { bridge } = makeBridge(snapshot());
     render(<Workbench bridge={bridge} />);
     fireEvent.click(await screen.findByRole("button", { name: /授权管理/ }));
-    fireEvent.change(screen.getByLabelText("按 Agent 筛选"), { target: { value: "b" } });
+    fireEvent.change(await screen.findByLabelText("按 Agent 筛选"), { target: { value: "b" } });
     fireEvent.click(screen.getByRole("radio", { name: "需核对" }));
     fireEvent.click(screen.getByRole("button", { name: "开发助理 Codex" }));
     expect(screen.getByRole("heading", { level: 1, name: "授权管理" })).toBeVisible();
