@@ -25,12 +25,23 @@ export function DevicesPage({
   desktop,
   onLocal,
   requested,
+  onSelectHost,
+  onSelectConversation,
 }: {
   client: DevicesClient;
   active: boolean;
   desktop: DesktopState;
   onLocal: () => void;
-  requested?: { hostId: string; conversationId?: string; groupName?: string; groupId?: string; nonce: number };
+  onSelectHost?: (hostId: string) => void;
+  onSelectConversation?: (hostId: string, conversationId?: string) => void;
+  requested?: {
+    hostId: string;
+    conversationId?: string;
+    groupName?: string;
+    groupId?: string;
+    nonce: number;
+    openWorkspace?: boolean;
+  };
 }) {
   const viewGeneration = useRef(0);
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
@@ -67,7 +78,7 @@ export function DevicesPage({
     void client
       .inspect(selected)
       .then(async (remote) => {
-        if (!live || requested?.hostId !== selected) return;
+        if (!live || requested?.hostId !== selected || requested.openWorkspace === false) return;
         if (remote?.phase === "connected" && remote.runtime) {
           await client.refresh({ hostId: selected, instanceId: remote.runtime.instanceId });
           if (live) setWorkspaceOpen(true);
@@ -109,6 +120,7 @@ export function DevicesPage({
   const choose = (id: string) => {
     viewGeneration.current++;
     setSelected(id);
+    onSelectHost?.(id);
     setRegister(false);
     setInstalling(false);
     setWorkspaceOpen(false);
@@ -465,6 +477,7 @@ export function DevicesPage({
                 client={client}
                 visible={active && workspaceOpen && selected === hostId}
                 requestedGroup={requested?.hostId === hostId ? requested : undefined}
+                onSelectConversation={onSelectConversation ? (id) => onSelectConversation(hostId, id) : undefined}
                 workspace={value}
                 connected={
                   state.states[hostId]?.phase === "connected" &&

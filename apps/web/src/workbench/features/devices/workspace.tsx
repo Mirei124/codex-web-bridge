@@ -58,6 +58,7 @@ export function RemoteWorkspace({
   busy,
   pollPaused,
   requestedGroup,
+  onSelectConversation,
   visible = true,
 }: {
   client: DevicesClient;
@@ -68,6 +69,7 @@ export function RemoteWorkspace({
   busy: boolean;
   pollPaused: (value: boolean) => void;
   visible?: boolean;
+  onSelectConversation?: (conversationId?: string) => void;
   requestedGroup?: { conversationId?: string; groupName?: string; groupId?: string; nonce: number };
 }) {
   const groupActivity = useRef<HTMLElement>(null);
@@ -84,7 +86,7 @@ export function RemoteWorkspace({
     [client, workspace.target.hostId],
   );
   useEffect(() => {
-    if (visible && requestedGroup?.conversationId) {
+    if (visible && requestedGroup?.conversationId && requestedGroup.groupId) {
       groupActivity.current?.scrollIntoView?.({ block: "start" });
       groupActivity.current?.focus({ preventScroll: true });
     }
@@ -146,7 +148,28 @@ export function RemoteWorkspace({
   );
   agentDocumentsAdapter.connection(connected, connectionGeneration);
   const [agentId, setAgentId] = useState<string>();
-  const [conversationId, setConversationId] = useState<string>();
+  const [conversationId, setConversationIdState] = useState<string>();
+  const setConversationId = (id?: string) => {
+    setConversationIdState(id);
+    onSelectConversation?.(id);
+  };
+  const appliedRoute = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!visible || !requestedGroup) return;
+    const requested = requestedGroup.conversationId;
+    const key = `${requestedGroup.groupId ?? ""}:${requested ?? ""}`;
+    if (appliedRoute.current === key) return;
+    if (requestedGroup.groupId) {
+      appliedRoute.current = key;
+      return;
+    }
+    const value = requested ? snapshot.conversations.find((item) => item.id === requested && !item.purpose) : undefined;
+    if (requested && !value) return;
+    appliedRoute.current = key;
+    if (value) setAgentId(value.agentId);
+    setConversationIdState(value?.id);
+    setPanel("conversation");
+  }, [requestedGroup, visible, snapshot.conversations]);
   const [quickDraftKey, setQuickDraftKey] = useState("private");
   const [panel, setPanel] = useState<Panel>("conversation");
   useEffect(() => {

@@ -528,3 +528,25 @@ it("shows independent manual state to readonly clients without native/manual act
   expect(f.bridge.controlBrowserHumanSession).not.toHaveBeenCalled();
   expect(f.bridge.browserPageMetadata).not.toHaveBeenCalled();
 });
+
+it("keeps the original hash and history cursor when Back cannot confirm browser leave, then retries Back", async () => {
+  const f = fixture();
+  render(<Workbench bridge={f.bridge} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "浏览器" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "浏览器" }));
+  await waitFor(() => expect(f.bridge.layoutBrowserPanel).toHaveBeenCalled());
+  const hash = window.location.hash,
+    index = window.history.state.cwbWorkbenchIndex;
+  f.bridge.cancelBrowserPanel.mockRejectedValueOnce(Error("hide failed"));
+  window.history.back();
+  await screen.findByText("原网页尚未确认隐藏，暂时保留此页。请再次选择目标页面以重试。");
+  expect(window.location.hash).toBe(hash);
+  expect(window.history.state.cwbWorkbenchIndex).toBe(index);
+  expect(screen.getByRole("region", { name: "本机浏览器" })).toBeInTheDocument();
+  window.history.back();
+  await waitFor(() => expect(screen.queryByRole("region", { name: "本机浏览器" })).not.toBeInTheDocument());
+  expect(window.location.hash).toBe("#/welcome");
+  window.history.forward();
+  await screen.findByRole("region", { name: "本机浏览器" });
+  expect(window.location.hash).toBe(hash);
+});

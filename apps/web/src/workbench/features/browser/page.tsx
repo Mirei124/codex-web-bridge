@@ -26,12 +26,21 @@ interface BrowserPageProps {
   ready: boolean;
   nativeControl: boolean;
   onSource: (conversationId: string) => void;
+  onSelectAgent?: (agentId: string) => void;
   onAuthorizations: () => void;
 }
 export function BrowserPage(props: BrowserPageProps) {
   return props.nativeControl ? <NativeBrowserPage {...props} /> : <ReadonlyBrowserPage {...props} />;
 }
-function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, onAuthorizations }: BrowserPageProps) {
+function NativeBrowserPage({
+  client,
+  snapshot,
+  requestedAgent,
+  ready,
+  onSource,
+  onAuthorizations,
+  onSelectAgent,
+}: BrowserPageProps) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [agentId, setAgentId] = useState(requestedAgent ?? snapshot?.agents[0]?.id ?? "");
   const [choosing, setChoosing] = useState(false);
@@ -207,7 +216,8 @@ function NativeBrowserPage({ client, snapshot, requestedAgent, ready, onSource, 
                   key={value.id}
                   variant={value.id === agentId ? "secondary" : "ghost"}
                   onClick={() => {
-                    setAgentId(value.id);
+                    if (onSelectAgent) onSelectAgent(value.id);
+                    else setAgentId(value.id);
                     setChoosing(false);
                   }}
                 >
@@ -588,6 +598,7 @@ function ReadonlyBrowserPage({
   client,
   snapshot,
   requestedAgent,
+  onSelectAgent,
   ready,
   onSource,
   onAuthorizations,
@@ -634,7 +645,7 @@ function ReadonlyBrowserPage({
             type="button"
             size="sm"
             variant={agent.id === agentId ? "secondary" : "ghost"}
-            onClick={() => setAgentId(agent.id)}
+            onClick={() => (onSelectAgent ? onSelectAgent(agent.id) : setAgentId(agent.id))}
           >
             {agent.name ?? agent.id}
           </Button>

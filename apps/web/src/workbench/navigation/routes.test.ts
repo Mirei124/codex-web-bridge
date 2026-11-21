@@ -12,7 +12,7 @@ describe("workbench hash routes", () => {
     { kind: "agent-configuration", agentId: "a" },
     { kind: "groups" },
     { kind: "groups", groupId: "g" },
-    { kind: "browser", agentId: "a" },
+    { kind: "browser", agentId: "a", browserAgentId: "b" },
     { kind: "devices" },
     { kind: "devices", hostId: "h", remoteConversationId: "c", groupId: "g" },
   ];

@@ -79,3 +79,39 @@ it("worker actual controls load device defaults, submit atomically, retain delay
   expect(bridge.createRemoteConversation).not.toHaveBeenCalled();
   expect(bridge.sendRemoteMessage).not.toHaveBeenCalled();
 });
+
+it("restores a scoped remote conversation once and preserves the chosen panel during later snapshot reads", async () => {
+  const { bridge } = makeBridge();
+  const client = new DevicesClient(bridge);
+  vi.spyOn(client, "workspaceRead").mockImplementation(async (_, read) => read());
+  const snapshot = {
+    ...emptySnapshot(),
+    agents: [{ id: "a", name: "Worker", engine: "codex" }],
+    conversations: [{ id: "c", agentId: "a", cwd: "/worker", title: "Scoped" }],
+  };
+  const workspace = { target: { hostId: "worker", instanceId: "instance" }, snapshot, profiles: [], bindings: {} };
+  const props = {
+    client,
+    workspace,
+    connected: true,
+    connectionGeneration: 1,
+    writable: true,
+    busy: false,
+    pollPaused: () => {},
+    requestedGroup: { conversationId: "c", nonce: 0 },
+  };
+  const view = render(<RemoteWorkspace {...props} />);
+  await waitFor(() => expect(screen.getByLabelText("远端会话")).toHaveValue("c"));
+  expect(screen.getByLabelText("远端 Agent")).toHaveValue("a");
+  fireEvent.click(screen.getByRole("button", { name: "默认设置" }));
+  await screen.findByRole("heading", { name: "工作台默认设置" });
+  view.rerender(
+    <RemoteWorkspace
+      {...props}
+      requestedGroup={{ ...props.requestedGroup }}
+      workspace={{ ...workspace, snapshot: { ...snapshot, conversations: [...snapshot.conversations] } }}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "工作台默认设置" })).toBeVisible();
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+});

@@ -19,10 +19,18 @@ export type WorkbenchRoute =
   | { kind: "project-editor"; projectId?: string; agentId?: string }
   | { kind: "create-conversation" | "agent-configuration"; agentId: string; projectId?: string }
   | ({ kind: "groups"; groupId?: string } & NavigationContext)
-  | ({ kind: "browser" } & NavigationContext)
+  | ({ kind: "browser"; browserAgentId?: string } & NavigationContext)
   | ({ kind: "devices"; hostId?: string; remoteConversationId?: string; groupId?: string } & NavigationContext);
 export const invalidRouteMessage = "此链接无效或目标已不存在，已返回工作台首页。";
-const fields = ["agentId", "projectId", "conversationId", "groupId", "hostId", "remoteConversationId"] as const;
+const fields = [
+  "agentId",
+  "projectId",
+  "conversationId",
+  "groupId",
+  "hostId",
+  "remoteConversationId",
+  "browserAgentId",
+] as const;
 const identifier = (value: string) => value.length > 0 && value.length <= 512 && !/[\u0000-\u0020\u007f]/u.test(value);
 export function routeToHash(route: WorkbenchRoute): string {
   const params = new URLSearchParams();
@@ -49,9 +57,11 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
       ? ["conversationId"]
       : kind === "devices"
         ? ["agentId", "projectId", "hostId", "remoteConversationId", "groupId"]
-        : kind === "groups"
-          ? ["agentId", "projectId", "groupId"]
-          : ["agentId", "projectId"];
+        : kind === "browser"
+          ? ["agentId", "projectId", "browserAgentId"]
+          : kind === "groups"
+            ? ["agentId", "projectId", "groupId"]
+            : ["agentId", "projectId"];
   const values: Record<string, string> = {};
   for (const [key, value] of params) {
     if (!allowed.includes(key) || key in values || !identifier(value)) return undefined;

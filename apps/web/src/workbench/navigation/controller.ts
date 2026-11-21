@@ -25,6 +25,7 @@ export class NavigationController {
     const epoch = ++this.epoch;
     this.options.collapse();
     if (routeToHash(target) === routeToHash(this.options.current()) && !this.leaving) {
+      commit(target);
       this.options.error(message);
       return true;
     }
