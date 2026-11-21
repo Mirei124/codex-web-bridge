@@ -45,4 +45,26 @@ FlexLayout精确dist静态搜索未发现eval/new Function/innerHTML；没有找
 
 - 来源picker按执行设备提供用途默认目录；建议路径转placeholder，正常选择/导入仍走授权与私密值隔离。
 - U2/U3库验证、panel安全标识与草稿隔离；U6默认全部列表+筛选的UI方案。
-- composer模型/等级/engine菜单中的“切engine”仍等root的用户澄清，不改已有固定Agent/engine契约。
+- 用户已确认composer仅首发前选择Agent/engine；换engine须选择该engine已有/新建Agent，不改已有Agent。会话创建后固定Agent/engine，只调整引擎支持的model/effort。
+
+## tmp probe 结果（交 root 审查）
+
+当前入口 `http://127.0.0.1:18978`，目录 `/tmp/cwb-semi-layout-probe`。只使用官方0.11.2解包和仓库React19.2.8；Node24/esbuild输出静态JS/CSS，strict self script-src、connect-src none，未安装生产依赖。构建命令：`node /tmp/cwb-semi-layout-probe/build.mjs`；服务命令：`node /tmp/cwb-semi-layout-probe/server.mjs`。
+
+- 实际HTML拖移Conversation B从左tabset到右File组，draft完整保留，component identity仍2，a/b/file各mount一次且没有unmount；root也独立实际拖移确认。
+- Save safe IDs → 实际拖移 → Restore safe IDs：布局回到原组，identity/draft仍保留。`restore-evidence.json`记录实例数与动作；快照只有version/groups/weight/selected和白名单panel id/type，没有draft或credential。拒绝额外token字段、第三组、重复ID/非法权重。
+- 库键盘ArrowRight+Enter切tab；separator ArrowRight改变实际权重；Ctrl+Delete关闭B只触发DeleteTab及B一次unmount。`close-evidence.json`中cancelCalls=0，仅为未接业务的fixture观察，不能据此证明真实Server任务不会取消；生产必须另写回归。
+- Attempt third group返回false且组数保持2；`no-third-evidence.json`同时记录不安全字段和第三组恢复被拒绝。drop限制通过库setOnAllowDrop，动作限制通过onAction，不自行实现拖拽引擎。
+- 浅深与360px视口通过，document.scrollWidth=innerWidth=360；`moved-dark.png`、`narrow-dark.png`已查看。CSP violations/errors为空；`a11y.json`实际axe4.12.1：40 passes、0 violations、0 incomplete。
+- `move-evidence.json`保存真实拖移后的状态。全部只是DOM dock验证；没有Server/真实文件/Git/引擎/native browser能力，不是整个U3交付，也不替代S1待做的OS遮挡验收。
+
+## 建议生产第一小批（尚未授权接入）
+
+1. `apps/web/package.json` / `pnpm-lock.yaml`固定flexlayout-react0.11.2；按现有流程验证冻结安装、旧包不变和新CSS/包声明进入fresh provenance。只引一个dock库。
+2. 新增 `workbench/layout/panel-identity.ts`、`safe-layout.ts`：首批仅files/git/history/activity类型和已存在的workspace target标识；最多两个左右tabset，布局白名单投影及严格restore。禁止直接持久化library model.config、draft、内容、私密路径或凭据。
+3. 新增 `features/workspace/dock.tsx` 与旁置样式；从现 `workspace/sidebar.tsx` 提取可复用的只读内容组件。复用WorkspaceClient读取/epoch门禁，每target+内容lane持有独立稳定client，避免两个可见pane共用单一state.tab而互相覆盖。库负责tabs/splitters/drag/keyboard，Semi负责附属控件与颜色。
+4. 先在 `conversation-route.tsx` 的原右侧workspace位置接入纯workspace dock；消息区仍沿现有ConversationView，不改发送/执行。保留files/Git/history/activity全部已有入口。远端workspace适配单列后续小批，不以本地完成宣称远端迁移完成。
+5. `safe-layout.test.ts`验证max2、重复/失效ID、字段白名单和不受限config拒绝；`workspace/dock.test.tsx`验证真实请求target/读取lane/cwd代次隔离、移动/关闭不调用cancel/stop/changeDirectory、未知业务记录仍可达；实际浏览器验证跨组draft/组件身份。再用真实Server的受控未完成任务验证关闭UI后执行状态未被取消，不能复用fixture cancel0冒充。
+6. 实际build/CSP/provenance、浅深/键盘/窄屏通过后交root验收。该批只替换右侧只读workspace，不宣布三区全完成。
+
+随后的小批才把conversation作为独立panel类型接到中央/右侧统一dock：按显式conversation target投影，拆shell单selection耦合，复用共享draft/unknown账本；首次消息前选择Agent/engine，创建后固定。多pane不改变Server每Agent串行，也不因关闭tab取消执行。rail/sidebar的Semi拖宽另批；native browser路由可暂锁宽，但最终resize仍须完成前述原子bounds/OS门禁，并继续列为用户未完成需求。

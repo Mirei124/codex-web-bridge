@@ -40,7 +40,7 @@
 
 - U1：来源 UI 移除建议授权按钮/说明，将建议路径放 placeholder 并默认填充。授权仍纳入正常选择/导入流程，不能跳过来源契约。
 - U2：rail 拖动展开后 icon+文字；U3：三区调宽与中右任意内容 tab 集合/左右 split。先提交成熟 dock/split 框架比较给 root，不在 S1 自研拖拽。
-- U4：新会话使用正式消息界面，composer 上方目录可点选、发送左侧 icon 菜单；消息仅正文与操作行，轨迹按消息摘要可展开工具参数/结果和模型/等级/时间。切引擎冲突由 root 向用户确认，未回答保持 Agent/engine 固定。
+- U4：新会话使用正式消息界面，composer 上方目录可点选、发送左侧 icon 菜单；消息仅正文与操作行，轨迹按消息摘要可展开工具参数/结果和模型/等级/时间。用户已确认仅首次发送前选择 Agent/engine；换engine应选对应已有/新建Agent，会话创建后固定Agent/engine，只调整引擎支持的model/effort。
 - U5：新项目只选目录，名称自动生成；U6：会话/项目列表默认全部并增加筛选。
 - native 布局协调：后续 resize 需要同步受控 pane 测量、Server/desktop 安全 bounds 与实际 hit testing；不能保留假的 246px 坐标。S1 保持现契约，后续由 root 审查统一方案。
 
@@ -53,3 +53,7 @@ root 最新复审：逻辑owner/native presentation nonce分离、双层cover、
 ## U2/U3 短验证
 
 root 已认可先验证 FlexLayout0.11.2，Semi Resizable仅rail/sidebar；[范围与方案](semi-layout-probe-plan.md)。状态：tmp probe待验证，生产接入待root看证据分配。只测库dock/两组split/state/安全ID/CSP/keyboard/theme，不发业务请求、不实现native iframe或手写dock。
+
+用户已明确composer边界：首发前可选Agent及其固定engine；选择另一engine需选择/新建对应Agent，不修改已有Agent的engine。首发后固定Agent/engine，仅展示引擎真实支持的model/effort调整。
+
+tmp FlexLayout probe已完成真实拖移/安全restore/close/no-third、keyboard/theme/CSP与axe检查，root已独立拖移认可可行；结果与拟议首个生产小批追加在[方案结果](semi-layout-probe-plan.md)。生产依赖/布局接入仍待root分配；native resize与完整U3未完成。
