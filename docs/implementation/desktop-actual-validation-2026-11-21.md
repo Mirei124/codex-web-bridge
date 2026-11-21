@@ -1,0 +1,90 @@
+# 真实 Electron 应用验收（2026-11-21）
+
+本记录补充 R1–R7 的 fixture/unit 验证，使用真实 Electron、preload IPC、应用自有
+Server、SQLite 与本机 Codex CLI。源码起点 `e57b8e2`；本次发现并修复的问题为
+`77302f0`。未打包或验收发行安装包。
+
+## 环境与启动
+
+- Node **24.22.3**，仓库 Electron **45.2.3**，原生 agent-browser **0.38.2**。
+- 独立数据目录 `/tmp/cwb-actual-e2e/profile`，原生目录选择器选取的项目目录
+  `/tmp/cwb-actual-e2e/workspace`；会话实际默认 cwd 为该 profile 内的
+  `runtime-owned-v1/workspace`。两者均为本次新建的隔离 Git 仓库。
+- 系统 Electron **44.11.2** 在原生 Wayland 启动后发生 SIGSEGV（139），关闭 GPU
+  仍复现；显式 X11 可运行。后续完整验收使用仓库 Electron 45.2.3 + XWayland，
+  未关闭沙箱。不能据此宣称原生 Wayland 路径通过。
+- 开发构建运行 `pnpm build:desktop`；随后使用已构建开发入口：
+
+```sh
+CWB_DESKTOP_DATA_DIR=/tmp/cwb-actual-e2e/profile \
+CWB_NODE_EXECUTABLE=/usr/bin/node \
+CWB_AGENT_BROWSER_EXECUTABLE=/absolute/path/to/agent-browser-linux-x64 \
+node apps/desktop/scripts/dev.mjs --remote-debugging-port=9338 --ozone-platform=x11
+```
+
+浏览器变量需指向原生 0.38.2 二进制，不能是 pnpm shell wrapper。省略该开发覆盖
+时浏览器页按设计显示只读/提供者不可用；显式指定后重新启动，获得本机浏览器能力。
+CDP 仅为本次测试的 loopback 端口，结束后已关闭。
+
+## 发现与修复
+
+初次真实 UI 显示“本机服务已连接”同时操作断线，创建入口禁用；main 日志出现
+`Untrusted desktop sender`。`trustedFrame` 要求 URL 完全等于
+`cwb://workbench/index.html`，而实际路由立即进入 `#/welcome`，导致全部 IPC 被拒。
+
+修复仅忽略 URL 的 fragment，仍逐字匹配 fragment 前的完整应用地址；不进行 URL
+规范化。query、其他 host/path、子 frame 和错误 sender 继续拒绝。增加七个断言，
+包含路由允许与拒绝边界。真实修复版本可跨全部下列路由操作和退出。
+
+回归：Desktop **213/213**、workbench-host **10/10**，提交 hook 全仓
+`format:check` 与 `typecheck` 通过。自审确认未扩大源、路径或 sender 信任边界。
+
+## 实际操作结果
+
+| 范围              | 操作及可观察结果                                                                                                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 启动              | 真实 ownedServer 就绪；首页项目/Agent 创建入口可用                                                                                                                               |
+| 项目              | UI 创建名称/分组，真实原生目录选择器选择隔离目录；保存改名后导航显示新名称                                                                                                       |
+| Agent             | 创建固定 Codex Agent；保存提示词与 Memory，跨页重读仍一致                                                                                                                        |
+| 引擎配置          | UI 创建无认证的本地 Responses 配置、绑定 Agent；编辑推理档位并保存                                                                                                               |
+| 真实执行通路      | UI 发送 → 真实 Codex CLI → 本地受控 Responses → 持久化完成状态与助手消息 `CWB_REAL_CLI_LOCAL_PROVIDER_OK`                                                                        |
+| 执行失败门禁      | 自定义模型未选推理档位时明确失败“模型不在引擎目录中”；显式选择 low 后完成，无假成功                                                                                              |
+| 会话              | 首消息创建会话、手动改名；未发送草稿跨知识/资源页面和 hash 前后导航保留                                                                                                          |
+| 知识库            | 新建 Markdown 文档；Server 重启后列表和正文仍存在                                                                                                                                |
+| 资源库            | Skills/MCP 列表正常；选中现有 Skill 可读取元数据和原目录正文，未改写原目录                                                                                                       |
+| 文件/Git          | 实际 cwd 内新建文件、提交基线后追加内容；UI 显示正文、修改状态、原始字节 diff 的新增行和实际基线提交历史                                                                         |
+| 计划任务          | 页面、会话选项与创建表单正常；仅录入草稿，未提交周期计划                                                                                                                         |
+| 群聊              | 列表空状态、创建表单和本地成员正常；群名草稿跨默认设置页保留，未发送群聊执行                                                                                                     |
+| 默认设置          | 保存已有隔离默认值并只读核对                                                                                                                                                     |
+| 设备/授权         | 真实页面及无远端/无待处理请求空状态正常；未连接用户远端                                                                                                                          |
+| 动态路由          | 上述页面均由生产构建经 `cwb://` scheme 加载；无空白页或 renderer console/uncaught error 记录                                                                                     |
+| 外观              | 真实 Electron 群聊浅/深桌面图及 360×800 深色图已查看；窄屏 document scrollWidth=innerWidth=360，无横向溢出                                                                       |
+| 本机浏览器        | 手动浏览创建真实原生 WebContentsView，地址栏导航本地 HTML；OS 合成截图显示 `Native browser verified`，Wayfire 原生鼠标命中网页按钮，文字变 `Clicked OK`；UI 结束手动浏览确认成功 |
+| 严格 stop/restart | UI 停止自有 Server 后显示“已确认停止”，旧 PID 202650 消失，CDP 仅余工作台；再经 UI 启动，新 PID 203503 且显示“已连接”，项目/Agent/会话/知识仍在                                  |
+| 最终退出          | 工作台退出按钮 → 原生确认框 Tab/Enter；Electron exit 0；PID 202446/202650/203503 均不存在，runtime.lock 删除，9338/43439 无监听；原生输入会话 stop errors=[]                     |
+
+本地受控 provider 记录到真实 `POST /v1/responses`，model=`gpt-5.3-codex`，
+并返回固定文本；这验证完整执行传输与持久化通路，不验证外部模型推理、真实工具调用、
+授权请求或付费 API 能力。首次自动标题未更新，界面保留明确提示，手动改名成功。
+
+## 边界与证据
+
+本机原生配置/auth 导入尝试被自动审批拒绝，理由为用户只授权实际测试，未明确授权
+敏感认证材料；该导入没有执行，未读取或输出 auth 内容，也未绕过拒绝。真实外部模型
+验证仍需要明确授权。未修改原生 Codex/Claude 配置、用户默认 profile、既有服务或三个
+用户未跟踪参考文件。
+
+未验证：外部模型/Claude 执行、SSH 远端、真实 cron 触发、多成员群聊执行、Agent
+自动浏览器工具/人工接管任务恢复、完整原生视图遮挡/输入隔离矩阵、发行包和原生 Wayland。
+
+本机证据目录 `/tmp/cwb-actual-e2e/`（临时文件，不保证跨机器或系统清理后保留）：
+
+- `git-light.png`：真实完成消息、跨页草稿和 Git 修改状态。
+- `file-dark.png`、`git-diff-dark.png`：实际文件正文与新增行 diff。
+- `groups-light.png`、`groups-dark.png`、`groups-narrow-dark.png`：真实外观与群聊草稿。
+- `native-browser-os.png`：完整 OS 合成图，原生网页按钮已变 `Clicked OK`；未加入仓库，
+  因桌面背景包含用户其它窗口。
+- `provider-log.jsonl`：仅记录方法、路径、模型、input 数和工具名称，不记录凭据或提示正文。
+
+部分自动等待曾因匹配旧 ref、隐藏控件或错误状态文本超时；重新取快照和语义定位后，
+以上通过项均以实际内容/状态或进程证据确认，未把等待超时当成功。
