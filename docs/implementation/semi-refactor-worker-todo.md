@@ -59,3 +59,5 @@ root 已认可先验证 FlexLayout0.11.2，Semi Resizable仅rail/sidebar；[范�
 tmp FlexLayout probe已完成真实拖移/安全restore/close/no-third、keyboard/theme/CSP与axe检查，root已独立拖移认可可行；结果与拟议首个生产小批追加在[方案结果](semi-layout-probe-plan.md)。生产依赖/布局接入仍待root分配；native resize与完整U3未完成。
 
 生产B1a：固定flexlayout-react0.11.2与layout安全身份/布局模型已实现，15策略测试、Web类型检查、冻结离线安装、YAML唯一键与旧777包不变检查通过。状态待root验收；尚未接真实workspace UI。持久target稳定device/conversation ID，运行generation仅后续内存隔离；未加载等待、确实缺失才显示不可用，不创建目标。
+
+B1b内容提取：workspace/sidebar的只读files/Git/history/activity内容已移入共享content.tsx并换Semi Button/Input，原Sidebar仍可用；已有12项workspace/sidebar/client测试与Web类型检查通过，待root审查。dock尚未接入；下一步接可复用容器与稳定primary缓存scope、空工作区恢复。
