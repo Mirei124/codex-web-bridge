@@ -42,3 +42,11 @@ S0 文档范围审查通过（实现文档 e124b51）：主 agent 已读取十�
 - [ ] U6 / S2：会话列表默认全部，顶部筛选；项目亦采用筛选/分组控件，保留设备归属与可访问范围。
 
 新增项尚未验收，原 S0 审计覆盖旧十条，不代表上述新增已完成审计。
+
+### S1 阶段审查（未整体验收）
+
+- 实现提交：53ba9d1、d35533f。主 agent 已逐项阅读入口/provider/theme与native展示恢复diff；发现并退回两轮owner nonce、嵌套cover、迟到回执问题，修正后复审。
+- 主 agent 独立执行29项provider/browser client/source picker测试，全通过。
+- 主 agent 使用独立浏览器会话登录真实Dashboard18972，实际打开来源Modal，核对浅色截图和深色360px截图、Escape焦点返回、无运行异常；窄屏dialog宽328px，document宽360px。
+- 原生OS合成遮挡/物理命中尚未通过，Wayfire Portal选择受阻，S1保持待验收。不得以DOM结果替代该项。
+- 下一步先审查U2/U3成熟布局库方案；已有会话切换引擎仍等待用户边界选择。
