@@ -1,0 +1,87 @@
+import { Actions, DockLocation, Model, TabNode, TabSetNode, type Action } from "flexlayout-react";
+import { decodeSafeDockLayout, type SafeDockLayout } from "./safe-layout";
+import type { WorkspacePanelIdentity } from "./panel-identity";
+const labels = { files: "文件", git: "Git", history: "历史", activity: "活动" };
+export function dockGroups(model: Model): TabSetNode[] {
+  const groups: TabSetNode[] = [];
+  model.visitNodes((node) => {
+    if (node instanceof TabSetNode) groups.push(node);
+  });
+  return groups;
+}
+/** IDs are looked up in this private registry, never taken from a persisted model.config. */
+export function createWorkspaceDockModel(input: SafeDockLayout, previous?: Model) {
+  const layout = decodeSafeDockLayout(input);
+  const panels = new Map(layout.groups.flatMap((group) => group.panels.map((panel) => [panel.id, panel])));
+  const model = Model.fromJson(
+    {
+      global: {
+        tabEnablePopout: false,
+        tabEnableFloat: false,
+        tabEnablePopoutIcon: false,
+        tabEnableFloatIcon: false,
+        tabEnableRename: false,
+        tabEnablePin: false,
+        // Mount an unopened pane only when selected; FlexLayout retains rendered pane state.
+        tabEnableRenderOnDemand: true,
+        tabSetEnableMaximize: false,
+        tabSetEnableDrag: false,
+      },
+      borders: [],
+      layout: {
+        type: "row",
+        id: "workspace-root",
+        children: layout.groups.map((group) => ({
+          type: "tabset",
+          id: group.id,
+          weight: group.weight,
+          selected: group.panels.findIndex((panel) => panel.id === group.selected),
+          children: group.panels.map((panel) => ({
+            type: "tab",
+            id: panel.id,
+            name: labels[panel.kind],
+            component: panel.kind,
+          })),
+        })),
+      },
+    },
+    previous,
+  );
+  model.setOnAllowDrop((_drag, drop) =>
+    drop.location === DockLocation.CENTER
+      ? true
+      : dockGroups(model).length < 2 && (drop.location === DockLocation.LEFT || drop.location === DockLocation.RIGHT),
+  );
+  model.setOnCreateTabSet(() => ({
+    id: dockGroups(model).some((group) => group.getId() === "left") ? "right" : "left",
+  }));
+  return { model, panels };
+}
+export function allowWorkspaceDockAction(model: Model, action: Action): boolean {
+  if (action.type === Actions.MOVE_NODE) {
+    const { fromNode, toNode, location } = action.data;
+    if (!(model.getNodeById(fromNode) instanceof TabNode) || !model.getNodeById(toNode)) return false;
+    return location === "center" || (dockGroups(model).length < 2 && (location === "left" || location === "right"));
+  }
+  return [Actions.SELECT_TAB, Actions.DELETE_TAB, Actions.SET_ACTIVE_TABSET, Actions.ADJUST_WEIGHTS].includes(
+    action.type,
+  );
+}
+export function snapshotWorkspaceDock(
+  model: Model,
+  panels: ReadonlyMap<string, WorkspacePanelIdentity>,
+): SafeDockLayout {
+  return decodeSafeDockLayout({
+    version: 1,
+    groups: dockGroups(model).map((group) => ({
+      id: group.getId(),
+      weight: group.getWeight(),
+      selected: group.getSelectedNode()?.getId() ?? null,
+      panels: group.getChildren().map((node) => {
+        const panel = panels.get(node.getId());
+        if (!panel) throw Error("工作区标签身份已失效。");
+        return panel;
+      }),
+    })),
+  });
+}
