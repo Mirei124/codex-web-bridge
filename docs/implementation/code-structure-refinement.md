@@ -217,3 +217,30 @@ conventions 立即生效。每批一个或多个独立提交，完成后在本�
 - 验证边界：原生 browser ACK 通过内存接口 fixture，未重跑真实 Electron 原生合成/OS 输入；
   远端作用域由单测验证，未连接真实 SSH。未打包 SEA/AppImage，未做 R3+；build 的既有大 chunk
   警告保持，留待 R5。
+
+## R3 实施记录（2026-11-21）
+
+- 实现检查点：`9839474`（`refactor(web): compose workbench clients through context`）。
+  `WorkbenchClients` 统一装配现有 **14 个** feature client；Provider 使用 `useMemo([bridge])`，
+  页面切换共享同一代 stores/草稿，bridge identity 变化时完整重建。未修改 client 内部实现。
+- 各 feature 增加从 context 取 client 的 Connected 生产入口，原注入式展示组件保留为独立测试
+  接口；生产路由不再传递 client。`clientKind`、browser native capability 与跨页面协调回调仍
+  显式传递，不通过 context 猜测运行环境。
+- `Workbench.tsx` 从 1163 行收缩为 **49 行**，只负责 primary source、Provider 与壳布局。
+  rail、sidebar、页面分发、conversation 与 welcome 分别独立；连接/实例生命周期与 Agent
+  binding 核对放入 `use-workbench-session.ts`，共享导航与草稿协调 hook 为 230 行。保留原来
+  常驻 feature 的 active 生命周期、R2 history/guard/epoch、远端请求与能力边界。
+- Node `24.22.3` 下 Web 全量 **353/353**（原 351 条业务测试不改，新增两条装配生命周期
+  回归），全仓 `pnpm -r typecheck`、`pnpm format:check`、`pnpm build:desktop` 与
+  `pnpm build:dashboard` 通过。新增覆盖页面重挂载保留完整 client 集与草稿、bridge 更换
+  替换所有 client 且调用新 bridge、旧订阅清理与最终卸载清理；StrictMode 下同样保留身份语义。
+- 独立 Chromium 内存 fixture 实际核对 Dashboard 全部 17 个 route kind 可达，以及 Electron
+  的本机 Server 管理入口；Dashboard 无本机服务入口。原生键盘录入会话草稿，切资源库再返回
+  后仍保留；替换真实 Workbench 的 bridge identity 后不复用上一代草稿。未连接用户 Server、
+  SSH 或数据。
+- **1440×960、360×800 浅/深四张截图**均已查看，无横向溢出；Electron browser fixture
+  测得 rail 50px + sidebar 196px = **246px**，console 只有 Vite/React 开发提示，无 console
+  error 或未捕获异常。CSS 未修改。证据在 `/tmp/cwb-r3-fixture/verification-summary.json`；
+  任务浏览器已关闭、fixture 服务已停止。
+- 验证边界：Electron browser API 使用内存 fixture，未重跑 OS 原生视图合成/输入；未连接
+  真实 SSH，未打包 SEA/AppImage。两类 source build 保留既有大 chunk 警告，留待 R5。
