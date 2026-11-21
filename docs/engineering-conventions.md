@@ -7,6 +7,25 @@ packaging path. Current delivery scaffolding is documented in
 
 This file keeps only repo-specific pitfalls that have already caused bugs or regressions.
 
+## Incremental Structure Rules
+
+- New workbench frontend code uses Tailwind utilities and the shadcn/ui components in
+  `apps/web/src/workbench/components/ui`. Reuse the semantic colors and layout tokens in
+  `apps/web/src/workbench/tokens.css`; extend that token layer rather than introducing
+  competing theme palettes. Keep light/dark values and native browser geometry unchanged
+  during structural refactors.
+- `apps/web/src/workbench/workbench.css` is frozen to deletions: do not add new feature
+  rules or declarations. When touching a feature, migrate its styles to utilities or a
+  stylesheet next to that feature. The R1 token extraction is the one-time mechanical
+  exception; it preserves the existing rendered values, selectors and breakpoints.
+- `apps/server/src/runtime/service.ts`, `apps/server/src/runtime/remotes/service.ts`,
+  `apps/server/src/runtime/api.ts` and `packages/workbench-host/src/api-client.ts` may
+  only shrink. Put new feature behavior in cohesive modules and register it at the
+  composition boundary; move existing code out when touching those areas. Follow
+  `conversation-titles.ts`, `remotes/api.ts`, `browser/` and `cron/` as examples.
+  Preserve public contracts, classified errors and strict lifecycle semantics; route
+  runtime events through `runtimeServiceEventConversationId`.
+
 ## Lifecycle Pitfalls
 
 - Explicit stop, exit, destroy, password-change restart, and daemon restart paths must treat remote shutdown as strict, not best-effort. Persisted state should change only after the explicit lifecycle action succeeds.
