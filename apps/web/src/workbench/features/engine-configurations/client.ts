@@ -1,3 +1,4 @@
+import { IntentStore, knownIntentRejection, intentBlocked, casRevision, inspectIntent } from "../../store/intent-store";
 import { randomId } from "../../random-id";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type {
@@ -57,13 +58,7 @@ export const edit = (v: EngineConfigurationSummary): Draft => ({
   auth: "keep",
   key: "",
 });
-export const knownRejection = (e: unknown) =>
-  !!e &&
-  typeof e === "object" &&
-  "statusCode" in e &&
-  typeof e.statusCode === "number" &&
-  e.statusCode >= 400 &&
-  e.statusCode < 500;
+export const knownRejection = knownIntentRejection;
 interface AuthImport {
   id: string;
   revision: number;
@@ -93,8 +88,8 @@ interface State {
   receipt?: EngineImportReceipt;
 }
 /** Drafts, original writes and confirmation proofs remain owned here after the view unmounts. */
-export class EngineConfigurationsClient {
-  private state: State = {
+export class EngineConfigurationsClient extends IntentStore<State> {
+  protected state: State = {
     profiles: [],
     drafts: {},
     draft: fresh(),
@@ -106,7 +101,6 @@ export class EngineConfigurationsClient {
     importPaths: {},
     importUnknown: false,
   };
-  private listeners = new Set<() => void>();
   private reads = 0;
   private draftVersion = 0;
   private deletedIds = new Set<string>();
@@ -116,17 +110,8 @@ export class EngineConfigurationsClient {
     return drafts;
   }
   onChanged: () => void = () => {};
-  constructor(readonly bridge: EngineConfigurationsBridge) {}
-  getState = () => this.state;
-  subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-  private update(patch: Partial<State>) {
-    this.state = { ...this.state, ...patch };
-    for (const listener of this.listeners) listener();
+  constructor(readonly bridge: EngineConfigurationsBridge) {
+    super();
   }
   patch<K extends keyof State>(key: K, value: State[K] | ((current: State[K]) => State[K])) {
     this.update({
@@ -204,7 +189,7 @@ export class EngineConfigurationsClient {
     }
   }
   async save() {
-    if (this.locked() || this.state.busy || this.state.latest) return;
+    if (intentBlocked(this.state.busy, this.locked()) || this.state.latest) return;
     const submitted = { ...this.state.draft },
       version = this.draftVersion,
       chatgpt = this.state.profiles.find((v) => v.id === submitted.id)?.authentication === "chatgpt";
@@ -228,7 +213,7 @@ export class EngineConfigurationsClient {
         : {
             id: submitted.id,
             engine: submitted.engine,
-            expectedRevision: submitted.revision,
+            ...casRevision(submitted.revision),
             name: submitted.name,
             model: submitted.model,
             baseUrl: chatgpt ? undefined : submitted.baseUrl || undefined,
@@ -260,6 +245,7 @@ export class EngineConfigurationsClient {
           previous && previous.revision > result.revision ? previous : result,
         ],
       });
+      // Engine drafts allow typing during a save; merge only edits made after submission.
       const current = this.state.draft,
         base = edit(result);
       let saved = base;
@@ -281,7 +267,7 @@ export class EngineConfigurationsClient {
     });
   }
   async remove() {
-    if (this.locked() || this.state.busy) return;
+    if (intentBlocked(this.state.busy, this.locked())) return;
     const target = { id: this.state.draft.id, engine: this.state.draft.engine };
     await this.operation(async () => {
       try {
@@ -398,11 +384,14 @@ export class EngineConfigurationsClient {
     if (!previewId) return;
     const engine = auth ? "codex" : this.state.importEngine;
     await this.operation(async () => {
-      const receipt = await this.bridge.engineImportReceipt({
-        engine,
-        previewId,
-        ...(auth ? { configurationId: intent!.id } : {}),
-      });
+      const receipt = await inspectIntent(
+        {
+          engine: engine as Engine,
+          previewId,
+          ...(auth ? { configurationId: intent!.id } : {}),
+        },
+        (original) => this.bridge.engineImportReceipt(original),
+      );
       if (
         receipt.engine !== engine ||
         receipt.previewId !== previewId ||
@@ -447,7 +436,7 @@ export class EngineConfigurationsClient {
     });
   }
   restoreConfirmation(operation: RemoteMutation) {
-    if (this.locked() || this.state.busy || !operation.engineImport) return;
+    if (intentBlocked(this.state.busy, this.locked()) || !operation.engineImport) return;
     const info = operation.engineImport,
       preview: EngineImportPreview = {
         id: info.previewId,
