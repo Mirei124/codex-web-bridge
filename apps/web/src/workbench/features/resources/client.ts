@@ -1,3 +1,11 @@
+import {
+  IntentStore,
+  knownIntentRejection,
+  intentBlocked,
+  casRevision,
+  canFinishUnknown,
+  retainDraft,
+} from "../../store/intent-store";
 import { randomId } from "../../random-id";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type {
@@ -82,13 +90,7 @@ interface State {
   loadingSources: ReadonlySet<string>;
   agents: ReadonlyMap<string, SelectionDraft>;
 }
-export const knownResourceRejection = (error: unknown) =>
-  !!error &&
-  typeof error === "object" &&
-  "statusCode" in error &&
-  typeof error.statusCode === "number" &&
-  error.statusCode >= 400 &&
-  error.statusCode < 500;
+export const knownResourceRejection = knownIntentRejection;
 const row = (key = "", existing = false): PrivateRow => ({
   id: randomId(),
   key,
@@ -149,9 +151,9 @@ function mapPatch(
   return Object.keys(result).length ? result : editing ? undefined : {};
 }
 /** Drafts and mutations belong to exact IDs; changing views never retargets a pending operation. */
-export class ResourceClient {
+export class ResourceClient extends IntentStore<State> {
   readonly imports: McpImportClient;
-  private state: State = {
+  protected state: State = {
     skills: [],
     mcp: [],
     loading: false,
@@ -161,21 +163,14 @@ export class ResourceClient {
     loadingSources: new Set(),
     agents: new Map(),
   };
-  private listeners = new Set<() => void>();
   private read = 0;
   private lifecycle = 0;
   private sourceReads = new Map<string, number>();
   private agentReads = new Map<string, number>();
   constructor(private readonly bridge: ResourceBridge) {
+    super();
     this.imports = new McpImportClient(bridge, () => this.refresh());
   }
-  getState = () => this.state;
-  subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
   start = () => {
     const life = ++this.lifecycle;
     return () => {
@@ -184,23 +179,15 @@ export class ResourceClient {
         this.read++;
         this.sourceReads.clear();
         this.agentReads.clear();
-        this.set({ loading: false, loadingSources: new Set() });
+        this.update({ loading: false, loadingSources: new Set() });
       }
     };
   };
-  private set(patch: Partial<State>) {
-    this.state = { ...this.state, ...patch };
-    for (const listener of this.listeners) listener();
-  }
   private draft(value: ResourceDraft) {
-    const drafts = new Map(this.state.drafts);
-    drafts.set(value.id, value);
-    this.set({ drafts });
+    this.update({ drafts: retainDraft(this.state.drafts, value.id, value) });
   }
   private agent(id: string, value: SelectionDraft) {
-    const agents = new Map(this.state.agents);
-    agents.set(id, value);
-    this.set({ agents });
+    this.update({ agents: retainDraft(this.state.agents, id, value) });
   }
   summaries(): ResourceSummary[] {
     return [...this.state.skills, ...this.state.mcp];
@@ -208,7 +195,7 @@ export class ResourceClient {
   async refresh(): Promise<boolean> {
     const read = ++this.read,
       life = this.lifecycle;
-    this.set({ loading: true, error: undefined });
+    this.update({ loading: true, error: undefined });
     const results = await Promise.allSettled([
       this.bridge.skillResources(),
       this.bridge.mcpResources(),
@@ -217,7 +204,7 @@ export class ResourceClient {
     if (read !== this.read || life !== this.lifecycle) return false;
     const skills = results[0].status === "fulfilled" ? results[0].value : this.state.skills,
       mcp = results[1].status === "fulfilled" ? results[1].value : this.state.mcp;
-    this.set({
+    this.update({
       skills,
       mcp,
       discovery: results[2].status === "fulfilled" ? results[2].value : this.state.discovery,
@@ -248,13 +235,13 @@ export class ResourceClient {
   }
   open(summary: ResourceSummary) {
     if (!this.state.drafts.has(summary.id)) this.draft(editing(summary));
-    this.set({ selected: summary.id });
+    this.update({ selected: summary.id });
     if (summary.kind === "skill") void this.loadSource(summary.id);
   }
   create(kind: "skill" | "mcp", transport: "stdio" | "http" = "stdio") {
     const uncertain = [...this.state.drafts.values()].find((draft) => draft.kind === kind && draft.unknown);
     if (uncertain) {
-      this.set({ selected: uncertain.id });
+      this.update({ selected: uncertain.id });
       return;
     }
     if (kind === "mcp") {
@@ -263,7 +250,7 @@ export class ResourceClient {
         if (value.kind === "mcp" && value.transport !== transport && !value.revision && !value.dirty && !value.busy)
           drafts.delete(id);
       }
-      this.set({ drafts });
+      this.update({ drafts });
     }
     const previous = [...this.state.drafts.values()].find(
       (draft) =>
@@ -271,21 +258,21 @@ export class ResourceClient {
     );
     const draft = previous ?? fresh(kind, transport);
     if (!previous) this.draft(draft);
-    this.set({ selected: draft.id });
+    this.update({ selected: draft.id });
   }
   discard(id: string) {
     const draft = this.state.drafts.get(id);
     if (!draft || draft.revision || draft.busy || draft.picking || draft.unknown) return;
     const drafts = new Map(this.state.drafts);
     drafts.delete(id);
-    this.set({ drafts, selected: this.state.selected === id ? undefined : this.state.selected });
+    this.update({ drafts, selected: this.state.selected === id ? undefined : this.state.selected });
   }
   selectDraft(id: string) {
-    if (this.state.drafts.has(id)) this.set({ selected: id });
+    if (this.state.drafts.has(id)) this.update({ selected: id });
   }
   patch(id: string, patch: Partial<ResourceDraft>) {
     const draft = this.state.drafts.get(id);
-    if (!draft || draft.busy || draft.unknown) return;
+    if (!draft || intentBlocked(draft.busy, draft.unknown)) return;
     this.draft({ ...draft, ...patch, dirty: true, error: undefined, notice: undefined });
   }
   addPrivate(id: string, field: "env" | "headers") {
@@ -294,7 +281,7 @@ export class ResourceClient {
   }
   async chooseSource(id: string) {
     const draft = this.state.drafts.get(id);
-    if (!draft || draft.busy || draft.unknown || draft.picking) return;
+    if (!draft || intentBlocked(draft.busy, draft.unknown) || draft.picking) return;
     this.draft({ ...draft, picking: true, error: undefined });
     try {
       const path = await this.bridge.chooseSkillDirectory();
@@ -321,7 +308,7 @@ export class ResourceClient {
     loadingSources.delete(id);
     const sourceErrors = new Map(this.state.sourceErrors);
     sourceErrors.delete(id);
-    this.set({ sources, loadingSources, sourceErrors });
+    this.update({ sources, loadingSources, sourceErrors });
   }
   async loadSource(id: string) {
     const read = (this.sourceReads.get(id) ?? 0) + 1,
@@ -329,7 +316,7 @@ export class ResourceClient {
     this.sourceReads.set(id, read);
     const sourceErrors = new Map(this.state.sourceErrors);
     sourceErrors.delete(id);
-    this.set({ loadingSources: new Set([...this.state.loadingSources, id]), sourceErrors });
+    this.update({ loadingSources: new Set([...this.state.loadingSources, id]), sourceErrors });
     try {
       const value = await this.bridge.skillSource(id);
       if (this.sourceReads.get(id) !== read || life !== this.lifecycle) return;
@@ -337,7 +324,7 @@ export class ResourceClient {
         sourceErrors = new Map(this.state.sourceErrors);
       sources.set(id, value);
       sourceErrors.delete(id);
-      this.set({ sources, sourceErrors });
+      this.update({ sources, sourceErrors });
     } catch (error) {
       if (this.sourceReads.get(id) === read && life === this.lifecycle) {
         const sources = new Map(this.state.sources),
@@ -347,25 +334,25 @@ export class ResourceClient {
           id,
           knownResourceRejection(error) ? errorMessage(error, "无法读取来源") : "无法读取来源，请检查服务后重新读取。",
         );
-        this.set({ sources, sourceErrors });
+        this.update({ sources, sourceErrors });
       }
     } finally {
       if (this.sourceReads.get(id) === read && life === this.lifecycle) {
         const loadingSources = new Set(this.state.loadingSources);
         loadingSources.delete(id);
-        this.set({ loadingSources });
+        this.update({ loadingSources });
       }
     }
   }
   private upsert(summary: ResourceSummary) {
     this.read++;
     if (summary.kind === "skill")
-      this.set({ loading: false, skills: [...this.state.skills.filter((item) => item.id !== summary.id), summary] });
-    else this.set({ loading: false, mcp: [...this.state.mcp.filter((item) => item.id !== summary.id), summary] });
+      this.update({ loading: false, skills: [...this.state.skills.filter((item) => item.id !== summary.id), summary] });
+    else this.update({ loading: false, mcp: [...this.state.mcp.filter((item) => item.id !== summary.id), summary] });
   }
   async save(id: string) {
     const draft = this.state.drafts.get(id);
-    if (!draft || draft.busy || draft.unknown || draft.picking || draft.latest) return;
+    if (!draft || intentBlocked(draft.busy, draft.unknown) || draft.picking || draft.latest) return;
     this.draft({ ...draft, busy: true, error: undefined, notice: undefined });
     try {
       if (!draft.name.trim()) throw Object.assign(new Error("请填写资源名称。"), { statusCode: 400 });
@@ -377,7 +364,7 @@ export class ResourceClient {
           ? await this.bridge.updateSkillResource({
               id,
               name: draft.name,
-              expectedRevision: draft.revision,
+              ...casRevision(draft.revision),
               ...(draft.sourceRoot ? { sourceRoot: draft.sourceRoot } : {}),
             })
           : await this.bridge.createSkillResource({ id, name: draft.name, sourceRoot: draft.sourceRoot });
@@ -388,7 +375,7 @@ export class ResourceClient {
         if (draft.revision)
           summary = await this.bridge.updateMcpResource({
             id,
-            expectedRevision: draft.revision,
+            ...casRevision(draft.revision),
             name: draft.name,
             ...(draft.command ? { command: draft.command } : {}),
             ...(draft.url ? { url: draft.url } : {}),
@@ -428,7 +415,7 @@ export class ResourceClient {
   }
   async remove(id: string) {
     const draft = this.state.drafts.get(id);
-    if (!draft?.revision || draft.busy || draft.unknown) return;
+    if (!draft?.revision || intentBlocked(draft.busy, draft.unknown)) return;
     this.draft({ ...draft, busy: true, error: undefined });
     try {
       if (draft.kind === "skill") await this.bridge.deleteSkillResource(id);
@@ -437,7 +424,7 @@ export class ResourceClient {
       const drafts = new Map(this.state.drafts);
       drafts.delete(id);
       this.invalidateSource(id);
-      this.set({
+      this.update({
         loading: false,
         drafts,
         selected: this.state.selected === id ? undefined : this.state.selected,
@@ -471,13 +458,13 @@ export class ResourceClient {
   }
   abandon(id: string) {
     const current = this.state.drafts.get(id);
-    if (!current?.unknown || !current.checked || current.busy) return;
+    if (!current || !canFinishUnknown(current.unknown, !!current.checked, current.busy)) return;
     const summary = this.summaries().find((item) => item.id === id);
     if (summary) this.draft({ ...editing(summary), notice: "已结束未确认编辑，请按当前登记继续核对。" });
     else {
       const drafts = new Map(this.state.drafts);
       drafts.delete(id);
-      this.set({ drafts, selected: this.state.selected === id ? undefined : this.state.selected });
+      this.update({ drafts, selected: this.state.selected === id ? undefined : this.state.selected });
     }
   }
   rebase(id: string) {
@@ -545,12 +532,12 @@ export class ResourceClient {
   }
   async saveAgent(id: string) {
     const value = this.state.agents.get(id);
-    if (!value?.loaded || value.busy || value.unknown || value.latest) return;
+    if (!value?.loaded || intentBlocked(value.busy, value.unknown, value.latest)) return;
     this.agent(id, { ...value, busy: true, error: undefined, notice: undefined });
     try {
       const saved = await this.bridge.selectAgentResources({
         agentId: id,
-        expectedRevision: value.base.revision,
+        ...casRevision(value.base.revision),
         resourceIds: [...value.ids],
       });
       if (saved.agentId !== id) throw new Error("Agent 清单响应不匹配");
