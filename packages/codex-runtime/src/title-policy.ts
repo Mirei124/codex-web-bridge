@@ -17,5 +17,5 @@ export const codexTitleArguments = [
   .flatMap((value) => ["-c", value])
   .concat(["app-server", "--listen", "stdio://"]);
 export function supportsCodexTitleMode(userAgent: string | undefined): boolean {
-  return typeof userAgent === "string" && /^cwb-title\/0\.168\.0(?:\s|$)/.test(userAgent);
+  return typeof userAgent === "string" && /^cwb-title\/0\.(?:168|169)\.0(?:\s|$)/.test(userAgent);
 }

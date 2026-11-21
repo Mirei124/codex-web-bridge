@@ -126,3 +126,23 @@ Server **402/402**、全仓 `format:check` / `typecheck`、`pnpm build:desktop` 
 本补验取代上文“真实外部模型仍需要明确授权”的当前限制；此前审批拒绝记录仍保留。
 仅证明本次 Codex 真实账号单轮执行，不代表 Claude、工具调用、自动标题、所有模型、
 发行包或原生 Wayland 已通过。自动标题仍显示“自动名称未更新，可手动改名”。
+
+## 真实工具与新版自动标题补验
+
+本次仍使用任务独立 profile，经正常 UI 授权、预览、确认重新导入现有 Codex 登录。
+真实首聊只读 `readonly-probe.txt`：轨迹记录一次 Command
+`/usr/bin/zsh -lc 'cat readonly-probe.txt'` 已完成，输出与独立文件
+`CWB_TOOL_READ_20261121` 一致，非仅依据助手声称完成。
+
+自动标题未更新的原因是本机 CLI 已为 0.169.0，而受验门禁仅允许 0.168.0。
+更新前使用真实 0.169.0 app-server、独立无凭据 HOME/cwd 与 loopback 受控模型验证：
+两次请求工具目录均为空；模型强制返回 `exec_command` 后收到 unsupported 结果，
+未创建 canary 文件。独立 Git 祖先 AGENTS 正负对照：去掉
+`project_doc_max_bytes=0` 时 canary 入模型输入，保留时未入。随后仅将精确
+0.169.0 加入门禁；未知版本、补丁后缀和非标题 client identity 继续拒绝。
+Codex adapter 回归 33 passed、2 opt-in skipped；开发 Desktop 构建通过。
+
+严格 UI stop 确认旧 owned Server 结束、lock 移除后 restart，真实账号新首聊回复成功，
+独立标题调用实际将界面和侧栏更新为“只读文件验证的作用”。
+安全证据 `/tmp/cwb-actual-e2e/real-tool-completed.png`、`real-title-applied.png`、
+`title-0169-baseline-result.json`、`title-0169-probe-result.json`。
