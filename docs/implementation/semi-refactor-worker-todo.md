@@ -67,3 +67,7 @@ B1c 生产只读 dock：已实现，root 验收 pending。ConversationRoute 的�
 验证：完整 Web 391 tests 通过（之后只增加翻译回退用例，dock 4 tests 及 typecheck 再绿）；private Dashboard provenance/notices 11 tests 通过。最终私有生产构建 559 sources/31 assets/22 bundled dependencies，FlexLayout 0.11.2 及 Semi 原始许可证进入 notices。实际生产 Dashboard 真实 Server 文件/历史双 pane 拖移与预览保留通过；关闭四标签到空、重开活动、关闭工作区后受控真实 RuntimeService 执行仍 running，cancelCalls=0，无新增写请求。深色 inactive 标签改用主题 muted-foreground，dock axe 0 violations/28 passes，1 个 Semi 关闭态 Dropdown 的 aria-describedby incomplete 仍需人工核查。翻译使用公开 I18nLabelDefaults 回退；库 FindBorderBarSize 是 top:-30000px 的测量节点，未修改。详细复跑见 [B1 验证](semi-workspace-dock-validation.md)。
 
 B1c 对比度小修：文件行使用 Semi 原生 type=tertiary，保留既有选中背景/轮廓与 aria-pressed。相关9测试及Web类型检查通过；独立18982 fresh production真实选中alpha.txt，浅深dock axe均0 violations/28passes、原Dropdown 1 incomplete，截图已目视。root独立验收pending。遵照新Semi技能读Button官方已安装源码/API，无可用Semi MCP则继续源码核查，无新增样式或复杂逻辑。
+
+U1①默认picker目录：已实现，root独立验收pending。Server按purpose默认.codex/.claude，Claude MCP保留home；仅隐式默认缺失/非目录退回同一执行用户home，显式路径/cursor不覆盖。Electron原生选择器以对应本机目录为defaultPath并显示隐藏文件；cwd/skill/SSH/server-package不套用。sources/native helper3测试、broker+sources11测试、server/desktop类型检查绿；真实RuntimeService HTTP API隔离HOME的5种purpose与缺目录/显式错误共7检查通过，无内容泄漏、无授权/导入。证据 `/tmp/cwb-semi-u1/default-source-api-evidence.json`，复跑 `HOME=/tmp/cwb-semi-u1/home node /tmp/cwb-semi-u1/default-source-api.mjs`（脚本只操作自身/tmp数据，正常关闭Server）。Electron原生选择器实际OS验证仍pending，不用helper测试冒充。U1②及S2范围见[下一批方案](semi-u1-s2-plan.md)，S2暂不编码。
+
+U5最新裁定：项目默认名称使用所选目录basename，允许人工覆盖；不调用模型自动总结项目名称。后续只复用现有改名/校验，此批不提前实现。

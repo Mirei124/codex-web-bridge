@@ -1,3 +1,4 @@
+import { nativeSourceStartDirectory } from "./native-source-dialog.js";
 import { RuntimeSession } from "./runtime-session.js";
 import { LocalServerManager } from "./local-server/manager.js";
 import { registerLocalServerHandlers } from "./local-server/handlers.js";
@@ -364,7 +365,9 @@ if (!app.requestSingleInstanceLock()) {
         choose: async (purpose) => {
           browserPresenter?.invalidate();
           const directory = purpose === "server-package" || purpose === "cwd" || purpose === "skill";
+          const defaultPath = nativeSourceStartDirectory(purpose, app.getPath("home"));
           const result = await dialog.showOpenDialog(window!, {
+            ...(defaultPath ? { defaultPath } : {}),
             title:
               purpose === "server-package"
                 ? "选择主 Server 正式五文件包目录"
@@ -385,7 +388,7 @@ if (!app.requestSingleInstanceLock()) {
                               : "选择原生 Codex auth.json",
             properties: directory
               ? ["openDirectory"]
-              : purpose === "ssh-identity" || purpose === "codex-mcp" || purpose === "claude-mcp"
+              : purpose === "ssh-identity" || defaultPath !== undefined
                 ? ["openFile", "showHiddenFiles"]
                 : ["openFile"],
             ...(!directory && purpose !== "ssh-identity"
