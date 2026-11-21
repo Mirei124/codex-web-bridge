@@ -294,3 +294,15 @@ conventions 立即生效。每批一个或多个独立提交，完成后在本�
   原生表单录入群聊草稿跨引擎页保留；远端会话录入草稿、关闭工作区，跨全局引擎页返回后
   草稿与 drawer 关闭状态均保留。远端 360px 截图已查看，无横向溢出。console 无 error
   或未捕获异常。证据 `/tmp/cwb-r4-fixture/r5-*.png`；未使用真实 Server/SSH 或打包。
+
+### R6 完成记录（2026-11-21）
+
+- 四中枢只减规则已在 R1 写入 engineering-conventions。首批搬迁 Agent 文档完整启动恢复、
+  read/CAS save/持久化故障编排到 `agent-document-service.ts`，service 公共入口不变；
+  remote conversation 展示文本过滤回归现有 `remotes/redaction.ts`，不改身份/路径字段。
+- Cron HTTP 注册迁到 `cron/api.ts`；共享认证、严格 raw preValidation 门禁保持原 API
+  边界，全部 schema/返回值不变。local/remote trace fixed endpoint 与 query encoding
+  迁到 `trace-api-client.ts`，主 client 保持原 EventEmitter 行为与公开方法。
+- 原 Server service/files/remotes/cron **69/69**，额外 cron HTTP/FIFO、Claude、Agent
+  setup、首消息与轨迹契约 **16/16**；workbench-host **10/10**。测试零修改，Server
+  typecheck 通过。事件路由、strict lifecycle 和错误分类未改；本批无界面修改。

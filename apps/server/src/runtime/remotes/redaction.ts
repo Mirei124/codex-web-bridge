@@ -42,3 +42,21 @@ export function redactRemotePayload(value: unknown, secrets: readonly string[], 
     );
   return value;
 }
+
+/** Verify raw identities first, then filter display text without rewriting IDs or paths. */
+export function redactConversationPayload<T>(value: T, secrets: readonly string[]): T {
+  const filtered = redactRemotePayload(value, secrets);
+  const titles = (item: unknown): unknown => {
+    if (Array.isArray(item)) return item.map(titles);
+    if (!record(item)) return item;
+    return Object.fromEntries(
+      Object.entries(item).map(([key, field]) => [
+        key,
+        key === "title" && typeof field === "string"
+          ? secrets.reduce((text, secret) => (secret ? text.replaceAll(secret, "[已隐藏]") : text), field)
+          : titles(field),
+      ]),
+    );
+  };
+  return titles(filtered) as T;
+}

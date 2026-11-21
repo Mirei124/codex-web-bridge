@@ -16,7 +16,6 @@ import {
   type GroupWorkerBinding,
   type GroupWorkerDelivery,
   type AgentDocumentField,
-  type AgentFileWrite,
   type Conversation,
   type EngineStartRequest,
   type Execution,
@@ -32,7 +31,8 @@ import {
   BeforeStartCancellation,
 } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
-import { AgentFiles, AgentFileConflict, contentHash, agentDocumentLimit } from "./agent-files.js";
+import { AgentFiles } from "./agent-files.js";
+import { AgentDocumentService } from "./agent-document-service.js";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, type LocalCodexOptions } from "@cwb/codex-runtime";
 import { LocalClaudeAdapter, type LocalClaudeOptions, type ClaudePendingRequest } from "@cwb/claude-runtime";
@@ -107,7 +107,7 @@ export class RuntimeService {
   private readonly claudeHomeDirectory: string;
   private readonly runtime: Runtime;
   private readonly files: AgentFiles;
-  private readonly documentErrors = new Map<string, string>();
+  private readonly documents: AgentDocumentService;
   private readonly adapters = new Map<string, NativeAdapter>();
   private readonly available = new Set<string>();
   private readonly listeners = new Set<(event: RuntimeEventEnvelope) => void>();
@@ -181,26 +181,14 @@ export class RuntimeService {
       write: (operation) => this.write(operation),
     });
     this.files = new AgentFiles(options.agentDataDirectory);
-    for (const agent of this.store.agents()) {
-      try {
-        this.files.ensure(agent.id);
-      } catch (error) {
-        this.documentErrors.set(agent.id, error instanceof Error ? error.message : "Agent文件不可读取");
-      }
-    }
-    for (const pending of this.store.fileWrites().filter((item) => item.state === "pending")) {
-      let hash: string;
-      try {
-        hash = this.files.read(pending.agentId, pending.field).hash;
-      } catch (error) {
-        this.documentErrors.set(pending.agentId, error instanceof Error ? error.message : "Agent文件需要检查");
-        continue;
-      }
-      this.store.finishFileWrite({
-        ...pending,
-        state: hash === pending.afterHash ? "applied" : hash === pending.beforeHash ? "not_applied" : "conflict",
-      });
-    }
+    this.documents = new AgentDocumentService(this.store, this.files, {
+      assertWritable: () => this.assertWritable(),
+      write: (operation) => this.write(operation),
+      fault: (error) => {
+        this.fault = error;
+      },
+    });
+    this.documents.recover();
     this.store.recover();
     this.runtime = new Runtime({
       onEvent: (event) => {
@@ -1490,53 +1478,10 @@ export class RuntimeService {
     return this.runtime.createConversation(frozen);
   }
   agentDocuments(agentId: string) {
-    if (!this.store.agents().some((item) => item.id === agentId))
-      throw new RuntimeServiceError("Agent does not exist", 404);
-    try {
-      const result = {
-        agentId,
-        prompt: this.files.read(agentId, "prompt"),
-        memory: this.files.read(agentId, "memory"),
-        paths: this.files.paths(agentId),
-        writes: this.store.fileWrites(agentId).filter((item) => item.state !== "applied"),
-      };
-      this.documentErrors.delete(agentId);
-      return result;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Agent文件不可读取";
-      this.documentErrors.set(agentId, message);
-      throw new RuntimeServiceError(message, 422);
-    }
+    return this.documents.read(agentId);
   }
-
   saveAgentDocument(agentId: string, field: AgentDocumentField, expectedHash: string, text: string) {
-    this.assertWritable();
-    this.agentDocuments(agentId);
-    if (Buffer.byteLength(text, "utf8") > agentDocumentLimit)
-      throw new RuntimeServiceError("Document exceeds size limit", 400);
-    if (this.files.read(agentId, field).hash !== expectedHash)
-      throw new RuntimeServiceError("文件已变化，请重新读取并比较后保存。", 409);
-    const intent: AgentFileWrite = {
-      id: randomUUID(),
-      agentId,
-      field,
-      beforeHash: expectedHash,
-      afterHash: contentHash(text),
-      state: "pending",
-    };
-    this.write(() => this.store.createFileWrite(intent));
-    try {
-      const saved = this.files.save(agentId, field, expectedHash, text);
-      this.write(() => this.store.finishFileWrite({ ...intent, state: "applied" }));
-      return saved;
-    } catch (error) {
-      if (error instanceof AgentFileConflict) {
-        this.write(() => this.store.finishFileWrite({ ...intent, state: "conflict" }));
-        throw new RuntimeServiceError(error.message, 409);
-      }
-      this.fault = error;
-      throw error;
-    }
+    return this.documents.save(agentId, field, expectedHash, text);
   }
   changeDirectory(conversationId: string, cwd: string): Conversation {
     if (this.store.groups.workerConversation(conversationId))

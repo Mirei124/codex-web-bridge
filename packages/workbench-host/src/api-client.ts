@@ -1,9 +1,8 @@
-import { EventEmitter } from "node:events";
+import { TraceApiClient } from "./trace-api-client.js";
 import type { Agent, Conversation, StoredExecution } from "@cwb/runtime-core";
 import type { DesktopBridge, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
 /** Fixed service methods shared by trusted hosts; callers cannot supply arbitrary endpoint paths. */
-export abstract class WorkbenchApiClient extends EventEmitter {
-  protected abstract call<T>(method: string, path: string, body?: unknown): Promise<T>;
+export abstract class WorkbenchApiClient extends TraceApiClient {
   protected callBrowserControl<T>(_path: string, _body?: unknown): Promise<T> {
     return Promise.reject(Object.assign(Error("浏览器人工操作仅允许可信同机 Electron 宿主。"), { statusCode: 403 }));
   }
@@ -52,31 +51,6 @@ export abstract class WorkbenchApiClient extends EventEmitter {
     input: Parameters<DesktopBridge["probeRemoteBootstrap"]>[0],
   ): ReturnType<DesktopBridge["probeRemoteBootstrap"]> {
     return this.call("POST", "/remote-bootstrap/probe", input);
-  }
-  conversationTraces(
-    input: Parameters<DesktopBridge["conversationTraces"]>[0],
-  ): ReturnType<DesktopBridge["conversationTraces"]> {
-    const { conversationId, ...query } = input;
-    const params = new URLSearchParams(
-      Object.entries(query)
-        .filter(([, value]) => value !== undefined)
-        .map(([key, value]) => [key, String(value)]),
-    );
-    return this.call("GET", `/conversations/${encodeURIComponent(conversationId)}/traces?${params}`);
-  }
-  remoteConversationTraces(
-    input: Parameters<DesktopBridge["remoteConversationTraces"]>[0],
-  ): ReturnType<DesktopBridge["remoteConversationTraces"]> {
-    const { hostId, conversationId, ...query } = input;
-    const params = new URLSearchParams(
-      Object.entries(query)
-        .filter(([, value]) => value !== undefined)
-        .map(([key, value]) => [key, String(value)]),
-    );
-    return this.call(
-      "GET",
-      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/conversations/${encodeURIComponent(conversationId)}/traces?${params}`,
-    );
   }
   setupAgent(input: Parameters<DesktopBridge["setupAgent"]>[0]): ReturnType<DesktopBridge["setupAgent"]> {
     return this.call("POST", "/agent-setups", input);

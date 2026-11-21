@@ -1,3 +1,4 @@
+import { redactConversationPayload } from "./redaction.js";
 import { ServerInstalls } from "./install-service.js";
 import { bootstrapProbe } from "./bootstrap.js";
 import { normalizeTrace } from "../traces.js";
@@ -91,23 +92,6 @@ interface RemoteOptions {
   sshFactory?: (config: ConstructorParameters<typeof SshConnection>[0]) => SshConnection;
   hostVerifier?: typeof verifyHostKey;
   clock?: () => number;
-}
-/** Verify raw identities first, then filter display text without rewriting IDs or paths. */
-function redactConversationPayload<T>(value: T, secrets: readonly string[]): T {
-  const filtered = redact(value, secrets);
-  const titles = (item: unknown): unknown => {
-    if (Array.isArray(item)) return item.map(titles);
-    if (!record(item)) return item;
-    return Object.fromEntries(
-      Object.entries(item).map(([key, field]) => [
-        key,
-        key === "title" && typeof field === "string"
-          ? secrets.reduce((text, secret) => (secret ? text.replaceAll(secret, "[已隐藏]") : text), field)
-          : titles(field),
-      ]),
-    );
-  };
-  return titles(filtered) as T;
 }
 /** Server-side only: public state never includes SSH credentials, bearer tokens. */
 export class RemoteHostService {
