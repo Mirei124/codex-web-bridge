@@ -1,3 +1,10 @@
+import {
+  IntentStore,
+  knownIntentRejection as known,
+  intentBlocked,
+  casRevision,
+  inspectIntent,
+} from "../../store/intent-store";
 import { randomId } from "../../random-id";
 import type {
   BrowserLayout,
@@ -34,16 +41,9 @@ interface State {
   navigations: Record<string, Navigation | undefined>;
 }
 type Geometry = Pick<BrowserLayout, "viewport" | "rect">;
-const known = (error: unknown) =>
-  !!error &&
-  typeof error === "object" &&
-  "statusCode" in error &&
-  typeof error.statusCode === "number" &&
-  error.statusCode >= 400 &&
-  error.statusCode < 500;
 /** Renderer projection and intent identity only. Scheduling/continuation remain on the service. */
-export class BrowserClient {
-  private state: State = {
+export class BrowserClient extends IntentStore<State> {
+  protected state: State = {
     manualIntents: {},
     reviews: {},
     pages: [],
@@ -53,7 +53,6 @@ export class BrowserClient {
     intents: {},
     navigations: {},
   };
-  private listeners = new Set<() => void>();
   private panel?: {
     agentId: string;
     nonce: string;
@@ -73,17 +72,8 @@ export class BrowserClient {
       this.pendingCancels.delete(nonce);
     }
   }
-  constructor(readonly bridge: DesktopBridge) {}
-  subscribe = (fn: () => void) => {
-    this.listeners.add(fn);
-    return () => {
-      this.listeners.delete(fn);
-    };
-  };
-  getSnapshot = () => this.state;
-  private update(patch: Partial<State>) {
-    this.state = { ...this.state, ...patch };
-    for (const fn of this.listeners) fn();
+  constructor(readonly bridge: DesktopBridge) {
+    super();
   }
   private feedback(agentId: string, patch: Pick<Partial<State>, "notice" | "error">) {
     if (this.state.selected === agentId) this.update(patch);
@@ -218,10 +208,12 @@ export class BrowserClient {
   async manual(agentId: string, action: "open" | "close" | "handoff"): Promise<void> {
     const page = this.page(agentId);
     if (
-      this.state.busy ||
-      this.state.manualIntents[agentId] ||
-      this.state.intents[agentId] ||
-      this.state.navigations[agentId] ||
+      intentBlocked(
+        this.state.busy,
+        this.state.manualIntents[agentId],
+        this.state.intents[agentId],
+        this.state.navigations[agentId],
+      ) ||
       !page?.available
     )
       return;
@@ -229,14 +221,14 @@ export class BrowserClient {
     if (action !== "open" && page.humanSession?.phase !== "human") return;
     const input: Parameters<DesktopBridge["controlBrowserHumanSession"]>[0] =
       action === "open"
-        ? { action, agentId, sessionId: randomId(), expectedRevision: page.state.revision }
+        ? { action, agentId, sessionId: randomId(), ...casRevision(page.state.revision) }
         : {
             action: "close",
             ...(action === "handoff" ? { handoff: true } : {}),
             agentId,
             sessionId: page.humanSession!.id,
             requestId: randomId(),
-            expectedRevision: page.humanSession!.revision,
+            ...casRevision(page.humanSession!.revision),
           };
     this.update({
       manualIntents: { ...this.state.manualIntents, [agentId]: input },
@@ -273,8 +265,7 @@ export class BrowserClient {
   async takeOver(agentId: string): Promise<void> {
     const page = this.page(agentId);
     if (
-      this.state.busy ||
-      this.state.intents[agentId] ||
+      intentBlocked(this.state.busy, this.state.intents[agentId]) ||
       !page?.state.owner ||
       !page.available ||
       !this.state.metadata[agentId]?.hasPage ||
@@ -285,7 +276,7 @@ export class BrowserClient {
     const input: Takeover = {
       agentId,
       id: randomId(),
-      expectedRevision: page.state.revision,
+      ...casRevision(page.state.revision),
       expectedLeaseId: page.state.owner.leaseId,
     };
     await this.control(agentId, { kind: "takeover", input });
@@ -348,7 +339,7 @@ export class BrowserClient {
     if (this.state.busy || !request) return;
     this.update({ busy: true });
     try {
-      const receipt = await this.bridge.browserReviewReceipt(request.requestId);
+      const receipt = await inspectIntent(request, (original) => this.bridge.browserReviewReceipt(original.requestId));
       if (
         receipt.state !== "applied" ||
         receipt.requestId !== request.requestId ||
@@ -368,8 +359,7 @@ export class BrowserClient {
   async finish(agentId: string): Promise<void> {
     const page = this.page(agentId);
     if (
-      this.state.busy ||
-      this.state.intents[agentId] ||
+      intentBlocked(this.state.busy, this.state.intents[agentId]) ||
       !(page?.state.phase === "human" || (page?.state.phase === "fenced" && !!page.state.stopProof)) ||
       !page.state.takeoverId
     )
@@ -378,7 +368,7 @@ export class BrowserClient {
       agentId,
       takeoverId: page.state.takeoverId,
       requestId: randomId(),
-      expectedRevision: page.state.revision,
+      ...casRevision(page.state.revision),
     };
     await this.control(agentId, { kind: "finish", input });
   }
@@ -429,6 +419,7 @@ export class BrowserClient {
   private clearIntent(agentId: string) {
     this.update({ intents: { ...this.state.intents, [agentId]: undefined } });
   }
+  // Browser inspection keeps its operation/lease proofs; there is no generic abandon or replay path.
   async check(agentId: string): Promise<void> {
     if (this.state.busy) return;
     this.update({ busy: true, error: undefined });
@@ -504,10 +495,12 @@ export class BrowserClient {
     const page = this.page(agentId),
       panel = this.panel;
     if (
-      this.state.busy ||
-      this.state.navigations[agentId] ||
-      this.state.manualIntents[agentId] ||
-      this.state.intents[agentId] ||
+      intentBlocked(
+        this.state.busy,
+        this.state.navigations[agentId],
+        this.state.manualIntents[agentId],
+        this.state.intents[agentId],
+      ) ||
       !panel?.active ||
       panel.agentId !== agentId ||
       !panel.ticket ||
@@ -524,7 +517,7 @@ export class BrowserClient {
         : page!.humanSession
           ? { expectedHumanSessionId: page!.humanSession.id }
           : { expectedTakeoverId: page!.state.takeoverId }),
-      expectedRevision: expected?.revision ?? page!.humanSession?.revision ?? page!.state.revision,
+      ...casRevision(expected?.revision ?? page!.humanSession?.revision ?? page!.state.revision),
       navigation,
     };
     this.update({ busy: true, navigations: { ...this.state.navigations, [agentId]: input }, error: undefined });
