@@ -196,3 +196,18 @@ manifest 实证 `dashboard.html.dynamicImports` 两次列出 projects/page；原
 ProjectEditor/ProjectPage 分别写了同一模块的 dynamic import。合并为一个共享 loader，
 保留各组件 lazy 路由、按需加载及全部资产拒绝门禁。新私有生产构建重复边为 0，
 未经修改的 `readDashboardBundle` 接收闭合 30 文件图；未采用手改 manifest 或放宽校验。
+
+当前最终源码包在 `/tmp/cwb-remaining-release/final-server` 与 `final-dashboard` 重新构建，
+未覆盖中间产物。Node archive/binary 与仓库固定官方 SHA256 完全匹配，原 ABI/ELF、
+licenses、生产 UI provenance 和 no-clobber 检查均保留。
+
+真实干净 Debian 12 非 root 容器：无网络、只读 rootfs、只有 `/tmp` 可写，不挂载源码、
+node_modules 或登录。Server primary SQLite/health ready；Dashboard 临时密码登录、
+session、入口 HTML 及 29 个 JS/CSS 资源全部 HTTP200；SIGTERM 后 gateway exit0，
+原 primary 仍 ready；按原 instanceId 显式 stop 后 status=stopped。证据
+`/tmp/cwb-remaining-release/qa-debian12.log` 不含 token 或临时密码。
+
+Server binary SHA256 `0b5b0e5ea3e91257af48ad94b58647e7012005885442fd9ff87302d8e891741e`，
+manifest SHA256 `9b360b9ef2847b848bcaf29a44089cea8dc00ccf4688bfa925670db881b59114`；
+原 notices SHA256 不变。Desktop reviewed Server 输入仅在上述独立验收后刷新。
+Dashboard SHA256 `9e193d7e4ebc1cd196ae4f9adf1a47acce792510f6c7dd64a32766477d9737b0`。
