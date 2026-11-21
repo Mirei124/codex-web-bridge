@@ -1,0 +1,245 @@
+import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
+import type { CreateGroupInput, Group, GroupMember } from "@cwb/runtime-core";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { randomId } from "../random-id";
+import { useAction } from "../use-workbench";
+import { knownRejection, type DevicesClient } from "./devices/client";
+import { freshRemoteDraft, type GroupRemoteDraft } from "./group-remote-member";
+import { GroupsClient, creationProof, messageProof, type GroupMessageIntent } from "./groups-client";
+interface CreateDraft {
+  id: string;
+  name: string;
+  members: Record<string, CreateGroupInput["members"][number]>;
+  unknown?: CreateGroupInput;
+}
+interface MessageDraft {
+  id: string;
+  text: string;
+  mentions: string[];
+  unknown?: GroupMessageIntent;
+}
+interface RoutingDraft {
+  expectedRevision: number;
+  mode: "mentions" | "assistant";
+  assistantMemberId?: string;
+}
+const newCreate = (): CreateDraft => ({ id: randomId(), name: "", members: {} });
+const newMessage = (): MessageDraft => ({ id: randomId(), text: "", mentions: [] });
+const routing = (group: Group): RoutingDraft => ({
+  expectedRevision: group.revision,
+  mode: group.mode,
+  ...(group.assistantMemberId ? { assistantMemberId: group.assistantMemberId } : {}),
+});
+export function useGroupsModel({
+  client,
+  bridge,
+  devices,
+  snapshot,
+  active,
+  ready,
+  selected,
+  onSelect,
+  onDevices,
+  onAuthorizations,
+  onBrowser,
+}: {
+  client: GroupsClient;
+  bridge: DesktopBridge;
+  devices: DevicesClient;
+  snapshot?: RuntimeSnapshot;
+  active: boolean;
+  ready: boolean;
+  selected?: string;
+  onSelect: (id: string | undefined) => void;
+  onDevices: (hostId?: string, conversationId?: string, groupName?: string, groupId?: string) => void;
+  onAuthorizations: () => void;
+  onBrowser?: (agentId: string) => void;
+}) {
+  const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
+    deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot),
+    { run, busy, error, clearError } = useAction();
+  const [creating, setCreating] = useState(false),
+    [create, setCreate] = useState<CreateDraft>(newCreate),
+    [messages, setMessages] = useState<Record<string, MessageDraft>>({}),
+    [routingDrafts, setRoutingDrafts] = useState<Record<string, RoutingDraft>>({}),
+    [remoteDrafts, setRemoteDrafts] = useState<Record<string, GroupRemoteDraft>>({}),
+    [settingsUnknown, setSettingsUnknown] = useState<Record<string, boolean>>({}),
+    [comparisons, setComparisons] = useState<Record<string, Group>>({}),
+    [notice, setNotice] = useState<string>();
+  const current = selected ? state.snapshots[selected] : undefined,
+    group = current?.group;
+  const stableDrafts = useRef<Record<string, MessageDraft>>({});
+  if (selected && !messages[selected]) {
+    stableDrafts.current[selected] ??= newMessage();
+  }
+  const messageDraft = selected ? (messages[selected] ?? stableDrafts.current[selected]) : undefined;
+  const members = current?.members ?? [],
+    modeDraft = group ? (routingDrafts[group.id] ?? routing(group)) : undefined;
+  const stableRemote = useRef<Record<string, GroupRemoteDraft>>({});
+  if (selected && !remoteDrafts[selected]) stableRemote.current[selected] ??= freshRemoteDraft();
+  const locked = busy || !ready,
+    settingsLocked = locked || !!(selected && settingsUnknown[selected]);
+  useEffect(() => {
+    if (active && ready) {
+      void devices.inventory();
+      return client.watch(selected);
+    }
+  }, [client, devices, active, ready, selected]);
+  const act = (action: () => Promise<void>) => {
+    setNotice(undefined);
+    return run(action);
+  };
+  const updateMessage = (value: MessageDraft) => {
+    if (selected) setMessages((existing) => ({ ...existing, [selected]: value }));
+  };
+  const memberName = (member?: GroupMember) => {
+    if (!member) return "未知成员";
+    const agent = member.remote
+        ? deviceState.workspaces[member.remote.hostId]?.snapshot.agents.find((agent) => agent.id === member.agentId)
+        : snapshot?.agents.find((agent) => agent.id === member.agentId),
+      device = member.remote
+        ? (deviceState.hosts.find((host) => host.id === member.remote!.hostId)?.name ?? "远端设备")
+        : "本机";
+    return `${agent?.name ?? member.agentId} · ${device}`;
+  };
+  const reload = async () => {
+    if (selected) await client.reload(selected);
+    else await client.reload();
+  };
+  const send = () => {
+    if (
+      !selected ||
+      !messageDraft ||
+      !messageDraft.text.trim() ||
+      messageDraft.unknown ||
+      busy ||
+      !ready ||
+      settingsUnknown[selected]
+    )
+      return;
+    const intent = {
+      groupId: selected,
+      id: messageDraft.id,
+      text: messageDraft.text,
+      mentions: [...messageDraft.mentions],
+    };
+    void act(async () => {
+      if (!intent.text.trim() || new TextEncoder().encode(intent.text).byteLength > 1000000)
+        throw Object.assign(new Error("群消息为空或超过1MB，草稿已保留。"), { statusCode: 400 });
+      try {
+        const result = await bridge.postGroupMessage(intent);
+        if (
+          result.id !== intent.id ||
+          result.groupId !== intent.groupId ||
+          result.text !== intent.text ||
+          result.author !== "user" ||
+          JSON.stringify(result.mentions) !== JSON.stringify(intent.mentions)
+        )
+          throw new Error("消息回执内容未确认，请只读核对原身份。");
+      } catch (failure) {
+        if (!knownRejection(failure))
+          setMessages((existing) => ({ ...existing, [intent.groupId]: { ...messageDraft, unknown: intent } }));
+        throw failure;
+      }
+      setMessages((existing) => ({ ...existing, [intent.groupId]: newMessage() }));
+      await client.reload(intent.groupId);
+    });
+  };
+  const checkMessage = () => {
+    if (!messageDraft?.unknown) return;
+    const intent = messageDraft.unknown;
+    void act(async () => {
+      const proof = await client.reload(intent.groupId);
+      if (proof && messageProof(proof, intent)) {
+        setMessages((existing) => ({ ...existing, [intent.groupId]: newMessage() }));
+        setNotice("已找到原消息，没有重新发送。");
+      } else setNotice("仍未找到原消息，保留草稿与身份；不会重发，请检查服务状态。");
+    });
+  };
+  const control = (kind: "pause" | "continue" | "routing") => {
+    if (!group) return;
+    const id = group.id,
+      expectedRevision = kind === "routing" ? modeDraft!.expectedRevision : group.revision;
+    void act(async () => {
+      try {
+        if (kind === "pause")
+          await bridge.setGroupPaused({ groupId: id, expectedRevision, paused: !group.rounds?.manualPaused });
+        else if (kind === "continue") await bridge.continueGroup({ groupId: id, expectedRevision });
+        else await bridge.configureGroupRouting({ groupId: id, ...modeDraft! });
+      } catch (failure) {
+        if (!knownRejection(failure)) setSettingsUnknown((existing) => ({ ...existing, [id]: true }));
+        else if ((failure as { statusCode?: number }).statusCode === 409) {
+          const value = await client.reload(id);
+          if (value) setComparisons((existing) => ({ ...existing, [id]: value.group }));
+        }
+        throw failure;
+      }
+      if (kind === "routing")
+        setRoutingDrafts((existing) => {
+          const next = { ...existing };
+          delete next[id];
+          return next;
+        });
+      await client.reload(id);
+      setNotice("群设置已更新；已保存消息的路由保持不变。");
+    });
+  };
+  const proveCreate = async (intent: CreateGroupInput) => {
+    const [proof, workspace] = await Promise.all([bridge.groupSnapshot(intent.id), bridge.snapshot()]);
+    creationProof(proof, intent, workspace.conversations);
+    setCreate(newCreate());
+    setCreating(false);
+    onSelect(intent.id);
+    await client.reload(intent.id);
+    setNotice("群聊已创建，成员使用独立专用会话。");
+  };
+
+  return {
+    client,
+    bridge,
+    devices,
+    snapshot,
+    active,
+    ready,
+    selected,
+    onSelect,
+    onDevices,
+    onAuthorizations,
+    onBrowser,
+    state,
+    deviceState,
+    run,
+    busy,
+    error,
+    clearError,
+    creating,
+    setCreating,
+    create,
+    setCreate,
+    messages,
+    setRoutingDrafts,
+    remoteDrafts,
+    setRemoteDrafts,
+    settingsUnknown,
+    setSettingsUnknown,
+    comparisons,
+    setComparisons,
+    notice,
+    current,
+    group,
+    messageDraft,
+    members,
+    modeDraft,
+    stableRemote,
+    locked,
+    settingsLocked,
+    act,
+    updateMessage,
+    memberName,
+    reload,
+    send,
+    checkMessage,
+    control,
+    proveCreate,
+  };
+}
