@@ -219,3 +219,33 @@ imports/dynamicImports 的精确引用，资产路径/字节保持原样，冲�
 缺失边、重复边、未知字段和非法资源路径不删除，继续交原验证器拒绝。
 实际固定 Server/helper 资源构建及适配器回归 3/3 passed、无 skip，包含私有输入隔离、
 完整 provenance/hash 与权限检查。
+
+## 最终 AppImage 实包验收与清理
+
+当前源正式 AppImage 五文件包生成于 `/tmp/cwb-remaining-release/final-desktop`，
+SHA256 `9733948c98e187759ffa8bc202af3da4967d390bc8274aec31c22db6bf9bca49`。
+Electron 45.2.3、agent-browser 0.38.2、appimagetool/runtime 与完整源快照均通过固定
+hash 门禁；manifest/原 notices/provenance 保留。未对外发布，不含本轮认证或应用数据。
+
+本机无 FUSE 设备，使用正式支持的 `--appimage-extract-and-run --ozone-platform=x11`，
+全新 `/tmp/cwb-remaining-release/appimage-profile`，没有 Node/helper/UI 开发覆盖、
+没有禁用沙箱。真实 renderer 命令含 `--enable-sandbox`；owned Server PID 246606
+实际来自提取包 `resources/app/bin/cwb-server`，并连接完整工作台。UI 创建无认证 Agent
+通过；手动浏览创建 about:blank 及 presenter 原生 targets，正常结束后显示“手动浏览已结束”。
+本轮页面仍有“网页已暂时隐藏”提示，仅确认原生 targets 的创建与会话释放，不声称
+新包通过完整原生呈现/输入矩阵或 Agent 自动浏览工具验收。
+
+工作台“退出”→原生确认后 AppImage 返回 0，PID 246382/246384/246606 均不存在，
+owned lock 删除、9339 拒绝连接；原生输入 stop `errors=[]`。上游 extract-and-run
+保留提取缓存，本轮在核对 UID、内嵌 Server 固定 hash 与无进程占用后显式删除该精确
+任务缓存，没有把它记为自动清理。
+
+开发验证 Electron 也通过正常退出确认返回 0；其临时导入配置已删除，证据目录按
+已知 token 扫描匹配 0，未写原生 Codex/Claude 配置或登录。三个用户未跟踪文件保留。
+机器可读证据：`/tmp/cwb-actual-e2e/remaining-runtime-results.json` 与
+`/tmp/cwb-remaining-release/cleanup-result.json`；当前实包截图
+`/tmp/cwb-remaining-release/appimage-workbench.png` 已查看。
+
+本轮完成 Codex/Claude 真实工具、两引擎自动标题、人工标题优先、当前 Linux SEA 与
+本机 AppImage X11 extract-and-run 启停。原生 Wayland、FUSE 挂载、macOS/DMG、
+跨发行版完整图形矩阵和完整浏览器人工接管/输入隔离矩阵仍未在本轮验证。
