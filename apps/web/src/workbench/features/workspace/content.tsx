@@ -20,6 +20,7 @@ export function WorkspaceContent({
   activity,
   idle = false,
   onSelectTab,
+  filterDraft,
 }: {
   client: WorkspaceClient;
   tab: WorkspaceTab;
@@ -28,11 +29,17 @@ export function WorkspaceContent({
   activity: ReactNode;
   idle?: boolean;
   onSelectTab(tab: WorkspaceTab): void;
+  filterDraft?: { value: string; set(value: string): void };
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     prefix = useId();
-  const [fileFilter, setFileFilter] = useState("");
-  useEffect(() => setFileFilter(""), [client, cwd]);
+  const [localFilter, setLocalFilter] = useState("");
+  const controlledFilter = !!filterDraft;
+  useEffect(() => {
+    if (!controlledFilter) setLocalFilter("");
+  }, [client, cwd, controlledFilter]);
+  const fileFilter = filterDraft?.value ?? localFilter,
+    setFileFilter = filterDraft?.set ?? setLocalFilter;
   const matchingEntries = state.tree?.entries.filter((entry) =>
     entry.name.toLocaleLowerCase().includes(fileFilter.trim().toLocaleLowerCase()),
   );

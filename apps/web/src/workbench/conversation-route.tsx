@@ -5,7 +5,7 @@ import { ConversationView } from "./features/conversation";
 import { engineName } from "./features/engine-label";
 import { ConnectedRenameConversation as RenameConversation } from "./features/quick-conversation/titles";
 import { ActivityPanel } from "./features/requests";
-import { WorkspaceSidebar } from "./features/workspace/sidebar";
+import { WorkspaceDock } from "./features/workspace/dock";
 
 import { useWorkbenchClients } from "./clients-context";
 import type { WorkbenchShell } from "./use-workbench-shell";
@@ -121,8 +121,10 @@ export function ConversationRoute({ shell, bridge }: { shell: WorkbenchShell; br
           }
         />
         {workspaceOpen && (
-          <WorkspaceSidebar
+          <WorkspaceDock
             bridge={bridge}
+            generation={shell.desktop.instanceId ?? "unconnected"}
+            dark={shell.dark}
             target={{ conversationId: conversation.id }}
             cwd={conversation.cwd}
             sequence={snapshot?.sequence ?? 0}

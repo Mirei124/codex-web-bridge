@@ -8,7 +8,10 @@ import { CreateAgent } from "./create-forms";
 import { PendingRequest } from "./requests";
 import { Workbench } from "../Workbench";
 import { AuthorizationPage } from "./authorization-page";
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 const profile: EngineConfigurationSummary = {
   id: "abcdef12-1234-4123-8123-abcdef123456",
   revision: 1,
@@ -184,6 +187,7 @@ it("classifies native Claude approvals in the global page and displays original 
   );
 });
 it("keeps missing-engine configuration editable while disabling native operations and explaining unsupported history review", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 600));
   const snapshot = emptySnapshot();
   snapshot.engines = snapshot.engines.map((value) => (value.id === "claude" ? { ...value, available: false } : value));
   snapshot.agents = [{ id: "a", engine: "claude", name: "Claude 助手" }];
@@ -206,7 +210,7 @@ it("keeps missing-engine configuration editable while disabling native operation
   expect(screen.getByRole("button", { name: "切换目录" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "追加到当前回合" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "核对状态" })).not.toBeInTheDocument();
-  expect(screen.getByText("当前引擎暂不支持原生历史核对。未知执行保持暂停，不会自动重试。")).toBeVisible();
+  expect(await screen.findByText("当前引擎暂不支持原生历史核对。未知执行保持暂停，不会自动重试。")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Agent 配置" }));
   expect(await screen.findByLabelText("Memory")).toBeEnabled();
   expect(screen.getByText("Claude · 引擎固定")).toBeVisible();

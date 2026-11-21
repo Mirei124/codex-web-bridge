@@ -61,3 +61,7 @@ tmp FlexLayout probe已完成真实拖移/安全restore/close/no-third、keyboar
 生产B1a：固定flexlayout-react0.11.2与layout安全身份/布局模型已实现，15策略测试、Web类型检查、冻结离线安装、YAML唯一键与旧777包不变检查通过。状态待root验收；尚未接真实workspace UI。持久target稳定device/conversation ID，运行generation仅后续内存隔离；未加载等待、确实缺失才显示不可用，不创建目标。
 
 B1b内容提取：workspace/sidebar的只读files/Git/history/activity内容已移入共享content.tsx并换Semi Button/Input，原Sidebar仍可用；已有12项workspace/sidebar/client测试与Web类型检查通过，待root审查。dock尚未接入；下一步接可复用容器与稳定primary缓存scope、空工作区恢复。
+
+B1c 生产只读 dock：已实现，root 验收 pending。ConversationRoute 的本机 workspace 接入可复用 FlexLayout 容器；远端旧入口保持原样。每个已打开 pane 独立 WorkspaceClient，保留预览与读取 lane；关闭所有标签进入明确空工作区，可经 Semi 菜单重开；关闭不调用执行取消。布局仅 bridge/generation 内存缓存，换连接/代次隔离，不新增协议与持久身份假设。库临时 group ID 投影为安全 left/right，解决最后标签关闭后库 tidy 与空布局恢复。此批是中央统一 dock 的中间组件，refresh 恢复、中央多 conversation、native resize 与完整 U3 均未完成。
+
+验证：完整 Web 391 tests 通过（之后只增加翻译回退用例，dock 4 tests 及 typecheck 再绿）；private Dashboard provenance/notices 11 tests 通过。最终私有生产构建 559 sources/31 assets/22 bundled dependencies，FlexLayout 0.11.2 及 Semi 原始许可证进入 notices。实际生产 Dashboard 真实 Server 文件/历史双 pane 拖移与预览保留通过；关闭四标签到空、重开活动、关闭工作区后受控真实 RuntimeService 执行仍 running，cancelCalls=0，无新增写请求。深色 inactive 标签改用主题 muted-foreground，dock axe 0 violations/28 passes，1 个 Semi 关闭态 Dropdown 的 aria-describedby incomplete 仍需人工核查。翻译使用公开 I18nLabelDefaults 回退；库 FindBorderBarSize 是 top:-30000px 的测量节点，未修改。详细复跑见 [B1 验证](semi-workspace-dock-validation.md)。

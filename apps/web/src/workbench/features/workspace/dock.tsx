@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Actions, I18nLabelDefaults, Layout } from "flexlayout-react";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Dropdown from "@douyinfe/semi-ui/lib/es/dropdown";
+import Empty from "@douyinfe/semi-ui/lib/es/empty";
+import Banner from "@douyinfe/semi-ui/lib/es/banner";
+import { IconPlus } from "@douyinfe/semi-icons";
+import type { DesktopBridge, WorkspaceTarget } from "@cwb/desktop-contracts";
+import { randomId } from "../../random-id";
+import {
+  createWorkspaceDockModel,
+  allowWorkspaceDockAction,
+  snapshotWorkspaceDock,
+  dockGroups,
+} from "../../layout/dock-model";
+import {
+  workspacePanelKinds,
+  workspaceTargetKey,
+  type WorkspacePanelIdentity,
+  type WorkspacePanelKind,
+} from "../../layout/panel-identity";
+import { sessionDockLayouts } from "../../layout/session-layouts";
+import type { SafeDockLayout } from "../../layout/safe-layout";
+import { WorkspaceClient } from "./client";
+import { WorkspaceContent } from "./content";
+import "flexlayout-react/style/combined.css";
+import "./dock.css";
+export function workspaceDockTranslation(key: string): string {
+  const translations: Record<string, string> = {
+    "flexlayout.ui.close.tab": "关闭标签",
+    "flexlayout.ui.overflow.menu.tooltip": "更多标签",
+    "flexlayout.ui.splitter": "调整分栏",
+  };
+  return translations[key] ?? I18nLabelDefaults[key] ?? key;
+}
+const labels = { files: "文件", git: "Git", history: "历史", activity: "活动" };
+export interface WorkspaceDockProps {
+  bridge: DesktopBridge;
+  target: WorkspaceTarget;
+  generation: string;
+  cwd: string;
+  sequence: number;
+  ready: boolean;
+  dark: boolean;
+  activity: ReactNode;
+  idle?: boolean;
+  pendingCount: number;
+  id: string;
+  controlId: string;
+  onClose(): void;
+}
+function stableTarget(target: WorkspaceTarget) {
+  return { deviceId: target.remote?.hostId ?? "primary", conversationId: target.conversationId };
+}
+/** The session key fences all pane state when the actual bridge or Server generation changes. */
+export function WorkspaceDock(props: WorkspaceDockProps) {
+  const session = sessionDockLayouts(props.bridge),
+    scope = workspaceTargetKey(stableTarget(props.target));
+  return <DockSession key={JSON.stringify([session.key, props.generation, scope])} {...props} />;
+}
+function DockSession(props: WorkspaceDockProps) {
+  const { bridge, target, generation, cwd, ready, dark, id, controlId, onClose, pendingCount } = props;
+  const session = sessionDockLayouts(bridge),
+    identity = stableTarget(target),
+    scope = workspaceTargetKey(identity);
+  const [dock, setDock] = useState(() => {
+    const cached = session.read(generation, scope);
+    const initial: SafeDockLayout = cached ?? {
+      version: 1,
+      groups: [
+        {
+          id: "left",
+          weight: 100,
+          selected: "activity",
+          panels: workspacePanelKinds.map((kind) => ({ id: kind, kind, target: identity })),
+        },
+      ],
+    };
+    return createWorkspaceDockModel(initial);
+  });
+  const [revision, setRevision] = useState(0),
+    [error, setError] = useState<string>(),
+    [filter, setFilter] = useState("");
+  useEffect(() => setFilter(""), [cwd]);
+  const changed = () => {
+    try {
+      session.save(generation, scope, snapshotWorkspaceDock(dock.model, dock.panels));
+      setError(undefined);
+    } catch {
+      setError("无法保存当前标签布局，请重新打开需要的标签。");
+    }
+    setRevision((value) => value + 1);
+  };
+  const open = (kind: WorkspacePanelKind) => {
+    const layout = snapshotWorkspaceDock(dock.model, dock.panels);
+    const existing = layout.groups
+      .flatMap((group) => group.panels)
+      .find((panel) => panel.kind === kind && workspaceTargetKey(panel.target) === scope);
+    if (existing) {
+      dock.model.doAction(Actions.selectTab(existing.id));
+      changed();
+      return;
+    }
+    const activeIndex = dockGroups(dock.model).findIndex((group) => group === dock.model.getActiveTabset());
+    const group = layout.groups[Math.max(0, activeIndex)]!;
+    const panel = { id: randomId(), kind, target: identity };
+    group.panels.push(panel);
+    group.selected = panel.id;
+    const next = createWorkspaceDockModel(layout, dock.model);
+    session.save(generation, scope, layout);
+    setDock(next);
+    setRevision((value) => value + 1);
+  };
+  const empty = !snapshotWorkspaceDock(dock.model, dock.panels).groups.some((group) => group.panels.length);
+  return (
+    <aside
+      className={`file-workspace workspace-dock flexlayout__theme_${dark ? "dark" : "light"}`}
+      id={id}
+      aria-label="会话工作区"
+      data-layout-revision={revision}
+    >
+      <header className="file-workspace-heading">
+        <h2>工作区{pendingCount > 0 ? ` · 待处理 ${pendingCount}` : ""}</h2>
+        <div>
+          <Dropdown
+            trigger="click"
+            menu={workspacePanelKinds.map((kind) => ({
+              node: "item" as const,
+              name: labels[kind],
+              onClick: () => open(kind),
+            }))}
+          >
+            <Button icon={<IconPlus aria-hidden />} theme="borderless" size="small" aria-label="打开工作区标签" />
+          </Dropdown>
+          <Button
+            theme="borderless"
+            size="small"
+            onClick={() => {
+              document.getElementById(controlId)?.focus();
+              onClose();
+            }}
+          >
+            关闭工作区
+          </Button>
+        </div>
+      </header>
+      {error && <Banner type="danger" description={error} closeIcon={null} />}
+      <div className="workspace-dock-grid">
+        {empty ? (
+          <Empty
+            className="workspace-dock-empty"
+            title="没有打开的工作区标签"
+            description="关闭标签不会停止任务。可从上方菜单重新打开。"
+          />
+        ) : (
+          <Layout
+            model={dock.model}
+            supportsPopout={false}
+            onAction={(action) => (allowWorkspaceDockAction(dock.model, action) ? action : undefined)}
+            onModelChange={changed}
+            i18nTranslator={workspaceDockTranslation}
+            factory={(node) => {
+              const panel = dock.panels.get(node.getId());
+              if (!panel) return <Empty description="标签身份已失效。" />;
+              if (workspaceTargetKey(panel.target) !== scope)
+                return <Empty description="此标签不属于当前工作区，请重新打开。" />;
+              return (
+                <WorkspaceDockPane
+                  key={panel.id}
+                  {...props}
+                  panel={panel}
+                  onSelectTab={open}
+                  filterDraft={{ value: filter, set: setFilter }}
+                />
+              );
+            }}
+          />
+        )}
+      </div>
+    </aside>
+  );
+}
+function WorkspaceDockPane({
+  panel,
+  onSelectTab,
+  filterDraft,
+  ...props
+}: WorkspaceDockProps & {
+  panel: WorkspacePanelIdentity;
+  onSelectTab(tab: WorkspacePanelKind): void;
+  filterDraft: { value: string; set(value: string): void };
+}) {
+  const { bridge, target, generation, cwd, ready, sequence, activity, idle } = props;
+  const client = useMemo(
+    () => new WorkspaceClient(bridge, target),
+    [bridge, target.conversationId, target.remote?.hostId, target.remote?.instanceId, generation],
+  );
+  useEffect(() => {
+    if (!ready) {
+      client.stop();
+      return;
+    }
+    client.selectTab(panel.kind);
+    return client.start(sequence);
+  }, [client, panel.kind, ready, cwd, generation]);
+  return (
+    <div className="file-workspace-panel workspace-dock-content" data-workspace-kind={panel.kind}>
+      {!ready ? <p role="status">正在等待读取工作区目标，连接恢复后可继续查看。</p> : null}
+      <WorkspaceContent
+        client={client}
+        tab={panel.kind}
+        cwd={cwd}
+        ready={ready}
+        activity={activity}
+        idle={idle}
+        onSelectTab={onSelectTab}
+        filterDraft={filterDraft}
+      />
+    </div>
+  );
+}

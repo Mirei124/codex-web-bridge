@@ -1,0 +1,26 @@
+.workspace-dock-grid {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+.workspace-dock .flexlayout__layout {
+  --fl-color-text: var(--foreground);
+  --fl-color-tab-unselected: var(--muted-foreground);
+  --fl-color-background: var(--background);
+  --fl-color-base: var(--background);
+  --fl-color-1: var(--nav);
+  --fl-color-2: var(--secondary);
+  --fl-color-3: var(--border);
+  --fl-color-4: var(--secondary);
+  --fl-color-5: var(--background);
+  --fl-font-family: inherit;
+  --fl-font-size: 12px;
+}
+.workspace-dock-content {
+  box-sizing: border-box;
+  block-size: 100%;
+}
+.workspace-dock-empty {
+  padding: 24px 12px;
+}

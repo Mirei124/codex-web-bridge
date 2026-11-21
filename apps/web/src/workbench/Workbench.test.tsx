@@ -9,7 +9,10 @@ import { deferred, emptySnapshot, makeBridge } from "./test-bridge";
 import type { StoredExecution } from "@cwb/runtime-core";
 const agent = { id: "a", engine: "codex", name: "研究助理" };
 const conversation = { id: "c", agentId: "a", cwd: "/tmp/work", title: "项目讨论" };
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 describe("real workbench forms", () => {
   it("creates a named Agent with a fixed engine", async () => {
     const { bridge } = makeBridge();
@@ -53,6 +56,7 @@ describe("real workbench forms", () => {
     expect(input).toHaveValue("下一条消息");
   });
   it("blocks sending across the same Agent's conversations when another execution is unknown", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 600));
     const { bridge } = makeBridge({
       ...emptySnapshot(),
       agents: [agent],
@@ -71,7 +75,7 @@ describe("real workbench forms", () => {
     fireEvent.click(screen.getByRole("button", { name: /研究助理/ }));
     fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
     expect(await screen.findByLabelText("消息")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "核对状态" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "核对状态" })).toBeInTheDocument();
   });
   it("filters native approval choices and submits structured input without raw JSON editing", async () => {
     const { bridge } = makeBridge();

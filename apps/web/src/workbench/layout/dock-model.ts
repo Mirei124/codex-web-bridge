@@ -52,9 +52,6 @@ export function createWorkspaceDockModel(input: SafeDockLayout, previous?: Model
       ? true
       : dockGroups(model).length < 2 && (drop.location === DockLocation.LEFT || drop.location === DockLocation.RIGHT),
   );
-  model.setOnCreateTabSet(() => ({
-    id: dockGroups(model).some((group) => group.getId() === "left") ? "right" : "left",
-  }));
   return { model, panels };
 }
 export function allowWorkspaceDockAction(model: Model, action: Action): boolean {
@@ -71,10 +68,13 @@ export function snapshotWorkspaceDock(
   model: Model,
   panels: ReadonlyMap<string, WorkspacePanelIdentity>,
 ): SafeDockLayout {
+  const groups = dockGroups(model);
+  if (!groups.length) return { version: 1, groups: [{ id: "left", weight: 100, selected: null, panels: [] }] };
   return decodeSafeDockLayout({
     version: 1,
-    groups: dockGroups(model).map((group) => ({
-      id: group.getId(),
+    groups: groups.map((group, index) => ({
+      // Library-generated group IDs are ephemeral; persist only positional presentation slots.
+      id: index === 0 ? "left" : "right",
       weight: group.getWeight(),
       selected: group.getSelectedNode()?.getId() ?? null,
       panels: group.getChildren().map((node) => {

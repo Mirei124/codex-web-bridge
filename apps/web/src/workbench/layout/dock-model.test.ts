@@ -25,7 +25,8 @@ it("lets the library split and move tabs while limiting layout to two horizontal
   expect(dockGroups(model)).toHaveLength(2);
   expect(allowWorkspaceDockAction(model, Actions.moveNode("activity", "left", DockLocation.LEFT, -1))).toBe(false);
   expect(allowWorkspaceDockAction(model, Actions.moveNode("activity", "left", DockLocation.BOTTOM, -1))).toBe(false);
-  const move = Actions.moveNode("files", "right", DockLocation.CENTER, -1);
+  const right = dockGroups(model)[1]!.getId();
+  const move = Actions.moveNode("files", right, DockLocation.CENTER, -1);
   expect(allowWorkspaceDockAction(model, move)).toBe(true);
   model.doAction(move);
   expect(
@@ -47,4 +48,14 @@ it("restores only registered panel identities and closes UI without inventing bu
   const tab = restored.model.getNodeById("files");
   expect(tab).toBeInstanceOf(TabNode);
   expect((tab as TabNode).getConfig()).toBeUndefined();
+});
+
+it("keeps the final tab close as an explicit empty workspace that can be reopened", () => {
+  const { model, panels } = createWorkspaceDockModel(initial());
+  for (const id of ["files", "history", "activity"]) model.doAction(Actions.deleteTab(id));
+  const empty = snapshotWorkspaceDock(model, panels);
+  expect(empty.groups).toHaveLength(1);
+  expect(empty.groups[0]!.panels).toEqual([]);
+  expect(empty.groups[0]!.selected).toBeNull();
+  expect(snapshotWorkspaceDock(createWorkspaceDockModel(empty).model, new Map())).toEqual(empty);
 });
