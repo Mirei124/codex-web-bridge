@@ -49,3 +49,7 @@ S1a 补充：原生展示层与来源 Modal 另批提交。直接导入官方 ex
 S1b–d：生产来源受控Semi弹层、官方base.css、native presentation cover与回归已实现，交root审查/独立验收；OS截图/物理命中仍pending，不能标整体完成。复跑入口、临时端口和证据见[验证记录](semi-refactor-s1-validation.md)。
 
 root 最新复审：逻辑owner/native presentation nonce分离、双层cover、迟到select/layout与release恢复问题已解决；root独立29测试绿并批准提交，整体S1仍未验收。下一步只提交U2/U3成熟布局库方案，不直接全面S2。
+
+## U2/U3 短验证
+
+root 已认可先验证 FlexLayout0.11.2，Semi Resizable仅rail/sidebar；[范围与方案](semi-layout-probe-plan.md)。状态：tmp probe待验证，生产接入待root看证据分配。只测库dock/两组split/state/安全ID/CSP/keyboard/theme，不发业务请求、不实现native iframe或手写dock。
