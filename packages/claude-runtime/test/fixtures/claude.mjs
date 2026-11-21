@@ -102,7 +102,7 @@ input.on("line", (line) => {
       reply(session, [
         { ...returned, tool_use_id: "orphan" },
         returned,
-        { ...returned, tool_use_id: "tool-2", is_error: false },
+        { type: "tool_result", tool_use_id: "tool-2", content: "native-success-without-error-flag" },
       ]);
       reply(session, [returned]);
       return;

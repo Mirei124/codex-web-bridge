@@ -70,3 +70,23 @@ it("closes incomplete tool observations as unknown and preserves no invented nat
   expect(f.values).toHaveLength(2);
   expect(f.values[1]).toMatchObject({ state: "unknown", revision: 2, timing: { source: "observed" } });
 });
+
+it.each([undefined, false, true, null, "false"])(
+  "projects native tool results with optional is_error=%s without inventing missing results",
+  (is_error) => {
+    const f = fixture();
+    f.send("assistant", [{ type: "tool_use", id: "read", name: "Read", input: { file_path: "private" } }]);
+    f.send("user", [
+      {
+        type: "tool_result",
+        tool_use_id: "read",
+        ...(is_error === undefined ? {} : { is_error }),
+        content: "not copied",
+      },
+    ]);
+    expect(f.values.at(-1)?.state).toBe(
+      is_error === true ? "failed" : is_error === false || is_error === undefined ? "completed" : "unknown",
+    );
+    expect(JSON.stringify(f.values)).not.toContain("not copied");
+  },
+);

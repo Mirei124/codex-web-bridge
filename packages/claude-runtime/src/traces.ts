@@ -1,5 +1,10 @@
 import { traceIdentityText, type NativeTraceObservation } from "@cwb/runtime-core";
 
+/** The native Messages schema makes is_error optional; only malformed values remain unknown. */
+export function claudeToolResultOutcome(isError: unknown): "completed" | "failed" | "unknown" {
+  return isError === true ? "failed" : isError === false || isError === undefined ? "completed" : "unknown";
+}
+
 type RecordValue = Record<string, unknown>;
 const object = (value: unknown): value is RecordValue => !!value && typeof value === "object" && !Array.isArray(value);
 const bound = (value: unknown) =>
@@ -150,7 +155,7 @@ export class ClaudeTraceCollector {
           kind: "tool",
           toolKind: tool.kind,
           name: tool.name,
-          state: block.is_error === true ? "failed" : block.is_error === false ? "completed" : "unknown",
+          state: claudeToolResultOutcome(block.is_error),
           ...(output === undefined ? {} : { output }),
           timing: {
             source: "observed",

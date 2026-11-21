@@ -175,3 +175,16 @@ Anthropic 账号、OAuth 或所有模型通过。真实轨迹有 Glob/Read，但
 
 本轮发送曾被自动审批拒绝（文件原文外发范围未明确）；只读断言证明文件是本轮创建、
 严格等于 23 字节固定测试标记后，以同一正常 UI 操作申请重审通过，未绕过拒绝。
+
+### 原生 Claude 工具成功回执
+
+实际独立 Claude native JSONL 只读取结构元信息，确认两个 `tool_result` 均有结果正文，
+且均省略 `is_error`。依照[官方 tool_result 协议](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls)，
+此字段可选，工具失败时置 true。共享结果分类器用于轨迹与工具完成通知：false/缺失为
+completed、true 为 failed、其它非法值为 unknown；未收到结果的工具仍 unknown。
+新增覆盖缺失/false/true/null/字符串，以及真实 SDK child fixture 省略成功标记的回归。
+Claude 24 passed、2 未启用 native opt-in skipped，Desktop build 通过。
+
+严格停止旧 Server 后重新启动，在同一真实 Claude 会话只再执行一次单文件 Read。
+第二轮已完成，实际工具轨迹 `Read · 完成`，观察区间 33 ms，返回相同测试标记；
+旧回合 unknown 记录没有回填。截图 `real-claude-read-completed.png`。

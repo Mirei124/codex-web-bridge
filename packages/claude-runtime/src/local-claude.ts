@@ -1,4 +1,4 @@
-import { ClaudeTraceCollector } from "./traces.js";
+import { ClaudeTraceCollector, claudeToolResultOutcome } from "./traces.js";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { query, type Query, type PermissionResult, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -475,7 +475,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
                     nativeTurnId: active.target.nativeTurnId,
                     toolId: block.tool_use_id,
                     toolKind: "tool",
-                    outcome: block.is_error === true ? "failed" : block.is_error === false ? "completed" : "unknown",
+                    outcome: claudeToolResultOutcome(block.is_error),
                   });
                 await resolved(block.tool_use_id);
               }
