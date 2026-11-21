@@ -31,6 +31,33 @@ const auth = (exp = Math.floor(Date.now() / 1000) + 3600, accountId = "account-o
     },
     last_refresh: "not-used",
   });
+it("accepts current official native login metadata without importing refresh authority or login ownership", () => {
+  const source = JSON.parse(auth());
+  source.tokens.oauth_provenance = { issuer: "https://auth.openai.com", client_id: "fixture-client" };
+  source.tokens.login_owner_id = "fixture-login-owner";
+  const parsed = parseNativeCodex(
+    'model="gpt-fixture"\napprovals_reviewer="user"\nservice_tier="fast"\n[notice]\nhide=true\n[desktop]\nvalue=true\n[marketplaces]\nvalue=true',
+    JSON.stringify(source),
+    {},
+  );
+  expect(parsed.preview.supported).toBe(true);
+  expect(parsed.preview.exclusions.join(" ")).toContain("approvals_reviewer");
+  expect(JSON.stringify(parsed.value)).not.toMatch(/fixture-client|fixture-login-owner|oauth_provenance|refresh_token/);
+  for (const metadata of [
+    { issuer: "https://other.example", client_id: "fixture-client" },
+    { issuer: "https://auth.openai.com", client_id: "fixture-client", unknown: true },
+    { issuer: "https://auth.openai.com", client_id: 1 },
+  ]) {
+    source.tokens.oauth_provenance = metadata;
+    expect(() => readChatgptAuthentication(JSON.stringify(source))).toThrow("来源或登录标识");
+  }
+  source.tokens.oauth_provenance = null;
+  source.tokens.login_owner_id = {};
+  expect(() => readChatgptAuthentication(JSON.stringify(source))).toThrow("来源或登录标识");
+  source.tokens.login_owner_id = null;
+  source.tokens.unknown = true;
+  expect(() => readChatgptAuthentication(JSON.stringify(source))).toThrow("未支持字段");
+});
 it("imports only external access auth and keeps provider credentials off native files/environment/previews", async () => {
   const dir = await mkdtemp(join(tmpdir(), "cwb-chatgpt-import-"));
   directories.push(dir);

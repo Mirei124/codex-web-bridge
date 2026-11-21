@@ -45,9 +45,29 @@ export function readChatgptAuthentication(text: string, now = Date.now()): Chatg
     throw new EngineConfigurationError("请选择原生Codex ChatGPT登录的auth.json，不接受混合认证。", 422);
   if (
     Object.keys(auth).some((key) => !["auth_mode", "OPENAI_API_KEY", "tokens", "last_refresh"].includes(key)) ||
-    Object.keys(auth.tokens).some((key) => !["access_token", "id_token", "refresh_token", "account_id"].includes(key))
+    Object.keys(auth.tokens).some(
+      (key) =>
+        !["access_token", "id_token", "refresh_token", "account_id", "oauth_provenance", "login_owner_id"].includes(
+          key,
+        ),
+    )
   )
     throw new EngineConfigurationError("登录认证文件包含未支持字段，未忽略认证信息。", 422);
+  // Native refresh authority and login-generation metadata are not external-access credentials.
+  // Validate the known official shape, then deliberately omit both: this app never refreshes tokens.
+  const provenance = auth.tokens.oauth_provenance;
+  if (
+    (provenance !== undefined &&
+      provenance !== null &&
+      (!record(provenance) ||
+        Object.keys(provenance).some((key) => !["issuer", "client_id"].includes(key)) ||
+        provenance.issuer !== "https://auth.openai.com" ||
+        !coordinate(provenance.client_id))) ||
+    (auth.tokens.login_owner_id !== undefined &&
+      auth.tokens.login_owner_id !== null &&
+      !coordinate(auth.tokens.login_owner_id))
+  )
+    throw new EngineConfigurationError("登录认证来源或登录标识格式不受支持，未导入。", 422);
   const access = claims(auth.tokens.access_token),
     identity = auth.tokens.id_token === undefined ? {} : claims(auth.tokens.id_token);
   const metadata = record(access["https://api.openai.com/auth"]) ? access["https://api.openai.com/auth"] : {},

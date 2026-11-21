@@ -75,6 +75,11 @@ export function parseNativeCodex(
     "otel",
     "check_for_update_on_startup",
     "hide_agent_reasoning",
+    "approvals_reviewer",
+    "service_tier",
+    "notice",
+    "desktop",
+    "marketplaces",
   ]);
   if (Object.keys(config).some((key) => excluded.has(key)))
     exclusions.push(
