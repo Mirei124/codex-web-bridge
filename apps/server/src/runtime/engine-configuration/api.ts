@@ -2,7 +2,7 @@ import { listEngineSources, selectEngineSource, sourceKind } from "./sources.js"
 import type { FastifyInstance } from "fastify";
 import type { RuntimeService } from "../service.js";
 import { EngineConfigurationError } from "./types.js";
-import type { CodexConfiguration } from "./types.js";
+import type { CodexConfiguration, ClaudeConfiguration } from "./types.js";
 const uuid = { type: "string", pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" };
 const object = (properties: object, required: string[]) => ({
   type: "object",
@@ -21,7 +21,7 @@ const fields = {
     ["kind"],
   ),
 };
-type Input = Omit<CodexConfiguration, "revision" | "engine">;
+type Input = Omit<CodexConfiguration | ClaudeConfiguration, "revision" | "engine">;
 export function registerEngineConfigurationApi(app: FastifyInstance, service: RuntimeService): void {
   app.addHook("preValidation", async (request) => {
     const path = request.url.split("?")[0]!;
@@ -157,7 +157,10 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
         : {
             ...commonFields,
             authentication: object(
-              { kind: { type: "string", enum: ["api-key"] }, key: { type: "string", minLength: 1, maxLength: 16384 } },
+              {
+                kind: { type: "string", enum: ["api-key", "bearer"] },
+                key: { type: "string", minLength: 1, maxLength: 16384 },
+              },
               ["kind", "key"],
             ),
           };

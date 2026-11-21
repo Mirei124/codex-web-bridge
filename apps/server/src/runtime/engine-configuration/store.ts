@@ -28,7 +28,11 @@ function validConfiguration(value: unknown): value is EngineConfiguration {
     !value.name.trim() ||
     value.name.length > 200 ||
     typeof value.model !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(value.model) ||
+    !(
+      value.engine === "claude"
+        ? /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}(?:\[1m\])?$/
+        : /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/
+    ).test(value.model) ||
     typeof value.baseUrl !== "string" ||
     !object(value.authentication)
   )
@@ -44,14 +48,14 @@ function validConfiguration(value: unknown): value is EngineConfiguration {
   if (
     value.engine === "claude" &&
     (value.reasoningEffort !== undefined ||
-      value.authentication.kind !== "api-key" ||
-      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(value.model))
+      !["api-key", "bearer"].includes(value.authentication.kind as string) ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}(?:\[1m\])?$/.test(value.model))
   )
     return false;
   const auth = value.authentication;
   if (auth.kind === "none") {
     if (Object.keys(auth).some((key) => key !== "kind")) return false;
-  } else if (auth.kind === "api-key") {
+  } else if (auth.kind === "api-key" || (auth.kind === "bearer" && value.engine === "claude")) {
     if (
       Object.keys(auth).some((key) => !["kind", "key"].includes(key)) ||
       typeof auth.key !== "string" ||
@@ -172,7 +176,7 @@ export class EngineConfigurationStore {
     return [
       ...new Set(
         this.load().document.configurations.flatMap((value) =>
-          value.authentication.kind === "api-key"
+          value.authentication.kind === "api-key" || value.authentication.kind === "bearer"
             ? [value.authentication.key]
             : value.authentication.kind === "chatgpt"
               ? [value.authentication.accessToken]

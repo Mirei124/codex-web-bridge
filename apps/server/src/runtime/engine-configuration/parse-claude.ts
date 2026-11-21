@@ -34,6 +34,7 @@ export function parseNativeClaude(text: string): ParsedClaudeImport {
     "plansDirectory",
     "spinnerTipsEnabled",
     "cleanupPeriodDays",
+    "modelSettings",
   ];
   if (Object.keys(config).some((key) => omitted.includes(key)))
     exclusions.push("执行策略、Hooks、MCP、插件、指令与界面设置不会导入或执行。");
@@ -42,8 +43,9 @@ export function parseNativeClaude(text: string): ParsedClaudeImport {
   const env = config.env === undefined ? {} : config.env;
   if (!record(env)) issues.push("env 必须是明确的对象，未使用其他来源替代。");
   const values = record(env) ? env : {};
-  if (values.ANTHROPIC_AUTH_TOKEN !== undefined)
-    issues.push("静态 ANTHROPIC_AUTH_TOKEN Bearer 认证暂不支持；它与 OAuth 不同。");
+  if (config.modelSettings !== undefined) exclusions.push("每模型参数不会导入；执行仅使用预览中明确的模型与应用设置。");
+  if (values.ANTHROPIC_AUTH_TOKEN !== undefined && values.ANTHROPIC_API_KEY !== undefined)
+    issues.push("API Key 与静态 Bearer 同时存在，未猜测认证优先级。");
   if (values.CLAUDE_CODE_OAUTH_TOKEN !== undefined) issues.push("OAuth 登录认证暂不支持，未读取本机登录态。");
   if (
     Object.keys(values).some(
@@ -62,19 +64,19 @@ export function parseNativeClaude(text: string): ParsedClaudeImport {
     issues.push("顶层与环境模型设置不同，未猜测优先级。");
   const candidate = values.ANTHROPIC_MODEL ?? config.model;
   const model =
-    typeof candidate === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(candidate) ? candidate : undefined;
-  if (!model) issues.push("缺少有效的明确模型，导入不会猜测默认模型。");
-  const key =
-    typeof values.ANTHROPIC_API_KEY === "string" &&
-    values.ANTHROPIC_API_KEY.trim() &&
-    !/[\r\n\0]/.test(values.ANTHROPIC_API_KEY) &&
-    values.ANTHROPIC_API_KEY.length <= 16384
-      ? values.ANTHROPIC_API_KEY
+    typeof candidate === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}(?:\[1m\])?$/.test(candidate)
+      ? candidate
       : undefined;
-  let authentication: ImportPreview["authentication"] = key ? "api-key" : "missing";
-  if (!key) issues.push("缺少有效的显式 API Key，不会读取或替代为本机 OAuth/钥匙串凭据。");
-  if (values.ANTHROPIC_AUTH_TOKEN !== undefined || values.CLAUDE_CODE_OAUTH_TOKEN !== undefined)
-    authentication = "unsupported";
+  if (!model) issues.push("缺少有效的明确模型，导入不会猜测默认模型。");
+  const kind = values.ANTHROPIC_AUTH_TOKEN !== undefined ? ("bearer" as const) : ("api-key" as const);
+  const credential = kind === "bearer" ? values.ANTHROPIC_AUTH_TOKEN : values.ANTHROPIC_API_KEY;
+  const key =
+    typeof credential === "string" && credential.trim() && !/[\r\n\0]/.test(credential) && credential.length <= 16384
+      ? credential
+      : undefined;
+  let authentication: ImportPreview["authentication"] = key ? kind : "missing";
+  if (!key) issues.push("缺少有效的显式 API Key 或静态 Bearer，不会读取本机 OAuth/钥匙串凭据。");
+  if (values.CLAUDE_CODE_OAUTH_TOKEN !== undefined) authentication = "unsupported";
   const baseUrl = values.ANTHROPIC_BASE_URL === undefined ? "https://api.anthropic.com" : values.ANTHROPIC_BASE_URL;
   let endpointOrigin: string | undefined;
   try {
@@ -104,7 +106,7 @@ export function parseNativeClaude(text: string): ParsedClaudeImport {
   return {
     preview,
     ...(preview.supported && model && typeof baseUrl === "string" && key
-      ? { value: { engine: "claude" as const, model, baseUrl, authentication: { kind: "api-key" as const, key } } }
+      ? { value: { engine: "claude" as const, model, baseUrl, authentication: { kind, key } } }
       : {}),
   };
 }

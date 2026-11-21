@@ -7,18 +7,24 @@ export interface ClaudeLaunchOptions {
   readonly environment: NodeJS.ProcessEnv;
   readonly model: string;
   readonly baseUrl: string;
-  /** Native direct API-key authentication; tools may inherit the key under the 2026-11-11 decision. */
-  readonly authentication: { readonly kind: "api-key"; readonly key: string };
+  /** Native direct API-key or static Bearer authentication; tools may inherit the key under the 2026-11-11 decision. */
+  readonly authentication: { readonly kind: "api-key" | "bearer"; readonly key: string };
   readonly mcpServers?: Readonly<Record<string, NativeMcpServer>>;
   readonly skills?: readonly NativeSkill[];
 }
 export function claudeEnvironment(launch: ClaudeLaunchOptions): NodeJS.ProcessEnv {
   if (!isAbsolute(launch.homeDirectory)) throw new EngineFailure("Claude requires an absolute application-owned home");
-  if (!launch.authentication || launch.authentication.kind !== "api-key" || !launch.authentication.key.trim())
-    throw new EngineFailure("Claude API-key authentication is required; OAuth and no-auth are not verified");
+  if (
+    !launch.authentication ||
+    !["api-key", "bearer"].includes(launch.authentication.kind) ||
+    !launch.authentication.key.trim()
+  )
+    throw new EngineFailure(
+      "Claude API-key or static Bearer authentication is required; OAuth and no-auth are not verified",
+    );
   if (
     typeof launch.model !== "string" ||
-    !/^[\w.:-]{1,200}$/.test(launch.model) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}(?:\[1m\])?$/.test(launch.model) ||
     launch.model.includes(launch.authentication.key)
   )
     throw new EngineFailure("Invalid Claude model");
@@ -56,13 +62,13 @@ export function claudeEnvironment(launch: ClaudeLaunchOptions): NodeJS.ProcessEn
     HOME: launch.homeDirectory,
     CLAUDE_CONFIG_DIR: join(launch.homeDirectory, ".claude"),
     ANTHROPIC_BASE_URL: url.href.replace(/\/$/, ""),
-    ANTHROPIC_API_KEY: launch.authentication.key,
+    [launch.authentication.kind === "bearer" ? "ANTHROPIC_AUTH_TOKEN" : "ANTHROPIC_API_KEY"]: launch.authentication.key,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     DISABLE_AUTOUPDATER: "1",
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
   };
 }
 export const redactClaude = (text: string, launch: ClaudeLaunchOptions): string => {
-  const key = launch.authentication?.kind === "api-key" ? launch.authentication.key : undefined;
+  const key = launch.authentication?.key;
   return typeof key === "string" && key.length ? text.split(key).join("[REDACTED]") : text;
 };

@@ -49,6 +49,7 @@ import {
   prepareOwnedHome,
   redact,
   SecretOutput,
+  configurationSecrets,
 } from "./engine-configuration/launch.js";
 import { readMarkdown } from "./markdown-files.js";
 import { CronService } from "./cron/service.js";
@@ -1010,14 +1011,10 @@ export class RuntimeService {
         observation,
         { conversationId: execution.conversationId, agentId: execution.agentId },
         (text) =>
-          new SecretOutput([
-            ...secrets,
-            ...(profile.authentication.kind === "api-key"
-              ? [profile.authentication.key]
-              : profile.authentication.kind === "chatgpt"
-                ? [profile.authentication.accessToken]
-                : []),
-          ]).push(text, observation.state === "completed" || observation.state === "failed"),
+          new SecretOutput([...secrets, ...configurationSecrets(profile)]).push(
+            text,
+            observation.state === "completed" || observation.state === "failed",
+          ),
       );
       return this.store.traces.save(normalized, observation.eventId);
     });
@@ -2057,14 +2054,7 @@ export class RuntimeService {
       ...this.groupTools.secrets(request.execution.id),
       ...this.browserTools.secrets(request.execution.id),
     ];
-    const output = new SecretOutput([
-      ...(profile.authentication.kind === "api-key"
-        ? [profile.authentication.key]
-        : profile.authentication.kind === "chatgpt"
-          ? [profile.authentication.accessToken]
-          : []),
-      ...resourceSecrets,
-    ]);
+    const output = new SecretOutput([...configurationSecrets(profile), ...resourceSecrets]);
     this.commit(() =>
       this.store.saveExecution({
         ...this.store.execution(request.execution.id)!,

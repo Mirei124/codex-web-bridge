@@ -8,6 +8,7 @@ import { EngineConfigurationStore } from "./store.js";
 import {
   EngineConfigurationError,
   type CodexConfiguration,
+  type ClaudeConfiguration,
   type ConfigurationSummary,
   type ImportPreview,
 } from "./types.js";
@@ -41,7 +42,7 @@ export class EngineConfigurationService {
     return this.store.list();
   }
   create(
-    input: Omit<CodexConfiguration, "revision" | "engine">,
+    input: Omit<CodexConfiguration | ClaudeConfiguration, "revision" | "engine">,
     engine: "codex" | "claude" = "codex",
   ): ConfigurationSummary {
     return this.store.save({ ...input, engine, revision: 1 } as Parameters<EngineConfigurationStore["save"]>[0]);
@@ -51,7 +52,7 @@ export class EngineConfigurationService {
     input: Omit<CodexConfiguration, "id" | "revision" | "engine" | "authentication" | "baseUrl"> & {
       baseUrl?: string;
       expectedRevision: number;
-      authentication?: CodexConfiguration["authentication"];
+      authentication?: CodexConfiguration["authentication"] | ClaudeConfiguration["authentication"];
     },
     engine: "codex" | "claude" = "codex",
   ): ConfigurationSummary {

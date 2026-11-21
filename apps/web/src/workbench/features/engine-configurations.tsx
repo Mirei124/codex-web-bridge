@@ -134,7 +134,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     ? "无认证"
                     : value.authentication === "chatgpt"
                       ? "ChatGPT 登录"
-                      : "API Key"}
+                      : value.authentication === "bearer"
+                        ? "静态 Bearer"
+                        : "API Key"}
                   {value.engine === "codex" ? ` · ${value.reasoningEffort ?? "引擎模型默认"}` : ""}
                 </small>
                 {value.authentication === "chatgpt" && (
@@ -427,17 +429,20 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                       <option value="keep">{chatgpt ? "保留 ChatGPT 登录" : "保留现有认证"}</option>
                     )}
                     <option value="api-key">{draft.revision === undefined ? "API Key" : "替换 API Key"}</option>
+                    {draft.engine === "claude" && <option value="bearer">静态 Bearer</option>}
                     {draft.engine === "codex" && <option value="none">无认证</option>}
                   </select>
                 </div>
                 {draft.engine === "claude" && (
                   <p className="muted">
-                    Claude 使用 API Key 原生直连，工具环境可继承所选密钥。暂不支持 Bearer、OAuth 或无认证。
+                    Claude 使用 API Key 或静态 Bearer 原生直连，工具环境可继承所选凭据。暂不支持 OAuth 或无认证。
                   </p>
                 )}
-                {!chatgpt && draft.auth === "api-key" && (
+                {!chatgpt && (draft.auth === "api-key" || draft.auth === "bearer") && (
                   <div className="field">
-                    <Label htmlFor={`${prefix}-engine-key`}>API Key</Label>
+                    <Label htmlFor={`${prefix}-engine-key`}>
+                      {draft.auth === "bearer" ? "Bearer Token" : "API Key"}
+                    </Label>
                     <Input
                       id={`${prefix}-engine-key`}
                       type="password"
@@ -516,7 +521,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
               <p className="muted">
                 只读选择的原生文件，预览后确认导入。之后不再跟踪或覆盖原生配置。Codex可导入API
                 Key或auth.json中的ChatGPT登录；登录失效后需在原生Codex重新登录，再显式导入。Claude 只读导入
-                settings.json 中明确的模型、服务地址与 API Key，不读取登录认证文件。
+                settings.json 中明确的模型、服务地址与 API Key 或静态 Bearer，不读取登录认证文件。
               </p>
               <div className="field">
                 <Label htmlFor={`${prefix}-import-engine`}>导入引擎</Label>
@@ -679,6 +684,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                       {
                         {
                           "api-key": "API Key",
+                          bearer: "静态 Bearer",
                           chatgpt: "ChatGPT 登录",
                           none: "无认证",
                           missing: "缺少凭据",

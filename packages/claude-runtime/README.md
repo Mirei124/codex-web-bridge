@@ -52,8 +52,10 @@ observed to inherit `ANTHROPIC_API_KEY`. On 2026-11-11 the user explicitly chose
 direct connections and accepted this tool-environment boundary; no internal credential
 gateway is introduced. Host DTOs, events and errors still redact known credentials.
 OAuth, keyring and unauthenticated providers have not been verified and are rejected.
-Static `ANTHROPIC_AUTH_TOKEN` Bearer authentication is also not yet supported; it is
-distinct from OAuth. No user native configuration, credential files or external model
+Static `ANTHROPIC_AUTH_TOKEN` Bearer authentication is supported as a distinct
+`bearer` profile kind; it is never converted to an API key or OAuth. The native
+loopback checks verify `Authorization: Bearer` with no `X-Api-Key`, and the inverse
+for API-key profiles. Explicit model IDs may carry the native `[1m]` suffix. No user native configuration, credential files or external model
 endpoint is used by these tests.
 
 ## Service boundary
@@ -61,7 +63,7 @@ endpoint is used by these tests.
 `@cwb/server` supports `--claude /absolute/path` and `--codex /absolute/path`.
 Explicit invalid paths fail before runtime data or token creation; absent optional
 PATH discovery does not stop the other engine. `/engines` and snapshot metadata
-report availability. Only API-key Claude profiles are accepted; Codex effort values
+report availability. API-key and static Bearer Claude profiles are accepted; Codex effort values
 and no-auth settings are rejected for Claude. Model/provider changes freeze at the
 next attempt start, with immutable configuration revisions across safe retries.
 

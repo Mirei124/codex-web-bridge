@@ -7,13 +7,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { LocalClaudeAdapter } from "../src/local-claude.js";
 import type { EngineStartRequest } from "@cwb/runtime-core";
 const enabled = process.env.CWB_CLAUDE_NATIVE_SMOKE === "1";
-it.skipIf(!enabled)(
-  "installed Claude SDK loopback smoke: owned history, cwd, isolation, frozen prompt and confirmed interruption",
-  async () => {
+it.skipIf(!enabled).each(["api-key", "bearer"] as const)(
+  "installed Claude SDK loopback smoke: owned history, cwd, isolation, frozen prompt and confirmed interruption (%s)",
+  async (authenticationKind) => {
     const root = await mkdtemp(join(tmpdir(), "cwb-claude-native-"));
     const sessions = new Map<string, string>(),
       turns: string[] = [],
-      requests: Array<{ key: unknown; body: Record<string, any> }> = [];
+      requests: Array<{ key: unknown; authorization: unknown; body: Record<string, any> }> = [];
     let hold = false;
     const server = createServer(async (req, res) => {
       let text = "";
@@ -28,7 +28,11 @@ it.skipIf(!enabled)(
         res.end("{}");
         return;
       }
-      requests.push({ key: req.headers["x-api-key"], body: JSON.parse(text) });
+      requests.push({
+        key: req.headers["x-api-key"],
+        authorization: req.headers.authorization,
+        body: JSON.parse(text),
+      });
       if (hold) return;
       res.writeHead(200, { "content-type": "text/event-stream" });
       const emit = (type: string, value: object) =>
@@ -82,7 +86,7 @@ it.skipIf(!enabled)(
         environment: { PATH: process.env.PATH },
         model: "claude-sonnet-4-6",
         baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
-        authentication: { kind: "api-key", key: "fixture-native-key" },
+        authentication: { kind: authenticationKind, key: "fixture-native-key" },
       }),
       onTurnStarted: async (_id, _native, turn) => {
         turns.push(turn);
@@ -148,7 +152,8 @@ it.skipIf(!enabled)(
       expect(requests[0]!.body.messages).toHaveLength(1);
       expect(requests[1]!.body.messages).toHaveLength(3);
       for (const entry of requests) {
-        expect(entry.key).toBe("fixture-native-key");
+        expect(entry.key).toBe(authenticationKind === "api-key" ? "fixture-native-key" : undefined);
+        expect(entry.authorization).toBe(authenticationKind === "bearer" ? "Bearer fixture-native-key" : undefined);
         expect(JSON.stringify(entry.body.system)).toContain("CWB_FROZEN_NATIVE_PROMPT");
         expect(JSON.stringify(entry.body)).not.toContain("CWB_FORBIDDEN");
         expect(entry.body.tools.some((tool: { name: string }) => ["Skill", "poison"].includes(tool.name))).toBe(false);

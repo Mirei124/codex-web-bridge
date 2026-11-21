@@ -84,7 +84,12 @@ it("Claude HTTP profiles preserve omitted private URL/key and reject cross-engin
   expect((await post("/agents/codex/engine-configuration", { configurationId: id })).statusCode).toBe(409);
   expect(() =>
     service.engineConfigurations.store.save(
-      { ...service.engineConfigurations.store.resolve(id, 2), engine: "codex", revision: 3 },
+      {
+        ...service.engineConfigurations.store.resolve(id, 2),
+        engine: "codex",
+        authentication: { kind: "api-key", key },
+        revision: 3,
+      },
       2,
     ),
   ).toThrow("引擎不能更改");
@@ -127,20 +132,20 @@ it("explicit Claude settings import is read-only, confirms once, detects source 
   expect(await readFile(path, "utf8")).toBe(source + " ");
   await writeFile(
     path,
-    JSON.stringify({ model: "claude-sonnet-4-6", env: { ANTHROPIC_AUTH_TOKEN: "fixture-bearer" } }),
+    JSON.stringify({ model: "claude-fable-5[1m]", modelSettings: {}, env: { ANTHROPIC_AUTH_TOKEN: "fixture-bearer" } }),
   );
-  const unsupported = await post("/engine-configurations/claude/import-preview", { configPath: path });
-  expect(unsupported.json()).toMatchObject({ supported: false, authentication: "unsupported" });
-  expect(unsupported.body).toContain("Bearer");
-  expect(unsupported.body).not.toContain("fixture-bearer");
-  expect(
-    (await post("/engine-configurations/claude/import-confirm", { previewId: unsupported.json().id })).statusCode,
-  ).toBe(422);
+  const bearer = await post("/engine-configurations/claude/import-preview", { configPath: path });
+  expect(bearer.json()).toMatchObject({ supported: true, authentication: "bearer", model: "claude-fable-5[1m]" });
+  expect(bearer.json().exclusions.join(" ")).toContain("每模型参数");
+  expect(bearer.body).not.toContain("fixture-bearer");
+  expect((await post("/engine-configurations/claude/import-confirm", { previewId: bearer.json().id })).statusCode).toBe(
+    200,
+  );
   await writeFile(path, '{broken "secret":"do-not-display"');
   const invalid = await post("/engine-configurations/claude/import-preview", { configPath: path });
   expect(invalid.statusCode).toBe(400);
   expect(invalid.body).not.toContain("do-not-display");
-  expect(service.engineConfigurations.list()).toHaveLength(1);
+  expect(service.engineConfigurations.list()).toHaveLength(2);
 });
 it("rejects a private vault whose revisions silently change engine", async () => {
   const { post, root, service } = await setup(),

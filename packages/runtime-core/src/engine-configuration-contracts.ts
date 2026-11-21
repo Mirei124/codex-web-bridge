@@ -15,7 +15,7 @@ export interface EngineConfigurationSummary {
   readonly model: string;
   readonly endpointOrigin: string;
   readonly reasoningEffort?: string;
-  readonly authentication: "api-key" | "none" | "chatgpt";
+  readonly authentication: "api-key" | "bearer" | "none" | "chatgpt";
   readonly needsReimport?: boolean;
   readonly expiresAt?: number;
 }
@@ -24,13 +24,14 @@ export interface EngineImportPreview {
   readonly supported: boolean;
   readonly model?: string;
   readonly endpointOrigin?: string;
-  readonly authentication: "api-key" | "none" | "chatgpt" | "missing" | "unsupported";
+  readonly authentication: "api-key" | "bearer" | "none" | "chatgpt" | "missing" | "unsupported";
   readonly issues: readonly string[];
   readonly exclusions: readonly string[];
 }
 
 /** Credential fields are write-only inputs; summaries never contain these values. */
-export type EngineAuthenticationInput = { readonly kind: "api-key"; readonly key: string } | { readonly kind: "none" };
+export type EngineAuthenticationInput =
+  { readonly kind: "api-key" | "bearer"; readonly key: string } | { readonly kind: "none" };
 export interface EngineConfigurationInput {
   readonly engine?: "codex" | "claude";
   readonly id: string;

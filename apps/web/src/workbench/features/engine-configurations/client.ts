@@ -34,7 +34,7 @@ export interface Draft {
   model: string;
   baseUrl: string;
   effort: string;
-  auth: "keep" | "api-key" | "none";
+  auth: "keep" | "api-key" | "bearer" | "none";
   key: string;
 }
 export const fresh = (engine: Engine = "codex"): Draft => ({
@@ -198,7 +198,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
         ? undefined
         : submitted.auth === "none"
           ? { kind: "none" as const }
-          : { kind: "api-key" as const, key: submitted.key };
+          : { kind: submitted.auth as "api-key" | "bearer", key: submitted.key };
     const payload: EngineConfigurationInput | EngineConfigurationUpdate =
       submitted.revision === undefined
         ? {

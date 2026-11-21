@@ -293,18 +293,22 @@ export function engineConfigurationInput(
     (Object.hasOwn(input, "reasoningEffort") ||
       (input.authentication &&
         typeof input.authentication === "object" &&
-        (input.authentication as Record<string, unknown>).kind !== "api-key"))
+        !["api-key", "bearer"].includes((input.authentication as Record<string, unknown>).kind as string)))
   )
-    throw new DesktopValidationError("Claude 当前仅支持 API Key，不支持 Codex 推理档位或无认证。");
+    throw new DesktopValidationError("Claude 支持 API Key 或静态 Bearer，不支持 Codex 推理档位或无认证。");
   if (
     typeof input.name !== "string" ||
     !input.name.trim() ||
     input.name.length > 200 ||
     typeof input.model !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(input.model)
+    !(
+      input.engine === "claude"
+        ? /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}(?:\[1m\])?$/
+        : /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/
+    ).test(input.model)
   )
     throw new DesktopValidationError("配置名称或模型格式无效。");
-  if (input.engine === "claude" && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(input.model))
+  if (input.engine === "claude" && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}(?:\[1m\])?$/.test(input.model))
     throw new DesktopValidationError("Claude 模型格式无效。");
   if (
     (!editing && typeof input.baseUrl !== "string") ||
@@ -331,13 +335,13 @@ export function engineConfigurationInput(
     const auth = record(input.authentication, ["kind", "key"]);
     if (auth.kind === "none" && auth.key === undefined) authentication = { kind: "none" };
     else if (
-      auth.kind === "api-key" &&
+      (auth.kind === "api-key" || (auth.kind === "bearer" && input.engine === "claude")) &&
       typeof auth.key === "string" &&
       auth.key.trim() &&
       auth.key.length <= 16384 &&
       !/[\r\n\0]/.test(auth.key)
     )
-      authentication = { kind: "api-key", key: auth.key };
+      authentication = { kind: auth.kind as "api-key" | "bearer", key: auth.key };
     else throw new DesktopValidationError("认证密钥格式无效。");
   } else if (!editing) throw new DesktopValidationError("请明确选择认证方式。");
   const fields = {

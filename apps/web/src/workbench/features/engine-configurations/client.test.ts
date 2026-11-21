@@ -202,3 +202,27 @@ it("scrubs private draft caches when finishing unknown edits and after known or 
   expect(second.client.getState().draft.id).not.toBe(summary.id);
   expect(second.client.getState().profiles).toEqual([]);
 });
+it("submits an explicit Claude Bearer credential without converting its kind or model suffix", async () => {
+  const f = await fixture();
+  f.client.select({
+    ...summary,
+    id: "22222222-2222-4222-8222-222222222222",
+    engine: "claude",
+    authentication: "bearer",
+    model: "claude-fable-5[1m]",
+  });
+  f.client.change("auth", "bearer");
+  f.client.change("key", "fixture-private-token");
+  f.bridge.updateEngineConfiguration.mockResolvedValue({
+    ...summary,
+    engine: "claude",
+    authentication: "bearer",
+    revision: 2,
+  });
+  await f.client.save();
+  expect(f.bridge.updateEngineConfiguration.mock.calls[0][0]).toMatchObject({
+    engine: "claude",
+    model: "claude-fable-5[1m]",
+    authentication: { kind: "bearer", key: "fixture-private-token" },
+  });
+});

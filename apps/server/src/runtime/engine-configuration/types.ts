@@ -19,7 +19,7 @@ export interface CodexConfiguration {
 export interface ClaudeConfiguration extends Omit<CodexConfiguration, "engine" | "reasoningEffort" | "authentication"> {
   readonly engine: "claude";
   readonly reasoningEffort?: never;
-  readonly authentication: { readonly kind: "api-key"; readonly key: string };
+  readonly authentication: { readonly kind: "api-key" | "bearer"; readonly key: string };
 }
 export type EngineConfiguration = CodexConfiguration | ClaudeConfiguration;
 export class EngineConfigurationError extends Error {

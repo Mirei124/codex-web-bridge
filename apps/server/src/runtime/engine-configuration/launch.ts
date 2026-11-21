@@ -83,7 +83,7 @@ export function prepareOwnedHome(home: string, profile: CodexConfiguration): voi
 }
 export function redact(text: string, profile: EngineConfiguration, additional: readonly string[] = []): string {
   const keys = [
-    ...(profile.authentication.kind === "api-key"
+    ...(profile.authentication.kind === "api-key" || profile.authentication.kind === "bearer"
       ? [profile.authentication.key]
       : profile.authentication.kind === "chatgpt"
         ? [profile.authentication.accessToken]
@@ -129,4 +129,12 @@ export class SecretOutput {
     this.pending = this.pending.slice(position);
     return result;
   }
+}
+
+export function configurationSecrets(profile: EngineConfiguration): readonly string[] {
+  return profile.authentication.kind === "chatgpt"
+    ? [profile.authentication.accessToken]
+    : profile.authentication.kind === "none"
+      ? []
+      : [profile.authentication.key];
 }

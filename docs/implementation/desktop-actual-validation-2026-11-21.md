@@ -146,3 +146,32 @@ Codex adapter 回归 33 passed、2 opt-in skipped；开发 Desktop 构建通过�
 独立标题调用实际将界面和侧栏更新为“只读文件验证的作用”。
 安全证据 `/tmp/cwb-actual-e2e/real-tool-completed.png`、`real-title-applied.png`、
 `title-0169-baseline-result.json`、`title-0169-probe-result.json`。
+
+人工优先补验：真实 UI 将上述会话改名为“人工验收名称”，第二轮真实账号返回
+`CWB_MANUAL_TITLE_OK`，已完成后标题保持人工名称。
+
+## Claude 静态 Bearer 与完整模型 ID
+
+用户明确提供 `claude-fable-5[1m]`；正常原生 settings 的 model 与此完全相同。
+旧解析器因不支持 `[1m]`、静态 Bearer 及 `modelSettings` 而拒绝；未猜默认模型、
+未截断模型或将 token 转换成 API Key。新增明确 `bearer` 类型，贯穿安全存储、
+HTTP/IPC 输入验证、UI、原生 environment 与已知凭据脱敏。仅允许精确原生 `[1m]`
+后缀；模型参数明确列在“不会导入”，不执行原生 hooks/plugins。双认证混用、OAuth、
+其它未知字段/后缀仍拒绝。
+
+依据 [Claude 官方环境变量](https://code.claude.com/docs/en/env-vars)：
+`ANTHROPIC_AUTH_TOKEN` 使用 `Authorization: Bearer`；`ANTHROPIC_API_KEY` 使用
+`X-Api-Key`。[模型配置](https://code.claude.com/docs/en/model-config)说明原生 `[1m]`
+标记。原生 SDK loopback 已实测两种头互斥、历史/cwd 恢复、隔离与严格取消；
+含环境隔离/脱敏回归 Claude 21 passed，Server 引擎配置 28、Web 相关 24、
+workbench-host 10 passed，全仓 typecheck 和开发 Desktop build 通过。
+
+真实 UI 正常预览、确认导入后，新建固定 Claude Agent，单次真实请求返回测试文件标记
+`CWB_TOOL_READ_20261121` 并完成，独立自动标题应用“读取 readonly-probe.txt 并返回原文”。
+截图 `real-claude-completed.png`。本次静态 Bearer 经用户已配置接口调用；不代表官方
+Anthropic 账号、OAuth 或所有模型通过。真实轨迹有 Glob/Read，但旧成功结果投影要求
+`is_error: false`，原生成功 `tool_result` 实际省略该可选字段，界面显示 unknown；
+该缺陷另作检查点修复，不把模型返回文本当作工具完成证明。
+
+本轮发送曾被自动审批拒绝（文件原文外发范围未明确）；只读断言证明文件是本轮创建、
+严格等于 23 字节固定测试标记后，以同一正常 UI 操作申请重审通过，未绕过拒绝。
