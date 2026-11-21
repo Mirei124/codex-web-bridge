@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { afterEach, expect, it } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import Modal from "@douyinfe/semi-ui/lib/es/modal";
 import Toast from "@douyinfe/semi-ui/lib/es/toast";
 import { applyWorkbenchTheme, WorkbenchDesignProvider } from "./design-provider";
@@ -41,4 +41,6 @@ it("mounts and destroys React19 imperative modal and toast roots", async () => {
     modal!.destroy();
     Toast.destroyAll();
   });
+  await waitFor(() => expect(screen.queryByText("已适配")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText("命令提示")).not.toBeInTheDocument());
 });

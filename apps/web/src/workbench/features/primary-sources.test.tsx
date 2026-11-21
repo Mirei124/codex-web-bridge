@@ -1,32 +1,17 @@
 import { flushSync } from "react-dom";
 import { useState } from "react";
-import { afterEach, beforeEach, it, expect, vi } from "vitest";
+import { afterEach, it, expect } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PrimarySourceChooser, PrimarySourceDialog } from "./primary-sources";
 import { makeBridge, deferred } from "../test-bridge";
 import type { PrimarySourceListing } from "@cwb/desktop-contracts";
 afterEach(cleanup);
-beforeEach(() => {
-  Object.defineProperty(HTMLDialogElement.prototype, "close", {
-    configurable: true,
-    value: function (this: HTMLDialogElement) {
-      this.open = false;
-      queueMicrotask(() => this.dispatchEvent(new Event("close")));
-    },
-  });
-});
 it("keeps owned native selection and uses distinct fixed Server selections for every attached purpose", async () => {
   const { bridge } = makeBridge();
   const chooser = new PrimarySourceChooser(bridge);
   bridge.chooseDirectory.mockResolvedValue("/native");
   expect(await chooser.bridge.chooseDirectory()).toBe("/native");
   bridge.state.mockResolvedValue({ status: "ready", ownership: "attached", instanceId: "server-a" });
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-    configurable: true,
-    value: function () {
-      this.open = true;
-    },
-  });
   render(<PrimarySourceDialog chooser={chooser} />);
   const cases = [
     ["server-package", () => chooser.bridge.chooseServerPackageDirectory()],
@@ -71,12 +56,6 @@ it("locks initial navigation but permits cancellation and ignores late directory
   bridge.state.mockResolvedValue({ status: "ready", ownership: "attached" });
   const initial = deferred<PrimarySourceListing>();
   bridge.primarySourceList.mockReturnValue(initial.promise);
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-    configurable: true,
-    value: function () {
-      this.open = true;
-    },
-  });
   const chooser = new PrimarySourceChooser(bridge),
     ui = render(<PrimarySourceDialog chooser={chooser} />);
   let pending: Promise<string | undefined>;
@@ -105,7 +84,7 @@ it("does not open an abandoned chooser after a delayed ownership read", async ()
   expect(bridge.chooseSkillDirectory).not.toHaveBeenCalled();
 });
 
-it.each(["cancel", "select"])("restores the temporarily disabled async invoker after native %s", async (action) => {
+it.each(["cancel", "select"])("restores the temporarily disabled async invoker after Semi %s", async (action) => {
   const { bridge } = makeBridge();
   bridge.state.mockResolvedValue({ status: "ready", ownership: "attached" });
   bridge.primarySourceList.mockResolvedValue({
@@ -116,14 +95,6 @@ it.each(["cancel", "select"])("restores the temporarily disabled async invoker a
     entries: [],
   });
   bridge.selectPrimarySource.mockResolvedValue({ instanceId: "server", purpose: "skill", path: "/server" });
-  const close = vi.spyOn(HTMLDialogElement.prototype, "close");
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-    configurable: true,
-    value: function (this: HTMLDialogElement) {
-      this.open = true;
-      this.querySelector<HTMLButtonElement>("button[autofocus]")?.focus();
-    },
-  });
   const chooser = new PrimarySourceChooser(bridge);
   function Caller() {
     const [busy, setBusy] = useState(false);
@@ -155,9 +126,30 @@ it.each(["cancel", "select"])("restores the temporarily disabled async invoker a
   fireEvent.click(invoker);
   await waitFor(() => expect(screen.getByRole("button", { name: "选择此目录" })).toBeEnabled());
   expect(invoker).toBeDisabled();
-  if (action === "cancel") fireEvent(screen.getByRole("dialog"), new Event("close"));
+  if (action === "cancel") fireEvent.click(screen.getByRole("button", { name: "取消" }));
   else fireEvent.click(screen.getByRole("button", { name: "选择此目录" }));
   await waitFor(() => expect(invoker).toBeEnabled());
   await waitFor(() => expect(invoker).toHaveFocus());
-  if (action === "select") expect(close).toHaveBeenCalled();
+});
+
+it("waits for native presentation confirmation and rejects a failed cover without showing the modal", async () => {
+  const { bridge } = makeBridge();
+  bridge.state.mockResolvedValue({ status: "ready", ownership: "attached" });
+  const chooser = new PrimarySourceChooser(bridge),
+    hidden = deferred<void>();
+  chooser.presentationGuard(async () => {
+    await hidden.promise;
+    throw Error("native hide unconfirmed");
+  });
+  render(<PrimarySourceDialog chooser={chooser} />);
+  let pending: Promise<string | undefined>;
+  await act(async () => {
+    pending = chooser.bridge.chooseDirectory();
+  });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  const rejected = expect(pending!).rejects.toThrow("native hide unconfirmed");
+  await act(async () => hidden.resolve());
+  await rejected;
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(bridge.primarySourceList).not.toHaveBeenCalled();
 });

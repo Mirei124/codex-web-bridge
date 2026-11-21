@@ -102,7 +102,15 @@ test(
         assert.equal(record.tools.vite, "7.3.6");
         assert.ok(record.generatedPackages.some((value) => value.name === "vite"));
         const sources = Object.values(record.sources);
-        for (const name of ["react", "react-dom", "tailwindcss", "@radix-ui/react-slot"])
+        for (const name of [
+          "react",
+          "react-dom",
+          "tailwindcss",
+          "@radix-ui/react-slot",
+          "@douyinfe/semi-ui",
+          "@douyinfe/semi-icons",
+          "@douyinfe/semi-foundation",
+        ])
           assert.ok(
             sources.some((source) => source.package?.name === name),
             name,
@@ -114,6 +122,13 @@ test(
           assert.ok(
             sources.some((source) => source.kind === "css-watch-input" && source.path.endsWith("/tailwindcss/" + name)),
           );
+        assert.ok(
+          sources.some(
+            (source) =>
+              source.kind === "css-watch-input" && source.path.endsWith("/@douyinfe/semi-ui/lib/es/_base/base.css"),
+          ),
+          "Semi ESM component imports must retain the default theme foundation",
+        );
         assert.ok(sources.every((source) => !source.path || !source.path.includes("src/desktop/")));
         assert.ok(
           sources.every(

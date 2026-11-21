@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { browserPanelInsets, type DesktopBridge } from "@cwb/desktop-contracts";
-import { PrimarySourceChooser, PrimarySourceDialog } from "./features/primary-sources";
+import { PrimarySourceChooser, ConnectedPrimarySourceDialog } from "./features/primary-sources";
 import { WorkbenchClientsProvider } from "./clients-context";
 import { useWorkbenchShell } from "./use-workbench-shell";
 import { WorkbenchRail } from "./workbench-rail";
@@ -29,8 +29,8 @@ function ExecutionWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
     <>
       <WorkbenchClientsProvider bridge={chooser.bridge}>
         <ConnectedWorkbench bridge={chooser.bridge} clientKind={clientKind} />
+        <ConnectedPrimarySourceDialog chooser={chooser} />
       </WorkbenchClientsProvider>
-      <PrimarySourceDialog chooser={chooser} />
     </>
   );
 }

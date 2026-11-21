@@ -331,3 +331,139 @@ it("preserves an uncertain handoff identity and only inspects, without repeating
   });
   expect(f.client.getSnapshot().manualIntents.a).toEqual(input);
 });
+
+it("confirms native hiding before an overlay and resumes only presentation after release", async () => {
+  const f = fixture(),
+    nonce = await f.enter(),
+    hidden = deferred<void>();
+  f.bridge.cancelBrowserPanel.mockReturnValueOnce(hidden.promise);
+  let covered = false;
+  const pending = f.client.coverPresentation().then((release) => {
+    covered = true;
+    return release;
+  });
+  await vi.waitFor(() => expect(f.bridge.cancelBrowserPanel).toHaveBeenCalledWith(nonce));
+  await f.client.refresh("a");
+  expect(covered).toBe(false);
+  expect(f.client.getSnapshot().visible).toBe(false);
+  hidden.resolve();
+  const release = await pending;
+  const selections = f.bridge.selectBrowserPanel.mock.calls.length;
+  await f.client.refresh("a");
+  await f.client.relayout();
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(selections);
+  release();
+  await vi.waitFor(() => expect(f.client.getSnapshot().visible).toBe(true));
+  expect(f.bridge.selectBrowserPanel.mock.calls.at(-1)?.[0].panelNonce).not.toBe(nonce);
+  expect(f.bridge.controlBrowserHumanSession).not.toHaveBeenCalled();
+  expect(f.bridge.navigateBrowserPanel).not.toHaveBeenCalled();
+});
+
+it("does not uncover a departed browser route or reopen after failed hiding", async () => {
+  const f = fixture(),
+    nonce = await f.enter();
+  const release = await f.client.coverPresentation();
+  await f.client.leave(nonce);
+  const count = f.bridge.selectBrowserPanel.mock.calls.length;
+  release();
+  await f.client.refresh("a");
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(count);
+  await f.enter();
+  f.bridge.cancelBrowserPanel.mockRejectedValueOnce(Error("hide unconfirmed"));
+  await expect(f.client.coverPresentation()).rejects.toThrow("hide unconfirmed");
+  await f.client.refresh("a");
+  expect(f.client.getSnapshot().visible).toBe(false);
+});
+
+it("does not resurrect a route that unmounts while native hiding is still pending", async () => {
+  const f = fixture(),
+    nonce = await f.enter(),
+    hidden = deferred<void>();
+  f.bridge.cancelBrowserPanel.mockReturnValue(hidden.promise);
+  const covered = f.client.coverPresentation();
+  const departed = f.client.leave(nonce);
+  hidden.resolve();
+  const release = await covered;
+  await departed;
+  const count = f.bridge.selectBrowserPanel.mock.calls.length;
+  release();
+  await f.client.refresh("a");
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(count);
+  expect(f.client.getSnapshot().visible).toBe(false);
+});
+
+it.each(["first-first", "last-first"])("keeps mounted ownership through nested covers released %s", async (order) => {
+  const f = fixture(),
+    owner = await f.enter();
+  const first = await f.client.coverPresentation();
+  const second = await f.client.coverPresentation();
+  const count = f.bridge.selectBrowserPanel.mock.calls.length;
+  if (order === "first-first") first();
+  else second();
+  await f.client.refresh("a");
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(count);
+  if (order === "first-first") second();
+  else first();
+  await vi.waitFor(() => expect(f.client.getSnapshot().visible).toBe(true));
+  const resumed = f.bridge.selectBrowserPanel.mock.calls.at(-1)![0].panelNonce;
+  expect(resumed).not.toBe(owner);
+  await f.client.leave(owner);
+  expect(f.bridge.cancelBrowserPanel).toHaveBeenLastCalledWith(resumed);
+  expect(f.client.getSnapshot().visible).toBe(false);
+  const afterLeave = f.bridge.selectBrowserPanel.mock.calls.length;
+  await f.client.refresh("a");
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(afterLeave);
+});
+
+it("presents the new native generation after an old select resolves beyond cover release", async () => {
+  const f = fixture(),
+    selected = deferred<{ panelNonce: string; ticket: string }>();
+  f.bridge.selectBrowserPanel.mockReturnValueOnce(selected.promise);
+  const owner = f.client.enter("a", geometry);
+  await vi.waitFor(() => expect(f.bridge.selectBrowserPanel).toHaveBeenCalledOnce());
+  const release = await f.client.coverPresentation();
+  release();
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledOnce();
+  selected.resolve({ panelNonce: owner, ticket: "old-ticket" });
+  await vi.waitFor(() => expect(f.client.getSnapshot().visible).toBe(true));
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(2);
+  expect(f.bridge.selectBrowserPanel.mock.calls[1]![0].panelNonce).not.toBe(owner);
+  expect(f.bridge.layoutBrowserPanel.mock.calls.some(([layout]) => layout.ticket === "old-ticket")).toBe(false);
+  await f.client.leave(owner);
+});
+
+it.each(["select", "layout"])(
+  "ignores a late old %s rejection and resumes once without waiting for a poll",
+  async (stage) => {
+    const f = fixture(),
+      settle = deferred<void>();
+    let owner: string;
+    if (stage === "select") {
+      f.bridge.selectBrowserPanel.mockReturnValueOnce(
+        settle.promise.then(() => {
+          throw Error("old native select failed");
+        }),
+      );
+      owner = f.client.enter("a", geometry);
+      await vi.waitFor(() => expect(f.bridge.selectBrowserPanel).toHaveBeenCalledOnce());
+    } else {
+      owner = await f.enter();
+      f.bridge.layoutBrowserPanel.mockReturnValueOnce(
+        settle.promise.then(() => {
+          throw Error("old native layout failed");
+        }),
+      );
+      void f.client.relayout();
+      await vi.waitFor(() => expect(f.bridge.layoutBrowserPanel).toHaveBeenCalledTimes(2));
+    }
+    const release = await f.client.coverPresentation();
+    release();
+    settle.resolve();
+    // No refresh()/poll here: releasing a cover must arrange one valid presentation itself.
+    await vi.waitFor(() => expect(f.client.getSnapshot().visible).toBe(true));
+    expect(f.client.getSnapshot().error).toBeUndefined();
+    expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(2);
+    expect(f.bridge.selectBrowserPanel.mock.calls.at(-1)![0].panelNonce).not.toBe(owner);
+    await f.client.leave(owner);
+  },
+);

@@ -1,5 +1,6 @@
 import { useLayoutEffect, type ReactNode } from "react";
 import ConfigProvider from "@douyinfe/semi-ui/lib/es/configProvider";
+import "@douyinfe/semi-ui/lib/es/_base/base.css";
 import zh_CN from "@douyinfe/semi-ui/lib/es/locale/source/zh_CN";
 
 /** The body owns the theme so portals and the Dashboard login share the workbench theme. */

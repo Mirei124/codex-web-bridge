@@ -19,6 +19,9 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
   Old `components/ui` controls remain only until their production consumers migrate.
   Keep native browser geometry unchanged during the S1 component foundation work; later
   user-authorized resizable layout requires coordinated renderer/native bounds validation.
+- Renderer overlays over a native browser must await confirmed presentation hiding before
+  appearing. Use `BrowserClient.coverPresentation`; release restores presentation only,
+  never a browser operation or cancelled execution. CSS z-index is not native occlusion proof.
 - `apps/web/src/workbench/workbench.css` is frozen to deletions: do not add new feature
   rules or declarations. When touching a feature, migrate its styles to utilities or a
   stylesheet next to that feature. The R1 token extraction is the one-time mechanical

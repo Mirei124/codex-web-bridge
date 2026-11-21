@@ -4,7 +4,7 @@
 
 ## 当前检查点
 
-- S0/S1 方案：待主 agent 审查。详细证据见 [审计与方案](semi-refactor-audit.md)。本检查点仅改文档，没有安装依赖或修改生产行为。root 已完成范围审查；S1a–d 已授权，实际验收仍待后续。
+- S0 已由 root 独立验收；S1 代码与 Dashboard 部分通过，OS 遮挡仍待 root 验收。详细证据见 [审计与方案](semi-refactor-audit.md)。本检查点仅改文档，没有安装依赖或修改生产行为。root 已完成范围审查；S1a–d 已授权，实际验收仍待后续。
 - 主清单只读；保护用户未跟踪的 CLAUDE.md、dashboard_design_reference.png、细节优化TODO.md。
 - 最新用户 Semi 指令覆盖旧 shadcn 选型；固定 Agent/engine、CAS、unknown 不重放、严格停止、246px 原生边界、凭据不进入 renderer 均保留。
 
@@ -14,9 +14,9 @@
 | ---- | ------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------- |
 | S0   | 逐条核查原 TODO 1–10；列出生产路由、嵌套功能及组件映射                                      | 待验收 | 静态源码审计完成；实际行为仍由后续真实环境验收                                                                                  |
 | S1a  | 固定 semi-ui/semi-icons 2.105.0；React19 双入口；provider/主题与现行约定                    | 待验收 | Node24 typecheck/build、冻结离线安装、锁唯一键/旧562包无变化、StrictMode Portal及命令式Modal/Toast测试通过；root实际验收pending |
-| S1b  | 统一 ConfigProvider、主题和图标；语义 token 映射；更新 AGENTS/工程约定现行选型              | 待实施 | 默认主题优先；不增加主题平台/云依赖；浅深、刷新、Portal 主题一致                                                                |
-| S1c  | Modal/Dropdown/Select/Tooltip 与原生 browser 遮挡集成；保留原关闭/未知请求权威              | 待实施 | 原生 OS 命中测试，不能仅用 DOM 截图证明；246px 不变                                                                             |
-| S1d  | Node24 构建/类型/测试；Dashboard fresh-production provenance 与依赖声明                     | 待实施 | 官方未声明 Node24 专属认证；必须实测；检查重复 YAML key 与锁文件引用闭包                                                        |
+| S1b  | 统一 ConfigProvider、主题和图标；语义 token 映射；更新 AGENTS/工程约定现行选型              | 待验收 | 默认主题优先；不增加主题平台/云依赖；浅深、刷新、Portal 主题一致                                                                |
+| S1c  | Modal/Dropdown/Select/Tooltip 与原生 browser 遮挡集成；保留原关闭/未知请求权威              | 待验收 | 原生 OS 命中测试，不能仅用 DOM 截图证明；246px 不变                                                                             |
+| S1d  | Node24 构建/类型/测试；Dashboard fresh-production provenance 与依赖声明                     | 待验收 | 官方未声明 Node24 专属认证；必须实测；检查重复 YAML key 与锁文件引用闭包                                                        |
 | S2a  | rail/sidebar/welcome/首启提示/默认设置/新 Agent 改 Semi                                     | 待实施 | 已实现默认行为保留；不自动创建 Agent 或自动导入登录                                                                             |
 | S2b  | quick-conversation、本地/远端项目、新建/改名、目录选择改 Semi                               | 待实施 | 首消息未知只读核对、CAS、人工改名不被自动名称覆盖                                                                               |
 | S3a  | conversation/messages/reasoning/tools/message-actions/traces 改 Semi                        | 待实施 | 保留 HTTP 复制 fallback、公开推理边界、折叠默认与分页预算                                                                       |
@@ -45,3 +45,7 @@
 - native 布局协调：后续 resize 需要同步受控 pane 测量、Server/desktop 安全 bounds 与实际 hit testing；不能保留假的 246px 坐标。S1 保持现契约，后续由 root 审查统一方案。
 
 S1a 补充：原生展示层与来源 Modal 另批提交。直接导入官方 exports 的 ESM 组件子路径，避免测试执行未使用的 Lottie/canvas；没有 mock Semi。新增215传递包；旧Claude链zod peer警告保持原状，不扩大升级。
+
+S1b–d：生产来源受控Semi弹层、官方base.css、native presentation cover与回归已实现，交root审查/独立验收；OS截图/物理命中仍pending，不能标整体完成。复跑入口、临时端口和证据见[验证记录](semi-refactor-s1-validation.md)。
+
+root 最新复审：逻辑owner/native presentation nonce分离、双层cover、迟到select/layout与release恢复问题已解决；root独立29测试绿并批准提交，整体S1仍未验收。下一步只提交U2/U3成熟布局库方案，不直接全面S2。

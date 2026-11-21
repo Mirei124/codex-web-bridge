@@ -56,6 +56,7 @@ export class BrowserClient extends IntentStore<State> {
   private panel?: {
     agentId: string;
     nonce: string;
+    presentationNonce: string;
     ticket?: BrowserPanelIdentity;
     sequence: number;
     active: boolean;
@@ -65,6 +66,7 @@ export class BrowserClient extends IntentStore<State> {
     revision?: string;
   };
   private readSequence = 0;
+  private presentationCovers = new Set<symbol>();
   private pendingCancels = new Set<string>();
   private async cancelPending(): Promise<void> {
     for (const nonce of [...this.pendingCancels]) {
@@ -131,11 +133,13 @@ export class BrowserClient extends IntentStore<State> {
     const previous = this.panel;
     if (previous) {
       previous.active = false;
-      this.pendingCancels.add(previous.nonce);
+      this.pendingCancels.add(previous.presentationNonce);
     }
+    const nonce = randomId();
     const panel: NonNullable<BrowserClient["panel"]> = (this.panel = {
       agentId,
-      nonce: randomId(),
+      nonce,
+      presentationNonce: nonce,
       sequence: 0,
       active: true,
       ready: false,
@@ -160,7 +164,7 @@ export class BrowserClient extends IntentStore<State> {
     if (!panel || panel.nonce !== nonce) return;
     panel.active = false;
     this.update({ visible: false });
-    this.pendingCancels.add(panel.nonce);
+    this.pendingCancels.add(panel.presentationNonce);
     try {
       await this.cancelPending();
       if (this.panel === panel) this.panel = undefined;
@@ -171,7 +175,42 @@ export class BrowserClient extends IntentStore<State> {
   }
   async relayout(): Promise<void> {
     const panel = this.panel;
-    if (panel?.active) await this.present(panel);
+    if (!panel?.active) return;
+    // A cover may have fenced an in-flight native generation. Wait for it, then
+    // measure/present the current generation instead of losing the release to coalescing.
+    if (panel.presenting) await panel.presenting;
+    if (this.panel === panel && panel.active && !this.presentationCovers.size) await this.present(panel);
+  }
+  /** Cover only the native presentation; the mounted page keeps its original ownership nonce. */
+  async coverPresentation(): Promise<() => void> {
+    const cover = Symbol();
+    this.presentationCovers.add(cover);
+    const panel = this.panel;
+    this.update({ visible: false });
+    if (panel) {
+      panel.ticket = undefined;
+      this.pendingCancels.add(panel.presentationNonce);
+    }
+    try {
+      await this.cancelPending();
+    } catch (error) {
+      if (this.panel === panel && panel) panel.active = false;
+      this.presentationCovers.delete(cover);
+      this.update({ error: errorMessage(error, "原网页尚未确认隐藏，暂时不能打开弹层。") });
+      throw error;
+    }
+    if (this.panel === panel && panel) {
+      // Native cancellation permanently fences that presentation nonce, not the React page owner.
+      panel.presentationNonce = randomId();
+      panel.sequence = 0;
+    }
+    return () => {
+      if (!this.presentationCovers.delete(cover) || this.presentationCovers.size || !this.panel?.active) return;
+      // present handles classified native failures; report any unexpected layout failure too.
+      void this.relayout().catch((error) =>
+        this.update({ error: errorMessage(error, "网页展示结果待核对，请核对后重试。") }),
+      );
+    };
   }
   private present(panel: NonNullable<BrowserClient["panel"]>): Promise<void> {
     return (panel.presenting ??= this.performPresent(panel).finally(() => {
@@ -181,12 +220,26 @@ export class BrowserClient extends IntentStore<State> {
   private async performPresent(panel: NonNullable<BrowserClient["panel"]>): Promise<void> {
     const page = this.page(panel.agentId),
       metadata = this.state.metadata[panel.agentId];
-    if (this.panel !== panel || !panel.active || !panel.ready || !metadata?.hasPage || !page?.available) return;
+    if (
+      this.presentationCovers.size ||
+      this.panel !== panel ||
+      !panel.active ||
+      !panel.ready ||
+      !metadata?.hasPage ||
+      !page?.available
+    )
+      return;
+    const presentationNonce = panel.presentationNonce;
     try {
       if (!panel.ticket) {
-        const ticket = await this.bridge.selectBrowserPanel({ agentId: panel.agentId, panelNonce: panel.nonce });
-        if (this.panel !== panel || !panel.active) {
-          await this.bridge.cancelBrowserPanel(panel.nonce);
+        const ticket = await this.bridge.selectBrowserPanel({ agentId: panel.agentId, panelNonce: presentationNonce });
+        if (
+          this.presentationCovers.size ||
+          this.panel !== panel ||
+          !panel.active ||
+          panel.presentationNonce !== presentationNonce
+        ) {
+          await this.bridge.cancelBrowserPanel(presentationNonce);
           return;
         }
         panel.ticket = ticket;
@@ -197,9 +250,21 @@ export class BrowserClient extends IntentStore<State> {
         sequence: ++panel.sequence,
         ...panel.measure(),
       });
-      if (this.panel === panel && panel.active) this.update({ visible });
+      if (
+        !this.presentationCovers.size &&
+        this.panel === panel &&
+        panel.active &&
+        panel.presentationNonce === presentationNonce
+      )
+        this.update({ visible });
     } catch (error) {
-      if (this.panel !== panel || !panel.active) return;
+      if (
+        this.presentationCovers.size ||
+        this.panel !== panel ||
+        !panel.active ||
+        panel.presentationNonce !== presentationNonce
+      )
+        return;
       panel.ticket = undefined;
       this.update({ visible: false, ...(known(error) ? {} : { error: errorMessage(error, "网页展示结果待核对。") }) });
       // Next measurement/read may select fresh presentation. Never replay business/navigation here.
