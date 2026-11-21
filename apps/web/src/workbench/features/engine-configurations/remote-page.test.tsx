@@ -1,8 +1,8 @@
 import { it, afterEach, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { RemoteEngineConfigurations } from "./remote-page";
 import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred } from "../../test-bridge";
 afterEach(cleanup);
 it("selects a remote native file through its purpose-specific picker and previews without reading local credentials", async () => {
   Object.defineProperty(HTMLDialogElement.prototype, "close", {
@@ -145,4 +145,75 @@ it("recovers a previous runtime instance confirmation using only the currently c
   expect(bridge.confirmRemoteEngineAuthImport).not.toHaveBeenCalled();
   expect(bridge.selectRemoteEngineSource).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "选择配置文件" })).toBeDisabled();
+});
+
+it("loads defaults from the remote device without replacing typing and authorizes its canonical path on preview", async () => {
+  const { bridge } = makeBridge(),
+    devices = new DevicesClient(bridge),
+    target = { hostId: "remote", instanceId: "remote-generation" };
+  bridge.remoteEngineConfigurations.mockResolvedValue([]);
+  const late = deferred<Awaited<ReturnType<typeof bridge.remoteWorkbenchPreferences>>>();
+  bridge.remoteWorkbenchPreferences.mockReturnValue(late.promise);
+  bridge.selectRemoteEngineSource.mockResolvedValue({
+    ...target,
+    kind: "codex-config",
+    path: "/remote/canonical/config.toml",
+    selectionId: "canonical-grant",
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  });
+  bridge.previewRemoteEngineImport.mockResolvedValue({
+    id: "preview",
+    supported: true,
+    authentication: "api-key",
+    issues: [],
+    exclusions: [],
+  });
+  render(
+    <RemoteEngineConfigurations
+      devices={devices}
+      workspace={{ target, snapshot: emptySnapshot(), profiles: [], bindings: {} }}
+      connected
+      generation={1}
+      active
+      ready
+      deviceLabel="远端"
+      onClose={() => {}}
+      onPicking={() => {}}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  fireEvent.change(screen.getByLabelText("Codex config.toml"), { target: { value: "/remote/typed/config.toml" } });
+  fireEvent.change(screen.getByLabelText("auth.json（可选）"), { target: { value: "/remote/typed/auth.json" } });
+  fireEvent.change(screen.getByLabelText("auth.json（可选）"), { target: { value: "" } });
+  await act(async () =>
+    late.resolve({
+      preferences: { revision: 0, defaultAgentId: null, defaultCwd: "/remote/work", onboardingHandled: false },
+      nativeDefaults: {
+        codexConfig: "/remote/.codex/config.toml",
+        codexAuth: "/remote/.codex/auth.json",
+        claudeConfig: "/remote/.claude/settings.json",
+      },
+    }),
+  );
+  expect(screen.getByLabelText("Codex config.toml")).toHaveValue("/remote/typed/config.toml");
+  expect(screen.getByLabelText("auth.json（可选）")).toHaveValue("");
+  expect(bridge.selectRemoteEngineSource).not.toHaveBeenCalled();
+  expect(bridge.previewRemoteEngineImport).not.toHaveBeenCalled();
+  expect(bridge.remoteWorkbenchPreferences).toHaveBeenCalledWith(target);
+  fireEvent.click(screen.getByRole("button", { name: "预览导入" }));
+  await screen.findByRole("heading", { name: "可以导入" });
+  expect(bridge.selectRemoteEngineSource).toHaveBeenCalledWith({
+    ...target,
+    kind: "codex-config",
+    path: "/remote/typed/config.toml",
+  });
+  expect(bridge.previewRemoteEngineImport).toHaveBeenCalledWith({
+    ...target,
+    engine: "codex",
+    configSelectionId: "canonical-grant",
+  });
+  expect(screen.getByLabelText("Codex config.toml")).toHaveValue("/remote/canonical/config.toml");
+  expect(bridge.selectPrimarySource).not.toHaveBeenCalled();
+  expect(bridge.workbenchPreferences).not.toHaveBeenCalled();
+  expect(bridge.confirmRemoteEngineImport).not.toHaveBeenCalled();
 });

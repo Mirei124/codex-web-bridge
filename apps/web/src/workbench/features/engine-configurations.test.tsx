@@ -69,7 +69,7 @@ it("retains the editable draft on known rejection, preserves private URL/key on 
   fireEvent.click(screen.getByRole("button", { name: "已比较，保留草稿" }));
   expect(screen.getByRole("button", { name: "保存配置" })).toBeEnabled();
 });
-it("uses only picker-provided import paths, shows unsupported preview, and keeps drafts across central navigation", async () => {
+it("allows editable paths with picker selection, shows unsupported preview, and keeps drafts across central navigation", async () => {
   const bridge = setup();
   bridge.chooseNativeEngineFile.mockResolvedValue("/fixture/config.toml");
   bridge.previewCodexImport.mockResolvedValue({
@@ -85,13 +85,13 @@ it("uses only picker-provided import paths, shows unsupported preview, and keeps
   page.rerender(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   expect(screen.getByLabelText("配置名称")).toHaveValue("新连接");
   fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
-  expect(screen.getByLabelText("Codex config.toml")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText("Codex config.toml")).not.toHaveAttribute("readonly");
   fireEvent.click(screen.getByRole("button", { name: "选择配置文件" }));
   await waitFor(() => expect(screen.getByLabelText("Codex config.toml")).toHaveValue("/fixture/config.toml"));
   fireEvent.click(screen.getByRole("button", { name: "预览导入" }));
   await screen.findByText("OAuth 暂不支持");
   expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
-  expect(bridge.previewCodexImport).toHaveBeenCalledWith({ configPath: "/fixture/config.toml", authPath: undefined });
+  expect(bridge.previewCodexImport).toHaveBeenCalledWith({ configPath: "/fixture/config.toml" });
 });
 it("does not auto-bind a profile, preserves an explicit pending choice, and ignores old Agent loads", async () => {
   const bridge = setup();

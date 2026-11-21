@@ -102,6 +102,19 @@ export class RemoteEngineConfigurationsAdapter {
     };
     this.configurations = new EngineConfigurationsClient(bridge);
   }
+  defaults() {
+    return this.read(() => this.devices.bridge.remoteWorkbenchPreferences(this.target));
+  }
+  clearSourceGrants() {
+    this.grants.clear();
+  }
+  async authorizeSource(input: { purpose: RemoteEngineSourceKind; path: string }) {
+    const generation = this.generation;
+    const selection = await this.read(() =>
+      this.devices.bridge.selectRemoteEngineSource({ ...this.target, kind: input.purpose, path: input.path }),
+    );
+    return { path: this.select(selection, input.purpose, generation) };
+  }
   connection(connected: boolean, generation: number) {
     if (!connected || generation !== this.generation) this.grants.clear();
     this.connected = connected;

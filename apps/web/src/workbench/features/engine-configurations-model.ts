@@ -1,4 +1,3 @@
-import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
 import { useEffect, useId, useMemo, useSyncExternalStore } from "react";
 import { errorMessage } from "../client";
@@ -18,9 +17,14 @@ export function useEngineConfigurationsModel({
   headingLevel = 1,
   nativeDefaults,
   authorizeSource,
+  onImportSourceChange,
 }: {
   nativeDefaults?: import("@cwb/runtime-core").NativeConfigurationDefaults;
-  authorizeSource?: DesktopBridge["selectPrimarySource"];
+  authorizeSource?: (input: {
+    purpose: import("@cwb/runtime-core").RemoteEngineSourceKind;
+    path: string;
+  }) => Promise<{ path: string }>;
+  onImportSourceChange?: () => void;
   deviceLabel?: string;
   headingLevel?: 1 | 2;
   bridge?: EngineConfigurationsBridge;
@@ -70,13 +74,31 @@ export function useEngineConfigurationsModel({
     setNotice = setter("notice"),
     setLatest = setter("latest"),
     setConfirmDelete = setter("confirmDelete"),
-    setImportEngine = setter("importEngine"),
+    setImportEngineValue = setter("importEngine"),
     setImportPaths = setter("importPaths"),
-    setAuthPath = setter("authPath"),
+    setAuthPathValue = setter("authPath"),
     setPreview = setter("preview"),
     setAuthImport = setter("authImport");
   const configPath = importPaths[importEngine];
-  const setConfigPath = (path: string) => setImportPaths((current) => ({ ...current, [importEngine]: path }));
+  const invalidatePreview = () => {
+    onImportSourceChange?.();
+    if (!client.locked()) setPreview(undefined);
+  };
+  const setImportEngine = (engine: Engine) => {
+    invalidatePreview();
+    setImportEngineValue(engine);
+  };
+  const setConfigPath = (path: string) => {
+    invalidatePreview();
+    setImportPaths((current) => ({ ...current, [importEngine]: path }));
+  };
+  const setAuthPath = (path: string | undefined) => {
+    invalidatePreview();
+    setAuthPathValue(path ?? "");
+  };
+  useEffect(() => {
+    if (nativeDefaults) client.applyNativeDefaults(nativeDefaults);
+  }, [client, nativeDefaults]);
   const refresh = () => client.refresh(),
     operation = (action: () => Promise<void>) => client.operation(action);
   const change = (field: keyof typeof draft, value: string) => client.change(field, value),
@@ -140,5 +162,8 @@ export function useEngineConfigurationsModel({
     current,
     chatgpt,
     locked,
+    originInstanceId: locked
+      ? (state.importOriginInstanceId ?? state.authImport?.originInstanceId ?? state.writeOriginInstanceId)
+      : undefined,
   };
 }

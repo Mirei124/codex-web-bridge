@@ -1,6 +1,6 @@
 import { errorMessage } from "../../client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { RemoteEngineSourceKind } from "@cwb/runtime-core";
+import type { NativeConfigurationDefaults, RemoteEngineSourceKind } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { EngineConfigurations } from "../engine-configurations";
@@ -43,6 +43,23 @@ export function RemoteEngineConfigurations({
     deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot),
     [picker, setPicker] = useState<Picker>(),
     pickerRef = useRef<Picker | undefined>(undefined);
+  const [nativeDefaults, setNativeDefaults] = useState<NativeConfigurationDefaults>();
+  useEffect(() => {
+    let current = true;
+    setNativeDefaults(undefined);
+    if (connected)
+      void adapter.defaults().then(
+        (value) => {
+          if (current && value) setNativeDefaults(value.nativeDefaults);
+        },
+        (error) => {
+          if (current) adapter.configurations.patch("error", errorMessage(error, "无法读取此执行设备的默认来源路径。"));
+        },
+      );
+    return () => {
+      current = false;
+    };
+  }, [adapter, connected, generation]);
   const closePicker = () => {
     const pending = pickerRef.current;
     pickerRef.current = undefined;
@@ -113,6 +130,9 @@ export function RemoteEngineConfigurations({
           )}
           <EngineConfigurations
             client={adapter.configurations}
+            nativeDefaults={nativeDefaults}
+            authorizeSource={(input) => adapter.authorizeSource(input)}
+            onImportSourceChange={() => adapter.clearSourceGrants()}
             active
             ready={ready}
             headingLevel={2}

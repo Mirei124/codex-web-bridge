@@ -1,6 +1,6 @@
 import { IntentStore, knownIntentRejection, intentBlocked, casRevision, inspectIntent } from "../../store/intent-store";
 import { randomId } from "../../random-id";
-import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
 import type {
   EngineConfigurationSummary,
   EngineConfigurationInput,
@@ -8,6 +8,7 @@ import type {
   EngineImportPreview,
   EngineImportReceipt,
   RemoteMutation,
+  NativeConfigurationDefaults,
 } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 export type Engine = "codex" | "claude";
@@ -65,6 +66,7 @@ interface AuthImport {
   path?: string;
   preview?: EngineImportPreview;
   unknown?: boolean;
+  originInstanceId?: string;
 }
 interface State {
   profiles: EngineConfigurationSummary[];
@@ -77,6 +79,7 @@ interface State {
   latest?: EngineConfigurationSummary;
   confirmDelete: boolean;
   uncertain?: EngineConfigurationInput | EngineConfigurationUpdate;
+  writeOriginInstanceId?: string;
   unknownDelete?: { id: string; engine: Engine };
   unknownChecked: boolean;
   importEngine: Engine;
@@ -85,6 +88,7 @@ interface State {
   preview?: EngineImportPreview;
   authImport?: AuthImport;
   importUnknown: boolean;
+  importOriginInstanceId?: string;
   receipt?: EngineImportReceipt;
 }
 /** Drafts, original writes and confirmation proofs remain owned here after the view unmounts. */
@@ -101,6 +105,52 @@ export class EngineConfigurationsClient extends IntentStore<State> {
     importPaths: {},
     importUnknown: false,
   };
+  sourceGeneration = 0;
+  private sourceInstance?: string;
+  private sourceReady = true;
+  connectSource(state: DesktopState) {
+    const changed = !!state.instanceId && state.instanceId !== this.sourceInstance;
+    const ready = state.status === "ready" && !!state.instanceId;
+    if (changed || (!ready && this.sourceReady)) {
+      this.sourceGeneration++;
+      if (changed) {
+        this.sourceInstance = state.instanceId;
+        this.deletedIds.clear();
+        this.draftVersion++;
+      }
+      this.reads++;
+      this.update({
+        unknownChecked: false,
+        importPaths: {},
+        authPath: undefined,
+        ...(!this.state.importUnknown ? { preview: undefined, importOriginInstanceId: undefined } : {}),
+        ...(this.state.authImport && !this.state.authImport.unknown
+          ? {
+              authImport: changed
+                ? undefined
+                : { id: this.state.authImport.id, revision: this.state.authImport.revision },
+            }
+          : {}),
+        ...(changed
+          ? {
+              profiles: [],
+              latest: undefined,
+              ...(!this.locked() ? { draft: fresh(this.state.draft.engine), drafts: {} } : {}),
+            }
+          : {}),
+        ...(changed && this.locked()
+          ? {
+              notice: `原未确认操作仍属于实例 ${this.state.importOriginInstanceId ?? this.state.authImport?.originInstanceId ?? this.state.writeOriginInstanceId ?? "先前实例"}；不会在当前实例重新提交。`,
+            }
+          : {}),
+      });
+    }
+    this.sourceReady = ready;
+  }
+  assertSourceGeneration(generation: number) {
+    if (!this.sourceReady || generation !== this.sourceGeneration)
+      throw Object.assign(Error("执行设备已变化，请重新选择来源后预览。"), { statusCode: 409 });
+  }
   private reads = 0;
   private draftVersion = 0;
   private deletedIds = new Set<string>();
@@ -118,6 +168,19 @@ export class EngineConfigurationsClient extends IntentStore<State> {
       [key]: typeof value === "function" ? (value as (current: State[K]) => State[K])(this.state[key]) : value,
     });
     if (key === "draft") this.draftVersion++;
+  }
+  applyNativeDefaults(value: NativeConfigurationDefaults) {
+    if (this.locked()) return;
+    this.update({
+      importPaths: {
+        codex: this.state.importPaths.codex ?? value.codexConfig,
+        claude: this.state.importPaths.claude ?? value.claudeConfig,
+      },
+      authPath: this.state.authPath ?? value.codexAuth,
+      ...(this.state.authImport && this.state.authImport.path === undefined
+        ? { authImport: { ...this.state.authImport, path: value.codexAuth } }
+        : {}),
+    });
   }
   change(field: keyof Draft, value: string) {
     this.patch("draft", (v) => ({ ...v, [field]: value }));
@@ -159,8 +222,10 @@ export class EngineConfigurationsClient extends IntentStore<State> {
     );
   }
   async refresh() {
-    const ticket = ++this.reads;
+    const ticket = ++this.reads,
+      generation = this.sourceGeneration;
     const incoming = await this.bridge.engineConfigurations();
+    this.assertSourceGeneration(generation);
     const values = incoming
       .filter((value) => !this.deletedIds.has(value.id))
       .map((value) => {
@@ -192,6 +257,8 @@ export class EngineConfigurationsClient extends IntentStore<State> {
     if (intentBlocked(this.state.busy, this.locked()) || this.state.latest) return;
     const submitted = { ...this.state.draft },
       version = this.draftVersion,
+      generation = this.sourceGeneration,
+      originInstanceId = this.sourceInstance,
       chatgpt = this.state.profiles.find((v) => v.id === submitted.id)?.authentication === "chatgpt";
     const authentication =
       chatgpt || submitted.auth === "keep"
@@ -227,10 +294,13 @@ export class EngineConfigurationsClient extends IntentStore<State> {
           "expectedRevision" in payload
             ? await this.bridge.updateEngineConfiguration(payload)
             : await this.bridge.createEngineConfiguration(payload);
+        if (generation !== this.sourceGeneration)
+          throw Error("原实例保存已返回，当前执行设备已变化；请核对原实例记录，不会写入当前编辑。");
         if (result.id !== submitted.id || result.engine !== submitted.engine)
           throw Error("保存回执与原配置身份不一致。");
       } catch (error) {
-        if (!knownRejection(error)) this.update({ uncertain: payload, unknownChecked: false });
+        if (generation !== this.sourceGeneration || !knownRejection(error))
+          this.update({ uncertain: payload, writeOriginInstanceId: originInstanceId, unknownChecked: false });
         else if ((error as { statusCode?: number }).statusCode === 409) {
           const values = await this.refresh();
           this.update({ latest: values.find((v) => v.id === submitted.id) });
@@ -268,12 +338,17 @@ export class EngineConfigurationsClient extends IntentStore<State> {
   }
   async remove() {
     if (intentBlocked(this.state.busy, this.locked())) return;
-    const target = { id: this.state.draft.id, engine: this.state.draft.engine };
+    const target = { id: this.state.draft.id, engine: this.state.draft.engine },
+      generation = this.sourceGeneration,
+      originInstanceId = this.sourceInstance;
     await this.operation(async () => {
       try {
         await this.bridge.deleteEngineConfiguration(target);
+        if (generation !== this.sourceGeneration)
+          throw Error("原实例删除已返回，当前执行设备已变化；请核对原实例记录，不会修改当前列表。");
       } catch (error) {
-        if (!knownRejection(error)) this.update({ unknownDelete: target, unknownChecked: false });
+        if (generation !== this.sourceGeneration || !knownRejection(error))
+          this.update({ unknownDelete: target, writeOriginInstanceId: originInstanceId, unknownChecked: false });
         throw error;
       }
       this.deletedIds.add(target.id);
@@ -291,11 +366,13 @@ export class EngineConfigurationsClient extends IntentStore<State> {
   }
   async checkUnknown() {
     if (!this.state.uncertain && !this.state.unknownDelete) return;
+    const generation = this.sourceGeneration;
     await this.operation(async () => {
       await this.refresh();
+      this.assertSourceGeneration(generation);
       this.update({
         unknownChecked: true,
-        notice: "已读取当前公开列表。私密保存结果不能由摘要推定，请人工核对后结束本次编辑。",
+        notice: `已读取当前实例 ${this.sourceInstance ?? "未标识"} 的公开列表；原操作属于 ${this.state.writeOriginInstanceId ?? "原执行设备"}。当前列表不能证明原实例的私密保存/删除结果，仅可明确放弃此编辑，不会撤销或重发。`,
       });
     });
   }
@@ -325,6 +402,10 @@ export class EngineConfigurationsClient extends IntentStore<State> {
       preview = auth ? intent?.preview : this.state.preview,
       engine = auth ? "codex" : this.state.importEngine;
     if (!preview?.supported) return;
+    const generation = this.sourceGeneration,
+      originInstanceId = this.sourceInstance;
+    if (auth) this.update({ authImport: { ...intent!, originInstanceId } });
+    else this.update({ importOriginInstanceId: originInstanceId });
     await this.operation(async () => {
       try {
         const value = auth
@@ -332,23 +413,40 @@ export class EngineConfigurationsClient extends IntentStore<State> {
           : engine === "claude"
             ? await this.bridge.confirmClaudeImport(preview.id)
             : await this.bridge.confirmCodexImport(preview.id);
+        if (generation !== this.sourceGeneration)
+          throw Error("原导入已发送后执行设备发生变化，请回原设备核对确认记录；不会重发。");
         if (value.engine !== engine || (auth && value.id !== intent!.id)) throw Error("导入回执身份不一致。");
-        await this.acceptImport(value, auth);
+        await this.acceptImport(value, auth, generation);
       } catch (error) {
+        const rejected = generation === this.sourceGeneration && knownRejection(error);
         if (auth)
           this.update({
             authImport: {
               ...intent!,
-              unknown: !knownRejection(error),
-              ...(knownRejection(error) ? { preview: undefined } : {}),
+              originInstanceId,
+              unknown: !rejected,
+              ...(rejected ? { preview: undefined } : {}),
             },
           });
-        else this.update({ importUnknown: !knownRejection(error), ...(!knownRejection(error) ? { preview } : {}) });
+        else
+          this.update({
+            importUnknown: !rejected,
+            importOriginInstanceId: originInstanceId,
+            ...(!rejected ? { preview } : {}),
+          });
         throw error;
       }
     });
   }
-  private async acceptImport(value: EngineConfigurationSummary, auth: boolean) {
+  private async acceptImport(value: EngineConfigurationSummary, auth: boolean, generation = this.sourceGeneration) {
+    this.assertSourceGeneration(generation);
+    try {
+      await this.refresh();
+    } catch (error) {
+      this.assertSourceGeneration(generation);
+      this.update({ error: errorMessage(error, "原导入已确认，暂时无法刷新当前配置列表。") });
+    }
+    this.assertSourceGeneration(generation);
     if (auth) this.update({ authImport: undefined });
     else
       this.update({
@@ -358,11 +456,6 @@ export class EngineConfigurationsClient extends IntentStore<State> {
         drafts: { ...this.state.drafts, [this.state.draft.id]: this.state.draft },
       });
     this.onChanged();
-    try {
-      await this.refresh();
-    } catch (error) {
-      this.update({ error: errorMessage(error, "原导入已确认，暂时无法刷新当前配置列表。") });
-    }
     const current = this.state.profiles.find((v) => v.id === value.id);
     if (auth) {
       const draft = this.state.draft;
@@ -382,8 +475,14 @@ export class EngineConfigurationsClient extends IntentStore<State> {
     const intent = auth ? this.state.authImport : undefined,
       previewId = auth ? intent?.preview?.id : this.state.preview?.id;
     if (!previewId) return;
-    const engine = auth ? "codex" : this.state.importEngine;
+    const engine = auth ? "codex" : this.state.importEngine,
+      generation = this.sourceGeneration;
+    const origin = auth ? intent?.originInstanceId : this.state.importOriginInstanceId;
     await this.operation(async () => {
+      this.assertSourceGeneration(generation);
+      this.update({
+        notice: `正在只读查询实例 ${this.sourceInstance ?? "当前执行设备"}；原确认属于 ${origin ?? "原执行设备"}，不会重新提交。`,
+      });
       const receipt = await inspectIntent(
         {
           engine: engine as Engine,
@@ -392,6 +491,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
         },
         (original) => this.bridge.engineImportReceipt(original),
       );
+      this.assertSourceGeneration(generation);
       if (
         receipt.engine !== engine ||
         receipt.previewId !== previewId ||
@@ -400,7 +500,9 @@ export class EngineConfigurationsClient extends IntentStore<State> {
         throw Error("原确认回执身份不一致。");
       this.update({ receipt });
       if (receipt.state === "not_found") {
-        this.update({ notice: "未查到原确认记录，不能据此认定未提交；请稍后只读核对。" });
+        this.update({
+          notice: `当前查询实例 ${this.sourceInstance ?? "当前执行设备"} 未查到原确认记录（原实例 ${origin ?? "原执行设备"}），不能认定未提交；不会重发。`,
+        });
         return;
       }
       if (receipt.state === "deleted") {
@@ -420,7 +522,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
         await this.refresh();
         return;
       }
-      await this.acceptImport(receipt.configuration, auth);
+      await this.acceptImport(receipt.configuration, auth, generation);
     });
   }
   abandonConfirmation() {

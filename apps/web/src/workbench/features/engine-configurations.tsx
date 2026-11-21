@@ -1,4 +1,6 @@
 import "./engine-configurations/styles.css";
+import SourceInput from "@douyinfe/semi-ui/lib/es/input";
+import SourceButton from "@douyinfe/semi-ui/lib/es/button";
 import { useWorkbenchClients } from "../clients-context";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -64,7 +66,37 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
     current,
     chatgpt,
     locked,
+    originInstanceId,
   } = model;
+  const previewLogin = async (path: string) => {
+    if (!authImport || authImport.unknown) return;
+    const intent = { id: authImport.id, revision: authImport.revision, path };
+    setAuthImport(intent);
+    const generation = client.sourceGeneration;
+    client.assertSourceGeneration(generation);
+    const selected = await authorizeSource?.({ purpose: "codex-auth", path });
+    client.assertSourceGeneration(generation);
+    intent.path = selected?.path ?? path;
+    setAuthImport(intent);
+    try {
+      const preview = await bridge.previewChatgptAuthImport({
+        id: intent.id,
+        expectedRevision: intent.revision,
+        authPath: intent.path,
+      });
+      client.assertSourceGeneration(generation);
+      setAuthImport({ ...intent, preview });
+    } catch (failure) {
+      client.assertSourceGeneration(generation);
+      if ((failure as { statusCode?: number })?.statusCode === 409) {
+        const values = await refresh();
+        client.assertSourceGeneration(generation);
+        setAuthImport(undefined);
+        setLatest(values.find((value) => value.id === intent.id));
+      }
+      throw failure;
+    }
+  };
   if (!active) return null;
   return (
     <section className="engine-configurations" hidden={!active} aria-label="引擎配置">
@@ -89,6 +121,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
           </Button>
         </div>
       </header>
+      {originInstanceId && (
+        <p role="status">原未确认操作所属实例：{originInstanceId}。仅核对原记录，不会在当前实例重发。</p>
+      )}
       <div className="engine-settings-content">
         <p className="muted">配置由应用独立管理。模型与供应商的更改在下一轮执行生效，不影响正在运行的任务。</p>
         {error && (
@@ -181,7 +216,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     }
                     onClick={() => {
                       if (!current) return;
-                      setAuthImport({ id: current.id, revision: current.revision });
+                      setAuthImport({ id: current.id, revision: current.revision, path: nativeDefaults?.codexAuth });
                       setError(undefined);
                       setNotice(undefined);
                     }}
@@ -191,30 +226,19 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   {authImport?.id === draft.id && (
                     <div>
                       <Label htmlFor={`${prefix}-chatgpt-auth-path`}>新的 auth.json</Label>
-                      <Input id={`${prefix}-chatgpt-auth-path`} readOnly value={authImport.path ?? ""} />
-                      {nativeDefaults && authorizeSource && (
-                        <div>
-                          <p className="muted">
-                            建议认证路径：<code>{nativeDefaults.codexAuth}</code>
-                          </p>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={locked || !ready}
-                            onClick={() =>
-                              void operation(async () => {
-                                const selected = await authorizeSource({
-                                  purpose: "codex-auth",
-                                  path: nativeDefaults.codexAuth,
-                                });
-                                setAuthImport({ ...authImport, path: selected.path, preview: undefined });
-                              })
-                            }
-                          >
-                            授权使用建议认证文件
-                          </Button>
-                        </div>
-                      )}
+                      <SourceInput
+                        id={`${prefix}-chatgpt-auth-path`}
+                        value={authImport.path ?? ""}
+                        placeholder={nativeDefaults?.codexAuth}
+                        disabled={locked || !ready}
+                        onChange={(path) => setAuthImport({ ...authImport, path, preview: undefined })}
+                      />
+                      <SourceButton
+                        disabled={locked || !ready || !authImport.path}
+                        onClick={() => void operation(() => previewLogin(authImport.path!))}
+                      >
+                        预览登录导入
+                      </SourceButton>
 
                       <Button
                         type="button"
@@ -224,23 +248,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                           void operation(async () => {
                             const path = await bridge.chooseNativeEngineFile("auth");
                             if (!path) return;
-                            const intent = { id: authImport.id, revision: authImport.revision, path };
-                            setAuthImport(intent);
-                            try {
-                              const preview = await bridge.previewChatgptAuthImport({
-                                id: intent.id,
-                                expectedRevision: intent.revision,
-                                authPath: path,
-                              });
-                              setAuthImport({ ...intent, preview });
-                            } catch (failure) {
-                              if ((failure as { statusCode?: number })?.statusCode === 409) {
-                                const values = await refresh();
-                                setAuthImport(undefined);
-                                setLatest(values.find((value) => value.id === intent.id));
-                              }
-                              throw failure;
-                            }
+                            await previewLogin(path);
                           })
                         }
                       >
@@ -543,34 +551,13 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 <Label htmlFor={`${prefix}-native-config-path`}>
                   {importEngine === "claude" ? "Claude settings.json" : "Codex config.toml"}
                 </Label>
-                <Input id={`${prefix}-native-config-path`} readOnly value={configPath ?? ""} />
-                {nativeDefaults && authorizeSource && (
-                  <div>
-                    <p className="muted">
-                      建议路径（执行用户）：
-                      <code>
-                        {importEngine === "claude" ? nativeDefaults.claudeConfig : nativeDefaults.codexConfig}
-                      </code>
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={busy || importUnknown || !ready}
-                      onClick={() =>
-                        void operation(async () => {
-                          const selected = await authorizeSource({
-                            purpose: importEngine === "claude" ? "claude-config" : "codex-config",
-                            path: importEngine === "claude" ? nativeDefaults.claudeConfig : nativeDefaults.codexConfig,
-                          });
-                          setConfigPath(selected.path);
-                          setPreview(undefined);
-                        })
-                      }
-                    >
-                      授权使用建议配置文件
-                    </Button>
-                  </div>
-                )}
+                <SourceInput
+                  id={`${prefix}-native-config-path`}
+                  value={configPath ?? ""}
+                  placeholder={importEngine === "claude" ? nativeDefaults?.claudeConfig : nativeDefaults?.codexConfig}
+                  disabled={busy || importUnknown || !ready}
+                  onChange={setConfigPath}
+                />
 
                 <Button
                   type="button"
@@ -594,31 +581,13 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
               {importEngine === "codex" && (
                 <div className="field">
                   <Label htmlFor={`${prefix}-native-auth-path`}>auth.json（可选）</Label>
-                  <Input id={`${prefix}-native-auth-path`} readOnly value={authPath ?? ""} />
-                  {nativeDefaults && authorizeSource && (
-                    <div>
-                      <p className="muted">
-                        建议认证路径：<code>{nativeDefaults.codexAuth}</code>
-                      </p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={busy || importUnknown || !ready}
-                        onClick={() =>
-                          void operation(async () => {
-                            const selected = await authorizeSource({
-                              purpose: "codex-auth",
-                              path: nativeDefaults.codexAuth,
-                            });
-                            setAuthPath(selected.path);
-                            setPreview(undefined);
-                          })
-                        }
-                      >
-                        授权使用建议认证文件
-                      </Button>
-                    </div>
-                  )}
+                  <SourceInput
+                    id={`${prefix}-native-auth-path`}
+                    value={authPath ?? ""}
+                    placeholder={nativeDefaults?.codexAuth}
+                    disabled={busy || importUnknown || !ready}
+                    onChange={setAuthPath}
+                  />
 
                   <div className="form-actions">
                     <Button
@@ -659,11 +628,31 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 disabled={!configPath || busy || importUnknown || !ready}
                 onClick={() =>
                   void operation(async () => {
-                    setPreview(
+                    const generation = client.sourceGeneration;
+                    client.assertSourceGeneration(generation);
+                    const selected = await authorizeSource?.({
+                      purpose: importEngine === "claude" ? "claude-config" : "codex-config",
+                      path: configPath!,
+                    });
+                    client.assertSourceGeneration(generation);
+                    const selectedConfig = selected?.path ?? configPath!;
+                    let selectedAuth = authPath || undefined;
+                    if (importEngine === "codex" && selectedAuth) {
+                      const selection = await authorizeSource?.({ purpose: "codex-auth", path: selectedAuth });
+                      client.assertSourceGeneration(generation);
+                      selectedAuth = selection?.path ?? selectedAuth;
+                    }
+                    client.patch("importPaths", (current) => ({ ...current, [importEngine]: selectedConfig }));
+                    client.patch("authPath", selectedAuth ?? "");
+                    const preview =
                       importEngine === "claude"
-                        ? await bridge.previewClaudeImport({ configPath: configPath! })
-                        : await bridge.previewCodexImport({ configPath: configPath!, authPath }),
-                    );
+                        ? await bridge.previewClaudeImport({ configPath: selectedConfig })
+                        : await bridge.previewCodexImport({
+                            configPath: selectedConfig,
+                            ...(selectedAuth ? { authPath: selectedAuth } : {}),
+                          });
+                    client.assertSourceGeneration(generation);
+                    setPreview(preview);
                   })
                 }
               >

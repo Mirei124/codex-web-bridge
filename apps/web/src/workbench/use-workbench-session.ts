@@ -5,8 +5,15 @@ import { useWorkbenchClients } from "./clients-context";
 import { primaryTraceSource } from "./features/traces/sources";
 
 export function useWorkbenchSession(bridge: DesktopBridge) {
-  const { preferencesClient, quickClient, agentSetupClient, titlesClient, projectClient, resourceClient } =
-    useWorkbenchClients();
+  const {
+    preferencesClient,
+    quickClient,
+    agentSetupClient,
+    titlesClient,
+    projectClient,
+    resourceClient,
+    engineConfigurationsClient,
+  } = useWorkbenchClients();
   const titlesInstance = useRef<string | undefined>(undefined);
   const { desktop, snapshot, error, refresh } = useWorkbench(bridge);
   const traceSource = useMemo(
@@ -17,6 +24,7 @@ export function useWorkbenchSession(bridge: DesktopBridge) {
   useEffect(() => projectClient.start(), [projectClient]);
   useEffect(() => resourceClient.start(), [resourceClient]);
   useEffect(() => preferencesClient.connect(desktop), [preferencesClient, desktop]);
+  useEffect(() => engineConfigurationsClient.connectSource(desktop), [engineConfigurationsClient, desktop]);
   useEffect(() => {
     quickClient.connect(desktop);
     agentSetupClient.connect(desktop);

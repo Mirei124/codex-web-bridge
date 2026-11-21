@@ -71,3 +71,7 @@ B1c 对比度小修：文件行使用 Semi 原生 type=tertiary，保留既有�
 U1①默认picker目录：已实现，root独立验收pending。Server按purpose默认.codex/.claude，Claude MCP保留home；仅隐式默认缺失/非目录退回同一执行用户home，显式路径/cursor不覆盖。Electron原生选择器以对应本机目录为defaultPath并显示隐藏文件；cwd/skill/SSH/server-package不套用。sources/native helper3测试、broker+sources11测试、server/desktop类型检查绿；真实RuntimeService HTTP API隔离HOME的5种purpose与缺目录/显式错误共7检查通过，无内容泄漏、无授权/导入。证据 `/tmp/cwb-semi-u1/default-source-api-evidence.json`，复跑 `HOME=/tmp/cwb-semi-u1/home node /tmp/cwb-semi-u1/default-source-api.mjs`（脚本只操作自身/tmp数据，正常关闭Server）。Electron原生选择器实际OS验证仍pending，不用helper测试冒充。U1②及S2范围见[下一批方案](semi-u1-s2-plan.md)，S2暂不编码。
 
 U5最新裁定：项目默认名称使用所选目录basename，允许人工覆盖；不调用模型自动总结项目名称。后续只复用现有改名/校验，此批不提前实现。
+
+U1②导入界面/远端接线：已实现，root独立验收pending。三处建议块改Semi可编辑默认路径/placeholder，正常preview动作取得purpose授权、使用canonical回执path；空auth不读不授权。remote复用自身defaults/select与selectionId，不借primary路径。补primary长期驻留编辑器instance隔离：清旧路径、非unknown登录目标/catalog/deleted IDs，旧在途read/save/delete/preview/confirm/receipt不得写新scope；unknown保留原请求与origin，只读恢复允许重启后人工查原receipt、不重发，not_found仍unknown。相关38测试、完整Web404/0、Webtypecheck、fresh production/provenance/notices已验证。真实隔离入口18984及证据见[U1验证](semi-u1-validation.md)，native OS仍pending。此批结束后不扩S2生产代码；后续先给逐会话/逐次model-effort冻结/重试/目录/双引擎最小方案供root审查。
+
+root已独立18984验证U1②Dashboard路径/清空auth/select→preview→独立confirm→catalog与errors，并允许提交；详情见验证文档。真实远端新流程与原生OS选择窗口仍未独立实测，不宣称U1全路径验收。最终provenance/notices契约11/11绿。

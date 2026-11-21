@@ -115,3 +115,41 @@ it("keeps catalogs and private edits device-scoped and rejects old-generation re
   expect(f.client.getState().profiles).toEqual([]);
   expect(f.bridge.engineConfigurations).not.toHaveBeenCalled();
 });
+
+it("authorizes a typed remote source before preview and rejects a late selection after reconnect", async () => {
+  const f = fixture();
+  const selected = {
+    ...target,
+    kind: "codex-config" as const,
+    path: "/remote/.codex/config.toml",
+    selectionId: "typed-grant",
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  };
+  f.bridge.selectRemoteEngineSource.mockResolvedValue(selected);
+  f.bridge.previewRemoteEngineImport.mockResolvedValue({
+    id: "preview",
+    supported: true,
+    authentication: "api-key",
+    issues: [],
+    exclusions: [],
+  });
+  await f.adapter.authorizeSource({ purpose: "codex-config", path: selected.path });
+  await f.client.bridge.previewCodexImport({ configPath: selected.path });
+  expect(f.bridge.previewRemoteEngineImport).toHaveBeenCalledWith({
+    ...target,
+    engine: "codex",
+    configSelectionId: "typed-grant",
+  });
+  const late = deferred<typeof selected>();
+  f.bridge.selectRemoteEngineSource.mockReturnValue(late.promise);
+  const selecting = f.adapter.authorizeSource({ purpose: "codex-config", path: selected.path });
+  await flush();
+  f.adapter.connection(false, 2);
+  f.adapter.connection(true, 2);
+  late.resolve(selected);
+  await expect(selecting).rejects.toMatchObject({ statusCode: 409 });
+  await expect(f.client.bridge.previewCodexImport({ configPath: selected.path })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  expect(f.bridge.previewRemoteEngineImport).toHaveBeenCalledOnce();
+});

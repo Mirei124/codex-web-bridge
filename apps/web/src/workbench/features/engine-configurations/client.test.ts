@@ -226,3 +226,182 @@ it("submits an explicit Claude Bearer credential without converting its kind or 
     authentication: { kind: "bearer", key: "fixture-private-token" },
   });
 });
+
+it("fills only untouched native paths and preserves cleared auth and unknown confirmation proofs", async () => {
+  const f = await fixture();
+  f.client.patch("importPaths", { codex: "/typed/config.toml" });
+  f.client.patch("authPath", "");
+  const defaults = {
+    codexConfig: "/default/.codex/config.toml",
+    codexAuth: "/default/.codex/auth.json",
+    claudeConfig: "/default/.claude/settings.json",
+  };
+  f.client.applyNativeDefaults(defaults);
+  expect(f.client.getState().importPaths).toEqual({ codex: "/typed/config.toml", claude: defaults.claudeConfig });
+  expect(f.client.getState().authPath).toBe("");
+  f.client.patch("importUnknown", true);
+  f.client.patch("preview", {
+    id: "original-preview",
+    supported: true,
+    authentication: "api-key",
+    issues: [],
+    exclusions: [],
+  });
+  f.client.applyNativeDefaults({ ...defaults, codexAuth: "/late/auth.json" });
+  expect(f.client.getState().preview?.id).toBe("original-preview");
+  expect(f.bridge.confirmCodexImport).not.toHaveBeenCalled();
+});
+it("isolates primary source paths and login targets across instances while retaining unknown proof ownership", async () => {
+  const f = await fixture();
+  f.client.connectSource({ status: "ready", instanceId: "server-one" });
+  await f.client.refresh();
+  f.client.select(summary);
+  f.client.patch("importPaths", { codex: "/one/config.toml" });
+  f.client.patch("authImport", { id: summary.id, revision: 1, path: "/one/auth.json" });
+  f.client.patch("preview", { id: "old-read", supported: true, authentication: "api-key", issues: [], exclusions: [] });
+  const generation = f.client.sourceGeneration;
+  f.client.connectSource({ status: "ready", instanceId: "server-two" });
+  expect(f.client.getState().importPaths).toEqual({});
+  expect(f.client.getState().preview).toBeUndefined();
+  expect(f.client.getState().authImport).toBeUndefined();
+  expect(f.client.getState().profiles).toEqual([]);
+  expect(f.client.getState().draft.revision).toBeUndefined();
+  expect(() => f.client.assertSourceGeneration(generation)).toThrow();
+  const preview = {
+    id: "original-confirm",
+    supported: true,
+    authentication: "api-key" as const,
+    issues: [],
+    exclusions: [],
+  };
+  f.client.patch("preview", preview);
+  f.bridge.confirmCodexImport.mockRejectedValue(Error("ack lost"));
+  await f.client.confirmImport();
+  expect(f.client.getState().importOriginInstanceId).toBe("server-two");
+  f.client.connectSource({ status: "ready", instanceId: "server-three" });
+  expect(f.client.getState().preview).toEqual(preview);
+  expect(f.client.getState().importUnknown).toBe(true);
+  expect(f.client.getState().importOriginInstanceId).toBe("server-two");
+  await f.client.confirmImport();
+  expect(f.bridge.confirmCodexImport).toHaveBeenCalledOnce();
+  expect(f.bridge.engineImportReceipt).toHaveBeenCalledWith({ engine: "codex", previewId: "original-confirm" });
+});
+it("fences late primary catalog and save responses, retaining the original write for manual review", async () => {
+  const f = await fixture();
+  f.client.connectSource({ status: "ready", instanceId: "one" });
+  await f.client.refresh();
+  f.client.select(summary);
+  const oldRead = deferred<EngineConfigurationSummary[]>(),
+    oldSave = deferred<EngineConfigurationSummary>();
+  f.bridge.engineConfigurations.mockReturnValueOnce(oldRead.promise);
+  const reading = f.client.refresh();
+  f.bridge.updateEngineConfiguration.mockReturnValue(oldSave.promise);
+  f.client.change("name", "old server draft");
+  const saving = f.client.save();
+  f.client.connectSource({ status: "ready", instanceId: "two" });
+  oldRead.resolve([{ ...summary, name: "old catalog" }]);
+  await expect(reading).rejects.toMatchObject({ statusCode: 409 });
+  oldSave.resolve({ ...summary, revision: 2, name: "old server draft" });
+  await saving;
+  expect(f.client.getState().profiles).toEqual([]);
+  expect(f.client.getState().draft.revision).toBeUndefined();
+  expect(f.client.getState().uncertain).toMatchObject({ id: summary.id, name: "old server draft" });
+  expect(f.client.getState().writeOriginInstanceId).toBe("one");
+  await f.client.save();
+  expect(f.bridge.updateEngineConfiguration).toHaveBeenCalledOnce();
+});
+it("clears deleted IDs across primary instances and fences a late delete response", async () => {
+  const f = await fixture();
+  f.client.connectSource({ status: "ready", instanceId: "one" });
+  await f.client.refresh();
+  f.client.select(summary);
+  await f.client.remove();
+  expect(f.client.getState().profiles).toEqual([]);
+  f.client.connectSource({ status: "ready", instanceId: "two" });
+  await f.client.refresh();
+  expect(f.client.getState().profiles).toEqual([summary]);
+  f.client.select(summary);
+  const deletion = deferred<void>();
+  f.bridge.deleteEngineConfiguration.mockReturnValue(deletion.promise);
+  const removing = f.client.remove();
+  f.client.connectSource({ status: "ready", instanceId: "three" });
+  await f.client.refresh();
+  deletion.resolve();
+  await removing;
+  expect(f.client.getState().profiles).toEqual([summary]);
+  expect(f.client.getState().unknownDelete).toEqual({ id: summary.id, engine: "codex" });
+  expect(f.client.getState().writeOriginInstanceId).toBe("two");
+});
+it("does not apply a late receipt to the new scope and can manually query the original persistent proof after restart", async () => {
+  const f = await fixture();
+  f.client.connectSource({ status: "ready", instanceId: "original" });
+  const preview = {
+    id: "original-preview",
+    supported: true,
+    authentication: "api-key" as const,
+    issues: [],
+    exclusions: [],
+  };
+  f.client.patch("preview", preview);
+  f.bridge.confirmCodexImport.mockRejectedValue(Error("lost ack"));
+  await f.client.confirmImport();
+  const receipt = deferred<Awaited<ReturnType<typeof f.bridge.engineImportReceipt>>>();
+  f.bridge.engineImportReceipt.mockReturnValueOnce(receipt.promise);
+  const checking = f.client.checkImport();
+  f.client.connectSource({ status: "ready", instanceId: "restarted" });
+  f.bridge.engineConfigurations.mockResolvedValue([summary]);
+  await f.client.refresh();
+  receipt.resolve({
+    state: "deleted",
+    engine: "codex",
+    previewId: preview.id,
+    reference: { id: summary.id, revision: 1 },
+  });
+  await checking;
+  expect(f.client.getState().profiles).toEqual([summary]);
+  expect(f.client.getState().importUnknown).toBe(true);
+  expect(f.client.getState().preview).toEqual(preview);
+  expect(f.client.getState().importOriginInstanceId).toBe("original");
+  f.bridge.engineImportReceipt.mockResolvedValue({ state: "not_found", engine: "codex", previewId: preview.id });
+  await f.client.checkImport();
+  expect(f.client.getState().importUnknown).toBe(true);
+  expect(f.client.getState().notice).toContain("restarted");
+  expect(f.client.getState().notice).toContain("original");
+  expect(f.bridge.confirmCodexImport).toHaveBeenCalledOnce();
+});
+it("does not finish an old private write using a public catalog that arrived across a scope change", async () => {
+  const f = await fixture();
+  f.client.connectSource({ status: "ready", instanceId: "original" });
+  await f.client.refresh();
+  f.client.select(summary);
+  f.bridge.updateEngineConfiguration.mockRejectedValue(Error("lost"));
+  await f.client.save();
+  const oldRead = deferred<EngineConfigurationSummary[]>();
+  f.bridge.engineConfigurations.mockReturnValueOnce(oldRead.promise);
+  const checking = f.client.checkUnknown();
+  f.client.connectSource({ status: "ready", instanceId: "other" });
+  oldRead.resolve([summary]);
+  await checking;
+  f.client.finishUnknown();
+  expect(f.client.getState().unknownChecked).toBe(false);
+  expect(f.client.getState().uncertain).toBeDefined();
+  expect(f.client.getState().writeOriginInstanceId).toBe("original");
+  expect(f.bridge.updateEngineConfiguration).toHaveBeenCalledOnce();
+});
+it("restores an in-flight confirmation's original instance when its acknowledgement crosses a scope change", async () => {
+  const f = await fixture();
+  f.client.connectSource({ status: "ready", instanceId: "original" });
+  const preview = { id: "in-flight", supported: true, authentication: "api-key" as const, issues: [], exclusions: [] };
+  f.client.patch("preview", preview);
+  const late = deferred<EngineConfigurationSummary>();
+  f.bridge.confirmCodexImport.mockReturnValue(late.promise);
+  const confirming = f.client.confirmImport();
+  f.client.connectSource({ status: "ready", instanceId: "other" });
+  late.resolve(summary);
+  await confirming;
+  expect(f.client.getState().importUnknown).toBe(true);
+  expect(f.client.getState().preview).toEqual(preview);
+  expect(f.client.getState().importOriginInstanceId).toBe("original");
+  expect(f.client.getState().profiles).toEqual([]);
+  expect(f.bridge.confirmCodexImport).toHaveBeenCalledOnce();
+});
