@@ -1,0 +1,74 @@
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--secondary);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--secondary);
+  --color-accent-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-nav: var(--nav);
+  --color-rail: var(--rail);
+  --color-subtle: var(--subtle);
+  --color-card: var(--background);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--background);
+  --color-popover-foreground: var(--foreground);
+  --color-design-card: var(--design-card);
+  --color-design-divider: var(--design-divider);
+  --spacing-workbench-rail: var(--workbench-rail-width);
+  --spacing-workbench-sidebar: var(--workbench-sidebar-width);
+  --spacing-native-browser-boundary: var(--native-browser-boundary);
+  --spacing-conversation-reading: var(--conversation-reading-width);
+}
+:root {
+  /* Design-reference palette; existing semantic surfaces retain their rendered values. */
+  --design-card: #f3f4f6;
+  --design-divider: #e5e7eb;
+  --workbench-rail-width: 50px;
+  --workbench-sidebar-width: 260px;
+  /* Matches BROWSER_WORKSPACE_NAV_WIDTH; this is not the ordinary sidebar width. */
+  --native-browser-boundary: 246px;
+  --conversation-reading-width: 760px;
+  --destructive-foreground: #fff;
+  --shadow-card: #00000006;
+  --shadow-control: #0000000d;
+  --agent-avatar: #bd8750;
+  --status-waiting: #b48a43;
+  --status-running: #4a8b69;
+  --background: #fff;
+  --foreground: #242529;
+  --primary: #354f85;
+  --primary-foreground: #fff;
+  --secondary: #eef0f3;
+  --muted-foreground: #646872;
+  --border: #e3e5e9;
+  --input: #a4a8b1;
+  --ring: #5274b8;
+  --destructive: #ad3b41;
+  --nav: #faf9f6;
+  --rail: #f1f2f4;
+  --subtle: #fafafb;
+}
+:root.dark {
+  --background: #202226;
+  --foreground: var(--design-divider);
+  --primary: #b4c8ee;
+  --primary-foreground: #1a2d4a;
+  --secondary: #30333a;
+  --muted-foreground: #a9aeb8;
+  --border: #3b3f47;
+  --input: #707782;
+  --ring: #a5bce7;
+  --destructive: #ec999e;
+  --nav: #27292e;
+  --rail: #202226;
+  --subtle: #25272c;
+}

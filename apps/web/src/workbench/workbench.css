@@ -1,39 +1,10 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities);
+@import "./tokens.css";
 @source "./**/*.tsx";
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--foreground);
-  --color-muted: var(--secondary);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--secondary);
-  --color-accent-foreground: var(--foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: #fff;
-}
 :root {
   color-scheme: light;
-  --background: #fff;
-  --foreground: #242529;
-  --primary: #354f85;
-  --primary-foreground: #fff;
-  --secondary: #eef0f3;
-  --muted-foreground: #646872;
-  --border: #e3e5e9;
-  --input: #a4a8b1;
-  --ring: #5274b8;
-  --destructive: #ad3b41;
-  --nav: #faf9f6;
-  --rail: #f1f2f4;
-  --subtle: #fafafb;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans CJK SC", sans-serif;
   font-size: 14px;
   line-height: 1.6;
@@ -43,19 +14,6 @@
 }
 :root.dark {
   color-scheme: dark;
-  --background: #202226;
-  --foreground: #e5e7eb;
-  --primary: #b4c8ee;
-  --primary-foreground: #1a2d4a;
-  --secondary: #30333a;
-  --muted-foreground: #a9aeb8;
-  --border: #3b3f47;
-  --input: #707782;
-  --ring: #a5bce7;
-  --destructive: #ec999e;
-  --nav: #27292e;
-  --rail: #202226;
-  --subtle: #25272c;
 }
 body {
   margin: 0;
@@ -95,7 +53,7 @@ p {
   flex-direction: column;
   min-height: 0;
   overflow: clip;
-  width: 260px;
+  width: var(--workbench-sidebar-width);
   flex-shrink: 0;
   background: var(--nav);
   border-right: 1px solid var(--border);
@@ -116,7 +74,7 @@ p {
   display: flex;
   flex-direction: column;
   align-items: center;
-  flex: 0 0 50px;
+  flex: 0 0 var(--workbench-rail-width);
   min-height: 0;
   padding-block: 12px;
   gap: 6px;
@@ -293,7 +251,7 @@ p {
 }
 .agent-nav-item.selected {
   background: var(--background);
-  box-shadow: 0 1px 3px #00000006;
+  box-shadow: 0 1px 3px var(--shadow-card);
 }
 .agent-avatar {
   height: 30px;
@@ -362,7 +320,7 @@ p {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #bd8750;
+  background: var(--agent-avatar);
 }
 .nav-empty {
   padding: 12px 10px;
@@ -396,12 +354,12 @@ p {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #b48a43;
+  background: var(--status-waiting);
   flex-shrink: 0;
   display: inline-block;
 }
 .connection-dot.connected {
-  background: #4a8b69;
+  background: var(--status-running);
 }
 .workspace-body {
   flex: 1;
@@ -564,7 +522,7 @@ p {
 .message-scroll {
   flex: 1;
   overflow: auto;
-  padding: 26px max(24px, calc((100% - 760px) / 2));
+  padding: 26px max(24px, calc((100% - var(--conversation-reading-width)) / 2));
   overscroll-behavior: contain;
   scroll-behavior: auto;
 }
@@ -638,7 +596,7 @@ p {
 }
 .composer {
   border-top: 1px solid var(--border);
-  padding: 16px max(24px, calc((100% - 760px) / 2)) 18px;
+  padding: 16px max(24px, calc((100% - var(--conversation-reading-width)) / 2)) 18px;
   display: grid;
   gap: 8px;
 }
@@ -1528,7 +1486,7 @@ p {
   background: transparent;
   color: inherit;
   font: inherit;
-  box-shadow: 0 1px 2px #0000000d;
+  box-shadow: 0 1px 2px var(--shadow-control);
 }
 .cron-select:focus-visible {
   outline: 2px solid var(--ring);
@@ -2811,7 +2769,7 @@ p {
 
 /* Keep the DOM navigation and main-owned browser reservation identical at every desktop width. */
 .browser-workbench .workspace-nav {
-  width: calc(var(--workspace-nav-width, 246px) - 50px);
+  width: calc(var(--workspace-nav-width, var(--native-browser-boundary)) - var(--workbench-rail-width));
 }
 .browser-heading p {
   overflow-wrap: anywhere;
@@ -3667,7 +3625,7 @@ p {
 }
 @media (min-width: 1101px) {
   .workspace-nav {
-    width: 260px;
+    width: var(--workbench-sidebar-width);
   }
   .workbench:not(.browser-workbench) > .workspace-body {
     margin: 0;
@@ -3707,7 +3665,7 @@ p {
 }
 @media (max-width: 760px) {
   .workbench:not(.browser-workbench) > .workspace-nav {
-    width: min(260px, calc(100vw - 50px));
+    width: min(var(--workbench-sidebar-width), calc(100vw - var(--workbench-rail-width)));
   }
   .workbench:not(.browser-workbench):not(.navigation-collapsed) > .workspace-body {
     display: none;
