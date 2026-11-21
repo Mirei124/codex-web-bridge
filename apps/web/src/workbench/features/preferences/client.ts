@@ -1,7 +1,13 @@
 import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
 import type { WorkbenchPreferences, WorkbenchPreferencesUpdate, NativeConfigurationDefaults } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
-import { knownRejection } from "../engine-configurations/client";
+import {
+  IntentStore,
+  canFinishUnknown,
+  casRevision,
+  intentBlocked,
+  knownIntentRejection,
+} from "../../store/intent-store";
 type Draft = Omit<WorkbenchPreferences, "revision">;
 interface State {
   value?: WorkbenchPreferences;
@@ -22,9 +28,8 @@ const draftOf = ({ defaultAgentId, defaultCwd, onboardingHandled }: WorkbenchPre
   onboardingHandled,
 });
 /** Preferences and original uncertain writes survive page navigation, scoped to one Server instance. */
-export class PreferencesClient {
-  private state: State = { busy: false, loading: false, unknown: false, checked: false };
-  private listeners = new Set<() => void>();
+export class PreferencesClient extends IntentStore<State> {
+  protected state: State = { busy: false, loading: false, unknown: false, checked: false };
   private instance?: string;
   private generation = 0;
   private reads = 0;
@@ -32,17 +37,8 @@ export class PreferencesClient {
   private ready = false;
   constructor(
     readonly bridge: Pick<DesktopBridge, "workbenchPreferences" | "saveWorkbenchPreferences" | "chooseDirectory">,
-  ) {}
-  getState = () => this.state;
-  subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-  private set(patch: Partial<State>) {
-    this.state = { ...this.state, ...patch };
-    for (const listener of this.listeners) listener();
+  ) {
+    super();
   }
   connect(state: DesktopState) {
     const next = state.instanceId;
@@ -52,7 +48,7 @@ export class PreferencesClient {
       this.reads++;
       this.edits++;
       this.state = { busy: false, loading: false, unknown: false, checked: false };
-      this.set({});
+      this.update({});
     }
     const wasReady = this.ready;
     this.ready = state.status === "ready" && !!next;
@@ -61,21 +57,21 @@ export class PreferencesClient {
   change(patch: Partial<Draft>) {
     if (!this.state.draft) return;
     this.edits++;
-    this.set({ draft: { ...this.state.draft, ...patch } });
+    this.update({ draft: { ...this.state.draft, ...patch } });
   }
   async refresh() {
     if (!this.ready) return;
     const generation = this.generation,
       read = ++this.reads,
       edits = this.edits;
-    this.set({ loading: true, checked: false });
+    this.update({ loading: true, checked: false });
     try {
       const value = await this.bridge.workbenchPreferences();
       if (generation !== this.generation || read !== this.reads) return;
       const clean =
         !this.state.draft ||
         JSON.stringify(this.state.draft) === JSON.stringify(this.state.baseline && draftOf(this.state.baseline));
-      this.set({
+      this.update({
         value: value.preferences,
         nativeDefaults: value.nativeDefaults,
         loading: false,
@@ -87,26 +83,27 @@ export class PreferencesClient {
       });
     } catch (error) {
       if (generation === this.generation && read === this.reads)
-        this.set({ loading: false, readError: errorMessage(error, "无法读取工作台默认设置") });
+        this.update({ loading: false, readError: errorMessage(error, "无法读取工作台默认设置") });
     }
   }
   async save(patch?: Partial<Draft>, savedDefaults = false) {
-    if (!this.ready || this.state.busy || this.state.unknown || !this.state.baseline || !this.state.draft) return;
+    if (!this.ready || intentBlocked(this.state.busy, this.state.unknown) || !this.state.baseline || !this.state.draft)
+      return;
     if (patch) this.change(patch);
     const input = {
       ...(savedDefaults ? draftOf(this.state.baseline) : this.state.draft),
       ...patch,
-      expectedRevision: this.state.baseline.revision,
+      ...casRevision(this.state.baseline.revision),
     };
     const generation = this.generation,
       edits = this.edits;
     this.reads++;
-    this.set({ busy: true, submitted: input, error: undefined, checked: false });
+    this.update({ busy: true, submitted: input, error: undefined, checked: false });
     try {
       const saved = await this.bridge.saveWorkbenchPreferences(input);
       if (generation !== this.generation) return;
       this.reads++;
-      this.set({
+      this.update({
         busy: false,
         submitted: undefined,
         value: saved,
@@ -116,8 +113,8 @@ export class PreferencesClient {
     } catch (error) {
       if (generation !== this.generation) return;
       this.reads++;
-      const unknown = !knownRejection(error);
-      this.set({
+      const unknown = !knownIntentRejection(error);
+      this.update({
         busy: false,
         unknown,
         submitted: unknown ? input : undefined,
@@ -131,24 +128,26 @@ export class PreferencesClient {
     }
   }
   useLatest() {
-    if (this.state.busy || this.state.unknown || !this.state.value) return;
+    if (intentBlocked(this.state.busy, this.state.unknown) || !this.state.value) return;
     this.reads++;
     this.edits++;
-    this.set({ baseline: this.state.value, draft: draftOf(this.state.value), error: undefined, loading: false });
+    this.update({ baseline: this.state.value, draft: draftOf(this.state.value), error: undefined, loading: false });
   }
   finishUnknown() {
-    if (!this.state.unknown || !this.state.checked || this.state.loading || !this.state.value) return;
+    // Preferences have no request identity/receipt: only an explicit completed read unlocks the editor.
+    if (!canFinishUnknown(this.state.unknown, this.state.checked, false, this.state.loading) || !this.state.value)
+      return;
     this.reads++;
-    this.set({ unknown: false, submitted: undefined, baseline: this.state.value, error: undefined, checked: false });
+    this.update({ unknown: false, submitted: undefined, baseline: this.state.value, error: undefined, checked: false });
   }
   async chooseDirectory() {
-    if (!this.ready || this.state.busy || this.state.unknown) return;
+    if (!this.ready || intentBlocked(this.state.busy, this.state.unknown)) return;
     const generation = this.generation;
     try {
       const cwd = await this.bridge.chooseDirectory();
       if (generation === this.generation && cwd) this.change({ defaultCwd: cwd });
     } catch (error) {
-      if (generation === this.generation) this.set({ error: errorMessage(error, "无法选择默认工作目录") });
+      if (generation === this.generation) this.update({ error: errorMessage(error, "无法选择默认工作目录") });
     }
   }
 }
