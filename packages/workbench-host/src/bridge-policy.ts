@@ -13,7 +13,12 @@ export function trustedFrame(
   expectedWebContentsId: number,
   senderId: number,
 ): boolean {
-  return !!frame && frame.parent === null && frame.url === applicationUrl && senderId === expectedWebContentsId;
+  return (
+    !!frame &&
+    frame.parent === null &&
+    frame.url.split("#", 1)[0] === applicationUrl &&
+    senderId === expectedWebContentsId
+  );
 }
 const identifier = (value: unknown): string => {
   if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(value))

@@ -29,6 +29,13 @@ import {
 describe("desktop capability policy", () => {
   it("accepts only the exact application main frame from the owned webContents", () => {
     expect(trustedFrame({ url: applicationUrl, parent: null }, 1, 1)).toBe(true);
+    expect(trustedFrame({ url: applicationUrl + "#/welcome", parent: null }, 1, 1)).toBe(true);
+    expect(trustedFrame({ url: applicationUrl + "#/settings", parent: null }, 1, 1)).toBe(true);
+    expect(trustedFrame({ url: applicationUrl + "?other#/welcome", parent: null }, 1, 1)).toBe(false);
+    expect(trustedFrame({ url: "cwb://other/index.html#/welcome", parent: null }, 1, 1)).toBe(false);
+    expect(trustedFrame({ url: "cwb://workbench/other.html#/welcome", parent: null }, 1, 1)).toBe(false);
+    expect(trustedFrame({ url: applicationUrl + "#/welcome", parent: {} }, 1, 1)).toBe(false);
+    expect(trustedFrame({ url: applicationUrl + "#/welcome", parent: null }, 1, 2)).toBe(false);
     expect(trustedFrame({ url: applicationUrl, parent: {} }, 1, 1)).toBe(false);
     expect(trustedFrame({ url: "https://example.com", parent: null }, 1, 1)).toBe(false);
     expect(trustedFrame({ url: applicationUrl + "?other", parent: null }, 1, 1)).toBe(false);
