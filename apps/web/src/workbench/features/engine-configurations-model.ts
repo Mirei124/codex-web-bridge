@@ -1,0 +1,144 @@
+import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type { EngineConfigurationSummary } from "@cwb/runtime-core";
+import { useEffect, useId, useMemo, useSyncExternalStore } from "react";
+import { errorMessage } from "../client";
+
+import {
+  EngineConfigurationsClient,
+  type Engine,
+  type EngineConfigurationsBridge,
+} from "./engine-configurations/client";
+export function useEngineConfigurationsModel({
+  bridge: providedBridge,
+  client: providedClient,
+  active,
+  ready,
+  onChanged,
+  deviceLabel,
+  headingLevel = 1,
+  nativeDefaults,
+  authorizeSource,
+}: {
+  nativeDefaults?: import("@cwb/runtime-core").NativeConfigurationDefaults;
+  authorizeSource?: DesktopBridge["selectPrimarySource"];
+  deviceLabel?: string;
+  headingLevel?: 1 | 2;
+  bridge?: EngineConfigurationsBridge;
+  client?: EngineConfigurationsClient;
+  active: boolean;
+  ready: boolean;
+  onChanged: () => void;
+}) {
+  const client = useMemo(
+    () => providedClient ?? new EngineConfigurationsClient(providedBridge!),
+    [providedClient, providedBridge],
+  );
+  client.onChanged = onChanged;
+  const prefix = useId(),
+    Heading: "h1" | "h2" = headingLevel === 1 ? "h1" : "h2",
+    Subheading: "h2" | "h3" = headingLevel === 1 ? "h2" : "h3",
+    PreviewHeading: "h3" | "h4" = headingLevel === 1 ? "h3" : "h4",
+    ExclusionsHeading: "h4" | "h5" = headingLevel === 1 ? "h4" : "h5";
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const {
+    profiles,
+    draft,
+    tab,
+    busy,
+    error,
+    notice,
+    latest,
+    confirmDelete,
+    uncertain,
+    importEngine,
+    importPaths,
+    authPath,
+    preview,
+    authImport,
+    importUnknown,
+    unknownDelete,
+    unknownChecked,
+  } = state;
+  const bridge = client.bridge;
+  const setter =
+    <K extends keyof typeof state>(key: K) =>
+    (value: (typeof state)[K] | ((current: (typeof state)[K]) => (typeof state)[K])) =>
+      client.patch(key, value);
+  const setDraft = setter("draft"),
+    setTab = setter("tab"),
+    setError = setter("error"),
+    setNotice = setter("notice"),
+    setLatest = setter("latest"),
+    setConfirmDelete = setter("confirmDelete"),
+    setImportEngine = setter("importEngine"),
+    setImportPaths = setter("importPaths"),
+    setAuthPath = setter("authPath"),
+    setPreview = setter("preview"),
+    setAuthImport = setter("authImport");
+  const configPath = importPaths[importEngine];
+  const setConfigPath = (path: string) => setImportPaths((current) => ({ ...current, [importEngine]: path }));
+  const refresh = () => client.refresh(),
+    operation = (action: () => Promise<void>) => client.operation(action);
+  const change = (field: keyof typeof draft, value: string) => client.change(field, value),
+    select = (profile?: EngineConfigurationSummary) => client.select(profile),
+    chooseEngine = (engine: Engine) => client.chooseEngine(engine);
+  const save = () => (uncertain ? client.checkUnknown() : client.save());
+  useEffect(() => {
+    if (active && ready) void refresh().catch((failure) => setError(errorMessage(failure, "无法读取引擎配置")));
+  }, [active, ready, client]);
+  const current = profiles.find((value) => value.id === draft.id);
+  const chatgpt = current?.authentication === "chatgpt";
+  const locked = busy || client.locked();
+
+  return {
+    active,
+    ready,
+    deviceLabel,
+    nativeDefaults,
+    authorizeSource,
+    client,
+    prefix,
+    Heading,
+    Subheading,
+    PreviewHeading,
+    ExclusionsHeading,
+    profiles,
+    draft,
+    tab,
+    busy,
+    error,
+    notice,
+    latest,
+    confirmDelete,
+    uncertain,
+    importEngine,
+    authPath,
+    preview,
+    authImport,
+    importUnknown,
+    unknownDelete,
+    unknownChecked,
+    bridge,
+    setDraft,
+    setTab,
+    setError,
+    setNotice,
+    setLatest,
+    setConfirmDelete,
+    setImportEngine,
+    setAuthPath,
+    setPreview,
+    setAuthImport,
+    configPath,
+    setConfigPath,
+    refresh,
+    operation,
+    change,
+    select,
+    chooseEngine,
+    save,
+    current,
+    chatgpt,
+    locked,
+  };
+}
