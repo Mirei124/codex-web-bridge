@@ -152,3 +152,32 @@ axe 扫描不低于现状（0 违规）。
 建议顺序 R1 → R2 → R3 → R4 → R5 → R6 → R7；R6 的"只减不增"规则可在 R1 时先写入
 conventions 立即生效。每批一个或多个独立提交，完成后在本文件追加该批的检查点哈希与
 验收摘要（格式参考 `trial-refinement.md`），不改写上文诊断。
+
+## R1 验收记录（2026-11-21）
+
+完成检查点：`5dfdd2e`（theme/layout tokens）、`c445c0a`（六种 shadcn 原语与增量结构规则）。
+
+- `tokens.css` 收口原有浅/深语义色、剩余固定状态色/阴影，以及 rail 50px、普通 sidebar
+  260px、原生浏览器边界 246px、会话阅读宽度 760px；Tailwind 4 使用同一 token 映射。
+  设计参考的 `#f3f4f6` / `#e5e7eb` 单独保留，未将现有 `#eef0f3` / `#e3e5e9`
+  表面或线条改色。`workbench.css` 只做变量搬迁与等值替换，选择器和断点不变。
+- 按现有 Button 的 Radix + forwardRef + `cn` 方式引入 Dialog、Tabs、Select、Tooltip、
+  DropdownMenu、ScrollArea；来源与本地适配记在 components README。本批不替换现有控件。
+  仅新增六个精确版本的 Radix 直接依赖；旧 lockfile packages/snapshots 零修改、零删除，
+  新增各 43 项，重复 YAML key、snapshot 引用闭包与 frozen install 均通过。
+- 新前端 Tailwind/shadcn、`workbench.css` 只删不增，以及 R6 四个服务/共享中枢只减不增
+  已写入 engineering conventions；R6 的首批代码搬迁仍待后续批次。
+- Node `24.22.3` 下 Web 全量 **294/294**、全仓 `pnpm -r typecheck`、
+  `pnpm format:check`、Web 生产构建通过。构建仍有既有大 chunk 警告，留待 R5；本批未处理分包。
+- 独立 `/tmp/cwb-r1-fixture` 加载真实 Workbench 与内存 bridge，不连接用户 Server 或实际数据。
+  基线取自改前 Git CSS，截图等待主题与颜色 transition 稳定；最终 **1440×960、360×960
+  的浅/深四张截图均逐像素一致**。四种 axe WCAG A/AA 均 **0 违规**，document 宽度分别
+  为 1440px / 360px，无横向溢出，最终 console 无 error，未捕获异常为空。
+- 浏览器状态页实测 rail **50px**、sidebar **196px**、main left **246px**，main margin /
+  border-radius 均 **0px**；该页 axe 同为 0 违规。未修改原生坐标契约或 browser 排除规则。
+- 临时原语展示页实际核对 Dialog 焦点陷阱与 Escape 焦点返回、Tabs 方向键激活、Select 选择、
+  DropdownMenu 回调、Tooltip 展示和 ScrollArea PageDown 滚动。实际 axe 发现官方 ScrollArea
+  viewport 缺少键盘焦点，补 `tabIndex=0` 后滚动可用且最终原语页 axe **0 违规**。
+- 本机临时截图、axe JSON、布局值和汇总留在 `/tmp/cwb-r1-fixture/verification-summary.json`
+  及同目录供本次复核；它们不属于持久发布资产。独立 fixture 服务与浏览器会话已关闭。
+  未重打包 SEA/AppImage，未重跑 Electron 原生合成或 OS 输入隔离验收。
