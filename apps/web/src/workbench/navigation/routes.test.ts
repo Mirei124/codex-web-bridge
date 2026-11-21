@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { plainKinds, routeFromHash, routeToHash, type WorkbenchRoute } from "./routes";
+describe("workbench hash routes", () => {
+  const routes: WorkbenchRoute[] = [
+    ...plainKinds.map((kind) => ({ kind, agentId: "a+中文", projectId: "project/1" })),
+    { kind: "conversation", conversationId: "c?=1" },
+    { kind: "project", projectId: "p" },
+    { kind: "project-conversation", projectId: "p", agentId: "a" },
+    { kind: "project-editor" },
+    { kind: "project-editor", projectId: "p" },
+    { kind: "create-conversation", agentId: "a" },
+    { kind: "agent-configuration", agentId: "a" },
+    { kind: "groups" },
+    { kind: "groups", groupId: "g" },
+    { kind: "browser", agentId: "a" },
+    { kind: "devices" },
+    { kind: "devices", hostId: "h", remoteConversationId: "c", groupId: "g" },
+  ];
+  it.each(routes)("round trips $kind identifiers", (route) => expect(routeFromHash(routeToHash(route))).toEqual(route));
+  it.each([
+    "#/missing",
+    "#/conversation",
+    "#/project",
+    "#/agent-configuration",
+    "#/devices?remoteConversationId=c",
+    "#/groups?groupId=",
+    "#/browser?agentId=%ZZ",
+    "#/browser?agentId=a&agentId=b",
+    "#/welcome?password=secret",
+    "#/welcome?draft=body",
+    "#/welcome?cwd=/private",
+    "#/welcome#fragment",
+    "#/welcome?agentId=%00",
+  ])("rejects %s", (hash) => expect(routeFromHash(hash)).toBeUndefined());
+  it("accepts an empty root", () => expect(routeFromHash("")).toEqual({ kind: "welcome" }));
+});

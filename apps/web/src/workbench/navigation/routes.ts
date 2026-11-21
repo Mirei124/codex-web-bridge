@@ -1,0 +1,80 @@
+/** URL state contains identifiers only. Drafts and transport capabilities belong to their clients. */
+export type NavigationContext = { agentId?: string; projectId?: string };
+export const plainKinds = [
+  "welcome",
+  "preferences",
+  "local-server",
+  "create-agent",
+  "authorizations",
+  "resources",
+  "knowledge",
+  "cron",
+  "engine-configurations",
+] as const;
+export type PlainKind = (typeof plainKinds)[number];
+export type WorkbenchRoute =
+  | ({ kind: PlainKind } & NavigationContext)
+  | { kind: "conversation"; conversationId: string }
+  | { kind: "project" | "project-conversation"; projectId: string; agentId?: string }
+  | { kind: "project-editor"; projectId?: string; agentId?: string }
+  | { kind: "create-conversation" | "agent-configuration"; agentId: string; projectId?: string }
+  | ({ kind: "groups"; groupId?: string } & NavigationContext)
+  | ({ kind: "browser" } & NavigationContext)
+  | ({ kind: "devices"; hostId?: string; remoteConversationId?: string; groupId?: string } & NavigationContext);
+export const invalidRouteMessage = "此链接无效或目标已不存在，已返回工作台首页。";
+const fields = ["agentId", "projectId", "conversationId", "groupId", "hostId", "remoteConversationId"] as const;
+const identifier = (value: string) => value.length > 0 && value.length <= 512 && !/[\u0000-\u0020\u007f]/u.test(value);
+export function routeToHash(route: WorkbenchRoute): string {
+  const params = new URLSearchParams();
+  for (const key of fields) {
+    const value = key in route ? (route as unknown as Record<string, string>)[key] : undefined;
+    if (value !== undefined) params.set(key, value);
+  }
+  return `#/${route.kind}${params.size ? `?${params}` : ""}`;
+}
+/** Strict parsing rejects unknown fields, duplicate keys and malformed percent encodings. */
+export function routeFromHash(hash: string): WorkbenchRoute | undefined {
+  if (!hash || hash === "#" || hash === "#/") return { kind: "welcome" };
+  try {
+    decodeURIComponent(hash);
+  } catch {
+    return undefined;
+  }
+  const match = /^#\/([a-z-]+)(?:\?([^#]*))?$/u.exec(hash);
+  if (!match) return undefined;
+  const kind = match[1];
+  const params = new URLSearchParams(match[2]);
+  const allowed =
+    kind === "conversation"
+      ? ["conversationId"]
+      : kind === "devices"
+        ? ["agentId", "projectId", "hostId", "remoteConversationId", "groupId"]
+        : kind === "groups"
+          ? ["agentId", "projectId", "groupId"]
+          : ["agentId", "projectId"];
+  const values: Record<string, string> = {};
+  for (const [key, value] of params) {
+    if (!allowed.includes(key) || key in values || !identifier(value)) return undefined;
+    values[key] = value;
+  }
+  if (kind === "conversation" && !values.conversationId) return undefined;
+  if (["project", "project-conversation"].includes(kind) && !values.projectId) return undefined;
+  if (["create-conversation", "agent-configuration"].includes(kind) && !values.agentId) return undefined;
+  if (kind === "devices" && (values.remoteConversationId || values.groupId) && !values.hostId) return undefined;
+  if (
+    ![
+      ...plainKinds,
+      "conversation",
+      "project",
+      "project-conversation",
+      "project-editor",
+      "create-conversation",
+      "agent-configuration",
+      "groups",
+      "browser",
+      "devices",
+    ].includes(kind)
+  )
+    return undefined;
+  return { kind, ...values } as WorkbenchRoute;
+}
