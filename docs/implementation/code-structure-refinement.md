@@ -277,3 +277,20 @@ conventions 立即生效。每批一个或多个独立提交，完成后在本�
   原大 chunk 警告消除；未打包 SEA/AppImage。
 - 独立 Chromium fixture 实际跨引擎页往返保留群聊创建草稿，无横向溢出、无浏览器异常。
   组件分拆与样式迁移是本批下一检查点，尚未宣称整批完成。
+
+### R5 组件拆分完成记录（2026-11-21）
+
+- 引擎 `f4533d4`、群聊 `e8bc4b0`、远端工作区 `4269494` 分别拆为 client model hook
+  与 props view；群聊滚动/未读提示、远端工作区 drawer 展开状态下放 view，保留原常驻
+  挂载身份。引擎编辑状态继续由原 client 持有。专属样式迁到邻近 CSS，根样式只减；
+  原媒体条件、选择器和值保持。原相关测试分别 **19/19、12/12、20/20**。
+- 终验 Web **358/358**、全仓 typecheck/format 与 Web noUnused 检查通过；desktop
+  source build、真实 private Dashboard 双构建/provenance **5/5** 通过。并行构建时
+  两个原一秒 UI 等待曾超时，停止构建并单独重跑全 Web 后通过，未加长测试阈值。
+- 最终共享 chunk **379.85 kB / gzip 112.07 kB**，devices **85.35 / 23.16 kB**，
+  groups **22.82 / 7.51 kB**，engine **17.47 / 5.58 kB**；无大 chunk 警告。
+  样式已按 feature 独立产出，private provenance 校验实际动态 CSS/chunk 字节。
+- 独立 Chromium 内存 fixture 查看群聊浅/深 1440×960、360×800 四图；无横向溢出。
+  原生表单录入群聊草稿跨引擎页保留；远端会话录入草稿、关闭工作区，跨全局引擎页返回后
+  草稿与 drawer 关闭状态均保留。远端 360px 截图已查看，无横向溢出。console 无 error
+  或未捕获异常。证据 `/tmp/cwb-r4-fixture/r5-*.png`；未使用真实 Server/SSH 或打包。
