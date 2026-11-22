@@ -64,7 +64,7 @@ export function PrimaryConversationPane({
   if (!agent || !conversation)
     return <p role="status">{ready ? "此普通会话不可用。" : "原执行来源尚未连接，保留此标签。"}</p>;
   return (
-    <div className="primary-conversation-pane">
+    <div className="source-conversation-pane">
       {!agentEngine?.available && (
         <div className="connection-banner" role="status">
           {engineName(agent.engine)} 当前未安装或不可用。配置和文档仍可编辑，发送与原生操作暂不可用。

@@ -13,12 +13,12 @@ if (typeof ResizeObserver === "undefined") {
 // Each test starts in a fresh document location, as a real isolated browser page would.
 beforeEach(() => window.history.replaceState(null, "", "/"));
 
-// The production central dock now mounts in all Workbench integration tests.
+// The production shared central dock now mounts in all Workbench integration tests.
 // jsdom has no CSS layout; provide only this feature's virtual viewport so its
 // selected pane can mount. Pixel sizes, drag and clipping remain browser checks.
 const measureElement = HTMLElement.prototype.getBoundingClientRect;
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    return this.closest(".primary-dock") ? new DOMRect(0, 0, 1000, 600) : measureElement.call(this);
+    return this.closest(".conversation-dock") ? new DOMRect(0, 0, 1000, 600) : measureElement.call(this);
   });
 });

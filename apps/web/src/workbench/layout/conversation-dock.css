@@ -1,11 +1,11 @@
-.primary-dock:not([hidden]) {
+.conversation-dock:not([hidden]) {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
-.primary-dock-toolbar {
+.conversation-dock-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -20,52 +20,52 @@
   flex-direction: column;
   overflow: auto;
 }
-.primary-dock .flexlayout__tab {
+.conversation-dock .flexlayout__tab {
   overflow: auto;
 }
-.primary-dock .conversation-pane-content {
+.conversation-dock .conversation-pane-content {
   min-height: 0;
   overflow: hidden;
 }
-.primary-dock .conversation-pane-content > .conversation-view {
+.conversation-dock .conversation-pane-content > .conversation-view {
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
 }
-.primary-dock .message-scroll {
+.conversation-dock .message-scroll {
   min-height: 0;
   flex: 1 1 0;
 }
-.primary-dock .composer,
-.primary-dock .workspace-header,
-.primary-dock .conversation-tabs {
+.conversation-dock .composer,
+.conversation-dock .workspace-header,
+.conversation-dock .conversation-tabs {
   flex-shrink: 0;
 }
-.primary-workspace-controls {
+.dock-workspace-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
-.primary-dock .workspace-header {
+.conversation-dock .workspace-header {
   padding: 10px 12px;
   gap: 8px;
   flex-wrap: wrap;
 }
-.primary-dock .composer {
+.conversation-dock .composer {
   padding: 10px 12px;
 }
-.primary-dock .composer-footer {
+.conversation-dock .composer-footer {
   flex-wrap: wrap;
 }
 
-.primary-dock.is-split {
+.conversation-dock.is-split {
   overflow-x: auto;
 }
-.primary-dock.is-split > .workspace-dock-grid {
+.conversation-dock.is-split > .workspace-dock-grid {
   min-width: 720px;
 }
 
-.primary-conversation-pane {
+.source-conversation-pane {
   height: 100%;
   min-width: 0;
   min-height: 0;
@@ -73,11 +73,11 @@
   flex-direction: column;
   overflow: hidden;
 }
-.primary-conversation-pane > .conversation-pane-content {
+.source-conversation-pane > .conversation-pane-content {
   flex: 1 1 0;
   height: auto;
 }
-.primary-conversation-pane > .connection-banner,
-.primary-conversation-pane > .project-context-bar {
+.source-conversation-pane > .connection-banner,
+.source-conversation-pane > .project-context-bar {
   flex-shrink: 0;
 }

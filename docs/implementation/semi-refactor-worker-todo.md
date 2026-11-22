@@ -182,7 +182,7 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 - [x] Read-only audit: latest AGENTS/conventions/user TODO/master/worker; modern-web-guidance search/retrieve tabs+JS and Semi/local-source fallback. No production edits or new dependencies. Detailed plan appended to `semi-unified-dock-plan.md`.
 - [x] B3a.1 Add frontend primary-owner fence to DevicesClient/session; archive original scoped Quick/message/settings proofs instead of rebuilding provider. Current bridge is stable across primary switching, so host/worker IDs alone are insufficient.
 - [x] B3a.2 Capture source/generation before waits; validate and fence mutation/refresh shared writes after every await, including target/instance. Dispatched stale writes remain unknown; old results must not setState/append/refresh new sources. Existing connect generation is the only explicit remote generation signal.
-- [x] B3a.3 Reuse ConversationPaneClient with owner-scoped remote adapter, existing Quick draft revisions/first-send transfer, resident send/steer/action unknown and original-source archives. Settings and Quick caches gain the same local owner isolation. Green foundation checkpoint, then continue B3b.
+- [x] B3a.3 Message/settings foundation: owner-scoped ConversationPaneClient, Quick edit revisions/first-send transfer and original-source archives. Resident activity-action unknown UI/state is B3b and remains pending; B3a does not claim that UI complete.
 - [ ] B3b.1 Extract minimal B2 shared model/view/presentation policy; primary composition stays intact. Per-source remote in-memory sessions, connection epochs do not rebuild the entire workspace or discard proof/drafts.
 - [ ] B3b.2 Explicit remote conversation/workspace panes for fixed Agent/settings/IO lanes; route/title/close/empty behavior and all four workspace kinds. Replace only ordinary branch/local message adapters; group and unrelated forms remain.
 - [ ] B3b.3 Directory selection exact-source/intent fence; hidden picker/filter/settings portals release cover; preview preserved on ordinary tab hiding; cwd/source epoch invalidates reads; old source unknown stays visible.
@@ -195,3 +195,7 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 - B3b wiring plan approved by root: shared dock model/view extraction, explicit remote conversation/workspace panes, ordinary branch replacement only, owner-keyed in-memory sessions (generation only fences IO), exact-source picker/hidden portal cleanup, resident activity unknown gates; no B4/group/persistence expansion. B3c fixture each worker2 ordinary conversations with shared IDs/distinct files/history/model and one-shot ACK loss.
 
 - 最后可用性边界定向3文件27项exit0（scope2/boundaries11/DevicesPage14），包含真实未知owner首次挂载、same-ready换primary与recovery-only管理。B3a仅基础检查点；B3b/B3c与整体B3仍未完成。
+
+- B3a已提交 `fee959e`，format与13 workspace类型检查全绿；root独立基础门禁验证通过。B3b共享dock视图/显式remote pane实现中，activity unknown驻留仍在本批接线范围，未提前验收。
+
+- B3b.1共享抽取就绪：ConversationDockModel/View + Presentation复用，primary保留薄源/route/factory组合，CSS与jsdom限定改为共享dock类。主UI3/model3/Workbench16/设置接线2合计24项绿，tsc绿；root独立主UI3/model3绿。下一步远端显式pane与activity unknown驻留接线，未完成B3整体验收。
