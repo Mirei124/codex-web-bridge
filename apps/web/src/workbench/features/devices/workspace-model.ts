@@ -140,13 +140,17 @@ export function useRemoteWorkspaceModel({
   agentDocumentsAdapter.connection(connected, connectionGeneration);
   const [agentId, setAgentId] = useState<string>();
   const [conversationId, setConversationIdState] = useState<string>();
+  const outboundNavigation = useRef<{ conversationId?: string } | undefined>(undefined);
   const setConversationId = (id?: string) => {
     const selected = id ? snapshot.conversations.find((value) => value.id === id && !value.purpose) : undefined;
     if (id && !selected) return;
     if (selected) setAgentId(selected.agentId);
     setConversationIdState(id);
     setDockRequest((previous) => ({ conversationId: id, nonce: previous.nonce + 1 }));
-    onSelectConversation?.(id);
+    if (onSelectConversation) {
+      outboundNavigation.current = requestedGroup?.conversationId === id ? undefined : { conversationId: id };
+      onSelectConversation(id);
+    }
   };
   const appliedRoute = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -161,6 +165,13 @@ export function useRemoteWorkspaceModel({
     const value = requested ? snapshot.conversations.find((item) => item.id === requested && !item.purpose) : undefined;
     if (requested && !value) return;
     appliedRoute.current = key;
+    // Local navigation already issued one dock token. The parent route echoes that
+    // selection; issuing a second token can reopen a tab closed in the meantime.
+    if (outboundNavigation.current?.conversationId === requested && outboundNavigation.current) {
+      outboundNavigation.current = undefined;
+      return;
+    }
+    outboundNavigation.current = undefined;
     if (value) setAgentId(value.agentId);
     setConversationIdState(value?.id);
     setDockRequest((previous) => ({ conversationId: value?.id, nonce: previous.nonce + 1 }));

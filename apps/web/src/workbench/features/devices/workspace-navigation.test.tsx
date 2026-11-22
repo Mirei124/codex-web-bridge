@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { useRemoteWorkspaceModel } from "./workspace-model";
@@ -193,4 +194,25 @@ it("hiding the resident workspace cancels its undispatched picker and rejects it
     }),
   );
   expect(f.bridge.changeRemoteDirectory).not.toHaveBeenCalled();
+});
+
+it("issues one dock token for a local selection and its parent echo, but accepts a later explicit same-ID navigation", () => {
+  const f = fixture();
+  const view = renderHook(() => {
+    const [requested, setRequested] = useState<{ conversationId?: string; nonce: number }>({ nonce: 0 });
+    const model = useRemoteWorkspaceModel({
+      ...f.props,
+      requestedGroup: requested,
+      onSelectConversation: (id) => setRequested({ conversationId: id, nonce: 0 }),
+    });
+    return { model, external: () => setRequested({ conversationId: "beta", nonce: 1 }) };
+  });
+  const before = view.result.current.model.dockRequest.nonce;
+  act(() => view.result.current.model.setConversationId("beta"));
+  expect(view.result.current.model.dockRequest).toEqual({ conversationId: "beta", nonce: before + 1 });
+  // Selecting the already-routed ID must not leave an unconsumable echo marker.
+  act(() => view.result.current.model.setConversationId("beta"));
+  expect(view.result.current.model.dockRequest).toEqual({ conversationId: "beta", nonce: before + 2 });
+  act(() => view.result.current.external());
+  expect(view.result.current.model.dockRequest).toEqual({ conversationId: "beta", nonce: before + 3 });
 });

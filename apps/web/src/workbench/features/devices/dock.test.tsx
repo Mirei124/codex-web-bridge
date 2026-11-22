@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Actions, DockLocation } from "flexlayout-react";
@@ -165,5 +166,65 @@ it("keeps the recovery-only remote stop entry usable without enabling ordinary s
   await waitFor(() => expect(screen.getByRole("button", { name: "取消执行" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "取消执行" }));
   await waitFor(() => expect(f.bridge.cancelRemoteExecution).toHaveBeenCalledOnce());
+  expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
+});
+
+it("consumes parent route echoes once while closing every tab across two groups", async () => {
+  const target = { hostId: "worker", instanceId: "instance" },
+    f = makeBridge(),
+    client = makeDevicesClient(f.bridge, target);
+  const snapshot = {
+    ...emptySnapshot(),
+    agents: [{ id: "a", engine: "codex" as const }],
+    conversations: [
+      { id: "one", agentId: "a", cwd: "/one", title: "One" },
+      { id: "two", agentId: "a", cwd: "/two", title: "Two" },
+    ],
+  };
+  function ParentRoute() {
+    const [route, setRoute] = useState({ conversationId: "one", nonce: 0 });
+    return (
+      <RemoteWorkspace
+        client={client}
+        workspace={{ target, snapshot, profiles: [], bindings: {} }}
+        connected
+        writable
+        connectionGeneration={1}
+        busy={false}
+        pollPaused={() => {}}
+        requestedGroup={route}
+        onSelectConversation={(id) => setRoute({ conversationId: id!, nonce: 0 })}
+      />
+    );
+  }
+  render(<ParentRoute />);
+  await screen.findByRole("heading", { name: "One" });
+  fireEvent.click(screen.getByRole("button", { name: "历史" }));
+  fireEvent.click(screen.getByRole("tab", { name: "One" }));
+  fireEvent.click(screen.getByRole("button", { name: "文件" }));
+  fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: "two" } });
+  await screen.findByRole("heading", { name: "Two" });
+  const dock = conversationDock(
+    client,
+    JSON.stringify(["remote", remoteSourceKey({ ...target, primaryInstanceId: "test-runtime" })]),
+  );
+  act(() =>
+    dock.model.doAction(
+      Actions.moveNode(dock.panelId("two", "conversation"), dockGroups(dock.model)[0]!.getId(), DockLocation.RIGHT, -1),
+    ),
+  );
+  for (const [id, kind] of [
+    ["one", "conversation"],
+    ["one", "history"],
+    ["one", "files"],
+    ["two", "conversation"],
+  ] as const) {
+    act(() => dock.model.doAction(Actions.selectTab(dock.panelId(id, kind))));
+    await act(async () => {}); // Flush the real parent route echo before the close.
+    act(() => dock.model.doAction(Actions.deleteTab(dock.panelId(id, kind))));
+    await act(async () => {});
+  }
+  await screen.findByText(/没有打开的标签/);
+  expect(dockGroups(dock.model).flatMap((group) => group.getChildren())).toHaveLength(0);
   expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
 });

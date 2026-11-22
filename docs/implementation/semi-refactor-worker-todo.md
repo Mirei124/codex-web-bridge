@@ -202,3 +202,6 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 
 - B3b共享抽取已提交 `a0de945`；显式remote会话/四类workspace pane、原来源目录nonce/hidden屏障、驻留生命周期/审批unknown与全局archive均已实现，root最终实际UI验收仍pending，未勾B3整体。完整Web101文件523项exit0；后增recovery管理UI后dock3/navigation5/archive1共9项与fresh tsc exit0，root独立9项通过。动作token/原target3项亦独立绿。详细失败分类和范围见semi-b3-validation.md。
 - B3c真实primary+双worker HTTP fixture已就绪 `/tmp/cwb-worker-b3`（19030–19034），各worker两普通会话、同Agent/conversation IDs、区别文件/真实Git历史。root正在独立双pane/源隔离/丢ACK验收；final UI构建中，未重启Dashboard、未清理fixture，未声称原生OS或B4完成。
+
+- B3b生产接线已提交 `3733f4a`（format+13workspace类型hook全绿）。root实际验收发现route回声重复dock token导致全关后重开，已修复且旧源码red/最终13定向green；新增外部same-ID新nonce仍可重开与双栏逐项全关回归，tsc绿。完整101/523在该后续小修前，未冒称最终全量重跑。
+- root独立真实交互：primary3/A5/B4、cancel0；A丢ACK一次只读恢复、后编辑草稿保留；running消息按固定Agent只入队一次；B独立custom模型实际effective、A未串，B目录选择保留会话/草稿。最终ui-reviewed已fresh构建/provenance/notices并仅重启Dashboard，675sources/34assets/25声明，hash见validation。最终明暗/窄屏/全关和授权清理仍pending，B4/native OS未动。
