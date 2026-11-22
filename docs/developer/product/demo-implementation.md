@@ -37,7 +37,7 @@
 
 ## 首屏参考
 
-![个人助理工作台](../../assets/interface-demo.png)
+![个人助理工作台](../../../assets/interface-demo.png)
 
 ## 2026-11-04 反馈迭代
 
@@ -54,8 +54,8 @@
 
 浏览器验证：Agent 配置保存、SSH 失败重试及远端目录选择、目录更新后旧会话拦截、新会话身份与引擎固定、390px 页面无横向溢出、Demo 无 `/api` 请求。文件侧栏、目录选择和深色 Agent 页面 axe 扫描均为 0 个确定违规；浏览器无脚本错误。
 
-![项目会话与右侧文件](../../assets/interface-project-files.png)
+![项目会话与右侧文件](../../../assets/interface-project-files.png)
 
-![中央 Agent 配置](../../assets/interface-agent-settings.png)
+![中央 Agent 配置](../../../assets/interface-agent-settings.png)
 
-![SSH 目录选择](../../assets/interface-ssh-folder-picker.png)
+![SSH 目录选择](../../../assets/interface-ssh-folder-picker.png)

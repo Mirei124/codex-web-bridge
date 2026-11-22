@@ -110,9 +110,9 @@ Root 使用独立 node:22-bookworm-slim / Debian 12 容器、Node 22.22.1、非 
 - 正常原生退出确认后 Electron 退出码 0，本机与两台远端服务均退出，发现记录移除。
   专属浏览器守护进程、profile、Docker、临时构建材料和虚构 SSH 凭据全部清理，保留镜像。
 
-[浅色计划页](../../assets/desktop-remote-cron-light.png)、
-[深色计划页](../../assets/desktop-remote-cron-dark.png)、
-[720px 窗口](../../assets/desktop-remote-cron-narrow.png)。
+[浅色计划页](../../../assets/desktop-remote-cron-light.png)、
+[深色计划页](../../../assets/desktop-remote-cron-dark.png)、
+[720px 窗口](../../../assets/desktop-remote-cron-narrow.png)。
 
 ### 验证边界与后续
 

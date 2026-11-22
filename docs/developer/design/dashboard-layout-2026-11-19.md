@@ -52,9 +52,9 @@ Electron 原生页面实际合成与 OS hit testing 仍须按相关桌面验收�
 - 1280px 浏览器状态页实测 rail 50px + sidebar 196px，主区域 left = 246px；收起导航禁用。
   Dashboard 仍只有浏览器状态，不出现原生接管控制。
 - 最终桌面和窄屏 axe WCAG A/AA 均 0 违规；最终重新加载后 console 无 error，未捕获异常为空。
-- 截图： [浅色](../../assets/dashboard-model-workbench-light.png)、
-  [深色](../../assets/dashboard-model-workbench-dark.png)、
-  [360px 窄屏](../../assets/dashboard-model-workbench-narrow.png)。
+- 截图： [浅色](../../../assets/dashboard-model-workbench-light.png)、
+  [深色](../../../assets/dashboard-model-workbench-dark.png)、
+  [360px 窄屏](../../../assets/dashboard-model-workbench-narrow.png)。
 
 这些浏览器验证使用临时 fixture，没有连接生产 Server 或创建真实业务数据；它们证明共享 renderer
 的布局与交互，不是新的后端、打包发布或原生 Electron OS hit testing 验收。原生边界保留共享

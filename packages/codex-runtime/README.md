@@ -41,4 +41,4 @@ The installed stdio handshake/list smoke has passed in this workspace. On 2026-1
 
 ## Remaining integration
 
-HTTP/SQLite service composition is provided separately by `apps/server/src/runtime`; see `docs/implementation/local-runtime.md`. This package remains independent of persistence and HTTP. Same-thread directory changes and native steering are supported. Waiting-slot release, strict tool-boundary insertion, deliberately detached/background-terminal cleanup and full MCP elicitations remain outside the accepted capability boundary.
+HTTP/SQLite service composition is provided separately by `apps/server/src/runtime`; see `docs/developer/implementation/local-runtime.md`. This package remains independent of persistence and HTTP. Same-thread directory changes and native steering are supported. Waiting-slot release, strict tool-boundary insertion, deliberately detached/background-terminal cleanup and full MCP elicitations remain outside the accepted capability boundary.

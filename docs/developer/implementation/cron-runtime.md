@@ -58,7 +58,7 @@
 - HTTP 成功但原生 steering 返回 rejected 时保留可编辑草稿；unknown 时保留稿、阻止重复追加与发送。人工“不再重发此条，继续会话”清原稿与 UI 锁；前后 executions 均 5、unknown steering 均 1，没有新 RPC/执行，也未伪标成功或取消。随后拒绝 pending 请求，原回合正常结束。
 - 最终浅色与深色 axe 均为 0 violations / 0 incomplete，截图均已人工视觉检查；归档文件名为 `assets/desktop-cron-light.png`、`assets/desktop-cron-dark.png`，已由主线程归档。
 
-此次实机发现的跨 contextBridge 错误分类丢失、HTTP 成功结果误清稿均已修复，并在 `docs/engineering-conventions.md` 记录；回归覆盖结构化 400 纠正流程、resolved rejected/unknown/sending 以及人工放弃不触发新执行。
+此次实机发现的跨 contextBridge 错误分类丢失、HTTP 成功结果误清稿均已修复，并在 `docs/developer/engineering-conventions.md` 记录；回归覆盖结构化 400 纠正流程、resolved rejected/unknown/sending 以及人工放弃不触发新执行。
 
 最终通过应用退出按钮与原生确认正常退出，测试 launcher 返回 0，`runtime.lock` 已释放；自有测试 profile、fixture 与工作目录全部清理。截图与 Hypha 进度由主线程独立提交，本次收尾仅更新该实施记录。
 

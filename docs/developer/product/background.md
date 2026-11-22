@@ -12,7 +12,7 @@
 
 ## 当前项目基线
 
-依据：根 README、docs/architecture.md、docs/source-map.md，以及 apps/web/src 和各 packages 的目录结构。这里是能力边界概述，没有重新运行产品做逐项验收。
+依据：根 README、docs/developer/architecture.md、docs/developer/source-map.md，以及 apps/web/src 和各 packages 的目录结构。这里是能力边界概述，没有重新运行产品做逐项验收。
 
 当前是单用户 bridge daemon、Web dashboard 和 CLI。Fastify 提供 HTTP/WebSocket，SQLite 保存 bridge 状态，远端通过 SSH/tmux 运行 Codex app-server，终端 viewer 按需启动。已有主机与线程管理、历史恢复、结构化消息、审批/提问、终端接管、设置与通知等基础。
 

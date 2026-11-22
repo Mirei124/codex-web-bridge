@@ -96,9 +96,9 @@ Claude 沿用用户已确认的原生 API Key 直连，不增加内部转发。
 
 截图来自真实 Electron 会话，包含已完成的模型回复和已取消的原生调用。目录选择经过原生选择器授权；未用前端模拟替代。稳定主题下的最终 axe WCAG 2A/2AA 扫描为 0 个违规、0 个待判断项；主题动画中间色不作为稳定状态的对比度结论。
 
-![浅色真实工作台](../../assets/desktop-workbench-light.png)
+![浅色真实工作台](../../../assets/desktop-workbench-light.png)
 
-![深色真实工作台](../../assets/desktop-workbench-dark.png)
+![深色真实工作台](../../../assets/desktop-workbench-dark.png)
 
 ## 资源库与 Agent 资源选择
 

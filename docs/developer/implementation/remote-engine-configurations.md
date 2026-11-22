@@ -90,9 +90,9 @@ Linux SSH 环境，不读写 ali 或用户真实原生凭据；保留真实物�
 - 正常原生退出确认后退出码 0，本机和两台托管远端服务进程退出、发现文件移除。
   专属浏览器守护进程、Electron profile、Docker 容器及临时虚构凭据清理，保留基础镜像。
 
-截图：[远端浅色配置](../../assets/desktop-remote-engine-config-light.png)、
-[远端深色配置](../../assets/desktop-remote-engine-config-dark.png)、
-[远端来源选择器](../../assets/desktop-remote-engine-source-picker.png)。
+截图：[远端浅色配置](../../../assets/desktop-remote-engine-config-light.png)、
+[远端深色配置](../../../assets/desktop-remote-engine-config-dark.png)、
+[远端来源选择器](../../../assets/desktop-remote-engine-source-picker.png)。
 
 ### 验证边界与后续
 

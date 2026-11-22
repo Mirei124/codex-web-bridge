@@ -140,9 +140,9 @@ HTTP省略字段后实际启动仍保留完整路径/密钥的回归（配置/AP
 操作从发送配置门禁中分离；`aeb8e67`将根改为不可程序滚动的clip、侧栏自身滚动，避免
 默认小高度窗口点击底部主题按钮时裁掉整个工作区顶部。没有只靠JSDOM断言CSS属性代替视觉验收。
 
-最终截图：[浅色配置页](../../assets/desktop-engine-configuration-light.png)、
-[深色配置页](../../assets/desktop-engine-configuration-dark.png)、
-[Agent显式选择](../../assets/desktop-agent-engine-selection.png)。
+最终截图：[浅色配置页](../../../assets/desktop-engine-configuration-light.png)、
+[深色配置页](../../../assets/desktop-engine-configuration-dark.png)、
+[Agent显式选择](../../../assets/desktop-agent-engine-selection.png)。
 
 ## Claude 本机服务与多引擎配置
 
@@ -224,8 +224,8 @@ GTK/X11 测试启动参数，不将门户自动化限制改成产品启动默认
 
 桌面 26 项、完整 Web 95 项回归及构建通过；语义修复另通过 11 项相关回归，不将不同阶段
 重复测试相加。全仓格式与类型检查通过。截图：
-[浅色问答](../../assets/desktop-claude-questions-light.png)、
-[深色审批](../../assets/desktop-claude-approval-dark.png)。
+[浅色问答](../../../assets/desktop-claude-questions-light.png)、
+[深色审批](../../../assets/desktop-claude-approval-dark.png)。
 
 ## 后续范围
 

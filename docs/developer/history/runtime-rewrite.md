@@ -46,7 +46,7 @@
 
 ## 实施记录
 
-总体产品决定以 `docs/product/decisions-2026-11-09.md` 为准。
+总体产品决定以 `docs/developer/product/decisions-2026-11-09.md` 为准。
 
 ### 检查点 1：核心调度基础
 

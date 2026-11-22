@@ -1,6 +1,6 @@
 # GuGu 功能确认清单
 
-调研快照：2026-11-02，commit `78fcccd5fb78f879df24f1cf4898758451d75620`。来源版本见 [锁文件](../../references/sources.lock.json)。
+调研快照：2026-11-02，commit `78fcccd5fb78f879df24f1cf4898758451d75620`。来源版本见 [锁文件](../../../references/sources.lock.json)。
 
 ## 如何填写
 
@@ -12,11 +12,11 @@
 
 ## 来源索引
 
-- [GuGu README](../../references/gugu/README.md)（R：各章节产品能力）与 [中文 README](../../references/gugu/README.zh-CN.md)。
-- [renderer 功能目录](../../references/gugu/apps/desktop/src/session/renderer/features/)（S：下列各节给出相对目录名）。
-- [中文文案目录](../../references/gugu/apps/desktop/src/i18n/locales/zh-CN/)（S：只能证明存在相应界面文案）。
-- [扩展示例](../../references/gugu/examples/extensions/)、[扩展 API](../../references/gugu/docs/guides/tab-extension-api.md)。
-- [可选云服务](../../references/gugu/docs/guides/optional-cloud-services.md)、[自托管](../../references/gugu/docs/guides/self-hosting.zh-CN.md)。
+- [GuGu README](../../../references/gugu/README.md)（R：各章节产品能力）与 [中文 README](../../../references/gugu/README.zh-CN.md)。
+- [renderer 功能目录](../../../references/gugu/apps/desktop/src/session/renderer/features)（S：下列各节给出相对目录名）。
+- [中文文案目录](../../../references/gugu/apps/desktop/src/i18n/locales/zh-CN)（S：只能证明存在相应界面文案）。
+- [扩展示例](../../../references/gugu/examples/extensions)、[扩展 API](../../../references/gugu/docs/guides/tab-extension-api.md)。
+- [可选云服务](../../../references/gugu/docs/guides/optional-cloud-services.md)、[自托管](../../../references/gugu/docs/guides/self-hosting.zh-CN.md)。
 
 ## A. 工作台、项目与布局
 
@@ -154,7 +154,7 @@
 
 ## J. 设备、远程、浏览器与桌面操作
 
-来源：remote-hosts; browser；docs/design/devices-abstraction-design.md；i18n/settings.ts devices。目录名相对于来源索引中的 renderer 功能目录；其他路径相对于 GuGu 根目录。
+来源：remote-hosts; browser；docs/developer/design/devices-abstraction-design.md；i18n/settings.ts devices。目录名相对于来源索引中的 renderer 功能目录；其他路径相对于 GuGu 根目录。
 
 | ID  | 功能             | GuGu 参考行为 / 证据范围                                  | 决策 | 优先级 | Demo | 本项目要求 / 待确认问题                          |
 | --- | ---------------- | --------------------------------------------------------- | ---- | ------ | ---- | ------------------------------------------------ |

@@ -179,11 +179,11 @@ owned PID 操作；没有访问用户真实远端、凭据或外部模型。
 检查通过。两次桥权限检查的正常退出，加上本次纵向链路一次仅断开退出、一次正常退出
 均为0；远端明确停止后，owned Electron/服务/fixture 及锁均确认释放，临时数据清理。
 
-![设备与连接记录（浅色）](../../assets/desktop-remote-devices-light.png)
+![设备与连接记录（浅色）](../../../assets/desktop-remote-devices-light.png)
 
-![远端真实会话（深色）](../../assets/desktop-remote-conversation-dark.png)
+![远端真实会话（深色）](../../../assets/desktop-remote-conversation-dark.png)
 
-![原生仅断开退出确认](../../assets/desktop-remote-offline-exit.png)
+![原生仅断开退出确认](../../../assets/desktop-remote-offline-exit.png)
 
 ## 后续边界
 

@@ -85,7 +85,7 @@ server/desktop/Web 构建和全仓格式、类型检查通过。
 macOS/Windows 安装包或远端部署验收。原生配置文件导入、远端 Agent 文档编辑等未在本批
 扩展；托管 cron 恢复仍待讨论，Memory 整理与上下文注入仍按既定条件后置。
 
-最终截图：资源库[浅色](../../assets/desktop-remote-resources-light.png) /
-[深色](../../assets/desktop-remote-resources-dark.png)，
-知识库[浅色](../../assets/desktop-remote-knowledge-light.png) /
-[深色](../../assets/desktop-remote-knowledge-dark.png)。
+最终截图：资源库[浅色](../../../assets/desktop-remote-resources-light.png) /
+[深色](../../../assets/desktop-remote-resources-dark.png)，
+知识库[浅色](../../../assets/desktop-remote-knowledge-light.png) /
+[深色](../../../assets/desktop-remote-knowledge-dark.png)。

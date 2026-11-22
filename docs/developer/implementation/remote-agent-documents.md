@@ -78,6 +78,6 @@ macOS/Windows 安装包或真实供应商服务验收。单次远端响应仍受
 本批完成。下一批承接远端引擎配置编辑/删除与原生配置导入；cron 恢复策略、部署和
 跨平台仍待后续。Memory 整理与上下文注入保持既定后置条件。
 
-最终截图：[浅色配置页](../../assets/desktop-remote-agent-documents-light.png)、
-[深色配置页](../../assets/desktop-remote-agent-documents-dark.png)、
-[深色 Memory 区域](../../assets/desktop-remote-agent-memory-dark.png)。
+最终截图：[浅色配置页](../../../assets/desktop-remote-agent-documents-light.png)、
+[深色配置页](../../../assets/desktop-remote-agent-documents-dark.png)、
+[深色 Memory 区域](../../../assets/desktop-remote-agent-memory-dark.png)。

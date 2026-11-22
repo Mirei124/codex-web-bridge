@@ -12,4 +12,4 @@ From the repository root:
 - `pnpm --filter @cwb/web test:demo` runs the original reference tests.
 
 The normal Web test/typecheck commands still include the reference to keep it usable.
-Product rules and production workbench behavior are documented in `docs/product/`.
+Product rules and production workbench behavior are documented in `docs/developer/product/`.

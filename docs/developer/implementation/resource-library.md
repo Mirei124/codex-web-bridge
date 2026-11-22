@@ -231,9 +231,9 @@ MCP 编辑支持 stdio 的命令、参数、环境变量及 HTTP 的地址、请
 owned fixture、profile 与临时来源在退出确认后清理。该 Linux/Wayfire 验收不替代
 macOS 安装包、账户隔离或远端验收。
 
-![浅色资源库](../../assets/desktop-resources-light.png)
+![浅色资源库](../../../assets/desktop-resources-light.png)
 
-![深色 Agent 资源选择](../../assets/desktop-agent-resources-dark.png)
+![深色 Agent 资源选择](../../../assets/desktop-agent-resources-dark.png)
 
 ## 实施分批
 

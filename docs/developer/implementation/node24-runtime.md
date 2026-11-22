@@ -28,7 +28,7 @@ Desktop 的 Node test-runner 脚本继续独立执行，Vitest 显式只扫描 `
 
 使用 [Node 官方 24.22.3 归档](https://nodejs.org/dist/v24.22.3/)和该目录的
 `SHASUMS256.txt`，没有把 `/usr/bin/node` 作为官方 SEA 输入。当前精确审计记录在
-[scripts/sea/reviewed-bases.json](../../scripts/sea/reviewed-bases.json)：
+[scripts/sea/reviewed-bases.json](../../../scripts/sea/reviewed-bases.json)：
 
 - Archive SHA256: `4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb`
 - Executable SHA256: `a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01`

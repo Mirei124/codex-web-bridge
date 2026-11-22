@@ -1,0 +1,86 @@
+# 从源码运行与构建
+
+## 开发环境
+
+- Node.js 24.x（`.node-version` 固定 24.22.3）、pnpm 11；依赖安装需要相应平台的原生模块支持。
+- 使用引擎功能时安装对应 Codex/Claude 原生 CLI。应用显式导入配置后独立管理，不写回
+  原生配置；ChatGPT 登录由用户执行原生登录，再重新读取 auth.json。
+- Electron 开发可使用依赖提供的 Electron，或通过 `CWB_ELECTRON_EXECUTABLE` 指定系统版本。
+- 内嵌浏览器自动化当前需要原生 agent-browser 0.38.2；可用
+  `CWB_AGENT_BROWSER_EXECUTABLE` 指定其绝对路径。Linux AppImage 已内置该程序。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build:server
+pnpm build:desktop
+pnpm build:dashboard
+```
+
+三个 build 命令分别构建对应源码输出，**不会生成安装包**。`build:dashboard` 构建网关、
+共享宿主依赖和网页入口。浏览器宿主及平台能力见[架构](architecture.md)。
+
+## 运行已有 Electron 工作台
+
+```sh
+pnpm desktop:dev
+```
+
+如使用系统 Electron：
+
+```sh
+CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm desktop:dev
+```
+
+默认应用数据目录为系统 appData 下的 `cwb_workbench`，可用 `CWB_DESKTOP_DATA_DIR` 覆盖。
+不要把旧版数据库当作新版初始化数据；本项目不迁移旧会话或同步原生 CLI 历史。
+当前平台能力和实机证据见[桌面运行时](implementation/desktop-runtime.md)。Linux 检查
+通过不代表 macOS 或 Windows 已验收；Windows 引擎进程树确认停止目前不受支持。
+
+## 交付构建
+
+```sh
+pnpm package:server --target linux-x64 \
+  --node /absolute/path/to/reviewed-node24 \
+  --output-dir /absolute/path/to/new-server-package
+
+pnpm package:dashboard --target linux-x64 \
+  --node /absolute/path/to/reviewed-node24 \
+  --output-dir /absolute/path/to/new-dashboard-package
+```
+
+构建需 Node/pnpm 开发环境和 GNU binutils（readelf）。`--node` 必须是受审的官方
+Node 24.22.3 Linux x64 原始程序，先按固定 SHA256 验证，再执行私有副本；系统发行版
+同版本 Node 不会自动视为兼容。获取基底与精确校验值见 [Server 打包说明](../../packaging/server/README.md)。
+
+输出 `cwb-server`、`SHA256SUMS`、`manifest.json`、`README.txt` 和原始第三方声明。
+目标目录必须全新，不覆盖已有文件/目录。Server 内置 Node、SQLite 和服务端 SDK，
+运行时不需要源码或系统 Node；Codex/Claude 原生 CLI 与登录由用户准备，SSH 指纹
+扫描和 Git 工作区分别需要系统 ssh-keyscan、Git。manifest 区分构建自动检查与独立
+运行验收，不将 smoke 当作平台完整验证。复制该可执行文件即可运行，无需安装器。
+
+```sh
+pnpm package:server --plan
+pnpm package:desktop --plan
+pnpm package:dashboard --plan
+```
+
+Dashboard 输出对应的 `cwb-dashboard` 和同样四份辅助文件，内置 Node、完整工作台
+和网关，连接已有 primary Server；运行时不需要源码或系统 Node，不包含执行引擎、
+SQLite 或原生浏览器宿主。正式构建在私有目录重新编译 UI，并记录资源哈希及实际
+依赖来源。构建细节见 [Dashboard 打包说明](../../packaging/dashboard/README.md)。
+
+`--plan` 均不创建产物。Electron 的 Linux AppImage 正式构建已接通，完整命令与固定
+输入见 [Electron 打包说明](../../packaging/desktop/README.md)；目标目录同样必须全新。CLI 首批目标为 Linux x64/macOS arm64；
+Linux Server/Dashboard 单文件及 Electron AppImage 已完成，macOS CLI/DMG 分别验收。不默认增加公共云账号、自动更新
+或远端自动重启。本机浏览器已关闭而独立 Server 解绑回执未知时，提示后允许退出
+Electron，保留 Server 待核对记录与其他任务。
+
+## 检查与文档
+
+```sh
+pnpm test
+pnpm typecheck
+pnpm format:check
+# 包含真实受审 Node 构建的交付回归
+CWB_TEST_REVIEWED_NODE=/absolute/path/to/reviewed-node24 pnpm test:sea
+```
