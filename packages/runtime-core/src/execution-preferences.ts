@@ -96,3 +96,17 @@ export interface EffectiveExecutionPreferences {
   /** Codex concrete selection or engine-default; null only for Claude (effort not supported). */
   readonly reasoningEffort: string | null;
 }
+
+/** An omitted first-message initial value is a different original proof from explicit inherit/inherit. */
+export function sameInitialExecutionPreferences(
+  a: ExecutionPreferences | undefined,
+  b: ExecutionPreferences | undefined,
+) {
+  if (a === undefined || b === undefined) return a === b;
+  return (
+    validExecutionPreferences(a) &&
+    validExecutionPreferences(b) &&
+    a.model === b.model &&
+    a.reasoningEffort === b.reasoningEffort
+  );
+}

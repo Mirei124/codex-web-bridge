@@ -94,3 +94,78 @@ it("late ACK after connection changes stays unknown, and independent host client
   expect(adapter.quick.getState().drafts.get("private")?.pending?.id).toBe(input.id);
   expect(other.quick.getState().drafts.get("private")?.text).toBe("other draft");
 });
+
+it("checks nested worker initial proof before restoring redacted input and never overwrites unknown initial options", async () => {
+  const { bridge, adapter } = fixture();
+  adapter.quick.change("private", { text: "first" });
+  adapter.quick.changeInitialCandidate("private", { model: "custom/provider", reasoningEffort: "low" });
+  adapter.quick.applyInitial("private", "codex");
+  bridge.startRemoteConversation.mockRejectedValueOnce(Error("lost ACK"));
+  await adapter.quick.submit("private", "codex");
+  const original = bridge.startRemoteConversation.mock.calls[0][0];
+  bridge.remoteConversationStartReceipt.mockResolvedValueOnce(
+    accepted({ ...original, initialExecutionPreferences: { model: "other", reasoningEffort: "low" } }),
+  );
+  await adapter.quick.check("private");
+  expect(adapter.quick.getState().drafts.get("private")?.pending?.initialExecutionPreferences).toEqual({
+    model: "custom/provider",
+    reasoningEffort: "low",
+  });
+  bridge.remoteConversationStartReceipt.mockResolvedValueOnce(
+    accepted({ ...original, initialExecutionPreferences: { model: "custom/provider", reasoningEffort: "low" } }),
+  );
+  await adapter.quick.check("private");
+  expect(adapter.quick.getState().drafts.get("private")?.receipt?.state).toBe("accepted");
+  expect(bridge.startRemoteConversation).toHaveBeenCalledOnce();
+});
+it("device-owned cached adapters retain first proof while presentation/picker callbacks may be rebound", async () => {
+  const { bridge, devices } = fixture(),
+    firstChooser = vi.fn(async () => undefined),
+    secondChooser = vi.fn(async () => undefined);
+  const first = devices.quickAdapter(target, firstChooser);
+  first.connection(true, 1);
+  first.quick.begin("private", "a", defaults);
+  first.quick.change("private", { text: "resident" });
+  bridge.startRemoteConversation.mockRejectedValueOnce(Error("unknown"));
+  await first.quick.submit("private");
+  const proof = first.quick.getState().drafts.get("private")?.pending;
+  first.connection(false, 2);
+  const same = devices.quickAdapter({ ...target }, secondChooser);
+  expect(same).toBe(first);
+  expect(same.quick.getState().drafts.get("private")).toMatchObject({ pending: proof, busy: false });
+  expect(devices.retainedQuickAdapters().some((value) => value === same)).toBe(true);
+  const another = devices.quickAdapter({ ...target, instanceId: "another" }, secondChooser);
+  expect(another.quick.getState().drafts.size).toBe(0);
+  expect(another).not.toBe(first);
+  same.connection(true, 3);
+  same.setChoose(undefined);
+  const noPendingKey = "new-picker";
+  same.quick.begin(noPendingKey, "a", defaults);
+  await same.quick.chooseDirectory(noPendingKey);
+  expect(firstChooser).not.toHaveBeenCalled();
+  expect(secondChooser).not.toHaveBeenCalled();
+  same.setChoose(secondChooser);
+  await same.quick.chooseDirectory(noPendingKey);
+  expect(secondChooser).toHaveBeenCalledOnce();
+});
+
+it("direct ready generation replacement releases busy but retains first proof and ignores its late ACK", async () => {
+  const { bridge, adapter } = fixture(),
+    ack = deferred<Awaited<ReturnType<typeof bridge.startRemoteConversation>>>();
+  bridge.startRemoteConversation.mockReturnValue(ack.promise);
+  adapter.quick.change("private", { text: "original" });
+  const saving = adapter.quick.submit("private"),
+    input = bridge.startRemoteConversation.mock.calls[0][0];
+  adapter.connection(true, 2);
+  expect(adapter.quick.getState().drafts.get("private")).toMatchObject({
+    busy: false,
+    pending: { id: input.id, input: "original" },
+  });
+  ack.resolve({ result: accepted(input) } as never);
+  await saving;
+  expect(adapter.quick.getState().drafts.get("private")?.pending?.id).toBe(input.id);
+  bridge.remoteConversationStartReceipt.mockResolvedValue(accepted(input));
+  await adapter.quick.check("private");
+  expect(adapter.quick.getState().drafts.get("private")?.receipt?.state).toBe("accepted");
+  expect(bridge.startRemoteConversation).toHaveBeenCalledOnce();
+});

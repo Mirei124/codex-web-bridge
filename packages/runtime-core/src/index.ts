@@ -36,3 +36,5 @@ export * from "./agent-setup.js";
 export * from "./server-install.js";
 
 export * from "./execution-preferences.js";
+
+export * from "./engine-model.js";

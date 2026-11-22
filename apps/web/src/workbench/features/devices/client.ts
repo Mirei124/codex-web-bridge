@@ -1,3 +1,4 @@
+import { RemoteQuickAdapter } from "../quick-conversation/remote";
 import { ServerInstallClient } from "./install-client";
 import type { DesktopBridge, RuntimeSnapshot, RemoteTarget } from "@cwb/desktop-contracts";
 import type {
@@ -43,6 +44,22 @@ export class DevicesClient {
     busy: {},
     connections: {},
   };
+  private quickAdapters = new Map<string, RemoteQuickAdapter>();
+  quickAdapter(
+    target: RemoteTarget,
+    choose?: () => Promise<import("@cwb/runtime-core").RemoteDirectorySelection | undefined>,
+  ) {
+    const key = JSON.stringify([target.hostId, target.instanceId]);
+    let adapter = this.quickAdapters.get(key);
+    if (!adapter) {
+      adapter = new RemoteQuickAdapter(this, target, choose);
+      this.quickAdapters.set(key, adapter);
+    } else if (choose) adapter.setChoose(choose);
+    return adapter;
+  }
+  retainedQuickAdapters() {
+    return [...this.quickAdapters.values()];
+  }
   private listeners = new Set<() => void>();
   private reads = new Map<string, number>();
   private inventoryRead = 0;

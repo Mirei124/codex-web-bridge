@@ -1,3 +1,4 @@
+import { sameInitialExecutionPreferences } from "@cwb/runtime-core";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import type {
   ConversationStartInput,
@@ -6,7 +7,7 @@ import type {
   RemoteMutationResult,
 } from "@cwb/runtime-core";
 import { randomId } from "../../random-id";
-import { DevicesClient } from "../devices/client";
+import type { DevicesClient } from "../devices/client";
 import { PreferencesClient } from "../preferences/client";
 import { QuickConversationClient } from "./client";
 import { ConversationTitlesClient } from "./titles";
@@ -18,15 +19,22 @@ export class RemoteQuickAdapter {
   private connected = false;
   private generation = 0;
   private grants = new Map<string, RemoteDirectorySelection>();
+  private choose?: () => Promise<RemoteDirectorySelection | undefined>;
+  setChoose(choose?: () => Promise<RemoteDirectorySelection | undefined>) {
+    this.choose = choose;
+  }
   private intents = new Map<string, ConversationStartInput>();
   constructor(
     readonly devices: DevicesClient,
     readonly target: RemoteTarget,
-    choose: () => Promise<RemoteDirectorySelection | undefined>,
+    choose?: () => Promise<RemoteDirectorySelection | undefined>,
   ) {
+    this.choose = choose;
     const chooseDirectory = async () => {
       const generation = this.generation;
       this.check(generation);
+      const choose = this.choose;
+      if (!choose) throw Object.assign(Error("目录选择界面未显示，请回到当前设备后选择。"), { statusCode: 400 });
       const selection = await choose();
       this.check(generation);
       if (!selection) return;
@@ -92,7 +100,7 @@ export class RemoteQuickAdapter {
       status: connected ? ("ready" as const) : ("failed" as const),
       instanceId: `${this.target.hostId}:${this.target.instanceId}`,
     };
-    this.quick.connect(state);
+    this.quick.connect(state, generation);
     this.preferences.connect(state);
   }
   private check(generation: number) {
@@ -111,6 +119,10 @@ export class RemoteQuickAdapter {
     if (receipt.state !== "accepted" || !intent) return receipt;
     for (const field of ["id", "conversationId", "executionId", "agentId", "projectId", "preferencesRevision"] as const)
       if (receipt.intent[field] !== intent[field]) throw Error("回执与原首消息身份不符，请核对原记录。");
+    if (
+      !sameInitialExecutionPreferences(receipt.intent.initialExecutionPreferences, intent.initialExecutionPreferences)
+    )
+      throw Error("回执与原首消息模型/推理意图不符，请核对原记录。");
     return {
       ...receipt,
       intent: { ...receipt.intent, input: intent.input, ...(intent.cwd ? { cwd: intent.cwd } : {}) },

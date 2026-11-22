@@ -1,3 +1,9 @@
+import {
+  sameInitialExecutionPreferences,
+  validExecutionPreferences,
+  validConversationModelId,
+  type ExecutionPreferences,
+} from "@cwb/runtime-core";
 import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
 import type {
   Conversation,
@@ -28,6 +34,8 @@ export interface QuickDraft {
   defaultCwd: string;
   preferencesRevision: number;
   text: string;
+  initialExecutionPreferences?: ExecutionPreferences;
+  candidateExecutionPreferences?: ExecutionPreferences;
   busy: boolean;
   picking: boolean;
   pending?: ConversationStartInput;
@@ -37,11 +45,14 @@ export interface QuickDraft {
 interface State {
   drafts: ReadonlyMap<string, QuickDraft>;
   messages: ReadonlyMap<string, string>;
+  archived: readonly { instanceId: string; draft: QuickDraft }[];
 }
 export class QuickConversationClient extends IntentStore<State> {
-  protected state: State = { drafts: new Map(), messages: new Map() };
+  protected state: State = { drafts: new Map(), messages: new Map(), archived: [] };
+  private scopes = new Map<string, State>();
   private instance?: string;
   private generation = 0;
+  private connectionGeneration?: number;
   private ready = false;
   constructor(
     readonly bridge: Pick<
@@ -54,13 +65,70 @@ export class QuickConversationClient extends IntentStore<State> {
   private put(draft: QuickDraft) {
     this.update({ drafts: retainDraft(this.state.drafts, draft.key, draft) });
   }
-  connect(state: DesktopState) {
-    if (state.instanceId && state.instanceId !== this.instance) {
-      this.instance = state.instanceId;
+  connect(state: DesktopState, connectionGeneration?: number) {
+    const generationChanged = connectionGeneration !== undefined && connectionGeneration !== this.connectionGeneration;
+    if (connectionGeneration !== undefined) this.connectionGeneration = connectionGeneration;
+    const ready = state.status === "ready" && !!state.instanceId;
+    const changed = !!state.instanceId && state.instanceId !== this.instance;
+    const readinessChanged = ready !== this.ready;
+    this.ready = ready;
+    if (changed || readinessChanged || generationChanged) {
       this.generation++;
-      this.update({ drafts: new Map(), messages: new Map() });
+      const drafts = new Map(
+        [...this.state.drafts].map(([key, d]) => [
+          key,
+          {
+            ...d,
+            busy: false,
+            picking: false,
+            ...(d.pending ? { error: "执行来源或连接已改变，保留原首消息待核对，不会重发。" } : {}),
+          },
+        ]),
+      );
+      if (changed) {
+        if (this.instance) this.scopes.set(this.instance, { ...this.state, drafts });
+        this.instance = state.instanceId;
+        const restored = this.scopes.get(this.instance!) ?? { drafts: new Map(), messages: new Map(), archived: [] };
+        const archived = [...this.scopes]
+          .filter(([instance]) => instance !== this.instance)
+          .flatMap(([instanceId, value]) =>
+            [...value.drafts.values()].filter((d) => !!d.pending).map((draft) => ({ instanceId, draft })),
+          );
+        this.update({ ...restored, archived });
+      } else this.update({ drafts });
     }
-    this.ready = state.status === "ready" && !!state.instanceId;
+  }
+  changeInitialCandidate(key: string, patch: Partial<ExecutionPreferences>) {
+    const d = this.state.drafts.get(key);
+    if (!d || d.busy || d.pending || d.receipt) return;
+    this.put({
+      ...d,
+      candidateExecutionPreferences: {
+        ...(d.candidateExecutionPreferences ?? d.initialExecutionPreferences ?? { model: null, reasoningEffort: null }),
+        ...patch,
+      },
+      error: undefined,
+    });
+  }
+  applyInitial(key: string, engine: string) {
+    const d = this.state.drafts.get(key);
+    if (!d || d.busy || d.pending || d.receipt) return;
+    const value = d.candidateExecutionPreferences ??
+      d.initialExecutionPreferences ?? { model: null, reasoningEffort: null };
+    if (
+      !validExecutionPreferences(value) ||
+      (value.model !== null && !validConversationModelId(engine, value.model)) ||
+      (engine === "claude" && value.reasoningEffort !== null)
+    ) {
+      this.put({ ...d, error: "请检查当前 Agent 的模型/推理格式。" });
+      return;
+    }
+    this.put({
+      ...d,
+      initialExecutionPreferences: { ...value },
+      candidateExecutionPreferences: { ...value },
+      error: undefined,
+    });
   }
   begin(key: string, agentId: string, defaults: WorkbenchPreferences, project?: Project) {
     const existing = this.state.drafts.get(key);
@@ -112,7 +180,10 @@ export class QuickConversationClient extends IntentStore<State> {
       "preferencesRevision",
       "input",
     ];
-    if (fields.some((field) => expected[field] !== receipt.intent[field])) {
+    if (
+      fields.some((field) => expected[field] !== receipt.intent[field]) ||
+      !sameInitialExecutionPreferences(expected.initialExecutionPreferences, receipt.intent.initialExecutionPreferences)
+    ) {
       this.put({ ...d, busy: false, error: "回执与原首消息意图不符，请核对原记录；不会重发。" });
       return;
     }
@@ -136,16 +207,30 @@ export class QuickConversationClient extends IntentStore<State> {
     };
     this.update({ drafts: archiveDraft(this.state.drafts, archived.key, archived, key, next) });
   }
-  async submit(key: string) {
+  async submit(key: string, engine?: string) {
     const d = this.state.drafts.get(key);
     if (!this.ready || !d || intentBlocked(d.busy, d.pending, d.receipt) || d.picking || !d.text.trim() || !d.agentId)
       return;
+    if (
+      d.initialExecutionPreferences !== undefined &&
+      (!validExecutionPreferences(d.initialExecutionPreferences) ||
+        (engine !== undefined &&
+          ((d.initialExecutionPreferences.model !== null &&
+            !validConversationModelId(engine, d.initialExecutionPreferences.model)) ||
+            (engine === "claude" && d.initialExecutionPreferences.reasoningEffort !== null))))
+    ) {
+      this.put({ ...d, error: "首发模型/推理设置不适用于当前 Agent，请重新应用候选。" });
+      return;
+    }
     const input: ConversationStartInput = {
       id: d.id,
       conversationId: d.conversationId,
       executionId: d.executionId,
       agentId: d.agentId,
       input: d.text,
+      ...(d.initialExecutionPreferences === undefined
+        ? {}
+        : { initialExecutionPreferences: { ...d.initialExecutionPreferences } }),
       ...(d.projectId ? { projectId: d.projectId } : {}),
       ...(d.cwd ? { cwd: d.cwd } : d.projectId ? {} : { preferencesRevision: d.preferencesRevision }),
     };

@@ -1,3 +1,4 @@
+import { validClaudeModelId } from "@cwb/runtime-core";
 import type { EngineImportReceipt } from "@cwb/runtime-core";
 import { chatgptEndpoint } from "./chatgpt-auth.js";
 import { chmodSync, closeSync, constants, fsyncSync, lstatSync, openSync } from "node:fs";
@@ -28,11 +29,9 @@ function validConfiguration(value: unknown): value is EngineConfiguration {
     !value.name.trim() ||
     value.name.length > 200 ||
     typeof value.model !== "string" ||
-    !(
-      value.engine === "claude"
-        ? /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}(?:\[1m\])?$/
-        : /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/
-    ).test(value.model) ||
+    !(value.engine === "claude"
+      ? validClaudeModelId(value.model)
+      : /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(value.model)) ||
     typeof value.baseUrl !== "string" ||
     !object(value.authentication)
   )
@@ -49,7 +48,7 @@ function validConfiguration(value: unknown): value is EngineConfiguration {
     value.engine === "claude" &&
     (value.reasoningEffort !== undefined ||
       !["api-key", "bearer"].includes(value.authentication.kind as string) ||
-      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}(?:\[1m\])?$/.test(value.model))
+      !validClaudeModelId(value.model))
   )
     return false;
   const auth = value.authentication;

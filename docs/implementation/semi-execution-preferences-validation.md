@@ -45,3 +45,11 @@ startDurable抽到独立execution-runner.ts，原browser/group资源准备、输
 Claude新增测试初稿有两次断言修正：先使用了原有Claude安全格式不允许的斜杠ID，改用合法目录外ID；随后误以为SDK拆分两个argv，实际SDK0.3.321通过单个`--model=value`传递，按真实audit/已安装SDK源码修正断言。这两次是测试fixture/断言修正，没有借机放宽生产model格式或改SDK通路。E3后续提示/保存前校验须复用现有引擎格式。
 
 完整Server suite：`node node_modules/vitest/vitest.mjs run apps/server/src --maxWorkers=1`：68文件422测试全通过（74秒），包含browser continuations13、browser API12、groups33、group browser5、service37、shutdown3等释放/cancel/unknown/title边界。Server额外noUnusedLocals/noUnusedParameters检查通过。本批不重复完整Web，不把控制fixture当真实供应商模型/真实SSH验收，不改E3生产菜单。
+
+## E3a 客户端/首发 proof 基础（UI未接）
+
+独立固定origin ExecutionPreferencesClient/registry保留候选、编辑baseline、当前值、原pending及历史receipt，未读取前禁止Apply。CAS冲突保候选，显式rebase才建新请求；not_found/current/SSE不解锁unknown；write期间代变即使迟到本地409仍保留原proof。accepted revision1遇已知current revision2只清原pending，不回填旧current，明确原请求已保存且当前又变化。来源离线/切换立即释放busy，旧origin client留存；可见归档与readonly入口由E3b接UI。
+
+QuickClient缓存各instance草稿/原proof，未知写不随切换丢失；initialExecutionPreferences有专门结构比较，缺省与显式双null不同。首发后/unknown禁止改原选项；remote adapter在恢复redacted input/cwd前先核对initial结构。DevicesClient按host/instance缓存QuickAdapter；picker回调在hidden/unmount清除，重新显示后绑定当前view，不把旧UI闭包当长期所有者。
+
+Claude model格式抽共享helper，与既有native/profile规则一致。E3a把非法格式前移到保存/首发前422，不启动CLI、不增加execution；原E2测试对应改为更早拒绝（E2当时的execution-failed证据属于0e5f32b历史）。Codex不套profile导入regex，继续支持目录外ID与slash。前端相关22项、模型/Server相关28项与Web类型检查绿；root独立客户端17+helper/API/Claude14通过。生产Popover/发送gate/旧scope可见入口与真实Dashboard验收仍待E3b，不声称E3完成。

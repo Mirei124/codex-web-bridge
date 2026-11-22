@@ -110,3 +110,11 @@ E1/E2已获root实施范围批准（root验收pending，E3不编码）：
 - [x] E2a已实现：最终同步冻结model/effort策略与配置引用，独立effective内存overlay保留原profile身份/auth，owned home/launch/inspection一致；同Agent两会话FIFO独立偏好、queued取最新、started retry取原值，Claude仅model/effort拒绝。相关20项及root独立20通过，整体记录pending。
 - [x] E2b实际Stdio RPC证明默认首次thread/turn前持久一次、失败零turn、retry无第二次model/list；inherit low与明确default覆盖high取medium区分，目录外显式model可达。recovery queued paused/running-retrying unknown无重放、原snapshot保留。完整Server68文件422测试及Server noUnused类型检查绿；详情含Claude测试fixture修正见semi-execution-preferences-validation.md。
 - [ ] 每独立绿批小提交；提供相关/真实HTTP测试证据供root独立验收。无model目录探测进程、无白名单禁自定义model、不改串行/lifecycle/fence/retry预算。
+
+E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
+
+- [x] E3a逻辑实现：共享Claude格式helper/保存前422，Codex通用ID含slash保持；resident client6项覆盖未读baseline、CAS、unknown/not_found/foreign proof、代变晚409/ACK、current高revision不降级，固定origin registry保留旧scope（可见入口待E3b）。root独立client逻辑通过，生产UI未接。
+- [x] E3a Quick结构proof与undefined/显式null-null区分、scope缓存/archived原proof/busy释放；remote receipt先验nested，DevicesClient缓存adapter，hidden/unmount清chooser并沿原代次取消picker，重新绑定新view；ready gen1→gen2也主动fence，不依赖effect先断连。相关前端22/后端与模型28绿、Web类型绿；root独立17+14绿（新增直接代变回归本地通过）。E3整体/旧scope可见UI待E3b。
+- [ ] E3b受控Semi Popover发送按钮左IconSetting；继承/手输model、Codex effort Select、Claude effort说明；显式Apply只保存/初始化，不冒泡发送，独立form/IME/键盘与库焦点管理。
+- [ ] E3b await原cover后挂载、Select portal内置、afterClose释放/hidden销毁；主/远端共享组件/client，旧scope来源/proof与只读核对入口可见，原实例不在则明确待核对不假确认。
+- [ ] 真实Dashboard+Server及remote HTTP验证Apply无execution POST、队列取最新、candidate/CAS/unknown/同IDscope fence、浅深/360/focus/IME；不改U2/U3/U4与原Agent选择。

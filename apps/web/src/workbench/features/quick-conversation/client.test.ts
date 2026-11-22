@@ -96,3 +96,78 @@ it("late results from a previous Server and mismatched receipts cannot open a ne
   expect(client.getState().drafts.get("private")?.pending).toBeTruthy();
   expect(client.getState().drafts.get("private")?.error).toMatch(/不符/);
 });
+
+it("keeps complete initial option proof distinct from omission and accepts equal cloned structures", async () => {
+  const { bridge } = makeBridge(),
+    client = new QuickConversationClient(bridge);
+  client.connect(ready);
+  client.begin("private", "a", defaults);
+  client.change("private", { text: "first" });
+  client.applyInitial("private", "codex");
+  bridge.startConversation.mockRejectedValueOnce(Error("lost ACK"));
+  await client.submit("private", "codex");
+  const original = bridge.startConversation.mock.calls[0][0];
+  expect(original.initialExecutionPreferences).toEqual({ model: null, reasoningEffort: null });
+  client.changeInitialCandidate("private", { model: "must-not-replace" });
+  client.applyInitial("private", "codex");
+  expect(client.getState().drafts.get("private")?.pending?.initialExecutionPreferences).toEqual({
+    model: null,
+    reasoningEffort: null,
+  });
+  const { initialExecutionPreferences: _, ...missing } = original;
+  bridge.conversationStartReceipt.mockResolvedValueOnce(accepted(missing));
+  await client.check("private");
+  expect(client.getState().drafts.get("private")?.pending).toBeDefined();
+  bridge.conversationStartReceipt.mockResolvedValueOnce(
+    accepted({ ...original, initialExecutionPreferences: { model: null, reasoningEffort: null } }),
+  );
+  await client.check("private");
+  expect(client.getState().drafts.get("private")?.receipt?.state).toBe("accepted");
+  expect(bridge.startConversation).toHaveBeenCalledOnce();
+});
+it("archives old-instance first proof with busy released and restores its original candidate on returning", async () => {
+  const { bridge } = makeBridge(),
+    client = new QuickConversationClient(bridge);
+  client.connect(ready);
+  client.begin("private", "a", defaults);
+  client.change("private", { text: "A original" });
+  client.changeInitialCandidate("private", { model: "custom/A", reasoningEffort: "minimal" });
+  client.applyInitial("private", "codex");
+  const ack = deferred<ConversationStartReceipt>();
+  bridge.startConversation.mockReturnValueOnce(ack.promise);
+  const pending = client.submit("private", "codex"),
+    intent = bridge.startConversation.mock.calls[0][0];
+  client.connect({ ...ready, instanceId: "server-b" });
+  client.begin("private", "a", defaults);
+  client.change("private", { text: "B text" });
+  ack.resolve(accepted(intent));
+  await pending;
+  expect(client.getState().drafts.get("private")?.text).toBe("B text");
+  expect(client.getState().archived).toEqual([
+    expect.objectContaining({
+      instanceId: "server-a",
+      draft: expect.objectContaining({ pending: intent, busy: false }),
+    }),
+  ]);
+  client.connect(ready);
+  expect(client.getState().drafts.get("private")).toMatchObject({
+    text: "A original",
+    initialExecutionPreferences: { model: "custom/A", reasoningEffort: "minimal" },
+    pending: intent,
+    busy: false,
+  });
+  bridge.conversationStartReceipt.mockResolvedValue(accepted(intent));
+  await client.check("private");
+  expect(client.getState().drafts.get("private")?.receipt?.state).toBe("accepted");
+  expect(bridge.startConversation).toHaveBeenCalledOnce();
+});
+it("a never-opened settings menu omits initial options rather than fabricating explicit inheritance", async () => {
+  const { bridge } = makeBridge(),
+    client = new QuickConversationClient(bridge);
+  client.connect(ready);
+  client.begin("private", "a", defaults);
+  client.change("private", { text: "plain" });
+  bridge.startConversation.mockImplementation(async (input) => accepted(input));
+  await client.submit("private");
+  expect(bridge.startConversation.mock.calls[0][0]).not.toHaveProperty("initialExecutionPreferences");
+});

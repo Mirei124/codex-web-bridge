@@ -243,22 +243,16 @@ it("uses the frozen conversation model through the existing Claude SDK CLI path 
   });
   expect(f.store.execution("model-override")?.resolvedReasoningEffort).toBeUndefined();
   const originalAudit = await readFile(audit, "utf8");
-  expect(
-    (
-      await f.post("/conversation-execution-preferences", {
-        id: "invalid-model-menu",
-        conversationId: "c",
-        expectedRevision: 1,
-        model: "custom/invalid-claude-format",
-        reasoningEffort: null,
-      })
-    ).statusCode,
-  ).toBe(200);
-  expect(
-    (await f.post("/executions", { id: "invalid-model", conversationId: "c", input: "must not downgrade" })).statusCode,
-  ).toBe(202);
-  await vi.waitFor(() => expect(f.store.execution("invalid-model")?.status).toBe("failed"));
-  expect(f.store.execution("invalid-model")?.error).toContain("Invalid Claude model");
-  expect(f.store.execution("invalid-model")?.effectivePreferences?.model).toBe("custom/invalid-claude-format");
+  const invalid = await f.post("/conversation-execution-preferences", {
+    id: "invalid-model-menu",
+    conversationId: "c",
+    expectedRevision: 1,
+    model: "custom/invalid-claude-format",
+    reasoningEffort: null,
+  });
+  expect(invalid.statusCode).toBe(422);
+  expect(invalid.json().message).toContain("格式");
+  expect(f.service.executionPreferences.read("c")).toMatchObject({ revision: 1, model: "claude-custom-explicit" });
   expect(await readFile(audit, "utf8")).toBe(originalAudit);
+  expect(f.store.executions()).toHaveLength(1);
 });

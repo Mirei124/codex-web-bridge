@@ -16,7 +16,6 @@ import { useNavigationFilters } from "../../navigation/use-filters";
 import { randomId } from "../../random-id";
 import { RemoteAgentDocumentsAdapter } from "../agent-documents/remote";
 import { type ProjectRequest } from "../projects/remote-page";
-import { RemoteQuickAdapter } from "../quick-conversation/remote";
 import { remoteTraceSource } from "../traces/sources";
 import { knownRejection, type DevicesClient, type DeviceWorkspace } from "./client";
 type Panel =
@@ -86,19 +85,24 @@ export function useRemoteWorkspaceModel({
 
   const directoryChoice = useRef<((value?: RemoteDirectorySelection) => void) | undefined>(undefined);
   const [quickPicking, setQuickPicking] = useState(false);
-  const quickAdapter = useMemo(
-    () =>
-      new RemoteQuickAdapter(
-        client,
-        target,
+  const quickAdapter = useMemo(() => client.quickAdapter(target), [client, target.hostId, target.instanceId]);
+  useEffect(() => {
+    if (visible && connected)
+      quickAdapter.setChoose(
         () =>
           new Promise((resolve) => {
             directoryChoice.current = resolve;
             setQuickPicking(true);
           }),
-      ),
-    [client, target.hostId, target.instanceId],
-  );
+      );
+    else quickAdapter.setChoose(undefined);
+    return () => {
+      quickAdapter.setChoose(undefined);
+      directoryChoice.current?.();
+      directoryChoice.current = undefined;
+      setQuickPicking(false);
+    };
+  }, [quickAdapter, visible, connected]);
   const preferenceState = useSyncExternalStore(quickAdapter.preferences.subscribe, quickAdapter.preferences.getState);
   const quickState = useSyncExternalStore(quickAdapter.quick.subscribe, quickAdapter.quick.getState);
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { mkdirSync, lstatSync, chmodSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { EngineFailure, type NativeMcpServer, type NativeSkill } from "@cwb/runtime-core";
+import { validClaudeModelId, EngineFailure, type NativeMcpServer, type NativeSkill } from "@cwb/runtime-core";
 export interface ClaudeLaunchOptions {
   /** Stable per-Agent application-owned home, independent of provider/model. */
   readonly homeDirectory: string;
@@ -24,7 +24,7 @@ export function claudeEnvironment(launch: ClaudeLaunchOptions): NodeJS.ProcessEn
     );
   if (
     typeof launch.model !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}(?:\[1m\])?$/.test(launch.model) ||
+    !validClaudeModelId(launch.model) ||
     launch.model.includes(launch.authentication.key)
   )
     throw new EngineFailure("Invalid Claude model");

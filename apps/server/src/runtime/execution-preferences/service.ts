@@ -1,5 +1,6 @@
 import {
   inheritedExecutionPreferences,
+  validConversationModelId,
   sameExecutionPreferencesIntent,
   validExecutionPreferences,
   validSaveExecutionPreferences,
@@ -15,6 +16,8 @@ import { ExecutionPreferencesConflict, type RuntimeStorage } from "@cwb/storage/
 import { RuntimeServiceError } from "../service-errors.js";
 export function validateExecutionPreferences(engine: string, value: unknown): asserts value is ExecutionPreferences {
   if (!validExecutionPreferences(value)) throw new RuntimeServiceError("会话模型/推理设置必须为完整有效组合。", 400);
+  if (value.model !== null && !validConversationModelId(engine, value.model))
+    throw new RuntimeServiceError("模型 ID 格式不受当前引擎支持。", 422);
   if (engine === "claude" && value.reasoningEffort !== null)
     throw new RuntimeServiceError("Claude 推理等级尚未验证，当前仅支持会话模型设置。", 422);
 }

@@ -353,6 +353,7 @@ it("real HTTP rejects unknown nested initial/settings fields and never accepts e
         ...save,
         id: "claude-model",
         conversationId: "claude-c",
+        model: "claude-custom-explicit",
         reasoningEffort: null,
       })
     ).status,
