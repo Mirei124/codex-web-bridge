@@ -71,3 +71,21 @@
 .remote-navigation-filters > .semi-button {
   justify-self: start;
 }
+
+@media (max-width: 600px) {
+  /* Wrapped headings and controls can exceed a short dock viewport. Preserve a
+     readable message lane and scroll the complete composer instead of clipping it. */
+  .remote-dock-region .source-conversation-pane {
+    overflow-y: auto;
+  }
+  .remote-dock-region .conversation-pane-content {
+    min-height: 320px;
+  }
+  .remote-dock-region .conversation-pane-content > .conversation-view {
+    overflow-y: auto;
+  }
+  .remote-dock-region .conversation-message-panel,
+  .remote-dock-region .message-scroll {
+    min-height: 96px;
+  }
+}

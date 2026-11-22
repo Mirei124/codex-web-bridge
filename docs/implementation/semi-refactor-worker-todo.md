@@ -155,7 +155,7 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 
 - [x] B2a（5eef438；root独立核心逻辑审查/测试通过，生产接线由B2b补齐）：按primary实例+会话驻留普通send/steer完整意图、busy/error/unknown，Quick草稿显式source与每次编辑revision；late ACK不清新草稿，冲突/脱敏无法证明则保留unknown，常驻核对/明确人工继续入口。无需新Server接口或全局拒绝分类变更；先关键回归绿色小提交。
 - [x] B2b（root独立功能/实际验收通过；最终checkpoint见semi-b2-validation.md）：显式conversationId Pane各自投影Agent/binding/engine/requests/settings，中央统一FlexLayout纳入普通对话和四workspace类型、最多左右两组；route激活不循环重开、关闭不取消、空态可显式重开。primary内存scope先可交付，不假称持久恢复。
-- [ ] B3：remote来源独立scope/epoch缓存，迁移component-local messages/uncertainSends/Steers，复用DevicesClient与真实HTTP，主/两worker同ID隔离；隐藏portal/热键关闭但proof常驻，未读/离线不假空。
+- [x] B3（root独立验收通过）：remote来源独立scope/epoch缓存，迁移component-local messages/uncertainSends/Steers，复用DevicesClient与真实HTTP，主/两worker同ID隔离；隐藏portal/热键关闭但proof常驻，未读/离线不假空。
 - [ ] B4：Semi导航rail/sidebar宽度，先评审并验证main canonical geometry+layout generation/native shield原子bounds与hide前置门禁；不能仅改CSS放开246，OS真实命中/组合像素仍独立门禁。
 - 现状与文件/测试拆解见 `semi-unified-dock-plan.md`。已读AGENTS/engineering、modern guidance tabs/state-preserving move、Semi技能/已安装API；不重做已验FlexLayout0.11.2选型、不新增手写dock/键盘框架。
 - B2a基础已实现（生产composer尚待B2b接线）：pane-client11、registry4、Quick client10及首发/UI/来源相关共8文件45项通过，fresh Web tsc exit0；root独立pane11/registry4通过。原意图人工解除按原编辑revision compare-clear并留released proof；直接ACK依RuntimeService.submit拒绝重复ID/steer校验完整意图契约，snapshot另核原文证据，脱敏不匹配保留unknown。
@@ -183,10 +183,10 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 - [x] B3a.1 Add frontend primary-owner fence to DevicesClient/session; archive original scoped Quick/message/settings proofs instead of rebuilding provider. Current bridge is stable across primary switching, so host/worker IDs alone are insufficient.
 - [x] B3a.2 Capture source/generation before waits; validate and fence mutation/refresh shared writes after every await, including target/instance. Dispatched stale writes remain unknown; old results must not setState/append/refresh new sources. Existing connect generation is the only explicit remote generation signal.
 - [x] B3a.3 Message/settings foundation: owner-scoped ConversationPaneClient, Quick edit revisions/first-send transfer and original-source archives. Resident activity-action unknown UI/state is B3b and remains pending; B3a does not claim that UI complete.
-- [ ] B3b.1 Extract minimal B2 shared model/view/presentation policy; primary composition stays intact. Per-source remote in-memory sessions, connection epochs do not rebuild the entire workspace or discard proof/drafts.
-- [ ] B3b.2 Explicit remote conversation/workspace panes for fixed Agent/settings/IO lanes; route/title/close/empty behavior and all four workspace kinds. Replace only ordinary branch/local message adapters; group and unrelated forms remain.
-- [ ] B3b.3 Directory selection exact-source/intent fence; hidden picker/filter/settings portals release cover; preview preserved on ordinary tab hiding; cwd/source epoch invalidates reads; old source unknown stays visible.
-- [ ] B3c Regression + isolated primary/two-worker real HTTP same-ID fixture; root independent light/dark/narrow/drag/unknown/metrics acceptance; final full Web, types, fresh private production/provenance/notices, then authorized strict fixture cleanup.
+- [x] B3b.1 (root independently accepted) Extract minimal B2 shared model/view/presentation policy; primary composition stays intact. Per-source remote in-memory sessions, connection epochs do not rebuild the entire workspace or discard proof/drafts.
+- [x] B3b.2 (root independently accepted) Explicit remote conversation/workspace panes for fixed Agent/settings/IO lanes; route/title/close/empty behavior and all four workspace kinds. Replace only ordinary branch/local message adapters; group and unrelated forms remain.
+- [x] B3b.3 (root independently accepted) Directory selection exact-source/intent fence; hidden picker/filter/settings portals release cover; preview preserved on ordinary tab hiding; cwd/source epoch invalidates reads; old source unknown stays visible.
+- [x] B3c (root independently accepted; strict cleanup confirmed) Regression + isolated primary/two-worker real HTTP same-ID fixture; root independent light/dark/narrow/drag/unknown/metrics acceptance; final full Web, types, fresh private production/provenance/notices, then authorized strict fixture cleanup.
 - Scope: no B4/native geometry, group product changes, cross-device native browsing, provider credentials, model probing, new backend API or layout persistence. No master/user-file edits. Root approved B3a/B3b; implement B3b after the green foundation checkpoint.
 
 - B3a foundation implemented: source owner/primary epoch + explicit connect generation + observed remote phase/runtime epoch; management recovery distinct from ordinary writable scope, original read-only scope cannot bypass write gate. Mutation/refresh/inventory/inspect/connect/run and queued dispatch fence old shared-state effects. Busy reset/token cleanup and wire inner/outer instance validator included.
@@ -205,3 +205,9 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 
 - B3b生产接线已提交 `3733f4a`（format+13workspace类型hook全绿）。root实际验收发现route回声重复dock token导致全关后重开，已修复且旧源码red/最终13定向green；新增外部same-ID新nonce仍可重开与双栏逐项全关回归，tsc绿。完整101/523在该后续小修前，未冒称最终全量重跑。
 - root独立真实交互：primary3/A5/B4、cancel0；A丢ACK一次只读恢复、后编辑草稿保留；running消息按固定Agent只入队一次；B独立custom模型实际effective、A未串，B目录选择保留会话/草稿。最终ui-reviewed已fresh构建/provenance/notices并仅重启Dashboard，675sources/34assets/25声明，hash见validation。最终明暗/窄屏/全关和授权清理仍pending，B4/native OS未动。
+
+- B3c最后窄屏实测发现单栏长标题/工具行使固定chrome超高，发送被hidden祖先裁切；新增仅remote<=600px完整会话纵滚fallback，wrapper/消息各min96、源内容min320，桌面固定composer不变。fresh独立360浅深send730.36<740/消息96不重叠/doc360，1280发送789.25<800且原overflow:hidden；16定向+tsc绿。当前asset ui-narrow-fixed/provenance hash见validation；root最终复验及严格清理仍pending。
+- S7限制明确：B2原消息pending pane+expanded global archive同时可见的同名landmark尚未axe审计，不宣称此态零问题；按root裁定保留到完整可访问性审计，不扩本批资产。Semi关闭settings popover人工项仍单独记录。
+
+- B3最终已由root独立验收：导航逐tab全关/显式重开、主与双worker同ID草稿/绑定/设置/文件Git/目录/unknown只读闭环、split横滚及最终360浅深/1280布局均通过。最后两主题axe0violation/1已人工核对Semi项、errors空；不扩大到未审计双入口unknown landmark或B4/native OS。
+- 清理已真实完成（不是计划）：cleanup.mjs exit0，primary3/A5/B4共12任务正常completed，执行POST3/5/4且cancel0；自建Dashboard/三Server宿主/代理PID全部退出、同前缀无额外活进程，19030–19034全closed；临时口令/三token/connection.json已删除验证。只保留截图/无密metrics/log/provenance。证据cleanup-evidence.json/final-metrics.json；root master仍仅由root维护。
