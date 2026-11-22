@@ -85,3 +85,5 @@ U5实现小批（待root真实UI验收）：共享ProjectEditor用Semi Input/But
 执行语义两项最新已明确并更新方案：排队只固定正文，实际startDurable取最新会话偏好+最新Agent配置，开始后本轮快照供安全retry；engine-default首次回合前解析保存、后续沿用。会话菜单独立保存偏好（含CAS/receipt），不能随发送才保存。无需再等待用户回复；协议仍只在方案、未编码。
 
 U5完成交审：root独立18985通过仅选目录自动名创建、先人工名再选目录不覆盖及真实创建、errors空；最终18987按钮仅用官方tertiary+outline，子agent真实浅深editor axe均15passes/0violations/0incomplete，截图已目视。详情[U5验证](semi-u5-validation.md)。root最终视觉状态仍待其记录，真实远端/nativeOS不冒充已测。主题后续检查：当前dark primary亮蓝#54a9ff与solid白字冲突（2.47），light CTA背景上蓝字亦可能不足4.5；后续统一Semi主题/迁移需逐态对比度检查，本批不改全局palette。
+
+U6a筛选模型小批：已实现待root审查，尚未接生产UI。navigation/filters.ts提供当前单设备snapshot普通会话默认全量、显式Agent/project/search筛选；项目active默认隐藏归档、group/status单独过滤，未分组缺值与任意同名标签用tuple key隔离。not-loaded/loading/offline与ready空结果分开，不聚合未读远端。useNavigationFilters按设备generation保存presentation状态，不接route、不触发执行动作。5回归+Web类型检查绿。下一小批接Semi导航/筛选/真实多Agent多Project Dashboard，再接远端各自源；不宣称U6已完成。
