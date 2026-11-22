@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { RuntimeStorage } from "@cwb/storage/runtime";
+import { ExecutionPreferencesConflict, RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "./service.js";
 import { buildRuntimeApi } from "./api.js";
 import { configureFixtureAgent } from "./engine-configuration/test-fixture.js";
@@ -179,4 +179,89 @@ it("manual title CAS survives directory changes and rejects group conversation o
       })
     ).statusCode,
   ).toBe(400);
+});
+
+it("initial preferences share the first-message transaction and original proof remains historical after menu changes", async () => {
+  const f = await setup();
+  const first = {
+    ...input,
+    initialExecutionPreferences: { model: "custom/initial", reasoningEffort: "engine-default" },
+  };
+  const accepted = await f.service.startConversation(first);
+  expect(accepted.state === "accepted" && accepted.resolved.executionPreferences).toEqual({
+    revision: 0,
+    ...first.initialExecutionPreferences,
+  });
+  expect(f.service.executionPreferences.read(input.conversationId)).toEqual({
+    revision: 0,
+    ...first.initialExecutionPreferences,
+  });
+  const saved = f.service.executionPreferences.save({
+    id: "options-1",
+    conversationId: input.conversationId,
+    expectedRevision: 0,
+    model: "custom/latest",
+    reasoningEffort: "high",
+  });
+  expect(saved.applied.revision).toBe(1);
+  const receipt = f.service.conversationStartReceipt(first.id);
+  expect(receipt.state === "accepted" && receipt.intent).toEqual(first);
+  expect(receipt.state === "accepted" && receipt.resolved.executionPreferences).toEqual({
+    revision: 0,
+    ...first.initialExecutionPreferences,
+  });
+  expect(receipt.state === "accepted" && receipt.conversation.executionPreferences).toEqual(saved.applied);
+  await expect(f.service.startConversation(first)).rejects.toMatchObject({ statusCode: 409 });
+  expect(f.service.executionPreferences.receipt("missing")).toEqual({ state: "not_found" });
+  await vi.waitFor(() => expect(f.store.execution(input.executionId)?.status).toBe("completed"));
+  f.service.renameConversation({
+    conversationId: input.conversationId,
+    expectedRevision: 0,
+    title: "Preserve options",
+  });
+  expect(f.service.changeDirectory(input.conversationId, f.root).executionPreferences).toEqual(saved.applied);
+  expect(f.store.conversations()[0].executionPreferences).toEqual(saved.applied);
+});
+it("rolls initial preferences back with failed first-message commit", async () => {
+  const f = await setup();
+  vi.spyOn(f.store, "createExecution").mockImplementationOnce(() => {
+    throw Error("initial write failed");
+  });
+  await expect(
+    f.service.startConversation({ ...input, initialExecutionPreferences: { model: "custom", reasoningEffort: "low" } }),
+  ).rejects.toThrow("initial write failed");
+  expect(f.store.conversations()).toEqual([]);
+  expect(f.store.conversationStart(input.id)).toBeUndefined();
+  expect(f.starts).not.toHaveBeenCalled();
+});
+it("preference conflicts, bad fields and group ownership rejection do not poison subsequent saves", async () => {
+  const f = await setup();
+  await f.service.startConversation(input);
+  const save = {
+    id: "preferences",
+    conversationId: input.conversationId,
+    expectedRevision: 0,
+    model: null,
+    reasoningEffort: "low",
+  };
+  f.service.executionPreferences.save(save);
+  expect(() => f.service.executionPreferences.save({ ...save, id: "stale" })).toThrow(/已改变/);
+  expect(() => f.service.executionPreferences.save({ ...save, engine: "claude" } as never)).toThrow(/不支持/);
+  vi.spyOn(f.store.executionPreferences, "apply").mockImplementationOnce(() => {
+    throw new ExecutionPreferencesConflict("CAS changed");
+  });
+  expect(() => f.service.executionPreferences.save({ ...save, id: "raced", expectedRevision: 1 })).toThrow(
+    "CAS changed",
+  );
+  expect(f.service.health().healthy).toBe(true);
+  const next = f.service.executionPreferences.save({ ...save, id: "next", expectedRevision: 1, model: "custom/model" });
+  expect(next.applied.revision).toBe(2);
+  expect(f.service.executionPreferences.save(save).applied.revision).toBe(1);
+  const group = vi.spyOn(f.store.groups, "conversation").mockReturnValue({ id: "member" } as never);
+  expect(() => f.service.executionPreferences.save({ ...save, id: "group", expectedRevision: 2 })).toThrow(/群专用/);
+  group.mockRestore();
+  expect(f.service.health().healthy).toBe(true);
+  expect(
+    f.service.executionPreferences.save({ ...save, id: "after-group", expectedRevision: 2 }).applied.revision,
+  ).toBe(3);
 });

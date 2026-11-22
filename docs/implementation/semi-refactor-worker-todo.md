@@ -105,7 +105,7 @@ U6c集成已实现，交root独立验收pending：remote默认当前设备普通
 E1/E2已获root实施范围批准（root验收pending，E3不编码）：
 
 - [x] E1a共享完整偏好/历史receipt契约、独立SQLite ledger；CAS更新与conversation.updated/receipt同事务，7项契约/ledger相关测试通过，root独立验收pending，尚未开放API。
-- [ ] E1b抽首发为独立模块；initialExecutionPreferences原子初值与原proof；普通send不扩、专属group拒绝；同步core内存projection，偏好保存后目录、人工/自动title更新均保留。
+- [x] E1b首发抽独立ConversationStarts，initialExecutionPreferences同事务/原proof，身份重复仍409；独立preferences service拒绝group、CAS正常冲突不poison，真实存储异常沿原fault。core projection同步，目录/人工自动title保留。首发7+title12共19绿，root独立19绿；本小批尚无HTTP偏好入口，E1整体验收pending。
 - [ ] E1c主/远端API、contracts/host/broker固定白名单与400/409/422分类；unknown仅查receipt，实际HTTP未知字段回归；四个冻结大文件净缩小。
 - [ ] E2a首次startDurable最新偏好/latest profile冻结最终model/effort策略，内存effective overlay保留原profile身份/credentials，retry复用原快照；Claude effort明确拒绝。
 - [ ] E2b默认effort首次turn前解析/持久一次，持久失败零turn；queued后偏好/profile改动、started retry旧值、恢复paused/unknown不重放与目录保留回归。

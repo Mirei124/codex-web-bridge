@@ -8,11 +8,12 @@ export interface ConversationStartInput {
   projectId?: string;
   cwd?: string;
   preferencesRevision?: number;
+  initialExecutionPreferences?: import("./execution-preferences.js").ExecutionPreferences;
   input: string;
 }
 export interface ConversationStartRecord {
   request: Omit<ConversationStartInput, "input">;
-  resolved: Pick<Conversation, "id" | "agentId" | "cwd" | "projectId" | "title">;
+  resolved: Pick<Conversation, "id" | "agentId" | "cwd" | "projectId" | "title" | "executionPreferences">;
 }
 export type ConversationStartReceipt =
   | { state: "not_found" }

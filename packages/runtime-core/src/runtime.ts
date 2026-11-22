@@ -103,6 +103,17 @@ export class Runtime {
     return value;
   }
 
+  updateConversationExecutionPreferences(
+    conversationId: string,
+    executionPreferences: import("./execution-preferences.js").ConversationExecutionPreferences,
+  ): void {
+    const conversation = this.requireConversation(conversationId);
+    this.conversations.set(
+      conversationId,
+      Object.freeze({ ...conversation, executionPreferences: Object.freeze({ ...executionPreferences }) }),
+    );
+  }
+
   updateConversationTitleGeneration(
     conversationId: string,
     titleGeneration: import("./contracts.js").ConversationTitleGeneration,

@@ -18,6 +18,7 @@ import { BrowserLedger } from "./browsers.js";
 import { ProjectLedger } from "./projects.js";
 import { SqliteDatabase } from "./sqlite.js";
 import { TraceLedger } from "./traces.js";
+export { ExecutionPreferencesConflict } from "./execution-preferences.js";
 export { tracePrefix } from "./traces.js";
 
 /** Runtime tables and durable ledgers share one SQLite connection. */

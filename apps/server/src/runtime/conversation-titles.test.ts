@@ -301,3 +301,22 @@ it("never trusts a persisted retry hint or main terminal status as auxiliary sto
   await expect(f.service.reconcile("orphan-e")).rejects.toMatchObject({ statusCode: 409 });
   expect(f.store.conversations().find((value) => value.id === "orphan")?.titleGeneration?.stopConfirmed).toBe(false);
 });
+
+it("automatic title completion preserves preferences saved while the auxiliary job is pending", async () => {
+  const f = await setup();
+  await f.start();
+  await vi.waitFor(() => expect(f.titles).toHaveLength(1));
+  const saved = f.service.executionPreferences.save({
+    id: "menu-during-title",
+    conversationId: "c",
+    expectedRevision: 0,
+    model: "custom/title-safe",
+    reasoningEffort: "engine-default",
+  });
+  f.titles[0].done.resolve({ output: "Automatically named" });
+  await vi.waitFor(() => expect(f.store.conversations()[0].title).toBe("Automatically named"));
+  expect(f.store.conversations()[0].executionPreferences).toEqual(saved.applied);
+  expect(f.service.executionPreferences.read("c")).toEqual(saved.applied);
+  await vi.waitFor(() => expect(f.store.execution("e")?.status).toBe("completed"));
+  expect(f.service.changeDirectory("c", f.root).executionPreferences).toEqual(saved.applied);
+});
