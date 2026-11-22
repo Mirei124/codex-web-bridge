@@ -1,6 +1,6 @@
 # 模块化运行时重写方案
 
-> 历史记录：本文保留 2026-11-09 起的分阶段方案。旧 Bridge 已移除，子话题本版推迟，网络已改为直接 HTTP(S)，浏览器只由可信同机 Electron 提供。当前边界以[架构](../architecture.md)、[后续产品决定](../product/README.md)和[交付运行时](delivery-runtime.md)为准；下文早期阶段安排不再是待办。
+> 历史记录：本文保留 2026-11-09 起的分阶段方案。旧 Bridge 已移除，子话题本版推迟，网络已改为直接 HTTP(S)，浏览器只由可信同机 Electron 提供。当前边界以[架构](../architecture.md)、[后续产品决定](../product/README.md)和[交付运行时](../implementation/delivery-runtime.md)为准；下文早期阶段安排不再是待办。
 
 2026-11-09：用户授权记录方案并由子 Agent 实际编码，遇到影响产品取舍的问题再讨论。此授权开启真实实现阶段，覆盖此前只做界面 Demo 的阶段限制；未确认功能不因此自动纳入。
 
@@ -70,18 +70,18 @@
 
 新增独立 CLI，只绑定回环、使用 0600 token 文件与 Host/Origin 防护，不引入产品账号。单实例锁通过原子 guard 处理并发 stale 回收。事件支持持久游标回放与 SSE；取消保留自然终态并对未知结果报错，显式退出尝试所有 owned 停止并传播失败。
 
-操作与边界见 [本机真实运行时](local-runtime.md)。受控验证包括 12 项服务测试、3 项服务锁测试、13 项核心测试、8 项存储测试和适配器回归；主 Agent 已独立通过真实 HTTP 模型链路：HTTP→Codex→SQLite、SIGTERM 优雅退出后新进程同库读回 completed 且无 pending、同一会话续聊能回忆首次标记。该验证使用临时目录与 token，已清理 owned 服务。原生真实审批/中断目前仍是 fixture 证据，不夸大为已实测。
+操作与边界见 [本机真实运行时](../implementation/local-runtime.md)。受控验证包括 12 项服务测试、3 项服务锁测试、13 项核心测试、8 项存储测试和适配器回归；主 Agent 已独立通过真实 HTTP 模型链路：HTTP→Codex→SQLite、SIGTERM 优雅退出后新进程同库读回 completed 且无 pending、同一会话续聊能回忆首次标记。该验证使用临时目录与 token，已清理 owned 服务。原生真实审批/中断目前仍是 fixture 证据，不夸大为已实测。
 
 ### 检查点 4–5：桌面宿主与真实 shadcn 工作区
 
 宿主检查点 `8e2e71d` 提供隔离 preload、固定能力 IPC、原生目录授权、独立 Node 服务管理与严格退出确认。真实界面通过 `apps/web/desktop.html` 构建并由自定义协议加载，按 features/client/state 分拆，不继续扩展大型 Demo 组件；采用官方 shadcn 源码与独立 Tailwind 入口。
 
-桌面 UI 已真实跑通创建 Agent/目录/会话、模型回复与原生取消；旧 Bridge/Demo 保持可构建、原 42 项前端回归仍通过。工作区新增 8 项异步状态/IME/草稿/原生输入测试，桌面 9 项及服务 16 项检查通过。操作、当前打包边界、原生验收限制见 [桌面说明](desktop-runtime.md)。这不是全部产品功能或 macOS 安装包已完成。
+桌面 UI 已真实跑通创建 Agent/目录/会话、模型回复与原生取消；旧 Bridge/Demo 保持可构建、原 42 项前端回归仍通过。工作区新增 8 项异步状态/IME/草稿/原生输入测试，桌面 9 项及服务 16 项检查通过。操作、当前打包边界、原生验收限制见 [桌面说明](../implementation/desktop-runtime.md)。这不是全部产品功能或 macOS 安装包已完成。
 
 ### 检查点 6：保留会话切换目录
 
 Codex 0.166.0 已通过两次无工具真实模型请求验证跨 owned 进程恢复、原 native ID
-与历史保留、新 cwd 生效，具体证据与供应商限制见[能力核对](engine-capabilities.md)。
+与历史保留、新 cwd 生效，具体证据与供应商限制见[能力核对](../implementation/engine-capabilities.md)。
 服务新增空闲会话目录更新 API，先持久化目录及 conversation.updated 事件，再更新核心投影、
 最后通知订阅者；保留 Agent 与 native thread 绑定。排队、执行、暂停或未知状态存在时拒绝切换，
 不隐式中断或搬动任务。下一次 turn 显式传 cwd，避免依赖 app-server 的进程目录。
@@ -139,7 +139,7 @@ payload；已知未追加时保留可编辑草稿，不进入未知结果防重�
 Codex developerInstructions，不替换 baseInstructions；memory 只保存不自动注入。
 旧版本会话无快照时保留既有原生默认行为。未接 Skills/MCP 假勾选。
 
-操作、API、恢复与外部编辑器极小 CAS 竞态边界见[Agent 配置说明](agent-configuration.md)。
+操作、API、恢复与外部编辑器极小 CAS 竞态边界见[Agent 配置说明](../implementation/agent-configuration.md)。
 验证：31 项文件/服务测试、15 项 adapter（2 opt-in 跳过）、58 项 Web、17 项桌面、
 9 项存储通过；服务/桌面/Web 构建通过。真实 prompt 新旧会话与恢复行为由主 Agent
 独立验收后补记录，本条不把 fixture 映射断言当真实模型证据。
@@ -165,7 +165,7 @@ Codex developerInstructions，不替换 baseInstructions；memory 只保存不�
 会话与unknown只读核对；不呈现尚未生效的本会话/永久授权或撤销管理控件。
 
 Web63项及全部Web入口构建通过，具体范围与独立HTTP/native能力证据见
-[授权管理说明](authorization-management.md)。主Agent已独立通过真实Electron全局筛选、拒绝/允许、会话终态与浅深主题axe0/0验收（受控fixture，无外部模型调用）。
+[授权管理说明](../implementation/authorization-management.md)。主Agent已独立通过真实Electron全局筛选、拒绝/允许、会话终态与浅深主题axe0/0验收（受控fixture，无外部模型调用）。
 
 ### 检查点 11–12：共享 Markdown IO 与知识库真实后端
 
@@ -175,7 +175,7 @@ Web63项及全部Web入口构建通过，具体范围与独立HTTP/native能力�
 
 文件/知识库/服务45、桌面18项通过，server/desktop构建及全仓类型检查通过；主Agent独立
 HTTP涵盖幂等/分页/中英搜索/外改冲突/symlink隔离/重启验收全通过。
-具体API与边界见[知识库说明](knowledge-base.md)，页面在下一独立检查点接入。
+具体API与边界见[知识库说明](../implementation/knowledge-base.md)，页面在下一独立检查点接入。
 
 ### 检查点 13：知识库真实浏览编辑工作区
 
@@ -184,7 +184,7 @@ HTTP涵盖幂等/分页/中英搜索/外改冲突/symlink隔离/重启验收全�
 固定创建ID的丢确认核对；复用安全Markdown且不执行HTML/外部导航，不自动注入Agent。
 
 Web70项及三入口构建通过，主Agent真实Electron完成创建/检索/跨页草稿/冲突合并保存与浅深
-axe0/0验收，具体证据见[知识库说明](knowledge-base.md)。
+axe0/0验收，具体证据见[知识库说明](../implementation/knowledge-base.md)。
 
 ### 检查点 14–17：应用自有引擎配置
 
@@ -194,7 +194,7 @@ axe0/0验收，具体证据见[知识库说明](knowledge-base.md)。
 
 主Agent独立验证文件与真实HTTP→Codex回环链路，并完成Electron原生选择器、配置编辑/
 绑定/执行/重启、浅深axe0/0及正常退出验收。UI发现的HTTP省略地址、目录门禁、根滚动遗漏
-分别以6000bb2、81279e0、aeb8e67修复，完整范围与证据见[自有配置说明](engine-configuration.md)。
+分别以6000bb2、81279e0、aeb8e67修复，完整范围与证据见[自有配置说明](../implementation/engine-configuration.md)。
 当前为Codex API Key/无认证；OAuth/Keyring、Claude、远端与安装包仍待后续，不将本批视为整体完成。
 
 ### 检查点 18–20：Claude 适配器与多引擎本机服务
@@ -207,7 +207,7 @@ axe0/0验收，具体证据见[知识库说明](knowledge-base.md)。
 154 项相关回归通过、3 项显式 opt-in 跳过。主 Agent 独立验证真实 Claude CLI 回环的配置
 冻结、换 Key/切目录/重启保留同原生会话、提问答案和 Write 审批，以及缺失引擎与无效路径；
 既有真实 Codex 全链路回归通过。锁文件重复项修复后，独立严格 YAML/语义比对确认已有
-依赖解析不变。细节见[配置与服务记录](engine-configuration.md)及[Claude 边界](claude-adapter-notes.md)。
+依赖解析不变。细节见[配置与服务记录](../implementation/engine-configuration.md)及[Claude 边界](../implementation/claude-adapter-notes.md)。
 
 本批尚未接通 Claude 桌面入口，不支持其原生插话或只读终态核对；unknown 保留且不重放。
 下一批继续窄桌面接口、配置/Agent 界面与真实 Electron 验收，远端和资源扩展仍后续实施。
@@ -224,7 +224,7 @@ axe0/0验收，具体证据见[知识库说明](knowledge-base.md)。
 实际历史增至 21 条。实机 axe 发现的参数块命名语义以 `7156d44` 修复，11 项相关测试
 通过，浅深最终均 0 violations / 0 incomplete；两次正常退出 0、锁释放及清理完成。
 
-详细证据见[桌面说明](desktop-runtime.md)与[配置验收](engine-configuration.md)。下一批
+详细证据见[桌面说明](../implementation/desktop-runtime.md)与[配置验收](../implementation/engine-configuration.md)。下一批
 继续全局资源库、Agent 显式 Skills/MCP 启用及服务端生效，其他长期范围仍由原任务承接。
 
 ### 资源库与显式原生加载检查点
@@ -237,7 +237,7 @@ MCP 私密登记、版本管理与执行接入 `f0095d6`，Skill 原目录登记
 主 Agent 独立完成真实 HTTP 来源验收、运行文件完整性检查及双引擎 Skill 正文/脚本/MCP
 组合执行，验证源更新、排队、停用、缺源、稳定路径、重启后同原生 ID 与历史。最终
 60 项相关回归通过、3 项 opt-in 跳过，服务 runtime 113 项及相关构建通过。细节、API
-与边界见[资源库实现](resource-library.md)。
+与边界见[资源库实现](../implementation/resource-library.md)。
 
 资源窄桥 `6b36a79` 与中央资源库/Agent 选择界面 `2a01b1e` 已接通，草稿修复
 `e828390`、`03a3f74` 完成。独立 Electron 验证原生选择、源更新/缺失修复、私密字段、
@@ -255,7 +255,7 @@ Unix socket 核对实例协议与身份，严格停止确认执行/API/数据库
 
 完整 runtime 121 项回归、构建与独立真实进程/并发/崩溃/SSH 传输检查通过；SSH 使用受控
 fixture，产品主机管理、转发编排、设备界面和远端部署尚未接入。命令、协议、证据和
-下一检查点见[远端运行时](remote-runtime.md)。
+下一检查点见[远端运行时](../implementation/remote-runtime.md)。
 
 ### 服务端 SSH 主机与转发编排
 
@@ -267,7 +267,7 @@ start/stop 在 SSH 调用前持久化意图，重复 ID 不重放，超时/断�
 
 完整 runtime 127 项、共享 SSH 25 项及旧入口相关 54 项回归通过；主 Agent 独立完成
 35 项真实 SSH/HTTP 故障场景及 2 项实例替换停止检查，含私密字段、断连重连、丢失回执、
-退出竞态和本机崩溃恢复。证据和支持边界见[远端运行时](remote-runtime.md)。
+退出竞态和本机崩溃恢复。证据和支持边界见[远端运行时](../implementation/remote-runtime.md)。
 设备窄桥/UI、远端目录和执行入口、原生离线退出已由后续检查点完成，见下节；
 cron 分批恢复仍待明确策略。
 
@@ -278,5 +278,5 @@ cron 分批恢复仍待明确策略。
 主 Agent 独立完成实际 SSH/API 与真实 Electron 从空设备到双引擎会话、目录连续、串行
 取消/排队、丢回执不重放、原生仅断开退出及重启核对。最终 Web119/desktop37 通过，
 浅深主题及目录对话框 axe0/0，测试资源清理。细节、截图与明确未完成项见
-[设备桌面实施证据](remote-desktop.md)。托管 cron 保持暂停，后续继续群聊/子话题、内嵌
+[设备桌面实施证据](../implementation/remote-desktop.md)。托管 cron 保持暂停，后续继续群聊/子话题、内嵌
 浏览器等已定模块，真实远端部署和 macOS 安装包仍需单独验收。

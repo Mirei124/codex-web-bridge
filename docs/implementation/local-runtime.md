@@ -1,6 +1,6 @@
 # 本机真实运行时原型
 
-这是模块化重写的服务端入口，与旧 Bridge、纯界面 Demo 并存。当前支持本机 Codex/Claude 的 Agent/会话创建、真实执行、原生审批/输入、取消、SQLite 持久化、HTTP 查询与 SSE 事件流。Electron 的 Codex/Claude 工作区已接入，见[桌面说明](desktop-runtime.md)；远端服务尚未接入。
+本机 Server 提供运行时 API。当前支持本机 Codex/Claude 的 Agent/会话创建、真实执行、原生审批/输入、取消、SQLite 持久化、HTTP 查询与 SSE 事件流。Electron 的 Codex/Claude 工作区已接入，见[桌面说明](desktop-runtime.md)；远端设备的连接与归属见[远端运行时](remote-runtime.md)。
 
 服务端现支持设备全局 Skills/MCP 登记、各 Agent 显式启用和执行版本固定。Skill 引用
 原目录，外部修改在下一轮读取；两引擎实际加载、混选 MCP 与重启恢复已验证。API、

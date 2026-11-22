@@ -92,4 +92,4 @@ Memory 整理与上下文注入安排在主要功能基本完成、集中精调�
 用户确认 Electron（Linux/macOS）+ Server CLI + Dashboard CLI 浏览器工作台。此前不提供
 最终浏览器产品的限制被替换，移动端形态仍未确定。当前先搭结构/打包脚手架和清理旧版，
 再讨论实现细节；不将 Dashboard 占位 CLI 当作已可用 WebUI。
-见 [交付决定](decisions-2026-11-15.md)及[整理记录](../implementation/delivery-reorganization.md)。
+见 [交付决定](decisions-2026-11-15.md)及[整理记录](../history/delivery-reorganization.md)。

@@ -3,7 +3,7 @@
 > 本日后续用户已确认三种交付物，并先组织脚手架及清理旧版。下文保留本次盘点时点，
 > 最新结构和已替换的旧入口见[交付整理](delivery-reorganization.md)，不再视为未回答的平台方向。
 > 后续 Server 单文件原型、服务归属、安全外部连接、共享宿主与 Dashboard 认证检查点见
-> [交付运行时](delivery-runtime.md)；下方旧打包链路及“回答前”描述属于此前盘点时点。
+> [交付运行时](../implementation/delivery-runtime.md)；下方旧打包链路及“回答前”描述属于此前盘点时点。
 
 2026-11-15，基于 `431b87b` 及此前代码检查点，重新核对原始 GuGu 功能确认、后续产品决定、
 新版 `workbench` / `runtime` 代码与已有验收记录。旧 Bridge、纯界面 Demo 的控件或打包脚本
@@ -14,20 +14,20 @@
 
 ## 已有真实实现和独立验收的主体
 
-| 范围                                      | 当前证据与实际边界                                                                                                                                                |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Codex/Claude 执行、会话、队列、取消与恢复 | [执行配置](engine-configuration.md)、[Claude](claude-adapter-notes.md)；同 Agent 严格串行，固定 Agent/引擎，未知不重放；平台能力不完全相同                        |
-| Agent 提示词和 Memory 文件                | [Agent 文件](agent-configuration.md)、[远端文件](remote-agent-documents.md)；支持外部改动和冲突检查，尚未增加自动整理/背景注入                                    |
-| 单次审批与问题回答中央页                  | [授权管理](authorization-management.md)；不能据此声称本会话或永久授权已完成                                                                                       |
-| 自主管理引擎配置与显式导入                | [本机配置](engine-configuration.md)、[ChatGPT](chatgpt-auth-import.md)、[远端配置](remote-engine-configurations.md)；用户自行原生登录后重读 auth.json，不自动刷新 |
-| Skills/MCP 资源登记和 Agent 选择          | [资源库](resource-library.md)、[远端资源](remote-libraries.md)；Skill 引用原目录，不增加项目默认覆盖                                                              |
-| 知识库浏览、Markdown 编辑、关键词搜索     | [知识库](knowledge-base.md)、[远端入口](remote-libraries.md)；不含语义搜索、自动同步或上下文注入                                                                  |
-| 项目组织、右侧文件/Git 工作区             | [项目工作区](project-workspace.md)；归档可恢复、文件与 Git 只读、文本/图片预览与工具完成刷新                                                                      |
-| 群聊与跨设备成员协调                      | [群协作](group-collaboration.md)、[桌面群聊](group-desktop.md)；本机协调、两种路由、独立成员会话、消息补齐和 50 回合门禁；不含子话题                              |
-| 同设备内嵌浏览器与人工接管                | [浏览器](embedded-browser.md)；按 Agent 隔离/共享、取消不续行、未知网页副作用保持待核对；不含跨设备浏览器                                                         |
-| 本机/远端统一 Cron                        | [Cron](cron-runtime.md)、[远端 Cron](remote-cron.md)；绑定已有会话、本地时区、启动恢复、每秒单次放行、断 SSH 继续                                                 |
-| SSH 执行设备与严格生命周期                | [远端基础](remote-runtime.md)、[桌面设备](remote-desktop.md)；远端回环+SSH，失败不伪装成功；尚不等同安装部署完成                                                  |
-| Electron 工作台                           | [桌面运行时](desktop-runtime.md)；已有浅深主题及多批实际 Linux Electron 验收；默认数据目录为 cwb_workbench                                                        |
+| 范围                                      | 当前证据与实际边界                                                                                                                                                                                                      |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex/Claude 执行、会话、队列、取消与恢复 | [执行配置](../implementation/engine-configuration.md)、[Claude](../implementation/claude-adapter-notes.md)；同 Agent 严格串行，固定 Agent/引擎，未知不重放；平台能力不完全相同                                          |
+| Agent 提示词和 Memory 文件                | [Agent 文件](../implementation/agent-configuration.md)、[远端文件](../implementation/remote-agent-documents.md)；支持外部改动和冲突检查，尚未增加自动整理/背景注入                                                      |
+| 单次审批与问题回答中央页                  | [授权管理](../implementation/authorization-management.md)；不能据此声称本会话或永久授权已完成                                                                                                                           |
+| 自主管理引擎配置与显式导入                | [本机配置](../implementation/engine-configuration.md)、[ChatGPT](../implementation/chatgpt-auth-import.md)、[远端配置](../implementation/remote-engine-configurations.md)；用户自行原生登录后重读 auth.json，不自动刷新 |
+| Skills/MCP 资源登记和 Agent 选择          | [资源库](../implementation/resource-library.md)、[远端资源](../implementation/remote-libraries.md)；Skill 引用原目录，不增加项目默认覆盖                                                                                |
+| 知识库浏览、Markdown 编辑、关键词搜索     | [知识库](../implementation/knowledge-base.md)、[远端入口](../implementation/remote-libraries.md)；不含语义搜索、自动同步或上下文注入                                                                                    |
+| 项目组织、右侧文件/Git 工作区             | [项目工作区](../implementation/project-workspace.md)；归档可恢复、文件与 Git 只读、文本/图片预览与工具完成刷新                                                                                                          |
+| 群聊与跨设备成员协调                      | [群协作](../implementation/group-collaboration.md)、[桌面群聊](../implementation/group-desktop.md)；本机协调、两种路由、独立成员会话、消息补齐和 50 回合门禁；不含子话题                                                |
+| 同设备内嵌浏览器与人工接管                | [浏览器](../implementation/embedded-browser.md)；按 Agent 隔离/共享、取消不续行、未知网页副作用保持待核对；不含跨设备浏览器                                                                                             |
+| 本机/远端统一 Cron                        | [Cron](../implementation/cron-runtime.md)、[远端 Cron](../implementation/remote-cron.md)；绑定已有会话、本地时区、启动恢复、每秒单次放行、断 SSH 继续                                                                   |
+| SSH 执行设备与严格生命周期                | [远端基础](../implementation/remote-runtime.md)、[桌面设备](../implementation/remote-desktop.md)；远端回环+SSH，失败不伪装成功；尚不等同安装部署完成                                                                    |
+| Electron 工作台                           | [桌面运行时](../implementation/desktop-runtime.md)；已有浅深主题及多批实际 Linux Electron 验收；默认数据目录为 cwb_workbench                                                                                            |
 
 这些是各批次限定范围内的证据，不表示整份 GuGu 功能表或所有目标平台已验收。
 

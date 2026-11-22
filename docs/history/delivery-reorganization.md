@@ -1,6 +1,6 @@
 # 三种交付物的结构整理与旧版清理
 
-> 历史记录：本文是已完成的结构整理检查点记录。下文 Dashboard 占位、交付格式未定及不开放公共 API 等描述仅适用于当时阶段；后续实现与当前限制见[交付运行时](delivery-runtime.md)和[架构](../architecture.md)。
+> 历史记录：本文是已完成的结构整理检查点记录。下文 Dashboard 占位、交付格式未定及不开放公共 API 等描述仅适用于当时阶段；后续实现与当前限制见[交付运行时](../implementation/delivery-runtime.md)和[架构](../architecture.md)。
 
 2026-11-15 用户确认目标为 Electron（Linux/macOS）、可在远端安装的 Server CLI、启动
 浏览器工作台的 Dashboard CLI。用户随后要求先组织必要目录与打包脚本骨架，清理旧版
@@ -118,5 +118,5 @@ Electron 自有与独立 Server 的退出规则；浏览器宿主、画面/输�
 
 最后两项用户也已确认：Dashboard 每实例连接一个主 Server，其他设备沿用主 Server
 设备管理；允许其他端显式收回失联的人工控制权，失联本身不恢复自动操作。
-关键产品取舍现已收敛，后续按[三交付物运行时实施](delivery-runtime.md)进入技术验证和
+关键产品取舍现已收敛，后续按[三交付物运行时实施](../implementation/delivery-runtime.md)进入技术验证和
 分批实现；此文件作为已完成结构整理/清理的历史检查点，不据此声称新能力已经落地。

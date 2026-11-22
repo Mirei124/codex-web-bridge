@@ -2,7 +2,7 @@
 
 This map follows the new runtime and workbench. The old Bridge CLI/daemon/tmux UI is superseded;
 Git history and implementation records preserve its previous design. Build/package scaffolding is tracked
-in [delivery reorganization](implementation/delivery-reorganization.md).
+in [delivery reorganization](history/delivery-reorganization.md).
 
 ## Execution, API and lifecycle
 
@@ -70,5 +70,5 @@ the Node gateway, closed asset graph and event fanout live in `apps/dashboard/sr
 - Root `package.json`: supported development/build/package entry points after cleanup.
 
 For current feature completion and remaining work, use
-[the product status review](implementation/product-status-2026-11-15.md) and the latest
+[the product status review](history/product-status-2026-11-15.md) and the latest
 [delivery runtime record](implementation/delivery-runtime.md), not the existence of a UI control.

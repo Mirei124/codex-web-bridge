@@ -179,9 +179,9 @@ CWB_TEST_REVIEWED_NODE=/absolute/path/to/reviewed-node24 pnpm test:sea
 ```
 
 - [当前交付实施与验收](docs/implementation/delivery-runtime.md)
-- [结构整理与清理记录](docs/implementation/delivery-reorganization.md)
+- [结构整理与清理记录](docs/history/delivery-reorganization.md)
 - [架构](docs/architecture.md)与[源码导航](docs/source-map.md)
-- [功能现状与缺口](docs/implementation/product-status-2026-11-15.md)
+- [2026-11-15 功能盘点](docs/history/product-status-2026-11-15.md)
 - [产品决定](docs/product/README.md)与[工程约定](docs/engineering-conventions.md)
 
 历史实施记录保留各批次的能力和验收限制，不将早期 Demo、旧 Bridge 或打包计划视为当前

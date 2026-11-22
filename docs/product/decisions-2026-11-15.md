@@ -28,7 +28,7 @@
 Memory 整理/上下文注入留待精调，严格串行、子话题后置及 Agent 跨设备调用浏览器不做
 等既定边界保持。浏览器远程查看/接管的宿主位置与交互需要单独讨论，不能自动视作已实现。
 
-实施记录见[结构整理与旧版清理](../implementation/delivery-reorganization.md)。
+实施记录见[结构整理与旧版清理](../history/delivery-reorganization.md)。
 
 ## 结构完成后的首轮交付选择
 

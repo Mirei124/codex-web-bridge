@@ -3,7 +3,7 @@
 The active product is the modular runtime and workbench. Sections explicitly marked
 as historical describe the retired Bridge and must not reintroduce its execution or
 packaging path. Current delivery scaffolding is documented in
-[delivery reorganization](implementation/delivery-reorganization.md).
+[delivery reorganization](history/delivery-reorganization.md).
 
 This file keeps only repo-specific pitfalls that have already caused bugs or regressions.
 
@@ -74,13 +74,6 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
   directory paths when an SSH password is short. Filter only text payload fields;
   preserve protocol/control fields and verify short credentials through real HTTP.
 
-## Historical Bridge Terminal Pitfalls
-
-- Fresh threads can stay headless. Screenshot, terminal input, and takeover flows must prepare the viewer lazily.
-- Standalone control bytes should go through tmux key semantics, while ordinary text and multi-byte escape sequences should stay intact as one raw payload.
-- Use a unique tmux paste buffer per terminal text input. Reusing buffer names races under concurrent input.
-- Normalize standalone DEL to Backspace at the web terminal boundary.
-
 ## Web And Settings Pitfalls
 
 - Do not rely on browser `crypto.randomUUID()` in plain HTTP on a real IP/domain.
@@ -130,48 +123,14 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
   Do not infer that `BrowserWindow.contentView` is the actual workbench WebContentsView from
   wrapper order alone; keep capture evidence separate from physical input isolation.
 
-## Detailed Notes Moved From AGENTS.md
-
-These notes are not required for every task, but they should be checked when touching
-the related subsystem.
-
-### Historical Bridge Startup And Lifecycle
-
-- Treat first-run configuration that contains a generated, one-time credential as
-  part of daemon startup. If startup fails before the credential can be delivered,
-  remove only the configuration created by that invocation, and only after confirming
-  that its complete contents have not been replaced or modified concurrently.
-- Keep logical deletion independent from slow network cleanup. Mark the runtime
-  detached synchronously and remove the bridge record immediately, then finish SSH and
-  forwarding cleanup in the background.
-- Daemon shutdown first allows five seconds for graceful `SIGTERM` cleanup, then
-  escalates the already validated daemon PID to `SIGKILL`. Keep restart, password
-  changes, and explicit stop on this same shutdown path.
-
-### SSH And PATH
-
-- Do not assume remote tmux format output has one exact separator or arrives without
-  noise. Parsing for values such as pane dimensions or pane metadata must tolerate
-  variant separators like tabs, spaces, or underscores and should ignore unrelated
-  surrounding lines when possible.
-
-### Historical Bridge Terminal And Viewer
-
-- Subscribe the old dashboard event socket to every listed thread for cross-thread completion alerts; selected-thread-only subscriptions cannot drive background notifications reliably.
-- Treat xterm navigation/function escape sequences as tmux key names rather than pasted bytes.
-
-- Headless canvas does not reliably resolve the CSS generic `monospace` family.
-  Choose an installed concrete monospace/CJK font and render screenshots at the actual
-  tmux pane dimensions.
-
-### Codex Runtime
+## Codex Runtime
 
 - Persisted native thread settings can override a new process configuration. Codex
   `turn/start.effort=null` inherits the old value; it does not clear it. Resolve an
   unspecified effort from the model catalog, persist it before the turn, and pass it
   explicitly. Test the actual model request when changing a saved engine setting.
 
-### Deployment And Packaging
+## Deployment And Packaging
 
 - SquashFS all-root ownership makes 0600 payloads unreadable to ordinary users. Normalize AppDir directories/executables to 0755 and data to 0644 under a private work parent, then verify mounted readability as well as extract-and-run. Keep namespace policy changes confined to test containers; never add a default no-sandbox fallback.
 - Build formal Dashboard assets in a fresh private output directory with production mode, disabled env-file/public-directory reads and sanitized Vite environment values. Bind rendered module/CSS provenance to emitted asset hashes; preserve the actual UI vendor declarations, including generated helpers. Never reuse stale source dist or empty a user-selected directory.
@@ -211,7 +170,7 @@ the related subsystem.
   empty string. Otherwise pkg treats the first application argument as a JavaScript
   filename instead of re-entering the packaged default entrypoint.
 
-### Read-only Git Workspaces
+## Read-only Git Workspaces
 
 - `git diff --no-ext-diff --no-textconv` can still execute repository clean/process
   filters while reading working files. Do not treat these flags as a read-only
@@ -224,11 +183,3 @@ the related subsystem.
   before repository commands run; do not fall back to reads that can launch a
   promisor helper or fetch objects. Forward only the fixed upgrade diagnostic through
   the remote error boundary, never arbitrary remote error bodies.
-
-## Repository Cleanup Review (2026-11-18)
-
-- Audited tracked source, script entry points, package scripts, CI, packaging inputs and documentation references. Removed compiler-confirmed unused imports/local bindings; all workspaces pass `tsc --noEmit --noUnusedLocals --noUnusedParameters` without making those flags a new repository policy.
-- Consolidated the product index and duplicate conventions; retained product decisions and module validation evidence. Historical implementation plans now point to current architecture and delivery records.
-- Retained the reference Demo/build/assets, supported SEA prototype entry, packaging notices/hashes/source snapshots and pending macOS scaffolding. TypeScript ambient declarations are implicit compiler inputs, not orphan modules.
-- Left ignored build/release output, local reference checkouts, Hypha records, user notes and untracked reference images unchanged. No whole source or script file was proven obsolete; filename-reference absence alone is not deletion evidence.
-- Regression checks: Web 291, Server 401, storage 27, desktop 213 and SSH 10 passed. Desktop passed with `--maxWorkers=1`; concurrent runs exposed intermittent ledger identity-check failures in unchanged local-server tests. SQLite suites used Node 22.22.1 with the binary hash pinned in `scripts/sea/reviewed-bases.json`; no dependency rebuild or lockfile change was needed.
