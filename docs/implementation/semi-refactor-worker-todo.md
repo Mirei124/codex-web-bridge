@@ -92,10 +92,12 @@ U6b主Server导航/列表：已实现交root最终记录，root独立功能+焦�
 
 U6c实施中（root验收pending）：
 
-- [ ] 远端workspace复用设备scope筛选与受控Semi Modal/可清摘要，默认全部普通会话；导航Agent不作为隐式筛选，跨Agent选会话恢复其固定Agent上下文。
-- [ ] 仅筛选/弹层按host/instance/connectionGeneration隔离，不重建整个workspace；保留输入、unknown send/steer、当前会话及运行任务。
-- [ ] 远端项目复用真实分组key与status/search；明确独立catalog loading/error，默认隐藏归档，当前project不随筛选切换。
-- [ ] 回归同ID跨设备、离线/未读取、筛选隐藏运行页/草稿不丢、不cancel/重放，跨Agent选择、分组同名冲突。
-- [ ] 隔离本机primary→worker真实HTTP routing验收fixture（优先两worker同ID；不足的设备覆盖如实列回归），无SSH实测声明。完成相关测试/生产provenance/自查后小提交给root独立验收；不改native几何/model协议。
+- [x] 远端workspace复用设备scope筛选与受控Semi Modal/可清摘要，默认全部普通会话；导航Agent不作为隐式筛选，跨Agent选会话恢复其固定Agent上下文。
+- [x] 仅筛选/弹层按host/instance/connectionGeneration隔离，不重建整个workspace；保留输入、unknown send/steer、当前会话及运行任务。
+- [x] 远端项目复用真实分组key与status/search；明确独立catalog loading/error，默认隐藏归档，当前project不随筛选切换。
+- [x] 回归同ID跨设备、离线/未读取、筛选隐藏运行页/草稿不丢、不cancel/重放，跨Agent选择、分组同名冲突。
+- [x] 隔离本机primary→worker真实HTTP routing验收fixture（优先两worker同ID；不足的设备覆盖如实列回归），无SSH实测声明。完成相关测试/生产provenance/自查后小提交给root独立验收；不改native几何/model协议。
 
 U6c前置弹层门禁小批：共享NavigationFilterDialog支持active=false时卸载弹层子树，复用原cleanup释放cover/隔离迟到prepare，不重建workspace。6项dialog测试通过（含已打开Select后隐藏、在途hide后隐藏）；生产远端active接线及root独立验收pending。
+
+U6c集成已实现，交root独立验收pending：remote默认当前设备普通会话全量/独立Agent-project-search，项目group/status；主远端共用summary与scope Modal，生产await同一cover、隐藏只清弹层。跨Agent同步固定上下文，按连接代清filter但保留resident drafts/unknown；project独立读取/手动刷新空态修正。全Web426/83绿，fresh632/31/25与notices绿；真实primary+两worker HTTP、同ID隔离/草稿恢复、running任务筛选不动、浅深360长摘要无溢出/axe0证据见semi-u6-validation。root尚未验收集成，nativeOS/真实SSH不宣称通过；model协议未动。

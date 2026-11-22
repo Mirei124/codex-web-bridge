@@ -1,4 +1,7 @@
 import { useId, useState } from "react";
+import SemiInput from "@douyinfe/semi-ui/lib/es/input";
+import { NavigationFilterDialog } from "../../navigation/filter-dialog";
+import { NavigationFilterSummary } from "../../navigation/filter-summary";
 import { errorMessage } from "../../client";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -26,6 +29,10 @@ export function RemoteWorkspace(props: Parameters<typeof useRemoteWorkspaceModel
 
 function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWorkspaceModel> }) {
   const {
+    navigationScope,
+    navigation,
+    navigationLists,
+    preparePresentation,
     client,
     workspace,
     connected,
@@ -103,8 +110,47 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
   } = model;
   const workspaceId = useId();
   const [workspaceOpen, setWorkspaceOpen] = useState(true);
+  const deviceLabel = client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? target.hostId;
+  const selectedHidden = !!conversation && !navigationLists.conversations.some((value) => value.id === conversation.id);
+
   return (
     <div className="remote-workspace">
+      <form role="search" className="remote-navigation-filters" onSubmit={(event) => event.preventDefault()}>
+        <p>
+          {deviceLabel} · {connected ? "当前执行设备" : "未连接，以下为此前读取的快照"}
+        </p>
+        <label htmlFor={`${workspaceId}-search`}>查找此设备的会话</label>
+        <SemiInput
+          id={`${workspaceId}-search`}
+          type="search"
+          showClear
+          value={navigation.filters.search}
+          onChange={(search) => navigation.updateFilters({ search })}
+        />
+        <NavigationFilterDialog
+          key={navigationScope}
+          active={visible}
+          scope="conversations"
+          id={workspaceId}
+          {...navigation}
+          agents={snapshot.agents}
+          projects={snapshot.projects ?? []}
+          preparePresentation={
+            preparePresentation ?? (() => Promise.reject(Error("无法取得网页展示控制，请从工作台打开筛选。")))
+          }
+        />
+        <NavigationFilterSummary
+          {...navigation}
+          agents={snapshot.agents}
+          projects={snapshot.projects ?? []}
+          scope="conversations"
+          scopeLabel={deviceLabel}
+        />
+        {selectedHidden && <p role="status">当前会话被筛选隐藏，页面与任务保持不变。</p>}
+        {navigationLists.conversations.length === 0 && (
+          <p>{connected ? "没有符合筛选的普通会话" : "设备未连接，无法确认最新会话"}</p>
+        )}
+      </form>
       <div className="remote-workspace-toolbar">
         <div>
           <Label htmlFor={`${workspaceId}-remote-agent`}>远端 Agent</Label>
@@ -134,13 +180,14 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             }}
           >
             <option value="">选择会话</option>
-            {snapshot.conversations
-              .filter((value) => !value.purpose && value.agentId === agentId)
-              .map((value) => (
-                <option key={value.id} value={value.id}>
-                  {value.title ?? "会话"}
-                </option>
-              ))}
+            {selectedHidden && conversation && (
+              <option value={conversation.id}>{conversation.title ?? "会话"}（当前，已被筛选隐藏）</option>
+            )}
+            {navigationLists.conversations.map((value) => (
+              <option key={value.id} value={value.id}>
+                {value.title ?? "会话"}
+              </option>
+            ))}
           </select>
         </div>
         <div className="device-actions">
@@ -315,6 +362,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         </div>
       )}
       <RemoteProjects
+        preparePresentation={preparePresentation}
         devices={client}
         workspace={workspace}
         connected={connected}

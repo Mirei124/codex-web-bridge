@@ -131,3 +131,13 @@
     flex-shrink: 0;
   }
 }
+.remote-navigation-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: 12px;
+}
+.remote-navigation-filters > .semi-button {
+  justify-self: start;
+}

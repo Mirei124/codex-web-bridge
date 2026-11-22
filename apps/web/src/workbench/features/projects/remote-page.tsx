@@ -1,5 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Conversation, RemoteDirectorySelection } from "@cwb/runtime-core";
+import SemiInput from "@douyinfe/semi-ui/lib/es/input";
+import { NavigationFilterDialog } from "../../navigation/filter-dialog";
+import { NavigationFilterSummary } from "../../navigation/filter-summary";
+import { deriveNavigationLists } from "../../navigation/filters";
+import { useNavigationFilters } from "../../navigation/use-filters";
 import { Button } from "../../components/ui/button";
 import { DirectoryPicker } from "../devices/directory-picker";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
@@ -30,7 +35,9 @@ export function RemoteProjects({
   onClose,
   onPicking,
   onStartConversation,
+  preparePresentation,
 }: {
+  preparePresentation?: () => Promise<() => void>;
   onStartConversation?: (project: import("@cwb/runtime-core").Project) => void;
   devices: DevicesClient;
   workspace: DeviceWorkspace;
@@ -57,8 +64,23 @@ export function RemoteProjects({
   const [selected, setSelected] = useState<string>(),
     [mode, setMode] = useState<"list" | "page" | "editor" | "conversation">("list"),
     [draftKey, setDraftKey] = useState<string>();
-  const [archived, setArchived] = useState(false),
-    [picker, setPicker] = useState<Picker>();
+  const [picker, setPicker] = useState<Picker>();
+  const navigationScope = JSON.stringify([workspace.target.hostId, workspace.target.instanceId, generation]);
+  const navigation = useNavigationFilters(navigationScope);
+  const [catalogRead, setCatalogRead] = useState<string>();
+  const readScope = useRef<string | undefined>(navigationScope);
+  readScope.current = navigationScope;
+  useEffect(
+    () => () => {
+      readScope.current = undefined;
+    },
+    [],
+  );
+  const refreshCatalog = useCallback(async () => {
+    await client.refresh();
+    if (readScope.current === navigationScope && !client.getState().error) setCatalogRead(navigationScope);
+  }, [client, navigationScope]);
+
   const pickerRef = useRef<Picker | undefined>(undefined);
   pickerRef.current = picker;
   const handledRequest = useRef<number | undefined>(undefined);
@@ -68,8 +90,8 @@ export function RemoteProjects({
     client.observe(workspace.snapshot.projects ?? []);
   }, [client, stamp]);
   useEffect(() => {
-    if (active && connected) void client.refresh();
-  }, [client, active, connected, generation]);
+    if (active && connected) void refreshCatalog();
+  }, [active, connected, refreshCatalog]);
   useEffect(() => {
     onPicking(!!picker);
     return () => onPicking(false);
@@ -118,9 +140,7 @@ export function RemoteProjects({
         setPicker(next);
       }),
   };
-  const projectGroups = [
-    ...new Set(state.projects.filter((value) => archived || !value.archived).map((value) => value.group ?? "未分组")),
-  ];
+  const lists = deriveNavigationLists({ projects: state.projects, connected }, navigation.filters);
   return (
     <section className="remote-projects" hidden={!active} aria-label="远端项目">
       {active && (
@@ -142,7 +162,7 @@ export function RemoteProjects({
               >
                 新建远端项目
               </Button>
-              <Button type="button" variant="ghost" disabled={!connected || busy} onClick={() => void client.refresh()}>
+              <Button type="button" variant="ghost" disabled={!connected || busy} onClick={() => void refreshCatalog()}>
                 刷新项目
               </Button>
               <Button type="button" variant="ghost" onClick={onClose}>
@@ -156,33 +176,65 @@ export function RemoteProjects({
             </p>
           )}
           <nav aria-label="此设备项目" className="remote-project-navigation">
-            <label className="project-archive-filter">
-              <input type="checkbox" checked={archived} onChange={(event) => setArchived(event.target.checked)} />
-              显示归档项目
-            </label>
-            {projectGroups.map((group) => (
-              <div key={group}>
-                <h3>{group}</h3>
+            <label htmlFor={`${prefix}-project-search`}>查找此设备的项目</label>
+            <SemiInput
+              id={`${prefix}-project-search`}
+              type="search"
+              showClear
+              value={navigation.filters.search}
+              onChange={(search) => navigation.updateFilters({ search })}
+            />
+            <NavigationFilterDialog
+              key={navigationScope}
+              active={active}
+              scope="projects"
+              id={`${prefix}-projects`}
+              {...navigation}
+              agents={[]}
+              projects={state.projects}
+              preparePresentation={
+                preparePresentation ?? (() => Promise.reject(Error("无法取得网页展示控制，请从工作台打开筛选。")))
+              }
+            />
+            <NavigationFilterSummary
+              {...navigation}
+              agents={[]}
+              projects={state.projects}
+              scopeLabel={deviceLabel}
+              scope="projects"
+            />
+            {!connected && <p role="status">设备未连接，以下为此前读取的项目。</p>}
+            {state.loading && <p role="status">正在读取此设备项目…</p>}
+            {!state.loading && !state.error && catalogRead !== navigationScope && (
+              <p role="status">尚未读取此设备项目。</p>
+            )}
+            {!state.loading && !state.error && catalogRead === navigationScope && lists.projects.length === 0 && (
+              <p>{state.projects.length === 0 ? "此设备尚无项目。" : "没有符合筛选的项目。"}</p>
+            )}
+            {project && !lists.projects.some((value) => value.id === project.id) && (
+              <p role="status">当前项目被筛选隐藏，已打开页面保持不变。</p>
+            )}
+            {lists.projectGroups.map((group) => (
+              <section key={group.key}>
+                <h3>{group.name === undefined ? "无分组标签" : `分组：${group.name}`}</h3>
                 <div className="remote-project-buttons">
-                  {state.projects
-                    .filter((value) => (value.group ?? "未分组") === group && (archived || !value.archived))
-                    .map((value) => (
-                      <Button
-                        key={value.id}
-                        type="button"
-                        variant={selected === value.id ? "secondary" : "ghost"}
-                        aria-pressed={selected === value.id}
-                        onClick={() => {
-                          setSelected(value.id);
-                          setMode("page");
-                        }}
-                      >
-                        {value.name}
-                        {value.archived ? " · 已归档" : ""}
-                      </Button>
-                    ))}
+                  {group.projects.map((value) => (
+                    <Button
+                      key={value.id}
+                      type="button"
+                      variant={selected === value.id ? "secondary" : "ghost"}
+                      aria-pressed={selected === value.id}
+                      onClick={() => {
+                        setSelected(value.id);
+                        setMode("page");
+                      }}
+                    >
+                      {value.name}
+                      {value.archived ? " · 已归档" : ""}
+                    </Button>
+                  ))}
                 </div>
-              </div>
+              </section>
             ))}
           </nav>
           {mode === "editor" && draftKey ? (

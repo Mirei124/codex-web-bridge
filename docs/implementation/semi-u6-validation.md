@@ -49,3 +49,19 @@ U6c远端先行：
 然后再排已审的会话独立model/effort偏好协议、共享composer与U4消息/trace改造。用户已明确startDurable取最新本会话偏好/最新profile、启动保存本轮有效值、engine-default首次回合前解析并沿retry；模型目录失败仍允许显式手选自定义模型/等级，不能用目录白名单禁用。该协议尚未编码。
 
 U2 rail拖动、U3统一中央dock/resize与native真实bounds同步、其他页面Semi迁移/旧样式清理、S7 Electron实际验收继续待实施；本批不把Dashboard截图当nativeOS遮挡证据。
+
+## U6c 远端集成（已实现，root独立验收pending）
+
+远端workspace复用同一selector/useNavigationFilters，scope为hostId/instanceId/connectionGeneration；未选Agent时默认当前已读取设备全部普通会话，导航Agent不暗筛。选另一Agent会话只同步导航上下文，不修改会话Agent。筛选隐藏当前会话时保留当前option/页面并提示。摘要抽为NavigationFilterSummary供主/远端共用，Modal增加conversation/project适用范围；生产ConnectedDevicesPage把同一个browserClient.coverPresentation传入，active/visible=false仅卸载弹层子树，处理迟到cover，不重建resident workspace。register隐藏路径亦纳入visible。
+
+远端project复用真实group key、search、status，缺group与实际“未分组”分开；默认active。项目自己异步catalog的loading/error/成功读取状态独立，自动及人工刷新共用scope fence，失败后人工成功可正确显示已读空；已读零项目、筛选无匹配、未读取分别提示。选中项目被筛掉不切page。未改adapter/source grant/CAS/unknown查询、消息/steer发送、执行调度或native几何。
+
+验证：
+
+- 全Web83文件426测试通过；新workspace模型2项覆盖跨Agent、两个驻留设备同ID、断连代变化仅清filter而保留messages/unknown-send、不发送/取消、专属群会话拒绝。RemoteProjects5项包含分组/status/当前project保持、Select隐藏释放、读取失败→人工刷新成功；共享Modal6项（active清理两项已单独提交cb8fc7e）。
+- fresh private production build `/tmp/cwb-semi-s1/u6c-remote/dashboard-ui`，632sources/31assets/25实际bundled dependencies，原始license/notices收集成功。无依赖声明/lockfile变更。
+- 真实Dashboard `http://127.0.0.1:18993`，私有口令 `/tmp/cwb-semi-u6c/run2/dashboard-password`。primary18990到workerA18991/workerB18992经真实authenticated HTTP routing，两worker同Agent/conversation/project IDs、不同instance/名称/目录。SSH管理响应是受控fixture，不是真实SSH主机验收。`targets.json`/`ids.json`保存在run2。曾有fixture初始化/manager注册时序失败，旧数据保留；可运行上一代受控task正常finish并确认进程退出后才用新数据generation，未重放旧任务。
+- 自身session semi-u6c实际A默认两普通会话；跨Agent选B同步导航Agent；A运行页筛Beta仍原hash/h2。B同ID只显示B内容且无A草稿，返回A重开原会话保留未发送草稿。真实Select两次Escape后焦点回launcher、0listbox/Modal。浅深截图已目视；360宽长summary doc/scroll均360、summary262/262，截图`/tmp/cwb-semi-u6c/remote-narrow-long-summary.png`；remote filter axe0violations/0incomplete，browser errors空。
+- `/tmp/cwb-semi-u6c/metrics.mjs`只读SQLite与实际worker请求日志，证据run2/metrics-evidence.json：两个执行均running，每worker唯一mutation为初始化POST /executions，cancelRequests0。该证据是实际HTTP/数据库状态，不将模拟adapter计数冒充生产取消证明。root可复跑脚本；不需要读取Server凭据。
+
+保留fixture到root验收结束，不自行停止其任务。nativeOS真实遮挡与真实SSH仍未验证；U2/U3、model协议及其他页面迁移不属于此批。

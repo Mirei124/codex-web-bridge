@@ -28,7 +28,9 @@ export function DevicesPage({
   requested,
   onSelectHost,
   onSelectConversation,
+  preparePresentation,
 }: {
+  preparePresentation?: () => Promise<() => void>;
   client: DevicesClient;
   active: boolean;
   desktop: DesktopState;
@@ -452,8 +454,12 @@ export function DevicesPage({
                   )}
                   {workspace ? null : (
                     <div className="remote-empty">
-                      <h2>先连接此设备</h2>
-                      <p>返回设备连接页，核对远端服务后读取该设备的配置与会话。</p>
+                      <h2>{connected ? "尚未读取此设备工作区" : "先连接此设备"}</h2>
+                      <p>
+                        {readingWorkspace
+                          ? "正在读取此设备的配置与会话…"
+                          : "返回设备连接页，核对远端服务后读取该设备的配置与会话。"}
+                      </p>
                     </div>
                   )}
                 </>
@@ -476,7 +482,8 @@ export function DevicesPage({
             >
               <RemoteWorkspace
                 client={client}
-                visible={active && workspaceOpen && selected === hostId}
+                preparePresentation={preparePresentation}
+                visible={active && !register && workspaceOpen && selected === hostId}
                 requestedGroup={requested?.hostId === hostId ? requested : undefined}
                 onSelectConversation={onSelectConversation ? (id) => onSelectConversation(hostId, id) : undefined}
                 workspace={value}
@@ -499,6 +506,8 @@ export function DevicesPage({
 
 /** Production entry; the underlying view remains independently testable. */
 export function ConnectedDevicesPage(props: Omit<import("react").ComponentProps<typeof DevicesPage>, "client">) {
-  const { devicesClient } = useWorkbenchClients();
-  return <DevicesPage {...props} client={devicesClient} />;
+  const { devicesClient, browserClient } = useWorkbenchClients();
+  return (
+    <DevicesPage {...props} client={devicesClient} preparePresentation={() => browserClient.coverPresentation()} />
+  );
 }

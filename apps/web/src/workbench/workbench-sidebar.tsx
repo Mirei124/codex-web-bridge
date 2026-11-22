@@ -1,7 +1,7 @@
 import { useId } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
 import Input from "@douyinfe/semi-ui/lib/es/input";
-import Tag from "@douyinfe/semi-ui/lib/es/tag";
+import { NavigationFilterSummary } from "./navigation/filter-summary";
 import { IconApps, IconComment, IconSearch } from "@douyinfe/semi-icons";
 import { engineName } from "./features/engine-label";
 import { NavigationFilterDialog } from "./navigation/filter-dialog";
@@ -58,7 +58,6 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                 ? "独立 Server 已连接"
                 : "本机服务已连接";
   const conversationFiltered = !!search || filters.agentId !== null || filters.project.kind !== "all";
-  const filtered = conversationFiltered || filters.projectGroup.kind !== "all" || filters.projectStatus !== "active";
   const scopeLabel = desktop.ownership === "attached" ? "主 Server" : "本机";
   return (
     <aside
@@ -97,54 +96,14 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           projects={navigationSourceProjects}
           preparePresentation={() => browserClient.coverPresentation()}
         />
-        <div className="navigation-filter-summary" role="group" aria-label="当前列表筛选">
-          <p>
-            {conversationFiltered ? "会话已筛选" : "全部会话"} · {scopeLabel}
-          </p>
-          {filters.agentId !== null && (
-            <Tag closable onClose={() => updateFilters({ agentId: null })}>
-              会话 Agent：{snapshot?.agents.find((value) => value.id === filters.agentId)?.name ?? filters.agentId}
-            </Tag>
-          )}
-          {filters.project.kind !== "all" && (
-            <Tag closable onClose={() => updateFilters({ project: { kind: "all" } })}>
-              会话项目：
-              {filters.project.kind === "none"
-                ? "无项目"
-                : (navigationSourceProjects.find(
-                    (value) => filters.project.kind === "project" && value.id === filters.project.id,
-                  )?.name ?? "项目已不可用")}
-            </Tag>
-          )}
-          {search && (
-            <Tag closable onClose={() => setNavigationSearch("")}>
-              标题：{navigationSearch}
-            </Tag>
-          )}
-          {filters.projectGroup.kind !== "all" && (
-            <Tag closable onClose={() => updateFilters({ projectGroup: { kind: "all" } })}>
-              项目分组：{filters.projectGroup.kind === "none" ? "无分组标签" : filters.projectGroup.name}
-            </Tag>
-          )}
-          <p>
-            项目列表：
-            {filters.projectStatus === "active"
-              ? "未归档"
-              : filters.projectStatus === "archived"
-                ? "仅归档"
-                : "全部状态"}
-          </p>
-          <Button
-            htmlType="button"
-            type="tertiary"
-            theme="borderless"
-            size="small"
-            disabled={!filtered}
-            onClick={resetFilters}
-          >
-            重置筛选
-          </Button>
-        </div>
+        <NavigationFilterSummary
+          filters={filters}
+          updateFilters={updateFilters}
+          resetFilters={resetFilters}
+          agents={snapshot?.agents ?? []}
+          projects={navigationSourceProjects}
+          scopeLabel={scopeLabel}
+        />
       </form>
       <div className="workspace-navigation-content">
         <nav className="navigation-section project-navigation" aria-label="项目">

@@ -12,6 +12,7 @@ const all = JSON.stringify(["all"]),
 export interface NavigationFilterDialogProps {
   /** Hidden resident workspaces must not retain body portals or a native cover. */
   active?: boolean;
+  scope?: "all" | "conversations" | "projects";
   filters: NavigationFilters;
   updateFilters(patch: Partial<NavigationFilters>): void;
   resetFilters(): void;
@@ -158,67 +159,75 @@ function ActiveNavigationFilterDialog(props: NavigationFilterDialogProps) {
           }
         >
           <div className="navigation-filter-fields" ref={container}>
-            <h3>会话筛选</h3>
-            <p>仅整理列表，不切换当前会话或停止任务。</p>
-            <label id={`${id}-agent-label`}>会话 Agent</label>
-            <Select
-              motion={false}
-              id={`${id}-agent`}
-              aria-labelledby={`${id}-agent-label`}
-              value={filters.agentId === null ? all : JSON.stringify(["agent", filters.agentId])}
-              optionList={agentOptions}
-              getPopupContainer={popupContainer}
-              onChange={(value) => {
-                if (typeof value !== "string") return;
-                const agent = agents.find((item) => JSON.stringify(["agent", item.id]) === value);
-                if (value === all || agent) updateFilters({ agentId: agent?.id ?? null });
-              }}
-            />
-            <label id={`${id}-project-label`}>会话所属项目</label>
-            <Select
-              motion={false}
-              id={`${id}-project`}
-              aria-labelledby={`${id}-project-label`}
-              value={projectValue}
-              optionList={projectOptions}
-              getPopupContainer={popupContainer}
-              onChange={(value) => {
-                const option = projectOptions.find((item) => item.value === value);
-                if (option) updateFilters({ project: option.filter });
-              }}
-            />
-            <h3>项目列表筛选</h3>
-            <p>归档只整理项目列表，不删除会话。</p>
-            <label id={`${id}-group-label`}>项目分组</label>
-            <Select
-              motion={false}
-              id={`${id}-group`}
-              aria-labelledby={`${id}-group-label`}
-              value={groupValue}
-              optionList={groupOptions}
-              getPopupContainer={popupContainer}
-              onChange={(value) => {
-                const option = groupOptions.find((item) => item.value === value);
-                if (option) updateFilters({ projectGroup: option.filter });
-              }}
-            />
-            <label id={`${id}-status-label`}>项目状态</label>
-            <Select
-              motion={false}
-              id={`${id}-status`}
-              aria-labelledby={`${id}-status-label`}
-              value={filters.projectStatus}
-              optionList={[
-                { value: "active", label: "未归档项目" },
-                { value: "archived", label: "已归档项目" },
-                { value: "all", label: "全部项目" },
-              ]}
-              getPopupContainer={popupContainer}
-              onChange={(value) => {
-                if (value === "active" || value === "archived" || value === "all")
-                  updateFilters({ projectStatus: value });
-              }}
-            />
+            {props.scope !== "projects" && (
+              <>
+                <h3>会话筛选</h3>
+                <p>仅整理列表，不切换当前会话或停止任务。</p>
+                <label id={`${id}-agent-label`}>会话 Agent</label>
+                <Select
+                  motion={false}
+                  id={`${id}-agent`}
+                  aria-labelledby={`${id}-agent-label`}
+                  value={filters.agentId === null ? all : JSON.stringify(["agent", filters.agentId])}
+                  optionList={agentOptions}
+                  getPopupContainer={popupContainer}
+                  onChange={(value) => {
+                    if (typeof value !== "string") return;
+                    const agent = agents.find((item) => JSON.stringify(["agent", item.id]) === value);
+                    if (value === all || agent) updateFilters({ agentId: agent?.id ?? null });
+                  }}
+                />
+                <label id={`${id}-project-label`}>会话所属项目</label>
+                <Select
+                  motion={false}
+                  id={`${id}-project`}
+                  aria-labelledby={`${id}-project-label`}
+                  value={projectValue}
+                  optionList={projectOptions}
+                  getPopupContainer={popupContainer}
+                  onChange={(value) => {
+                    const option = projectOptions.find((item) => item.value === value);
+                    if (option) updateFilters({ project: option.filter });
+                  }}
+                />
+              </>
+            )}
+            {props.scope !== "conversations" && (
+              <>
+                <h3>项目列表筛选</h3>
+                <p>归档只整理项目列表，不删除会话。</p>
+                <label id={`${id}-group-label`}>项目分组</label>
+                <Select
+                  motion={false}
+                  id={`${id}-group`}
+                  aria-labelledby={`${id}-group-label`}
+                  value={groupValue}
+                  optionList={groupOptions}
+                  getPopupContainer={popupContainer}
+                  onChange={(value) => {
+                    const option = groupOptions.find((item) => item.value === value);
+                    if (option) updateFilters({ projectGroup: option.filter });
+                  }}
+                />
+                <label id={`${id}-status-label`}>项目状态</label>
+                <Select
+                  motion={false}
+                  id={`${id}-status`}
+                  aria-labelledby={`${id}-status-label`}
+                  value={filters.projectStatus}
+                  optionList={[
+                    { value: "active", label: "未归档项目" },
+                    { value: "archived", label: "已归档项目" },
+                    { value: "all", label: "全部项目" },
+                  ]}
+                  getPopupContainer={popupContainer}
+                  onChange={(value) => {
+                    if (value === "active" || value === "archived" || value === "all")
+                      updateFilters({ projectStatus: value });
+                  }}
+                />
+              </>
+            )}
           </div>
         </Modal>
       )}

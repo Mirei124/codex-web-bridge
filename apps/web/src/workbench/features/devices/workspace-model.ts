@@ -11,6 +11,8 @@ import {
   type SetStateAction,
 } from "react";
 import { errorMessage } from "../../client";
+import { deriveNavigationLists } from "../../navigation/filters";
+import { useNavigationFilters } from "../../navigation/use-filters";
 import { randomId } from "../../random-id";
 import { RemoteAgentDocumentsAdapter } from "../agent-documents/remote";
 import { type ProjectRequest } from "../projects/remote-page";
@@ -43,7 +45,9 @@ export function useRemoteWorkspaceModel({
   requestedGroup,
   onSelectConversation,
   visible = true,
+  preparePresentation,
 }: {
+  preparePresentation?: () => Promise<() => void>;
   client: DevicesClient;
   workspace: DeviceWorkspace;
   connected: boolean;
@@ -73,6 +77,13 @@ export function useRemoteWorkspaceModel({
     }
   }, [requestedGroup, visible]);
   const { target, snapshot } = workspace;
+  const navigationScope = JSON.stringify([target.hostId, target.instanceId, connectionGeneration]);
+  const navigation = useNavigationFilters(navigationScope);
+  const navigationLists = deriveNavigationLists(
+    { snapshot, projects: snapshot.projects ?? [], connected },
+    navigation.filters,
+  );
+
   const directoryChoice = useRef<((value?: RemoteDirectorySelection) => void) | undefined>(undefined);
   const [quickPicking, setQuickPicking] = useState(false);
   const quickAdapter = useMemo(
@@ -131,6 +142,9 @@ export function useRemoteWorkspaceModel({
   const [agentId, setAgentId] = useState<string>();
   const [conversationId, setConversationIdState] = useState<string>();
   const setConversationId = (id?: string) => {
+    const selected = id ? snapshot.conversations.find((value) => value.id === id && !value.purpose) : undefined;
+    if (id && !selected) return;
+    if (selected) setAgentId(selected.agentId);
     setConversationIdState(id);
     onSelectConversation?.(id);
   };
@@ -316,6 +330,10 @@ export function useRemoteWorkspaceModel({
   };
 
   return {
+    navigationScope,
+    navigation,
+    navigationLists,
+    preparePresentation,
     client,
     workspace,
     connected,

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Conversation, Project, ProjectMutation, RemoteMutationResult } from "@cwb/runtime-core";
 import { RemoteProjects } from "./remote-page";
 import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred } from "../../test-bridge";
 const target = { hostId: "host", instanceId: "instance" },
   actors = [
     { id: "a", engine: "codex", name: "Alpha" },
@@ -180,4 +180,56 @@ it("creates a remote project from only its selected directory and grants, withou
   expect(f.bridge.chooseDirectory).not.toHaveBeenCalled();
   expect(f.bridge.createProject).not.toHaveBeenCalled();
   expect(f.bridge.startConversation).not.toHaveBeenCalled();
+});
+
+it("keeps project groups distinct, filters status explicitly and retains the open project", async () => {
+  const f = fixture();
+  const projects: Project[] = [
+    { id: "plain", name: "Plain project", cwd: "/plain", revision: 1, archived: false },
+    { id: "named", name: "Named project", cwd: "/named", group: "未分组", revision: 1, archived: false },
+    { id: "old", name: "Archived project", cwd: "/old", revision: 1, archived: true },
+  ];
+  f.bridge.remoteProjects.mockResolvedValue(projects);
+  f.bridge.remoteProject.mockImplementation(async ({ projectId }) => projects.find((p) => p.id === projectId)!);
+  const release = vi.fn();
+  const view = render(<RemoteProjects {...f.props} preparePresentation={async () => release} />);
+  await screen.findByRole("button", { name: "Plain project" });
+  expect(screen.getByRole("heading", { name: "无分组标签" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "分组：未分组" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Archived project/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Plain project" }));
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  const dialog = await screen.findByRole("dialog", { name: "筛选当前设备的列表" });
+  expect(within(dialog).queryByText("会话 Agent")).not.toBeInTheDocument();
+  fireEvent.click(within(dialog).getByLabelText("项目状态"));
+  fireEvent.click(await screen.findByText("已归档项目", { exact: true }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
+  await screen.findByRole("button", { name: /Archived project/ });
+  expect(screen.getByRole("heading", { name: "Plain project" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Plain project" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  const reopened = await screen.findByRole("dialog", { name: "筛选当前设备的列表" });
+  fireEvent.click(within(reopened).getByLabelText("项目分组"));
+  view.rerender(<RemoteProjects {...f.props} active={false} preparePresentation={async () => release} />);
+  expect(document.querySelector('[role="listbox"]')).toBeNull();
+  await waitFor(() => expect(release).toHaveBeenCalledTimes(2));
+  expect(f.bridge.createRemoteProject).not.toHaveBeenCalled();
+});
+it("does not call an unresolved or failed project catalog empty", async () => {
+  const f = fixture(),
+    pending = deferred<Project[]>();
+  f.bridge.remoteProjects.mockImplementation(async () => {
+    await pending.promise;
+    throw Error("catalog unavailable");
+  });
+  render(<RemoteProjects {...f.props} />);
+  await screen.findByText("正在读取此设备项目…");
+  expect(screen.queryByText("没有符合筛选的项目。")).not.toBeInTheDocument();
+  pending.resolve([]);
+  await screen.findByText("catalog unavailable");
+  expect(screen.queryByText("没有符合筛选的项目。")).not.toBeInTheDocument();
+  f.bridge.remoteProjects.mockResolvedValue([]);
+  fireEvent.click(screen.getByRole("button", { name: "刷新项目" }));
+  await screen.findByText("此设备尚无项目。");
+  expect(screen.queryByText("尚未读取此设备项目。")).not.toBeInTheDocument();
 });
