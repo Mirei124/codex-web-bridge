@@ -1,6 +1,6 @@
 # 会话执行偏好 E1/E2 验证
 
-状态：E1契约、ledger、service、主/远端固定路由已实现；root已独立重跑共享/存储、首发/title、主/远端HTTP与broker相关回归，E1整体记录由root处理。E2 effective启动快照尚未实现，E3菜单未分配；不能把已保存偏好说成已影响原生执行。
+状态：E1契约、ledger、service、主/远端固定路由已实现；root已独立重跑共享/存储、首发/title、主/远端HTTP与broker相关回归，E1整体记录由root处理。E2 effective启动快照已实现，root已独立验证E2相关20项；完整Server68文件422测试通过，待最终提交/验收记录。E3菜单未分配。
 
 ## E1 实现边界
 
@@ -22,4 +22,26 @@ Conversation.executionPreferences完整保存revision/model/reasoningEffort。�
 - Web目录 `node ../../node_modules/vitest/vitest.mjs run src/workbench/desktop-bridge.test.ts src/dashboard/bridge.test.ts --maxWorkers=1`：11通过。仅扩安全wire/unwrap，不改生产菜单。
 - Runtime-core/contracts/workbench-host构建、Server/Web/Desktop类型检查通过；提交hook执行全仓format及13workspace类型检查。
 
-E2还需：queued后偏好/profile改动首次启动取最新；已开始safe retry取原有效快照；engine-default覆盖profile显式effort，在首次原生turn前解析并持久化一次，写失败零turn；恢复paused/unknown不重放、不清fence、不加retry预算。暂不声称这些已通过。
+## E2 有效启动快照与实际适配门禁
+
+首次startDurable最终同步读取最新偏好+最新profile，保存configuration reference及credential-free effectivePreferences（最终model、effort策略、偏好revision）后才启动adapter。普通send/queued记录不提前冻结；同Agent两个会话仍原FIFO，各自偏好独立。既有启动记录缺effective快照拒绝推测/重放，不增加旧版执行兼容。
+
+独立effective模块只返回内存profile拷贝，原id/revision/authentication不变；Codex prepareOwnedHome/launch/inspection、Claude已有model通路均取相同execution视图。明确engine-default移除profile显式effort；null继承在首次启动解析成当时profile显式值或默认策略。已开始retry用旧profile reference+原effective+resolved具体effort，不读新菜单/profile，不增加重试预算。目录/标题更新保留conversation当前偏好。
+
+startDurable抽到独立execution-runner.ts，原browser/group资源准备、输出redaction、cancel严格收尾、unknown、title completion及释放顺序保留；service.ts本批净减145行，不在冻结大文件叠加新行为。
+
+相关验证可复跑：
+
+`node node_modules/vitest/vitest.mjs run apps/server/src/runtime/execution-preferences apps/server/src/runtime/engine-configuration/runtime.test.ts apps/server/src/runtime/claude-service.test.ts --maxWorkers=1`
+
+共5文件20项通过，root已独立重跑相同范围：
+
+- 新实际Stdio RPC5：原有app-server.mjs fixture记录每次启动RPC；profile high+明确engine-default取catalog medium。保存resolved前audit无thread/start、thread/resume或turn/start；首次resolved仅持久化一次，safe retry仍medium且第二次无model/list。持久写失败零thread/turn且fault；未发现默认时要求手选/零turn；目录外model+显式minimal真实turn可达且无目录查询；null继承profile low而非catalog medium。无新目录探测进程。
+- config/runtime7含两同Agent会话FIFO：A运行时B queued尚无effective，之后改B菜单/profile，B启动取custom/B+minimal+profile revision2/new auth；开始后再改菜单/profile，safe retry仍原组合/原auth，profile本身未被custom model覆写，owned home取本轮model。目录切换仍保留最新会话偏好。
+- recovery1：仅种入持久中断记录，无原生执行；重开后queued→paused、running/retrying→unknown。保存新菜单不改原有效快照、不清Agent fence、不启动/重放。
+- pure effective2：继承/明确默认区别、原profile身份/auth不变、缺失已开始快照拒绝、Claude非null effort明确拒绝。
+- Claude service5含已有SDK路径实测：合法目录外ID通过真实argv `--model=claude-custom-explicit` 到fixture CLI，effective model正确、原profile不改；非法斜杠格式显示既有Invalid Claude model且不降级，audit不变证明零新增CLI。
+
+Claude新增测试初稿有两次断言修正：先使用了原有Claude安全格式不允许的斜杠ID，改用合法目录外ID；随后误以为SDK拆分两个argv，实际SDK0.3.321通过单个`--model=value`传递，按真实audit/已安装SDK源码修正断言。这两次是测试fixture/断言修正，没有借机放宽生产model格式或改SDK通路。E3后续提示/保存前校验须复用现有引擎格式。
+
+完整Server suite：`node node_modules/vitest/vitest.mjs run apps/server/src --maxWorkers=1`：68文件422测试全通过（74秒），包含browser continuations13、browser API12、groups33、group browser5、service37、shutdown3等释放/cancel/unknown/title边界。Server额外noUnusedLocals/noUnusedParameters检查通过。本批不重复完整Web，不把控制fixture当真实供应商模型/真实SSH验收，不改E3生产菜单。

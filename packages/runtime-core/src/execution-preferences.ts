@@ -88,3 +88,11 @@ export function isExecutionPreferencesReceipt(value: unknown): value is Executio
     value.applied.reasoningEffort === value.intent.reasoningEffort
   );
 }
+
+/** Credential-free choices frozen at first durable execution start, never at message enqueue time. */
+export interface EffectiveExecutionPreferences {
+  readonly preferencesRevision: number;
+  readonly model: string;
+  /** Codex concrete selection or engine-default; null only for Claude (effort not supported). */
+  readonly reasoningEffort: string | null;
+}

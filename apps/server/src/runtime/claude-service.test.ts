@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -210,4 +210,55 @@ it("reports native engines unavailable on a platform without confirmed process-t
   ]);
   expect(store.agents()).toEqual([{ id: "stored", engine: "codex" }]);
   expect(() => service.createAgent({ id: "new", engine: "claude" })).toThrow("Engine is not available");
+});
+
+it("uses the frozen conversation model through the existing Claude SDK CLI path without mutating its profile", async () => {
+  const f = await setup(),
+    audit = join(f.root, "model-cli-args.jsonl");
+  vi.stubEnv("CWB_TITLE_ARGS_AUDIT", audit);
+  const saved = await f.post("/conversation-execution-preferences", {
+    id: "claude-model-menu",
+    conversationId: "c",
+    expectedRevision: 0,
+    model: "claude-custom-explicit",
+    reasoningEffort: null,
+  });
+  expect(saved.statusCode).toBe(200);
+  expect(
+    (await f.post("/executions", { id: "model-override", conversationId: "c", input: "existing Claude model path" }))
+      .statusCode,
+  ).toBe(202);
+  await vi.waitFor(() =>
+    expect(f.store.execution("model-override")?.status, f.store.execution("model-override")?.error).toBe("completed"),
+  );
+  const args = JSON.parse((await readFile(audit, "utf8")).trim().split("\n")[0]) as string[];
+  expect(args).toContain("--model=claude-custom-explicit");
+  expect(f.store.execution("model-override")).toMatchObject({
+    configuration: { id: f.profileId, revision: 1 },
+    effectivePreferences: { model: "claude-custom-explicit", reasoningEffort: null, preferencesRevision: 1 },
+  });
+  expect(f.service.engineConfigurations.list().find((p) => p.id === f.profileId)).toMatchObject({
+    model: "claude-sonnet-4-6",
+    revision: 1,
+  });
+  expect(f.store.execution("model-override")?.resolvedReasoningEffort).toBeUndefined();
+  const originalAudit = await readFile(audit, "utf8");
+  expect(
+    (
+      await f.post("/conversation-execution-preferences", {
+        id: "invalid-model-menu",
+        conversationId: "c",
+        expectedRevision: 1,
+        model: "custom/invalid-claude-format",
+        reasoningEffort: null,
+      })
+    ).statusCode,
+  ).toBe(200);
+  expect(
+    (await f.post("/executions", { id: "invalid-model", conversationId: "c", input: "must not downgrade" })).statusCode,
+  ).toBe(202);
+  await vi.waitFor(() => expect(f.store.execution("invalid-model")?.status).toBe("failed"));
+  expect(f.store.execution("invalid-model")?.error).toContain("Invalid Claude model");
+  expect(f.store.execution("invalid-model")?.effectivePreferences?.model).toBe("custom/invalid-claude-format");
+  expect(await readFile(audit, "utf8")).toBe(originalAudit);
 });

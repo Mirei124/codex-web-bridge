@@ -341,3 +341,93 @@ it("exposes safe ChatGPT auth import/update over HTTP and rejects expired auth b
   expect(f.store.execution("new-auth")?.configuration).toEqual({ id, revision: 2 });
   f.starts[0].resolve({ output: "logged in" });
 });
+it("keeps same-Agent conversations serial with independent latest queued options and freezes started retry choices", async () => {
+  const f = await setup(),
+    id = await f.createProfile("profile-one-key");
+  await f.createAgent("a", id);
+  f.service.createConversation({ id: "second-conversation", agentId: "a", cwd: f.directory });
+  f.service.executionPreferences.save({
+    id: "menu-a",
+    conversationId: "conversation-a",
+    expectedRevision: 0,
+    model: "custom/A",
+    reasoningEffort: "low",
+  });
+  f.service.executionPreferences.save({
+    id: "menu-b",
+    conversationId: "second-conversation",
+    expectedRevision: 0,
+    model: null,
+    reasoningEffort: null,
+  });
+  f.service.submit({ id: "a-running", conversationId: "conversation-a", input: "A text frozen" });
+  f.service.submit({ id: "b-queued", conversationId: "second-conversation", input: "B text frozen" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(1));
+  expect(f.starts[0].launch).toMatchObject({ model: "custom/A", reasoningEffort: "low" });
+  expect(f.store.execution("b-queued")).toMatchObject({ status: "queued", input: "B text frozen" });
+  expect(f.store.execution("b-queued")?.effectivePreferences).toBeUndefined();
+  f.service.engineConfigurations.update(id, {
+    expectedRevision: 1,
+    name: "Latest profile",
+    model: "provider-model-two",
+    reasoningEffort: "high",
+    authentication: { kind: "api-key", key: "profile-two-key" },
+  });
+  f.service.executionPreferences.save({
+    id: "menu-b-latest",
+    conversationId: "second-conversation",
+    expectedRevision: 1,
+    model: "custom/B",
+    reasoningEffort: "minimal",
+  });
+  f.service.executionPreferences.save({
+    id: "menu-a-future",
+    conversationId: "conversation-a",
+    expectedRevision: 1,
+    model: "future/A",
+    reasoningEffort: "high",
+  });
+  expect(f.starts).toHaveLength(1);
+  f.starts[0].resolve({ output: "A done" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(2));
+  expect(f.starts[1].launch).toMatchObject({ model: "custom/B", reasoningEffort: "minimal" });
+  expect(f.starts[1].launch.environment.CWB_CODEX_API_KEY).toBe("profile-two-key");
+  expect(f.store.execution("b-queued")).toMatchObject({
+    configuration: { id, revision: 2 },
+    effectivePreferences: { model: "custom/B", reasoningEffort: "minimal", preferencesRevision: 2 },
+  });
+  expect(f.store.execution("a-running")?.effectivePreferences).toMatchObject({
+    model: "custom/A",
+    reasoningEffort: "low",
+  });
+  f.service.engineConfigurations.update(id, {
+    expectedRevision: 2,
+    name: "Future profile",
+    model: "future-provider-model",
+    reasoningEffort: "xhigh",
+    authentication: { kind: "none" },
+  });
+  f.service.executionPreferences.save({
+    id: "menu-b-future",
+    conversationId: "second-conversation",
+    expectedRevision: 2,
+    model: "future/B",
+    reasoningEffort: "xhigh",
+  });
+  f.starts[1].reject(new EngineFailure("controlled text-only safe retry", true));
+  await vi.waitFor(() => expect(f.starts).toHaveLength(3));
+  expect(f.starts[2].launch).toMatchObject({ model: "custom/B", reasoningEffort: "minimal" });
+  expect(f.starts[2].launch.environment.CWB_CODEX_API_KEY).toBe("profile-two-key");
+  expect(f.store.execution("b-queued")?.configuration).toEqual({ id, revision: 2 });
+  const home = f.starts[2].launch.environment.CODEX_HOME!;
+  expect(await readFile(join(home, "config.toml"), "utf8")).toContain("custom/B");
+  expect(f.service.engineConfigurations.list().find((p) => p.id === id)).toMatchObject({
+    model: "future-provider-model",
+    reasoningEffort: "xhigh",
+    revision: 3,
+  });
+  f.starts[2].resolve({ output: "B done" });
+  await vi.waitFor(() => expect(f.store.execution("b-queued")?.status).toBe("completed"));
+  const changed = f.service.changeDirectory("second-conversation", f.directory);
+  expect(changed.executionPreferences).toMatchObject({ model: "future/B", reasoningEffort: "xhigh", revision: 3 });
+});

@@ -1,11 +1,10 @@
+import { startDurable } from "./execution-runner.js";
+import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
 import { ConversationExecutionPreferencesService } from "./execution-preferences/service.js";
 import { ConversationTitles } from "./conversation-titles.js";
 import { nativeTitleEngine, type TitleEngineFactory } from "./title-engine.js";
-import { isAbsolute } from "node:path";
-import { realpath, stat } from "node:fs/promises";
 import { WorkbenchSettings } from "./workbench-preferences.js";
-import { reimportChatgptMessage } from "./engine-configuration/chatgpt-auth.js";
 import { RuntimeShutdownError } from "./service-errors.js";
 import { RemoteHostService } from "./remotes/service.js";
 import {
@@ -63,7 +62,6 @@ import { WorkspaceService } from "./workspaces/service.js";
 import { ProjectService } from "./projects/service.js";
 import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
-import { ResourceError } from "./resources/mcp-definition.js";
 import { BrowserService } from "./browser/service.js";
 import { normalizeTrace } from "./traces.js";
 import { isNativeTraceObservation, traceIdentityText, type NativeTraceObservation } from "@cwb/runtime-core";
@@ -283,23 +281,15 @@ export class RuntimeService {
         if (profile.authentication.kind === "chatgpt")
           this.write(() => this.engineConfigurations.store.invalidate(profile.id, profile.revision));
       },
-      onReasoningEffortResolved: async (id, effort) => {
-        const current = this.store.execution(id)!;
-        if (current.resolvedReasoningEffort && current.resolvedReasoningEffort !== effort)
-          throw new EngineFailure("执行的已冻结推理档位不匹配，尚未提交新回合。");
-        if (!current.resolvedReasoningEffort)
-          this.commit(() => this.store.saveExecution({ ...current, resolvedReasoningEffort: effort }));
-      },
+      onReasoningEffortResolved: async (id, effort) =>
+        persistResolvedExecutionEffort(this.store, (work) => this.commit(work), id, effort),
       prepareInspection: (conversationId, nativeTurnId) => {
         const execution = this.store
           .executions()
           .find((value) => value.conversationId === conversationId && value.nativeTurnId === nativeTurnId);
         if (!execution?.configuration)
           throw new EngineConfigurationError("缺少应用配置版本，不能核对旧版原生会话。", 409);
-        const profile = this.engineConfigurations.store.resolve(
-            execution.configuration.id,
-            execution.configuration.revision,
-          ),
+        const profile = this.executionConfiguration(execution.id),
           home = agentNativeHome(this.codexHomeDirectory, execution.agentId, false);
         if (profile.engine !== "codex") throw new EngineConfigurationError("核对引擎不匹配。", 409);
         readMarkdown(join(home, "config.toml"));
@@ -1179,7 +1169,7 @@ export class RuntimeService {
       : this.agentConfiguration(execution.agentId);
     if (profile.engine !== this.store.agents().find((agent) => agent.id === execution.agentId)?.engine)
       throw new EngineConfigurationError("执行与配置引擎不匹配。", 409);
-    return profile;
+    return effectiveConfiguration(profile, execution);
   }
   private redactValue(id: string, value: unknown): unknown {
     if (typeof value === "string")
@@ -1907,160 +1897,25 @@ export class RuntimeService {
   }
 
   private startDurable(request: EngineStartRequest, adapter: NativeAdapter) {
-    this.assertHealthy();
-    if (this.store.hasUnknown(request.execution.agentId)) throw new RuntimeServiceError("Agent requires review");
-    let profile: EngineConfiguration;
-    let resources: ReturnType<ResourceService["freeze"]>;
-    try {
-      profile = this.executionConfiguration(request.execution.id);
-      if (
-        profile.authentication.kind === "chatgpt" &&
-        (profile.authentication.expiresAt <= Date.now() ||
-          this.engineConfigurations.store.invalidated(profile.id, profile.revision))
-      )
-        throw new EngineConfigurationError(reimportChatgptMessage, 422);
-      resources = this.resources.freeze(
-        request.execution.agentId,
-        this.store.execution(request.execution.id)?.resources,
-        request.execution.id,
-      );
-      this.groupTools.prepare(request);
-      this.browserTools.prepare(request);
-    } catch (error) {
-      this.groupTools.release(request.execution.id, request.execution.attempts);
-      this.browserTools.release(request.execution.id, request.execution.attempts);
-      const failure = new EngineFailure(
-        error instanceof ResourceError || error instanceof EngineConfigurationError
-          ? error.message
-          : "应用引擎或资源配置不可用，尚未启动原生执行。",
-        false,
-      );
-      this.commit(() =>
-        this.store.saveExecution({
-          ...this.store.execution(request.execution.id)!,
-          status: "failed",
-          error: failure.message,
-        }),
-      );
-      throw failure;
-    }
-    const resourceSecrets = [
-      ...this.resources.secrets(resources),
-      ...this.groupTools.secrets(request.execution.id),
-      ...this.browserTools.secrets(request.execution.id),
-    ];
-    const output = new SecretOutput([...configurationSecrets(profile), ...resourceSecrets]);
-    this.commit(() =>
-      this.store.saveExecution({
-        ...this.store.execution(request.execution.id)!,
-        configuration: { id: profile.id, revision: profile.revision },
-        resources,
-        status: "running",
-        attempts: request.execution.attempts,
-        error: undefined,
-      }),
-    );
-    let handle;
-    try {
-      handle = adapter.start({
-        ...request,
-        emitOutput: (text) => {
-          const safe = output.push(text);
-          if (safe) {
-            this.commit(() => this.store.appendOutput(request.execution.id, safe));
-            request.emitOutput(safe);
-          }
-        },
-      });
-    } catch (error) {
-      const safe = this.safeFailure(request.execution.id, error);
-      this.persistFailure(request.execution.id, safe);
-      this.groupTools.release(request.execution.id, request.execution.attempts);
-      this.browserTools.release(request.execution.id, request.execution.attempts);
-      throw safe;
-    }
-    let browserSettledEarly = false;
-    return {
-      cancel: async () => {
-        this.groupTools.revoke(request.execution.id);
-        let revocationError: unknown;
-        try {
-          this.browserTools.revoke(request.execution.id);
-        } catch (error) {
-          revocationError = error;
-        }
-        const stopped = await Promise.allSettled([Promise.resolve().then(() => handle.cancel())]);
-        if (revocationError || stopped[0]?.status === "rejected")
-          throw new RuntimeServiceError("原生执行或浏览器取消收尾尚未确认。", 503);
+    return startDurable(
+      {
+        store: this.store,
+        resources: this.resources,
+        groupTools: this.groupTools,
+        browserTools: this.browserTools,
+        browsers: this.browsers,
+        titles: this.titles,
+        engineConfigurations: this.engineConfigurations,
+        assertHealthy: () => this.assertHealthy(),
+        executionConfiguration: (id) => this.executionConfiguration(id),
+        commit: (work) => this.commit(work),
+        safeFailure: (id, error) => this.safeFailure(id, error),
+        persistFailure: (id, error) => this.persistFailure(id, error),
+        trackNativeCompletion: (id, attempt, completion) => this.trackNativeCompletion(id, attempt, completion),
       },
-      completion: this.trackNativeCompletion(
-        request.execution.id,
-        request.execution.attempts,
-        handle.completion
-          .then(
-            async (result) => {
-              const tail = output.push("", true);
-              if (tail) {
-                this.commit(() => this.store.appendOutput(request.execution.id, tail));
-                request.emitOutput(tail);
-              }
-              const safeResult = {
-                ...result,
-                ...(result.output !== undefined ? { output: redact(result.output, profile, resourceSecrets) } : {}),
-              };
-              if (
-                !result.cancelled &&
-                this.titles.shouldGenerate(this.store.execution(request.execution.id)!, safeResult.output ?? "")
-              ) {
-                this.groupTools.release(request.execution.id, request.execution.attempts);
-                this.browserTools.release(request.execution.id, request.execution.attempts);
-                await this.browsers.executionEnded(request.execution.id, request.execution.attempts);
-                browserSettledEarly = true;
-                this.commit(() =>
-                  this.store.saveExecution({
-                    ...this.store.execution(request.execution.id)!,
-                    output: safeResult.output,
-                  }),
-                );
-                await this.titles.generate(
-                  this.store.execution(request.execution.id)!,
-                  profile,
-                  safeResult.output ?? "",
-                  [...resourceSecrets, ...this.engineConfigurations.store.secretValues(), ...this.resources.secrets()],
-                );
-              }
-              this.commit(() =>
-                this.store.saveExecution({
-                  ...this.store.execution(request.execution.id)!,
-                  status: result.cancelled ? "cancelled" : "completed",
-                  output: safeResult.output,
-                  error: undefined,
-                }),
-              );
-              this.groupTools.release(request.execution.id, request.execution.attempts);
-              this.browserTools.release(request.execution.id, request.execution.attempts);
-              return safeResult;
-            },
-            (error) => {
-              const tail = output.push("", true);
-              if (tail) {
-                this.commit(() => this.store.appendOutput(request.execution.id, tail));
-                request.emitOutput(tail);
-              }
-              const safe = this.safeFailure(request.execution.id, error);
-              this.persistFailure(request.execution.id, safe);
-              this.groupTools.release(request.execution.id, request.execution.attempts);
-              this.browserTools.release(request.execution.id, request.execution.attempts);
-              throw safe;
-            },
-          )
-          .finally(() =>
-            browserSettledEarly
-              ? undefined
-              : this.browsers.executionEnded(request.execution.id, request.execution.attempts),
-          ),
-      ),
-    };
+      request,
+      adapter,
+    );
   }
   private trackNativeCompletion<T>(id: string, attempt: number, completion: Promise<T>): Promise<T> {
     const record = { completion, attempt, settled: false, coreTerminal: false };
