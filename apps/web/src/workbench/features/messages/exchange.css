@@ -35,3 +35,10 @@
   color: var(--semi-color-danger);
   overflow-wrap: anywhere;
 }
+
+.conversation-system-label {
+  display: block;
+  margin-block-end: 6px;
+  color: var(--semi-color-text-1);
+  font-size: 12px;
+}

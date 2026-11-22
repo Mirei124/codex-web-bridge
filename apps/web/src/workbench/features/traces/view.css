@@ -1,0 +1,75 @@
+.execution-trace-list {
+  min-width: 0;
+  color: var(--semi-color-text-0);
+}
+.execution-trace-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 16px;
+}
+.execution-trace-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.execution-trace-entry .semi-collapse-header {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: start;
+}
+.execution-trace-entry .semi-collapse-header > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.execution-trace-entry .semi-collapse-header .semi-collapse-header-icon {
+  margin: 2px 0 0;
+}
+.execution-trace-entry .semi-collapse-header-right {
+  grid-column: 2;
+}
+.execution-trace-state {
+  font-size: 12px;
+  white-space: normal;
+  color: var(--semi-color-text-1);
+}
+.execution-trace-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.execution-trace-details h3,
+.execution-trace-details h4,
+.execution-trace-details h5,
+.execution-trace-details h6 {
+  margin-block: 14px 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.execution-trace-details p {
+  margin-block: 6px;
+  font-size: 12px;
+}
+.execution-trace-details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 420px;
+  overflow: auto;
+  margin-block: 6px;
+  padding: 12px;
+  border: 1px solid var(--semi-color-border);
+  border-radius: 6px;
+  background: var(--semi-color-fill-0);
+  font-size: 12px;
+}
+.execution-trace-metadata {
+  color: var(--semi-color-text-1);
+}
+.trace-public-item {
+  border-block-start: 1px solid var(--semi-color-border);
+  padding-block: 8px;
+}
+.execution-trace-error {
+  color: var(--semi-color-danger);
+  overflow-wrap: anywhere;
+}

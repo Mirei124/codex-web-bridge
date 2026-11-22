@@ -20,11 +20,27 @@
   min-width: 0;
   flex: 1 1 220px;
 }
-.quick-directory-select .semi-button-content {
+.quick-directory-control .quick-directory-select.semi-button .semi-button-content {
+  width: 100%;
   min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
   justify-content: flex-start;
 }
+.quick-directory-select .semi-button-content > .semi-icon {
+  flex: 0 0 auto;
+}
+.quick-directory-select .semi-button-content-right {
+  display: block;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-align: start;
+}
 .quick-directory-path {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

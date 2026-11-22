@@ -197,6 +197,7 @@ export function ConversationView({
             agent={agent}
             state={traceState}
             pending={pending}
+            steering={steering}
             title={conversation.titleGeneration}
             refresh={() => void traceClient?.refresh()}
             more={() => void traceClient?.loadMore()}

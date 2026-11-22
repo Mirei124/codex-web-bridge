@@ -89,14 +89,12 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   expect(screen.getByRole("tab", { name: "轨迹" })).toHaveFocus();
   expect(screen.getByRole("tab", { name: "轨迹" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("heading", { name: "调用轨迹" })).toBeInTheDocument();
+  const round = screen.getByRole("button", { name: /用户原文/ });
+  expect(round).toHaveAttribute("aria-expanded", "false");
+  fireEvent.keyDown(round, { key: "Enter", keyCode: 13 });
   expect(screen.getByText("推理等级：high")).toBeInTheDocument();
-  const summary = await screen.findByText("推理与工具 · 2 项");
-  expect(summary.closest("details")).not.toHaveAttribute("open");
-  fireEvent.click(summary);
-  fireEvent.click(screen.getByText(/尝试 1 · 公开推理/, { selector: "summary" }));
   expect(screen.getByText("公开推理内容")).toBeInTheDocument();
-
-  expect(screen.getByText(/观察时间轴/)).toBeInTheDocument();
+  expect(screen.getByText(/已记录观察区间（非主回合总耗时）/)).toBeInTheDocument();
   expect(screen.getByText("主回合总耗时未记录")).toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("tab", { name: "轨迹" }), { key: "Home" });
   expect(screen.getByRole("tab", { name: "对话" })).toHaveFocus();

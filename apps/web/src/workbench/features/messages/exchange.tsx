@@ -34,6 +34,7 @@ export function ConversationExchange({
         role="group"
         aria-label={`${label}${system ? "系统通知" : "用户消息"}`}
       >
+        {system && <span className="conversation-system-label">系统通知</span>}
         <div className="conversation-message-text">{system ? "人工接管已完成，继续原任务" : execution.input}</div>
         {!execution.origin && <MessageActions text={execution.input} label={`${label}用户消息`} quote={quote} />}
       </div>

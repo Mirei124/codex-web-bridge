@@ -136,11 +136,17 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 
 ## U4 / M1–M3 消息与轨迹（三个独立checkpoint，root已批准范围）
 
-- [ ] M1：Quick主/远端共用目录行置于第一条消息输入上方，当前cwd常显且可点击选择；标明当前执行设备，长路径不横溢；Agent原首发选择保留。只复用Quick chooseDirectory/defaults与remote selection授权，picking/unknown锁定、原proof、草稿/IME/迟到目录不变。相关Quick主/远端回归与浅深/窄屏实际验证，绿色提交后M2。
-- [ ] M2：普通主/远端ConversationView正文下方仅复制/引用icon动作行，Semi图标/按钮；不常驻model/effort/常规元数据。复用原clipboard原文、引用到当前草稿、可见反馈；必要运行空态、失败/unknown/steer警示保留可见。抽独立消息组件/feature CSS；旧workbench.css仅删，不改composer/U2U3几何，绿色提交后M3。
-- [ ] M3：Semi Collapse按execution摘要列表，摘要以原用户消息开头，展开原输入/助手输出/steering、公开安全工具摘要与截断提示、历史effective model/具体resolved effort/已记录时间；不读当前Agent profile/菜单回填。保留只读刷新/分页/预算/错误/审批/标题辅助入口。queued未启动不伪造effective；缺失明确未记录，观察区间不冒充总耗时。
+- [x] M1（root独立验收）：Quick主/远端共用目录行置于第一条消息输入上方，当前cwd常显且可点击选择；标明当前执行设备，长路径不横溢；Agent原首发选择保留。只复用Quick chooseDirectory/defaults与remote selection授权，picking/unknown锁定、原proof、草稿/IME/迟到目录不变。相关Quick主/远端回归与浅深/窄屏实际验证，绿色提交后M2。
+- [x] M2（root独立验收）：普通主/远端ConversationView正文下方仅复制/引用icon动作行，Semi图标/按钮；不常驻model/effort/常规元数据。复用原clipboard原文、引用到当前草稿、可见反馈；必要运行空态、失败/unknown/steer警示保留可见。抽独立消息组件/feature CSS；旧workbench.css仅删，不改composer/U2U3几何，绿色提交后M3。
+- [x] M3（root独立验收）：Semi Collapse按execution摘要列表，摘要以原用户消息开头，展开原输入/助手输出/steering、公开安全工具摘要与截断提示、历史effective model/具体resolved effort/已记录时间；不读当前Agent profile/菜单回填。保留只读刷新/分页/预算/错误/审批/标题辅助入口。queued未启动不伪造effective；缺失明确未记录，观察区间不冒充总耗时。
 - 数据审计：StoredExecution已有effectivePreferences.model与resolvedReasoningEffort，部分旧/未启动记录缺失；Execution无主回合总起止，只有trace timing与独立title timing。现有TraceClient/source覆盖主/远端、transport无需改。groups-page独立消息/投递UI，仅import executionLabels，不复用普通消息/轨迹，本批群聊另列不改。
 - 技能：modern-web-guidance search/retrieve accordion/toolbar/content-first，已完整读取；Semi无MCP时用已安装2.105官方类型/source。目录使用Semi Button+IconFolder（无新增portal）；M2仅双动作普通group，不伪造需roving的toolbar；M3使用库Collapse，不手写复杂键盘/动画。
-- 验收：主+本机HTTP remote隔离fixture待M1/M2稳定后建立，非真实SSH/供应商模型；含多行正文、公开reasoning/tool截断、风险状态、缺历史元数据及历史与当前设置不同。root独立验收前不勾完成。
-- M1实现已就绪（独立实际UI待M1/M2组合fixture）：目录位于输入上方，完整path与执行设备aria-describedby，主/远端共用原授权选择；未知首发禁止改目录。QuickClient.reloadDefaults按generation/原draft.id/目录意图fence，手选优先、旧instance/abandon新draft不被迟到default覆盖。PreferencesClient.readDefaults只返回本次成功读取，失败可见且不使用旧缓存。相关6文件31测试通过，Web类型/diff检查通过；root已独立18项通过并在补跑新增失败UI/Preferences。
-- M2实现已就绪：ConversationExchange仅正文+下方Semi复制/引用，完成态常规speaker/effort/内联工具详情移至轨迹；运行/排队/失败/unknown/取消及steer结果/错误仍可见。追加正文使用用户样式，系统browser-continuation保留友好系统通知且无复制/引用。workbench.css仅删旧规则，新增feature CSS；相关5文件31项通过，root独立exchange9/trace5/options2共16项通过。实际明暗/窄屏与HTTP来源仍待组合fixture，非整体U4完成。
+- 验收：主+本机HTTP remote隔离fixture待M1/M2稳定后建立，非真实SSH/供应商模型；含多行正文、公开reasoning/tool截断、风险状态、缺历史元数据及历史与当前设置不同。本批现已收到root独立验收通过；原生OS物理遮挡仍未验，不扩大U2/U3完成声明。
+- M1实现已验收（root独立实际UI已通过，见semi-u4-validation.md）：目录位于输入上方，完整path与执行设备aria-describedby，主/远端共用原授权选择；未知首发禁止改目录。QuickClient.reloadDefaults按generation/原draft.id/目录意图fence，手选优先、旧instance/abandon新draft不被迟到default覆盖。PreferencesClient.readDefaults只返回本次成功读取，失败可见且不使用旧缓存。相关6文件31测试通过，Web类型/diff检查通过；root已独立18项通过并在补跑新增失败UI/Preferences。
+- M2实现已就绪：ConversationExchange仅正文+下方Semi复制/引用，完成态常规speaker/effort/内联工具详情移至轨迹；运行/排队/失败/unknown/取消及steer结果/错误仍可见。追加正文使用用户样式，系统browser-continuation保留友好系统通知且无复制/引用。workbench.css仅删旧规则，新增feature CSS；相关5文件31项通过，root独立exchange9/trace5/options2共16项通过。实际明暗/窄屏与HTTP来源已由root组合fixture验收，不扩大到U2/U3或原生OS。
+- M3实现已就绪：Semi Collapse字符串header+extra，收起行原用户摘要/状态/请求数/未收尾标题；展开原输入、助手、steering与公开工具安全摘要/截断。历史model取effective.model、等级取具体resolved，缺失明确未记录，不读当前profile/菜单；每item展示首次/最近观察及分源的引擎/观察起止（含start-only），不补主回合总耗时。新增h3详情层级、系统续接保持友好系统通知；原transport/fence/只读分页预算未改。新增5边界+原view5绿，相关7文件35项绿，Web类型与格式/diff绿，root独立原traceview5/client6已通过。当前实际UI已收到root独立验收通过，范围见semi-u4-validation.md。
+- 组合fixture已实际HTTP200：`http://127.0.0.1:19012`，私有口令仅 `/tmp/cwb-worker-u4/dashboard-password`，IDs `ids.json`、remote `target.json`、只读 `metrics.mjs`。主19010/worker19011是真实HTTP/RuntimeService/SQLite，SSH管理/模型执行受控非真实供应商；同ID历史effective与当前菜单不同、缺元数据、多行正文、公开reasoning/tool截断、accepted用户追加与running记录。首次fixture误用saveSteering创建失败、进程已退出，保留failed-before-running；新代全新ID，未重放旧任务。最终fresh asset/provenance及实际明暗/窄屏结果已记semi-u4-validation.md；fixture现已关闭且口令已清理。
+
+- U4最终验收：root已独立核对主/远端目录与草稿、同ID来源隔离、真实复制粘贴多行/双空格、引用、历史model/high与缺值、键盘展开/刷新、running/cancel0/零额外execution。最终目录360浅深、轨迹1280浅深与360展开截图通过；axe覆盖与incomplete限度详见semi-u4-validation.md。
+- 最终完整Web91文件471项通过，fresh ui-refined构建/provenance/notices677sources/35assets/25依赖通过。初轮Browser系统标识回归已恢复可见marker再完整重跑；类型import漏项已修，不绕过hook。
+- fixture已按root指令收尾：受控任务正常完成，两实例各3条completed/cancel0；本批2进程退出，19010–19012全关闭；3个生成口令/token文件删除，截图/无密metrics与cleanup证据保留。无下一批生产改动，root master未改。
