@@ -115,6 +115,18 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 
 - [x] E3a逻辑实现：共享Claude格式helper/保存前422，Codex通用ID含slash保持；resident client6项覆盖未读baseline、CAS、unknown/not_found/foreign proof、代变晚409/ACK、current高revision不降级，固定origin registry保留旧scope（可见入口待E3b）。root独立client逻辑通过，生产UI未接。
 - [x] E3a Quick结构proof与undefined/显式null-null区分、scope缓存/archived原proof/busy释放；remote receipt先验nested，DevicesClient缓存adapter，hidden/unmount清chooser并沿原代次取消picker，重新绑定新view；ready gen1→gen2也主动fence，不依赖effect先断连。相关前端22/后端与模型28绿、Web类型绿；root独立17+14绿（新增直接代变回归本地通过）。E3整体/旧scope可见UI待E3b。
-- [ ] E3b受控Semi Popover发送按钮左IconSetting；继承/手输model、Codex effort Select、Claude effort说明；显式Apply只保存/初始化，不冒泡发送，独立form/IME/键盘与库焦点管理。
-- [ ] E3b await原cover后挂载、Select portal内置、afterClose释放/hidden销毁；主/远端共享组件/client，旧scope来源/proof与只读核对入口可见，原实例不在则明确待核对不假确认。
+- [x] E3b受控Semi Popover发送按钮左IconSetting；继承/手输model、Codex effort Select、Claude effort说明；显式Apply只保存/初始化，不冒泡发送，独立form/IME/键盘与库焦点管理。
+- [x] E3b await原cover后挂载、Select portal内置、afterClose释放/hidden销毁；主/远端共享组件/client，旧scope来源/proof与只读核对入口可见，原实例不在则明确待核对不假确认。
 - [ ] 真实Dashboard+Server及remote HTTP验证Apply无execution POST、队列取最新、candidate/CAS/unknown/同IDscope fence、浅深/360/focus/IME；不改U2/U3/U4与原Agent选择。
+
+### E3b 实施进度（待 root 验收）
+
+- 共享 `execution-preferences/popover.tsx` 已实现：await 原 BrowserClient cover、hidden/unmount/迟到释放、afterClose、Semi Select portal 与 Escape 分层、关联模型校验/焦点、IME 与 portal form submit 隔离。真实 Semi 6 项回归通过。
+- `sources.ts` 固定来源适配主/远端既有 HTTP API；主连接与 device generation 共同 fence，写后代变保留 unknown。source 2 项通过；Registry 初始化在订阅前设置连接，避免 render 时发外部 store 通知。
+- 主/远端普通会话与 Quick 已接发送左侧设置；普通会话 unknown 拦 send/steer、正文仍可编辑；原 scope proof 在工作台常驻 Archives 可见；远端 Quick 核对还检查实际 client readiness。
+- 生产 Workbench 集成 2 项通过：Apply 零 send/steer、unknown 保留正文并只读核对原 receipt；CAS 保留候选并显式 rebase。原 client/source/Popover/remote-page 合计 14 项此前通过。
+- 新隔离 fixture：Dashboard `http://127.0.0.1:19003`，primary19000、两个本机 HTTP worker19001/19002，数据 `/tmp/cwb-semi-e3`，口令文件 `dashboard-password`、IDs `ids.json`、只读 `metrics.mjs`。实际 RuntimeService/SQLite/HTTP，SSH 管理受控，非真实 SSH；供应商执行为受控 adapter，无用户 token。
+- 尚待：Quick 组合 UI 回归、remote 保存 UI 回归、archives/晚回执与连接代变补验、实际键盘/明暗360与 provenance 全量检查；root 当前正在独立真实 UI 验收。此记录不代表 E3 总体验收。
+
+- E3b最终代码自查：全Web88文件450项绿，新增Archives2后相关4文件22项绿；生产主2/remote1/Quick新组合与Popover6已由root独立相关15项通过；root实际主/远端独立保存、浅深360/focus/axe已核对。仍待补充队列/丢ACK操作与最终fresh asset/notices记录，E3总体保持待root验收。
+- 最终fresh privateproduction/provenance/notices通过：`/tmp/cwb-semi-s1/e3-menu-checkpoint`，642sources/32assets/25原依赖声明，Semi ui/icons/foundation2.105.0/MIT；主单不变。已完成代码checkpoint所需相关检查，补充fixture独立结果后续记录。

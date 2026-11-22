@@ -6,6 +6,8 @@ import { primaryTraceSource } from "./features/traces/sources";
 
 export function useWorkbenchSession(bridge: DesktopBridge) {
   const {
+    executionPreferencesSources,
+    devicesClient,
     preferencesClient,
     quickClient,
     agentSetupClient,
@@ -21,6 +23,15 @@ export function useWorkbenchSession(bridge: DesktopBridge) {
     [bridge, desktop.instanceId],
   );
   const ready = desktop.status === "ready" && !!snapshot?.healthy && !snapshot.closing;
+  useEffect(() => {
+    const offState = bridge.onState((state) => executionPreferencesSources.connectPrimary(state));
+    const offDevices = devicesClient.subscribe(executionPreferencesSources.sync);
+    return () => {
+      offState();
+      offDevices();
+    };
+  }, [bridge, devicesClient, executionPreferencesSources]);
+  useEffect(() => executionPreferencesSources.connectPrimary(desktop), [desktop, executionPreferencesSources]);
   useEffect(() => projectClient.start(), [projectClient]);
   useEffect(() => resourceClient.start(), [resourceClient]);
   useEffect(() => preferencesClient.connect(desktop), [preferencesClient, desktop]);

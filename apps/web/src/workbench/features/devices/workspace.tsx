@@ -1,3 +1,4 @@
+import { ConversationExecutionOptions, useExecutionOptions } from "../execution-preferences/control";
 import { useId, useState } from "react";
 import SemiInput from "@douyinfe/semi-ui/lib/es/input";
 import { NavigationFilterDialog } from "../../navigation/filter-dialog";
@@ -33,6 +34,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     navigation,
     navigationLists,
     preparePresentation,
+    executionPreferencesSources,
     client,
     workspace,
     connected,
@@ -111,6 +113,13 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
   const workspaceId = useId();
   const [workspaceOpen, setWorkspaceOpen] = useState(true);
   const deviceLabel = client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? target.hostId;
+  const optionsClient = executionPreferencesSources?.get({ kind: "remote", ...target, label: deviceLabel });
+  const options = useExecutionOptions(
+    optionsClient,
+    conversation?.id,
+    agent?.engine,
+    conversation?.executionPreferences,
+  );
   const selectedHidden = !!conversation && !navigationLists.conversations.some((value) => value.id === conversation.id);
 
   return (
@@ -588,6 +597,8 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           )}
           <QuickConversation
             client={quickAdapter.quick}
+            active={visible}
+            preparePresentation={preparePresentation}
             draftKey={quickDraftKey}
             snapshot={snapshot}
             ready={canWrite && !busy}
@@ -686,6 +697,18 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           >
             <ConversationView
               key={conversation.id}
+              executionOptionsBlocked={options.blocked}
+              executionOptionsControl={
+                optionsClient &&
+                preparePresentation && (
+                  <ConversationExecutionOptions
+                    client={optionsClient}
+                    conversationId={conversation.id}
+                    active={visible}
+                    preparePresentation={preparePresentation}
+                  />
+                )
+              }
               traceSource={traceSource}
               traceReady={visible && connected}
               pending={snapshot.pending.filter((request) => request.conversationId === conversation.id)}

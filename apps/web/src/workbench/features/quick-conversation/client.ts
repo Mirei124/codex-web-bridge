@@ -54,6 +54,9 @@ export class QuickConversationClient extends IntentStore<State> {
   private generation = 0;
   private connectionGeneration?: number;
   private ready = false;
+  get isReady() {
+    return this.ready;
+  }
   constructor(
     readonly bridge: Pick<
       DesktopBridge,

@@ -1,3 +1,4 @@
+import { ConversationExecutionOptions, useExecutionOptions } from "./features/execution-preferences/control";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
 import { WorkbenchIcon } from "./components/workbench-icon";
@@ -30,7 +31,16 @@ export function ConversationRoute({ shell, bridge }: { shell: WorkbenchShell; br
     traceSource,
     ready,
   } = shell;
-  const { quickClient } = useWorkbenchClients();
+  const { quickClient, executionPreferencesSources, browserClient } = useWorkbenchClients();
+  const optionsClient = shell.desktop.instanceId
+    ? executionPreferencesSources.get({ kind: "primary", instanceId: shell.desktop.instanceId, label: "主 Server" })
+    : undefined;
+  const options = useExecutionOptions(
+    optionsClient,
+    conversation?.id,
+    agent?.engine,
+    conversation?.executionPreferences,
+  );
   if (!agent || !conversation) return null;
   return (
     <>
@@ -75,6 +85,16 @@ export function ConversationRoute({ shell, bridge }: { shell: WorkbenchShell; br
       <div className={`conversation-layout has-file-workspace ${workspaceOpen ? "" : "workspace-collapsed"}`}>
         <ConversationView
           key={conversation.id}
+          executionOptionsBlocked={options.blocked}
+          executionOptionsControl={
+            optionsClient && (
+              <ConversationExecutionOptions
+                client={optionsClient}
+                conversationId={conversation.id}
+                preparePresentation={() => browserClient.coverPresentation()}
+              />
+            )
+          }
           traceSource={traceSource}
           traceReady={ready}
           pending={requests}

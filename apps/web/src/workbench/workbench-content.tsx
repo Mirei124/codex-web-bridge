@@ -1,3 +1,4 @@
+import { ExecutionOptionsArchives } from "./features/execution-preferences/archives";
 import { lazy, Suspense, type ComponentType } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { errorMessage } from "./client";
@@ -145,6 +146,7 @@ export function WorkbenchContent({
   const { quickClient, preferencesClient, projectClient, engineConfigurationsClient } = useWorkbenchClients();
   return (
     <main className="workspace-body">
+      <ExecutionOptionsArchives />
       {navigationError && (
         <div className="connection-banner" role="alert">
           {navigationError}

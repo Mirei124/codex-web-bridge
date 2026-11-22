@@ -12,6 +12,7 @@ import { KnowledgeClient } from "./features/knowledge/client";
 import { CronClient } from "./features/cron/client";
 import { ResourceClient } from "./features/resources/client";
 import { DevicesClient } from "./features/devices/client";
+import { ExecutionPreferencesSources } from "./features/execution-preferences/sources";
 import { GroupsClient } from "./features/groups-client";
 
 /** One bridge generation owns one complete set of feature stores and drafts. */
@@ -30,6 +31,7 @@ export class WorkbenchClients {
   readonly knowledgeClient: KnowledgeClient;
   readonly agentDocumentsClient: AgentDocumentsClient;
   readonly browserClient: BrowserClient;
+  readonly executionPreferencesSources: ExecutionPreferencesSources;
 
   constructor(bridge: DesktopBridge) {
     this.agentSetupClient = new AgentSetupClient(bridge);
@@ -40,6 +42,7 @@ export class WorkbenchClients {
     this.groupsClient = new GroupsClient(bridge);
     this.ownedServerClient = new OwnedServerClient(bridge);
     this.devicesClient = new DevicesClient(bridge);
+    this.executionPreferencesSources = new ExecutionPreferencesSources(bridge, this.devicesClient);
     this.engineConfigurationsClient = new EngineConfigurationsClient(bridge);
     this.resourceClient = new ResourceClient(bridge);
     this.cronClient = new CronClient(bridge);

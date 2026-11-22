@@ -53,3 +53,26 @@ Claude新增测试初稿有两次断言修正：先使用了原有Claude安全�
 QuickClient缓存各instance草稿/原proof，未知写不随切换丢失；initialExecutionPreferences有专门结构比较，缺省与显式双null不同。首发后/unknown禁止改原选项；remote adapter在恢复redacted input/cwd前先核对initial结构。DevicesClient按host/instance缓存QuickAdapter；picker回调在hidden/unmount清除，重新显示后绑定当前view，不把旧UI闭包当长期所有者。
 
 Claude model格式抽共享helper，与既有native/profile规则一致。E3a把非法格式前移到保存/首发前422，不启动CLI、不增加execution；原E2测试对应改为更早拒绝（E2当时的execution-failed证据属于0e5f32b历史）。Codex不套profile导入regex，继续支持目录外ID与slash。前端相关22项、模型/Server相关28项与Web类型检查绿；root独立客户端17+helper/API/Claude14通过。生产Popover/发送gate/旧scope可见入口与真实Dashboard验收仍待E3b，不声称E3完成。
+
+## E3b 菜单与生产接线 checkpoint（整体独立验收待收尾）
+
+普通会话与 Quick 首发发送按钮左侧接共享 Semi Popover。完整候选独立 Apply；普通会话只保存设置，Quick 仅更新将随原首发事务提交的组合，不触发外层 composer submit。Claude 使用既有安全 model 格式、effort 不开放。未知保存阻止 send/steer，正文仍可编辑；原 scope 设置与首发 proof 在常驻 Archives 可见，离线明确返回原来源核对，不由新设备代查或重发。
+
+主/远端 transport 固定 origin；bridge 状态事件与 device generation 驱动 fencing，主 Server 掉线也阻止残留 connected 的远端写。Registry 初始化在订阅前完成，移除/隐藏 pane 只销毁 portal 与 presentation cover。Semi `afterClose` 后在当前仍存活且焦点落到 body 时回齿轮；Select 打开时第一下 Escape 只关闭选项。对 Semi 2.105 closed Select 残留 `aria-activedescendant` 的问题，局部 metadata shim 仅移除关闭状态的属性，打开时保留库键盘语义；图标用公开 arrowIcon 设 aria-hidden。Popover 使用局部 bg-0 背景，无全局主题或库源码修改。
+
+验证：
+
+- 全 Web 单 worker：88 文件450项通过（134秒，包含原有 jsdom `<search>` warning）。随后新增 Archives2，针对 cache 通知修复重跑 Archives/DevicesPage/remote Quick Page/remote Quick 共4文件22项通过。
+- 新生产 Workbench2：Apply 零 send/steer；unknown 保留 editable 正文并拦发送/追加，显式读取原 receipt 后恢复；CAS 候选保留并仅显式 rebase 用新 revision。
+- 新远端生产菜单1：固定 host/instance 保存、主端无写、零 send、hidden 移除 portal/释放 cover。Quick Page6含新组合 UI：Apply 不调用 first/save/send，发送时原 intent 包含 custom/model+high。
+- Popover6：await/迟到释放、onOpen 异常释放、IME/外层 form 隔离、invalid 模型关联错误与焦点、Select Escape 层级、closed metadata/open option ID 保留。Sources2及原 client6通过；Web类型检查通过。
+- root独立新菜单/生产/Quick相关15项通过，并在19003真实 Dashboard/primary/两HTTP worker 操作：主 custom/root-model 与 workerA custom/remote-a-model 独立，只有对应 preferences POST，workerB 无写、三原任务仍 fixture-model/low、cancel0、errors空。
+- root实际360浅深检查无横溢；Escape回齿轮、Select第一次Escape不关dialog；菜单axe violations0，incomplete已人工核查。深色 hints rgb(169,174,184) 对 bg rgb(32,34,38) 对比7.16；浅色 hints对白达标。
+
+隔离数据 `/tmp/cwb-semi-e3`，Dashboard19003口令仅在 `dashboard-password`，IDs在 `ids.json`、remote targets在 `targets.json`；`node /tmp/cwb-semi-e3/metrics.mjs`只读真实SQLite及HTTP日志。供应商执行受控，无真实用户token；SSH管理受控，实际业务读写走本机真实HTTP，不冒充真实SSH。
+
+补充队列/丢ACK fixture 在19004/19005，独立数据 `queue`、口令 `queue/dashboard-password`，控制 `node /tmp/cwb-semi-e3/control.mjs metrics|arm|complete-running|complete EXECUTION_ID`。arm使下次设置已提交后丢ACK，complete为正常受控完成，不调用cancel。首个补充启动误设worker，Dashboard按既有边界409拒绝；旧任务正常completed、进程关闭后目录保留 `queue-worker-failed`，新primary使用全新ID重建。只在真实HTTP200与口令文件存在后再次交root；此修正仅测试fixture，不改产品角色校验。
+
+原生OS遮挡及整体U2/U3/U4不属于此checkpoint的完成声明；最终队列/unknown独立操作结果另补，master仅root维护。
+
+最终冻结源码私有构建 `/tmp/cwb-semi-s1/e3-menu-checkpoint` 通过：642项源输入、32项资产，原始声明与notices验证25个依赖；Semi ui/icons/foundation均2.105.0/MIT。先前build后继续修改源码，collectNotices曾按设计拒绝“source changed after UI compilation”；最终重新从当前源码完整构建后验证通过，未沿用旧provenance。Web最终类型及相关格式/diff检查通过。

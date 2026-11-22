@@ -1,3 +1,4 @@
+import type { ExecutionPreferencesSources } from "./execution-preferences/sources";
 import { useWorkbenchClients } from "../clients-context";
 import { ServerInstallPage } from "./devices/install-page";
 import { randomId } from "../random-id";
@@ -29,8 +30,10 @@ export function DevicesPage({
   onSelectHost,
   onSelectConversation,
   preparePresentation,
+  executionPreferencesSources,
 }: {
   preparePresentation?: () => Promise<() => void>;
+  executionPreferencesSources?: ExecutionPreferencesSources;
   client: DevicesClient;
   active: boolean;
   desktop: DesktopState;
@@ -483,6 +486,7 @@ export function DevicesPage({
               <RemoteWorkspace
                 client={client}
                 preparePresentation={preparePresentation}
+                executionPreferencesSources={executionPreferencesSources}
                 visible={active && !register && workspaceOpen && selected === hostId}
                 requestedGroup={requested?.hostId === hostId ? requested : undefined}
                 onSelectConversation={onSelectConversation ? (id) => onSelectConversation(hostId, id) : undefined}
@@ -506,8 +510,13 @@ export function DevicesPage({
 
 /** Production entry; the underlying view remains independently testable. */
 export function ConnectedDevicesPage(props: Omit<import("react").ComponentProps<typeof DevicesPage>, "client">) {
-  const { devicesClient, browserClient } = useWorkbenchClients();
+  const { devicesClient, browserClient, executionPreferencesSources } = useWorkbenchClients();
   return (
-    <DevicesPage {...props} client={devicesClient} preparePresentation={() => browserClient.coverPresentation()} />
+    <DevicesPage
+      {...props}
+      executionPreferencesSources={executionPreferencesSources}
+      client={devicesClient}
+      preparePresentation={() => browserClient.coverPresentation()}
+    />
   );
 }

@@ -1,3 +1,4 @@
+import type { ExecutionPreferencesSources } from "../execution-preferences/sources";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import {
@@ -45,8 +46,10 @@ export function useRemoteWorkspaceModel({
   onSelectConversation,
   visible = true,
   preparePresentation,
+  executionPreferencesSources,
 }: {
   preparePresentation?: () => Promise<() => void>;
+  executionPreferencesSources?: ExecutionPreferencesSources;
   client: DevicesClient;
   workspace: DeviceWorkspace;
   connected: boolean;
@@ -338,6 +341,7 @@ export function useRemoteWorkspaceModel({
     navigation,
     navigationLists,
     preparePresentation,
+    executionPreferencesSources,
     client,
     workspace,
     connected,

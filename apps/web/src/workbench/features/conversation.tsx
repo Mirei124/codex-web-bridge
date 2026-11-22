@@ -31,6 +31,8 @@ export function ConversationView({
   canSteer = agent.engine === "codex",
   canReconcile = agent.engine === "codex",
   agentBlocked,
+  executionOptionsControl,
+  executionOptionsBlocked = false,
   steering = [],
   onChangeDirectory,
   draft,
@@ -53,6 +55,8 @@ export function ConversationView({
   canSteer?: boolean;
   canReconcile?: boolean;
   agentBlocked: boolean;
+  executionOptionsControl?: ReactNode;
+  executionOptionsBlocked?: boolean;
   steering?: StoredSteering[];
   sendErrorResetKey?: number;
   onChangeDirectory?: () => Promise<void>;
@@ -303,7 +307,7 @@ export function ConversationView({
         aria-label="发送消息"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!message.trim() || !canSend || blocked || unconfirmedSteer) return;
+          if (!message.trim() || !canSend || blocked || executionOptionsBlocked || unconfirmedSteer) return;
           const text = message;
           follow.current = true;
           void run(async () => {
@@ -364,7 +368,15 @@ export function ConversationView({
             <Button
               type="button"
               variant="outline"
-              disabled={!!unconfirmedSteer || steerAction.busy || busy || !canSend || blocked || !message.trim()}
+              disabled={
+                !!unconfirmedSteer ||
+                steerAction.busy ||
+                busy ||
+                !canSend ||
+                blocked ||
+                executionOptionsBlocked ||
+                !message.trim()
+              }
               onClick={() =>
                 void steerAction.run(async () => {
                   const text = message;
@@ -412,7 +424,11 @@ export function ConversationView({
               追加到当前回合
             </Button>
           )}
-          <Button type="submit" disabled={!!unconfirmedSteer || busy || steerAction.busy || !canSend || blocked}>
+          {executionOptionsControl}
+          <Button
+            type="submit"
+            disabled={!!unconfirmedSteer || busy || steerAction.busy || !canSend || blocked || executionOptionsBlocked}
+          >
             {busy ? "正在提交…" : "发送"}
           </Button>
         </div>

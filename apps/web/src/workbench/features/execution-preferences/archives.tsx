@@ -1,0 +1,110 @@
+import "./popover.css";
+import { useSyncExternalStore } from "react";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import { useWorkbenchClients } from "../../clients-context";
+import type { QuickConversationClient } from "../quick-conversation/client";
+
+function QuickOriginProofs({
+  client,
+  label,
+  includeCurrent = false,
+  connected = false,
+}: {
+  client: QuickConversationClient;
+  label: string;
+  includeCurrent?: boolean;
+  connected?: boolean;
+}) {
+  const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
+  const canCheck = connected && client.isReady;
+  const current = includeCurrent ? [...state.drafts.values()].filter((draft) => draft.pending) : [];
+  if (!state.archived.length && !current.length) return null;
+  return (
+    <details className="execution-options-archives">
+      <summary>{label}：旧实例首发待核对</summary>
+      {current.map((draft) => (
+        <div key={draft.id}>
+          <p>
+            来源 {label} · 原请求 {draft.id}
+          </p>
+          <p>{draft.error ?? "首发结果待核对，不会重新发送。"}</p>
+          <Button
+            htmlType="button"
+            disabled={!canCheck || draft.busy}
+            onClick={() => {
+              void client.check(draft.key);
+            }}
+          >
+            只读核对原首消息
+          </Button>
+          {!canCheck && <p>原来源未连接，请返回原执行实例核对。</p>}
+        </div>
+      ))}
+      {state.archived.map(({ instanceId, draft }) => (
+        <div key={`${instanceId}:${draft.id}`}>
+          <p>
+            原实例 {instanceId} · 原请求 {draft.id}
+          </p>
+          <p>此来源当前不可核对。请回到原执行实例后使用只读核对；不会重新发送。</p>
+        </div>
+      ))}
+    </details>
+  );
+}
+
+/** Retained proof is visible even after its originating pane or instance has changed. */
+export function ExecutionOptionsArchives() {
+  const { executionPreferencesSources, quickClient, devicesClient } = useWorkbenchClients();
+  const registry = executionPreferencesSources.registry;
+  useSyncExternalStore(registry.subscribe, registry.getSnapshot);
+  useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
+  const records = registry
+    .all()
+    .flatMap((client) =>
+      [...client.getState().drafts.values()].filter((draft) => draft.pending).map((draft) => ({ client, draft })),
+    );
+  return (
+    <>
+      {records.length > 0 && (
+        <details className="connection-banner execution-options-archives">
+          <summary>会话设置待核对（{records.length}）</summary>
+          {records.map(({ client, draft }) => (
+            <div key={`${client.scope}:${draft.conversationId}`}>
+              <p>
+                来源：{client.origin.label} · {client.origin.instanceId} · 会话 {draft.conversationId}
+              </p>
+              <p>
+                原请求 {draft.pending!.id}；模型 {draft.pending!.model ?? "继承 Agent"}，推理{" "}
+                {draft.pending!.reasoningEffort ?? "继承 Agent"}。
+              </p>
+              {draft.error && <p role="status">{draft.error}</p>}
+              {!client.getState().connected && <p>原来源未连接。请回到原执行实例核对，不会重新提交。</p>}
+              <Button
+                htmlType="button"
+                disabled={!client.getState().connected || draft.busy}
+                onClick={() => {
+                  void client.check(draft.conversationId);
+                }}
+              >
+                只读核对原设置回执
+              </Button>
+            </div>
+          ))}
+        </details>
+      )}
+      <QuickOriginProofs client={quickClient} label="主 Server" />
+      {devicesClient.retainedQuickAdapters().map((adapter) => (
+        <QuickOriginProofs
+          key={`${adapter.target.hostId}:${adapter.target.instanceId}`}
+          client={adapter.quick}
+          includeCurrent
+          connected={
+            devicesClient.getSnapshot().states[adapter.target.hostId]?.phase === "connected" &&
+            devicesClient.getSnapshot().states[adapter.target.hostId]?.runtime?.instanceId === adapter.target.instanceId
+          }
+          label={`远端 ${adapter.target.hostId} · ${adapter.target.instanceId}`}
+        />
+      ))}
+    </>
+  );
+}

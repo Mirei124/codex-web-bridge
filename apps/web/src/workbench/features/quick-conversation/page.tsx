@@ -1,3 +1,5 @@
+import { ExecutionOptionsPopover } from "../execution-preferences/popover";
+import { sameInitialExecutionPreferences } from "@cwb/runtime-core";
 import { useWorkbenchClients } from "../../clients-context";
 import { errorMessage } from "../../client";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
@@ -17,8 +19,12 @@ export function QuickConversation({
   onCancel,
   onConfigure,
   onReloadDefaults,
+  preparePresentation,
+  active = true,
 }: {
   client: QuickConversationClient;
+  active?: boolean;
+  preparePresentation?: () => Promise<() => void>;
   draftKey: string;
   snapshot?: RuntimeSnapshot;
   ready: boolean;
@@ -82,7 +88,7 @@ export function QuickConversation({
         aria-label="开始新会话"
         onSubmit={(event) => {
           event.preventDefault();
-          if (configured && available) void client.submit(draftKey);
+          if (configured && available) void client.submit(draftKey, agent?.engine);
         }}
       >
         <div className="field">
@@ -99,7 +105,7 @@ export function QuickConversation({
               if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229)
                 return;
               event.preventDefault();
-              if (ready && configured && available && !locked) void client.submit(draftKey);
+              if (ready && configured && available && !locked) void client.submit(draftKey, agent?.engine);
             }}
           />
         </div>
@@ -188,6 +194,28 @@ export function QuickConversation({
           <Button type="button" variant="ghost" onClick={onCancel}>
             返回
           </Button>
+          {preparePresentation && agent && (
+            <ExecutionOptionsPopover
+              active={active}
+              engine={agent.engine}
+              candidate={
+                draft.candidateExecutionPreferences ??
+                draft.initialExecutionPreferences ?? { model: null, reasoningEffort: null }
+              }
+              status={
+                sameInitialExecutionPreferences(draft.candidateExecutionPreferences, draft.initialExecutionPreferences)
+                  ? "首发设置已准备；发送时一并创建。"
+                  : "候选尚未应用于首发。"
+              }
+              disabled={locked || !ready}
+              canApply={!locked && ready}
+              error={draft.error}
+              preparePresentation={preparePresentation}
+              onChange={(patch) => client.changeInitialCandidate(draftKey, patch)}
+              onApply={() => client.applyInitial(draftKey, agent.engine)}
+              details={<p>首次发送前可选择 Agent；创建后 Agent 与引擎固定。</p>}
+            />
+          )}
           <Button type="submit" disabled={!ready || locked || draft.picking || !configured || !available}>
             {draft.busy ? "正在提交…" : "发送并开始会话"}
           </Button>
@@ -226,6 +254,8 @@ export function QuickConversation({
 export function ConnectedQuickConversation(
   props: Omit<import("react").ComponentProps<typeof QuickConversation>, "client">,
 ) {
-  const { quickClient } = useWorkbenchClients();
-  return <QuickConversation {...props} client={quickClient} />;
+  const { quickClient, browserClient } = useWorkbenchClients();
+  return (
+    <QuickConversation {...props} client={quickClient} preparePresentation={() => browserClient.coverPresentation()} />
+  );
 }

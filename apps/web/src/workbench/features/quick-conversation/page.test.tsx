@@ -228,3 +228,30 @@ it("retries a live title cleanup on Claude through cancel, while a restarted ser
   expect(screen.queryByText("名称辅助调用已确认停止，主回复保留。")).not.toBeInTheDocument();
   expect(bridge.cancelExecution).toHaveBeenCalledTimes(1);
 });
+it("production first-message menu applies only its full candidate and includes it in the original first-send proof", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const { bridge } = setup();
+  bridge.startConversation.mockImplementation(async (input) => receipt(input));
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "新建会话" }));
+  const text = await screen.findByLabelText("第一条消息");
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  fireEvent.change(text, { target: { value: "first message" } });
+  fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
+  fireEvent.click(await screen.findByLabelText("模型来源"));
+  fireEvent.click(await screen.findByText("手动输入模型 ID"));
+  fireEvent.change(screen.getByLabelText("模型 ID"), { target: { value: "custom/model" } });
+  fireEvent.click(screen.getByLabelText("推理等级"));
+  fireEvent.click(await screen.findByText("high", { exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "应用于会话" }));
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  expect(bridge.saveConversationExecutionPreferences).not.toHaveBeenCalled();
+  expect(text).toHaveValue("first message");
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
+  await waitFor(() => expect(bridge.startConversation).toHaveBeenCalledOnce());
+  expect(bridge.startConversation.mock.calls[0]![0]).toMatchObject({
+    input: "first message",
+    initialExecutionPreferences: { model: "custom/model", reasoningEffort: "high" },
+  });
+});

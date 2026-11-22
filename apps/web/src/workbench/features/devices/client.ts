@@ -54,6 +54,8 @@ export class DevicesClient {
     if (!adapter) {
       adapter = new RemoteQuickAdapter(this, target, choose);
       this.quickAdapters.set(key, adapter);
+      // Retained proof readers must discover a newly used adapter without waiting for polling.
+      adapter.quick.subscribe(() => this.update({}));
     } else if (choose) adapter.setChoose(choose);
     return adapter;
   }

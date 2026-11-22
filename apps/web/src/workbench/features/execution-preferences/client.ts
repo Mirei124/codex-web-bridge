@@ -282,11 +282,16 @@ export class ExecutionPreferencesClient extends IntentStore<State> {
 export class ExecutionPreferencesRegistry extends IntentStore<{ revision: number }> {
   protected state = { revision: 0 };
   private clients = new Map<string, ExecutionPreferencesClient>();
-  get(origin: ExecutionPreferencesOrigin, create: () => ExecutionPreferencesBridge) {
+  get(
+    origin: ExecutionPreferencesOrigin,
+    create: () => ExecutionPreferencesBridge,
+    initialize?: (client: ExecutionPreferencesClient) => void,
+  ) {
     const key = executionPreferencesScope(origin);
     let client = this.clients.get(key);
     if (!client) {
       client = new ExecutionPreferencesClient(origin, create());
+      initialize?.(client);
       this.clients.set(key, client);
       client.subscribe(() => this.update({ revision: this.state.revision + 1 }));
     }
