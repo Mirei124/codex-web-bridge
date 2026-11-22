@@ -32,7 +32,10 @@ it("worker actual controls load device defaults, submit atomically, retain delay
   fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
   const first = await screen.findByLabelText("第一条消息");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
-  expect(screen.getByLabelText("工作目录")).toHaveValue("/worker/default");
+  const directory = screen.getByRole("button", { name: "选择工作目录" });
+  expect(directory).toHaveTextContent("/worker/default");
+  expect(directory).toHaveAccessibleDescription("工作目录 · 远端 · worker /worker/default");
+  expect(directory.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.change(first, { target: { value: "atomic worker first" } });
   fireEvent.keyDown(first, { key: "Enter", isComposing: true });
   expect(bridge.startRemoteConversation).not.toHaveBeenCalled();

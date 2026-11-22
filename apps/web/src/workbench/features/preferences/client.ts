@@ -81,10 +81,17 @@ export class PreferencesClient extends IntentStore<State> {
           : {}),
         readError: undefined,
       });
+      return value.preferences;
     } catch (error) {
       if (generation === this.generation && read === this.reads)
         this.update({ loading: false, readError: errorMessage(error, "无法读取工作台默认设置") });
     }
+  }
+  /** Return only this completed read; retained values are not proof a refresh succeeded. */
+  async readDefaults() {
+    const value = await this.refresh();
+    if (!value) throw Error(this.state.readError ?? "默认目录读取未完成，请重试。");
+    return value;
   }
   async save(patch?: Partial<Draft>, savedDefaults = false) {
     if (!this.ready || intentBlocked(this.state.busy, this.state.unknown) || !this.state.baseline || !this.state.draft)

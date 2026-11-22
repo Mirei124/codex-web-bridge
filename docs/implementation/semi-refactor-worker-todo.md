@@ -133,3 +133,13 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 
 - root队列/unknown独立通过：queued发送时无effective，后保存custom/queued-after-send，首次启动实际model新值/继承low/revision1；未选中high，不声称high。两独立设置提交后丢ACK，SSE不解锁；可见textarea草稿保留、只读各原receipt一次才恢复发送，无重复POST。root独立Archives2通过。
 - 本批fixture已收尾：补充当前任务正常completed，三个原任务也completed/cancel0；4个本批进程退出、19000–19005全关闭，口令/token文件删除，截图/无密metrics保留。root master由root更新，本实现者未改。
+
+## U4 / M1–M3 消息与轨迹（三个独立checkpoint，root已批准范围）
+
+- [ ] M1：Quick主/远端共用目录行置于第一条消息输入上方，当前cwd常显且可点击选择；标明当前执行设备，长路径不横溢；Agent原首发选择保留。只复用Quick chooseDirectory/defaults与remote selection授权，picking/unknown锁定、原proof、草稿/IME/迟到目录不变。相关Quick主/远端回归与浅深/窄屏实际验证，绿色提交后M2。
+- [ ] M2：普通主/远端ConversationView正文下方仅复制/引用icon动作行，Semi图标/按钮；不常驻model/effort/常规元数据。复用原clipboard原文、引用到当前草稿、可见反馈；必要运行空态、失败/unknown/steer警示保留可见。抽独立消息组件/feature CSS；旧workbench.css仅删，不改composer/U2U3几何，绿色提交后M3。
+- [ ] M3：Semi Collapse按execution摘要列表，摘要以原用户消息开头，展开原输入/助手输出/steering、公开安全工具摘要与截断提示、历史effective model/具体resolved effort/已记录时间；不读当前Agent profile/菜单回填。保留只读刷新/分页/预算/错误/审批/标题辅助入口。queued未启动不伪造effective；缺失明确未记录，观察区间不冒充总耗时。
+- 数据审计：StoredExecution已有effectivePreferences.model与resolvedReasoningEffort，部分旧/未启动记录缺失；Execution无主回合总起止，只有trace timing与独立title timing。现有TraceClient/source覆盖主/远端、transport无需改。groups-page独立消息/投递UI，仅import executionLabels，不复用普通消息/轨迹，本批群聊另列不改。
+- 技能：modern-web-guidance search/retrieve accordion/toolbar/content-first，已完整读取；Semi无MCP时用已安装2.105官方类型/source。目录使用Semi Button+IconFolder（无新增portal）；M2仅双动作普通group，不伪造需roving的toolbar；M3使用库Collapse，不手写复杂键盘/动画。
+- 验收：主+本机HTTP remote隔离fixture待M1/M2稳定后建立，非真实SSH/供应商模型；含多行正文、公开reasoning/tool截断、风险状态、缺历史元数据及历史与当前设置不同。root独立验收前不勾完成。
+- M1实现已就绪（独立实际UI待M1/M2组合fixture）：目录位于输入上方，完整path与执行设备aria-describedby，主/远端共用原授权选择；未知首发禁止改目录。QuickClient.reloadDefaults按generation/原draft.id/目录意图fence，手选优先、旧instance/abandon新draft不被迟到default覆盖。PreferencesClient.readDefaults只返回本次成功读取，失败可见且不使用旧缓存。相关6文件31测试通过，Web类型/diff检查通过；root已独立18项通过并在补跑新增失败UI/Preferences。

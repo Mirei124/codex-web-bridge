@@ -1,0 +1,31 @@
+.quick-directory-control {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.quick-directory-label {
+  color: var(--semi-color-text-1);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.quick-directory-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.quick-directory-select {
+  max-width: 100%;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.quick-directory-select .semi-button-content {
+  min-width: 0;
+  justify-content: flex-start;
+}
+.quick-directory-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

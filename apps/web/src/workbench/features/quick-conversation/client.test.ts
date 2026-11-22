@@ -171,3 +171,72 @@ it("a never-opened settings menu omits initial options rather than fabricating e
   await client.submit("private");
   expect(bridge.startConversation.mock.calls[0][0]).not.toHaveProperty("initialExecutionPreferences");
 });
+it("does not apply late defaults to the same draft key on a different execution instance", async () => {
+  const { bridge } = makeBridge(),
+    client = new QuickConversationClient(bridge),
+    read = deferred<typeof defaults>();
+  client.connect(ready);
+  client.begin("same-key", "a", defaults);
+  const oldId = client.getState().drafts.get("same-key")!.id;
+  const pending = client.reloadDefaults("same-key", () => read.promise);
+  client.connect({ status: "ready", instanceId: "server-b" });
+  client.begin("same-key", "a", { ...defaults, defaultCwd: "/server-b/work" });
+  expect(client.getState().drafts.get("same-key")!.id).not.toBe(oldId);
+  read.resolve({ ...defaults, revision: 9, defaultCwd: "/old-server/default" });
+  await pending;
+  expect(client.getState().drafts.get("same-key")).toMatchObject({
+    defaultCwd: "/server-b/work",
+    preferencesRevision: 4,
+  });
+});
+it("keeps a newer manual directory choice and later typing when older defaults return", async () => {
+  const { bridge } = makeBridge(),
+    client = new QuickConversationClient(bridge),
+    read = deferred<typeof defaults>();
+  client.connect(ready);
+  client.begin("draft", "a", defaults);
+  const pending = client.reloadDefaults("draft", () => read.promise);
+  bridge.chooseDirectory.mockResolvedValue("/new-manual-choice");
+  await client.chooseDirectory("draft");
+  client.change("draft", { text: "later typing" });
+  read.resolve({ ...defaults, revision: 9, defaultCwd: "/old-default" });
+  await pending;
+  expect(client.getState().drafts.get("draft")).toMatchObject({
+    cwd: "/new-manual-choice",
+    defaultCwd: defaults.defaultCwd,
+    text: "later typing",
+  });
+  await client.reloadDefaults("draft", async () => ({
+    ...defaults,
+    revision: 10,
+    defaultCwd: "/explicit-new-default",
+  }));
+  expect(client.getState().drafts.get("draft")).toMatchObject({
+    cwd: undefined,
+    defaultCwd: "/explicit-new-default",
+    preferencesRevision: 10,
+    text: "later typing",
+  });
+});
+it("fences an old default read after an unknown first-send proof is explicitly abandoned for a new draft", async () => {
+  const { bridge } = makeBridge(),
+    client = new QuickConversationClient(bridge),
+    read = deferred<typeof defaults>();
+  client.connect(ready);
+  client.begin("draft", "a", defaults);
+  const pending = client.reloadDefaults("draft", () => read.promise);
+  const oldId = client.getState().drafts.get("draft")!.id;
+  client.change("draft", { text: "first" });
+  bridge.startConversation.mockRejectedValue(Error("lost ACK"));
+  await client.submit("draft");
+  client.abandon("draft");
+  read.resolve({ ...defaults, revision: 9, defaultCwd: "/old-default" });
+  await pending;
+  expect(client.getState().drafts.get("draft")!.id).not.toBe(oldId);
+  expect(client.getState().drafts.get("draft")).toMatchObject({
+    defaultCwd: defaults.defaultCwd,
+    preferencesRevision: 4,
+  });
+  expect([...client.getState().drafts.values()].find((d) => d.id === oldId)?.pending).toBeDefined();
+  expect(bridge.startConversation).toHaveBeenCalledOnce();
+});

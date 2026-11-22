@@ -310,10 +310,7 @@ export function WorkbenchContent({
           onConfigure={(id) => {
             navigate({ kind: "agent-configuration", ...context, agentId: id });
           }}
-          onReloadDefaults={async () => {
-            await preferencesClient.refresh();
-            return preferencesClient.getState().value;
-          }}
+          onReloadDefaults={() => preferencesClient.readDefaults()}
         />
       ) : mode === "project" && project ? (
         <ProjectPage
@@ -417,10 +414,7 @@ export function WorkbenchContent({
           onConfigure={(id) => {
             navigate({ kind: "agent-configuration", ...context, agentId: id });
           }}
-          onReloadDefaults={async () => {
-            await preferencesClient.refresh();
-            return preferencesClient.getState().value;
-          }}
+          onReloadDefaults={() => preferencesClient.readDefaults()}
         />
       ) : mode === "conversation" && conversation && agent ? (
         <ConversationRoute shell={shell} bridge={bridge} />

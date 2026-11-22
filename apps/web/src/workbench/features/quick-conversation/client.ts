@@ -54,6 +54,12 @@ export class QuickConversationClient extends IntentStore<State> {
   private generation = 0;
   private connectionGeneration?: number;
   private ready = false;
+  private directoryIntents = new Map<string, number>();
+  private nextDirectoryIntent(key: string) {
+    const intent = (this.directoryIntents.get(key) ?? 0) + 1;
+    this.directoryIntents.set(key, intent);
+    return intent;
+  }
   get isReady() {
     return this.ready;
   }
@@ -157,10 +163,35 @@ export class QuickConversationClient extends IntentStore<State> {
     if (patch.agentId !== undefined && (d.busy || d.pending)) return;
     this.put({ ...d, ...patch });
   }
-  defaults(key: string, value: WorkbenchPreferences) {
-    const d = this.state.drafts.get(key);
-    if (!d || d.busy || d.pending || d.projectId) return;
-    this.put({ ...d, cwd: undefined, defaultCwd: value.defaultCwd, preferencesRevision: value.revision });
+  async reloadDefaults(key: string, read: () => Promise<WorkbenchPreferences | undefined>) {
+    const draft = this.state.drafts.get(key);
+    if (!this.ready || !draft || draft.busy || draft.pending || draft.receipt || draft.picking || draft.projectId)
+      return;
+    const generation = this.generation,
+      intent = this.nextDirectoryIntent(key);
+    const currentDraft = () => {
+      const current = this.state.drafts.get(key);
+      return this.ready &&
+        generation === this.generation &&
+        this.directoryIntents.get(key) === intent &&
+        current?.id === draft.id &&
+        !current.busy &&
+        !current.pending &&
+        !current.receipt &&
+        !current.picking &&
+        !current.projectId
+        ? current
+        : undefined;
+    };
+    try {
+      const value = await read(),
+        current = currentDraft();
+      if (value && current)
+        this.put({ ...current, cwd: undefined, defaultCwd: value.defaultCwd, preferencesRevision: value.revision });
+    } catch (error) {
+      const current = currentDraft();
+      if (current) this.put({ ...current, error: errorMessage(error, "无法读取默认目录，请重试。") });
+    }
   }
   setMessage(conversationId: string, text: string) {
     this.update({ messages: new Map(this.state.messages).set(conversationId, text) });
@@ -271,6 +302,7 @@ export class QuickConversationClient extends IntentStore<State> {
     const d = this.state.drafts.get(key);
     if (!this.ready || !d || d.busy || d.pending || d.picking) return;
     const generation = this.generation;
+    this.nextDirectoryIntent(key);
     this.put({ ...d, picking: true });
     try {
       const cwd = await this.bridge.chooseDirectory();

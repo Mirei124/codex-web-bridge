@@ -45,7 +45,7 @@ it("actual home entry opens message-first with defaults; IME does not send and l
   render(<Workbench bridge={bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: "新建会话" }));
   const text = await screen.findByLabelText("第一条消息");
-  expect(screen.getByText("Agent 和工作目录").closest("details")).not.toHaveAttribute("open");
+  expect(screen.getByText("选择 Agent", { selector: "summary" }).closest("details")).not.toHaveAttribute("open");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.change(text, { target: { value: "首条中文" } });
   fireEvent.keyDown(text, { key: "Enter", isComposing: true, keyCode: 229 });
@@ -94,6 +94,7 @@ it("failed binding reads are explicit and retryable; unknown first message remai
   render(<QuickConversation {...props} />);
   expect(screen.getByLabelText("第一条消息")).toHaveValue("原消息");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "选择工作目录" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "只读核对原首消息" }));
   await screen.findByText(/尚未查到原首消息回执/);
   expect(bridge.startConversation).toHaveBeenCalledTimes(1);
@@ -254,4 +255,64 @@ it("production first-message menu applies only its full candidate and includes i
     input: "first message",
     initialExecutionPreferences: { model: "custom/model", reasoningEffort: "high" },
   });
+});
+
+it("keeps the current directory above the message and preserves typing while its original picker is pending", async () => {
+  const { bridge, snapshot } = setup(),
+    picked = deferred<string | undefined>();
+  bridge.chooseDirectory.mockReturnValue(picked.promise);
+  const client = new QuickConversationClient(bridge);
+  client.connect({ status: "ready", instanceId: "runtime" });
+  client.begin("directory", "a", {
+    revision: 0,
+    defaultAgentId: "a",
+    defaultCwd: "/workspace",
+    onboardingHandled: true,
+  });
+  render(
+    <QuickConversation
+      client={client}
+      draftKey="directory"
+      snapshot={snapshot}
+      ready
+      executionDeviceLabel="主 Server"
+      onCreated={vi.fn()}
+      onCancel={vi.fn()}
+      onConfigure={vi.fn()}
+      onReloadDefaults={async () => undefined}
+    />,
+  );
+  const message = screen.getByLabelText("第一条消息"),
+    directory = screen.getByRole("button", { name: "选择工作目录" });
+  expect(directory).toHaveTextContent("/workspace");
+  expect(directory).toHaveAccessibleDescription("工作目录 · 主 Server /workspace");
+  expect(directory.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  fireEvent.change(message, { target: { value: "before picker" } });
+  fireEvent.click(directory);
+  expect(bridge.chooseDirectory).toHaveBeenCalledOnce();
+  expect(directory).toBeDisabled();
+  fireEvent.change(message, { target: { value: "typed during picker" } });
+  fireEvent.keyDown(message, { key: "Enter", keyCode: 13 });
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  picked.resolve("/workspace/chosen");
+  await waitFor(() => expect(directory).toHaveTextContent("/workspace/chosen"));
+  expect(message).toHaveValue("typed during picker");
+  expect(directory).toBeEnabled();
+});
+it("does not reuse retained defaults when the production refresh fails", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const { bridge } = setup();
+  bridge.chooseDirectory.mockResolvedValue("/manual/selected");
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "新建会话" }));
+  const directory = await screen.findByRole("button", { name: "选择工作目录" });
+  await waitFor(() => expect(directory).toBeEnabled());
+  fireEvent.click(directory);
+  await waitFor(() => expect(directory).toHaveTextContent("/manual/selected"));
+  bridge.workbenchPreferences.mockRejectedValueOnce(Error("default read unavailable"));
+  fireEvent.click(screen.getByRole("button", { name: "重新采用默认目录" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("default read unavailable");
+  expect(directory).toHaveTextContent("/manual/selected");
+  expect(bridge.startConversation).not.toHaveBeenCalled();
 });

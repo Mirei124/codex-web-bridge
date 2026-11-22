@@ -6,7 +6,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { WorkbenchPreferences } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import { QuickDirectoryControl } from "./directory-control";
 import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
 import { QuickConversationClient, type QuickCreated } from "./client";
@@ -21,8 +21,10 @@ export function QuickConversation({
   onReloadDefaults,
   preparePresentation,
   active = true,
+  executionDeviceLabel = "当前执行设备",
 }: {
   client: QuickConversationClient;
+  executionDeviceLabel?: string;
   active?: boolean;
   preparePresentation?: () => Promise<() => void>;
   draftKey: string;
@@ -91,6 +93,22 @@ export function QuickConversation({
           if (configured && available) void client.submit(draftKey, agent?.engine);
         }}
       >
+        <QuickDirectoryControl
+          path={draft.cwd ?? draft.defaultCwd}
+          deviceLabel={executionDeviceLabel}
+          disabled={!ready || locked}
+          picking={draft.picking}
+          choose={() => {
+            void client.chooseDirectory(draftKey);
+          }}
+          useDefaults={
+            draft.projectId
+              ? undefined
+              : () => {
+                  void client.reloadDefaults(draftKey, onReloadDefaults);
+                }
+          }
+        />
         <div className="field">
           <Label htmlFor={`${prefix}-message`}>第一条消息</Label>
           <Textarea
@@ -110,7 +128,7 @@ export function QuickConversation({
           />
         </div>
         <details>
-          <summary>Agent 和工作目录</summary>
+          <summary>选择 Agent</summary>
           <div className="field">
             <Label htmlFor={`${prefix}-agent`}>Agent</Label>
             <select
@@ -129,36 +147,8 @@ export function QuickConversation({
               ))}
             </select>
           </div>
-          <div className="field">
-            <Label htmlFor={`${prefix}-cwd`}>工作目录</Label>
-            <Input id={`${prefix}-cwd`} readOnly value={draft.cwd ?? draft.defaultCwd} />
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!ready || locked || draft.picking}
-              onClick={() => void client.chooseDirectory(draftKey)}
-            >
-              选择其他工作目录
-            </Button>
-            {!draft.projectId && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={!ready || locked}
-                onClick={() =>
-                  void onReloadDefaults().then((value) => {
-                    if (value) client.defaults(draftKey, value);
-                  })
-                }
-              >
-                重新采用默认目录
-              </Button>
-            )}
-          </div>
         </details>
-        <p>
-          {agent?.name ?? agent?.id ?? "未选择 Agent"} · {draft.cwd ?? draft.defaultCwd}
-        </p>
+        <p>{agent?.name ?? agent?.id ?? "未选择 Agent"}</p>
         {!configured && (
           <p role="status">
             {bindingError
@@ -256,6 +246,11 @@ export function ConnectedQuickConversation(
 ) {
   const { quickClient, browserClient } = useWorkbenchClients();
   return (
-    <QuickConversation {...props} client={quickClient} preparePresentation={() => browserClient.coverPresentation()} />
+    <QuickConversation
+      {...props}
+      client={quickClient}
+      executionDeviceLabel="主 Server"
+      preparePresentation={() => browserClient.coverPresentation()}
+    />
   );
 }

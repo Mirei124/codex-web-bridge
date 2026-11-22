@@ -597,6 +597,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           )}
           <QuickConversation
             client={quickAdapter.quick}
+            executionDeviceLabel={`远端 · ${deviceLabel}`}
             active={visible}
             preparePresentation={preparePresentation}
             draftKey={quickDraftKey}
@@ -616,10 +617,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               setAgentId(id);
               setPanel("agent");
             }}
-            onReloadDefaults={async () => {
-              await quickAdapter.preferences.refresh();
-              return quickAdapter.preferences.getState().value;
-            }}
+            onReloadDefaults={() => quickAdapter.preferences.readDefaults()}
           />
         </>
       ) : conversation && agent ? (
