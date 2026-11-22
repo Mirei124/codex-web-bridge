@@ -1,3 +1,5 @@
+import ProjectButton from "@douyinfe/semi-ui/lib/es/button";
+import ProjectInput from "@douyinfe/semi-ui/lib/es/input";
 import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
@@ -48,7 +50,8 @@ export function ProjectEditor({
   const Heading = headingLevel === 1 ? "h1" : "h2";
   const fieldId = (part: string) => `${idPrefix}-${part}`;
   if (!draft) return null;
-  const blocked = !ready || draft.busy || !!draft.pending || picking;
+  const fieldsBlocked = !ready || draft.busy || !!draft.pending;
+  const blocked = fieldsBlocked || picking;
   const done = async (check = false) => {
     const basis = identity.current;
     const project = await (check ? client.check(draftKey) : client.save(draftKey));
@@ -69,42 +72,21 @@ export function ProjectEditor({
   return (
     <section className="creation-pane project-editor">
       <Heading id={fieldId("form-title")}>{draft.base ? "项目设置" : "新建项目"}</Heading>
-      <p className="muted">{deviceLabel}项目，Agent 可在不同项目中复用。</p>
+      <p className="muted">
+        {deviceLabel}项目
+        {draft.base ? "，Agent 可在不同项目中复用。" : "：选择目录即可创建，名称默认使用目录名，也可自行修改。"}
+      </p>
       <form
         aria-labelledby={fieldId("form-title")}
         onSubmit={(event) => {
           event.preventDefault();
-          void done();
+          if (!blocked) void done();
         }}
       >
         <div className="field">
-          <Label htmlFor={fieldId("name")}>项目名称</Label>
-          <Input
-            id={fieldId("name")}
-            name="project-name"
-            value={draft.name}
-            maxLength={100}
-            required
-            autoFocus
-            disabled={blocked}
-            onChange={(event) => client.edit(draftKey, { name: event.target.value })}
-          />
-        </div>
-        <div className="field">
-          <Label htmlFor={fieldId("group")}>分组（可选）</Label>
-          <Input
-            id={fieldId("group")}
-            name="project-group"
-            value={draft.group}
-            maxLength={100}
-            disabled={blocked}
-            onChange={(event) => client.edit(draftKey, { group: event.target.value })}
-          />
-        </div>
-        <div className="field">
           <Label htmlFor={fieldId("cwd")}>默认工作目录</Label>
           <div className="directory-field">
-            <Input
+            <ProjectInput
               id={fieldId("cwd")}
               name="project-cwd"
               value={draft.cwd}
@@ -112,9 +94,10 @@ export function ProjectEditor({
               placeholder={`选择${deviceLabel}文件夹`}
               aria-describedby={fieldId("cwd-hint")}
             />
-            <Button
-              type="button"
-              variant="outline"
+            <ProjectButton
+              htmlType="button"
+              theme="outline"
+              autoFocus={!draft.base}
               disabled={blocked}
               onClick={() => {
                 const basis = identity.current;
@@ -136,11 +119,34 @@ export function ProjectEditor({
               }}
             >
               选择项目目录
-            </Button>
+            </ProjectButton>
           </div>
           <p id={fieldId("cwd-hint")} className="field-hint">
             仅作为新会话的默认目录；修改不会切换已有会话。
           </p>
+        </div>
+        <div className="field">
+          <Label htmlFor={fieldId("name")}>项目名称</Label>
+          <ProjectInput
+            id={fieldId("name")}
+            name="project-name"
+            value={draft.name}
+            maxLength={100}
+            required
+            disabled={fieldsBlocked}
+            onChange={(name) => client.edit(draftKey, { name })}
+          />
+        </div>
+        <div className="field">
+          <Label htmlFor={fieldId("group")}>分组（可选）</Label>
+          <ProjectInput
+            id={fieldId("group")}
+            name="project-group"
+            value={draft.group}
+            maxLength={100}
+            disabled={fieldsBlocked}
+            onChange={(group) => client.edit(draftKey, { group })}
+          />
         </div>
         {draft.latest && (
           <div className="project-conflict">
@@ -148,12 +154,22 @@ export function ProjectEditor({
               项目已有更新。当前版本：{draft.latest.name} · {draft.latest.cwd} · 第 {draft.latest.revision} 版
             </p>
             <p>草稿已保留，请比较后选择。</p>
-            <Button type="button" variant="outline" disabled={blocked} onClick={() => client.useLatest(draftKey, true)}>
+            <ProjectButton
+              htmlType="button"
+              theme="outline"
+              disabled={blocked}
+              onClick={() => client.useLatest(draftKey, true)}
+            >
               保留草稿并采用最新版本
-            </Button>
-            <Button type="button" variant="ghost" disabled={blocked} onClick={() => client.useLatest(draftKey, false)}>
+            </ProjectButton>
+            <ProjectButton
+              htmlType="button"
+              theme="borderless"
+              disabled={blocked}
+              onClick={() => client.useLatest(draftKey, false)}
+            >
               放弃草稿，读取最新
-            </Button>
+            </ProjectButton>
           </div>
         )}
         {(draft.error || pickerError) && (
@@ -167,17 +183,27 @@ export function ProjectEditor({
           </p>
         )}
         <div className="form-actions">
-          <Button type="button" variant="ghost" onClick={onCancel}>
+          <ProjectButton htmlType="button" theme="borderless" onClick={onCancel}>
             返回
-          </Button>
+          </ProjectButton>
           {draft.pending ? (
-            <Button type="button" variant="outline" disabled={!ready || draft.busy} onClick={() => void done(true)}>
+            <ProjectButton
+              htmlType="button"
+              theme="outline"
+              disabled={!ready || draft.busy}
+              onClick={() => void done(true)}
+            >
               查询原项目操作
-            </Button>
+            </ProjectButton>
           ) : (
-            <Button type="submit" disabled={blocked || !draft.cwd || !!draft.latest}>
+            <ProjectButton
+              htmlType="submit"
+              theme="outline"
+              type="tertiary"
+              disabled={blocked || !draft.cwd || !!draft.latest}
+            >
               {draft.busy ? "正在保存…" : draft.base ? "保存项目" : "创建项目"}
-            </Button>
+            </ProjectButton>
           )}
         </div>
       </form>

@@ -1,6 +1,6 @@
 # S2 会话菜单：model / effort 最小方案
 
-状态：仅基于当前仓库与已安装依赖的只读调查；未改协议、存储或生产组件。等待root范围审查及必要产品裁定。
+状态：仅基于当前仓库与已安装依赖的只读调查；未改协议、存储或生产组件。执行语义两项已由用户裁定；等待root最小协议/实施范围审查。
 
 ## 已有边界与证据
 
@@ -27,58 +27,59 @@
 
 Claude effort的候选low/medium/high/xhigh/max不是Codex枚举，绝不可共用硬编码列表。即使SDK类型包含，也需在真实配置/模型/原生CLI版本下验证，再启用UI；不得通过环境变量猜测、伪造能力或把max静默映射high。模型目录只能说明引擎报告能力，不是供应商实际调用成功保证。
 
-## 推荐的最小产品语义（待root裁定）
+## 用户已明确的执行语义
 
-菜单选择形成“此会话后续消息的默认值”，不影响其他会话或Agent全局profile；当前输入草稿可以修改，但在用户发送成功后才保存会话默认值。第一版不加“仅此一次/保存默认”双模式切换，避免两个重叠概念。每条已接受消息都保存独立的有效选项快照，修改会话默认只影响之后接受的新消息。
+用户已裁定两点，不再等待回复或重新询问：
 
-如果用户确实要求单次覆盖，后续可在同一请求中加明确one-shot语义；**不是本方案已获授权的必做项**。先把“会话默认+逐消息冻结”做好，已经满足通常菜单调整及历史可解释性。
+1. 发送时仅固定消息正文及身份；排队execution不冻结model/effort/profile。真正startDurable时读取**最新本会话偏好+最新Agent配置**，验证后保存本轮有效快照。菜单改动可影响已经排队但尚未开始的消息。开始后本轮快照不再被菜单或全局配置变化覆盖，安全retry沿原配置/选项。
+2. 选择engine-default时，具体effort在首次原生回合提交前解析并保存，后续重试沿用已解析值。无需在发送时提前解析或禁发等待具体默认值。
 
-配置继承建议保持简单：model=null表示继承当前应用profile模型，字符串为本会话明确模型；effort=null表示继承profile，`engine-default`表示明确让当前模型选原生默认，其他为该引擎/模型真实支持的值。显示标签区分“继承应用配置”与“引擎默认”，不能让空值混淆。菜单显示尚未发送的草稿选择，消息历史显示Server已保存快照。
+因此保留现有queued测试期待profile revision2的行为，不新增发送时model/effort快照，也不冻结发送时profile。首发前可选Agent/其固定engine；会话创建后Agent/engine固定的既有边界不变。
 
-## 必须交root讨论的两个取舍
+## 独立会话偏好保存的最小方案
 
-1. **排队后的profile变更**：推荐交互消息在Server接受时冻结完整profile reference及model/effort选择，这样排队后改绑定/供应商/Key不会把明确选择带到另一服务。它改变上述现有queued规则，也意味着轮转凭据后已排队消息仍引用旧版本；不应偷偷重定向新凭据。用户需确认该行为。群/cron/系统继续消息保持现有启动时取profile规则，除非另行授权统一；共享runner可以兼容已冻结reference，不能顺带改变自动任务。
-   - 若要维持启动时最新profile，必须另定跨profile变动处理：明确model/effort不能静默被新profile覆盖；在实际启动对新profile重新验证，无法证明兼容时在原生回合前失败，不能自动换模型。该方案更复杂且用户可预期性较差，不推荐默默采用。
-2. **引擎默认具体值**：最小方案冻结“选引擎默认”这个策略，具体effort在首次原生回合前解析并持久化，之后重试复用已解析值，UI标“启动前解析”。若要求连具体默认值也在点击发送时冻结，就必须发送前有可信且与profile/CLI版本对应的目录快照；能力未取到时禁发/要求明确选值，不能用浏览器推测。不能声称当前实现已能发送即冻结具体默认值。
+菜单修改不能等下一次发送才保存。建议Conversation拥有专用偏好revision，model=null表示继承当前应用profile模型，effort=null表示继承profile，`engine-default`表示明确让当前模型使用原生默认，其余为该模型实际支持值。设置不包含provider、账号、Key、Agent engine。
 
-不需要重新问固定Agent/engine、U5命名、U6默认列表；这些已经明确。Claude effort在验证前不可用是能力事实，不是再次征求用户同意的借口。
+菜单编辑本地候选model/effort，独立“应用于会话”提交一份完整组合；不依赖消息输入/发送按钮。采用独立requestId+expectedRevision CAS保存与持久回执，成功后广播现有conversation更新。若菜单改为逐选自动保存，同样必须单个原子组合、CAS与原请求proof，不能以两个独立请求把model和effort保存成无效中间态。具体菜单形态由root审查，不再改执行语义。
 
-## 最小协议与原子性草案
+CAS冲突保留候选，显示服务器当前值并要求明确采用/重试；ACK未知保留原id，只读核对设置/原回执，不自动重放。菜单写入未知时不能假装“已应用”，也不能让该客户端发送按钮宣称正按候选执行；发送可暂阻止到核对完成，其他客户端/Server既有执行不取消。任意时刻没有消息发送也能保存偏好，并影响未开始队列。
 
-只在root选定上述语义后实施：
+新会话尚无Server conversation时先保留首发前偏好draft；ConversationStartInput可携带初始会话偏好，在首消息既有原子事务内创建偏好（这是会话初值，不是execution冻结）。首消息原始receipt身份比较包含这些初值，后续菜单改动不能改变原首消息proof。后续sendMessage可继续沿id/conversationId/input原契约，不把model/effort塞进每次发送以覆盖最新设置。
 
-- Conversation新增专用执行偏好与revision（model/effort；不放凭据、provider、Agent engine）。首次发送可携带初始偏好；已有会话发送可带完整候选偏好+expectedRevision。菜单修改仅是本地draft，不先发全局保存请求。
-- Server在一次SQLite事务中验证会话revision、Agent/engine与选项能力，保存会话偏好revision与新execution的冻结选项/配置reference（按所选策略），然后才调度。CAS冲突保留消息/菜单草稿，要求读取当前版本后明确发送；不能悄悄合并或重发。
-- 同一请求id的内容必须绑定正文、会话、偏好、expectedRevision。首消息既有receipt包含原意图与实际resolved执行信息，扩展QuickConversationClient的字段比较。后续发送保留原execution id并通过只读执行记录核对，不能在ACK丢失后因重按菜单创建新id重放原消息；这需要把现有ConversationView临时发送状态提升到会话client的resident intent。复用既有IntentStore/回执模式，不造第二套执行器。
-- StoredExecution保存用于本次执行的有效model、effort选择策略、来源revision和已解析effort；profile reference仍由Server维护。旧已存在执行沿原路径解析，不能改写历史已运行/unknown记录或清空其配置reference。
-- send/首消息/remote固定操作需同步白名单、DTO与request receipt校验；不接受renderer指定provider地址、凭据、任意native参数或原生进程路径。RuntimeServiceEvent若新增变体经runtimeServiceEventConversationId路由并补测试；优先复用既有conversation/execution事件投影。
+## Server启动、重试、恢复边界
 
-## 调度、失败、恢复
+| 时点/场景              | 必须行为                                                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 菜单保存               | 独立CAS更新会话偏好与receipt；同会话所有client可读取，不改Agent/profile；不写或取消队列execution                                                                      |
+| 普通/首消息接受        | 保存身份、正文与既有首消息proof；不冻结model/effort/profile；首消息仅可初始化会话偏好                                                                                 |
+| 排队期间               | 最新已成功保存的会话偏好可以影响所有未开始消息；latest Agent profile仍在启动读取，UI不把待执行选择描述成历史快照                                                      |
+| 首次startDurable       | 读取最新会话偏好+最新Agent profile，校验引擎/模型/effort组合，保存本轮configuration reference和有效model/effort选择策略后才调用adapter；共享Server串行与lifecycle不变 |
+| engine-default         | 已冻结“用引擎默认”的策略，首次原生回合前读取当前模型默认并持久化具体resolved effort；未成功持久化不提交回合                                                           |
+| 安全自动retry          | 原execution已有开始快照就复用，不重读会话新偏好或最新profile，不重复解析已保存的default，不增加重试预算                                                               |
+| 原请求/运行结果unknown | 保留原id/proof与已知启动快照，只读核对；不因菜单或重连清fence或重放                                                                                                   |
+| Server重启             | queued仍按既有规则paused、running/retrying仍unknown，不自动恢复。尚未开始且后续获明确安全恢复的任务，在真正首次启动读取届时最新偏好；已开始任务的安全恢复复用原快照   |
+| 目录切换               | 保留同conversation偏好及revision；未结束执行禁切换、引擎能力校验不变，不创建目录快照                                                                                  |
+| 模型/能力失效          | 在回合前验证明确拒绝；不静默降级模型/effort、不换Agent自动重发                                                                                                        |
+| 关闭tab或切会话        | resident消息/菜单draft与原请求保留，不cancel执行；菜单保存不取决于pane是否可见                                                                                        |
 
-| 时点/场景             | 必须行为                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| 用户调菜单            | 只改当前会话/新会话draft；首发前可选另一Agent/对应固定engine；首次请求pending后锁定Agent；已创建会话永久固定       |
-| 发送接受              | 验证选项与CAS后原子写execution快照及会话偏好；两个客户端同revision仅一方成功，另一方正文保留                       |
-| 排队期间              | 改会话偏好不改旧execution；按已裁定的profile冻结策略处理，UI可读到原有效选择                                       |
-| 安全自动重试          | 同execution/configuration/model/已解析effort；不重新读会话当前设置，不重新解析已冻结默认effort，不增加新的重试预算 |
-| ACK未知/运行结果未知  | 保留原id+选项+proof；只读核对，不自动重放、不因菜单改变解除fencing                                                 |
-| Server重启            | paused/unknown保持现有规则与冻结字段；手动安全恢复不得从会话新默认替换原快照                                       |
-| 目录切换              | 同conversation保留偏好revision；现有未结束执行禁切换不变；不创建目录快照                                           |
-| 原生模型拒绝/能力失效 | 回合前可验证则明确拒绝；运行中按既有严格失败/unknown处理；禁止降级其他模型、抹去effort或换Agent自动再发            |
-| 关闭tab或切会话       | draft/原请求保留，任务仍由Server调度；不发cancel或改变设置                                                         |
+需要落地的新字段最小为：会话偏好及revision；独立偏好mutation request/receipt；Started execution的有效model/effort策略和已解析effort。现有StoredExecution.configuration继续在startDurable冻结，既有resolvedReasoningEffort继续复用，不改变queued语义。不同客户端保存与启动可交错，但必须以Server实际事务顺序为准，不能renderer回填“推测已生效”的值。
 
-## 能力目录与UI小批
+## 两引擎适配与能力目录
 
-能力读取应从执行Server经过已有受信引擎路径返回sanitized metadata，按引擎/CLI版本/配置reference缓存并失效。只包含模型id/展示名/支持档位/默认策略；不传私有控制端口或登录信息到renderer。native目录读取不得覆盖正在运行Agent的应用home或启动模型prompt，不能在renderer直连app-server；若需要新进程读取目录，使用独立受控应用home且执行串行/收尾约束需另审。
+Codex可复用现有model/effort启动通路与默认effort持久化边界。Claude model已有通路，effort必须先接到ClaudeLaunchOptions、prepareLaunch、SDK options并实测对应CLI/模型，未验证之前禁用该选项并说明。不能用SDK类型存在冒充真实能力。
 
-目录读取失败时显示当前配置及明确不可调状态，重试只做能力读取；不能把某个硬编码流行模型当“可用列表”。Claude effort在适配+真实CLI验证前禁用并说明，不能先做看似可点的空功能。Semi Dropdown/Popover/Select负责菜单/焦点，复用既有目录picker；不自造弹层、drag或复杂样式。
+目录读取只能在执行Server受信引擎路径，返回sanitized模型id/展示名/支持档位/默认策略，按engine/CLI版本/profile reference失效；不传凭据、私有控制端口或任意CLI参数。不能覆盖正在运行Agent的home或发模型prompt；如需专用目录读取进程，独立应用home及串行收尾门禁需root先审。目录失败或当前自定义模型不在目录时，不全面禁用菜单：保留当前配置，并允许用户明确手输模型和显式推理等级，标明能力尚未由目录核实，不伪造热门模型或支持列表。若engine-default无法解析，要求用户手选具体等级；不能无提示换模型/档位或猜默认。Claude effort当前应用未接通仍不能假装可用，待适配完成后同样保留显式输入与原生拒绝结果。
 
-建议实施顺序（都尚未授权编码）：
+能力目录是提示与预校验，不是自定义模型白名单。已配置或用户明确输入的目录外模型可以启动，由实际引擎进行验证；明确输入的model/effort组合被原生拒绝时保持可见且不降级。engine-default若无法解析，必须要求手选effort，不能因目录缺项拦截所有自定义模型。菜单读取后绑定/配置可能已变化，不得把旧metadata当新供应商的能力证明。选择具体模型不改变服务地址或凭据。
 
-1. root裁定排队/profile与engine-default语义；单独能力probe，核实两引擎选择/恢复通路，不修改生产执行。
-2. 共享协议/Server原子入队与存储测试：首消息receipt、后续unknown、CAS/两客户端、串行、队列profile策略、重试/重启/目录保留；双引擎不支持项拒绝。
-3. 提取共享composer并接会话draft/client；只改现有新/旧会话入口，参数最终来自Server；真实Dashboard/Electron浅深/IME/键盘/远端路由独立验收。
-4. U4消息/trace简化再单列批次，复用现有trace参数/结果和安全正文渲染，不跟菜单协议挤在一起。
+## 代码与实施批次（仍未授权编码）
+
+1. 共享契约/Server会话偏好独立CAS与receipt、首消息初始值，固定broker和主/远端路由同步白名单，renderer不拿Server凭据。若复用conversation.updated事件不加新variant；新增事件必须更新runtimeServiceEventConversationId及回归。
+2. startDurable有效选项解析与冻结、Codex/Claude适配；保留已有queued取新profile测试，增加“队列已入、偏好之后改、启动取新值”“运行后改、retry仍旧值”“engine-default启动解析一次”“重启paused/unknown不重放”“目录变更偏好保留”。
+3. 共享composer与独立菜单保存/原proof/冲突UI，采用Semi Dropdown/Popover/Select，保留首发前Agent选择、已创建固定Agent、IME与resident draft。Dashboard/Electron/远端真实验收，不自造弹层或复杂样式。
+4. U4消息/trace简化另列批次，展示Server的本轮实际model/effort快照，不能把当前菜单值套到历史消息。
+
+以上方案不包含新调度器、跨会话注入或Agent全局配置写入。U5/U6先行，不以尚未实现菜单协议阻塞已明确工作。
 
 ## 可并行安排的已明确导航任务（仍待root实施分配）
 

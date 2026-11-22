@@ -35,4 +35,6 @@ S2b新会话用共享composer呈现：`features/quick-conversation/page.tsx`与`
 
 后续rail/sidebar resize需要把可变的受信UI保留区域与renderer实际pane rect共同交给main验证并原子setBounds，不能只改CSS或放宽left常量。拖动期间native页面必须由既有presentation屏蔽机制遮挡，直到最新sequence的有效bounds生效，失败保持fenced/遮挡，不重放命令。专批实测OS截图/边缘hit testing、缩放/窗口resize、Modal嵌套、迟到layout与拖动结束恢复。原生页面不放入FlexLayout iframe；Dashboard依旧只能看Server状态。相关门禁未通过前不宣称U3完整完成。
 
-S2协议只读调查已细化为[执行选项最小方案](semi-s2-execution-options-plan.md)：明确当前启动时冻结profile、Claude effort缺应用通路、建议会话默认与逐消息快照及必要产品取舍，不把菜单接到Agent全局配置。仅方案，待root审查。
+S2协议只读调查已细化为[执行选项最小方案](semi-s2-execution-options-plan.md)：明确当前启动时冻结profile、Claude effort缺应用通路、独立会话偏好保存、启动时读取最新选择并冻结本轮，及已裁定engine-default启动解析，不把菜单接到Agent全局配置。仅方案，待root审查。
+
+用户最新执行裁定：排队只固定消息正文，model/effort/profile在实际startDurable取最新，开始后的安全retry沿本轮已保存有效快照；engine-default具体effort首次回合前解析并保存、后续retry沿用。菜单偏好必须独立保存，不能等发送才生效。详见执行选项方案，尚未编码。

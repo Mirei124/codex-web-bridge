@@ -79,3 +79,9 @@ root已独立18984验证U1②Dashboard路径/清空auth/select→preview→独�
 S2只读细化（未编码/未提交）：已核实当前profile在真正启动时冻结，已有queued回归明确使用排队后更新的profile。首消息/后续发送/Conversation均无model-effort override；Claude当前应用仅model通路，安装SDK有effort类型不代表已实现。最小方案、逐发送冻结/排队/重试/重启/目录保留、两引擎能力、必要产品取舍与U5/U6独立批次见[执行选项方案](semi-s2-execution-options-plan.md)。待root裁定是否交互消息发送即冻结完整profile、原生默认具体值何时解析，以及范围审查；不私自改已有队列语义或全局Agent配置。U5目录basename可人工覆盖、不模型命名；U6默认全部与显式筛选已明确，可独立排期。当前任务要求暂不提交此文档。
 
 S2a/U6/U5实施授权：root已审执行选项方案，model/effort两个取舍已询问用户，协议暂不编码。先提交现有方案文档；随后独立小批实现：(a)Semi导航/列表与U6显式Agent/项目/搜索/归档筛选，默认所有可访问普通会话，导航不改变筛选，专属群会话隔离、远端归属明确，项目分组/筛选补齐；(b)项目仅选目录即可创建，默认basename、可人工覆盖，人工覆盖后迟到目录选择不得改名，本机/远端复用既有Server校验。每批自查与相关测试、私有真实Dashboard供root独立验收，worker只标待验收。U2/U3/native几何不改；模型协议/新旧composer/trace另待范围审查。
+
+U5实现小批（待root真实UI验收）：共享ProjectEditor用Semi Input/Button，目录优先，选择目录即默认basename；自动名trim/控制字符规范化/100 UTF-16安全截断，空白“项目”、根“/”；人工名称不静默规范化，nameEdited保护迟到目录结果，已有项目换目录不改名。picker期间可编辑name/group但提交handler显式blocked，防Enter提交旧cwd。主/远端共用client及既有Server校验/selection grant/CAS/unknown回执，未加模型调用。相关项目25测试及Webtypecheck通过，root独立25测试绿；生产Dashboard实际只选目录创建成功，最终浅深对比度核对进行中。U6下一批未编码。
+
+执行语义两项最新已明确并更新方案：排队只固定正文，实际startDurable取最新会话偏好+最新Agent配置，开始后本轮快照供安全retry；engine-default首次回合前解析保存、后续沿用。会话菜单独立保存偏好（含CAS/receipt），不能随发送才保存。无需再等待用户回复；协议仍只在方案、未编码。
+
+U5完成交审：root独立18985通过仅选目录自动名创建、先人工名再选目录不覆盖及真实创建、errors空；最终18987按钮仅用官方tertiary+outline，子agent真实浅深editor axe均15passes/0violations/0incomplete，截图已目视。详情[U5验证](semi-u5-validation.md)。root最终视觉状态仍待其记录，真实远端/nativeOS不冒充已测。主题后续检查：当前dark primary亮蓝#54a9ff与solid白字冲突（2.47），light CTA背景上蓝字亦可能不足4.5；后续统一Semi主题/迁移需逐态对比度检查，本批不改全局palette。

@@ -157,3 +157,35 @@ it("keeps original conversation identity and only confirms matching readonly res
   f.client.startConversation(project, "b");
   expect(f.client.getState().conversations.get("p")?.id).not.toBe(original.id);
 });
+it("defaults new project names from POSIX directories without replacing manual names or existing project names", () => {
+  const f = setup(),
+    key = f.client.createDraft();
+  f.client.edit(key, { cwd: "/remote/项目一/" });
+  expect(f.client.getState().drafts.get(key)?.name).toBe("项目一");
+  f.client.edit(key, { cwd: "/remote/project-two" });
+  expect(f.client.getState().drafts.get(key)?.name).toBe("project-two");
+  f.client.edit(key, { name: "My project" });
+  f.client.edit(key, { cwd: "/remote/late-result" });
+  expect(f.client.getState().drafts.get(key)?.name).toBe("My project");
+  const editing = f.client.editDraft(project);
+  f.client.edit(editing, { cwd: "/remote/new-directory" });
+  expect(f.client.getState().drafts.get(editing)?.name).toBe(project.name);
+});
+it("normalizes only generated directory names to the existing nonempty UTF-16 length limit", () => {
+  const f = setup(),
+    key = f.client.createDraft();
+  for (const [cwd, name] of [
+    ["/tmp/  ", "项目"],
+    ["/tmp/ x\t y ", "x  y"],
+    ["/", "/"],
+    ["/tmp/" + "x".repeat(140), "x".repeat(100)],
+    ["/tmp/" + "😀".repeat(60), "😀".repeat(50)],
+  ]) {
+    f.client.edit(key, { cwd });
+    expect(f.client.getState().drafts.get(key)?.name).toBe(name);
+  }
+  const manual = "  " + "x".repeat(120);
+  f.client.edit(key, { name: manual });
+  f.client.edit(key, { cwd: "/tmp/next" });
+  expect(f.client.getState().drafts.get(key)?.name).toBe(manual);
+});

@@ -180,3 +180,54 @@ it("keeps a newly edited draft visible when an earlier saved project's GET finis
   expect(saved).not.toHaveBeenCalled();
   expect(screen.getByLabelText("项目名称")).toHaveValue("Next draft");
 });
+it("creates a project by choosing its directory alone and retains manual typing across a late directory reply", async () => {
+  const f = setup(),
+    saved = vi.fn(),
+    key = f.client.createDraft();
+  f.bridge.createProject.mockImplementation(async (input) =>
+    result({ ...p, id: input.id, name: input.name, cwd: input.cwd }, input.requestId, "create"),
+  );
+  render(
+    <ProjectEditor client={f.client} draftKey={key} bridge={f.bridge} ready onSaved={saved} onCancel={() => {}} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "选择项目目录" }));
+  await waitFor(() => expect(screen.getByLabelText("项目名称")).toHaveValue("chosen"));
+  fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
+  await waitFor(() =>
+    expect(f.bridge.createProject).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "chosen", cwd: "/tmp/chosen" }),
+    ),
+  );
+  expect(f.bridge.createProject).toHaveBeenCalledOnce();
+});
+it("does not replace a manual name typed while a directory selection is pending", async () => {
+  const f = setup(),
+    key = f.client.createDraft(),
+    directory = deferred<string | undefined>();
+  f.bridge.chooseDirectory.mockReturnValue(directory.promise);
+  render(
+    <ProjectEditor client={f.client} draftKey={key} bridge={f.bridge} ready onSaved={() => {}} onCancel={() => {}} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "选择项目目录" }));
+  fireEvent.change(screen.getByLabelText("项目名称"), { target: { value: "Manual choice" } });
+  directory.resolve("/tmp/late-project");
+  await waitFor(() => expect(screen.getByLabelText("默认工作目录")).toHaveValue("/tmp/late-project"));
+  expect(screen.getByLabelText("项目名称")).toHaveValue("Manual choice");
+});
+it("allows name editing while picking but prevents form submission until the directory result settles", async () => {
+  const f = setup(),
+    key = f.client.createDraft(),
+    pending = deferred<string | undefined>();
+  f.client.edit(key, { cwd: "/tmp/old" });
+  f.bridge.chooseDirectory.mockReturnValue(pending.promise);
+  render(
+    <ProjectEditor client={f.client} draftKey={key} bridge={f.bridge} ready onSaved={() => {}} onCancel={() => {}} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "选择项目目录" }));
+  fireEvent.change(screen.getByLabelText("项目名称"), { target: { value: "Manual name" } });
+  fireEvent.submit(screen.getByRole("form", { name: "新建项目" }));
+  expect(f.bridge.createProject).not.toHaveBeenCalled();
+  pending.resolve("/tmp/new");
+  await waitFor(() => expect(screen.getByLabelText("默认工作目录")).toHaveValue("/tmp/new"));
+  expect(screen.getByLabelText("项目名称")).toHaveValue("Manual name");
+});

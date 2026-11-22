@@ -19,6 +19,7 @@ export interface ProjectDraft {
   key: string;
   id: string;
   name: string;
+  nameEdited?: boolean;
   group: string;
   cwd: string;
   base?: Project;
@@ -46,6 +47,11 @@ export interface ProjectState {
   loading: boolean;
   error?: string;
 }
+const projectDirectoryName = (cwd: string) => {
+  const basename = cwd.split("/").filter(Boolean).at(-1) ?? "/";
+  const normalized = basename.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+  return normalized.slice(0, 100).replace(/[\uD800-\uDBFF]$/u, "") || "项目";
+};
 const rejected = (error: unknown) =>
   !!error &&
   typeof error === "object" &&
@@ -157,7 +163,18 @@ export class ProjectClient {
   edit(key: string, patch: Partial<Pick<ProjectDraft, "name" | "group" | "cwd">>) {
     const draft = this.state.drafts.get(key);
     if (!draft || draft.busy || draft.pending) return;
-    this.put({ ...draft, ...patch, error: undefined, notice: undefined });
+    const defaultName =
+      !draft.base && !draft.nameEdited && patch.name === undefined && patch.cwd
+        ? projectDirectoryName(patch.cwd)
+        : undefined;
+    this.put({
+      ...draft,
+      ...patch,
+      ...(defaultName !== undefined ? { name: defaultName } : {}),
+      ...(patch.name !== undefined ? { nameEdited: true } : {}),
+      error: undefined,
+      notice: undefined,
+    });
   }
   useLatest(key: string, keepDraft: boolean) {
     const draft = this.state.drafts.get(key);

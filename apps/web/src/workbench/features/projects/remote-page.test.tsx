@@ -162,3 +162,22 @@ it("keeps an unknown draft across hiding and reconnect, then only queries the or
   expect(f.bridge.createRemoteProject).toHaveBeenCalledOnce();
   expect(f.bridge.remoteProjectOperation).toHaveBeenCalledWith({ ...target, requestId: input.requestId });
 });
+it("creates a remote project from only its selected directory and grants, without a local picker or model naming", async () => {
+  const f = fixture();
+  render(<RemoteProjects {...f.props} />);
+  fireEvent.click(screen.getByRole("button", { name: "新建远端项目" }));
+  fireEvent.click(screen.getByRole("button", { name: "选择项目目录" }));
+  await screen.findByRole("dialog", { name: "选择远端工作目录" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "选择此目录" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "选择此目录" }));
+  await waitFor(() => expect(screen.getByLabelText("项目名称")).toHaveValue("work"));
+  fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
+  await waitFor(() =>
+    expect(f.bridge.createRemoteProject).toHaveBeenCalledWith(
+      expect.objectContaining({ ...target, project: expect.objectContaining({ name: "work", selectionId: "grant" }) }),
+    ),
+  );
+  expect(f.bridge.chooseDirectory).not.toHaveBeenCalled();
+  expect(f.bridge.createProject).not.toHaveBeenCalled();
+  expect(f.bridge.startConversation).not.toHaveBeenCalled();
+});
