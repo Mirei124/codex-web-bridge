@@ -1,0 +1,88 @@
+import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
+import { executionLabels } from "../execution-labels";
+import { MessageActions } from "../traces/message-actions";
+import "./exchange.css";
+
+const steeringLabels: Record<StoredSteering["state"], string> = {
+  sending: "正在追加…",
+  accepted: "引擎已接受，按原生时机处理",
+  rejected: "未追加",
+  unknown: "追加结果未知，请勿自动重发",
+};
+
+/** Message content and actions only; historical configuration belongs to the trace view. */
+export function ConversationExchange({
+  execution,
+  round,
+  steering,
+  quote,
+}: {
+  execution: StoredExecution;
+  round: number;
+  steering: readonly StoredSteering[];
+  quote(text: string): void;
+}) {
+  const label = `第${round + 1}轮`;
+  const additions = steering.filter((item) => item.executionId === execution.id);
+  const system = execution.origin?.kind === "browser-continuation";
+  const showAssistant =
+    !!execution.output || execution.status !== "completed" || !!execution.error || additions.length > 0;
+  return (
+    <article className="conversation-exchange" aria-label={`${label}消息`}>
+      <div
+        className={`conversation-message ${system ? "conversation-system-message" : "conversation-user-message"}`}
+        role="group"
+        aria-label={`${label}${system ? "系统通知" : "用户消息"}`}
+      >
+        <div className="conversation-message-text">{system ? "人工接管已完成，继续原任务" : execution.input}</div>
+        {!execution.origin && <MessageActions text={execution.input} label={`${label}用户消息`} quote={quote} />}
+      </div>
+      {showAssistant && (
+        <div
+          className="conversation-message conversation-assistant-message"
+          role="group"
+          aria-label={`${label}助手消息`}
+        >
+          {execution.output && <div className="conversation-message-text">{execution.output}</div>}
+          {execution.output && <MessageActions text={execution.output} label={`${label}助手消息`} quote={quote} />}
+          {execution.status !== "completed" && (
+            <p
+              className={`conversation-execution-notice execution-${execution.status}`}
+              role={execution.status === "unknown" || execution.status === "failed" ? "alert" : "status"}
+            >
+              {executionLabels[execution.status]}
+              {execution.status === "unknown" ? "，请先核对执行结果。" : ""}
+            </p>
+          )}
+          {execution.error && (
+            <p className="conversation-execution-error" role="alert">
+              {execution.error}
+            </p>
+          )}
+          {additions.map((item) => (
+            <div
+              className="conversation-user-message conversation-steering-message"
+              role="group"
+              aria-label={`${label}追加消息`}
+              key={item.id}
+            >
+              <div className="conversation-message-text">{item.input}</div>
+              <MessageActions text={item.input} label={`${label}追加消息`} quote={quote} />
+              <p
+                className="conversation-execution-notice"
+                role={item.state === "unknown" || item.state === "rejected" ? "alert" : "status"}
+              >
+                {steeringLabels[item.state]}
+              </p>
+              {item.error && (
+                <p className="conversation-execution-error" role="alert">
+                  {item.error}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </article>
+  );
+}

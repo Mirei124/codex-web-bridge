@@ -1,6 +1,6 @@
 import { WorkbenchIcon } from "../components/workbench-icon";
-import { MessageActions } from "./traces/message-actions";
-import { Effort, TraceDetails, TraceTimeline, useConversationTraces } from "./traces/view";
+import { ConversationExchange } from "./messages/exchange";
+import { TraceTimeline, useConversationTraces } from "./traces/view";
 import type { TraceSource } from "./traces/client";
 import { randomId } from "../random-id";
 import { useEffect, useRef, useState, useId, type Dispatch, type SetStateAction, type ReactNode } from "react";
@@ -11,16 +11,7 @@ import { Textarea } from "../components/ui/textarea";
 import { Label } from "../components/ui/label";
 import { useAction } from "../use-workbench";
 
-export const executionLabels: Record<StoredExecution["status"], string> = {
-  queued: "等待执行",
-  running: "正在执行",
-  retrying: "正在重试",
-  completed: "已完成",
-  failed: "执行失败",
-  cancelled: "已取消",
-  unknown: "需要核对",
-  paused: "已暂停",
-};
+export { executionLabels } from "./execution-labels";
 export function ConversationView({
   bridge,
   agent,
@@ -238,66 +229,13 @@ export function ConversationView({
               </div>
             )}
             {executions.map((execution, round) => (
-              <article className="exchange" key={execution.id}>
-                <div
-                  className={`message ${execution.origin?.kind === "browser-continuation" ? "system-message" : "user-message"}`}
-                >
-                  <span className="speaker">
-                    {execution.origin?.kind === "browser-continuation" ? "系统通知" : "你"}
-                  </span>
-                  <div className="message-text">
-                    {execution.origin?.kind === "browser-continuation" ? "人工接管已完成，继续原任务" : execution.input}
-                  </div>
-                  {!execution.origin && (
-                    <MessageActions text={execution.input} label={`第${round + 1}轮用户消息`} quote={quote} />
-                  )}
-                </div>
-                <div className="message agent-message">
-                  <div className="speaker-row">
-                    <span className="speaker">{agent.name ?? "Agent"}</span>
-                    <span className={`execution-status status-${execution.status}`}>
-                      {executionLabels[execution.status]}
-                    </span>
-                  </div>
-                  <Effort agent={agent} execution={execution} />
-                  {execution.output && (
-                    <MessageActions text={execution.output} label={`第${round + 1}轮助手消息`} quote={quote} />
-                  )}
-                  {execution.output ? (
-                    <div className="message-text">{execution.output}</div>
-                  ) : ["running", "retrying"].includes(execution.status) ? (
-                    <p className="muted" role="status">
-                      正在处理…
-                    </p>
-                  ) : null}
-                  <TraceDetails
-                    items={traceState.items
-                      .filter((row) => row.item.executionId === execution.id)
-                      .map((row) => row.item)}
-                  />
-                  {steering
-                    .filter((item) => item.executionId === execution.id)
-                    .map((item) => (
-                      <div className="message steering-message" key={item.id}>
-                        <span className="speaker">你 · 追加到当前回合</span>
-                        <div className="message-text">{item.input}</div>
-                        <MessageActions text={item.input} label={`第${round + 1}轮追加消息`} quote={quote} />
-                        <p className="muted">
-                          {
-                            {
-                              sending: "正在追加…",
-                              accepted: "引擎已接受，按原生时机处理",
-                              rejected: "未追加",
-                              unknown: "追加结果未知，请勿自动重发",
-                            }[item.state]
-                          }
-                        </p>
-                        {item.error && <p className="execution-error">{item.error}</p>}
-                      </div>
-                    ))}
-                  {execution.error && <p className="execution-error">{execution.error}</p>}
-                </div>
-              </article>
+              <ConversationExchange
+                key={execution.id}
+                execution={execution}
+                round={round}
+                steering={steering}
+                quote={quote}
+              />
             ))}
           </div>
         </div>

@@ -143,3 +143,4 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 - 技能：modern-web-guidance search/retrieve accordion/toolbar/content-first，已完整读取；Semi无MCP时用已安装2.105官方类型/source。目录使用Semi Button+IconFolder（无新增portal）；M2仅双动作普通group，不伪造需roving的toolbar；M3使用库Collapse，不手写复杂键盘/动画。
 - 验收：主+本机HTTP remote隔离fixture待M1/M2稳定后建立，非真实SSH/供应商模型；含多行正文、公开reasoning/tool截断、风险状态、缺历史元数据及历史与当前设置不同。root独立验收前不勾完成。
 - M1实现已就绪（独立实际UI待M1/M2组合fixture）：目录位于输入上方，完整path与执行设备aria-describedby，主/远端共用原授权选择；未知首发禁止改目录。QuickClient.reloadDefaults按generation/原draft.id/目录意图fence，手选优先、旧instance/abandon新draft不被迟到default覆盖。PreferencesClient.readDefaults只返回本次成功读取，失败可见且不使用旧缓存。相关6文件31测试通过，Web类型/diff检查通过；root已独立18项通过并在补跑新增失败UI/Preferences。
+- M2实现已就绪：ConversationExchange仅正文+下方Semi复制/引用，完成态常规speaker/effort/内联工具详情移至轨迹；运行/排队/失败/unknown/取消及steer结果/错误仍可见。追加正文使用用户样式，系统browser-continuation保留友好系统通知且无复制/引用。workbench.css仅删旧规则，新增feature CSS；相关5文件31项通过，root独立exchange9/trace5/options2共16项通过。实际明暗/窄屏与HTTP来源仍待组合fixture，非整体U4完成。

@@ -1,0 +1,37 @@
+.conversation-exchange {
+  margin-block-end: 28px;
+  min-width: 0;
+}
+.conversation-message {
+  margin-block-end: 20px;
+  min-width: 0;
+}
+.conversation-message-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+  font-size: 14px;
+}
+.conversation-user-message > .conversation-message-text {
+  background: var(--semi-color-fill-0);
+  border: 1px solid var(--semi-color-border);
+  border-radius: 8px;
+  padding: 12px 15px;
+}
+.conversation-system-message,
+.conversation-steering-message {
+  border-inline-start: 2px solid var(--semi-color-border);
+  padding-inline-start: 12px;
+}
+.conversation-execution-notice {
+  margin-block: 6px;
+  font-size: 12px;
+  color: var(--semi-color-text-1);
+  overflow-wrap: anywhere;
+}
+.conversation-execution-error,
+.execution-unknown,
+.execution-failed {
+  color: var(--semi-color-danger);
+  overflow-wrap: anywhere;
+}

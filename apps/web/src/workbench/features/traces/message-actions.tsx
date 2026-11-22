@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import { IconCopy, IconQuote } from "@douyinfe/semi-icons";
+import "./message-actions.css";
 export async function copyMessage(text: string) {
   if (navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(text);
@@ -44,11 +46,12 @@ export function MessageActions({ text, label, quote }: { text: string; label: st
     timer.current = setTimeout(() => setFeedback(""), 3000);
   };
   return (
-    <div className="message-actions">
+    <div className="message-actions" role="group" aria-label={`${label}操作`}>
       <Button
-        type="button"
-        size="icon"
-        variant="ghost"
+        htmlType="button"
+        size="small"
+        theme="borderless"
+        type="tertiary"
         aria-label={`复制${label}`}
         title="复制原文"
         onClick={() =>
@@ -56,27 +59,21 @@ export function MessageActions({ text, label, quote }: { text: string; label: st
             .then(() => report("已复制"))
             .catch((error: unknown) => report(error instanceof Error ? error.message : "复制失败，请手动复制。"))
         }
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <rect x="8" y="8" width="12" height="13" rx="2" />
-          <path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-        </svg>
-      </Button>
+        icon={<IconCopy aria-hidden />}
+      />
       <Button
-        type="button"
-        size="icon"
-        variant="ghost"
+        htmlType="button"
+        size="small"
+        theme="borderless"
+        type="tertiary"
         aria-label={`引用${label}`}
         title="引用到输入框"
         onClick={() => {
           quote(text);
           report("已引用到草稿，尚未发送");
         }}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <path d="M4 5h6v7H5c0 4 2 6 5 6M14 5h6v7h-5c0 4 2 6 5 6" />
-        </svg>
-      </Button>
+        icon={<IconQuote aria-hidden />}
+      />
       <span role="status" className="message-action-feedback">
         {feedback}
       </span>

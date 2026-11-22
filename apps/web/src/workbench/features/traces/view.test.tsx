@@ -68,7 +68,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete (document as unknown as { execCommand?: unknown }).execCommand;
 });
-it("actual primary conversation entry exposes collapsed traces, persisted effort and keyboard-operable timeline tabs", async () => {
+it("keeps historical metadata in traces and exposes keyboard-operable tabs from the actual conversation entry", async () => {
   const snapshot = emptySnapshot();
   snapshot.agents = [agent];
   snapshot.conversations = [conversation];
@@ -81,18 +81,21 @@ it("actual primary conversation entry exposes collapsed traces, persisted effort
   await waitFor(() =>
     expect(bridge.conversationTraces).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "c" })),
   );
-  expect(screen.getByText("推理等级：high")).toBeInTheDocument();
-  const summary = await screen.findByText("推理与工具 · 2 项");
-  expect(summary.closest("details")).not.toHaveAttribute("open");
-  fireEvent.click(summary);
-  fireEvent.click(screen.getByText(/尝试 1 · 公开推理/));
-  expect(screen.getByText("公开推理内容")).toBeInTheDocument();
+  expect(screen.queryByText("推理等级：high")).not.toBeInTheDocument();
+  expect(screen.queryByText("推理与工具 · 2 项")).not.toBeInTheDocument();
   const messages = screen.getByRole("tab", { name: "对话" });
   messages.focus();
   fireEvent.keyDown(messages, { key: "ArrowRight" });
   expect(screen.getByRole("tab", { name: "轨迹" })).toHaveFocus();
   expect(screen.getByRole("tab", { name: "轨迹" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("heading", { name: "调用轨迹" })).toBeInTheDocument();
+  expect(screen.getByText("推理等级：high")).toBeInTheDocument();
+  const summary = await screen.findByText("推理与工具 · 2 项");
+  expect(summary.closest("details")).not.toHaveAttribute("open");
+  fireEvent.click(summary);
+  fireEvent.click(screen.getByText(/尝试 1 · 公开推理/, { selector: "summary" }));
+  expect(screen.getByText("公开推理内容")).toBeInTheDocument();
+
   expect(screen.getByText(/观察时间轴/)).toBeInTheDocument();
   expect(screen.getByText("主回合总耗时未记录")).toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("tab", { name: "轨迹" }), { key: "Home" });

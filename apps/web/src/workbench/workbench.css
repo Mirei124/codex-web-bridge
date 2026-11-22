@@ -528,48 +528,6 @@ p {
   font-size: 13px;
   color: var(--muted-foreground);
 }
-.exchange {
-  margin-bottom: 32px;
-}
-.message {
-  margin-bottom: 22px;
-}
-.speaker {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  font-weight: 600;
-}
-.user-message .message-text {
-  background: var(--nav);
-  border: 1px solid var(--border);
-  padding: 12px 15px;
-  border-radius: 8px;
-  margin-top: 7px;
-}
-.message-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.9;
-  font-size: 14px;
-}
-.speaker-row {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.execution-status {
-  font-size: 10px;
-  color: var(--muted-foreground);
-}
-.status-running,
-.status-retrying {
-  color: var(--primary);
-}
-.status-unknown,
-.status-failed {
-  color: var(--destructive);
-}
 .composer {
   border-top: 1px solid var(--border);
   padding: 16px max(24px, calc((100% - var(--conversation-reading-width)) / 2)) 18px;
@@ -2697,24 +2655,6 @@ p {
 .conversation-tabs [role="tab"]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-}
-.message-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-wrap: wrap;
-  margin-block: 5px;
-}
-.message-actions button {
-  min-width: 28px;
-  width: 28px;
-  min-height: 28px;
-  height: 28px;
-}
-.message-action-feedback {
-  color: var(--muted-foreground);
-  font-size: 11px;
-  overflow-wrap: anywhere;
 }
 .execution-effort {
   display: inline-block;
