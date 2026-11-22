@@ -120,7 +120,7 @@ it("hides file content immediately when its connection is no longer available", 
   expect(screen.queryByRole("region", { name: "文件内容" })).toBeNull();
   expect(screen.getByText(/连接不可用/)).toBeVisible();
 });
-it("returns focus to the correct retained device rather than a hidden device with the same conversation ID", async () => {
+it("opens files on the visible retained device rather than a hidden device with the same conversation ID", async () => {
   const f = fixture(),
     client = makeDevicesClient(f.bridge, [
       { hostId: "first", instanceId: "instance" },
@@ -169,13 +169,17 @@ it("returns focus to the correct retained device rather than a hidden device wit
     fireEvent.change(view.getByLabelText("远端 Agent"), { target: { value: "a" } });
     fireEvent.change(view.getByLabelText("远端会话"), { target: { value: "c" } });
   }
-  const first = within(screen.getByTestId("first")).getByRole("button", { name: "工作区", hidden: true }),
-    second = within(screen.getByTestId("second")).getByRole("button", { name: "工作区" });
-  expect(first.id).not.toBe(second.id);
-  fireEvent.click(within(screen.getByTestId("second")).getByRole("button", { name: "关闭工作区" }));
-  await waitFor(() => expect(second).toHaveFocus());
-  expect(first).toHaveAttribute("aria-expanded", "true");
-  expect(second).toHaveAttribute("aria-expanded", "false");
+  const first = within(screen.getByTestId("first")).getByRole("button", { name: "文件", hidden: true }),
+    second = within(screen.getByTestId("second")).getByRole("button", { name: "文件" });
+  expect(first.closest(".remote-dock-region")).toHaveAttribute("hidden");
+  expect(second.closest(".remote-dock-region")).not.toHaveAttribute("hidden");
+  fireEvent.click(second);
+  await waitFor(() =>
+    expect(f.bridge.workspaceTree).toHaveBeenCalledWith(
+      expect.objectContaining({ remote: { hostId: "second", instanceId: "instance" } }),
+    ),
+  );
+  expect(f.bridge.workspaceTree.mock.calls.every(([input]) => input.remote?.hostId === "second")).toBe(true);
 });
 
 it("rechecks directory identity on manual refresh instead of reusing a stale scope", async () => {

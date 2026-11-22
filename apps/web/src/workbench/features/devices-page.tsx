@@ -31,7 +31,9 @@ export function DevicesPage({
   onSelectConversation,
   preparePresentation,
   executionPreferencesSources,
+  dark = false,
 }: {
+  dark?: boolean;
   preparePresentation?: () => Promise<() => void>;
   executionPreferencesSources?: ExecutionPreferencesSources;
   client: DevicesClient;
@@ -487,11 +489,13 @@ export function DevicesPage({
           {Object.entries(state.workspaces).map(([hostId, value]) => (
             <div
               className="remote-workspace-shell"
-              key={`${hostId}:${value.target.instanceId}`}
+              key={`${desktop.instanceId}:${hostId}:${value.target.instanceId}`}
               hidden={register || !workspaceOpen || selected !== hostId}
             >
               <RemoteWorkspace
                 client={client}
+                primaryInstanceId={desktop.instanceId}
+                dark={dark}
                 preparePresentation={preparePresentation}
                 executionPreferencesSources={executionPreferencesSources}
                 visible={active && !register && workspaceOpen && selected === hostId}

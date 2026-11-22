@@ -1,0 +1,169 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Actions, DockLocation } from "flexlayout-react";
+import { RemoteWorkspace } from "./workspace";
+import { conversationDock } from "../../layout/conversation-dock";
+import { dockGroups } from "../../layout/dock-model";
+import { remoteSourceKey } from "./source-scope";
+import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
+afterEach(cleanup);
+function fixture() {
+  const target = { hostId: "worker", instanceId: "instance" },
+    f = makeBridge(),
+    client = makeDevicesClient(f.bridge, target);
+  const snapshot = {
+    ...emptySnapshot(),
+    agents: [
+      { id: "a", name: "Agent A", engine: "codex" as const },
+      { id: "b", name: "Agent B", engine: "codex" as const },
+    ],
+    conversations: [
+      { id: "one", agentId: "a", cwd: "/one", title: "One" },
+      { id: "two", agentId: "b", cwd: "/two", title: "Two" },
+    ],
+  };
+  f.bridge.remoteAgentEngineConfiguration.mockImplementation(async (input) => ({
+    agentId: input.agentId,
+    configurationId: input.agentId + "-profile",
+  }));
+  const props = {
+    client,
+    workspace: { target, snapshot, profiles: [], bindings: {} },
+    connected: true,
+    connectionGeneration: 1,
+    writable: true,
+    busy: false,
+    pollPaused: vi.fn(),
+  };
+  const view = render(<RemoteWorkspace {...props} />);
+  const choose = (id: string) => fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: id } });
+  const dock = conversationDock(
+    client,
+    JSON.stringify(["remote", remoteSourceKey({ ...target, primaryInstanceId: "test-runtime" })]),
+  );
+  return { ...f, client, props, view, choose, dock };
+}
+it("two visible remote panes read their own binding and keep independent drafts through close/reopen", async () => {
+  const f = fixture();
+  f.choose("one");
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
+  fireEvent.change(screen.getByRole("textbox", { name: "消息" }), { target: { value: "one draft" } });
+  f.choose("two");
+  await screen.findByRole("heading", { name: "Two" });
+  fireEvent.change(screen.getByRole("textbox", { name: "消息" }), { target: { value: "two draft" } });
+  act(() =>
+    f.dock.model.doAction(
+      Actions.moveNode(
+        f.dock.panelId("one", "conversation"),
+        dockGroups(f.dock.model)[0]!.getId(),
+        DockLocation.RIGHT,
+        -1,
+      ),
+    ),
+  );
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: "发送" }).every((button) => !button.hasAttribute("disabled"))).toBe(
+      true,
+    ),
+  );
+  expect(screen.getAllByRole("textbox", { name: "消息" })).toHaveLength(2);
+  for (const [title, draft] of [
+    ["One", "one draft"],
+    ["Two", "two draft"],
+  ])
+    expect(
+      within(screen.getByRole("heading", { name: title }).closest(".conversation-view")! as HTMLElement).getByLabelText(
+        "消息",
+      ),
+    ).toHaveValue(draft);
+  expect(f.bridge.remoteAgentEngineConfiguration.mock.calls.map(([input]) => input.agentId)).toEqual(
+    expect.arrayContaining(["a", "b"]),
+  );
+  act(() => f.dock.model.doAction(Actions.deleteTab(f.dock.panelId("one", "conversation"))));
+  f.choose("one");
+  await screen.findByRole("heading", { name: "One" });
+  expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("one draft");
+  expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
+});
+it("poll title changes do not reopen closed remote tabs; explicit same-ID navigation does", async () => {
+  const f = fixture();
+  f.choose("one");
+  await screen.findByRole("heading", { name: "One" });
+  act(() => f.dock.model.doAction(Actions.deleteTab(f.dock.panelId("one", "conversation"))));
+  await screen.findByText(/没有打开的标签/);
+  f.view.rerender(
+    <RemoteWorkspace
+      {...f.props}
+      workspace={{
+        ...f.props.workspace,
+        snapshot: {
+          ...f.props.workspace.snapshot,
+          conversations: f.props.workspace.snapshot.conversations.map((c) => ({
+            ...c,
+            title: c.id === "one" ? "One renamed" : c.title,
+          })),
+        },
+      }}
+    />,
+  );
+  expect(f.dock.model.getNodeById(f.dock.panelId("one", "conversation"))).toBeUndefined();
+  expect(screen.getByText(/没有打开的标签/)).toBeInTheDocument();
+  f.choose("one");
+  await screen.findByRole("heading", { name: "One renamed" });
+  expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
+});
+it("keeps the recovery-only remote stop entry usable without enabling ordinary send", async () => {
+  const f = fixture();
+  act(() =>
+    f.client.connectPrimary({
+      status: "failed",
+      instanceId: "test-runtime",
+      serviceOnline: true,
+      remoteRecoveryOnly: true,
+    }),
+  );
+  f.bridge.cancelRemoteExecution.mockImplementation(async (input) => ({
+    state: f.client.getSnapshot().states.worker!,
+    operation: {
+      hostId: "worker",
+      instanceId: "instance",
+      requestId: input.requestId,
+      action: "cancelExecution",
+      target: input.executionId,
+      requestHash: "hash",
+      state: "accepted",
+      createdAt: "now",
+      updatedAt: "now",
+    },
+    result: {
+      id: input.executionId,
+      agentId: "a",
+      conversationId: "one",
+      input: "original",
+      status: "cancelled",
+      attempts: 1,
+    },
+  }));
+  f.view.rerender(
+    <RemoteWorkspace
+      {...f.props}
+      writable={false}
+      workspace={{
+        ...f.props.workspace,
+        snapshot: {
+          ...f.props.workspace.snapshot,
+          executions: [
+            { id: "running", agentId: "a", conversationId: "one", input: "original", status: "running", attempts: 1 },
+          ],
+        },
+      }}
+    />,
+  );
+  f.choose("one");
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeDisabled());
+  fireEvent.click(screen.getByRole("button", { name: "活动与审批" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "取消执行" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "取消执行" }));
+  await waitFor(() => expect(f.bridge.cancelRemoteExecution).toHaveBeenCalledOnce());
+  expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
+});

@@ -1,3 +1,4 @@
+import { RemoteActionStatus } from "./remote-action-status";
 import { useSyncExternalStore } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
 import type { ConversationPaneClient } from "./pane-client";
@@ -70,10 +71,15 @@ export function ConversationIntentArchives() {
   const clients = [...conversationPanes.all(), ...remoteConversationPanes.all()].filter(
     (client) => client.getState().pending || client.getState().released.length,
   );
-  if (!clients.length) return null;
+  const actions = useSyncExternalStore(
+    remoteConversationPanes.actions.subscribe,
+    remoteConversationPanes.actions.getSnapshot,
+  );
+  if (!clients.length && !actions.records.length) return null;
   return (
     <details className="conversation-intent-archives">
-      <summary>消息提交记录 · {clients.length}</summary>
+      <summary>消息提交记录 · {clients.length + actions.records.length}</summary>
+      <RemoteActionStatus registry={remoteConversationPanes} />
       {clients.map((client) => (
         <ConversationIntentStatus key={JSON.stringify([client.origin, client.conversationId])} client={client} />
       ))}

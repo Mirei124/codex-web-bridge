@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { type RemoteSourceScope } from "./source-scope";
+import { useEffect, useRef, useState, useId } from "react";
 import type { RemoteDirectoryListing, RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
@@ -12,8 +13,10 @@ export function DirectoryPicker({
   onSelect,
   onClose,
   purpose = "cwd",
+  scope,
 }: {
   purpose?: "cwd" | "skill";
+  scope?: RemoteSourceScope;
   client: DevicesClient;
   target: RemoteTarget;
   onSelect: (value: RemoteDirectorySelection) => void;
@@ -22,6 +25,29 @@ export function DirectoryPicker({
   const dialog = useRef<HTMLDialogElement>(null);
   const ticket = useRef(0);
   const [listing, setListing] = useState<RemoteDirectoryListing>();
+  const prefix = useId();
+  const [captured] = useState(() => {
+    try {
+      return scope ?? client.sources.capture(target, false);
+    } catch {
+      return undefined;
+    }
+  });
+  const run = <T,>(work: () => Promise<T>) =>
+    client.run(target.hostId, async () => {
+      if (!captured) throw Error("原目录来源尚未连接。");
+      client.sources.assert(captured, true);
+      const result = await work();
+      client.sources.assert(captured);
+      if (
+        result &&
+        typeof result === "object" &&
+        "hostId" in result &&
+        (result.hostId !== target.hostId || ("instanceId" in result && result.instanceId !== target.instanceId))
+      )
+        throw Error("目录回执不属于原设备实例。");
+      return result;
+    });
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -30,7 +56,7 @@ export function DirectoryPicker({
     setBusy(true);
     setError(undefined);
     try {
-      const value = await client.run(target.hostId, () =>
+      const value = await run(() =>
         client.bridge.remoteDirectoryList({
           ...target,
           ...(next ? { path: next } : {}),
@@ -55,13 +81,8 @@ export function DirectoryPicker({
     };
   }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="remote-directory-dialog"
-      aria-labelledby="remote-directory-title"
-      onCancel={onClose}
-    >
-      <h2 id="remote-directory-title">{purpose === "skill" ? "选择远端Skill来源目录" : "选择远端工作目录"}</h2>
+    <dialog ref={dialog} className="remote-directory-dialog" aria-labelledby={`${prefix}-title`} onCancel={onClose}>
+      <h2 id={`${prefix}-title`}>{purpose === "skill" ? "选择远端Skill来源目录" : "选择远端工作目录"}</h2>
       <p className="muted">
         {purpose === "skill"
           ? "持续引用此设备的原目录；外部修改在下一执行轮读取。"
@@ -74,10 +95,10 @@ export function DirectoryPicker({
           void load(path);
         }}
       >
-        <Label htmlFor="remote-path">目录路径</Label>
+        <Label htmlFor={`${prefix}-path`}>目录路径</Label>
         <div className="device-inline">
           <Input
-            id="remote-path"
+            id={`${prefix}-path`}
             value={path}
             onChange={(event) => setPath(event.target.value)}
             placeholder="留空打开远端主目录"
@@ -126,13 +147,12 @@ export function DirectoryPicker({
           onClick={() => {
             const current = ++ticket.current;
             setBusy(true);
-            void client
-              .run(target.hostId, () =>
-                (purpose === "skill" ? client.bridge.selectRemoteSkillDirectory : client.bridge.selectRemoteDirectory)({
-                  ...target,
-                  path: listing!.path,
-                }),
-              )
+            void run(() =>
+              (purpose === "skill" ? client.bridge.selectRemoteSkillDirectory : client.bridge.selectRemoteDirectory)({
+                ...target,
+                path: listing!.path,
+              }),
+            )
               .then(
                 (value) => {
                   if (current === ticket.current) onSelect(value);

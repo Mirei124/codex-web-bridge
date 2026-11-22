@@ -36,7 +36,7 @@ function fixture(hostId = "worker-a") {
     },
   };
 }
-it("keeps ordinary lists independent of navigation Agent and preserves drafts/unknowns when hidden or reconnected", () => {
+it("keeps ordinary lists independent of navigation Agent and preserves drafts/unknowns when hidden or reconnected", async () => {
   const f = fixture();
   const view = renderHook((props) => useRemoteWorkspaceModel(props), { initialProps: f.props });
   act(() => view.result.current.selectAgent("a"));
@@ -44,20 +44,30 @@ it("keeps ordinary lists independent of navigation Agent and preserves drafts/un
   act(() => view.result.current.setConversationId("beta"));
   expect(view.result.current.agentId).toBe("b");
   expect(view.result.current.conversation?.agentId).toBe("b");
+  const model = view.result.current;
+  const quick = model.quickAdapter;
+  const pane = model.registry.get(model.origin, "beta", "b", "Worker A");
+  f.bridge.sendRemoteMessage.mockRejectedValue(new Error("ACK lost"));
+  quick.quick.setSourceMessage(quick.draftInstanceId, "beta", "original message");
+  await act(async () => {
+    await pane.submit("send");
+  });
+  const proof = pane.getSnapshot().pending;
+  expect(proof).toBeDefined();
   act(() => {
-    view.result.current.setMessages({ beta: "resident draft" });
-    view.result.current.setUncertainSends({ beta: { id: "unknown-send", input: "original message" } });
+    quick.quick.setSourceMessage(quick.draftInstanceId, "beta", "resident draft");
     view.result.current.navigation.updateFilters({ agentId: "a", search: "Alpha" });
   });
   expect(view.result.current.navigationLists.conversations.map((c) => c.id)).toEqual(["same"]);
   expect(view.result.current.conversation?.id).toBe("beta");
+  act(() => f.props.client.setState({ hostId: f.props.workspace.target.hostId, phase: "disconnected" }));
   view.rerender({ ...f.props, connected: false, connectionGeneration: 2 });
   expect(view.result.current.navigation.filters.agentId).toBeNull();
   expect(view.result.current.navigationLists.availability).toBe("offline");
-  expect(view.result.current.messages.beta).toBe("resident draft");
-  expect(view.result.current.uncertainSends.beta.id).toBe("unknown-send");
+  expect(quick.quick.messageDraft(quick.draftInstanceId, "beta").text).toBe("resident draft");
+  expect(pane.getSnapshot().pending).toBe(proof);
   expect(view.result.current.conversation?.id).toBe("beta");
-  expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
+  expect(f.bridge.sendRemoteMessage).toHaveBeenCalledOnce();
   expect(f.bridge.cancelRemoteExecution).not.toHaveBeenCalled();
 });
 it("isolates same conversation IDs on two resident devices and rejects dedicated conversation selection", () => {
@@ -68,12 +78,19 @@ it("isolates same conversation IDs on two resident devices and rejects dedicated
   act(() => {
     left.result.current.setConversationId("same");
     right.result.current.setConversationId("same");
-    left.result.current.setMessages({ same: "A draft" });
+    left.result.current.quickAdapter.quick.setSourceMessage(
+      left.result.current.quickAdapter.draftInstanceId,
+      "same",
+      "A draft",
+    );
     left.result.current.navigation.updateFilters({ search: "missing" });
   });
   expect(left.result.current.conversation?.title).toBe("worker-a Alpha");
   expect(right.result.current.conversation?.title).toBe("worker-b Alpha");
-  expect(right.result.current.messages.same).toBeUndefined();
+  expect(
+    right.result.current.quickAdapter.quick.messageDraft(right.result.current.quickAdapter.draftInstanceId, "same")
+      .text,
+  ).toBe("");
   expect(right.result.current.navigationLists.conversations).toHaveLength(2);
   act(() => right.result.current.setConversationId("dedicated"));
   expect(right.result.current.conversation?.id).toBe("same");
@@ -120,8 +137,60 @@ it("uses the existing recovery management action path while ordinary remote mess
   });
   expect(result!.status).toBe("cancelled");
   expect(f.bridge.cancelRemoteExecution).toHaveBeenCalledOnce();
-  await expect(
-    model.result.current.conversationBridge.sendMessage({ id: "new", conversationId: "same", input: "must not send" }),
-  ).rejects.toMatchObject({ beforeDispatch: true });
+  const current = model.result.current;
+  current.quickAdapter.quick.setSourceMessage(current.quickAdapter.draftInstanceId, "same", "must not send");
+  const pane = current.registry.get(current.origin, "same", "a", "Worker A");
+  await act(async () => {
+    await pane.submit("send");
+  });
+  expect(pane.getSnapshot().pending).toBeUndefined();
   expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
+});
+it("never applies a cancelled picker callback to a newer same-source conversation intent", async () => {
+  const f = fixture();
+  const model = renderHook(() => useRemoteWorkspaceModel(f.props));
+  let first!: Promise<void>;
+  act(() => {
+    first = model.result.current.chooseDirectory("same");
+  });
+  const old = model.result.current.directoryFor!;
+  act(() => model.result.current.cancelDirectory("same"));
+  await first;
+  let second!: Promise<void>;
+  act(() => {
+    second = model.result.current.chooseDirectory("beta");
+  });
+  const latest = model.result.current.directoryFor!;
+  const selection = {
+    ...f.props.workspace.target,
+    path: "/selected",
+    selectionId: "grant",
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  };
+  act(() => model.result.current.selectDirectory(old, selection));
+  expect(model.result.current.directoryFor).toBe(latest);
+  expect(f.bridge.changeRemoteDirectory).not.toHaveBeenCalled();
+  act(() => model.result.current.cancelDirectory("beta"));
+  await second;
+});
+it("hiding the resident workspace cancels its undispatched picker and rejects its late selection", async () => {
+  const f = fixture();
+  const model = renderHook((props) => useRemoteWorkspaceModel(props), { initialProps: { ...f.props, visible: true } });
+  let choosing!: Promise<void>;
+  act(() => {
+    choosing = model.result.current.chooseDirectory("same");
+  });
+  const old = model.result.current.directoryFor!;
+  model.rerender({ ...f.props, visible: false });
+  await choosing;
+  expect(model.result.current.directoryFor).toBeUndefined();
+  act(() =>
+    model.result.current.selectDirectory(old, {
+      ...f.props.workspace.target,
+      path: "/late",
+      selectionId: "grant",
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }),
+  );
+  expect(f.bridge.changeRemoteDirectory).not.toHaveBeenCalled();
 });

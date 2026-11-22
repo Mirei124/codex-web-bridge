@@ -1,4 +1,4 @@
-import { RemoteConversationPanes } from "./features/conversation/remote-panes";
+import { RemoteConversationPanes, remotePaneRegistry } from "./features/conversation/remote-panes";
 import { ConversationPaneRegistry } from "./features/conversation/pane-registry";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { OwnedServerClient } from "./features/local-server/client";
@@ -47,7 +47,7 @@ export class WorkbenchClients {
     this.groupsClient = new GroupsClient(bridge);
     this.ownedServerClient = new OwnedServerClient(bridge);
     this.devicesClient = new DevicesClient(bridge);
-    this.remoteConversationPanes = new RemoteConversationPanes(this.devicesClient);
+    this.remoteConversationPanes = remotePaneRegistry(this.devicesClient);
     this.executionPreferencesSources = new ExecutionPreferencesSources(bridge, this.devicesClient);
     this.engineConfigurationsClient = new EngineConfigurationsClient(bridge);
     this.resourceClient = new ResourceClient(bridge);

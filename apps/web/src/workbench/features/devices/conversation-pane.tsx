@@ -1,0 +1,214 @@
+import { assertRemoteSnapshot } from "./source-scope";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import { ConversationView } from "../conversation";
+import { ConversationExecutionOptions, useExecutionOptions } from "../execution-preferences/control";
+import { RenameConversation } from "../quick-conversation/titles";
+import { remoteTraceSource } from "../traces/sources";
+import { remotePaneAvailability, type RemotePaneSource } from "./pane-source";
+export function RemoteConversationPane({
+  source,
+  conversationId,
+  active,
+  controls,
+}: {
+  source: RemotePaneSource;
+  conversationId: string;
+  active: boolean;
+  controls: ReactNode;
+}) {
+  const { client, registry, origin, workspace } = source;
+  const liveSource = useRef(source);
+  liveSource.current = source;
+  useEffect(() => {
+    if (!active) liveSource.current.cancelDirectory(conversationId);
+    return () => liveSource.current.cancelDirectory(conversationId);
+  }, [active, conversationId]);
+  const target = useMemo(() => ({ hostId: origin.hostId, instanceId: origin.instanceId }), [origin]);
+  const adapter = client.quickAdapter(target, undefined, origin.primaryInstanceId);
+  useSyncExternalStore(adapter.quick.subscribe, adapter.quick.getSnapshot);
+  const conversation = workspace.snapshot.conversations.find((value) => value.id === conversationId && !value.purpose);
+  const agent = workspace.snapshot.agents.find((value) => value.id === conversation?.agentId);
+  const engine = workspace.snapshot.engines.find((value) => value.id === agent?.engine);
+  const availability = remotePaneAvailability(source);
+  const [bindingRead, setBindingRead] = useState(false);
+  const [configurationId, setConfigurationId] = useState<string | null>();
+  const [bindingError, setBindingError] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    setBindingRead(false);
+    setBindingError(undefined);
+    setConfigurationId(undefined);
+    if (active && availability.ready && agent?.id) {
+      void registry
+        .read(origin, () => client.bridge.remoteAgentEngineConfiguration({ ...target, agentId: agent.id }))
+        .then(
+          (value) => {
+            if (live) {
+              if (value.agentId !== agent.id) {
+                setBindingError("配置绑定不属于当前Agent。");
+                return;
+              }
+              setConfigurationId(value.configurationId);
+              setBindingRead(true);
+            }
+          },
+          () => {
+            if (live) setBindingError("无法核对当前Agent绑定，请稍后重开标签重试。");
+          },
+        );
+    }
+    return () => {
+      live = false;
+    };
+  }, [client, registry, origin, target, agent?.id, active, availability.ready, source.epoch]);
+  const read = useMemo(
+    () =>
+      <T,>(work: () => Promise<T>) =>
+        registry.read(origin, work),
+    [registry, origin],
+  );
+  const traceSource = useMemo(
+    () =>
+      remoteTraceSource(
+        client.bridge,
+        target,
+        () => client.sources.owner === origin.primaryInstanceId && client.sources.ownerAvailable,
+        read,
+      ),
+    [client, target, origin, read],
+  );
+  const optionsClient = source.options?.get({
+    kind: "remote",
+    ...target,
+    primaryInstanceId: origin.primaryInstanceId,
+    label: source.label,
+  });
+  const options = useExecutionOptions(
+    optionsClient,
+    conversation?.id,
+    agent?.engine,
+    conversation?.executionPreferences,
+  );
+  const bridge = useMemo(
+    () => ({
+      snapshot: () =>
+        read(async () => {
+          const result = await client.bridge.remoteSnapshot(target);
+          assertRemoteSnapshot(result, target);
+          return result.snapshot;
+        }),
+      sendMessage: async () => {
+        throw Error("普通发送须使用驻留意图。");
+      },
+      steerMessage: async () => {
+        throw Error("追加须使用驻留意图。");
+      },
+    }),
+    [read, client, target],
+  );
+  if (!conversation || !agent) return <p role="status">此设备的普通会话尚未读取或已不可用。</p>;
+  const bound = bindingRead && !!configurationId;
+  return (
+    <div className="source-conversation-pane">
+      <p className="remote-pane-source" title={`执行实例 ${origin.instanceId}`}>
+        {source.label}
+      </p>
+      {!availability.ready && (
+        <p role="status" className="connection-banner">
+          原执行设备未连接；保留此前记录，不重发消息。
+        </p>
+      )}
+      {(!bound || !bindingRead) && (
+        <div role="status" className="connection-banner">
+          {bindingError ?? (!bindingRead ? "正在核对当前Agent的配置绑定。" : "此Agent尚未选择连接配置。")}
+          <Button
+            htmlType="button"
+            type="tertiary"
+            theme="outline"
+            disabled={!availability.ready}
+            onClick={() => source.configure(agent.id)}
+          >
+            配置 Agent
+          </Button>
+        </div>
+      )}
+      {!engine?.available && (
+        <p role="status" className="connection-banner">
+          此执行设备上的引擎未安装或不可用。
+        </p>
+      )}
+      {conversation.projectId && (
+        <div className="project-context-bar">
+          <span>
+            {workspace.snapshot.projects?.find((value) => value.id === conversation.projectId)?.name ?? "项目会话"}
+          </span>
+          <Button
+            htmlType="button"
+            type="tertiary"
+            theme="borderless"
+            onClick={() => source.project(conversation.projectId!)}
+          >
+            项目概览
+          </Button>
+        </div>
+      )}
+      <div className="conversation-pane-content">
+        <ConversationView
+          bridge={bridge}
+          accessibleName={`${source.label} · ${conversation.title ?? "会话"} · ${conversation.id}`}
+          headingLevel={2}
+          intentClient={registry.get(origin, conversation.id, agent.id, source.label)}
+          agent={agent}
+          conversation={conversation}
+          executions={workspace.snapshot.executions.filter((value) => value.conversationId === conversation.id)}
+          steering={workspace.snapshot.steering.filter((value) => value.conversationId === conversation.id)}
+          pending={workspace.snapshot.pending.filter((value) => value.conversationId === conversation.id)}
+          traceSource={traceSource}
+          traceReady={active && availability.ready}
+          executionOptionsBlocked={options.blocked}
+          executionOptionsControl={
+            optionsClient &&
+            source.preparePresentation && (
+              <ConversationExecutionOptions
+                client={optionsClient}
+                conversationId={conversation.id}
+                active={active}
+                preparePresentation={source.preparePresentation}
+              />
+            )
+          }
+          draft={{
+            text: adapter.quick.messageDraft(adapter.draftInstanceId, conversation.id).text,
+            set: (value) => {
+              const previous = adapter.quick.messageDraft(adapter.draftInstanceId, conversation.id).text;
+              adapter.quick.setSourceMessage(
+                adapter.draftInstanceId,
+                conversation.id,
+                typeof value === "function" ? value(previous) : value,
+              );
+            },
+          }}
+          canSend={active && availability.writable && !!engine?.available && bound && bindingRead}
+          canChangeDirectory={active && availability.writable && !!engine?.capabilities.changeDirectoryInSession}
+          canSteer={!!engine?.nativeSteering}
+          canReconcile={!!engine?.readOnlyReconciliation}
+          agentBlocked={workspace.snapshot.executions.some(
+            (value) => value.agentId === agent.id && value.status === "unknown",
+          )}
+          onChangeDirectory={() => source.chooseDirectory(conversation.id)}
+          workspaceControl={
+            <>
+              <RenameConversation
+                client={adapter.titles}
+                conversation={conversation}
+                ready={active && availability.writable}
+              />
+              {controls}
+            </>
+          }
+        />
+      </div>
+    </div>
+  );
+}

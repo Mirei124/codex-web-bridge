@@ -197,6 +197,7 @@ export function WorkbenchContent({
       )}
       {clientKind === "electron" && mode === "local-server" && <LocalServerPage desktop={desktop} active />}
       <DevicesPage
+        dark={shell.dark}
         requested={deviceRequest}
         onSelectHost={(hostId) => navigate({ kind: "devices", ...context, hostId })}
         onSelectConversation={(hostId, remoteConversationId) => {

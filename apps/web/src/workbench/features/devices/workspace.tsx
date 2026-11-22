@@ -1,5 +1,6 @@
-import { ConversationExecutionOptions, useExecutionOptions } from "../execution-preferences/control";
-import { useId, useState } from "react";
+import { RemoteConversationDock } from "./dock";
+import type { RemotePaneSource } from "./pane-source";
+import { useId, useMemo } from "react";
 import SemiInput from "@douyinfe/semi-ui/lib/es/input";
 import { NavigationFilterDialog } from "../../navigation/filter-dialog";
 import { NavigationFilterSummary } from "../../navigation/filter-summary";
@@ -9,7 +10,6 @@ import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { randomId } from "../../random-id";
 import { RemoteAgentDocuments } from "../agent-documents/remote-page";
-import { ConversationView } from "../conversation";
 import { RemoteCron } from "../cron/remote-page";
 import { RemoteEngineConfigurations } from "../engine-configurations/remote-page";
 import { engineName } from "../engine-label";
@@ -17,19 +17,36 @@ import { RemoteKnowledge } from "../knowledge/remote-page";
 import { PreferencesPage } from "../preferences/page";
 import { RemoteProjects } from "../projects/remote-page";
 import { QuickConversation } from "../quick-conversation/page";
-import { RenameConversation } from "../quick-conversation/titles";
 import { ActivityPanel } from "../requests";
 import { RemoteResources } from "../resources/remote-page";
-import { WorkspaceSidebar } from "../workspace/sidebar";
 import { DirectoryPicker } from "./directory-picker";
 import { useRemoteWorkspaceModel } from "./workspace-model";
 import "./workspace.css";
 export function RemoteWorkspace(props: Parameters<typeof useRemoteWorkspaceModel>[0]) {
+  const owner = props.primaryInstanceId ?? props.client.sources.owner;
+  if (!owner) return <p role="status">正在核对远端所属主 Server。</p>;
+  return (
+    <ScopedRemoteWorkspace
+      key={JSON.stringify([owner, props.workspace.target.hostId, props.workspace.target.instanceId])}
+      {...props}
+      primaryInstanceId={owner}
+    />
+  );
+}
+function ScopedRemoteWorkspace(props: Parameters<typeof useRemoteWorkspaceModel>[0]) {
   return <RemoteWorkspaceView model={useRemoteWorkspaceModel(props)} />;
 }
 
 function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWorkspaceModel> }) {
   const {
+    origin,
+    registry,
+    ioEpoch,
+    dockRequest,
+    chooseDirectory,
+    cancelDirectory,
+    selectDirectory,
+    dark,
     navigationScope,
     navigation,
     navigationLists,
@@ -50,9 +67,6 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     setResourcePicking,
     setEnginePicking,
     projectNonce,
-    directoryEpoch,
-    setDirectoryEpoch,
-    readWorkspace,
     target,
     snapshot,
     directoryChoice,
@@ -61,7 +75,6 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     quickAdapter,
     preferenceState,
     quickState,
-    traceSource,
     agentDocumentsAdapter,
     agentId,
     setAgentId,
@@ -79,13 +92,6 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     requestId,
     bindingDrafts,
     setBindingDrafts,
-    messages,
-    setMessages,
-    sendErrorResets,
-    setSendErrorResets,
-    uncertainSends,
-    setUncertainSends,
-    uncertainSteers,
     formReviewed,
     setFormReviewed,
     uncertainActions,
@@ -96,7 +102,6 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     error,
     setError,
     directoryFor,
-    setDirectoryFor,
     agent,
     conversation,
     engineInfo,
@@ -105,20 +110,54 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     selectAgent,
     begin,
     formAction,
-    conversationBridge,
     activityBridge,
-    setMessage,
-    setSteer,
   } = model;
   const workspaceId = useId();
-  const [workspaceOpen, setWorkspaceOpen] = useState(true);
-  const deviceLabel = client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? target.hostId;
-  const optionsClient = executionPreferencesSources?.get({ kind: "remote", ...target, label: deviceLabel });
-  const options = useExecutionOptions(
-    optionsClient,
-    conversation?.id,
-    agent?.engine,
-    conversation?.executionPreferences,
+  const deviceLabel =
+    client.sources.owner === origin.primaryInstanceId
+      ? (client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? quickAdapter.deviceLabel)
+      : quickAdapter.deviceLabel;
+  const source = useMemo<RemotePaneSource>(
+    () => ({
+      origin,
+      registry,
+      client,
+      workspace,
+      label: deviceLabel,
+      connected,
+      writable: canWrite && !busy && !formBusy && !unknownForm,
+      epoch: ioEpoch,
+      options: executionPreferencesSources,
+      preparePresentation,
+      configure: (id) => {
+        if (formBusy || unknownForm) return;
+        setAgentId(id);
+        begin("agent");
+      },
+      project: (id) => {
+        setProjectRequest({ projectId: id, nonce: ++projectNonce.current });
+        setPanel("projects");
+      },
+      chooseDirectory,
+      cancelDirectory,
+    }),
+    [
+      origin,
+      registry,
+      client,
+      workspace,
+      deviceLabel,
+      connected,
+      canWrite,
+      busy,
+      formBusy,
+      unknownForm,
+      ioEpoch,
+      executionPreferencesSources,
+      preparePresentation,
+      chooseDirectory,
+      cancelDirectory,
+    ],
   );
   const selectedHidden = !!conversation && !navigationLists.conversations.some((value) => value.id === conversation.id);
 
@@ -370,6 +409,14 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           )}
         </div>
       )}
+      <RemoteConversationDock
+        source={source}
+        visible={visible && panel === "conversation" && !requestedGroup?.groupId}
+        dark={dark}
+        navigationToken={dockRequest}
+        selectedConversationId={conversationId}
+        onSelect={setConversationId}
+      />
       <RemoteProjects
         preparePresentation={preparePresentation}
         devices={client}
@@ -604,10 +651,6 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             snapshot={snapshot}
             ready={canWrite && !busy}
             onCreated={(value) => {
-              setMessages((current) => ({
-                ...current,
-                [value.id]: quickAdapter.quick.getState().messages.get(value.id) ?? current[value.id] ?? "",
-              }));
               setAgentId(value.agentId);
               setConversationId(value.id);
               setPanel("conversation");
@@ -620,174 +663,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             onReloadDefaults={() => quickAdapter.preferences.readDefaults()}
           />
         </>
-      ) : conversation && agent ? (
-        <>
-          <RenameConversation client={quickAdapter.titles} conversation={conversation} ready={canWrite && !busy} />
-          {!workspace.bindings[agent.id] && (
-            <div className="connection-banner" role="status">
-              此 Agent 尚未选择连接配置。
-              <Button type="button" variant="outline" onClick={() => begin("agent")}>
-                配置 Agent
-              </Button>
-            </div>
-          )}
-          {unavailable && (
-            <p role="status" className="connection-banner">
-              此执行设备上的 {engineName(agent.engine)} 未安装或不可用。
-            </p>
-          )}
-          {snapshot.executions.some(
-            (value) => uncertainActions[value.id] && !["completed", "failed", "cancelled"].includes(value.status),
-          ) && (
-            <p role="alert" className="connection-banner">
-              执行操作的响应未确认。请重新连接核对状态；当前不重复发出停止或核对指令。
-            </p>
-          )}
-          {uncertainSends[conversation.id] && (
-            <div role="alert" className="connection-banner">
-              <div>
-                <p>发送结果未确认，请重新连接后核对会话，不能重复发送：{uncertainSends[conversation.id].input}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    const item = uncertainSends[conversation.id];
-                    setSendErrorResets((values) => ({
-                      ...values,
-                      [conversation.id]: (values[conversation.id] ?? 0) + 1,
-                    }));
-                    setMessages((values) => ({
-                      ...values,
-                      [conversation.id]: values[conversation.id] === item.input ? "" : (values[conversation.id] ?? ""),
-                    }));
-                    setUncertainSends((values) => {
-                      const next = { ...values };
-                      delete next[conversation.id];
-                      return next;
-                    });
-                  }}
-                >
-                  不再重发此条，继续会话
-                </Button>
-              </div>
-            </div>
-          )}
-          {conversation.projectId && (
-            <div className="project-context-bar">
-              <span>
-                {snapshot.projects?.find((project) => project.id === conversation.projectId)?.name ?? "项目会话"}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setProjectRequest({ projectId: conversation.projectId, nonce: ++projectNonce.current });
-                  setPanel("projects");
-                }}
-              >
-                项目概览
-              </Button>
-            </div>
-          )}
-          <div
-            className={`conversation-layout remote-conversation-layout has-file-workspace ${workspaceOpen ? "" : "workspace-collapsed"}`}
-          >
-            <ConversationView
-              key={conversation.id}
-              executionOptionsBlocked={options.blocked}
-              executionOptionsControl={
-                optionsClient &&
-                preparePresentation && (
-                  <ConversationExecutionOptions
-                    client={optionsClient}
-                    conversationId={conversation.id}
-                    active={visible}
-                    preparePresentation={preparePresentation}
-                  />
-                )
-              }
-              traceSource={traceSource}
-              traceReady={visible && connected}
-              pending={snapshot.pending.filter((request) => request.conversationId === conversation.id)}
-              workspaceControl={
-                <Button
-                  type="button"
-                  variant="outline"
-                  id={`${workspaceId}-control`}
-                  aria-expanded={workspaceOpen}
-                  aria-controls={workspaceOpen ? `${workspaceId}-panel` : undefined}
-                  onClick={() => setWorkspaceOpen((value) => !value)}
-                >
-                  工作区
-                  {snapshot.pending.some(
-                    (request) => request.conversationId === conversation.id && request.state === "pending",
-                  )
-                    ? ` · 待处理 ${snapshot.pending.filter((request) => request.conversationId === conversation.id && request.state === "pending").length}`
-                    : ""}
-                </Button>
-              }
-              bridge={conversationBridge}
-              agent={agent}
-              conversation={conversation}
-              executions={snapshot.executions.filter((value) => value.conversationId === conversation.id)}
-              steering={snapshot.steering.filter((value) => value.conversationId === conversation.id)}
-              canSend={canWrite && !unavailable && !!workspace.bindings[agent.id] && !uncertainSends[conversation.id]}
-              canChangeDirectory={canWrite && !unavailable && !!engineInfo?.capabilities.changeDirectoryInSession}
-              canSteer={!!engineInfo?.nativeSteering}
-              canReconcile={!!engineInfo?.readOnlyReconciliation}
-              agentBlocked={snapshot.executions.some(
-                (value) => value.agentId === agent.id && value.status === "unknown",
-              )}
-              headingLevel={2}
-              sendErrorResetKey={sendErrorResets[conversation.id] ?? 0}
-              draft={{
-                text: messages[conversation.id] ?? quickState.messages.get(conversation.id) ?? "",
-                set: setMessage,
-              }}
-              steeringDraft={{ value: uncertainSteers[conversation.id], set: setSteer }}
-              onChangeDirectory={async () => {
-                setDirectoryFor(conversation.id);
-              }}
-            />
-            {workspaceOpen && (
-              <WorkspaceSidebar
-                bridge={client.bridge}
-                target={{ conversationId: conversation.id, remote: target }}
-                cwd={conversation.cwd}
-                sequence={snapshot.sequence}
-                generation={connectionGeneration + directoryEpoch}
-                ready={connected && visible}
-                gate={readWorkspace}
-                pendingCount={
-                  snapshot.pending.filter(
-                    (request) => request.conversationId === conversation.id && request.state === "pending",
-                  ).length
-                }
-                id={`${workspaceId}-panel`}
-                controlId={`${workspaceId}-control`}
-                onClose={() => setWorkspaceOpen(false)}
-                activity={
-                  <ActivityPanel
-                    disabled={
-                      !canWrite ||
-                      snapshot.executions.some(
-                        (value) =>
-                          uncertainActions[value.id] && !["completed", "failed", "cancelled"].includes(value.status),
-                      )
-                    }
-                    bridge={activityBridge}
-                    conversations={snapshot.conversations}
-                    canReconcile={!!engineInfo?.readOnlyReconciliation}
-                    executions={snapshot.executions.filter((value) => value.agentId === agent.id)}
-                    requests={snapshot.pending.filter((value) => value.conversationId === conversation.id)}
-                  />
-                }
-              />
-            )}
-          </div>
-        </>
-      ) : (
+      ) : panel === "conversation" && snapshot.agents.length > 0 ? null : (
         <section className="remote-empty">
           <h2>{snapshot.agents.length ? "选择远端会话" : "在此设备开始工作"}</h2>
           <p>先创建连接配置与 Agent，再直接发送首条消息开启会话。所有执行与记录保存在此设备。</p>
@@ -850,7 +726,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             })}
         </section>
       )}
-      {quickPicking && connected && (
+      {quickPicking && connected && visible && (
         <DirectoryPicker
           key={`${target.instanceId}:${connectionGeneration}:quick`}
           client={client}
@@ -867,29 +743,14 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           }}
         />
       )}
-      {directoryFor && connected && (
+      {directoryFor && connected && visible && (
         <DirectoryPicker
-          key={`${target.instanceId}:${directoryFor}`}
+          key={`${origin.primaryInstanceId}:${target.instanceId}:${directoryFor.nonce}:${ioEpoch}`}
           client={client}
           target={target}
-          onClose={() => setDirectoryFor(undefined)}
-          onSelect={(value) => {
-            const destination = directoryFor;
-            setDirectoryFor(undefined);
-            setFormBusy(true);
-            void client
-              .mutation(target, () =>
-                client.bridge.changeRemoteDirectory({
-                  ...target,
-                  requestId: randomId(),
-                  conversationId: destination,
-                  selectionId: value.selectionId,
-                }),
-              )
-              .then(() => setDirectoryEpoch((value) => value + 1))
-              .catch((failure) => setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。")))
-              .finally(() => setFormBusy(false));
-          }}
+          scope={directoryFor.scope}
+          onClose={() => cancelDirectory()}
+          onSelect={(selection) => selectDirectory(directoryFor, selection)}
         />
       )}
     </div>

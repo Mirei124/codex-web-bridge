@@ -1,23 +1,15 @@
+import { remotePaneRegistry, type RemotePaneOrigin } from "../conversation/remote-panes";
+import { beforeRemoteDispatch, type RemoteSourceScope } from "./source-scope";
 import type { ExecutionPreferencesSources } from "../execution-preferences/sources";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { RemoteDirectorySelection, StoredExecution, StoredSteering } from "@cwb/runtime-core";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import type { RemoteDirectorySelection, StoredExecution } from "@cwb/runtime-core";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { errorMessage } from "../../client";
 import { deriveNavigationLists } from "../../navigation/filters";
 import { useNavigationFilters } from "../../navigation/use-filters";
 import { randomId } from "../../random-id";
 import { RemoteAgentDocumentsAdapter } from "../agent-documents/remote";
 import { type ProjectRequest } from "../projects/remote-page";
-import { remoteTraceSource } from "../traces/sources";
 import { knownRejection, type DevicesClient, type DeviceWorkspace } from "./client";
 type Panel =
   | "conversation"
@@ -30,10 +22,6 @@ type Panel =
   | "engine-configurations"
   | "cron"
   | "preferences";
-interface Unconfirmed {
-  input: string;
-  id: string;
-}
 export function useRemoteWorkspaceModel({
   client,
   workspace,
@@ -47,7 +35,11 @@ export function useRemoteWorkspaceModel({
   visible = true,
   preparePresentation,
   executionPreferencesSources,
+  primaryInstanceId = client.sources.owner,
+  dark = false,
 }: {
+  primaryInstanceId?: string;
+  dark?: boolean;
   preparePresentation?: () => Promise<() => void>;
   executionPreferencesSources?: ExecutionPreferencesSources;
   client: DevicesClient;
@@ -62,16 +54,26 @@ export function useRemoteWorkspaceModel({
   requestedGroup?: { conversationId?: string; groupName?: string; groupId?: string; nonce: number };
 }) {
   const groupActivity = useRef<HTMLElement>(null);
+  const [origin] = useState<RemotePaneOrigin>(() => {
+    if (!primaryInstanceId) throw Error("主 Server 来源尚未读取。");
+    return Object.freeze({
+      primaryInstanceId,
+      hostId: workspace.target.hostId,
+      instanceId: workspace.target.instanceId,
+    });
+  });
+  const registry = useMemo(() => remotePaneRegistry(client), [client]);
+  const ioEpoch = JSON.stringify([
+    client.sources.primaryEpoch,
+    connectionGeneration,
+    client.sources.remoteEpoch(origin.hostId),
+  ]);
+  const [dockRequest, setDockRequest] = useState<{ conversationId?: string; nonce: number }>({ nonce: 0 });
   const [projectRequest, setProjectRequest] = useState<ProjectRequest>(),
     [projectPicking, setProjectPicking] = useState(false);
   const [resourcePicking, setResourcePicking] = useState(false);
   const [enginePicking, setEnginePicking] = useState(false);
   const projectNonce = useRef(0);
-  const [directoryEpoch, setDirectoryEpoch] = useState(0);
-  const readWorkspace = useCallback(
-    <T>(work: () => Promise<T>) => client.workspaceRead(workspace.target.hostId, work),
-    [client, workspace.target.hostId],
-  );
   useEffect(() => {
     if (visible && requestedGroup?.conversationId && requestedGroup.groupId) {
       groupActivity.current?.scrollIntoView?.({ block: "start" });
@@ -88,7 +90,10 @@ export function useRemoteWorkspaceModel({
 
   const directoryChoice = useRef<((value?: RemoteDirectorySelection) => void) | undefined>(undefined);
   const [quickPicking, setQuickPicking] = useState(false);
-  const quickAdapter = useMemo(() => client.quickAdapter(target), [client, target.hostId, target.instanceId]);
+  const quickAdapter = useMemo(
+    () => client.quickAdapter(target, undefined, origin.primaryInstanceId),
+    [client, origin],
+  );
   useEffect(() => {
     if (visible && connected)
       quickAdapter.setChoose(
@@ -128,18 +133,6 @@ export function useRemoteWorkspaceModel({
       setQuickPicking(false);
     }
   }, [visible]);
-  const traceConnection = useRef({ connected, generation: connectionGeneration });
-  traceConnection.current = { connected, generation: connectionGeneration };
-  const traceSource = useMemo(
-    () =>
-      remoteTraceSource(
-        client.bridge,
-        target,
-        () => traceConnection.current.connected && traceConnection.current.generation === connectionGeneration,
-        readWorkspace,
-      ),
-    [client, target.hostId, target.instanceId, connectionGeneration, readWorkspace],
-  );
   const agentDocumentsAdapter = useMemo(
     () => new RemoteAgentDocumentsAdapter(client, target),
     [client, target.hostId, target.instanceId],
@@ -152,13 +145,14 @@ export function useRemoteWorkspaceModel({
     if (id && !selected) return;
     if (selected) setAgentId(selected.agentId);
     setConversationIdState(id);
+    setDockRequest((previous) => ({ conversationId: id, nonce: previous.nonce + 1 }));
     onSelectConversation?.(id);
   };
   const appliedRoute = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!visible || !requestedGroup) return;
     const requested = requestedGroup.conversationId;
-    const key = `${requestedGroup.groupId ?? ""}:${requested ?? ""}`;
+    const key = `${requestedGroup.groupId ?? ""}:${requested ?? ""}:${requestedGroup.nonce}`;
     if (appliedRoute.current === key) return;
     if (requestedGroup.groupId) {
       appliedRoute.current = key;
@@ -169,6 +163,7 @@ export function useRemoteWorkspaceModel({
     appliedRoute.current = key;
     if (value) setAgentId(value.agentId);
     setConversationIdState(value?.id);
+    setDockRequest((previous) => ({ conversationId: value?.id, nonce: previous.nonce + 1 }));
     setPanel("conversation");
   }, [requestedGroup, visible, snapshot.conversations]);
   const [quickDraftKey, setQuickDraftKey] = useState("private");
@@ -190,16 +185,82 @@ export function useRemoteWorkspaceModel({
   const [newId, setNewId] = useState(() => randomId());
   const [requestId, setRequestId] = useState(() => randomId());
   const [bindingDrafts, setBindingDrafts] = useState<Record<string, string>>({});
-  const [messages, setMessages] = useState<Record<string, string>>({});
-  const [sendErrorResets, setSendErrorResets] = useState<Record<string, number>>({});
-  const [uncertainSends, setUncertainSends] = useState<Record<string, Unconfirmed>>({});
-  const [uncertainSteers, setUncertainSteers] = useState<Record<string, Unconfirmed | undefined>>({});
   const [formReviewed, setFormReviewed] = useState(false);
   const [uncertainActions, setUncertainActions] = useState<Record<string, boolean>>({});
   const [unknownForm, setUnknownForm] = useState(false);
   const [formBusy, setFormBusy] = useState(false),
     [error, setError] = useState<string>();
-  const [directoryFor, setDirectoryFor] = useState<string>();
+  type DirectoryIntent = {
+    conversationId: string;
+    nonce: number;
+    scope: RemoteSourceScope;
+    resolve(): void;
+    reject(error: unknown): void;
+    dispatched: boolean;
+  };
+  const [directoryFor, setDirectoryFor] = useState<DirectoryIntent>();
+  const directoryIntent = useRef<DirectoryIntent | undefined>(undefined);
+  const directorySerial = useRef(0);
+  const cancelDirectory = (conversationId?: string) => {
+    const intent = directoryIntent.current;
+    if (conversationId && intent?.conversationId !== conversationId) return;
+    directoryIntent.current = undefined;
+    setDirectoryFor(undefined);
+    if (intent && !intent.dispatched) intent.resolve();
+  };
+  const chooseDirectory = (conversationId: string) =>
+    new Promise<void>((resolve, reject) => {
+      try {
+        if (origin.primaryInstanceId !== client.sources.owner) throw beforeRemoteDispatch("目录选择来源已经变化。");
+        const scope = client.sources.capture(target, true);
+        cancelDirectory();
+        const intent = { conversationId, nonce: ++directorySerial.current, scope, resolve, reject, dispatched: false };
+        directoryIntent.current = intent;
+        setDirectoryFor(intent);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  const selectDirectory = (original: DirectoryIntent, selection: RemoteDirectorySelection) => {
+    const intent = directoryIntent.current;
+    if (!intent || intent !== original || intent.nonce !== original.nonce || intent.dispatched) return;
+    setDirectoryFor(undefined);
+    try {
+      client.sources.assert(intent.scope, true);
+      if (
+        selection.hostId !== origin.hostId ||
+        selection.instanceId !== origin.instanceId ||
+        !Number.isFinite(Date.parse(selection.expiresAt)) ||
+        Date.parse(selection.expiresAt) <= Date.now()
+      )
+        throw beforeRemoteDispatch("目录授权不属于原设备或已经过期。");
+      intent.dispatched = true;
+      const requestId = randomId();
+      void client
+        .mutation(
+          target,
+          () =>
+            client.bridge.changeRemoteDirectory({
+              ...target,
+              requestId,
+              conversationId: intent.conversationId,
+              selectionId: selection.selectionId,
+            }),
+          { requestId, action: "changeDirectory" },
+          intent.scope,
+        )
+        .then(
+          () => intent.resolve(),
+          (error) => intent.reject(error),
+        )
+        .finally(() => {
+          if (directoryIntent.current === intent) directoryIntent.current = undefined;
+        });
+    } catch (error) {
+      directoryIntent.current = undefined;
+      intent.reject(error);
+    }
+  };
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -214,12 +275,18 @@ export function useRemoteWorkspaceModel({
   // Grants belong to a transport generation: disconnect always invalidates a selected receipt.
   useEffect(() => {
     if (!connected) {
-      setDirectoryFor(undefined);
+      cancelDirectory();
     }
   }, [connected]);
   useEffect(() => {
-    setDirectoryFor(undefined);
-  }, [connectionGeneration]);
+    cancelDirectory();
+  }, [ioEpoch]);
+  useEffect(() => {
+    if (!visible) cancelDirectory();
+    return () => {
+      cancelDirectory();
+    };
+  }, [visible]);
   const agent = snapshot.agents.find((value) => value.id === agentId);
   const conversation = snapshot.conversations.find(
     (value) => !value.purpose && value.id === conversationId && value.agentId === agentId,
@@ -281,39 +348,6 @@ export function useRemoteWorkspaceModel({
     }
     return value ?? client.run(target.hostId, () => client.bridge.remoteExecution({ ...target, executionId: id }));
   };
-  const conversationBridge = useMemo(
-    () => ({
-      snapshot: async () => {
-        const result = await client.run(target.hostId, () => client.bridge.remoteSnapshot(target));
-        return result.snapshot;
-      },
-      sendMessage: async (input: Parameters<DesktopBridge["sendMessage"]>[0]) => {
-        try {
-          return await client.mutation(target, () =>
-            client.bridge.sendRemoteMessage({ ...target, requestId: input.id, execution: input }),
-          );
-        } catch (failure) {
-          if (!knownRejection(failure) && mounted.current)
-            setUncertainSends((values) => ({
-              ...values,
-              [input.conversationId]: { input: input.input, id: input.id },
-            }));
-          throw failure;
-        }
-      },
-      steerMessage: async (steering: Parameters<DesktopBridge["steerMessage"]>[0]): Promise<StoredSteering> => {
-        const result = await client.mutation(target, () =>
-          client.bridge.steerRemoteMessage({ ...target, requestId: steering.id, steering }),
-        );
-        if (result) return result;
-        const latest = await client.run(target.hostId, () => client.bridge.remoteSnapshot(target));
-        const stored = latest.snapshot.steering.find((item) => item.id === steering.id);
-        if (!stored) throw new Error("追加记录尚未确认，请先核对，不能重复提交。");
-        return stored;
-      },
-    }),
-    [client, target.hostId, target.instanceId],
-  );
   const activityBridge = {
     respond: async (response: Parameters<DesktopBridge["respond"]>[0]) => {
       await client.mutation(target, () => client.bridge.respondRemote({ ...target, requestId: randomId(), response }));
@@ -321,24 +355,16 @@ export function useRemoteWorkspaceModel({
     cancelExecution: (id: string) => checkedExecution(id, "cancel"),
     reconcileExecution: (id: string) => checkedExecution(id, "reconcile"),
   };
-  const setMessage: Dispatch<SetStateAction<string>> = (value) => {
-    if (!conversation) return;
-    const id = conversation.id;
-    setMessages((current) => ({
-      ...current,
-      [id]:
-        typeof value === "function"
-          ? value(current[id] ?? quickAdapter.quick.getState().messages.get(id) ?? "")
-          : value,
-    }));
-  };
-  const setSteer: Dispatch<SetStateAction<Unconfirmed | undefined>> = (value) => {
-    if (!conversation) return;
-    const id = conversation.id;
-    setUncertainSteers((current) => ({ ...current, [id]: typeof value === "function" ? value(current[id]) : value }));
-  };
 
   return {
+    origin,
+    registry,
+    ioEpoch,
+    dockRequest,
+    chooseDirectory,
+    cancelDirectory,
+    selectDirectory,
+    dark,
     navigationScope,
     navigation,
     navigationLists,
@@ -359,9 +385,6 @@ export function useRemoteWorkspaceModel({
     setResourcePicking,
     setEnginePicking,
     projectNonce,
-    directoryEpoch,
-    setDirectoryEpoch,
-    readWorkspace,
     target,
     snapshot,
     directoryChoice,
@@ -370,7 +393,6 @@ export function useRemoteWorkspaceModel({
     quickAdapter,
     preferenceState,
     quickState,
-    traceSource,
     agentDocumentsAdapter,
     agentId,
     setAgentId,
@@ -388,13 +410,6 @@ export function useRemoteWorkspaceModel({
     requestId,
     bindingDrafts,
     setBindingDrafts,
-    messages,
-    setMessages,
-    sendErrorResets,
-    setSendErrorResets,
-    uncertainSends,
-    setUncertainSends,
-    uncertainSteers,
     formReviewed,
     setFormReviewed,
     uncertainActions,
@@ -405,7 +420,6 @@ export function useRemoteWorkspaceModel({
     error,
     setError,
     directoryFor,
-    setDirectoryFor,
     agent,
     conversation,
     engineInfo,
@@ -414,9 +428,6 @@ export function useRemoteWorkspaceModel({
     selectAgent,
     begin,
     formAction,
-    conversationBridge,
     activityBridge,
-    setMessage,
-    setSteer,
   };
 }

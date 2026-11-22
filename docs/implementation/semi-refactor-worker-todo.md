@@ -199,3 +199,6 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 - B3a已提交 `fee959e`，format与13 workspace类型检查全绿；root独立基础门禁验证通过。B3b共享dock视图/显式remote pane实现中，activity unknown驻留仍在本批接线范围，未提前验收。
 
 - B3b.1共享抽取就绪：ConversationDockModel/View + Presentation复用，primary保留薄源/route/factory组合，CSS与jsdom限定改为共享dock类。主UI3/model3/Workbench16/设置接线2合计24项绿，tsc绿；root独立主UI3/model3绿。下一步远端显式pane与activity unknown驻留接线，未完成B3整体验收。
+
+- B3b共享抽取已提交 `a0de945`；显式remote会话/四类workspace pane、原来源目录nonce/hidden屏障、驻留生命周期/审批unknown与全局archive均已实现，root最终实际UI验收仍pending，未勾B3整体。完整Web101文件523项exit0；后增recovery管理UI后dock3/navigation5/archive1共9项与fresh tsc exit0，root独立9项通过。动作token/原target3项亦独立绿。详细失败分类和范围见semi-b3-validation.md。
+- B3c真实primary+双worker HTTP fixture已就绪 `/tmp/cwb-worker-b3`（19030–19034），各worker两普通会话、同Agent/conversation IDs、区别文件/真实Git历史。root正在独立双pane/源隔离/丢ACK验收；final UI构建中，未重启Dashboard、未清理fixture，未声称原生OS或B4完成。

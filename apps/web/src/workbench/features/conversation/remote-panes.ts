@@ -1,3 +1,4 @@
+import { RemoteExecutionActions } from "./remote-actions";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import { IntentStore } from "../../store/intent-store";
 import { ConversationPaneClient } from "./pane-client";
@@ -11,8 +12,10 @@ export class RemoteConversationPanes extends IntentStore<{ revision: number }> {
   protected state = { revision: 0 };
   private clients = new Map<string, ConversationPaneClient>();
   private epochs = new Map<string, { marker: string; epoch: number }>();
+  readonly actions: RemoteExecutionActions;
   constructor(readonly devices: DevicesClient) {
     super();
+    this.actions = new RemoteExecutionActions(devices, (origin, work) => this.read(origin, work));
     devices.subscribe(this.sync);
   }
   private connection(client: ConversationPaneClient) {
@@ -43,6 +46,17 @@ export class RemoteConversationPanes extends IntentStore<{ revision: number }> {
       client.connect(state.connected, state.epoch);
     }
   };
+  async read<T>(origin: RemotePaneOrigin, work: () => Promise<T>) {
+    if (origin.primaryInstanceId !== this.devices.sources.owner)
+      throw Error("原来源属于其他主 Server，不能借当前来源核对。");
+    const scope = this.devices.sources.capture({ hostId: origin.hostId, instanceId: origin.instanceId }, false);
+    return this.devices.workspaceRead(origin.hostId, async () => {
+      this.devices.sources.assert(scope, true);
+      const value = await work();
+      this.devices.sources.assert(scope);
+      return value;
+    });
+  }
   get(origin: RemotePaneOrigin, conversationId: string, agentId: string, label: string) {
     const { primaryInstanceId, ...target } = origin;
     if (!primaryInstanceId) throw Error("主 Server 来源尚未读取，不能建立远端消息意图。");
@@ -127,4 +141,11 @@ export class RemoteConversationPanes extends IntentStore<{ revision: number }> {
   all() {
     return [...this.clients.values()];
   }
+}
+
+const registries = new WeakMap<DevicesClient, RemoteConversationPanes>();
+export function remotePaneRegistry(devices: DevicesClient) {
+  let registry = registries.get(devices);
+  if (!registry) registries.set(devices, (registry = new RemoteConversationPanes(devices)));
+  return registry;
 }

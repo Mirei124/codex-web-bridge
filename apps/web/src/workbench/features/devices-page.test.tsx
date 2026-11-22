@@ -268,6 +268,7 @@ describe("remote device workbench", () => {
       operation: { ...operation("unknown", input.requestId), action: "sendMessage" },
       state: connected,
     }));
+    bridge.remoteAgentEngineConfiguration.mockResolvedValue({ agentId: "agent", configurationId: "configuration" });
     render(
       <RemoteWorkspace
         client={client}
@@ -282,17 +283,16 @@ describe("remote device workbench", () => {
     fireEvent.change(screen.getByLabelText("远端 Agent"), { target: { value: "agent" } });
     fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: "conversation" } });
     fireEvent.change(screen.getByLabelText("消息"), { target: { value: "不可重复的提问" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeDisabled());
-    await screen.findByText("操作结果未确认。请重新连接并只读核对，不要重复提交。");
-    expect(screen.getByRole("region", { name: "会话消息" })).toHaveAttribute("tabindex", "0");
+    await screen.findByText("发送原请求结果待核对；不会自动重发。");
+    expect(screen.getByRole("region", { name: /会话消息/ })).toHaveAttribute("tabindex", "0");
     expect(screen.getByLabelText("消息")).toHaveValue("不可重复的提问");
     expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "不再重发此条，继续会话" }));
+    fireEvent.click(screen.getByRole("button", { name: "不再重发此条，继续" }));
     expect(screen.getByLabelText("消息")).toHaveValue("");
-    await waitFor(() =>
-      expect(screen.queryByText("操作结果未确认。请重新连接并只读核对，不要重复提交。")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByText("发送原请求结果待核对；不会自动重发。")).not.toBeInTheDocument());
     expect(bridge.sendRemoteMessage).toHaveBeenCalledTimes(1);
     expect(client.getSnapshot().mutations.host[0].state).toBe("unknown");
   });
