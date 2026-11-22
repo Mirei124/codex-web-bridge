@@ -54,7 +54,7 @@ QuickClient缓存各instance草稿/原proof，未知写不随切换丢失；init
 
 Claude model格式抽共享helper，与既有native/profile规则一致。E3a把非法格式前移到保存/首发前422，不启动CLI、不增加execution；原E2测试对应改为更早拒绝（E2当时的execution-failed证据属于0e5f32b历史）。Codex不套profile导入regex，继续支持目录外ID与slash。前端相关22项、模型/Server相关28项与Web类型检查绿；root独立客户端17+helper/API/Claude14通过。生产Popover/发送gate/旧scope可见入口与真实Dashboard验收仍待E3b，不声称E3完成。
 
-## E3b 菜单与生产接线 checkpoint（整体独立验收待收尾）
+## E3b 菜单与生产接线 checkpoint（root独立验收完成）
 
 普通会话与 Quick 首发发送按钮左侧接共享 Semi Popover。完整候选独立 Apply；普通会话只保存设置，Quick 仅更新将随原首发事务提交的组合，不触发外层 composer submit。Claude 使用既有安全 model 格式、effort 不开放。未知保存阻止 send/steer，正文仍可编辑；原 scope 设置与首发 proof 在常驻 Archives 可见，离线明确返回原来源核对，不由新设备代查或重发。
 
@@ -67,12 +67,22 @@ Claude model格式抽共享helper，与既有native/profile规则一致。E3a把
 - 新远端生产菜单1：固定 host/instance 保存、主端无写、零 send、hidden 移除 portal/释放 cover。Quick Page6含新组合 UI：Apply 不调用 first/save/send，发送时原 intent 包含 custom/model+high。
 - Popover6：await/迟到释放、onOpen 异常释放、IME/外层 form 隔离、invalid 模型关联错误与焦点、Select Escape 层级、closed metadata/open option ID 保留。Sources2及原 client6通过；Web类型检查通过。
 - root独立新菜单/生产/Quick相关15项通过，并在19003真实 Dashboard/primary/两HTTP worker 操作：主 custom/root-model 与 workerA custom/remote-a-model 独立，只有对应 preferences POST，workerB 无写、三原任务仍 fixture-model/low、cancel0、errors空。
-- root实际360浅深检查无横溢；Escape回齿轮、Select第一次Escape不关dialog；菜单axe violations0，incomplete已人工核查。深色 hints rgb(169,174,184) 对 bg rgb(32,34,38) 对比7.16；浅色 hints对白达标。
+- root实际截图为浅色1280、旧背景版深色360及修正版深色1280；未实测360浅色。已测视口无横溢；Escape回齿轮、Select第一次Escape不关dialog；修正版浅深1280菜单axe violations0，incomplete已人工核查。深色 hints rgb(169,174,184) 对 bg rgb(32,34,38) 对比7.16；浅色 hints对白达标。
 
 隔离数据 `/tmp/cwb-semi-e3`，Dashboard19003口令仅在 `dashboard-password`，IDs在 `ids.json`、remote targets在 `targets.json`；`node /tmp/cwb-semi-e3/metrics.mjs`只读真实SQLite及HTTP日志。供应商执行受控，无真实用户token；SSH管理受控，实际业务读写走本机真实HTTP，不冒充真实SSH。
 
 补充队列/丢ACK fixture 在19004/19005，独立数据 `queue`、口令 `queue/dashboard-password`，控制 `node /tmp/cwb-semi-e3/control.mjs metrics|arm|complete-running|complete EXECUTION_ID`。arm使下次设置已提交后丢ACK，complete为正常受控完成，不调用cancel。首个补充启动误设worker，Dashboard按既有边界409拒绝；旧任务正常completed、进程关闭后目录保留 `queue-worker-failed`，新primary使用全新ID重建。只在真实HTTP200与口令文件存在后再次交root；此修正仅测试fixture，不改产品角色校验。
 
-原生OS遮挡及整体U2/U3/U4不属于此checkpoint的完成声明；最终队列/unknown独立操作结果另补，master仅root维护。
+原生OS遮挡及整体U2/U3/U4不属于此checkpoint的完成声明；本批队列/unknown独立操作结果见下，master仅root维护。
 
 最终冻结源码私有构建 `/tmp/cwb-semi-s1/e3-menu-checkpoint` 通过：642项源输入、32项资产，原始声明与notices验证25个依赖；Semi ui/icons/foundation均2.105.0/MIT。先前build后继续修改源码，collectNotices曾按设计拒绝“source changed after UI compilation”；最终重新从当前源码完整构建后验证通过，未沿用旧provenance。Web最终类型及相关格式/diff检查通过。
+
+### E3b root独立队列、丢ACK与收尾记录
+
+19005真实Dashboard发送后，任务 `82c613e8-6252-4bd8-9112-4c14b7d32d95` 处于queued且无effective快照；随后菜单保存 `custom/queued-after-send`。该次effort仍继承low，CLI定位high失败未选中，不记作high验收。正常完成前置任务后，实际prepareLaunch与持久effective均为新model、low、preferencesRevision1；前置任务保持原fixture-model/low并completed，cancel0。这证明菜单保存影响已入队但尚未启动的消息。
+
+Unknown会话用两个独立原请求分别在真实设置成功提交后丢ACK。即使SSE已读到新model，UI仍显示unknown并禁止发送；第二次明确读取可见textarea ref，`ROOT exact textarea draft`仍保留且enabled。读取各自原receipt后恢复发送，草稿不变；早先querySelector命中隐藏resident输入的观察不作为草稿证据。真实HTTP日志共POST executions2（前置1+UI1）、POST preferences3（queue1+unknown2）；原receipt `7d1415d1-6606-4158-9415-0f2df8f0b589` 与 `3be91c71-5f88-428c-b3e3-5700e521cb75` 各GET1，无重复保存。root另独立重跑Archives2通过。
+
+按root收尾指令，补充任务已通过fixture正常完成接口结束，最终两个任务均completed、cancelCalls0。随后仅关闭本批server/dashboard/queue-server/queue-dashboard四个已校验cmdline的进程，逐一确认退出，并连接核查19000–19005六端口均ECONNREFUSED；三个原Server任务最终也均completed、HTTP cancelRequests0。关闭实现者专用浏览器session `semi-e3`，未操作root或更早测试环境。
+
+本批生成的Dashboard口令、primary/两worker token、补充queue token及失败worker代token文件均已删除。无密证据保留于 `/tmp/cwb-semi-e3/metrics-evidence.json`、`queue/metrics-final.json`、`cleanup-evidence.json`，截图及数据库保留供追溯；上述HTTP入口现已关闭，旧控制脚本不能继续作为在线入口使用。此收尾没有新增生产代码。
