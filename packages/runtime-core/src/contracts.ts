@@ -43,6 +43,7 @@ export interface Conversation {
   /** Optional organizational membership; changing a project's defaults does not change this cwd. */
   readonly projectId?: string;
   readonly cwd: string;
+  readonly executionPreferences?: import("./execution-preferences.js").ConversationExecutionPreferences;
   readonly title?: string;
   readonly titleRevision?: number;
   readonly titleSource?: "provisional" | "automatic" | "manual";

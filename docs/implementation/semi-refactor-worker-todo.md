@@ -101,3 +101,12 @@ U6c实施中（root验收pending）：
 U6c前置弹层门禁小批：共享NavigationFilterDialog支持active=false时卸载弹层子树，复用原cleanup释放cover/隔离迟到prepare，不重建workspace。6项dialog测试通过（含已打开Select后隐藏、在途hide后隐藏）；生产远端active接线及root独立验收pending。
 
 U6c集成已实现，交root独立验收pending：remote默认当前设备普通会话全量/独立Agent-project-search，项目group/status；主远端共用summary与scope Modal，生产await同一cover、隐藏只清弹层。跨Agent同步固定上下文，按连接代清filter但保留resident drafts/unknown；project独立读取/手动刷新空态修正。全Web426/83绿，fresh632/31/25与notices绿；真实primary+两worker HTTP、同ID隔离/草稿恢复、running任务筛选不动、浅深360长摘要无溢出/axe0证据见semi-u6-validation。root尚未验收集成，nativeOS/真实SSH不宣称通过；model协议未动。
+
+E1/E2已获root实施范围批准（root验收pending，E3不编码）：
+
+- [x] E1a共享完整偏好/历史receipt契约、独立SQLite ledger；CAS更新与conversation.updated/receipt同事务，7项契约/ledger相关测试通过，root独立验收pending，尚未开放API。
+- [ ] E1b抽首发为独立模块；initialExecutionPreferences原子初值与原proof；普通send不扩、专属group拒绝；同步core内存projection，偏好保存后目录、人工/自动title更新均保留。
+- [ ] E1c主/远端API、contracts/host/broker固定白名单与400/409/422分类；unknown仅查receipt，实际HTTP未知字段回归；四个冻结大文件净缩小。
+- [ ] E2a首次startDurable最新偏好/latest profile冻结最终model/effort策略，内存effective overlay保留原profile身份/credentials，retry复用原快照；Claude effort明确拒绝。
+- [ ] E2b默认effort首次turn前解析/持久一次，持久失败零turn；queued后偏好/profile改动、started retry旧值、恢复paused/unknown不重放与目录保留回归。
+- [ ] 每独立绿批小提交；提供相关/真实HTTP测试证据供root独立验收。无model目录探测进程、无白名单禁自定义model、不改串行/lifecycle/fence/retry预算。

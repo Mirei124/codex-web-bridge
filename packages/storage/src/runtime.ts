@@ -12,6 +12,7 @@ import type {
   StoredSteering,
   AgentResourceSelection,
 } from "@cwb/runtime-core";
+import { ExecutionPreferencesLedger } from "./execution-preferences.js";
 import { GroupLedger } from "./groups.js";
 import { BrowserLedger } from "./browsers.js";
 import { ProjectLedger } from "./projects.js";
@@ -22,6 +23,7 @@ export { tracePrefix } from "./traces.js";
 /** Runtime tables and durable ledgers share one SQLite connection. */
 export class RuntimeStorage {
   private readonly storage: SqliteDatabase;
+  readonly executionPreferences: ExecutionPreferencesLedger;
   readonly groups: GroupLedger;
   readonly browsers: BrowserLedger;
   readonly projects: ProjectLedger;
@@ -58,6 +60,12 @@ export class RuntimeStorage {
         this.storage.db,
         (operation) => this.transaction(operation),
         (event) => this.event(event),
+      );
+      this.executionPreferences = new ExecutionPreferencesLedger(
+        this.storage.db,
+        (operation) => this.transaction(operation),
+        (id) => this.conversations().find((value) => value.id === id),
+        (conversation) => this.updateConversation(conversation),
       );
       this.traces = new TraceLedger(
         this.storage.db,

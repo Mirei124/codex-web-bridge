@@ -1,0 +1,69 @@
+/** Public conversation options contain no provider, account or credential fields. */
+export interface ExecutionPreferences {
+  readonly model: string | null;
+  /** null inherits the profile; engine-default explicitly ignores its effort setting. */
+  readonly reasoningEffort: string | null;
+}
+export interface ConversationExecutionPreferences extends ExecutionPreferences {
+  readonly revision: number;
+}
+export interface SaveConversationExecutionPreferences extends ExecutionPreferences {
+  readonly id: string;
+  readonly conversationId: string;
+  readonly expectedRevision: number;
+}
+/** Immutable historical result, independent of the conversation's current settings. */
+export interface ExecutionPreferencesReceipt {
+  readonly state: "accepted";
+  readonly intent: SaveConversationExecutionPreferences;
+  readonly applied: ConversationExecutionPreferences;
+}
+export type ExecutionPreferencesReceiptReply = ExecutionPreferencesReceipt | { readonly state: "not_found" };
+export const inheritedExecutionPreferences = (): ConversationExecutionPreferences => ({
+  revision: 0,
+  model: null,
+  reasoningEffort: null,
+});
+const record = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+const effortValues = new Set(["engine-default", "none", "minimal", "low", "medium", "high", "xhigh"]);
+/** Shape validation only: the execution Server also checks the conversation's fixed engine/ownership. */
+export function validExecutionPreferences(value: unknown): value is ExecutionPreferences {
+  return (
+    record(value) &&
+    Object.keys(value).length === 2 &&
+    Object.keys(value).every((key) => key === "model" || key === "reasoningEffort") &&
+    (value.model === null ||
+      (typeof value.model === "string" &&
+        value.model.trim() === value.model &&
+        value.model.length > 0 &&
+        value.model.length <= 1000 &&
+        !/[\u0000-\u001f\u007f]/.test(value.model))) &&
+    (value.reasoningEffort === null ||
+      (typeof value.reasoningEffort === "string" && effortValues.has(value.reasoningEffort)))
+  );
+}
+export function validSaveExecutionPreferences(value: unknown): value is SaveConversationExecutionPreferences {
+  if (!record(value) || Object.keys(value).length !== 5) return false;
+  const { id, conversationId, expectedRevision, ...options } = value;
+  const identifier = (id: unknown) => typeof id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(id);
+  return (
+    identifier(id) &&
+    identifier(conversationId) &&
+    Number.isSafeInteger(expectedRevision) &&
+    (expectedRevision as number) >= 0 &&
+    validExecutionPreferences(options)
+  );
+}
+export function sameExecutionPreferencesIntent(
+  a: SaveConversationExecutionPreferences,
+  b: SaveConversationExecutionPreferences,
+) {
+  return (
+    a.id === b.id &&
+    a.conversationId === b.conversationId &&
+    a.expectedRevision === b.expectedRevision &&
+    a.model === b.model &&
+    a.reasoningEffort === b.reasoningEffort
+  );
+}

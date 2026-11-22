@@ -1,6 +1,6 @@
 # S2 会话菜单：model / effort 最小方案
 
-状态：仅基于当前仓库与已安装依赖的只读调查；未改协议、存储或生产组件。执行语义两项已由用户裁定；等待root最小协议/实施范围审查。
+状态：root已批准E1/E2后端基础实施；E3前端菜单待后续分配。两项执行语义已裁定；本文件记录具体实现边界，不以待菜单实施阻塞后端。
 
 ## 已有边界与证据
 
@@ -72,7 +72,7 @@ Codex可复用现有model/effort启动通路与默认effort持久化边界。Cla
 
 能力目录是提示与预校验，不是自定义模型白名单。已配置或用户明确输入的目录外模型可以启动，由实际引擎进行验证；明确输入的model/effort组合被原生拒绝时保持可见且不降级。engine-default若无法解析，必须要求手选effort，不能因目录缺项拦截所有自定义模型。菜单读取后绑定/配置可能已变化，不得把旧metadata当新供应商的能力证明。选择具体模型不改变服务地址或凭据。
 
-## 代码与实施批次（仍未授权编码）
+## 代码与实施批次（E1/E2已授权，E3待分配）
 
 1. 共享契约/Server会话偏好独立CAS与receipt、首消息初始值，固定broker和主/远端路由同步白名单，renderer不拿Server凭据。若复用conversation.updated事件不加新variant；新增事件必须更新runtimeServiceEventConversationId及回归。
 2. startDurable有效选项解析与冻结、Codex/Claude适配；保留已有queued取新profile测试，增加“队列已入、偏好之后改、启动取新值”“运行后改、retry仍旧值”“engine-default启动解析一次”“重启paused/unknown不重放”“目录变更偏好保留”。
@@ -81,8 +81,17 @@ Codex可复用现有model/effort启动通路与默认effort持久化边界。Cla
 
 以上方案不包含新调度器、跨会话注入或Agent全局配置写入。U5/U6先行，不以尚未实现菜单协议阻塞已明确工作。
 
-## 可并行安排的已明确导航任务（仍待root实施分配）
+## 已完成的独立导航任务（root已验收U5/U6）
 
 - U6：`use-workbench-shell.ts` 当前列表受selectedProject/selectedAgent隐式过滤；新默认全部，项目/Agent/归档/搜索改显式筛选状态。导航到某会话不能顺带改变筛选；专用group会话的隔离仍保留。Semi Navigation/Input/Select/Badge替换成熟控件，区分全部为空/筛选无结果/离线。
 - U5：项目选择目录后按执行设备basename生成默认名称，允许人工输入覆盖与现有改名；迟到目录选择不能覆盖用户已手改名称。只复用现有Server项目校验，**不调用模型命名**。
 - 这些列表/项目表单可先做，不依赖model/effort取舍。但U2 rail拖动与U3三区resize仍要native真实bounds专批，不通过改CSS放宽246安全契约；S2普通控件迁移不宣称完成native调整。
+
+## E1/E2落实字段与事务边界
+
+- Conversation.executionPreferences：`{revision, model: string|null, reasoningEffort: string|null}`；未设置时视revision0/双null。null继承当时最新profile；显式engine-default覆盖profile显式effort。Claude本批只model，任何非null reasoningEffort明确拒绝（422）。目录外显式model允许，仍由原生实际接受/拒绝。
+- 独立mutation：完整组合`{id,conversationId,expectedRevision,model,reasoningEffort}`，CAS同事务写conversation/event/历史receipt。receipt保存原intent及当时applied值，不能拿current覆盖历史。相同id相同proof返回原accepted；不同proof409；not_found只读，不自动重放。只允许普通会话，不绕过group专属ownership。
+- 首发`initialExecutionPreferences`是完整双字段初值，纳入原request proof及createConversationStart同事务；首发重复身份仍409，后续偏好不修改原proof。普通send仍只有id/conversationId/input。
+- 首次startDurable用最新偏好+最新profile，冻结最终有效model、effort策略/偏好revision，与原configuration reference同次保存。retry已有快照不读新profile/偏好；resolved具体effort持久化后才turn，失败零turn，不加retry预算。
+- effective overlay为独立Server模块返回内存profile拷贝，仅覆盖model/effort，不写profile、不改id/revision/engine/auth；launch/owned home/inspection复用同execution有效层。auth失效识别仍沿原profile身份。engine-default删除profile显式effort并触发现有原生默认解析；已resolved时沿具体值。
+- 新增runtime-core契约、storage ledger、Server execution-preferences模块；抽现有conversation-start/service及API/host方法到feature模块，使四个冻结大文件净缩小。所有新契约同步主/远端HTTP、broker严格白名单和结构化错误边界。
