@@ -75,3 +75,7 @@ U5最新裁定：项目默认名称使用所选目录basename，允许人工覆�
 U1②导入界面/远端接线：已实现，root独立验收pending。三处建议块改Semi可编辑默认路径/placeholder，正常preview动作取得purpose授权、使用canonical回执path；空auth不读不授权。remote复用自身defaults/select与selectionId，不借primary路径。补primary长期驻留编辑器instance隔离：清旧路径、非unknown登录目标/catalog/deleted IDs，旧在途read/save/delete/preview/confirm/receipt不得写新scope；unknown保留原请求与origin，只读恢复允许重启后人工查原receipt、不重发，not_found仍unknown。相关38测试、完整Web404/0、Webtypecheck、fresh production/provenance/notices已验证。真实隔离入口18984及证据见[U1验证](semi-u1-validation.md)，native OS仍pending。此批结束后不扩S2生产代码；后续先给逐会话/逐次model-effort冻结/重试/目录/双引擎最小方案供root审查。
 
 root已独立18984验证U1②Dashboard路径/清空auth/select→preview→独立confirm→catalog与errors，并允许提交；详情见验证文档。真实远端新流程与原生OS选择窗口仍未独立实测，不宣称U1全路径验收。最终provenance/notices契约11/11绿。
+
+S2只读细化（未编码/未提交）：已核实当前profile在真正启动时冻结，已有queued回归明确使用排队后更新的profile。首消息/后续发送/Conversation均无model-effort override；Claude当前应用仅model通路，安装SDK有effort类型不代表已实现。最小方案、逐发送冻结/排队/重试/重启/目录保留、两引擎能力、必要产品取舍与U5/U6独立批次见[执行选项方案](semi-s2-execution-options-plan.md)。待root裁定是否交互消息发送即冻结完整profile、原生默认具体值何时解析，以及范围审查；不私自改已有队列语义或全局Agent配置。U5目录basename可人工覆盖、不模型命名；U6默认全部与显式筛选已明确，可独立排期。当前任务要求暂不提交此文档。
+
+S2a/U6/U5实施授权：root已审执行选项方案，model/effort两个取舍已询问用户，协议暂不编码。先提交现有方案文档；随后独立小批实现：(a)Semi导航/列表与U6显式Agent/项目/搜索/归档筛选，默认所有可访问普通会话，导航不改变筛选，专属群会话隔离、远端归属明确，项目分组/筛选补齐；(b)项目仅选目录即可创建，默认basename、可人工覆盖，人工覆盖后迟到目录选择不得改名，本机/远端复用既有Server校验。每批自查与相关测试、私有真实Dashboard供root独立验收，worker只标待验收。U2/U3/native几何不改；模型协议/新旧composer/trace另待范围审查。
