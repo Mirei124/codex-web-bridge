@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from "react";
+import type { ConversationPaneClient } from "./conversation/pane-client";
+import { ConversationIntentStatus } from "./conversation/intent-status";
 import { WorkbenchIcon } from "../components/workbench-icon";
 import { ConversationExchange } from "./messages/exchange";
 import { TraceTimeline, useConversationTraces } from "./traces/view";
@@ -11,6 +14,9 @@ import { Textarea } from "../components/ui/textarea";
 import { Label } from "../components/ui/label";
 import { useAction } from "../use-workbench";
 
+const noSubmission = () => undefined;
+const noSubmissionSubscription = () => () => {};
+
 export { executionLabels } from "./execution-labels";
 export function ConversationView({
   bridge,
@@ -23,6 +29,8 @@ export function ConversationView({
   canReconcile = agent.engine === "codex",
   agentBlocked,
   executionOptionsControl,
+  intentClient,
+  accessibleName,
   executionOptionsBlocked = false,
   steering = [],
   onChangeDirectory,
@@ -46,6 +54,8 @@ export function ConversationView({
   canSteer?: boolean;
   canReconcile?: boolean;
   agentBlocked: boolean;
+  intentClient?: ConversationPaneClient;
+  accessibleName?: string;
   executionOptionsControl?: ReactNode;
   executionOptionsBlocked?: boolean;
   steering?: StoredSteering[];
@@ -81,7 +91,14 @@ export function ConversationView({
   const message = draft?.text ?? localMessage;
   const setMessage = draft?.set ?? setLocalMessage;
   const Heading = headingLevel === 1 ? "h1" : "h2";
-  const { run, busy, error, clearError } = useAction();
+  const { run, busy: localBusy, error: localError, clearError } = useAction();
+  const submission = useSyncExternalStore(
+    intentClient?.subscribe ?? noSubmissionSubscription,
+    intentClient?.getSnapshot ?? noSubmission,
+  );
+  const submissionBlocked = !!submission?.pending || !!submission?.busy;
+  const busy = intentClient ? !!submission?.busy : localBusy;
+  const error = intentClient ? submission?.error : localError;
   useEffect(() => {
     clearError();
   }, [sendErrorResetKey, clearError]);
@@ -136,7 +153,8 @@ export function ConversationView({
           {workspaceControl}
         </div>
       </header>
-      {unconfirmedSteer && (
+      {intentClient && <ConversationIntentStatus client={intentClient} />}
+      {!intentClient && unconfirmedSteer && (
         <div role="alert" className="form-error">
           <p>追加确认中断，请先核对记录，不要重复追加：{unconfirmedSteer.input}</p>
           <p>继续会话不会取消原生操作，也不表示追加成功；已记录的未知结果仍保留供核对。</p>
@@ -214,7 +232,7 @@ export function ConversationView({
               const element = scroll.current;
               if (element) follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 90;
             }}
-            aria-label="会话消息"
+            aria-label={accessibleName ? `会话消息 · ${accessibleName}` : "会话消息"}
           >
             {traceState.error && (
               <p className="form-error" role="alert">
@@ -243,10 +261,23 @@ export function ConversationView({
       )}
       <form
         className="composer"
-        aria-label="发送消息"
+        aria-label={accessibleName ? `发送消息 · ${accessibleName}` : "发送消息"}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!message.trim() || !canSend || blocked || executionOptionsBlocked || unconfirmedSteer) return;
+          if (
+            !message.trim() ||
+            !canSend ||
+            blocked ||
+            executionOptionsBlocked ||
+            unconfirmedSteer ||
+            submissionBlocked
+          )
+            return;
+          if (intentClient) {
+            follow.current = true;
+            void intentClient.submit("send");
+            return;
+          }
           const text = message;
           follow.current = true;
           void run(async () => {
@@ -296,10 +327,10 @@ export function ConversationView({
             {blocked
               ? namingOwnsSlot
                 ? conversation.titleGeneration?.canRetryStop
-                  ? "名称辅助调用收尾未确认，请在右侧重试停止。"
+                  ? "名称辅助调用收尾未确认，请打开活动与审批重试停止。"
                   : "名称辅助调用缺少停止证明，Agent 保持待核对。"
                 : canReconcile
-                  ? "先在右侧核对未确认的执行，再继续工作。"
+                  ? "先打开活动与审批，核对未确认的执行，再继续工作。"
                   : "当前引擎暂不能核对未知执行，Agent 仍保持暂停。"
               : "Enter 发送，Shift+Enter 换行"}
           </span>
@@ -308,6 +339,7 @@ export function ConversationView({
               type="button"
               variant="outline"
               disabled={
+                submissionBlocked ||
                 !!unconfirmedSteer ||
                 steerAction.busy ||
                 busy ||
@@ -316,7 +348,15 @@ export function ConversationView({
                 executionOptionsBlocked ||
                 !message.trim()
               }
-              onClick={() =>
+              onClick={() => {
+                if (intentClient) {
+                  void intentClient.submit("steer", {
+                    executionId: target.id,
+                    attempt: target.attempts,
+                    nativeTurnId: target.nativeTurnId!,
+                  });
+                  return;
+                }
                 void steerAction.run(async () => {
                   const text = message;
                   const id = randomId();
@@ -357,8 +397,8 @@ export function ConversationView({
                       uncertainFailure ?? new Error(result?.error ?? "追加结果尚未确认，请先核对记录，不要重复发送。")
                     );
                   }
-                })
-              }
+                });
+              }}
             >
               追加到当前回合
             </Button>
@@ -366,7 +406,15 @@ export function ConversationView({
           {executionOptionsControl}
           <Button
             type="submit"
-            disabled={!!unconfirmedSteer || busy || steerAction.busy || !canSend || blocked || executionOptionsBlocked}
+            disabled={
+              submissionBlocked ||
+              !!unconfirmedSteer ||
+              busy ||
+              steerAction.busy ||
+              !canSend ||
+              blocked ||
+              executionOptionsBlocked
+            }
           >
             {busy ? "正在提交…" : "发送"}
           </Button>

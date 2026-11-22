@@ -210,6 +210,7 @@ it("keeps missing-engine configuration editable while disabling native operation
   expect(screen.getByRole("button", { name: "切换目录" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "追加到当前回合" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "核对状态" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "活动与审批" }));
   expect(await screen.findByText("当前引擎暂不支持原生历史核对。未知执行保持暂停，不会自动重试。")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Agent 配置" }));
   expect(await screen.findByLabelText("Memory")).toBeEnabled();

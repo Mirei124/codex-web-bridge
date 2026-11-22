@@ -1,49 +1,70 @@
 import { ConversationExecutionOptions, useExecutionOptions } from "./features/execution-preferences/control";
+import { useMemo, useSyncExternalStore } from "react";
+import { useAgentBinding } from "./use-workbench-session";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
-import { WorkbenchIcon } from "./components/workbench-icon";
 import { ConversationView } from "./features/conversation";
 import { engineName } from "./features/engine-label";
 import { ConnectedRenameConversation as RenameConversation } from "./features/quick-conversation/titles";
-import { ActivityPanel } from "./features/requests";
-import { WorkspaceDock } from "./features/workspace/dock";
 
 import { useWorkbenchClients } from "./clients-context";
 import type { WorkbenchShell } from "./use-workbench-shell";
 
-export function ConversationRoute({ shell, bridge }: { shell: WorkbenchShell; bridge: DesktopBridge }) {
-  const {
-    quickState,
-    workspaceOpen,
-    setWorkspaceOpen,
-    agentBinding,
-    navigate,
-    conversation,
-    selectedAgent,
-    selectedProject,
-    context,
-    agent,
-    agentEngine,
-    project,
-    executions,
-    requests,
-    snapshot,
-    traceSource,
-    ready,
-  } = shell;
-  const { quickClient, executionPreferencesSources, browserClient } = useWorkbenchClients();
-  const optionsClient = shell.desktop.instanceId
-    ? executionPreferencesSources.get({ kind: "primary", instanceId: shell.desktop.instanceId, label: "主 Server" })
-    : undefined;
+export function PrimaryConversationPane({
+  shell,
+  bridge,
+  instanceId,
+  conversationId,
+  active,
+  workspaceControl,
+}: {
+  shell: WorkbenchShell;
+  bridge: DesktopBridge;
+  instanceId: string;
+  conversationId: string;
+  active: boolean;
+  workspaceControl: import("react").ReactNode;
+}) {
+  const { quickClient, conversationPanes, executionPreferencesSources, browserClient } = useWorkbenchClients();
+  useSyncExternalStore(quickClient.subscribe, quickClient.getSnapshot);
+  const paneBridge = useMemo(
+    () => ({
+      sendMessage: (...args: Parameters<DesktopBridge["sendMessage"]>) =>
+        conversationPanes.runPrimary(instanceId, () => bridge.sendMessage(...args)),
+      steerMessage: (...args: Parameters<DesktopBridge["steerMessage"]>) =>
+        conversationPanes.runPrimary(instanceId, () => bridge.steerMessage(...args)),
+      snapshot: () => conversationPanes.runPrimary(instanceId, () => bridge.snapshot()),
+      chooseDirectory: (...args: Parameters<DesktopBridge["chooseDirectory"]>) =>
+        conversationPanes.runPrimary(instanceId, () => bridge.chooseDirectory(...args)),
+      changeDirectory: (...args: Parameters<DesktopBridge["changeDirectory"]>) =>
+        conversationPanes.runPrimary(instanceId, () => bridge.changeDirectory(...args)),
+    }),
+    [bridge, conversationPanes, instanceId],
+  );
+  const sameSource = shell.desktop.instanceId === instanceId;
+  const snapshot = sameSource ? shell.snapshot : undefined;
+  const conversation = snapshot?.conversations.find((value) => value.id === conversationId && !value.purpose);
+  const agent = snapshot?.agents.find((value) => value.id === conversation?.agentId);
+  const project = snapshot?.projects?.find((value) => value.id === conversation?.projectId);
+  const ready = sameSource && shell.ready;
+  const { agentBinding } = useAgentBinding(bridge, ready && active, agent?.id);
+  const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
+  const executions = snapshot?.executions.filter((value) => value.conversationId === conversationId) ?? [];
+  const requests = snapshot?.pending.filter((value) => value.conversationId === conversationId) ?? [];
+  const { navigate, traceSource } = shell;
+  const selectedAgent = agent?.id;
+  const selectedProject = project?.id;
+  const optionsClient = executionPreferencesSources.get({ kind: "primary", instanceId, label: "主 Server" });
   const options = useExecutionOptions(
     optionsClient,
     conversation?.id,
     agent?.engine,
     conversation?.executionPreferences,
   );
-  if (!agent || !conversation) return null;
+  if (!agent || !conversation)
+    return <p role="status">{ready ? "此普通会话不可用。" : "原执行来源尚未连接，保留此标签。"}</p>;
   return (
-    <>
+    <div className="primary-conversation-pane">
       {!agentEngine?.available && (
         <div className="connection-banner" role="status">
           {engineName(agent.engine)} 当前未安装或不可用。配置和文档仍可编辑，发送与原生操作暂不可用。
@@ -56,9 +77,7 @@ export function ConversationRoute({ shell, bridge }: { shell: WorkbenchShell; br
             type="button"
             size="sm"
             variant="outline"
-            onClick={() =>
-              selectedAgent && navigate({ kind: "agent-configuration", ...context, agentId: selectedAgent })
-            }
+            onClick={() => selectedAgent && navigate({ kind: "agent-configuration", agentId: selectedAgent })}
           >
             配置 Agent
           </Button>
@@ -82,13 +101,16 @@ export function ConversationRoute({ shell, bridge }: { shell: WorkbenchShell; br
           </Button>
         </div>
       )}
-      <div className={`conversation-layout has-file-workspace ${workspaceOpen ? "" : "workspace-collapsed"}`}>
+      <div className="conversation-pane-content">
         <ConversationView
           key={conversation.id}
+          accessibleName={`${conversation.title ?? "会话"} · ${conversation.id}`}
+          intentClient={conversationPanes.getPrimary(instanceId, conversation.id, agent.id)}
           executionOptionsBlocked={options.blocked}
           executionOptionsControl={
             optionsClient && (
               <ConversationExecutionOptions
+                active={active}
                 client={optionsClient}
                 conversationId={conversation.id}
                 preparePresentation={() => browserClient.coverPresentation()}
@@ -96,43 +118,39 @@ export function ConversationRoute({ shell, bridge }: { shell: WorkbenchShell; br
             )
           }
           traceSource={traceSource}
-          traceReady={ready}
+          traceReady={ready && active}
           pending={requests}
           draft={{
-            text: quickState.messages.get(conversation.id) ?? "",
+            text: quickClient.messageDraft(instanceId, conversation.id).text,
             set: (value) => {
-              const previous = quickClient.getState().messages.get(conversation.id) ?? "";
-              quickClient.setMessage(conversation.id, typeof value === "function" ? value(previous) : value);
+              const previous = quickClient.messageDraft(instanceId, conversation.id).text;
+              quickClient.setSourceMessage(
+                instanceId,
+                conversation.id,
+                typeof value === "function" ? value(previous) : value,
+              );
             },
           }}
           workspaceControl={
             <>
               <RenameConversation conversation={conversation} ready={ready} />
-              <Button
-                type="button"
-                variant="ghost"
-                title="切换工作区"
-                id="local-workspace-control"
-                aria-expanded={workspaceOpen}
-                aria-controls={workspaceOpen ? "local-file-workspace" : undefined}
-                onClick={() => setWorkspaceOpen((value) => !value)}
-              >
-                <WorkbenchIcon name="panel" />
-                <span className="rail-label">工作区</span>
-                {requests.some((request) => request.state === "pending")
-                  ? ` · 待处理 ${requests.filter((request) => request.state === "pending").length}`
-                  : ""}
-              </Button>
+              {workspaceControl}
             </>
           }
-          bridge={bridge}
+          bridge={paneBridge}
           agent={agent}
           conversation={conversation}
           executions={executions}
           canSend={
-            ready && !!agentEngine?.available && agentBinding?.agentId === agent.id && !!agentBinding.configurationId
+            ready &&
+            active &&
+            !!agentEngine?.available &&
+            agentBinding?.agentId === agent.id &&
+            !!agentBinding.configurationId
           }
-          canChangeDirectory={ready && !!agentEngine?.available && !!agentEngine.capabilities.changeDirectoryInSession}
+          canChangeDirectory={
+            active && ready && !!agentEngine?.available && !!agentEngine.capabilities.changeDirectoryInSession
+          }
           canSteer={!!agentEngine?.nativeSteering}
           canReconcile={!!agentEngine?.readOnlyReconciliation}
           steering={snapshot?.steering.filter((item) => item.conversationId === conversation.id) ?? []}
@@ -140,32 +158,7 @@ export function ConversationRoute({ shell, bridge }: { shell: WorkbenchShell; br
             snapshot?.executions.some((value) => value.agentId === agent.id && value.status === "unknown") ?? false
           }
         />
-        {workspaceOpen && (
-          <WorkspaceDock
-            bridge={bridge}
-            generation={shell.desktop.instanceId ?? "unconnected"}
-            dark={shell.dark}
-            target={{ conversationId: conversation.id }}
-            cwd={conversation.cwd}
-            sequence={snapshot?.sequence ?? 0}
-            ready={ready}
-            pendingCount={requests.filter((request) => request.state === "pending").length}
-            id="local-file-workspace"
-            controlId="local-workspace-control"
-            onClose={() => setWorkspaceOpen(false)}
-            idle={!snapshot?.executions.some((value) => value.agentId === agent.id) && requests.length === 0}
-            activity={
-              <ActivityPanel
-                bridge={bridge}
-                conversations={snapshot?.conversations}
-                canReconcile={!!agentEngine?.readOnlyReconciliation}
-                executions={snapshot?.executions.filter((value) => value.agentId === agent.id) ?? []}
-                requests={requests}
-              />
-            }
-          />
-        )}
       </div>
-    </>
+    </div>
   );
 }

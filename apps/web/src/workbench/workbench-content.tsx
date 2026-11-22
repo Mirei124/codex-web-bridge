@@ -21,9 +21,9 @@ function routePage<Props extends object>(load: () => Promise<{ default: Componen
   };
 }
 
-const ConversationRoute = routePage(async () => {
-  const module = await import("./conversation-route");
-  return { default: module.ConversationRoute };
+const PrimaryDock = routePage(async () => {
+  const module = await import("./primary-dock");
+  return { default: module.PrimaryDock };
 });
 const AgentConfiguration = routePage(async () => {
   const module = await import("./features/agent-configuration");
@@ -147,6 +147,7 @@ export function WorkbenchContent({
   return (
     <main className="workspace-body">
       <ExecutionOptionsArchives />
+      <PrimaryDock shell={shell} bridge={bridge} />
       {navigationError && (
         <div className="connection-banner" role="alert">
           {navigationError}
@@ -416,9 +417,7 @@ export function WorkbenchContent({
           }}
           onReloadDefaults={() => preferencesClient.readDefaults()}
         />
-      ) : mode === "conversation" && conversation && agent ? (
-        <ConversationRoute shell={shell} bridge={bridge} />
-      ) : (
+      ) : mode === "conversation" && conversation && agent ? null : (
         <WelcomeRoute shell={shell} />
       )}
     </main>

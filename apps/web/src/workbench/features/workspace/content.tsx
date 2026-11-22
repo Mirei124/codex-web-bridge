@@ -244,6 +244,7 @@ export function WorkspaceContent({
                         <Button
                           htmlType="button"
                           theme="borderless"
+                          type="tertiary"
                           onClick={() => void client.commit(commit.id)}
                           aria-pressed={state.commit?.commit === commit.id}
                         >

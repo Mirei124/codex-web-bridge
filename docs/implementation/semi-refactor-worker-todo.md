@@ -153,10 +153,26 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 
 ## U2/U3 下一批 B2–B4（先B2a，后B2b持续推进）
 
-- [ ] B2a（root已授权）：按primary实例+会话驻留普通send/steer完整意图、busy/error/unknown，Quick草稿显式source与每次编辑revision；late ACK不清新草稿，冲突/脱敏无法证明则保留unknown，常驻核对/明确人工继续入口。无需新Server接口或全局拒绝分类变更；先关键回归绿色小提交。
-- [ ] B2b（B2a后继续）：显式conversationId Pane各自投影Agent/binding/engine/requests/settings，中央统一FlexLayout纳入普通对话和四workspace类型、最多左右两组；route激活不循环重开、关闭不取消、空态可显式重开。primary内存scope先可交付，不假称持久恢复。
+- [x] B2a（5eef438；root独立核心逻辑审查/测试通过，生产接线由B2b补齐）：按primary实例+会话驻留普通send/steer完整意图、busy/error/unknown，Quick草稿显式source与每次编辑revision；late ACK不清新草稿，冲突/脱敏无法证明则保留unknown，常驻核对/明确人工继续入口。无需新Server接口或全局拒绝分类变更；先关键回归绿色小提交。
+- [x] B2b（root独立功能/实际验收通过；最终checkpoint见semi-b2-validation.md）：显式conversationId Pane各自投影Agent/binding/engine/requests/settings，中央统一FlexLayout纳入普通对话和四workspace类型、最多左右两组；route激活不循环重开、关闭不取消、空态可显式重开。primary内存scope先可交付，不假称持久恢复。
 - [ ] B3：remote来源独立scope/epoch缓存，迁移component-local messages/uncertainSends/Steers，复用DevicesClient与真实HTTP，主/两worker同ID隔离；隐藏portal/热键关闭但proof常驻，未读/离线不假空。
 - [ ] B4：Semi导航rail/sidebar宽度，先评审并验证main canonical geometry+layout generation/native shield原子bounds与hide前置门禁；不能仅改CSS放开246，OS真实命中/组合像素仍独立门禁。
 - 现状与文件/测试拆解见 `semi-unified-dock-plan.md`。已读AGENTS/engineering、modern guidance tabs/state-preserving move、Semi技能/已安装API；不重做已验FlexLayout0.11.2选型、不新增手写dock/键盘框架。
 - B2a基础已实现（生产composer尚待B2b接线）：pane-client11、registry4、Quick client10及首发/UI/来源相关共8文件45项通过，fresh Web tsc exit0；root独立pane11/registry4通过。原意图人工解除按原编辑revision compare-clear并留released proof；直接ACK依RuntimeService.submit拒绝重复ID/steer校验完整意图契约，snapshot另核原文证据，脱敏不匹配保留unknown。
 - registry已挂WorkbenchClients/session；IO前后bridge.state与当前instance/epoch核对，wire snapshot若有instanceId再核。production现依据status/instance/serviceOnline变化fence；同ready同instance显式generation回归仅说明内部API能力，production没有新代数信号，不能声称所有相同ready事件均fence。B2b仍需常驻pending可见入口与真实close/reopen/多pane接线测试。
+
+### B2b 当前checkpoint（root独立验收通过）
+
+- 显式 `PrimaryConversationPane` 按固定 primary instance/conversation 投影 Agent、binding、engine、requests、草稿与设置，不借导航选中Agent；两栏各自可输入，active回归重读绑定。普通send/steer已接B2a驻留client；关标签不清提交门禁，晚ACK按原draft revision compare-clear。
+- `layout/primary-dock.ts` 与 `primary-dock.tsx` 将普通会话和files/git/history/activity放同一FlexLayout0.11.2；最多左右两组、空组由库归一、最终全空明确提示且仅显式重开。源按bridge+instance独立内存缓存，不实现刷新持久化或remote聚合。
+- 原文与源身份仅私有registry，库panel DOM id使用短UUID。初版逐字符hex目标ID导致jsdom nwsapi在label selector正则回溯卡住；已用实际worker inspector stack定位后替换，未放宽首发/草稿断言。临时debug已移除。
+- route只消费新导航意图；tab选择/拖动按其源会话同步URL，程序开标签/标题更新不反向触发导航；snapshot title更新不重开已关闭标签。驻留Presentation context在隐藏路由/标签时关闭设置portal，而文件读取client不因普通tab隐藏stop丢preview。
+- workspace复用原WorkspaceClient独立读lane与source gate；Activity respond/cancel/reconcile同原instance核对。常驻侧栏消息提交记录有max-height/滚动、长原文/ID折行；native246/browser独占路由不变。
+- feature CSS修复Flex链min-height/message滚动，composer不被旧570px规则挤出；仅双栏设720px最小内容并workspace内横滚，单栏适配窄屏。history选择按钮使用Semi tertiary，保留aria-pressed。
+- 相关根因修正：旧Browser测试来源fixture缺instanceId，Back测试误取hidden resident textbox，Claude历史核对断言迁至明确活动入口；这些为测试契约适配。空工作区使用children长度误判为产品缺陷，已改实际各tabset无TabNode并保留回归。最终核心UI3+model3绿；binding两栏回归、close/reopen pending与later typing保留已覆盖。
+- 隔离真实HTTP fixture `http://127.0.0.1:19021`，primary19020，ACK fault proxy19022，数据/证据 `/tmp/cwb-worker-b2`；非真实供应商、无用户凭据。root已独立实际拖动、两栏草稿、文件预览保留、历史commit/diff、改名标题、关闭/重开、菜单hidden、丢ACK只读恢复/新草稿保留；baseline现5executions（2running+3queued）、cancel0。最终窄屏/空态/contrast验收仍待root。
+- Fresh privateproduction `ui-verified`构建与provenance/notices通过：666sources/35assets/25原依赖声明，Semi ui/icons/foundation2.105.0 MIT。最终全Web正在重跑，不以初轮489pass/3fail或空态修复前492pass/1fail混称全绿；最终结果见后续validation。fixture由root验收后再清理，不动更早环境。
+
+- B2b最终检查：完整Web95文件493项exit0（最后aria/flex微调前）；微调后核心UI3+Workbench16共19项、消息exchange9/trace5/设置接线2共16项exit0，最后group角色定向UI3项exit0；fresh Web tsc与diff检查通过。最终原生产artifact `ui-checkpoint` provenance SHA256 `f6d06b8e285e86fd3708349ad417cab99bda5fb8b4f5d91adef35bfe7be2f192`，666sources/35assets/25原声明/notices通过。
+- root最终独立：1280双栏composer622.75<633；360双栏仅dock720/client310横滚、右栏发送可达/docWidth360；单栏两主题729.75<740/right348；实际空态、浅深历史选择contrast/axe0/0、两栏独立landmark名及稳定主题axe0。Semi关闭settings popover触发按钮（aria-haspopup=dialog）的aria-controls目标暂未挂载属库incomplete，root已实际展开确认target存在/Escape关闭；group缺role已修并定向绿。
+- 新增无执行项目/未绑定Agent布局目标，仅测project横条+binding提示；1280与360 composer边界通过，截图已目视且root确认。未改变原5任务/原绑定。root明确允许正常完成本批fixture并关闭19020–19022/删除口令，清理证据见validation；B3/B4不进入。

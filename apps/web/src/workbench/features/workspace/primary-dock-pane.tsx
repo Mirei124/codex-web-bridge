@@ -1,0 +1,77 @@
+import { useEffect, useMemo } from "react";
+import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type { WorkbenchShell } from "../../use-workbench-shell";
+import type { PrimaryPanel } from "../../layout/primary-dock";
+import { useWorkbenchClients } from "../../clients-context";
+import { WorkspaceClient } from "./client";
+import { WorkspaceContent } from "./content";
+import { ActivityPanel } from "../requests";
+export function PrimaryWorkspacePane({
+  shell,
+  bridge,
+  instanceId,
+  panel,
+  open,
+}: {
+  shell: WorkbenchShell;
+  bridge: DesktopBridge;
+  instanceId: string;
+  panel: PrimaryPanel;
+  open(kind: "files" | "git" | "history" | "activity"): void;
+}) {
+  const { conversationPanes } = useWorkbenchClients();
+  const activityBridge = useMemo(
+    () => ({
+      ...bridge,
+      respond: (...args: Parameters<DesktopBridge["respond"]>) =>
+        conversationPanes.runPrimary(instanceId, () => bridge.respond(...args)),
+      cancelExecution: (...args: Parameters<DesktopBridge["cancelExecution"]>) =>
+        conversationPanes.runPrimary(instanceId, () => bridge.cancelExecution(...args)),
+      reconcileExecution: (...args: Parameters<DesktopBridge["reconcileExecution"]>) =>
+        conversationPanes.runPrimary(instanceId, () => bridge.reconcileExecution(...args)),
+    }),
+    [bridge, conversationPanes, instanceId],
+  );
+  const snapshot = shell.desktop.instanceId === instanceId ? shell.snapshot : undefined;
+  const conversation = snapshot?.conversations.find((value) => value.id === panel.conversationId && !value.purpose);
+  const agent = snapshot?.agents.find((value) => value.id === conversation?.agentId);
+  const engine = snapshot?.engines.find((value) => value.id === agent?.engine);
+  const client = useMemo(
+    () =>
+      new WorkspaceClient(bridge, { conversationId: panel.conversationId }, (work) =>
+        conversationPanes.runPrimary(instanceId, work),
+      ),
+    [bridge, panel.conversationId, conversationPanes, instanceId],
+  );
+  const ready = !!conversation && shell.ready && shell.desktop.instanceId === instanceId;
+  const kind = panel.kind === "conversation" ? "activity" : panel.kind;
+  useEffect(() => {
+    if (!ready) {
+      client.stop();
+      return;
+    }
+    client.selectTab(kind);
+    return client.start(snapshot?.sequence ?? 0);
+  }, [client, ready, kind, conversation?.cwd]);
+  if (!conversation) return <p role="status">原执行来源或会话尚不可用。</p>;
+  return (
+    <div className="file-workspace-panel workspace-dock-content">
+      <WorkspaceContent
+        client={client}
+        tab={kind}
+        cwd={conversation.cwd}
+        ready={ready}
+        onSelectTab={open}
+        activity={
+          <ActivityPanel
+            bridge={activityBridge}
+            conversations={snapshot?.conversations}
+            executions={snapshot?.executions.filter((value) => value.agentId === agent?.id) ?? []}
+            requests={snapshot?.pending.filter((value) => value.conversationId === panel.conversationId) ?? []}
+            canReconcile={!!engine?.readOnlyReconciliation}
+          />
+        }
+      />
+    </div>
+  );
+}

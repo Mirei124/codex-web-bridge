@@ -14,7 +14,12 @@ function fixture() {
     conversations: [{ id: "c", agentId: "a", cwd: "/tmp", title: "原任务会话" }],
   };
   const { bridge, states } = makeBridge(snapshot);
-  bridge.state.mockResolvedValue({ status: "ready", ownership: "attached", browserControl: "native" });
+  bridge.state.mockResolvedValue({
+    status: "ready",
+    instanceId: "test-runtime",
+    ownership: "attached",
+    browserControl: "native",
+  });
   let page: BrowserSnapshot = {
     available: true,
     state: {

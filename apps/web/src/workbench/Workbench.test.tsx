@@ -75,6 +75,7 @@ describe("real workbench forms", () => {
     fireEvent.click(screen.getByRole("button", { name: /研究助理/ }));
     fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
     expect(await screen.findByLabelText("消息")).toBeDisabled();
+    fireEvent.click(await screen.findByRole("button", { name: "活动与审批" }));
     expect(await screen.findByRole("button", { name: "核对状态" })).toBeInTheDocument();
   });
   it("filters native approval choices and submits structured input without raw JSON editing", async () => {
@@ -401,7 +402,7 @@ describe("dashboard navigation layout", () => {
     f.bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
     render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
     fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
-    const message = screen.getByRole("textbox", { name: "消息" });
+    const message = await screen.findByRole("textbox", { name: "消息" });
     await waitFor(() => expect(message).toBeEnabled());
     fireEvent.change(message, { target: { value: "尚未发送的草稿" } });
     const search = screen.getByRole("searchbox", { name: "查找项目与会话" });

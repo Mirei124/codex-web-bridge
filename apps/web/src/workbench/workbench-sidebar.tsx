@@ -1,3 +1,4 @@
+import { ConversationIntentArchives } from "./features/conversation/intent-status";
 import { useId } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
 import Input from "@douyinfe/semi-ui/lib/es/input";
@@ -318,6 +319,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           )}
         </div>
       </div>
+      <ConversationIntentArchives />
       <footer className="nav-footer">
         <p role="status">
           <span className={`connection-dot ${ready ? "connected" : ""}`} />

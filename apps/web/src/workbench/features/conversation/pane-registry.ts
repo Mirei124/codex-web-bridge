@@ -45,6 +45,13 @@ export class ConversationPaneRegistry extends IntentStore<{ revision: number }> 
     if (state.status !== "ready" || state.serviceOnline === false || state.instanceId !== instanceId)
       throw Object.assign(Error("当前连接不属于原执行实例，不能以新来源核对旧消息。"), { statusCode: 409 });
   }
+  async runPrimary<T>(instanceId: string, call: () => Promise<T>): Promise<T> {
+    const epoch = this.epoch;
+    await this.confirmSource(instanceId, epoch);
+    const result = await call();
+    await this.confirmSource(instanceId, epoch);
+    return result;
+  }
   getPrimary(instanceId: string, conversationId: string, agentId: string) {
     const key = JSON.stringify([instanceId, conversationId]);
     let client = this.clients.get(key);
