@@ -1,0 +1,69 @@
+import { afterEach, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Workbench } from "../Workbench";
+import { emptySnapshot, makeBridge } from "../test-bridge";
+afterEach(cleanup);
+it("keeps all ordinary conversations independent of navigation and preserves an active execution when filters hide it", async () => {
+  const snapshot = {
+    ...emptySnapshot(),
+    agents: [
+      { id: "a", engine: "codex", name: "Alpha" },
+      { id: "b", engine: "codex", name: "Beta" },
+    ],
+    projects: [
+      { id: "p", name: "Project A", cwd: "/a", archived: false, revision: 1 },
+      { id: "q", name: "Project B", cwd: "/b", group: "未分组", archived: false, revision: 1 },
+    ],
+    conversations: [
+      { id: "one", agentId: "a", projectId: "p", cwd: "/a", title: "Conversation A" },
+      { id: "two", agentId: "b", projectId: "q", cwd: "/b", title: "Conversation B" },
+      {
+        id: "group",
+        agentId: "a",
+        cwd: "/g",
+        title: "Dedicated hidden",
+        purpose: { kind: "group-member" as const, groupId: "g", memberId: "m" },
+      },
+    ],
+    executions: [
+      {
+        id: "run",
+        conversationId: "one",
+        agentId: "a",
+        input: "Still running",
+        status: "running" as const,
+        attempts: 1,
+      },
+    ],
+  };
+  const { bridge } = makeBridge(snapshot);
+  window.history.replaceState(null, "", "#/conversation?conversationId=one");
+  render(<Workbench bridge={bridge} />);
+  await screen.findByRole("heading", { name: "Conversation A", level: 1 });
+  const sidebar = within(screen.getByRole("complementary", { name: "工作区导航" }));
+  expect(sidebar.getByRole("button", { name: "Conversation A" })).toBeInTheDocument();
+  expect(sidebar.getByRole("button", { name: "Conversation B" })).toBeInTheDocument();
+  expect(sidebar.queryByRole("button", { name: "Dedicated hidden" })).not.toBeInTheDocument();
+  fireEvent.click(sidebar.getByRole("button", { name: "Project B" }));
+  await screen.findByRole("heading", { name: "Project B", level: 1 });
+  expect(sidebar.getByRole("button", { name: "Conversation A" })).toBeInTheDocument();
+  fireEvent.click(sidebar.getByRole("button", { name: "Conversation A" }));
+  await screen.findByRole("heading", { name: "Conversation A", level: 1 });
+  const route = window.location.hash;
+  fireEvent.click(sidebar.getByRole("button", { name: "筛选列表" }));
+  fireEvent.click(await screen.findByLabelText("会话 Agent"));
+  fireEvent.click(await screen.findByText("Beta", { selector: ".semi-select-option-text" }));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
+  await waitFor(() => expect(sidebar.queryByRole("button", { name: "Conversation A" })).not.toBeInTheDocument());
+  expect(screen.getByRole("heading", { name: "Conversation A", level: 1 })).toBeInTheDocument();
+  expect(window.location.hash).toBe(route);
+  expect(sidebar.getByText("当前会话已被列表筛选隐藏，仍保持打开。")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("会话 Agent", { selector: "label" })).not.toBeInTheDocument());
+  fireEvent.click(sidebar.getByRole("button", { name: "重置筛选" }));
+  expect(sidebar.getByRole("button", { name: "Conversation A" })).toBeInTheDocument();
+  expect(sidebar.getByRole("button", { name: "Conversation B" })).toBeInTheDocument();
+  expect(window.location.hash).toBe(route);
+  expect(bridge.cancelExecution).not.toHaveBeenCalled();
+  expect(bridge.changeDirectory).not.toHaveBeenCalled();
+  expect(bridge.sendMessage).not.toHaveBeenCalled();
+});

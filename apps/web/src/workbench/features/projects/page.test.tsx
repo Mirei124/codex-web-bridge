@@ -132,9 +132,11 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
     c2 = { id: "c2", agentId: "b", projectId: "p", cwd: p.cwd, title: "Beta session" },
     plain = { id: "plain", agentId: "a", cwd: "/tmp", title: "Plain session" };
   const f = makeBridge({ ...emptySnapshot(), projects: [p, q], agents: [a, b], conversations: [c1, c2, plain] });
-  f.bridge.updateProject.mockImplementation(async (input) =>
-    result({ ...p, archived: !!input.archived, revision: input.expectedRevision + 1 }, input.requestId),
-  );
+  f.bridge.updateProject.mockImplementation(async (input) => {
+    const project = { ...p, archived: !!input.archived, revision: input.expectedRevision + 1 };
+    f.emit({ sequence: project.revision, event: { type: "project.updated", project } });
+    return result(project, input.requestId);
+  });
   render(<Workbench bridge={f.bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: p.name }));
   expect(await screen.findByRole("heading", { name: p.name, level: 1 })).toBeInTheDocument();
@@ -149,14 +151,17 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
   fireEvent.click(screen.getByRole("button", { name: "归档项目" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "恢复项目" })).toBeInTheDocument());
   expect(screen.queryByRole("button", { name: p.name })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByLabelText("显示归档项目"));
-  expect(screen.getByRole("button", { name: /One Project.*已归档/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  fireEvent.click(await screen.findByLabelText("项目状态"));
+  fireEvent.click(await screen.findByText("全部项目", { selector: ".semi-select-option-text" }));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /One Project.*已归档/ })).toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "恢复项目" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "归档项目" })).toBeInTheDocument());
-  fireEvent.click(screen.getByRole("button", { name: "无项目会话" }));
+  fireEvent.click(screen.getByRole("button", { name: "工作台概览" }));
   fireEvent.click(screen.getByRole("button", { name: /Alpha Agent Codex/ }));
   expect(screen.getByRole("button", { name: "Plain session" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /Beta session/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Beta session/ })).toBeInTheDocument();
 });
 
 it("keeps a newly edited draft visible when an earlier saved project's GET finishes", async () => {

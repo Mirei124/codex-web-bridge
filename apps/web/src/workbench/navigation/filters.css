@@ -1,0 +1,92 @@
+.navigation-filter-fields {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+.navigation-filter-fields .semi-select {
+  width: 100%;
+}
+.navigation-filter-fields h3:not(:first-child) {
+  margin-block-start: 12px;
+}
+.navigation-filter-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.navigation-filter-summary p {
+  flex-basis: 100%;
+}
+.navigation-project-group h3 {
+  margin-block: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+/* The library owns controls and interaction; these rules align its content slot with the existing shell. */
+.workspace-nav .navigation-search {
+  display: grid;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.navigation-filter-summary {
+  max-block-size: 30vh;
+  overflow: auto;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.navigation-filter-summary .semi-tag {
+  max-inline-size: 100%;
+  block-size: auto;
+  min-inline-size: 0;
+}
+.navigation-filter-summary .semi-tag-content {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workspace-nav .agent-nav-item {
+  height: auto;
+  min-height: 46px;
+}
+.workspace-nav .agent-nav-item .semi-button-content,
+.workspace-nav .conversation-nav-item .semi-button-content {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+}
+.agent-nav-item .semi-button-content > span:nth-child(2),
+.conversation-nav-item .semi-button-content > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.workspace-nav .conversation-nav-item,
+.workspace-nav .project-nav-item {
+  height: auto;
+}
+.workspace-nav .project-nav-item .semi-button-content {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+.welcome .welcome-shortcuts .semi-button-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+.welcome .welcome-shortcuts .semi-button-content > .semi-icon {
+  font-size: 16px;
+}
+.welcome-symbol.semi-icon {
+  font-size: 40px;
+}

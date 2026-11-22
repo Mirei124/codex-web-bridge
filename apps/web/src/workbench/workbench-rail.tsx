@@ -1,6 +1,6 @@
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { errorMessage } from "./client";
-import { Button } from "./components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { WorkbenchIcon } from "./components/workbench-icon";
 
 import type { WorkbenchShell } from "./use-workbench-shell";
@@ -30,8 +30,9 @@ export function WorkbenchRail({
   return (
     <aside className="workbench-rail" aria-label="功能与外观">
       <Button
-        type="button"
-        variant="ghost"
+        htmlType="button"
+        theme="borderless"
+        type="tertiary"
         className="rail-home"
         title="工作台首页"
         onClick={() => page("welcome")}
@@ -41,8 +42,9 @@ export function WorkbenchRail({
         <WorkbenchIcon name="home" />
       </Button>
       <Button
-        type="button"
-        variant="ghost"
+        htmlType="button"
+        theme="borderless"
+        type="tertiary"
         aria-label={sidebarCollapsed && mode !== "browser" ? "展开导航" : "收起导航"}
         title={mode === "browser" ? "浏览器保持固定导航边界" : "切换导航"}
         aria-expanded={!sidebarCollapsed || mode === "browser"}
@@ -69,8 +71,9 @@ export function WorkbenchRail({
         ).map(([target, label]) => (
           <Button
             key={target}
-            type="button"
-            variant="ghost"
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
             title={label}
             aria-current={mode === target ? "page" : undefined}
             disabled={target === "browser" && !ready}
@@ -90,19 +93,21 @@ export function WorkbenchRail({
         {" "}
         <div>
           <Button
-            type="button"
-            size="sm"
-            variant="ghost"
+            htmlType="button"
+            size="small"
+            theme="borderless"
+            type="tertiary"
             title={dark ? "浅色外观" : "深色外观"}
             onClick={() => setDark(!dark)}
           >
-            <WorkbenchIcon name="theme" />
+            <WorkbenchIcon name={dark ? "sun" : "theme"} />
             <span className="rail-label">{dark ? "浅色外观" : "深色外观"}</span>
           </Button>
           <Button
-            type="button"
-            size="sm"
-            variant="ghost"
+            htmlType="button"
+            size="small"
+            theme="borderless"
+            type="tertiary"
             title={clientKind === "dashboard" ? "退出登录" : "退出"}
             disabled={quitting}
             onClick={() => {

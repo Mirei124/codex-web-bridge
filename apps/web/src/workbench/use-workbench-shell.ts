@@ -7,6 +7,8 @@ import { resolveRoute } from "./navigation/resolve";
 import type { PlainKind, WorkbenchRoute } from "./navigation/routes";
 import { useNavigation } from "./navigation/use-navigation";
 import { useAgentBinding, useWorkbenchSession } from "./use-workbench-session";
+import { deriveNavigationLists } from "./navigation/filters";
+import { useNavigationFilters } from "./navigation/use-filters";
 import { applyWorkbenchTheme } from "./components/design-provider";
 
 export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" | "dashboard") {
@@ -24,7 +26,14 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const preferencesState = useSyncExternalStore(preferencesClient.subscribe, preferencesClient.getState);
   const projectState = useSyncExternalStore(projectClient.subscribe, projectClient.getState);
   const [workspaceOpen, setWorkspaceOpen] = useState(true);
-  const [navigationSearch, setNavigationSearch] = useState("");
+  const navigationScope = JSON.stringify(["primary", desktop.instanceId ?? "pending"]);
+  const {
+    filters: navigationFilters,
+    updateFilters: updateNavigationFilters,
+    resetFilters: resetNavigationFilters,
+  } = useNavigationFilters(navigationScope);
+  const navigationSearch = navigationFilters.search;
+  const setNavigationSearch = (search: string) => updateNavigationFilters({ search });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.matchMedia?.("(max-width: 760px)").matches ?? false,
   );
@@ -36,7 +45,6 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     return () => query.removeEventListener("change", update);
   }, []);
   const [projectDraftKey, setProjectDraftKey] = useState<string>();
-  const [showArchived, setShowArchived] = useState(false);
 
   const groupsState = useSyncExternalStore(groupsClient.subscribe, groupsClient.getSnapshot);
   const bindingDrafts = useRef<BindingDrafts>(new Map());
@@ -108,18 +116,19 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   }, [dark]);
   const agent = snapshot?.agents.find((value) => value.id === selectedAgent);
   const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
-  const project = projectState.projects.find((value) => value.id === selectedProject);
-  const search = navigationSearch.trim().toLocaleLowerCase();
-  const matchesNavigation = (title: string) => title.toLocaleLowerCase().includes(search);
-  const navigationProjects = projectState.projects.filter((value) => matchesNavigation(value.name));
-  const conversations =
-    snapshot?.conversations.filter(
-      (value) =>
-        !value.purpose &&
-        value.projectId === selectedProject &&
-        (selectedProject || value.agentId === selectedAgent) &&
-        matchesNavigation(value.title ?? "会话"),
-    ) ?? [];
+  const navigationSourceProjects = snapshot?.projects ?? [];
+  const project = navigationSourceProjects.find((value) => value.id === selectedProject);
+  const navigationLists = deriveNavigationLists(
+    { snapshot, projects: navigationSourceProjects, connected: ready, loading: desktop.status === "starting" },
+    navigationFilters,
+  );
+  const {
+    search,
+    projects: navigationProjects,
+    projectGroups: navigationProjectGroups,
+    conversations,
+    availability: navigationAvailability,
+  } = navigationLists;
   const openConversation = (value: Conversation) => {
     navigate({ kind: "conversation", conversationId: value.id });
   };
@@ -183,12 +192,17 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     setWorkspaceOpen,
     navigationSearch,
     setNavigationSearch,
+    navigationScope,
+    navigationFilters,
+    updateNavigationFilters,
+    resetNavigationFilters,
+    navigationSourceProjects,
+    navigationProjectGroups,
+    navigationAvailability,
     sidebarCollapsed,
     setSidebarCollapsed,
     projectDraftKey,
     setProjectDraftKey,
-    showArchived,
-    setShowArchived,
     groupsState,
     bindingDrafts,
     agentBinding,
