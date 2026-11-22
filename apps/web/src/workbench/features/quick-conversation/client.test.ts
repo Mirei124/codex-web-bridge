@@ -240,3 +240,20 @@ it("fences an old default read after an unknown first-send proof is explicitly a
   expect([...client.getState().drafts.values()].find((d) => d.id === oldId)?.pending).toBeDefined();
   expect(bridge.startConversation).toHaveBeenCalledOnce();
 });
+it("versioned source messages preserve same-text edits and never clear another instance's same-ID draft", () => {
+  const { bridge } = makeBridge(),
+    client = new QuickConversationClient(bridge);
+  client.connect(ready);
+  client.setMessage("c", "original");
+  const baseline = client.messageDraft("server-a", "c").revision;
+  client.setMessage("c", "changed");
+  client.setMessage("c", "original");
+  expect(client.clearSourceMessage("server-a", "c", baseline)).toBe(false);
+  const currentRevision = client.messageDraft("server-a", "c").revision;
+  client.connect({ status: "ready", instanceId: "server-b" });
+  client.setMessage("c", "other source");
+  expect(client.clearSourceMessage("server-a", "c", currentRevision)).toBe(true);
+  expect(client.getState().messages.get("c")).toBe("other source");
+  client.connect(ready);
+  expect(client.getState().messages.get("c")).toBe("");
+});

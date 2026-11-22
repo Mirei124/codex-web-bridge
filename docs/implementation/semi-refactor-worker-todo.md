@@ -150,3 +150,13 @@ E3已获root授权，按两批推进（E1/E2 root主单22432a4已验收）：
 - U4最终验收：root已独立核对主/远端目录与草稿、同ID来源隔离、真实复制粘贴多行/双空格、引用、历史model/high与缺值、键盘展开/刷新、running/cancel0/零额外execution。最终目录360浅深、轨迹1280浅深与360展开截图通过；axe覆盖与incomplete限度详见semi-u4-validation.md。
 - 最终完整Web91文件471项通过，fresh ui-refined构建/provenance/notices677sources/35assets/25依赖通过。初轮Browser系统标识回归已恢复可见marker再完整重跑；类型import漏项已修，不绕过hook。
 - fixture已按root指令收尾：受控任务正常完成，两实例各3条completed/cancel0；本批2进程退出，19010–19012全关闭；3个生成口令/token文件删除，截图/无密metrics与cleanup证据保留。无下一批生产改动，root master未改。
+
+## U2/U3 下一批 B2–B4（先B2a，后B2b持续推进）
+
+- [ ] B2a（root已授权）：按primary实例+会话驻留普通send/steer完整意图、busy/error/unknown，Quick草稿显式source与每次编辑revision；late ACK不清新草稿，冲突/脱敏无法证明则保留unknown，常驻核对/明确人工继续入口。无需新Server接口或全局拒绝分类变更；先关键回归绿色小提交。
+- [ ] B2b（B2a后继续）：显式conversationId Pane各自投影Agent/binding/engine/requests/settings，中央统一FlexLayout纳入普通对话和四workspace类型、最多左右两组；route激活不循环重开、关闭不取消、空态可显式重开。primary内存scope先可交付，不假称持久恢复。
+- [ ] B3：remote来源独立scope/epoch缓存，迁移component-local messages/uncertainSends/Steers，复用DevicesClient与真实HTTP，主/两worker同ID隔离；隐藏portal/热键关闭但proof常驻，未读/离线不假空。
+- [ ] B4：Semi导航rail/sidebar宽度，先评审并验证main canonical geometry+layout generation/native shield原子bounds与hide前置门禁；不能仅改CSS放开246，OS真实命中/组合像素仍独立门禁。
+- 现状与文件/测试拆解见 `semi-unified-dock-plan.md`。已读AGENTS/engineering、modern guidance tabs/state-preserving move、Semi技能/已安装API；不重做已验FlexLayout0.11.2选型、不新增手写dock/键盘框架。
+- B2a基础已实现（生产composer尚待B2b接线）：pane-client11、registry4、Quick client10及首发/UI/来源相关共8文件45项通过，fresh Web tsc exit0；root独立pane11/registry4通过。原意图人工解除按原编辑revision compare-clear并留released proof；直接ACK依RuntimeService.submit拒绝重复ID/steer校验完整意图契约，snapshot另核原文证据，脱敏不匹配保留unknown。
+- registry已挂WorkbenchClients/session；IO前后bridge.state与当前instance/epoch核对，wire snapshot若有instanceId再核。production现依据status/instance/serviceOnline变化fence；同ready同instance显式generation回归仅说明内部API能力，production没有新代数信号，不能声称所有相同ready事件均fence。B2b仍需常驻pending可见入口与真实close/reopen/多pane接线测试。

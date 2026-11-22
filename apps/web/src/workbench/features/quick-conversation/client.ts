@@ -54,6 +54,7 @@ export class QuickConversationClient extends IntentStore<State> {
   private generation = 0;
   private connectionGeneration?: number;
   private ready = false;
+  private messageRevisions = new Map<string, Map<string, number>>();
   private directoryIntents = new Map<string, number>();
   private nextDirectoryIntent(key: string) {
     const intent = (this.directoryIntents.get(key) ?? 0) + 1;
@@ -193,8 +194,31 @@ export class QuickConversationClient extends IntentStore<State> {
       if (current) this.put({ ...current, error: errorMessage(error, "无法读取默认目录，请重试。") });
     }
   }
+  messageDraft(instanceId: string, conversationId: string) {
+    const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
+    return {
+      text: source?.messages.get(conversationId) ?? "",
+      revision: this.messageRevisions.get(instanceId)?.get(conversationId) ?? 0,
+    };
+  }
+  setSourceMessage(instanceId: string, conversationId: string, text: string) {
+    const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
+    if (!source) return false;
+    const revisions = this.messageRevisions.get(instanceId) ?? new Map<string, number>();
+    revisions.set(conversationId, (revisions.get(conversationId) ?? 0) + 1);
+    this.messageRevisions.set(instanceId, revisions);
+    const messages = new Map(source.messages).set(conversationId, text);
+    if (instanceId === this.instance) this.update({ messages });
+    else this.scopes.set(instanceId, { ...source, messages });
+    return true;
+  }
+  clearSourceMessage(instanceId: string, conversationId: string, revision: number) {
+    if (this.messageDraft(instanceId, conversationId).revision !== revision) return false;
+    return this.setSourceMessage(instanceId, conversationId, "");
+  }
   setMessage(conversationId: string, text: string) {
-    this.update({ messages: new Map(this.state.messages).set(conversationId, text) });
+    if (this.instance) this.setSourceMessage(this.instance, conversationId, text);
+    else this.update({ messages: new Map(this.state.messages).set(conversationId, text) });
   }
   private accept(key: string, receipt: ConversationStartReceipt) {
     const d = this.state.drafts.get(key);
@@ -222,7 +246,7 @@ export class QuickConversationClient extends IntentStore<State> {
       return;
     }
     const text = d.text === expected.input ? "" : d.text;
-    this.update({ messages: new Map(this.state.messages).set(receipt.conversation.id, text) });
+    this.setMessage(receipt.conversation.id, text);
     this.put({ ...d, text, busy: false, pending: undefined, receipt, error: undefined });
   }
   abandon(key: string) {

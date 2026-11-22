@@ -1,3 +1,4 @@
+import { ConversationPaneRegistry } from "./features/conversation/pane-registry";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { OwnedServerClient } from "./features/local-server/client";
 import { AgentSetupClient } from "./features/agent-setup/client";
@@ -19,6 +20,7 @@ import { GroupsClient } from "./features/groups-client";
 export class WorkbenchClients {
   readonly agentSetupClient: AgentSetupClient;
   readonly quickClient: QuickConversationClient;
+  readonly conversationPanes: ConversationPaneRegistry;
   readonly titlesClient: ConversationTitlesClient;
   readonly preferencesClient: PreferencesClient;
   readonly projectClient: ProjectClient;
@@ -36,6 +38,7 @@ export class WorkbenchClients {
   constructor(bridge: DesktopBridge) {
     this.agentSetupClient = new AgentSetupClient(bridge);
     this.quickClient = new QuickConversationClient(bridge);
+    this.conversationPanes = new ConversationPaneRegistry(bridge, this.quickClient);
     this.titlesClient = new ConversationTitlesClient(bridge);
     this.preferencesClient = new PreferencesClient(bridge);
     this.projectClient = new ProjectClient(bridge);
