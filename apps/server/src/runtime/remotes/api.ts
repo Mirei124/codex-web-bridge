@@ -36,6 +36,40 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       return remotes.runtimeConversationTraces(request.params.id, request.query.instanceId, conversationId, query);
     },
   );
+  app.get<{ Params: { id: string; conversationId: string }; Querystring: { instanceId: string } }>(
+    "/remote-hosts/:id/runtime/conversations/:conversationId/execution-preferences",
+    { preValidation: noTraceBody },
+    async (request) => {
+      if (
+        !uuid(request.params.id) ||
+        !uuid(request.query.instanceId) ||
+        Object.keys(request.query).some((k) => k !== "instanceId")
+      )
+        throw new RemoteError("远端设置查询无效。", 400);
+      return remotes.runtimeExecutionPreferences(
+        request.params.id,
+        request.query.instanceId,
+        request.params.conversationId,
+      );
+    },
+  );
+  app.get<{ Params: { id: string; requestId: string }; Querystring: { instanceId: string } }>(
+    "/remote-hosts/:id/runtime/conversation-execution-preferences/:requestId",
+    { preValidation: noTraceBody },
+    async (request) => {
+      if (
+        !uuid(request.params.id) ||
+        !uuid(request.query.instanceId) ||
+        Object.keys(request.query).some((k) => k !== "instanceId")
+      )
+        throw new RemoteError("远端设置回执查询无效。", 400);
+      return remotes.runtimeExecutionPreferencesReceipt(
+        request.params.id,
+        request.query.instanceId,
+        request.params.requestId,
+      );
+    },
+  );
   app.post<{ Body: unknown }>("/remote-bootstrap/preview", async (request) => remotes.previewBootstrap(request.body));
   app.post<{ Body: unknown }>("/remote-bootstrap/probe", async (request) => remotes.probeBootstrap(request.body));
   app.get("/remote-hosts", async () => remotes.list());
@@ -495,12 +529,27 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     [
       "/conversation-starts",
       "startConversation",
-      ["id", "conversationId", "executionId", "agentId", "projectId", "selectionId", "preferencesRevision", "input"],
+      [
+        "id",
+        "conversationId",
+        "executionId",
+        "agentId",
+        "projectId",
+        "selectionId",
+        "preferencesRevision",
+        "input",
+        "initialExecutionPreferences",
+      ],
     ],
     [
       "/workbench-preferences",
       "saveWorkbenchPreferences",
       ["expectedRevision", "defaultAgentId", "selectionId", "onboardingHandled"],
+    ],
+    [
+      "/conversation-execution-preferences",
+      "saveExecutionPreferences",
+      ["id", "conversationId", "expectedRevision", "model", "reasoningEffort"],
     ],
     ["/conversations/:conversationId/title", "renameConversation", ["expectedRevision", "title"], "conversationId"],
     ["/conversations", "createConversation", ["conversation"]],

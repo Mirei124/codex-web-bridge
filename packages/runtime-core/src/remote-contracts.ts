@@ -76,6 +76,7 @@ export type RemoteAction =
   | "createAgent"
   | "createEngineConfiguration"
   | "bindEngineConfiguration"
+  | "saveExecutionPreferences"
   | "startConversation"
   | "renameConversation"
   | "saveWorkbenchPreferences"
@@ -103,7 +104,7 @@ export interface RemoteMutation {
   action: RemoteAction;
   target: string;
   requestHash: string;
-  /** Mapped project or atomic first-chat intent hash; no directory or body is retained in the journal. */
+  /** Mapped project, conversation settings or atomic first-chat intent hash; no directory or body is retained in the journal. */
   nativeRequestHash?: string;
   /** Non-secret original confirmation identity survives disconnect/restart for GET-only recovery. */
   cronManual?: { planId: string; manualRequestId: string };

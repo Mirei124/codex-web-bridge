@@ -1,6 +1,13 @@
 import type { DesktopBridge } from "./index.js";
 /** Closed method-to-command table; no caller may choose a URL, method, channel, or file reader. */
 export const workbenchOperations = {
+  conversationExecutionPreferences: "conversation-execution-preferences",
+  saveConversationExecutionPreferences: "save-conversation-execution-preferences",
+  executionPreferencesReceipt: "execution-preferences-receipt",
+  remoteConversationExecutionPreferences: "remote-conversation-execution-preferences",
+  saveRemoteConversationExecutionPreferences: "save-remote-conversation-execution-preferences",
+  remoteExecutionPreferencesReceipt: "remote-execution-preferences-receipt",
+
   primarySourceList: "primary-source-list",
   selectPrimarySource: "select-primary-source",
   workspaceEvents: "workspace-events",

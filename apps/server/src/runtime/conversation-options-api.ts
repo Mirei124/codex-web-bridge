@@ -1,0 +1,146 @@
+import { randomUUID } from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import {
+  validExecutionPreferences,
+  validSaveExecutionPreferences,
+  type SaveConversationExecutionPreferences,
+} from "@cwb/runtime-core";
+import type { RuntimeService } from "./service.js";
+const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
+const text = { type: "string", minLength: 1, maxLength: 1_000_000 } as const;
+const objectBody = (properties: object, required: string[]) => ({
+  type: "object",
+  additionalProperties: false,
+  properties,
+  required,
+});
+export function registerConversationOptionsApi(app: FastifyInstance, service: RuntimeService) {
+  app.post<{ Body: import("@cwb/runtime-core").ConversationStartInput }>(
+    "/conversation-starts",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          Object.keys(request.query as object).length ||
+          !request.body ||
+          typeof request.body !== "object" ||
+          Array.isArray(request.body) ||
+          (request.body.initialExecutionPreferences !== undefined &&
+            !validExecutionPreferences(request.body.initialExecutionPreferences)) ||
+          Object.keys(request.body).some(
+            (key) =>
+              ![
+                "id",
+                "conversationId",
+                "executionId",
+                "agentId",
+                "projectId",
+                "cwd",
+                "preferencesRevision",
+                "input",
+                "initialExecutionPreferences",
+              ].includes(key),
+          )
+        )
+          return reply.code(400).send({ message: "Invalid first-message input" });
+      },
+      schema: {
+        body: objectBody(
+          {
+            id,
+            conversationId: id,
+            executionId: id,
+            agentId: id,
+            projectId: id,
+            cwd: { type: "string", minLength: 1, maxLength: 4096 },
+            preferencesRevision: { type: "integer", minimum: 0 },
+            input: text,
+            initialExecutionPreferences: {
+              type: "object",
+              additionalProperties: false,
+              required: ["model", "reasoningEffort"],
+              properties: {
+                model: { type: ["string", "null"] },
+                reasoningEffort: { type: ["string", "null"] },
+              },
+            },
+          },
+          ["id", "conversationId", "executionId", "input"],
+        ),
+      },
+    },
+    async (request) => service.startConversation(request.body),
+  );
+  app.get<{ Params: { id: string } }>(
+    "/conversation-starts/:id",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          !/^[A-Za-z0-9_-]{1,100}$/.test(request.params.id) ||
+          Object.keys(request.query as object).length ||
+          request.headers["transfer-encoding"] ||
+          (request.headers["content-length"] && request.headers["content-length"] !== "0")
+        )
+          return reply.code(400).send({ message: "Invalid first-message receipt read" });
+      },
+    },
+    async (request) => service.conversationStartReceipt(request.params.id),
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/conversations/:id/execution-preferences",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          Object.keys(request.query as object).length ||
+          request.headers["transfer-encoding"] ||
+          (request.headers["content-length"] && request.headers["content-length"] !== "0")
+        )
+          return reply.code(400).send({ message: "Settings read accepts no input" });
+      },
+    },
+    async (request) => service.executionPreferences.read(request.params.id),
+  );
+  app.get<{ Params: { id: string } }>(
+    "/conversation-execution-preferences/:id",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          Object.keys(request.query as object).length ||
+          request.headers["transfer-encoding"] ||
+          (request.headers["content-length"] && request.headers["content-length"] !== "0")
+        )
+          return reply.code(400).send({ message: "Settings receipt accepts no input" });
+      },
+    },
+    async (request) => service.executionPreferences.receipt(request.params.id),
+  );
+  app.post<{ Body: { id?: string; conversationId: string; input: string } }>(
+    "/executions",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          Object.keys(request.query as object).length ||
+          !request.body ||
+          typeof request.body !== "object" ||
+          Array.isArray(request.body) ||
+          Object.keys(request.body).some((key) => !["id", "conversationId", "input"].includes(key))
+        )
+          return reply.code(400).send({ message: "Message accepts only identity and text" });
+      },
+      schema: { body: objectBody({ id, conversationId: id, input: text }, ["conversationId", "input"]) },
+    },
+    async (request, reply) => {
+      return reply.code(202).send(service.submit({ ...request.body, id: request.body.id ?? randomUUID() }));
+    },
+  );
+  app.post<{ Body: SaveConversationExecutionPreferences }>(
+    "/conversation-execution-preferences",
+    {
+      preValidation: async (request, reply) => {
+        if (Object.keys(request.query as object).length || !validSaveExecutionPreferences(request.body))
+          return reply.code(400).send({ message: "Invalid complete conversation settings" });
+      },
+    },
+    async (request) => service.executionPreferences.save(request.body),
+  );
+}

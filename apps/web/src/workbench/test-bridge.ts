@@ -362,6 +362,15 @@ export function makeBridge(snapshot = emptySnapshot()) {
       limited: false,
       availability: "unavailable",
     })),
+    conversationExecutionPreferences: vi.fn<DesktopBridge["conversationExecutionPreferences"]>(async () => {
+      throw Error("Execution preferences fixture not configured");
+    }),
+    saveConversationExecutionPreferences: vi.fn<DesktopBridge["saveConversationExecutionPreferences"]>(async () => {
+      throw Error("Execution preferences fixture not configured");
+    }),
+    executionPreferencesReceipt: vi.fn<DesktopBridge["executionPreferencesReceipt"]>(async () => {
+      throw Error("Execution preferences fixture not configured");
+    }),
     conversationStartReceipt: vi.fn<DesktopBridge["conversationStartReceipt"]>(async () => ({ state: "not_found" })),
     renameConversation: vi.fn<DesktopBridge["renameConversation"]>(async (input) => ({
       id: input.conversationId,

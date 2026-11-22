@@ -2,6 +2,19 @@ import { vi } from "vitest";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 export function remoteTestBridge() {
   return {
+    remoteConversationExecutionPreferences: vi.fn<RemoteDesktopBridge["remoteConversationExecutionPreferences"]>(
+      async () => {
+        throw Error("Execution preferences fixture not configured");
+      },
+    ),
+    saveRemoteConversationExecutionPreferences: vi.fn<
+      RemoteDesktopBridge["saveRemoteConversationExecutionPreferences"]
+    >(async () => {
+      throw Error("Execution preferences fixture not configured");
+    }),
+    remoteExecutionPreferencesReceipt: vi.fn<RemoteDesktopBridge["remoteExecutionPreferencesReceipt"]>(async () => {
+      throw Error("Execution preferences fixture not configured");
+    }),
     chooseServerPackageDirectory: vi.fn<RemoteDesktopBridge["chooseServerPackageDirectory"]>(async () => {
       throw Error("Install fixture not configured");
     }),

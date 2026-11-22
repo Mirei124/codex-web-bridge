@@ -1,3 +1,4 @@
+import { registerConversationOptionsApi } from "./conversation-options-api.js";
 import { registerCronApi } from "./cron/api.js";
 import { nativeConfigurationDefaults } from "./workbench-preferences.js";
 import { registerTraceApi } from "./trace-api.js";
@@ -269,64 +270,7 @@ export function buildRuntimeApi({
     },
     async (request) => service.agentSetupReceipt(request.params.id),
   );
-  app.post<{ Body: import("@cwb/runtime-core").ConversationStartInput }>(
-    "/conversation-starts",
-    {
-      preValidation: async (request, reply) => {
-        if (
-          Object.keys(request.query as object).length ||
-          !request.body ||
-          typeof request.body !== "object" ||
-          Array.isArray(request.body) ||
-          Object.keys(request.body).some(
-            (key) =>
-              ![
-                "id",
-                "conversationId",
-                "executionId",
-                "agentId",
-                "projectId",
-                "cwd",
-                "preferencesRevision",
-                "input",
-              ].includes(key),
-          )
-        )
-          return reply.code(400).send({ message: "Invalid first-message input" });
-      },
-      schema: {
-        body: objectBody(
-          {
-            id,
-            conversationId: id,
-            executionId: id,
-            agentId: id,
-            projectId: id,
-            cwd: { type: "string", minLength: 1, maxLength: 4096 },
-            preferencesRevision: { type: "integer", minimum: 0 },
-            input: text,
-          },
-          ["id", "conversationId", "executionId", "input"],
-        ),
-      },
-    },
-    async (request) => service.startConversation(request.body),
-  );
-  app.get<{ Params: { id: string } }>(
-    "/conversation-starts/:id",
-    {
-      preValidation: async (request, reply) => {
-        if (
-          !/^[A-Za-z0-9_-]{1,100}$/.test(request.params.id) ||
-          Object.keys(request.query as object).length ||
-          request.headers["transfer-encoding"] ||
-          (request.headers["content-length"] && request.headers["content-length"] !== "0")
-        )
-          return reply.code(400).send({ message: "Invalid first-message receipt read" });
-      },
-    },
-    async (request) => service.conversationStartReceipt(request.params.id),
-  );
+  registerConversationOptionsApi(app, service);
   app.post<{
     Params: { id: string };
     Body: Omit<import("@cwb/runtime-core").ConversationTitleInput, "conversationId">;
@@ -565,13 +509,6 @@ export function buildRuntimeApi({
       const directory = await stat(request.body.cwd).catch(() => undefined);
       if (!directory?.isDirectory()) throw new RuntimeServiceError("Working directory does not exist", 400);
       return service.changeDirectory(request.params.id, request.body.cwd);
-    },
-  );
-  app.post<{ Body: { id?: string; conversationId: string; input: string } }>(
-    "/executions",
-    { schema: { body: objectBody({ id, conversationId: id, input: text }, ["conversationId", "input"]) } },
-    async (request, reply) => {
-      return reply.code(202).send(service.submit({ ...request.body, id: request.body.id ?? randomUUID() }));
     },
   );
   app.post<{

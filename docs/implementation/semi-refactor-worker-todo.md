@@ -106,7 +106,7 @@ E1/E2已获root实施范围批准（root验收pending，E3不编码）：
 
 - [x] E1a共享完整偏好/历史receipt契约、独立SQLite ledger；CAS更新与conversation.updated/receipt同事务，7项契约/ledger相关测试通过，root独立验收pending，尚未开放API。
 - [x] E1b首发抽独立ConversationStarts，initialExecutionPreferences同事务/原proof，身份重复仍409；独立preferences service拒绝group、CAS正常冲突不poison，真实存储异常沿原fault。core projection同步，目录/人工自动title保留。首发7+title12共19绿，root独立19绿；本小批尚无HTTP偏好入口，E1整体验收pending。
-- [ ] E1c主/远端API、contracts/host/broker固定白名单与400/409/422分类；unknown仅查receipt，实际HTTP未知字段回归；四个冻结大文件净缩小。
+- [x] E1c主/远端固定API/contracts/broker/preload/wire接线与分类；原hash只读核对unknown、not_found保留、foreign host/instance/action/proof拒绝；主/远端实际TCP nested未知字段及send选项拒绝。当前首发8/title12/remote30、host12/desktop18/core3/Web11相关绿（root独立38+11）；大文件净缩小，E1整体验收pending，E2尚未生效。细节见semi-execution-preferences-validation.md。
 - [ ] E2a首次startDurable最新偏好/latest profile冻结最终model/effort策略，内存effective overlay保留原profile身份/credentials，retry复用原快照；Claude effort明确拒绝。
 - [ ] E2b默认effort首次turn前解析/持久一次，持久失败零turn；queued后偏好/profile改动、started retry旧值、恢复paused/unknown不重放与目录保留回归。
 - [ ] 每独立绿批小提交；提供相关/真实HTTP测试证据供root独立验收。无model目录探测进程、无白名单禁自定义model、不改串行/lifecycle/fence/retry预算。

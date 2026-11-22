@@ -67,3 +67,24 @@ export function sameExecutionPreferencesIntent(
     a.reasoningEffort === b.reasoningEffort
   );
 }
+
+export function validConversationExecutionPreferences(value: unknown): value is ConversationExecutionPreferences {
+  if (!record(value) || Object.keys(value).length !== 3) return false;
+  const { revision, ...options } = value;
+  return Number.isSafeInteger(revision) && (revision as number) >= 0 && validExecutionPreferences(options);
+}
+export function isExecutionPreferencesReceipt(value: unknown): value is ExecutionPreferencesReceipt {
+  if (
+    !record(value) ||
+    Object.keys(value).sort().join(",") !== "applied,intent,state" ||
+    value.state !== "accepted" ||
+    !validSaveExecutionPreferences(value.intent) ||
+    !validConversationExecutionPreferences(value.applied)
+  )
+    return false;
+  return (
+    value.applied.revision === value.intent.expectedRevision + 1 &&
+    value.applied.model === value.intent.model &&
+    value.applied.reasoningEffort === value.intent.reasoningEffort
+  );
+}

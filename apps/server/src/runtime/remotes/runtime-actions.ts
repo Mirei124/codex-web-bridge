@@ -1,3 +1,9 @@
+import {
+  validExecutionPreferences,
+  validConversationExecutionPreferences,
+  validSaveExecutionPreferences,
+  isExecutionPreferencesReceipt,
+} from "@cwb/runtime-core";
 import { cronActions, cronNativeAction } from "./cron-actions.js";
 import { engineNativeAction } from "./engine-actions.js";
 import { libraryActions, libraryAction } from "./library-actions.js";
@@ -142,6 +148,10 @@ export function nativeAction(
         target: parameter!,
       };
     }
+    case "saveExecutionPreferences": {
+      if (!validSaveExecutionPreferences(input)) throw new RemoteError("会话设置必须为完整有效组合。", 400);
+      return { path: "/conversation-execution-preferences", body: { ...input }, target: input.id };
+    }
     case "startConversation": {
       const value = object(input, [
         "id",
@@ -152,9 +162,12 @@ export function nativeAction(
         "selectionId",
         "preferencesRevision",
         "input",
+        "initialExecutionPreferences",
       ]);
       for (const key of ["id", "conversationId", "executionId"]) needId(value[key]);
       if (
+        (value.initialExecutionPreferences !== undefined &&
+          !validExecutionPreferences(value.initialExecutionPreferences)) ||
         (value.agentId !== undefined && !id(value.agentId)) ||
         (value.projectId !== undefined && !id(value.projectId)) ||
         (value.selectionId !== undefined && !uuid(value.selectionId)) ||
@@ -259,6 +272,7 @@ export function nativeAction(
 }
 export function validNativeResult(action: RemoteAction, target: string, value: unknown): boolean {
   if (!record(value)) return false;
+  if (action === "saveExecutionPreferences") return isExecutionPreferencesReceipt(value) && value.intent.id === target;
   if (action === "startConversation") return conversationStartReply(value, target);
   if (action === "saveWorkbenchPreferences") return preferencesReply(value);
   if (action === "renameConversation")
@@ -335,6 +349,13 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
   );
 }
 export function resultRef(value: Record<string, unknown>): RemoteResultRef {
+  if (isExecutionPreferencesReceipt(value))
+    return {
+      id: value.intent.id,
+      conversationId: value.intent.conversationId,
+      revision: value.applied.revision,
+      state: "accepted",
+    };
   if (record(value.intent) && typeof value.intent.id === "string" && conversationStartReply(value, value.intent.id))
     return {
       id: value.execution.id,
@@ -403,10 +424,27 @@ export function conversationStartReply(
   const { intent, resolved, conversation, execution } = value;
   return (
     Object.keys(intent).every((key) =>
-      ["id", "conversationId", "executionId", "agentId", "projectId", "cwd", "preferencesRevision", "input"].includes(
-        key,
-      ),
+      [
+        "id",
+        "conversationId",
+        "executionId",
+        "agentId",
+        "projectId",
+        "cwd",
+        "preferencesRevision",
+        "input",
+        "initialExecutionPreferences",
+      ].includes(key),
     ) &&
+    (intent.initialExecutionPreferences === undefined ||
+      validExecutionPreferences(intent.initialExecutionPreferences)) &&
+    (intent.initialExecutionPreferences === undefined ||
+      (validConversationExecutionPreferences(resolved.executionPreferences) &&
+        resolved.executionPreferences.revision === 0 &&
+        resolved.executionPreferences.model === intent.initialExecutionPreferences.model &&
+        resolved.executionPreferences.reasoningEffort === intent.initialExecutionPreferences.reasoningEffort)) &&
+    (conversation.executionPreferences === undefined ||
+      validConversationExecutionPreferences(conversation.executionPreferences)) &&
     intent.id === target &&
     id(intent.conversationId) &&
     id(intent.executionId) &&

@@ -1,3 +1,5 @@
+import { RemoteConversationOptions } from "./conversation-options.js";
+import { isExecutionPreferencesReceipt } from "@cwb/runtime-core";
 import { redactConversationPayload } from "./redaction.js";
 import { ServerInstalls } from "./install-service.js";
 import { bootstrapProbe } from "./bootstrap.js";
@@ -103,6 +105,7 @@ export class RemoteHostService {
   >();
   private readonly previews = new Map<string, { host: RemoteHostInput; fingerprint: string; expiresAt: number }>();
   readonly installations: ServerInstalls;
+  private readonly conversationOptions: RemoteConversationOptions;
   private readonly sessions = new Map<string, Session>();
   private readonly selections = new Map<
     string,
@@ -127,6 +130,11 @@ export class RemoteHostService {
     private readonly options: RemoteOptions = {},
   ) {
     this.store = new RemoteHostStore(directory);
+    this.conversationOptions = new RemoteConversationOptions({
+      store: this.store,
+      read: (hostId, instanceId, path, transform) =>
+        this.readRuntime(hostId, instanceId, path, transform, "GET", undefined, "file"),
+    });
     this.now = options.clock ?? Date.now;
     this.installations = new ServerInstalls(join(directory, "server-installs"), {
       assertOpen: () => this.assertOpen(),
@@ -916,39 +924,13 @@ export class RemoteHostService {
     );
   }
   runtimeConversationStartReceipt(hostId: string, instanceId: string, requestId: string) {
-    if (!uuid(requestId)) throw new RemoteError("请求 ID 无效。", 400);
-    const original = () => {
-      const operation = this.store.runtimeOperation(requestId);
-      if (
-        operation &&
-        (operation.hostId !== hostId || operation.instanceId !== instanceId || operation.action !== "startConversation")
-      )
-        throw new RemoteError("原请求属于不同设备、实例或动作。", 409);
-      return operation;
-    };
-    original();
-    return this.readRuntime(
-      hostId,
-      instanceId,
-      `/conversation-starts/${encodeURIComponent(requestId)}`,
-      (value, session) => {
-        const operation = original();
-        if (record(value) && value.state === "not_found" && Object.keys(value).length === 1) return value;
-        if (!conversationStartReply(value, requestId)) throw new RemoteError("远端首消息回执无效。", 502);
-        if (operation && (operation.target !== requestId || operation.nativeRequestHash !== requestHash(value.intent)))
-          throw new RemoteError("远端首消息原意图不一致。", 409);
-        if (operation)
-          this.store.confirmRuntimeIntent(requestId, requestHash(value.intent), {
-            conversationId: value.conversation.id,
-            agentId: value.conversation.agentId,
-            id: value.execution.id,
-          });
-        return redactConversationPayload(value, [...session.secrets, ...(session.password ? [session.password] : [])]);
-      },
-      "GET",
-      undefined,
-      "file",
-    );
+    return this.conversationOptions.startReceipt(hostId, instanceId, requestId);
+  }
+  runtimeExecutionPreferences(hostId: string, instanceId: string, conversationId: string) {
+    return this.conversationOptions.preferences(hostId, instanceId, conversationId);
+  }
+  runtimeExecutionPreferencesReceipt(hostId: string, instanceId: string, requestId: string) {
+    return this.conversationOptions.receipt(hostId, instanceId, requestId);
   }
   runtimeAgentDocuments(hostId: string, instanceId: string, agentId: string) {
     if (!/^[-_A-Za-z0-9]{1,100}$/.test(agentId)) throw new RemoteError("Agent ID无效。", 400);
@@ -1651,15 +1633,14 @@ export class RemoteHostService {
         );
       const projectAction = action === "createProject" || action === "updateProject";
       if (projectAction) native.body = { ...native.body, requestId };
-      const nativeRequestHash =
-        action === "startConversation"
-          ? requestHash(native.body)
-          : action === "createProject"
-            ? projectCreateRequestHash(native.body as unknown as CreateProjectInput)
-            : action === "updateProject"
-              ? projectUpdateRequestHash(native.target, native.body as unknown as UpdateProjectInput)
-              : undefined;
-      if (action === "startConversation" && native.target !== requestId)
+      const nativeRequestHash = ["startConversation", "saveExecutionPreferences"].includes(action)
+        ? requestHash(native.body)
+        : action === "createProject"
+          ? projectCreateRequestHash(native.body as unknown as CreateProjectInput)
+          : action === "updateProject"
+            ? projectUpdateRequestHash(native.target, native.body as unknown as UpdateProjectInput)
+            : undefined;
+      if (["startConversation", "saveExecutionPreferences"].includes(action) && native.target !== requestId)
         throw new RemoteError("首消息请求身份不一致。", 400);
       beforeDispatch?.();
       const { operation, fresh } = this.store.beginRuntime({
@@ -1685,7 +1666,12 @@ export class RemoteHostService {
               known ? "rejected" : "unknown",
               known ? "远端请求被明确拒绝，请核对目标与输入。" : "远端请求结果未确认，请读取状态核对；不会自动重发。",
               undefined,
-              (["startConversation", "renameConversation", "saveWorkbenchPreferences"].includes(action) ||
+              ([
+                "startConversation",
+                "saveExecutionPreferences",
+                "renameConversation",
+                "saveWorkbenchPreferences",
+              ].includes(action) ||
                 projectAction ||
                 libraryActions.has(action) ||
                 engineActions.has(action) ||
@@ -1716,6 +1702,13 @@ export class RemoteHostService {
           (!conversationStartReply(result.value, requestId) || requestHash(result.value.intent) !== nativeRequestHash)
         )
           throw new RemoteError("首消息回执与原意图不一致。", 502);
+        if (
+          action === "saveExecutionPreferences" &&
+          (!isExecutionPreferencesReceipt(result.value) ||
+            result.value.intent.id !== requestId ||
+            requestHash(result.value.intent) !== nativeRequestHash)
+        )
+          throw new RemoteError("设置回执与原意图不一致。", 502);
         if (
           action === "renameConversation" &&
           (!record(result.value) ||
@@ -1762,7 +1755,10 @@ export class RemoteHostService {
             resultRef(value),
           ),
           result:
-            libraryActions.has(action) || engineActions.has(action) || cronActions.has(action)
+            action === "saveExecutionPreferences" ||
+            libraryActions.has(action) ||
+            engineActions.has(action) ||
+            cronActions.has(action)
               ? value
               : action === "startConversation" || action === "renameConversation"
                 ? redactConversationPayload(value, [...secrets, ...(session.password ? [session.password] : [])])

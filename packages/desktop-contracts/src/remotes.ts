@@ -46,6 +46,16 @@ export interface RemoteRequest extends RemoteTarget {
   requestId: string;
 }
 export interface RemoteDesktopBridge {
+  remoteConversationExecutionPreferences(
+    input: RemoteTarget & { conversationId: string },
+  ): Promise<import("@cwb/runtime-core").ConversationExecutionPreferences>;
+  saveRemoteConversationExecutionPreferences(
+    input: RemoteRequest & import("@cwb/runtime-core").SaveConversationExecutionPreferences,
+  ): Promise<RemoteMutationResult<import("@cwb/runtime-core").ExecutionPreferencesReceipt>>;
+  remoteExecutionPreferencesReceipt(
+    input: RemoteRequest,
+  ): Promise<import("@cwb/runtime-core").ExecutionPreferencesReceiptReply>;
+
   remoteWorkbenchPreferences(input: RemoteTarget): Promise<{
     preferences: import("@cwb/runtime-core").WorkbenchPreferences;
     nativeDefaults: import("@cwb/runtime-core").NativeConfigurationDefaults;

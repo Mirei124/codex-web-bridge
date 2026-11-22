@@ -245,7 +245,7 @@ export class RemoteHostStore {
     if (index < 0) throw new RemoteError("原请求不存在。", 404);
     const current = document.runtimeOperations![index];
     if (
-      !["createProject", "updateProject", "startConversation"].includes(current.action) ||
+      !["createProject", "updateProject", "startConversation", "saveExecutionPreferences"].includes(current.action) ||
       current.nativeRequestHash !== nativeRequestHash ||
       current.state === "rejected"
     )

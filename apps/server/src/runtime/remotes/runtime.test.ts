@@ -1122,7 +1122,14 @@ it("routes atomic first chat, device defaults and title CAS without replaying an
   const id = randomUUID(),
     conversationId = randomUUID(),
     executionId = randomUUID();
-  const intent = { id, conversationId, executionId, preferencesRevision: 1, input: "original private first message" };
+  const intent = {
+    id,
+    conversationId,
+    executionId,
+    preferencesRevision: 1,
+    input: "original private first message",
+    initialExecutionPreferences: { model: "custom/initial", reasoningEffort: "engine-default" },
+  };
   const nativeFetch = globalThis.fetch;
   let nativeFailure = "";
   let posts = 0;
@@ -1153,6 +1160,19 @@ it("routes atomic first chat, device defaults and title CAS without replaying an
   expect(receipt).toMatchObject({ state: "accepted", intent, execution: { id: executionId } });
   expect(f.manager.runtimeOperations(f.hostId, f.instanceId).find((op) => op.requestId === id)?.state).toBe("accepted");
   expect(posts).toBe(1);
+  f.service.executionPreferences.save({
+    id: randomUUID(),
+    conversationId,
+    expectedRevision: 0,
+    model: "custom/later",
+    reasoningEffort: "high",
+  });
+  const historical = await f.manager.runtimeConversationStartReceipt(f.hostId, f.instanceId, id);
+  expect(historical).toMatchObject({
+    intent,
+    resolved: { executionPreferences: { revision: 0, ...intent.initialExecutionPreferences } },
+    conversation: { executionPreferences: { revision: 1, model: "custom/later" } },
+  });
   const titleRevision = f.store.conversations().find((value) => value.id === conversationId)!.titleRevision!;
   const renamed = await f.manager.mutateRuntime(
     f.hostId,
@@ -1213,4 +1233,157 @@ it("validates raw first-chat identity before redacting only display text and kee
   expect(await f.manager.runtimeConversationStartReceipt(f.hostId, f.instanceId, randomUUID())).toEqual({
     state: "not_found",
   });
+});
+
+it("recovers unknown conversation preferences only from original hash and never repeats the POST", async () => {
+  const f = await setup();
+  f.service.createAgent({ id: "a", engine: "codex" });
+  configureFixtureAgent(f.service, "a");
+  f.service.createConversation({ id: "c", agentId: "a", cwd: f.directory });
+  const id = randomUUID(),
+    intent = {
+      id,
+      conversationId: "c",
+      expectedRevision: 0,
+      model: "custom/private-model",
+      reasoningEffort: "engine-default",
+    };
+  const native = globalThis.fetch;
+  let posts = 0,
+    notFound = false;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const response = await native(input, init);
+    if (init?.method === "POST" && String(input).endsWith("/conversation-execution-preferences")) {
+      posts++;
+      throw Error("lost accepted preference ACK");
+    }
+    if (notFound && String(input).endsWith("/conversation-execution-preferences/" + id))
+      return new Response(JSON.stringify({ state: "not_found" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    return response;
+  });
+  const unknown = await f.manager.mutateRuntime(f.hostId, f.instanceId, id, "saveExecutionPreferences", intent);
+  expect(unknown.operation.state).toBe("unknown");
+  expect(f.service.executionPreferences.read("c").revision).toBe(1);
+  await f.manager.mutateRuntime(f.hostId, f.instanceId, id, "saveExecutionPreferences", intent);
+  expect(posts).toBe(1);
+  await expect(
+    f.manager.mutateRuntime(f.hostId, f.instanceId, id, "saveExecutionPreferences", { ...intent, model: "foreign" }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  for (const [host, instance] of [
+    [randomUUID(), f.instanceId],
+    [f.hostId, randomUUID()],
+  ])
+    await expect(
+      Promise.resolve().then(() => f.manager.runtimeExecutionPreferencesReceipt(host, instance, id)),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  await f.manager.connect(f.hostId, "fixture-ssh-password");
+  notFound = true;
+  expect(await f.manager.runtimeExecutionPreferencesReceipt(f.hostId, f.instanceId, id)).toEqual({
+    state: "not_found",
+  });
+  expect(f.manager.runtimeOperations(f.hostId).find((o) => o.requestId === id)?.state).toBe("unknown");
+  notFound = false;
+  const receipt = await f.manager.runtimeExecutionPreferencesReceipt(f.hostId, f.instanceId, id);
+  expect(receipt).toMatchObject({ state: "accepted", intent, applied: { revision: 1, model: intent.model } });
+  expect(f.manager.runtimeOperations(f.hostId).find((o) => o.requestId === id)?.state).toBe("accepted");
+  expect(posts).toBe(1);
+  expect(await readFile(join(f.managerDir, "hosts.json"), "utf8")).not.toContain(intent.model);
+});
+it("rejects a foreign same-ID preferences proof and receipts belonging to another action", async () => {
+  const f = await setup();
+  f.service.createAgent({ id: "a", engine: "codex" });
+  configureFixtureAgent(f.service, "a");
+  f.service.createConversation({ id: "c", agentId: "a", cwd: f.directory });
+  const id = randomUUID(),
+    original = { id, conversationId: "c", expectedRevision: 0, model: "original", reasoningEffort: null };
+  f.service.executionPreferences.save(original);
+  const native = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const response = await native(input, init);
+    if (init?.method === "POST" && String(input).endsWith("/conversation-execution-preferences"))
+      throw Error("lost rejected ACK");
+    return response;
+  });
+  const unknown = await f.manager.mutateRuntime(f.hostId, f.instanceId, id, "saveExecutionPreferences", {
+    ...original,
+    model: "different",
+  });
+  expect(unknown.operation.state).toBe("unknown");
+  await f.manager.connect(f.hostId, "fixture-ssh-password");
+  await expect(f.manager.runtimeExecutionPreferencesReceipt(f.hostId, f.instanceId, id)).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  expect(f.manager.runtimeOperations(f.hostId).find((o) => o.requestId === id)?.state).toBe("unknown");
+  const otherId = randomUUID();
+  await f.manager.mutateRuntime(f.hostId, f.instanceId, otherId, "createAgent", {
+    agent: { id: "other", engine: "codex" },
+  });
+  await expect(
+    Promise.resolve().then(() => f.manager.runtimeExecutionPreferencesReceipt(f.hostId, f.instanceId, otherId)),
+  ).rejects.toMatchObject({ statusCode: 409 });
+});
+it("real remote HTTP rejects nested/outer preference and message fields before native dispatch", async () => {
+  const f = await setup();
+  const { default: Fastify } = await import("fastify"),
+    { registerRemoteApi } = await import("./api.js");
+  const api = Fastify();
+  registerRemoteApi(api, f.manager, randomUUID());
+  cleanup.push(() => api.close());
+  const origin = await api.listen({ host: "127.0.0.1", port: 0 }),
+    base = origin + `/remote-hosts/${f.hostId}/runtime`;
+  const identity = { instanceId: f.instanceId, requestId: randomUUID() };
+  for (const [path, payload] of [
+    [
+      "/conversation-starts",
+      {
+        ...identity,
+        id: identity.requestId,
+        conversationId: "c",
+        executionId: "e",
+        agentId: "a",
+        input: "text",
+        initialExecutionPreferences: { model: null, reasoningEffort: null, credential: "forbidden" },
+      },
+    ],
+    [
+      "/conversation-execution-preferences",
+      {
+        ...identity,
+        id: identity.requestId,
+        conversationId: "c",
+        expectedRevision: 0,
+        model: "custom",
+        reasoningEffort: null,
+        credentials: "forbidden",
+      },
+    ],
+    [
+      "/conversation-execution-preferences",
+      {
+        ...identity,
+        id: identity.requestId,
+        conversationId: "c",
+        expectedRevision: 0,
+        model: { nested: "bad" },
+        reasoningEffort: null,
+      },
+    ],
+    ["/executions", { ...identity, execution: { id: "e", conversationId: "c", input: "text", model: "bypass" } }],
+    [
+      "/executions",
+      { ...identity, execution: { id: "e", conversationId: "c", input: "text", reasoningEffort: "high" } },
+    ],
+  ] as const) {
+    const response = await fetch(base + path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    expect(response.status).toBe(400);
+  }
+  expect(f.store.conversations()).toEqual([]);
+  expect(f.manager.runtimeOperations(f.hostId)).toEqual([]);
 });

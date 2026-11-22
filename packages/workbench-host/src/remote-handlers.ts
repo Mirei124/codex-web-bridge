@@ -1,3 +1,4 @@
+import { remoteExecutionPreferencesInput } from "./execution-preferences-policy.js";
 import { remoteConversationInput } from "./remote-conversation-policy.js";
 import { isConversationTraceQuery } from "@cwb/runtime-core";
 import { remoteCronInput } from "./remote-cron-policy.js";
@@ -28,6 +29,19 @@ export function registerRemoteHandlers(
   onDirectorySelected?: (selection: RemoteDirectorySelection) => void,
   identities = new Set<string>(),
 ) {
+  handle("workbench:remote-conversation-execution-preferences", (value) =>
+    host.remoteConversationExecutionPreferences(
+      remoteExecutionPreferencesInput(value, "remoteConversationExecutionPreferences"),
+    ),
+  );
+  handle("workbench:save-remote-conversation-execution-preferences", (value) =>
+    host.saveRemoteConversationExecutionPreferences(
+      remoteExecutionPreferencesInput(value, "saveRemoteConversationExecutionPreferences"),
+    ),
+  );
+  handle("workbench:remote-execution-preferences-receipt", (value) =>
+    host.remoteExecutionPreferencesReceipt(remoteExecutionPreferencesInput(value, "remoteExecutionPreferencesReceipt")),
+  );
   handle("workbench:remote-workbench-preferences", (value) =>
     host.remoteWorkbenchPreferences(remoteConversationInput(value, "remoteWorkbenchPreferences")),
   );

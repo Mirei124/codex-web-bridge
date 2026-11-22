@@ -11,13 +11,15 @@ afterEach(async () => {
   vi.restoreAllMocks();
   for (const close of closes.splice(0).reverse()) await close();
 });
-async function setup() {
+async function setup(options: { claude?: boolean } = {}) {
   const root = await mkdtemp(join(tmpdir(), "cwb-first-message-")),
     path = join(root, "runtime.sqlite"),
     store = new RuntimeStorage(path),
     starts = vi.fn();
   const service = new RuntimeService({
     store,
+    // Enables capability registration only; this test never starts a Claude turn.
+    ...(options.claude ? { claudeExecutable: process.execPath } : {}),
     // This fixture verifies atomic storage/queueing, not a native auxiliary model.
     titleFactory: () => ({ completion: Promise.resolve({ cancelled: true }), cancel: async () => {} }),
     agentDataDirectory: join(root, "agents"),
@@ -264,4 +266,97 @@ it("preference conflicts, bad fields and group ownership rejection do not poison
   expect(
     f.service.executionPreferences.save({ ...save, id: "after-group", expectedRevision: 2 }).applied.revision,
   ).toBe(3);
+});
+
+it("real HTTP rejects unknown nested initial/settings fields and never accepts execution option overrides", async () => {
+  const f = await setup({ claude: true }),
+    origin = await f.app.listen({ host: "127.0.0.1", port: 0 });
+  const post = (path: string, payload: unknown) =>
+    fetch(origin + path, {
+      method: "POST",
+      headers: { ...f.headers, "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  const initial = { ...input, initialExecutionPreferences: { model: null, reasoningEffort: null } };
+  const bad = await post("/conversation-starts", {
+    ...initial,
+    initialExecutionPreferences: { ...initial.initialExecutionPreferences, credentials: "forbidden" },
+  });
+  expect(bad.status).toBe(400);
+  expect(f.store.conversations()).toEqual([]);
+  expect((await post("/conversation-starts", initial)).status).toBe(200);
+  const save = {
+    id: "http-preferences",
+    conversationId: input.conversationId,
+    expectedRevision: 0,
+    model: "custom/explicit",
+    reasoningEffort: "engine-default",
+  };
+  for (const patch of [
+    { agentId: "other" },
+    { credentials: "forbidden" },
+    { model: { name: "nested" } },
+    { expectedRevision: "0" },
+  ])
+    expect((await post("/conversation-execution-preferences", { ...save, ...patch })).status).toBe(400);
+  const accepted = await post("/conversation-execution-preferences", save);
+  expect(accepted.status).toBe(200);
+  const original = await accepted.json();
+  expect(
+    (
+      await post("/conversation-execution-preferences", {
+        ...save,
+        id: "latest",
+        expectedRevision: 1,
+        model: "changed",
+      })
+    ).status,
+  ).toBe(200);
+  const historical = await fetch(origin + "/conversation-execution-preferences/" + save.id, { headers: f.headers });
+  expect(await historical.json()).toEqual(original);
+  expect(
+    (
+      await post("/executions", {
+        id: "must-not-run",
+        conversationId: input.conversationId,
+        input: "text",
+        model: "bypass",
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await post("/executions", {
+        id: "must-not-run",
+        conversationId: input.conversationId,
+        input: "text",
+        reasoningEffort: "high",
+      })
+    ).status,
+  ).toBe(400);
+  expect(f.store.execution("must-not-run")).toBeUndefined();
+  f.service.createAgent({ id: "claude", engine: "claude" });
+  f.service.createConversation({ id: "claude-c", agentId: "claude", cwd: f.root });
+  expect(
+    (
+      await post("/conversation-execution-preferences", {
+        ...save,
+        id: "claude-unsupported",
+        conversationId: "claude-c",
+        reasoningEffort: "high",
+      })
+    ).status,
+  ).toBe(422);
+  expect(
+    (
+      await post("/conversation-execution-preferences", {
+        ...save,
+        id: "claude-model",
+        conversationId: "claude-c",
+        reasoningEffort: null,
+      })
+    ).status,
+  ).toBe(200);
+
+  expect(f.service.health().healthy).toBe(true);
 });

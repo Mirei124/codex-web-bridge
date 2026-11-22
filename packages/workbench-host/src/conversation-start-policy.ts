@@ -1,3 +1,4 @@
+import { validExecutionPreferences } from "@cwb/runtime-core";
 import type { ConversationStartInput, ConversationTitleInput } from "@cwb/runtime-core";
 const fail = (): never => {
   throw Object.assign(Error("会话参数无效。"), { statusCode: 400 });
@@ -23,8 +24,10 @@ export function conversationStartInput(value: unknown, directories: Set<string>)
     "cwd",
     "preferencesRevision",
     "input",
+    "initialExecutionPreferences",
   ]);
   if (
+    (v.initialExecutionPreferences !== undefined && !validExecutionPreferences(v.initialExecutionPreferences)) ||
     ![v.id, v.conversationId, v.executionId].every(id) ||
     (v.agentId !== undefined && !id(v.agentId)) ||
     (v.projectId !== undefined && !id(v.projectId)) ||

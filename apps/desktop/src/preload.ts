@@ -46,6 +46,14 @@ const bridge: DesktopBridgeWire = {
 
   remoteWorkbenchPreferences: (input) => invoke("workbench:remote-workbench-preferences", input),
   saveRemoteWorkbenchPreferences: (input) => invoke("workbench:save-remote-workbench-preferences", input),
+  conversationExecutionPreferences: (input) => invoke("workbench:conversation-execution-preferences", input),
+  saveConversationExecutionPreferences: (input) => invoke("workbench:save-conversation-execution-preferences", input),
+  executionPreferencesReceipt: (input) => invoke("workbench:execution-preferences-receipt", input),
+  remoteConversationExecutionPreferences: (input) =>
+    invoke("workbench:remote-conversation-execution-preferences", input),
+  saveRemoteConversationExecutionPreferences: (input) =>
+    invoke("workbench:save-remote-conversation-execution-preferences", input),
+  remoteExecutionPreferencesReceipt: (input) => invoke("workbench:remote-execution-preferences-receipt", input),
   startRemoteConversation: (input) => invoke("workbench:start-remote-conversation", input),
   remoteConversationStartReceipt: (input) => invoke("workbench:remote-conversation-start-receipt", input),
   renameRemoteConversation: (input) => invoke("workbench:rename-remote-conversation", input),

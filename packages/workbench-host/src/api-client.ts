@@ -1,8 +1,8 @@
-import { TraceApiClient } from "./trace-api-client.js";
+import { ConversationOptionsApiClient } from "./conversation-options-api-client.js";
 import type { Agent, Conversation, StoredExecution } from "@cwb/runtime-core";
 import type { DesktopBridge, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
 /** Fixed service methods shared by trusted hosts; callers cannot supply arbitrary endpoint paths. */
-export abstract class WorkbenchApiClient extends TraceApiClient {
+export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
   protected callBrowserControl<T>(_path: string, _body?: unknown): Promise<T> {
     return Promise.reject(Object.assign(Error("浏览器人工操作仅允许可信同机 Electron 宿主。"), { statusCode: 403 }));
   }
@@ -57,18 +57,6 @@ export abstract class WorkbenchApiClient extends TraceApiClient {
   }
   agentSetupReceipt(id: string): ReturnType<DesktopBridge["agentSetupReceipt"]> {
     return this.call("GET", `/agent-setups/${encodeURIComponent(id)}`);
-  }
-  startConversation(
-    input: Parameters<DesktopBridge["startConversation"]>[0],
-  ): ReturnType<DesktopBridge["startConversation"]> {
-    return this.call("POST", "/conversation-starts", input);
-  }
-  conversationStartReceipt(id: string): ReturnType<DesktopBridge["conversationStartReceipt"]> {
-    return this.call("GET", `/conversation-starts/${encodeURIComponent(id)}`);
-  }
-  renameConversation(input: Parameters<DesktopBridge["renameConversation"]>[0]): Promise<Conversation> {
-    const { conversationId, ...body } = input;
-    return this.call("POST", `/conversations/${encodeURIComponent(conversationId)}/title`, body);
   }
   workbenchPreferences(): ReturnType<DesktopBridge["workbenchPreferences"]> {
     return this.call("GET", "/workbench-preferences");
@@ -432,20 +420,6 @@ export abstract class WorkbenchApiClient extends TraceApiClient {
   ): ReturnType<DesktopBridge["saveRemoteWorkbenchPreferences"]> {
     const { hostId, ...body } = input;
     return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/workbench-preferences`, body);
-  }
-  startRemoteConversation(
-    input: Parameters<DesktopBridge["startRemoteConversation"]>[0],
-  ): ReturnType<DesktopBridge["startRemoteConversation"]> {
-    const { hostId, ...body } = input;
-    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/conversation-starts`, body);
-  }
-  remoteConversationStartReceipt(
-    input: Parameters<DesktopBridge["remoteConversationStartReceipt"]>[0],
-  ): ReturnType<DesktopBridge["remoteConversationStartReceipt"]> {
-    return this.call(
-      "GET",
-      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/conversation-starts/${encodeURIComponent(input.requestId)}?${new URLSearchParams({ instanceId: input.instanceId })}`,
-    );
   }
   renameRemoteConversation(
     input: Parameters<DesktopBridge["renameRemoteConversation"]>[0],

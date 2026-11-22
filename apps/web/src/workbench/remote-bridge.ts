@@ -4,6 +4,10 @@ export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDeskt
   return {
     remoteWorkbenchPreferences: (...args) => unwrap(wire.remoteWorkbenchPreferences(...args)),
     saveRemoteWorkbenchPreferences: (...args) => unwrap(wire.saveRemoteWorkbenchPreferences(...args)),
+    remoteConversationExecutionPreferences: (...args) => unwrap(wire.remoteConversationExecutionPreferences(...args)),
+    saveRemoteConversationExecutionPreferences: (...args) =>
+      unwrap(wire.saveRemoteConversationExecutionPreferences(...args)),
+    remoteExecutionPreferencesReceipt: (...args) => unwrap(wire.remoteExecutionPreferencesReceipt(...args)),
     startRemoteConversation: (...args) => unwrap(wire.startRemoteConversation(...args)),
     remoteConversationStartReceipt: (...args) => unwrap(wire.remoteConversationStartReceipt(...args)),
     renameRemoteConversation: (...args) => unwrap(wire.renameRemoteConversation(...args)),

@@ -1,3 +1,4 @@
+import { executionPreferencesInput } from "./execution-preferences-policy.js";
 import { registerServerInstallHandlers } from "./server-install-handlers.js";
 import { isConversationTraceQuery } from "@cwb/runtime-core";
 import { agentSetupInput } from "./agent-setup-policy.js";
@@ -148,6 +149,13 @@ export function createWorkbenchBroker(options: {
   handle("workbench:start-conversation", (value) =>
     host.startConversation(conversationStartInput(value, selectedDirectories)),
   );
+  handle("workbench:conversation-execution-preferences", (value) =>
+    host.conversationExecutionPreferences(executionId(value)),
+  );
+  handle("workbench:save-conversation-execution-preferences", (value) =>
+    host.saveConversationExecutionPreferences(executionPreferencesInput(value)),
+  );
+  handle("workbench:execution-preferences-receipt", (value) => host.executionPreferencesReceipt(executionId(value)));
   handle("workbench:conversation-start-receipt", (value) => host.conversationStartReceipt(executionId(value)));
   handle("workbench:rename-conversation", (value) => host.renameConversation(conversationTitleInput(value)));
   handle("workbench:preferences", () => host.workbenchPreferences());
