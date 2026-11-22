@@ -16,9 +16,20 @@ import { errorMessage } from "../../client";
 import { IntentStore, knownIntentRejection } from "../../store/intent-store";
 export type ExecutionPreferencesOrigin =
   | { readonly kind: "primary"; readonly instanceId: string; readonly label: string }
-  | { readonly kind: "remote"; readonly hostId: string; readonly instanceId: string; readonly label: string };
+  | {
+      readonly kind: "remote";
+      readonly hostId: string;
+      readonly instanceId: string;
+      readonly label: string;
+      readonly primaryInstanceId?: string;
+    };
 export const executionPreferencesScope = (origin: ExecutionPreferencesOrigin) =>
-  JSON.stringify([origin.kind, origin.kind === "remote" ? origin.hostId : "primary", origin.instanceId]);
+  JSON.stringify([
+    origin.kind,
+    origin.kind === "remote" ? (origin.primaryInstanceId ?? null) : null,
+    origin.kind === "remote" ? origin.hostId : "primary",
+    origin.instanceId,
+  ]);
 export interface ExecutionPreferencesBridge {
   read(conversationId: string): Promise<ConversationExecutionPreferences>;
   save(input: SaveConversationExecutionPreferences): Promise<ExecutionPreferencesReceipt>;

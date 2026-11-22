@@ -2,10 +2,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ConversationTraceQuery, TracePage, RuntimeTraceItem } from "@cwb/runtime-core";
 import { Workbench } from "../../Workbench";
-import { emptySnapshot, makeBridge } from "../../test-bridge";
+import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
 import { ConversationView } from "../conversation";
 import { RemoteWorkspace } from "../devices/workspace";
-import { DevicesClient } from "../devices/client";
 import { copyMessage } from "./message-actions";
 const agent = { id: "a", engine: "codex", name: "轨迹助理" },
   conversation = { id: "c", agentId: "a", cwd: "/workspace", title: "轨迹会话" },
@@ -150,7 +149,7 @@ it("worker conversation entry reads only the captured worker trace source and ne
   snapshot.conversations = [conversation];
   snapshot.executions = [execution];
   bridge.remoteConversationTraces.mockImplementation(async (query) => page(query));
-  const client = new DevicesClient(bridge);
+  const client = makeDevicesClient(bridge, { hostId: "host", instanceId: "worker" });
   render(
     <RemoteWorkspace
       client={client}

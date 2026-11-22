@@ -1,8 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { useRemoteWorkspaceModel } from "./workspace-model";
-import { DevicesClient } from "./client";
-import { emptySnapshot, makeBridge } from "../../test-bridge";
+import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
 afterEach(cleanup);
 function fixture(hostId = "worker-a") {
   const { bridge } = makeBridge();
@@ -26,7 +25,7 @@ function fixture(hostId = "worker-a") {
   return {
     bridge,
     props: {
-      client: new DevicesClient(bridge),
+      client: makeDevicesClient(bridge, { hostId, instanceId: `${hostId}-instance` }),
       workspace: { target: { hostId, instanceId: `${hostId}-instance` }, snapshot, profiles: [], bindings: {} },
       connected: true,
       connectionGeneration: 1,
@@ -78,4 +77,51 @@ it("isolates same conversation IDs on two resident devices and rejects dedicated
   expect(right.result.current.navigationLists.conversations).toHaveLength(2);
   act(() => right.result.current.setConversationId("dedicated"));
   expect(right.result.current.conversation?.id).toBe("same");
+});
+it("uses the existing recovery management action path while ordinary remote messages cannot dispatch", async () => {
+  const f = fixture(),
+    target = f.props.workspace.target;
+  f.props.client.connectPrimary({
+    status: "failed",
+    instanceId: "test-runtime",
+    serviceOnline: true,
+    remoteRecoveryOnly: true,
+  });
+  f.bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: f.props.workspace.snapshot });
+  f.bridge.cancelRemoteExecution.mockImplementation(async (input) => ({
+    state: {
+      hostId: target.hostId,
+      phase: "connected",
+      runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+    },
+    operation: {
+      ...target,
+      requestId: input.requestId,
+      action: "cancelExecution",
+      target: input.executionId,
+      requestHash: "hash",
+      state: "accepted",
+      createdAt: "now",
+      updatedAt: "now",
+    },
+    result: {
+      id: input.executionId,
+      conversationId: "same",
+      agentId: "a",
+      input: "original",
+      status: "cancelled",
+      attempts: 1,
+    },
+  }));
+  const model = renderHook(() => useRemoteWorkspaceModel({ ...f.props, writable: false }));
+  let result: Awaited<ReturnType<typeof model.result.current.activityBridge.cancelExecution>>;
+  await act(async () => {
+    result = await model.result.current.activityBridge.cancelExecution("original");
+  });
+  expect(result!.status).toBe("cancelled");
+  expect(f.bridge.cancelRemoteExecution).toHaveBeenCalledOnce();
+  await expect(
+    model.result.current.conversationBridge.sendMessage({ id: "new", conversationId: "same", input: "must not send" }),
+  ).rejects.toMatchObject({ beforeDispatch: true });
+  expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
 });

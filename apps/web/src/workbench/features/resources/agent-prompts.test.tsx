@@ -5,8 +5,7 @@ import { ResourceClient } from "./client";
 import { ResourcesPage } from "../resources-page";
 import { AgentDocumentsClient } from "../agent-documents/client";
 import { RemoteWorkspace } from "../devices/workspace";
-import { DevicesClient } from "../devices/client";
-import { emptySnapshot, makeBridge } from "../../test-bridge";
+import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
 afterEach(cleanup);
 const agent = { id: "a", name: "Prompt Agent", engine: "codex" };
 function document(agentId: string, text = "Original", hash = "a".repeat(64)) {
@@ -77,7 +76,7 @@ it("shares unknown-save protection with the existing editor and keeps each Agent
 });
 it("opens the worker resource prompt editor from its actual workspace and shares drafts with worker Agent configuration", async () => {
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" },
     snapshot = { ...emptySnapshot(), agents: [agent] };
   bridge.remoteSkills.mockResolvedValue([]);

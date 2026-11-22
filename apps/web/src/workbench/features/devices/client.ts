@@ -1,6 +1,13 @@
+import {
+  DeviceSourceScopes,
+  assertRemoteSnapshot,
+  beforeRemoteDispatch,
+  remoteSourceKey,
+  type RemoteSourceScope,
+} from "./source-scope";
 import { RemoteQuickAdapter } from "../quick-conversation/remote";
 import { ServerInstallClient } from "./install-client";
-import type { DesktopBridge, RuntimeSnapshot, RemoteTarget } from "@cwb/desktop-contracts";
+import type { DesktopBridge, DesktopState, RuntimeSnapshot, RemoteTarget } from "@cwb/desktop-contracts";
 import type {
   EngineConfigurationSummary,
   RemoteHost,
@@ -44,21 +51,77 @@ export class DevicesClient {
     busy: {},
     connections: {},
   };
+  readonly sources = new DeviceSourceScopes(() => this.value);
+  connectPrimary(state: DesktopState) {
+    const change = this.sources.connectPrimary(state);
+    if (change.ownerChanged) {
+      this.inventoryRead++;
+      for (const hostId of this.reads.keys()) this.reads.set(hostId, (this.reads.get(hostId) ?? 0) + 1);
+      this.update({
+        hosts: [],
+        states: {},
+        workspaces: {},
+        operations: {},
+        mutations: {},
+        connections: {},
+        busy: {},
+        error: undefined,
+      });
+    }
+    if (change.changed) {
+      this.update({ busy: {} });
+      this.update({});
+    }
+  }
   private quickAdapters = new Map<string, RemoteQuickAdapter>();
   quickAdapter(
     target: RemoteTarget,
     choose?: () => Promise<import("@cwb/runtime-core").RemoteDirectorySelection | undefined>,
+    owner = this.sources.owner,
   ) {
-    const key = JSON.stringify([target.hostId, target.instanceId]);
+    if (!owner) throw beforeRemoteDispatch("主 Server 来源身份尚未读取。");
+    const key = remoteSourceKey({ primaryInstanceId: owner, ...target });
     let adapter = this.quickAdapters.get(key);
     if (!adapter) {
-      adapter = new RemoteQuickAdapter(this, target, choose);
+      adapter = new RemoteQuickAdapter(this, target, choose, owner);
       this.quickAdapters.set(key, adapter);
       // Retained proof readers must discover a newly used adapter without waiting for polling.
       adapter.quick.subscribe(() => this.update({}));
     } else if (choose) adapter.setChoose(choose);
     return adapter;
   }
+  private quickEpochs = new Map<string, { marker: string; epoch: number }>();
+  private syncingQuick = false;
+  syncQuickConnections = () => {
+    if (this.syncingQuick) return;
+    this.syncingQuick = true;
+    try {
+      for (const adapter of this.quickAdapters.values()) {
+        const { hostId, instanceId } = adapter.target;
+        const state = this.value.states[hostId];
+        const key = JSON.stringify([adapter.primaryInstanceId, hostId, instanceId]);
+        const marker = JSON.stringify([
+          this.sources.primaryEpoch,
+          this.value.connections[hostId] ?? 0,
+          this.sources.remoteEpoch(hostId),
+          state?.phase,
+          state?.runtime?.instanceId,
+        ]);
+        const previous = this.quickEpochs.get(key);
+        const epoch = previous?.marker === marker ? previous.epoch : (previous?.epoch ?? 0) + 1;
+        this.quickEpochs.set(key, { marker, epoch });
+        adapter.connection(
+          this.sources.primaryReady &&
+            adapter.primaryInstanceId === this.sources.owner &&
+            state?.phase === "connected" &&
+            state.runtime?.instanceId === instanceId,
+          epoch,
+        );
+      }
+    } finally {
+      this.syncingQuick = false;
+    }
+  };
   retainedQuickAdapters() {
     return [...this.quickAdapters.values()];
   }
@@ -66,19 +129,43 @@ export class DevicesClient {
   private reads = new Map<string, number>();
   private inventoryRead = 0;
   private active = new Set<string>();
+  private activeTickets = new Map<string, symbol>();
   private refreshing = new Map<string, Promise<unknown>>();
   private idle = new Map<string, Set<() => void>>();
   private workspaceReads = new Map<string, Promise<unknown>>();
   private foregroundReaders = new Map<string, number>();
   /** Read-only sidebar work shares the existing host mutex without retrying mutations. */
   async workspaceRead<T>(hostId: string, read: () => Promise<T>): Promise<T> {
+    const owner = this.sources.captureOwner(),
+      generation = this.value.connections[hostId] ?? 0,
+      observed = this.sources.remoteEpoch(hostId);
+    const check = () => {
+      this.sources.assertOwner(owner, true);
+      if (
+        (this.value.connections[hostId] ?? 0) !== generation ||
+        this.sources.remoteEpoch(hostId) !== observed ||
+        this.value.states[hostId]?.phase !== "connected"
+      )
+        throw beforeRemoteDispatch("设备读取来源尚未连接或已变化。");
+    };
+    check();
     while (this.active.has(hostId) || (this.foregroundReaders.get(hostId) ?? 0) > 0)
       await new Promise<void>((resolve) => {
         const waiters = this.idle.get(hostId) ?? new Set<() => void>();
         waiters.add(resolve);
         this.idle.set(hostId, waiters);
       });
-    const pending = this.run(hostId, read, true);
+    check();
+    const pending = this.run(
+      hostId,
+      async () => {
+        check();
+        const value = await read();
+        check();
+        return value;
+      },
+      true,
+    );
     this.workspaceReads.set(hostId, pending);
     try {
       return await pending;
@@ -99,22 +186,25 @@ export class DevicesClient {
   };
   private update(patch: Partial<DevicesState>) {
     this.value = { ...this.value, ...patch };
+    this.syncQuickConnections();
     for (const listener of this.listeners) listener();
   }
   async inventory() {
+    const owner = this.sources.captureOwner();
     const ticket = ++this.inventoryRead;
     try {
       const hosts = await this.bridge.remoteHosts();
-      if (ticket !== this.inventoryRead) return false;
+      if (!this.sources.ownerCurrent(owner) || ticket !== this.inventoryRead) return false;
       this.update({ hosts, error: undefined });
       return true;
     } catch (error) {
-      if (ticket === this.inventoryRead)
+      if (this.sources.ownerCurrent(owner) && ticket === this.inventoryRead)
         this.update({ error: errorMessage(error, "设备操作未完成，请核对连接与记录。") });
       return false;
     }
   }
   async run<T>(hostId: string, action: () => Promise<T>, background = false): Promise<T> {
+    const owner = this.sources.captureOwner();
     const reading = this.refreshing.get(hostId);
     if (!background && reading) await reading.catch(() => {});
     const workspaceReading = this.workspaceReads.get(hostId);
@@ -126,25 +216,39 @@ export class DevicesClient {
         this.foregroundReaders.set(hostId, (this.foregroundReaders.get(hostId) ?? 1) - 1);
       }
     }
+    this.sources.assertOwner(owner, true);
     if (this.active.has(hostId))
       throw Object.assign(new Error("设备正在处理另一项操作，请稍后再试。"), { statusCode: 409 });
+    const token = Symbol(hostId);
+    this.activeTickets.set(hostId, token);
     this.active.add(hostId);
     this.reads.set(hostId, (this.reads.get(hostId) ?? 0) + 1);
     if (!background) this.update({ busy: { ...this.value.busy, [hostId]: true } });
     try {
-      return await action();
+      this.sources.assertOwner(owner, true);
+      const result = await action();
+      this.sources.assertOwner(owner);
+      return result;
     } finally {
-      this.active.delete(hostId);
-      const waiters = this.idle.get(hostId);
-      this.idle.delete(hostId);
-      for (const wake of waiters ?? []) wake();
-      if (!background) this.update({ busy: { ...this.value.busy, [hostId]: false } });
+      if (this.activeTickets.get(hostId) === token) {
+        this.activeTickets.delete(hostId);
+        this.active.delete(hostId);
+        const waiters = this.idle.get(hostId);
+        this.idle.delete(hostId);
+        for (const wake of waiters ?? []) wake();
+        if (!background && this.sources.ownerCurrent(owner))
+          this.update({ busy: { ...this.value.busy, [hostId]: false } });
+      }
     }
   }
   setState(state: RemoteState) {
+    this.sources.observeRemote(state);
     this.update({ states: { ...this.value.states, [state.hostId]: state } });
   }
   async inspect(hostId: string) {
+    const owner = this.sources.captureOwner(),
+      generation = this.value.connections[hostId] ?? 0,
+      observed = this.sources.remoteEpoch(hostId);
     const ticket = (this.reads.get(hostId) ?? 0) + 1;
     this.reads.set(hostId, ticket);
     const [state, operations, mutations] = await Promise.all([
@@ -152,7 +256,19 @@ export class DevicesClient {
       this.bridge.remoteHostOperations(hostId),
       this.bridge.remoteRuntimeOperations({ hostId }),
     ]);
-    if (ticket !== this.reads.get(hostId)) return this.value.states[hostId];
+    if (
+      !this.sources.ownerCurrent(owner) ||
+      generation !== (this.value.connections[hostId] ?? 0) ||
+      this.sources.remoteEpoch(hostId) !== observed ||
+      ticket !== this.reads.get(hostId)
+    )
+      return this.value.states[hostId];
+    if (
+      state.hostId !== hostId ||
+      operations.some((item) => item.hostId !== hostId) ||
+      mutations.some((item) => item.hostId !== hostId)
+    )
+      throw new Error("设备记录返回了其他主机身份。");
     this.setState(state);
     this.update({
       operations: { ...this.value.operations, [hostId]: operations },
@@ -161,29 +277,53 @@ export class DevicesClient {
     return state;
   }
   async connect(hostId: string, password?: string) {
-    this.update({ connections: { ...this.value.connections, [hostId]: (this.value.connections[hostId] ?? 0) + 1 } });
-    const state = await this.run(hostId, () =>
-      this.bridge.connectRemoteHost({ hostId, ...(password ? { password } : {}) }),
-    );
+    const owner = this.sources.captureOwner(),
+      generation = (this.value.connections[hostId] ?? 0) + 1;
+    let observed = this.sources.remoteEpoch(hostId);
+    this.update({ connections: { ...this.value.connections, [hostId]: generation } });
+    const check = (beforeDispatch = false) => {
+      this.sources.assertOwner(owner, beforeDispatch);
+      if (generation !== this.value.connections[hostId] || observed !== this.sources.remoteEpoch(hostId))
+        throw beforeDispatch
+          ? beforeRemoteDispatch("设备连接意图已经变化。")
+          : new Error("设备连接意图已经变化，原连接结果待核对。");
+    };
+    const state = await this.run(hostId, () => {
+      check(true);
+      return this.bridge.connectRemoteHost({ hostId, ...(password ? { password } : {}) });
+    });
+    check();
+    if (state.hostId !== hostId) throw new Error("连接回执来自其他设备。");
     this.setState(state);
+    observed = this.sources.remoteEpoch(hostId);
     if (state.phase === "connected" && state.runtime)
       await this.refresh({ hostId, instanceId: state.runtime.instanceId });
+    check();
     return state;
   }
-  async refresh(target: RemoteTarget) {
+
+  async refresh(target: RemoteTarget, original?: RemoteSourceScope) {
+    const scope = original ?? this.sources.capture(target);
+    this.sources.assert(scope, true);
     if (this.active.has(target.hostId)) return false;
     const pending = this.run(
       target.hostId,
       async () => {
+        this.sources.assert(scope, true);
         const ticket = this.reads.get(target.hostId);
         try {
           const result = await this.bridge.remoteSnapshot(target);
+          this.sources.assert(scope);
+          assertRemoteSnapshot(result, target);
           const profiles = await this.bridge.remoteEngineConfigurations(target);
+          this.sources.assert(scope);
           const bindings: Record<string, string | null> = {};
-          for (const agent of result.snapshot.agents)
-            bindings[agent.id] = (
-              await this.bridge.remoteAgentEngineConfiguration({ ...target, agentId: agent.id })
-            ).configurationId;
+          for (const agent of result.snapshot.agents) {
+            const binding = await this.bridge.remoteAgentEngineConfiguration({ ...target, agentId: agent.id });
+            this.sources.assert(scope);
+            if (binding.agentId !== agent.id) throw new Error("Agent 配置不属于读取的目标。");
+            bindings[agent.id] = binding.configurationId;
+          }
           if (ticket !== this.reads.get(target.hostId)) return false;
           const previous = this.value.workspaces[target.hostId];
           if (
@@ -199,12 +339,18 @@ export class DevicesClient {
           });
           return true;
         } catch (error) {
-          if (ticket === this.reads.get(target.hostId)) {
+          if (this.sources.current(scope) && ticket === this.reads.get(target.hostId)) {
             this.update({ error: errorMessage(error, "设备操作未完成，请核对连接与记录。") });
             try {
-              this.setState(await this.bridge.remoteHostState(target.hostId));
+              const state = await this.bridge.remoteHostState(target.hostId);
+              if (
+                this.sources.current(scope) &&
+                ticket === this.reads.get(target.hostId) &&
+                state.hostId === target.hostId
+              )
+                this.setState(state);
             } catch {
-              /* No inferred connectivity. */
+              /* Read failure is not inferred connectivity. */
             }
           }
           throw error;
@@ -219,32 +365,67 @@ export class DevicesClient {
       if (this.refreshing.get(target.hostId) === pending) this.refreshing.delete(target.hostId);
     }
   }
-  async mutation<T>(target: RemoteTarget, call: () => Promise<RemoteMutationResult<T>>) {
-    const result = await this.run(target.hostId, call);
-    this.setState(result.state);
-    this.update({
-      mutations: {
-        ...this.value.mutations,
-        [target.hostId]: [
-          ...(this.value.mutations[target.hostId] ?? []).filter(
-            (item) => item.requestId !== result.operation.requestId,
-          ),
-          result.operation,
-        ],
-      },
-    });
-    if (result.operation.state !== "accepted") {
-      const error = new Error(
-        result.operation.error ??
-          (result.operation.state === "rejected"
-            ? "远端未接受此操作。"
-            : "操作结果未确认。请重新连接并只读核对，不要重复提交。"),
-      );
-      if (result.operation.state === "rejected")
-        Object.assign(error, { statusCode: result.operation.statusCode ?? 409 });
+
+  async mutation<T>(
+    target: RemoteTarget,
+    call: () => Promise<RemoteMutationResult<T>>,
+    expected?: { requestId: string; action: RemoteMutation["action"] },
+    original?: RemoteSourceScope,
+  ) {
+    const writable = expected?.action !== "cancelExecution" && expected?.action !== "reconcileExecution";
+    const scope = original ?? this.sources.capture(target, writable);
+    if (writable && !scope.writable) throw beforeRemoteDispatch("普通写入不能使用只读恢复来源。");
+    this.sources.assert(scope, true);
+    let dispatched = false;
+    try {
+      const result = await this.run(target.hostId, () => {
+        this.sources.assert(scope, true);
+        dispatched = true;
+        return call();
+      });
+      this.sources.assert(scope);
+      if (
+        result.state.hostId !== target.hostId ||
+        (result.state.phase === "connected" && result.state.runtime?.instanceId !== target.instanceId) ||
+        (result.state.runtime && result.state.runtime.instanceId !== target.instanceId) ||
+        result.operation.hostId !== target.hostId ||
+        result.operation.instanceId !== target.instanceId ||
+        (expected && (result.operation.requestId !== expected.requestId || result.operation.action !== expected.action))
+      )
+        throw new Error("回执不属于原设备请求，请保留原记录核对。");
+      this.setState(result.state);
+      this.update({
+        mutations: {
+          ...this.value.mutations,
+          [target.hostId]: [
+            ...(this.value.mutations[target.hostId] ?? []).filter(
+              (item) => item.requestId !== result.operation.requestId,
+            ),
+            result.operation,
+          ],
+        },
+      });
+      if (result.operation.state !== "accepted") {
+        const error = new Error(
+          result.operation.error ??
+            (result.operation.state === "rejected"
+              ? "远端未接受此操作。"
+              : "操作结果未确认。请重新连接并只读核对，不要重复提交。"),
+        );
+        if (result.operation.state === "rejected")
+          Object.assign(error, { statusCode: result.operation.statusCode ?? 409 });
+        throw error;
+      }
+      await this.refresh(target, scope).catch(() => false);
+      this.sources.assert(scope);
+      return result.result;
+    } catch (error) {
+      if (!dispatched) {
+        if (error instanceof Error) Object.assign(error, { beforeDispatch: true });
+        throw error;
+      }
+      if (!this.sources.current(scope)) throw new Error("原操作已经发出，来源随后变化；结果待核对，不会重新提交。");
       throw error;
     }
-    await this.refresh(target).catch(() => false);
-    return result.result;
   }
 }

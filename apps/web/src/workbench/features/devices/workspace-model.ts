@@ -109,19 +109,18 @@ export function useRemoteWorkspaceModel({
   const preferenceState = useSyncExternalStore(quickAdapter.preferences.subscribe, quickAdapter.preferences.getState);
   const quickState = useSyncExternalStore(quickAdapter.quick.subscribe, quickAdapter.quick.getState);
   useEffect(() => {
-    quickAdapter.connection(connected, connectionGeneration);
+    client.syncQuickConnections();
     if (!connected) {
       directoryChoice.current?.();
       directoryChoice.current = undefined;
       setQuickPicking(false);
     }
     return () => {
-      quickAdapter.connection(false, connectionGeneration);
       directoryChoice.current?.();
       directoryChoice.current = undefined;
       setQuickPicking(false);
     };
-  }, [quickAdapter, connected, connectionGeneration]);
+  }, [client, quickAdapter, connected, connectionGeneration]);
   useEffect(() => {
     if (!visible) {
       directoryChoice.current?.();
@@ -268,10 +267,13 @@ export function useRemoteWorkspaceModel({
     const requestId = randomId();
     let value: StoredExecution | undefined;
     try {
-      value = await client.mutation(target, () =>
-        action === "cancel"
-          ? client.bridge.cancelRemoteExecution({ ...target, requestId, executionId: id })
-          : client.bridge.reconcileRemoteExecution({ ...target, requestId, executionId: id }),
+      value = await client.mutation(
+        target,
+        () =>
+          action === "cancel"
+            ? client.bridge.cancelRemoteExecution({ ...target, requestId, executionId: id })
+            : client.bridge.reconcileRemoteExecution({ ...target, requestId, executionId: id }),
+        { requestId, action: action === "cancel" ? "cancelExecution" : "reconcileExecution" },
       );
     } catch (failure) {
       if (!knownRejection(failure)) setUncertainActions((current) => ({ ...current, [id]: true }));

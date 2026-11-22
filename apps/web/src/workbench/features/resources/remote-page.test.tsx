@@ -1,8 +1,7 @@
 import { afterEach, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { RemoteResources } from "./remote-page";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot } from "../../test-bridge";
+import { makeBridge, emptySnapshot, makeDevicesClient } from "../../test-bridge";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -15,7 +14,7 @@ it("selects a remote Skill source through its dedicated chooser and keeps its dr
     },
   });
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" };
   bridge.remoteSkills.mockResolvedValue([]);
   bridge.remoteMcp.mockResolvedValue([]);
@@ -67,7 +66,7 @@ it("imports MCP through the real remote resource entry using its dedicated file 
     },
   });
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" },
     id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     resourceId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -114,7 +113,11 @@ it("imports MCP through the real remote resource entry using its dedicated file 
       updatedAt: "now",
       mcpImport: { source: "claude", previewId: id },
     },
-    state: { hostId: target.hostId, phase: "connected" },
+    state: {
+      hostId: target.hostId,
+      phase: "connected",
+      runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+    },
     result: { state: "confirmed", previewId: id, source: "claude", resources: [resource], unavailableResourceIds: [] },
   }));
   render(

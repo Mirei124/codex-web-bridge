@@ -1,8 +1,7 @@
 import { it, expect } from "vitest";
 import type { EngineConfigurationSummary, RemoteMutationResult } from "@cwb/runtime-core";
 import { RemoteEngineConfigurationsAdapter } from "./remote";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot, deferred, flush } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred, flush, makeDevicesClient } from "../../test-bridge";
 const target = { hostId: "host", instanceId: "instance" },
   summary: EngineConfigurationSummary = {
     id: "profile",
@@ -15,7 +14,10 @@ const target = { hostId: "host", instanceId: "instance" },
   };
 function fixture() {
   const f = makeBridge(),
-    adapter = new RemoteEngineConfigurationsAdapter(new DevicesClient(f.bridge), target);
+    adapter = new RemoteEngineConfigurationsAdapter(
+      makeDevicesClient(f.bridge, { hostId: "host", instanceId: "instance" }),
+      target,
+    );
   adapter.connection(true, 1);
   f.bridge.remoteEngineConfigurations.mockResolvedValue([summary]);
   f.bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: emptySnapshot() });
@@ -85,6 +87,11 @@ it("keeps an original preview reachable if disconnect invalidates sources before
   });
   await confirming;
   expect(f.client.getState()).toMatchObject({ importUnknown: true, preview: { id: "original-preview" } });
+  f.adapter.devices.setState({
+    hostId: target.hostId,
+    phase: "connected",
+    runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+  });
   f.adapter.connection(true, 2);
   f.bridge.remoteEngineImportReceipt.mockResolvedValue({
     engine: "codex",

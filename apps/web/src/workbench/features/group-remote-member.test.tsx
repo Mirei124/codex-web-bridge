@@ -2,8 +2,7 @@ import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { GroupMember } from "@cwb/runtime-core";
-import { makeBridge, emptySnapshot } from "../test-bridge";
-import { DevicesClient } from "./devices/client";
+import { makeBridge, emptySnapshot, makeDevicesClient } from "../test-bridge";
 import { GroupRemoteMember, type GroupRemoteDraft } from "./group-remote-member";
 afterEach(cleanup);
 const target = { hostId: "host", instanceId: "instance" },
@@ -33,7 +32,7 @@ const member: GroupMember = {
 };
 async function setup() {
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge);
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" });
   bridge.remoteHosts.mockResolvedValue([
     {
       id: "host",

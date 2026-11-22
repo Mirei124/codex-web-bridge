@@ -1,8 +1,7 @@
 import { it, expect } from "vitest";
 import type { RemoteMutationResult, SkillResourceSummary } from "@cwb/runtime-core";
 import { RemoteResourcesAdapter } from "./remote";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot, deferred } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../../test-bridge";
 const target = { hostId: "host", instanceId: "instance" };
 const summary: SkillResourceSummary = {
   id: "skill",
@@ -34,7 +33,7 @@ function response<T>(
 }
 function fixture() {
   const f = makeBridge(),
-    devices = new DevicesClient(f.bridge),
+    devices = makeDevicesClient(f.bridge, { hostId: "host", instanceId: "instance" }),
     adapter = new RemoteResourcesAdapter(devices, target);
   adapter.connection(true, 1);
   f.bridge.remoteSkills.mockResolvedValue([summary]);

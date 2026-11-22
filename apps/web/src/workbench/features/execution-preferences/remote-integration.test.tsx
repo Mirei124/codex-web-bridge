@@ -1,14 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { emptySnapshot, makeBridge } from "../../test-bridge";
-import { DevicesClient } from "../devices/client";
+import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
 import { RemoteWorkspace } from "../devices/workspace";
 import { ExecutionPreferencesSources } from "./sources";
 afterEach(cleanup);
 it("remote production menu saves only to the captured target and disappears when its resident workspace hides", async () => {
   const { bridge } = makeBridge();
   const target = { hostId: "worker-a", instanceId: "instance-a" };
-  const devices = new DevicesClient(bridge);
+  const devices = makeDevicesClient(bridge, { hostId: "worker-a", instanceId: "instance-a" });
   vi.spyOn(devices, "workspaceRead").mockImplementation(async (_, read) => read());
   vi.spyOn(devices, "mutation").mockImplementation(async (_, call) => (await call()).result);
   vi.spyOn(devices, "getSnapshot").mockReturnValue({

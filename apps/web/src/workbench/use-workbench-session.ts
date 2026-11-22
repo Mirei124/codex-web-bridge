@@ -26,6 +26,7 @@ export function useWorkbenchSession(bridge: DesktopBridge) {
   const ready = desktop.status === "ready" && !!snapshot?.healthy && !snapshot.closing;
   useEffect(() => {
     const offState = bridge.onState((state) => {
+      devicesClient.connectPrimary(state);
       executionPreferencesSources.connectPrimary(state);
       conversationPanes.connectPrimary(state);
     });
@@ -36,9 +37,10 @@ export function useWorkbenchSession(bridge: DesktopBridge) {
     };
   }, [bridge, devicesClient, executionPreferencesSources, conversationPanes]);
   useEffect(() => {
+    devicesClient.connectPrimary(desktop);
     executionPreferencesSources.connectPrimary(desktop);
     conversationPanes.connectPrimary(desktop);
-  }, [desktop, executionPreferencesSources, conversationPanes]);
+  }, [desktop, devicesClient, executionPreferencesSources, conversationPanes]);
   useEffect(() => projectClient.start(), [projectClient]);
   useEffect(() => resourceClient.start(), [resourceClient]);
   useEffect(() => preferencesClient.connect(desktop), [preferencesClient, desktop]);

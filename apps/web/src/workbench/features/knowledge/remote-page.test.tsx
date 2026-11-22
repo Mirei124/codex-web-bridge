@@ -1,12 +1,11 @@
 import { afterEach, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { RemoteKnowledge } from "./remote-page";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot } from "../../test-bridge";
+import { makeBridge, emptySnapshot, makeDevicesClient } from "../../test-bridge";
 afterEach(cleanup);
 it("opens an Agent-free device knowledge library, preserves drafts and blocks a missing unknown create", async () => {
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" };
   bridge.remoteKnowledgeList.mockResolvedValue({
     root: "/remote/knowledge",

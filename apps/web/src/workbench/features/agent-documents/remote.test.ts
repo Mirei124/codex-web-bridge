@@ -2,8 +2,7 @@ import { it, expect } from "vitest";
 import type { AgentDocuments } from "@cwb/desktop-contracts";
 import type { AgentDocument, RemoteMutationResult } from "@cwb/runtime-core";
 import { RemoteAgentDocumentsAdapter } from "./remote";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot, deferred, flush } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred, flush, makeDevicesClient } from "../../test-bridge";
 const target = { hostId: "host", instanceId: "instance" };
 const doc: AgentDocument = { field: "memory", text: "original", hash: "a".repeat(64) };
 const files: AgentDocuments = {
@@ -16,7 +15,11 @@ const files: AgentDocuments = {
 function response(result?: AgentDocument): RemoteMutationResult<AgentDocument> {
   return {
     result,
-    state: { hostId: target.hostId, phase: "connected" },
+    state: {
+      hostId: target.hostId,
+      phase: "connected",
+      runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+    },
     operation: {
       ...target,
       requestId: "original-op",
@@ -31,7 +34,10 @@ function response(result?: AgentDocument): RemoteMutationResult<AgentDocument> {
 }
 function fixture() {
   const f = makeBridge(),
-    devices = new DevicesClient(f.bridge),
+    devices = makeDevicesClient(f.bridge, [
+      { hostId: "host", instanceId: "instance" },
+      { hostId: "other", instanceId: "other-instance" },
+    ]),
     adapter = new RemoteAgentDocumentsAdapter(devices, target);
   adapter.connection(true, 1);
   f.bridge.remoteAgentDocuments.mockResolvedValue(files);

@@ -2,19 +2,26 @@ import { describe, it, expect } from "vitest";
 import { DevicesClient } from "./client";
 import { makeBridge, deferred, emptySnapshot } from "../../test-bridge";
 import type { RemoteHost, RemoteState } from "@cwb/runtime-core";
-import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
+import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 const target = { hostId: "host", instanceId: "instance" };
 const connected: RemoteState = {
   hostId: "host",
   phase: "connected",
   runtime: { role: "worker" as const, instanceId: "instance", phase: "ready", healthy: true, cron: "suspended" },
 };
+
+function fixtureClient(bridge: DesktopBridge) {
+  const client = new DevicesClient(bridge);
+  client.connectPrimary({ status: "ready", instanceId: "test-runtime" });
+  client.setState(connected);
+  return client;
+}
 describe("device client captured async boundaries", () => {
   it("waits for a background snapshot before submitting without disabling editing", async () => {
     const { bridge } = makeBridge();
     const snapshot = deferred<{ hostId: string; instanceId: string; snapshot: RuntimeSnapshot }>();
     bridge.remoteSnapshot.mockReturnValue(snapshot.promise);
-    const client = new DevicesClient(bridge);
+    const client = fixtureClient(bridge);
     const read = client.refresh(target);
     expect(client.getSnapshot().busy.host).toBeUndefined();
     let submitted = false;
@@ -35,7 +42,7 @@ describe("device client captured async boundaries", () => {
     bridge.remoteHostState.mockReturnValueOnce(old.promise);
     bridge.connectRemoteHost.mockResolvedValue(connected);
     bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: emptySnapshot() });
-    const client = new DevicesClient(bridge);
+    const client = fixtureClient(bridge);
     const inspecting = client.inspect("host");
     await client.connect("host", "ephemeral");
     old.resolve({ hostId: "host", phase: "disconnected" });
@@ -47,7 +54,7 @@ describe("device client captured async boundaries", () => {
     const { bridge } = makeBridge();
     const old = deferred<RemoteHost[]>();
     bridge.remoteHosts.mockReturnValueOnce(old.promise).mockResolvedValueOnce([{ id: "new" } as RemoteHost]);
-    const client = new DevicesClient(bridge);
+    const client = fixtureClient(bridge);
     const first = client.inventory();
     await client.inventory();
     old.resolve([]);
@@ -57,7 +64,7 @@ describe("device client captured async boundaries", () => {
   });
   it("keeps resolved unknown envelopes distinct from success and never replays", async () => {
     const { bridge } = makeBridge();
-    const client = new DevicesClient(bridge);
+    const client = fixtureClient(bridge);
     const operation = {
       requestId: "fixed",
       ...target,
@@ -83,7 +90,7 @@ describe("device client captured async boundaries", () => {
 
 it("gives one foreground intent priority over queued workspace polling without replaying a write", async () => {
   const { bridge } = makeBridge(),
-    client = new DevicesClient(bridge),
+    client = fixtureClient(bridge),
     held = deferred<void>(),
     order: string[] = [];
   const first = client.workspaceRead("host", async () => {

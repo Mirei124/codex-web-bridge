@@ -2,9 +2,8 @@ import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { GroupSnapshot } from "@cwb/runtime-core";
-import { makeBridge, emptySnapshot } from "../test-bridge";
+import { makeBridge, emptySnapshot, makeDevicesClient } from "../test-bridge";
 import { GroupsClient, creationProof } from "./groups-client";
-import { DevicesClient } from "./devices/client";
 import { GroupsPage } from "./groups-page";
 afterEach(cleanup);
 const makeGroup = (id = "g"): GroupSnapshot => ({
@@ -64,7 +63,7 @@ function setup(initial: string | null = "g", onBrowser?: (agentId: string) => vo
   bridge.groupSnapshot.mockImplementation(async (id) => groups[id]);
   bridge.snapshot.mockResolvedValue(workspace);
   const client = new GroupsClient(bridge),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     onDevices = vi.fn();
   function View() {
     const [selected, onSelect] = useState<string | undefined>(initial ?? undefined),

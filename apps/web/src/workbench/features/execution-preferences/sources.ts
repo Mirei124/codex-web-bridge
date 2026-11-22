@@ -7,30 +7,45 @@ export class ExecutionPreferencesSources {
   readonly registry = new ExecutionPreferencesRegistry();
   private primary?: DesktopState;
   private generation = 0;
-  private remoteEpochs = new Map<string, { primary: number; remote: number; epoch: number }>();
+  private remoteEpochs = new Map<string, { primary: number; remote: number; observed: number; epoch: number }>();
   constructor(
     private readonly bridge: DesktopBridge,
     private readonly devices: DevicesClient,
   ) {}
   connectPrimary(state: DesktopState) {
-    if (this.primary?.instanceId !== state.instanceId || this.primary?.status !== state.status) this.generation++;
+    if (
+      this.primary?.instanceId !== state.instanceId ||
+      this.primary?.status !== state.status ||
+      this.primary?.serviceOnline !== state.serviceOnline
+    )
+      this.generation++;
     this.primary = state;
+    this.devices.connectPrimary(state);
     this.sync();
   }
   private ready(origin: ExecutionPreferencesOrigin) {
     if (origin.kind === "primary")
       return this.primary?.status === "ready" && this.primary.instanceId === origin.instanceId;
-    if (this.primary?.status !== "ready") return false;
+    if (
+      this.primary?.status !== "ready" ||
+      this.primary.serviceOnline === false ||
+      !origin.primaryInstanceId ||
+      origin.primaryInstanceId !== this.primary.instanceId
+    )
+      return false;
     const state = this.devices.getSnapshot().states[origin.hostId];
     return state?.phase === "connected" && state.runtime?.instanceId === origin.instanceId;
   }
   private epoch(origin: ExecutionPreferencesOrigin) {
     if (origin.kind === "primary") return this.generation;
     const remote = this.devices.getSnapshot().connections[origin.hostId] ?? 0;
-    const previous = this.remoteEpochs.get(origin.hostId);
-    if (previous?.primary === this.generation && previous.remote === remote) return previous.epoch;
+    const observed = this.devices.sources.remoteEpoch(origin.hostId);
+    const key = JSON.stringify([origin.primaryInstanceId, origin.hostId, origin.instanceId]);
+    const previous = this.remoteEpochs.get(key);
+    if (previous?.primary === this.generation && previous.remote === remote && previous.observed === observed)
+      return previous.epoch;
     const epoch = (previous?.epoch ?? 0) + 1;
-    this.remoteEpochs.set(origin.hostId, { primary: this.generation, remote, epoch });
+    this.remoteEpochs.set(key, { primary: this.generation, remote, observed, epoch });
     return epoch;
   }
   sync = () => {
@@ -40,7 +55,11 @@ export class ExecutionPreferencesSources {
     if (!this.ready(origin) || this.epoch(origin) !== generation)
       throw Object.assign(Error("执行设备连接已变化，请核对原来源。"), { statusCode: 409 });
   }
-  get(origin: ExecutionPreferencesOrigin) {
+  get(input: ExecutionPreferencesOrigin) {
+    const origin: ExecutionPreferencesOrigin =
+      input.kind === "remote"
+        ? { ...input, primaryInstanceId: input.primaryInstanceId ?? this.primary?.instanceId }
+        : input;
     return this.registry.get(
       origin,
       () => {
@@ -76,14 +95,18 @@ export class ExecutionPreferencesSources {
             this.check(origin, epoch);
             try {
               const receipt = target
-                ? await this.devices.mutation(target, () => {
-                    this.check(origin, epoch);
-                    return this.bridge.saveRemoteConversationExecutionPreferences({
-                      ...target,
-                      requestId: input.id,
-                      ...input,
-                    });
-                  })
+                ? await this.devices.mutation(
+                    target,
+                    () => {
+                      this.check(origin, epoch);
+                      return this.bridge.saveRemoteConversationExecutionPreferences({
+                        ...target,
+                        requestId: input.id,
+                        ...input,
+                      });
+                    },
+                    { requestId: input.id, action: "saveExecutionPreferences" },
+                  )
                 : await this.bridge.saveConversationExecutionPreferences(input);
               if (!this.ready(origin) || epoch !== this.epoch(origin))
                 throw Error("设置已发出，连接随后改变；请只读核对原回执。");

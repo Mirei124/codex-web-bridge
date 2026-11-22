@@ -1,12 +1,11 @@
 import { it, afterEach, expect } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { RemoteAgentDocuments } from "./remote-page";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot } from "../../test-bridge";
+import { makeBridge, emptySnapshot, makeDevicesClient } from "../../test-bridge";
 afterEach(cleanup);
 it("shows device-owned Agent file paths and keeps distinct drafts when switching Agents or panels", async () => {
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" };
   bridge.remoteAgentDocuments.mockImplementation(async ({ agentId }) => ({
     agentId,

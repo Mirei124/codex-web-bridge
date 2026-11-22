@@ -1,8 +1,7 @@
 import { it, expect } from "vitest";
 import type { KnowledgeDocument, KnowledgeList, RemoteMutationResult } from "@cwb/runtime-core";
 import { RemoteKnowledgeAdapter } from "./remote";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot, deferred, flush } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred, flush, makeDevicesClient } from "../../test-bridge";
 const target = { hostId: "host", instanceId: "instance" },
   id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const document: KnowledgeDocument = {
@@ -28,7 +27,11 @@ const response = (
   state: "accepted" | "unknown" | "rejected" = "accepted",
 ): RemoteMutationResult<KnowledgeDocument> => ({
   result,
-  state: { hostId: target.hostId, phase: "connected" },
+  state: {
+    hostId: target.hostId,
+    phase: "connected",
+    runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+  },
   operation: {
     ...target,
     requestId: "original",
@@ -43,7 +46,7 @@ const response = (
 });
 function fixture() {
   const f = makeBridge(),
-    devices = new DevicesClient(f.bridge),
+    devices = makeDevicesClient(f.bridge, { hostId: "host", instanceId: "instance" }),
     adapter = new RemoteKnowledgeAdapter(devices, target);
   adapter.connection(true, 1);
   f.bridge.remoteKnowledgeList.mockResolvedValue(listing);

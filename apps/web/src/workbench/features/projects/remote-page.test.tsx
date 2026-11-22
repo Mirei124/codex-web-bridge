@@ -2,8 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Conversation, Project, ProjectMutation, RemoteMutationResult } from "@cwb/runtime-core";
 import { RemoteProjects } from "./remote-page";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot, deferred } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../../test-bridge";
 const target = { hostId: "host", instanceId: "instance" },
   actors = [
     { id: "a", engine: "codex", name: "Alpha" },
@@ -49,7 +48,7 @@ function envelope<T>(
 }
 function fixture() {
   const f = makeBridge(),
-    devices = new DevicesClient(f.bridge),
+    devices = makeDevicesClient(f.bridge, { hostId: "host", instanceId: "instance" }),
     projects = new Map<string, Project>(),
     conversations: Conversation[] = [],
     receipts = new Map<string, ProjectMutation>();

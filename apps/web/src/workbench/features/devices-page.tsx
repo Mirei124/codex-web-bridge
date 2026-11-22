@@ -66,9 +66,16 @@ export function DevicesPage({
   const workspace = selected ? state.workspaces[selected] : undefined;
   const connected =
     remote?.phase === "connected" && !!remote.runtime && workspace?.target.instanceId === remote.runtime.instanceId;
-  const online = desktop.status === "ready" || desktop.serviceOnline === true;
-  const writable = desktop.status === "ready" && !desktop.remoteRecoveryOnly;
+  const online =
+    !!desktop.instanceId &&
+    ((desktop.status === "ready" && desktop.serviceOnline !== false) || desktop.serviceOnline === true);
+  const writable = !!desktop.instanceId && desktop.status === "ready" && !desktop.remoteRecoveryOnly;
   const busy = !!(selected && state.busy[selected]);
+  // A standalone/resident child may run its effects before the session owner.
+  // Initialize from the actual desktop identity before inventory/inspection IO.
+  useEffect(() => {
+    client.connectPrimary(desktop);
+  }, [client, desktop]);
   useEffect(() => {
     if (active && online && requested) {
       setSelected(requested.hostId);
@@ -76,10 +83,10 @@ export function DevicesPage({
     }
   }, [active, online, requested]);
   useEffect(() => {
-    if (active && online) void client.inventory();
-  }, [client, active, online]);
+    if (active && online && client.sources.ownerAvailable) void client.inventory();
+  }, [client, active, online, desktop.instanceId, desktop.serviceOnline]);
   useEffect(() => {
-    if (!active || !online || !selected) return;
+    if (!active || !online || !selected || !client.sources.ownerAvailable) return;
     let live = true;
     void client
       .inspect(selected)
@@ -99,7 +106,7 @@ export function DevicesPage({
     return () => {
       live = false;
     };
-  }, [client, selected, active, online, requested]);
+  }, [client, selected, active, online, requested, desktop.instanceId, desktop.serviceOnline]);
   useEffect(() => {
     if (!active || !workspaceOpen || !connected || !workspace || paused || !writable) return;
     let live = true;

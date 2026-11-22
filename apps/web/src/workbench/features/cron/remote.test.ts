@@ -1,13 +1,12 @@
 import { it, expect } from "vitest";
 import type { CronSnapshot, RemoteMutationResult, RemoteMutation } from "@cwb/runtime-core";
-import { makeBridge, emptySnapshot, deferred } from "../../test-bridge";
-import { DevicesClient } from "../devices/client";
+import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../../test-bridge";
 import { RemoteCronAdapter } from "./remote";
 const target = { hostId: "host", instanceId: "instance" };
 const snapshot: CronSnapshot = { timezone: "UTC", ready: true, plans: [], runs: [] };
 function fixture() {
   const f = makeBridge(),
-    devices = new DevicesClient(f.bridge),
+    devices = makeDevicesClient(f.bridge, { hostId: "host", instanceId: "instance" }),
     adapter = new RemoteCronAdapter(devices, target);
   adapter.connection(true, 1);
   f.bridge.remoteCronSnapshot.mockResolvedValue(snapshot);
@@ -17,7 +16,11 @@ function fixture() {
 function response<T>(value: T, state: "accepted" | "unknown" | "rejected" = "accepted"): RemoteMutationResult<T> {
   return {
     result: value,
-    state: { hostId: "host", phase: "connected" },
+    state: {
+      hostId: "host",
+      phase: "connected",
+      runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+    },
     operation: {
       ...target,
       requestId: "outer",

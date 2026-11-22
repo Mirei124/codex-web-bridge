@@ -1,8 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import type { Project, ProjectMutation, RemoteMutationResult, RemoteDirectorySelection } from "@cwb/runtime-core";
 import { RemoteProjectsAdapter } from "./remote";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot, deferred, flush } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred, flush, makeDevicesClient } from "../../test-bridge";
 const target = { hostId: "host", instanceId: "instance" };
 const p: Project = { id: "p", name: "Remote project", cwd: "/remote", archived: false, revision: 1 };
 const receipt = (project: Project, requestId: string, kind: ProjectMutation["kind"] = "create"): ProjectMutation => ({
@@ -51,7 +50,7 @@ afterEach(() => {
 });
 function fixture() {
   const f = makeBridge(),
-    devices = new DevicesClient(f.bridge),
+    devices = makeDevicesClient(f.bridge, { hostId: "host", instanceId: "instance" }),
     adapter = new RemoteProjectsAdapter(devices, target),
     projects = new Map([[p.id, p]]);
   adapter.connection(true, 1);

@@ -1,13 +1,12 @@
 import { afterEach, it, expect } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot, deferred } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../../test-bridge";
 import { RemoteCron } from "./remote-page";
 import type { RemoteMutationResult, CronPlan } from "@cwb/runtime-core";
 afterEach(cleanup);
 it("preserves a device draft across panels and typing during its own save, with unknown read-only controls", async () => {
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" },
     late = deferred<RemoteMutationResult<CronPlan>>();
   bridge.remoteCronSnapshot.mockResolvedValue({ timezone: "UTC", ready: true, plans: [], runs: [] });

@@ -2,8 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ConversationStartInput, ConversationStartReceipt } from "@cwb/runtime-core";
 import { RemoteWorkspace } from "../devices/workspace";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot, deferred } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../../test-bridge";
 afterEach(cleanup);
 it("worker actual controls load device defaults, submit atomically, retain delayed typing and offer rename", async () => {
   const { bridge } = makeBridge();
@@ -11,7 +10,7 @@ it("worker actual controls load device defaults, submit atomically, retain delay
   const defaults = { revision: 7, defaultAgentId: "a", defaultCwd: "/worker/default", onboardingHandled: true };
   bridge.remoteWorkbenchPreferences.mockResolvedValue({ preferences: defaults, nativeDefaults: {} as never });
   bridge.remoteAgentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "config" });
-  const devices = new DevicesClient(bridge);
+  const devices = makeDevicesClient(bridge, { hostId: "worker", instanceId: "worker-instance" });
   vi.spyOn(devices, "workspaceRead").mockImplementation(async (_, call) => call());
   vi.spyOn(devices, "mutation").mockImplementation(async (_, call) => (await call()).result);
   const snapshot = { ...emptySnapshot(), agents: [{ id: "a", name: "Worker agent", engine: "codex" as const }] };
@@ -85,7 +84,7 @@ it("worker actual controls load device defaults, submit atomically, retain delay
 
 it("restores a scoped remote conversation once and preserves the chosen panel during later snapshot reads", async () => {
   const { bridge } = makeBridge();
-  const client = new DevicesClient(bridge);
+  const client = makeDevicesClient(bridge, { hostId: "worker", instanceId: "worker-instance" });
   vi.spyOn(client, "workspaceRead").mockImplementation(async (_, read) => read());
   const snapshot = {
     ...emptySnapshot(),

@@ -1,8 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DevicesPage } from "../devices-page";
-import { DevicesClient } from "./client";
-import { makeBridge } from "../../test-bridge";
+import { makeBridge, makeDevicesClient } from "../../test-bridge";
 import type { ServerInstallReceipt } from "@cwb/runtime-core";
 afterEach(cleanup);
 it("opens installation from real devices navigation and preserves draft/original ID across close", async () => {
@@ -24,7 +23,7 @@ it("opens installation from real devices navigation and preserves draft/original
   };
   bridge.confirmServerInstall.mockReturnValue(confirmation.promise);
   bridge.serverInstallReceipt.mockResolvedValue(null);
-  const client = new DevicesClient(bridge);
+  const client = makeDevicesClient(bridge);
   render(
     <DevicesPage
       client={client}

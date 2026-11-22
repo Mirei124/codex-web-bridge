@@ -1,3 +1,4 @@
+import { assertRemoteSnapshot } from "../devices/source-scope";
 import { sameInitialExecutionPreferences } from "@cwb/runtime-core";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import type {
@@ -16,6 +17,10 @@ export class RemoteQuickAdapter {
   readonly quick: QuickConversationClient;
   readonly preferences: PreferencesClient;
   readonly titles: ConversationTitlesClient;
+  readonly deviceLabel: string;
+  get draftInstanceId() {
+    return `${this.target.hostId}:${this.target.instanceId}`;
+  }
   private connected = false;
   private generation = 0;
   private grants = new Map<string, RemoteDirectorySelection>();
@@ -28,8 +33,10 @@ export class RemoteQuickAdapter {
     readonly devices: DevicesClient,
     readonly target: RemoteTarget,
     choose?: () => Promise<RemoteDirectorySelection | undefined>,
+    readonly primaryInstanceId = devices.sources.owner,
   ) {
     this.choose = choose;
+    this.deviceLabel = devices.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? target.hostId;
     const chooseDirectory = async () => {
       const generation = this.generation;
       this.check(generation);
@@ -87,12 +94,23 @@ export class RemoteQuickAdapter {
       },
     });
     this.titles = new ConversationTitlesClient({
-      snapshot: () => this.read(async () => (await devices.bridge.remoteSnapshot(target)).snapshot),
+      snapshot: () =>
+        this.read(async () => {
+          const result = await devices.bridge.remoteSnapshot(target);
+          assertRemoteSnapshot(result, target);
+          return result.snapshot;
+        }),
       renameConversation: (input) =>
         this.mutate(() => devices.bridge.renameRemoteConversation({ ...target, requestId: randomId(), ...input })),
     });
   }
   connection(connected: boolean, generation: number) {
+    connected =
+      connected &&
+      !!this.primaryInstanceId &&
+      this.primaryInstanceId === this.devices.sources.owner &&
+      this.devices.sources.primaryReady;
+    if (connected === this.connected && generation === this.generation) return;
     if (!connected || generation !== this.generation) this.grants.clear();
     this.connected = connected;
     this.generation = generation;
@@ -104,7 +122,12 @@ export class RemoteQuickAdapter {
     this.preferences.connect(state);
   }
   private check(generation: number) {
-    if (!this.connected || generation !== this.generation)
+    if (
+      !this.connected ||
+      generation !== this.generation ||
+      this.primaryInstanceId !== this.devices.sources.owner ||
+      !this.devices.sources.primaryReady
+    )
       throw Object.assign(Error("设备连接已变化，请重新连接。"), { statusCode: 409 });
   }
   private grant(path: string) {
@@ -131,20 +154,29 @@ export class RemoteQuickAdapter {
   private async read<T>(call: () => Promise<T>) {
     const generation = this.generation;
     this.check(generation);
+    const scope = this.devices.sources.capture(this.target);
     const value = await this.devices.workspaceRead(this.target.hostId, () => {
+      this.devices.sources.assert(scope, true);
       this.check(generation);
       return call();
     });
     this.check(generation);
+    this.devices.sources.assert(scope);
     return value;
   }
   private async mutate<T>(call: () => Promise<RemoteMutationResult<T>>): Promise<T> {
     const generation = this.generation;
     this.check(generation);
-    const value = await this.devices.mutation(this.target, () => {
-      this.check(generation);
-      return call();
-    });
+    const scope = this.devices.sources.capture(this.target, true);
+    const value = await this.devices.mutation(
+      this.target,
+      () => {
+        this.check(generation);
+        return call();
+      },
+      undefined,
+      scope,
+    );
     if (!this.connected || generation !== this.generation || value === undefined)
       throw Error("原操作结果待核对，不会重新提交。");
     return value;

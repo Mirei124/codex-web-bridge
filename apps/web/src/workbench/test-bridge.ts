@@ -1,3 +1,4 @@
+import { DevicesClient } from "./features/devices/client";
 import { browserTestBridge } from "./browser-test-bridge";
 import { remoteTestBridge } from "./remote-test-bridge";
 import { vi } from "vitest";
@@ -504,3 +505,21 @@ export function deferred<T>() {
 export const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
+
+/** Explicit primary and connected-worker fixture; production has no default writable owner. */
+export function makeDevicesClient(
+  bridge: DesktopBridge,
+  targets:
+    import("@cwb/desktop-contracts").RemoteTarget | readonly import("@cwb/desktop-contracts").RemoteTarget[] = [],
+  primaryInstanceId = "test-runtime",
+) {
+  const client = new DevicesClient(bridge);
+  client.connectPrimary({ status: "ready", instanceId: primaryInstanceId });
+  for (const target of Array.isArray(targets) ? targets : [targets])
+    client.setState({
+      hostId: target.hostId,
+      phase: "connected",
+      runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+    });
+  return client;
+}

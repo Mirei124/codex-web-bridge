@@ -15,6 +15,7 @@ export function ConversationIntentStatus({ client }: { client: ConversationPaneC
           </p>
           <p>
             来源：{client.origin.label} · {client.origin.instanceId} · 会话 {client.conversationId}
+            {client.origin.kind === "remote" && ` · 所属主 Server ${client.origin.primaryInstanceId ?? "未读取"}`}
           </p>
           <pre>{pending.request.input}</pre>
           {state.error && <p role="alert">{state.error}</p>}
@@ -50,6 +51,7 @@ export function ConversationIntentStatus({ client }: { client: ConversationPaneC
               <p>
                 {intent.kind === "send" ? "发送" : "追加"} · {client.origin.label} · {client.origin.instanceId} ·{" "}
                 {client.conversationId}
+                {client.origin.kind === "remote" && ` · 所属主 Server ${client.origin.primaryInstanceId ?? "未读取"}`}
               </p>
               <p>原请求 {intent.request.id} 已人工解除UI等待，原执行结果仍未知。</p>
               <pre>{intent.request.input}</pre>
@@ -62,11 +64,12 @@ export function ConversationIntentStatus({ client }: { client: ConversationPaneC
 }
 /** Lives in the protected navigation area; no body portal may cross native browser bounds. */
 export function ConversationIntentArchives() {
-  const { conversationPanes } = useWorkbenchClients();
+  const { conversationPanes, remoteConversationPanes } = useWorkbenchClients();
   useSyncExternalStore(conversationPanes.subscribe, conversationPanes.getSnapshot);
-  const clients = conversationPanes
-    .all()
-    .filter((client) => client.getState().pending || client.getState().released.length);
+  useSyncExternalStore(remoteConversationPanes.subscribe, remoteConversationPanes.getSnapshot);
+  const clients = [...conversationPanes.all(), ...remoteConversationPanes.all()].filter(
+    (client) => client.getState().pending || client.getState().released.length,
+  );
   if (!clients.length) return null;
   return (
     <details className="conversation-intent-archives">

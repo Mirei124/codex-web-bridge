@@ -1,7 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { ConversationStartInput, ConversationStartReceipt, RemoteDirectorySelection } from "@cwb/runtime-core";
-import { makeBridge, deferred } from "../../test-bridge";
-import { DevicesClient } from "../devices/client";
+import { makeBridge, deferred, makeDevicesClient } from "../../test-bridge";
 import { RemoteQuickAdapter } from "./remote";
 const target = { hostId: "worker", instanceId: "instance" };
 const defaults = { revision: 2, defaultAgentId: "a", defaultCwd: "/remote/default", onboardingHandled: true };
@@ -21,7 +20,7 @@ const accepted = (intent: ConversationStartInput): ConversationStartReceipt => (
 });
 function fixture() {
   const { bridge } = makeBridge();
-  const devices = new DevicesClient(bridge);
+  const devices = makeDevicesClient(bridge, { hostId: "worker", instanceId: "instance" });
   vi.spyOn(devices, "workspaceRead").mockImplementation(async (_, call) => call());
   vi.spyOn(devices, "mutation").mockImplementation(async (_, call) => (await call()).result);
   const grant: RemoteDirectorySelection = {

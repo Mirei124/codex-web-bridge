@@ -1,9 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { WorkspaceSidebar } from "./sidebar";
-import { makeBridge, emptySnapshot } from "../../test-bridge";
+import { makeBridge, emptySnapshot, makeDevicesClient } from "../../test-bridge";
 import { RemoteWorkspace } from "../devices/workspace";
-import { DevicesClient } from "../devices/client";
 const scope = { conversationId: "c", cwd: "/work", root: "/work", scopeId: "a".repeat(64) };
 afterEach(() => {
   cleanup();
@@ -123,7 +122,10 @@ it("hides file content immediately when its connection is no longer available", 
 });
 it("returns focus to the correct retained device rather than a hidden device with the same conversation ID", async () => {
   const f = fixture(),
-    client = new DevicesClient(f.bridge),
+    client = makeDevicesClient(f.bridge, [
+      { hostId: "first", instanceId: "instance" },
+      { hostId: "second", instanceId: "instance" },
+    ]),
     snapshot = {
       ...emptySnapshot(),
       agents: [{ id: "a", engine: "codex" as const, name: "Agent" }],

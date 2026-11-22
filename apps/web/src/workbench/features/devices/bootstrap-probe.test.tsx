@@ -2,8 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { RemoteBootstrapResult } from "@cwb/runtime-core";
 import { HostForm } from "./host-form";
-import { DevicesClient } from "./client";
-import { makeBridge, deferred } from "../../test-bridge";
+import { makeBridge, deferred, makeDevicesClient } from "../../test-bridge";
 afterEach(cleanup);
 const fingerprint = "SHA256:" + "a".repeat(43);
 const discovered: RemoteBootstrapResult = {
@@ -22,7 +21,7 @@ function fixture() {
   });
   const onCreated = vi.fn();
   render(
-    <HostForm bridge={bridge} client={new DevicesClient(bridge)} ready onCreated={onCreated} onCancel={() => {}} />,
+    <HostForm bridge={bridge} client={makeDevicesClient(bridge)} ready onCreated={onCreated} onCancel={() => {}} />,
   );
   fireEvent.change(screen.getByLabelText("SSH 主机"), { target: { value: "ssh.example.test" } });
   fireEvent.change(screen.getByLabelText("SSH 用户名"), { target: { value: "user" } });

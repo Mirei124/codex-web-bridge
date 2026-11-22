@@ -2,8 +2,7 @@ import { afterEach, it, expect, vi } from "vitest";
 import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import type { RemoteEngineSourceListing } from "@cwb/runtime-core";
 import { EngineSourcePicker } from "./source-picker";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, deferred } from "../../test-bridge";
+import { makeBridge, deferred, makeDevicesClient } from "../../test-bridge";
 afterEach(cleanup);
 it("opens with navigation already locked and only enables it after the delayed initial directory is visible", async () => {
   const initialLocks: { input: boolean; open: boolean; select: boolean }[] = [];
@@ -20,7 +19,7 @@ it("opens with navigation already locked and only enables it after the delayed i
     },
   });
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" },
     initial = deferred<RemoteEngineSourceListing>();
   bridge.remoteEngineSources.mockReturnValue(initial.promise);

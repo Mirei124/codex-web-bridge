@@ -1,8 +1,7 @@
 import { it, afterEach, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { RemoteEngineConfigurations } from "./remote-page";
-import { DevicesClient } from "../devices/client";
-import { makeBridge, emptySnapshot, deferred } from "../../test-bridge";
+import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../../test-bridge";
 afterEach(cleanup);
 it("selects a remote native file through its purpose-specific picker and previews without reading local credentials", async () => {
   Object.defineProperty(HTMLDialogElement.prototype, "close", {
@@ -18,7 +17,7 @@ it("selects a remote native file through its purpose-specific picker and preview
     },
   });
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" };
   bridge.remoteEngineConfigurations.mockResolvedValue([]);
   bridge.remoteEngineSources.mockResolvedValue({
@@ -83,7 +82,7 @@ it("selects a remote native file through its purpose-specific picker and preview
 
 it("recovers a previous runtime instance confirmation using only the currently connected service GET receipt", async () => {
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "current-instance" }),
     target = { hostId: "host", instanceId: "current-instance" };
   bridge.remoteEngineConfigurations.mockResolvedValue([]);
   bridge.remoteHostState.mockResolvedValue({
@@ -149,7 +148,7 @@ it("recovers a previous runtime instance confirmation using only the currently c
 
 it("loads defaults from the remote device without replacing typing and authorizes its canonical path on preview", async () => {
   const { bridge } = makeBridge(),
-    devices = new DevicesClient(bridge),
+    devices = makeDevicesClient(bridge, { hostId: "remote", instanceId: "remote-generation" }),
     target = { hostId: "remote", instanceId: "remote-generation" };
   bridge.remoteEngineConfigurations.mockResolvedValue([]);
   const late = deferred<Awaited<ReturnType<typeof bridge.remoteWorkbenchPreferences>>>();

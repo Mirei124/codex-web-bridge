@@ -72,6 +72,7 @@ export function ExecutionOptionsArchives() {
             <div key={`${client.scope}:${draft.conversationId}`}>
               <p>
                 来源：{client.origin.label} · {client.origin.instanceId} · 会话 {draft.conversationId}
+                {client.origin.kind === "remote" && ` · 所属主 Server ${client.origin.primaryInstanceId ?? "未读取"}`}
               </p>
               <p>
                 原请求 {draft.pending!.id}；模型 {draft.pending!.model ?? "继承 Agent"}，推理{" "}
@@ -95,14 +96,16 @@ export function ExecutionOptionsArchives() {
       <QuickOriginProofs client={quickClient} label="主 Server" />
       {devicesClient.retainedQuickAdapters().map((adapter) => (
         <QuickOriginProofs
-          key={`${adapter.target.hostId}:${adapter.target.instanceId}`}
+          key={`${adapter.primaryInstanceId}:${adapter.target.hostId}:${adapter.target.instanceId}`}
           client={adapter.quick}
           includeCurrent
           connected={
+            devicesClient.sources.primaryReady &&
+            adapter.primaryInstanceId === devicesClient.sources.owner &&
             devicesClient.getSnapshot().states[adapter.target.hostId]?.phase === "connected" &&
             devicesClient.getSnapshot().states[adapter.target.hostId]?.runtime?.instanceId === adapter.target.instanceId
           }
-          label={`远端 ${adapter.target.hostId} · ${adapter.target.instanceId}`}
+          label={`远端 ${adapter.deviceLabel} · ${adapter.target.instanceId} · 所属主 Server ${adapter.primaryInstanceId ?? "未读取"}`}
         />
       ))}
     </>

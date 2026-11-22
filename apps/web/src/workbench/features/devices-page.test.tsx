@@ -1,12 +1,12 @@
+import { DevicesClient } from "./devices/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Workbench } from "../Workbench";
 import { DevicesPage } from "./devices-page";
-import { DevicesClient } from "./devices/client";
 import { RemoteWorkspace } from "./devices/workspace";
 import { RemoteProfileForm } from "./devices/profile-form";
 import { DirectoryPicker } from "./devices/directory-picker";
-import { makeBridge, emptySnapshot, deferred } from "../test-bridge";
+import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../test-bridge";
 import type { RemoteHost, RemoteState, RemoteMutation, RemoteDirectoryListing } from "@cwb/runtime-core";
 const target = { hostId: "host", instanceId: "instance" };
 const host: RemoteHost = {
@@ -46,7 +46,7 @@ function fixture() {
   bridge.remoteHosts.mockResolvedValue([host]);
   bridge.remoteHostState.mockResolvedValue(connected);
   bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: emptySnapshot() });
-  return { bridge, client: new DevicesClient(bridge) };
+  return { bridge, client: makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }) };
 }
 function fillProfile() {
   fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "远端配置" } });
@@ -57,7 +57,14 @@ function fillProfile() {
 describe("remote device workbench", () => {
   it("opens from an empty local Agent list, keeps registration drafts across pages and never connects implicitly", async () => {
     const { bridge, client } = fixture();
-    const view = render(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
+    const view = render(
+      <DevicesPage
+        client={client}
+        desktop={{ status: "ready", instanceId: "test-runtime" }}
+        active
+        onLocal={() => {}}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "登记远端设备" }));
     fireEvent.change(screen.getByLabelText("设备名称"), { target: { value: "保留的设备草稿" } });
     const origin = screen.getByLabelText("API 地址（HTTP/HTTPS origin）");
@@ -65,8 +72,22 @@ describe("remote device workbench", () => {
     expect(origin).toBeRequired();
     fireEvent.change(origin, { target: { value: "https://api.other.test" } });
     expect(screen.getByLabelText("远端服务端口（固定）")).toHaveValue(43123);
-    view.rerender(<DevicesPage client={client} desktop={{ status: "ready" }} active={false} onLocal={() => {}} />);
-    view.rerender(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
+    view.rerender(
+      <DevicesPage
+        client={client}
+        desktop={{ status: "ready", instanceId: "test-runtime" }}
+        active={false}
+        onLocal={() => {}}
+      />,
+    );
+    view.rerender(
+      <DevicesPage
+        client={client}
+        desktop={{ status: "ready", instanceId: "test-runtime" }}
+        active
+        onLocal={() => {}}
+      />,
+    );
     expect(screen.getByLabelText("设备名称")).toHaveValue("保留的设备草稿");
     expect(screen.getByLabelText("API 地址（HTTP/HTTPS origin）")).toHaveValue("https://api.other.test");
     expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
@@ -78,7 +99,14 @@ describe("remote device workbench", () => {
     bridge.remoteHostState.mockImplementation(async (id) => ({ hostId: id, phase: "disconnected" }));
     const connecting = deferred<RemoteState>();
     bridge.connectRemoteHost.mockReturnValue(connecting.promise);
-    render(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
+    render(
+      <DevicesPage
+        client={client}
+        desktop={{ status: "ready", instanceId: "test-runtime" }}
+        active
+        onLocal={() => {}}
+      />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: /工作设备/ }));
     fireEvent.change(screen.getByLabelText("本次 SSH 密码"), { target: { value: "password-A" } });
     fireEvent.click(screen.getByRole("button", { name: "连接并核对" }));
@@ -93,7 +121,14 @@ describe("remote device workbench", () => {
   });
   it("loads an already-connected workspace after reload using readonly requests without reconnecting or starting", async () => {
     const { bridge, client } = fixture();
-    render(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
+    render(
+      <DevicesPage
+        client={client}
+        desktop={{ status: "ready", instanceId: "test-runtime" }}
+        active
+        onLocal={() => {}}
+      />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: /工作设备/ }));
     await waitFor(() => expect(client.getSnapshot().states.host?.phase).toBe("connected"));
     fireEvent.click(screen.getByRole("button", { name: "打开远端工作区" }));
@@ -109,7 +144,7 @@ describe("remote device workbench", () => {
     render(
       <DevicesPage
         client={client}
-        desktop={{ status: "failed", serviceOnline: true, remoteRecoveryOnly: true }}
+        desktop={{ status: "failed", instanceId: "test-runtime", serviceOnline: true, remoteRecoveryOnly: true }}
         active
         onLocal={() => {}}
       />,
@@ -284,7 +319,7 @@ it("opens the requested connected worker in a read-only group execution area wit
   render(
     <DevicesPage
       client={client}
-      desktop={{ status: "ready" }}
+      desktop={{ status: "ready", instanceId: "test-runtime" }}
       active
       requested={{ hostId: "host", conversationId: "worker", groupName: "来源群", groupId: "group-id", nonce: 1 }}
       onLocal={() => {}}
@@ -306,7 +341,7 @@ it("targets a requested offline device's connection page without automatically s
   render(
     <DevicesPage
       client={client}
-      desktop={{ status: "ready" }}
+      desktop={{ status: "ready", instanceId: "test-runtime" }}
       active
       requested={{ hostId: "host", conversationId: "worker", nonce: 1 }}
       onLocal={() => {}}
@@ -371,4 +406,31 @@ it("registers only the selected launch mode from the real Workbench and invalida
   expect(screen.queryByRole("button", { name: "确认登记设备" })).not.toBeInTheDocument();
   expect(bridge.confirmRemoteHost).not.toHaveBeenCalled();
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+});
+
+it("initializes a real desktop owner before child inventory and rereads same-ready owner replacement", async () => {
+  const { bridge } = makeBridge();
+  bridge.remoteHosts
+    .mockResolvedValueOnce([{ ...host, name: "Owner A device" }])
+    .mockResolvedValueOnce([{ ...host, name: "Owner B device" }]);
+  const client = new DevicesClient(bridge);
+  const view = render(
+    <DevicesPage client={client} desktop={{ status: "ready", instanceId: "primary-A" }} active onLocal={() => {}} />,
+  );
+  await waitFor(() => expect(client.getSnapshot().hosts[0]?.name).toBe("Owner A device"));
+  expect(client.sources.owner).toBe("primary-A");
+  view.rerender(
+    <DevicesPage client={client} desktop={{ status: "ready", instanceId: "primary-B" }} active onLocal={() => {}} />,
+  );
+  await waitFor(() => expect(client.getSnapshot().hosts[0]?.name).toBe("Owner B device"));
+  expect(bridge.remoteHosts).toHaveBeenCalledTimes(2);
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+  expect(client.getSnapshot().workspaces).toEqual({});
+});
+it("does not launch child inventory or writable device flows with an unknown primary identity", async () => {
+  const { bridge } = makeBridge();
+  const client = new DevicesClient(bridge);
+  render(<DevicesPage client={client} desktop={{ status: "ready" }} active onLocal={() => {}} />);
+  expect(bridge.remoteHosts).not.toHaveBeenCalled();
+  expect(client.sources.ownerAvailable).toBe(false);
 });
