@@ -10,6 +10,8 @@ import "./filters.css";
 const all = JSON.stringify(["all"]),
   none = JSON.stringify(["none"]);
 export interface NavigationFilterDialogProps {
+  /** Hidden resident workspaces must not retain body portals or a native cover. */
+  active?: boolean;
   filters: NavigationFilters;
   updateFilters(patch: Partial<NavigationFilters>): void;
   resetFilters(): void;
@@ -20,6 +22,10 @@ export interface NavigationFilterDialogProps {
 }
 /** The existing BrowserClient remains the sole native presentation owner. */
 export function NavigationFilterDialog(props: NavigationFilterDialogProps) {
+  return props.active === false ? null : <ActiveNavigationFilterDialog {...props} />;
+}
+
+function ActiveNavigationFilterDialog(props: NavigationFilterDialogProps) {
   const { filters, updateFilters, resetFilters, agents, projects, id, preparePresentation } = props;
   const [prepared, setPrepared] = useState(false),
     [visible, setVisible] = useState(false),

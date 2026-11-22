@@ -67,3 +67,28 @@ it("releases an already shown modal on unmount without a second native ownership
   await flush();
   expect(f.release).toHaveBeenCalledOnce();
 });
+
+it("removes a resident workspace popup and releases cover when hidden", async () => {
+  const f = fixture();
+  const view = render(<NavigationFilterDialog {...f.props} active />);
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  fireEvent.click(await screen.findByLabelText("会话 Agent"));
+  await screen.findByText("Agent A");
+  view.rerender(<NavigationFilterDialog {...f.props} active={false} />);
+  expect(document.querySelector('[role="listbox"]')).toBeNull();
+  expect(screen.queryByText("会话 Agent")).not.toBeInTheDocument();
+  expect(f.release).toHaveBeenCalledOnce();
+  view.rerender(<NavigationFilterDialog {...f.props} active />);
+  expect(screen.queryByText("会话 Agent")).not.toBeInTheDocument();
+});
+it("invalidates pending cover when a resident workspace becomes hidden", async () => {
+  const f = fixture(),
+    covered = deferred<() => void>();
+  f.props.preparePresentation.mockReturnValue(covered.promise);
+  const view = render(<NavigationFilterDialog {...f.props} active />);
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  view.rerender(<NavigationFilterDialog {...f.props} active={false} />);
+  await act(async () => covered.resolve(f.release));
+  expect(f.release).toHaveBeenCalledOnce();
+  expect(screen.queryByText("会话 Agent")).not.toBeInTheDocument();
+});

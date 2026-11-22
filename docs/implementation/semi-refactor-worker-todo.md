@@ -89,3 +89,13 @@ U5完成交审：root独立18985通过仅选目录自动名创建、先人工名
 U6a筛选模型小批：已实现待root审查，尚未接生产UI。navigation/filters.ts提供当前单设备snapshot普通会话默认全量、显式Agent/project/search筛选；项目active默认隐藏归档、group/status单独过滤，未分组缺值与任意同名标签用tuple key隔离。not-loaded/loading/offline与ready空结果分开，不聚合未读远端。useNavigationFilters按设备generation保存presentation状态，不接route、不触发执行动作。5回归+Web类型检查绿。下一小批接Semi导航/筛选/真实多Agent多Project Dashboard，再接远端各自源；不宣称U6已完成。
 
 U6b主Server导航/列表：已实现交root最终记录，root独立功能+焦点/浅深双行布局接受。默认当前授权普通会话全量，显式Agent/项目/标题、项目group/status独立，路由不暗筛；筛选隐藏运行会话仍驻留并提示，reset不导航/cancel。Semi控件/官方icons，受控Modal先await原cover，子Select portal关闭后afterClose释放，late/unmount清理；旧workbench.css仅删38行，新feature CSS桥接库content slot与长摘要。相关10/typecheck绿，完整Web420/0（后续视觉/焦点/role仅相关复跑），fresh631sources/31assets/25deps原始notices。真实18989、长摘要1280/360无横向溢出、Select两次Escape/焦点、metrics running/cancel0仅原POSTexecution；详情及下一U6c具体文件/回归见[U6验证](semi-u6-validation.md)。远端U6c、nativeOS与model协议未编码/未验收。本checkpoint提交后先停代码，交root审查剩余范围。
+
+U6c实施中（root验收pending）：
+
+- [ ] 远端workspace复用设备scope筛选与受控Semi Modal/可清摘要，默认全部普通会话；导航Agent不作为隐式筛选，跨Agent选会话恢复其固定Agent上下文。
+- [ ] 仅筛选/弹层按host/instance/connectionGeneration隔离，不重建整个workspace；保留输入、unknown send/steer、当前会话及运行任务。
+- [ ] 远端项目复用真实分组key与status/search；明确独立catalog loading/error，默认隐藏归档，当前project不随筛选切换。
+- [ ] 回归同ID跨设备、离线/未读取、筛选隐藏运行页/草稿不丢、不cancel/重放，跨Agent选择、分组同名冲突。
+- [ ] 隔离本机primary→worker真实HTTP routing验收fixture（优先两worker同ID；不足的设备覆盖如实列回归），无SSH实测声明。完成相关测试/生产provenance/自查后小提交给root独立验收；不改native几何/model协议。
+
+U6c前置弹层门禁小批：共享NavigationFilterDialog支持active=false时卸载弹层子树，复用原cleanup释放cover/隔离迟到prepare，不重建workspace。6项dialog测试通过（含已打开Select后隐藏、在途hide后隐藏）；生产远端active接线及root独立验收pending。
