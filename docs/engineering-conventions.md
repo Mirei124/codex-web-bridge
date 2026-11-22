@@ -36,6 +36,9 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 
 ## Lifecycle Pitfalls
 
+- Apply explicit CLI options even when saved configuration exists. Reject unsupported options before changing lifecycle state.
+- Start application-managed Codex app-server processes with `-c check_for_update_on_startup=false`. Leave the execution user's global Codex configuration untouched.
+
 - Explicit stop, exit, destroy, password-change restart, and daemon restart paths must treat remote shutdown as strict, not best-effort. Persisted state should change only after the explicit lifecycle action succeeds.
 - First-run startup that generated a one-time password is transactional. If startup fails before the password is delivered, roll back only the config created by that startup attempt.
 - A fresh `thread/start` has no resumable rollout until the first accepted turn. Persist rollout availability; do not assume a viewer pane or `codex resume` target exists yet.
@@ -60,11 +63,11 @@ This file keeps only repo-specific pitfalls that have already caused bugs or reg
 
 ## SSH And Remote Command Pitfalls
 
-- Never interpolate external values such as proxy URLs into tmux command strings. Route them through argument-based quoting.
+- Pass external values such as proxy URLs through the argument-based `commandLine`/`shellQuote` path for remote commands. Resolve configured executables to absolute paths and treat user paths and environment values as literal data.
 - Host and thread prepend PATH settings are literal absolute-directory prefixes, not shell fragments. Thread prefix takes precedence over host prefix.
 - Do not rely on a pre-existing tmux server inheriting PATH from the current SSH command. Resolve Codex to an absolute path first and reuse that path in later tmux commands.
 - Some SSH servers omit `exit-status` on exec close. Treat a non-empty absolute result from discovery commands such as `command -v` as usable, and recover final status at the `SshConnection.execute` boundary with a per-command shell marker kept out of returned stderr.
-- SSH host-key confirmation for Web flows must not persist the host or stash the host password in daemon memory until the fingerprint is explicitly accepted.
+- Share SSH host-key verification across CLI and Web entry points. Web confirmation challenges must not persist the host or stash the host password in daemon memory until the fingerprint is explicitly accepted.
 
 - Keep SSH authentication separate from remote HTTP payload redaction. Recursively
   replacing secrets across an entire DTO can corrupt keys, IDs, engine enums and
