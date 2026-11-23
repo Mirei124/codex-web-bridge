@@ -25,6 +25,8 @@ const same = (a: BrowserChromePreferences, b: BrowserChromePreferences) =>
 /** Client display state only. Covers never stop, resume or replay any execution. */
 export class ChromeLayoutClient extends IntentStore<State> {
   protected state: State;
+  private sidebarVisible = true;
+  private configuring?: Promise<Awaited<ReturnType<DesktopBridge["configureBrowserChrome"]>>>;
   private epoch = 0;
   private serial = 0;
   private marker?: string;
@@ -55,7 +57,17 @@ export class ChromeLayoutClient extends IntentStore<State> {
       preferences,
       this.state.native && this.basis ? this.basis.viewport : this.viewport(),
       this.basis?.generation ?? 1,
+      this.sidebarVisible,
     );
+  }
+  private async configure(input: Parameters<DesktopBridge["configureBrowserChrome"]>[0]) {
+    const flight = this.bridge.configureBrowserChrome(input);
+    this.configuring = flight;
+    try {
+      return await flight;
+    } finally {
+      if (this.configuring === flight) this.configuring = undefined;
+    }
   }
   private valid(epoch: number, token: number) {
     return epoch === this.epoch && token === this.serial;
@@ -82,13 +94,13 @@ export class ChromeLayoutClient extends IntentStore<State> {
   }
   private apply(value: CanonicalBrowserChrome) {
     // Native replies are validated again at this presentation boundary.
-    const expected = canonicalBrowserChrome(value.preferences, value.viewport, value.generation);
+    const expected = canonicalBrowserChrome(value.preferences, value.viewport, value.generation, value.sidebarVisible);
     const fields = (a: object, b: object) =>
       Object.keys(a).length === Object.keys(b).length &&
       Object.entries(a).every(([key, item]) => item === (b as Record<string, unknown>)[key]);
     if (
-      Object.keys(value).length !== 4 ||
-      !["generation", "preferences", "effective", "viewport"].every((key) => key in value) ||
+      Object.keys(value).length !== 5 ||
+      !["generation", "preferences", "effective", "viewport", "sidebarVisible"].every((key) => key in value) ||
       !fields(expected.preferences, value.preferences) ||
       !fields(expected.effective, value.effective) ||
       !fields(expected.viewport, value.viewport)
@@ -200,7 +212,16 @@ export class ChromeLayoutClient extends IntentStore<State> {
     this.change(patch);
     if (!this.manualFinish) await this.finish();
   }
-  async refresh() {
+  setSidebarVisible(visible: boolean) {
+    if (this.sidebarVisible === visible) return;
+    this.sidebarVisible = visible;
+    if (!this.state.native) {
+      this.update({ display: this.display() });
+      return;
+    }
+    void this.refresh(true);
+  }
+  async refresh(modeChange = false) {
     if (!this.state.native) {
       this.update({ display: this.display() });
       return;
@@ -212,12 +233,40 @@ export class ChromeLayoutClient extends IntentStore<State> {
     this.update({ phase: "preparing" });
     try {
       await this.cover(epoch);
+      // A dispatched CAS may already be committed even if its local ACK is stale.
+      // Wait for that original attempt, then read authoritative generation; never replay it.
+      await this.configuring?.catch(() => undefined);
       if (!this.valid(epoch, token)) return;
-      const current = await this.bridge.readBrowserChromeLayout();
+      let current = await this.bridge.readBrowserChromeLayout();
       if (!this.valid(epoch, token)) return;
       this.apply(current);
+      if (current.sidebarVisible !== this.sidebarVisible) {
+        const requestId = randomId();
+        const ack = await this.configure({
+          requestId,
+          expectedGeneration: current.generation,
+          preferences: current.preferences,
+          sidebarVisible: this.sidebarVisible,
+        });
+        if (!this.valid(epoch, token)) return;
+        if (
+          ack.requestId !== requestId ||
+          ack.layout.generation <= current.generation ||
+          ack.layout.sidebarVisible !== this.sidebarVisible ||
+          !same(ack.layout.preferences, current.preferences)
+        )
+          throw Error("页面布局回执不匹配，请重新读取。");
+        current = ack.layout;
+        this.apply(current);
+      }
       if (wasEditing) {
-        this.update({ phase: "editing", display: this.display(), error: "窗口或缩放已变化，请检查布局后再次完成。" });
+        this.update({
+          phase: "editing",
+          display: this.display(),
+          error: modeChange
+            ? "页面已切换，调整草稿保留；请检查布局后完成。"
+            : "窗口或缩放已变化，请检查布局后再次完成。",
+        });
         return;
       }
       this.update({
@@ -258,17 +307,19 @@ export class ChromeLayoutClient extends IntentStore<State> {
       }
       const basis = this.basis!;
       let result = basis;
-      if (!same(preferred, basis.preferences)) {
+      if (!same(preferred, basis.preferences) || basis.sidebarVisible !== this.sidebarVisible) {
         const requestId = randomId();
-        const ack = await this.bridge.configureBrowserChrome({
+        const ack = await this.configure({
           requestId,
           expectedGeneration: basis.generation,
           preferences: preferred,
+          sidebarVisible: this.sidebarVisible,
         });
         if (!this.valid(epoch, token)) return;
         if (
           ack.requestId !== requestId ||
           ack.layout.generation <= basis.generation ||
+          ack.layout.sidebarVisible !== this.sidebarVisible ||
           !same(ack.layout.preferences, preferred)
         )
           throw Error("原布局保存回执不匹配，请只读核对后重试。");

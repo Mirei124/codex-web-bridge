@@ -216,7 +216,13 @@ it("keeps chrome APIs native-only and rejects malformed/extra read or configure 
   const f = fixture();
   expect(() => f.call("read-browser-chrome-layout", {})).toThrow(expect.objectContaining({ statusCode: 400 }));
   expect(() =>
-    f.call("configure-browser-chrome", { requestId: "r", expectedGeneration: 1, preferences: {}, foreign: true }),
+    f.call("configure-browser-chrome", {
+      requestId: "r",
+      sidebarVisible: true,
+      expectedGeneration: 1,
+      preferences: {},
+      foreign: true,
+    }),
   ).toThrow(expect.objectContaining({ statusCode: 400 }));
   await f.call("read-browser-chrome-layout");
   expect(f.presenter.readChrome).toHaveBeenCalledWith("trusted-frame");
@@ -227,13 +233,16 @@ it("validates every chrome field before dispatch to the main layout controller",
   const f = fixture(),
     base = {
       requestId: "request",
+      sidebarVisible: true,
       expectedGeneration: 1,
       preferences: { railWidth: 50, sidebarWidth: 260, sidebarCollapsed: false },
     };
   for (const input of [
-    { ...base, expectedGeneration: Infinity },
-    { ...base, expectedGeneration: 1.5 },
+    { ...base, sidebarVisible: true, expectedGeneration: Infinity },
+    { ...base, sidebarVisible: true, expectedGeneration: 1.5 },
     { ...base, requestId: "../other" },
+    { ...base, sidebarVisible: "false" },
+    { ...base, sidebarVisible: undefined },
     { ...base, preferences: { ...base.preferences, rect: {} } },
     { ...base, preferences: { ...base.preferences, railWidth: NaN } },
     { ...base, preferences: { ...base.preferences, railWidth: 1.5 } },

@@ -401,6 +401,7 @@ it("uses canonical generations for bounds and never demotes a human page for unc
   const before = f.presenter.readChrome("frame");
   const ack = f.presenter.configureChrome("frame", {
     requestId: "resize",
+    sidebarVisible: true,
     expectedGeneration: before.generation,
     preferences: { ...before.preferences, railWidth: 180 },
   });

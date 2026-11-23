@@ -8,7 +8,7 @@ export function useNavigation(options: {
   resolve: (route: WorkbenchRoute) => Promise<WorkbenchRoute | undefined>;
   ready: boolean;
   readyVersion?: unknown;
-  collapse: () => void;
+  collapse: (target: WorkbenchRoute) => void;
 }) {
   const [route, setRoute] = useState<WorkbenchRoute>({ kind: "welcome" });
   const [navigationError, setNavigationError] = useState<string>();
@@ -27,7 +27,7 @@ export function useNavigation(options: {
         hasPanel: () => live.current.hasPanel(),
         leave: () => live.current.leave(),
         commit,
-        collapse: () => live.current.collapse(),
+        collapse: (target) => live.current.collapse(target),
         error: setNavigationError,
       }),
     [],

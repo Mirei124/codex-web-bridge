@@ -112,7 +112,12 @@ describe("global authorization management", () => {
     fireEvent.click(await screen.findByRole("button", { name: /授权管理/ }));
     fireEvent.change(await screen.findByLabelText("按 Agent 筛选"), { target: { value: "b" } });
     fireEvent.click(screen.getByRole("radio", { name: "需核对" }));
-    fireEvent.click(screen.getByRole("button", { name: "开发助理 Codex" }));
+    expect(screen.queryByRole("button", { name: "开发助理 Codex" })).not.toBeInTheDocument();
+    window.history.replaceState(null, "", "#/authorizations?agentId=a");
+    fireEvent(
+      window,
+      new HashChangeEvent("hashchange", { newURL: window.location.origin + "/#/authorizations?agentId=a" }),
+    );
     expect(screen.getByRole("heading", { level: 1, name: "授权管理" })).toBeVisible();
     expect(screen.getByLabelText("按 Agent 筛选")).toHaveValue("b");
     expect(screen.getByRole("radio", { name: "需核对" })).toBeChecked();

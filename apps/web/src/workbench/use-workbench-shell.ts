@@ -1,8 +1,9 @@
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Conversation } from "@cwb/runtime-core";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useWorkbenchClients } from "./clients-context";
 import type { BindingDrafts } from "./features/engine-binding";
+import { isWorkspaceRoute } from "./navigation/workspace-mode";
 import { resolveRoute } from "./navigation/resolve";
 import type { PlainKind, WorkbenchRoute } from "./navigation/routes";
 import { useNavigation } from "./navigation/use-navigation";
@@ -50,16 +51,34 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     ready: desktop.status === "ready" && !!snapshot,
     readyVersion: snapshot,
     resolve: async (target) => resolveRoute(target, { bridge, snapshot, clientKind }),
-    collapse: () => {
+    collapse: (target) => {
       if (
-        chromeClient.getSnapshot().display.effective.workspaceHidden ||
-        window.matchMedia?.("(max-width: 760px)").matches
+        isWorkspaceRoute(target) &&
+        (chromeClient.getSnapshot().display.effective.workspaceHidden ||
+          window.matchMedia?.("(max-width: 760px)").matches)
       )
         setSidebarCollapsed(true);
     },
   });
   const currentNavigation = capture();
   const mode = route.kind;
+  const workspaceMode = isWorkspaceRoute(route);
+  const blockedWorkspaceRoute = useRef<WorkbenchRoute | undefined>(undefined);
+  const workspaceMemory = useRef<{ instanceId?: string; route: WorkbenchRoute }>({ route: { kind: "welcome" } });
+  if (workspaceMemory.current.instanceId !== desktop.instanceId) {
+    blockedWorkspaceRoute.current = route;
+    workspaceMemory.current = { instanceId: desktop.instanceId, route: { kind: "welcome" } };
+  }
+  // Record only committed workspace routes for the current primary source.
+  useEffect(() => {
+    if (workspaceMode && route !== blockedWorkspaceRoute.current)
+      workspaceMemory.current = { instanceId: desktop.instanceId, route };
+  }, [workspaceMode, route, desktop.instanceId]);
+  useLayoutEffect(
+    () => chromeClient.setSidebarVisible(workspaceMode),
+    [chromeClient, workspaceMode, desktop.instanceId],
+  );
+  const restoreWorkspace = () => navigate(workspaceMemory.current.route);
   const selectedConversation = route.kind === "conversation" ? route.conversationId : undefined;
   const conversation = snapshot?.conversations.find((value) => !value.purpose && value.id === selectedConversation);
   const preferred = snapshot?.agents.find(
@@ -215,6 +234,8 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     capture,
     currentNavigation,
     mode,
+    workspaceMode,
+    restoreWorkspace,
     selectedConversation,
     conversation,
     preferred,

@@ -141,7 +141,7 @@ export function registerBrowserHandlers(
     return view().readChrome(frame);
   });
   handle("workbench:configure-browser-chrome", (value, frame) => {
-    object(value, ["requestId", "expectedGeneration", "preferences"]);
+    object(value, ["requestId", "expectedGeneration", "preferences", "sidebarVisible"]);
     return view().configureChrome(
       frame,
       validateConfigureBrowserChrome(value as Parameters<BrowserPresenter["configureChrome"]>[1]),

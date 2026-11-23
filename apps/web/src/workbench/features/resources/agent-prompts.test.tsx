@@ -31,6 +31,7 @@ it("uses the same prompt draft from the real Workbench resource entry and Agent 
   fireEvent.click(await screen.findByText("管理 Agent 启动提示词"));
   fireEvent.change(await screen.findByLabelText("提示词"), { target: { value: "Shared draft" } });
   expect(screen.queryByLabelText("Memory")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "会话" }));
   fireEvent.click(screen.getByRole("button", { name: "Agent 配置" }));
   await waitFor(() => expect(screen.getByLabelText("提示词")).toHaveValue("Shared draft"));
   fireEvent.click(screen.getByRole("button", { name: "保存提示词" }));

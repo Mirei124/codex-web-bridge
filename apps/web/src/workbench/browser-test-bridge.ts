@@ -10,9 +10,15 @@ const unavailable = async (): Promise<never> => {
 };
 export function browserTestBridge() {
   let preferences = { ...defaultBrowserChrome },
-    generation = 1;
+    generation = 1,
+    sidebarVisible = true;
   const layout = () =>
-    canonicalBrowserChrome(preferences, { width: window.innerWidth, height: window.innerHeight, zoom: 1 }, generation);
+    canonicalBrowserChrome(
+      preferences,
+      { width: window.innerWidth, height: window.innerHeight, zoom: 1 },
+      generation,
+      sidebarVisible,
+    );
   return {
     browserPageMetadata: vi.fn<BrowserDesktopBridge["browserPageMetadata"]>(unavailable),
     browserReview: vi.fn<BrowserDesktopBridge["browserReview"]>(unavailable),
@@ -29,6 +35,7 @@ export function browserTestBridge() {
     configureBrowserChrome: vi.fn<BrowserDesktopBridge["configureBrowserChrome"]>(async (input) => {
       if (input.expectedGeneration !== generation) throw Object.assign(Error("Fixture CAS"), { statusCode: 409 });
       preferences = normalizeBrowserChrome(input.preferences);
+      sidebarVisible = input.sidebarVisible;
       generation++;
       return { requestId: input.requestId, layout: layout() };
     }),

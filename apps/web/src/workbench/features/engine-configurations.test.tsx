@@ -138,6 +138,7 @@ it("opens global configuration without Agents and gates an unconfigured conversa
   render(<Workbench bridge={bridge} />);
   fireEvent.click(screen.getByRole("button", { name: "引擎配置" }));
   await screen.findByRole("heading", { name: "引擎配置" });
+  fireEvent.click(screen.getByRole("button", { name: "会话" }));
   fireEvent.click(await screen.findByRole("button", { name: "会话一" }));
   await screen.findByText("此 Agent 还未选择连接配置，暂时不能发送消息。");
   expect(screen.getByLabelText("消息")).toBeDisabled();

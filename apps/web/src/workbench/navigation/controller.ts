@@ -11,7 +11,7 @@ export class NavigationController {
       leave: () => Promise<void>;
       commit: (route: WorkbenchRoute) => void;
       error: (message?: string) => void;
-      collapse: () => void;
+      collapse: (target: WorkbenchRoute) => void;
     },
   ) {}
   capture() {
@@ -23,7 +23,7 @@ export class NavigationController {
   }
   async navigate(target: WorkbenchRoute, commit = this.options.commit, message?: string): Promise<boolean> {
     const epoch = ++this.epoch;
-    this.options.collapse();
+    this.options.collapse(target);
     if (routeToHash(target) === routeToHash(this.options.current()) && !this.leaving) {
       commit(target);
       this.options.error(message);

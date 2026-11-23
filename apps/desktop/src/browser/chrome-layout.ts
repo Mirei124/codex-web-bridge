@@ -8,6 +8,7 @@ import {
 /** One main-owned native presentation lifetime. Renderer cannot assign generations. */
 export class BrowserChromeLayout {
   private generation = 1;
+  private sidebarVisible = true;
   private preferences = { ...defaultBrowserChrome };
   private viewport?: BrowserChromeViewport;
   constructor(
@@ -16,7 +17,7 @@ export class BrowserChromeLayout {
   ) {}
   private refresh() {
     const next = this.measure();
-    canonicalBrowserChrome(this.preferences, next, this.generation);
+    canonicalBrowserChrome(this.preferences, next, this.generation, this.sidebarVisible);
     if (
       this.viewport &&
       (next.width !== this.viewport.width || next.height !== this.viewport.height || next.zoom !== this.viewport.zoom)
@@ -33,7 +34,7 @@ export class BrowserChromeLayout {
   }
   read() {
     this.refresh();
-    return canonicalBrowserChrome(this.preferences, this.viewport!, this.generation);
+    return canonicalBrowserChrome(this.preferences, this.viewport!, this.generation, this.sidebarVisible);
   }
   configure(input: ConfigureBrowserChrome) {
     const validated = validateConfigureBrowserChrome(input);
@@ -43,6 +44,7 @@ export class BrowserChromeLayout {
       throw Object.assign(Error("布局版本已变化，请读取当前布局后重试。"), { statusCode: 409 });
     this.hide(); // Failure must not commit a preference or ACK.
     this.preferences = preferences;
+    this.sidebarVisible = validated.sidebarVisible;
     this.generation++;
     return { requestId: input.requestId, layout: this.read() };
   }

@@ -10,12 +10,14 @@ export interface BrowserChromeViewport {
   zoom: number;
 }
 export interface CanonicalBrowserChrome {
+  sidebarVisible: boolean;
   generation: number;
   preferences: BrowserChromePreferences;
   effective: BrowserChromePreferences & { left: number; top: number; workspaceHidden: boolean };
   viewport: BrowserChromeViewport;
 }
 export interface ConfigureBrowserChrome {
+  sidebarVisible: boolean;
   requestId: string;
   expectedGeneration: number;
   preferences: BrowserChromePreferences;
@@ -66,8 +68,10 @@ export function canonicalBrowserChrome(
   preferences: BrowserChromePreferences,
   viewport: BrowserChromeViewport,
   generation: number,
+  sidebarVisible = true,
 ): CanonicalBrowserChrome {
   if (
+    typeof sidebarVisible !== "boolean" ||
     !Number.isSafeInteger(generation) ||
     generation < 1 ||
     ![viewport.width, viewport.height, viewport.zoom].every(Number.isFinite) ||
@@ -79,16 +83,16 @@ export function canonicalBrowserChrome(
     invalid();
   const preferred = normalizeBrowserChrome(preferences),
     policy = browserChromePolicy;
+  const collapsed = preferred.sidebarCollapsed || !sidebarVisible;
   let railWidth = preferred.railWidth;
   if (
-    (preferred.sidebarCollapsed && viewport.width - railWidth < policy.centralMin) ||
-    (!preferred.sidebarCollapsed && viewport.width - railWidth < policy.sidebarMin)
+    (collapsed && viewport.width - railWidth < policy.centralMin) ||
+    (!collapsed && viewport.width - railWidth < policy.sidebarMin)
   )
     railWidth = policy.railCollapsed;
   railWidth = Math.min(railWidth, Math.max(0, Math.floor(viewport.width)));
-  const navigationOnly =
-    !preferred.sidebarCollapsed && viewport.width - railWidth - preferred.sidebarWidth < policy.centralMin;
-  const sidebarWidth = preferred.sidebarCollapsed
+  const navigationOnly = !collapsed && viewport.width - railWidth - preferred.sidebarWidth < policy.centralMin;
+  const sidebarWidth = collapsed
     ? 0
     : navigationOnly
       ? Math.max(0, viewport.width - railWidth)
@@ -97,11 +101,12 @@ export function canonicalBrowserChrome(
   const top = Math.min(viewport.height, viewport.width - left < policy.narrowContent ? policy.narrowTop : policy.top);
   return {
     generation,
+    sidebarVisible,
     preferences: preferred,
     effective: {
       railWidth,
       sidebarWidth,
-      sidebarCollapsed: preferred.sidebarCollapsed,
+      sidebarCollapsed: collapsed,
       workspaceHidden: navigationOnly || viewport.width - left < 32,
       left,
       top,
@@ -114,8 +119,11 @@ export function validateConfigureBrowserChrome(value: ConfigureBrowserChrome): C
     !value ||
     typeof value !== "object" ||
     Array.isArray(value) ||
-    Object.keys(value).length !== 3 ||
-    Object.keys(value).some((key) => !["requestId", "expectedGeneration", "preferences"].includes(key)) ||
+    Object.keys(value).length !== 4 ||
+    typeof value.sidebarVisible !== "boolean" ||
+    Object.keys(value).some(
+      (key) => !["requestId", "expectedGeneration", "preferences", "sidebarVisible"].includes(key),
+    ) ||
     typeof value.requestId !== "string" ||
     !/^[a-zA-Z0-9_-]{1,100}$/.test(value.requestId) ||
     !Number.isSafeInteger(value.expectedGeneration) ||
@@ -123,6 +131,7 @@ export function validateConfigureBrowserChrome(value: ConfigureBrowserChrome): C
   )
     invalid();
   return {
+    sidebarVisible: value.sidebarVisible,
     requestId: value.requestId,
     expectedGeneration: value.expectedGeneration,
     preferences: normalizeBrowserChrome(value.preferences),

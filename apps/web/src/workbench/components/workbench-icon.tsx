@@ -1,4 +1,5 @@
 import {
+  IconComment,
   IconFolder,
   IconEdit,
   IconHome,
@@ -18,6 +19,7 @@ import {
   IconServer,
 } from "@douyinfe/semi-icons";
 const icons: Record<string, typeof IconApps> = {
+  conversation: IconComment,
   folder: IconFolder,
   rename: IconEdit,
   home: IconHome,

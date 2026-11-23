@@ -16,7 +16,12 @@ function fixture() {
     readBrowserChromeLayout: vi.fn(async () => native),
     configureBrowserChrome: vi.fn<DesktopBridge["configureBrowserChrome"]>(async (input) => ({
       requestId: input.requestId,
-      layout: (native = canonicalBrowserChrome(input.preferences, viewport, native.generation + 1)),
+      layout: (native = canonicalBrowserChrome(
+        input.preferences,
+        viewport,
+        input.expectedGeneration + 1,
+        input.sidebarVisible,
+      )),
     })),
   };
   const client = new ChromeLayoutClient(
@@ -109,9 +114,9 @@ it("window changes fence an ACK and require explicit completion", async () => {
   await flush();
   const input = f.bridge.configureBrowserChrome.mock.calls[0]![0];
   f.setNative(3);
-  await f.client.refresh();
+  const refreshing = f.client.refresh();
   ack.resolve({ requestId: input.requestId, layout: canonicalBrowserChrome(input.preferences, viewport, 2) });
-  await saving;
+  await Promise.all([saving, refreshing]);
   expect(f.client.getSnapshot()).toMatchObject({
     phase: "editing",
     confirmed: { railWidth: 50 },
@@ -192,4 +197,60 @@ it("disposing invalidates a pending ACK and same-marker remount initializes agai
   await connected(f);
   expect(f.bridge.readBrowserChromeLayout.mock.calls.length).toBeGreaterThan(reads);
   expect(f.client.presentationReady).toBe(true);
+});
+it("changes sidebar presentation without overwriting user collapsed or width preferences", async () => {
+  const f = fixture();
+  await connected(f);
+  f.client.setSidebarVisible(false);
+  await flush();
+  expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(0);
+  expect(f.client.getSnapshot().confirmed.sidebarWidth).toBe(260);
+  expect(f.client.getSnapshot().confirmed.sidebarCollapsed).toBe(false);
+  f.client.setSidebarVisible(true);
+  await flush();
+  expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(260);
+  expect(f.client.getSnapshot().phase).toBe("idle");
+});
+it("coalesces a fast return while the previous mode CAS committed but its ACK is delayed", async () => {
+  const f = fixture();
+  await connected(f);
+  const ack = deferred<Awaited<ReturnType<DesktopBridge["configureBrowserChrome"]>>>();
+  const applied = canonicalBrowserChrome(defaultBrowserChrome, viewport, 2, false);
+  f.bridge.configureBrowserChrome.mockImplementationOnce(async (input) => {
+    f.bridge.readBrowserChromeLayout.mockResolvedValue(applied);
+    return ack.promise;
+  });
+  f.client.setSidebarVisible(false);
+  await flush();
+  f.client.setSidebarVisible(true);
+  await flush();
+  expect(f.bridge.configureBrowserChrome).toHaveBeenCalledTimes(1);
+  ack.resolve({ requestId: f.bridge.configureBrowserChrome.mock.calls[0]![0].requestId, layout: applied });
+  await flush();
+  expect(f.bridge.configureBrowserChrome).toHaveBeenCalledTimes(2);
+  expect(f.bridge.configureBrowserChrome.mock.calls[1]![0]).toMatchObject({
+    expectedGeneration: 2,
+    sidebarVisible: true,
+  });
+  expect(f.client.getSnapshot().phase).toBe("idle");
+  expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(260);
+});
+it("keeps an editing draft through function mode and confirms it only on explicit finish", async () => {
+  const f = fixture();
+  await connected(f);
+  await f.client.begin();
+  f.client.change({ railWidth: 180, sidebarWidth: 400 });
+  f.client.setSidebarVisible(false);
+  await flush();
+  expect(f.client.getSnapshot()).toMatchObject({
+    phase: "editing",
+    draft: { railWidth: 180, sidebarWidth: 400 },
+    confirmed: { railWidth: 50, sidebarWidth: 260 },
+  });
+  expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(0);
+  await f.client.finish();
+  expect(f.client.getSnapshot()).toMatchObject({ phase: "idle", confirmed: { railWidth: 180, sidebarWidth: 400 } });
+  f.client.setSidebarVisible(true);
+  await flush();
+  expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(400);
 });

@@ -426,7 +426,7 @@ describe("dashboard navigation layout", () => {
     fireEvent.click(shortcut);
     expect(await screen.findByRole("heading", { name: "知识库" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "本机服务" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "工作台首页" }));
+    fireEvent.click(screen.getByRole("button", { name: "会话" }));
     fireEvent.change(screen.getByRole("searchbox", { name: "查找工作" }), { target: { value: "不存在" } });
     expect(screen.getByText("没有匹配的项目或会话")).toBeVisible();
     expect(screen.getByRole("searchbox", { name: "查找项目与会话" })).toHaveValue("不存在");

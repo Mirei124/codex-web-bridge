@@ -17,8 +17,6 @@ export function WorkbenchRail({
   clientKind: "electron" | "dashboard";
 }) {
   const { chromeClient } = useWorkbenchClients();
-  const chrome = chromeClient.getSnapshot();
-  const expandedRail = chrome.display.effective.railWidth >= 160;
   const {
     sidebarCollapsed,
     setSidebarCollapsed,
@@ -39,41 +37,29 @@ export function WorkbenchRail({
         theme="borderless"
         type="tertiary"
         className="rail-home"
-        title="工作台首页"
-        onClick={() => page("welcome")}
-        aria-label="工作台首页"
-        aria-current={mode === "welcome" ? "page" : undefined}
+        title="会话"
+        onClick={shell.restoreWorkspace}
+        aria-label="会话"
+        aria-current={shell.workspaceMode ? "page" : undefined}
       >
-        <WorkbenchIcon name="home" />
-        <span className="rail-label">工作台首页</span>
+        <WorkbenchIcon name="conversation" />
+        <span className="rail-label">会话</span>
       </Button>
-      <Button
-        htmlType="button"
-        theme="borderless"
-        type="tertiary"
-        aria-label={sidebarCollapsed ? "展开导航" : "收起导航"}
-        title="切换导航"
-        aria-expanded={!sidebarCollapsed}
-        aria-controls="workbench-navigation"
-        onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-      >
-        <WorkbenchIcon name="panel" />
-        <span className="rail-label">{sidebarCollapsed ? "展开导航" : "收起导航"}</span>
-      </Button>
-      <Button
-        htmlType="button"
-        type="tertiary"
-        theme="borderless"
-        aria-label={expandedRail ? "收起功能栏" : "展开功能栏"}
-        aria-expanded={expandedRail}
-        disabled={chrome.display.viewport.width < 400}
-        onClick={() =>
-          void chromeClient.set({ railWidth: chromeClient.getSnapshot().display.effective.railWidth >= 160 ? 50 : 180 })
-        }
-      >
-        <WorkbenchIcon name="panel" />
-        <span className="rail-label">{expandedRail ? "收起功能栏" : "展开功能栏"}</span>
-      </Button>
+      {shell.workspaceMode && (
+        <Button
+          htmlType="button"
+          theme="borderless"
+          type="tertiary"
+          aria-label={sidebarCollapsed ? "展开导航" : "收起导航"}
+          title="切换导航"
+          aria-expanded={!sidebarCollapsed}
+          aria-controls="workbench-navigation"
+          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+        >
+          <WorkbenchIcon name="panel" />
+          <span className="rail-label">{sidebarCollapsed ? "展开导航" : "收起导航"}</span>
+        </Button>
+      )}
       <nav className="workbench-tools" aria-label="工作台功能">
         {(
           [

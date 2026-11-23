@@ -61,7 +61,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const conversationFiltered = !!search || filters.agentId !== null || filters.project.kind !== "all";
   const scopeLabel = desktop.ownership === "attached" ? "主 Server" : "本机";
   return (
-    <div id="workbench-navigation" className="workspace-nav" hidden={sidebarCollapsed}>
+    <div id="workbench-navigation" className="workspace-nav" hidden={sidebarCollapsed || !shell.workspaceMode}>
       <header className="brand">
         <div className="brand-mark" aria-hidden>
           <IconApps />
@@ -84,7 +84,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
         />
         <NavigationFilterDialog
           key={navigationScope}
-          active={!sidebarCollapsed}
+          active={shell.workspaceMode && !sidebarCollapsed}
           id={prefix}
           filters={filters}
           updateFilters={updateFilters}

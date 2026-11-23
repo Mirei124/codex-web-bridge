@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Workbench } from "../Workbench";
 import { emptySnapshot, makeBridge } from "../test-bridge";
 afterEach(() => {
@@ -26,4 +26,46 @@ it("800px navigation-only mode still opens a conversation and collapses the list
   expect(screen.getByRole("button", { name: "展开导航" })).toBeInTheDocument();
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
   expect(f.bridge.cancelExecution).not.toHaveBeenCalled();
+});
+it("function tabs hide workspace navigation and restore the last conversation and width", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const f = makeBridge({
+    ...emptySnapshot(),
+    agents: [{ id: "a", name: "Agent", engine: "codex" }],
+    conversations: [{ id: "c", agentId: "a", cwd: "/fixture", title: "Restored conversation" }],
+  });
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Restored conversation" }));
+  const composer = await screen.findByRole("textbox", { name: "消息" });
+  fireEvent.change(composer, { target: { value: "B5 retained draft" } });
+  fireEvent.keyDown(screen.getByRole("separator", { name: "会话列表宽度" }), { key: "End" });
+  expect(screen.queryByRole("button", { name: /展开功能栏|收起功能栏/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "知识库" }));
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "工作区导航" })).not.toBeInTheDocument());
+  expect(screen.queryByRole("textbox", { name: "消息" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "收起导航" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "会话" }));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("B5 retained draft"));
+  expect(document.querySelector<HTMLElement>(".chrome-sidebar")?.style.width).toBe("420px");
+  expect(window.location.hash).toContain("conversationId=c");
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+  expect(f.bridge.cancelExecution).not.toHaveBeenCalled();
+});
+it("does not remember an old primary route as the new primary workspace even with identical IDs", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const f = makeBridge({
+    ...emptySnapshot(),
+    agents: [{ id: "a", name: "Agent", engine: "codex" }],
+    conversations: [{ id: "c", agentId: "a", cwd: "/fixture", title: "Same ID conversation" }],
+  });
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Same ID conversation" }));
+  await screen.findByRole("textbox", { name: "消息" });
+  f.bridge.state.mockResolvedValue({ status: "ready", instanceId: "other-primary" });
+  act(() => f.states.forEach((listener) => listener({ status: "ready", instanceId: "other-primary" })));
+  fireEvent.click(screen.getByRole("button", { name: "知识库" }));
+  await screen.findByRole("heading", { name: "知识库" });
+  fireEvent.click(screen.getByRole("button", { name: "会话" }));
+  await waitFor(() => expect(window.location.hash).toBe("#/welcome"));
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
 });
