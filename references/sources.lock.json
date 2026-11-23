@@ -18,6 +18,20 @@
       "url": "https://github.com/herdrdev/herdr.git",
       "commit": "ee5bfb5041bb3e4a49d591c72308aae3c81ecdde",
       "branch": "master"
+    },
+    {
+      "name": "orca",
+      "url": "https://github.com/stablyai/orca",
+      "commit": "7989c05ad38b71340e45d1bb9c80258717265cb7",
+      "branch": "main",
+      "capturedOn": "2026-11-23"
+    },
+    {
+      "name": "tarobird",
+      "url": "https://github.com/cloveric/tarobird",
+      "commit": "636ada65833c32ec9edc7f5b1938f19465527045",
+      "branch": "main",
+      "capturedOn": "2026-11-23"
     }
   ]
 }

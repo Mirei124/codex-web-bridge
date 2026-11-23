@@ -1,12 +1,14 @@
 # 参考仓库
 
-三个完整 Git 克隆保存在此目录，仅用于调研；不进入主仓库版本管理，不纳入工作区构建。来源与调研版本见 [sources.lock.json](sources.lock.json)。本次未安装参考项目依赖，也未运行其脚本。
+五个完整 Git 克隆保存在此目录，仅用于调研；不进入主仓库版本管理，不纳入工作区构建。来源与调研版本见 [sources.lock.json](sources.lock.json)。本轮以本地源码和文档为依据，模块取舍见[设计说明](../docs/developer/product/2026-11-23-module-scope.md)。
 
 | 目录   | 来源                                | 主要参考方向                             |
 | ------ | ----------------------------------- | ---------------------------------------- |
 | gugu   | https://github.com/OpenDCAI/gugu    | 工作台、项目、助理、多 Agent、资源与设备 |
 | botmux | https://github.com/deepcoldy/botmux | CLI 桥接、飞书渠道、常驻会话与流式反馈   |
 | herdr  | https://github.com/herdrdev/herdr   | 多机终端、状态感知、布局与会话恢复       |
+| orca | https://github.com/stablyai/orca | 工作区、独立窗口与提醒状态 |
+| tarobird | https://github.com/cloveric/tarobird | 执行事件、状态归属、审批卡片与统一调度 |
 
 在其他机器复原快照：先分别 `git clone` 上表 URL 到对应目录，再按锁文件对各仓库执行 `git checkout <commit>`。更新上游前先保留旧锁文件，避免需求证据漂移。
 
