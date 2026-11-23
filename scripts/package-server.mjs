@@ -22,12 +22,19 @@ Git workspace inspection requires system Git. SSH fingerprint scanning requires
 system ssh-keyscan; SSH transport uses bundled libraries. These are feature-specific
 external tools, not a hidden system Node requirement.
 
-Run ./cwb-server --help. For a primary managed Server, for example:
+Run ./cwb-server for a foreground primary using ~/.local/share/cwb-server.
+After it prints the listening address, run ./cwb-dashboard under the same user.
+The automatic discovery file includes a private socketPath. For an explicit
+--server-connection in Dashboard or Electron, create a separate private JSON
+file containing only origin and tokenFile.
+
+Run ./cwb-server --help for all options. For a primary managed Server, for example:
 ./cwb-server service start --role primary --data-dir /absolute/private-data --token-file /absolute/private-token --port 43123 --public-origin http://server.example.test:43123
 ./cwb-server service status --data-dir /absolute/private-data --role primary
 ./cwb-server service stop --data-dir /absolute/private-data --role primary --instance-id UUID_FROM_STATUS
 
-The default HTTP bind is 0.0.0.0. Network access requires the explicit public origin;
+Default local startup binds 127.0.0.1. Managed services, explicit data paths and a
+public origin default to 0.0.0.0. Network access requires the explicit public origin;
 without it only the real loopback probe is accepted. TLS is supplied by the user's
 reverse proxy. Preserve Host, disable SSE buffering and upstream write retries.
 Managed worker is the default role; remote devices must use explicit worker mode.

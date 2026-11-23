@@ -1,17 +1,22 @@
 # Dashboard CLI
 
-Build with `pnpm build:dashboard`, then run:
+Build with `pnpm build:dashboard`, then run `node apps/dashboard/dist/cli.js`.
+Start the local primary Server first in another terminal as the same user.
+Dashboard reads `~/.local/share/cwb-server/connection.json` and prints the
+workbench URL and temporary password. The default connection uses a private Unix
+socket. To connect a different primary, run:
 
 ```sh
 node apps/dashboard/dist/cli.js start --server-connection /absolute/private-connection.json --port 0
 ```
 
-The descriptor has exactly `origin` (an HTTP or HTTPS Server origin)
+The explicit descriptor has exactly `origin` (an HTTP or HTTPS Server origin)
 and `tokenFile` (absolute path). Both files must be private regular files owned by
 the current user, with no symlink components. Server credentials remain in Node.
 A primary Server must already be running; this CLI never starts or stops it.
 
-The gateway defaults to `--bind 0.0.0.0`; `--bind 127.0.0.1` is also supported.
+Default local startup binds `127.0.0.1`. An explicit descriptor or public origin
+defaults to `0.0.0.0`. Use `--bind` to override either default.
 For network access specify `--public-origin http://IP-or-domain:PORT` or an HTTPS
 origin served by your own reverse proxy. Without it, only the actual loopback
 origin and a real loopback peer are accepted. The printed URL is the canonical

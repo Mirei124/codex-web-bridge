@@ -240,6 +240,8 @@ it("rejects unconfigured Host ports and raw GET bodies, and closes unfinished up
 });
 it("strictly parses all CLI options before any credential read or listener", () => {
   expect(dashboardOptions(["--help"])).toBeUndefined();
+  expect(dashboardOptions([])).toEqual({ descriptor: undefined, port: 0, bind: "127.0.0.1" });
+  expect(dashboardOptions(["start", "--port", "12345"])).toMatchObject({ port: 12345, bind: "127.0.0.1" });
   expect(dashboardOptions(["start", "--server-connection", "/private.json", "--port", "0"])).toEqual({
     descriptor: "/private.json",
     port: 0,
@@ -257,7 +259,6 @@ it("strictly parses all CLI options before any credential read or listener", () 
     ]),
   ).toMatchObject({ bind: "127.0.0.1", publicOrigin: "https://example.test" });
   for (const args of [
-    ["start"],
     ["start", "--server-connection", "relative"],
     ["start", "--server-connection", "/a", "--port", "-1"],
     ["start", "--server-connection", "/a", "--port", "70000"],

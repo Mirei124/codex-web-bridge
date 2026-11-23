@@ -21,7 +21,13 @@ Dashboard connects one already-running primary Server, which owns engines, login
 execution devices, data and cron. Codex/Claude CLI, Git and SSH tooling belong to the
 Server's execution device, not this Dashboard. No engines or browsers are downloaded.
 
-Create a private regular JSON connection descriptor with exactly two fields:
+Run ./cwb-dashboard after ./cwb-server prints its listening address in another
+terminal under the same user. Dashboard uses the Server's private Unix socket.
+Open the printed URL and enter the temporary password.
+
+The automatic discovery file includes a private socketPath. For an explicit
+--server-connection in Dashboard or Electron, create a separate private regular
+JSON descriptor with exactly two fields:
 {"origin":"http://server.example.test:43123","tokenFile":"/absolute/private-token"}
 The descriptor and token file must be owner-only regular files (0600), with no
 symlink path components. Use a primary Server token; never place it in a URL or in
@@ -30,7 +36,8 @@ browser storage. HTTPS to the primary Server uses normal Node certificate valida
 ./cwb-dashboard --help
 ./cwb-dashboard start --server-connection /absolute/private-connection.json --port 43124 --public-origin http://dashboard.example.test:43124
 
-The default HTTP bind is 0.0.0.0. Network access requires --public-origin; without it
+Default local startup binds 127.0.0.1. An explicit descriptor or public origin defaults
+to 0.0.0.0. Network access requires --public-origin; without it
 only the real loopback entry is accepted. Use the exact externally visible origin,
 including its port when nonstandard. For HTTPS, provide your own reverse proxy,
 preserve Host, disable SSE buffering and upstream write retries. Forwarded headers

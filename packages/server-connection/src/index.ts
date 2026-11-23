@@ -1,5 +1,12 @@
 import { canonicalServerOrigin } from "@cwb/runtime-core";
-export { readServerDescriptor } from "./descriptor.js";
+import { requestLocalServer } from "./local-http.js";
+export { validateLocalSocketDirectory } from "./local-http.js";
+export {
+  defaultServerConnectionPaths,
+  readLocalServerDescriptor,
+  readServerDescriptor,
+  readServerToken,
+} from "./descriptor.js";
 import type { RuntimeEventEnvelope, ServerIdentity } from "@cwb/runtime-core";
 export type ConnectionState = {
   phase: "connecting" | "connected" | "offline" | "mismatch" | "closed";
@@ -58,6 +65,7 @@ function identity(value: unknown): ServerIdentity {
 /** Trusted Node-side transport only. Never expose call(), origin or token through a renderer bridge. */
 export class ServerConnection {
   private readonly origin: string;
+  private readonly socketPath?: string;
   private token: string;
   private binding?: ServerIdentity;
   private state: ConnectionState = { phase: "offline" };
@@ -66,9 +74,15 @@ export class ServerConnection {
   private flight?: Promise<ServerIdentity>;
   private stream?: AbortController;
   private readonly onState?: (state: ConnectionState) => void;
-  constructor(options: { origin: string; token: string; onState?: (state: ConnectionState) => void }) {
+  constructor(options: {
+    origin: string;
+    token: string;
+    socketPath?: string;
+    onState?: (state: ConnectionState) => void;
+  }) {
     this.onState = options.onState;
     this.origin = serverOrigin(options.origin);
+    this.socketPath = options.socketPath;
     if (typeof options.token !== "string" || !options.token || /[\s\x00-\x1f\x7f]/.test(options.token))
       throw new ConnectionError("Invalid Server credential", 400);
     this.token = options.token;
@@ -164,19 +178,25 @@ export class ServerConnection {
     this.calls.add(controller);
     try {
       this.check(generation);
-      return await fetch(this.origin + requestPath(path), {
+      const route = requestPath(path);
+      const payload = body === undefined ? undefined : JSON.stringify(body);
+      const headers = {
+        Authorization: `Bearer ${this.token}`,
+        ...(localBrowserControlCapability ? { "x-cwb-local-browser-control": localBrowserControlCapability } : {}),
+        ...(this.binding ? { "x-cwb-runtime-instance": this.binding.instanceId } : {}),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      };
+      const requestSignal = AbortSignal.any([controller.signal, ...(signal ? [signal] : [])]);
+      if (this.socketPath)
+        return await requestLocalServer(this.socketPath, this.origin, route, method, headers, requestSignal, payload);
+      return await fetch(this.origin + route, {
         method,
         redirect: "error",
         credentials: "omit",
         cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-          ...(localBrowserControlCapability ? { "x-cwb-local-browser-control": localBrowserControlCapability } : {}),
-          ...(this.binding ? { "x-cwb-runtime-instance": this.binding.instanceId } : {}),
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.any([controller.signal, ...(signal ? [signal] : [])]),
+        headers,
+        ...(body === undefined ? {} : { body: payload }),
+        signal: requestSignal,
       });
     } catch {
       this.check(generation);

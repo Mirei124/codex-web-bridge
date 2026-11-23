@@ -75,11 +75,15 @@ SSH loss does not stop remote scheduling. User-paused and failed plans remain pa
 
 ## Remote and browser boundaries
 
-Standalone Server now defaults to HTTP on `0.0.0.0`, with explicit public origins and HTTPS supplied
+Zero-argument Server and Dashboard bind HTTP on `127.0.0.1`. The foreground primary publishes
+its actual loopback address and a private discovery descriptor. The default Dashboard uses
+a per-instance Unix socket under a stable private directory for all Server HTTP requests and events.
+Explicit Server data paths, an explicit Dashboard descriptor or a public origin default to HTTP on
+`0.0.0.0`. Public access requires an explicit origin, with HTTPS supplied
 by the user's reverse proxy. The private discovery/probe address stays loopback; the Electron-owned
 Server explicitly binds loopback. Remote-device business requests use an explicitly configured API origin; SSH still verifies host keys,
-manages worker lifecycle and reads private credentials. No application TCP forward is created. Dashboard also defaults to wildcard HTTP listening with an
-explicit public origin; without one its loopback origin requires a real loopback peer. HTTPS origins
+manages worker lifecycle and reads private credentials. No application TCP forward is created. Without a
+public origin Dashboard accepts only its loopback origin from a real loopback peer. HTTPS origins
 use Secure cookies, and proxy forwarding headers never select the allowed origin. SSH device management remains; internal CDP/MCP/daemon control endpoints stay private.
 Instance identities and write journals remain required. Transport loss is not proof of stop, and
 explicit stop/exit operations persist success only after actual confirmation.

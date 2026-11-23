@@ -5,10 +5,10 @@ import type { DesktopState } from "@cwb/desktop-contracts";
 export class DashboardHost extends WorkbenchApiClient {
   private connection: ServerConnection;
   private status: DesktopState = { status: "starting", ownership: "attached" };
-  constructor(origin: string, token: string) {
+  constructor(origin: string, token: string, socketPath?: string) {
     super();
     this.setMaxListeners(70); // At most 32 sessions, two disposable authorization listeners each.
-    this.connection = new ServerConnection({ origin, token, onState: (state) => this.changed(state) });
+    this.connection = new ServerConnection({ origin, token, socketPath, onState: (state) => this.changed(state) });
   }
   private changed(state: ConnectionState) {
     if (state.phase === "connected")

@@ -16,6 +16,7 @@ import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
+import type { Socket } from "node:net";
 import { canonicalServerOrigin, knowledgeIdPattern, type RuntimeEventEnvelope } from "@cwb/runtime-core";
 import { sameToken } from "./auth.js";
 import { RuntimeService, RuntimeServiceError } from "./service.js";
@@ -25,6 +26,7 @@ export interface RuntimeApiOptions {
   token: string;
   allowedOrigins?: readonly string[];
   publicOrigin?: string;
+  localDashboardPeers?: WeakSet<Socket>;
   /** Trusted owned-parent IPC only; never a CLI setting or HTTP registration. */
   localBrowserControlCapability?: string;
   acceptsMutations?: (method: string, url: string) => boolean;
@@ -45,6 +47,7 @@ export function buildRuntimeApi({
   allowedOrigins = [],
   acceptsMutations,
   publicOrigin,
+  localDashboardPeers,
   localBrowserControlCapability,
 }: RuntimeApiOptions) {
   if (token.length < 32) throw new Error("A local runtime token must contain at least 32 characters");
@@ -64,7 +67,11 @@ export function buildRuntimeApi({
     const host = request.headers.host ?? "";
     const privateAuthority = api.runtimeProbeAuthority;
     const peer = request.raw.socket.remoteAddress;
-    const localProbe = peer === "127.0.0.1" || peer === "::ffff:127.0.0.1" || peer === "::1";
+    const localProbe =
+      peer === "127.0.0.1" ||
+      peer === "::ffff:127.0.0.1" ||
+      peer === "::1" ||
+      localDashboardPeers?.has(request.raw.socket);
     if (
       privateAuthority
         ? !(localProbe && matchesAuthority(host, `http://${privateAuthority}`)) &&

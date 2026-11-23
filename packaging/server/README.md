@@ -66,6 +66,7 @@ system `ssh-keyscan`; SSH transport libraries are bundled. These tools are requi
 only for their corresponding features.
 
 ```sh
+./cwb-server
 ./cwb-server --help
 ./cwb-server service start --role primary \
   --data-dir /absolute/private-data --token-file /absolute/private-token \
@@ -75,7 +76,14 @@ only for their corresponding features.
   --instance-id UUID_FROM_STATUS
 ```
 
-Managed services default to worker. A primary requires explicit `--role primary`
+With no arguments, the Server starts a foreground primary, stores data and the
+token in `~/.local/share/cwb-server`, and publishes a private connection for
+`./cwb-dashboard` in a second terminal under the same user.
+This discovery file includes a private `socketPath`. For an explicit
+`--server-connection` in Dashboard or Electron, create a separate private JSON
+file with only `origin` and `tokenFile`.
+
+Managed services default to worker. A managed primary requires explicit `--role primary`
 every start; role is not inferred or restored as a saved preference. Existing
 instances are never changed by another start. Wrong roles, identities or invalid
 options are rejected before stop. Primary coordination and Cron start only after
@@ -95,7 +103,8 @@ ordinary attached Electron/Dashboard clients read browser state only. Public HTT
 bearer access cannot grant human takeover. Standalone Chromium hosting, remote
 page/input streams and cross-device browser invocation are out of scope.
 
-The default bind is `0.0.0.0`; only `0.0.0.0` and `127.0.0.1` are supported.
+Default local startup binds `127.0.0.1`. Managed services, explicit data paths
+and a public origin default to `0.0.0.0`. Use `--bind` to override either default.
 Network access requires an explicit HTTP or HTTPS `--public-origin`. Without it,
 only a real loopback probe is accepted. TLS is supplied by the user's reverse proxy:
 preserve Host, disable SSE buffering and upstream write retries. Forwarded headers

@@ -7,6 +7,7 @@ coverage/
 playwright-report/
 test-results/
 pnpm-lock.yaml
+/references/
 
 # User-maintained notes outside this implementation scope
 /细节优化TODO.md

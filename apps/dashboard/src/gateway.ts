@@ -99,6 +99,7 @@ const empty = (request: IncomingMessage) => {
 export async function startDashboard(options: {
   origin: string;
   token: string;
+  socketPath?: string;
   port?: number;
   bind?: string;
   publicOrigin?: string;
@@ -116,7 +117,7 @@ export async function startDashboard(options: {
   let browserOrigin = publicOrigin;
   const secureCookie = publicOrigin?.startsWith("https:") ? "; Secure" : "";
   const serve = options.assets === false ? undefined : dashboardAssets(options.assets ?? defaultDashboardBundle());
-  const host = new DashboardHost(options.origin, options.token);
+  const host = new DashboardHost(options.origin, options.token, options.socketPath);
   const initial = await host.start().catch((error) => {
     host.close();
     throw error;
