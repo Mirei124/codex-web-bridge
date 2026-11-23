@@ -1,4 +1,4 @@
-import type { DesktopBridge } from "@cwb/desktop-contracts";
+import { validateConfigureBrowserChrome, type DesktopBridge } from "@cwb/desktop-contracts";
 import type { RuntimeHost } from "../runtime-host.js";
 import { browserUrl } from "./commands.js";
 import type { BrowserPresenter } from "./presenter.js";
@@ -136,8 +136,24 @@ export function registerBrowserHandlers(
     view().transition(input.agentId as string);
     return host.reconcileBrowser(input as unknown as Parameters<DesktopBridge["reconcileBrowser"]>[0]);
   });
+  handle("workbench:read-browser-chrome-layout", (value, frame) => {
+    if (value !== undefined) invalid("布局读取不接受额外字段。");
+    return view().readChrome(frame);
+  });
+  handle("workbench:configure-browser-chrome", (value, frame) => {
+    object(value, ["requestId", "expectedGeneration", "preferences"]);
+    return view().configureChrome(
+      frame,
+      validateConfigureBrowserChrome(value as Parameters<BrowserPresenter["configureChrome"]>[1]),
+    );
+  });
   handle("workbench:select-browser-panel", (value, frame) => {
-    object(value, ["agentId", "panelNonce"]);
+    object(value, ["agentId", "panelNonce", "chromeGeneration"]);
+    if (
+      !Number.isSafeInteger((value as { chromeGeneration: number }).chromeGeneration) ||
+      (value as { chromeGeneration: number }).chromeGeneration < 1
+    )
+      invalid("布局版本无效。");
     return view().select(frame, value as Parameters<BrowserPresenter["select"]>[1]);
   });
   handle("workbench:cancel-browser-panel", (value, frame) => view().cancel(frame, id(value)));
@@ -146,7 +162,7 @@ export function registerBrowserHandlers(
     return view().hide(frame, value as Parameters<BrowserPresenter["hide"]>[1]);
   });
   handle("workbench:layout-browser-panel", (value, frame) => {
-    const input = object(value, ["ticket", "panelNonce", "sequence", "viewport", "rect"]);
+    const input = object(value, ["ticket", "panelNonce", "sequence", "chromeGeneration", "viewport", "rect"]);
     const viewport = object(input.viewport, ["width", "height"]);
     const rect = object(input.rect, ["x", "y", "width", "height"]);
     if (![...Object.values(viewport), ...Object.values(rect)].every((v) => typeof v === "number" && Number.isFinite(v)))

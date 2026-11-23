@@ -1,0 +1,115 @@
+.chrome-rail,
+.chrome-sidebar {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.chrome-rail > .workbench-rail,
+.chrome-sidebar > .workspace-nav {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  flex: 1 1 0;
+}
+.chrome-sidebar > .workspace-nav[hidden] {
+  display: none;
+}
+.chrome-resize-handle {
+  touch-action: pan-y;
+}
+.chrome-rail [role="separator"],
+.chrome-sidebar [role="separator"] {
+  height: 100%;
+  width: 100%;
+  cursor: col-resize;
+  touch-action: pan-y;
+}
+.chrome-rail [role="separator"]:focus-visible,
+.chrome-sidebar [role="separator"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  background: var(--secondary);
+}
+.chrome-resizable[data-navigation-only="true"] > .workspace-body {
+  display: none;
+}
+.chrome-resizable:not([data-navigation-only="true"]) > .workspace-body {
+  display: flex;
+}
+.chrome-resizable .workbench-rail {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chrome-resizable[data-rail-expanded="true"] .workbench-rail {
+  align-items: stretch;
+}
+.chrome-resizable[data-rail-expanded="true"] .workbench-rail .semi-button {
+  width: calc(100% - 16px);
+  margin-inline: 8px;
+  justify-content: flex-start;
+}
+.chrome-resizable[data-rail-expanded="true"] .workbench-rail .semi-button-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.chrome-resizable[data-rail-expanded="true"] .rail-label {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: hidden;
+  clip-path: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chrome-layout-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.chrome-layout-controls p {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  padding: 4px;
+}
+.chrome-resizable .browser-header {
+  flex: 0 0 var(--browser-minimum-top);
+  block-size: var(--browser-minimum-top);
+  min-height: 0;
+  max-block-size: var(--browser-minimum-top);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: min(20px, calc(var(--browser-minimum-top) / 4)) min(14px, calc(var(--browser-minimum-top) / 4));
+}
+
+.chrome-resizable .chrome-layout-controls .semi-button {
+  width: calc(100% - 8px);
+  margin-inline: 4px;
+  padding-inline: 2px;
+  font-size: 11px;
+}
+
+.chrome-navigation-frame {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.chrome-navigation-frame[hidden] {
+  display: none;
+}
+.chrome-sidebar .workspace-navigation-content {
+  padding-bottom: 12px;
+}
+.chrome-sidebar .workspace-navigation-content > .conversation-navigation {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+.chrome-sidebar .nav-footer {
+  flex-shrink: 0;
+}

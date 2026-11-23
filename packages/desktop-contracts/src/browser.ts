@@ -1,3 +1,4 @@
+import type { CanonicalBrowserChrome, ConfigureBrowserChrome } from "./browser-chrome.js";
 import type {
   BrowserSnapshot,
   BrowserHumanSession,
@@ -5,14 +6,15 @@ import type {
   BrowserReviewSummary,
   BrowserReviewConfirmation,
 } from "@cwb/runtime-core";
-/** CSS pixels reserved by BOTH the trusted presenter and the browser panel. */
-export const browserPanelInsets = { left: 246, top: 224, narrowTop: 304, narrowWidth: 900 } as const;
+/** Header fallback for isolated BrowserPage callers. Native protection comes from canonical chrome geometry. */
+export const browserPanelInsets = { top: 224, narrowTop: 304, narrowWidth: 900 } as const;
 export interface BrowserPanelIdentity {
   panelNonce: string;
   ticket: string;
 }
 export interface BrowserLayout extends BrowserPanelIdentity {
   sequence: number;
+  chromeGeneration: number;
   viewport: { width: number; height: number };
   rect: { x: number; y: number; width: number; height: number };
 }
@@ -43,6 +45,8 @@ export type BrowserHumanControl =
     }
   | { action: "inspect"; agentId: string; sessionId: string };
 export interface BrowserDesktopBridge {
+  readBrowserChromeLayout(): Promise<CanonicalBrowserChrome>;
+  configureBrowserChrome(input: ConfigureBrowserChrome): Promise<{ requestId: string; layout: CanonicalBrowserChrome }>;
   controlBrowserHumanSession(input: BrowserHumanControl): Promise<BrowserHumanSession>;
   browserPageMetadata(agentId: string): Promise<BrowserPageMetadata>;
   browserReview(agentId: string): Promise<BrowserReviewSummary>;
@@ -68,7 +72,11 @@ export interface BrowserDesktopBridge {
   }): Promise<BrowserSnapshot>;
   browserOperation(id: string): Promise<BrowserOperation>;
   reconcileBrowser(input: { agentId: string; id: string }): Promise<BrowserSnapshot>;
-  selectBrowserPanel(input: { agentId: string; panelNonce: string }): Promise<BrowserPanelIdentity>;
+  selectBrowserPanel(input: {
+    agentId: string;
+    panelNonce: string;
+    chromeGeneration: number;
+  }): Promise<BrowserPanelIdentity>;
   cancelBrowserPanel(panelNonce: string): Promise<void>;
   layoutBrowserPanel(input: BrowserLayout): Promise<boolean>;
   hideBrowserPanel(input: BrowserPanelIdentity): Promise<void>;

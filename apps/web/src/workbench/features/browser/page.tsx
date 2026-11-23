@@ -1,6 +1,6 @@
 import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { browserPanelInsets, type RuntimeSnapshot } from "@cwb/desktop-contracts";
+import { browserPanelInsets, type CanonicalBrowserChrome, type RuntimeSnapshot } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Badge } from "../../components/ui/badge";
@@ -21,6 +21,10 @@ const phaseLabels = {
   fenced: "已暂停，等待核对",
 };
 interface BrowserPageProps {
+  chrome?: CanonicalBrowserChrome;
+  layoutNotice?: string;
+  layoutError?: boolean;
+  presentationReady?: boolean;
   client: BrowserClient;
   snapshot?: RuntimeSnapshot;
   requestedAgent?: string;
@@ -35,6 +39,10 @@ export function BrowserPage(props: BrowserPageProps) {
 }
 function NativeBrowserPage({
   client,
+  chrome,
+  layoutNotice,
+  layoutError,
+  presentationReady = true,
   snapshot,
   requestedAgent,
   ready,
@@ -84,8 +92,10 @@ function NativeBrowserPage({
       (page.state.phase === "fenced" && !!review?.records.length && !!page.state.owner));
   const canNavigate =
     human && !blocked && state.visible && (!metadata?.nativeState || metadata.nativeState === "human");
-  const [minimumTop, setMinimumTop] = useState(() =>
-    window.innerWidth < browserPanelInsets.narrowWidth ? browserPanelInsets.narrowTop : browserPanelInsets.top,
+  const [minimumTop, setMinimumTop] = useState(
+    () =>
+      chrome?.effective.top ??
+      (window.innerWidth < browserPanelInsets.narrowWidth ? browserPanelInsets.narrowTop : browserPanelInsets.top),
   );
   useEffect(() => {
     if (requestedAgent) setAgentId(requestedAgent);
@@ -115,7 +125,7 @@ function NativeBrowserPage({
     };
   }, [client, agentId]);
   useLayoutEffect(() => {
-    if (!agentId || choosing || !ready) return;
+    if (!agentId || choosing || !ready || !presentationReady) return;
     const measure = () => {
       const element = viewport.current,
         rect = element?.getBoundingClientRect();
@@ -132,7 +142,10 @@ function NativeBrowserPage({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         setMinimumTop(
-          window.innerWidth < browserPanelInsets.narrowWidth ? browserPanelInsets.narrowTop : browserPanelInsets.top,
+          chrome?.effective.top ??
+            (window.innerWidth < browserPanelInsets.narrowWidth
+              ? browserPanelInsets.narrowTop
+              : browserPanelInsets.top),
         );
         void client.relayout();
       });
@@ -149,7 +162,7 @@ function NativeBrowserPage({
       window.removeEventListener("scroll", resize, true);
       void client.leave(nonce).catch(() => {});
     };
-  }, [client, agentId, choosing, ready]);
+  }, [client, agentId, choosing, ready, presentationReady, chrome?.generation]);
   const leave = async (action: () => void) => {
     try {
       await client.leave();
@@ -174,9 +187,14 @@ function NativeBrowserPage({
     <section
       className="browser-page"
       aria-label="本机浏览器"
-      style={{ "--browser-minimum-top": `${minimumTop}px` } as CSSProperties}
+      style={{ "--browser-minimum-top": `${chrome?.effective.top ?? minimumTop}px` } as CSSProperties}
     >
       <header ref={header} className="browser-header">
+        {layoutNotice && (
+          <p className="muted" role={layoutError ? "alert" : "status"}>
+            {layoutNotice}
+          </p>
+        )}
         <div className="browser-heading">
           <div>
             <h1>浏览器</h1>
@@ -736,6 +754,23 @@ function ReadonlyBrowserPage({
 
 /** Production entry; the underlying view remains independently testable. */
 export function ConnectedBrowserPage(props: Omit<import("react").ComponentProps<typeof BrowserPage>, "client">) {
-  const { browserClient } = useWorkbenchClients();
-  return <BrowserPage {...props} client={browserClient} />;
+  const { browserClient, chromeClient } = useWorkbenchClients();
+  const layout = useSyncExternalStore(chromeClient.subscribe, chromeClient.getSnapshot);
+  return (
+    <BrowserPage
+      {...props}
+      client={browserClient}
+      chrome={layout.display}
+      presentationReady={chromeClient.presentationReady}
+      layoutError={!!layout.error}
+      layoutNotice={
+        layout.phase === "idle"
+          ? undefined
+          : (layout.error ??
+            (layout.phase === "preparing" || layout.phase === "saving"
+              ? "正在确认布局，完成前网页展示受限。"
+              : "网页已隐藏。调整导航后点击完成，或恢复原布局。"))
+      }
+    />
+  );
 }

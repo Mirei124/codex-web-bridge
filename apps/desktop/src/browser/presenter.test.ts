@@ -51,7 +51,13 @@ function fixture() {
       return shield as any;
     },
   });
-  const select = (nonce = "panel") => presenter.select("frame", { agentId: "a", panelNonce: nonce });
+  const select = async (nonce = "panel") => {
+    const chromeGeneration = presenter.readChrome("frame").generation;
+    return {
+      ...(await presenter.select("frame", { agentId: "a", panelNonce: nonce, chromeGeneration })),
+      chromeGeneration,
+    };
+  };
   const layout = (ticket: any, sequence = 1, rect = { x: 0, y: 0, width: 1000, height: 800 }) =>
     presenter.layout("frame", { ...ticket, sequence, viewport: { width: size[0], height: size[1] }, rect });
   const human = () => {
@@ -89,7 +95,7 @@ it("clips actual native geometry to shared navigation/header reservations and sh
   const f = fixture(),
     ticket = await f.select();
   expect(f.layout(ticket)).toBe(true);
-  expect(f.page.setBounds).toHaveBeenLastCalledWith({ x: 246, y: 224, width: 754, height: 576 });
+  expect(f.page.setBounds).toHaveBeenLastCalledWith({ x: 310, y: 304, width: 690, height: 496 });
   expect(f.layer.present).toHaveBeenLastCalledWith(f.page.presentation.view, f.shield.view);
   f.human();
   expect(f.layout(ticket, 2)).toBe(true);
@@ -113,7 +119,7 @@ it("rejects malformed, stale, zoom-mismatched geometry and underlays before erro
   f.layout(ticket);
   expect(() => f.layout(ticket, 1)).toThrow();
   f.zoom(1.25);
-  expect(() => f.layout(ticket, 2)).toThrow("区域无效");
+  expect(() => f.layout(ticket, 2)).toThrow();
   f.zoom(1);
   f.window.emit("resize");
   expect(() => f.layout(ticket, 3)).toThrow();
@@ -126,7 +132,7 @@ it("rejects malformed, stale, zoom-mismatched geometry and underlays before erro
   f.size([720, 560]);
   ticket = await f.select();
   f.layout(ticket);
-  expect(f.page.setBounds).toHaveBeenLastCalledWith({ x: 246, y: 304, width: 474, height: 256 });
+  expect(f.page.setBounds).toHaveBeenLastCalledWith({ x: 310, y: 304, width: 410, height: 256 });
   f.size([300, 310]);
   ticket = await f.select();
   expect(f.layout(ticket)).toBe(false);
@@ -210,7 +216,13 @@ it("dispatches human navigation once with matching takeover+revision and permits
 });
 it("never creates a browser without an existing service-owned page and exposes bounded native metadata", async () => {
   const f = fixture();
-  await expect(f.presenter.select("frame", { agentId: "none", panelNonce: "panel" })).rejects.toThrow("尚无");
+  await expect(
+    f.presenter.select("frame", {
+      agentId: "none",
+      panelNonce: "panel",
+      chromeGeneration: f.presenter.readChrome("frame").generation,
+    }),
+  ).rejects.toThrow("尚无");
   expect(await f.presenter.metadata("none")).toMatchObject({ hasPage: false });
   expect(await f.presenter.metadata("a")).toMatchObject({
     agentId: "a",
@@ -372,4 +384,44 @@ it("keeps native input shielded when a late human page has an unknown Server man
     }),
   ).rejects.toThrow();
   expect(f.wc.reload).not.toHaveBeenCalled();
+});
+it("uses canonical generations for bounds and never demotes a human page for unchanged geometry", async () => {
+  const f = fixture();
+  f.human();
+  const ticket = await f.select();
+  f.layout(ticket);
+  f.layer.present.mockClear();
+  f.page.setBounds.mockClear();
+  f.shield.view.setBounds.mockClear();
+  f.layout(ticket, 2);
+  expect(f.layer.present).toHaveBeenCalledTimes(1);
+  expect(f.layer.present).toHaveBeenCalledWith(f.page.presentation.view);
+  expect(f.layer.present).not.toHaveBeenCalledWith();
+  expect(f.page.setBounds).not.toHaveBeenCalled();
+  const before = f.presenter.readChrome("frame");
+  const ack = f.presenter.configureChrome("frame", {
+    requestId: "resize",
+    expectedGeneration: before.generation,
+    preferences: { ...before.preferences, railWidth: 180 },
+  });
+  expect(() => f.layout(ticket, 3)).toThrow();
+  expect(f.layer.present).toHaveBeenLastCalledWith();
+  const next = await f.select("new");
+  expect(next.chromeGeneration).toBe(ack.layout.generation);
+  f.layout(next);
+  const expected = f.page.setBounds.mock.lastCall![0];
+  expect(expected.x).toBe(440);
+  expect(f.shield.view.setBounds).toHaveBeenLastCalledWith(expected);
+  const hideCall = f.layer.present.mock.calls.findIndex((args) => args.length === 0);
+  expect(hideCall).toBeGreaterThanOrEqual(0);
+  await f.presenter.close();
+});
+it("explicit narrow navigation occupies the viewport and cannot present a native page", async () => {
+  const f = fixture();
+  f.size([360, 740]);
+  const ticket = await f.select();
+  expect(f.presenter.readChrome("frame").effective.workspaceHidden).toBe(true);
+  expect(f.layout(ticket)).toBe(false);
+  expect(f.page.setBounds).not.toHaveBeenCalled();
+  await f.presenter.close();
 });

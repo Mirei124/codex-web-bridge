@@ -1,3 +1,4 @@
+import { ChromeLayoutClient } from "./layout/chrome-client";
 import { RemoteConversationPanes, remotePaneRegistry } from "./features/conversation/remote-panes";
 import { ConversationPaneRegistry } from "./features/conversation/pane-registry";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
@@ -35,6 +36,7 @@ export class WorkbenchClients {
   readonly knowledgeClient: KnowledgeClient;
   readonly agentDocumentsClient: AgentDocumentsClient;
   readonly browserClient: BrowserClient;
+  readonly chromeClient: ChromeLayoutClient;
   readonly executionPreferencesSources: ExecutionPreferencesSources;
 
   constructor(bridge: DesktopBridge) {
@@ -55,5 +57,6 @@ export class WorkbenchClients {
     this.knowledgeClient = new KnowledgeClient(bridge);
     this.agentDocumentsClient = new AgentDocumentsClient(bridge);
     this.browserClient = new BrowserClient(bridge);
+    this.chromeClient = new ChromeLayoutClient(bridge, this.browserClient);
   }
 }

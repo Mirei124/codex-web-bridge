@@ -18,10 +18,18 @@ function fixture() {
   );
   host.state = vi.fn(() => ({ status: "ready", browserControl: "native" }));
   const presenter = Object.fromEntries(
-    ["transition", "select", "cancel", "hide", "layout", "navigate", "inspectNavigation", "metadata"].map((key) => [
-      key,
-      vi.fn(),
-    ]),
+    [
+      "readChrome",
+      "configureChrome",
+      "transition",
+      "select",
+      "cancel",
+      "hide",
+      "layout",
+      "navigate",
+      "inspectNavigation",
+      "metadata",
+    ].map((key) => [key, vi.fn()]),
   );
   registerBrowserHandlers((key, fn) => handlers.set(key, fn), host as any, presenter as any);
   return {
@@ -54,6 +62,7 @@ it("rejects nested geometry/command extras and exposes only fixed local methods"
       panelNonce: "p",
       ticket: "ticket",
       sequence: 1,
+      chromeGeneration: 1,
       viewport: { width: 1000, height: 800 },
       rect: { x: 250, y: 224, width: 700, height: 500 },
     };
@@ -75,8 +84,12 @@ it("rejects nested geometry/command extras and exposes only fixed local methods"
       navigation: { kind: "reload", raw: "danger" },
     }),
   ).toThrow(expect.objectContaining({ statusCode: 400 }));
-  f.call("select-browser-panel", { panelNonce: "p", agentId: "a" });
-  expect(f.presenter.select).toHaveBeenCalledWith("trusted-frame", { panelNonce: "p", agentId: "a" });
+  f.call("select-browser-panel", { panelNonce: "p", agentId: "a", chromeGeneration: 1 });
+  expect(f.presenter.select).toHaveBeenCalledWith("trusted-frame", {
+    panelNonce: "p",
+    agentId: "a",
+    chromeGeneration: 1,
+  });
   await f.call("take-over-browser", { agentId: "a", id: "t", expectedLeaseId: "l", expectedRevision: 2 });
   expect(f.presenter.transition).toHaveBeenCalledWith("a");
 });
@@ -198,4 +211,34 @@ it("strictly validates independent manual identities and accepts revision zero o
   expect(() => f.call("control-browser-human-session", { ...input, action: "close" })).toThrow();
   await f.call("control-browser-human-session", input);
   expect(f.host.controlBrowserHumanSession).toHaveBeenCalledWith(input);
+});
+it("keeps chrome APIs native-only and rejects malformed/extra read or configure fields", async () => {
+  const f = fixture();
+  expect(() => f.call("read-browser-chrome-layout", {})).toThrow(expect.objectContaining({ statusCode: 400 }));
+  expect(() =>
+    f.call("configure-browser-chrome", { requestId: "r", expectedGeneration: 1, preferences: {}, foreign: true }),
+  ).toThrow(expect.objectContaining({ statusCode: 400 }));
+  await f.call("read-browser-chrome-layout");
+  expect(f.presenter.readChrome).toHaveBeenCalledWith("trusted-frame");
+  f.host.state.mockReturnValue({ status: "ready", browserControl: "readonly" });
+  expect(() => f.call("read-browser-chrome-layout")).toThrow(expect.objectContaining({ statusCode: 409 }));
+});
+it("validates every chrome field before dispatch to the main layout controller", () => {
+  const f = fixture(),
+    base = {
+      requestId: "request",
+      expectedGeneration: 1,
+      preferences: { railWidth: 50, sidebarWidth: 260, sidebarCollapsed: false },
+    };
+  for (const input of [
+    { ...base, expectedGeneration: Infinity },
+    { ...base, expectedGeneration: 1.5 },
+    { ...base, requestId: "../other" },
+    { ...base, preferences: { ...base.preferences, rect: {} } },
+    { ...base, preferences: { ...base.preferences, railWidth: NaN } },
+    { ...base, preferences: { ...base.preferences, railWidth: 1.5 } },
+    { ...base, preferences: { ...base.preferences, sidebarCollapsed: 0 } },
+  ])
+    expect(() => f.call("configure-browser-chrome", input)).toThrow(expect.objectContaining({ statusCode: 400 }));
+  expect(f.presenter.configureChrome).not.toHaveBeenCalled();
 });

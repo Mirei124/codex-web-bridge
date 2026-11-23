@@ -44,6 +44,8 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     finishBrowser: (...args) => unwrap(wire.finishBrowser(...args)),
     browserOperation: (...args) => unwrap(wire.browserOperation(...args)),
     reconcileBrowser: (...args) => unwrap(wire.reconcileBrowser(...args)),
+    readBrowserChromeLayout: (...args) => unwrap(wire.readBrowserChromeLayout(...args)),
+    configureBrowserChrome: (...args) => unwrap(wire.configureBrowserChrome(...args)),
     selectBrowserPanel: (...args) => unwrap(wire.selectBrowserPanel(...args)),
     cancelBrowserPanel: (...args) => unwrap(wire.cancelBrowserPanel(...args)),
     layoutBrowserPanel: (...args) => unwrap(wire.layoutBrowserPanel(...args)),

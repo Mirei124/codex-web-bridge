@@ -1,7 +1,8 @@
+import { BrowserChromeLayout } from "./chrome-layout.js";
 import { randomUUID } from "node:crypto";
 import type { BaseWindow, WebContents, WebContentsView } from "electron";
 import {
-  browserPanelInsets,
+  type ConfigureBrowserChrome,
   type BrowserLayout,
   type BrowserPanelIdentity,
   type BrowserDesktopBridge,
@@ -29,6 +30,8 @@ interface Selection extends BrowserPanelIdentity {
   frame: string;
   agentId: string;
   sequence: number;
+  chromeGeneration: number;
+  bounds?: BrowserBounds;
   revision: number;
   takeoverId?: string;
   humanSessionId?: string;
@@ -40,6 +43,7 @@ const conflict = () => Object.assign(Error("浏览器展示或接管状态已变
 /** Main-owned presentation only. Never creates a page/lease or sends a continuation. */
 export class BrowserPresenter {
   private current?: Selection;
+  private readonly chrome: BrowserChromeLayout;
   private pending?: { frame: string; nonce: string; token: object };
   private shield?: Shield;
   private shieldCreating?: Promise<Shield>;
@@ -67,11 +71,27 @@ export class BrowserPresenter {
       createShield?: (lost: () => void) => Promise<Shield>;
     },
   ) {
-    options.window.on("resize", this.invalidate);
-    options.workbench.on("zoom-changed", this.invalidate);
+    this.chrome = new BrowserChromeLayout(() => {
+      const [width, height] = options.window.getContentSize(),
+        zoom = options.workbench.getZoomFactor();
+      return { width: width / zoom, height: height / zoom, zoom };
+    }, this.invalidate);
+    options.window.on("resize", this.viewportChanged);
+    options.workbench.on("zoom-changed", this.viewportChanged);
     options.workbench.on("did-start-navigation", this.invalidate);
     options.workbench.on("render-process-gone", this.invalidate);
     options.workbench.on("destroyed", this.invalidate);
+  }
+  private readonly viewportChanged = () => {
+    if (!this.closed) this.chrome.invalidate();
+  };
+  readChrome(_frame: string) {
+    if (this.closed) throw conflict();
+    return this.chrome.read();
+  }
+  configureChrome(_frame: string, input: ConfigureBrowserChrome) {
+    if (this.closed) throw conflict();
+    return this.chrome.configure(input);
   }
   /** Synchronous control/viewport barrier; no asynchronous polling window. */
   readonly invalidate = (): void => {
@@ -139,10 +159,17 @@ export class BrowserPresenter {
     )
       this.invalidate();
   }
-  async select(frame: string, input: { agentId: string; panelNonce: string }): Promise<BrowserPanelIdentity> {
+  async select(
+    frame: string,
+    input: { agentId: string; panelNonce: string; chromeGeneration: number },
+  ): Promise<BrowserPanelIdentity> {
     if (this.closed || this.shieldUnavailable || this.tabFlight) throw conflict();
     if (!identity(input?.agentId) || !identity(input?.panelNonce))
       throw Object.assign(Error("浏览器面板身份无效。"), { statusCode: 400 });
+    if (input.chromeGeneration !== this.chrome.read().generation) {
+      this.invalidate();
+      throw conflict();
+    }
     this.invalidate();
     this.options.layer.syncViewport();
     const pending = (this.pending = { frame, nonce: input.panelNonce, token: {} });
@@ -164,7 +191,9 @@ export class BrowserPresenter {
       await this.shieldCreating;
     }
     if (this.pending !== pending || this.closed) throw conflict();
+    if (this.chrome.read().generation !== input.chromeGeneration || this.pending !== pending) throw conflict();
     this.current = {
+      chromeGeneration: input.chromeGeneration,
       frame,
       agentId: input.agentId,
       panelNonce: input.panelNonce,
@@ -197,7 +226,12 @@ export class BrowserPresenter {
     this.invalidate();
   }
   layout(frame: string, input: BrowserLayout): boolean {
+    const canonical = this.chrome.read();
     const current = this.selection(frame, input);
+    if (input.chromeGeneration !== canonical.generation || current.chromeGeneration !== canonical.generation) {
+      this.invalidate();
+      throw conflict();
+    }
     if (!Number.isSafeInteger(input.sequence) || input.sequence <= current.sequence) throw conflict();
     current.sequence = input.sequence;
     try {
@@ -222,9 +256,11 @@ export class BrowserPresenter {
         Math.abs(viewport.height * zoom - height) > 2
       )
         throw Object.assign(Error("浏览器显示区域无效。"), { statusCode: 400 });
-      const insets = browserPanelInsets;
-      const left = insets.left,
-        top = viewport.width < insets.narrowWidth ? insets.narrowTop : insets.top;
+      const { left, top, workspaceHidden } = canonical.effective;
+      if (workspaceHidden) {
+        this.options.layer.present();
+        return false;
+      }
       const x = Math.max(left, rect.x),
         y = Math.max(top, rect.y);
       const right = Math.min(viewport.width, rect.x + rect.width),
@@ -244,13 +280,23 @@ export class BrowserPresenter {
         this.options.layer.present();
         return false;
       }
-      page.setBounds(bounds);
+      const boundsChanged =
+        !current.bounds ||
+        Object.keys(bounds).some(
+          (key) => bounds[key as keyof BrowserBounds] !== current.bounds![key as keyof BrowserBounds],
+        );
+      // Same geometry must not demote/refocus a human page on every poll.
+      if (boundsChanged) {
+        this.options.layer.present();
+        page.setBounds(bounds);
+        this.shield?.view.setBounds(bounds);
+        current.bounds = bounds;
+      }
       const view = page.presentation.view;
       if (page.state === "human" && current.humanConfirmed) this.options.layer.present(view);
       else {
         const shield = this.shield?.view;
         if (!shield) return false;
-        shield.setBounds(bounds);
         this.options.layer.present(view, shield);
       }
       return true;
@@ -370,8 +416,8 @@ export class BrowserPresenter {
     const results = await Promise.allSettled([this.shield?.close(), BrowserInputShield.closeOwned()]);
     const errors = results.filter((v): v is PromiseRejectedResult => v.status === "rejected").map((v) => v.reason);
     if (errors.length) throw new AggregateError(errors, "浏览器展示资源清理未确认。");
-    this.options.window.removeListener("resize", this.invalidate);
-    this.options.workbench.removeListener("zoom-changed", this.invalidate);
+    this.options.window.removeListener("resize", this.viewportChanged);
+    this.options.workbench.removeListener("zoom-changed", this.viewportChanged);
     this.options.workbench.removeListener("did-start-navigation", this.invalidate);
     this.options.workbench.removeListener("render-process-gone", this.invalidate);
     this.options.workbench.removeListener("destroyed", this.invalidate);

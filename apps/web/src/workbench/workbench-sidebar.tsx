@@ -61,12 +61,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const conversationFiltered = !!search || filters.agentId !== null || filters.project.kind !== "all";
   const scopeLabel = desktop.ownership === "attached" ? "主 Server" : "本机";
   return (
-    <aside
-      id="workbench-navigation"
-      className="workspace-nav"
-      aria-label="工作区导航"
-      hidden={sidebarCollapsed && mode !== "browser"}
-    >
+    <div id="workbench-navigation" className="workspace-nav" hidden={sidebarCollapsed}>
       <header className="brand">
         <div className="brand-mark" aria-hidden>
           <IconApps />
@@ -89,6 +84,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
         />
         <NavigationFilterDialog
           key={navigationScope}
+          active={!sidebarCollapsed}
           id={prefix}
           filters={filters}
           updateFilters={updateFilters}
@@ -326,6 +322,6 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           {status}
         </p>
       </footer>
-    </aside>
+    </div>
   );
 }

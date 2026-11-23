@@ -1,3 +1,5 @@
+import { useWorkbenchClients } from "./clients-context";
+import { ChromeLayoutControls } from "./layout/resizable-navigation";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { errorMessage } from "./client";
 import Button from "@douyinfe/semi-ui/lib/es/button";
@@ -14,6 +16,9 @@ export function WorkbenchRail({
   bridge: DesktopBridge;
   clientKind: "electron" | "dashboard";
 }) {
+  const { chromeClient } = useWorkbenchClients();
+  const chrome = chromeClient.getSnapshot();
+  const expandedRail = chrome.display.effective.railWidth >= 160;
   const {
     sidebarCollapsed,
     setSidebarCollapsed,
@@ -28,7 +33,7 @@ export function WorkbenchRail({
     ready,
   } = shell;
   return (
-    <aside className="workbench-rail" aria-label="功能与外观">
+    <div id="workbench-functions" className="workbench-rail">
       <Button
         htmlType="button"
         theme="borderless"
@@ -40,19 +45,34 @@ export function WorkbenchRail({
         aria-current={mode === "welcome" ? "page" : undefined}
       >
         <WorkbenchIcon name="home" />
+        <span className="rail-label">工作台首页</span>
       </Button>
       <Button
         htmlType="button"
         theme="borderless"
         type="tertiary"
-        aria-label={sidebarCollapsed && mode !== "browser" ? "展开导航" : "收起导航"}
-        title={mode === "browser" ? "浏览器保持固定导航边界" : "切换导航"}
-        aria-expanded={!sidebarCollapsed || mode === "browser"}
+        aria-label={sidebarCollapsed ? "展开导航" : "收起导航"}
+        title="切换导航"
+        aria-expanded={!sidebarCollapsed}
         aria-controls="workbench-navigation"
-        disabled={mode === "browser"}
         onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
       >
         <WorkbenchIcon name="panel" />
+        <span className="rail-label">{sidebarCollapsed ? "展开导航" : "收起导航"}</span>
+      </Button>
+      <Button
+        htmlType="button"
+        type="tertiary"
+        theme="borderless"
+        aria-label={expandedRail ? "收起功能栏" : "展开功能栏"}
+        aria-expanded={expandedRail}
+        disabled={chrome.display.viewport.width < 400}
+        onClick={() =>
+          void chromeClient.set({ railWidth: chromeClient.getSnapshot().display.effective.railWidth >= 160 ? 50 : 180 })
+        }
+      >
+        <WorkbenchIcon name="panel" />
+        <span className="rail-label">{expandedRail ? "收起功能栏" : "展开功能栏"}</span>
       </Button>
       <nav className="workbench-tools" aria-label="工作台功能">
         {(
@@ -89,6 +109,7 @@ export function WorkbenchRail({
           </Button>
         ))}
       </nav>
+      <ChromeLayoutControls client={chromeClient} browserMode={mode === "browser"} />
       <div className="rail-footer">
         {" "}
         <div>
@@ -123,6 +144,6 @@ export function WorkbenchRail({
           </Button>
         </div>
       </div>
-    </aside>
+    </div>
   );
 }

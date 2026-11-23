@@ -32,6 +32,7 @@ function fixture(phase: "leased" | "human" | "fenced" = "leased") {
   bridge.layoutBrowserPanel.mockResolvedValue(true);
   bridge.cancelBrowserPanel.mockResolvedValue();
   const client = new BrowserClient(bridge);
+  client.setChromeGeneration(1);
   const enter = async () => {
     const nonce = client.enter("a", geometry);
     await vi.waitFor(() => expect(client.getSnapshot().visible).toBe(true));
@@ -467,3 +468,33 @@ it.each(["select", "layout"])(
     await f.client.leave(owner);
   },
 );
+it("a late cancellation cannot select an old source after the replacement has presented", async () => {
+  const f = fixture();
+  await f.enter();
+  const cancel = deferred<void>();
+  f.bridge.cancelBrowserPanel.mockReturnValueOnce(cancel.promise);
+  f.client.setChromeGeneration(2);
+  const old = f.client.relayout();
+  await Promise.resolve();
+  f.client.setChromeGeneration(3);
+  f.client.enter("a", geometry);
+  await vi.waitFor(() => expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(2));
+  expect(f.bridge.selectBrowserPanel.mock.lastCall?.[0].chromeGeneration).toBe(3);
+  cancel.resolve();
+  await old;
+  expect(f.bridge.selectBrowserPanel).toHaveBeenCalledTimes(2);
+});
+it("a layout generation changed while cancel was pending never dispatches the old selection", async () => {
+  const f = fixture();
+  await f.enter();
+  const cancel = deferred<void>();
+  f.bridge.cancelBrowserPanel.mockReturnValueOnce(cancel.promise);
+  f.client.setChromeGeneration(2);
+  const old = f.client.relayout();
+  await Promise.resolve();
+  f.client.setChromeGeneration(3);
+  cancel.resolve();
+  await old;
+  await f.client.relayout();
+  expect(f.bridge.selectBrowserPanel.mock.calls.map(([value]) => value.chromeGeneration)).toEqual([1, 3]);
+});

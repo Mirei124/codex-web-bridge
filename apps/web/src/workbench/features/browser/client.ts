@@ -53,6 +53,19 @@ export class BrowserClient extends IntentStore<State> {
     intents: {},
     navigations: {},
   };
+  private chromeGeneration?: number;
+  setChromeGeneration(generation: number | undefined) {
+    if (this.chromeGeneration === generation) return;
+    this.chromeGeneration = generation;
+    const panel = this.panel;
+    if (panel) {
+      this.pendingCancels.add(panel.presentationNonce);
+      panel.presentationNonce = randomId();
+      panel.ticket = undefined;
+      panel.sequence = 0;
+    }
+    this.update({ visible: false });
+  }
   private panel?: {
     agentId: string;
     nonce: string;
@@ -225,19 +238,35 @@ export class BrowserClient extends IntentStore<State> {
       this.panel !== panel ||
       !panel.active ||
       !panel.ready ||
+      !this.chromeGeneration ||
       !metadata?.hasPage ||
       !page?.available
     )
       return;
     const presentationNonce = panel.presentationNonce;
+    const chromeGeneration = this.chromeGeneration;
     try {
+      await this.cancelPending();
+      if (
+        this.presentationCovers.size ||
+        this.panel !== panel ||
+        !panel.active ||
+        panel.presentationNonce !== presentationNonce ||
+        this.chromeGeneration !== chromeGeneration
+      )
+        return;
       if (!panel.ticket) {
-        const ticket = await this.bridge.selectBrowserPanel({ agentId: panel.agentId, panelNonce: presentationNonce });
+        const ticket = await this.bridge.selectBrowserPanel({
+          agentId: panel.agentId,
+          panelNonce: presentationNonce,
+          chromeGeneration,
+        });
         if (
           this.presentationCovers.size ||
           this.panel !== panel ||
           !panel.active ||
-          panel.presentationNonce !== presentationNonce
+          panel.presentationNonce !== presentationNonce ||
+          this.chromeGeneration !== chromeGeneration
         ) {
           await this.bridge.cancelBrowserPanel(presentationNonce);
           return;
@@ -245,9 +274,18 @@ export class BrowserClient extends IntentStore<State> {
         panel.ticket = ticket;
         panel.sequence = 0;
       }
+      if (
+        this.presentationCovers.size ||
+        this.panel !== panel ||
+        !panel.active ||
+        panel.presentationNonce !== presentationNonce ||
+        this.chromeGeneration !== chromeGeneration
+      )
+        return;
       const visible = await this.bridge.layoutBrowserPanel({
         ...panel.ticket,
         sequence: ++panel.sequence,
+        chromeGeneration,
         ...panel.measure(),
       });
       if (

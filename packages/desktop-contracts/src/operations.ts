@@ -34,6 +34,8 @@ export const workbenchOperations = {
   finishBrowser: "finish-browser",
   browserOperation: "browser-operation",
   reconcileBrowser: "reconcile-browser",
+  readBrowserChromeLayout: "read-browser-chrome-layout",
+  configureBrowserChrome: "configure-browser-chrome",
   selectBrowserPanel: "select-browser-panel",
   cancelBrowserPanel: "cancel-browser-panel",
   layoutBrowserPanel: "layout-browser-panel",

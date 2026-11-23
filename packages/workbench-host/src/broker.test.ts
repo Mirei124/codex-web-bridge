@@ -174,6 +174,8 @@ it("exposes exactly five fixed browser reads to readonly clients without registe
       "finish-browser",
       "confirm-browser-review",
       "reconcile-browser",
+      "read-browser-chrome-layout",
+      "configure-browser-chrome",
       "select-browser-panel",
       "layout-browser-panel",
       "navigate-browser-panel",

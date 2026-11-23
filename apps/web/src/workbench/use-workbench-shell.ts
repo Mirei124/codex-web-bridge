@@ -12,7 +12,7 @@ import { useNavigationFilters } from "./navigation/use-filters";
 import { applyWorkbenchTheme } from "./components/design-provider";
 
 export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" | "dashboard") {
-  const { agentSetupClient, quickClient, preferencesClient, projectClient, groupsClient, browserClient } =
+  const { chromeClient, agentSetupClient, quickClient, preferencesClient, projectClient, groupsClient, browserClient } =
     useWorkbenchClients();
   const session = useWorkbenchSession(bridge);
   const { desktop, snapshot, ready } = session;
@@ -34,16 +34,11 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   } = useNavigationFilters(navigationScope);
   const navigationSearch = navigationFilters.search;
   const setNavigationSearch = (search: string) => updateNavigationFilters({ search });
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () => window.matchMedia?.("(max-width: 760px)").matches ?? false,
-  );
-  useEffect(() => {
-    const query = window.matchMedia?.("(max-width: 760px)");
-    if (!query) return;
-    const update = () => setSidebarCollapsed(query.matches);
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
+  const chromeState = useSyncExternalStore(chromeClient.subscribe, chromeClient.getSnapshot);
+  const sidebarCollapsed = chromeState.display.effective.sidebarCollapsed;
+  const setSidebarCollapsed = (value: boolean) => {
+    void chromeClient.set({ sidebarCollapsed: value });
+  };
   const [projectDraftKey, setProjectDraftKey] = useState<string>();
 
   const groupsState = useSyncExternalStore(groupsClient.subscribe, groupsClient.getSnapshot);
@@ -56,7 +51,11 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     readyVersion: snapshot,
     resolve: async (target) => resolveRoute(target, { bridge, snapshot, clientKind }),
     collapse: () => {
-      if (window.matchMedia?.("(max-width: 760px)").matches) setSidebarCollapsed(true);
+      if (
+        chromeClient.getSnapshot().display.effective.workspaceHidden ||
+        window.matchMedia?.("(max-width: 760px)").matches
+      )
+        setSidebarCollapsed(true);
     },
   });
   const currentNavigation = capture();

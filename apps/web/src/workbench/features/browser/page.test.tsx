@@ -44,6 +44,7 @@ function fixture() {
   bridge.cancelBrowserPanel.mockResolvedValue();
   bridge.layoutBrowserPanel.mockResolvedValue(true);
   const client = new BrowserClient(bridge);
+  client.setChromeGeneration(1);
   return {
     bridge,
     states,

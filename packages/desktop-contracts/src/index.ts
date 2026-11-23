@@ -10,6 +10,7 @@ import type { BrowserDesktopBridge } from "./browser.js";
 import type { ProjectDesktopBridge } from "./projects.js";
 export * from "./projects.js";
 export * from "./browser.js";
+export * from "./browser-chrome.js";
 import type { RemoteDesktopBridge } from "./remotes.js";
 export * from "./remotes.js";
 import type {

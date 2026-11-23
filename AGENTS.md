@@ -1,6 +1,6 @@
 # Repository Agent Instructions
 
-- Commit each self-contained change after its relevant checks pass and before starting the next independent change.
+- Commit once after completing a coherent module or a PR-sized unit of work. Keep related implementation, fixes, tests, and documentation in that commit; do not commit every intermediate step separately.
 - Use the root Prettier configuration and the `pnpm format` and `pnpm format:check` scripts.
 
 ## Before changing behavior
