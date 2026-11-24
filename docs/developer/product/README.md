@@ -9,6 +9,8 @@
 
 ## 阅读入口
 
+- [群协作专项规格](2026-11-24-group-collaboration.md)细化群上下文、成员管理和 Agent 通信边界。
+
 - 当前模块定位、参考项目与后续设计见[模块范围](2026-11-23-module-scope.md)；开发批次、入口和验收条件见[实施方案](../implementation/2026-11-23-module-delivery.md)。
 
 - 最新交付方向：[11-15 决定](decisions-2026-11-15.md)、[11-16 Electron 交付决定](decisions-2026-11-16.md)。

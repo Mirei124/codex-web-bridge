@@ -1,5 +1,7 @@
 # Semi Design 工作台重构进度
 
+- [ ] S6 群协作按[专项工单 G1–G5](2026-11-24-workbench-delivery.md#群协作实施与验收)逐项验收。
+
 **下一批（待审阅）**：按[交付工单](2026-11-24-workbench-delivery.md)的 1a–1d 推进，按[最新规格](../product/2026-11-24-confirmed-workbench.md)验收。下方 S/U/B 项保留已完成的技术基线和历史证据；S6 的授权界面改为全局待处理入口与会话内操作。
 
 ## 总任务
