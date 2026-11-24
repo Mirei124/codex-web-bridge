@@ -1,5 +1,9 @@
 # TODO
 
+本轮开发范围、顺序与验收见[当前实施清单](docs/developer/implementation/2026-11-24-workbench-delivery.md)；用户确认后的[产品规格](docs/developer/product/2026-11-24-confirmed-workbench.md)作为行为依据。
+
+- [ ] 实现首次发送后固定会话工作目录，换目录时新建独立草稿。[迁移与验收](docs/developer/implementation/2026-11-23-module-delivery.md#目录规则迁移工单待实现)
+
 ## 26-11-22 用户手册与实现
 
 - [x] 浏览器版支持同机、同用户双终端零参数启动，对应[启动与连接](docs/user/start.md#浏览器版)。

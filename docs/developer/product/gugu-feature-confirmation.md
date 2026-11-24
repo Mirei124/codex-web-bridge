@@ -1,5 +1,7 @@
 # GuGu 功能确认清单
 
+> 历史需求对照。开工使用[现行产品规格](2026-11-24-confirmed-workbench.md)；本文保留旧选项及其讨论背景。
+
 调研快照：2026-11-02，commit `78fcccd5fb78f879df24f1cf4898758451d75620`。来源版本见 [锁文件](../../../references/sources.lock.json)。
 
 ## 如何填写
