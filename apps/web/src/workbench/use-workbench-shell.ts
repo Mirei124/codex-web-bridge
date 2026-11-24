@@ -62,6 +62,8 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   });
   const currentNavigation = capture();
   const mode = route.kind;
+  const primaryPreferences = preferencesState.instanceId === desktop.instanceId ? preferencesState.value : undefined;
+  const defaultAgent = snapshot?.agents.find((value) => value.id === primaryPreferences?.defaultAgentId);
   const workspaceMode = isWorkspaceRoute(route);
   const blockedWorkspaceRoute = useRef<WorkbenchRoute | undefined>(undefined);
   const workspaceMemory = useRef<{ instanceId?: string; route: WorkbenchRoute }>({ route: { kind: "welcome" } });
@@ -81,15 +83,10 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const restoreWorkspace = () => navigate(workspaceMemory.current.route);
   const selectedConversation = route.kind === "conversation" ? route.conversationId : undefined;
   const conversation = snapshot?.conversations.find((value) => !value.purpose && value.id === selectedConversation);
-  const preferred = snapshot?.agents.find(
-    (value) =>
-      value.id === preferencesState.value?.defaultAgentId &&
-      snapshot.engines.some((engine) => engine.id === value.engine && engine.available),
-  );
   const selectedAgent =
     conversation?.agentId ??
     ("agentId" in route ? route.agentId : undefined) ??
-    preferred?.id ??
+    defaultAgent?.id ??
     snapshot?.agents[0]?.id;
   const { agentBinding, configurationChanged } = useAgentBinding(bridge, ready, selectedAgent);
   const selectedProject = conversation?.projectId ?? ("projectId" in route ? route.projectId : undefined);
@@ -133,6 +130,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     localStorage.setItem("cwb-workbench-theme", dark ? "dark" : "light");
   }, [dark]);
   const agent = snapshot?.agents.find((value) => value.id === selectedAgent);
+  const homeAgent = mode === "welcome" && defaultAgent && primaryPreferences?.defaultCwd ? agent : undefined;
   const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
   const navigationSourceProjects = snapshot?.projects ?? [];
   const project = navigationSourceProjects.find((value) => value.id === selectedProject);
@@ -151,7 +149,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     navigate({ kind: "conversation", conversationId: value.id });
   };
   const beginConversation = (forProject = false) => {
-    const defaults = preferencesClient.getState().value;
+    const defaults = primaryPreferences;
     if (!defaults) {
       setNavigationError("请先读取工作台默认设置，再开始新会话。");
       page("preferences");
@@ -186,14 +184,13 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
       if (route.projectId && !project) return;
       setProjectDraftKey(project ? projectClient.editDraft(project) : projectClient.createDraft());
     }
-    if ((route.kind === "create-conversation" || route.kind === "project-conversation") && preferencesState.value) {
+    if ((route.kind === "create-conversation" || route.kind === "project-conversation") && primaryPreferences) {
       if (route.kind === "project-conversation" && !project) return;
       const currentProject = route.kind === "project-conversation" ? project : undefined;
       const key = currentProject ? `project:${currentProject.id}` : `private:${selectedAgent ?? ""}`;
-      if (selectedAgent)
-        setQuickDraftKey(quickClient.begin(key, selectedAgent, preferencesState.value, currentProject));
+      if (selectedAgent) setQuickDraftKey(quickClient.begin(key, selectedAgent, primaryPreferences, currentProject));
     }
-  }, [route, project, projectClient, quickClient, preferencesState.value, selectedAgent]);
+  }, [route, project, projectClient, quickClient, primaryPreferences, selectedAgent]);
   const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
   const requests = snapshot?.pending.filter((value) => value.conversationId === selectedConversation) ?? [];
   return {
@@ -205,6 +202,8 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     quickDraftKey,
     setQuickDraftKey,
     preferencesState,
+    primaryPreferences,
+    homeAgent,
     projectState,
     workspaceOpen,
     setWorkspaceOpen,
@@ -238,7 +237,6 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     restoreWorkspace,
     selectedConversation,
     conversation,
-    preferred,
     selectedAgent,
     selectedProject,
     selectedGroup,

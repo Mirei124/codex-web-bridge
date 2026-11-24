@@ -1,7 +1,10 @@
 import Tag from "@douyinfe/semi-ui/lib/es/tag";
 import Input from "@douyinfe/semi-ui/lib/es/input";
 import Button from "@douyinfe/semi-ui/lib/es/button";
+import { useId } from "react";
 import { WorkbenchIcon } from "./components/workbench-icon";
+import { Textarea } from "./components/ui/textarea";
+import { useWorkbenchClients } from "./clients-context";
 
 import type { WorkbenchShell } from "./use-workbench-shell";
 
@@ -23,7 +26,12 @@ export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
     snapshot,
     refresh,
     ready,
+    primaryPreferences,
+    preferencesState,
   } = shell;
+  const { preferencesClient } = useWorkbenchClients();
+  const messageId = useId();
+  const readError = preferencesState.instanceId === desktop.instanceId ? preferencesState.readError : undefined;
   return (
     <section className="welcome">
       <div className="welcome-top">
@@ -35,6 +43,7 @@ export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
           size="small"
           onClick={() => {
             void refresh();
+            void preferencesClient.refresh();
           }}
           disabled={desktop.status === "starting"}
         >
@@ -43,18 +52,40 @@ export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
       </div>
       <div className="welcome-content">
         <WorkbenchIcon name="resources" className="welcome-symbol" />
-        <span className="welcome-eyebrow">你的工作，从这里开始</span>
-        <h1>{agent ? (agent.name ?? "Agent") : "开始你的工作"}</h1>
-        <p>{agent ? "选择已有会话，或为新的工作开启一段会话。" : "创建一个 Agent，在自己的工作目录中开始会话。"}</p>
-        <Button
-          htmlType="button"
-          type="tertiary"
-          theme="outline"
-          disabled={!ready}
-          onClick={() => (agent ? beginConversation() : beginAgentSetup())}
-        >
-          {agent ? "新建会话" : "创建第一个 Agent"}
-        </Button>
+        <h1>新会话</h1>
+        {!ready || !primaryPreferences ? (
+          <p role={readError ? "alert" : "status"}>
+            {readError ?? (!ready ? "等待当前主 Server 就绪…" : "正在读取当前主 Server 的默认设置…")}
+          </p>
+        ) : (
+          <>
+            <div className="field">
+              <label htmlFor={messageId}>第一条消息</label>
+              <Textarea id={messageId} disabled aria-describedby={`${messageId}-hint`} />
+              <span id={`${messageId}-hint`} className="field-hint">
+                {agent
+                  ? "设置默认 Agent 和默认工作目录后，可以直接在这里输入。"
+                  : "创建第一个 Agent 后，可以在这里输入。"}
+              </span>
+              {primaryPreferences.defaultCwd && (
+                <span className="field-hint">默认工作目录 · {primaryPreferences.defaultCwd}</span>
+              )}
+            </div>
+            <Button
+              htmlType="button"
+              type="tertiary"
+              theme="outline"
+              onClick={() => (agent ? page("preferences") : beginAgentSetup())}
+            >
+              {agent ? "设置会话默认值" : "创建第一个 Agent"}
+            </Button>
+            {agent && (
+              <Button htmlType="button" type="tertiary" theme="borderless" onClick={() => beginConversation()}>
+                新建会话
+              </Button>
+            )}
+          </>
+        )}
         <div className="welcome-search">
           <label htmlFor="welcome-search">查找工作</label>
           <Input

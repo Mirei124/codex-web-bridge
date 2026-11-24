@@ -18,6 +18,7 @@ export function QuickConversation({
   onCreated,
   onCancel,
   onConfigure,
+  onRepairEngine,
   onReloadDefaults,
   preparePresentation,
   active = true,
@@ -31,8 +32,9 @@ export function QuickConversation({
   snapshot?: RuntimeSnapshot;
   ready: boolean;
   onCreated: QuickCreated;
-  onCancel: () => void;
+  onCancel?: () => void;
   onConfigure: (id: string) => void;
+  onRepairEngine?: () => void;
   onReloadDefaults: () => Promise<WorkbenchPreferences | undefined>;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
@@ -70,9 +72,11 @@ export function QuickConversation({
   return (
     <section className="creation-pane">
       <h1>新会话</h1>
-      <p className="muted">
-        直接发送第一条消息。Agent 创建会话后固定，工作目录已准备好；首轮回复后会独立总结名称，手动修改后不再覆盖。
-      </p>
+      {configured && available && (
+        <p className="muted">
+          直接发送第一条消息。Agent 创建会话后固定，工作目录已准备好；首轮回复后会独立总结名称，手动修改后不再覆盖。
+        </p>
+      )}
       {bindingError && (
         <div role="alert" className="form-error">
           {bindingError}
@@ -163,7 +167,16 @@ export function QuickConversation({
             )}
           </p>
         )}
-        {agent && !available && <p role="status">此 Agent 的引擎当前不可用。</p>}
+        {agent && !available && (
+          <div role="status">
+            <p>此 Agent 的引擎当前不可用。</p>
+            {onRepairEngine && (
+              <Button type="button" variant="outline" onClick={onRepairEngine}>
+                检查执行设备
+              </Button>
+            )}
+          </div>
+        )}
         {draft.error && (
           <p role="alert" className="form-error">
             {draft.error}
@@ -181,9 +194,11 @@ export function QuickConversation({
           </div>
         )}
         <div className="form-actions">
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            返回
-          </Button>
+          {onCancel && (
+            <Button type="button" variant="ghost" onClick={onCancel}>
+              返回
+            </Button>
+          )}
           {preparePresentation && agent && (
             <ExecutionOptionsPopover
               active={active}

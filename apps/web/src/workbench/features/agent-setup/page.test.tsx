@@ -52,6 +52,7 @@ it("actual first-Agent flow selects existing config/default and reaches a messag
   fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
   await screen.findByLabelText("第一条消息");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  expect(bridge.startConversation).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "开始" } });
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
   await waitFor(() =>

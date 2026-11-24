@@ -48,6 +48,17 @@ export function useWorkbenchSession(bridge: DesktopBridge) {
   useEffect(() => projectClient.start(), [projectClient]);
   useEffect(() => resourceClient.start(), [resourceClient]);
   useEffect(() => preferencesClient.connect(desktop), [preferencesClient, desktop]);
+  useEffect(() => {
+    const refreshDefaults = () => void preferencesClient.refresh();
+    const off = bridge.onRuntimeEvent(({ event }) => {
+      if (event.type === "agent.created") refreshDefaults();
+    });
+    window.addEventListener("focus", refreshDefaults);
+    return () => {
+      off();
+      window.removeEventListener("focus", refreshDefaults);
+    };
+  }, [bridge, preferencesClient]);
   useEffect(() => engineConfigurationsClient.connectSource(desktop), [engineConfigurationsClient, desktop]);
   useEffect(() => {
     quickClient.connect(desktop);

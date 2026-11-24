@@ -41,9 +41,12 @@ function receipt(intent: ConversationStartInput): Extract<ConversationStartRecei
 it("actual home entry opens message-first with defaults; IME does not send and later typing transfers after a delayed acceptance", async () => {
   const { bridge, snapshot } = setup(),
     pending = deferred<ConversationStartReceipt>();
+  bridge.workbenchPreferences.mockResolvedValue({
+    preferences: { revision: 0, defaultAgentId: "a", defaultCwd: "/workspace", onboardingHandled: false },
+    nativeDefaults: { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" },
+  });
   bridge.startConversation.mockReturnValueOnce(pending.promise);
   render(<Workbench bridge={bridge} />);
-  fireEvent.click(await screen.findByRole("button", { name: "新建会话" }));
   const text = await screen.findByLabelText("第一条消息");
   expect(screen.getByText("选择 Agent", { selector: "summary" }).closest("details")).not.toHaveAttribute("open");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());

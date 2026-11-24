@@ -10,6 +10,7 @@ import {
 } from "../../store/intent-store";
 type Draft = Omit<WorkbenchPreferences, "revision">;
 interface State {
+  instanceId?: string;
   value?: WorkbenchPreferences;
   baseline?: WorkbenchPreferences;
   draft?: Draft;
@@ -47,7 +48,7 @@ export class PreferencesClient extends IntentStore<State> {
       this.generation++;
       this.reads++;
       this.edits++;
-      this.state = { busy: false, loading: false, unknown: false, checked: false };
+      this.state = { instanceId: next, busy: false, loading: false, unknown: false, checked: false };
       this.update({});
     }
     const wasReady = this.ready;

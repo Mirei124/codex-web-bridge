@@ -1,5 +1,7 @@
 # TODO
 
+当前批次、负责人和验收状态见[开发进度与协作流程](docs/developer/implementation/2026-11-24-progress-and-collaboration.md)。
+
 - [ ] 群协作按[专项工单 G1–G5](docs/developer/implementation/2026-11-24-workbench-delivery.md#群协作实施与验收)完善成员生命周期、上下文、投递与汇总。
 
 本轮开发范围、顺序与验收见[当前实施清单](docs/developer/implementation/2026-11-24-workbench-delivery.md)；用户确认后的[产品规格](docs/developer/product/2026-11-24-confirmed-workbench.md)作为行为依据。

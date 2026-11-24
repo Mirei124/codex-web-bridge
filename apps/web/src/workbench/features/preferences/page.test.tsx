@@ -1,11 +1,124 @@
 import { afterEach, expect, it } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Workbench } from "../../Workbench";
 import { emptySnapshot, makeBridge, deferred } from "../../test-bridge";
 import { EngineConfigurationsClient } from "../engine-configurations/client";
 import { EngineConfigurations } from "../engine-configurations";
-afterEach(cleanup);
-it("real workbench first-run prompt is nonblocking and opening import never marks it handled; defaults persist explicitly", async () => {
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
+it.each(["electron", "dashboard"] as const)(
+  "%s waits for Server defaults, guides the first Agent in the composer, and permits browsing",
+  async (clientKind) => {
+    const { bridge } = makeBridge();
+    const defaults = deferred<Awaited<ReturnType<typeof bridge.workbenchPreferences>>>();
+    bridge.workbenchPreferences.mockReturnValue(defaults.promise);
+    render(<Workbench bridge={bridge} clientKind={clientKind} />);
+    await screen.findByText("正在读取当前主 Server 的默认设置…");
+    expect(screen.queryByRole("button", { name: "创建第一个 Agent" })).not.toBeInTheDocument();
+    await act(async () =>
+      defaults.resolve({
+        preferences: { revision: 2, defaultAgentId: null, defaultCwd: "/server/empty", onboardingHandled: true },
+        nativeDefaults: { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" },
+      }),
+    );
+    expect(await screen.findByLabelText("第一条消息")).toBeDisabled();
+    expect(screen.getByText("默认工作目录 · /server/empty")).toBeVisible();
+    expect(screen.getByRole("button", { name: "创建第一个 Agent" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "知识库" }));
+    expect(await screen.findByRole("heading", { name: "知识库" })).toBeVisible();
+    expect(bridge.previewCodexImport).not.toHaveBeenCalled();
+    expect(bridge.saveWorkbenchPreferences).not.toHaveBeenCalled();
+    expect(bridge.startConversation).not.toHaveBeenCalled();
+  },
+);
+
+it("a saved Agent without a default can set defaults, or create an ordinary draft", async () => {
+  const { bridge } = makeBridge({
+    ...emptySnapshot(),
+    agents: [{ id: "existing", engine: "codex", name: "已有助理" }],
+  });
+  render(<Workbench bridge={bridge} />);
+  expect(await screen.findByLabelText("第一条消息")).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "创建第一个 Agent" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "新建会话" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "设置会话默认值" }));
+  expect(await screen.findByLabelText("默认 Agent")).toHaveValue("");
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+});
+
+it("keeps an unavailable default Agent selected and offers device repair in both new-chat entries", async () => {
+  const snapshot = emptySnapshot();
+  snapshot.agents = [
+    { id: "other", engine: "claude", name: "另一个助理" },
+    { id: "default", engine: "codex", name: "当前默认" },
+  ];
+  snapshot.engines = snapshot.engines.map((engine) => ({ ...engine, available: engine.id !== "codex" }));
+  const { bridge } = makeBridge(snapshot);
+  bridge.workbenchPreferences.mockResolvedValue({
+    preferences: { revision: 3, defaultAgentId: "default", defaultCwd: "/server/work", onboardingHandled: true },
+    nativeDefaults: { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" },
+  });
+  bridge.agentEngineConfiguration.mockImplementation(async (agentId) => ({ agentId, configurationId: "profile" }));
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  await screen.findByText("此 Agent 的引擎当前不可用。");
+  expect(screen.getByLabelText("Agent")).toHaveValue("default");
+  expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  const newChat = within(screen.getByRole("heading", { name: "会话" }).parentElement!).getByRole("button", {
+    name: "新建",
+  });
+  fireEvent.click(newChat);
+  await screen.findByRole("button", { name: "返回" });
+  expect(screen.getByLabelText("Agent")).toHaveValue("default");
+  expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  expect(screen.queryByText(/直接发送第一条消息/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "检查执行设备" }));
+  expect(await screen.findByRole("heading", { name: "设备" })).toBeVisible();
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+});
+
+it("a client adopts another client's first Agent and waits for fresh defaults after changing Server", async () => {
+  const { bridge, emit, states } = makeBridge();
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  await screen.findByRole("button", { name: "创建第一个 Agent" });
+  const agent = { id: "shared", engine: "codex", name: "共享助理" } as const;
+  const nativeDefaults = { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" };
+  bridge.workbenchPreferences.mockResolvedValue({
+    preferences: { revision: 1, defaultAgentId: agent.id, defaultCwd: "/shared", onboardingHandled: false },
+    nativeDefaults,
+  });
+  bridge.agentEngineConfiguration.mockImplementation(async (agentId) => ({ agentId, configurationId: "profile" }));
+  act(() => emit({ sequence: 12, event: { type: "agent.created", agent } }));
+  expect(await screen.findByRole("button", { name: "选择工作目录" })).toHaveTextContent("/shared");
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  bridge.workbenchPreferences.mockResolvedValue({
+    preferences: { revision: 2, defaultAgentId: agent.id, defaultCwd: "/shared/new", onboardingHandled: false },
+    nativeDefaults,
+  });
+  fireEvent.focus(window);
+  await waitFor(() => expect(screen.getByRole("button", { name: "选择工作目录" })).toHaveTextContent("/shared/new"));
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "原 Server 草稿" } });
+  const next = deferred<Awaited<ReturnType<typeof bridge.workbenchPreferences>>>();
+  bridge.workbenchPreferences.mockReturnValue(next.promise);
+  bridge.snapshot.mockResolvedValue({ ...emptySnapshot(), agents: [agent] });
+  act(() => {
+    for (const state of states) state({ instanceId: "other-runtime", status: "ready", ownership: "attached" });
+  });
+  await screen.findByText("正在读取当前主 Server 的默认设置…");
+  expect(screen.queryByText("/shared/new")).not.toBeInTheDocument();
+  await act(async () =>
+    next.resolve({
+      preferences: { revision: 0, defaultAgentId: null, defaultCwd: "/other", onboardingHandled: true },
+      nativeDefaults,
+    }),
+  );
+  expect(await screen.findByLabelText("第一条消息")).toHaveValue("");
+  expect(screen.getByLabelText("第一条消息")).toBeDisabled();
+  expect(screen.getByText("默认工作目录 · /other")).toBeVisible();
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+});
+it("real workbench opens directly with configured defaults and persists explicit changes", async () => {
   const snapshot = emptySnapshot();
   snapshot.agents = [
     { id: "a", engine: "codex", name: "助理甲" },
@@ -21,9 +134,8 @@ it("real workbench first-run prompt is nonblocking and opening import never mark
     },
   });
   render(<Workbench bridge={bridge} />);
-  await screen.findByRole("complementary", { name: "首次配置提示" });
-  fireEvent.click(screen.getByRole("button", { name: "去预览导入" }));
-  expect(await screen.findByLabelText("Codex config.toml")).toHaveValue("/server/.codex/config.toml");
+  expect(await screen.findByLabelText("第一条消息")).toBeEnabled();
+  expect(await screen.findByRole("button", { name: "选择工作目录" })).toHaveTextContent("/server/workspace");
   expect(bridge.saveWorkbenchPreferences).not.toHaveBeenCalled();
   expect(bridge.previewCodexImport).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "默认设置" }));

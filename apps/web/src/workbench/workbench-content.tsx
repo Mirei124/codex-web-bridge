@@ -1,6 +1,7 @@
 import { ExecutionOptionsArchives } from "./features/execution-preferences/archives";
-import { lazy, Suspense, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentProps, type ComponentType } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type { WorkbenchPreferences } from "@cwb/runtime-core";
 import { errorMessage } from "./client";
 import { Button } from "./components/ui/button";
 
@@ -99,6 +100,27 @@ const WelcomeRoute = routePage(async () => {
   return { default: module.WelcomeRoute };
 });
 
+function HomeConversation({
+  defaults,
+  agentId,
+  ...props
+}: ComponentProps<typeof QuickConversation> & { defaults: WorkbenchPreferences; agentId: string }) {
+  const { quickClient } = useWorkbenchClients();
+  const [prepared, setPrepared] = useState(false);
+  const { draftKey, ready } = props;
+  useEffect(() => {
+    if (!ready) return;
+    if (!prepared) {
+      quickClient.begin(draftKey, agentId, defaults);
+      setPrepared(true);
+    }
+    const draft = quickClient.getState().drafts.get(draftKey);
+    if (draft && draft.preferencesRevision !== defaults.revision && !draft.text && !draft.cwd)
+      void quickClient.reloadDefaults(draftKey, async () => defaults);
+  }, [quickClient, draftKey, agentId, defaults, prepared, ready]);
+  return prepared ? <QuickConversation {...props} /> : <p role="status">正在准备会话输入区…</p>;
+}
+
 export function WorkbenchContent({
   shell,
   bridge,
@@ -114,6 +136,8 @@ export function WorkbenchContent({
     quickDraftKey,
     setQuickDraftKey,
     preferencesState,
+    primaryPreferences,
+    homeAgent,
     projectDraftKey,
     setProjectDraftKey,
     bindingDrafts,
@@ -143,6 +167,7 @@ export function WorkbenchContent({
     refresh,
     ready,
   } = shell;
+  const homeDraftKey = homeAgent && `private:${homeAgent.id}`;
   const { quickClient, preferencesClient, projectClient, engineConfigurationsClient } = useWorkbenchClients();
   return (
     <main className="workspace-body">
@@ -167,30 +192,6 @@ export function WorkbenchContent({
             检查连接
           </Button>
         </div>
-      )}
-      {ready && preferencesState.value && !preferencesState.value.onboardingHandled && (
-        <aside className="connection-banner" aria-label="首次配置提示">
-          <p>首次使用？可以从当前 Server 的 Codex 或 Claude 原生配置导入。导入需要预览并明确确认，不会持续同步。</p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              engineConfigurationsClient.patch("tab", "import");
-              page("engine-configurations");
-            }}
-          >
-            去预览导入
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={preferencesState.busy || preferencesState.unknown}
-            onClick={() => void preferencesClient.save({ onboardingHandled: true }, true)}
-          >
-            不再提醒
-          </Button>
-          {preferencesState.error && <p role="alert">{preferencesState.error} 请到默认设置只读核对。</p>}
-        </aside>
       )}
       {mode === "preferences" && (
         <PreferencesPage snapshot={snapshot} ready={ready} onConfigure={() => page("engine-configurations")} />
@@ -416,9 +417,30 @@ export function WorkbenchContent({
           onConfigure={(id) => {
             navigate({ kind: "agent-configuration", ...context, agentId: id });
           }}
+          onRepairEngine={() => page("devices")}
           onReloadDefaults={() => preferencesClient.readDefaults()}
         />
-      ) : mode === "conversation" && conversation && agent ? null : (
+      ) : mode === "conversation" && conversation && agent ? null : homeDraftKey &&
+        homeAgent &&
+        primaryPreferences &&
+        (ready || shell.quickState.drafts.has(homeDraftKey)) ? (
+        <HomeConversation
+          key={`${desktop.instanceId}:${homeDraftKey}`}
+          defaults={primaryPreferences}
+          agentId={homeAgent.id}
+          draftKey={homeDraftKey}
+          snapshot={snapshot}
+          ready={ready}
+          onCreated={(value) => {
+            if (!currentNavigation()) return;
+            openConversation(value);
+            void refresh();
+          }}
+          onConfigure={(id) => navigate({ kind: "agent-configuration", ...context, agentId: id })}
+          onRepairEngine={() => page("devices")}
+          onReloadDefaults={() => preferencesClient.readDefaults()}
+        />
+      ) : (
         <WelcomeRoute shell={shell} />
       )}
     </main>
