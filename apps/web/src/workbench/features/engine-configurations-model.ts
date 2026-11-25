@@ -58,6 +58,7 @@ export function useEngineConfigurationsModel({
     importPaths,
     authPath,
     preview,
+    previewSource,
     authImport,
     importUnknown,
     unknownDelete,
@@ -80,20 +81,21 @@ export function useEngineConfigurationsModel({
     setPreview = setter("preview"),
     setAuthImport = setter("authImport");
   const configPath = importPaths[importEngine];
-  const invalidatePreview = () => {
+  const cancelNativePreview = () => {
+    if (client.locked()) return;
     onImportSourceChange?.();
-    if (!client.locked()) setPreview(undefined);
+    client.cancelNativePreview();
   };
   const setImportEngine = (engine: Engine) => {
-    invalidatePreview();
+    cancelNativePreview();
     setImportEngineValue(engine);
   };
   const setConfigPath = (path: string) => {
-    invalidatePreview();
+    cancelNativePreview();
     setImportPaths((current) => ({ ...current, [importEngine]: path }));
   };
   const setAuthPath = (path: string | undefined) => {
-    invalidatePreview();
+    cancelNativePreview();
     setAuthPathValue(path ?? "");
   };
   useEffect(() => {
@@ -136,6 +138,7 @@ export function useEngineConfigurationsModel({
     importEngine,
     authPath,
     preview,
+    previewSource,
     authImport,
     importUnknown,
     unknownDelete,
@@ -150,6 +153,7 @@ export function useEngineConfigurationsModel({
     setImportEngine,
     setAuthPath,
     setPreview,
+    cancelNativePreview,
     setAuthImport,
     configPath,
     setConfigPath,

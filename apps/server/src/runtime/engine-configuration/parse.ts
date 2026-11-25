@@ -231,7 +231,15 @@ export function parseNativeCodex(
     ...headers,
     ...envHeaders,
   ].filter((item): item is string => typeof item === "string" && item.length > 0);
-  if (secrets.some((secret) => model?.includes(secret) || baseUrl?.includes(secret))) {
+  if (
+    secrets.some(
+      (secret) =>
+        model?.includes(secret) ||
+        baseUrl?.includes(secret) ||
+        endpointOrigin?.toLowerCase().includes(secret.toLowerCase()) ||
+        (typeof provider.base_url === "string" && provider.base_url.includes(secret)),
+    )
+  ) {
     issues.push("模型或地址包含认证信息，未回显对应字段。");
     endpointOrigin = undefined;
   }
@@ -246,7 +254,10 @@ export function parseNativeCodex(
     supported: issues.length === 0,
     model: safeModel,
     endpointOrigin,
-    authentication,
+    authentication:
+      provider.env_key === undefined && provider.experimental_bearer_token !== undefined && authentication === "api-key"
+        ? ("bearer" as const)
+        : authentication,
     issues: issues.map((issue) => secrets.reduce((text, secret) => text.replaceAll(secret, "[已隐藏字段]"), issue)),
     exclusions,
   };

@@ -90,6 +90,7 @@ it("allows editable paths with picker selection, shows unsupported preview, and 
   await waitFor(() => expect(screen.getByLabelText("Codex config.toml")).toHaveValue("/fixture/config.toml"));
   fireEvent.click(screen.getByRole("button", { name: "预览导入" }));
   await screen.findByText("OAuth 暂不支持");
+  expect(screen.getByRole("heading", { name: "阻止导入的原因" })).toBeVisible();
   expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
   expect(bridge.previewCodexImport).toHaveBeenCalledWith({ configPath: "/fixture/config.toml" });
 });

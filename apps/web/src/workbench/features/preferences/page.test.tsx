@@ -198,6 +198,15 @@ it("default paths acquire purpose authorization only through an explicit preview
 
 it("uses the canonical selection path and never authorizes an explicitly cleared optional auth", async () => {
   const { bridge } = makeBridge();
+  bridge.previewCodexImport.mockResolvedValue({
+    id: "canonical-preview",
+    supported: true,
+    model: "codex-model",
+    endpointOrigin: "https://api.example.test",
+    authentication: "api-key",
+    issues: [],
+    exclusions: [],
+  });
   bridge.selectPrimarySource.mockImplementation(async (input) => ({
     ...input,
     path: "/canonical/config.toml",
@@ -223,6 +232,18 @@ it("uses the canonical selection path and never authorizes an explicitly cleared
   await waitFor(() => expect(bridge.previewCodexImport).toHaveBeenCalledWith({ configPath: "/canonical/config.toml" }));
   expect(bridge.selectPrimarySource).toHaveBeenCalledOnce();
   expect(screen.getByLabelText("Codex config.toml")).toHaveValue("/canonical/config.toml");
+  const preview = await screen.findByRole("region", { name: "导入预览" });
+  expect(preview).toHaveTextContent("当前主 Server");
+  expect(preview).toHaveTextContent("/canonical/config.toml");
+  expect(preview).toHaveTextContent("未选择");
+  expect(preview).toHaveTextContent("codex-model");
+  expect(preview).toHaveTextContent("https://api.example.test");
+  expect(preview).toHaveTextContent("API Key");
+  fireEvent.click(within(preview).getByRole("button", { name: "取消导入" }));
+  expect(preview).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "预览导入" })).toHaveFocus();
+  expect(bridge.confirmCodexImport).not.toHaveBeenCalled();
+  expect(bridge.createEngineConfiguration).not.toHaveBeenCalled();
 });
 it("rejects a pending primary authorization after the execution instance changes", async () => {
   const { bridge } = makeBridge(),

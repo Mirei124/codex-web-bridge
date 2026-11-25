@@ -68,6 +68,11 @@ interface AuthImport {
   unknown?: boolean;
   originInstanceId?: string;
 }
+interface PreviewSource {
+  deviceLabel: string;
+  configPath: string;
+  authPath?: string;
+}
 interface State {
   profiles: EngineConfigurationSummary[];
   drafts: Record<string, Draft>;
@@ -86,6 +91,7 @@ interface State {
   importPaths: Partial<Record<Engine, string>>;
   authPath?: string;
   preview?: EngineImportPreview;
+  previewSource?: PreviewSource & { previewId: string };
   authImport?: AuthImport;
   importUnknown: boolean;
   importOriginInstanceId?: string;
@@ -123,7 +129,9 @@ export class EngineConfigurationsClient extends IntentStore<State> {
         unknownChecked: false,
         importPaths: {},
         authPath: undefined,
-        ...(!this.state.importUnknown ? { preview: undefined, importOriginInstanceId: undefined } : {}),
+        ...(!this.state.importUnknown
+          ? { preview: undefined, previewSource: undefined, importOriginInstanceId: undefined }
+          : {}),
         ...(this.state.authImport && !this.state.authImport.unknown
           ? {
               authImport: changed
@@ -181,6 +189,13 @@ export class EngineConfigurationsClient extends IntentStore<State> {
         ? { authImport: { ...this.state.authImport, path: value.codexAuth } }
         : {}),
     });
+  }
+  setNativePreview(preview: EngineImportPreview, source: PreviewSource) {
+    this.update({ preview, previewSource: { previewId: preview.id, ...source } });
+  }
+  cancelNativePreview() {
+    if (this.state.busy || this.state.importUnknown) return;
+    this.update({ preview: undefined, previewSource: undefined, error: undefined });
   }
   change(field: keyof Draft, value: string) {
     this.patch("draft", (v) => ({ ...v, [field]: value }));
@@ -451,6 +466,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
     else
       this.update({
         preview: undefined,
+        previewSource: undefined,
         importUnknown: false,
         tab: "manual",
         drafts: { ...this.state.drafts, [this.state.draft.id]: this.state.draft },
@@ -516,6 +532,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
             : {}),
           authImport: auth ? undefined : this.state.authImport,
           preview: auth ? this.state.preview : undefined,
+          previewSource: auth ? this.state.previewSource : undefined,
           importUnknown: false,
           notice: "原导入已确认，配置已删除；不会重新导入。",
         });
@@ -532,6 +549,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
     this.update({
       authImport: undefined,
       preview: undefined,
+      previewSource: undefined,
       importUnknown: false,
       ...(missing ? { draft: fresh() } : {}),
       notice: "已放弃此编辑，不撤销原提交；后续可继续只读核对原操作。",
@@ -558,6 +576,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
         draft,
         authImport: { id: info.configurationId, revision: 0, preview, unknown: true },
       });
-    } else this.update({ tab: "import", importEngine: info.engine, preview, importUnknown: true });
+    } else
+      this.update({ tab: "import", importEngine: info.engine, preview, previewSource: undefined, importUnknown: true });
   }
 }

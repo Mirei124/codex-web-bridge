@@ -136,6 +136,20 @@ it("excludes tool/policy configuration explicitly and sanitizes parser errors, U
   );
   expect(url.preview.endpointOrigin).toBeUndefined();
   expect(JSON.stringify(url.preview)).not.toContain("private-key");
+  for (const hostname of ["PrivateKey.example", "%50rivateKey.example"]) {
+    const host = parseNativeCodex(config.replace("http://127.0.0.1:4567/v1", `https://${hostname}/v1`), undefined, {
+      FIXTURE_KEY: "PrivateKey",
+    });
+    expect(host.preview).toMatchObject({ supported: false, endpointOrigin: undefined });
+    expect(JSON.stringify(host.preview)).not.toMatch(/privatekey/i);
+  }
+  const inline = parseNativeCodex(
+    config.replace('env_key="FIXTURE_KEY"', 'experimental_bearer_token="InlineFixtureBearer"'),
+    undefined,
+    {},
+  );
+  expect(inline.preview).toMatchObject({ supported: true, authentication: "bearer" });
+  expect(JSON.stringify(inline.preview)).not.toContain("InlineFixtureBearer");
 });
 it("fails closed on malformed private revisions or receipts without returning their values", async () => {
   const { service, source, directory } = await setup(),

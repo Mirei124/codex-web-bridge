@@ -91,7 +91,14 @@ export function parseNativeClaude(text: string): ParsedClaudeImport {
   const secrets = [values.ANTHROPIC_API_KEY, values.ANTHROPIC_AUTH_TOKEN, values.CLAUDE_CODE_OAUTH_TOKEN].filter(
     (value): value is string => typeof value === "string" && value.length > 0,
   );
-  if (secrets.some((secret) => model?.includes(secret) || (typeof baseUrl === "string" && baseUrl.includes(secret)))) {
+  if (
+    secrets.some(
+      (secret) =>
+        model?.includes(secret) ||
+        (typeof baseUrl === "string" && baseUrl.includes(secret)) ||
+        endpointOrigin?.toLowerCase().includes(secret.toLowerCase()),
+    )
+  ) {
     issues.push("模型或地址包含认证值，未回显对应字段。");
     endpointOrigin = undefined;
   }

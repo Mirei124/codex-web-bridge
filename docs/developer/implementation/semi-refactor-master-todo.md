@@ -4,7 +4,7 @@
 
 **当前批次**：按[交付工单](2026-11-24-workbench-delivery.md)的 1a–1d 推进，按[最新规格](../product/2026-11-24-confirmed-workbench.md)验收。下方 S/U/B 项保留已完成的技术基线和历史证据；S6 的授权界面改为全局待处理入口与会话内操作。
 
-首启子项的共享界面已复验，真实客户端验收与 1a 后续配置项继续跟踪。[开发进度与协作流程](2026-11-24-progress-and-collaboration.md)
+Dashboard 空配置首屏与原生导入预览、取消、确认已实测。下一项为共享配置和执行设备上的 CLI、模型检测；Electron 自有 Server 首启待复验。[开发进度与协作流程](2026-11-24-progress-and-collaboration.md)
 
 ## 总任务
 

@@ -832,7 +832,7 @@ it("imports remote native sources through dedicated grants, edits private profil
     engine: "codex",
     configSelectionId: source.selectionId,
   });
-  expect(preview.supported).toBe(true);
+  expect(preview).toMatchObject({ supported: true, authentication: "bearer" });
   expect(JSON.stringify(preview)).not.toContain(secret);
   expect(JSON.stringify(preview)).not.toContain("/private/route");
   expect(
@@ -923,6 +923,48 @@ it("imports remote native sources through dedicated grants, edits private profil
   expect(await readFile(configPath, "utf8")).toBe(config);
   expect(JSON.stringify(manager.runtimeOperations(f.hostId, f.instanceId))).not.toContain(secret);
   expect(JSON.stringify(manager.runtimeOperations(f.hostId, f.instanceId))).not.toContain("/private/route");
+});
+it("previews and confirms remote Claude Bearer using the public origin and no private credential", async () => {
+  const { manager, hostId, instanceId, root } = await setup();
+  const configPath = join(root, "settings.json");
+  const secret = "REMOTE_CLAUDE_PRIVATE_MARKER";
+  await writeFile(
+    configPath,
+    JSON.stringify({
+      model: "claude-fixture",
+      env: { ANTHROPIC_AUTH_TOKEN: secret, ANTHROPIC_BASE_URL: "http://127.0.0.1:4567/private/route" },
+    }),
+  );
+  const selected = await manager.selectEngineSource(hostId, instanceId, "claude-config", configPath);
+  const preview = await manager.previewEngineImport(hostId, instanceId, {
+    engine: "claude",
+    configSelectionId: selected.selectionId,
+  });
+  expect(preview).toMatchObject({
+    supported: true,
+    authentication: "bearer",
+    model: "claude-fixture",
+    endpointOrigin: "http://127.0.0.1:4567",
+  });
+  expect(await manager.runtimeProfiles(hostId, instanceId)).toEqual([]);
+  const result = await manager.mutateRuntime(hostId, instanceId, randomUUID(), "confirmEngineImport", {
+    engine: "claude",
+    previewId: preview.id,
+  });
+  expect(result.operation.state).toBe("accepted");
+  const receipt = await manager.runtimeEngineImportReceipt(hostId, instanceId, {
+    engine: "claude",
+    previewId: preview.id,
+  });
+  expect(receipt).toMatchObject({ state: "confirmed", configuration: { engine: "claude", authentication: "bearer" } });
+  const publicData = JSON.stringify({
+    preview,
+    result,
+    receipt,
+    profiles: await manager.runtimeProfiles(hostId, instanceId),
+  });
+  expect(publicData).not.toContain(secret);
+  expect(publicData).not.toContain("/private/route");
 });
 it.each(["lost", "malformed"])(
   "isolates native MCP purposes and persists original receipt indexes after a %s confirmation acknowledgement",

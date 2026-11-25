@@ -26,6 +26,18 @@ it("rebuilds public profile/preview/receipt DTOs and rejects full private endpoi
     key: "private",
   });
   expect(JSON.stringify(preview)).not.toContain("private");
+  expect(enginePreviewReply({ ...preview, authentication: "bearer", token: "private" })).toEqual({
+    ...preview,
+    authentication: "bearer",
+  });
+  expect(() =>
+    enginePreviewReply({ ...preview, endpointOrigin: "https://user:secret@api.example.test?key=secret" }),
+  ).toThrow();
+  expect(engineSummaryReply({ ...summary, engine: "claude", authentication: "bearer", key: "private" })).toEqual({
+    ...summary,
+    engine: "claude",
+    authentication: "bearer",
+  });
   expect(
     engineReceiptReply(
       {

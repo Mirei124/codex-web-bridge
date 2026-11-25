@@ -21,8 +21,10 @@ export function engineSummaryReply(value: unknown): EngineConfigurationSummary {
   const v = object(value);
   if (
     !["codex", "claude"].includes(v.engine as string) ||
-    !["api-key", "none", "chatgpt"].includes(v.authentication as string) ||
-    (v.engine === "claude" && (v.reasoningEffort !== undefined || v.authentication !== "api-key")) ||
+    !(v.engine === "claude" ? ["api-key", "bearer"] : ["api-key", "none", "chatgpt"]).includes(
+      v.authentication as string,
+    ) ||
+    (v.engine === "claude" && v.reasoningEffort !== undefined) ||
     (v.reasoningEffort !== undefined &&
       !["none", "minimal", "low", "medium", "high", "xhigh"].includes(v.reasoningEffort as string)) ||
     (v.needsReimport !== undefined && typeof v.needsReimport !== "boolean") ||
@@ -50,7 +52,7 @@ export function enginePreviewReply(value: unknown): EngineImportPreview {
   const v = object(value);
   if (
     typeof v.supported !== "boolean" ||
-    !["api-key", "none", "chatgpt", "missing", "unsupported"].includes(v.authentication as string)
+    !["api-key", "bearer", "none", "chatgpt", "missing", "unsupported"].includes(v.authentication as string)
   )
     bad();
   const messages = (x: unknown): string[] => {

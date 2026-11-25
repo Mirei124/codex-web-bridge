@@ -1,6 +1,7 @@
 import "./engine-configurations/styles.css";
 import SourceInput from "@douyinfe/semi-ui/lib/es/input";
 import SourceButton from "@douyinfe/semi-ui/lib/es/button";
+import { useRef } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -40,6 +41,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
     importEngine,
     authPath,
     preview,
+    previewSource,
     authImport,
     importUnknown,
     unknownDelete,
@@ -54,6 +56,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
     setImportEngine,
     setAuthPath,
     setPreview,
+    cancelNativePreview,
     setAuthImport,
     configPath,
     setConfigPath,
@@ -68,6 +71,8 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
     locked,
     originInstanceId,
   } = model;
+  const importSource = previewSource?.previewId === preview?.id ? previewSource : undefined;
+  const previewTrigger = useRef<HTMLButtonElement>(null);
   const previewLogin = async (path: string) => {
     if (!authImport || authImport.unknown) return;
     const intent = { id: authImport.id, revision: authImport.revision, path };
@@ -106,7 +111,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
           <p>当前执行设备的连接配置 · Codex 与 Claude</p>
         </div>
         <div className="form-actions">
-          <Badge variant="outline">{deviceLabel ? "执行设备保存" : "本机保存"}</Badge>
+          <Badge variant="outline">{deviceLabel ? "执行设备保存" : "主 Server 保存"}</Badge>
           <Button
             type="button"
             variant="outline"
@@ -623,6 +628,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 </div>
               )}
               <Button
+                ref={previewTrigger}
                 type="button"
                 variant="outline"
                 disabled={!configPath || busy || importUnknown || !ready}
@@ -630,6 +636,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   void operation(async () => {
                     const generation = client.sourceGeneration;
                     client.assertSourceGeneration(generation);
+                    setPreview(undefined);
                     const selected = await authorizeSource?.({
                       purpose: importEngine === "claude" ? "claude-config" : "codex-config",
                       path: configPath!,
@@ -652,7 +659,11 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                             ...(selectedAuth ? { authPath: selectedAuth } : {}),
                           });
                     client.assertSourceGeneration(generation);
-                    setPreview(preview);
+                    client.setNativePreview(preview, {
+                      deviceLabel: deviceLabel ?? "当前主 Server",
+                      configPath: selectedConfig,
+                      ...(importEngine === "codex" && selectedAuth ? { authPath: selectedAuth } : {}),
+                    });
                   })
                 }
               >
@@ -664,11 +675,25 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     {importUnknown ? "原确认待核对" : preview.supported ? "可以导入" : "当前无法导入"}
                   </PreviewHeading>
                   <dl>
+                    {importSource && (
+                      <>
+                        <dt>执行设备</dt>
+                        <dd>{importSource.deviceLabel}</dd>
+                        <dt>配置文件</dt>
+                        <dd>{importSource.configPath}</dd>
+                        {importEngine === "codex" && (
+                          <>
+                            <dt>认证文件</dt>
+                            <dd>{importSource.authPath ?? "未选择"}</dd>
+                          </>
+                        )}
+                      </>
+                    )}
                     <dt>模型</dt>
                     <dd>{preview.model ?? "未识别"}</dd>
                     <dt>接口站点</dt>
-                    <dd>{preview.endpointOrigin ?? "未识别"}</dd>
-                    <dt>认证</dt>
+                    <dd>{preview.endpointOrigin ?? "未显示"}</dd>
+                    <dt>认证类型</dt>
                     <dd>
                       {
                         {
@@ -683,11 +708,14 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     </dd>
                   </dl>
                   {preview.issues.length > 0 && (
-                    <ul>
-                      {preview.issues.map((value, index) => (
-                        <li key={index}>{value}</li>
-                      ))}
-                    </ul>
+                    <>
+                      <ExclusionsHeading>阻止导入的原因</ExclusionsHeading>
+                      <ul>
+                        {preview.issues.map((value, index) => (
+                          <li key={index}>{value}</li>
+                        ))}
+                      </ul>
+                    </>
                   )}
                   {preview.exclusions.length > 0 && (
                     <>
@@ -712,13 +740,28 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                       </Button>
                     </>
                   )}
-                  <Button
-                    type="button"
-                    disabled={!preview.supported || busy || !ready}
-                    onClick={() => void client.confirmImport()}
-                  >
-                    {busy ? "正在导入…" : importUnknown ? "核对导入结果" : "确认导入"}
-                  </Button>
+                  <div className="form-actions">
+                    {!importUnknown && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          cancelNativePreview();
+                          previewTrigger.current?.focus();
+                        }}
+                      >
+                        取消导入
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      disabled={!preview.supported || busy || !ready}
+                      onClick={() => void client.confirmImport()}
+                    >
+                      {busy ? "正在导入…" : importUnknown ? "核对导入结果" : "确认导入"}
+                    </Button>
+                  </div>
                 </section>
               )}
             </div>

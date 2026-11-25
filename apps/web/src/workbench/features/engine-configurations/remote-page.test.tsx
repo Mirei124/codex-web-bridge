@@ -1,5 +1,5 @@
 import { it, afterEach, expect, vi } from "vitest";
-import { act, render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { RemoteEngineConfigurations } from "./remote-page";
 import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../../test-bridge";
 afterEach(cleanup);
@@ -78,6 +78,13 @@ it("selects a remote native file through its purpose-specific picker and preview
   view.rerender(<RemoteEngineConfigurations {...props} active={false} />);
   view.rerender(<RemoteEngineConfigurations {...props} />);
   expect(screen.getByLabelText("Codex config.toml")).toHaveValue("/remote/native/config.toml");
+  const preview = screen.getByRole("region", { name: "导入预览" });
+  expect(preview).toHaveTextContent("执行设备");
+  expect(preview).toHaveTextContent("/remote/native/config.toml");
+  fireEvent.click(within(preview).getByRole("button", { name: "取消导入" }));
+  expect(preview).not.toBeInTheDocument();
+  expect(bridge.confirmRemoteEngineImport).not.toHaveBeenCalled();
+  expect(bridge.confirmCodexImport).not.toHaveBeenCalled();
 });
 
 it("recovers a previous runtime instance confirmation using only the currently connected service GET receipt", async () => {
