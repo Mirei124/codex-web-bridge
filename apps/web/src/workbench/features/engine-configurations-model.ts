@@ -46,6 +46,7 @@ export function useEngineConfigurationsModel({
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const {
     profiles,
+    copyAgentId,
     draft,
     tab,
     busy,
@@ -106,7 +107,8 @@ export function useEngineConfigurationsModel({
   const change = (field: keyof typeof draft, value: string) => client.change(field, value),
     select = (profile?: EngineConfigurationSummary) => client.select(profile),
     chooseEngine = (engine: Engine) => client.chooseEngine(engine);
-  const save = () => (uncertain ? client.checkUnknown() : client.save());
+  const save = (copyTo?: string, reviewedAgentIds?: readonly string[]) =>
+    uncertain ? client.checkUnknown() : client.save(copyTo, reviewedAgentIds);
   useEffect(() => {
     if (active && ready) void refresh().catch((failure) => setError(errorMessage(failure, "无法读取引擎配置")));
   }, [active, ready, client]);
@@ -127,6 +129,7 @@ export function useEngineConfigurationsModel({
     PreviewHeading,
     ExclusionsHeading,
     profiles,
+    copyAgentId,
     draft,
     tab,
     busy,

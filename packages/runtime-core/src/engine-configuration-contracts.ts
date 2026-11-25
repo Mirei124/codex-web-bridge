@@ -18,6 +18,7 @@ export interface EngineConfigurationSummary {
   readonly authentication: "api-key" | "bearer" | "none" | "chatgpt";
   readonly needsReimport?: boolean;
   readonly expiresAt?: number;
+  readonly boundAgents?: readonly { id: string; name?: string }[];
 }
 export interface EngineImportPreview {
   readonly id: string;
@@ -50,6 +51,32 @@ export interface EngineConfigurationUpdate {
   readonly baseUrl?: string;
   readonly reasoningEffort?: string;
   readonly authentication?: EngineAuthenticationInput;
+  readonly scope?: EngineConfigurationEditScope;
+}
+
+export type EngineConfigurationEditScope =
+  | { readonly kind: "shared"; readonly agentIds: readonly string[] }
+  | { readonly kind: "copy"; readonly id: string; readonly agentId: string };
+
+export function validEngineConfigurationEditScope(value: unknown): value is EngineConfigurationEditScope {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const scope = value as Record<string, unknown>;
+  const agentId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(id);
+  if (scope.kind === "shared")
+    return (
+      Object.keys(scope).sort().join(",") === "agentIds,kind" &&
+      Array.isArray(scope.agentIds) &&
+      scope.agentIds.length <= 10000 &&
+      scope.agentIds.every(agentId) &&
+      new Set(scope.agentIds).size === scope.agentIds.length
+    );
+  return (
+    scope.kind === "copy" &&
+    Object.keys(scope).sort().join(",") === "agentId,id,kind" &&
+    typeof scope.id === "string" &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(scope.id) &&
+    agentId(scope.agentId)
+  );
 }
 
 /** Historical confirmation proof; not_found does not prove a submitted request never ran. */

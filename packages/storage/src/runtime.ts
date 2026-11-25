@@ -218,10 +218,35 @@ export class RuntimeStorage {
       )
       .run(agentId, configurationId);
   }
+  replaceAgentEngineConfiguration(agentId: string, expectedId: string, configurationId: string): boolean {
+    return (
+      this.storage.db
+        .prepare(
+          "UPDATE runtime_agent_engine_configuration SET configuration_id=? WHERE agent_id=? AND configuration_id=?",
+        )
+        .run(configurationId, agentId, expectedId).changes === 1
+    );
+  }
   configurationBound(id: string): boolean {
     return !!this.storage.db
       .prepare("SELECT agent_id FROM runtime_agent_engine_configuration WHERE configuration_id=? LIMIT 1")
       .get(id);
+  }
+  configurationAgentIds(id: string): string[] {
+    return (
+      this.storage.db
+        .prepare(
+          "SELECT agent_id AS id FROM runtime_agent_engine_configuration WHERE configuration_id=? ORDER BY agent_id",
+        )
+        .all(id) as { id: string }[]
+    ).map((agent) => agent.id);
+  }
+  engineConfigurationBindings(): { agentId: string; configurationId: string }[] {
+    return this.storage.db
+      .prepare(
+        "SELECT agent_id AS agentId,configuration_id AS configurationId FROM runtime_agent_engine_configuration WHERE configuration_id IS NOT NULL ORDER BY agent_id",
+      )
+      .all() as { agentId: string; configurationId: string }[];
   }
   agentResources(agentId: string): AgentResourceSelection {
     const row = this.storage.db

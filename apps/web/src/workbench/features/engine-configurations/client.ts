@@ -77,6 +77,7 @@ interface State {
   profiles: EngineConfigurationSummary[];
   drafts: Record<string, Draft>;
   draft: Draft;
+  copyAgentId?: string;
   tab: "manual" | "import";
   busy: boolean;
   error?: string;
@@ -142,6 +143,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
         ...(changed
           ? {
               profiles: [],
+              copyAgentId: undefined,
               latest: undefined,
               ...(!this.locked() ? { draft: fresh(this.state.draft.engine), drafts: {} } : {}),
             }
@@ -201,8 +203,9 @@ export class EngineConfigurationsClient extends IntentStore<State> {
     this.patch("draft", (v) => ({ ...v, [field]: value }));
     this.update({ notice: undefined });
   }
-  select(profile?: EngineConfigurationSummary) {
+  select(profile?: EngineConfigurationSummary, copyAgentId?: string) {
     if (this.state.busy || this.locked()) return;
+    this.update({ copyAgentId });
     const { draft, drafts } = this.state;
     if (profile?.id === draft.id || (!profile && draft.revision === undefined)) return;
     this.update({
@@ -268,13 +271,25 @@ export class EngineConfigurationsClient extends IntentStore<State> {
       this.update({ busy: false });
     }
   }
-  async save() {
+  async save(copyAgentId?: string, reviewedAgentIds?: readonly string[]) {
     if (intentBlocked(this.state.busy, this.locked()) || this.state.latest) return;
     const submitted = { ...this.state.draft },
       version = this.draftVersion,
       generation = this.sourceGeneration,
       originInstanceId = this.sourceInstance,
-      chatgpt = this.state.profiles.find((v) => v.id === submitted.id)?.authentication === "chatgpt";
+      profile = this.state.profiles.find((v) => v.id === submitted.id),
+      chatgpt = profile?.authentication === "chatgpt";
+    if (
+      copyAgentId &&
+      (submitted.revision === undefined || !profile?.boundAgents?.some((agent) => agent.id === copyAgentId))
+    )
+      return;
+    const reviewed = reviewedAgentIds ?? profile?.boundAgents?.map((agent) => agent.id);
+    const scope = copyAgentId
+      ? { kind: "copy" as const, agentId: copyAgentId, id: randomId() }
+      : reviewed === undefined
+        ? undefined
+        : { kind: "shared" as const, agentIds: reviewed };
     const authentication =
       chatgpt || submitted.auth === "keep"
         ? undefined
@@ -301,6 +316,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
             baseUrl: chatgpt ? undefined : submitted.baseUrl || undefined,
             ...(submitted.engine === "codex" ? { reasoningEffort: submitted.effort || undefined } : {}),
             authentication,
+            ...(scope ? { scope } : {}),
           };
     await this.operation(async () => {
       let result: EngineConfigurationSummary;
@@ -311,7 +327,11 @@ export class EngineConfigurationsClient extends IntentStore<State> {
             : await this.bridge.createEngineConfiguration(payload);
         if (generation !== this.sourceGeneration)
           throw Error("原实例保存已返回，当前执行设备已变化；请核对原实例记录，不会写入当前编辑。");
-        if (result.id !== submitted.id || result.engine !== submitted.engine)
+        if (
+          result.id !== (scope?.kind === "copy" ? scope.id : submitted.id) ||
+          result.engine !== submitted.engine ||
+          (scope?.kind === "copy" && (result.boundAgents?.length !== 1 || result.boundAgents[0]?.id !== scope.agentId))
+        )
           throw Error("保存回执与原配置身份不一致。");
       } catch (error) {
         if (generation !== this.sourceGeneration || !knownRejection(error))
@@ -340,12 +360,21 @@ export class EngineConfigurationsClient extends IntentStore<State> {
           if (current[field] !== submitted[field]) Object.assign(saved, { [field]: current[field] });
       }
       if (current.id === submitted.id && current.key !== submitted.key) saved.auth = current.auth;
-      if (current.id === submitted.id) this.update({ draft: saved, latest: undefined });
+      if (current.id === submitted.id)
+        this.update({
+          draft: saved,
+          latest: undefined,
+          ...(scope?.kind === "copy" ? { drafts: this.withoutDraft(submitted.id), copyAgentId: undefined } : {}),
+        });
       else this.update({ drafts: { ...this.state.drafts, [submitted.id]: base } });
       this.update({
         uncertain: undefined,
         notice:
-          this.draftVersion === version ? "已保存，下一轮执行使用新配置。" : "已保存提交时的配置，当前还有未保存修改。",
+          scope?.kind === "copy"
+            ? "副本已保存并仅绑定所选 Agent，原配置保持不变。"
+            : this.draftVersion === version
+              ? "已保存，下一轮执行使用新配置。"
+              : "已保存提交时的配置，当前还有未保存修改。",
       });
       this.onChanged();
       await this.refresh();
@@ -383,8 +412,24 @@ export class EngineConfigurationsClient extends IntentStore<State> {
     if (!this.state.uncertain && !this.state.unknownDelete) return;
     const generation = this.sourceGeneration;
     await this.operation(async () => {
-      await this.refresh();
+      const values = await this.refresh();
       this.assertSourceGeneration(generation);
+      const submitted = this.state.uncertain;
+      if (submitted && "scope" in submitted && submitted.scope?.kind === "copy") {
+        if (this.sourceInstance !== this.state.writeOriginInstanceId)
+          throw Error("请回到原执行设备核对副本配置及 Agent 绑定。");
+        const { id, agentId } = submitted.scope;
+        const copy = values.find((profile) => profile.id === id);
+        this.update({
+          unknownChecked: true,
+          notice: !copy
+            ? "当前公开列表未找到原副本，本次核对未重发保存。"
+            : copy.boundAgents?.some((agent) => agent.id === agentId)
+              ? "已找到原副本，目标 Agent 当前绑定该副本。"
+              : "已找到原副本，目标 Agent 当前未绑定该副本。可到 Agent 连接配置核对并重新选择。",
+        });
+        return;
+      }
       this.update({
         unknownChecked: true,
         notice: `已读取当前实例 ${this.sourceInstance ?? "未标识"} 的公开列表；原操作属于 ${this.state.writeOriginInstanceId ?? "原执行设备"}。当前列表不能证明原实例的私密保存/删除结果，仅可明确放弃此编辑，不会撤销或重发。`,

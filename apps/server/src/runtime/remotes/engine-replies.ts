@@ -31,6 +31,17 @@ export function engineSummaryReply(value: unknown): EngineConfigurationSummary {
     (v.expiresAt !== undefined && (!Number.isSafeInteger(v.expiresAt) || (v.expiresAt as number) <= 0))
   )
     bad();
+  let boundAgents: EngineConfigurationSummary["boundAgents"];
+  if (v.boundAgents !== undefined) {
+    if (!Array.isArray(v.boundAgents) || v.boundAgents.length > 10000) return bad();
+    boundAgents = v.boundAgents.map((entry) => {
+      const agent = object(entry);
+      const id = string(agent.id, 100);
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return bad();
+      return { id, ...(agent.name === undefined ? {} : { name: string(agent.name, 100) }) };
+    });
+    if (new Set(boundAgents.map((agent) => agent.id)).size !== boundAgents.length) return bad();
+  }
   return {
     id: id(v.id),
     revision: revision(v.revision),
@@ -42,6 +53,7 @@ export function engineSummaryReply(value: unknown): EngineConfigurationSummary {
     ...(v.reasoningEffort === undefined ? {} : { reasoningEffort: v.reasoningEffort as string }),
     ...(v.needsReimport === undefined ? {} : { needsReimport: v.needsReimport as boolean }),
     ...(v.expiresAt === undefined ? {} : { expiresAt: v.expiresAt as number }),
+    ...(boundAgents === undefined ? {} : { boundAgents }),
   };
 }
 export function engineSummariesReply(value: unknown) {

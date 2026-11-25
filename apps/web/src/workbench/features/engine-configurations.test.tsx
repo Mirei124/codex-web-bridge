@@ -15,6 +15,7 @@ const summary: EngineConfigurationSummary = {
   endpointOrigin: "https://provider.example",
   authentication: "api-key",
   reasoningEffort: "high",
+  boundAgents: [],
 };
 const setup = () => {
   const { bridge } = makeBridge();
@@ -68,6 +69,88 @@ it("retains the editable draft on known rejection, preserves private URL/key on 
   });
   fireEvent.click(screen.getByRole("button", { name: "已比较，保留草稿" }));
   expect(screen.getByRole("button", { name: "保存配置" })).toBeEnabled();
+});
+it("shows shared impact and independently edits a private copy for the selected bound Agent", async () => {
+  const binding = [
+      { id: "a", name: "助理甲" },
+      { id: "b", name: "助理乙" },
+    ],
+    bridge = setup();
+  let profiles = [{ ...summary, boundAgents: binding }];
+  bridge.engineConfigurations.mockImplementation(async () => profiles);
+  bridge.updateEngineConfiguration.mockImplementation(async (input) => {
+    const scope = input.scope;
+    if (scope?.kind === "shared") {
+      const current = profiles.find((profile) => profile.id === input.id)!;
+      const updated = { ...current, revision: current.revision + 1, model: input.model };
+      profiles = profiles.map((profile) => (profile.id === updated.id ? updated : profile));
+      return updated;
+    }
+    if (scope?.kind !== "copy") throw Error("expected an explicit scope");
+    const target = binding.find((agent) => agent.id === scope.agentId)!;
+    const copy = { ...summary, id: scope.id, name: input.name, model: input.model, boundAgents: [target] };
+    profiles = profiles
+      .map((profile) => ({
+        ...profile,
+        boundAgents: profile.boundAgents.filter((agent) => agent.id !== target.id),
+      }))
+      .concat(copy);
+    return copy;
+  });
+  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: /工作连接 model-a/ }));
+  expect(screen.getByRole("region", { name: "配置修改范围" })).toHaveTextContent("助理甲（a）");
+  expect(screen.getByRole("region", { name: "配置修改范围" })).toHaveTextContent("助理乙（b）");
+  expect(screen.getByRole("button", { name: "更新共享配置" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "复制并仅绑定此 Agent" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("模型"), { target: { value: "model-shared" } });
+  fireEvent.click(screen.getByRole("button", { name: "更新共享配置" }));
+  await screen.findByText("已保存，下一轮执行使用新配置。");
+  expect(bridge.updateEngineConfiguration).toHaveBeenCalledWith(
+    expect.objectContaining({
+      expectedRevision: 1,
+      model: "model-shared",
+      scope: { kind: "shared", agentIds: ["a", "b"] },
+    }),
+  );
+  fireEvent.change(screen.getByLabelText("副本仅绑定到"), { target: { value: "a" } });
+  fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "独立连接" } });
+  fireEvent.change(screen.getByLabelText("模型"), { target: { value: "model-copy" } });
+  fireEvent.click(screen.getByRole("button", { name: "复制并仅绑定此 Agent" }));
+  await screen.findByText("副本已保存并仅绑定所选 Agent，原配置保持不变。");
+  expect(bridge.updateEngineConfiguration).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: summary.id,
+      expectedRevision: 2,
+      name: "独立连接",
+      scope: { kind: "copy", id: expect.any(String), agentId: "a" },
+    }),
+  );
+  expect(screen.getByRole("region", { name: "配置修改范围" })).toHaveTextContent("助理甲（a）");
+  expect(screen.getByRole("region", { name: "配置修改范围" })).not.toHaveTextContent("助理乙（b）");
+  fireEvent.change(screen.getByLabelText("模型"), { target: { value: "model-copy-edited" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+  await screen.findByText("已保存，下一轮执行使用新配置。");
+  expect(profiles.find((profile) => profile.id === summary.id)).toMatchObject({
+    model: "model-shared",
+    boundAgents: [binding[1]],
+  });
+  expect(profiles.find((profile) => profile.id !== summary.id)).toMatchObject({
+    model: "model-copy-edited",
+    boundAgents: [binding[0]],
+  });
+});
+it("starts an Agent-scoped edit from the saved binding", async () => {
+  const agent = { id: "bound-agent", engine: "codex", name: "已绑定助理" } as const;
+  const { bridge } = makeBridge({ ...emptySnapshot(), agents: [agent] });
+  bridge.engineConfigurations.mockResolvedValue([{ ...summary, boundAgents: [{ id: agent.id, name: agent.name }] }]);
+  bridge.agentEngineConfiguration.mockResolvedValue({ agentId: agent.id, configurationId: summary.id });
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent 配置" }));
+  fireEvent.click(await screen.findByRole("button", { name: "编辑已绑定配置" }));
+  expect(await screen.findByLabelText("副本仅绑定到")).toHaveValue(agent.id);
+  expect(screen.getByRole("button", { name: "复制并仅绑定此 Agent" })).toBeEnabled();
+  expect(bridge.updateEngineConfiguration).not.toHaveBeenCalled();
 });
 it("allows editable paths with picker selection, shows unsupported preview, and keeps drafts across central navigation", async () => {
   const bridge = setup();

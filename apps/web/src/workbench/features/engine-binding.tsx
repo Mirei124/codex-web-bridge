@@ -11,6 +11,7 @@ export function EngineBinding({
   engine = "codex",
   ready,
   onManage,
+  onEditProfile,
   onBound,
   drafts,
 }: {
@@ -19,6 +20,7 @@ export function EngineBinding({
   engine?: string;
   ready: boolean;
   onManage: () => void;
+  onEditProfile?: (profile: EngineConfigurationSummary) => void;
   onBound: () => void;
   drafts: BindingDrafts;
 }) {
@@ -29,6 +31,7 @@ export function EngineBinding({
     [busy, setBusy] = useState(false),
     [loaded, setLoaded] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const boundProfile = profiles.find((profile) => profile.id === saved);
   const generation = useRef(0);
   useEffect(() => {
     const current = ++generation.current;
@@ -121,6 +124,16 @@ export function EngineBinding({
         <Button type="button" variant="outline" onClick={onManage}>
           管理引擎配置
         </Button>
+        {onEditProfile && boundProfile && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!ready || !loaded || busy}
+            onClick={() => onEditProfile(boundProfile)}
+          >
+            编辑已绑定配置
+          </Button>
+        )}
       </div>
     </form>
   );

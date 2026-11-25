@@ -101,6 +101,7 @@ export class RemoteEngineConfigurationsAdapter {
         this.read(() => devices.bridge.remoteEngineImportReceipt({ ...this.target, ...input })),
     };
     this.configurations = new EngineConfigurationsClient(bridge);
+    this.configurations.connectSource({ status: "ready", instanceId: target.instanceId });
   }
   defaults() {
     return this.read(() => this.devices.bridge.remoteWorkbenchPreferences(this.target));

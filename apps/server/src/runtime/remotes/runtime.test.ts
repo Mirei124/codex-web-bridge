@@ -966,6 +966,55 @@ it("previews and confirms remote Claude Bearer using the public origin and no pr
   expect(publicData).not.toContain(secret);
   expect(publicData).not.toContain("/private/route");
 });
+it("routes a scoped remote copy to the new profile and returns its single Agent binding", async () => {
+  const { manager, service, hostId, instanceId } = await setup();
+  const id = randomUUID(),
+    copyId = randomUUID();
+  service.createAgent({ id: "one", engine: "codex", name: "One" });
+  service.createAgent({ id: "two", engine: "codex", name: "Two" });
+  service.engineConfigurations.create({
+    id,
+    name: "shared",
+    model: "original",
+    baseUrl: "https://example.test/private",
+    authentication: { kind: "api-key", key: "only-in-vault" },
+  });
+  service.setAgentConfiguration("one", id);
+  service.setAgentConfiguration("two", id);
+  expect(await manager.runtimeProfiles(hostId, instanceId)).toMatchObject([
+    {
+      id,
+      boundAgents: [
+        { id: "one", name: "One" },
+        { id: "two", name: "Two" },
+      ],
+    },
+  ]);
+  const outcome = await manager.mutateRuntime(
+    hostId,
+    instanceId,
+    randomUUID(),
+    "updateEngineConfiguration",
+    {
+      engine: "codex",
+      patch: {
+        expectedRevision: 1,
+        name: "Private copy",
+        model: "edited",
+        scope: { kind: "copy", id: copyId, agentId: "one" },
+      },
+    },
+    id,
+  );
+  expect(outcome.operation).toMatchObject({ state: "accepted", target: copyId });
+  const profiles = await manager.runtimeProfiles(hostId, instanceId);
+  expect(profiles.find((value) => value.id === copyId)).toMatchObject({
+    model: "edited",
+    boundAgents: [{ id: "one" }],
+  });
+  expect(profiles.find((value) => value.id === id)).toMatchObject({ model: "original", boundAgents: [{ id: "two" }] });
+  expect(JSON.stringify({ outcome, profiles })).not.toMatch(/only-in-vault|example\.test\/private/);
+});
 it.each(["lost", "malformed"])(
   "isolates native MCP purposes and persists original receipt indexes after a %s confirmation acknowledgement",
   async (fault) => {

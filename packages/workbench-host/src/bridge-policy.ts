@@ -1,4 +1,4 @@
-import { isKnowledgeDocumentId } from "@cwb/runtime-core";
+import { isKnowledgeDocumentId, validEngineConfigurationEditScope } from "@cwb/runtime-core";
 import type { EngineConfigurationInput, EngineConfigurationUpdate } from "@cwb/runtime-core";
 import type { NativeResponse } from "@cwb/desktop-contracts";
 
@@ -283,7 +283,7 @@ export function engineConfigurationInput(
     "baseUrl",
     "reasoningEffort",
     "authentication",
-    ...(editing ? ["expectedRevision"] : []),
+    ...(editing ? ["expectedRevision", "scope"] : []),
   ]);
   const id = engineConfigurationId(input.id);
   if (input.engine !== undefined && input.engine !== "codex" && input.engine !== "claude")
@@ -356,7 +356,10 @@ export function engineConfigurationInput(
   if (editing) {
     if (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 1)
       throw new DesktopValidationError("配置版本无效。");
-    return { ...fields, expectedRevision: input.expectedRevision as number };
+    const scope = input.scope;
+    if (scope !== undefined && !validEngineConfigurationEditScope(scope))
+      throw new DesktopValidationError("配置修改范围无效。");
+    return { ...fields, expectedRevision: input.expectedRevision as number, ...(scope ? { scope } : {}) };
   }
   return { ...fields, baseUrl: input.baseUrl as string, authentication: authentication! };
 }

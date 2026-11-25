@@ -3,6 +3,8 @@ import type { FastifyInstance } from "fastify";
 import type { RuntimeService } from "../service.js";
 import { EngineConfigurationError } from "./types.js";
 import type { CodexConfiguration, ClaudeConfiguration } from "./types.js";
+import { validEngineConfigurationEditScope, type EngineConfigurationEditScope } from "@cwb/runtime-core";
+import { editEngineConfiguration, engineConfigurationsWithBindings } from "./scope.js";
 const uuid = { type: "string", pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" };
 const object = (properties: object, required: string[]) => ({
   type: "object",
@@ -40,7 +42,7 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
               ? ["configurationId"]
               : /^\/engine-configurations\/(codex|claude)$/.test(path)
                 ? ["id", ...Object.keys(fields)]
-                : ["expectedRevision", ...Object.keys(fields)];
+                : ["expectedRevision", "scope", ...Object.keys(fields)];
     if (
       path.startsWith("/engine-configurations/claude") &&
       (Object.hasOwn(body, "reasoningEffort") || Object.hasOwn(body, "authPath"))
@@ -48,6 +50,8 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
       throw new EngineConfigurationError("Claude 首阶段不支持该配置字段。", 400);
     if (Object.keys(body).some((key) => !allowed.includes(key)))
       throw new EngineConfigurationError("配置请求包含不支持的字段，未忽略或应用。", 400);
+    if (Object.hasOwn(body, "scope") && !validEngineConfigurationEditScope(body.scope))
+      throw new EngineConfigurationError("配置修改范围无效。", 400);
     if (
       body.authentication &&
       typeof body.authentication === "object" &&
@@ -145,9 +149,9 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
     "/engine-configurations",
     { schema: { querystring: object({ engine: { type: "string", enum: ["codex", "claude"] } }, []) } },
     async (request) =>
-      service.engineConfigurations
-        .list()
-        .filter((value) => !request.query.engine || value.engine === request.query.engine),
+      engineConfigurationsWithBindings(service).filter(
+        (value) => !request.query.engine || value.engine === request.query.engine,
+      ),
   );
   for (const engine of ["codex", "claude"] as const) {
     const { reasoningEffort, ...commonFields } = fields;
@@ -202,23 +206,20 @@ export function registerEngineConfigurationApi(app: FastifyInstance, service: Ru
         baseUrl?: string;
         expectedRevision: number;
         authentication?: Input["authentication"];
+        scope?: EngineConfigurationEditScope;
       };
     }>(
       `${prefix}/:id`,
       {
         schema: {
           params: object({ id: uuid }, ["id"]),
-          body: object({ ...properties, expectedRevision: { type: "integer", minimum: 1 } }, [
-            "expectedRevision",
-            "name",
-            "model",
-          ]),
+          body: object(
+            { ...properties, scope: { type: "object" }, expectedRevision: { type: "integer", minimum: 1 } },
+            ["expectedRevision", "name", "model"],
+          ),
         },
       },
-      async (request) =>
-        service.mutateEngineConfiguration(() =>
-          service.engineConfigurations.update(request.params.id, request.body, engine),
-        ),
+      async (request) => editEngineConfiguration(service, request.params.id, request.body, engine),
     );
     app.delete<{ Params: { id: string } }>(
       `${prefix}/:id`,

@@ -368,6 +368,13 @@ export function WorkbenchContent({
                 ready={ready}
                 drafts={bindingDrafts.current}
                 onManage={() => page("engine-configurations")}
+                onEditProfile={(profile) => {
+                  if (!engineConfigurationsClient.locked()) {
+                    engineConfigurationsClient.select(profile, agent.id);
+                    engineConfigurationsClient.patch("tab", "manual");
+                  }
+                  page("engine-configurations");
+                }}
                 onBound={configurationChanged}
               />
               <AgentResources agentId={agent.id} ready={ready} onManage={() => page("resources")} />

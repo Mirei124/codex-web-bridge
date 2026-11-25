@@ -269,6 +269,81 @@ it("rejects old application databases without falling back to a native home", as
   ).toThrow("旧版应用数据不兼容");
 });
 
+it("checks reviewed sharing and source binding, then copies private settings for only one Agent", async () => {
+  const { post, createAgent, createProfile, service } = await setup();
+  const secret = "fixture-shared-private-key",
+    id = await createProfile(secret),
+    copyId = randomUUID(),
+    path = `/engine-configurations/codex/${id}`,
+    shared = {
+      expectedRevision: 1,
+      name: "共享配置",
+      model: "updated-model",
+      scope: { kind: "shared", agentIds: ["a", "b"] },
+    };
+  await createAgent("a", id);
+  await createAgent("b", id);
+  await createAgent("c", id);
+  expect((await post(path, { ...shared, scope: { kind: "shared", agentIds: ["a", "a"] } })).statusCode).toBe(400);
+  expect((await post(path, shared)).statusCode).toBe(409);
+  expect(service.engineConfigurations.list()[0]?.revision).toBe(1);
+  await post("/agents/c/engine-configuration", { configurationId: null });
+  expect((await post(path, shared)).json()).toMatchObject({
+    revision: 2,
+    model: "updated-model",
+    boundAgents: [{ id: "a" }, { id: "b" }],
+  });
+  const copy = {
+    expectedRevision: 2,
+    name: "副本",
+    model: "private-model",
+    scope: { kind: "copy", id: copyId, agentId: "a" },
+  };
+  await post("/agents/a/engine-configuration", { configurationId: null });
+  expect((await post(path, copy)).statusCode).toBe(409);
+  expect(service.engineConfigurations.list()).toHaveLength(1);
+  await post("/agents/a/engine-configuration", { configurationId: id });
+  const accepted = await post(path, copy);
+  expect(accepted.statusCode).toBe(200);
+  expect(accepted.json()).toMatchObject({ id: copyId, revision: 1, boundAgents: [{ id: "a" }] });
+  expect(accepted.body).not.toContain(secret);
+  expect(service.engineConfigurations.store.resolve(copyId, 1)).toMatchObject({
+    baseUrl: service.engineConfigurations.store.resolve(id, 2).baseUrl,
+    authentication: { kind: "api-key", key: secret },
+  });
+  expect(service.getAgentConfiguration("a").configurationId).toBe(copyId);
+  expect(service.getAgentConfiguration("b").configurationId).toBe(id);
+  expect(service.engineConfigurations.store.resolve(id, 2).model).toBe("updated-model");
+  expect((await post(path, copy)).statusCode).toBe(409);
+  expect(service.engineConfigurations.list()).toHaveLength(2);
+});
+
+it("keeps a partial copy inspectable by its original ID if the binding write fails", async () => {
+  const { app, headers, post, createAgent, createProfile, service, store } = await setup();
+  const id = await createProfile("partial-copy-fixture-key"),
+    copyId = randomUUID();
+  await createAgent("a", id);
+  vi.spyOn(store, "replaceAgentEngineConfiguration").mockImplementationOnce(() => {
+    throw Error("fixture binding write failed");
+  });
+  const result = await post(`/engine-configurations/codex/${id}`, {
+    expectedRevision: 1,
+    name: "待核对副本",
+    model: "model-copy",
+    scope: { kind: "copy", id: copyId, agentId: "a" },
+  });
+  expect(result.statusCode).toBe(500);
+  const list = await app.inject({ method: "GET", url: "/engine-configurations", headers });
+  expect(list.json()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id, boundAgents: [{ id: "a" }] }),
+      expect.objectContaining({ id: copyId, boundAgents: [] }),
+    ]),
+  );
+  expect(list.body).not.toContain("partial-copy-fixture-key");
+  expect(service.getAgentConfiguration("a").configurationId).toBe(id);
+});
+
 it("exposes safe ChatGPT auth import/update over HTTP and rejects expired auth before native/model launch", async () => {
   const f = await setup(),
     configPath = join(f.directory, "source.toml"),

@@ -16,6 +16,11 @@ export interface NativeImportSource {
   readonly configPath: string;
   readonly authPath?: string;
 }
+type EditInput = Omit<CodexConfiguration, "id" | "revision" | "engine" | "authentication" | "baseUrl"> & {
+  baseUrl?: string;
+  expectedRevision: number;
+  authentication?: CodexConfiguration["authentication"] | ClaudeConfiguration["authentication"];
+};
 interface Preview {
   engine: "codex" | "claude";
   source: NativeImportSource;
@@ -47,32 +52,29 @@ export class EngineConfigurationService {
   ): ConfigurationSummary {
     return this.store.save({ ...input, engine, revision: 1 } as Parameters<EngineConfigurationStore["save"]>[0]);
   }
-  update(
-    id: string,
-    input: Omit<CodexConfiguration, "id" | "revision" | "engine" | "authentication" | "baseUrl"> & {
-      baseUrl?: string;
-      expectedRevision: number;
-      authentication?: CodexConfiguration["authentication"] | ClaudeConfiguration["authentication"];
-    },
-    engine: "codex" | "claude" = "codex",
-  ): ConfigurationSummary {
+  update(id: string, input: EditInput, engine: "codex" | "claude" = "codex"): ConfigurationSummary {
+    const edited = this.editedConfiguration(id, input, engine);
+    return this.store.save(edited, input.expectedRevision);
+  }
+  copy(id: string, copyId: string, input: EditInput, engine: "codex" | "claude"): ConfigurationSummary {
+    const edited = this.editedConfiguration(id, input, engine);
+    return this.store.save({ ...edited, id: copyId, revision: 1 });
+  }
+  private editedConfiguration(id: string, input: EditInput, engine: "codex" | "claude") {
     const current = this.store.list().find((value) => value.id === id);
     if (!current || current.engine !== engine) throw new EngineConfigurationError("配置不存在或引擎不匹配。", 404);
     if (current.revision !== input.expectedRevision)
       throw new EngineConfigurationError("配置已变化，请重新读取后保存。", 409);
     const old = this.store.resolve(id, current.revision);
     const { expectedRevision, ...fields } = input;
-    return this.store.save(
-      {
-        ...fields,
-        id,
-        engine,
-        revision: expectedRevision + 1,
-        authentication: fields.authentication ?? old.authentication,
-        baseUrl: fields.baseUrl ?? old.baseUrl,
-      } as Parameters<EngineConfigurationStore["save"]>[0],
-      expectedRevision,
-    );
+    return {
+      ...fields,
+      id,
+      engine,
+      revision: expectedRevision + 1,
+      authentication: fields.authentication ?? old.authentication,
+      baseUrl: fields.baseUrl ?? old.baseUrl,
+    } as Parameters<EngineConfigurationStore["save"]>[0];
   }
   remove(id: string): void {
     this.beforeDelete(id);

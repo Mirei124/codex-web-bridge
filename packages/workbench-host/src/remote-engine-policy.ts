@@ -90,6 +90,7 @@ export function remoteEngineInput<K extends Names>(value: unknown, kind: K): Par
       "baseUrl",
       "reasoningEffort",
       "authentication",
+      "scope",
     ]);
     const checked = engineConfigurationInput({ ...patch, id: result.configurationId, engine: engine(v.engine) }, true);
     const { id, engine: configuredEngine, ...body } = checked;

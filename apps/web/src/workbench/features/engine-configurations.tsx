@@ -30,6 +30,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
     PreviewHeading,
     ExclusionsHeading,
     profiles,
+    copyAgentId,
     draft,
     tab,
     busy,
@@ -72,6 +73,8 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
     originInstanceId,
   } = model;
   const importSource = previewSource?.previewId === preview?.id ? previewSource : undefined;
+  const boundAgents = draft.revision === undefined ? undefined : current?.boundAgents;
+  const copyTarget = boundAgents?.find((agent) => agent.id === copyAgentId);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const previewLogin = async (path: string) => {
     if (!authImport || authImport.unknown) return;
@@ -194,7 +197,14 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
               aria-label={draft.revision === undefined ? "新建引擎配置" : "编辑引擎配置"}
               onSubmit={(event) => {
                 event.preventDefault();
-                void save();
+                if (!uncertain && draft.revision !== undefined && !boundAgents) return;
+                if (((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "copy") {
+                  if (copyTarget) void save(copyTarget.id);
+                } else
+                  void save(
+                    undefined,
+                    boundAgents?.map((agent) => agent.id),
+                  );
               }}
             >
               <Subheading>{draft.revision === undefined ? "新建配置" : (current?.name ?? "编辑配置")}</Subheading>
@@ -498,13 +508,70 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   </Button>
                 </div>
               )}
+              {boundAgents && (
+                <section className="engine-conflict" aria-label="配置修改范围">
+                  <PreviewHeading>更新共享配置影响的 Agent</PreviewHeading>
+                  {boundAgents.length ? (
+                    <ul>
+                      {boundAgents.map((agent) => (
+                        <li key={agent.id}>{agent.name ? `${agent.name}（${agent.id}）` : agent.id}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>当前没有 Agent 绑定此配置。</p>
+                  )}
+                  {boundAgents.length > 0 && (
+                    <div className="field">
+                      <Label htmlFor={`${prefix}-copy-agent`}>副本仅绑定到</Label>
+                      <select
+                        id={`${prefix}-copy-agent`}
+                        disabled={locked || !ready || !!latest}
+                        value={copyTarget?.id ?? ""}
+                        onChange={(event) => client.patch("copyAgentId", event.target.value || undefined)}
+                      >
+                        <option value="">选择当前绑定的 Agent</option>
+                        {boundAgents.map((agent) => (
+                          <option key={agent.id} value={agent.id}>
+                            {agent.name ? `${agent.name}（${agent.id}）` : agent.id}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </section>
+              )}
+              {draft.revision !== undefined && !boundAgents && !uncertain && (
+                <p role="status">尚未取得此配置的 Agent 绑定范围，请重新读取，或更新执行设备的 Server 后再编辑。</p>
+              )}
               <div className="form-actions">
                 <Button
                   type="submit"
-                  disabled={busy || !!authImport?.unknown || !ready || (!uncertain && !!latest) || !!unknownDelete}
+                  disabled={
+                    busy ||
+                    !!authImport?.unknown ||
+                    !ready ||
+                    !!unknownDelete ||
+                    (!uncertain && (!!latest || (draft.revision !== undefined && !boundAgents)))
+                  }
                 >
-                  {busy ? "正在保存…" : uncertain ? "核对保存结果" : "保存配置"}
+                  {busy
+                    ? "正在保存…"
+                    : uncertain
+                      ? "核对保存结果"
+                      : (boundAgents?.length ?? 0) > 1
+                        ? "更新共享配置"
+                        : "保存配置"}
                 </Button>
+                {!!boundAgents?.length && (
+                  <Button
+                    type="submit"
+                    value="copy"
+                    variant="outline"
+                    disabled={locked || !ready || !!latest || !copyTarget}
+                  >
+                    复制并仅绑定此 Agent
+                  </Button>
+                )}
                 {draft.revision !== undefined && (
                   <Button
                     type="button"

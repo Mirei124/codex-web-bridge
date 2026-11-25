@@ -1,4 +1,5 @@
 import type { RemoteAction } from "@cwb/runtime-core";
+import { validEngineConfigurationEditScope } from "@cwb/runtime-core";
 import { record, uuid, RemoteError } from "./types.js";
 import { engineSummaryReply } from "./engine-replies.js";
 const invalid = (): never => {
@@ -20,8 +21,22 @@ export function engineNativeAction(action: RemoteAction, input: unknown, paramet
   if (action === "updateEngineConfiguration") {
     const v = object(input, ["engine", "patch"]),
       kind = engine(v.engine),
-      patch = object(v.patch, ["expectedRevision", "name", "model", "baseUrl", "reasoningEffort", "authentication"]);
-    return { path: `/engine-configurations/${kind}/${id(parameter)}`, body: patch, target: parameter! };
+      patch = object(v.patch, [
+        "expectedRevision",
+        "name",
+        "model",
+        "baseUrl",
+        "reasoningEffort",
+        "authentication",
+        "scope",
+      ]);
+    const scope = patch.scope;
+    if (scope !== undefined && !validEngineConfigurationEditScope(scope)) return invalid();
+    return {
+      path: `/engine-configurations/${kind}/${id(parameter)}`,
+      body: patch,
+      target: scope?.kind === "copy" ? scope.id : parameter!,
+    };
   }
   if (action === "removeEngineConfiguration") {
     const v = object(input, ["engine"]);
