@@ -844,6 +844,16 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     const { id, engine = "codex", ...body } = input;
     return this.call("POST", `/engine-configurations/${engine}/${encodeURIComponent(id)}`, body);
   }
+  engineDiagnostics(
+    input: Parameters<DesktopBridge["engineDiagnostics"]>[0],
+  ): ReturnType<DesktopBridge["engineDiagnostics"]> {
+    const { target, command } = input;
+    if (!target) return this.call(command ? "POST" : "GET", "/engine-diagnostics", command);
+    const path = `/remote-hosts/${encodeURIComponent(target.hostId)}/runtime/engine-diagnostics`;
+    return command
+      ? this.call("POST", path, { instanceId: target.instanceId, command })
+      : this.call("GET", `${path}?instanceId=${encodeURIComponent(target.instanceId)}`);
+  }
   async deleteEngineConfiguration(input: Parameters<DesktopBridge["deleteEngineConfiguration"]>[0]): Promise<void> {
     const { id, engine } = typeof input === "string" ? { id: input, engine: "codex" } : input;
     await this.call("DELETE", `/engine-configurations/${engine}/${encodeURIComponent(id)}`);

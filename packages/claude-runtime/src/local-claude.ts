@@ -32,6 +32,7 @@ export interface LocalClaudeOptions {
   /** Internal zero-tool auxiliary request; not a user-supplied execution option. */
   purpose?: "title";
   executable: string;
+  executableForStart?: () => string;
   prepareLaunch(request: EngineStartRequest): ClaudeLaunchOptions | Promise<ClaudeLaunchOptions>;
   sessions: {
     load(conversationId: string): Promise<string | undefined>;
@@ -79,7 +80,8 @@ export class LocalClaudeAdapter implements NativeAdapter {
   });
   private readonly active = new Map<string, Active>();
   constructor(private readonly options: LocalClaudeOptions) {
-    if (!isAbsolute(options.executable)) throw new Error("Claude executable must be absolute");
+    if (!options.executableForStart && !isAbsolute(options.executable))
+      throw new Error("Claude executable must be absolute");
   }
   private target(executionId: string, requestId: string | number, target: ClaudeRequestTarget): Pending {
     const active = this.active.get(executionId),
@@ -201,6 +203,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
   start(request: EngineStartRequest): EngineExecution {
     const id = request.execution.id;
     if (this.active.has(id)) throw new EngineFailure("Execution is already active");
+    const executable = this.options.executableForStart?.() ?? this.options.executable;
     const done = deferred<{ output?: string; cancelled?: boolean }>(),
       owner = this.options.processFactory?.() ?? new OwnedClaudeProcess(this.options.stopTimeoutMs);
     const nativeTurnId = randomUUID();
@@ -315,7 +318,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
         handle = query({
           prompt: prompt(),
           options: {
-            pathToClaudeCodeExecutable: this.options.executable,
+            pathToClaudeCodeExecutable: executable,
             cwd: request.conversation.cwd,
             env: environment,
             model: launch.model,

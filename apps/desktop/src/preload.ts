@@ -183,6 +183,7 @@ const bridge: DesktopBridgeWire = {
   reconcileRemoteGroupMember: (input) => invoke("workbench:reconcile-remote-group-member", input),
   engineImportReceipt: (input) => invoke("workbench:engine-import-receipt", input),
   engineConfigurations: () => invoke("workbench:engine-configurations"),
+  engineDiagnostics: (input) => invoke("workbench:engine-diagnostics", input),
   previewClaudeImport: (input) => invoke("workbench:preview-claude-import", input),
   confirmClaudeImport: (id) => invoke("workbench:confirm-claude-import", id),
   previewCodexImport: (input) => invoke("workbench:preview-codex-import", input),

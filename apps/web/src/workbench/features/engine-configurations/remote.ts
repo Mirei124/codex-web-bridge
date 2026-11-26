@@ -19,6 +19,8 @@ export class RemoteEngineConfigurationsAdapter {
     this.target = { ...target };
     const bridge: EngineConfigurationsBridge = {
       engineConfigurations: () => this.read(() => devices.bridge.remoteEngineConfigurations(this.target)),
+      engineDiagnostics: ({ command }) =>
+        this.read(() => devices.bridge.engineDiagnostics({ target: this.target, command })),
       chooseNativeEngineFile: (kind) => this.chooseFile(kind),
       createEngineConfiguration: (configuration) => {
         if (!configuration.engine) throw Object.assign(Error("请选择明确的引擎。"), { statusCode: 400 });

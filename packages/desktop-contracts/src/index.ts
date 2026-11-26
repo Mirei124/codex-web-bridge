@@ -11,7 +11,7 @@ import type { ProjectDesktopBridge } from "./projects.js";
 export * from "./projects.js";
 export * from "./browser.js";
 export * from "./browser-chrome.js";
-import type { RemoteDesktopBridge } from "./remotes.js";
+import type { RemoteDesktopBridge, RemoteTarget } from "./remotes.js";
 export * from "./remotes.js";
 import type {
   Group,
@@ -28,6 +28,8 @@ import type {
   EngineConfigurationSummary,
   EngineImportPreview,
   EngineImportReceipt,
+  EngineDiagnosticCommand,
+  EngineDiagnostics,
   CronPlan,
   CronRun,
   CronSnapshot,
@@ -174,6 +176,7 @@ export interface DesktopBridge
     configurationId?: string;
   }): Promise<EngineImportReceipt>;
   engineConfigurations(): Promise<EngineConfigurationSummary[]>;
+  engineDiagnostics(input: { target?: RemoteTarget; command?: EngineDiagnosticCommand }): Promise<EngineDiagnostics>;
   previewClaudeImport(input: { configPath: string }): Promise<EngineImportPreview>;
   confirmClaudeImport(previewId: string): Promise<EngineConfigurationSummary>;
   previewCodexImport(input: { configPath: string; authPath?: string }): Promise<EngineImportPreview>;

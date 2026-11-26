@@ -29,6 +29,7 @@ import {
   type NativeApprovalDecision as ApprovalDecision,
   type BrowserHostPort,
   type BrowserContinuation,
+  type EngineProgram,
   BeforeStartCancellation,
 } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
@@ -42,6 +43,7 @@ import { RuntimeServiceError } from "./service-errors.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { resolve, join } from "node:path";
 import { EngineConfigurationService } from "./engine-configuration/service.js";
+import { EngineDiagnosticService } from "./engine-configuration/diagnostics.js";
 import { EngineConfigurationError, type EngineConfiguration } from "./engine-configuration/types.js";
 import {
   agentNativeHome,
@@ -72,6 +74,7 @@ export interface RuntimeServiceOptions {
   titleTimeoutMs?: number;
   executable?: string;
   claudeExecutable?: string;
+  explicitPrograms?: readonly EngineProgram[];
   agentDataDirectory: string;
   knowledgeDirectory?: string;
   engineConfigurationDirectory?: string;
@@ -101,6 +104,7 @@ export class RuntimeService {
   readonly groupTools: GroupTools;
   readonly browserTools: BrowserTools;
   readonly engineConfigurations: EngineConfigurationService;
+  readonly engineDiagnostics: EngineDiagnosticService;
   readonly resources: ResourceService;
   readonly remotes: RemoteHostService;
   readonly browsers: BrowserService;
@@ -156,6 +160,14 @@ export class RuntimeService {
           throw new EngineConfigurationError("配置仍被 Agent 或未完成执行引用，不能删除。", 409);
       },
     );
+    const programs = (this.engineDiagnostics = new EngineDiagnosticService(
+      this.store,
+      this.engineConfigurations,
+      { codex: options.executable, claude: options.claudeExecutable },
+      options.explicitPrograms ?? [],
+      (engine, path) => (path ? this.available.add(engine) : this.available.delete(engine)),
+      () => this.assertWritable(),
+    ));
     this.resources = new ResourceService(
       options.resourceDirectory ?? resolve(options.agentDataDirectory, "../resources"),
       this.store,
@@ -258,7 +270,9 @@ export class RuntimeService {
       },
     });
     const callbacks: LocalCodexOptions = {
-      executable: options.executable ?? "",
+      get executable() {
+        return programs.executable("codex") ?? "";
+      },
       prepareLaunch: (request) => {
         const profile = this.executionConfiguration(request.execution.id),
           home = agentNativeHome(this.codexHomeDirectory, request.execution.agentId);
@@ -327,13 +341,18 @@ export class RuntimeService {
         this.fault = error;
       },
     };
-    if (options.adapterFactory || (options.executable && process.platform !== "win32")) {
+    if (options.adapterFactory || process.platform !== "win32") {
       this.adapters.set("codex", options.adapterFactory?.(callbacks) ?? new LocalCodexAdapter(callbacks));
-      this.available.add("codex");
+      if (options.adapterFactory || programs.executable("codex")) this.available.add("codex");
     }
-    if (options.claudeExecutable && process.platform !== "win32") {
+    if (process.platform !== "win32") {
       const claude: LocalClaudeOptions = {
-        executable: options.claudeExecutable,
+        executable: "",
+        executableForStart: () => {
+          const path = programs.executable("claude");
+          if (!path) throw new EngineFailure("Claude executable is unavailable");
+          return path;
+        },
         sessions: callbacks.sessions,
         beforeTurn: callbacks.beforeTurn,
         onTurnStarted: callbacks.onTurnStarted!,
@@ -359,7 +378,7 @@ export class RuntimeService {
         onPendingRequest: async (request) => this.persistClaudeRequest(request),
       };
       this.adapters.set("claude", new LocalClaudeAdapter(claude));
-      this.available.add("claude");
+      if (programs.executable("claude")) this.available.add("claude");
     }
     for (const engine of ["codex", "claude"]) {
       if (!this.adapters.has(engine))
@@ -420,8 +439,12 @@ export class RuntimeService {
       factory:
         options.titleFactory ??
         nativeTitleEngine({
-          codexExecutable: options.executable,
-          claudeExecutable: options.claudeExecutable,
+          get codexExecutable() {
+            return programs.executable("codex");
+          },
+          get claudeExecutable() {
+            return programs.executable("claude");
+          },
         }),
       publish: (conversation) => {
         this.commit(() => {
@@ -1783,6 +1806,11 @@ export class RuntimeService {
     this.browserTools.seal();
     this.closing = true;
     const failures: unknown[] = [];
+    try {
+      await this.engineDiagnostics.close();
+    } catch (error) {
+      failures.push(error);
+    }
     await this.workspaces.close();
     try {
       await this.browsers.close();

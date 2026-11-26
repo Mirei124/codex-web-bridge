@@ -207,6 +207,7 @@ export function WorkbenchContent({
         }}
         active={mode === "devices"}
         desktop={desktop}
+        onProgramsChanged={() => void refresh()}
         onLocal={() => page("welcome")}
       />
       <GroupsPage

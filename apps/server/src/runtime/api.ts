@@ -11,6 +11,7 @@ import { registerProjectApi } from "./projects/api.js";
 import { listRuntimeDirectories, selectRuntimeDirectory } from "./directories.js";
 import { registerRemoteApi } from "./remotes/api.js";
 import { registerEngineConfigurationApi } from "./engine-configuration/api.js";
+import { registerEngineDiagnosticApi } from "./engine-configuration/diagnostic-api.js";
 import { registerResourceApi } from "./resources/api.js";
 import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
@@ -145,6 +146,7 @@ export function buildRuntimeApi({
       service.saveWorkbenchPreferences(request.body as import("@cwb/runtime-core").WorkbenchPreferencesUpdate),
   );
   registerEngineConfigurationApi(app, service);
+  registerEngineDiagnosticApi(app, service.engineDiagnostics);
   registerResourceApi(app, service);
   registerTraceApi(app, service);
   registerRemoteApi(app, service.remotes, service.instanceId);

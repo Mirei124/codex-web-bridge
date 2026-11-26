@@ -83,6 +83,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     reconcileRemoteGroupMember: (...args) => unwrap(wire.reconcileRemoteGroupMember(...args)),
     engineImportReceipt: (...args) => unwrap(wire.engineImportReceipt(...args)),
     engineConfigurations: (...args) => unwrap(wire.engineConfigurations(...args)),
+    engineDiagnostics: (...args) => unwrap(wire.engineDiagnostics(...args)),
     previewClaudeImport: (...args) => unwrap(wire.previewClaudeImport(...args)),
     confirmClaudeImport: (...args) => unwrap(wire.confirmClaudeImport(...args)),
     previewCodexImport: (...args) => unwrap(wire.previewCodexImport(...args)),

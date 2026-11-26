@@ -11,6 +11,8 @@ import type {
   StoredPendingRequest,
   StoredSteering,
   AgentResourceSelection,
+  EngineModelCheck,
+  EngineProgram,
 } from "@cwb/runtime-core";
 import { ExecutionPreferencesLedger } from "./execution-preferences.js";
 import { GroupLedger } from "./groups.js";
@@ -36,6 +38,8 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_agent_setups(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_conversation_starts(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_model_checks(id TEXT PRIMARY KEY, configuration_id TEXT NOT NULL, payload TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS runtime_model_checks_configuration ON runtime_model_checks(configuration_id);
       CREATE TABLE IF NOT EXISTS runtime_agent_engine_configuration(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id), configuration_id TEXT);
       CREATE TABLE IF NOT EXISTS runtime_agent_resources(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id),revision INTEGER NOT NULL,resource_ids TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agents(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
@@ -92,6 +96,33 @@ export class RuntimeStorage {
         "INSERT INTO runtime_metadata(key,value) VALUES('workbench-preferences',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
       )
       .run(JSON.stringify(value));
+  }
+  engineProgramPaths(): Partial<Record<EngineProgram, string>> {
+    const row = this.storage.db.prepare("SELECT value FROM runtime_metadata WHERE key='engine-program-paths'").get() as
+      { value: string } | undefined;
+    return row ? JSON.parse(row.value) : {};
+  }
+  saveEngineProgramPaths(value: Partial<Record<EngineProgram, string>>): void {
+    this.storage.db
+      .prepare(
+        "INSERT INTO runtime_metadata(key,value) VALUES('engine-program-paths',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
+      .run(JSON.stringify(value));
+  }
+  engineModelCheck(id: string): EngineModelCheck | undefined {
+    return this.payload<EngineModelCheck>("SELECT payload FROM runtime_model_checks WHERE id=?", id);
+  }
+  engineModelChecks(): EngineModelCheck[] {
+    return this.payloads<EngineModelCheck>(
+      "SELECT payload FROM runtime_model_checks WHERE rowid IN (SELECT MAX(rowid) FROM runtime_model_checks GROUP BY configuration_id)",
+    );
+  }
+  saveEngineModelCheck(value: EngineModelCheck): void {
+    this.storage.db
+      .prepare(
+        "INSERT INTO runtime_model_checks(id,configuration_id,payload) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
+      )
+      .run(value.requestId, value.configurationId, JSON.stringify(value));
   }
 
   cronPlans(): CronPlan[] {

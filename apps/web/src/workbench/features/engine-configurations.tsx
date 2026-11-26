@@ -10,6 +10,7 @@ import { Label } from "../components/ui/label";
 
 import { useEngineConfigurationsModel } from "./engine-configurations-model";
 import { edit, type Engine } from "./engine-configurations/client";
+import { EngineModelVerification } from "./engine-configurations/diagnostics";
 const engineLabel = (engine: Engine) => (engine === "claude" ? "Claude" : "Codex");
 
 export function EngineConfigurations(props: Parameters<typeof useEngineConfigurationsModel>[0]) {
@@ -208,6 +209,15 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
               }}
             >
               <Subheading>{draft.revision === undefined ? "新建配置" : (current?.name ?? "编辑配置")}</Subheading>
+              {current && (
+                <EngineModelVerification
+                  key={client.modelRequestKey(current.id)}
+                  bridge={bridge}
+                  ready={ready && !locked}
+                  profile={current}
+                  client={client}
+                />
+              )}
               {(chatgpt || (authImport?.unknown && authImport.id === draft.id)) && (
                 <section className="engine-conflict" aria-label="ChatGPT 登录管理">
                   <p>

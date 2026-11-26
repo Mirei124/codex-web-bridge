@@ -485,6 +485,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
         states.delete(listener);
       };
     }),
+    engineDiagnostics: vi.fn<DesktopBridge["engineDiagnostics"]>(async () => ({ programs: [], modelChecks: [] })),
   } satisfies DesktopBridge;
   return {
     bridge,

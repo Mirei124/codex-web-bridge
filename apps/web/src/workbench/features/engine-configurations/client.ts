@@ -15,6 +15,7 @@ export type Engine = "codex" | "claude";
 export type EngineConfigurationsBridge = Pick<
   DesktopBridge,
   | "engineConfigurations"
+  | "engineDiagnostics"
   | "createEngineConfiguration"
   | "updateEngineConfiguration"
   | "deleteEngineConfiguration"
@@ -114,6 +115,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
   };
   sourceGeneration = 0;
   private sourceInstance?: string;
+  private readonly modelRequests = new Map<string, string>();
   private sourceReady = true;
   connectSource(state: DesktopState) {
     const changed = !!state.instanceId && state.instanceId !== this.sourceInstance;
@@ -160,6 +162,16 @@ export class EngineConfigurationsClient extends IntentStore<State> {
   assertSourceGeneration(generation: number) {
     if (!this.sourceReady || generation !== this.sourceGeneration)
       throw Object.assign(Error("执行设备已变化，请重新选择来源后预览。"), { statusCode: 409 });
+  }
+  modelRequestKey(configurationId: string) {
+    return JSON.stringify([this.sourceInstance, configurationId]);
+  }
+  pendingModelRequest(key: string) {
+    return this.modelRequests.get(key);
+  }
+  rememberModelRequest(key: string, requestId?: string) {
+    if (requestId) this.modelRequests.set(key, requestId);
+    else this.modelRequests.delete(key);
   }
   private reads = 0;
   private draftVersion = 0;

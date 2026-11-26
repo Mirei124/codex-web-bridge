@@ -21,6 +21,7 @@ import { sourceKind, type EngineSourceKind } from "../engine-configuration/sourc
 import { RemoteEngineCapabilities } from "./engine-capabilities.js";
 import { engineSummariesReply, engineSourceListingReply, engineReceiptReply } from "./engine-replies.js";
 import { engineActions, engineActionResult } from "./engine-actions.js";
+import { diagnosticsReply } from "./diagnostic-replies.js";
 import { agentDocumentsReply } from "./agent-document-replies.js";
 import { libraryActions, libraryResult } from "./library-actions.js";
 import {
@@ -1199,6 +1200,21 @@ export class RemoteHostService {
       engineSummariesReply,
       "GET",
       undefined,
+      "file",
+    );
+  }
+  runtimeEngineDiagnostics(
+    hostId: string,
+    instanceId: string,
+    command?: import("@cwb/runtime-core").EngineDiagnosticCommand,
+  ) {
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      "/engine-diagnostics",
+      (value, session) => diagnosticsReply(value, [...session.secrets]),
+      command ? "POST" : "GET",
+      command,
       "file",
     );
   }

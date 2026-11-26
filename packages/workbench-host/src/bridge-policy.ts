@@ -1,4 +1,8 @@
-import { isKnowledgeDocumentId, validEngineConfigurationEditScope } from "@cwb/runtime-core";
+import {
+  isKnowledgeDocumentId,
+  validEngineConfigurationEditScope,
+  validEngineDiagnosticCommand,
+} from "@cwb/runtime-core";
 import type { EngineConfigurationInput, EngineConfigurationUpdate } from "@cwb/runtime-core";
 import type { NativeResponse } from "@cwb/desktop-contracts";
 
@@ -368,6 +372,23 @@ export function agentEngineConfigurationInput(value: unknown) {
   return {
     agentId: identifier(input.agentId),
     configurationId: input.configurationId === null ? null : engineConfigurationId(input.configurationId),
+  };
+}
+export function engineDiagnosticInput(value: unknown) {
+  const input = record(value, ["target", "command"]);
+  const target = input.target === undefined ? undefined : record(input.target, ["hostId", "instanceId"]);
+  if (input.command !== undefined && !validEngineDiagnosticCommand(input.command))
+    throw new DesktopValidationError("诊断参数无效。");
+  return {
+    ...(target
+      ? {
+          target: {
+            hostId: engineConfigurationId(target.hostId),
+            instanceId: engineConfigurationId(target.instanceId),
+          },
+        }
+      : {}),
+    ...(input.command ? { command: input.command } : {}),
   };
 }
 export function nativeImportPreviewId(value: unknown, authorized: ReadonlySet<string>): string {

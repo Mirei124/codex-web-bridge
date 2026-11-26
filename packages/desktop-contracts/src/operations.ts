@@ -178,6 +178,7 @@ export const workbenchOperations = {
   confirmCodexImport: "confirm-codex-import",
   createEngineConfiguration: "create-engine-configuration",
   updateEngineConfiguration: "update-engine-configuration",
+  engineDiagnostics: "engine-diagnostics",
   deleteEngineConfiguration: "delete-engine-configuration",
   agentEngineConfiguration: "agent-engine-configuration",
   selectAgentEngineConfiguration: "select-agent-engine-configuration",

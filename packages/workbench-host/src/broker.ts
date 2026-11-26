@@ -25,6 +25,7 @@ import {
   agentInput,
   engineConfigurationId,
   engineConfigurationInput,
+  engineDiagnosticInput,
   engineFileKind,
   claudeImportInput,
   engineConfigurationTarget,
@@ -330,6 +331,7 @@ export function createWorkbenchBroker(options: {
   handle("workbench:update-engine-configuration", (value) =>
     host.updateEngineConfiguration(engineConfigurationInput(value, true)),
   );
+  handle("workbench:engine-diagnostics", (value) => host.engineDiagnostics(engineDiagnosticInput(value)));
   handle("workbench:delete-engine-configuration", (value) =>
     host.deleteEngineConfiguration(engineConfigurationTarget(value)),
   );

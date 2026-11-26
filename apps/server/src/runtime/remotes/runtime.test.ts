@@ -1,5 +1,5 @@
 import { afterEach, it, expect, vi } from "vitest";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -965,6 +965,26 @@ it("previews and confirms remote Claude Bearer using the public origin and no pr
   });
   expect(publicData).not.toContain(secret);
   expect(publicData).not.toContain("/private/route");
+});
+it("uses the connected worker for fixed CLI diagnosis and a selected absolute path", async () => {
+  const { manager, hostId, instanceId, root, service } = await setup();
+  const path = join(root, "worker-claude");
+  await writeFile(path, '#!/bin/sh\n[ "$1" = --version ] || exit 1\nprintf "claude 1.2.3\\n"\n');
+  await chmod(path, 0o700);
+  const before = await manager.runtimeEngineDiagnostics(hostId, instanceId);
+  expect(before.programs.find(({ engine }) => engine === "claude")?.available).toBe(false);
+  const response = await manager.runtimeEngineDiagnostics(hostId, instanceId, {
+    kind: "program",
+    engine: "claude",
+    path,
+  });
+  expect(response.programs.find(({ engine }) => engine === "claude")).toMatchObject({
+    available: true,
+    path,
+    version: "1.2.3",
+  });
+  expect(response.modelChecks).toEqual([]);
+  expect(service.engineDiagnostics.executable("claude")).toBe(path);
 });
 it("routes a scoped remote copy to the new profile and returns its single Agent binding", async () => {
   const { manager, service, hostId, instanceId } = await setup();

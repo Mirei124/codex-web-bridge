@@ -25,6 +25,7 @@ export interface RuntimeOptions {
   publicOrigin?: string;
   executable?: string;
   claudeExecutable?: string;
+  explicitPrograms?: import("@cwb/runtime-core").EngineProgram[];
 }
 /** Validate every explicit option before creating files or inspecting an existing service. */
 export async function runtimeOptions(
@@ -73,6 +74,7 @@ export async function runtimeOptions(
     port,
     bind,
     publicOrigin,
+    explicitPrograms: (["codex", "claude"] as const).filter((engine) => values.has(`--${engine}`)),
     executable: values.has("--codex")
       ? await resolveCodexExecutable(values.get("--codex")!)
       : await resolveCodexExecutable().catch(() => undefined),
@@ -146,10 +148,12 @@ export async function startRuntime(
       groupCoordinator,
       executable,
       claudeExecutable,
+      explicitPrograms: options.explicitPrograms,
       agentDataDirectory: resolve(dataDir, "agents"),
       knowledgeDirectory: resolve(dataDir, "knowledge"),
     });
     service.resources.initializeNative(homedir(), process.env);
+    await service.engineDiagnostics.inspectStartup();
     app = buildRuntimeApi({
       service,
       token,

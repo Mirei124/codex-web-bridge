@@ -10,6 +10,7 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { errorMessage } from "../client";
 import { DevicesClient, knownRejection } from "./devices/client";
+import { EnginePrograms } from "./engine-configurations/diagnostics";
 import { HostForm } from "./devices/host-form";
 import { RemoteWorkspace } from "./devices/workspace";
 const ignorePause = (_value: boolean) => {};
@@ -26,6 +27,7 @@ export function DevicesPage({
   active,
   desktop,
   onLocal,
+  onProgramsChanged,
   requested,
   onSelectHost,
   onSelectConversation,
@@ -40,6 +42,7 @@ export function DevicesPage({
   active: boolean;
   desktop: DesktopState;
   onLocal: () => void;
+  onProgramsChanged?: () => void;
   onSelectHost?: (hostId: string) => void;
   onSelectConversation?: (hostId: string, conversationId?: string) => void;
   requested?: {
@@ -336,6 +339,15 @@ export function DevicesPage({
                   {readingWorkspace ? "正在读取工作区…" : workspaceOpen ? "设备连接与记录" : "打开远端工作区"}
                 </Button>
               </header>
+              {!workspaceOpen && connected && workspace && (
+                <EnginePrograms
+                  key={workspace.target.instanceId}
+                  bridge={client.bridge}
+                  ready={active && writable}
+                  target={workspace.target}
+                  onChanged={() => void client.refresh(workspace.target).catch(() => {})}
+                />
+              )}
               {!workspaceOpen ? (
                 <div className="device-overview">
                   <dl>
@@ -479,6 +491,12 @@ export function DevicesPage({
             </>
           ) : (
             <div className="remote-empty">
+              <EnginePrograms
+                key={desktop.instanceId}
+                bridge={client.bridge}
+                ready={active && writable}
+                onChanged={onProgramsChanged}
+              />
               <h2>连接你的执行设备</h2>
               <p>
                 登记 SSH 主机与独立 API 地址，核对指纹后显式启动或连接服务。应用 API 直接连接，HTTPS 由用户反代提供。
