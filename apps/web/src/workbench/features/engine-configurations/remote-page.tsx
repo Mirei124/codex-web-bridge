@@ -21,6 +21,7 @@ export function RemoteEngineConfigurations({
   ready,
   deviceLabel,
   onClose,
+  closeLabel = "返回远端会话",
   onPicking,
 }: {
   devices: DevicesClient;
@@ -31,6 +32,7 @@ export function RemoteEngineConfigurations({
   ready: boolean;
   deviceLabel: string;
   onClose(): void;
+  closeLabel?: string;
   onPicking(value: boolean): void;
 }) {
   const adapter = useMemo(
@@ -92,7 +94,7 @@ export function RemoteEngineConfigurations({
       {active && (
         <section className="remote-engine-configurations">
           <Button type="button" variant="ghost" onClick={onClose}>
-            返回远端会话
+            {closeLabel}
           </Button>
           <Button
             type="button"

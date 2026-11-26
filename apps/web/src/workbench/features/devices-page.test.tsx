@@ -182,14 +182,18 @@ describe("remote device workbench", () => {
   });
   it("allows correcting a rejected Agent request without changing its fixed engine or entity identity", async () => {
     const { bridge, client } = fixture();
-    bridge.createRemoteAgent
-      .mockImplementationOnce(async (input) => ({
-        operation: { ...operation("rejected", input.requestId), action: "createAgent" },
-        state: connected,
-      }))
-      .mockImplementationOnce(async (input) => ({
-        operation: { ...operation("accepted", input.requestId), action: "createAgent" },
-        state: connected,
+    bridge.remoteWorkbenchPreferences.mockResolvedValue({
+      preferences: { revision: 0, defaultAgentId: null, defaultCwd: "/", onboardingHandled: false },
+      nativeDefaults: {} as never,
+    });
+    bridge.remoteEngineConfigurations.mockResolvedValue([]);
+    bridge.setupAgent
+      .mockRejectedValueOnce(Object.assign(new Error("名称被拒绝"), { statusCode: 409 }))
+      .mockImplementationOnce(async ({ target: _target, ...intent }) => ({
+        state: "accepted",
+        intent,
+        agent: { id: intent.agentId, name: intent.name, engine: intent.engine },
+        configurationId: intent.configurationId,
       }));
     render(
       <RemoteWorkspace
@@ -203,16 +207,34 @@ describe("remote device workbench", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "新建 Agent" }));
-    fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "被拒绝的名称" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
+    expect(screen.getByLabelText("名称")).toHaveValue("Codex 助理");
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "被拒绝的名称" } });
+    fireEvent.click(screen.getByRole("button", { name: "导入或新建引擎配置" }));
+    fireEvent.click(await screen.findByRole("button", { name: "返回创建 Agent" }));
+    expect(screen.getByLabelText("名称")).toHaveValue("被拒绝的名称");
+    await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
     fireEvent.change(screen.getByLabelText("执行引擎"), { target: { value: "claude" } });
+    fireEvent.click(screen.getByRole("button", { name: "更多设置" }));
+    fireEvent.click(screen.getByRole("button", { name: "提示词与记忆" }));
+    fireEvent.change(screen.getByLabelText("提示词"), { target: { value: "设备上的初始提示词" } });
+    fireEvent.click(screen.getByRole("button", { name: "返回简表" }));
     fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
-    await screen.findByRole("alert");
-    fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "修正后名称" } });
+    await screen.findByText("名称被拒绝");
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "修正后名称" } });
     fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
-    await waitFor(() => expect(bridge.createRemoteAgent).toHaveBeenCalledTimes(2));
-    const [first, second] = bridge.createRemoteAgent.mock.calls.map((call) => call[0]);
-    expect(second.requestId).not.toBe(first.requestId);
-    expect(second.agent).toEqual({ ...first.agent, name: "修正后名称", engine: "claude" });
+    await waitFor(() => expect(bridge.setupAgent).toHaveBeenCalledTimes(2));
+    const [first, second] = bridge.setupAgent.mock.calls.map((call) => call[0]);
+    expect(second.id).not.toBe(first.id);
+    expect(second).toEqual({
+      ...first,
+      id: second.id,
+      name: "修正后名称",
+      engine: "claude",
+      target,
+      initialPrompt: "设备上的初始提示词",
+    });
+    expect(bridge.createRemoteAgent).not.toHaveBeenCalled();
   });
   it("locks an unknown profile result and does not treat a failed readonly check as evidence", async () => {
     const { bridge, client } = fixture();

@@ -45,7 +45,7 @@ it("actual first-Agent flow selects existing config/default and reaches a messag
   fireEvent.click(begin);
   await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
   expect(screen.getByLabelText("引擎配置")).toHaveValue("p");
-  expect(screen.getByRole("checkbox", { name: /设为默认 Agent/ })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "首个 Agent 自动设为默认" })).toBeChecked();
   fireEvent.change(within(screen.getByRole("form", { name: "新建 Agent" })).getByLabelText("名称"), {
     target: { value: "默认助手" },
   });
@@ -93,4 +93,53 @@ it("setup draft survives an import detour and unknown result remains locked afte
   expect(screen.getByRole("button", { name: "创建 Agent" })).toBeDisabled();
   expect(screen.getByLabelText("名称")).toHaveValue("保留名字");
   expect(bridge.setupAgent).toHaveBeenCalledTimes(1);
+});
+
+it("submits the shared creation draft once with documents and the selected device resource", async () => {
+  const { bridge } = makeBridge();
+  bridge.engineConfigurations.mockResolvedValue([profile as never]);
+  bridge.skillResources.mockResolvedValue([
+    { id: "fixture", name: "查阅手册", kind: "skill", revision: 1, sourceRoot: "/skills/fixture" },
+  ]);
+  bridge.mcpResources.mockResolvedValue([]);
+  bridge.setupAgent.mockImplementation(async ({ initialPrompt, initialMemory, ...intent }) => ({
+    state: "accepted",
+    intent,
+    agent: { id: intent.agentId, engine: intent.engine, name: intent.name },
+    configurationId: intent.configurationId,
+  }));
+  const created = vi.fn();
+  render(
+    <CreateAgent bridge={bridge} engines={emptySnapshot().engines} firstAgent onCreated={created} onCancel={vi.fn()} />,
+  );
+  await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
+  expect(screen.getByLabelText("名称")).toHaveValue("Codex 助理");
+  fireEvent.change(screen.getByLabelText("名称"), { target: { value: "产品助理" } });
+  fireEvent.click(screen.getByRole("button", { name: "更多设置" }));
+  expect(screen.getByLabelText("名称")).toHaveValue("产品助理");
+  fireEvent.click(screen.getByRole("button", { name: "提示词与记忆" }));
+  fireEvent.change(screen.getByLabelText("提示词"), { target: { value: "只使用手册" } });
+  fireEvent.change(screen.getByLabelText("记忆"), { target: { value: "当前版本 1.2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Skills / MCP" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /查阅手册/ }));
+  fireEvent.click(screen.getByRole("button", { name: "返回简表" }));
+  expect(screen.getByLabelText("名称")).toHaveValue("产品助理");
+  expect(screen.getByLabelText("引擎配置")).toHaveValue("p");
+  expect(bridge.setupAgent).not.toHaveBeenCalled();
+  const submit = screen.getByRole("button", { name: "创建 Agent" });
+  fireEvent.click(submit);
+  expect(submit).toBeDisabled();
+  fireEvent.click(submit);
+  await waitFor(() => expect(created).toHaveBeenCalledOnce());
+  expect(bridge.setupAgent).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      name: "产品助理",
+      engine: "codex",
+      configurationId: "p",
+      setDefault: true,
+      initialPrompt: "只使用手册",
+      initialMemory: "当前版本 1.2",
+      resourceIds: ["fixture"],
+    }),
+  );
 });

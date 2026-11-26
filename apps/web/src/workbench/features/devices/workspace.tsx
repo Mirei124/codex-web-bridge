@@ -1,12 +1,12 @@
 import { RemoteConversationDock } from "./dock";
 import type { RemotePaneSource } from "./pane-source";
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 import SemiInput from "@douyinfe/semi-ui/lib/es/input";
 import { NavigationFilterDialog } from "../../navigation/filter-dialog";
 import { NavigationFilterSummary } from "../../navigation/filter-summary";
 import { errorMessage } from "../../client";
 import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import { CreateAgent } from "../create-forms";
 import { Label } from "../../components/ui/label";
 import { randomId } from "../../random-id";
 import { RemoteAgentDocuments } from "../agent-documents/remote-page";
@@ -38,6 +38,7 @@ function ScopedRemoteWorkspace(props: Parameters<typeof useRemoteWorkspaceModel>
 }
 
 function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWorkspaceModel> }) {
+  const [returnToAgentSetup, setReturnToAgentSetup] = useState(false);
   const {
     origin,
     registry,
@@ -84,12 +85,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     setQuickDraftKey,
     panel,
     setPanel,
-    name,
-    setName,
-    engine,
-    setEngine,
-    newId,
-    requestId,
+    agentSetup,
     bindingDrafts,
     setBindingDrafts,
     formReviewed,
@@ -296,7 +292,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             type="button"
             variant="outline"
             disabled={!canWrite || unknownForm || formBusy}
-            onClick={() => setPanel("engine-configurations")}
+            onClick={() => {
+              setReturnToAgentSetup(panel === "new-agent");
+              setPanel("engine-configurations");
+            }}
           >
             引擎配置
           </Button>
@@ -373,13 +372,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                     setFormReviewed(true);
                     const current = client.getSnapshot().workspaces[target.hostId];
                     const found =
-                      panel === "new-agent"
-                        ? current?.snapshot.agents.some((value) => value.id === newId)
-                        : panel === "new-conversation"
-                          ? current?.snapshot.conversations.some((value) => value.id === newId)
-                          : panel === "agent" && agentId
-                            ? current?.bindings[agentId] === (bindingDrafts[agentId] || null)
-                            : false;
+                      panel === "agent" && !!agentId && current?.bindings[agentId] === (bindingDrafts[agentId] || null);
                     if (found) {
                       setUnknownForm(false);
                       setError(undefined);
@@ -457,7 +450,11 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         active={visible && panel === "engine-configurations"}
         ready={canWrite && !busy}
         deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
-        onClose={() => setPanel("conversation")}
+        closeLabel={returnToAgentSetup ? "返回创建 Agent" : undefined}
+        onClose={() => {
+          setPanel(returnToAgentSetup ? "new-agent" : "conversation");
+          setReturnToAgentSetup(false);
+        }}
         onPicking={setEnginePicking}
       />
       <RemoteCron
@@ -518,59 +515,27 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
       panel === "knowledge" ||
       panel === "engine-configurations" ||
       panel === "cron" ? null : panel === "new-agent" ? (
-        <form
-          className="device-form"
-          aria-label="创建远端 Agent"
-          onSubmit={(event) => {
-            event.preventDefault();
-            formAction(
-              () =>
-                client.mutation(target, () =>
-                  client.bridge.createRemoteAgent({ ...target, requestId, agent: { id: newId, name, engine } }),
-                ),
-              () => {
-                setAgentId(newId);
-                setPanel("agent");
-              },
-            );
+        <CreateAgent
+          client={agentSetup}
+          bridge={agentSetup.bridge}
+          engines={snapshot.engines}
+          firstAgent={snapshot.agents.length === 0}
+          writable={canWrite && !busy}
+          deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
+          onCancel={() => setPanel("conversation")}
+          onConfigure={() => {
+            setReturnToAgentSetup(true);
+            setPanel("engine-configurations");
           }}
-        >
-          <h2>创建远端 Agent</h2>
-          <fieldset disabled={!canWrite || formBusy || unknownForm}>
-            <legend>身份在创建后固定</legend>
-            <div className="field">
-              <Label htmlFor={`${workspaceId}-remote-agent-name`}>Agent 名称</Label>
-              <Input
-                id={`${workspaceId}-remote-agent-name`}
-                required
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </div>
-            <div className="field">
-              <Label htmlFor={`${workspaceId}-remote-agent-engine`}>执行引擎</Label>
-              <select
-                id={`${workspaceId}-remote-agent-engine`}
-                value={engine}
-                onChange={(event) => setEngine(event.target.value as typeof engine)}
-              >
-                {["codex", "claude"].map((value) => (
-                  <option
-                    key={value}
-                    value={value}
-                    disabled={!snapshot.engines.find((item) => item.id === value)?.available}
-                  >
-                    {engineName(value)}
-                    {!snapshot.engines.find((item) => item.id === value)?.available ? "（不可用）" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <Button type="submit" disabled={!snapshot.engines.find((value) => value.id === engine)?.available}>
-              创建 Agent
-            </Button>
-          </fieldset>
-        </form>
+          onCreated={(created) => {
+            setAgentId(created.id);
+            setConversationId(undefined);
+            setPanel("agent");
+            void client
+              .refresh(target)
+              .catch((failure) => setError(errorMessage(failure, "已创建 Agent，请刷新设备。")));
+          }}
+        />
       ) : panel === "agent" && agent ? (
         <form
           className="device-form"
@@ -626,7 +591,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           snapshot={snapshot}
           ready={canWrite && !busy}
           deviceLabel="当前远端设备"
-          onConfigure={() => setPanel("engine-configurations")}
+          onConfigure={() => {
+            setReturnToAgentSetup(false);
+            setPanel("engine-configurations");
+          }}
         />
       ) : panel === "new-conversation" ? (
         <>

@@ -386,6 +386,7 @@ export function WorkbenchContent({
         <CreateAgent
           bridge={bridge}
           engines={snapshot?.engines ?? []}
+          firstAgent={snapshot ? snapshot.agents.length === 0 : undefined}
           onCancel={() => page("welcome")}
           onConfigure={() => {
             setReturnToAgentSetup(true);

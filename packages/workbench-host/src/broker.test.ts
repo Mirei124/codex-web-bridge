@@ -265,6 +265,24 @@ it("maps atomic Agent setup and receipt without accepting credentials or ignored
     expect(host.request).toHaveBeenLastCalledWith("POST", "/agent-setups", input);
     await broker.actions.get("workbench:agent-setup-receipt")!("setup");
     expect(host.request).toHaveBeenLastCalledWith("GET", "/agent-setups/setup", undefined);
+    const target = {
+      hostId: "eaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      instanceId: "faaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    };
+    const intent = { ...input, initialPrompt: "starting prompt", initialMemory: "starting memory", resourceIds: [] };
+    const path = `/remote-hosts/${target.hostId}/runtime/agent-setups`;
+    await setup({ ...intent, target });
+    expect(host.request).toHaveBeenLastCalledWith("POST", path, { instanceId: target.instanceId, intent });
+    const receipt = broker.actions.get("workbench:agent-setup-receipt")!;
+    await receipt({ id: input.id, target });
+    expect(host.request).toHaveBeenLastCalledWith(
+      "GET",
+      `${path}/${input.id}?instanceId=${target.instanceId}`,
+      undefined,
+    );
+    expect(() => setup({ ...intent, target: { ...target, token: "secret" } })).toThrow(
+      expect.objectContaining({ statusCode: 400 }),
+    );
   } finally {
     broker.close();
   }

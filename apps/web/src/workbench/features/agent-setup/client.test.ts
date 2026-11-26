@@ -80,5 +80,5 @@ it("late setup ACK after switching Server cannot become a new Server Agent", asy
   });
   await sending;
   expect(client.getState().receipt).toBeUndefined();
-  expect(client.getState().name).toBe("");
+  expect(client.getState().name).toBe("Codex 助理");
 });

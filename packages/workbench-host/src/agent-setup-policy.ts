@@ -1,31 +1,44 @@
-import type { AgentSetupInput } from "@cwb/runtime-core";
-export function agentSetupInput(value: unknown): AgentSetupInput {
-  const fail = (): never => {
-    throw Object.assign(Error("Agent 创建设置参数无效。"), { statusCode: 400 });
-  };
-  if (!value || typeof value !== "object" || Array.isArray(value)) fail();
-  const v = value as Record<string, unknown>,
-    id = (x: unknown) => typeof x === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(x);
+import { validAgentSetupInput } from "@cwb/runtime-core";
+import { engineConfigurationId } from "./bridge-policy.js";
+function record(value: unknown, keys: string[]) {
   if (
-    Object.keys(v).some(
-      (key) =>
-        !["id", "agentId", "engine", "name", "configurationId", "setDefault", "expectedPreferencesRevision"].includes(
-          key,
-        ),
-    ) ||
-    !id(v.id) ||
-    !id(v.agentId) ||
-    !["codex", "claude"].includes(v.engine as string) ||
-    typeof v.name !== "string" ||
-    !v.name.trim() ||
-    v.name.trim().length > 100 ||
-    /[\x00-\x1f\x7f]/.test(v.name) ||
-    (v.configurationId !== null && !id(v.configurationId)) ||
-    typeof v.setDefault !== "boolean" ||
-    (v.setDefault
-      ? !Number.isSafeInteger(v.expectedPreferencesRevision) || (v.expectedPreferencesRevision as number) < 0
-      : v.expectedPreferencesRevision !== undefined)
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).some((key) => !keys.includes(key))
   )
-    fail();
-  return v as unknown as AgentSetupInput;
+    throw Object.assign(Error("Agent 创建设置参数无效。"), { statusCode: 400 });
+  return value as Record<string, unknown>;
+}
+
+export function agentSetupInput(value: unknown) {
+  const { target, ...input } = record(value, [
+    "id",
+    "agentId",
+    "engine",
+    "name",
+    "configurationId",
+    "setDefault",
+    "expectedPreferencesRevision",
+    "initialPrompt",
+    "initialMemory",
+    "resourceIds",
+    "target",
+  ]);
+  if (!validAgentSetupInput(input)) throw Object.assign(Error("Agent 创建设置参数无效。"), { statusCode: 400 });
+  return { ...input, ...(target === undefined ? {} : { target: checkedTarget(target) }) };
+}
+function checkedTarget(value: unknown) {
+  const target = record(value, ["hostId", "instanceId"]);
+  return { hostId: engineConfigurationId(target.hostId), instanceId: engineConfigurationId(target.instanceId) };
+}
+export function agentSetupReceiptInput(value: unknown) {
+  if (typeof value === "string") return setupId(value);
+  const input = record(value, ["id", "target"]);
+  return { id: setupId(input.id), target: checkedTarget(input.target) };
+}
+function setupId(value: unknown) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(value))
+    throw Object.assign(Error("Agent 创建请求身份无效。"), { statusCode: 400 });
+  return value;
 }

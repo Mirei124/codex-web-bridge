@@ -1498,3 +1498,56 @@ it("real remote HTTP rejects nested/outer preference and message fields before n
   expect(f.store.conversations()).toEqual([]);
   expect(f.manager.runtimeOperations(f.hostId)).toEqual([]);
 });
+it("routes a complete Agent creation and its read-only receipt through the selected worker instance", async () => {
+  const f = await setup();
+  const { default: Fastify } = await import("fastify");
+  const { registerRemoteApi } = await import("./api.js");
+  const app = Fastify();
+  registerRemoteApi(app, f.manager, randomUUID());
+  cleanup.push(() => app.close());
+  const url = `/remote-hosts/${f.hostId}/runtime/agent-setups`;
+  const intent = {
+    id: "routed-request",
+    agentId: "routed-agent",
+    engine: "codex",
+    name: "Remote draft",
+    configurationId: null,
+    setDefault: false,
+    initialPrompt: "Worker-only prompt fixture",
+  };
+  const submit = (instanceId: string) => app.inject({ method: "POST", url, payload: { instanceId, intent } });
+  expect((await submit(randomUUID())).statusCode).toBe(409);
+  expect(f.store.agents()).toHaveLength(0);
+  const result = await submit(f.instanceId);
+  expect(result.statusCode).toBe(200);
+  expect(result.json()).toMatchObject({
+    state: "accepted",
+    preferences: { defaultAgentId: intent.agentId },
+  });
+  expect(result.body).not.toContain(intent.initialPrompt);
+  const proof = await app.inject({ url: `${url}/${intent.id}?instanceId=${f.instanceId}` });
+  expect(proof.json()).toEqual(result.json());
+  expect((await submit(f.instanceId)).statusCode).toBe(409);
+  expect(f.store.agents()).toHaveLength(1);
+  expect(await readFile(join(f.root, "remote", "agents", intent.agentId, "prompt.md"), "utf8")).toBe(
+    intent.initialPrompt,
+  );
+  const other = { ...intent, id: "lost-request", agentId: "lost-agent", name: "Lost acknowledgement" };
+  const nativeFetch = globalThis.fetch;
+  let posts = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const response = await nativeFetch(input, init);
+    if (String(input).endsWith("/agent-setups") && init?.method === "POST" && response.ok) {
+      posts++;
+      throw new Error("Lost acknowledgement after worker commit");
+    }
+    return response;
+  });
+  const missingAck = await app.inject({ method: "POST", url, payload: { instanceId: f.instanceId, intent: other } });
+  expect(missingAck.statusCode).toBe(502);
+  expect(f.store.agents()).toHaveLength(2);
+  await f.manager.connect(f.hostId, "fixture-ssh-password");
+  const recovered = await app.inject({ url: `${url}/${other.id}?instanceId=${f.instanceId}` });
+  expect(recovered.json()).toMatchObject({ state: "accepted", agent: { id: other.agentId } });
+  expect(posts).toBe(1);
+});

@@ -1,4 +1,4 @@
-import { canonicalServerOrigin } from "@cwb/runtime-core";
+import { agentSetupBodyLimit, canonicalServerOrigin } from "@cwb/runtime-core";
 import { workbenchOperations } from "@cwb/desktop-contracts";
 import { dashboardAssets, defaultDashboardBundle, type DashboardBundle } from "./assets.js";
 import { DashboardEvents } from "./events.js";
@@ -61,8 +61,9 @@ function json(response: ServerResponse, status: number, value: unknown) {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
   response.end(JSON.stringify(value));
 }
-async function body(request: IncomingMessage): Promise<Record<string, unknown>> {
+async function body(request: IncomingMessage, limit = 1_100_000): Promise<Record<string, unknown>> {
   if (request.headers["content-type"] !== "application/json") throw new RequestError(415, "JSON body required");
+  if (Number(request.headers["content-length"]) > limit) throw new RequestError(413, "Request too large");
   const chunks: Buffer[] = [];
   let length = 0;
   const deadline = setTimeout(() => request.destroy(), 10_000);
@@ -71,7 +72,7 @@ async function body(request: IncomingMessage): Promise<Record<string, unknown>> 
     for await (const chunk of request) {
       const bytes = Buffer.from(chunk);
       length += bytes.length;
-      if (length > 1_100_000) throw new RequestError(413, "Request too large");
+      if (length > limit) throw new RequestError(413, "Request too large");
       chunks.push(bytes);
     }
   } finally {
@@ -250,11 +251,14 @@ export async function startDashboard(options: {
           json(response, 200, { loggedOut: true });
           return;
         }
-        if (request.method === "POST" && url.pathname === "/api/rpc") {
-          const input = await body(request);
+        const agentSetup = url.pathname === `/api/rpc/${workbenchOperations.setupAgent}`;
+        if (request.method === "POST" && (url.pathname === "/api/rpc" || agentSetup)) {
+          const input = await body(request, agentSetup ? agentSetupBodyLimit : undefined);
           exact(input, ["operation", "input"]);
           if (!active(session)) throw new RequestError(401, "登录已过期。");
           if (typeof input.operation !== "string" || !/^[a-z][a-z-]{0,99}$/.test(input.operation))
+            throw new RequestError(400, "Unknown fixed operation");
+          if (agentSetup && input.operation !== workbenchOperations.setupAgent)
             throw new RequestError(400, "Unknown fixed operation");
           const action = session.broker.actions.get(`workbench:${input.operation}`);
           if (!action && (Object.values(workbenchOperations) as string[]).includes(input.operation))

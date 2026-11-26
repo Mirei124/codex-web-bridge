@@ -92,7 +92,8 @@ export class DashboardTransport {
   }
   private async rpc(operation: string, input?: unknown): Promise<DesktopResult<unknown>> {
     try {
-      const response = await this.request("/api/rpc", {
+      const path = operation === workbenchOperations.setupAgent ? `/api/rpc/${operation}` : "/api/rpc";
+      const response = await this.request(path, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CWB-CSRF": this.csrfToken },
         body: JSON.stringify({ operation, ...(input === undefined ? {} : { input }) }),

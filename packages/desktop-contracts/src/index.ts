@@ -106,9 +106,11 @@ export interface DesktopBridge
     input: import("@cwb/runtime-core").WorkbenchPreferencesUpdate,
   ): Promise<import("@cwb/runtime-core").WorkbenchPreferences>;
   setupAgent(
-    input: import("@cwb/runtime-core").AgentSetupInput,
+    input: import("@cwb/runtime-core").AgentSetupInput & { target?: RemoteTarget },
   ): Promise<import("@cwb/runtime-core").AgentSetupReceipt>;
-  agentSetupReceipt(id: string): Promise<import("@cwb/runtime-core").AgentSetupReceipt>;
+  agentSetupReceipt(
+    input: string | { id: string; target: RemoteTarget },
+  ): Promise<import("@cwb/runtime-core").AgentSetupReceipt>;
   conversationExecutionPreferences(
     conversationId: string,
   ): Promise<import("@cwb/runtime-core").ConversationExecutionPreferences>;

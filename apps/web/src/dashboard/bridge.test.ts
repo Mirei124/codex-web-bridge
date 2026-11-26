@@ -94,3 +94,29 @@ it("re-reads only a snapshot whose response predates an overflow reset, preservi
     transport.close();
   }
 });
+it("uses the scoped creation RPC for initial Agent documents and the ordinary read-only RPC for the receipt", async () => {
+  const { transport } = setup();
+  try {
+    const fetcher = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(JSON.stringify({ ok: true, value: { state: "not_found" } })));
+    const input = {
+      id: "request",
+      agentId: "agent",
+      engine: "codex" as const,
+      name: "Agent",
+      configurationId: null,
+      setDefault: false,
+      initialPrompt: "draft",
+    };
+    await transport.wire.setupAgent(input);
+    await transport.wire.agentSetupReceipt(input.id);
+    const [creation, receipt] = fetcher.mock.calls;
+    expect(creation?.[0]).toBe("/api/rpc/setup-agent");
+    expect(JSON.parse(creation?.[1]?.body as string)).toEqual({ operation: "setup-agent", input });
+    expect(receipt?.[0]).toBe("/api/rpc");
+    expect(JSON.parse(receipt?.[1]?.body as string)).toEqual({ operation: "agent-setup-receipt", input: input.id });
+  } finally {
+    transport.close();
+  }
+});

@@ -23,6 +23,28 @@ export class AgentFiles {
     for (const field of ["prompt", "memory"] as const) ensureMarkdown(join(directory, this.filename(field)));
     for (const field of ["prompt", "memory"] as const) this.read(agentId, field);
   }
+  initialize(agentId: string, prompt: string, memory: string): void {
+    const paths = this.paths(agentId);
+    const writes = (
+      [
+        ["prompt", prompt],
+        ["memory", memory],
+      ] as const
+    ).filter(([field, text]) => {
+      try {
+        if (readMarkdown(paths[field]).hash !== contentHash(text))
+          throw new MarkdownConflict("此创建草稿的文档已存在且内容不同，请核对原文件。");
+        return false;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        return true;
+      }
+    });
+    for (const [field, text] of writes)
+      saveMarkdown(paths[field], null, text, () => {
+        this.directory(agentId);
+      });
+  }
 
   read(agentId: string, field: AgentDocumentField): AgentDocument {
     return { field, ...readMarkdown(join(this.directory(agentId), this.filename(field))) };

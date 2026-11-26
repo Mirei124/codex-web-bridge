@@ -5,7 +5,7 @@ import type { WorkspaceQuery } from "./workspace-replies.js";
 import type { FastifyInstance } from "fastify";
 import { RemoteHostService } from "./service.js";
 import { RemoteError, record, uuid, type OperationInput } from "./types.js";
-import { validEngineDiagnosticCommand } from "@cwb/runtime-core";
+import { agentSetupBodyLimit, validAgentSetupInput, validEngineDiagnosticCommand } from "@cwb/runtime-core";
 function body(value: unknown, keys: readonly string[]) {
   const input = value === undefined ? {} : value;
   if (!record(input) || Object.keys(input).some((key) => !keys.includes(key)))
@@ -28,6 +28,31 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       id: { type: "string", pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
     },
   };
+  app.post<{ Params: { id: string } }>(
+    "/remote-hosts/:id/runtime/agent-setups",
+    { schema: { params }, bodyLimit: agentSetupBodyLimit },
+    async (request) => {
+      const input = body(request.body, ["instanceId", "intent"]);
+      if (!uuid(input.instanceId) || !validAgentSetupInput(input.intent) || Object.keys(request.query as object).length)
+        throw new RemoteError("远端 Agent 创建参数无效。", 400);
+      return remotes.runtimeAgentSetup(request.params.id, input.instanceId, input.intent);
+    },
+  );
+  app.get<{ Params: { id: string; requestId: string } }>(
+    "/remote-hosts/:id/runtime/agent-setups/:requestId",
+    async (request) => {
+      const query = body(request.query, ["instanceId"]);
+      if (
+        !uuid(request.params.id) ||
+        !uuid(query.instanceId) ||
+        !/^[A-Za-z0-9_-]{1,100}$/.test(request.params.requestId) ||
+        request.headers["transfer-encoding"] ||
+        (request.headers["content-length"] && request.headers["content-length"] !== "0")
+      )
+        throw new RemoteError("远端 Agent 创建回执参数无效。", 400);
+      return remotes.runtimeAgentSetup(request.params.id, query.instanceId, request.params.requestId);
+    },
+  );
   app.get<{ Params: { id: string }; Querystring: { instanceId: string } }>(
     "/remote-hosts/:id/runtime/engine-diagnostics",
     { schema: { params } },

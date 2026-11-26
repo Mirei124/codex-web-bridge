@@ -1,7 +1,7 @@
 import { executionPreferencesInput } from "./execution-preferences-policy.js";
 import { registerServerInstallHandlers } from "./server-install-handlers.js";
 import { isConversationTraceQuery } from "@cwb/runtime-core";
-import { agentSetupInput } from "./agent-setup-policy.js";
+import { agentSetupInput, agentSetupReceiptInput } from "./agent-setup-policy.js";
 import { conversationStartInput, conversationTitleInput } from "./conversation-start-policy.js";
 import { PrimarySources } from "./primary-sources.js";
 import { registerRemoteHandlers } from "./remote-handlers.js";
@@ -146,7 +146,7 @@ export function createWorkbenchBroker(options: {
   });
   handle("workbench:snapshot", () => host.snapshot());
   handle("workbench:setup-agent", (value) => host.setupAgent(agentSetupInput(value)));
-  handle("workbench:agent-setup-receipt", (value) => host.agentSetupReceipt(executionId(value)));
+  handle("workbench:agent-setup-receipt", (value) => host.agentSetupReceipt(agentSetupReceiptInput(value)));
   handle("workbench:start-conversation", (value) =>
     host.startConversation(conversationStartInput(value, selectedDirectories)),
   );

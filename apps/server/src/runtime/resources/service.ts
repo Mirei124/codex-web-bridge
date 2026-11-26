@@ -144,6 +144,12 @@ export class ResourceService {
     const previous = this.selection(agentId);
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision !== previous.revision)
       throw new ResourceError("Agent 资源清单已变化，请重新读取后保存。", 409);
+    this.validateSelection(ids);
+    if (!this.write(() => this.runtime.saveAgentResources(agentId, expectedRevision, ids)))
+      throw new ResourceError("Agent 资源清单已变化，请重新读取后保存。", 409);
+    return this.selection(agentId);
+  }
+  validateSelection(ids: readonly string[]) {
     if (!Array.isArray(ids) || ids.length > 100 || !ids.every(resourceId) || new Set(ids).size !== ids.length)
       throw new ResourceError("Agent 资源清单格式无效。");
     const known = new Set([...this.store.list(), ...this.skills.list()].map((item) => item.id));
@@ -156,9 +162,6 @@ export class ResourceService {
           throw new ResourceError("该 Agent 选择了重复的原生 Skill 名称，请保留一项或修改来源名称。", 409);
         names.add(name);
       }
-    if (!this.write(() => this.runtime.saveAgentResources(agentId, expectedRevision, ids)))
-      throw new ResourceError("Agent 资源清单已变化，请重新读取后保存。", 409);
-    return this.selection(agentId);
   }
   freeze(
     agentId: string,

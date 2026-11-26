@@ -53,10 +53,23 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     return this.call("POST", "/remote-bootstrap/probe", input);
   }
   setupAgent(input: Parameters<DesktopBridge["setupAgent"]>[0]): ReturnType<DesktopBridge["setupAgent"]> {
-    return this.call("POST", "/agent-setups", input);
+    const { target, ...intent } = input;
+    return target
+      ? this.call("POST", `/remote-hosts/${encodeURIComponent(target.hostId)}/runtime/agent-setups`, {
+          instanceId: target.instanceId,
+          intent,
+        })
+      : this.call("POST", "/agent-setups", intent);
   }
-  agentSetupReceipt(id: string): ReturnType<DesktopBridge["agentSetupReceipt"]> {
-    return this.call("GET", `/agent-setups/${encodeURIComponent(id)}`);
+  agentSetupReceipt(
+    input: Parameters<DesktopBridge["agentSetupReceipt"]>[0],
+  ): ReturnType<DesktopBridge["agentSetupReceipt"]> {
+    return typeof input === "string"
+      ? this.call("GET", `/agent-setups/${encodeURIComponent(input)}`)
+      : this.call(
+          "GET",
+          `/remote-hosts/${encodeURIComponent(input.target.hostId)}/runtime/agent-setups/${encodeURIComponent(input.id)}?instanceId=${encodeURIComponent(input.target.instanceId)}`,
+        );
   }
   workbenchPreferences(): ReturnType<DesktopBridge["workbenchPreferences"]> {
     return this.call("GET", "/workbench-preferences");

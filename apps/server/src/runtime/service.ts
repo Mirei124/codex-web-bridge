@@ -30,10 +30,11 @@ import {
   type BrowserHostPort,
   type BrowserContinuation,
   type EngineProgram,
+  validAgentSetupInput,
   BeforeStartCancellation,
 } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
-import { AgentFiles } from "./agent-files.js";
+import { AgentFiles, AgentFileConflict } from "./agent-files.js";
 import { AgentDocumentService } from "./agent-document-service.js";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, type LocalCodexOptions } from "@cwb/codex-runtime";
@@ -1265,32 +1266,7 @@ export class RuntimeService {
   }
   setupAgent(input: import("@cwb/runtime-core").AgentSetupInput): import("@cwb/runtime-core").AgentSetupReceipt {
     this.assertWritable();
-    const validId = (value: unknown): value is string =>
-      typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
-    if (
-      !input ||
-      typeof input !== "object" ||
-      Array.isArray(input) ||
-      Object.keys(input).some(
-        (key) =>
-          !["id", "agentId", "engine", "name", "configurationId", "setDefault", "expectedPreferencesRevision"].includes(
-            key,
-          ),
-      ) ||
-      !validId(input.id) ||
-      !validId(input.agentId) ||
-      !["codex", "claude"].includes(input.engine) ||
-      typeof input.name !== "string" ||
-      !input.name.trim() ||
-      input.name.trim().length > 100 ||
-      /[\x00-\x1f\x7f]/.test(input.name) ||
-      (input.configurationId !== null && !validId(input.configurationId)) ||
-      typeof input.setDefault !== "boolean" ||
-      (input.setDefault
-        ? !Number.isSafeInteger(input.expectedPreferencesRevision) || (input.expectedPreferencesRevision as number) < 0
-        : input.expectedPreferencesRevision !== undefined)
-    )
-      throw new RuntimeServiceError("Agent 创建设置参数无效", 400);
+    if (!validAgentSetupInput(input)) throw new RuntimeServiceError("Agent 创建设置参数无效", 400);
     if (this.store.agentSetup(input.id) || this.store.agents().some((agent) => agent.id === input.agentId))
       throw new RuntimeServiceError("原 Agent 创建身份已存在，请只读核对", 409);
     if (!this.available.has(input.engine)) throw new RuntimeServiceError("执行引擎不可用", 409);
@@ -1298,15 +1274,25 @@ export class RuntimeService {
       const profile = this.engineConfigurations.list().find((value) => value.id === input.configurationId);
       if (!profile || profile.engine !== input.engine) throw new RuntimeServiceError("引擎配置不存在或引擎不匹配", 409);
     }
-    const current = input.setDefault ? this.workbenchPreferences() : undefined;
-    if (current && current.revision !== input.expectedPreferencesRevision)
+    const first = this.store.agents().length === 0;
+    const current = first || input.setDefault ? this.workbenchPreferences() : undefined;
+    if (current && input.setDefault && current.revision !== input.expectedPreferencesRevision)
       throw new RuntimeServiceError("默认设置已改变，请读取并比较后创建", 409);
+    if (input.resourceIds?.length) this.resources.validateSelection(input.resourceIds);
     const agent = { id: input.agentId, engine: input.engine, name: input.name.trim() };
     const preferences = current ? { ...current, revision: current.revision + 1, defaultAgentId: agent.id } : undefined;
-    this.files.ensure(agent.id);
+    const { initialPrompt, initialMemory, ...intent } = input;
+    if (initialPrompt !== undefined || initialMemory !== undefined) {
+      try {
+        this.files.initialize(agent.id, initialPrompt ?? "", initialMemory ?? "");
+      } catch (error) {
+        if (error instanceof AgentFileConflict) throw new RuntimeServiceError(error.message, 409);
+        throw error;
+      }
+    } else this.files.ensure(agent.id);
     this.commit(() => {
       const event = this.store.createAgentSetup({
-        intent: input,
+        intent,
         agent,
         configurationId: input.configurationId,
         ...(preferences ? { preferences } : {}),

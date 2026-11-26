@@ -1,9 +1,9 @@
 import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useMemo, useId, useSyncExternalStore } from "react";
-import type { DesktopBridge } from "@cwb/desktop-contracts";
+import { useEffect, useMemo, useId, useState, useSyncExternalStore } from "react";
 import type { Agent, AgentSetupReceipt, EngineAvailability } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { Textarea } from "../components/ui/textarea";
 import { Label } from "../components/ui/label";
 import { AgentSetupClient } from "./agent-setup/client";
 export function CreateAgent({
@@ -13,8 +13,14 @@ export function CreateAgent({
   onCancel,
   onConfigure,
   engines,
+  firstAgent,
+  writable = true,
+  deviceLabel,
 }: {
-  bridge: DesktopBridge;
+  bridge: AgentSetupClient["bridge"];
+  firstAgent?: boolean;
+  writable?: boolean;
+  deviceLabel?: string;
   client?: AgentSetupClient;
   engines: readonly EngineAvailability[];
   onCreated: (agent: Agent, receipt: Extract<AgentSetupReceipt, { state: "accepted" }>) => void;
@@ -24,106 +30,200 @@ export function CreateAgent({
   const client = useMemo(() => providedClient ?? new AgentSetupClient(bridge), [providedClient, bridge]);
   const state = useSyncExternalStore(client.subscribe, client.getState),
     prefix = useId();
+  const [more, setMore] = useState(false);
+  const [tab, setTab] = useState<"basic" | "documents" | "resources">("basic");
+  const resources = state.resources;
+  useEffect(() => {
+    if (more && tab === "resources") void client.loadResources();
+  }, [client, more, tab, state.agentId]);
+  useEffect(() => client.firstAgent(firstAgent), [client, firstAgent]);
   useEffect(() => client.start(), [client]);
   useEffect(() => client.engines(engines), [client, engines]);
   useEffect(() => {
     if (state.receipt) onCreated(state.receipt.agent, state.receipt);
   }, [state.receipt]);
   const available = engines.some((value) => value.id === state.engine && value.available),
-    locked = state.busy || !!state.pending;
+    locked = !writable || state.busy || !!state.pending || !!state.receipt;
   const profiles = state.profiles.filter((value) => value.engine === state.engine),
     selected = profiles.find((value) => value.id === state.configurationId);
   return (
     <section className="creation-pane">
-      <h1 id={`${prefix}-title`}>新建 Agent</h1>
+      <h1 id={`${prefix}-title`}>{deviceLabel ? "创建远端 Agent" : "新建 Agent"}</h1>
+      {deviceLabel && <p>执行设备 {deviceLabel}</p>}
       <p className="muted">选择引擎配置后即可开始聊天。Agent 的引擎创建后固定。</p>
       <form
         aria-labelledby={`${prefix}-title`}
         onSubmit={(event) => {
           event.preventDefault();
-          if (available) void client.submit();
+          if (available && writable && !state.resourcesLoading) void client.submit();
         }}
       >
-        <div className="field">
-          <Label htmlFor={`${prefix}-name`}>名称</Label>
-          <Input
-            id={`${prefix}-name`}
-            name="agentName"
-            value={state.name}
-            maxLength={100}
-            required
-            autoFocus
-            autoComplete="off"
-            disabled={locked}
-            onChange={(event) => client.change({ name: event.target.value })}
-          />
-        </div>
-        <div className="field">
-          <Label htmlFor={`${prefix}-engine`}>执行引擎</Label>
-          <select
-            id={`${prefix}-engine`}
-            name="engine"
-            required
-            value={state.engine}
-            disabled={locked}
-            onChange={(event) => client.change({ engine: event.target.value as "codex" | "claude" })}
-          >
-            {!state.engine && <option value="">选择已安装的引擎</option>}
-            {(["codex", "claude"] as const).map((engine) => (
-              <option
-                key={engine}
-                value={engine}
-                disabled={!engines.some((value) => value.id === engine && value.available)}
-              >
-                {engine === "claude" ? "Claude" : "Codex"}
-                {engines.some((value) => value.id === engine && value.available) ? "" : "（未安装）"}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <Label htmlFor={`${prefix}-configuration`}>引擎配置</Label>
-          <select
-            id={`${prefix}-configuration`}
-            name="configuration"
-            value={state.configurationId ?? ""}
-            disabled={locked || state.loading}
-            onChange={(event) => client.change({ configurationId: event.target.value || null })}
-          >
-            <option value="">稍后配置（暂不能发送消息）</option>
-            {state.configurationId && !selected && (
-              <option value={state.configurationId}>原配置不可用，请重新选择</option>
-            )}
-            {profiles.map((profile) => (
-              <option key={profile.id} value={profile.id}>
-                {profile.name} · {profile.model}
-              </option>
-            ))}
-          </select>
-          {!selected && (
-            <p className="field-hint">
-              可以先创建 Agent；导入或创建连接配置后才能发送消息。
-              {onConfigure && (
-                <Button type="button" variant="outline" disabled={locked} onClick={onConfigure}>
-                  导入或新建引擎配置
-                </Button>
-              )}
-            </p>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor={`${prefix}-default`}>
-            <input
-              id={`${prefix}-default`}
-              name="setDefault"
-              type="checkbox"
-              checked={!!state.setDefault}
+        {more && (
+          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="创建设置">
+            <Button type="button" aria-pressed={tab === "basic"} onClick={() => setTab("basic")}>
+              基本设置
+            </Button>
+            <Button type="button" aria-pressed={tab === "documents"} onClick={() => setTab("documents")}>
+              提示词与记忆
+            </Button>
+            <Button type="button" aria-pressed={tab === "resources"} onClick={() => setTab("resources")}>
+              Skills / MCP
+            </Button>
+          </div>
+        )}
+        <div hidden={more && tab !== "basic"}>
+          <div className="field">
+            <Label htmlFor={`${prefix}-name`}>名称</Label>
+            <Input
+              id={`${prefix}-name`}
+              name="agentName"
+              value={state.name}
+              maxLength={100}
+              autoFocus
+              autoComplete="off"
+              disabled={locked}
+              onChange={(event) => client.change({ name: event.target.value })}
+            />
+          </div>
+          <div className="field">
+            <Label htmlFor={`${prefix}-engine`}>执行引擎</Label>
+            <select
+              id={`${prefix}-engine`}
+              name="engine"
+              value={state.engine}
+              disabled={locked}
+              onChange={(event) => client.change({ engine: event.target.value as "codex" | "claude" })}
+            >
+              {!state.engine && <option value="">选择已安装的引擎</option>}
+              {(["codex", "claude"] as const).map((engine) => (
+                <option
+                  key={engine}
+                  value={engine}
+                  disabled={!engines.some((value) => value.id === engine && value.available)}
+                >
+                  {engine === "claude" ? "Claude" : "Codex"}
+                  {engines.some((value) => value.id === engine && value.available) ? "" : "（未安装）"}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <Label htmlFor={`${prefix}-configuration`}>引擎配置</Label>
+            <select
+              id={`${prefix}-configuration`}
+              name="configuration"
+              value={state.configurationId ?? ""}
               disabled={locked || state.loading}
-              onChange={(event) => client.change({ setDefault: event.target.checked })}
-            />{" "}
-            设为默认 Agent，后续新会话自动使用
-          </label>
+              onChange={(event) => client.change({ configurationId: event.target.value || null })}
+            >
+              <option value="">稍后配置（暂不能发送消息）</option>
+              {state.configurationId && !selected && (
+                <option value={state.configurationId}>原配置不可用，请重新选择</option>
+              )}
+              {profiles.map((profile) => (
+                <option key={profile.id} value={profile.id}>
+                  {profile.name} · {profile.model}
+                </option>
+              ))}
+            </select>
+            {!selected && (
+              <p className="field-hint">
+                可以先创建 Agent；导入或创建连接配置后才能发送消息。
+                {onConfigure && (
+                  <Button type="button" variant="outline" disabled={locked} onClick={onConfigure}>
+                    导入或新建引擎配置
+                  </Button>
+                )}
+              </p>
+            )}
+          </div>
+          <div className="field">
+            <label htmlFor={`${prefix}-default`}>
+              <input
+                id={`${prefix}-default`}
+                name="setDefault"
+                type="checkbox"
+                checked={firstAgent || !!state.setDefault}
+                disabled={locked || state.loading || firstAgent}
+                onChange={(event) => client.change({ setDefault: event.target.checked })}
+              />{" "}
+              {firstAgent ? "首个 Agent 自动设为默认" : "设为默认 Agent，后续新会话自动使用"}
+            </label>
+          </div>
         </div>
+        {more && tab === "documents" && (
+          <>
+            <div className="field">
+              <Label htmlFor={`${prefix}-prompt`}>提示词</Label>
+              <Textarea
+                id={`${prefix}-prompt`}
+                value={state.initialPrompt}
+                disabled={locked}
+                onChange={(event) => client.change({ initialPrompt: event.target.value })}
+              />
+            </div>
+            <div className="field">
+              <Label htmlFor={`${prefix}-memory`}>记忆</Label>
+              <Textarea
+                id={`${prefix}-memory`}
+                value={state.initialMemory}
+                disabled={locked}
+                onChange={(event) => client.change({ initialMemory: event.target.value })}
+              />
+            </div>
+          </>
+        )}
+        {more && tab === "resources" && (
+          <fieldset disabled={locked}>
+            <legend>为 Agent 选择资源</legend>
+            {state.resourcesError ? (
+              <p role="alert">
+                无法读取设备资源。{" "}
+                <Button type="button" onClick={() => void client.loadResources()}>
+                  重试
+                </Button>
+              </p>
+            ) : state.resourcesLoading || !resources ? (
+              <p role="status">正在读取设备资源…</p>
+            ) : !resources.length ? (
+              <p>此设备尚未注册 Skill 或 MCP。</p>
+            ) : (
+              resources.map((resource) => (
+                <label className="mb-2 flex items-center gap-2" key={resource.id}>
+                  <input
+                    type="checkbox"
+                    checked={state.resourceIds.includes(resource.id)}
+                    onChange={(event) =>
+                      client.change({
+                        resourceIds: event.target.checked
+                          ? [...state.resourceIds, resource.id]
+                          : state.resourceIds.filter((id) => id !== resource.id),
+                      })
+                    }
+                  />
+                  {resource.name} · {resource.kind === "skill" ? "Skill" : "MCP"}
+                </label>
+              ))
+            )}
+            {resources &&
+              state.resourceIds
+                .filter((id) => !resources.some((resource) => resource.id === id))
+                .map((id) => (
+                  <p key={id}>
+                    选中的资源已不可用。
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() =>
+                        client.change({ resourceIds: state.resourceIds.filter((current) => current !== id) })
+                      }
+                    >
+                      移除此资源
+                    </Button>
+                  </p>
+                ))}
+          </fieldset>
+        )}
         {state.error && (
           <p role="alert" className="form-error">
             {state.error}
@@ -143,13 +243,28 @@ export function CreateAgent({
           </div>
         )}
         <div className="form-actions">
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            返回
+          <Button type="button" variant="ghost" onClick={more ? () => setMore(false) : onCancel}>
+            {more ? "返回简表" : "返回"}
           </Button>
+          {!more && (
+            <Button type="button" variant="outline" onClick={() => setMore(true)}>
+              更多设置
+            </Button>
+          )}
           <Button type="button" variant="outline" disabled={state.loading || locked} onClick={() => void client.load()}>
             重新读取配置与默认设置
           </Button>
-          <Button type="submit" disabled={locked || state.loading || !available || !state.preferences}>
+          <Button
+            type="submit"
+            disabled={
+              locked ||
+              state.loading ||
+              state.resourcesLoading ||
+              !available ||
+              !state.preferences ||
+              !state.name.trim()
+            }
+          >
             {state.busy ? "正在创建…" : "创建 Agent"}
           </Button>
         </div>

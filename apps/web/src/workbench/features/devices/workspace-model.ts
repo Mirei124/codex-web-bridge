@@ -1,7 +1,8 @@
 import { remotePaneRegistry, type RemotePaneOrigin } from "../conversation/remote-panes";
 import { beforeRemoteDispatch, type RemoteSourceScope } from "./source-scope";
 import type { ExecutionPreferencesSources } from "../execution-preferences/sources";
-import type { DesktopBridge } from "@cwb/desktop-contracts";
+import { AgentSetupClient } from "../agent-setup/client";
+import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection, StoredExecution } from "@cwb/runtime-core";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { errorMessage } from "../../client";
@@ -189,12 +190,56 @@ export function useRemoteWorkspaceModel({
       quickAdapter.quick.begin("private", preferenceState.value.defaultAgentId ?? agentId ?? "", preferenceState.value);
   }, [panel, preferenceState.value, quickAdapter, agentId, quickDraftKey]);
 
-  const [name, setName] = useState(""),
-    [engine, setEngine] = useState<"codex" | "claude">(() =>
-      snapshot.engines.find((item) => item.available)?.id === "claude" ? "claude" : "codex",
-    );
-  const [newId, setNewId] = useState(() => randomId());
-  const [requestId, setRequestId] = useState(() => randomId());
+  const agentSetup = useMemo(() => {
+    const remote = { hostId: target.hostId, instanceId: target.instanceId };
+    const verifyOwner = () => {
+      if (client.sources.owner !== origin.primaryInstanceId) throw beforeRemoteDispatch("设备来源已变化。");
+    };
+    const state = (): DesktopState => {
+      const value = client.getSnapshot().states[remote.hostId];
+      const ready =
+        client.sources.owner === origin.primaryInstanceId &&
+        client.sources.primaryReady &&
+        value?.phase === "connected" &&
+        value.runtime?.instanceId === remote.instanceId;
+      return { status: ready ? "ready" : "stopped", instanceId: remote.instanceId };
+    };
+    const read = async <T>(call: () => Promise<T>) => {
+      verifyOwner();
+      const scope = client.sources.capture(remote);
+      return client.workspaceRead(remote.hostId, async () => {
+        client.sources.assert(scope, true);
+        const result = await call();
+        client.sources.assert(scope);
+        return result;
+      });
+    };
+    return new AgentSetupClient({
+      state: async () => state(),
+      onState: (listener) => client.subscribe(() => listener(state())),
+      setupAgent: async (input) => {
+        verifyOwner();
+        const scope = client.sources.capture(remote, true);
+        return client.run(remote.hostId, async () => {
+          client.sources.assert(scope, true);
+          const result = await client.bridge.setupAgent({ ...input, target: remote });
+          client.sources.assert(scope);
+          return result;
+        });
+      },
+      agentSetupReceipt: (request) =>
+        read(() =>
+          client.bridge.agentSetupReceipt({
+            id: typeof request === "string" ? request : request.id,
+            target: remote,
+          }),
+        ),
+      engineConfigurations: () => read(() => client.bridge.remoteEngineConfigurations(remote)),
+      workbenchPreferences: () => read(() => client.bridge.remoteWorkbenchPreferences(remote)),
+      skillResources: () => read(() => client.bridge.remoteSkills(remote)),
+      mcpResources: () => read(() => client.bridge.remoteMcp(remote)),
+    });
+  }, [client, origin.primaryInstanceId, target.hostId, target.instanceId]);
   const [bindingDrafts, setBindingDrafts] = useState<Record<string, string>>({});
   const [formReviewed, setFormReviewed] = useState(false);
   const [uncertainActions, setUncertainActions] = useState<Record<string, boolean>>({});
@@ -315,9 +360,7 @@ export function useRemoteWorkspaceModel({
     if (unknownForm || formBusy) return;
     setFormReviewed(false);
     setPanel(next);
-    setNewId(randomId());
-    setRequestId(randomId());
-    setName("");
+    if (next === "new-agent") agentSetup.newDraft();
     setError(undefined);
   };
   const formAction = (call: () => Promise<unknown>, after: () => void) => {
@@ -333,7 +376,6 @@ export function useRemoteWorkspaceModel({
           if (mounted.current) {
             setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。"));
             if (!knownRejection(failure)) setUnknownForm(true);
-            else setRequestId(randomId());
           }
         },
       )
@@ -413,12 +455,7 @@ export function useRemoteWorkspaceModel({
     setQuickDraftKey,
     panel,
     setPanel,
-    name,
-    setName,
-    engine,
-    setEngine,
-    newId,
-    requestId,
+    agentSetup,
     bindingDrafts,
     setBindingDrafts,
     formReviewed,

@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, expect, it, vi } from "vitest";
@@ -155,4 +155,45 @@ it("DB rollback and file failure leave no visible Agent, binding, receipt or cha
   expect(() => other.service.setupAgent({ ...input, configurationId: other.profile.id })).toThrow();
   expect(other.store.agents()).toHaveLength(0);
   expect(other.store.agentSetup(input.id)).toBeUndefined();
+});
+it("saves initial documents and resources and defaults the first Agent inside the creation request", async () => {
+  const f = await setup();
+  const resource = f.service.resources.create({
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaabc",
+    name: "Reference",
+    transport: "http",
+    url: "https://example.com/mcp",
+  });
+  const input = {
+    id: "draft-request",
+    agentId: "draft-agent",
+    engine: "codex",
+    name: "Draft",
+    configurationId: null,
+    setDefault: false,
+    initialPrompt: "Private prompt fixture",
+    initialMemory: "Private memory fixture",
+    resourceIds: [resource.id],
+  };
+  const submit = (payload: object) =>
+    f.app.inject({ method: "POST", url: "/agent-setups", headers: f.headers, payload });
+  expect((await submit({ ...input, resourceIds: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaabd"] })).statusCode).toBe(404);
+  expect(f.store.agents()).toHaveLength(0);
+  const result = await submit(input);
+  expect(result.statusCode).toBe(200);
+  expect(result.json()).toMatchObject({
+    state: "accepted",
+    preferences: { defaultAgentId: input.agentId },
+    intent: { resourceIds: [resource.id] },
+  });
+  expect(result.body).not.toContain("Private");
+  const directory = join(f.root, "agents", input.agentId);
+  expect(await readFile(join(directory, "prompt.md"), "utf8")).toBe(input.initialPrompt);
+  expect(await readFile(join(directory, "memory.md"), "utf8")).toBe(input.initialMemory);
+  expect(f.store.agentResources(input.agentId).resourceIds).toEqual([resource.id]);
+  expect((await submit(input)).statusCode).toBe(409);
+  expect(f.store.agents()).toHaveLength(1);
+  const subsequent = await submit({ ...input, id: "next-request", agentId: "next-agent" });
+  expect(subsequent.statusCode).toBe(200);
+  expect(f.service.workbenchPreferences().defaultAgentId).toBe(input.agentId);
 });

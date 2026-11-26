@@ -1,5 +1,8 @@
 import type { Agent } from "./contracts.js";
 import type { WorkbenchPreferences } from "./workbench-preferences.js";
+// Two 1 MB UTF-8 documents may each expand sixfold when JSON escaped.
+export const agentSetupBodyLimit = 12_100_000;
+
 export interface AgentSetupInput {
   id: string;
   agentId: string;
@@ -8,11 +11,58 @@ export interface AgentSetupInput {
   configurationId: string | null;
   setDefault: boolean;
   expectedPreferencesRevision?: number;
+  initialPrompt?: string;
+  initialMemory?: string;
+  resourceIds?: string[];
 }
+export type AgentSetupIdentity = Omit<AgentSetupInput, "initialPrompt" | "initialMemory">;
 export interface AgentSetupRecord {
-  intent: AgentSetupInput;
+  intent: AgentSetupIdentity;
   agent: Agent;
   configurationId: string | null;
   preferences?: WorkbenchPreferences;
 }
 export type AgentSetupReceipt = { state: "not_found" } | ({ state: "accepted" } & AgentSetupRecord);
+
+export function validAgentSetupInput(value: unknown): value is AgentSetupInput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  const id = (raw: unknown) => typeof raw === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(raw);
+  const text = (raw: unknown) =>
+    raw === undefined || (typeof raw === "string" && new TextEncoder().encode(raw).length <= 1_000_000);
+  return (
+    Object.keys(v).every((key) =>
+      [
+        "id",
+        "agentId",
+        "engine",
+        "name",
+        "configurationId",
+        "setDefault",
+        "expectedPreferencesRevision",
+        "initialPrompt",
+        "initialMemory",
+        "resourceIds",
+      ].includes(key),
+    ) &&
+    id(v.id) &&
+    id(v.agentId) &&
+    (v.engine === "codex" || v.engine === "claude") &&
+    typeof v.name === "string" &&
+    !!v.name.trim() &&
+    v.name.trim().length <= 100 &&
+    !/[\x00-\x1f\x7f]/.test(v.name) &&
+    (v.configurationId === null || id(v.configurationId)) &&
+    typeof v.setDefault === "boolean" &&
+    (v.setDefault
+      ? Number.isSafeInteger(v.expectedPreferencesRevision) && (v.expectedPreferencesRevision as number) >= 0
+      : v.expectedPreferencesRevision === undefined) &&
+    text(v.initialPrompt) &&
+    text(v.initialMemory) &&
+    (v.resourceIds === undefined ||
+      (Array.isArray(v.resourceIds) &&
+        v.resourceIds.length <= 100 &&
+        v.resourceIds.every(id) &&
+        new Set(v.resourceIds).size === v.resourceIds.length))
+  );
+}

@@ -561,3 +561,42 @@ it("routes authenticated worker conversation capabilities through the fixed brok
     await f.close();
   }
 });
+
+it("accepts both initial Agent documents over the scoped RPC without enlarging other operation limits", async () => {
+  const f = await fixture();
+  try {
+    const session = await f.login();
+    const target = { hostId: randomUUID(), instanceId: randomUUID() };
+    const input = {
+      target,
+      id: "request",
+      agentId: "agent",
+      engine: "codex",
+      name: "Fixture",
+      configurationId: null,
+      setDefault: false,
+      initialPrompt: "p".repeat(600_000),
+      initialMemory: "m".repeat(600_000),
+    };
+    const operation = "setup-agent";
+    const payload = { operation, input };
+    expect((await f.post("/api/rpc/setup-agent", { operation })).status).toBe(401);
+    expect((await f.post("/api/rpc", payload, session)).status).toBe(413);
+    expect((await f.post("/api/rpc/setup-agent", { operation: "state" }, session)).status).toBe(400);
+    const response = await f.post("/api/rpc/setup-agent", payload, session);
+    expect(response.status).toBe(200);
+    const value = await response.json();
+    expect(value).toMatchObject({
+      ok: true,
+      value: {
+        url: `/remote-hosts/${target.hostId}/runtime/agent-setups`,
+        body: { instanceId: target.instanceId },
+      },
+    });
+    expect(value.value.body.intent.initialPrompt).toHaveLength(600_000);
+    expect(value.value.body.intent.initialMemory).toHaveLength(600_000);
+    expect(f.calls).toBe(1);
+  } finally {
+    await f.close();
+  }
+});

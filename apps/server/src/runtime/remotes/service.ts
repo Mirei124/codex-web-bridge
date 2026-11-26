@@ -22,6 +22,7 @@ import { RemoteEngineCapabilities } from "./engine-capabilities.js";
 import { engineSummariesReply, engineSourceListingReply, engineReceiptReply } from "./engine-replies.js";
 import { engineActions, engineActionResult } from "./engine-actions.js";
 import { diagnosticsReply } from "./diagnostic-replies.js";
+import { agentSetupReply } from "./agent-setup-reply.js";
 import { agentDocumentsReply } from "./agent-document-replies.js";
 import { libraryActions, libraryResult } from "./library-actions.js";
 import {
@@ -893,7 +894,8 @@ export class RemoteHostService {
             : "远端读取被拒绝，请核对实例、路径或服务版本。",
           result.response.status >= 500 ? 502 : result.response.status,
         );
-      if (this.sessions.get(hostId) !== session) throw new RemoteError("读取期间连接已失效，请重新连接。", 409);
+      if (this.sessions.get(hostId) !== session)
+        throw new RemoteError("读取期间连接已失效，请重新连接。", method === "GET" ? 409 : 502);
       return transform(content === "file" ? result.value : redact(result.value, secrets), session);
     });
   }
@@ -926,6 +928,18 @@ export class RemoteHostService {
   }
   runtimeConversationStartReceipt(hostId: string, instanceId: string, requestId: string) {
     return this.conversationOptions.startReceipt(hostId, instanceId, requestId);
+  }
+  runtimeAgentSetup(hostId: string, instanceId: string, target: string | import("@cwb/runtime-core").AgentSetupInput) {
+    const id = typeof target === "string" ? target : target.id;
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      typeof target === "string" ? `/agent-setups/${encodeURIComponent(id)}` : "/agent-setups",
+      (value) => agentSetupReply(value, id),
+      typeof target === "string" ? "GET" : "POST",
+      typeof target === "string" ? undefined : target,
+      "file",
+    );
   }
   runtimeExecutionPreferences(hostId: string, instanceId: string, conversationId: string) {
     return this.conversationOptions.preferences(hostId, instanceId, conversationId);

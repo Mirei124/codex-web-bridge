@@ -398,6 +398,8 @@ export class RuntimeStorage {
         .run(record.intent.id, JSON.stringify(record));
       const event = this.createAgent(record.agent);
       this.setAgentEngineConfiguration(record.agent.id, record.configurationId);
+      if (record.intent.resourceIds?.length && !this.saveAgentResources(record.agent.id, 0, record.intent.resourceIds))
+        throw new Error("Initial Agent resources could not be saved");
       if (record.preferences) this.saveWorkbenchPreferences(record.preferences);
       return event;
     });
