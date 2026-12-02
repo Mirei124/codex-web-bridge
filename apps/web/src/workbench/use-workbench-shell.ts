@@ -1,3 +1,4 @@
+import { useConfirmedQuickStarts } from "./features/quick-conversation/confirmed-snapshot";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Conversation } from "@cwb/runtime-core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -17,14 +18,14 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const { chromeClient, agentSetupClient, quickClient, preferencesClient, projectClient, groupsClient, browserClient } =
     useWorkbenchClients();
   const session = useWorkbenchSession(bridge);
-  const { desktop, snapshot, ready } = session;
+  const { desktop, snapshot: observedSnapshot, ready } = session;
   const [returnToAgentSetup, setReturnToAgentSetup] = useState(false);
   const beginAgentSetup = () => {
     agentSetupClient.newDraft();
     page("create-agent");
   };
   const quickState = useSyncExternalStore(quickClient.subscribe, quickClient.getState);
-  const [quickDraftKey, setQuickDraftKey] = useState<string>();
+  const snapshot = useConfirmedQuickStarts(observedSnapshot, quickClient, quickState.confirmed);
   const preferencesState = useSyncExternalStore(preferencesClient.subscribe, preferencesClient.getState);
   const projectState = useSyncExternalStore(projectClient.subscribe, projectClient.getState);
   const [workspaceOpen, setWorkspaceOpen] = useState(true);
@@ -162,13 +163,11 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     const key = currentProject
       ? `project:${currentProject.id}`
       : `private:${selectedAgent ?? defaults.defaultAgentId ?? ""}`;
-    setQuickDraftKey(
-      quickClient.begin(
-        key,
-        selectedAgent ?? defaults.defaultAgentId ?? snapshot?.agents[0]?.id ?? "",
-        defaults,
-        currentProject,
-      ),
+    quickClient.begin(
+      key,
+      selectedAgent ?? defaults.defaultAgentId ?? snapshot?.agents[0]?.id ?? "",
+      defaults,
+      currentProject,
     );
     if (currentProject)
       navigate({ kind: "project-conversation", projectId: currentProject.id, agentId: selectedAgent });
@@ -182,28 +181,35 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   useEffect(() => {
     if (snapshot?.projects) projectClient.observe(snapshot.projects);
   }, [projectClient, snapshot?.projects]);
+  const quickDraftKey =
+    route.kind === "project-conversation" && project
+      ? `project:${project.id}`
+      : route.kind === "create-conversation" && selectedAgent
+        ? `private:${selectedAgent}`
+        : undefined;
   useEffect(() => {
     if (route.kind === "project-editor") {
       if (route.projectId && !project) return;
       setProjectDraftKey(project ? projectClient.editDraft(project) : projectClient.createDraft());
     }
-    if ((route.kind === "create-conversation" || route.kind === "project-conversation") && primaryPreferences) {
-      if (route.kind === "project-conversation" && !project) return;
-      const currentProject = route.kind === "project-conversation" ? project : undefined;
-      const key = currentProject ? `project:${currentProject.id}` : `private:${selectedAgent ?? ""}`;
-      if (selectedAgent) setQuickDraftKey(quickClient.begin(key, selectedAgent, primaryPreferences, currentProject));
-    }
-  }, [route, project, projectClient, quickClient, primaryPreferences, selectedAgent]);
+    if (quickDraftKey && selectedAgent && primaryPreferences)
+      quickClient.begin(
+        quickDraftKey,
+        selectedAgent,
+        primaryPreferences,
+        route.kind === "project-conversation" ? project : undefined,
+      );
+  }, [route, project, projectClient, quickClient, primaryPreferences, selectedAgent, quickDraftKey]);
   const executions = snapshot?.executions.filter((value) => value.conversationId === selectedConversation) ?? [];
   const requests = snapshot?.pending.filter((value) => value.conversationId === selectedConversation) ?? [];
   return {
     ...session,
+    snapshot,
     returnToAgentSetup,
     setReturnToAgentSetup,
     beginAgentSetup,
     quickState,
     quickDraftKey,
-    setQuickDraftKey,
     preferencesState,
     primaryPreferences,
     homeAgent,

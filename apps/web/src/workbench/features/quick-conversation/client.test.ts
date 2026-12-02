@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { ConversationStartInput, ConversationStartReceipt } from "@cwb/runtime-core";
 import { deferred, makeBridge } from "../../test-bridge";
 import { QuickConversationClient } from "./client";
@@ -256,4 +256,20 @@ it("versioned source messages preserve same-text edits and never clear another i
   expect(client.getState().messages.get("c")).toBe("other source");
   client.connect(ready);
   expect(client.getState().messages.get("c")).toBe("");
+});
+
+it("confirms dismissal after changing only the Agent and treats the original automatic choice as empty", () => {
+  const { bridge } = makeBridge();
+  const client = new QuickConversationClient(bridge);
+  client.connect(ready);
+  const confirm = vi.fn(() => false);
+  client.begin("draft", "a", defaults);
+  client.change("draft", { agentId: "b" });
+  expect(client.close("draft", confirm)).toBe(false);
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(client.getState().drafts.get("draft")?.agentId).toBe("b");
+  client.change("draft", { agentId: "a" });
+  expect(client.close("draft", confirm)).toBe(true);
+  expect(client.getState().drafts.has("draft")).toBe(false);
+  expect(confirm).toHaveBeenCalledOnce();
 });

@@ -120,6 +120,7 @@ export function RemoteProjects({
     if (requested.newConversation && requested.projectId) {
       const project = state.projects.find((value) => value.id === requested.projectId)!;
       if (onStartConversation) {
+        setMode("page");
         onStartConversation(project);
         return;
       }

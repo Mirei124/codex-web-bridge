@@ -114,7 +114,16 @@ function HomeConversation({
     if (draft && draft.preferencesRevision !== defaults.revision && !draft.text && !draft.cwd)
       void quickClient.reloadDefaults(draftKey, async () => defaults);
   }, [quickClient, draftKey, agentId, defaults, prepared, ready]);
-  return prepared ? <QuickConversation {...props} /> : <p role="status">正在准备会话输入区…</p>;
+  return prepared ? (
+    <QuickConversation
+      {...props}
+      onCancel={() => {
+        quickClient.begin(draftKey, agentId, defaults);
+      }}
+    />
+  ) : (
+    <p role="status">正在准备会话输入区…</p>
+  );
 }
 
 export function WorkbenchContent({
@@ -130,7 +139,6 @@ export function WorkbenchContent({
     returnToAgentSetup,
     setReturnToAgentSetup,
     quickDraftKey,
-    setQuickDraftKey,
     preferencesState,
     primaryPreferences,
     homeAgent,
@@ -400,7 +408,7 @@ export function WorkbenchContent({
               if (!current()) return;
               const defaults = preferencesClient.getState().value;
               if (receipt.configurationId && defaults) {
-                setQuickDraftKey(quickClient.begin(`private:${value.id}`, value.id, defaults));
+                quickClient.begin(`private:${value.id}`, value.id, defaults);
                 navigate({ kind: "create-conversation", agentId: value.id });
               } else navigate({ kind: "agent-configuration", agentId: value.id });
             })().catch((failure) => {

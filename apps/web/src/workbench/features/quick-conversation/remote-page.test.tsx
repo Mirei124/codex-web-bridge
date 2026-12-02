@@ -27,7 +27,7 @@ it("worker actual controls load device defaults, submit atomically, retain delay
     busy: false,
     pollPaused: () => {},
   };
-  const view = render(<RemoteWorkspace {...props} />);
+  render(<RemoteWorkspace {...props} />);
   fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
   const first = await screen.findByLabelText("第一条消息");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
@@ -65,16 +65,12 @@ it("worker actual controls load device defaults, submit atomically, retain delay
       attempts: 0,
     },
   };
-  view.rerender(
-    <RemoteWorkspace
-      {...props}
-      workspace={{ ...workspace, snapshot: { ...snapshot, conversations: [conversation] } }}
-    />,
-  );
   fireEvent.click(screen.getByRole("button", { name: "默认设置" }));
+  expect(screen.queryByRole("option", { name: "First" })).not.toBeInTheDocument();
   ack.resolve({ result: receipt } as never);
   await waitFor(() => expect(screen.getByRole("heading", { name: "工作台默认设置" })).toBeInTheDocument());
   fireEvent.change(screen.getByLabelText("远端 Agent"), { target: { value: "a" } });
+  await screen.findByRole("option", { name: "First" });
   fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: conversation.id } });
   expect(await screen.findByRole("button", { name: "修改名称" })).toBeEnabled();
   expect(screen.getByRole("textbox", { name: /消息/ })).toHaveValue("later draft");
@@ -116,4 +112,62 @@ it("restores a scoped remote conversation once and preserves the chosen panel du
   );
   expect(screen.getByRole("heading", { name: "工作台默认设置" })).toBeVisible();
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+});
+
+it("starts a Worker project draft at the Worker project directory and keeps the chosen Agent", async () => {
+  const { bridge } = makeBridge();
+  const target = { hostId: "worker", instanceId: "worker-instance" };
+  const devices = makeDevicesClient(bridge, target);
+  vi.spyOn(devices, "workspaceRead").mockImplementation(async (_, read) => read());
+  vi.spyOn(devices, "mutation").mockImplementation(async (_, send) => (await send()).result);
+  const project = {
+    id: "worker-project",
+    name: "Worker project",
+    cwd: "/worker/project",
+    archived: false,
+    revision: 1,
+  };
+  bridge.remoteProjects.mockResolvedValue([project]);
+  bridge.remoteWorkbenchPreferences.mockResolvedValue({
+    preferences: { revision: 2, defaultAgentId: "default", defaultCwd: "/worker/default", onboardingHandled: true },
+    nativeDefaults: {} as never,
+  });
+  bridge.remoteAgentEngineConfiguration.mockImplementation(async ({ agentId }) => ({
+    agentId,
+    configurationId: "profile",
+  }));
+  const snapshot = emptySnapshot();
+  snapshot.projects = [project];
+  snapshot.agents = [
+    { id: "default", engine: "codex", name: "Worker default" },
+    { id: "selected", engine: "codex", name: "Worker chosen" },
+  ];
+  render(
+    <RemoteWorkspace
+      client={devices}
+      workspace={{ target, snapshot, profiles: [], bindings: {} }}
+      connected
+      writable
+      busy={false}
+      connectionGeneration={1}
+      pollPaused={vi.fn()}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("远端 Agent"), { target: { value: "selected" } });
+  fireEvent.click(screen.getByRole("button", { name: "项目" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Worker project" }));
+  fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
+  const directory = await screen.findByRole("button", { name: "选择工作目录" });
+  expect(directory).toHaveTextContent("/worker/project");
+  expect(screen.getByText("Agent · Worker chosen", { selector: "summary" })).toBeVisible();
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "Worker project first" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
+  await waitFor(() => expect(bridge.startRemoteConversation).toHaveBeenCalledOnce());
+  const input = bridge.startRemoteConversation.mock.calls[0][0];
+  expect(input).toMatchObject({ ...target, agentId: "selected", projectId: project.id, input: "Worker project first" });
+  expect(input).not.toHaveProperty("preferencesRevision");
+  expect(input).not.toHaveProperty("selectionId");
+  expect(bridge.chooseDirectory).not.toHaveBeenCalled();
+  expect(bridge.createRemoteConversation).not.toHaveBeenCalled();
 });

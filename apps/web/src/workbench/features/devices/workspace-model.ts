@@ -1,3 +1,4 @@
+import { useConfirmedQuickStarts } from "../quick-conversation/confirmed-snapshot";
 import { RemoteResourcesAdapter } from "../resources/remote";
 import type { AgentDetailLeave, AgentDetailLeaveRef } from "../agent-detail-leave";
 import { remotePaneRegistry, type RemotePaneOrigin } from "../conversation/remote-panes";
@@ -27,7 +28,7 @@ type Panel =
   | "preferences";
 export function useRemoteWorkspaceModel({
   client,
-  workspace,
+  workspace: observedWorkspace,
   connected,
   connectionGeneration,
   writable,
@@ -63,8 +64,8 @@ export function useRemoteWorkspaceModel({
     if (!primaryInstanceId) throw Error("主 Server 来源尚未读取。");
     return Object.freeze({
       primaryInstanceId,
-      hostId: workspace.target.hostId,
-      instanceId: workspace.target.instanceId,
+      hostId: observedWorkspace.target.hostId,
+      instanceId: observedWorkspace.target.instanceId,
     });
   });
   const registry = useMemo(() => remotePaneRegistry(client), [client]);
@@ -85,14 +86,7 @@ export function useRemoteWorkspaceModel({
       groupActivity.current?.focus({ preventScroll: true });
     }
   }, [requestedGroup, visible]);
-  const { target, snapshot } = workspace;
-  const navigationScope = JSON.stringify([target.hostId, target.instanceId, connectionGeneration]);
-  const navigation = useNavigationFilters(navigationScope);
-  const navigationLists = deriveNavigationLists(
-    { snapshot, projects: snapshot.projects ?? [], connected },
-    navigation.filters,
-  );
-
+  const { target } = observedWorkspace;
   const directoryChoice = useRef<((value?: RemoteDirectorySelection) => void) | undefined>(undefined);
   const [quickPicking, setQuickPicking] = useState(false);
   const quickAdapter = useMemo(
@@ -118,6 +112,18 @@ export function useRemoteWorkspaceModel({
   }, [quickAdapter, visible, connected]);
   const preferenceState = useSyncExternalStore(quickAdapter.preferences.subscribe, quickAdapter.preferences.getState);
   const quickState = useSyncExternalStore(quickAdapter.quick.subscribe, quickAdapter.quick.getState);
+  const snapshot = useConfirmedQuickStarts(observedWorkspace.snapshot, quickAdapter.quick, quickState.confirmed);
+  const workspace = useMemo(
+    () => (snapshot === observedWorkspace.snapshot ? observedWorkspace : { ...observedWorkspace, snapshot }),
+    [observedWorkspace, snapshot],
+  );
+  const navigationScope = JSON.stringify([target.hostId, target.instanceId, connectionGeneration]);
+  const navigation = useNavigationFilters(navigationScope);
+  const navigationLists = deriveNavigationLists(
+    { snapshot, projects: snapshot.projects ?? [], connected },
+    navigation.filters,
+  );
+
   useEffect(() => {
     client.syncQuickConnections();
     if (!connected) {
@@ -200,15 +206,16 @@ export function useRemoteWorkspaceModel({
     setPanelState("conversation");
   }, [requestedGroup, visible, snapshot.conversations]);
   const [quickDraftKey, setQuickDraftKey] = useState("private");
+  const quickDraft = quickState.drafts.get(quickDraftKey);
+  const quickProject = snapshot.projects?.find((project) => project.id === quickDraft?.projectId);
   useEffect(() => {
-    if (
-      panel === "new-conversation" &&
-      preferenceState.value &&
-      quickDraftKey === "private" &&
-      !quickAdapter.quick.getState().drafts.has("private")
-    )
-      quickAdapter.quick.begin("private", preferenceState.value.defaultAgentId ?? agentId ?? "", preferenceState.value);
-  }, [panel, preferenceState.value, quickAdapter, agentId, quickDraftKey]);
+    const defaults = preferenceState.value;
+    if (panel !== "new-conversation" || !defaults) return;
+    if (!quickDraft && quickDraftKey === "private")
+      quickAdapter.quick.begin("private", agentId ?? defaults.defaultAgentId ?? "", defaults);
+    else if (quickDraft && !quickDraft.receipt && quickProject)
+      quickAdapter.quick.begin(quickDraftKey, quickDraft.agentId, defaults, quickProject);
+  }, [panel, preferenceState.value, quickAdapter, agentId, quickDraftKey, quickDraft, quickProject]);
 
   const agentSetup = useMemo(() => {
     const remote = { hostId: target.hostId, instanceId: target.instanceId };
@@ -369,7 +376,6 @@ export function useRemoteWorkspaceModel({
   );
   const engineInfo = snapshot.engines.find((value) => value.id === agent?.engine);
   const canWrite = writable && connected && snapshot.healthy && !snapshot.closing;
-  const unavailable = !engineInfo?.available;
   const selectAgent = (id: string) => {
     if (!allowLeave()) return;
     setAgentId(id || undefined);
@@ -494,7 +500,6 @@ export function useRemoteWorkspaceModel({
     conversation,
     engineInfo,
     canWrite,
-    unavailable,
     selectAgent,
     begin,
     formAction,

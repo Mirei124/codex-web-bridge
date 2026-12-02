@@ -4,7 +4,7 @@ import {
   validConversationModelId,
   type ExecutionPreferences,
 } from "@cwb/runtime-core";
-import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
+import type { DesktopBridge, DesktopState, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type {
   Conversation,
   ConversationStartInput,
@@ -29,6 +29,7 @@ export interface QuickDraft {
   conversationId: string;
   executionId: string;
   agentId: string;
+  initialAgentId: string;
   projectId?: string;
   cwd?: string;
   defaultCwd: string;
@@ -42,13 +43,17 @@ export interface QuickDraft {
   receipt?: Extract<ConversationStartReceipt, { state: "accepted" }>;
   error?: string;
 }
+type ConfirmedStart = Pick<Extract<ConversationStartReceipt, { state: "accepted" }>, "conversation" | "execution">;
 interface State {
   drafts: ReadonlyMap<string, QuickDraft>;
+  confirmed: ReadonlyMap<string, ConfirmedStart>;
   messages: ReadonlyMap<string, string>;
   archived: readonly { instanceId: string; draft: QuickDraft }[];
 }
+const initialState = (): State => ({ drafts: new Map(), confirmed: new Map(), messages: new Map(), archived: [] });
+
 export class QuickConversationClient extends IntentStore<State> {
-  protected state: State = { drafts: new Map(), messages: new Map(), archived: [] };
+  protected state = initialState();
   private scopes = new Map<string, State>();
   private instance?: string;
   private generation = 0;
@@ -98,7 +103,7 @@ export class QuickConversationClient extends IntentStore<State> {
       if (changed) {
         if (this.instance) this.scopes.set(this.instance, { ...this.state, drafts });
         this.instance = state.instanceId;
-        const restored = this.scopes.get(this.instance!) ?? { drafts: new Map(), messages: new Map(), archived: [] };
+        const restored = this.scopes.get(this.instance!) ?? initialState();
         const archived = [...this.scopes]
           .filter(([instance]) => instance !== this.instance)
           .flatMap(([instanceId, value]) =>
@@ -142,13 +147,18 @@ export class QuickConversationClient extends IntentStore<State> {
   }
   begin(key: string, agentId: string, defaults: WorkbenchPreferences, project?: Project) {
     const existing = this.state.drafts.get(key);
-    if (existing && !existing.receipt) return key;
+    if (existing && !existing.receipt) {
+      if (project && !existing.pending && existing.defaultCwd !== project.cwd)
+        this.put({ ...existing, defaultCwd: project.cwd });
+      return key;
+    }
     this.put({
       key,
       id: randomId(),
       conversationId: randomId(),
       executionId: randomId(),
       agentId,
+      initialAgentId: agentId,
       projectId: project?.id,
       defaultCwd: project?.cwd ?? defaults.defaultCwd,
       preferencesRevision: defaults.revision,
@@ -158,11 +168,39 @@ export class QuickConversationClient extends IntentStore<State> {
     });
     return key;
   }
+  close(key: string, confirmDiscard: () => boolean) {
+    const draft = this.state.drafts.get(key);
+    if (!draft || draft.busy || draft.pending || draft.picking) return false;
+    if (
+      (draft.agentId !== draft.initialAgentId ||
+        draft.text.trim() ||
+        draft.cwd ||
+        draft.initialExecutionPreferences ||
+        draft.candidateExecutionPreferences) &&
+      !confirmDiscard()
+    )
+      return false;
+    const drafts = new Map(this.state.drafts);
+    drafts.delete(key);
+    this.update({ drafts });
+    return true;
+  }
+  observe(snapshot: RuntimeSnapshot | undefined) {
+    if (!snapshot || !this.state.confirmed.size) return;
+    const confirmed = new Map(this.state.confirmed);
+    for (const conversation of snapshot.conversations) confirmed.delete(conversation.id);
+    if (confirmed.size !== this.state.confirmed.size) this.update({ confirmed });
+  }
   change(key: string, patch: Partial<Pick<QuickDraft, "text" | "agentId">>) {
     const d = this.state.drafts.get(key);
     if (!d) return;
     if (patch.agentId !== undefined && (d.busy || d.pending)) return;
     this.put({ ...d, ...patch });
+  }
+  restoreProjectDirectory(key: string) {
+    const draft = this.state.drafts.get(key);
+    if (draft?.projectId && draft.cwd && !draft.picking && !intentBlocked(draft.busy, draft.pending, draft.receipt))
+      this.put({ ...draft, cwd: undefined, error: undefined });
   }
   async reloadDefaults(key: string, read: () => Promise<WorkbenchPreferences | undefined>) {
     const draft = this.state.drafts.get(key);
@@ -240,6 +278,11 @@ export class QuickConversationClient extends IntentStore<State> {
     ];
     if (
       fields.some((field) => expected[field] !== receipt.intent[field]) ||
+      receipt.conversation.id !== expected.conversationId ||
+      receipt.conversation.agentId !== expected.agentId ||
+      receipt.execution.id !== expected.executionId ||
+      receipt.execution.conversationId !== expected.conversationId ||
+      receipt.execution.agentId !== expected.agentId ||
       !sameInitialExecutionPreferences(expected.initialExecutionPreferences, receipt.intent.initialExecutionPreferences)
     ) {
       this.put({ ...d, busy: false, error: "回执与原首消息意图不符，请核对原记录；不会重发。" });
@@ -247,7 +290,20 @@ export class QuickConversationClient extends IntentStore<State> {
     }
     const text = d.text === expected.input ? "" : d.text;
     this.setMessage(receipt.conversation.id, text);
-    this.put({ ...d, text, busy: false, pending: undefined, receipt, error: undefined });
+    this.update({
+      drafts: retainDraft(this.state.drafts, d.key, {
+        ...d,
+        text,
+        busy: false,
+        pending: undefined,
+        receipt,
+        error: undefined,
+      }),
+      confirmed: new Map(this.state.confirmed).set(receipt.conversation.id, {
+        conversation: receipt.conversation,
+        execution: receipt.execution,
+      }),
+    });
   }
   abandon(key: string) {
     const d = this.state.drafts.get(key);

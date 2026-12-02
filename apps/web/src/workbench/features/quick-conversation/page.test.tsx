@@ -6,7 +6,10 @@ import { emptySnapshot, makeBridge, deferred } from "../../test-bridge";
 import { QuickConversationClient } from "./client";
 import { QuickConversation } from "./page";
 import { ConversationTitlesClient, RenameConversation } from "./titles";
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 function setup() {
   const snapshot = emptySnapshot();
   snapshot.agents = [{ id: "a", engine: "codex", name: "默认助理" }];
@@ -39,7 +42,7 @@ function receipt(intent: ConversationStartInput): Extract<ConversationStartRecei
   };
 }
 it("actual home entry opens message-first with defaults; IME does not send and later typing transfers after a delayed acceptance", async () => {
-  const { bridge, snapshot } = setup(),
+  const { bridge } = setup(),
     pending = deferred<ConversationStartReceipt>();
   bridge.workbenchPreferences.mockResolvedValue({
     preferences: { revision: 0, defaultAgentId: "a", defaultCwd: "/workspace", onboardingHandled: false },
@@ -48,7 +51,7 @@ it("actual home entry opens message-first with defaults; IME does not send and l
   bridge.startConversation.mockReturnValueOnce(pending.promise);
   render(<Workbench bridge={bridge} />);
   const text = await screen.findByLabelText("第一条消息");
-  expect(screen.getByText("选择 Agent", { selector: "summary" }).closest("details")).not.toHaveAttribute("open");
+  expect(screen.getByText("Agent · 默认助理", { selector: "summary" }).closest("details")).not.toHaveAttribute("open");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.change(text, { target: { value: "首条中文" } });
   fireEvent.keyDown(text, { key: "Enter", isComposing: true, keyCode: 229 });
@@ -63,10 +66,10 @@ it("actual home entry opens message-first with defaults; IME does not send and l
   expect(bridge.chooseDirectory).not.toHaveBeenCalled();
   fireEvent.change(text, { target: { value: "后续草稿" } });
   const result = receipt(original);
-  snapshot.conversations.push(result.conversation);
-  snapshot.executions.push(result.execution);
+  expect(screen.queryByText("自动临时名")).not.toBeInTheDocument();
   pending.resolve(result);
   expect(await screen.findByLabelText("消息")).toHaveValue("后续草稿");
+  expect(screen.getAllByText("自动临时名").length).toBeGreaterThan(0);
   expect(bridge.createConversation).not.toHaveBeenCalled();
 });
 it("failed binding reads are explicit and retryable; unknown first message remains locked across navigation and has a safe abandon outlet", async () => {
@@ -98,6 +101,7 @@ it("failed binding reads are explicit and retryable; unknown first message remai
   expect(screen.getByLabelText("第一条消息")).toHaveValue("原消息");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "选择工作目录" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "关闭草稿" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "只读核对原首消息" }));
   await screen.findByText(/尚未查到原首消息回执/);
   expect(bridge.startConversation).toHaveBeenCalledTimes(1);
@@ -318,4 +322,65 @@ it("does not reuse retained defaults when the production refresh fails", async (
   expect(await screen.findByRole("alert")).toHaveTextContent("default read unavailable");
   expect(directory).toHaveTextContent("/manual/selected");
   expect(bridge.startConversation).not.toHaveBeenCalled();
+});
+
+it("preserves a home draft across rail navigation and confirms explicit discard before starting fresh", async () => {
+  const { bridge } = setup();
+  bridge.workbenchPreferences.mockResolvedValue({
+    preferences: { revision: 0, defaultAgentId: "a", defaultCwd: "/device", onboardingHandled: true },
+    nativeDefaults: { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" },
+  });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  render(<Workbench bridge={bridge} />);
+  fireEvent.change(await screen.findByLabelText("第一条消息"), { target: { value: "keep my draft" } });
+  fireEvent.click(screen.getByRole("button", { name: "默认设置" }));
+  await screen.findByRole("heading", { name: "工作台默认设置" });
+  expect(confirm).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "会话" }));
+  expect(await screen.findByLabelText("第一条消息")).toHaveValue("keep my draft");
+  fireEvent.click(screen.getByRole("button", { name: "关闭草稿" }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText("第一条消息")).toHaveValue("keep my draft");
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "关闭草稿" }));
+  expect(await screen.findByLabelText("第一条消息")).toHaveValue("");
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+});
+
+it("starts a real project draft at the project directory and sends the changed Agent and directory together", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const { bridge, snapshot } = setup();
+  const project = { id: "review", name: "Review project", cwd: "/project/root", archived: false, revision: 1 };
+  snapshot.projects = [project];
+  snapshot.agents.push({ id: "b", name: "审查助理", engine: "codex" });
+  bridge.projects.mockResolvedValue([project]);
+  bridge.chooseDirectory.mockResolvedValue("/device/override");
+  const pending = deferred<ConversationStartReceipt>();
+  bridge.startConversation.mockReturnValueOnce(pending.promise);
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Review project" }));
+  fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
+  const directory = await screen.findByRole("button", { name: "选择工作目录" });
+  expect(directory).toHaveTextContent("/project/root");
+  fireEvent.click(screen.getByText("Agent · 默认助理", { selector: "summary" }));
+  fireEvent.change(screen.getByLabelText("Agent"), { target: { value: "b" } });
+  fireEvent.click(directory);
+  await waitFor(() => expect(directory).toHaveTextContent("/device/override"));
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "Project first message" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
+  const input = bridge.startConversation.mock.calls[0][0];
+  expect(input).toMatchObject({
+    agentId: "b",
+    cwd: "/device/override",
+    projectId: project.id,
+    input: "Project first message",
+  });
+  expect(input).not.toHaveProperty("preferencesRevision");
+  expect(snapshot.conversations).toHaveLength(0);
+  const value = receipt(input);
+  const conversation = { ...value.conversation, cwd: "/device/override", projectId: project.id };
+  pending.resolve({ ...value, conversation, resolved: conversation });
+  expect(await screen.findByLabelText("消息")).toBeVisible();
+  expect(bridge.createConversation).not.toHaveBeenCalled();
 });

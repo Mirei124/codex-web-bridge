@@ -62,8 +62,8 @@ export function QuickConversation({
     };
   }, [bridge, ready, draft?.agentId, bindingRead]);
   useEffect(() => {
-    if (draft?.receipt) onCreated(draft.receipt.conversation);
-  }, [draft?.receipt]);
+    if (active && draft?.receipt) onCreated(draft.receipt.conversation);
+  }, [active, draft?.receipt]);
   if (!draft) return null;
   const agent = snapshot?.agents.find((value) => value.id === draft.agentId),
     configured = binding?.agentId === agent?.id && !!binding?.configurationId;
@@ -94,7 +94,7 @@ export function QuickConversation({
         aria-label="开始新会话"
         onSubmit={(event) => {
           event.preventDefault();
-          if (configured && available) void client.submit(draftKey, agent?.engine);
+          if (ready && configured && available && !locked) void client.submit(draftKey, agent?.engine);
         }}
       >
         <QuickDirectoryControl
@@ -107,7 +107,9 @@ export function QuickConversation({
           }}
           useDefaults={
             draft.projectId
-              ? undefined
+              ? draft.cwd
+                ? () => client.restoreProjectDirectory(draftKey)
+                : undefined
               : () => {
                   void client.reloadDefaults(draftKey, onReloadDefaults);
                 }
@@ -132,7 +134,7 @@ export function QuickConversation({
           />
         </div>
         <details>
-          <summary>选择 Agent</summary>
+          <summary>Agent · {agent?.name ?? agent?.id ?? "请选择"}</summary>
           <div className="field">
             <Label htmlFor={`${prefix}-agent`}>Agent</Label>
             <select
@@ -152,7 +154,6 @@ export function QuickConversation({
             </select>
           </div>
         </details>
-        <p>{agent?.name ?? agent?.id ?? "未选择 Agent"}</p>
         {!configured && (
           <p role="status">
             {bindingError
@@ -195,8 +196,15 @@ export function QuickConversation({
         )}
         <div className="form-actions">
           {onCancel && (
-            <Button type="button" variant="ghost" onClick={onCancel}>
-              返回
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={locked || draft.picking}
+              onClick={() => {
+                if (client.close(draftKey, () => window.confirm("关闭后会丢失此新会话草稿。要继续吗？"))) onCancel();
+              }}
+            >
+              关闭草稿
             </Button>
           )}
           {preparePresentation && agent && (

@@ -104,7 +104,6 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     conversation,
     engineInfo,
     canWrite,
-    unavailable,
     selectAgent,
     begin,
     formAction,
@@ -321,7 +320,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               </Button>
               <Button
                 type="button"
-                disabled={!canWrite || unavailable || unknownForm || formBusy}
+                disabled={!canWrite || unknownForm || formBusy}
                 onClick={() => {
                   if (panel === "conversation" && conversation?.projectId) {
                     setProjectRequest({
@@ -333,11 +332,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                   } else {
                     setQuickDraftKey("private");
                     if (preferenceState.value) {
-                      quickAdapter.quick.begin(
-                        "private",
-                        preferenceState.value.defaultAgentId ?? agent.id,
-                        preferenceState.value,
-                      );
+                      quickAdapter.quick.begin("private", agent.id, preferenceState.value);
                       setPanel("new-conversation");
                     } else {
                       setPanel("new-conversation");
@@ -434,7 +429,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             return;
           }
           const key = `project:${project.id}`;
-          quickAdapter.quick.begin(key, defaults.defaultAgentId ?? agentId ?? "", defaults, project);
+          quickAdapter.quick.begin(key, agentId ?? defaults.defaultAgentId ?? "", defaults, project);
           setQuickDraftKey(key);
           setPanel("new-conversation");
         }}
@@ -648,7 +643,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               setConversationId(value.id);
               setPanel("conversation");
             }}
-            onCancel={() => setPanel("conversation")}
+            onCancel={() => setPanel(quickDraftKey.startsWith("project:") ? "projects" : "conversation")}
             onConfigure={(id) => {
               setAgentId(id);
               setPanel("agent");
