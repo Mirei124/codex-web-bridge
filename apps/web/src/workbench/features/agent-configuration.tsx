@@ -1,5 +1,10 @@
+import Tabs from "@douyinfe/semi-ui/lib/es/tabs";
+import type { ResourceClient } from "./resources/client";
+import { AgentResources } from "./agent-resources";
+import { useAgentDetailLeave, type AgentDetailLeaveRef } from "./agent-detail-leave";
+import "./agent-configuration.css";
 import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useId, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { Agent, AgentDocumentField } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
@@ -10,6 +15,10 @@ export function AgentConfiguration({
   client,
   agent,
   connection,
+  resources,
+  onManageResources,
+  leaveRegistration,
+  bindingDirty,
   ready = true,
   deviceLabel,
   headingLevel = 1,
@@ -17,6 +26,10 @@ export function AgentConfiguration({
   client: AgentDocumentsClient;
   agent: Agent;
   connection?: React.ReactNode;
+  resources?: ResourceClient;
+  onManageResources?: () => void;
+  leaveRegistration?: AgentDetailLeaveRef;
+  bindingDirty?: () => boolean;
   ready?: boolean;
   deviceLabel?: string;
   headingLevel?: 1 | 2;
@@ -27,6 +40,25 @@ export function AgentConfiguration({
     loading = state.loading.has(agent.id),
     prefix = useId(),
     Heading = headingLevel === 1 ? "h1" : "h2";
+  const [tab, setTab] = useState("basic");
+  const selection = () => resources?.getState().agents.get(agent.id);
+  useAgentDetailLeave(
+    leaveRegistration,
+    deviceLabel ? "device-resources" : "local-resources",
+    () =>
+      !!(
+        bindingDirty?.() ||
+        selection()?.dirty ||
+        selection()?.busy ||
+        selection()?.unknown ||
+        (["prompt", "memory"] as const).some((field) => {
+          const draft = client.draft(agent.id, field);
+          return draft && (draft.draft !== draft.baseline.text || draft.saving || draft.submitted);
+        })
+      ),
+    () => !!selection()?.dirty && !selection()?.busy && !selection()?.unknown,
+    () => resources?.discardAgentDraft(agent.id),
+  );
   useEffect(() => {
     if (!ready) return;
     void client.load(agent.id);
@@ -34,6 +66,42 @@ export function AgentConfiguration({
     window.addEventListener("focus", focus);
     return () => window.removeEventListener("focus", focus);
   }, [client, agent.id, ready]);
+  const documentEditor = (
+    <>
+      {" "}
+      <Button type="button" variant="outline" disabled={!ready || loading} onClick={() => void client.load(agent.id)}>
+        读取最新文件
+      </Button>
+      <p className="muted">文件独立保存在这个 Agent 下，切换工作目录不会搬动。外部修改会在重新读取时显示。</p>
+      {!ready && <p role="status">当前设备不可写，已读取的内容和草稿仍可查看。</p>}
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+      {!documents && !error && <p role="status">正在读取配置…</p>}
+      {documents?.writes.some((item) => item.state === "pending" || item.state === "conflict") && (
+        <p role="status">有未确认或冲突的保存记录，请比较最新文件内容后继续。</p>
+      )}
+      {documents &&
+        (["prompt", "memory"] as const).map((field) => {
+          const draft = client.draft(agent.id, field);
+          return draft ? (
+            <AgentDocumentEditor
+              key={field}
+              client={client}
+              agentId={agent.id}
+              field={field}
+              draft={draft}
+              path={documents.paths[field]}
+              ready={ready}
+              loading={loading}
+              prefix={prefix}
+            />
+          ) : null;
+        })}
+    </>
+  );
   return (
     <section className="agent-configuration">
       <header className="workspace-header">
@@ -44,40 +112,26 @@ export function AgentConfiguration({
             {engineName(agent.engine)} · 引擎固定
           </p>
         </div>
-        <Button type="button" variant="outline" disabled={!ready || loading} onClick={() => void client.load(agent.id)}>
-          读取最新文件
-        </Button>
       </header>
       <div className="agent-configuration-content">
-        {connection}
-        <p className="muted">文件独立保存在这个 Agent 下，切换工作目录不会搬动。外部修改会在重新读取时显示。</p>
-        {!ready && <p role="status">当前设备不可写，已读取的内容和草稿仍可查看。</p>}
-        {error && (
-          <p role="alert" className="form-error">
-            {error}
-          </p>
+        {resources && onManageResources ? (
+          <Tabs activeKey={tab} onChange={setTab} keepDOM>
+            <Tabs.TabPane itemKey="basic" tab="基本设置">
+              {connection}
+            </Tabs.TabPane>
+            <Tabs.TabPane itemKey="documents" tab="提示词与记忆">
+              {documentEditor}
+            </Tabs.TabPane>
+            <Tabs.TabPane itemKey="resources" tab="Skills 与 MCP">
+              <AgentResources client={resources} agentId={agent.id} ready={ready} onManage={onManageResources} />
+            </Tabs.TabPane>
+          </Tabs>
+        ) : (
+          <>
+            {connection}
+            {documentEditor}
+          </>
         )}
-        {!documents && !error && <p role="status">正在读取配置…</p>}
-        {documents?.writes.some((item) => item.state === "pending" || item.state === "conflict") && (
-          <p role="status">有未确认或冲突的保存记录，请比较最新文件内容后继续。</p>
-        )}
-        {documents &&
-          (["prompt", "memory"] as const).map((field) => {
-            const draft = client.draft(agent.id, field);
-            return draft ? (
-              <AgentDocumentEditor
-                key={field}
-                client={client}
-                agentId={agent.id}
-                field={field}
-                draft={draft}
-                path={documents.paths[field]}
-                ready={ready}
-                loading={loading}
-                prefix={prefix}
-              />
-            ) : null;
-          })}
       </div>
     </section>
   );
@@ -119,15 +173,24 @@ export function AgentDocumentEditor({
           ? "仅在新建会话时生效；已有会话继续使用创建时的提示词。"
           : "仅编辑保存，不会自动加入模型上下文。"}
       </p>
-      <Textarea
-        id={id}
-        name={field}
-        value={draft.draft}
-        onChange={(event) => client.edit(agentId, field, event.target.value)}
-        aria-describedby={`${id}-hint`}
-        maxLength={1000000}
-        rows={field === "prompt" ? 8 : 6}
-      />
+      <div className={draft.latest ? "agent-document-comparison" : undefined}>
+        <Textarea
+          id={id}
+          placeholder={field === "prompt" ? "例如：回答时先核对项目文档。" : undefined}
+          name={field}
+          value={draft.draft}
+          onChange={(event) => client.edit(agentId, field, event.target.value)}
+          aria-describedby={`${id}-hint`}
+          maxLength={1000000}
+          rows={field === "prompt" ? 8 : 6}
+        />
+        {draft.latest && (
+          <div>
+            <Label htmlFor={`${id}-latest`}>文件中的最新{label}</Label>
+            <Textarea id={`${id}-latest`} value={draft.latest.text} readOnly rows={field === "prompt" ? 8 : 6} />
+          </div>
+        )}
+      </div>
       {draft.draft !== draft.baseline.text && <p className="field-hint">有未保存的修改</p>}
       {draft.error && (
         <p role="alert" className="form-error">
@@ -151,8 +214,6 @@ export function AgentDocumentEditor({
       {draft.latest && (
         <div className="agent-file-conflict">
           <p role="status">文件已变化，草稿已保留。请先比较最新内容。</p>
-          <Label htmlFor={`${id}-latest`}>文件中的最新{label}</Label>
-          <Textarea id={`${id}-latest`} value={draft.latest.text} readOnly rows={5} />
           <div className="agent-document-actions">
             <Button
               type="button"
@@ -191,6 +252,6 @@ export function AgentDocumentEditor({
 export function ConnectedAgentConfiguration(
   props: Omit<import("react").ComponentProps<typeof AgentConfiguration>, "client">,
 ) {
-  const { agentDocumentsClient } = useWorkbenchClients();
-  return <AgentConfiguration {...props} client={agentDocumentsClient} />;
+  const { agentDocumentsClient, resourceClient } = useWorkbenchClients();
+  return <AgentConfiguration {...props} client={agentDocumentsClient} resources={resourceClient} />;
 }

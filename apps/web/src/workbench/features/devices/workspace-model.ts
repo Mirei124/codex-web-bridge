@@ -1,3 +1,5 @@
+import { RemoteResourcesAdapter } from "../resources/remote";
+import type { AgentDetailLeave, AgentDetailLeaveRef } from "../agent-detail-leave";
 import { remotePaneRegistry, type RemotePaneOrigin } from "../conversation/remote-panes";
 import { beforeRemoteDispatch, type RemoteSourceScope } from "./source-scope";
 import type { ExecutionPreferencesSources } from "../execution-preferences/sources";
@@ -34,6 +36,7 @@ export function useRemoteWorkspaceModel({
   requestedGroup,
   onSelectConversation,
   visible = true,
+  leaveRegistration: sharedLeaveRegistration,
   preparePresentation,
   executionPreferencesSources,
   primaryInstanceId = client.sources.owner,
@@ -51,6 +54,7 @@ export function useRemoteWorkspaceModel({
   busy: boolean;
   pollPaused: (value: boolean) => void;
   visible?: boolean;
+  leaveRegistration?: AgentDetailLeaveRef;
   onSelectConversation?: (conversationId?: string) => void;
   requestedGroup?: { conversationId?: string; groupName?: string; groupId?: string; nonce: number };
 }) {
@@ -139,12 +143,29 @@ export function useRemoteWorkspaceModel({
     [client, target.hostId, target.instanceId],
   );
   agentDocumentsAdapter.connection(connected, connectionGeneration);
+  const resourcesAdapter = useMemo(
+    () => new RemoteResourcesAdapter(client, target),
+    [client, target.hostId, target.instanceId],
+  );
+  const localLeaveRegistration = useRef<AgentDetailLeave | undefined>(undefined);
+  const leaveRegistration = sharedLeaveRegistration ?? localLeaveRegistration;
+  const [panel, setPanelState] = useState<Panel>("conversation");
+  const allowLeave = (toResources = false) =>
+    !visible ||
+    panel !== "agent" ||
+    (leaveRegistration.current?.(toResources ? "device-resources" : undefined) ?? true);
+  const setPanel = (next: Panel) => {
+    if (next !== panel && !allowLeave(next === "resources")) return false;
+    setPanelState(next);
+    return true;
+  };
   const [agentId, setAgentId] = useState<string>();
   const [conversationId, setConversationIdState] = useState<string>();
   const outboundNavigation = useRef<{ conversationId?: string } | undefined>(undefined);
-  const setConversationId = (id?: string) => {
+  const setConversationId = (id?: string, alreadyAllowed = false) => {
     const selected = id ? snapshot.conversations.find((value) => value.id === id && !value.purpose) : undefined;
-    if (id && !selected) return;
+    if ((id && !selected) || (!alreadyAllowed && !allowLeave())) return;
+    if (panel === "agent") setPanelState("conversation");
     if (selected) setAgentId(selected.agentId);
     setConversationIdState(id);
     setDockRequest((previous) => ({ conversationId: id, nonce: previous.nonce + 1 }));
@@ -176,10 +197,9 @@ export function useRemoteWorkspaceModel({
     if (value) setAgentId(value.agentId);
     setConversationIdState(value?.id);
     setDockRequest((previous) => ({ conversationId: value?.id, nonce: previous.nonce + 1 }));
-    setPanel("conversation");
+    setPanelState("conversation");
   }, [requestedGroup, visible, snapshot.conversations]);
   const [quickDraftKey, setQuickDraftKey] = useState("private");
-  const [panel, setPanel] = useState<Panel>("conversation");
   useEffect(() => {
     if (
       panel === "new-conversation" &&
@@ -351,15 +371,15 @@ export function useRemoteWorkspaceModel({
   const canWrite = writable && connected && snapshot.healthy && !snapshot.closing;
   const unavailable = !engineInfo?.available;
   const selectAgent = (id: string) => {
+    if (!allowLeave()) return;
     setAgentId(id || undefined);
-    setConversationId(undefined);
-    setPanel("conversation");
+    setConversationId(undefined, true);
+    setPanelState("conversation");
     setError(undefined);
   };
   const begin = (next: Panel) => {
-    if (unknownForm || formBusy) return;
+    if (unknownForm || formBusy || !setPanel(next)) return;
     setFormReviewed(false);
-    setPanel(next);
     if (next === "new-agent") agentSetup.newDraft();
     setError(undefined);
   };
@@ -447,6 +467,8 @@ export function useRemoteWorkspaceModel({
     preferenceState,
     quickState,
     agentDocumentsAdapter,
+    resourcesAdapter,
+    leaveRegistration,
     agentId,
     setAgentId,
     conversationId,

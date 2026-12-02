@@ -3,6 +3,7 @@ import { NavigationController } from "./controller";
 import { HashNavigationHistory } from "./history";
 import { routeFromHash, type WorkbenchRoute } from "./routes";
 export function useNavigation(options: {
+  allow?: (target: WorkbenchRoute) => boolean;
   hasPanel: () => boolean;
   leave: () => Promise<void>;
   resolve: (route: WorkbenchRoute) => Promise<WorkbenchRoute | undefined>;
@@ -24,6 +25,7 @@ export function useNavigation(options: {
     () =>
       new NavigationController({
         current: () => current.current,
+        allow: (target) => live.current.allow?.(target) ?? true,
         hasPanel: () => live.current.hasPanel(),
         leave: () => live.current.leave(),
         commit,
@@ -56,7 +58,7 @@ export function useNavigation(options: {
     route,
     navigationError,
     setNavigationError,
-    navigate: (target: WorkbenchRoute) => history.current?.navigate(target),
+    navigate: (target: WorkbenchRoute, alreadyAllowed?: boolean) => history.current?.navigate(target, alreadyAllowed),
     capture: () => controller.capture(),
   };
 }

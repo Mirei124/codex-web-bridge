@@ -54,12 +54,12 @@ export class HashNavigationHistory {
     );
     this.options.commit(route);
   }
-  navigate(route: WorkbenchRoute) {
+  navigate(route: WorkbenchRoute, alreadyAllowed = false) {
     const intent = ++this.intent;
     this.options.controller.cancel();
     const perform = () => {
       if (!this.active || intent !== this.intent) return;
-      void this.options.controller.navigate(route, (target) => this.write(target, false));
+      void this.options.controller.navigate(route, (target) => this.write(target, false), undefined, alreadyAllowed);
     };
     if (this.moving)
       void this.moving.promise.then(async () => {

@@ -1,5 +1,4 @@
-import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { Button } from "../components/ui/button";
 import { ResourceClient } from "./resources/client";
 export function AgentResources({
@@ -15,6 +14,9 @@ export function AgentResources({
   ready: boolean;
   onManage: () => void;
 }) {
+  const prefix = useId();
+  const [query, setQuery] = useState({ skill: "", mcp: "" });
+  const [enabledOnly, setEnabledOnly] = useState(false);
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const state = useSyncExternalStore(client.subscribe, client.getState),
     draft = state.agents.get(agentId),
@@ -34,14 +36,14 @@ export function AgentResources({
   return (
     <form
       className="agent-document-editor agent-resource-selection"
-      aria-labelledby="agent-resources-title"
+      aria-labelledby={`${prefix}-title`}
       onSubmit={(event) => {
         event.preventDefault();
         void client.saveAgent(agentId);
       }}
     >
       <header>
-        <Heading id="agent-resources-title">启用资源</Heading>
+        <Heading id={`${prefix}-title`}>启用资源</Heading>
         <Button type="button" variant="ghost" onClick={onManage}>
           管理资源库
         </Button>
@@ -50,22 +52,55 @@ export function AgentResources({
       {!draft?.loaded && !draft?.error && <p role="status">正在读取启用清单…</p>}
       <fieldset disabled={locked}>
         <legend className="sr-only">此 Agent 的 Skills 与 MCP</legend>
-        {resources.map((resource) => (
-          <label className="agent-resource-option" key={resource.id}>
-            <input
-              type="checkbox"
-              name="resourceIds"
-              value={resource.id}
-              checked={draft?.ids.includes(resource.id) ?? false}
-              onChange={() => client.toggleAgent(agentId, resource.id)}
-            />
-            <span>
-              <strong>{resource.name}</strong>
-              <small>{resource.kind === "skill" ? "Skill · 原目录引用" : `MCP · ${resource.transport}`}</small>
-            </span>
-          </label>
-        ))}
-        {!resources.length && <p className="muted">资源库尚无登记。可先管理资源库，再选择启用。</p>}
+        <label>
+          <input type="checkbox" checked={enabledOnly} onChange={(event) => setEnabledOnly(event.target.checked)} />{" "}
+          仅看已启用
+        </label>
+        {(["skill", "mcp"] as const).map((kind) => {
+          const name = kind === "skill" ? "Skills" : "MCP";
+          const enabled = new Set(draft?.ids);
+          const matches = resources
+            .filter(
+              (item) =>
+                item.kind === kind &&
+                (!enabledOnly || enabled.has(item.id)) &&
+                item.name.toLocaleLowerCase().includes(query[kind].trim().toLocaleLowerCase()),
+            )
+            .sort((a, b) => Number(enabled.has(b.id)) - Number(enabled.has(a.id)));
+          return (
+            <section key={kind} aria-label={name}>
+              <label htmlFor={`${prefix}-${kind}`}>搜索 {name}</label>
+              <input
+                id={`${prefix}-${kind}`}
+                type="search"
+                name={`search-${kind}`}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+                }}
+                value={query[kind]}
+                onChange={(event) => setQuery((previous) => ({ ...previous, [kind]: event.target.value }))}
+              />
+              {matches.map((resource) => (
+                <label className="agent-resource-option" key={resource.id}>
+                  <input
+                    type="checkbox"
+                    name="resourceIds"
+                    value={resource.id}
+                    checked={enabled.has(resource.id)}
+                    onChange={() => client.toggleAgent(agentId, resource.id)}
+                  />
+                  <span>
+                    <strong>{resource.name}</strong>
+                    <small>{resource.kind === "skill" ? "Skill · 原目录引用" : `MCP · ${resource.transport}`}</small>
+                  </span>
+                </label>
+              ))}
+              {!matches.length && (
+                <p className="muted">{query[kind] || enabledOnly ? "没有符合筛选的资源。" : "资源库尚无登记。"}</p>
+              )}
+            </section>
+          );
+        })}
         {draft?.ids
           .filter((id) => !resources.some((resource) => resource.id === id))
           .map((id) => (
@@ -136,10 +171,4 @@ export function AgentResources({
       )}
     </form>
   );
-}
-
-/** Production entry; the underlying view remains independently testable. */
-export function ConnectedAgentResources(props: Omit<import("react").ComponentProps<typeof AgentResources>, "client">) {
-  const { resourceClient } = useWorkbenchClients();
-  return <AgentResources {...props} client={resourceClient} />;
 }

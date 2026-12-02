@@ -12,6 +12,7 @@ export class NavigationController {
       commit: (route: WorkbenchRoute) => void;
       error: (message?: string) => void;
       collapse: (target: WorkbenchRoute) => void;
+      allow?: (target: WorkbenchRoute) => boolean;
     },
   ) {}
   capture() {
@@ -21,14 +22,21 @@ export class NavigationController {
   cancel() {
     this.epoch++;
   }
-  async navigate(target: WorkbenchRoute, commit = this.options.commit, message?: string): Promise<boolean> {
+  async navigate(
+    target: WorkbenchRoute,
+    commit = this.options.commit,
+    message?: string,
+    alreadyAllowed = false,
+  ): Promise<boolean> {
     const epoch = ++this.epoch;
-    this.options.collapse(target);
     if (routeToHash(target) === routeToHash(this.options.current()) && !this.leaving) {
+      this.options.collapse(target);
       commit(target);
       this.options.error(message);
       return true;
     }
+    if (!alreadyAllowed && this.options.allow?.(target) === false) return false;
+    this.options.collapse(target);
     try {
       if (!this.leaving && this.options.hasPanel()) {
         const leaving = Promise.resolve().then(() => this.options.leave());

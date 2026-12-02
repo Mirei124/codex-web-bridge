@@ -26,6 +26,7 @@ export function RemoteResources({
   onManage,
   onPicking,
   documents,
+  adapter: sharedAdapter,
 }: {
   devices: DevicesClient;
   workspace: DeviceWorkspace;
@@ -39,10 +40,11 @@ export function RemoteResources({
   onManage(): void;
   onPicking(value: boolean): void;
   documents?: AgentDocumentsClient;
+  adapter?: RemoteResourcesAdapter;
 }) {
   const adapter = useMemo(
-    () => new RemoteResourcesAdapter(devices, workspace.target),
-    [devices, workspace.target.hostId, workspace.target.instanceId],
+    () => sharedAdapter ?? new RemoteResourcesAdapter(devices, workspace.target),
+    [sharedAdapter, devices, workspace.target.hostId, workspace.target.instanceId],
   );
   adapter.connection(connected, generation);
   const [picker, setPicker] = useState<Picker>();

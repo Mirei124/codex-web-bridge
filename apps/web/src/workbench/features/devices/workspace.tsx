@@ -9,7 +9,7 @@ import { Button } from "../../components/ui/button";
 import { CreateAgent } from "../create-forms";
 import { Label } from "../../components/ui/label";
 import { randomId } from "../../random-id";
-import { RemoteAgentDocuments } from "../agent-documents/remote-page";
+import { AgentConfiguration } from "../agent-configuration";
 import { RemoteCron } from "../cron/remote-page";
 import { RemoteEngineConfigurations } from "../engine-configurations/remote-page";
 import { engineName } from "../engine-label";
@@ -77,6 +77,8 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     preferenceState,
     quickState,
     agentDocumentsAdapter,
+    resourcesAdapter,
+    leaveRegistration,
     agentId,
     setAgentId,
     conversationId,
@@ -220,7 +222,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             value={conversationId ?? ""}
             onChange={(event) => {
               setConversationId(event.target.value || undefined);
-              setPanel("conversation");
+              if (panel !== "agent") setPanel("conversation");
             }}
           >
             <option value="">选择会话</option>
@@ -485,24 +487,14 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
         onClose={() => setPanel("conversation")}
       />
-      <RemoteAgentDocuments
-        adapter={agentDocumentsAdapter}
-        devices={client}
-        workspace={workspace}
-        agent={agent}
-        connected={connected}
-        generation={connectionGeneration}
-        active={visible && panel === "agent"}
-        ready={canWrite && !busy}
-        deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
-      />
       <RemoteResources
         documents={agentDocumentsAdapter.documents}
+        adapter={resourcesAdapter}
         devices={client}
         workspace={workspace}
         connected={connected}
         generation={connectionGeneration}
-        mode={visible ? (panel === "resources" ? "library" : panel === "agent" ? "agent" : undefined) : undefined}
+        mode={visible && panel === "resources" ? "library" : undefined}
         agentId={agentId}
         ready={canWrite && !busy}
         deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
@@ -536,55 +528,88 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               .catch((failure) => setError(errorMessage(failure, "已创建 Agent，请刷新设备。")));
           }}
         />
-      ) : panel === "agent" && agent ? (
-        <form
-          className="device-form"
-          aria-label="配置远端 Agent"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const selected = bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "";
-            formAction(
-              () =>
-                client.mutation(target, () =>
-                  client.bridge.selectRemoteEngineConfiguration({
-                    ...target,
-                    requestId: randomId(),
-                    agentId: agent.id,
-                    configurationId: selected || null,
-                  }),
-                ),
-              () => setError(undefined),
-            );
-          }}
-        >
-          <h2>{agent.name ?? "Agent"} 的连接配置</h2>
-          <p className="muted">{engineName(agent.engine)} · 引擎身份固定。修改在下一执行轮生效。</p>
-          <div className="field">
-            <Label htmlFor={`${workspaceId}-remote-binding`}>连接配置</Label>
-            <select
-              id={`${workspaceId}-remote-binding`}
-              disabled={!canWrite || formBusy || unknownForm}
-              value={bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? ""}
-              onChange={(event) => setBindingDrafts((values) => ({ ...values, [agent.id]: event.target.value }))}
+      ) : panel === "agent" && agent && visible ? (
+        <AgentConfiguration
+          key={agent.id}
+          client={agentDocumentsAdapter.documents}
+          agent={agent}
+          ready={canWrite && !busy}
+          headingLevel={2}
+          deviceLabel={deviceLabel}
+          leaveRegistration={visible ? leaveRegistration : undefined}
+          bindingDirty={() =>
+            formBusy ||
+            unknownForm ||
+            (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") !== (workspace.bindings[agent.id] ?? "")
+          }
+          resources={resourcesAdapter.resources}
+          onManageResources={() => setPanel("resources")}
+          connection={
+            <form
+              className="device-form"
+              aria-label="配置远端 Agent"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const selected = bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "";
+                formAction(
+                  () =>
+                    client.mutation(target, () =>
+                      client.bridge.selectRemoteEngineConfiguration({
+                        ...target,
+                        requestId: randomId(),
+                        agentId: agent.id,
+                        configurationId: selected || null,
+                      }),
+                    ),
+                  () => {
+                    setBindingDrafts((previous) => {
+                      const { [agent.id]: saved, ...remaining } = previous;
+                      return saved === selected ? remaining : previous;
+                    });
+                    setError(undefined);
+                  },
+                );
+              }}
             >
-              <option value="">未选择</option>
-              {workspace.profiles
-                .filter((value) => value.engine === agent.engine)
-                .map((value) => (
-                  <option key={value.id} value={value.id}>
-                    {value.name} · {value.model}
-                  </option>
-                ))}
-            </select>
-          </div>
-          <p className="field-hint">
-            当前保存：
-            {workspace.profiles.find((value) => value.id === workspace.bindings[agent.id])?.name ?? "未选择配置"}
-          </p>
-          <Button type="submit" disabled={!canWrite || formBusy || unknownForm}>
-            保存 Agent 连接
-          </Button>
-        </form>
+              <h2>{agent.name ?? "Agent"} 的连接配置</h2>
+              <p className="muted">{engineName(agent.engine)} · 引擎身份固定。修改在下一执行轮生效。</p>
+              <div className="field">
+                <Label htmlFor={`${workspaceId}-remote-binding`}>连接配置</Label>
+                <select
+                  id={`${workspaceId}-remote-binding`}
+                  disabled={!canWrite || formBusy || unknownForm}
+                  value={bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? ""}
+                  onChange={(event) => setBindingDrafts((values) => ({ ...values, [agent.id]: event.target.value }))}
+                >
+                  <option value="">未选择</option>
+                  {workspace.profiles
+                    .filter((value) => value.engine === agent.engine)
+                    .map((value) => (
+                      <option key={value.id} value={value.id}>
+                        {value.name} · {value.model}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <p className="field-hint">
+                当前保存：
+                {workspace.profiles.find((value) => value.id === workspace.bindings[agent.id])?.name ?? "未选择配置"}
+              </p>
+              <Button
+                type="submit"
+                disabled={
+                  !canWrite ||
+                  formBusy ||
+                  unknownForm ||
+                  (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") ===
+                    (workspace.bindings[agent.id] ?? "")
+                }
+              >
+                保存 Agent 连接
+              </Button>
+            </form>
+          }
+        />
       ) : panel === "preferences" ? (
         <PreferencesPage
           client={quickAdapter.preferences}

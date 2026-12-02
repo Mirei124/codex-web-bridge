@@ -1,12 +1,15 @@
-import { afterEach, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Workbench } from "../../Workbench";
 import { ResourceClient } from "./client";
 import { ResourcesPage } from "../resources-page";
 import { AgentDocumentsClient } from "../agent-documents/client";
 import { RemoteWorkspace } from "../devices/workspace";
 import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 const agent = { id: "a", name: "Prompt Agent", engine: "codex" };
 function document(agentId: string, text = "Original", hash = "a".repeat(64)) {
   return {
@@ -33,6 +36,7 @@ it("uses the same prompt draft from the real Workbench resource entry and Agent 
   expect(screen.queryByLabelText("Memory")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
   fireEvent.click(screen.getByRole("button", { name: "Agent 配置" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "提示词与记忆" }));
   await waitFor(() => expect(screen.getByLabelText("提示词")).toHaveValue("Shared draft"));
   fireEvent.click(screen.getByRole("button", { name: "保存提示词" }));
   await waitFor(() => expect(bridge.saveAgentDocument).toHaveBeenCalledTimes(1));
@@ -80,8 +84,12 @@ it("opens the worker resource prompt editor from its actual workspace and shares
     devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" },
     snapshot = { ...emptySnapshot(), agents: [agent] };
-  bridge.remoteSkills.mockResolvedValue([]);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  bridge.remoteSkills.mockResolvedValue([
+    { id: "worker-skill", revision: 1, kind: "skill", name: "Worker Skill", sourceRoot: "/skills/worker" },
+  ]);
   bridge.remoteMcp.mockResolvedValue([]);
+  bridge.remoteAgentResources.mockResolvedValue({ agentId: agent.id, resourceIds: [], revision: 0 });
   bridge.remoteAgentDocuments.mockImplementation(async ({ agentId }) => document(agentId));
   render(
     <RemoteWorkspace
@@ -100,7 +108,98 @@ it("opens the worker resource prompt editor from its actual workspace and shares
   fireEvent.click(screen.getByRole("button", { name: "返回远端会话" }));
   fireEvent.change(screen.getByLabelText("远端 Agent"), { target: { value: "a" } });
   fireEvent.click(screen.getByRole("button", { name: "配置 Agent" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "提示词与记忆" }));
   await waitFor(() => expect(screen.getByLabelText("提示词")).toHaveValue("Worker draft"));
+  fireEvent.click(screen.getByRole("tab", { name: "Skills 与 MCP" }));
+  const workerSkill = await screen.findByRole("checkbox", { name: /Worker Skill/ });
+  await waitFor(() => expect(workerSkill).toBeEnabled());
+  fireEvent.click(workerSkill);
+  fireEvent.click(screen.getByRole("button", { name: "管理资源库" }));
+  expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("放弃未保存的工具选择"));
+  expect(workerSkill).toBeChecked();
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "管理资源库" }));
+  await screen.findByText("管理 Agent 启动提示词");
+  fireEvent.click(screen.getByRole("button", { name: "返回远端会话" }));
+  fireEvent.click(screen.getByRole("button", { name: "配置 Agent" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Skills 与 MCP" }));
+  expect(await screen.findByRole("checkbox", { name: /Worker Skill/ })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("tab", { name: "提示词与记忆" }));
+  expect(await screen.findByLabelText("提示词")).toHaveValue("Worker draft");
+  expect(bridge.selectRemoteAgentResources).not.toHaveBeenCalled();
   expect(bridge.agentDocuments).not.toHaveBeenCalled();
   expect(bridge.saveAgentDocument).not.toHaveBeenCalled();
+});
+
+it("guards real Agent detail navigation and keeps each tab draft while comparing and saving memory", async () => {
+  const { bridge } = makeBridge({ ...emptySnapshot(), agents: [agent] });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  let current = document(agent.id);
+  bridge.skillResources.mockResolvedValue([
+    { id: "doc", kind: "skill", revision: 1, name: "Docs", sourceRoot: "/skills/doc" },
+    { id: "build", kind: "skill", revision: 1, name: "Build", sourceRoot: "/skills/build" },
+  ]);
+  bridge.mcpResources.mockResolvedValue([
+    { id: "tools", name: "Tools", revision: 1, kind: "mcp", transport: "http", environmentKeys: [], headerNames: [] },
+  ]);
+  bridge.agentDocuments.mockImplementation(async () => current);
+  bridge.saveAgentDocument.mockImplementation(async (input) => {
+    if (input.expectedHash !== current.memory.hash) throw Object.assign(Error("changed"), { statusCode: 409 });
+    current = { ...current, memory: { field: "memory", text: input.text, hash: "f".repeat(64) } };
+    return current.memory;
+  });
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent 配置" }));
+  const tab = async (name: string) => fireEvent.click(await screen.findByRole("tab", { name }));
+  await tab("提示词与记忆");
+  const memory = await screen.findByRole("textbox", { name: "Memory" });
+  fireEvent.change(memory, { target: { value: "local memory" } });
+  await tab("Skills 与 MCP");
+  const docs = await screen.findByRole("checkbox", { name: /Docs/ });
+  await waitFor(() => expect(docs).toBeEnabled());
+  fireEvent.click(docs);
+  const skills = screen.getByRole("region", { name: "Skills" });
+  expect(within(skills).getAllByRole("checkbox")[0]).toBe(docs);
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索 MCP" }), { target: { value: "missing" } });
+  expect(screen.queryByRole("checkbox", { name: /Tools/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "仅看已启用" }));
+  expect(screen.queryByRole("checkbox", { name: /Build/ })).not.toBeInTheDocument();
+  await tab("基本设置");
+  await tab("提示词与记忆");
+  expect(memory).toHaveValue("local memory");
+  current = { ...current, memory: { field: "memory", text: "outside memory", hash: "e".repeat(64) } };
+  fireEvent.click(screen.getByRole("button", { name: "保存Memory" }));
+  const latest = await screen.findByRole("textbox", { name: "文件中的最新Memory" });
+  expect(latest).toHaveValue("outside memory");
+  expect(latest.closest(".agent-document-comparison")).toBe(memory.closest(".agent-document-comparison"));
+  fireEvent.click(screen.getByRole("button", { name: "默认设置" }));
+  expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("离开并保留草稿"));
+  expect(memory).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "已比较，保留草稿" }));
+  fireEvent.change(memory, { target: { value: "outside memory + local memory" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存Memory" }));
+  await waitFor(() =>
+    expect(bridge.saveAgentDocument).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        text: "outside memory + local memory",
+        expectedHash: "e".repeat(64),
+      }),
+    ),
+  );
+  expect(bridge.selectAgentResources).not.toHaveBeenCalled();
+  fireEvent.change(memory, { target: { value: "draft remains" } });
+  await tab("Skills 与 MCP");
+  expect(docs).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "管理资源库" }));
+  expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("放弃未保存的工具选择"));
+  expect(docs).toBeChecked();
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "管理资源库" }));
+  await screen.findByText("管理 Agent 启动提示词");
+  fireEvent.click(screen.getByRole("button", { name: "会话" }));
+  fireEvent.click(screen.getByRole("button", { name: "Agent 配置" }));
+  await tab("Skills 与 MCP");
+  expect(await screen.findByRole("checkbox", { name: /Docs/ })).not.toBeChecked();
+  await tab("提示词与记忆");
+  expect(await screen.findByRole("textbox", { name: "Memory" })).toHaveValue("draft remains");
 });

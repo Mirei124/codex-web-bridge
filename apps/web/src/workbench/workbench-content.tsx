@@ -30,10 +30,6 @@ const AgentConfiguration = routePage(async () => {
   const module = await import("./features/agent-configuration");
   return { default: module.ConnectedAgentConfiguration };
 });
-const AgentResources = routePage(async () => {
-  const module = await import("./features/agent-resources");
-  return { default: module.ConnectedAgentResources };
-});
 const AuthorizationPage = routePage(async () => {
   const module = await import("./features/authorization-page");
   return { default: module.AuthorizationPage };
@@ -141,6 +137,7 @@ export function WorkbenchContent({
     projectDraftKey,
     setProjectDraftKey,
     bindingDrafts,
+    agentDetailLeave,
     configurationChanged,
     route,
     navigate,
@@ -200,10 +197,11 @@ export function WorkbenchContent({
       <DevicesPage
         dark={shell.dark}
         requested={deviceRequest}
-        onSelectHost={(hostId) => navigate({ kind: "devices", ...context, hostId })}
+        leaveRegistration={agentDetailLeave}
+        onSelectHost={(hostId) => navigate({ kind: "devices", ...context, hostId }, true)}
         onSelectConversation={(hostId, remoteConversationId) => {
           if (currentNavigation() && route.kind === "devices" && route.hostId === hostId)
-            navigate({ kind: "devices", ...context, hostId, remoteConversationId });
+            navigate({ kind: "devices", ...context, hostId, remoteConversationId }, true);
         }}
         active={mode === "devices"}
         desktop={desktop}
@@ -360,26 +358,26 @@ export function WorkbenchContent({
           key={agent.id}
           agent={agent}
           ready={ready}
+          leaveRegistration={agentDetailLeave}
+          bindingDirty={() => bindingDrafts.current.has(agent.id)}
+          onManageResources={() => page("resources")}
           connection={
-            <>
-              <EngineBinding
-                bridge={bridge}
-                agentId={agent.id}
-                engine={agent.engine}
-                ready={ready}
-                drafts={bindingDrafts.current}
-                onManage={() => page("engine-configurations")}
-                onEditProfile={(profile) => {
-                  if (!engineConfigurationsClient.locked()) {
-                    engineConfigurationsClient.select(profile, agent.id);
-                    engineConfigurationsClient.patch("tab", "manual");
-                  }
-                  page("engine-configurations");
-                }}
-                onBound={configurationChanged}
-              />
-              <AgentResources agentId={agent.id} ready={ready} onManage={() => page("resources")} />
-            </>
+            <EngineBinding
+              bridge={bridge}
+              agentId={agent.id}
+              engine={agent.engine}
+              ready={ready}
+              drafts={bindingDrafts.current}
+              onManage={() => page("engine-configurations")}
+              onEditProfile={(profile) => {
+                if (!engineConfigurationsClient.locked()) {
+                  engineConfigurationsClient.select(profile, agent.id);
+                  engineConfigurationsClient.patch("tab", "manual");
+                }
+                page("engine-configurations");
+              }}
+              onBound={configurationChanged}
+            />
           }
         />
       ) : mode === "create-agent" ? (

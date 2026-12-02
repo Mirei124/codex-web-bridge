@@ -517,15 +517,22 @@ export class ResourceClient extends IntentStore<State> {
       }
     }
   }
+  discardAgentDraft(id: string) {
+    const value = this.state.agents.get(id);
+    if (!value?.dirty || value.busy || value.unknown) return;
+    const base = value.latest ?? value.base;
+    this.agent(id, { ...value, base, ids: [...base.resourceIds], dirty: false, latest: undefined, error: undefined });
+  }
   toggleAgent(id: string, resourceId: string) {
     const value = this.state.agents.get(id);
     if (!value?.loaded || value.busy || value.unknown) return;
+    const ids = value.ids.includes(resourceId)
+      ? value.ids.filter((item) => item !== resourceId)
+      : [...value.ids, resourceId];
     this.agent(id, {
       ...value,
-      ids: value.ids.includes(resourceId)
-        ? value.ids.filter((item) => item !== resourceId)
-        : [...value.ids, resourceId],
-      dirty: true,
+      ids,
+      dirty: ids.length !== value.base.resourceIds.length || ids.some((item) => !value.base.resourceIds.includes(item)),
       error: undefined,
       notice: undefined,
     });

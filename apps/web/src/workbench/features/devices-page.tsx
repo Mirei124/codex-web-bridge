@@ -1,3 +1,4 @@
+import type { AgentDetailLeaveRef } from "./agent-detail-leave";
 import type { ExecutionPreferencesSources } from "./execution-preferences/sources";
 import { useWorkbenchClients } from "../clients-context";
 import { ServerInstallPage } from "./devices/install-page";
@@ -30,6 +31,7 @@ export function DevicesPage({
   onProgramsChanged,
   requested,
   onSelectHost,
+  leaveRegistration,
   onSelectConversation,
   preparePresentation,
   executionPreferencesSources,
@@ -43,6 +45,7 @@ export function DevicesPage({
   desktop: DesktopState;
   onLocal: () => void;
   onProgramsChanged?: () => void;
+  leaveRegistration?: AgentDetailLeaveRef;
   onSelectHost?: (hostId: string) => void;
   onSelectConversation?: (hostId: string, conversationId?: string) => void;
   requested?: {
@@ -135,7 +138,9 @@ export function DevicesPage({
     viewGeneration.current++;
     if (!active) setPassword("");
   }, [active]);
+  const allowLeave = () => !workspaceOpen || (leaveRegistration?.current?.() ?? true);
   const choose = (id: string) => {
+    if (!allowLeave()) return;
     viewGeneration.current++;
     setSelected(id);
     onSelectHost?.(id);
@@ -225,6 +230,7 @@ export function DevicesPage({
             variant="outline"
             disabled={!writable || register}
             onClick={() => {
+              if (!allowLeave()) return;
               viewGeneration.current++;
               setRegister(true);
               setInstalling(false);
@@ -239,6 +245,7 @@ export function DevicesPage({
             variant={installing ? "secondary" : "ghost"}
             disabled={!writable}
             onClick={() => {
+              if (!allowLeave()) return;
               setInstalling(true);
               setRegister(false);
               setWorkspaceOpen(false);
@@ -310,6 +317,7 @@ export function DevicesPage({
                     viewGeneration.current++;
                     setPassword("");
                     if (workspaceOpen) {
+                      if (!allowLeave()) return;
                       setWorkspaceOpen(false);
                       return;
                     }
@@ -512,6 +520,7 @@ export function DevicesPage({
             >
               <RemoteWorkspace
                 client={client}
+                leaveRegistration={leaveRegistration}
                 primaryInstanceId={desktop.instanceId}
                 dark={dark}
                 preparePresentation={preparePresentation}

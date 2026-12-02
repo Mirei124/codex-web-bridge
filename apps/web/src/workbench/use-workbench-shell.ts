@@ -2,6 +2,7 @@ import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Conversation } from "@cwb/runtime-core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useWorkbenchClients } from "./clients-context";
+import type { AgentDetailLeave } from "./features/agent-detail-leave";
 import type { BindingDrafts } from "./features/engine-binding";
 import { isWorkspaceRoute } from "./navigation/workspace-mode";
 import { resolveRoute } from "./navigation/resolve";
@@ -44,8 +45,10 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
 
   const groupsState = useSyncExternalStore(groupsClient.subscribe, groupsClient.getSnapshot);
   const bindingDrafts = useRef<BindingDrafts>(new Map());
+  const agentDetailLeave = useRef<AgentDetailLeave | undefined>(undefined);
   const [quitting, setQuitting] = useState(false);
   const { route, navigate, navigationError, setNavigationError, capture } = useNavigation({
+    allow: (target) => agentDetailLeave.current?.(target.kind === "resources" ? "local-resources" : undefined) ?? true,
     hasPanel: () => browserClient.hasPanel,
     leave: () => browserClient.leave(),
     ready: desktop.status === "ready" && !!snapshot,
@@ -222,6 +225,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     setProjectDraftKey,
     groupsState,
     bindingDrafts,
+    agentDetailLeave,
     agentBinding,
     configurationChanged,
     quitting,

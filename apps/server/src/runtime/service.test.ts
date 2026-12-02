@@ -815,6 +815,10 @@ describe("Agent document configuration", () => {
     })();
     expect(stale).toMatchObject({ statusCode: 409 });
     expect(await readFile(first.paths.memory, "utf8")).toBe("external memory");
+    const latest = service.agentDocuments("a").memory;
+    expect(latest.text).toBe("external memory");
+    service.saveAgentDocument("a", "memory", latest.hash, `${latest.text}\nmerged draft`);
+    expect(await readFile(first.paths.memory, "utf8")).toBe("external memory\nmerged draft");
     service.changeDirectory("new", tmpdir());
     expect(service.agentDocuments("a").paths).toEqual(first.paths);
     service.submit({ id: "e", conversationId: "c", input: "start late" });

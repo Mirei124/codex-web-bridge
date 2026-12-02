@@ -40,6 +40,7 @@ export function EngineBinding({
         if (current !== generation.current) return;
         setProfiles(values.filter((value) => value.engine === engine));
         setSaved(binding.configurationId ?? "");
+        if (drafts.get(agentId) === (binding.configurationId ?? "")) drafts.delete(agentId);
         setSelected(drafts.get(agentId) ?? binding.configurationId ?? "");
         setLoaded(true);
       },
@@ -88,7 +89,8 @@ export function EngineBinding({
         value={selected}
         onChange={(event) => {
           setSelected(event.target.value);
-          drafts.set(agentId, event.target.value);
+          if (event.target.value === saved) drafts.delete(agentId);
+          else drafts.set(agentId, event.target.value);
         }}
       >
         <option value="">未选择</option>

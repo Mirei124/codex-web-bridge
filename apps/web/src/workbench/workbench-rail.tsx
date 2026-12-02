@@ -118,6 +118,7 @@ export function WorkbenchRail({
             title={clientKind === "dashboard" ? "退出登录" : "退出"}
             disabled={quitting}
             onClick={() => {
+              if (shell.agentDetailLeave.current?.("exit") === false) return;
               setQuitting(true);
               void bridge
                 .requestQuit()
