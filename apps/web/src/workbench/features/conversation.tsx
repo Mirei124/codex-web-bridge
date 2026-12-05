@@ -34,6 +34,7 @@ export function ConversationView({
   executionOptionsBlocked = false,
   steering = [],
   onStartInOtherDirectory,
+  onContinueConfiguration,
   draft,
   headingLevel = 1,
   steeringDraft,
@@ -60,6 +61,7 @@ export function ConversationView({
   executionOptionsBlocked?: boolean;
   steering?: StoredSteering[];
   sendErrorResetKey?: number;
+  onContinueConfiguration?: (id: string) => Promise<void>;
   onStartInOtherDirectory?: () => Promise<void>;
   headingLevel?: 1 | 2;
   workspaceControl?: ReactNode;
@@ -104,6 +106,7 @@ export function ConversationView({
   }, [sendErrorResetKey, clearError]);
   const blocked = agentBlocked;
   const directoryAction = useAction();
+  const configurationAction = useAction();
   const steerAction = useAction();
   const [localSteer, setLocalSteer] = useState<{ id: string; input: string }>();
   const unconfirmedSteer = steeringDraft ? steeringDraft.value : localSteer;
@@ -145,6 +148,24 @@ export function ConversationView({
           {workspaceControl}
         </div>
       </header>
+      {executions
+        .filter((item) => item.status === "configuration-blocked")
+        .map((item) => (
+          <div key={item.id} className="connection-banner">
+            <p role="status">消息尚未开始，等待修正配置。{item.error}</p>
+            <p>{item.input}</p>
+            <Button
+              type="button"
+              disabled={!onContinueConfiguration || configurationAction.busy}
+              onClick={() =>
+                onContinueConfiguration && void configurationAction.run(() => onContinueConfiguration(item.id))
+              }
+            >
+              修正后继续原消息
+            </Button>
+          </div>
+        ))}
+      {configurationAction.error && <p role="alert">{configurationAction.error}</p>}
       {intentClient && <ConversationIntentStatus client={intentClient} />}
       {!intentClient && unconfirmedSteer && (
         <div role="alert" className="form-error">

@@ -1,3 +1,4 @@
+import { BeforeStartConfigurationConflict } from "@cwb/runtime-core";
 import { CodexTraceCollector } from "./traces.js";
 import { codexTitleArguments, supportsCodexTitleMode } from "./title-policy.js";
 import {
@@ -519,11 +520,11 @@ export class LocalCodexAdapter implements EngineAdapter {
           cursors.add(next);
           cursor = next;
         } while (true);
-        if (!effort) throw new EngineFailure("模型不在引擎目录中，请手动选择推理档位后执行。", false);
+        if (!effort) throw new BeforeStartConfigurationConflict("模型不在引擎目录中，请手动选择推理档位后继续。");
       }
       if (launch) {
         if (!effort || !["none", "minimal", "low", "medium", "high", "xhigh"].includes(effort))
-          throw new EngineFailure("引擎返回了不支持的默认推理档位，尚未提交模型回合。");
+          throw new BeforeStartConfigurationConflict("引擎返回了不支持的默认推理档位，尚未提交模型回合。");
         if (!this.options.onReasoningEffortResolved)
           throw new EngineFailure("缺少推理档位持久化边界，尚未提交模型回合。");
         await this.options.onReasoningEffortResolved(request.execution.id, effort);

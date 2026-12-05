@@ -580,7 +580,10 @@ export class RuntimeStorage {
   recover(): RuntimeEventEnvelope[] {
     return this.transaction(() => {
       const events: RuntimeEventEnvelope[] = [];
+      const blocked = new Set<string>();
       for (const execution of this.executions()) {
+        if (execution.status === "configuration-blocked") blocked.add(execution.conversationId);
+        if (execution.status === "queued" && blocked.has(execution.conversationId)) continue;
         if (!["running", "retrying", "queued"].includes(execution.status)) continue;
         const recovered: StoredExecution = {
           ...execution,

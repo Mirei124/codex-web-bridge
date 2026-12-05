@@ -130,6 +130,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     steerMessage: (...args) => unwrap(wire.steerMessage(...args)),
     cancelExecution: (...args) => unwrap(wire.cancelExecution(...args)),
     reconcileExecution: (...args) => unwrap(wire.reconcileExecution(...args)),
+    continueConfigurationConflict: (...args) => unwrap(wire.continueConfigurationConflict(...args)),
     respond: (...args) => unwrap(wire.respond(...args)),
     requestQuit: (...args) => unwrap(wire.requestQuit(...args)),
     onRuntimeEvent: (listener) => wire.onRuntimeEvent(listener),

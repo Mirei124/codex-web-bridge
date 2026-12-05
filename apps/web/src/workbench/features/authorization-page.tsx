@@ -26,11 +26,13 @@ export function AuthorizationPage({
   ready,
   onRefresh,
   onOpenConversation,
+  remoteConflicts = [],
 }: {
   bridge: DesktopBridge;
   snapshot: RuntimeSnapshot;
   ready: boolean;
   onRefresh: () => void;
+  remoteConflicts?: Array<{ id: string; label: string; open: () => void }>;
   onOpenConversation: (conversationId: string) => void;
 }) {
   const [agentFilter, setAgentFilter] = useState("all");
@@ -66,6 +68,24 @@ export function AuthorizationPage({
         </Button>
       </header>
       <div className="authorization-content">
+        {[
+          ...snapshot.executions
+            .filter((item) => item.status === "configuration-blocked")
+            .map((item) => ({
+              id: item.id,
+              label: item.input,
+              open: () => onOpenConversation(item.conversationId),
+            })),
+          ...remoteConflicts,
+        ].map((item) => (
+          <div key={item.id} className="connection-banner">
+            <p>待修正配置 · {item.label}</p>
+            <Button type="button" onClick={item.open}>
+              打开原会话
+            </Button>
+          </div>
+        ))}
+
         <p className="authorization-scope">当前仅支持单次原生审批。本会话、永久授权和撤销管理尚未接入。</p>
         <search>
           <form className="authorization-filters" aria-label="筛选请求" onSubmit={(event) => event.preventDefault()}>

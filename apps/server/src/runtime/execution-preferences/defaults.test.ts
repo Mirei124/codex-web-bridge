@@ -164,11 +164,13 @@ it("a failed resolved-effort durable write creates neither native thread nor tur
   expect(f.store.nativeThreadId("c")).toBeUndefined();
   expect(f.service.health().healthy).toBe(false);
 });
-it("an uncatalogued model with engine-default fails before thread/turn and asks for manual effort", async () => {
+it("an uncatalogued model with engine-default blocks before thread/turn and asks for manual effort", async () => {
   const f = await setup({ model: "custom/uncatalogued" });
   f.service.submit({ id: "e", conversationId: "c", input: "no guessing" });
-  await vi.waitFor(() => expect(f.store.execution("e")?.status).toBe("failed"));
+  await vi.waitFor(() => expect(f.store.execution("e")?.status).toBe("configuration-blocked"));
   expect(f.store.execution("e")?.error).toContain("手动选择推理档位");
+  expect(f.store.execution("e")).toMatchObject({ attempts: 0 });
+  expect(f.store.execution("e")).not.toHaveProperty("configuration");
   expect(f.messages(1).some((r) => ["thread/start", "thread/resume", "turn/start"].includes(r.method))).toBe(false);
 });
 it("an explicit uncatalogued model and concrete effort reach the actual turn without a catalog whitelist", async () => {

@@ -1109,3 +1109,58 @@ it("persists only active exact-attempt tool metadata and pages workspace events 
   callbacks.onToolCompleted!({ ...base, toolId: "late" });
   expect(f.store.eventsAfter(0, 500).filter((row) => row.event.type === "tool.completed")).toHaveLength(1);
 });
+
+it("restores a persisted configuration conflict and its queued follower without resuming manually paused work", async () => {
+  const f = await setup((store) => {
+    store.createAgent({ id: "a", engine: "codex" });
+    store.createConversation({ id: "c", agentId: "a", cwd: tmpdir() });
+    store.createConversation({ id: "other", agentId: "a", cwd: tmpdir() });
+    for (const [id, status] of [
+      ["original", "configuration-blocked"],
+      ["follower", "queued"],
+      ["manual", "paused"],
+    ] as const)
+      store.createExecution({ id, conversationId: "c", agentId: "a", input: id, status, attempts: 0 });
+  });
+  // The generic recovery fixture attaches an adapter reference to seeded rows.
+  // Configuration-waiting rows are persisted before any effective snapshot exists.
+  for (const id of ["original", "follower"]) {
+    const { configuration, ...neverStarted } = f.store.execution(id)!;
+    f.store.saveExecution(neverStarted);
+  }
+  expect(f.store.execution("original")).toMatchObject({ status: "configuration-blocked", attempts: 0 });
+  expect(f.store.execution("follower")).toMatchObject({ status: "queued", attempts: 0 });
+  f.service.submit({ id: "independent", conversationId: "other", input: "ready" });
+  await vi.waitFor(() => expect(f.starts[0]?.request.execution.id).toBe("independent"));
+  expect((await f.post("/executions/manual/continue-configuration")).statusCode).toBe(409);
+  expect((await f.post("/executions/original/continue-configuration")).statusCode).toBe(200);
+  expect(f.starts).toHaveLength(1);
+  f.starts[0].result.resolve({});
+  await vi.waitFor(() => expect(f.starts[1]?.request.execution).toMatchObject({ id: "original", attempts: 1 }));
+  f.starts[1].result.resolve({});
+  await vi.waitFor(() => expect(f.starts[2]?.request.execution.id).toBe("follower"));
+  expect(f.store.execution("manual")?.status).toBe("paused");
+});
+
+it("blocks a start-time preference conflict at attempt zero until an explicit continuation", async () => {
+  const f = await setup();
+  await f.create();
+  const c = f.store.conversations()[0];
+  f.store.updateConversation({
+    ...c,
+    executionPreferences: { revision: 1, model: null, reasoningEffort: "invalid-fixture" as never },
+  });
+  f.service.submit({ id: "conflict", conversationId: "c", input: "original input" });
+  await vi.waitFor(() =>
+    expect(f.store.execution("conflict")).toMatchObject({
+      status: "configuration-blocked",
+      attempts: 0,
+      input: "original input",
+    }),
+  );
+  expect(f.starts).toHaveLength(0);
+  f.store.updateConversation({ ...c, executionPreferences: { revision: 2, model: null, reasoningEffort: null } });
+  expect(f.store.execution("conflict")?.status).toBe("configuration-blocked");
+  expect((await f.post("/executions/conflict/continue-configuration")).statusCode).toBe(200);
+  await vi.waitFor(() => expect(f.starts[0]?.request.execution).toMatchObject({ id: "conflict", attempts: 1 }));
+});

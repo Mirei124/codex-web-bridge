@@ -297,6 +297,9 @@ export function registerRemoteHandlers(
   handle("workbench:cancel-remote-execution", (value) =>
     host.cancelRemoteExecution(remoteMutationInput(value, "cancel")),
   );
+  handle("workbench:continue-remote-configuration", (value) =>
+    host.continueRemoteConfigurationConflict(remoteMutationInput(value, "reconcile")),
+  );
   handle("workbench:reconcile-remote-execution", (value) =>
     host.reconcileRemoteExecution(remoteMutationInput(value, "reconcile")),
   );

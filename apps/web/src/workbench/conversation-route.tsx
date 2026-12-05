@@ -1,5 +1,6 @@
+import { knownIntentRejection } from "./store/intent-store";
 import { ConversationExecutionOptions, useExecutionOptions } from "./features/execution-preferences/control";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useAgentBinding } from "./use-workbench-session";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
@@ -47,6 +48,14 @@ export function PrimaryConversationPane({
   const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
   const executions = snapshot?.executions.filter((value) => value.conversationId === conversationId) ?? [];
   const requests = snapshot?.pending.filter((value) => value.conversationId === conversationId) ?? [];
+  const unresolvedContinuations = useRef(new Set<string>());
+  useEffect(() => {
+    if (!snapshot) return;
+    for (const id of unresolvedContinuations.current)
+      if (snapshot.executions.some((item) => item.id === id && item.status !== "configuration-blocked"))
+        unresolvedContinuations.current.delete(id);
+  }, [snapshot]);
+
   const { navigate, traceSource } = shell;
   const selectedAgent = agent?.id;
   const selectedProject = project?.id;
@@ -143,6 +152,23 @@ export function PrimaryConversationPane({
             !!agentEngine?.available &&
             agentBinding?.agentId === agent.id &&
             !!agentBinding.configurationId
+          }
+          onContinueConfiguration={
+            active && ready
+              ? async (id) => {
+                  if (unresolvedContinuations.current.has(id)) {
+                    await shell.refresh();
+                    throw Error("原继续结果待核对，已只读刷新，未重复提交。");
+                  }
+                  try {
+                    await conversationPanes.runPrimary(instanceId, () => bridge.continueConfigurationConflict(id));
+                  } catch (error) {
+                    if (!knownIntentRejection(error)) unresolvedContinuations.current.add(id);
+                    throw error;
+                  }
+                  await shell.refresh();
+                }
+              : undefined
           }
           canStartInOtherDirectory={active && ready}
           onStartInOtherDirectory={async () => {

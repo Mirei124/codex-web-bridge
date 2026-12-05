@@ -493,6 +493,16 @@ export function buildRuntimeApi({
     const execution = service.store.execution(request.params.id);
     return execution ?? reply.code(404).send({ message: "Execution does not exist" });
   });
+  app.post<{ Params: { id: string } }>("/executions/:id/continue-configuration", async (request) => {
+    if (
+      request.body !== undefined ||
+      request.headers["transfer-encoding"] ||
+      Number(request.headers["content-length"] ?? 0) !== 0 ||
+      Object.keys(request.query as object).length
+    )
+      throw new RuntimeServiceError("继续原消息不接受请求正文或查询参数。", 400);
+    return service.continueConfigurationConflict(request.params.id);
+  });
   app.post<{ Params: { id: string } }>("/executions/:id/reconcile", async (request) =>
     service.reconcile(request.params.id),
   );

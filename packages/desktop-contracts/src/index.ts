@@ -250,6 +250,7 @@ export interface DesktopBridge
     input: string;
   }): Promise<StoredSteering>;
   cancelExecution(id: string): Promise<StoredExecution>;
+  continueConfigurationConflict(id: string): Promise<StoredExecution>;
   reconcileExecution(id: string): Promise<StoredExecution>;
   respond(input: NativeResponse): Promise<void>;
   requestQuit(): Promise<void>;

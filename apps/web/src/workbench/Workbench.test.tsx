@@ -426,3 +426,33 @@ describe("dashboard navigation layout", () => {
     expect(screen.getByRole("searchbox", { name: "查找项目与会话" })).toHaveValue("不存在");
   });
 });
+
+it("surfaces a configuration conflict in pending work and resumes the original execution from its conversation", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const snapshot = emptySnapshot();
+  snapshot.agents = [agent];
+  snapshot.conversations = [conversation];
+  snapshot.executions = [
+    {
+      id: "original",
+      conversationId: conversation.id,
+      agentId: agent.id,
+      status: "configuration-blocked",
+      attempts: 0,
+      input: "original queued text",
+      error: "model needs change",
+    },
+  ];
+  const { bridge } = makeBridge(snapshot);
+  bridge.continueConfigurationConflict.mockImplementation(async () => ({
+    ...snapshot.executions[0],
+    status: "queued",
+  }));
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: /授权管理/ }));
+  expect(await screen.findByText("待修正配置 · original queued text")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "打开原会话" }));
+  fireEvent.click(await screen.findByRole("button", { name: "修正后继续原消息" }));
+  await waitFor(() => expect(bridge.continueConfigurationConflict).toHaveBeenCalledExactlyOnceWith("original"));
+  expect(bridge.sendMessage).not.toHaveBeenCalled();
+});

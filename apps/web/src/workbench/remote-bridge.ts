@@ -89,6 +89,7 @@ export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDeskt
     sendRemoteMessage: (...args) => unwrap(wire.sendRemoteMessage(...args)),
     cancelRemoteExecution: (...args) => unwrap(wire.cancelRemoteExecution(...args)),
     reconcileRemoteExecution: (...args) => unwrap(wire.reconcileRemoteExecution(...args)),
+    continueRemoteConfigurationConflict: (...args) => unwrap(wire.continueRemoteConfigurationConflict(...args)),
     steerRemoteMessage: (...args) => unwrap(wire.steerRemoteMessage(...args)),
     respondRemote: (...args) => unwrap(wire.respondRemote(...args)),
     chooseSshIdentityFile: (...args) => unwrap(wire.chooseSshIdentityFile(...args)),

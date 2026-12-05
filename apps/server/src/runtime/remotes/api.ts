@@ -605,6 +605,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     ["/conversations/:conversationId/directory", "changeDirectory", ["selectionId"], "conversationId"],
     ["/executions", "sendMessage", ["execution"]],
     ["/executions/:executionId/cancel", "cancelExecution", [], "executionId"],
+    ["/executions/:executionId/continue-configuration", "continueConfiguration", [], "executionId"],
     ["/executions/:executionId/reconcile", "reconcileExecution", [], "executionId"],
     ["/steering", "steerMessage", ["steering"]],
     ["/requests/respond", "respond", ["response"]],

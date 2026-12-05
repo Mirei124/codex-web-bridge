@@ -1,5 +1,6 @@
 import {
   EngineFailure,
+  BeforeStartConfigurationConflict,
   type EngineStartRequest,
   type NativeAdapter,
   type RuntimeEventEnvelope,
@@ -71,6 +72,13 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
   } catch (error) {
     context.groupTools.release(request.execution.id, request.execution.attempts);
     context.browserTools.release(request.execution.id, request.execution.attempts);
+    if (request.execution.attempts === 1 && error instanceof EngineConfigurationError) {
+      const current = context.store.execution(request.execution.id)!;
+      context.commit(() =>
+        context.store.saveExecution({ ...current, status: "configuration-blocked", attempts: 0, error: error.message }),
+      );
+      throw new BeforeStartConfigurationConflict(error.message);
+    }
     const failure = new EngineFailure(
       error instanceof ResourceError || error instanceof EngineConfigurationError
         ? error.message
@@ -193,6 +201,21 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
             if (tail) {
               context.commit(() => context.store.appendOutput(request.execution.id, tail));
               request.emitOutput(tail);
+            }
+            const current = context.store.execution(request.execution.id)!;
+            if (error instanceof BeforeStartConfigurationConflict && current.attempts === 1 && !current.nativeTurnId) {
+              const { configuration, effectivePreferences, resources, resolvedReasoningEffort, ...unstarted } = current;
+              context.commit(() =>
+                context.store.saveExecution({
+                  ...unstarted,
+                  status: "configuration-blocked",
+                  attempts: 0,
+                  error: error.message,
+                }),
+              );
+              context.groupTools.release(request.execution.id, request.execution.attempts);
+              context.browserTools.release(request.execution.id, request.execution.attempts);
+              throw error;
             }
             const safe = context.safeFailure(request.execution.id, error);
             context.persistFailure(request.execution.id, safe);

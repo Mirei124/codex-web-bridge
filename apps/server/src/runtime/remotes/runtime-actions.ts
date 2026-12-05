@@ -242,10 +242,11 @@ export function nativeAction(
       return { path: "/executions", body: value, target: needId(value.id) };
     }
     case "cancelExecution":
+    case "continueConfiguration":
     case "reconcileExecution": {
       object(input, []);
       return {
-        path: `/executions/${encodeURIComponent(needId(parameter))}/${action === "cancelExecution" ? "cancel" : "reconcile"}`,
+        path: `/executions/${encodeURIComponent(needId(parameter))}/${action === "cancelExecution" ? "cancel" : action === "continueConfiguration" ? "continue-configuration" : "reconcile"}`,
         body: undefined,
         target: parameter!,
       };
@@ -311,9 +312,17 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
       execution.conversationId === value.conversationId &&
       Number.isSafeInteger(execution.attempts) &&
       (execution.attempts as number) >= 0 &&
-      ["queued", "running", "retrying", "completed", "failed", "cancelled", "paused", "unknown"].includes(
-        execution.status as string,
-      ) &&
+      [
+        "queued",
+        "running",
+        "retrying",
+        "completed",
+        "failed",
+        "cancelled",
+        "paused",
+        "unknown",
+        "configuration-blocked",
+      ].includes(execution.status as string) &&
       [execution.output, execution.error].every(
         (text) => text === undefined || (typeof text === "string" && Buffer.byteLength(text, "utf8") <= 4_000_000),
       )
@@ -337,9 +346,17 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
   if (action === "steerMessage") return ["sending", "accepted", "rejected", "unknown"].includes(value.state as string);
   return (
     id(value.conversationId) &&
-    ["queued", "running", "retrying", "completed", "failed", "cancelled", "paused", "unknown"].includes(
-      value.status as string,
-    )
+    [
+      "queued",
+      "running",
+      "retrying",
+      "completed",
+      "failed",
+      "cancelled",
+      "paused",
+      "unknown",
+      "configuration-blocked",
+    ].includes(value.status as string)
   );
 }
 export function resultRef(value: Record<string, unknown>): RemoteResultRef {
@@ -461,8 +478,16 @@ export function conversationStartReply(
     (intent.cwd === undefined || intent.cwd === conversation.cwd) &&
     typeof conversation.title === "string" &&
     Number.isSafeInteger(conversation.titleRevision) &&
-    ["queued", "running", "retrying", "completed", "failed", "cancelled", "paused", "unknown"].includes(
-      execution.status as string,
-    )
+    [
+      "queued",
+      "running",
+      "retrying",
+      "completed",
+      "failed",
+      "cancelled",
+      "paused",
+      "unknown",
+      "configuration-blocked",
+    ].includes(execution.status as string)
   );
 }

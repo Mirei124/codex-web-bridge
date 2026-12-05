@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BeforeStartCancellation, EngineFailure, Runtime } from "./index.js";
+import { BeforeStartCancellation, BeforeStartConfigurationConflict, EngineFailure, Runtime } from "./index.js";
 import type { BuiltInModuleContext, EngineAdapter, EngineStartRequest, RuntimeOptions } from "./index.js";
 
 function deferred<T>() {
@@ -280,4 +280,30 @@ describe("Runtime scheduling", () => {
     expect(starts).toHaveLength(1);
     expect(() => runtime.getExecution("during-setup")).toThrow("Unknown execution");
   });
+});
+
+it("continues a blocked original without spending a retry and preserves its position behind an active conversation", async () => {
+  let conflict = true;
+  const { runtime, submit, starts } = fixture({
+    authorize: (execution) => {
+      if (execution.id === "first" && conflict) throw new BeforeStartConfigurationConflict("unsupported model");
+    },
+  });
+  submit("first");
+  submit("follower");
+  submit("other-ready", "two");
+  await flush();
+  expect(runtime.getExecution("first")).toMatchObject({ status: "configuration-blocked", attempts: 0 });
+  expect(runtime.getExecution("follower")).toMatchObject({ status: "queued", attempts: 0 });
+  expect(starts.map((item) => item.request.execution.id)).toEqual(["other-ready"]);
+  conflict = false;
+  runtime.continueConfigurationConflict("first");
+  await flush();
+  expect(starts).toHaveLength(1);
+  starts[0].result.resolve({ output: "done" });
+  await flush();
+  expect(starts[1].request.execution).toMatchObject({ id: "first", attempts: 1 });
+  starts[1].result.resolve({ output: "done" });
+  await flush();
+  expect(starts[2].request.execution).toMatchObject({ id: "follower", attempts: 1 });
 });

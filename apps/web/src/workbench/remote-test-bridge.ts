@@ -264,6 +264,9 @@ export function remoteTestBridge() {
     cancelRemoteExecution: vi.fn<RemoteDesktopBridge["cancelRemoteExecution"]>(async () => {
       throw new Error("Remote fixture not configured");
     }),
+    continueRemoteConfigurationConflict: vi.fn<RemoteDesktopBridge["continueRemoteConfigurationConflict"]>(async () => {
+      throw Error("Unconfigured test fixture");
+    }),
     reconcileRemoteExecution: vi.fn<RemoteDesktopBridge["reconcileRemoteExecution"]>(async () => {
       throw new Error("Remote fixture not configured");
     }),

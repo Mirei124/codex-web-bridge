@@ -179,6 +179,7 @@ export const remoteActions = [
   "changeDirectory",
   "sendMessage",
   "cancelExecution",
+  "continueConfiguration",
   "reconcileExecution",
   "steerMessage",
   "respond",

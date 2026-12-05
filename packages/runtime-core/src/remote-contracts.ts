@@ -84,6 +84,7 @@ export type RemoteAction =
   | "changeDirectory"
   | "sendMessage"
   | "cancelExecution"
+  | "continueConfiguration"
   | "reconcileExecution"
   | "steerMessage"
   | "respond";

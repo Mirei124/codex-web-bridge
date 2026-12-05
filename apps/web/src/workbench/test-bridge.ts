@@ -467,6 +467,9 @@ export function makeBridge(snapshot = emptySnapshot()) {
       async (id: string) =>
         ({ id, conversationId: "c", agentId: "a", input: "", status: "cancelled", attempts: 1 }) as StoredExecution,
     ),
+    continueConfigurationConflict: vi.fn<DesktopBridge["continueConfigurationConflict"]>(async () => {
+      throw Error("Unconfigured test fixture");
+    }),
     reconcileExecution: vi.fn(
       async (id: string) =>
         ({ id, conversationId: "c", agentId: "a", input: "", status: "unknown", attempts: 1 }) as StoredExecution,

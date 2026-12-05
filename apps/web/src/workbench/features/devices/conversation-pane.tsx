@@ -1,3 +1,5 @@
+import { knownIntentRejection } from "../../store/intent-store";
+import { randomId } from "../../random-id";
 import { assertRemoteSnapshot } from "./source-scope";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
@@ -17,6 +19,7 @@ export function RemoteConversationPane({
   active: boolean;
   controls: ReactNode;
 }) {
+  const configurationRequests = useRef(new Map<string, string>());
   const { client, registry, origin, workspace } = source;
   const liveSource = useRef(source);
   liveSource.current = source;
@@ -190,6 +193,41 @@ export function RemoteConversationPane({
             },
           }}
           canSend={active && availability.writable && !!engine?.available && bound && bindingRead}
+          onContinueConfiguration={
+            active && availability.writable
+              ? async (executionId) => {
+                  const unresolved = source.client
+                    .getSnapshot()
+                    .mutations[origin.hostId]?.find(
+                      (item) =>
+                        item.instanceId === origin.instanceId &&
+                        item.target === executionId &&
+                        item.action === "continueConfiguration" &&
+                        (item.state === "sending" || item.state === "unknown"),
+                    );
+                  const requestId =
+                    configurationRequests.current.get(executionId) ?? unresolved?.requestId ?? randomId();
+                  configurationRequests.current.set(executionId, requestId);
+                  try {
+                    await source.client.mutation(
+                      { hostId: origin.hostId, instanceId: origin.instanceId },
+                      () =>
+                        source.client.bridge.continueRemoteConfigurationConflict({
+                          hostId: origin.hostId,
+                          instanceId: origin.instanceId,
+                          executionId,
+                          requestId,
+                        }),
+                      { requestId, action: "continueConfiguration" },
+                    );
+                    configurationRequests.current.delete(executionId);
+                  } catch (error) {
+                    if (knownIntentRejection(error)) configurationRequests.current.delete(executionId);
+                    throw error;
+                  }
+                }
+              : undefined
+          }
           canStartInOtherDirectory={active && availability.writable}
           canSteer={!!engine?.nativeSteering}
           canReconcile={!!engine?.readOnlyReconciliation}

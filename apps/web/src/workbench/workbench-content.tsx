@@ -1,5 +1,13 @@
 import { ExecutionOptionsArchives } from "./features/execution-preferences/archives";
-import { lazy, Suspense, useEffect, useState, type ComponentProps, type ComponentType } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ComponentType,
+} from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { WorkbenchPreferences } from "@cwb/runtime-core";
 import { errorMessage } from "./client";
@@ -174,7 +182,9 @@ export function WorkbenchContent({
     ready,
   } = shell;
   const homeDraftKey = homeAgent && `private:${homeAgent.id}`;
-  const { quickClient, preferencesClient, projectClient, engineConfigurationsClient } = useWorkbenchClients();
+  const { quickClient, preferencesClient, projectClient, engineConfigurationsClient, devicesClient } =
+    useWorkbenchClients();
+  const devices = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
   return (
     <main className="workspace-body">
       <ExecutionOptionsArchives />
@@ -345,6 +355,16 @@ export function WorkbenchContent({
         <ResourcesPage ready={ready} agents={snapshot?.agents ?? []} />
       ) : mode === "authorizations" && snapshot ? (
         <AuthorizationPage
+          remoteConflicts={Object.values(devices.workspaces).flatMap(({ target, snapshot }) =>
+            snapshot.executions
+              .filter((item) => item.status === "configuration-blocked")
+              .map((item) => ({
+                id: `${target.hostId}:${item.id}`,
+                label: `${devices.hosts.find((host) => host.id === target.hostId)?.name ?? target.hostId} · ${item.input}`,
+                open: () =>
+                  navigate({ kind: "devices", hostId: target.hostId, remoteConversationId: item.conversationId }),
+              })),
+          )}
           bridge={bridge}
           snapshot={snapshot}
           ready={ready}

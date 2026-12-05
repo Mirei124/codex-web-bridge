@@ -395,6 +395,7 @@ export function createWorkbenchBroker(options: {
   handle("workbench:send-message", (value) => host.sendMessage(messageInput(value)));
   handle("workbench:steer-message", (value) => host.steerMessage(steeringInput(value)));
   handle("workbench:cancel-execution", (value) => host.cancelExecution(executionId(value)));
+  handle("workbench:continue-configuration", (value) => host.continueConfigurationConflict(executionId(value)));
   handle("workbench:reconcile-execution", (value) => host.reconcileExecution(executionId(value)));
   handle("workbench:respond", (value) => host.respond(responseInput(value)));
   handle("workbench:quit", () => options.quit());

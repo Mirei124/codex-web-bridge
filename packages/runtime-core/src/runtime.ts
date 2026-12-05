@@ -10,7 +10,7 @@ import type {
   RuntimeEvent,
   RuntimeOptions,
 } from "./contracts.js";
-import { BeforeStartCancellation, EngineFailure } from "./contracts.js";
+import { BeforeStartCancellation, BeforeStartConfigurationConflict, EngineFailure } from "./contracts.js";
 
 interface Entry {
   value: Execution;
@@ -161,6 +161,34 @@ export class Runtime {
     return this.submit(request);
   }
 
+  restoreConfigurationConflict(execution: Execution): void {
+    if (
+      !["configuration-blocked", "queued"].includes(execution.status) ||
+      execution.attempts !== 0 ||
+      this.executions.has(execution.id)
+    )
+      throw new Error("Invalid configuration conflict recovery");
+    this.requireConversation(execution.conversationId);
+    this.executions.set(execution.id, { value: Object.freeze({ ...execution }), cancelRequested: false });
+  }
+
+  heldByConfiguration(id: string): boolean {
+    const target = this.requireEntry(id).value;
+    if (target.status !== "queued") return false;
+    for (const { value } of this.executions.values()) {
+      if (value.id === id) break;
+      if (value.conversationId === target.conversationId && value.status === "configuration-blocked") return true;
+    }
+    return false;
+  }
+
+  continueConfigurationConflict(id: string): void {
+    const entry = this.requireEntry(id);
+    if (entry.value.status !== "configuration-blocked") throw new Error("Execution is not waiting for configuration");
+    this.update(entry, { status: "queued", error: undefined });
+    this.pump(entry.value.agentId);
+  }
+
   getExecution(id: string): Execution {
     return this.requireEntry(id).value;
   }
@@ -171,7 +199,7 @@ export class Runtime {
     if (entry.cancellation) return entry.cancellation;
     entry.cancelRequested = true;
     if (!this.owners.has(entry.value.agentId) || this.owners.get(entry.value.agentId) !== entry) {
-      this.update(entry, { status: "cancelled" });
+      this.finish(entry, { status: "cancelled" });
       return;
     }
     entry.cancellation = this.cancelOwned(entry);
@@ -194,7 +222,12 @@ export class Runtime {
 
   private pump(agentId: string): void {
     if (this.owners.has(agentId)) return;
-    const entry = [...this.executions.values()].find((e) => e.value.agentId === agentId && e.value.status === "queued");
+    const blocked = new Set<string>();
+    const entry = [...this.executions.values()].find(({ value }) => {
+      if (value.agentId !== agentId) return false;
+      if (value.status === "configuration-blocked") blocked.add(value.conversationId);
+      return value.status === "queued" && !blocked.has(value.conversationId);
+    });
     if (!entry) return;
     this.owners.set(agentId, entry);
     // Defer preparation so reentrant event listeners cannot race readiness assignment.
@@ -210,7 +243,12 @@ export class Runtime {
       this.start(entry);
     } catch (error) {
       this.finish(entry, {
-        status: error instanceof BeforeStartCancellation ? "cancelled" : "failed",
+        status:
+          error instanceof BeforeStartCancellation
+            ? "cancelled"
+            : error instanceof BeforeStartConfigurationConflict && entry.value.attempts === 0
+              ? "configuration-blocked"
+              : "failed",
         error: this.message(error),
       });
     }
@@ -250,6 +288,10 @@ export class Runtime {
 
   private failed(entry: Entry, error: unknown): void {
     if (this.terminal(entry)) return;
+    if (error instanceof BeforeStartConfigurationConflict && entry.value.attempts === 1) {
+      this.finish(entry, { status: "configuration-blocked", attempts: 0, error: error.message });
+      return;
+    }
     if (!entry.cancelRequested && error instanceof EngineFailure && error.safeToRetry && entry.value.attempts <= 3) {
       this.update(entry, { status: "retrying", error: error.message });
       entry.handle = undefined;

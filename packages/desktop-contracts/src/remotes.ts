@@ -290,6 +290,9 @@ export interface RemoteDesktopBridge {
     input: RemoteRequest & { execution: { id: string; conversationId: string; input: string } },
   ): Promise<RemoteMutationResult<StoredExecution>>;
   cancelRemoteExecution(input: RemoteRequest & { executionId: string }): Promise<RemoteMutationResult<StoredExecution>>;
+  continueRemoteConfigurationConflict(
+    input: RemoteRequest & { executionId: string },
+  ): Promise<RemoteMutationResult<StoredExecution>>;
   reconcileRemoteExecution(
     input: RemoteRequest & { executionId: string },
   ): Promise<RemoteMutationResult<StoredExecution>>;

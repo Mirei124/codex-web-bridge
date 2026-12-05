@@ -599,6 +599,16 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
       body,
     );
   }
+  continueRemoteConfigurationConflict(
+    input: Parameters<DesktopBridge["continueRemoteConfigurationConflict"]>[0],
+  ): ReturnType<DesktopBridge["continueRemoteConfigurationConflict"]> {
+    const { hostId, executionId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/executions/${encodeURIComponent(executionId)}/continue-configuration`,
+      body,
+    );
+  }
   steerRemoteMessage(
     input: Parameters<DesktopBridge["steerRemoteMessage"]>[0],
   ): ReturnType<DesktopBridge["steerRemoteMessage"]> {
@@ -1050,6 +1060,9 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
   }
   reconcileExecution(id: string): Promise<StoredExecution> {
     return this.call("POST", `/executions/${encodeURIComponent(id)}/reconcile`);
+  }
+  continueConfigurationConflict(id: string): Promise<StoredExecution> {
+    return this.call("POST", `/executions/${encodeURIComponent(id)}/continue-configuration`);
   }
   async respond(input: NativeResponse): Promise<void> {
     await this.call("POST", "/requests/respond", input);

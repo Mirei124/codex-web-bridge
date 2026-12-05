@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { useWorkbenchClients } from "./clients-context";
 import { ChromeLayoutControls } from "./layout/resizable-navigation";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
@@ -16,7 +17,8 @@ export function WorkbenchRail({
   bridge: DesktopBridge;
   clientKind: "electron" | "dashboard";
 }) {
-  const { chromeClient } = useWorkbenchClients();
+  const { chromeClient, devicesClient } = useWorkbenchClients();
+  const devices = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
   const {
     sidebarCollapsed,
     setSidebarCollapsed,
@@ -30,6 +32,12 @@ export function WorkbenchRail({
     snapshot,
     ready,
   } = shell;
+  const conflicts =
+    (snapshot?.executions ?? []).filter((item) => item.status === "configuration-blocked").length +
+    Object.values(devices.workspaces)
+      .flatMap((item) => item.snapshot.executions)
+      .filter((item) => item.status === "configuration-blocked").length;
+  const pending = (snapshot?.pending ?? []).filter((item) => item.state !== "resolved").length + conflicts;
   return (
     <div id="workbench-functions" className="workbench-rail">
       <Button
@@ -89,9 +97,7 @@ export function WorkbenchRail({
           >
             <WorkbenchIcon name={target} />
             <span className="rail-label">{label}</span>
-            {target === "authorizations" && !!snapshot?.pending.length && (
-              <span className="navigation-count">{snapshot.pending.length}</span>
-            )}
+            {target === "authorizations" && pending > 0 && <span className="navigation-count">{pending}</span>}
           </Button>
         ))}
       </nav>

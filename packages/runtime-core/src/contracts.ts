@@ -6,6 +6,7 @@ export interface EngineCapabilities {
 
 /** Authorizers can cancel an unstarted entry without awaiting its own readiness promise. */
 export class BeforeStartCancellation extends Error {}
+export class BeforeStartConfigurationConflict extends Error {}
 
 export interface Agent {
   readonly id: string;
@@ -57,7 +58,8 @@ export interface Conversation {
   readonly promptSnapshot?: { readonly hash: string; readonly text: string };
 }
 
-export type ExecutionStatus = "queued" | "running" | "retrying" | "completed" | "failed" | "cancelled";
+export type ExecutionStatus =
+  "configuration-blocked" | "queued" | "running" | "retrying" | "completed" | "failed" | "cancelled";
 
 /** Internal execution record, not a product-level task entity. */
 export interface Execution {

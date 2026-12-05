@@ -1,5 +1,6 @@
 import type { StoredExecution } from "@cwb/runtime-core";
 export const executionLabels: Record<StoredExecution["status"], string> = {
+  "configuration-blocked": "等待修正配置",
   queued: "等待执行",
   running: "正在执行",
   retrying: "正在重试",

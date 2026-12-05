@@ -133,6 +133,7 @@ export const workbenchOperations = {
   sendRemoteMessage: "send-remote-message",
   cancelRemoteExecution: "cancel-remote-execution",
   reconcileRemoteExecution: "reconcile-remote-execution",
+  continueRemoteConfigurationConflict: "continue-remote-configuration",
   steerRemoteMessage: "steer-remote-message",
   respondRemote: "respond-remote",
   chooseSshIdentityFile: "choose-ssh-identity-file",
@@ -214,6 +215,7 @@ export const workbenchOperations = {
   steerMessage: "steer-message",
   cancelExecution: "cancel-execution",
   reconcileExecution: "reconcile-execution",
+  continueConfigurationConflict: "continue-configuration",
   respond: "respond",
   requestQuit: "quit",
 } as const satisfies Record<Exclude<keyof DesktopBridge, "onRuntimeEvent" | "onState">, string>;

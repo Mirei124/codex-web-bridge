@@ -412,7 +412,7 @@ export function ActivityPanel({
           (conversation.titleGeneration.stopConfirmed || conversation.titleGeneration.canRetryStop),
       ));
   const unfinished = executions.filter((value) =>
-    ["queued", "running", "retrying", "unknown", "paused"].includes(value.status),
+    ["queued", "running", "retrying", "unknown", "paused", "configuration-blocked"].includes(value.status),
   );
   return (
     <aside className="activity-panel" aria-label={label}>

@@ -1562,3 +1562,45 @@ it("routes a complete Agent creation and its read-only receipt through the selec
   expect(recovered.json()).toMatchObject({ state: "accepted", agent: { id: other.agentId } });
   expect(posts).toBe(1);
 });
+
+it("continues the original Worker configuration conflict through a journaled HTTP request", async () => {
+  const f = await setup();
+  f.service.createAgent({ id: "worker-agent", engine: "codex" });
+  configureFixtureAgent(f.service, "worker-agent");
+  const conversation = f.service.createConversation({
+    id: "conflict-conversation",
+    agentId: "worker-agent",
+    cwd: f.directory,
+  });
+  f.store.updateConversation({
+    ...conversation,
+    executionPreferences: {
+      revision: 1,
+      model: null,
+      reasoningEffort: "invalid" as never,
+    },
+  });
+  f.service.submit({ id: "original", conversationId: conversation.id, input: "preserved original" });
+  await vi.waitFor(() =>
+    expect(f.store.execution("original")).toMatchObject({ status: "configuration-blocked", attempts: 0 }),
+  );
+  f.store.updateConversation({
+    ...conversation,
+    executionPreferences: { revision: 2, model: null, reasoningEffort: null },
+  });
+  const requestId = randomUUID();
+  const send = () =>
+    f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "continueConfiguration", {}, "original");
+  const result = await send();
+  expect(result.operation).toMatchObject({ requestId, state: "accepted" });
+  const replay = await send();
+  expect(replay.operation).toEqual(result.operation);
+  await vi.waitFor(() =>
+    expect(f.store.execution("original")).toMatchObject({
+      attempts: 1,
+      status: "completed",
+      input: "preserved original",
+    }),
+  );
+  expect(f.store.executions()).toHaveLength(1);
+});

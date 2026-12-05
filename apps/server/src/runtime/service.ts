@@ -211,10 +211,13 @@ export class RuntimeService {
       onEvent: (event) => {
         if (
           event.type === "execution.updated" &&
-          ["completed", "failed", "cancelled"].includes(event.execution.status)
+          ["completed", "failed", "cancelled", "configuration-blocked"].includes(event.execution.status)
         ) {
           const record = this.nativeCompletions.get(event.execution.id);
-          if (record?.attempt === event.execution.attempts) {
+          if (
+            record &&
+            (record.attempt === event.execution.attempts || event.execution.status === "configuration-blocked")
+          ) {
             record.coreTerminal = true;
             if (record.settled) this.nativeCompletions.delete(event.execution.id);
           }
@@ -245,18 +248,6 @@ export class RuntimeService {
             }),
           );
           throw new BeforeStartCancellation("服务退出，保留未开始的继续消息。");
-        }
-        try {
-          this.executionConfiguration(execution.id);
-        } catch (error) {
-          this.commit(() =>
-            this.store.saveExecution({
-              ...this.store.execution(execution.id)!,
-              status: "failed",
-              error: "Agent 未选择可用的应用配置，请重新配置后继续。",
-            }),
-          );
-          throw error;
         }
         if (this.store.hasUnknown(execution.agentId)) {
           const current = this.store.execution(execution.id)!;
@@ -410,6 +401,18 @@ export class RuntimeService {
     }
     for (const agent of this.store.agents()) this.runtime.createAgent(agent);
     for (const conversation of this.store.conversations()) this.runtime.createConversation(conversation);
+    const configurationBlocked = new Set<string>();
+    for (const execution of this.store.executions()) {
+      const status = execution.status;
+      if (status === "configuration-blocked") configurationBlocked.add(execution.conversationId);
+      if (
+        status !== "configuration-blocked" &&
+        !(status === "queued" && configurationBlocked.has(execution.conversationId))
+      )
+        continue;
+      this.runtime.restoreConfigurationConflict({ ...execution, status });
+      this.liveIds.add(execution.id);
+    }
     this.conversationStarts = new ConversationStarts({
       store: this.store,
       available: this.available,
@@ -510,7 +513,8 @@ export class RuntimeService {
           (execution.status === "paused" || (execution.status === "cancelled" && run.shutdownDeferred))
         )
           return { state: "deferred" };
-        if (["queued", "running", "retrying", "paused"].includes(execution.status)) return { state: "active" };
+        if (["queued", "running", "retrying", "paused", "configuration-blocked"].includes(execution.status))
+          return { state: "active" };
         return { state: execution.status as "completed" | "failed" | "cancelled" | "unknown", error: execution.error };
       },
       dispatch: (run) => {
@@ -1196,6 +1200,15 @@ export class RuntimeService {
       throw new EngineConfigurationError("执行与配置引擎不匹配。", 409);
     return effectiveConfiguration(profile, execution);
   }
+  continueConfigurationConflict(id: string): StoredExecution {
+    this.assertWritable();
+    const execution = this.store.execution(id);
+    if (!execution || execution.status !== "configuration-blocked" || execution.attempts !== 0)
+      throw new RuntimeServiceError("原消息没有等待解决的配置冲突。", 409);
+    this.commit(() => this.store.saveExecution({ ...execution, status: "queued", error: undefined }));
+    this.runtime.continueConfigurationConflict(id);
+    return this.store.execution(id)!;
+  }
   private redactValue(id: string, value: unknown): unknown {
     if (typeof value === "string")
       return redact(value, this.executionConfiguration(id), [
@@ -1790,7 +1803,7 @@ export class RuntimeService {
     const ids = [...this.liveIds];
     for (const states of [["queued"], ["running", "retrying"]]) {
       for (const id of ids) {
-        if (!states.includes(this.runtime.getExecution(id).status)) continue;
+        if (!states.includes(this.runtime.getExecution(id).status) || this.runtime.heldByConfiguration(id)) continue;
         try {
           const before = this.store.execution(id)!;
           const cronRun = this.store.cronRunForExecution(id);
@@ -1846,7 +1859,9 @@ export class RuntimeService {
       if (settlementTimer) clearTimeout(settlementTimer);
     }
     const stillOwned = [...this.liveIds].some(
-      (id) => !["completed", "failed", "cancelled"].includes(this.runtime.getExecution(id).status),
+      (id) =>
+        !["completed", "failed", "cancelled", "configuration-blocked"].includes(this.runtime.getExecution(id).status) &&
+        !this.runtime.heldByConfiguration(id),
     );
     if (stillOwned || this.titles.hasOwnedJobs)
       failures.push(new Error("Local owned process or persistence/lifecycle state is unconfirmed"));
@@ -1880,7 +1895,10 @@ export class RuntimeService {
       !this.fault &&
       !this.titles.hasOwnedJobs &&
       ![...this.liveIds].some(
-        (id) => !["completed", "failed", "cancelled"].includes(this.runtime.getExecution(id).status),
+        (id) =>
+          !["completed", "failed", "cancelled", "configuration-blocked"].includes(
+            this.runtime.getExecution(id).status,
+          ) && !this.runtime.heldByConfiguration(id),
       )
     );
   }
