@@ -1,5 +1,7 @@
 import type { Conversation } from "./contracts.js";
 import type { StoredExecution } from "./service-contracts.js";
+export const fixedConversationDirectoryMessage = "会话工作目录已固定，请使用「在其他目录新建会话」。";
+
 export interface ConversationStartInput {
   id: string;
   conversationId: string;

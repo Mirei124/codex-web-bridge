@@ -34,10 +34,6 @@ export function PrimaryConversationPane({
       steerMessage: (...args: Parameters<DesktopBridge["steerMessage"]>) =>
         conversationPanes.runPrimary(instanceId, () => bridge.steerMessage(...args)),
       snapshot: () => conversationPanes.runPrimary(instanceId, () => bridge.snapshot()),
-      chooseDirectory: (...args: Parameters<DesktopBridge["chooseDirectory"]>) =>
-        conversationPanes.runPrimary(instanceId, () => bridge.chooseDirectory(...args)),
-      changeDirectory: (...args: Parameters<DesktopBridge["changeDirectory"]>) =>
-        conversationPanes.runPrimary(instanceId, () => bridge.changeDirectory(...args)),
     }),
     [bridge, conversationPanes, instanceId],
   );
@@ -148,9 +144,12 @@ export function PrimaryConversationPane({
             agentBinding?.agentId === agent.id &&
             !!agentBinding.configurationId
           }
-          canChangeDirectory={
-            active && ready && !!agentEngine?.available && !!agentEngine.capabilities.changeDirectoryInSession
-          }
+          canStartInOtherDirectory={active && ready}
+          onStartInOtherDirectory={async () => {
+            const current = shell.capture();
+            const cwd = await conversationPanes.runPrimary(instanceId, () => bridge.chooseDirectory());
+            if (cwd && current()) shell.beginDirectoryConversation(conversation, cwd);
+          }}
           canSteer={!!agentEngine?.nativeSteering}
           canReconcile={!!agentEngine?.readOnlyReconciliation}
           steering={snapshot?.steering.filter((item) => item.conversationId === conversation.id) ?? []}

@@ -54,7 +54,13 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     leave: () => browserClient.leave(),
     ready: desktop.status === "ready" && !!snapshot,
     readyVersion: snapshot,
-    resolve: async (target) => resolveRoute(target, { bridge, snapshot, clientKind }),
+    resolve: async (target) =>
+      resolveRoute(target, {
+        bridge,
+        snapshot,
+        clientKind,
+        hasDirectoryDraft: (id) => !!quickClient.getState().drafts.get(id)?.sourceConversationId,
+      }),
     collapse: (target) => {
       if (
         isWorkspaceRoute(target) &&
@@ -87,13 +93,16 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const restoreWorkspace = () => navigate(workspaceMemory.current.route);
   const selectedConversation = route.kind === "conversation" ? route.conversationId : undefined;
   const conversation = snapshot?.conversations.find((value) => !value.purpose && value.id === selectedConversation);
+  const directoryDraft = route.kind === "directory-conversation" ? quickState.drafts.get(route.draftId) : undefined;
   const selectedAgent =
     conversation?.agentId ??
+    directoryDraft?.agentId ??
     ("agentId" in route ? route.agentId : undefined) ??
     defaultAgent?.id ??
     snapshot?.agents[0]?.id;
   const { agentBinding, configurationChanged } = useAgentBinding(bridge, ready, selectedAgent);
-  const selectedProject = conversation?.projectId ?? ("projectId" in route ? route.projectId : undefined);
+  const selectedProject =
+    conversation?.projectId ?? directoryDraft?.projectId ?? ("projectId" in route ? route.projectId : undefined);
   const selectedGroup = route.kind === "groups" ? route.groupId : undefined;
   const browserAgent = route.kind === "browser" ? route.browserAgentId : undefined;
   const context = { agentId: selectedAgent, projectId: selectedProject };
@@ -178,6 +187,10 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
       });
   };
   const beginProjectConversation = () => beginConversation(true);
+  const beginDirectoryConversation = (source: Conversation, cwd: string) => {
+    const draftId = quickClient.beginInDirectory(source, cwd);
+    navigate({ kind: "directory-conversation", draftId });
+  };
   useEffect(() => {
     if (snapshot?.projects) projectClient.observe(snapshot.projects);
   }, [projectClient, snapshot?.projects]);
@@ -209,6 +222,8 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     setReturnToAgentSetup,
     beginAgentSetup,
     quickState,
+    directoryDraft,
+    beginDirectoryConversation,
     quickDraftKey,
     preferencesState,
     primaryPreferences,

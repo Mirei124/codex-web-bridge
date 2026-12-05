@@ -216,3 +216,30 @@ it("issues one dock token for a local selection and its parent echo, but accepts
   act(() => view.result.current.external());
   expect(view.result.current.model.dockRequest).toEqual({ conversationId: "beta", nonce: before + 3 });
 });
+
+it("uses the existing Worker directory grant to open a blank independent first-send draft", async () => {
+  const f = fixture();
+  const view = renderHook(() => useRemoteWorkspaceModel(f.props));
+  let picking!: Promise<void>;
+  act(() => {
+    picking = view.result.current.chooseDirectory("same");
+  });
+  const picker = view.result.current.directoryFor!;
+  await act(async () => {
+    view.result.current.selectDirectory(picker, {
+      ...f.props.workspace.target,
+      path: "/new-directory",
+      selectionId: "new-grant",
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    await picking;
+  });
+  const result = view.result.current;
+  const draft = result.quickAdapter.quick.getState().drafts.get(result.quickDraftKey);
+  expect(result.panel).toBe("new-conversation");
+  expect(draft).toMatchObject({ sourceConversationId: "same", agentId: "a", cwd: "/new-directory", text: "" });
+  expect(draft?.conversationId).not.toBe("same");
+  expect(draft?.projectId).toBeUndefined();
+  expect(f.bridge.changeRemoteDirectory).not.toHaveBeenCalled();
+  expect(f.bridge.startRemoteConversation).not.toHaveBeenCalled();
+});

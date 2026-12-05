@@ -1,4 +1,5 @@
 import {
+  fixedConversationDirectoryMessage,
   validExecutionPreferences,
   validConversationExecutionPreferences,
   validSaveExecutionPreferences,
@@ -233,15 +234,8 @@ export function nativeAction(
         target: needId(value.id),
       };
     }
-    case "changeDirectory": {
-      const value = object(input, ["selectionId"]);
-      if (!uuid(value.selectionId)) throw new RemoteError("请先在此设备选择目录。", 400);
-      return {
-        path: `/conversations/${encodeURIComponent(needId(parameter))}/directory`,
-        body: { cwd: selectedPath ? selectedPath(value.selectionId) : undefined },
-        target: parameter!,
-      };
-    }
+    case "changeDirectory":
+      throw new RemoteError(fixedConversationDirectoryMessage, 409);
     case "sendMessage": {
       const outer = object(input, ["execution"]),
         value = object(outer.execution, ["id", "conversationId", "input"]);

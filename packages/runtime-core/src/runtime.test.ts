@@ -216,7 +216,7 @@ describe("Runtime scheduling", () => {
     expect(() => runtime.registerEngine(engine)).toThrow("already registered");
     expect(() => runtime.createAgent({ id: "a", engine: engine.id })).toThrow("already exists");
     expect(() => runtime.createConversation({ id: "one", agentId: "b", cwd: "/tmp" })).toThrow("already exists");
-    expect(() => runtime.changeDirectory("one", "/new")).toThrow("not verified");
+    expect(() => runtime.changeDirectory("one", "/new")).toThrow("会话工作目录已固定");
   });
   it("reauthorizes retries and fences output from previous attempts", async () => {
     const output = vi.fn();

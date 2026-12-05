@@ -39,7 +39,7 @@ describe("real workbench forms", () => {
         conversation={conversation}
         executions={[]}
         canSend
-        canChangeDirectory
+        canStartInOtherDirectory
         agentBlocked={false}
       />,
     );
@@ -145,44 +145,38 @@ describe("real workbench forms", () => {
 });
 
 describe("conversation directory switch", () => {
-  it("explains why directory switching waits for unfinished work", () => {
-    const { bridge } = makeBridge();
-    render(
-      <ConversationView
-        bridge={bridge}
-        agent={agent}
-        conversation={conversation}
-        executions={[{ id: "e", conversationId: "c", agentId: "a", input: "x", status: "unknown", attempts: 1 }]}
-        canSend
-        canChangeDirectory
-        agentBlocked
-      />,
-    );
-    expect(screen.getByRole("button", { name: "切换目录" })).toBeDisabled();
-    expect(screen.getByText("执行结束后可切换目录，会话记录将保留。")).toBeVisible();
-  });
-  it("uses native selection and targets the existing conversation; a cancelled picker changes nothing", async () => {
-    const { bridge } = makeBridge();
-    render(
-      <ConversationView
-        bridge={bridge}
-        agent={agent}
-        conversation={conversation}
-        executions={[]}
-        canSend
-        canChangeDirectory
-        agentBlocked={false}
-      />,
-    );
+  it("opens a separate blank draft while the original conversation is running", async () => {
+    window.history.replaceState(null, "", "#/welcome");
+    const snapshot = emptySnapshot();
+    snapshot.agents = [agent];
+    snapshot.conversations = [conversation];
+    snapshot.executions = [
+      { id: "e", conversationId: "c", agentId: "a", input: "old", status: "running", attempts: 1 },
+    ];
+    const { bridge } = makeBridge(snapshot);
+    bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
     bridge.chooseDirectory.mockResolvedValueOnce(undefined);
-    fireEvent.click(screen.getByRole("button", { name: "切换目录" }));
-    await waitFor(() => expect(bridge.chooseDirectory).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole("button", { name: "切换目录" })).not.toBeDisabled());
+    render(<Workbench bridge={bridge} />);
+    fireEvent.click(await screen.findByRole("button", { name: conversation.title }));
+    const entry = await screen.findByRole("button", { name: "在其他目录新建会话" });
+    fireEvent.click(entry);
+    await waitFor(() => expect(entry).toBeEnabled());
+    expect(screen.queryByLabelText("第一条消息")).not.toBeInTheDocument();
+    fireEvent.click(entry);
+    const draft = await screen.findByLabelText("第一条消息");
+    expect(draft).toHaveValue("");
+    expect(screen.getByText(/沿用.*未归项目/)).toBeVisible();
+    expect(bridge.startConversation).not.toHaveBeenCalled();
     expect(bridge.changeDirectory).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "切换目录" }));
-    await waitFor(() =>
-      expect(bridge.changeDirectory).toHaveBeenCalledWith({ conversationId: "c", cwd: "/tmp/chosen" }),
-    );
+    fireEvent.change(draft, { target: { value: "new first message" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
+    await waitFor(() => expect(bridge.startConversation).toHaveBeenCalledOnce());
+    const intent = bridge.startConversation.mock.calls[0][0];
+    expect(intent).toMatchObject({ agentId: "a", cwd: "/tmp/chosen" });
+    expect(intent.conversationId).not.toBe("c");
+    expect(intent).not.toHaveProperty("projectId");
+    expect(conversation.cwd).toBe("/tmp/work");
   });
 });
 
@@ -207,7 +201,7 @@ describe("native steering composer", () => {
         conversation={conversation}
         executions={[running]}
         canSend
-        canChangeDirectory
+        canStartInOtherDirectory
         agentBlocked={false}
       />,
     );
@@ -242,7 +236,7 @@ describe("native steering composer", () => {
         conversation={conversation}
         executions={[running]}
         canSend
-        canChangeDirectory
+        canStartInOtherDirectory
         agentBlocked={false}
       />,
     );
@@ -265,7 +259,7 @@ describe("native steering composer", () => {
           conversation={conversation}
           executions={[running]}
           canSend
-          canChangeDirectory
+          canStartInOtherDirectory
           agentBlocked={false}
         />,
       );
@@ -296,7 +290,7 @@ describe("native steering composer", () => {
         conversation={conversation}
         executions={[running]}
         canSend
-        canChangeDirectory
+        canStartInOtherDirectory
         agentBlocked={false}
       />,
     );
@@ -317,7 +311,7 @@ describe("native steering composer", () => {
         conversation={conversation}
         executions={[running]}
         canSend
-        canChangeDirectory
+        canStartInOtherDirectory
         agentBlocked={false}
       />,
     );

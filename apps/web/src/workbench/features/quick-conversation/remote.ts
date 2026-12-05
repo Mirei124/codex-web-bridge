@@ -45,9 +45,7 @@ export class RemoteQuickAdapter {
       const selection = await choose();
       this.check(generation);
       if (!selection) return;
-      if (selection.hostId !== target.hostId || selection.instanceId !== target.instanceId)
-        throw Error("目录不属于当前设备。");
-      this.grants.set(selection.path, selection);
+      this.rememberDirectory(selection);
       return selection.path;
     };
     this.quick = new QuickConversationClient({
@@ -129,6 +127,17 @@ export class RemoteQuickAdapter {
       !this.devices.sources.primaryReady
     )
       throw Object.assign(Error("设备连接已变化，请重新连接。"), { statusCode: 409 });
+  }
+  rememberDirectory(selection: RemoteDirectorySelection) {
+    this.check(this.generation);
+    if (
+      selection.hostId !== this.target.hostId ||
+      selection.instanceId !== this.target.instanceId ||
+      !Number.isFinite(Date.parse(selection.expiresAt)) ||
+      Date.parse(selection.expiresAt) <= Date.now()
+    )
+      throw Object.assign(Error("目录授权不属于当前设备或已经过期。"), { statusCode: 409 });
+    this.grants.set(selection.path, selection);
   }
   private grant(path: string) {
     const value = this.grants.get(path);

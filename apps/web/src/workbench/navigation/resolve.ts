@@ -6,10 +6,12 @@ export async function resolveRoute(
   input: {
     bridge: DesktopBridge;
     snapshot?: RuntimeSnapshot;
+    hasDirectoryDraft?: (id: string) => boolean;
     clientKind: "electron" | "dashboard";
   },
 ): Promise<WorkbenchRoute | undefined> {
   const { bridge, snapshot, clientKind } = input;
+  if (route.kind === "directory-conversation") return input.hasDirectoryDraft?.(route.draftId) ? route : undefined;
   if (route.kind === "local-server" && clientKind === "dashboard") return undefined;
   if (!snapshot) {
     if (Object.keys(route).some((key) => key !== "kind")) throw Error("Workspace not loaded");

@@ -190,13 +190,13 @@ export function RemoteConversationPane({
             },
           }}
           canSend={active && availability.writable && !!engine?.available && bound && bindingRead}
-          canChangeDirectory={active && availability.writable && !!engine?.capabilities.changeDirectoryInSession}
+          canStartInOtherDirectory={active && availability.writable}
           canSteer={!!engine?.nativeSteering}
           canReconcile={!!engine?.readOnlyReconciliation}
           agentBlocked={workspace.snapshot.executions.some(
             (value) => value.agentId === agent.id && value.status === "unknown",
           )}
-          onChangeDirectory={() => source.chooseDirectory(conversation.id)}
+          onStartInOtherDirectory={() => source.chooseDirectory(conversation.id)}
           workspaceControl={
             <>
               <RenameConversation

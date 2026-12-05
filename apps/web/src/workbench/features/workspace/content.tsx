@@ -100,7 +100,12 @@ export function WorkspaceContent({
           {state.loading.size > 0 && <p className="muted">正在读取…</p>}
           {live && (
             <p className="workspace-root" title={cwd}>
-              {cwd}
+              工作目录 · {cwd}
+            </p>
+          )}
+          {live && (tab === "git" || tab === "history") && (
+            <p className="workspace-root">
+              Git 仓库根 · {(tab === "git" ? state.git : state.history)?.repositoryRoot ?? "尚未提供"}
             </p>
           )}
           {live && tab === "files" && (

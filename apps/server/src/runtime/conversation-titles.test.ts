@@ -318,5 +318,6 @@ it("automatic title completion preserves preferences saved while the auxiliary j
   expect(f.store.conversations()[0].executionPreferences).toEqual(saved.applied);
   expect(f.service.executionPreferences.read("c")).toEqual(saved.applied);
   await vi.waitFor(() => expect(f.store.execution("e")?.status).toBe("completed"));
-  expect(f.service.changeDirectory("c", f.root).executionPreferences).toEqual(saved.applied);
+  expect(() => f.service.changeDirectory("c", f.root)).toThrow("会话工作目录已固定");
+  expect(f.service.executionPreferences.read("c")).toEqual(saved.applied);
 });

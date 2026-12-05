@@ -24,7 +24,7 @@ export function ConversationView({
   conversation,
   executions,
   canSend,
-  canChangeDirectory,
+  canStartInOtherDirectory,
   canSteer = agent.engine === "codex",
   canReconcile = agent.engine === "codex",
   agentBlocked,
@@ -33,7 +33,7 @@ export function ConversationView({
   accessibleName,
   executionOptionsBlocked = false,
   steering = [],
-  onChangeDirectory,
+  onStartInOtherDirectory,
   draft,
   headingLevel = 1,
   steeringDraft,
@@ -45,12 +45,12 @@ export function ConversationView({
 }: {
   bridge: Pick<DesktopBridge, "steerMessage" | "snapshot"> & {
     sendMessage: (input: Parameters<DesktopBridge["sendMessage"]>[0]) => Promise<unknown>;
-  } & Partial<Pick<DesktopBridge, "chooseDirectory" | "changeDirectory">>;
+  };
   agent: Agent;
   conversation: Conversation;
   executions: StoredExecution[];
   canSend: boolean;
-  canChangeDirectory: boolean;
+  canStartInOtherDirectory: boolean;
   canSteer?: boolean;
   canReconcile?: boolean;
   agentBlocked: boolean;
@@ -60,7 +60,7 @@ export function ConversationView({
   executionOptionsBlocked?: boolean;
   steering?: StoredSteering[];
   sendErrorResetKey?: number;
-  onChangeDirectory?: () => Promise<void>;
+  onStartInOtherDirectory?: () => Promise<void>;
   headingLevel?: 1 | 2;
   workspaceControl?: ReactNode;
   traceSource?: TraceSource;
@@ -110,7 +110,6 @@ export function ConversationView({
   const setUnconfirmedSteer = steeringDraft?.set ?? setLocalSteer;
   const namingOwnsSlot = !!conversation.titleGeneration && !conversation.titleGeneration.stopConfirmed;
   const target = namingOwnsSlot ? undefined : executions.find((item) => item.status === "running" && item.nativeTurnId);
-  const unfinished = executions.some((item) => !["completed", "failed", "cancelled"].includes(item.status));
   const scroll = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   useEffect(() => {
@@ -122,7 +121,7 @@ export function ConversationView({
       <header className="workspace-header">
         <div>
           <Heading>{conversation.title ?? "会话"}</Heading>
-          <p title={conversation.cwd}>{conversation.cwd}</p>
+          <p title={conversation.cwd}>工作目录 · {conversation.cwd}</p>
           {conversation.titleGeneration?.state === "running" && <p role="status">正在整理名称（独立辅助调用）</p>}
           {conversation.titleGeneration?.state === "unknown" && !conversation.titleGeneration.stopConfirmed && (
             <p role="status">名称辅助进程收尾待核对</p>
@@ -136,19 +135,12 @@ export function ConversationView({
           <Button
             type="button"
             variant="ghost"
-            aria-label={directoryAction.busy ? "选择目录中…" : "切换目录"}
-            disabled={!canChangeDirectory || unfinished || directoryAction.busy}
-            title={unfinished ? "请等待未完成的执行结束后切换" : "保留当前会话并切换工作目录"}
-            onClick={() =>
-              void directoryAction.run(async () => {
-                if (onChangeDirectory) return onChangeDirectory();
-                const cwd = await bridge.chooseDirectory?.();
-                if (cwd) await bridge.changeDirectory?.({ conversationId: conversation.id, cwd });
-              })
-            }
+            aria-label="在其他目录新建会话"
+            disabled={!canStartInOtherDirectory || !onStartInOtherDirectory || directoryAction.busy}
+            onClick={() => onStartInOtherDirectory && void directoryAction.run(onStartInOtherDirectory)}
           >
             <WorkbenchIcon name="folder" />
-            <span className="rail-label">{directoryAction.busy ? "选择目录中…" : "切换目录"}</span>
+            <span className="rail-label">{directoryAction.busy ? "选择目录中…" : "在其他目录新建会话"}</span>
           </Button>
           {workspaceControl}
         </div>
@@ -178,7 +170,6 @@ export function ConversationView({
           {directoryAction.error}
         </p>
       )}
-      {unfinished && <p className="muted">执行结束后可切换目录，会话记录将保留。</p>}
       <div className="conversation-tabs" role="tablist" aria-label="会话视图">
         {(["messages", "traces"] as const).map((value) => (
           <button

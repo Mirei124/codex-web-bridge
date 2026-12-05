@@ -66,12 +66,6 @@ export function conversationInput(value: unknown, selectedDirectories: ReadonlyS
     ...(typeof input.title === "string" ? { title: input.title } : {}),
   };
 }
-export function directoryInput(value: unknown, selectedDirectories: ReadonlySet<string>) {
-  const input = record(value, ["conversationId", "cwd"]);
-  if (typeof input.cwd !== "string" || !selectedDirectories.has(input.cwd))
-    throw new DesktopValidationError("Choose the working directory with the native picker first");
-  return { conversationId: identifier(input.conversationId), cwd: input.cwd };
-}
 export function messageInput(value: unknown) {
   const input = record(value, ["id", "conversationId", "input"]);
   if (typeof input.input !== "string" || !input.input.trim() || input.input.length > 1_000_000)

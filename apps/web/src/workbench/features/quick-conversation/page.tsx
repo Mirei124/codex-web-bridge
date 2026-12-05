@@ -69,9 +69,17 @@ export function QuickConversation({
     configured = binding?.agentId === agent?.id && !!binding?.configurationId;
   const available = snapshot?.engines.some((engine) => engine.id === agent?.engine && engine.available);
   const locked = draft.busy || !!draft.pending;
+  const project = snapshot?.projects?.find((value) => value.id === draft.projectId);
   return (
     <section className="creation-pane">
       <h1>新会话</h1>
+      {draft.sourceConversationId && (
+        <p>
+          沿用 {agent?.name ?? draft.agentId} · {project?.name ?? (draft.projectId || "未归项目")}
+          {project?.archived ? " · 已归档" : ""}
+        </p>
+      )}
+      {!draft.sourceConversationId && project?.archived && <p>{project.name} · 已归档</p>}
       {configured && available && (
         <p className="muted">
           直接发送第一条消息。Agent 创建会话后固定，工作目录已准备好；首轮回复后会独立总结名称，手动修改后不再覆盖。
@@ -106,13 +114,15 @@ export function QuickConversation({
             void client.chooseDirectory(draftKey);
           }}
           useDefaults={
-            draft.projectId
-              ? draft.cwd
-                ? () => client.restoreProjectDirectory(draftKey)
-                : undefined
-              : () => {
-                  void client.reloadDefaults(draftKey, onReloadDefaults);
-                }
+            draft.sourceConversationId
+              ? undefined
+              : draft.projectId
+                ? draft.cwd
+                  ? () => client.restoreProjectDirectory(draftKey)
+                  : undefined
+                : () => {
+                    void client.reloadDefaults(draftKey, onReloadDefaults);
+                  }
           }
         />
         <div className="field">
@@ -133,27 +143,29 @@ export function QuickConversation({
             }}
           />
         </div>
-        <details>
-          <summary>Agent · {agent?.name ?? agent?.id ?? "请选择"}</summary>
-          <div className="field">
-            <Label htmlFor={`${prefix}-agent`}>Agent</Label>
-            <select
-              id={`${prefix}-agent`}
-              name="agent"
-              required
-              value={draft.agentId}
-              disabled={locked}
-              onChange={(event) => client.change(draftKey, { agentId: event.target.value })}
-            >
-              <option value="">选择 Agent</option>
-              {snapshot?.agents.map((value) => (
-                <option key={value.id} value={value.id}>
-                  {value.name ?? value.id} · {value.engine}
-                </option>
-              ))}
-            </select>
-          </div>
-        </details>
+        {!draft.sourceConversationId && (
+          <details>
+            <summary>Agent · {agent?.name ?? agent?.id ?? "请选择"}</summary>
+            <div className="field">
+              <Label htmlFor={`${prefix}-agent`}>Agent</Label>
+              <select
+                id={`${prefix}-agent`}
+                name="agent"
+                required
+                value={draft.agentId}
+                disabled={locked}
+                onChange={(event) => client.change(draftKey, { agentId: event.target.value })}
+              >
+                <option value="">选择 Agent</option>
+                {snapshot?.agents.map((value) => (
+                  <option key={value.id} value={value.id}>
+                    {value.name ?? value.id} · {value.engine}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </details>
+        )}
         {!configured && (
           <p role="status">
             {bindingError

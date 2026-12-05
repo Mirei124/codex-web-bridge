@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -629,46 +629,77 @@ describe("HTTP to owned JSONL subprocess fixture", () => {
   });
 });
 
-describe("durable conversation directory", () => {
-  it("preserves identity and native binding, rejects busy/unknown and applies the new directory to future starts", async () => {
-    const { service, store, post, create, starts, directory, path } = await setup();
+describe("fixed conversation directory", () => {
+  it("rejects legacy directory writes before touching persisted sessions, queued work or workspace scope", async () => {
+    const { service, store, app, post, create, starts, directory, path } = await setup();
     await create();
     store.bindNativeThread("c", "native-existing");
-    expect((await post("/conversations/c/directory", { cwd: "relative" })).statusCode).toBe(400);
-    expect((await post("/conversations/c/directory", { cwd: join(directory, "missing") })).statusCode).toBe(400);
-    const changed = await post("/conversations/c/directory", { cwd: tmpdir() });
-    expect(changed.statusCode).toBe(200);
-    expect(changed.json()).toMatchObject({ id: "c", agentId: "a", cwd: tmpdir() });
-    expect(store.nativeThreadId("c")).toBe("native-existing");
+    const scope = (await app.inject({ url: "/workspaces/c", headers })).json();
+    const sequence = store.eventsAfter(0).at(-1)?.sequence;
+    for (const cwd of ["relative", join(directory, "missing"), tmpdir()]) {
+      const rejected = await post("/conversations/c/directory", { cwd });
+      expect(rejected.statusCode).toBe(409);
+      expect(rejected.json().message).toContain("在其他目录新建会话");
+    }
+    expect(store.eventsAfter(0).at(-1)?.sequence).toBe(sequence);
     const reader = new RuntimeStorage(path);
     try {
-      expect(reader.conversations()[0]).toMatchObject({ id: "c", agentId: "a", cwd: tmpdir() });
+      expect(reader.conversations()[0]).toMatchObject({ id: "c", agentId: "a", cwd: directory });
       expect(reader.nativeThreadId("c")).toBe("native-existing");
     } finally {
       reader.close();
     }
-    expect(store.eventsAfter(0).at(-1)?.event.type).toBe("conversation.updated");
     service.submit({ id: "e", conversationId: "c", input: "go" });
-    expect((await post("/conversations/c/directory", { cwd: directory })).statusCode).toBe(409);
+    expect((await post("/conversations/c/directory", { cwd: tmpdir() })).statusCode).toBe(409);
     await flush();
-    expect(starts[0]!.request.conversation.cwd).toBe(tmpdir());
-    starts[0]!.result.reject(new EngineOutcomeUnknown("unconfirmed"));
-    await flush();
-    expect((await post("/conversations/c/directory", { cwd: directory })).statusCode).toBe(409);
-    expect(store.conversations()[0]!.cwd).toBe(tmpdir());
+    expect(starts[0]!.request.conversation.cwd).toBe(directory);
+    expect((await app.inject({ url: "/workspaces/c", headers })).json()).toEqual(scope);
+    expect(store.nativeThreadId("c")).toBe("native-existing");
   });
-  it("does not update the core projection or start an engine after a directory persistence failure", async () => {
-    const { service, store, create, directory, starts } = await setup();
+  it("starts an independently queued conversation at the chosen directory after its source project is archived", async () => {
+    const { service, store, starts, directory, create, post } = await setup();
     await create();
-    const failure = vi.spyOn(store, "updateConversation").mockImplementation(() => {
-      throw new Error("disk failure");
+    const other = join(directory, "other");
+    await mkdir(other);
+    await service.projects.create({ requestId: "make-project", id: "project", name: "project", cwd: directory });
+    service.createConversation({ id: "original", agentId: "a", projectId: "project", cwd: directory });
+    store.bindNativeThread("original", "original-thread");
+    service.cron.create({
+      id: "plan",
+      name: "original job",
+      expression: "0 9 * * *",
+      action: { type: "agent.message", payload: { conversationId: "original", input: "cron" } },
     });
-    expect(() => service.changeDirectory("c", tmpdir())).toThrow("disk failure");
-    failure.mockRestore();
-    expect(store.conversations()[0]!.cwd).toBe(directory);
-    expect(() => service.submit({ id: "e", conversationId: "c", input: "go" })).toThrow();
-    await flush();
-    expect(starts).toHaveLength(0);
+    service.submit({ id: "running", conversationId: "original", input: "First original" });
+    await vi.waitFor(() => expect(starts).toHaveLength(1));
+    service.submit({ id: "queued", conversationId: "original", input: "Still original" });
+    await service.projects.update("project", { requestId: "archive-project", expectedRevision: 1, archived: true });
+    const result = await post("/conversation-starts", {
+      id: "new-request",
+      conversationId: "new-conversation",
+      executionId: "new-execution",
+      agentId: "a",
+      projectId: "project",
+      cwd: other,
+      input: "New branch of work",
+    });
+    expect(result.statusCode).toBe(200);
+    expect(result.json()).toMatchObject({
+      state: "accepted",
+      conversation: { id: "new-conversation", agentId: "a", projectId: "project", cwd: other },
+      execution: { id: "new-execution", status: "queued" },
+    });
+    expect(starts).toHaveLength(1);
+    expect(store.conversations().find((item) => item.id === "original")?.cwd).toBe(directory);
+    expect(store.execution("queued")).toMatchObject({ conversationId: "original", status: "queued" });
+    expect(store.nativeThreadId("original")).toBe("original-thread");
+    expect(store.nativeThreadId("new-conversation")).toBeUndefined();
+    expect(store.cronPlans()[0].action).toMatchObject({ payload: { conversationId: "original" } });
+    starts[0].result.resolve({ output: "Original finished" });
+    await vi.waitFor(() => expect(starts[1]?.request.execution.id).toBe("queued"));
+    starts[1].result.resolve({ output: "Old queue finished" });
+    await vi.waitFor(() => expect(starts[2]?.request.execution.id).toBe("new-execution"));
+    expect(starts[2].request.conversation).toMatchObject({ id: "new-conversation", cwd: other });
   });
 });
 
@@ -819,7 +850,7 @@ describe("Agent document configuration", () => {
     expect(latest.text).toBe("external memory");
     service.saveAgentDocument("a", "memory", latest.hash, `${latest.text}\nmerged draft`);
     expect(await readFile(first.paths.memory, "utf8")).toBe("external memory\nmerged draft");
-    service.changeDirectory("new", tmpdir());
+    expect(() => service.changeDirectory("new", tmpdir())).toThrow("会话工作目录已固定");
     expect(service.agentDocuments("a").paths).toEqual(first.paths);
     service.submit({ id: "e", conversationId: "c", input: "start late" });
     await flush();

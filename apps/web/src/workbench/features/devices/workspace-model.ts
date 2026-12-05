@@ -213,7 +213,7 @@ export function useRemoteWorkspaceModel({
     if (panel !== "new-conversation" || !defaults) return;
     if (!quickDraft && quickDraftKey === "private")
       quickAdapter.quick.begin("private", agentId ?? defaults.defaultAgentId ?? "", defaults);
-    else if (quickDraft && !quickDraft.receipt && quickProject)
+    else if (quickDraft && !quickDraft.receipt && !quickDraft.sourceConversationId && quickProject)
       quickAdapter.quick.begin(quickDraftKey, quickDraft.agentId, defaults, quickProject);
   }, [panel, preferenceState.value, quickAdapter, agentId, quickDraftKey, quickDraft, quickProject]);
 
@@ -279,7 +279,6 @@ export function useRemoteWorkspaceModel({
     scope: RemoteSourceScope;
     resolve(): void;
     reject(error: unknown): void;
-    dispatched: boolean;
   };
   const [directoryFor, setDirectoryFor] = useState<DirectoryIntent>();
   const directoryIntent = useRef<DirectoryIntent | undefined>(undefined);
@@ -289,7 +288,7 @@ export function useRemoteWorkspaceModel({
     if (conversationId && intent?.conversationId !== conversationId) return;
     directoryIntent.current = undefined;
     setDirectoryFor(undefined);
-    if (intent && !intent.dispatched) intent.resolve();
+    intent?.resolve();
   };
   const chooseDirectory = (conversationId: string) =>
     new Promise<void>((resolve, reject) => {
@@ -297,7 +296,7 @@ export function useRemoteWorkspaceModel({
         if (origin.primaryInstanceId !== client.sources.owner) throw beforeRemoteDispatch("目录选择来源已经变化。");
         const scope = client.sources.capture(target, true);
         cancelDirectory();
-        const intent = { conversationId, nonce: ++directorySerial.current, scope, resolve, reject, dispatched: false };
+        const intent = { conversationId, nonce: ++directorySerial.current, scope, resolve, reject };
         directoryIntent.current = intent;
         setDirectoryFor(intent);
       } catch (error) {
@@ -306,41 +305,18 @@ export function useRemoteWorkspaceModel({
     });
   const selectDirectory = (original: DirectoryIntent, selection: RemoteDirectorySelection) => {
     const intent = directoryIntent.current;
-    if (!intent || intent !== original || intent.nonce !== original.nonce || intent.dispatched) return;
+    if (!intent || intent !== original) return;
+    directoryIntent.current = undefined;
     setDirectoryFor(undefined);
     try {
       client.sources.assert(intent.scope, true);
-      if (
-        selection.hostId !== origin.hostId ||
-        selection.instanceId !== origin.instanceId ||
-        !Number.isFinite(Date.parse(selection.expiresAt)) ||
-        Date.parse(selection.expiresAt) <= Date.now()
-      )
-        throw beforeRemoteDispatch("目录授权不属于原设备或已经过期。");
-      intent.dispatched = true;
-      const requestId = randomId();
-      void client
-        .mutation(
-          target,
-          () =>
-            client.bridge.changeRemoteDirectory({
-              ...target,
-              requestId,
-              conversationId: intent.conversationId,
-              selectionId: selection.selectionId,
-            }),
-          { requestId, action: "changeDirectory" },
-          intent.scope,
-        )
-        .then(
-          () => intent.resolve(),
-          (error) => intent.reject(error),
-        )
-        .finally(() => {
-          if (directoryIntent.current === intent) directoryIntent.current = undefined;
-        });
+      const source = snapshot.conversations.find((item) => item.id === intent.conversationId && !item.purpose);
+      if (!source) throw beforeRemoteDispatch("原会话已不可用。");
+      quickAdapter.rememberDirectory(selection);
+      setQuickDraftKey(quickAdapter.quick.beginInDirectory(source, selection.path));
+      setPanel("new-conversation");
+      intent.resolve();
     } catch (error) {
-      directoryIntent.current = undefined;
       intent.reject(error);
     }
   };

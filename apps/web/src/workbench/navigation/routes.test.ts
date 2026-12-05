@@ -4,6 +4,7 @@ describe("workbench hash routes", () => {
   const routes: WorkbenchRoute[] = [
     ...plainKinds.map((kind) => ({ kind, agentId: "a+中文", projectId: "project/1" })),
     { kind: "conversation", conversationId: "c?=1" },
+    { kind: "directory-conversation", draftId: "local-fork" },
     { kind: "project", projectId: "p" },
     { kind: "project-conversation", projectId: "p", agentId: "a" },
     { kind: "project-editor" },

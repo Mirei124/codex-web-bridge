@@ -4,6 +4,7 @@ export function isWorkspaceRoute(route: WorkbenchRoute) {
   return [
     "welcome",
     "conversation",
+    "directory-conversation",
     "project",
     "project-editor",
     "project-conversation",

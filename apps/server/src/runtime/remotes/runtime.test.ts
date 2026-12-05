@@ -1278,6 +1278,17 @@ it("routes atomic first chat, device defaults and title CAS without replaying an
     model: "custom/later",
     reasoningEffort: "high",
   });
+  await expect(
+    f.manager.mutateRuntime(
+      f.hostId,
+      f.instanceId,
+      randomUUID(),
+      "changeDirectory",
+      { selectionId: selection.selectionId },
+      conversationId,
+    ),
+  ).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("在其他目录新建会话") });
+  expect(f.store.conversations().find((item) => item.id === conversationId)?.cwd).toBe(f.directory);
   const historical = await f.manager.runtimeConversationStartReceipt(f.hostId, f.instanceId, id);
   expect(historical).toMatchObject({
     intent,

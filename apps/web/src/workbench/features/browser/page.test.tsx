@@ -202,7 +202,7 @@ it("renders a continuation as a system notice without exposing its engine input 
         },
       ]}
       canSend={false}
-      canChangeDirectory={false}
+      canStartInOtherDirectory={false}
       agentBlocked={false}
     />,
   );

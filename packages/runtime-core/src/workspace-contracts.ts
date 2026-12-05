@@ -26,6 +26,7 @@ export interface WorkspaceGitChange {
 export interface WorkspaceGitStatus {
   scope: WorkspaceScope;
   available: boolean;
+  repositoryRoot?: string;
   branch?: string;
   head?: string;
   comparison: "raw";
@@ -42,6 +43,7 @@ export interface WorkspaceGitCommitInfo {
 }
 export interface WorkspaceGitHistory {
   scope: WorkspaceScope;
+  repositoryRoot?: string;
   commits: WorkspaceGitCommitInfo[];
   offset: number;
   hasMore: boolean;

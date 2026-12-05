@@ -31,6 +31,7 @@ export interface QuickDraft {
   agentId: string;
   initialAgentId: string;
   projectId?: string;
+  sourceConversationId?: string;
   cwd?: string;
   defaultCwd: string;
   preferencesRevision: number;
@@ -145,6 +146,35 @@ export class QuickConversationClient extends IntentStore<State> {
       error: undefined,
     });
   }
+  private createDraft(
+    input: Pick<
+      QuickDraft,
+      "key" | "agentId" | "projectId" | "cwd" | "defaultCwd" | "preferencesRevision" | "sourceConversationId"
+    >,
+  ) {
+    this.put({
+      ...input,
+      id: randomId(),
+      conversationId: randomId(),
+      executionId: randomId(),
+      initialAgentId: input.agentId,
+      text: "",
+      busy: false,
+      picking: false,
+    });
+    return input.key;
+  }
+  beginInDirectory(source: Conversation, cwd: string) {
+    return this.createDraft({
+      key: randomId(),
+      sourceConversationId: source.id,
+      agentId: source.agentId,
+      projectId: source.projectId,
+      defaultCwd: cwd,
+      cwd,
+      preferencesRevision: 0,
+    });
+  }
   begin(key: string, agentId: string, defaults: WorkbenchPreferences, project?: Project) {
     const existing = this.state.drafts.get(key);
     if (existing && !existing.receipt) {
@@ -152,22 +182,15 @@ export class QuickConversationClient extends IntentStore<State> {
         this.put({ ...existing, defaultCwd: project.cwd });
       return key;
     }
-    this.put({
+    return this.createDraft({
       key,
-      id: randomId(),
-      conversationId: randomId(),
-      executionId: randomId(),
       agentId,
-      initialAgentId: agentId,
       projectId: project?.id,
       defaultCwd: project?.cwd ?? defaults.defaultCwd,
       preferencesRevision: defaults.revision,
-      text: "",
-      busy: false,
-      picking: false,
     });
-    return key;
   }
+
   close(key: string, confirmDiscard: () => boolean) {
     const draft = this.state.drafts.get(key);
     if (!draft || draft.busy || draft.pending || draft.picking) return false;
@@ -194,17 +217,32 @@ export class QuickConversationClient extends IntentStore<State> {
   change(key: string, patch: Partial<Pick<QuickDraft, "text" | "agentId">>) {
     const d = this.state.drafts.get(key);
     if (!d) return;
-    if (patch.agentId !== undefined && (d.busy || d.pending)) return;
+    if (patch.agentId !== undefined && (d.busy || d.pending || d.sourceConversationId)) return;
     this.put({ ...d, ...patch });
   }
   restoreProjectDirectory(key: string) {
     const draft = this.state.drafts.get(key);
-    if (draft?.projectId && draft.cwd && !draft.picking && !intentBlocked(draft.busy, draft.pending, draft.receipt))
+    if (
+      draft?.projectId &&
+      !draft.sourceConversationId &&
+      draft.cwd &&
+      !draft.picking &&
+      !intentBlocked(draft.busy, draft.pending, draft.receipt)
+    )
       this.put({ ...draft, cwd: undefined, error: undefined });
   }
   async reloadDefaults(key: string, read: () => Promise<WorkbenchPreferences | undefined>) {
     const draft = this.state.drafts.get(key);
-    if (!this.ready || !draft || draft.busy || draft.pending || draft.receipt || draft.picking || draft.projectId)
+    if (
+      !this.ready ||
+      !draft ||
+      draft.busy ||
+      draft.pending ||
+      draft.receipt ||
+      draft.picking ||
+      draft.projectId ||
+      draft.sourceConversationId
+    )
       return;
     const generation = this.generation,
       intent = this.nextDirectoryIntent(key);

@@ -643,7 +643,11 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               setConversationId(value.id);
               setPanel("conversation");
             }}
-            onCancel={() => setPanel(quickDraftKey.startsWith("project:") ? "projects" : "conversation")}
+            onCancel={() => {
+              const source = quickState.drafts.get(quickDraftKey)?.sourceConversationId;
+              if (source) setConversationId(source);
+              setPanel(quickDraftKey.startsWith("project:") ? "projects" : "conversation");
+            }}
             onConfigure={(id) => {
               setAgentId(id);
               setPanel("agent");

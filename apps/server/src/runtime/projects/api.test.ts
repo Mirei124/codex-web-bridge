@@ -154,9 +154,10 @@ describe("device-local projects", () => {
     expect((await create("new")).json()).toMatchObject({ cwd: f.other, projectId: "p" });
     expect((await create("explicit", f.cwd)).json()).toMatchObject({ cwd: f.cwd, projectId: "p" });
     expect(f.store.conversations().find((x) => x.id === "old")?.cwd).toBe(f.cwd);
-    expect(f.service.changeDirectory("old", f.other)).toMatchObject({
+    expect(() => f.service.changeDirectory("old", f.other)).toThrow("会话工作目录已固定");
+    expect(f.store.conversations().find((x) => x.id === "old")).toMatchObject({
       id: "old",
-      cwd: f.other,
+      cwd: f.cwd,
       agentId: "a",
       projectId: "p",
     });

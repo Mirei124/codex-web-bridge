@@ -169,7 +169,7 @@ it("shows auxiliary naming separately, hides the closed native turn steering and
         },
       ]}
       canSend
-      canChangeDirectory={false}
+      canStartInOtherDirectory={false}
       agentBlocked={false}
     />,
   );

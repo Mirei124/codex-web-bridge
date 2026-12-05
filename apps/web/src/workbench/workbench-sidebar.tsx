@@ -216,7 +216,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                       "preferences",
                     ].includes(route.kind);
                     navigate(
-                      preserve && route.kind !== "conversation"
+                      preserve && route.kind !== "conversation" && route.kind !== "directory-conversation"
                         ? { ...route, agentId: value.id }
                         : selectedProject
                           ? { kind: "project", projectId: selectedProject, agentId: value.id }

@@ -1,3 +1,4 @@
+import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
@@ -1374,36 +1375,10 @@ export class RuntimeService {
   saveAgentDocument(agentId: string, field: AgentDocumentField, expectedHash: string, text: string) {
     return this.documents.save(agentId, field, expectedHash, text);
   }
-  changeDirectory(conversationId: string, cwd: string): Conversation {
+  changeDirectory(conversationId: string, _cwd: string): never {
     if (this.store.groups.workerConversation(conversationId))
       throw new RuntimeServiceError("群worker会话不可通过普通接口切换目录。", 409);
-    this.assertWritable();
-    const conversation = this.store.conversations().find((item) => item.id === conversationId);
-    if (!conversation) throw new RuntimeServiceError("Conversation does not exist", 404);
-    if (
-      this.store
-        .executions()
-        .some(
-          (item) =>
-            item.conversationId === conversationId && !["completed", "failed", "cancelled"].includes(item.status),
-        )
-    )
-      throw new RuntimeServiceError("Wait until unfinished executions have ended before changing directory");
-    try {
-      this.runtime.validateDirectoryChange(conversationId);
-    } catch (error) {
-      throw new RuntimeServiceError(error instanceof Error ? error.message : "Directory change unavailable");
-    }
-    const updated = { ...conversation, cwd };
-    let value!: Conversation;
-    this.commit(() => {
-      const event = this.store.updateConversation(updated);
-      // No observer may enqueue work between durable update and core projection.
-      value = this.runtime.changeDirectory(conversationId, cwd);
-      this.workspaces.invalidate(conversationId);
-      return event;
-    });
-    return value;
+    throw new RuntimeServiceError(fixedConversationDirectoryMessage, 409);
   }
   private createWorkerBinding(binding: GroupWorkerBinding) {
     this.assertWritable();

@@ -111,7 +111,7 @@ it("quotes original text into the existing draft without sending and reports cli
       conversation={conversation}
       executions={[execution]}
       canSend
-      canChangeDirectory={false}
+      canStartInOtherDirectory={false}
       agentBlocked={false}
     />,
   );
@@ -192,7 +192,7 @@ it("does not offer message actions for the browser continuation placeholder", ()
         },
       ]}
       canSend
-      canChangeDirectory={false}
+      canStartInOtherDirectory={false}
       agentBlocked={false}
     />,
   );

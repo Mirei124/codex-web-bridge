@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
 import { workspaceImageMime } from "../workspaces/files.js";
 import type {
@@ -48,6 +49,8 @@ function scope(value: unknown, id: string, scopeId?: string): value is Workspace
     (scopeId === undefined || value.scopeId === scopeId)
   );
 }
+const repositoryRoot = (value: unknown) =>
+  value === undefined || (string(value) && isAbsolute(value) && !value.includes("\0"));
 function commits(value: unknown): boolean {
   return (
     Array.isArray(value) &&
@@ -135,6 +138,7 @@ export function workspaceReply<K extends keyof WorkspaceReplies>(
         valid =
           typeof value.available === "boolean" &&
           value.comparison === "raw" &&
+          repositoryRoot(value.repositoryRoot) &&
           typeof value.partial === "boolean" &&
           (value.head === undefined || oid(value.head)) &&
           (value.branch === undefined || string(value.branch)) &&
@@ -152,7 +156,11 @@ export function workspaceReply<K extends keyof WorkspaceReplies>(
           value.diagnostics.every((item) => string(item));
         break;
       case "history":
-        valid = value.offset === (query.offset ?? 0) && typeof value.hasMore === "boolean" && commits(value.commits);
+        valid =
+          value.offset === (query.offset ?? 0) &&
+          typeof value.hasMore === "boolean" &&
+          repositoryRoot(value.repositoryRoot) &&
+          commits(value.commits);
         break;
       case "commit":
         valid =

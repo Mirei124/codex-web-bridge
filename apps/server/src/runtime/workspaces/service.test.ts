@@ -173,6 +173,14 @@ describe("conversation scoped readonly workspace", () => {
     const scope = await f.service.scope("c");
     const history = await f.service.history("c", scope.scopeId);
     expect(history.commits.map((c) => c.subject)).toEqual(["Subtree"]);
+    expect(history).toMatchObject({
+      repositoryRoot: f.cwd,
+      scope: { cwd: join(f.cwd, "sub"), root: join(f.cwd, "sub") },
+    });
+    expect(await f.service.status("c", scope.scopeId)).toMatchObject({
+      repositoryRoot: f.cwd,
+      scope: { root: join(f.cwd, "sub") },
+    });
     const commit = await f.service.commit("c", scope.scopeId, history.commits[0].id);
     expect(commit.changes).toEqual([{ path: "inside", kind: "added" }]);
     expect((await f.service.diff("c", scope.scopeId, "first.txt", "commit", history.commits[0].id)).text).toBe("");

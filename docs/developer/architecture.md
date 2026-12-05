@@ -61,8 +61,7 @@ incremental checkpoints; later completion sections supersede earlier pending-wor
 
 ## Execution and identity
 
-Each Agent has a fixed engine and each conversation a fixed Agent. Changing directories retains conversation
-identity when the engine supports it. Agent documents belong to the execution device, independent of cwd.
+Each Agent has a fixed engine. An existing conversation keeps its Agent and working directory. Selecting another directory opens a local draft on the same execution device and keeps its project assignment. The first accepted message creates a separate conversation. Agent documents belong to the execution device, independent of cwd.
 Configuration is application-owned, with explicit native config import and no native write-back.
 
 All conversations, group work and Cron runs share the same Agent FIFO. Approvals/questions retain the

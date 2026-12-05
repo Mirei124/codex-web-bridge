@@ -201,6 +201,7 @@ export class WorkspaceGit {
         diagnostics: [],
       };
     if (!repo) return base;
+    base.repositoryRoot = repo.root;
     base.head = repo.head;
     base.branch =
       (await this.run(repo.root, ["symbolic-ref", "--quiet", "--short", "HEAD"], [0, 1])).toString().trim() ||
@@ -275,7 +276,7 @@ export class WorkspaceGit {
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000)
       throw new RuntimeServiceError("历史分页无效。", 400);
     const repo = this.required(await this.repository(scope));
-    if (!repo.head) return { scope, commits: [], offset, hasMore: false };
+    if (!repo.head) return { scope, repositoryRoot: repo.root, commits: [], offset, hasMore: false };
     const bytes = await this.run(repo.root, [
       "log",
       "--no-show-signature",
@@ -306,7 +307,7 @@ export class WorkspaceGit {
         throw new RuntimeServiceError("Git 历史格式无效。", 422);
       commits.push({ id, parents: parents ? parents.split(" ") : [], author, timestamp: Number(time), subject });
     }
-    return { scope, commits: commits.slice(0, 30), offset, hasMore: commits.length > 30 };
+    return { scope, repositoryRoot: repo.root, commits: commits.slice(0, 30), offset, hasMore: commits.length > 30 };
   }
   private async commitObjects(repo: Repository, commit: string) {
     if (!oidPattern.test(commit)) throw new RuntimeServiceError("提交必须为完整对象 ID。", 400);

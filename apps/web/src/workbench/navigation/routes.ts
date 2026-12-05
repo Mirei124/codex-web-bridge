@@ -15,6 +15,7 @@ export type PlainKind = (typeof plainKinds)[number];
 export type WorkbenchRoute =
   | ({ kind: PlainKind } & NavigationContext)
   | { kind: "conversation"; conversationId: string }
+  | { kind: "directory-conversation"; draftId: string }
   | { kind: "project" | "project-conversation"; projectId: string; agentId?: string }
   | { kind: "project-editor"; projectId?: string; agentId?: string }
   | { kind: "create-conversation" | "agent-configuration"; agentId: string; projectId?: string }
@@ -23,6 +24,7 @@ export type WorkbenchRoute =
   | ({ kind: "devices"; hostId?: string; remoteConversationId?: string; groupId?: string } & NavigationContext);
 export const invalidRouteMessage = "此链接无效或目标已不存在，已返回工作台首页。";
 const fields = [
+  "draftId",
   "agentId",
   "projectId",
   "conversationId",
@@ -55,19 +57,22 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
   const allowed =
     kind === "conversation"
       ? ["conversationId"]
-      : kind === "devices"
-        ? ["agentId", "projectId", "hostId", "remoteConversationId", "groupId"]
-        : kind === "browser"
-          ? ["agentId", "projectId", "browserAgentId"]
-          : kind === "groups"
-            ? ["agentId", "projectId", "groupId"]
-            : ["agentId", "projectId"];
+      : kind === "directory-conversation"
+        ? ["draftId"]
+        : kind === "devices"
+          ? ["agentId", "projectId", "hostId", "remoteConversationId", "groupId"]
+          : kind === "browser"
+            ? ["agentId", "projectId", "browserAgentId"]
+            : kind === "groups"
+              ? ["agentId", "projectId", "groupId"]
+              : ["agentId", "projectId"];
   const values: Record<string, string> = {};
   for (const [key, value] of params) {
     if (!allowed.includes(key) || key in values || !identifier(value)) return undefined;
     values[key] = value;
   }
   if (kind === "conversation" && !values.conversationId) return undefined;
+  if (kind === "directory-conversation" && !values.draftId) return undefined;
   if (["project", "project-conversation"].includes(kind) && !values.projectId) return undefined;
   if (["create-conversation", "agent-configuration"].includes(kind) && !values.agentId) return undefined;
   if (kind === "devices" && (values.remoteConversationId || values.groupId) && !values.hostId) return undefined;
@@ -75,6 +80,7 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
     ![
       ...plainKinds,
       "conversation",
+      "directory-conversation",
       "project",
       "project-conversation",
       "project-editor",

@@ -1,3 +1,4 @@
+import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { executionPreferencesInput } from "./execution-preferences-policy.js";
 import { registerServerInstallHandlers } from "./server-install-handlers.js";
 import { isConversationTraceQuery } from "@cwb/runtime-core";
@@ -43,7 +44,6 @@ import {
   knowledgeWriteInput,
   agentDocumentInput,
   conversationInput,
-  directoryInput,
   executionId,
   messageInput,
   responseInput,
@@ -389,7 +389,9 @@ export function createWorkbenchBroker(options: {
   handle("workbench:create-conversation", (value) =>
     host.createConversation(conversationInput(value, selectedDirectories)),
   );
-  handle("workbench:change-directory", (value) => host.changeDirectory(directoryInput(value, selectedDirectories)));
+  handle("workbench:change-directory", (_value) => {
+    throw Object.assign(Error(fixedConversationDirectoryMessage), { statusCode: 409 });
+  });
   handle("workbench:send-message", (value) => host.sendMessage(messageInput(value)));
   handle("workbench:steer-message", (value) => host.steerMessage(steeringInput(value)));
   handle("workbench:cancel-execution", (value) => host.cancelExecution(executionId(value)));

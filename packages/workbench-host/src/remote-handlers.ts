@@ -1,3 +1,4 @@
+import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { remoteExecutionPreferencesInput } from "./execution-preferences-policy.js";
 import { remoteConversationInput } from "./remote-conversation-policy.js";
 import { isConversationTraceQuery } from "@cwb/runtime-core";
@@ -289,9 +290,9 @@ export function registerRemoteHandlers(
   handle("workbench:create-remote-conversation", (value) =>
     host.createRemoteConversation(remoteMutationInput(value, "conversation")),
   );
-  handle("workbench:change-remote-directory", (value) =>
-    host.changeRemoteDirectory(remoteMutationInput(value, "directory")),
-  );
+  handle("workbench:change-remote-directory", (_value) => {
+    throw Object.assign(Error(fixedConversationDirectoryMessage), { statusCode: 409 });
+  });
   handle("workbench:send-remote-message", (value) => host.sendRemoteMessage(remoteMutationInput(value, "message")));
   handle("workbench:cancel-remote-execution", (value) =>
     host.cancelRemoteExecution(remoteMutationInput(value, "cancel")),

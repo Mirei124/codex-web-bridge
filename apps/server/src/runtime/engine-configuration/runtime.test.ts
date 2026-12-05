@@ -503,6 +503,7 @@ it("keeps same-Agent conversations serial with independent latest queued options
   });
   f.starts[2].resolve({ output: "B done" });
   await vi.waitFor(() => expect(f.store.execution("b-queued")?.status).toBe("completed"));
-  const changed = f.service.changeDirectory("second-conversation", f.directory);
+  expect(() => f.service.changeDirectory("second-conversation", f.directory)).toThrow("会话工作目录已固定");
+  const changed = f.store.conversations().find((value) => value.id === "second-conversation")!;
   expect(changed.executionPreferences).toMatchObject({ model: "future/B", reasoningEffort: "xhigh", revision: 3 });
 });

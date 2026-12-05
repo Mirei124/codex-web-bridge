@@ -149,7 +149,7 @@ it("project default directory wins over global; stale defaults and strict unknow
   ).toBe(400);
   expect(f.store.conversations()).toHaveLength(1);
 });
-it("manual title CAS survives directory changes and rejects group conversation ownership", async () => {
+it("manual title CAS survives a refused directory change and rejects group conversation ownership", async () => {
   const f = await setup();
   await f.service.startConversation(input);
   await vi.waitFor(() => expect(f.store.execution(input.executionId)?.status).toBe("completed"));
@@ -162,7 +162,8 @@ it("manual title CAS survives directory changes and rejects group conversation o
   expect(() =>
     f.service.renameConversation({ conversationId: input.conversationId, expectedRevision: 0, title: "old" }),
   ).toThrow(/已改变/);
-  expect(f.service.changeDirectory(input.conversationId, f.root)).toMatchObject({
+  expect(() => f.service.changeDirectory(input.conversationId, f.root)).toThrow("会话工作目录已固定");
+  expect(f.store.conversations()[0]).toMatchObject({
     title: "手动名称",
     titleRevision: 1,
     titleSource: "manual",
@@ -221,7 +222,7 @@ it("initial preferences share the first-message transaction and original proof r
     expectedRevision: 0,
     title: "Preserve options",
   });
-  expect(f.service.changeDirectory(input.conversationId, f.root).executionPreferences).toEqual(saved.applied);
+  expect(() => f.service.changeDirectory(input.conversationId, f.root)).toThrow("会话工作目录已固定");
   expect(f.store.conversations()[0].executionPreferences).toEqual(saved.applied);
 });
 it("rolls initial preferences back with failed first-message commit", async () => {

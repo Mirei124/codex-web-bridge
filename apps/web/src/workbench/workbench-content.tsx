@@ -139,6 +139,7 @@ export function WorkbenchContent({
     returnToAgentSetup,
     setReturnToAgentSetup,
     quickDraftKey,
+    directoryDraft,
     preferencesState,
     primaryPreferences,
     homeAgent,
@@ -418,12 +419,16 @@ export function WorkbenchContent({
             });
           }}
         />
-      ) : mode === "create-conversation" && quickDraftKey ? (
+      ) : (mode === "create-conversation" && quickDraftKey) || directoryDraft ? (
         <QuickConversation
-          draftKey={quickDraftKey}
+          draftKey={directoryDraft?.key ?? quickDraftKey!}
           snapshot={snapshot}
           ready={ready}
-          onCancel={() => page("welcome")}
+          onCancel={() => {
+            if (directoryDraft?.sourceConversationId)
+              navigate({ kind: "conversation", conversationId: directoryDraft.sourceConversationId });
+            else page("welcome");
+          }}
           onCreated={(value) => {
             if (!currentNavigation()) return;
             openConversation(value);
