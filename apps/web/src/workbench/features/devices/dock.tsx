@@ -4,7 +4,7 @@ import { ConversationDockView } from "../../layout/conversation-dock-view";
 import { remoteSourceKey } from "./source-scope";
 import { RemoteConversationPane } from "./conversation-pane";
 import { RemoteWorkspacePane } from "./workspace-pane";
-import type { RemotePaneSource } from "./pane-source";
+import { remotePaneAvailability, type RemotePaneSource } from "./pane-source";
 export function RemoteConversationDock({
   source,
   visible,
@@ -35,6 +35,16 @@ export function RemoteConversationDock({
         requestedConversationId={selectedConversationId}
         selectedConversationId={selectedConversationId}
         onSelect={onSelect}
+        onCloseConversation={(conversationId) => {
+          if (remotePaneAvailability(source).ready) return;
+          const { primaryInstanceId, hostId, instanceId } = source.origin;
+          const { quick, draftInstanceId } = source.client.quickAdapter(
+            { hostId, instanceId },
+            undefined,
+            primaryInstanceId,
+          );
+          quick.setSourceMessage(draftInstanceId, conversationId, "");
+        }}
         renderPanel={(panel, active, controls, open) =>
           panel.kind === "conversation" ? (
             <RemoteConversationPane

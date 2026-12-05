@@ -146,6 +146,7 @@ export function PrimaryConversationPane({
           agent={agent}
           conversation={conversation}
           executions={executions}
+          offline={shell.desktop.status === "failed"}
           canSend={
             ready &&
             active &&

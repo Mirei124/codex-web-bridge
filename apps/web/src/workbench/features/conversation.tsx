@@ -24,6 +24,7 @@ export function ConversationView({
   conversation,
   executions,
   canSend,
+  offline = false,
   canStartInOtherDirectory,
   canSteer = agent.engine === "codex",
   canReconcile = agent.engine === "codex",
@@ -51,6 +52,7 @@ export function ConversationView({
   conversation: Conversation;
   executions: StoredExecution[];
   canSend: boolean;
+  offline?: boolean;
   canStartInOtherDirectory: boolean;
   canSteer?: boolean;
   canReconcile?: boolean;
@@ -312,7 +314,7 @@ export function ConversationView({
           maxLength={1_000_000}
           required
           aria-describedby={`${fieldId}-hint`}
-          disabled={!canSend || blocked}
+          disabled={!offline && (!canSend || blocked)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
@@ -344,7 +346,9 @@ export function ConversationView({
                 : canReconcile
                   ? "先打开活动与审批，核对未确认的执行，再继续工作。"
                   : "当前引擎暂不能核对未知执行，Agent 仍保持暂停。"
-              : "Enter 发送，Shift+Enter 换行"}
+              : offline
+                ? "设备离线，草稿仅保留在当前工作台。重连后请手动发送。"
+                : "Enter 发送，Shift+Enter 换行"}
           </span>
           {target && canSteer && (
             <Button

@@ -192,6 +192,7 @@ export function RemoteConversationPane({
               );
             },
           }}
+          offline={!availability.ready}
           canSend={active && availability.writable && !!engine?.available && bound && bindingRead}
           onContinueConfiguration={
             active && availability.writable

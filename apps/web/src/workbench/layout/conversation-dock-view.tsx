@@ -16,6 +16,7 @@ interface Props {
   requestedConversationId?: string;
   selectedConversationId?: string;
   onSelect(conversationId: string): void;
+  onCloseConversation(conversationId: string): void;
   renderPanel(panel: DockPanel, active: boolean, controls: ReactNode, open: (kind: DockPanelKind) => void): ReactNode;
 }
 interface Presentation {
@@ -86,6 +87,10 @@ export function ConversationDockView(props: Props) {
     const selected = dock.model.getActiveTabset()?.getSelectedNode();
     const panel = selected && dock.panels.get(selected.getId());
     const current = live.current;
+    if (action.type === Actions.DELETE_TAB) {
+      const closed = dock.panels.get(action.data.node);
+      if (closed?.kind === "conversation") current.onCloseConversation(closed.conversationId);
+    }
     if (current.visible && panel && current.selectedConversationId !== panel.conversationId) {
       internalNavigation.current = panel.conversationId;
       current.onSelect(panel.conversationId);

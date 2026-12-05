@@ -1,3 +1,4 @@
+import { useWorkbenchClients } from "./clients-context";
 import { useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { WorkbenchShell } from "./use-workbench-shell";
@@ -20,6 +21,7 @@ function PrimaryDockSession({
   bridge: DesktopBridge;
   instanceId: string;
 }) {
+  const { quickClient } = useWorkbenchClients();
   const [dock] = useState(() => primaryDock(bridge, instanceId));
   return (
     <ConversationDockView
@@ -31,6 +33,9 @@ function PrimaryDockSession({
       requestedConversationId={shell.route.kind === "conversation" ? shell.route.conversationId : undefined}
       selectedConversationId={shell.conversation?.id}
       onSelect={(conversationId) => shell.navigate({ kind: "conversation", conversationId })}
+      onCloseConversation={(conversationId) => {
+        if (shell.desktop.status === "failed") quickClient.setSourceMessage(instanceId, conversationId, "");
+      }}
       renderPanel={(panel, active, controls, open) =>
         panel.kind === "conversation" ? (
           <PrimaryConversationPane

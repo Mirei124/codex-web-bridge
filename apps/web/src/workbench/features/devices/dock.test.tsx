@@ -86,6 +86,30 @@ it("two visible remote panes read their own binding and keep independent drafts 
   expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("one draft");
   expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
 });
+it("keeps an offline Worker's ordinary draft while switching tabs and discards it on close", async () => {
+  const f = fixture();
+  f.choose("one");
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
+  f.view.rerender(<RemoteWorkspace {...f.props} connected={false} />);
+  const message = screen.getByRole("textbox", { name: "消息" });
+  expect(message).toBeEnabled();
+  fireEvent.change(message, { target: { value: "offline Worker draft" } });
+  expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
+  f.choose("two");
+  expect(await screen.findByRole("textbox", { name: "消息" })).toHaveValue("");
+  f.choose("one");
+  expect(await screen.findByRole("textbox", { name: "消息" })).toHaveValue("offline Worker draft");
+  fireEvent.click(within(screen.getByRole("tab", { name: "One" })).getByTitle("关闭标签"));
+  expect(screen.queryByRole("tab", { name: "One" })).not.toBeInTheDocument();
+  f.choose("one");
+  const reopened = await screen.findByRole("textbox", { name: "消息" });
+  expect(reopened).toHaveValue("");
+  fireEvent.change(reopened, { target: { value: "edited before reconnect" } });
+  f.view.rerender(<RemoteWorkspace {...f.props} connectionGeneration={2} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
+  expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("edited before reconnect");
+  expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
+});
 it("poll title changes do not reopen closed remote tabs; explicit same-ID navigation does", async () => {
   const f = fixture();
   f.choose("one");

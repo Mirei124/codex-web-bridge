@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConversationView } from "./features/conversation";
 import { CreateAgent } from "./features/create-forms";
 import { ActivityPanel } from "./features/requests";
@@ -412,6 +412,52 @@ describe("dashboard navigation layout", () => {
     fireEvent.change(search, { target: { value: "" } });
     expect(screen.getByRole("button", { name: "项目讨论" })).toHaveAttribute("aria-current", "page");
     expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+  });
+  it("keeps an existing conversation draft editable offline and waits for an explicit send after reconnect", async () => {
+    const f = makeBridge({
+      ...emptySnapshot(),
+      agents: [agent],
+      conversations: [conversation, { ...conversation, id: "other", title: "另一段工作" }],
+    });
+    f.bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
+    render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+    fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
+    const message = await screen.findByRole("textbox", { name: "消息" });
+    fireEvent.change(message, { target: { value: "连接时编辑的草稿" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
+    const connection = (status: "ready" | "failed") =>
+      act(() => {
+        for (const receive of f.states) receive({ status, instanceId: "test-runtime" });
+      });
+
+    connection("failed");
+    expect(message).toBeEnabled();
+    fireEvent.change(message, { target: { value: "断线后编辑的草稿" } });
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
+    fireEvent.submit(message.closest("form")!);
+    fireEvent.click(screen.getByRole("button", { name: "另一段工作" }));
+    expect(await screen.findByRole("textbox", { name: "消息" })).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
+    expect(await screen.findByRole("textbox", { name: "消息" })).toHaveValue("断线后编辑的草稿");
+    expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("tab", { name: "项目讨论" })).getByTitle("关闭标签"));
+    expect(screen.queryByRole("tab", { name: "项目讨论" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
+    const reopened = await screen.findByRole("textbox", { name: "消息" });
+    expect(reopened).toHaveValue("");
+    fireEvent.change(reopened, { target: { value: "重连前重写的草稿" } });
+
+    connection("ready");
+    await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
+    expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("重连前重写的草稿");
+    expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() =>
+      expect(f.bridge.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ conversationId: "c", input: "重连前重写的草稿" }),
+      ),
+    );
+    expect(f.bridge.sendMessage).toHaveBeenCalledOnce();
   });
   it("routes the welcome shortcuts to real pages without adding Dashboard native controls", async () => {
     const f = makeBridge({ ...emptySnapshot(), agents: [agent], conversations: [conversation] });
