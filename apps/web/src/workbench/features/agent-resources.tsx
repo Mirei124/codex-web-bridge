@@ -6,6 +6,7 @@ export function AgentResources({
   agentId,
   ready,
   onManage,
+  discardDraftOnManage = false,
   headingLevel = 2,
 }: {
   headingLevel?: 2 | 3;
@@ -13,6 +14,7 @@ export function AgentResources({
   agentId: string;
   ready: boolean;
   onManage: () => void;
+  discardDraftOnManage?: boolean;
 }) {
   const prefix = useId();
   const [query, setQuery] = useState({ skill: "", mcp: "" });
@@ -39,18 +41,31 @@ export function AgentResources({
       aria-labelledby={`${prefix}-title`}
       onSubmit={(event) => {
         event.preventDefault();
-        void client.saveAgent(agentId);
+        if (!locked && !draft?.latest) void client.saveAgent(agentId);
       }}
     >
       <header>
         <Heading id={`${prefix}-title`}>启用资源</Heading>
-        <Button type="button" variant="ghost" onClick={onManage}>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={draft?.busy || draft?.unknown}
+          onClick={() => {
+            if (discardDraftOnManage && client.getState().agents.get(agentId)?.dirty) {
+              if (!window.confirm("进入资源库会放弃未保存的工具选择。要继续吗？")) return;
+              client.discardAgentDraft(agentId);
+            }
+            onManage();
+          }}
+        >
           管理资源库
         </Button>
       </header>
-      <p className="muted">显式保存后，在这个 Agent 的下一轮生效。正在执行的任务保留原资源版本；不影响其他 Agent。</p>
+      <p className="muted">
+        清单适用于此 Agent 的所有会话。下一轮启动时读取已保存的清单，进行中的回合沿用启动时的工具，已发调用照常返回。
+      </p>
       {!draft?.loaded && !draft?.error && <p role="status">正在读取启用清单…</p>}
-      <fieldset disabled={locked}>
+      <fieldset>
         <legend className="sr-only">此 Agent 的 Skills 与 MCP</legend>
         <label>
           <input type="checkbox" checked={enabledOnly} onChange={(event) => setEnabledOnly(event.target.checked)} />{" "}
@@ -87,6 +102,7 @@ export function AgentResources({
                     name="resourceIds"
                     value={resource.id}
                     checked={enabled.has(resource.id)}
+                    disabled={locked}
                     onChange={() => client.toggleAgent(agentId, resource.id)}
                   />
                   <span>
@@ -105,7 +121,7 @@ export function AgentResources({
           .filter((id) => !resources.some((resource) => resource.id === id))
           .map((id) => (
             <label className="agent-resource-option" key={id}>
-              <input type="checkbox" checked onChange={() => client.toggleAgent(agentId, id)} />
+              <input type="checkbox" checked disabled={locked} onChange={() => client.toggleAgent(agentId, id)} />
               <span>
                 未在资源库中找到的登记 <code>{id}</code>
               </span>

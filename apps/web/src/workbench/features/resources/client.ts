@@ -587,7 +587,13 @@ export class ResourceClient extends IntentStore<State> {
         ...casRevision(value.base.revision),
         resourceIds: [...value.ids],
       });
-      if (saved.agentId !== id) throw new Error("Agent 清单响应不匹配");
+      if (
+        saved.agentId !== id ||
+        saved.revision !== value.base.revision + 1 ||
+        saved.resourceIds.length !== value.ids.length ||
+        saved.resourceIds.some((resourceId, index) => resourceId !== value.ids[index])
+      )
+        throw new Error("Agent 清单响应不匹配");
       this.agentReads.set(id, (this.agentReads.get(id) ?? 0) + 1);
       this.agent(id, {
         base: saved,
@@ -596,7 +602,7 @@ export class ResourceClient extends IntentStore<State> {
         busy: false,
         unknown: false,
         loaded: true,
-        notice: "已保存，下一轮开始时生效。",
+        notice: "已保存，下轮启动时读取此清单。",
       });
     } catch (error) {
       this.agent(id, {

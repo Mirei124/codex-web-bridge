@@ -1,0 +1,14 @@
+.conversation-tools {
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.conversation-tools > summary {
+  cursor: pointer;
+}
+
+.conversation-tools > form {
+  max-block-size: min(45vh, 28rem);
+  overflow: auto;
+  margin-top: 8px;
+}

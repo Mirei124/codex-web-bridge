@@ -126,6 +126,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
       epoch: ioEpoch,
       options: executionPreferencesSources,
       preparePresentation,
+      resources: resourcesAdapter.resources,
+      manageResources: () => {
+        setPanel("resources");
+      },
       configure: (id) => {
         if (formBusy || unknownForm) return;
         setAgentId(id);
@@ -152,6 +156,8 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
       ioEpoch,
       executionPreferencesSources,
       preparePresentation,
+      resourcesAdapter,
+      panel,
       chooseDirectory,
       cancelDirectory,
     ],

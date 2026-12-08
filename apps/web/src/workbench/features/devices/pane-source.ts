@@ -1,6 +1,7 @@
 import type { RemotePaneOrigin, RemoteConversationPanes } from "../conversation/remote-panes";
 import type { DevicesClient, DeviceWorkspace } from "./client";
 import type { ExecutionPreferencesSources } from "../execution-preferences/sources";
+import type { ResourceClient } from "../resources/client";
 export interface RemotePaneSource {
   readonly origin: RemotePaneOrigin;
   readonly client: DevicesClient;
@@ -12,6 +13,8 @@ export interface RemotePaneSource {
   readonly epoch: string;
   readonly options?: ExecutionPreferencesSources;
   readonly preparePresentation?: () => Promise<() => void>;
+  readonly resources: ResourceClient;
+  manageResources(): void;
   configure(agentId: string): void;
   project(projectId: string): void;
   chooseDirectory(conversationId: string): Promise<void>;

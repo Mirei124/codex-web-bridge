@@ -113,7 +113,10 @@ export class RemoteResourcesAdapter {
         );
       },
       selectAgentResources: (input) =>
-        this.mutate((requestId) => devices.bridge.selectRemoteAgentResources({ ...this.target, requestId, ...input })),
+        this.mutate(
+          (requestId) => devices.bridge.selectRemoteAgentResources({ ...this.target, requestId, ...input }),
+          "selectAgentResources",
+        ),
     };
     this.resources = new ResourceClient(bridge);
   }
@@ -170,14 +173,19 @@ export class RemoteResourcesAdapter {
   }
   private async mutate<T>(
     call: (id: string) => Promise<import("@cwb/runtime-core").RemoteMutationResult<T>>,
+    action?: import("@cwb/runtime-core").RemoteMutation["action"],
   ): Promise<T> {
     const generation = this.generation;
     this.check(generation);
     const requestId = randomId();
-    const result = await this.devices.mutation(this.target, () => {
-      this.check(generation);
-      return call(requestId);
-    });
+    const result = await this.devices.mutation(
+      this.target,
+      () => {
+        this.check(generation);
+        return call(requestId);
+      },
+      action ? { requestId, action } : undefined,
+    );
     if (!this.connected || generation !== this.generation || result === undefined)
       throw Error("结果未确认，请只读核对原操作，不要重复提交。");
     return result;

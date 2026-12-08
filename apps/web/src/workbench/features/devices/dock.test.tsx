@@ -287,3 +287,55 @@ it("opens the selected Worker Agent from a device route and resumes through that
   );
   expect(f.bridge.setAgentPaused).not.toHaveBeenCalled();
 });
+
+it("edits a Worker conversation tool list through the bound device and opens its resource library", async () => {
+  const f = fixture();
+  const { target, snapshot } = f.props.workspace;
+  const skill = {
+    id: "remote-skill",
+    name: "Worker 阅读器",
+    revision: 1,
+    sourceRoot: "/worker/skill",
+    kind: "skill" as const,
+  };
+  f.bridge.remoteSkills.mockResolvedValue([skill]);
+  f.bridge.remoteAgentResources.mockResolvedValue({ agentId: "a", revision: 0, resourceIds: [] });
+  f.bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot });
+  f.bridge.selectRemoteAgentResources.mockImplementation(async (input) => ({
+    state: {
+      hostId: target.hostId,
+      phase: "connected",
+      runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+    },
+    operation: {
+      ...target,
+      requestId: input.requestId,
+      action: "selectAgentResources",
+      target: input.agentId,
+      requestHash: "fixture",
+      state: "accepted",
+      createdAt: "now",
+      updatedAt: "now",
+    },
+    result: { agentId: input.agentId, revision: input.expectedRevision + 1, resourceIds: input.resourceIds },
+  }));
+  f.choose("one");
+  fireEvent.click(await screen.findByText("工具清单 · 此 Agent 的所有会话"));
+  const choice = await screen.findByRole("checkbox", { name: /Worker 阅读器/ });
+  await waitFor(() => expect(choice).toBeEnabled());
+  fireEvent.click(choice);
+  fireEvent.click(screen.getByRole("button", { name: "保存启用清单" }));
+  expect(await screen.findByText("已保存，下轮启动时读取此清单。")).toBeVisible();
+  expect(f.bridge.selectRemoteAgentResources).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      ...target,
+      agentId: "a",
+      expectedRevision: 0,
+      resourceIds: [skill.id],
+      requestId: expect.any(String),
+    }),
+  );
+  expect(f.bridge.selectAgentResources).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "管理资源库" }));
+  expect(await screen.findByRole("heading", { name: /的资源库/ })).toBeVisible();
+});

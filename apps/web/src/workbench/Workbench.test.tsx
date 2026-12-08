@@ -530,3 +530,59 @@ it("opens a paused Agent from its conversation, accepts a message into queue and
   await screen.findByRole("button", { name: "暂停 Agent" });
   expect(f.bridge.setAgentPaused).toHaveBeenCalledExactlyOnceWith({ agentId: agent.id, paused: false });
 });
+
+it("shares a conversation's tool draft across the Agent, filters resources and discards only on confirmed library jump", async () => {
+  const first = { id: "selected-skill", revision: 1, name: "已启用阅读", sourceRoot: "/read", kind: "skill" as const };
+  const next = { ...first, id: "second-skill", name: "备用搜索", sourceRoot: "/search" };
+  const other = { ...conversation, id: "other-tools", title: "其他会话" };
+  const f = makeBridge({ ...emptySnapshot(), agents: [agent], conversations: [conversation, other] });
+  f.bridge.skillResources.mockResolvedValue([next, first]);
+  f.bridge.agentResources.mockResolvedValue({ agentId: agent.id, revision: 1, resourceIds: [first.id] });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  const toolDisclosure = async (title: string) => {
+    const view = (await screen.findByRole("heading", { name: title })).closest(".conversation-view");
+    if (!view) throw Error("Missing active conversation pane");
+    return within(view as HTMLElement).getByText("工具清单 · 此 Agent 的所有会话");
+  };
+  fireEvent.click(await screen.findByRole("button", { name: conversation.title }));
+  fireEvent.click(await toolDisclosure(conversation.title));
+  const firstInput = await screen.findByRole("checkbox", { name: /已启用阅读/ });
+  const skillSection = screen.getByRole("region", { name: "Skills" });
+  expect(within(skillSection).getAllByRole("checkbox")[0]).toBe(firstInput);
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索 Skills" }), { target: { value: "备用" } });
+  expect(screen.queryByRole("checkbox", { name: /已启用阅读/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "仅看已启用" }));
+  expect(screen.queryByRole("checkbox", { name: /备用搜索/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "仅看已启用" }));
+  const draft = screen.getByRole("checkbox", { name: /备用搜索/ });
+  await waitFor(() => expect(draft).toBeEnabled());
+  fireEvent.click(draft);
+
+  fireEvent.click(screen.getByRole("button", { name: other.title }));
+  fireEvent.click(await toolDisclosure(other.title));
+  expect(await screen.findByRole("checkbox", { name: /备用搜索/ })).toBeChecked();
+  const library = screen.getByRole("button", { name: "管理资源库" });
+  fireEvent.click(library);
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.getByRole("checkbox", { name: /备用搜索/ })).toBeChecked();
+  fireEvent.click(library);
+  await screen.findByRole("heading", { name: "资源库" });
+  expect(f.bridge.selectAgentResources).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "会话" }));
+  fireEvent.click(await screen.findByRole("button", { name: other.title }));
+  const disclosure = await toolDisclosure(other.title);
+  if (!disclosure.closest("details")!.open) fireEvent.click(disclosure);
+  const clean = await screen.findByRole("checkbox", { name: /备用搜索/ });
+  await waitFor(() => expect(clean).toBeEnabled());
+  expect(clean).not.toBeChecked();
+  fireEvent.click(clean);
+  fireEvent.click(screen.getByRole("button", { name: "保存启用清单" }));
+  expect(await within(disclosure.closest("details")!).findByText("已保存，下轮启动时读取此清单。")).toBeVisible();
+  expect(f.bridge.selectAgentResources).toHaveBeenCalledExactlyOnceWith({
+    agentId: agent.id,
+    expectedRevision: 1,
+    resourceIds: [first.id, next.id],
+  });
+});
