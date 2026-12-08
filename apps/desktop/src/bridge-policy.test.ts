@@ -1,3 +1,5 @@
+import { createWorkbenchBroker } from "@cwb/workbench-host";
+import { RuntimeHost } from "./runtime-host.js";
 import {
   chatgptAuthImportInput,
   chatgptAuthConfirmationInput,
@@ -21,7 +23,6 @@ import {
   agentDocumentInput,
   applicationUrl,
   conversationInput,
-  directoryInput,
   messageInput,
   responseInput,
   trustedFrame,
@@ -46,16 +47,31 @@ describe("desktop capability policy", () => {
     expect(conversationInput({ id: "c", agentId: "a", cwd: "/selected" }, new Set(["/selected"])).cwd).toBe(
       "/selected",
     );
-    expect(() => directoryInput({ conversationId: "c", cwd: "/private" }, new Set())).toThrow("native picker");
-    expect(directoryInput({ conversationId: "c", cwd: "/selected" }, new Set(["/selected"]))).toEqual({
-      conversationId: "c",
-      cwd: "/selected",
-    });
     expect(() => agentInput({ id: "a", engine: "unsupported" })).toThrow("Unsupported");
     expect(() => messageInput({ id: "e", conversationId: "c", input: "hello", url: "http://evil" })).toThrow(
       "Invalid desktop",
     );
     expect(() => messageInput({ id: "../escape", conversationId: "c", input: "hello" })).toThrow("identifier");
+  });
+  it("rejects changing an existing conversation directory even after the native picker authorizes that path", async () => {
+    const host = new RuntimeHost({
+      nodeExecutable: process.execPath,
+      serverEntry: "/unused/server.js",
+      dataDirectory: "/unused",
+      tokenFile: "/unused/token",
+    });
+    const broker = createWorkbenchBroker({ host, choose: async () => "/selected", quit() {} });
+    try {
+      expect(await broker.actions.get("workbench:choose-directory")!(undefined)).toBe("/selected");
+      const change = broker.actions.get("workbench:change-directory")!;
+      for (const cwd of ["/private", "/selected"]) {
+        expect(() => change({ conversationId: "c", cwd })).toThrow(
+          expect.objectContaining({ statusCode: 409, message: expect.stringContaining("会话工作目录已固定") }),
+        );
+      }
+    } finally {
+      broker.close();
+    }
   });
   it("limits Agent document requests to a fixed identity, field, hash and bounded text", () => {
     expect(

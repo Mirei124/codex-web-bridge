@@ -72,6 +72,8 @@ export class BrowserPresenter {
     },
   ) {
     this.chrome = new BrowserChromeLayout(() => {
+      // Wayland decorators can change the content height after the last resize event.
+      options.layer.syncViewport();
       const [width, height] = options.window.getContentSize(),
         zoom = options.workbench.getZoomFactor();
       return { width: width / zoom, height: height / zoom, zoom };

@@ -433,3 +433,15 @@ it("captures the selected tab position without browser URL credentials, query or
   expect(f.presenter.returnPosition("a")).toBe("https://example.com/orders");
   expect(f.presenter.returnPosition("none")).toBeUndefined();
 });
+
+it("synchronizes the workbench view before returning canonical layout after a decoration change", () => {
+  const f = fixture();
+  f.layer.syncViewport.mockClear();
+  f.size([1320, 868]);
+  const canonicalMeasurement = vi.spyOn(f.window, "getContentSize");
+  expect(f.presenter.readChrome("frame").viewport).toEqual({ width: 1320, height: 868, zoom: 1 });
+  expect(f.layer.syncViewport).toHaveBeenCalledOnce();
+  expect(f.layer.syncViewport.mock.invocationCallOrder[0]).toBeLessThan(
+    canonicalMeasurement.mock.invocationCallOrder[0]!,
+  );
+});
