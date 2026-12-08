@@ -125,9 +125,10 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
         ? {
             hostId: route.hostId,
             conversationId: route.remoteConversationId,
+            agentId: route.remoteAgentId,
             groupId: route.groupId,
             groupName: groupsState.groups.find((group) => group.id === route.groupId)?.name,
-            openWorkspace: !!(route.remoteConversationId || route.groupId),
+            openWorkspace: !!(route.remoteConversationId || route.remoteAgentId || route.groupId),
             nonce: 0,
           }
         : undefined,

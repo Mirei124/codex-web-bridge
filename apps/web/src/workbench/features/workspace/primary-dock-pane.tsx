@@ -66,6 +66,8 @@ export function PrimaryWorkspacePane({
           <ActivityPanel
             bridge={activityBridge}
             conversations={snapshot?.conversations}
+            agents={snapshot?.agents}
+            onConfigureAgent={(agentId) => shell.navigate({ kind: "agent-configuration", agentId })}
             executions={snapshot?.executions.filter((value) => value.agentId === agent?.id) ?? []}
             requests={snapshot?.pending.filter((value) => value.conversationId === panel.conversationId) ?? []}
             canReconcile={!!engine?.readOnlyReconciliation}

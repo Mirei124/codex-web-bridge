@@ -392,6 +392,17 @@ export function buildRuntimeApi({
       );
     },
   );
+  app.post<{ Params: { id: string }; Body: { paused: boolean } }>(
+    "/agents/:id/pause",
+    {
+      preValidation: async ({ body }) => {
+        if (!body || typeof body !== "object" || Object.keys(body).length !== 1 || typeof body.paused !== "boolean")
+          throw new RuntimeServiceError("Agent 暂停请求无效。", 400);
+      },
+      schema: { params: objectBody({ id }, ["id"]), body: objectBody({ paused: { type: "boolean" } }, ["paused"]) },
+    },
+    async ({ params, body }) => service.setAgentPaused(params.id, body.paused),
+  );
   app.get<{ Params: { id: string } }>("/agents/:id/documents", async (request) =>
     service.agentDocuments(request.params.id),
   );

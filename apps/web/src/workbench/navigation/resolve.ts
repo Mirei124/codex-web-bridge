@@ -33,12 +33,15 @@ export async function resolveRoute(
     return undefined;
   if (route.kind === "devices" && route.hostId) {
     if (!(await bridge.remoteHosts()).some((host) => host.id === route.hostId)) return undefined;
-    if (route.remoteConversationId) {
+    if (route.remoteConversationId || route.remoteAgentId) {
       const remote = await bridge.remoteHostState(route.hostId);
       // A disconnected device requires explicit connection, never an implicit connect to resolve a URL.
       if (remote.phase === "connected" && remote.runtime) {
         const result = await bridge.remoteSnapshot({ hostId: route.hostId, instanceId: remote.runtime.instanceId });
+        if (route.remoteAgentId && !result.snapshot.agents.some((agent) => agent.id === route.remoteAgentId))
+          return undefined;
         if (
+          route.remoteConversationId &&
           !result.snapshot.conversations.some(
             (value) =>
               value.id === route.remoteConversationId &&

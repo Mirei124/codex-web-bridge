@@ -51,6 +51,7 @@ export type RuntimeServiceEvent =
   | (NativeToolCompletion & { readonly type: "tool.completed"; readonly conversationId: string })
   | { readonly type: "steering.updated"; readonly conversationId: string; readonly steering: StoredSteering }
   | { readonly type: "agent.created"; readonly agent: Agent }
+  | { readonly type: "agent.updated"; readonly agent: Agent }
   | { readonly type: "project.updated"; readonly project: Project }
   | { readonly type: "conversation.created"; readonly conversation: Conversation }
   | { readonly type: "conversation.updated"; readonly conversation: Conversation }
@@ -69,7 +70,8 @@ export interface RuntimeEventEnvelope {
 }
 /** Central routing for the rewrite protocol, independent of legacy bridge ServerEvent. */
 export function runtimeServiceEventConversationId(event: RuntimeServiceEvent): string | undefined {
-  if (event.type === "agent.created" || event.type === "project.updated") return undefined;
+  if (event.type === "agent.created" || event.type === "agent.updated" || event.type === "project.updated")
+    return undefined;
   if (event.type === "conversation.created" || event.type === "conversation.updated") return event.conversation.id;
   return event.conversationId;
 }

@@ -1,6 +1,7 @@
 import Tabs from "@douyinfe/semi-ui/lib/es/tabs";
 import type { ResourceClient } from "./resources/client";
 import { AgentResources } from "./agent-resources";
+import { AgentPauseControl } from "./agent-pause";
 import { useAgentDetailLeave, type AgentDetailLeaveRef } from "./agent-detail-leave";
 import "./agent-configuration.css";
 import { useWorkbenchClients } from "../clients-context";
@@ -15,6 +16,7 @@ export function AgentConfiguration({
   client,
   agent,
   connection,
+  onSetPaused,
   resources,
   onManageResources,
   leaveRegistration,
@@ -26,6 +28,7 @@ export function AgentConfiguration({
   client: AgentDocumentsClient;
   agent: Agent;
   connection?: React.ReactNode;
+  onSetPaused?: (paused: boolean) => Promise<unknown>;
   resources?: ResourceClient;
   onManageResources?: () => void;
   leaveRegistration?: AgentDetailLeaveRef;
@@ -114,6 +117,7 @@ export function AgentConfiguration({
         </div>
       </header>
       <div className="agent-configuration-content">
+        {onSetPaused && <AgentPauseControl key={agent.id} agent={agent} ready={ready} onChange={onSetPaused} />}
         {resources && onManageResources ? (
           <Tabs activeKey={tab} onChange={setTab} keepDOM>
             <Tabs.TabPane itemKey="basic" tab="基本设置">

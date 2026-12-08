@@ -252,3 +252,38 @@ it("consumes parent route echoes once while closing every tab across two groups"
   expect(dockGroups(dock.model).flatMap((group) => group.getChildren())).toHaveLength(0);
   expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
 });
+
+it("opens the selected Worker Agent from a device route and resumes through that device", async () => {
+  const f = fixture();
+  const { target, snapshot } = f.props.workspace;
+  const agents = snapshot.agents.map((value) => ({ ...value, manuallyPaused: value.id === "a" }));
+  const workspace = { ...f.props.workspace, snapshot: { ...snapshot, agents } };
+  const agent = { ...agents[0]!, manuallyPaused: false };
+  f.bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: { ...snapshot, agents: [agent, agents[1]!] } });
+  f.bridge.setRemoteAgentPaused.mockImplementation(async (input) => ({
+    state: {
+      hostId: target.hostId,
+      phase: "connected",
+      runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+    },
+    operation: {
+      ...target,
+      requestId: input.requestId,
+      action: "setAgentPaused",
+      target: input.agentId,
+      requestHash: "fixture",
+      state: "accepted",
+      createdAt: "now",
+      updatedAt: "now",
+    },
+    result: agent,
+  }));
+  f.view.rerender(<RemoteWorkspace {...f.props} workspace={workspace} requestedGroup={{ agentId: "a", nonce: 1 }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "恢复 Agent" }));
+  await waitFor(() =>
+    expect(f.bridge.setRemoteAgentPaused).toHaveBeenCalledWith(
+      expect.objectContaining({ ...target, agentId: "a", paused: false }),
+    ),
+  );
+  expect(f.bridge.setAgentPaused).not.toHaveBeenCalled();
+});

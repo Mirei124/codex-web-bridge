@@ -241,6 +241,7 @@ export interface DesktopBridge
     expectedHash: string;
     text: string;
   }): Promise<AgentDocument>;
+  setAgentPaused(input: { agentId: string; paused: boolean }): Promise<Agent>;
   createAgent(input: { id: string; engine: "codex" | "claude"; name?: string }): Promise<Agent>;
   createConversation(input: {
     id: string;

@@ -568,6 +568,16 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     const { hostId, ...body } = input;
     return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/engine-configurations`, body);
   }
+  setRemoteAgentPaused(
+    input: Parameters<DesktopBridge["setRemoteAgentPaused"]>[0],
+  ): ReturnType<DesktopBridge["setRemoteAgentPaused"]> {
+    const { hostId, agentId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/agents/${encodeURIComponent(agentId)}/pause`,
+      body,
+    );
+  }
   createRemoteAgent(
     input: Parameters<DesktopBridge["createRemoteAgent"]>[0],
   ): ReturnType<DesktopBridge["createRemoteAgent"]> {
@@ -1001,6 +1011,9 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
       expectedHash: input.expectedHash,
       text: input.text,
     });
+  }
+  setAgentPaused(input: Parameters<DesktopBridge["setAgentPaused"]>[0]): ReturnType<DesktopBridge["setAgentPaused"]> {
+    return this.call("POST", `/agents/${encodeURIComponent(input.agentId)}/pause`, { paused: input.paused });
   }
   createAgent(input: { id: string; engine: "codex" | "claude"; name?: string }): Promise<Agent> {
     return this.call("POST", "/agents", input);

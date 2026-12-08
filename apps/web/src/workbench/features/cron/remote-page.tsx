@@ -13,6 +13,7 @@ export function RemoteCron({
   deviceLabel,
   onClose,
   onConversation,
+  onConfigureAgent,
 }: {
   devices: DevicesClient;
   workspace: DeviceWorkspace;
@@ -23,6 +24,7 @@ export function RemoteCron({
   deviceLabel: string;
   onClose(): void;
   onConversation(id: string): void;
+  onConfigureAgent?(id: string): void;
 }) {
   const adapter = useMemo(
     () => new RemoteCronAdapter(devices, workspace.target),
@@ -71,6 +73,7 @@ export function RemoteCron({
         remote
         connected={connected}
         onConversation={onConversation}
+        onConfigureAgent={onConfigureAgent}
       />
     </section>
   ) : null;

@@ -97,6 +97,8 @@ export function RemoteWorkspacePane({
             disabled={!active || !availability.ready || actionBlocked}
             bridge={bridge}
             conversations={snapshot.conversations}
+            agents={snapshot.agents}
+            onConfigureAgent={source.configure}
             canReconcile={!!engine?.readOnlyReconciliation}
             executions={snapshot.executions.filter((value) => value.agentId === agent?.id)}
             requests={snapshot.pending.filter((value) => value.conversationId === conversation.id)}

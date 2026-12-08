@@ -76,6 +76,7 @@ export type RemoteAction =
   | "deliverGroup"
   | "createProject"
   | "updateProject"
+  | "setAgentPaused"
   | "createAgent"
   | "createEngineConfiguration"
   | "bindEngineConfiguration"

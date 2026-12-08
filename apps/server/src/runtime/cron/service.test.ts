@@ -292,3 +292,12 @@ it("never resumes unknown or explicitly cancelled identities and never re-enable
   expect(f.dispatch).toHaveBeenCalledTimes(2);
   expect(f.store.cronPlans()[0].enabled).toBe(false);
 });
+
+it("dispatches an independent registered action while an Agent is manually paused", () => {
+  const f = setup();
+  f.store.createAgent({ id: "a", engine: "codex", manuallyPaused: true });
+  f.service.start();
+  const run = f.service.runNow("plan", "independent");
+  expect(f.dispatch).toHaveBeenCalledWith(expect.objectContaining({ executionId: run.executionId }));
+  expect(f.store.agents()[0]?.manuallyPaused).toBe(true);
+});

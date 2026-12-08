@@ -1,3 +1,4 @@
+import { AgentPauseNotice } from "./agent-pause";
 import type { Group } from "@cwb/runtime-core";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
@@ -49,6 +50,7 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
     onDevices,
     onAuthorizations,
     onBrowser,
+    onConfigureAgent,
     state,
     deviceState,
     busy,
@@ -472,74 +474,88 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
               <details open>
                 <summary>成员与运行状态</summary>
                 <ul>
-                  {members.map((member) => (
-                    <li key={member.id}>
-                      <strong>{memberName(member)}</strong>
-                      <p className="muted">
-                        {member.remote
-                          ? `远端绑定：${{ ready: "已确认", unknown: "待核对", creating: "登记中", rejected: "未接受" }[member.remote.state]}`
-                          : "本机专用群会话"}
-                      </p>
-                      {member.remote?.error && <p className="form-error">{member.remote.error}</p>}
-                      {member.remote?.outboxError && (
-                        <p className="form-error">工具消息同步：{member.remote.outboxError}</p>
-                      )}
-                      {!member.remote && onBrowser && (
-                        <Button type="button" size="sm" variant="ghost" onClick={() => onBrowser(member.agentId)}>
-                          查看浏览器
-                        </Button>
-                      )}
-                      {member.remote && (
-                        <>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              onDevices(member.remote!.hostId, member.conversationId, group.name, group.id)
-                            }
-                          >
-                            到设备处理执行/授权
+                  {members.map((member) => {
+                    const worker = member.remote && deviceState.workspaces[member.remote.hostId];
+                    const agent = (
+                      member.remote
+                        ? worker?.target.instanceId === member.remote.instanceId
+                          ? worker.snapshot
+                          : undefined
+                        : snapshot
+                    )?.agents.find((value) => value.id === member.agentId);
+                    return (
+                      <li key={member.id}>
+                        <strong>{memberName(member)}</strong>
+                        <AgentPauseNotice
+                          agent={agent}
+                          onConfigure={onConfigureAgent && ((id) => onConfigureAgent(id, member.remote?.hostId))}
+                        />
+                        <p className="muted">
+                          {member.remote
+                            ? `远端绑定：${{ ready: "已确认", unknown: "待核对", creating: "登记中", rejected: "未接受" }[member.remote.state]}`
+                            : "本机专用群会话"}
+                        </p>
+                        {member.remote?.error && <p className="form-error">{member.remote.error}</p>}
+                        {member.remote?.outboxError && (
+                          <p className="form-error">工具消息同步：{member.remote.outboxError}</p>
+                        )}
+                        {!member.remote && onBrowser && (
+                          <Button type="button" size="sm" variant="ghost" onClick={() => onBrowser(member.agentId)}>
+                            查看浏览器
                           </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={locked}
-                            onClick={() =>
-                              void act(async () => {
-                                await bridge.reconcileRemoteGroupMember({ groupId: group.id, memberId: member.id });
-                                await reload();
-                              })
-                            }
-                          >
-                            核对成员绑定
-                          </Button>
-                          {member.remote.state === "rejected" && (
+                        )}
+                        {member.remote && (
+                          <>
                             <Button
                               type="button"
                               size="sm"
                               variant="ghost"
-                              disabled={locked}
                               onClick={() =>
-                                setRemoteDrafts((existing) => ({
-                                  ...existing,
-                                  [group.id]: {
-                                    id: member.id,
-                                    conversationId: member.conversationId,
-                                    hostId: member.remote!.hostId,
-                                    agentId: member.agentId,
-                                  },
-                                }))
+                                onDevices(member.remote!.hostId, member.conversationId, group.name, group.id)
                               }
                             >
-                              重选此成员目录
+                              到设备处理执行/授权
                             </Button>
-                          )}
-                        </>
-                      )}
-                    </li>
-                  ))}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={locked}
+                              onClick={() =>
+                                void act(async () => {
+                                  await bridge.reconcileRemoteGroupMember({ groupId: group.id, memberId: member.id });
+                                  await reload();
+                                })
+                              }
+                            >
+                              核对成员绑定
+                            </Button>
+                            {member.remote.state === "rejected" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={locked}
+                                onClick={() =>
+                                  setRemoteDrafts((existing) => ({
+                                    ...existing,
+                                    [group.id]: {
+                                      id: member.id,
+                                      conversationId: member.conversationId,
+                                      hostId: member.remote!.hostId,
+                                      agentId: member.agentId,
+                                    },
+                                  }))
+                                }
+                              >
+                                重选此成员目录
+                              </Button>
+                            )}
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </details>
               <details open>
@@ -701,6 +717,8 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                 <ActivityPanel
                   label="本群本机执行与授权"
                   conversations={snapshot?.conversations}
+                  agents={snapshot?.agents}
+                  onConfigureAgent={onConfigureAgent}
                   canReconcileFor={(execution) =>
                     !!snapshot?.engines.find(
                       (engine) => engine.id === snapshot.agents.find((agent) => agent.id === execution.agentId)?.engine,

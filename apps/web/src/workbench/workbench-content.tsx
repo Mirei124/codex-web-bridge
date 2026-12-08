@@ -239,6 +239,10 @@ export function WorkbenchContent({
           navigate({ kind: "devices", ...context, hostId, remoteConversationId: conversationId, groupId });
         }}
         onAuthorizations={() => page("authorizations")}
+        onConfigureAgent={(agentId, hostId) => {
+          if (hostId) navigate({ kind: "devices", hostId, remoteAgentId: agentId });
+          else navigate({ kind: "agent-configuration", agentId });
+        }}
         onBrowser={(agentId) => {
           navigate({ kind: "browser", ...context, browserAgentId: agentId });
         }}
@@ -266,6 +270,7 @@ export function WorkbenchContent({
         authorizeSource={(input) => bridge.selectPrimarySource(input)}
       />
       <CronPage
+        onConfigureAgent={(agentId) => navigate({ kind: "agent-configuration", ...context, agentId })}
         snapshot={snapshot}
         active={mode === "cron"}
         ready={ready}
@@ -398,6 +403,10 @@ export function WorkbenchContent({
           ready={ready}
           leaveRegistration={agentDetailLeave}
           bindingDirty={() => bindingDrafts.current.has(agent.id)}
+          onSetPaused={async (paused) => {
+            await bridge.setAgentPaused({ agentId: agent.id, paused });
+            await refresh();
+          }}
           onManageResources={() => page("resources")}
           connection={
             <EngineBinding

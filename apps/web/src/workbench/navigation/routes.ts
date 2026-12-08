@@ -21,7 +21,13 @@ export type WorkbenchRoute =
   | { kind: "create-conversation" | "agent-configuration"; agentId: string; projectId?: string }
   | ({ kind: "groups"; groupId?: string } & NavigationContext)
   | ({ kind: "browser"; browserAgentId?: string } & NavigationContext)
-  | ({ kind: "devices"; hostId?: string; remoteConversationId?: string; groupId?: string } & NavigationContext);
+  | ({
+      kind: "devices";
+      hostId?: string;
+      remoteConversationId?: string;
+      remoteAgentId?: string;
+      groupId?: string;
+    } & NavigationContext);
 export const invalidRouteMessage = "此链接无效或目标已不存在，已返回工作台首页。";
 const fields = [
   "draftId",
@@ -31,6 +37,7 @@ const fields = [
   "groupId",
   "hostId",
   "remoteConversationId",
+  "remoteAgentId",
   "browserAgentId",
 ] as const;
 const identifier = (value: string) => value.length > 0 && value.length <= 512 && !/[\u0000-\u0020\u007f]/u.test(value);
@@ -60,7 +67,7 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
       : kind === "directory-conversation"
         ? ["draftId"]
         : kind === "devices"
-          ? ["agentId", "projectId", "hostId", "remoteConversationId", "groupId"]
+          ? ["agentId", "projectId", "hostId", "remoteConversationId", "remoteAgentId", "groupId"]
           : kind === "browser"
             ? ["agentId", "projectId", "browserAgentId"]
             : kind === "groups"
@@ -75,7 +82,9 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
   if (kind === "directory-conversation" && !values.draftId) return undefined;
   if (["project", "project-conversation"].includes(kind) && !values.projectId) return undefined;
   if (["create-conversation", "agent-configuration"].includes(kind) && !values.agentId) return undefined;
-  if (kind === "devices" && (values.remoteConversationId || values.groupId) && !values.hostId) return undefined;
+  if (kind === "devices" && (values.remoteConversationId || values.remoteAgentId || values.groupId) && !values.hostId)
+    return undefined;
+  if (kind === "devices" && values.remoteAgentId && (values.remoteConversationId || values.groupId)) return undefined;
   if (
     ![
       ...plainKinds,

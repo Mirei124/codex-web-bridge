@@ -502,3 +502,31 @@ it("surfaces a configuration conflict in pending work and resumes the original e
   await waitFor(() => expect(bridge.continueConfigurationConflict).toHaveBeenCalledExactlyOnceWith("original"));
   expect(bridge.sendMessage).not.toHaveBeenCalled();
 });
+
+it("opens a paused Agent from its conversation, accepts a message into queue and resumes from details", async () => {
+  const paused = { ...agent, manuallyPaused: true };
+  const snapshot = { ...emptySnapshot(), agents: [paused], conversations: [conversation] };
+  const f = makeBridge(snapshot);
+  f.bridge.agentEngineConfiguration.mockResolvedValue({ agentId: agent.id, configurationId: "profile" });
+  f.bridge.setAgentPaused.mockImplementation(async ({ paused }) => {
+    const updated = { ...agent, manuallyPaused: paused };
+    f.bridge.snapshot.mockResolvedValue({ ...snapshot, agents: [updated] });
+    return updated;
+  });
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: conversation.title }));
+  expect(await screen.findByText(/已手动暂停，新任务会排队/)).toBeVisible();
+  fireEvent.change(screen.getByRole("textbox", { name: "消息" }), { target: { value: "进入暂停队列" } });
+  const send = screen.getByRole("button", { name: "发送" });
+  await waitFor(() => expect(send).toBeEnabled());
+  fireEvent.click(send);
+  await waitFor(() =>
+    expect(f.bridge.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: conversation.id, input: "进入暂停队列" }),
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "前往 Agent 详情" }));
+  fireEvent.click(await screen.findByRole("button", { name: "恢复 Agent" }));
+  await screen.findByRole("button", { name: "暂停 Agent" });
+  expect(f.bridge.setAgentPaused).toHaveBeenCalledExactlyOnceWith({ agentId: agent.id, paused: false });
+});

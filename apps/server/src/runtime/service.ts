@@ -399,7 +399,9 @@ export class RuntimeService {
         start: (request) => this.startDurable(request, adapter),
       });
     }
-    for (const agent of this.store.agents()) this.runtime.createAgent(agent);
+    const agents = this.store.agents();
+    const pausedAgents = new Set(agents.filter((agent) => agent.manuallyPaused).map((agent) => agent.id));
+    for (const agent of agents) this.runtime.createAgent(agent);
     for (const conversation of this.store.conversations()) this.runtime.createConversation(conversation);
     const configurationBlocked = new Set<string>();
     for (const execution of this.store.executions()) {
@@ -407,10 +409,13 @@ export class RuntimeService {
       if (status === "configuration-blocked") configurationBlocked.add(execution.conversationId);
       if (
         status !== "configuration-blocked" &&
-        !(status === "queued" && configurationBlocked.has(execution.conversationId))
+        !(
+          status === "queued" &&
+          (configurationBlocked.has(execution.conversationId) || pausedAgents.has(execution.agentId))
+        )
       )
         continue;
-      this.runtime.restoreConfigurationConflict({ ...execution, status });
+      this.runtime.restoreUnstartedExecution({ ...execution, status });
       this.liveIds.add(execution.id);
     }
     this.conversationStarts = new ConversationStarts({
@@ -1316,6 +1321,16 @@ export class RuntimeService {
     });
     return this.agentSetupReceipt(input.id);
   }
+  setAgentPaused(id: string, paused: boolean): Agent {
+    this.assertWritable();
+    const existing = this.store.agents().find((agent) => agent.id === id);
+    if (!existing) throw new RuntimeServiceError("Agent 不存在。", 404);
+    if (!!existing.manuallyPaused === paused) return existing;
+    this.commit(() => this.store.setAgentPaused(id, paused));
+    this.runtime.setAgentPaused(id, paused);
+    return { ...existing, manuallyPaused: paused };
+  }
+
   createAgent(agent: Agent): Agent {
     this.assertWritable();
     if (!this.available.has(agent.engine)) throw new RuntimeServiceError("Engine is not available", 400);
@@ -1588,6 +1603,8 @@ export class RuntimeService {
       !this.liveIds.has(execution.id)
     )
       throw new RuntimeServiceError("Target turn is no longer running; message was not appended");
+    if (this.store.agents().some((agent) => agent.id === execution.agentId && agent.manuallyPaused))
+      throw new RuntimeServiceError("Agent 已手动暂停，请发送普通消息排队。", 409);
     if (this.titles.ownsExecution(execution.id))
       throw new RuntimeServiceError("主回合已结束，正在整理名称；请发送普通消息排队。", 409);
     const adapter = this.adapterForAgent(execution.agentId);
@@ -1803,7 +1820,12 @@ export class RuntimeService {
     const ids = [...this.liveIds];
     for (const states of [["queued"], ["running", "retrying"]]) {
       for (const id of ids) {
-        if (!states.includes(this.runtime.getExecution(id).status) || this.runtime.heldByConfiguration(id)) continue;
+        if (
+          !states.includes(this.runtime.getExecution(id).status) ||
+          this.runtime.heldByConfiguration(id) ||
+          this.runtime.heldByManualPause(id)
+        )
+          continue;
         try {
           const before = this.store.execution(id)!;
           const cronRun = this.store.cronRunForExecution(id);
@@ -1861,7 +1883,8 @@ export class RuntimeService {
     const stillOwned = [...this.liveIds].some(
       (id) =>
         !["completed", "failed", "cancelled", "configuration-blocked"].includes(this.runtime.getExecution(id).status) &&
-        !this.runtime.heldByConfiguration(id),
+        !this.runtime.heldByConfiguration(id) &&
+        !this.runtime.heldByManualPause(id),
     );
     if (stillOwned || this.titles.hasOwnedJobs)
       failures.push(new Error("Local owned process or persistence/lifecycle state is unconfirmed"));
@@ -1898,7 +1921,9 @@ export class RuntimeService {
         (id) =>
           !["completed", "failed", "cancelled", "configuration-blocked"].includes(
             this.runtime.getExecution(id).status,
-          ) && !this.runtime.heldByConfiguration(id),
+          ) &&
+          !this.runtime.heldByConfiguration(id) &&
+          !this.runtime.heldByManualPause(id),
       )
     );
   }

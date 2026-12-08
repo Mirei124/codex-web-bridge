@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { StoredExecution, StoredPendingRequest, Conversation } from "@cwb/runtime-core";
+import { AgentPauseNotice } from "./agent-pause";
+import type { Agent, StoredExecution, StoredPendingRequest, Conversation } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -386,6 +387,8 @@ export function ActivityPanel({
   executions,
   requests,
   conversations = [],
+  agents = [],
+  onConfigureAgent,
   canReconcile = true,
   canReconcileFor,
   disabled = false,
@@ -398,6 +401,8 @@ export function ActivityPanel({
   disabled?: boolean;
   executions: StoredExecution[];
   conversations?: readonly Conversation[];
+  agents?: readonly Agent[];
+  onConfigureAgent?: (agentId: string) => void;
   requests: StoredPendingRequest[];
 }) {
   const { run, busy, error } = useAction();
@@ -440,6 +445,12 @@ export function ActivityPanel({
                 <div>
                   <p>{execution.input.slice(0, 80)}</p>
                   <span className="field-hint">{executionLabels[execution.status]}</span>
+                  {execution.status === "queued" && (
+                    <AgentPauseNotice
+                      agent={agents.find((agent) => agent.id === execution.agentId)}
+                      onConfigure={onConfigureAgent}
+                    />
+                  )}
                   {execution.status === "unknown" &&
                   conversations.some(
                     (conversation) =>
@@ -514,7 +525,10 @@ export function ActivityPanel({
                         });
                       }}
                     >
-                      取消执行
+                      {execution.status === "queued" &&
+                      agents.some((agent) => agent.id === execution.agentId && agent.manuallyPaused)
+                        ? "撤回排队任务"
+                        : "取消执行"}
                     </Button>
                   )}
                 </div>

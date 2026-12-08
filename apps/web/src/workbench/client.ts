@@ -28,6 +28,7 @@ export function applyRuntimeEvent(snapshot: RuntimeSnapshot, envelope: RuntimeEv
       next.steering = replace(snapshot.steering, event.steering);
       break;
     case "agent.created":
+    case "agent.updated":
       next.agents = replace(snapshot.agents, event.agent);
       break;
     case "conversation.created":

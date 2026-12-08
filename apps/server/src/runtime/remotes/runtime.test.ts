@@ -150,6 +150,36 @@ async function setup(
     commands,
   };
 }
+it("preserves Worker Agent pause in operation receipts and runtime snapshots", async () => {
+  const { instanceId, service, manager, hostId } = await setup();
+  service.createAgent({ id: "worker-agent", engine: "codex" });
+  const requestId = randomUUID();
+  const paused = await manager.mutateRuntime(
+    hostId,
+    instanceId,
+    requestId,
+    "setAgentPaused",
+    { paused: true },
+    "worker-agent",
+  );
+  expect(paused.operation.state).toBe("accepted");
+  expect(paused.result).toMatchObject({ id: "worker-agent", manuallyPaused: true });
+  expect((await manager.runtimeSnapshot(hostId, instanceId)).snapshot.agents).toMatchObject([
+    { id: "worker-agent", manuallyPaused: true },
+  ]);
+  const resumed = await manager.mutateRuntime(
+    hostId,
+    instanceId,
+    randomUUID(),
+    "setAgentPaused",
+    { paused: false },
+    "worker-agent",
+  );
+  expect(resumed.operation.state).toBe("accepted");
+  expect((await manager.runtimeSnapshot(hostId, instanceId)).snapshot.agents).toMatchObject([
+    { id: "worker-agent", manuallyPaused: false },
+  ]);
+});
 it("enforces the exact runtime instance before native mutations even with the right bearer token", async () => {
   const { app, service, token, store } = await setup();
   const input = { id: randomUUID(), engine: "codex" };

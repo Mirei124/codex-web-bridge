@@ -57,7 +57,7 @@ export function useRemoteWorkspaceModel({
   visible?: boolean;
   leaveRegistration?: AgentDetailLeaveRef;
   onSelectConversation?: (conversationId?: string) => void;
-  requestedGroup?: { conversationId?: string; groupName?: string; groupId?: string; nonce: number };
+  requestedGroup?: { conversationId?: string; agentId?: string; groupName?: string; groupId?: string; nonce: number };
 }) {
   const groupActivity = useRef<HTMLElement>(null);
   const [origin] = useState<RemotePaneOrigin>(() => {
@@ -184,8 +184,16 @@ export function useRemoteWorkspaceModel({
   useEffect(() => {
     if (!visible || !requestedGroup) return;
     const requested = requestedGroup.conversationId;
-    const key = `${requestedGroup.groupId ?? ""}:${requested ?? ""}:${requestedGroup.nonce}`;
+    const key = JSON.stringify([requestedGroup.groupId, requested, requestedGroup.agentId, requestedGroup.nonce]);
     if (appliedRoute.current === key) return;
+    if (requestedGroup.agentId) {
+      if (!snapshot.agents.some((value) => value.id === requestedGroup.agentId)) return;
+      appliedRoute.current = key;
+      setAgentId(requestedGroup.agentId);
+      setConversationIdState(undefined);
+      setPanelState("agent");
+      return;
+    }
     if (requestedGroup.groupId) {
       appliedRoute.current = key;
       return;
@@ -204,7 +212,7 @@ export function useRemoteWorkspaceModel({
     setConversationIdState(value?.id);
     setDockRequest((previous) => ({ conversationId: value?.id, nonce: previous.nonce + 1 }));
     setPanelState("conversation");
-  }, [requestedGroup, visible, snapshot.conversations]);
+  }, [requestedGroup, visible, snapshot.agents, snapshot.conversations]);
   const [quickDraftKey, setQuickDraftKey] = useState("private");
   const quickDraft = quickState.drafts.get(quickDraftKey);
   const quickProject = snapshot.projects?.find((project) => project.id === quickDraft?.projectId);

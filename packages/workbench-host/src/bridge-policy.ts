@@ -39,6 +39,12 @@ function record(value: unknown, keys: string[]): Record<string, unknown> {
     throw new DesktopValidationError("Invalid desktop request");
   return value as Record<string, unknown>;
 }
+export function agentPauseInput(value: unknown) {
+  const input = record(value, ["agentId", "paused"]);
+  if (typeof input.paused !== "boolean") throw Object.assign(Error("Agent 暂停请求无效。"), { statusCode: 400 });
+  return { agentId: executionId(input.agentId), paused: input.paused };
+}
+
 export function agentInput(value: unknown) {
   const input = record(value, ["id", "engine", "name"]);
   if (input.engine !== "codex" && input.engine !== "claude")

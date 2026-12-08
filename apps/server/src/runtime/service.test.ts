@@ -1164,3 +1164,109 @@ it("blocks a start-time preference conflict at attempt zero until an explicit co
   expect((await f.post("/executions/conflict/continue-configuration")).statusCode).toBe(200);
   await vi.waitFor(() => expect(f.starts[0]?.request.execution).toMatchObject({ id: "conflict", attempts: 1 }));
 });
+
+describe("manual Agent pause", () => {
+  it("keeps the active approval answerable, accepts queued work and releases remaining work in order", async () => {
+    const f = await setup();
+    await f.create();
+    await f.create("other", "other-c");
+    expect((await f.post("/conversations", { id: "second-c", agentId: "a", cwd: f.directory })).statusCode).toBe(201);
+    f.service.submit({ id: "active", conversationId: "c", input: "active" });
+    await flush();
+    f.store.bindNativeTurn("active", "turn");
+    f.store.bindNativeThread("c", "thread");
+    f.store.savePending({
+      executionId: "active",
+      conversationId: "c",
+      requestId: 77,
+      method: "item/commandExecution/requestApproval",
+      attempt: 1,
+      nativeTurnId: "turn",
+      params: {},
+    });
+    expect((await f.post("/agents/a/pause", { paused: true })).json()).toMatchObject({ id: "a", manuallyPaused: true });
+    await f.service.respond("active", 77, { attempt: 1, nativeTurnId: "turn", decision: "decline" });
+    expect(f.store.pending()[0]?.state).toBe("submitted");
+    for (const [id, conversationId] of [
+      ["withdraw", "c"],
+      ["first", "second-c"],
+      ["second", "c"],
+    ])
+      f.service.submit({ id, conversationId, input: id });
+    f.service.submit({ id: "other-e", conversationId: "other-c", input: "other" });
+    await f.service.cancel("withdraw");
+    f.starts[0]!.result.resolve({});
+    await vi.waitFor(() => expect(f.store.execution("active")?.status).toBe("completed"));
+    expect(f.store.execution("first")).toMatchObject({ status: "queued", attempts: 0 });
+    expect(f.store.execution("withdraw")?.status).toBe("cancelled");
+    expect(f.starts.map((start) => start.request.execution.id)).toEqual(["active", "other-e"]);
+    expect((await f.post("/agents/a/pause", { paused: false })).json()).toMatchObject({ manuallyPaused: false });
+    await vi.waitFor(() => expect(f.starts[2]?.request.execution.id).toBe("first"));
+    f.starts[2]!.result.resolve({});
+    await vi.waitFor(() => expect(f.starts[3]?.request.execution.id).toBe("second"));
+  });
+
+  it("admits a Cron message into the same paused queue", async () => {
+    const f = await setup();
+    await f.create();
+    f.service.setAgentPaused("a", true);
+    f.service.cron.create({
+      id: "plan",
+      name: "Fixture",
+      expression: "0 9 * * *",
+      action: { type: "agent.message", payload: { conversationId: "c", input: "scheduled" } },
+    });
+    f.service.cron.start();
+    const run = f.service.cron.runNow("plan", "manual");
+    await flush();
+    expect(f.store.execution(run.executionId)).toMatchObject({ status: "queued", attempts: 0 });
+    expect(f.starts).toHaveLength(0);
+    f.service.setAgentPaused("a", false);
+    await vi.waitFor(() => expect(f.starts[0]?.request.execution.id).toBe(run.executionId));
+  });
+  it("restores held work across graceful restart in original order and leaves the pause persisted", async () => {
+    const f = await setup();
+    await f.create();
+    await f.post("/agents/a/pause", { paused: true });
+    f.service.submit({ id: "first", conversationId: "c", input: "first" });
+    f.service.submit({ id: "second", conversationId: "c", input: "second" });
+    await f.service.stopOwnedExecutions();
+    expect(f.store.execution("first")).toMatchObject({ status: "queued", attempts: 0 });
+    const restartedStore = new RuntimeStorage(f.path);
+    const restartedStarts: string[] = [];
+    const started = deferred<{ output?: string }>();
+    const restarted = new RuntimeService({
+      store: restartedStore,
+      executable: process.execPath,
+      agentDataDirectory: join(f.directory, "agents"),
+      adapterFactory: () => ({
+        id: "codex",
+        capabilities: {
+          changeDirectoryInSession: false,
+          insertAtToolBoundary: false,
+          releaseExecutionWhileWaiting: false,
+        },
+        start(request) {
+          restartedStarts.push(request.execution.id);
+          return { completion: started.promise, cancel: async () => started.resolve({}) };
+        },
+        respondApproval: async () => {},
+        respondUserInput: async () => {},
+      }),
+    });
+    try {
+      expect(restartedStore.agents()[0]?.manuallyPaused).toBe(true);
+      await flush();
+      expect(restartedStarts).toEqual([]);
+      restarted.setAgentPaused("a", false);
+      await vi.waitFor(() => expect(restartedStarts).toEqual(["first"]));
+      started.resolve({});
+      await vi.waitFor(() => expect(restartedStarts).toEqual(["first", "second"]));
+    } finally {
+      started.resolve({});
+      await flush();
+      await restarted.stopOwnedExecutions();
+      restartedStore.close();
+    }
+  });
+});

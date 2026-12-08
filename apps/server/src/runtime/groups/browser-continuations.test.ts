@@ -168,6 +168,24 @@ async function fixture() {
 }
 
 describe("group browser continuation coordination", () => {
+  it("accepts manual browser handback while the Agent is paused and holds the continuation", async () => {
+    const f = await fixture();
+    await f.begin();
+    const source = f.starts[0]!.request.execution.id;
+    const agentId = f.starts[0]!.request.execution.agentId;
+    f.service.setAgentPaused(agentId, true);
+    f.starts[0]!.result.resolve({ output: "waiting for human" });
+    await vi.waitFor(() => expect(f.store.execution(source)?.status).toBe("completed"));
+    f.service.groups.tick();
+    const { continuation } = await f.finish();
+    f.service.groups.tick();
+    await vi.waitFor(() =>
+      expect(f.store.execution(continuation.executionId)).toMatchObject({ status: "queued", attempts: 0 }),
+    );
+    expect(f.starts).toHaveLength(1);
+    f.service.setAgentPaused(agentId, false);
+    await vi.waitFor(() => expect(f.starts[1]?.request.execution.id).toBe(continuation.executionId));
+  });
   it("refunds only the strictly unstarted continuation once, preserving manual pause", async () => {
     const f = await fixture();
     await f.begin();

@@ -1,3 +1,4 @@
+import { AgentPauseNotice } from "../agent-pause";
 import { knownIntentRejection } from "../../store/intent-store";
 import { randomId } from "../../random-id";
 import { assertRemoteSnapshot } from "./source-scope";
@@ -114,6 +115,7 @@ export function RemoteConversationPane({
   const bound = bindingRead && !!configurationId;
   return (
     <div className="source-conversation-pane">
+      <AgentPauseNotice agent={agent} onConfigure={source.configure} />
       <p className="remote-pane-source" title={`执行实例 ${origin.instanceId}`}>
         {source.label}
       </p>
@@ -230,7 +232,7 @@ export function RemoteConversationPane({
               : undefined
           }
           canStartInOtherDirectory={active && availability.writable}
-          canSteer={!!engine?.nativeSteering}
+          canSteer={!!engine?.nativeSteering && !agent.manuallyPaused}
           canReconcile={!!engine?.readOnlyReconciliation}
           agentBlocked={workspace.snapshot.executions.some(
             (value) => value.agentId === agent.id && value.status === "unknown",

@@ -93,6 +93,18 @@ export class Runtime {
     return value;
   }
 
+  setAgentPaused(agentId: string, paused: boolean): void {
+    const agent = this.agents.get(agentId);
+    if (!agent) throw new Error("Unknown Agent");
+    this.agents.set(agentId, Object.freeze({ ...agent, manuallyPaused: paused }));
+    if (!paused) this.pump(agentId);
+  }
+
+  heldByManualPause(id: string): boolean {
+    const { value } = this.requireEntry(id);
+    return value.status === "queued" && this.agents.get(value.agentId)?.manuallyPaused === true;
+  }
+
   createConversation(conversation: Conversation): Conversation {
     if (!this.agents.has(conversation.agentId)) throw new Error(`Unknown Agent: ${conversation.agentId}`);
     if (this.conversations.has(conversation.id)) throw new Error(`Conversation already exists: ${conversation.id}`);
@@ -161,13 +173,13 @@ export class Runtime {
     return this.submit(request);
   }
 
-  restoreConfigurationConflict(execution: Execution): void {
+  restoreUnstartedExecution(execution: Execution): void {
     if (
       !["configuration-blocked", "queued"].includes(execution.status) ||
       execution.attempts !== 0 ||
       this.executions.has(execution.id)
     )
-      throw new Error("Invalid configuration conflict recovery");
+      throw new Error("Invalid unstarted execution recovery");
     this.requireConversation(execution.conversationId);
     this.executions.set(execution.id, { value: Object.freeze({ ...execution }), cancelRequested: false });
   }
@@ -221,7 +233,7 @@ export class Runtime {
   }
 
   private pump(agentId: string): void {
-    if (this.owners.has(agentId)) return;
+    if (this.owners.has(agentId) || this.agents.get(agentId)?.manuallyPaused) return;
     const blocked = new Set<string>();
     const entry = [...this.executions.values()].find(({ value }) => {
       if (value.agentId !== agentId) return false;
@@ -236,12 +248,14 @@ export class Runtime {
 
   private async prepare(entry: Entry): Promise<void> {
     try {
+      if (this.releasePausedPreparation(entry)) return;
       const conversation = this.requireConversation(entry.value.conversationId);
       await this.options.authorize(entry.value, conversation);
       for (const hook of this.hooks.values()) await hook.beforeExecution?.(entry.value);
-      if (entry.cancelRequested) return;
+      if (entry.cancelRequested || this.releasePausedPreparation(entry)) return;
       this.start(entry);
     } catch (error) {
+      if (!(error instanceof BeforeStartCancellation) && this.releasePausedPreparation(entry)) return;
       this.finish(entry, {
         status:
           error instanceof BeforeStartCancellation
@@ -252,6 +266,12 @@ export class Runtime {
         error: this.message(error),
       });
     }
+  }
+
+  private releasePausedPreparation(entry: Entry): boolean {
+    if (entry.cancelRequested || !this.heldByManualPause(entry.value.id)) return false;
+    this.owners.delete(entry.value.agentId);
+    return true;
   }
 
   private start(entry: Entry): void {

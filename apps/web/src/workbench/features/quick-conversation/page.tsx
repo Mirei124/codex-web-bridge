@@ -1,3 +1,4 @@
+import { AgentPauseNotice } from "../agent-pause";
 import { ExecutionOptionsPopover } from "../execution-preferences/popover";
 import { sameInitialExecutionPreferences } from "@cwb/runtime-core";
 import { useWorkbenchClients } from "../../clients-context";
@@ -180,6 +181,7 @@ export function QuickConversation({
             )}
           </p>
         )}
+        <AgentPauseNotice agent={agent} onConfigure={onConfigure} />
         {agent && !available && (
           <div role="status">
             <p>此 Agent 的引擎当前不可用。</p>

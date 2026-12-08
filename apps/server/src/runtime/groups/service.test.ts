@@ -373,6 +373,22 @@ describe("local persistent group coordination", () => {
     expect(f.store.groups.member("m")?.completedThrough).toBe(0);
     expect(f.starts).toHaveLength(0);
   });
+  it("admits group work to a manually paused Agent without starting it until resume", async () => {
+    const f = await setup();
+    await f.create();
+    f.service.setAgentPaused("a", true);
+    await f.message("group-next");
+    f.service.groups.tick();
+    await flush();
+    const delivery = f.store.groups.deliveries("g")[0];
+    expect(f.store.execution(delivery.executionId)).toMatchObject({ status: "queued", attempts: 0 });
+    expect(f.starts).toHaveLength(0);
+    f.service.setAgentPaused("a", false);
+    await flush();
+    expect(f.starts[0]?.request.execution.id).toBe(delivery.executionId);
+    f.starts[0]?.resolve({ output: "group result" });
+    await flush();
+  });
   it("allows a core-queued group execution to finish after the group is paused", async () => {
     const f = await setup();
     await f.create();

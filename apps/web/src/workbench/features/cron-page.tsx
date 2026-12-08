@@ -1,3 +1,4 @@
+import { AgentPauseNotice } from "./agent-pause";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -33,6 +34,7 @@ export function CronPage({
   active,
   ready,
   onConversation,
+  onConfigureAgent,
   remote = false,
   connected = true,
   headingLevel = 1,
@@ -42,6 +44,7 @@ export function CronPage({
   active: boolean;
   ready: boolean;
   onConversation: (id: string) => void;
+  onConfigureAgent?: (id: string) => void;
   remote?: boolean;
   connected?: boolean;
   headingLevel?: 1 | 2;
@@ -176,6 +179,7 @@ export function CronPage({
                 <p>
                   <code>{plan.expression}</code> · 下次：{plan.enabled ? format(plan.nextDue) : "启用后计算"}
                 </p>
+                <AgentPauseNotice agent={agent} onConfigure={onConfigureAgent} />
                 <p className="cron-message">{String(plan.action.payload.input ?? "")}</p>
                 {data.planErrors?.[plan.id] && (
                   <p role="alert" className="form-error">

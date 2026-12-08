@@ -455,6 +455,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         onPicking={setEnginePicking}
       />
       <RemoteCron
+        onConfigureAgent={(id) => {
+          setAgentId(id);
+          setPanel("agent");
+        }}
         devices={client}
         workspace={workspace}
         connected={connected}
@@ -537,6 +541,14 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             unknownForm ||
             (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") !== (workspace.bindings[agent.id] ?? "")
           }
+          onSetPaused={async (paused) => {
+            const requestId = randomId();
+            await client.mutation(
+              target,
+              () => client.bridge.setRemoteAgentPaused({ ...target, requestId, agentId: agent.id, paused }),
+              { requestId, action: "setAgentPaused" },
+            );
+          }}
           resources={resourcesAdapter.resources}
           onManageResources={() => setPanel("resources")}
           connection={
@@ -698,6 +710,11 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                   </h3>
                   <p className="muted">专用成员 {conversation.purpose!.memberId}</p>
                   <ActivityPanel
+                    agents={snapshot.agents}
+                    onConfigureAgent={(id) => {
+                      setAgentId(id);
+                      setPanel("agent");
+                    }}
                     label={`群成员执行 ${conversation.purpose!.groupId} ${conversation.purpose!.memberId}`}
                     bridge={activityBridge}
                     conversations={snapshot.conversations}

@@ -1,3 +1,4 @@
+import { AgentPauseNotice } from "./features/agent-pause";
 import { knownIntentRejection } from "./store/intent-store";
 import { ConversationExecutionOptions, useExecutionOptions } from "./features/execution-preferences/control";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
@@ -70,6 +71,7 @@ export function PrimaryConversationPane({
     return <p role="status">{ready ? "此普通会话不可用。" : "原执行来源尚未连接，保留此标签。"}</p>;
   return (
     <div className="source-conversation-pane">
+      <AgentPauseNotice agent={agent} onConfigure={(agentId) => navigate({ kind: "agent-configuration", agentId })} />
       {!agentEngine?.available && (
         <div className="connection-banner" role="status">
           {engineName(agent.engine)} 当前未安装或不可用。配置和文档仍可编辑，发送与原生操作暂不可用。
@@ -177,7 +179,7 @@ export function PrimaryConversationPane({
             const cwd = await conversationPanes.runPrimary(instanceId, () => bridge.chooseDirectory());
             if (cwd && current()) shell.beginDirectoryConversation(conversation, cwd);
           }}
-          canSteer={!!agentEngine?.nativeSteering}
+          canSteer={!!agentEngine?.nativeSteering && !agent.manuallyPaused}
           canReconcile={!!agentEngine?.readOnlyReconciliation}
           steering={snapshot?.steering.filter((item) => item.conversationId === conversation.id) ?? []}
           agentBlocked={

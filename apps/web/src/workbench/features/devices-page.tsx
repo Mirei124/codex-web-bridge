@@ -51,6 +51,7 @@ export function DevicesPage({
   requested?: {
     hostId: string;
     conversationId?: string;
+    agentId?: string;
     groupName?: string;
     groupId?: string;
     nonce: number;

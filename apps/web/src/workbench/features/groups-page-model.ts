@@ -42,6 +42,7 @@ export function useGroupsModel({
   onDevices,
   onAuthorizations,
   onBrowser,
+  onConfigureAgent,
 }: {
   client: GroupsClient;
   bridge: DesktopBridge;
@@ -54,6 +55,7 @@ export function useGroupsModel({
   onDevices: (hostId?: string, conversationId?: string, groupName?: string, groupId?: string) => void;
   onAuthorizations: () => void;
   onBrowser?: (agentId: string) => void;
+  onConfigureAgent?: (agentId: string, hostId?: string) => void;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
     deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot),
@@ -206,6 +208,7 @@ export function useGroupsModel({
     onDevices,
     onAuthorizations,
     onBrowser,
+    onConfigureAgent,
     state,
     deviceState,
     run,

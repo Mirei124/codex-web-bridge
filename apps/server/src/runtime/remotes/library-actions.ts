@@ -16,6 +16,7 @@ const needId = (v: unknown): string => {
 };
 export const libraryActions = new Set<RemoteAction>([
   "confirmMcpImport",
+  "setAgentPaused",
   "saveAgentDocument",
   "createSkill",
   "updateSkill",
@@ -45,6 +46,11 @@ export function libraryAction(
       body: undefined,
       target: value.previewId as string,
     };
+  }
+  if (action === "setAgentPaused") {
+    const value = object(input, ["paused"]);
+    if (typeof value.paused !== "boolean") throw new RemoteError("Agent 暂停请求无效。", 400);
+    return { path: `/agents/${encodeURIComponent(target())}/pause`, target: target(), body: { paused: value.paused } };
   }
   if (action === "saveAgentDocument") {
     const v = object(input, ["field", "expectedHash", "text"]);
@@ -185,5 +191,19 @@ export function libraryResult(action: RemoteAction, target: string, value: unkno
   if (action === "restoreDiscoveredSkill" && record(value) && value.restored === true)
     return { restored: true as const };
   if (action === "testMcp" && isMcpResourceTestResult(value)) return structuredClone(value);
+  if (
+    action === "setAgentPaused" &&
+    record(value) &&
+    value.id === target &&
+    ["codex", "claude"].includes(value.engine as string) &&
+    (value.name === undefined || (typeof value.name === "string" && value.name.length <= 100)) &&
+    (value.manuallyPaused === undefined || typeof value.manuallyPaused === "boolean")
+  )
+    return {
+      id: target,
+      engine: value.engine as string,
+      name: value.name as string | undefined,
+      manuallyPaused: value.manuallyPaused === true,
+    };
   throw Error("Invalid resource result");
 }

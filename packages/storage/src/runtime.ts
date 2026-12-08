@@ -406,6 +406,15 @@ export class RuntimeStorage {
       return this.event({ type: "agent.created", agent });
     });
   }
+  setAgentPaused(id: string, paused: boolean): RuntimeEventEnvelope | undefined {
+    return this.transaction(() => {
+      const previous = this.payload<Agent>("SELECT payload FROM runtime_agents WHERE id=?", id);
+      if (!previous || !!previous.manuallyPaused === paused) return undefined;
+      const agent = { ...previous, manuallyPaused: paused };
+      this.storage.db.prepare("UPDATE runtime_agents SET payload=? WHERE id=?").run(JSON.stringify(agent), id);
+      return this.event({ type: "agent.updated", agent });
+    });
+  }
   agentSetup(id: string): import("@cwb/runtime-core").AgentSetupRecord | undefined {
     return this.payload("SELECT payload FROM runtime_agent_setups WHERE id=?", id);
   }
@@ -599,9 +608,18 @@ export class RuntimeStorage {
     return this.transaction(() => {
       const events: RuntimeEventEnvelope[] = [];
       const blocked = new Set<string>();
+      const pausedAgents = new Set(
+        this.agents()
+          .filter((agent) => agent.manuallyPaused)
+          .map((agent) => agent.id),
+      );
       for (const execution of this.executions()) {
         if (execution.status === "configuration-blocked") blocked.add(execution.conversationId);
-        if (execution.status === "queued" && blocked.has(execution.conversationId)) continue;
+        if (
+          execution.status === "queued" &&
+          (blocked.has(execution.conversationId) || (execution.attempts === 0 && pausedAgents.has(execution.agentId)))
+        )
+          continue;
         if (!["running", "retrying", "queued"].includes(execution.status)) continue;
         const recovered: StoredExecution = {
           ...execution,

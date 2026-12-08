@@ -17,6 +17,7 @@ type Names =
   | "remoteMcp"
   | "remoteSkillSource"
   | "remoteAgentResources"
+  | "setRemoteAgentPaused"
   | "remoteKnowledgeList"
   | "remoteKnowledgeDocument"
   | "selectRemoteSkillDirectory"
@@ -38,6 +39,7 @@ const extras: Record<Names, string[]> = {
   testRemoteMcp: ["resourceId", "expectedRevision"],
   remoteSkillSource: ["resourceId"],
   remoteAgentResources: ["agentId"],
+  setRemoteAgentPaused: ["agentId", "paused"],
   remoteKnowledgeList: ["query", "offset", "limit"],
   remoteKnowledgeDocument: ["documentId"],
   selectRemoteSkillDirectory: ["path"],
@@ -53,7 +55,7 @@ const extras: Record<Names, string[]> = {
   saveRemoteKnowledge: ["documentId", "document"],
 };
 export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Parameters<RemoteDesktopBridge[K]>[0] {
-  const write = /^(create|update|remove|restore|save|test|selectRemoteAgent)/.test(kind),
+  const write = /^(create|update|remove|restore|save|test|setRemoteAgentPaused|selectRemoteAgent)/.test(kind),
     v = object(value, ["hostId", "instanceId", ...(write ? ["requestId"] : []), ...extras[kind]]),
     result: Record<string, unknown> = {
       hostId: engineConfigurationId(v.hostId),
@@ -63,6 +65,10 @@ export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Pa
   if (extras[kind].includes("resourceId")) result.resourceId = engineConfigurationId(v.resourceId);
   if (kind === "testRemoteMcp")
     result.expectedRevision = mcpTestInput({ id: v.resourceId, expectedRevision: v.expectedRevision }).expectedRevision;
+  if (kind === "setRemoteAgentPaused") {
+    if (typeof v.paused !== "boolean") return bad();
+    result.paused = v.paused;
+  }
   if (extras[kind].includes("agentId")) result.agentId = executionId(v.agentId);
   if (extras[kind].includes("documentId")) result.documentId = engineConfigurationId(v.documentId);
   if (kind === "remoteKnowledgeList") {

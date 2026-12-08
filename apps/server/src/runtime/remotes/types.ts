@@ -170,6 +170,7 @@ export const remoteActions = [
   "saveKnowledge",
   "createProject",
   "updateProject",
+  "setAgentPaused",
   "createAgent",
   "createEngineConfiguration",
   "bindEngineConfiguration",
