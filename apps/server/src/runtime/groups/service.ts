@@ -249,6 +249,7 @@ export class GroupService {
               groupId: delivery.groupId,
               memberId: member.id,
               sessionId: delivery.browserReady.sessionId,
+              page: delivery.browserReady.details,
               notice: "浏览器已可用。这是仅发给你的应用系统通知，请重新读取浏览器状态。",
             })
           : JSON.stringify({
@@ -264,6 +265,7 @@ export class GroupService {
                       intentId: delivery.continuation.intentId,
                       sourceDeliveryId: delivery.continuation.sourceDeliveryId,
                       notice: delivery.continuation.notice,
+                      page: delivery.continuation.details,
                       cutoffSequence: cutoff,
                       originalTrigger: trigger,
                     },

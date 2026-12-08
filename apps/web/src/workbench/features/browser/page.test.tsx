@@ -465,7 +465,11 @@ it("offers idle manual browsing and an accurate independent end action without a
         runtimeInstanceId: "runtime",
       },
     };
-    f.setPage({ ...f.page(), humanSession: session.phase === "closed" ? undefined : session });
+    f.setPage({
+      ...f.page(),
+      humanSession: session.phase === "closed" ? undefined : session,
+      humanReturnTarget: session.phase === "closed" ? undefined : { conversationId: "origin", label: "原会话" },
+    });
     return session;
   });
   render(
@@ -482,11 +486,28 @@ it("offers idle manual browsing and an accurate independent end action without a
   fireEvent.click(await screen.findByRole("button", { name: "手动浏览" }));
   await waitFor(() => expect(screen.getByText("手动浏览中")).toBeInTheDocument());
   expect(screen.getByText("可直接操作网页；结束手动浏览后释放浏览器。")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "完成接管" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "完成接管" })).not.toBeInTheDocument();
+  const note = screen.getByRole("textbox", { name: /归还备注/ });
+  fireEvent.change(note, { target: { value: "页面检查完成" } });
+  f.setPage({ ...f.page(), humanReturnTarget: { conversationId: "recent", label: "新会话" } });
+  await f.client.refresh("a");
   fireEvent.click(screen.getByRole("button", { name: "交给 Agent" }));
+  expect(screen.getByRole("button", { name: "原目标 · 原会话" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "新目标 · 新会话" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "返回" }));
+  expect(note).toHaveValue("页面检查完成");
+  expect(f.bridge.controlBrowserHumanSession).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "交给 Agent" }));
+  fireEvent.click(screen.getByRole("button", { name: "原目标 · 原会话" }));
   await waitFor(() =>
     expect(f.bridge.controlBrowserHumanSession).toHaveBeenLastCalledWith(
-      expect.objectContaining({ action: "close", handoff: true }),
+      expect.objectContaining({
+        action: "close",
+        handoff: true,
+        targetConversationId: "origin",
+        previousTarget: true,
+        details: { note: "页面检查完成" },
+      }),
     ),
   );
   await waitFor(() => expect(screen.getByRole("button", { name: "手动浏览" })).toBeEnabled());

@@ -1,3 +1,4 @@
+import { isBrowserReturnDetails } from "@cwb/runtime-core";
 import { validateConfigureBrowserChrome, type DesktopBridge } from "@cwb/desktop-contracts";
 import type { RuntimeHost } from "../runtime-host.js";
 import { browserUrl } from "./commands.js";
@@ -86,6 +87,14 @@ export function registerBrowserHandlers(
     view().transition(input.agentId as string);
     return host.takeOverBrowser(input as unknown as Parameters<DesktopBridge["takeOverBrowser"]>[0]);
   });
+  const returnDetails = (agentId: string, value: unknown) => {
+    if (value !== undefined && (!isBrowserReturnDetails(value) || value.position !== undefined))
+      return invalid("归还备注无效。");
+    const position = view().returnPosition(agentId);
+    return position || value
+      ? { ...(value as { note?: string } | undefined), ...(position ? { position } : {}) }
+      : undefined;
+  };
   handle("workbench:control-browser-human-session", (value) => {
     const candidate = value as { action?: string; handoff?: boolean } | undefined;
     const fields =
@@ -104,7 +113,11 @@ export function registerBrowserHandlers(
             ? ["action", "agentId", "sessionId"]
             : [];
     if (!fields.length) invalid("手动浏览动作无效。");
-    const input = object(value, fields);
+    const input = object(
+      value,
+      fields,
+      candidate?.action === "close" ? ["details", "targetConversationId", "previousTarget"] : [],
+    );
     id(input.agentId);
     id(input.sessionId);
     if (input.action === "close") {
@@ -116,17 +129,25 @@ export function registerBrowserHandlers(
       (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 0)
     )
       invalid("手动浏览版本无效。");
+    if (input.targetConversationId !== undefined) id(input.targetConversationId);
+    if (input.previousTarget !== undefined && typeof input.previousTarget !== "boolean") invalid("归还目标无效。");
+    if (input.action === "close" && input.handoff) {
+      const details = returnDetails(input.agentId as string, input.details);
+      if (details) input.details = details;
+    } else if (input.details !== undefined) invalid("仅交给 Agent 时接受归还备注。");
     view().transition(input.agentId as string);
     return host.controlBrowserHumanSession(
       input as unknown as Parameters<DesktopBridge["controlBrowserHumanSession"]>[0],
     );
   });
   handle("workbench:finish-browser", (value) => {
-    const input = object(value, ["agentId", "takeoverId", "requestId", "expectedRevision"]);
+    const input = object(value, ["agentId", "takeoverId", "requestId", "expectedRevision"], ["details"]);
     id(input.agentId);
     id(input.takeoverId);
     id(input.requestId);
     revision(input.expectedRevision);
+    const details = returnDetails(input.agentId as string, input.details);
+    if (details) input.details = details;
     view().transition(input.agentId as string);
     return host.finishBrowser(input as unknown as Parameters<DesktopBridge["finishBrowser"]>[0]);
   });

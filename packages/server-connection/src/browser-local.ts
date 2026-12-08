@@ -1,3 +1,4 @@
+import { isBrowserReturnDetails } from "@cwb/runtime-core";
 import { EventEmitter } from "node:events";
 import { createConnection, createServer } from "node:net";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -42,7 +43,9 @@ function manualInput(action: unknown, input: unknown): input is Record<string, u
               "sessionId",
               "requestId",
               "expectedRevision",
-              ...(input.handoff !== undefined ? ["handoff"] : []),
+              ...["handoff", "details", "targetConversationId", "previousTarget"].filter(
+                (key) => input[key] !== undefined,
+              ),
             ]
           : input.action === "inspect"
             ? ["action", "agentId", "sessionId"]
@@ -53,11 +56,13 @@ function manualInput(action: unknown, input: unknown): input is Record<string, u
       keys.every(
         (key) =>
           key === "action" ||
-          (key === "handoff"
-            ? typeof input[key] === "boolean"
-            : key === "expectedRevision"
-              ? Number.isSafeInteger(input[key]) && (input[key] as number) >= 0
-              : localId(input[key])),
+          (key === "details"
+            ? isBrowserReturnDetails(input[key])
+            : key === "handoff" || key === "previousTarget"
+              ? typeof input[key] === "boolean"
+              : key === "expectedRevision"
+                ? Number.isSafeInteger(input[key]) && (input[key] as number) >= 0
+                : localId(input[key])),
       )
     );
   }
@@ -71,7 +76,13 @@ function manualInput(action: unknown, input: unknown): input is Record<string, u
           ...(input.cancelRequestId !== undefined ? ["cancelRequestId"] : []),
         ]
       : action === "finish"
-        ? ["agentId", "takeoverId", "requestId", "expectedRevision"]
+        ? [
+            "agentId",
+            "takeoverId",
+            "requestId",
+            "expectedRevision",
+            ...(input.details !== undefined ? ["details"] : []),
+          ]
         : action === "review"
           ? ["agentId", "requestId", "fingerprint"]
           : action === "reconcile"
@@ -79,11 +90,13 @@ function manualInput(action: unknown, input: unknown): input is Record<string, u
             : undefined;
   if (!keys || !exact(input, keys)) return false;
   return keys.every((key) =>
-    key === "expectedRevision"
-      ? Number.isSafeInteger(input[key]) && (input[key] as number) >= 1
-      : key === "fingerprint"
-        ? typeof input[key] === "string" && /^[a-f0-9]{64}$/.test(input[key])
-        : localId(input[key]),
+    key === "details"
+      ? isBrowserReturnDetails(input[key])
+      : key === "expectedRevision"
+        ? Number.isSafeInteger(input[key]) && (input[key] as number) >= 1
+        : key === "fingerprint"
+          ? typeof input[key] === "string" && /^[a-f0-9]{64}$/.test(input[key])
+          : localId(input[key]),
   );
 }
 function wire(

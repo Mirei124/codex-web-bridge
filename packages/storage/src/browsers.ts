@@ -3,6 +3,7 @@ import type {
   BrowserState,
   BrowserTakeoverRequest,
   BrowserContinuation,
+  BrowserFinishRequest,
   BrowserCommandIntent,
   BrowserReviewConfirmation,
   BrowserHumanSession,
@@ -148,18 +149,10 @@ export class BrowserLedger {
       .prepare("UPDATE runtime_browser_continuations SET payload=? WHERE id=?")
       .run(JSON.stringify(intent), intent.id);
   }
-  finishRequest(
-    id: string,
-  ): { id: string; intentId: string; takeoverId: string; agentId: string; expectedRevision: number } | undefined {
+  finishRequest(id: string): BrowserFinishRequest | undefined {
     return this.read("SELECT payload FROM runtime_browser_finish_requests WHERE id=?", id);
   }
-  aliasFinish(value: {
-    id: string;
-    intentId: string;
-    takeoverId: string;
-    agentId: string;
-    expectedRevision: number;
-  }): void {
+  aliasFinish(value: BrowserFinishRequest): void {
     this.db
       .prepare("INSERT INTO runtime_browser_finish_requests(id,intent_id,payload) VALUES(?,?,?)")
       .run(value.id, value.intentId, JSON.stringify(value));

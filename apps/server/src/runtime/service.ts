@@ -1,3 +1,4 @@
+import { browserReturnInstruction } from "@cwb/runtime-core";
 import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
@@ -631,7 +632,8 @@ export class RuntimeService {
       },
       continuationReady: () => this.drainBrowserContinuations(),
       publishTakeover: (operation) => this.commit(operation),
-      freezeHumanHandoff: (agentId) => this.freezeHumanHandoff(agentId),
+      freezeHumanHandoff: (agentId, selected) => this.freezeHumanHandoff(agentId, selected),
+      humanHandoffTarget: (agentId) => this.humanHandoffTarget(agentId),
       humanReady: () => this.drainHumanHandoffs(),
     });
     this.browserTools = new BrowserTools({
@@ -719,35 +721,44 @@ export class RuntimeService {
     this.commit(() => event);
     return true;
   }
-  private freezeHumanHandoff(agentId: string): NonNullable<import("@cwb/runtime-core").BrowserHumanSession["handoff"]> {
+  private humanHandoffTarget(agentId: string, selected?: string) {
     const executions = this.store.executions().filter((e) => e.agentId === agentId);
     const running = executions.find((e) => e.status === "running" && this.liveIds.has(e.id));
-    // Durable insertion order defines recent use; untouched private conversations fall back to creation order.
-    const execution = running ?? executions.at(-1);
-    const conversation = execution
-      ? this.store.conversations().find((c) => c.id === execution.conversationId)
-      : this.store
-          .conversations()
-          .filter(
-            (c) =>
-              c.agentId === agentId &&
-              !this.store.groups.conversation(c.id) &&
-              !this.store.groups.workerConversation(c.id),
-          )
-          .at(-1);
-    const member = conversation && this.store.groups.conversation(conversation.id);
-    const source =
-      member &&
-      this.store.groups
-        .deliveries(member.groupId)
-        .filter((d) => d.memberId === member.id && d.executionId === execution?.id)
-        .at(-1);
+    const execution = selected
+      ? executions.filter(({ conversationId }) => conversationId === selected).at(-1)
+      : (running ?? executions.at(-1));
+    const conversation =
+      selected || execution
+        ? this.store.conversation(selected ?? execution!.conversationId)
+        : this.store
+            .conversations()
+            .filter(
+              (c) =>
+                c.agentId === agentId &&
+                !this.store.groups.conversation(c.id) &&
+                !this.store.groups.workerConversation(c.id),
+            )
+            .at(-1);
+    if (!conversation || conversation.agentId !== agentId || this.store.groups.workerConversation(conversation.id))
+      return;
+    const member = this.store.groups.conversation(conversation.id);
+    const source = member && this.store.groups.deliveryForExecution(execution?.id ?? "");
+    if (member && (!source || source.memberId !== member.id)) return;
+    return {
+      conversationId: conversation.id,
+      label: member ? (this.store.groups.group(member.groupId)?.name ?? "原群") : (conversation.title ?? "会话"),
+      sourceDeliveryId: source?.id,
+    };
+  }
+  private freezeHumanHandoff(
+    agentId: string,
+    selected?: string,
+  ): NonNullable<import("@cwb/runtime-core").BrowserHumanSession["handoff"]> {
+    const target = this.humanHandoffTarget(agentId, selected);
     return {
       executionId: randomUUID(),
-      ...(conversation && !this.store.groups.workerConversation(conversation.id) && (!member || source)
-        ? { conversationId: conversation.id }
-        : {}),
-      ...(source ? { groupDeliveryId: randomUUID(), sourceDeliveryId: source.id } : {}),
+      ...(target ? { conversationId: target.conversationId } : {}),
+      ...(target?.sourceDeliveryId ? { groupDeliveryId: randomUUID(), sourceDeliveryId: target.sourceDeliveryId } : {}),
     };
   }
   private drainHumanHandoffs(): void {
@@ -794,6 +805,7 @@ export class RuntimeService {
         input: JSON.stringify({
           type: "browser-ready",
           sessionId: session.id,
+          page: handoff.details,
           notice: "浏览器已可用。这是应用系统通知，请重新读取浏览器状态。",
         }),
       };
@@ -933,7 +945,8 @@ export class RuntimeService {
                 type: "browser-continuation",
                 takeoverId: intent.takeoverId,
                 sourceExecutionId: intent.owner.executionId,
-                notice: "人工接管已完成。这是应用系统通知，请重新读取浏览器状态后继续原任务。",
+                page: intent.details,
+                notice: browserReturnInstruction,
               }),
       };
       let event: RuntimeEventEnvelope | undefined;

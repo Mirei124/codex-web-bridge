@@ -426,3 +426,10 @@ it("explicit narrow navigation occupies the viewport and cannot present a native
   expect(f.page.setBounds).not.toHaveBeenCalled();
   await f.presenter.close();
 });
+
+it("captures the selected tab position without browser URL credentials, query or fragment", () => {
+  const f = fixture();
+  vi.spyOn(f.page.presentation.contents, "getURL").mockReturnValue("https://example.com/orders?token=secret#private");
+  expect(f.presenter.returnPosition("a")).toBe("https://example.com/orders");
+  expect(f.presenter.returnPosition("none")).toBeUndefined();
+});

@@ -1,6 +1,8 @@
 import type { CanonicalBrowserChrome, ConfigureBrowserChrome } from "./browser-chrome.js";
 import type {
   BrowserSnapshot,
+  BrowserReturnDetails,
+  BrowserHumanReturnInput,
   BrowserHumanSession,
   BrowserOperation,
   BrowserReviewSummary,
@@ -35,14 +37,14 @@ export interface BrowserPageMetadata {
 }
 export type BrowserHumanControl =
   | { action: "open"; agentId: string; sessionId: string; expectedRevision: number }
-  | {
+  | ({
       action: "close";
       agentId: string;
       sessionId: string;
       requestId: string;
       expectedRevision: number;
       handoff?: boolean;
-    }
+    } & BrowserHumanReturnInput)
   | { action: "inspect"; agentId: string; sessionId: string };
 export interface BrowserDesktopBridge {
   readBrowserChromeLayout(): Promise<CanonicalBrowserChrome>;
@@ -68,6 +70,7 @@ export interface BrowserDesktopBridge {
   finishBrowser(input: {
     agentId: string;
     takeoverId: string;
+    details?: BrowserReturnDetails;
     requestId: string;
     expectedRevision: number;
   }): Promise<BrowserSnapshot>;

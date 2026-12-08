@@ -13,7 +13,12 @@ import type {
   DesktopBridge,
   BrowserHumanNavigation,
 } from "@cwb/desktop-contracts";
-import type { BrowserSnapshot, BrowserOperation, BrowserReviewSummary } from "@cwb/runtime-core";
+import type {
+  BrowserSnapshot,
+  BrowserOperation,
+  BrowserReviewSummary,
+  BrowserHumanReturnInput,
+} from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 type Takeover = Parameters<DesktopBridge["takeOverBrowser"]>[0];
 type Finish = Parameters<DesktopBridge["finishBrowser"]>[0];
@@ -308,7 +313,11 @@ export class BrowserClient extends IntentStore<State> {
       // Next measurement/read may select fresh presentation. Never replay business/navigation here.
     }
   }
-  async manual(agentId: string, action: "open" | "close" | "handoff"): Promise<void> {
+  async manual(
+    agentId: string,
+    action: "open" | "close" | "handoff",
+    handoff?: BrowserHumanReturnInput,
+  ): Promise<void> {
     const page = this.page(agentId);
     if (
       intentBlocked(
@@ -327,7 +336,7 @@ export class BrowserClient extends IntentStore<State> {
         ? { action, agentId, sessionId: randomId(), ...casRevision(page.state.revision) }
         : {
             action: "close",
-            ...(action === "handoff" ? { handoff: true } : {}),
+            ...(action === "handoff" ? { handoff: true, ...handoff } : {}),
             agentId,
             sessionId: page.humanSession!.id,
             requestId: randomId(),
@@ -490,7 +499,7 @@ export class BrowserClient extends IntentStore<State> {
       await this.refresh(agentId);
     }
   }
-  async finish(agentId: string): Promise<void> {
+  async finish(agentId: string, note?: string): Promise<void> {
     const page = this.page(agentId);
     if (
       intentBlocked(this.state.busy, this.state.intents[agentId]) ||
@@ -501,6 +510,7 @@ export class BrowserClient extends IntentStore<State> {
     const input: Finish = {
       agentId,
       takeoverId: page.state.takeoverId,
+      ...(note?.trim() ? { details: { note: note.trim() } } : {}),
       requestId: randomId(),
       ...casRevision(page.state.revision),
     };

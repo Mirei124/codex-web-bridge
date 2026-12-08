@@ -67,7 +67,11 @@ export interface GroupToolContext {
   readonly dispatchRootExecutionId?: string;
 }
 export interface GroupDelivery {
-  readonly browserReady?: { readonly sessionId: string; readonly sourceDeliveryId: string };
+  readonly browserReady?: {
+    readonly sessionId: string;
+    readonly sourceDeliveryId: string;
+    readonly details?: import("./browser-contracts.js").BrowserReturnDetails;
+  };
   /** Missing on the earlier mentions-only ledger means a human explicit mention. */
   readonly source?: GroupDeliverySource;
   readonly purpose?: "reply" | "router";
@@ -78,6 +82,7 @@ export interface GroupDelivery {
     readonly rootDeliveryId: string;
     readonly cutoffSequence: number;
     readonly notice: string;
+    readonly details?: import("./browser-contracts.js").BrowserReturnDetails;
   };
   readonly id: string;
   readonly groupId: string;

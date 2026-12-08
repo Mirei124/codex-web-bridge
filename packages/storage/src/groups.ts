@@ -1,3 +1,4 @@
+import { browserReturnInstruction } from "@cwb/runtime-core";
 import { groupDeliveryIsAutomatic } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
 import type {
@@ -461,7 +462,8 @@ export class GroupLedger {
         sourceDeliveryId: source.id,
         rootDeliveryId: group.rootDeliveryId,
         cutoffSequence: group.cutoffSequence,
-        notice: "人工接管已完成。这是应用系统通知，请重新读取浏览器状态后继续原群任务。",
+        notice: browserReturnInstruction,
+        details: intent.details,
       },
     };
     this.db
@@ -507,7 +509,7 @@ export class GroupLedger {
       state: "pending",
       source: "browser-ready",
       purpose: "reply",
-      browserReady: { sessionId: session.id, sourceDeliveryId: source.id },
+      browserReady: { sessionId: session.id, sourceDeliveryId: source.id, details: handoff.details },
     };
     this.db
       .prepare(

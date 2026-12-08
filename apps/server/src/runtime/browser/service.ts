@@ -1,6 +1,6 @@
 import { BrowserProviderRegistry } from "./provider-registry.js";
 import { randomUUID, createHash } from "node:crypto";
-import { browserCommandChangesTab } from "@cwb/runtime-core";
+import { browserCommandChangesTab, isBrowserReturnDetails } from "@cwb/runtime-core";
 import type {
   BrowserControlReceipt,
   BrowserControlRequest,
@@ -13,11 +13,15 @@ import type {
   BrowserSnapshot,
   BrowserState,
   BrowserContinuation,
+  BrowserFinishRequest,
   BrowserHumanSession,
   BrowserHumanRequest,
   BrowserHumanReceipt,
   BrowserTakeoverRequest,
   RuntimeEventEnvelope,
+  BrowserReturnTarget,
+  BrowserHumanReturnInput,
+  BrowserReturnDetails,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeServiceError } from "../service-errors.js";
@@ -31,7 +35,8 @@ interface Options {
   activeOwner(agentId: string, owner: BrowserOwner): boolean;
   continuationReady?(): void;
   publishTakeover?(operation: () => RuntimeEventEnvelope): void;
-  freezeHumanHandoff?(agentId: string): NonNullable<BrowserHumanSession["handoff"]>;
+  humanHandoffTarget?(agentId: string): BrowserReturnTarget | undefined;
+  freezeHumanHandoff?(agentId: string, selected?: string): NonNullable<BrowserHumanSession["handoff"]>;
   humanReady?(): void;
 }
 const validId = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
@@ -149,6 +154,7 @@ export class BrowserService {
     return {
       takeoverRequest,
       takeoverAccess,
+      humanReturnTarget: manual?.phase === "human" ? this.options.humanHandoffTarget?.(agentId) : undefined,
       humanSession: this.options.store.browsers.activeHumanSession(agentId),
       humanHandoff: handoff
         ? {
@@ -272,11 +278,31 @@ export class BrowserService {
   }
   closeHumanSession(
     agentId: string,
-    input: { sessionId: string; requestId: string; expectedRevision: number; handoff?: boolean },
+    input: {
+      sessionId: string;
+      requestId: string;
+      expectedRevision: number;
+      handoff?: boolean;
+    } & BrowserHumanReturnInput,
   ): Promise<BrowserHumanSession> {
     this.writable();
     if (!validId(input.requestId) || !validId(input.sessionId) || !Number.isSafeInteger(input.expectedRevision))
       throw new RuntimeServiceError("手动浏览结束参数无效。", 400);
+    const details = normalizeReturnDetails(input.details);
+    if (
+      (input.targetConversationId !== undefined && !validId(input.targetConversationId)) ||
+      (input.previousTarget !== undefined && typeof input.previousTarget !== "boolean") ||
+      (input.previousTarget && !input.targetConversationId) ||
+      (!input.handoff && (input.targetConversationId !== undefined || input.previousTarget !== undefined || details))
+    )
+      throw new RuntimeServiceError("归还目标无效。", 400);
+    const returnInputKey = (conversationId?: string) =>
+      fingerprint([
+        input.targetConversationId,
+        input.previousTarget,
+        conversationId ? details?.note : undefined,
+        conversationId ? details?.position : undefined,
+      ]);
     const ledger = this.options.store.browsers,
       old = ledger.humanRequest(input.requestId),
       session = ledger.humanSession(input.sessionId);
@@ -286,7 +312,8 @@ export class BrowserService {
         old.agentId !== agentId ||
         old.request.kind !== "close" ||
         old.request.expectedRevision !== input.expectedRevision ||
-        !!old.handoff !== !!input.handoff
+        !!old.handoff !== !!input.handoff ||
+        (old.returnInputKey !== undefined && old.returnInputKey !== returnInputKey(old.handoff?.conversationId))
       )
         throw new RuntimeServiceError("结束身份已用于不同内容。", 409);
       return Promise.resolve(session!);
@@ -300,11 +327,24 @@ export class BrowserService {
       !this.currentHumanHost(session.request)
     )
       throw new RuntimeServiceError("手动浏览身份或宿主已变化，请核对原记录。", 409);
+    const currentTarget = this.options.humanHandoffTarget?.(agentId);
+    if (
+      input.targetConversationId &&
+      !input.previousTarget &&
+      currentTarget?.conversationId !== input.targetConversationId
+    )
+      throw new RuntimeServiceError("归还目标已变化，请确认原目标或新目标。", 409);
+    const handoff = input.handoff
+      ? this.options.freezeHumanHandoff?.(agentId, input.previousTarget ? input.targetConversationId : undefined)
+      : undefined;
+    if (input.targetConversationId && handoff?.conversationId !== input.targetConversationId)
+      throw new RuntimeServiceError("原归还目标已不可用。", 409);
     const next: BrowserHumanSession = {
       ...session,
       revision: session.revision + 1,
       phase: "closing",
-      handoff: input.handoff ? (session.handoff ?? this.options.freezeHumanHandoff?.(agentId)) : undefined,
+      handoff: handoff ? { ...handoff, ...(handoff.conversationId && details ? { details } : {}) } : undefined,
+      returnInputKey: returnInputKey(handoff?.conversationId),
       receipt: undefined,
       request: { ...session.request, id: input.requestId, kind: "close", expectedRevision: input.expectedRevision },
       error: undefined,
@@ -426,7 +466,7 @@ export class BrowserService {
   completeTakeover(
     agentId: string,
     takeoverId: string,
-    input: { requestId: string; expectedRevision: number },
+    input: { requestId: string; expectedRevision: number; details?: BrowserReturnDetails },
   ): Promise<BrowserSnapshot> {
     this.options.assertWritable();
     this.agent(agentId);
@@ -437,13 +477,16 @@ export class BrowserService {
       !Number.isSafeInteger(input.expectedRevision)
     )
       throw new RuntimeServiceError("浏览器完成参数无效或服务已封闭。", this.sealed ? 503 : 400);
+    const details = normalizeReturnDetails(input.details);
+    const returnInputKey = fingerprint([details?.note, details?.position]);
     const ledger = this.options.store.browsers;
     const alias = ledger.finishRequest(input.requestId);
     if (
       alias &&
       (alias.agentId !== agentId ||
         alias.takeoverId !== takeoverId ||
-        alias.expectedRevision !== input.expectedRevision)
+        alias.expectedRevision !== input.expectedRevision ||
+        (alias.returnInputKey !== undefined && alias.returnInputKey !== returnInputKey))
     )
       throw new RuntimeServiceError("完成请求身份已用于不同内容。", 409);
     let intent = ledger.forTakeover(takeoverId);
@@ -462,6 +505,7 @@ export class BrowserService {
           takeoverId,
           agentId,
           expectedRevision: input.expectedRevision,
+          returnInputKey,
         }),
       );
       return Promise.resolve({ ...this.snapshot(agentId), continuation: intent });
@@ -503,6 +547,7 @@ export class BrowserService {
         executionId: randomUUID(),
         createdAt: new Date().toISOString(),
         state: "await-host",
+        ...(details ? { details } : {}),
         ...(group ? { group } : {}),
       };
     }
@@ -515,6 +560,7 @@ export class BrowserService {
           takeoverId,
           agentId,
           expectedRevision: input.expectedRevision,
+          returnInputKey,
         }),
       );
     }
@@ -540,6 +586,7 @@ export class BrowserService {
           takeoverId,
           agentId,
           expectedRevision: input.expectedRevision,
+          returnInputKey,
         });
         ledger.save(
           {
@@ -559,7 +606,7 @@ export class BrowserService {
   private completeStopped(
     state: BrowserState,
     intent: BrowserContinuation,
-    alias?: { id: string; intentId: string; takeoverId: string; agentId: string; expectedRevision: number },
+    alias?: BrowserFinishRequest,
   ): BrowserSnapshot {
     if (!stopped(state)) throw new RuntimeServiceError("缺少宿主停止证明。", 409);
     const ledger = this.options.store.browsers;
@@ -1289,3 +1336,12 @@ async function timeout<T>(promise: Promise<T>, message: string): Promise<T> {
 function stopped(state: BrowserState): boolean {
   return !!state.stopProof && state.stopProof.hostInstanceId === state.hostInstanceId;
 }
+
+function normalizeReturnDetails(value: BrowserReturnDetails | undefined): BrowserReturnDetails | undefined {
+  if (value === undefined) return;
+  if (!isBrowserReturnDetails(value)) throw new RuntimeServiceError("归还位置或备注无效。", 400);
+  const note = value.note?.trim();
+  if (note || value.position)
+    return { ...(note ? { note } : {}), ...(value.position ? { position: value.position } : {}) };
+}
+const fingerprint = (value: readonly unknown[]) => createHash("sha256").update(JSON.stringify(value)).digest("hex");

@@ -417,3 +417,42 @@ describe("persistent private browser continuation", () => {
     expect(f.host.finish).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([false, true])(
+  "retains the last active location and note while respecting source cancellation %s",
+  async (cancelled) => {
+    const f = await fixture();
+    await f.begin();
+    f.starts[0]!.result.resolve({ output: "original done" });
+    await vi.waitFor(() => expect(f.store.execution("source")?.status).toBe("completed"));
+    if (cancelled) f.store.browsers.cancel("source", 1);
+    const input = {
+      requestId: "with-note",
+      expectedRevision: f.service.browsers.snapshot("a").state.revision,
+      details: { note: "人工核对结果仍未知", position: "https://example.test/orders" },
+    };
+    const result = await f.service.browsers.completeTakeover("a", "take", input);
+    expect(result.continuation).toMatchObject({
+      details: input.details,
+      owner: { executionId: "source", conversationId: "c" },
+    });
+    expect((await f.service.browsers.completeTakeover("a", "take", input)).continuation?.id).toBe(
+      result.continuation?.id,
+    );
+    expect(() =>
+      f.service.browsers.completeTakeover("a", "take", { ...input, details: { note: "different" } }),
+    ).toThrow();
+    expect(f.host.finish).toHaveBeenCalledTimes(1);
+    if (cancelled) {
+      expect(result.continuation?.state).toBe("suppressed-cancelled");
+      expect(f.starts).toHaveLength(1);
+    } else {
+      await vi.waitFor(() => expect(f.starts).toHaveLength(2));
+      expect(f.starts[1]!.request.execution.conversationId).toBe("c");
+      expect(JSON.parse(f.starts[1]!.request.execution.input)).toMatchObject({
+        page: input.details,
+        notice: expect.stringContaining("不要重放原操作"),
+      });
+    }
+  },
+);

@@ -1,3 +1,4 @@
+import type { BrowserHumanReturnInput, BrowserReturnDetails } from "@cwb/runtime-core";
 import { mkdir, lstat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createLocalBrowserEndpoint } from "@cwb/server-connection/browser-local";
@@ -70,7 +71,7 @@ export async function startLocalBrowserProvider(service: RuntimeService, dataDir
                       requestId: string;
                       expectedRevision: number;
                       handoff?: boolean;
-                    },
+                    } & BrowserHumanReturnInput,
                   );
                 return service.browsers.inspectHumanSession(agentId, input.sessionId as string);
               case "takeover":
@@ -84,6 +85,7 @@ export async function startLocalBrowserProvider(service: RuntimeService, dataDir
                 return service.browsers.completeTakeover(agentId, input.takeoverId as string, {
                   requestId: input.requestId as string,
                   expectedRevision: input.expectedRevision as number,
+                  details: input.details as BrowserReturnDetails | undefined,
                 });
               case "review":
                 return service.browsers.confirmReview(agentId, {

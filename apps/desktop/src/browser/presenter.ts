@@ -7,7 +7,7 @@ import {
   type BrowserPanelIdentity,
   type BrowserDesktopBridge,
 } from "@cwb/desktop-contracts";
-import type { BrowserSnapshot } from "@cwb/runtime-core";
+import { browserReturnPosition, type BrowserSnapshot } from "@cwb/runtime-core";
 import type { BrowserBounds } from "./view-host.js";
 import type { BrowserViewLayer } from "./view-layer.js";
 import { browserUrl } from "./commands.js";
@@ -103,6 +103,11 @@ export class BrowserPresenter {
   };
   transition(agentId: string): void {
     if (this.current?.agentId === agentId || this.tabFlight === agentId || this.pending) this.invalidate();
+  }
+  returnPosition(agentId: string): string | undefined {
+    const page = this.options.page(agentId);
+    if (!page || page.state === "closed") return;
+    return browserReturnPosition(page.presentation.contents.getURL());
   }
   async metadata(agentId: string) {
     if (!identity(agentId)) throw Object.assign(Error("浏览器身份无效。"), { statusCode: 400 });

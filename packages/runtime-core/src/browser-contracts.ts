@@ -49,6 +49,7 @@ export interface BrowserSnapshot {
   readonly takeoverRequest?: BrowserTakeoverRequest;
   readonly takeoverAccess?: "ready" | "host-offline" | "host-replaced" | "previous-lease-stopped";
   readonly humanSession?: BrowserHumanSession;
+  readonly humanReturnTarget?: BrowserReturnTarget;
   readonly humanHandoff?: BrowserHumanHandoff & {
     readonly state: "await-release" | "no-target" | "pending" | "queued";
   };
@@ -85,13 +86,48 @@ export interface BrowserHumanRequest {
 export interface BrowserHumanReceipt extends BrowserHumanRequest {
   readonly state: "applied" | "not-applied" | "unknown";
 }
+export interface BrowserReturnDetails {
+  readonly note?: string;
+  readonly position?: string;
+}
+export interface BrowserReturnTarget {
+  readonly conversationId: string;
+  readonly label: string;
+}
+export interface BrowserHumanReturnInput {
+  readonly details?: BrowserReturnDetails;
+  readonly targetConversationId?: string;
+  readonly previousTarget?: boolean;
+}
+export function browserReturnPosition(input: string): string | undefined {
+  try {
+    const url = new URL(input);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
+    const position = url.origin + url.pathname;
+    if (position.length <= 2048) return position;
+  } catch {}
+}
+export function isBrowserReturnDetails(value: unknown): value is BrowserReturnDetails {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const { note, position } = value as BrowserReturnDetails;
+  return (
+    Object.keys(value).every((key) => key === "note" || key === "position") &&
+    (note === undefined || (typeof note === "string" && note.length <= 1000)) &&
+    (position === undefined || (typeof position === "string" && browserReturnPosition(position) === position))
+  );
+}
+export const browserReturnInstruction =
+  "人工接管已完成。从最后活动标签读取实际页面并核对原操作结果。不要重放原操作；结果仍不确定且重复可能有副作用时先询问。";
+
 export interface BrowserHumanHandoff {
+  readonly details?: BrowserReturnDetails;
   readonly executionId: string;
   readonly conversationId?: string;
   readonly groupDeliveryId?: string;
   readonly sourceDeliveryId?: string;
 }
 export interface BrowserHumanSession {
+  readonly returnInputKey?: string;
   readonly handoff?: BrowserHumanHandoff;
   readonly id: string;
   readonly agentId: string;
@@ -103,7 +139,16 @@ export interface BrowserHumanSession {
   readonly stopProof?: { readonly hostInstanceId: string; readonly runtimeInstanceId: string };
   readonly error?: string;
 }
+export interface BrowserFinishRequest {
+  readonly id: string;
+  readonly intentId: string;
+  readonly takeoverId: string;
+  readonly agentId: string;
+  readonly expectedRevision: number;
+  readonly returnInputKey?: string;
+}
 export interface BrowserContinuation {
+  readonly details?: BrowserReturnDetails;
   readonly group?: {
     readonly groupId: string;
     readonly memberId: string;

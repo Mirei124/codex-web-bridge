@@ -70,12 +70,13 @@ async function fixture() {
     await rm(dir, { recursive: true, force: true });
   });
   const open = () => service.browsers.openHumanSession("a", { sessionId: "manual", expectedRevision: 0 });
-  const close = () =>
+  const close = (options?: import("@cwb/runtime-core").BrowserHumanReturnInput) =>
     service.browsers.closeHumanSession("a", {
       sessionId: "manual",
       requestId: "handoff",
       expectedRevision: 2,
       handoff: true,
+      ...options,
     });
   return {
     get store() {
@@ -159,7 +160,9 @@ it("records no-target for an Agent without conversation records and never select
     requestId: "empty-close",
     expectedRevision: 2,
     handoff: true,
+    details: { note: "没有会话，不应保存", position: "https://example.test/" },
   });
+  expect(result.handoff?.details).toBeUndefined();
   expect(result.handoff?.conversationId).toBeUndefined();
   expect(f.service.browsers.snapshot("empty").humanHandoff?.state).toBe("no-target");
   expect(f.store.executions()).toHaveLength(0);
@@ -180,7 +183,8 @@ it("notifies only the group member privately, preserves the human epoch, and pos
   await vi.waitFor(() => expect(f.starts).toHaveLength(1));
   const epoch = f.store.groups.group("g")!.rounds!.epochId;
   await f.open();
-  const result = await f.close();
+  const details = { note: "页面已打开", position: "https://example.test/orders" };
+  const result = await f.close({ details });
   expect(result.handoff?.conversationId).toBe("gc");
   expect(f.store.groups.messages("g")).toHaveLength(1);
   f.starts[0]!.finish({ output: "first" });
@@ -197,6 +201,7 @@ it("notifies only the group member privately, preserves the human epoch, and pos
   expect(notice.conversationId).toBe("gc");
   expect(JSON.parse(notice.input)).toMatchObject({
     type: "browser-ready",
+    page: details,
     notice: expect.stringContaining("浏览器已可用"),
   });
   expect(f.store.groups.group("g")!.rounds!.epochId).toBe(epoch);
@@ -205,4 +210,24 @@ it("notifies only the group member privately, preserves the human epoch, and pos
   f.service.groups.tick();
   expect(f.store.groups.messages("g").map((m) => m.text)).toEqual(["task", "first", "browser ready reply"]);
   expect(f.store.groups.deliveries("g").filter((d) => d.memberId === "peer")).toHaveLength(0);
+});
+
+it("requires confirmation when the displayed target changes and rejects another Agent even as the old target", async () => {
+  const f = await fixture();
+  await f.open();
+  expect(f.service.browsers.snapshot("a").humanReturnTarget?.conversationId).toBe("recent");
+  f.service.submit({ id: "new-active", conversationId: "c", input: "working" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(1));
+  expect(f.service.browsers.snapshot("a").humanReturnTarget?.conversationId).toBe("c");
+  const details = { note: "检查后的备注", position: "https://example.test/path" };
+  expect(() => f.close({ targetConversationId: "recent", details })).toThrow(/目标已变化/);
+  expect(() => f.close({ targetConversationId: "other-agent", previousTarget: true, details })).toThrow(/不可用/);
+  const closed = await f.close({ targetConversationId: "recent", previousTarget: true, details });
+  expect(closed.handoff).toMatchObject({ conversationId: "recent", details });
+  expect((await f.close({ targetConversationId: "recent", previousTarget: true, details })).handoff).toEqual(
+    closed.handoff,
+  );
+  expect(() =>
+    f.close({ targetConversationId: "recent", previousTarget: true, details: { note: "changed" } }),
+  ).toThrow();
 });

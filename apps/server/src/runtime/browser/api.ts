@@ -1,3 +1,4 @@
+import { isBrowserReturnDetails, type BrowserReturnDetails, type BrowserHumanReturnInput } from "@cwb/runtime-core";
 import type { FastifyInstance } from "fastify";
 import { RuntimeServiceError } from "../service-errors.js";
 import type { BrowserService } from "./service.js";
@@ -8,6 +9,10 @@ const object = (properties: object, required: string[]) => ({
   properties,
   required,
 });
+const returnDetailsSchema = object(
+  { note: { type: "string", maxLength: 1000 }, position: { type: "string", maxLength: 2048 } },
+  [],
+);
 export function registerBrowserApi(
   app: FastifyInstance,
   service: BrowserService,
@@ -22,11 +27,15 @@ export function registerBrowserApi(
     const allowed = route.endsWith("/review-confirmations")
       ? ["requestId", "fingerprint"]
       : route.endsWith("/finish")
-        ? ["requestId", "expectedRevision"]
+        ? ["requestId", "expectedRevision", "details"]
         : route.endsWith("/takeovers")
           ? ["id", "expectedRevision", "expectedLeaseId", "cancelRequestId"]
           : [];
     if (
+      (request.body &&
+        typeof request.body === "object" &&
+        "details" in request.body &&
+        !isBrowserReturnDetails(request.body.details)) ||
       Object.keys(request.query as object).length ||
       (request.body !== undefined &&
         (!request.body ||
@@ -54,7 +63,7 @@ export function registerBrowserApi(
     const allowed = review
       ? ["requestId", "fingerprint"]
       : finish
-        ? ["requestId", "expectedRevision"]
+        ? ["requestId", "expectedRevision", "details"]
         : takeover
           ? ["id", "expectedRevision", "expectedLeaseId", "cancelRequestId"]
           : [];
@@ -98,7 +107,7 @@ export function registerBrowserApi(
   );
   app.post<{
     Params: { agentId: string };
-    Body: {
+    Body: BrowserHumanReturnInput & {
       action: "open" | "close" | "inspect";
       sessionId: string;
       requestId?: string;
@@ -111,7 +120,7 @@ export function registerBrowserApi(
       preHandler: localControl,
       bodyLimit: 4096,
       preValidation: async (request) => {
-        const body = request.body as Record<string, unknown> | undefined;
+        const body = request.body;
         const allowed =
           body?.action === "open"
             ? ["action", "sessionId", "expectedRevision"]
@@ -121,7 +130,9 @@ export function registerBrowserApi(
                   "sessionId",
                   "requestId",
                   "expectedRevision",
-                  ...(body.handoff !== undefined ? ["handoff"] : []),
+                  ...(["handoff", "details", "targetConversationId", "previousTarget"] as const).filter(
+                    (key) => body[key] !== undefined,
+                  ),
                 ]
               : body?.action === "inspect"
                 ? ["action", "sessionId"]
@@ -130,6 +141,7 @@ export function registerBrowserApi(
           !body ||
           !allowed.length ||
           (body.handoff !== undefined && typeof body.handoff !== "boolean") ||
+          (body.details !== undefined && !isBrowserReturnDetails(body.details)) ||
           Object.keys(request.query as object).length ||
           Object.keys(body).sort().join(",") !== allowed.sort().join(",")
         )
@@ -141,6 +153,9 @@ export function registerBrowserApi(
           {
             action: { enum: ["open", "close", "inspect"] },
             handoff: { type: "boolean" },
+            details: returnDetailsSchema,
+            targetConversationId: id,
+            previousTarget: { type: "boolean" },
             sessionId: id,
             requestId: id,
             expectedRevision: { type: "integer", minimum: 0 },
@@ -150,7 +165,8 @@ export function registerBrowserApi(
       },
     },
     async (request) => {
-      const { action, sessionId, requestId, expectedRevision, handoff } = request.body;
+      const { action, sessionId, requestId, expectedRevision, handoff, details, targetConversationId, previousTarget } =
+        request.body;
       if (action === "open")
         return service.openHumanSession(request.params.agentId, { sessionId, expectedRevision: expectedRevision! });
       if (action === "close")
@@ -158,6 +174,9 @@ export function registerBrowserApi(
           sessionId,
           requestId: requestId!,
           handoff,
+          details,
+          targetConversationId,
+          previousTarget,
           expectedRevision: expectedRevision!,
         });
       return service.inspectHumanSession(request.params.agentId, sessionId);
@@ -169,7 +188,10 @@ export function registerBrowserApi(
     { schema: { params: object({ id }, ["id"]) } },
     async (request) => service.continuation(request.params.id),
   );
-  app.post<{ Params: { agentId: string; takeoverId: string }; Body: { requestId: string; expectedRevision: number } }>(
+  app.post<{
+    Params: { agentId: string; takeoverId: string };
+    Body: { requestId: string; expectedRevision: number; details?: BrowserReturnDetails };
+  }>(
     "/browsers/agents/:agentId/takeovers/:takeoverId/finish",
     {
       preValidation: controlInput,
@@ -177,10 +199,10 @@ export function registerBrowserApi(
       bodyLimit: 4096,
       schema: {
         params: object({ agentId: id, takeoverId: id }, ["agentId", "takeoverId"]),
-        body: object({ requestId: id, expectedRevision: { type: "integer", minimum: 1 } }, [
-          "requestId",
-          "expectedRevision",
-        ]),
+        body: object(
+          { requestId: id, expectedRevision: { type: "integer", minimum: 1 }, details: returnDetailsSchema },
+          ["requestId", "expectedRevision"],
+        ),
       },
     },
     async (request) => service.completeTakeover(request.params.agentId, request.params.takeoverId, request.body),

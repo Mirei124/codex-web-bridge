@@ -29,6 +29,7 @@ function fixture() {
       "navigate",
       "inspectNavigation",
       "metadata",
+      "returnPosition",
     ].map((key) => [key, vi.fn()]),
   );
   registerBrowserHandlers((key, fn) => handlers.set(key, fn), host as any, presenter as any);
@@ -250,4 +251,16 @@ it("validates every chrome field before dispatch to the main layout controller",
   ])
     expect(() => f.call("configure-browser-chrome", input)).toThrow(expect.objectContaining({ statusCode: 400 }));
   expect(f.presenter.configureChrome).not.toHaveBeenCalled();
+});
+
+it("captures the local active position and forbids renderer-supplied positions", async () => {
+  const f = fixture();
+  const input = { agentId: "a", takeoverId: "t", requestId: "return", expectedRevision: 2 };
+  f.presenter.returnPosition.mockReturnValue("https://example.test/orders");
+  expect(() => f.call("finish-browser", { ...input, details: { position: "https://untrusted.test/" } })).toThrow();
+  await f.call("finish-browser", { ...input, details: { note: "checked" } });
+  expect(f.host.finishBrowser).toHaveBeenCalledExactlyOnceWith({
+    ...input,
+    details: { note: "checked", position: "https://example.test/orders" },
+  });
 });

@@ -5,6 +5,7 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Badge } from "../../components/ui/badge";
 import { BrowserClient } from "./client";
+import { BrowserReturnControls } from "./return-controls";
 const manualLabels = {
   opening: "正在开始手动浏览",
   human: "手动浏览中",
@@ -404,27 +405,6 @@ function NativeBrowserPage({
               手动浏览
             </Button>
           )}
-          {manual && (
-            <Button
-              type="button"
-              size="sm"
-              disabled={blocked || manual.phase !== "human" || !page?.available}
-              onClick={() => void client.manual(agentId, "handoff")}
-            >
-              交给 Agent
-            </Button>
-          )}
-          {manual && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={blocked || manual.phase !== "human" || !page?.available}
-              onClick={() => void client.manual(agentId, "close")}
-            >
-              结束手动浏览
-            </Button>
-          )}
           <Button
             type="button"
             size="sm"
@@ -460,15 +440,7 @@ function NativeBrowserPage({
               取消接管请求
             </Button>
           )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={blocked || !canFinish}
-            onClick={() => void client.finish(agentId)}
-          >
-            完成接管
-          </Button>
+
           <Button
             type="button"
             size="sm"
@@ -509,6 +481,27 @@ function NativeBrowserPage({
             </Button>
           )}
         </div>
+        {(manual?.phase === "human" || canFinish) && (
+          <BrowserReturnControls
+            key={manual?.id ?? page?.state.takeoverId}
+            manual={!!manual}
+            cancelled={sourceCancelled || page?.takeoverRequest?.state === "cancelled"}
+            target={
+              manual ? page?.humanReturnTarget : sourceId ? { conversationId: sourceId, label: sourceLabel } : undefined
+            }
+            disabled={blocked || (!!manual && !page?.available)}
+            finish={(note, target, previousTarget) => {
+              if (!manual) void client.finish(agentId, note);
+              else if (!target) void client.manual(agentId, "close");
+              else
+                void client.manual(agentId, "handoff", {
+                  targetConversationId: target.conversationId,
+                  ...(previousTarget ? { previousTarget: true } : {}),
+                  ...(note.trim() ? { details: { note: note.trim() } } : {}),
+                });
+            }}
+          />
+        )}
         <p className="browser-feedback" role="status">
           {requestedTakeover && (
             <span>
@@ -527,6 +520,9 @@ function NativeBrowserPage({
                   : "人工接管期间可直接操作网页，完成后会通知原任务继续。"
                 : "自动浏览器操作期间，网页不接受人工输入。")}
         </p>
+        {page?.continuation?.state === "suppressed-cancelled" && page.continuation.details?.note && (
+          <p>已保存归还备注 · {page.continuation.details.note}</p>
+        )}
         {(state.error || state.readError || manual?.error || page?.state.error) && (
           <p role="alert" className="form-error">
             {state.error ?? state.readError ?? manual?.error ?? page?.state.error}
@@ -590,7 +586,9 @@ function NativeBrowserPage({
                 </Button>
               </>
             ) : (
-              !!review?.records.length && <p className="field-hint">请先接管原网页，核对后点击“完成接管”。</p>
+              !!review?.records.length && (
+                <p className="field-hint">可以直接归还。原结果仍待核对，Agent 会先查看实际页面且不会重放原操作。</p>
+              )
             )}
             {reviewDraft?.compare && (
               <Button
