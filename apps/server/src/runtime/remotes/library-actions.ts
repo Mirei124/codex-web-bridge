@@ -19,6 +19,7 @@ export const libraryActions = new Set<RemoteAction>([
   "saveAgentDocument",
   "createSkill",
   "updateSkill",
+  "restoreDiscoveredSkill",
   "removeSkill",
   "createMcp",
   "updateMcp",
@@ -57,8 +58,29 @@ export function libraryAction(
     const { field, ...body } = v;
     return { path: `/agents/${encodeURIComponent(target())}/documents/${field}`, target: target(), body };
   }
-  if (action === "removeSkill" || action === "removeMcp") {
+  if (action === "restoreDiscoveredSkill") {
     object(input, []);
+    return {
+      path: `/resources/native-discovery/skills/${encodeURIComponent(target())}/restore`,
+      body: undefined,
+      target: target(),
+    };
+  }
+  if (action === "removeSkill" || action === "removeMcp") {
+    const value = object(input, action === "removeSkill" ? ["agentIds"] : []);
+    if (value.agentIds !== undefined) {
+      if (
+        !Array.isArray(value.agentIds) ||
+        value.agentIds.length > 10000 ||
+        new Set(value.agentIds).size !== value.agentIds.length
+      )
+        throw new RemoteError("受影响 Agent 清单无效。", 400);
+      return {
+        path: `/resources/skills/${encodeURIComponent(target())}/remove`,
+        target: target(),
+        body: { agentIds: value.agentIds.map(needId) },
+      };
+    }
     return {
       path: `/resources/${action === "removeSkill" ? "skills" : "mcp"}/${encodeURIComponent(target())}`,
       body: undefined,
@@ -152,5 +174,7 @@ export function libraryResult(action: RemoteAction, target: string, value: unkno
   if (action === "createKnowledge" || action === "saveKnowledge") return documentReply(value, target);
   if ((action === "removeSkill" || action === "removeMcp") && record(value) && value.deleted === true)
     return { deleted: true as const };
+  if (action === "restoreDiscoveredSkill" && record(value) && value.restored === true)
+    return { restored: true as const };
   throw Error("Invalid resource result");
 }

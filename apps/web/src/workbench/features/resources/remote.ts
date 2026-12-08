@@ -65,8 +65,21 @@ export class RemoteResourcesAdapter {
             },
           }),
         ),
-      deleteSkillResource: async (resourceId) => {
-        await this.mutate((requestId) => devices.bridge.removeRemoteSkill({ ...this.target, requestId, resourceId }));
+      restoreDiscoveredSkill: async (resourceId) => {
+        await this.mutate((requestId) =>
+          devices.bridge.restoreRemoteDiscoveredSkill({ ...this.target, requestId, resourceId }),
+        );
+      },
+      deleteSkillResource: async (input) => {
+        const { id: resourceId, agentIds } = typeof input === "string" ? { id: input } : input;
+        await this.mutate((requestId) =>
+          devices.bridge.removeRemoteSkill({
+            ...this.target,
+            requestId,
+            resourceId,
+            ...(agentIds === undefined ? {} : { agentIds }),
+          }),
+        );
       },
       createMcpResource: (resource) =>
         this.mutate((requestId) => devices.bridge.createRemoteMcp({ ...this.target, requestId, resource })),

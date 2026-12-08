@@ -201,7 +201,12 @@ export interface RemoteDesktopBridge {
       patch: { expectedRevision: number; name: string; selectionId?: string };
     },
   ): Promise<RemoteMutationResult<SkillResourceSummary>>;
-  removeRemoteSkill(input: RemoteRequest & { resourceId: string }): Promise<RemoteMutationResult<{ deleted: true }>>;
+  restoreRemoteDiscoveredSkill(
+    input: RemoteRequest & { resourceId: string },
+  ): Promise<RemoteMutationResult<{ restored: true }>>;
+  removeRemoteSkill(
+    input: RemoteRequest & { resourceId: string; agentIds?: readonly string[] },
+  ): Promise<RemoteMutationResult<{ deleted: true }>>;
   createRemoteMcp(
     input: RemoteRequest & { resource: McpResourceInput },
   ): Promise<RemoteMutationResult<McpResourceSummary>>;

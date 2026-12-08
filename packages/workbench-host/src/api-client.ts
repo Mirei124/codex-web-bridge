@@ -322,6 +322,16 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
       body,
     );
   }
+  restoreRemoteDiscoveredSkill(
+    input: Parameters<DesktopBridge["restoreRemoteDiscoveredSkill"]>[0],
+  ): ReturnType<DesktopBridge["restoreRemoteDiscoveredSkill"]> {
+    const { hostId, resourceId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/resources/native-discovery/skills/${encodeURIComponent(resourceId)}/restore`,
+      body,
+    );
+  }
   removeRemoteSkill(
     input: Parameters<DesktopBridge["removeRemoteSkill"]>[0],
   ): ReturnType<DesktopBridge["removeRemoteSkill"]> {
@@ -744,8 +754,13 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     const { id, ...body } = input;
     return this.call("POST", `/resources/skills/${encodeURIComponent(id)}/edit`, body);
   }
-  async deleteSkillResource(id: string): Promise<void> {
-    await this.call("DELETE", `/resources/skills/${encodeURIComponent(id)}`);
+  async restoreDiscoveredSkill(id: string): Promise<void> {
+    await this.call("POST", `/resources/native-discovery/skills/${encodeURIComponent(id)}/restore`);
+  }
+  async deleteSkillResource(id: string, agentIds?: readonly string[]): Promise<void> {
+    const path = `/resources/skills/${encodeURIComponent(id)}`;
+    if (agentIds === undefined) await this.call("DELETE", path);
+    else await this.call("POST", path + "/remove", { agentIds });
   }
   previewNativeMcpImport(
     input: Parameters<DesktopBridge["previewNativeMcpImport"]>[0],

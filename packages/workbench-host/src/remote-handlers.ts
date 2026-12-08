@@ -151,6 +151,9 @@ export function registerRemoteHandlers(
   handle("workbench:update-remote-skill", (value) =>
     host.updateRemoteSkill(remoteLibraryInput(value, "updateRemoteSkill")),
   );
+  handle("workbench:restore-remote-discovered-skill", (value) =>
+    host.restoreRemoteDiscoveredSkill(remoteLibraryInput(value, "restoreRemoteDiscoveredSkill")),
+  );
   handle("workbench:remove-remote-skill", (value) =>
     host.removeRemoteSkill(remoteLibraryInput(value, "removeRemoteSkill")),
   );

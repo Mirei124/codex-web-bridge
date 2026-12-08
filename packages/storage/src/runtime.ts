@@ -294,6 +294,24 @@ export class RuntimeStorage {
         .run(agentId, expectedRevision + 1, JSON.stringify(resourceIds), expectedRevision).changes === 1
     );
   }
+  removeResourceBindings(id: string, remove: () => void): void {
+    this.transaction(() => {
+      const rows = this.storage.db
+        .prepare(
+          "SELECT agent_id AS agentId FROM runtime_agent_resources WHERE EXISTS (SELECT 1 FROM json_each(resource_ids) WHERE value=?)",
+        )
+        .all(id) as { agentId: string }[];
+      for (const { agentId } of rows) {
+        const selection = this.agentResources(agentId);
+        this.saveAgentResources(
+          agentId,
+          selection.revision,
+          selection.resourceIds.filter((value) => value !== id),
+        );
+      }
+      remove();
+    });
+  }
   resourceBound(id: string): boolean {
     return !!this.storage.db
       .prepare("SELECT agent_id FROM runtime_agent_resources,json_each(resource_ids) WHERE json_each.value=? LIMIT 1")

@@ -10,12 +10,14 @@ export function ResourceEditor({
   client,
   draft,
   summary,
+  agents,
   ready,
   headingLevel = 2,
 }: {
   client: ResourceClient;
   draft: ResourceDraft;
   summary?: ResourceSummary;
+  agents: readonly { id: string; name?: string }[];
   ready: boolean;
   headingLevel?: 2 | 3;
 }) {
@@ -25,6 +27,22 @@ export function ResourceEditor({
   useEffect(() => {
     if (draft.error) errorRef.current?.focus();
   }, [draft.error]);
+  const [impact, setImpact] = useState<Awaited<ReturnType<ResourceClient["skillRemovalImpact"]>>>();
+  const [impactError, setImpactError] = useState(false);
+  const impactRead = useRef(0);
+  const openRemoval = async () => {
+    setDeleting(true);
+    setImpact(undefined);
+    setImpactError(false);
+    const read = ++impactRead.current;
+    if (draft.kind !== "skill") return;
+    try {
+      const result = await client.skillRemovalImpact(draft.id, agents);
+      if (read === impactRead.current) setImpact(result);
+    } catch {
+      if (read === impactRead.current) setImpactError(true);
+    }
+  };
   const locked = !ready || draft.busy || !!draft.unknown || !!draft.picking;
   const patch = (value: Partial<ResourceDraft>) => client.patch(draft.id, value);
   return (
@@ -47,7 +65,7 @@ export function ResourceEditor({
             </Heading>
           </div>
           {draft.revision && (
-            <Button type="button" variant="ghost" disabled={locked} onClick={() => setDeleting((value) => !value)}>
+            <Button type="button" variant="ghost" disabled={locked} onClick={() => void openRemoval()}>
               删除登记
             </Button>
           )}
@@ -261,10 +279,45 @@ export function ResourceEditor({
             删除“{draft.name}”的登记？
             {draft.kind === "skill" ? "原目录与文件会保留。" : "已被 Agent 或未完成执行引用时，服务会拒绝删除。"}
           </p>
-          <Button type="button" variant="destructive" disabled={locked} onClick={() => void client.remove(draft.id)}>
+          {draft.kind === "skill" &&
+            (impactError ? (
+              <p role="alert">无法读取受影响 Agent，请重新打开删除确认。</p>
+            ) : impact === undefined ? (
+              <p role="status">正在读取受影响 Agent…</p>
+            ) : impact.length ? (
+              <>
+                <p>删除会解除以下 Agent 的关联：</p>
+                <ul>
+                  {impact.map((agent) => (
+                    <li key={agent.id}>{agent.name ?? agent.id}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>没有已关联的 Agent。</p>
+            ))}
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={locked || (draft.kind === "skill" && !impact)}
+            onClick={() =>
+              void client.remove(
+                draft.id,
+                impact?.map((agent) => agent.id),
+              )
+            }
+          >
             确认删除登记
           </Button>
-          <Button type="button" variant="ghost" disabled={draft.busy} onClick={() => setDeleting(false)}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={draft.busy}
+            onClick={() => {
+              impactRead.current++;
+              setDeleting(false);
+            }}
+          >
             取消
           </Button>
         </div>

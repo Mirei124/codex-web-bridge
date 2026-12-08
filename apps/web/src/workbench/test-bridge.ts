@@ -142,6 +142,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
 
     chooseSkillDirectory: vi.fn(async (): Promise<string | undefined> => undefined),
     skillResources: vi.fn(async (): ReturnType<DesktopBridge["skillResources"]> => []),
+    openSkillFolder: vi.fn(async (_id: string) => {}),
     skillSource: vi.fn(async (_id: string): ReturnType<DesktopBridge["skillSource"]> => {
       throw new Error("not configured");
     }),
@@ -159,7 +160,8 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
-    deleteSkillResource: vi.fn(async (_id: string) => {}),
+    restoreDiscoveredSkill: vi.fn(async (_id: string) => {}),
+    deleteSkillResource: vi.fn<DesktopBridge["deleteSkillResource"]>(async () => {}),
     chooseNativeMcpFile: vi.fn<DesktopBridge["chooseNativeMcpFile"]>(async () => undefined),
     previewNativeMcpImport: vi.fn<DesktopBridge["previewNativeMcpImport"]>(async () => {
       throw Error("Import fixture not configured");

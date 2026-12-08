@@ -113,6 +113,26 @@ it("discovers new Skill references and top-level symlinks while enforcing the ex
     }),
   );
 });
+it("keeps deleted automatic sources ignored across restart and restores with a fresh identity", () => {
+  const f = fixture();
+  const path = join(f.home, ".agents/skills/fixture");
+  skill(path, "fixture-skill");
+  f.service().refresh();
+  const original = f.skills.list()[0]!;
+  f.skills.remove(original.id, () => {});
+  expect(f.service().refresh().items).toContainEqual(expect.objectContaining({ id: original.id, outcome: "ignored" }));
+  expect(f.skills.list()).toEqual([]);
+  f.service().restoreSkill(original.id);
+  const restored = f.skills.list()[0]!;
+  expect(restored.id).not.toBe(original.id);
+  expect(restored.sourceRoot).toBe(path);
+  expect(f.skills.isDeleted(original.id)).toBe(true);
+  expect(() => f.service().restoreSkill(original.id)).toThrow();
+  f.skills.remove(restored.id, () => {});
+  f.service().restoreSkill(restored.id);
+  expect(f.skills.list()[0]?.id).not.toBe(restored.id);
+  expect(readFileSync(join(path, "SKILL.md"), "utf8")).toContain("Original");
+});
 it("records absent and malformed sources without blocking startup or copying parser diagnostics", () => {
   const f = fixture();
   writeFileSync(join(f.home, ".codex/config.toml"), 'synthetic-secret = "unterminated');

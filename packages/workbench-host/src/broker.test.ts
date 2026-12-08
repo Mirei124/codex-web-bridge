@@ -287,3 +287,36 @@ it("maps atomic Agent setup and receipt without accepting credentials or ignored
     broker.close();
   }
 });
+
+it("opens a Skill directory only when the registered runtime is still proven local", async () => {
+  const host = new Host();
+  const state = vi.spyOn(host, "state");
+  const root = "/registered/original";
+  const source = vi.spyOn(host, "skillSource").mockResolvedValue({
+    sourceRoot: root,
+    canonicalRoot: root,
+    hash: "hash",
+    description: "Fixture",
+    nativeName: "fixture",
+    markdown: "",
+    files: [],
+    directories: [],
+    bytes: 0,
+  });
+  const open = vi.fn(async () => {});
+  const broker = createWorkbenchBroker({ host, openSkillFolder: open, quit: vi.fn() });
+  const action = broker.actions.get("workbench:open-skill-folder")!;
+  const id = "00000000-0000-4000-8000-000000000001";
+  const attached = { status: "ready", ownership: "attached", instanceId: "instance-a" } as const;
+  state.mockReturnValue({ ...attached, browserControl: "readonly" });
+  await expect(action(id)).rejects.toMatchObject({ statusCode: 403 });
+  expect(source).not.toHaveBeenCalled();
+  state.mockReturnValue({ ...attached, browserControl: "native" });
+  await action(id);
+  expect(open).toHaveBeenCalledExactlyOnceWith(root);
+  state
+    .mockReturnValueOnce({ ...attached, browserControl: "native" })
+    .mockReturnValueOnce({ ...attached, browserControl: "readonly" });
+  await expect(action(id)).rejects.toMatchObject({ statusCode: 409 });
+  expect(open).toHaveBeenCalledTimes(1);
+});

@@ -156,6 +156,9 @@ export function remoteTestBridge() {
     updateRemoteSkill: vi.fn<RemoteDesktopBridge["updateRemoteSkill"]>(async () => {
       throw Error("Remote fixture not configured");
     }),
+    restoreRemoteDiscoveredSkill: vi.fn<RemoteDesktopBridge["restoreRemoteDiscoveredSkill"]>(async () => {
+      throw Error("Fixture not configured");
+    }),
     removeRemoteSkill: vi.fn<RemoteDesktopBridge["removeRemoteSkill"]>(async () => {
       throw Error("Remote fixture not configured");
     }),

@@ -62,6 +62,7 @@ export type RemoteAction =
   | "saveAgentDocument"
   | "createSkill"
   | "updateSkill"
+  | "restoreDiscoveredSkill"
   | "removeSkill"
   | "createMcp"
   | "updateMcp"

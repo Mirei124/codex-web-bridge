@@ -613,6 +613,43 @@ it("preserves only the fixed readonly Git upgrade diagnostic through SSH workspa
   ).rejects.toMatchObject({ statusCode: 422, message: "远端读取被拒绝，请核对实例、路径或服务版本。" });
 });
 
+it("removes a Worker Skill with confirmed bindings and restores automatic discovery by original identity", async () => {
+  const f = await setup();
+  const { manager, hostId, instanceId } = f;
+  const sourceRoot = join(f.root, ".agents", "skills", "fixture");
+  await mkdir(sourceRoot, { recursive: true });
+  await writeFile(join(sourceRoot, "SKILL.md"), "---\nname: fixture\ndescription: Worker fixture\n---\nBody\n");
+  f.service.resources.initializeNative(f.root, {});
+  const [original] = await manager.runtimeSkills(hostId, instanceId);
+  f.service.createAgent({ id: "a", engine: "codex" });
+  f.service.resources.select("a", 0, [original!.id]);
+  const removal = await manager.mutateRuntime(
+    hostId,
+    instanceId,
+    randomUUID(),
+    "removeSkill",
+    { agentIds: ["a"] },
+    original!.id,
+  );
+  expect(removal.operation.state).toBe("accepted");
+  expect(f.service.resources.selection("a").resourceIds).toEqual([]);
+  expect((await manager.runtimeNativeResourceDiscovery(hostId, instanceId)).items).toContainEqual(
+    expect.objectContaining({ id: original!.id, outcome: "ignored" }),
+  );
+  const restore = await manager.mutateRuntime(
+    hostId,
+    instanceId,
+    randomUUID(),
+    "restoreDiscoveredSkill",
+    {},
+    original!.id,
+  );
+  expect(restore.operation.state).toBe("accepted");
+  const [restored] = await manager.runtimeSkills(hostId, instanceId);
+  expect(restored?.sourceRoot).toBe(sourceRoot);
+  expect(restored?.id).not.toBe(original!.id);
+});
+
 it("keeps trusted library/knowledge/file content exact, isolates Skill grants and journals no bodies", async () => {
   const f = await setup("word"),
     { manager, hostId, instanceId } = f;

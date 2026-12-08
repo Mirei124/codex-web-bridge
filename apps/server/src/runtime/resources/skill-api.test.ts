@@ -134,3 +134,51 @@ it("shares resource identity across kinds, rejects unknown fields and requires e
     (await post("/resources/skills", { id: randomUUID(), name: "Unsafe", sourceRoot, hooks: {} })).statusCode,
   ).toBe(400);
 });
+it("checks confirmed Skill removal impact and unbinds every confirmed Agent without deleting the source", async () => {
+  const { sourceRoot, markdown, service, post, get, remove } = await setup();
+  const id = randomUUID();
+  await post("/resources/skills", { id, name: "Shared", sourceRoot });
+  for (const agent of ["a", "b"]) {
+    service.createAgent({ id: agent, engine: "codex" });
+    await post(`/agents/${agent}/resources`, { expectedRevision: 0, resourceIds: [id] });
+  }
+  expect((await remove(id)).statusCode).toBe(409);
+  const changed = await post(`/resources/skills/${id}/remove`, { agentIds: ["a"] });
+  expect(changed.statusCode, changed.body).toBe(409);
+  expect((await get("/agents/a/resources")).json()).toMatchObject({ revision: 1, resourceIds: [id] });
+  expect((await post(`/resources/skills/${id}/remove`, { agentIds: ["a", "b"] })).statusCode).toBe(200);
+  for (const agent of ["a", "b"])
+    expect((await get(`/agents/${agent}/resources`)).json()).toMatchObject({ revision: 2, resourceIds: [] });
+  expect((await post(`/resources/skills/${id}/remove`, { agentIds: ["a", "b"] })).statusCode).toBe(200);
+  expect((await get("/resources/skills")).json()).toEqual([]);
+  expect(await readFile(join(sourceRoot, "SKILL.md"), "utf8")).toBe(markdown);
+});
+it("keeps native source removed until an explicit restore through HTTP", async () => {
+  const { root, postEmpty, service, get, remove } = await setup();
+  const sourceRoot = join(root, ".agents", "skills", "fixture");
+  await mkdir(sourceRoot, { recursive: true });
+  await writeFile(join(sourceRoot, "SKILL.md"), "---\nname: fixture\ndescription: Native fixture\n---\nBody\n");
+  service.resources.initializeNative(root, {});
+  const [original] = (await get("/resources/skills")).json();
+  expect((await remove(original.id)).statusCode).toBe(200);
+  expect((await get("/resources/native-discovery")).json().items).toContainEqual(
+    expect.objectContaining({ id: original.id, outcome: "ignored" }),
+  );
+  expect((await postEmpty(`/resources/native-discovery/skills/${original.id}/restore`)).statusCode).toBe(200);
+  const [restored] = (await get("/resources/skills")).json();
+  expect(restored.sourceRoot).toBe(sourceRoot);
+  expect(restored.id).not.toBe(original.id);
+});
+
+it("reconciles Agent bindings at initialization after the Skill tombstone was published before SQLite committed", async () => {
+  const { root, sourceRoot, service, get, post } = await setup();
+  const id = randomUUID();
+  await post("/resources/skills", { id, name: "Skill", sourceRoot });
+  service.createAgent({ id: "a", engine: "codex" });
+  await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [id] });
+  service.resources.skills.remove(id, () => {});
+  service.resources.initializeNative(root, {});
+  expect((await get("/agents/a/resources")).json()).toMatchObject({ revision: 2, resourceIds: [] });
+  service.resources.initializeNative(root, {});
+  expect((await get("/agents/a/resources")).json()).toMatchObject({ revision: 2, resourceIds: [] });
+});

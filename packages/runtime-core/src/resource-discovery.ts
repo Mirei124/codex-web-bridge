@@ -8,7 +8,7 @@ export interface NativeResourceDiscovery {
     source: "skills" | "codex" | "claude";
     ordinal: number;
     id: string;
-    outcome: "registered" | "existing" | "unsupported" | "invalid" | "missing-variable" | "disabled";
+    outcome: "registered" | "existing" | "unsupported" | "invalid" | "missing-variable" | "disabled" | "ignored";
   }[];
 }
 /** Exact public metadata only; no native file content, key, environment value or source path. */
@@ -42,7 +42,7 @@ export function isNativeResourceDiscovery(value: unknown): value is NativeResour
         (item.ordinal as number) <= 200 &&
         typeof item.id === "string" &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(item.id) &&
-        ["registered", "existing", "unsupported", "invalid", "missing-variable", "disabled"].includes(
+        ["registered", "existing", "unsupported", "invalid", "missing-variable", "disabled", "ignored"].includes(
           item.outcome as string,
         ),
     )

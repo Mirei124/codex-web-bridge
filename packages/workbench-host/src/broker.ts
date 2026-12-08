@@ -7,7 +7,7 @@ import { conversationStartInput, conversationTitleInput } from "./conversation-s
 import { PrimarySources } from "./primary-sources.js";
 import { registerRemoteHandlers } from "./remote-handlers.js";
 import type { WorkbenchApiClient } from "./api-client.js";
-import type { DesktopState, PrimarySourcePurpose } from "@cwb/desktop-contracts";
+import { hasLocalSkillDirectoryAccess, type DesktopState, type PrimarySourcePurpose } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import { isNativeMcpImportPreview, isNativeMcpImportReceipt, isNativeMcpImportRecords } from "@cwb/runtime-core";
 import { workspaceInput } from "./workspace-policy.js";
@@ -50,10 +50,11 @@ import {
   steeringInput,
 } from "./bridge-policy.js";
 import { createProjectInput, updateProjectInput } from "./project-policy.js";
-import { mcpResourceInput, skillResourceInput, resourceSelectionInput } from "./resource-policy.js";
+import { mcpResourceInput, skillResourceInput, resourceSelectionInput, skillRemovalInput } from "./resource-policy.js";
 export function createWorkbenchBroker(options: {
   host: WorkbenchApiClient & { state(): DesktopState };
   choose?: (purpose: PrimarySourcePurpose) => Promise<string | undefined>;
+  openSkillFolder?: (directory: string) => Promise<void>;
   quit(): unknown;
 }) {
   const { host } = options;
@@ -192,6 +193,16 @@ export function createWorkbenchBroker(options: {
     return path;
   });
   handle("workbench:skill-resources", () => host.skillResources());
+  handle("workbench:open-skill-folder", async (value) => {
+    const state = host.state();
+    if (!hasLocalSkillDirectoryAccess(state) || !options.openSkillFolder)
+      throw Object.assign(Error("仅本机 Electron 可打开 Skill 来源目录。"), { statusCode: 403 });
+    const source = await host.skillSource(engineConfigurationId(value));
+    const current = host.state();
+    if (!hasLocalSkillDirectoryAccess(current) || current.instanceId !== state.instanceId)
+      throw Object.assign(Error("执行设备已切换，请重新打开资源库。"), { statusCode: 409 });
+    await options.openSkillFolder(source.canonicalRoot);
+  });
   handle("workbench:skill-source", (value) => host.skillSource(engineConfigurationId(value)));
   handle("workbench:create-skill-resource", (value) =>
     host.createSkillResource(skillResourceInput(value, selectedSkillDirectories)),
@@ -199,7 +210,12 @@ export function createWorkbenchBroker(options: {
   handle("workbench:update-skill-resource", (value) =>
     host.updateSkillResource(skillResourceInput(value, selectedSkillDirectories, true)),
   );
-  handle("workbench:delete-skill-resource", (value) => host.deleteSkillResource(engineConfigurationId(value)));
+  handle("workbench:restore-discovered-skill", (value) => host.restoreDiscoveredSkill(engineConfigurationId(value)));
+  handle("workbench:delete-skill-resource", (value) => {
+    if (typeof value === "string") return host.deleteSkillResource(engineConfigurationId(value));
+    const { id, agentIds } = skillRemovalInput(value);
+    return host.deleteSkillResource(id, agentIds);
+  });
   handle("workbench:native-resource-discovery", () => host.nativeResourceDiscovery());
   const mcpSource = (value: unknown): "codex" | "claude" => {
     if (value !== "codex" && value !== "claude")

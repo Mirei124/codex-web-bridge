@@ -5,7 +5,7 @@ import { registerLocalServerHandlers } from "./local-server/handlers.js";
 import { packagedResources, validatePackagedEnvironment } from "./packaged-resources.js";
 import { createWorkbenchBroker } from "@cwb/workbench-host";
 import { readServerDescriptor, serverConnectionArguments } from "./server-startup.js";
-import { app, type BaseWindow, type MessageBoxOptions, dialog, ipcMain, Menu, net, protocol } from "electron";
+import { app, type BaseWindow, type MessageBoxOptions, dialog, ipcMain, Menu, net, protocol, shell } from "electron";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve } from "node:path";
@@ -362,6 +362,9 @@ if (!app.requestSingleInstanceLock()) {
       const broker = createWorkbenchBroker({
         host,
         quit: () => quit.request(),
+        openSkillFolder: async (path) => {
+          if (await shell.openPath(path)) throw Error("无法打开 Skill 来源目录。");
+        },
         choose: async (purpose) => {
           browserPresenter?.invalidate();
           const directory = purpose === "server-package" || purpose === "cwd" || purpose === "skill";

@@ -66,6 +66,9 @@ export class SkillResourceStore {
     const { document } = this.load();
     return document.deletedIds.includes(id) || document.resources.some((item) => item.id === id);
   }
+  deletedIds(): ReadonlySet<string> {
+    return new Set(this.load().document.deletedIds);
+  }
   isDeleted(id: string): boolean {
     return this.load().document.deletedIds.includes(id);
   }

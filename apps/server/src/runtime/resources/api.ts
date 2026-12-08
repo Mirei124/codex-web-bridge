@@ -33,7 +33,9 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
     const allowed = path.startsWith("/resources/skills")
       ? path.endsWith("/edit")
         ? ["expectedRevision", "name", "sourceRoot"]
-        : ["id", "name", "sourceRoot"]
+        : path.endsWith("/remove")
+          ? ["agentIds"]
+          : ["id", "name", "sourceRoot"]
       : path.startsWith("/agents/")
         ? ["expectedRevision", "resourceIds"]
         : path.endsWith("/edit")
@@ -111,6 +113,11 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
     },
     async () => service.resources.nativeDiscovery(),
   );
+  app.post<{ Params: { id: string } }>(
+    "/resources/native-discovery/skills/:id/restore",
+    { preValidation: noQueryOrBody, schema: { params: object({ id }, ["id"]) } },
+    async (request) => service.resources.restoreDiscoveredSkill(request.params.id),
+  );
   const skillFields = { name: fields.name, sourceRoot: { type: "string", minLength: 1, maxLength: 8192 } };
   app.get("/resources/skills", async () => service.resources.listSkills());
   app.post<{ Body: Record<string, unknown> }>(
@@ -135,6 +142,29 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
       },
     },
     async (request) => service.resources.editSkill(request.params.id, request.body),
+  );
+  app.post<{ Params: { id: string }; Body: { agentIds: string[] } }>(
+    "/resources/skills/:id/remove",
+    {
+      schema: {
+        params: object({ id }, ["id"]),
+        body: object(
+          {
+            agentIds: {
+              type: "array",
+              uniqueItems: true,
+              maxItems: 10000,
+              items: { type: "string", pattern: "^[a-zA-Z0-9_-]{1,100}$" },
+            },
+          },
+          ["agentIds"],
+        ),
+      },
+    },
+    async (request) => {
+      service.resources.removeSkill(request.params.id, request.body.agentIds);
+      return { deleted: true };
+    },
   );
   app.delete<{ Params: { id: string } }>(
     "/resources/skills/:id",

@@ -29,6 +29,7 @@ export type ResourceBridge = Pick<
   | "chooseSkillDirectory"
   | "createSkillResource"
   | "updateSkillResource"
+  | "restoreDiscoveredSkill"
   | "deleteSkillResource"
   | "createMcpResource"
   | "updateMcpResource"
@@ -164,6 +165,7 @@ export class ResourceClient extends IntentStore<State> {
     agents: new Map(),
   };
   private read = 0;
+  private restorePending = new Set<string>();
   private lifecycle = 0;
   private sourceReads = new Map<string, number>();
   private agentReads = new Map<string, number>();
@@ -413,12 +415,29 @@ export class ResourceClient extends IntentStore<State> {
       if (knownResourceRejection(error)) void this.refresh();
     }
   }
-  async remove(id: string) {
+  async restoreDiscoveredSkill(id: string) {
+    if (this.restorePending.has(id)) return;
+    this.restorePending.add(id);
+    try {
+      await this.bridge.restoreDiscoveredSkill(id);
+      await this.refresh();
+    } catch (error) {
+      await this.refresh();
+      this.update({ error: errorMessage(error, "恢复结果待核对，请重新读取资源库。") });
+    } finally {
+      this.restorePending.delete(id);
+    }
+  }
+  async skillRemovalImpact(id: string, agents: readonly { id: string; name?: string }[]) {
+    const selections = await Promise.all(agents.map((agent) => this.bridge.agentResources(agent.id)));
+    return agents.filter((_, index) => selections[index]?.resourceIds.includes(id));
+  }
+  async remove(id: string, agentIds?: readonly string[]) {
     const draft = this.state.drafts.get(id);
     if (!draft?.revision || intentBlocked(draft.busy, draft.unknown)) return;
     this.draft({ ...draft, busy: true, error: undefined });
     try {
-      if (draft.kind === "skill") await this.bridge.deleteSkillResource(id);
+      if (draft.kind === "skill") await this.bridge.deleteSkillResource(agentIds === undefined ? id : { id, agentIds });
       else await this.bridge.deleteMcpResource(id);
       this.read++;
       const drafts = new Map(this.state.drafts);
@@ -431,6 +450,7 @@ export class ResourceClient extends IntentStore<State> {
         skills: this.state.skills.filter((item) => item.id !== id),
         mcp: this.state.mcp.filter((item) => item.id !== id),
       });
+      if (draft.kind === "skill" && this.state.discovery?.initialized) await this.refresh();
     } catch (error) {
       this.draft({
         ...draft,

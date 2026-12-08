@@ -1,5 +1,5 @@
 import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { MarkdownContent } from "../components/markdown-content";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
@@ -9,6 +9,7 @@ import { McpImportSection } from "./resources/mcp-import";
 import type { McpImportIntent } from "./resources/mcp-import-client";
 import type { Agent } from "@cwb/runtime-core";
 import type { AgentDocumentsClient } from "./agent-documents/client";
+import { copyMessage } from "./traces/message-actions";
 import { AgentPromptLibrary } from "./resources/agent-prompts";
 export function ResourcesPage({
   client,
@@ -19,6 +20,7 @@ export function ResourcesPage({
   instanceId,
   agents,
   documents,
+  openSkillFolder,
 }: {
   client: ResourceClient;
   ready: boolean;
@@ -28,6 +30,7 @@ export function ResourcesPage({
   instanceId?: string;
   agents?: readonly Agent[];
   documents?: AgentDocumentsClient;
+  openSkillFolder?: (id: string) => Promise<void>;
 }) {
   const Heading = headingLevel === 1 ? "h1" : "h2",
     Subheading = headingLevel === 1 ? "h2" : "h3";
@@ -107,8 +110,19 @@ export function ResourcesPage({
                     invalid: "定义无效，未导入",
                     "missing-variable": "缺少环境变量，未导入",
                     disabled: "原生配置已停用，未导入",
+                    ignored: "已忽略此发现来源",
                   }[item.outcome]
                 }
+                {item.source === "skills" && item.outcome === "ignored" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!ready}
+                    onClick={() => void client.restoreDiscoveredSkill(item.id)}
+                  >
+                    恢复发现
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -193,6 +207,7 @@ export function ResourcesPage({
                 client={client}
                 draft={draft}
                 summary={summary}
+                agents={agents ?? []}
                 ready={ready}
                 headingLevel={headingLevel === 1 ? 2 : 3}
               />
@@ -212,6 +227,13 @@ export function ResourcesPage({
                       读取最新来源
                     </Button>
                   </header>
+                  {summary?.kind === "skill" && (
+                    <SkillFolderAction
+                      key={summary.id}
+                      path={summary.sourceRoot}
+                      open={openSkillFolder && ready ? () => openSkillFolder(summary.id) : undefined}
+                    />
+                  )}
                   {state.loadingSources.has(draft.id) ? (
                     <p role="status">正在读取来源…</p>
                   ) : state.sourceErrors.get(draft.id) ? (
@@ -229,6 +251,7 @@ export function ResourcesPage({
                               {source.files.length} 个文件 · {Math.ceil(source.bytes / 1024)} KiB
                             </span>
                           </div>
+                          <p>{source.description}</p>
                           <p className="source-path">{source.sourceRoot}</p>
                           {source.canonicalRoot !== source.sourceRoot && (
                             <p className="muted source-path">当前指向：{source.canonicalRoot}</p>
@@ -266,6 +289,30 @@ export function ResourcesPage({
         </div>
       </div>
     </section>
+  );
+}
+
+function SkillFolderAction({ path, open }: { path: string; open?: () => Promise<void> }) {
+  const [feedback, setFeedback] = useState("");
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={async () => {
+          try {
+            if (open) await open();
+            else await copyMessage(path);
+            setFeedback(open ? "已打开文件夹。" : "已复制设备路径。");
+          } catch {
+            setFeedback(open ? "无法打开来源目录。" : "无法复制，请手动选择目录路径。");
+          }
+        }}
+      >
+        {open ? "打开文件夹" : "复制设备路径"}
+      </Button>
+      {feedback && <p role="status">{feedback}</p>}
+    </>
   );
 }
 

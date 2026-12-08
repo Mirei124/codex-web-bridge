@@ -1,3 +1,4 @@
+import { hasLocalSkillDirectoryAccess } from "@cwb/desktop-contracts";
 import { ExecutionOptionsArchives } from "./features/execution-preferences/archives";
 import {
   lazy,
@@ -352,7 +353,15 @@ export function WorkbenchContent({
       ) : mode === "knowledge" ? (
         <KnowledgePage ready={ready} onServiceCheck={() => void refresh()} />
       ) : mode === "resources" ? (
-        <ResourcesPage ready={ready} agents={snapshot?.agents ?? []} />
+        <ResourcesPage
+          ready={ready}
+          agents={snapshot?.agents ?? []}
+          openSkillFolder={
+            clientKind === "electron" && hasLocalSkillDirectoryAccess(shell.desktop)
+              ? (id) => bridge.openSkillFolder(id)
+              : undefined
+          }
+        />
       ) : mode === "authorizations" && snapshot ? (
         <AuthorizationPage
           remoteConflicts={Object.values(devices.workspaces).flatMap(({ target, snapshot }) =>

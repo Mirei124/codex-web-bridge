@@ -48,6 +48,8 @@ export class ResourceService {
   }
   initializeNative(home: string, environment: Readonly<NodeJS.ProcessEnv>) {
     this.assertWritable();
+    const deleted = this.skills.deletedIds();
+    if (deleted.size) for (const agent of this.runtime.agents()) this.normalizeSkillSelection(agent.id, deleted);
     this.discovery ??= new NativeResourceDiscoveryService(
       this.store.directory,
       home,
@@ -60,6 +62,12 @@ export class ResourceService {
   nativeDiscovery() {
     this.assertWritable();
     return this.discovery?.refresh() ?? { initialized: false, sources: [], items: [] };
+  }
+  restoreDiscoveredSkill(id: string) {
+    this.assertWritable();
+    if (!this.discovery) throw new ResourceError("此设备尚未初始化原生资源发现。", 409);
+    this.discovery.restoreSkill(id);
+    return { restored: true as const };
   }
   listSkills() {
     if (this.discovery) this.nativeDiscovery();
@@ -137,7 +145,17 @@ export class ResourceService {
   }
   selection(agentId: string): AgentResourceSelection {
     if (!this.runtime.agents().some((agent) => agent.id === agentId)) throw new ResourceError("Agent 不存在。", 404);
-    return this.runtime.agentResources(agentId);
+    return this.normalizeSkillSelection(agentId);
+  }
+  private normalizeSkillSelection(agentId: string, deleted?: ReadonlySet<string>): AgentResourceSelection {
+    const current = this.runtime.agentResources(agentId);
+    if (!current.resourceIds.length) return current;
+    const tombstones = deleted ?? this.skills.deletedIds();
+    const resourceIds = current.resourceIds.filter((id) => !tombstones.has(id));
+    if (resourceIds.length === current.resourceIds.length) return current;
+    if (!this.write(() => this.runtime.saveAgentResources(agentId, current.revision, resourceIds)))
+      throw new ResourceError("Agent 资源清单已变化，请重新读取。", 409);
+    return { agentId, revision: current.revision + 1, resourceIds };
   }
   select(agentId: string, expectedRevision: number, ids: readonly string[]) {
     this.assertWritable();
@@ -284,18 +302,36 @@ export class ResourceService {
   inspectSkill(id: string) {
     return readSkillSource(this.skills.resolve(id).sourceRoot).inspection;
   }
-  removeSkill(id: string): void {
+  removeSkill(id: string, expectedAgentIds?: readonly string[]): void {
     this.assertWritable();
-    this.skills.remove(id, () => {
+    if (expectedAgentIds !== undefined) {
+      const deleted = this.skills.isDeleted(id);
+      if (!deleted) this.skills.resolve(id);
+      const affected = this.runtime
+        .agents()
+        .filter((agent) => this.runtime.agentResources(agent.id).resourceIds.includes(id))
+        .map((agent) => agent.id);
+      if (deleted && affected.length === 0) return;
       if (
-        this.runtime.resourceBound(id) ||
-        this.runtime
-          .executions()
-          .some(
-            (e) => e.resources?.some((r) => r.id === id) && !["completed", "failed", "cancelled"].includes(e.status),
-          )
+        affected.length !== expectedAgentIds.length ||
+        !affected.every((agentId) => expectedAgentIds.includes(agentId))
       )
-        throw new ResourceError("Skill 仍被 Agent 或未完成执行引用，不能删除。", 409);
+        throw new ResourceError("受影响 Agent 已变化，请重新核对后删除。", 409);
+      this.assertNoLiveSkillUse(id);
+      this.write(() => this.runtime.removeResourceBindings(id, () => this.skills.remove(id, () => {})));
+      return;
+    }
+    this.skills.remove(id, () => {
+      if (this.runtime.resourceBound(id)) throw new ResourceError("Skill 仍被 Agent 引用，请先确认移除影响。", 409);
+      this.assertNoLiveSkillUse(id);
     });
+  }
+  private assertNoLiveSkillUse(id: string) {
+    if (
+      this.runtime
+        .executions()
+        .some((e) => e.resources?.some((r) => r.id === id) && !["completed", "failed", "cancelled"].includes(e.status))
+    )
+      throw new ResourceError("Skill 仍被未完成执行引用，请等待执行结束后移除。", 409);
   }
 }

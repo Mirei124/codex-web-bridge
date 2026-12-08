@@ -159,6 +159,7 @@ export const remoteActions = [
   "deliverGroup",
   "createSkill",
   "updateSkill",
+  "restoreDiscoveredSkill",
   "removeSkill",
   "createMcp",
   "updateMcp",

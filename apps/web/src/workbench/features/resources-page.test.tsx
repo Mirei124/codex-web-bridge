@@ -124,3 +124,31 @@ describe("real resource management forms", () => {
     expect(bridge.selectAgentResources).toHaveBeenCalledTimes(1);
   });
 });
+
+it("shows original Skill metadata and Agent removal impact before submitting", async () => {
+  const { bridge } = makeBridge();
+  const client = new ResourceClient(bridge);
+  const sourceRoot = "/device/skill";
+  bridge.skillResources.mockResolvedValue([{ id: "skill", name: "登记标签", kind: "skill", revision: 1, sourceRoot }]);
+  bridge.skillSource.mockResolvedValue({
+    sourceRoot,
+    canonicalRoot: sourceRoot,
+    hash: "hash",
+    nativeName: "original-skill",
+    description: "原始简介",
+    markdown: "正文",
+    files: [],
+    directories: [],
+    bytes: 0,
+  });
+  bridge.agentResources.mockResolvedValue({ agentId: "a", revision: 1, resourceIds: ["skill"] });
+  render(<ResourcesPage client={client} ready agents={[{ id: "a", name: "受影响助理", engine: "codex" }]} />);
+  fireEvent.click(await screen.findByRole("button", { name: /登记标签/ }));
+  expect(await screen.findByText("原始简介")).toBeVisible();
+  expect(screen.getByRole("button", { name: "复制设备路径" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "删除登记" }));
+  expect(await screen.findByText("受影响助理")).toBeVisible();
+  expect(bridge.deleteSkillResource).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认删除登记" }));
+  await waitFor(() => expect(bridge.deleteSkillResource).toHaveBeenCalledWith({ id: "skill", agentIds: ["a"] }));
+});

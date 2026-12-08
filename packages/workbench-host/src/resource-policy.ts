@@ -1,5 +1,5 @@
 import type { McpResourceInput, McpResourceUpdate, SkillResourceInput, SkillResourceUpdate } from "@cwb/runtime-core";
-import { engineConfigurationId } from "./bridge-policy.js";
+import { engineConfigurationId, executionId } from "./bridge-policy.js";
 class InvalidResourceRequest extends Error {
   readonly statusCode = 400;
 }
@@ -129,4 +129,15 @@ export function resourceSelectionInput(value: unknown) {
     expectedRevision: revision(input.expectedRevision, 0),
     resourceIds: input.resourceIds.map(engineConfigurationId),
   };
+}
+
+export function skillRemovalInput(value: unknown): { id: string; agentIds: string[] } {
+  const input = object(value, ["id", "agentIds"]);
+  if (
+    !Array.isArray(input.agentIds) ||
+    input.agentIds.length > 10000 ||
+    new Set(input.agentIds).size !== input.agentIds.length
+  )
+    throw new InvalidResourceRequest("受影响 Agent 清单无效。");
+  return { id: engineConfigurationId(input.id), agentIds: input.agentIds.map(executionId) };
 }

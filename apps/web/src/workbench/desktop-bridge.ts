@@ -55,9 +55,11 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
 
     chooseSkillDirectory: (...args) => unwrap(wire.chooseSkillDirectory(...args)),
     skillResources: (...args) => unwrap(wire.skillResources(...args)),
+    openSkillFolder: (...args) => unwrap(wire.openSkillFolder(...args)),
     skillSource: (...args) => unwrap(wire.skillSource(...args)),
     createSkillResource: (...args) => unwrap(wire.createSkillResource(...args)),
     updateSkillResource: (...args) => unwrap(wire.updateSkillResource(...args)),
+    restoreDiscoveredSkill: (...args) => unwrap(wire.restoreDiscoveredSkill(...args)),
     deleteSkillResource: (...args) => unwrap(wire.deleteSkillResource(...args)),
     chooseNativeMcpFile: (...args) => unwrap(wire.chooseNativeMcpFile(...args)),
     previewNativeMcpImport: (...args) => unwrap(wire.previewNativeMcpImport(...args)),

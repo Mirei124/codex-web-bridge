@@ -9,7 +9,7 @@ import type { SkillResourceStore } from "./skill-store.js";
 import type { McpResourceStore } from "./mcp-store.js";
 
 type Source = NativeResourceSource | "skills";
-type Outcome = "registered" | "existing" | "unsupported" | "invalid" | "missing-variable" | "disabled";
+type Outcome = "registered" | "existing" | "unsupported" | "invalid" | "missing-variable" | "disabled" | "ignored";
 export interface NativeResourceDiscovery {
   readonly initialized: boolean;
   readonly sources: readonly { source: Source; state: "available" | "missing" | "unreadable" | "limit" }[];
@@ -20,15 +20,22 @@ interface Ledger {
   initialized: boolean;
   sources: NativeResourceDiscovery["sources"];
   items: NativeResourceDiscovery["items"];
+  skillReplacements?: Record<string, string>;
 }
 const sources = ["skills", "codex", "claude"],
-  outcomes = ["registered", "existing", "unsupported", "invalid", "missing-variable", "disabled"];
+  outcomes = ["registered", "existing", "unsupported", "invalid", "missing-variable", "disabled", "ignored"];
 function valid(value: unknown): value is Ledger {
   return (
     record(value) &&
     value.version === 1 &&
     typeof value.initialized === "boolean" &&
-    Object.keys(value).every((key) => ["version", "initialized", "sources", "items"].includes(key)) &&
+    Object.keys(value).every((key) =>
+      ["version", "initialized", "sources", "items", "skillReplacements"].includes(key),
+    ) &&
+    (value.skillReplacements === undefined ||
+      (record(value.skillReplacements) &&
+        Object.entries(value.skillReplacements).length <= 200 &&
+        Object.entries(value.skillReplacements).every(([source, id]) => resourceId(source) && resourceId(id)))) &&
     Array.isArray(value.sources) &&
     value.sources.length <= 3 &&
     value.sources.every(
@@ -121,8 +128,29 @@ export class NativeResourceDiscoveryService {
     if (!isAbsolute(home)) throw new ResourceError("资源发现需要执行用户的绝对 home 目录。");
     this.file = new PrivateResourceFile(directory, "native-resource-discovery.json", valid);
   }
+  private load() {
+    return this.file.load(() => ({ version: 1, initialized: false, sources: [], items: [] }));
+  }
+  restoreSkill(ignoredId: string): NativeResourceDiscovery {
+    this.refresh();
+    const { document, hash } = this.load();
+    if (!document.items.some((item) => item.source === "skills" && item.id === ignoredId && item.outcome === "ignored"))
+      throw new ResourceError("该发现来源已变化，请重新读取资源库。", 409);
+    const sourceId =
+      Object.entries(document.skillReplacements ?? {}).find(([, id]) => id === ignoredId)?.[0] ?? ignoredId;
+    const replacement = nativeResourceId("skills", sourceId, ignoredId);
+    this.file.save(
+      {
+        ...document,
+        items: document.items.filter((item) => item.id !== ignoredId),
+        skillReplacements: { ...document.skillReplacements, [sourceId]: replacement },
+      },
+      hash,
+    );
+    return this.refresh();
+  }
   refresh(): NativeResourceDiscovery {
-    const loaded = this.file.load(() => ({ version: 1, initialized: false, sources: [], items: [] })),
+    const loaded = this.load(),
       previous = loaded.document;
     const items = new Map(previous.items.map((item) => [item.id, item])),
       status = new Map(previous.sources.map((item) => [item.source, item]));
@@ -148,19 +176,30 @@ export class NativeResourceDiscoveryService {
         registeredPaths = new Set(this.skills.list().map((item) => item.sourceRoot));
       for (const [index, name] of names.sort().entries()) {
         const path = join(skillPath, name),
-          id = nativeResourceId("skills", skillPath, name),
+          sourceId = nativeResourceId("skills", skillPath, name),
+          id = previous.skillReplacements?.[sourceId] ?? sourceId,
           old = items.get(id);
         if (!old && [...items.values()].filter((item) => item.source === "skills").length >= 200) {
           status.set("skills", { source: "skills", state: "limit" });
           break;
         }
-        if (this.skills.hasIdentity(id)) continue;
+        if (this.skills.isDeleted(id)) {
+          items.set(id, { source: "skills", ordinal: index + 1, id, outcome: "ignored" });
+          continue;
+        }
+        if (this.skills.hasIdentity(id)) {
+          if (!old) items.set(id, { source: "skills", ordinal: index + 1, id, outcome: "registered" });
+          continue;
+        }
         // A manually registered reference already covers this original directory.
         if (registeredPaths.has(path)) {
           items.set(id, { source: "skills", ordinal: index + 1, id, outcome: "existing" });
           continue;
         }
-        if (old?.outcome === "existing" || old?.outcome === "registered") continue;
+        if (old?.outcome === "existing" || old?.outcome === "ignored") {
+          items.set(id, { source: "skills", ordinal: index + 1, id, outcome: "ignored" });
+          continue;
+        }
         try {
           const source = readSkillSource(path, budget).inspection;
           this.skills.save({ id, revision: 1, kind: "skill", name: source.nativeName, sourceRoot: path });
@@ -209,7 +248,7 @@ export class NativeResourceDiscoveryService {
           });
         }
       }
-    const next: Ledger = { version: 1, initialized: true, sources: [...status.values()], items: [...items.values()] };
+    const next: Ledger = { ...previous, initialized: true, sources: [...status.values()], items: [...items.values()] };
     if (JSON.stringify(next) !== JSON.stringify(previous)) this.file.save(next, loaded.hash);
     return { initialized: next.initialized, sources: next.sources, items: next.items };
   }

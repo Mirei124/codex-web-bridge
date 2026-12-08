@@ -74,6 +74,13 @@ export interface DesktopState {
   serviceOnline?: boolean;
   remoteRecoveryOnly?: boolean;
 }
+/** Attached Server locality is proven by its authenticated local browser provider. */
+export function hasLocalSkillDirectoryAccess(state: DesktopState): boolean {
+  return (
+    state.status === "ready" &&
+    (state.ownership === "owned" || (state.ownership === "attached" && state.browserControl === "native"))
+  );
+}
 export interface NativeResponse {
   attempt: number;
   nativeTurnId: string;
@@ -148,10 +155,12 @@ export interface DesktopBridge
 
   chooseSkillDirectory(): Promise<string | undefined>;
   skillResources(): Promise<SkillResourceSummary[]>;
+  openSkillFolder(id: string): Promise<void>;
   skillSource(id: string): Promise<SkillSourceInspection>;
   createSkillResource(input: SkillResourceInput): Promise<SkillResourceSummary>;
   updateSkillResource(input: SkillResourceUpdate): Promise<SkillResourceSummary>;
-  deleteSkillResource(id: string): Promise<void>;
+  restoreDiscoveredSkill(id: string): Promise<void>;
+  deleteSkillResource(input: string | { id: string; agentIds: readonly string[] }): Promise<void>;
   chooseNativeMcpFile(source: import("@cwb/runtime-core").NativeMcpSource): Promise<string | undefined>;
   previewNativeMcpImport(input: {
     source: import("@cwb/runtime-core").NativeMcpSource;
