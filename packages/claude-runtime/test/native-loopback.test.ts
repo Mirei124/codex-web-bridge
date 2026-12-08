@@ -122,21 +122,23 @@ it.skipIf(!enabled).each(["api-key", "bearer"] as const)(
           },
         }),
       );
-      const start = (id: string, cwd: string): ReturnType<typeof adapter.start> => {
+      const start = (id: string, conversationId = "c"): ReturnType<typeof adapter.start> => {
+        const isOriginal = conversationId === "c";
+        const promptText = isOriginal ? "CWB_FROZEN_NATIVE_PROMPT" : "CWB_REVISED_NATIVE_PROMPT";
         const request: EngineStartRequest = {
           execution: {
             id,
-            conversationId: "c",
+            conversationId,
             agentId: "a",
             status: "running",
             attempts: 1,
             input: "Return only the fixture marker without tools",
           },
           conversation: {
-            id: "c",
+            id: conversationId,
             agentId: "a",
-            cwd,
-            promptSnapshot: { text: "CWB_FROZEN_NATIVE_PROMPT", hash: "snapshot" },
+            cwd: isOriginal ? cwd1 : cwd2,
+            promptSnapshot: { text: promptText, hash: isOriginal ? "original" : "revised" },
           },
           emitOutput: () => {},
         };
@@ -144,27 +146,37 @@ it.skipIf(!enabled).each(["api-key", "bearer"] as const)(
         running.push(run);
         return run;
       };
-      expect(await start("first", cwd1).completion).toEqual({ output: "CWB_CLAUDE_NATIVE_OK [REDACTED]" });
+      expect(await start("first").completion).toEqual({ output: "CWB_CLAUDE_NATIVE_OK [REDACTED]" });
       const nativeId = sessions.get("c");
-      expect(await start("second", cwd2).completion).toEqual({ output: "CWB_CLAUDE_NATIVE_OK [REDACTED]" });
+      expect(nativeId).toEqual(expect.any(String));
+      expect(await start("second").completion).toEqual({ output: "CWB_CLAUDE_NATIVE_OK [REDACTED]" });
       expect(sessions.get("c")).toBe(nativeId);
-      expect(requests).toHaveLength(2);
+      expect(await start("third", "other").completion).toEqual({ output: "CWB_CLAUDE_NATIVE_OK [REDACTED]" });
+      expect(sessions.get("other")).toEqual(expect.any(String));
+      expect(sessions.get("other")).not.toBe(nativeId);
+      expect(requests).toHaveLength(3);
       expect(requests[0]!.body.messages).toHaveLength(1);
       expect(requests[1]!.body.messages).toHaveLength(3);
+      expect(requests[2]!.body.messages).toHaveLength(1);
+      for (const entry of requests.slice(0, 2)) {
+        expect(JSON.stringify(entry.body.system)).toContain("CWB_FROZEN_NATIVE_PROMPT");
+        expect(JSON.stringify(entry.body.system)).not.toContain("CWB_REVISED_NATIVE_PROMPT");
+      }
+      expect(JSON.stringify(requests[2]!.body.system)).toContain("CWB_REVISED_NATIVE_PROMPT");
+      expect(JSON.stringify(requests[2]!.body.system)).not.toContain("CWB_FROZEN_NATIVE_PROMPT");
       for (const entry of requests) {
         expect(entry.key).toBe(authenticationKind === "api-key" ? "fixture-native-key" : undefined);
         expect(entry.authorization).toBe(authenticationKind === "bearer" ? "Bearer fixture-native-key" : undefined);
-        expect(JSON.stringify(entry.body.system)).toContain("CWB_FROZEN_NATIVE_PROMPT");
         expect(JSON.stringify(entry.body)).not.toContain("CWB_FORBIDDEN");
         expect(entry.body.tools.some((tool: { name: string }) => ["Skill", "poison"].includes(tool.name))).toBe(false);
       }
       await expect(access(marker)).rejects.toThrow();
       hold = true;
-      const cancelled = start("cancelled", cwd2);
-      await vi.waitFor(() => expect(requests).toHaveLength(3));
+      const cancelled = start("cancelled");
+      await vi.waitFor(() => expect(requests).toHaveLength(4));
       await cancelled.cancel();
       expect(await cancelled.completion).toEqual({ cancelled: true });
-      expect(turns).toHaveLength(3);
+      expect(turns).toHaveLength(4);
     } finally {
       for (const run of running) await run.cancel();
       server.closeAllConnections();

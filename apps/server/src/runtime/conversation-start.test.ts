@@ -110,6 +110,29 @@ it("atomically starts with Server defaults and receipt never reinterprets or rep
   expect(f.starts).toHaveBeenCalledTimes(1);
   expect(f.service.conversationStartReceipt("missing")).toEqual({ state: "not_found" });
 });
+it("freezes the saved Markdown at first send and keeps it for subsequent turns in that conversation", async () => {
+  const f = await setup();
+  const originalText = "# Original\n\n- First instruction\n";
+  const updatedText = "# Revised\n\n- New instruction\n";
+  const original = f.service.saveAgentDocument("a", "prompt", f.service.agentDocuments("a").prompt.hash, originalText);
+  const start = (payload: typeof input) =>
+    f.app.inject({ method: "POST", url: "/conversation-starts", headers: f.headers, payload });
+  expect((await start(input)).statusCode).toBe(200);
+  await vi.waitFor(() => expect(f.store.execution(input.executionId)?.status).toBe("completed"));
+
+  f.service.saveAgentDocument("a", "prompt", original.hash, updatedText);
+  f.service.submit({ id: "follow-up", conversationId: input.conversationId, input: "Follow up" });
+  await vi.waitFor(() => expect(f.store.execution("follow-up")?.status).toBe("completed"));
+
+  const next = { ...input, id: "start-2", conversationId: "conversation-2", executionId: "execution-2" };
+  expect((await start(next)).statusCode).toBe(200);
+  await vi.waitFor(() => expect(f.store.execution(next.executionId)?.status).toBe("completed"));
+  expect(f.starts.mock.calls.map(([request]) => request.conversation.promptSnapshot.text)).toEqual([
+    originalText,
+    originalText,
+    updatedText,
+  ]);
+});
 it("rolls back receipt, conversation and queue together before any core scheduling on insert failure", async () => {
   const f = await setup();
   vi.spyOn(f.store, "createExecution").mockImplementationOnce(() => {

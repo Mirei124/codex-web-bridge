@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline";
+import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 const mode = process.argv[2] ?? "complete";
@@ -98,6 +99,7 @@ input.on("line", (line) => {
     developerInstructions = rpc.params.developerInstructions;
     hasBaseOverride = Object.hasOwn(rpc.params, "baseInstructions");
     if (rpc.params.threadId) threadId = rpc.params.threadId;
+    else if (mode === "directory") threadId = randomUUID();
     result(rpc.id, { thread: { id: threadId } });
   }
   if (rpc.method === "turn/start") {

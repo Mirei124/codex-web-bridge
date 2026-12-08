@@ -109,9 +109,9 @@ async function setup(
   runtime.registerEngine(adapter);
   runtime.createAgent({ id: "a", engine: "codex" });
   runtime.createConversation({ id: "c", agentId: "a", cwd, ...(promptSnapshot ? { promptSnapshot } : {}) });
-  const submit = (id: string) => {
+  const submit = (id: string, conversationId = "c") => {
     submitted.push({ runtime, id });
-    return runtime.submit({ id, conversationId: "c", input: "fixture" });
+    return runtime.submit({ id, conversationId, input: "fixture" });
   };
   return {
     adapter,
@@ -227,20 +227,33 @@ describe("local Codex subprocess adapter (controlled fixture, no model)", () => 
     expect(saved).toEqual(["native-thread", "native-thread"]);
   });
 
-  it("keeps the native thread when an idle conversation changes directory and sends explicit turn cwd", async () => {
-    const { runtime, submit, saved } = await setup("directory");
+  it("keeps the native thread and explicit turn cwd until a separate conversation starts in another directory", async () => {
+    const { runtime, submit, saved, cwd } = await setup("directory");
     submit("first");
     await vi.waitFor(() => expect(runtime.getExecution("first").status).toBe("completed"));
+    const firstThread = saved[0];
+    expect(firstThread).toEqual(expect.any(String));
     const nextDirectory = await mkdtemp(join(tmpdir(), "cwb-directory-next-"));
     directories.push(nextDirectory);
-    runtime.changeDirectory("c", nextDirectory);
+    expect(() => runtime.changeDirectory("c", nextDirectory)).toThrow("会话工作目录已固定");
     submit("second");
     await vi.waitFor(() => expect(runtime.getExecution("second").status).toBe("completed"));
     expect(JSON.parse(runtime.getExecution("second").output!)).toEqual({
-      threadId: "native-thread",
+      threadId: firstThread,
+      cwd,
+    });
+    expect(saved).toEqual([firstThread, firstThread]);
+
+    runtime.createConversation({ id: "other", agentId: "a", cwd: nextDirectory });
+    submit("third", "other");
+    await vi.waitFor(() => expect(runtime.getExecution("third").status).toBe("completed"));
+    const newThread = saved[2];
+    expect(newThread).toEqual(expect.any(String));
+    expect(newThread).not.toBe(firstThread);
+    expect(JSON.parse(runtime.getExecution("third").output!)).toEqual({
+      threadId: newThread,
       cwd: nextDirectory,
     });
-    expect(saved).toEqual(["native-thread", "native-thread"]);
   });
 
   it("steers only the exact active attempt/turn and preserves the original input", async () => {
