@@ -1,13 +1,19 @@
 import { DevicesClient } from "./devices/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Workbench } from "../Workbench";
 import { DevicesPage } from "./devices-page";
 import { RemoteWorkspace } from "./devices/workspace";
 import { RemoteProfileForm } from "./devices/profile-form";
 import { DirectoryPicker } from "./devices/directory-picker";
 import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../test-bridge";
-import type { RemoteHost, RemoteState, RemoteMutation, RemoteDirectoryListing } from "@cwb/runtime-core";
+import type {
+  EngineConfigurationSummary,
+  RemoteHost,
+  RemoteState,
+  RemoteMutation,
+  RemoteDirectoryListing,
+} from "@cwb/runtime-core";
 const target = { hostId: "host", instanceId: "instance" };
 const host: RemoteHost = {
   id: "host",
@@ -373,6 +379,82 @@ it("targets a requested offline device's connection page without automatically s
   expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
   expect(bridge.startRemoteHost).not.toHaveBeenCalled();
+});
+
+it("shows separate CLI and model status on the real device details before opening a Worker workspace", async () => {
+  const { bridge } = fixture();
+  const profile: EngineConfigurationSummary = {
+    id: "shared-test-id",
+    engine: "codex",
+    name: "主端配置",
+    model: "primary-model",
+    endpointOrigin: "https://fixture.test",
+    authentication: "none",
+    revision: 2,
+  };
+  const mainTime = "2026-12-06T12:00:00.000Z";
+  const workerTime = "2026-12-07T12:00:00.000Z";
+  bridge.engineConfigurations.mockResolvedValue([profile]);
+  bridge.remoteEngineConfigurations.mockResolvedValue([
+    { ...profile, name: "Worker 配置", model: "worker-model" },
+    { ...profile, id: "untested", name: "未测试配置", model: "untested-model", engine: "claude" },
+  ]);
+  bridge.engineDiagnostics.mockImplementation(async ({ target, command }) => ({
+    programs: [
+      {
+        engine: "codex",
+        available: true,
+        path: command?.kind === "program" && command.path ? command.path : target ? "/worker/codex" : "/primary/codex",
+        version: target ? "2.3.4" : "1.2.3",
+      },
+      { engine: "claude", available: false },
+    ],
+    modelChecks: [
+      {
+        requestId: "prior-check",
+        configurationId: profile.id,
+        status: target ? "failed" : "passed",
+        revision: target ? 1 : 2,
+        startedAt: target ? workerTime : mainTime,
+      },
+    ],
+  }));
+
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "设备" }));
+  expect(await screen.findByText("/primary/codex")).toBeVisible();
+  expect(screen.getByText("1.2.3")).toBeVisible();
+  expect(screen.getByText("不可用")).toBeVisible();
+  expect(await screen.findByText("配置已保存 · primary-model · 修订 2")).toBeVisible();
+  expect(screen.getByText(`上次真实模型测试 · 已验证 · ${new Date(mainTime).toLocaleString()}`)).toBeVisible();
+
+  fireEvent.click(await screen.findByRole("button", { name: /工作设备/ }));
+  expect(await screen.findByText("/worker/codex")).toBeVisible();
+  expect(screen.getByText("2.3.4")).toBeVisible();
+  expect(await screen.findByText("配置已保存 · worker-model · 修订 2")).toBeVisible();
+  expect(screen.getByText(/旧修订 1，当前修订尚未验证/)).toHaveTextContent(
+    `测试失败 · ${new Date(workerTime).toLocaleString()}`,
+  );
+  expect(screen.getByText(/尚无真实模型测试记录/)).toBeVisible();
+  const workerSummary = within(screen.getByRole("region", { name: "引擎配置与模型测试" }));
+  expect(workerSummary.queryByText(/primary-model/)).not.toBeInTheDocument();
+  expect(bridge.remoteEngineConfigurations).toHaveBeenCalledWith(target);
+  expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
+
+  const form = within(screen.getByRole("form", { name: "Codex 程序设置" }));
+  fireEvent.click(form.getByRole("button", { name: "重新检测" }));
+  await waitFor(() => expect(form.getByLabelText("指定绝对可执行路径")).toBeEnabled());
+  fireEvent.change(form.getByLabelText("指定绝对可执行路径"), { target: { value: "relative" } });
+  expect(form.getByRole("button", { name: "检测并使用此路径" })).toBeDisabled();
+  fireEvent.change(form.getByLabelText("指定绝对可执行路径"), { target: { value: "/custom/worker/codex" } });
+  fireEvent.click(form.getByRole("button", { name: "检测并使用此路径" }));
+  expect(await screen.findByText("/custom/worker/codex")).toBeVisible();
+  expect(bridge.engineDiagnostics.mock.calls.map(([input]) => input)).toEqual([
+    {},
+    { target },
+    { target, command: { kind: "program", engine: "codex" } },
+    { target, command: { kind: "program", engine: "codex", path: "/custom/worker/codex" } },
+  ]);
 });
 
 it("registers only the selected launch mode from the real Workbench and invalidates previews when it changes", async () => {

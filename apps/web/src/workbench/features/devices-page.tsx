@@ -348,13 +348,15 @@ export function DevicesPage({
                   {readingWorkspace ? "正在读取工作区…" : workspaceOpen ? "设备连接与记录" : "打开远端工作区"}
                 </Button>
               </header>
-              {!workspaceOpen && connected && workspace && (
+              {!workspaceOpen && remote?.phase === "connected" && remote.runtime && (
                 <EnginePrograms
-                  key={workspace.target.instanceId}
+                  key={`${host.id}:${remote.runtime.instanceId}`}
                   bridge={client.bridge}
                   ready={active && writable}
-                  target={workspace.target}
-                  onChanged={() => void client.refresh(workspace.target).catch(() => {})}
+                  target={{ hostId: host.id, instanceId: remote.runtime.instanceId }}
+                  onChanged={
+                    workspace && connected ? () => void client.refresh(workspace.target).catch(() => {}) : undefined
+                  }
                 />
               )}
               {!workspaceOpen ? (

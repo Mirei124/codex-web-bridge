@@ -3,6 +3,7 @@ import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
 import type {
   EngineDiagnosticCommand,
   EngineDiagnostics,
+  EngineModelCheck,
   EngineProgram,
   EngineConfigurationSummary,
 } from "@cwb/runtime-core";
@@ -72,7 +73,7 @@ export function EnginePrograms({
   target,
   onChanged,
 }: {
-  bridge: DiagnosticBridge;
+  bridge: DiagnosticBridge & Pick<DesktopBridge, "engineConfigurations" | "remoteEngineConfigurations">;
   ready: boolean;
   target?: RemoteTarget;
   onChanged?: () => void;
@@ -128,6 +129,7 @@ export function EnginePrograms({
           </div>
         </form>
       ))}
+      <DeviceModelStatus bridge={bridge} ready={ready} target={target} checks={value?.modelChecks} />
       {error && (
         <Button type="button" variant="ghost" disabled={!ready || busy} onClick={() => void run()}>
           读取当前状态
@@ -138,6 +140,91 @@ export function EnginePrograms({
 }
 
 const results = { running: "正在验证", passed: "已验证", failed: "测试失败", unknown: "结果未确认" };
+
+function modelCheckStatus(check: EngineModelCheck | undefined, revision: number) {
+  if (!check) return "尚无真实模型测试记录。";
+  const previous = check.revision === revision ? "" : ` · 旧修订 ${check.revision}，当前修订尚未验证`;
+  return `${results[check.status]} · ${new Date(check.startedAt).toLocaleString()}${previous}`;
+}
+
+function DeviceModelStatus({
+  bridge,
+  ready,
+  target,
+  checks,
+}: {
+  bridge: Pick<DesktopBridge, "engineConfigurations" | "remoteEngineConfigurations">;
+  ready: boolean;
+  target?: RemoteTarget;
+  checks?: EngineModelCheck[];
+}) {
+  const [profiles, setProfiles] = useState<EngineConfigurationSummary[]>();
+  const [error, setError] = useState<string>();
+  const [reload, setReload] = useState(0);
+  const hostId = target?.hostId;
+  const instanceId = target?.instanceId;
+  useEffect(() => {
+    setProfiles(undefined);
+    setError(undefined);
+    if (!ready) return;
+    let live = true;
+    const read =
+      hostId && instanceId ? bridge.remoteEngineConfigurations({ hostId, instanceId }) : bridge.engineConfigurations();
+    void read.then(
+      (profiles) => {
+        if (live) setProfiles(profiles);
+      },
+      (failure) => {
+        if (live) setError(errorMessage(failure, "未能读取此设备的引擎配置。"));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [bridge, ready, hostId, instanceId, reload]);
+
+  if (!ready) return null;
+  return (
+    <section aria-label="引擎配置与模型测试">
+      <h3>引擎配置与模型测试</h3>
+      {error ? (
+        <>
+          <p role="alert">{error}</p>
+          <Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)}>
+            重新读取配置
+          </Button>
+        </>
+      ) : !profiles ? (
+        <p role="status">正在读取已保存的引擎配置…</p>
+      ) : profiles.length === 0 ? (
+        <p>此设备尚未保存引擎配置。</p>
+      ) : (
+        <dl>
+          {profiles.map((profile) => (
+            <div key={profile.id}>
+              <dt>
+                {profile.name} · {profile.engine === "codex" ? "Codex" : "Claude"}
+              </dt>
+              <dd>
+                配置已保存 · {profile.model} · 修订 {profile.revision}
+              </dd>
+              <dd>
+                上次真实模型测试 ·{" "}
+                {checks
+                  ? modelCheckStatus(
+                      checks.find((check) => check.configurationId === profile.id),
+                      profile.revision,
+                    )
+                  : "尚未读取结果"}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+}
+
 export function EngineModelVerification({
   bridge,
   ready,
@@ -162,7 +249,6 @@ export function EngineModelVerification({
   );
   const [readMissing, setReadMissing] = useState(false);
   const last = value?.modelChecks.find(({ configurationId }) => configurationId === profile.id);
-  const current = last?.revision === profile.revision;
   const hasRunning = !!value?.modelChecks.some((check) => check.status === "running");
   useEffect(() => {
     if (unconfirmed && value?.modelChecks.some((check) => check.requestId === unconfirmed)) updatePending();
@@ -196,11 +282,7 @@ export function EngineModelVerification({
       <p>
         配置已保存 · {profile.model} · 修订 {profile.revision}
       </p>
-      <p role="status">
-        {last
-          ? `${results[last.status]} · ${new Date(last.startedAt).toLocaleString()}${current ? "" : ` · 旧修订 ${last.revision}，当前修订尚未验证`}`
-          : "尚无真实模型测试记录。"}
-      </p>
+      <p role="status">{modelCheckStatus(last, profile.revision)}</p>
       {error && <p role="alert">{error}</p>}
       {unconfirmed && <p role="status">本次提交结果未确认。请先核对原测试，避免再次计费。</p>}
       {confirmationRevision === profile.revision ? (

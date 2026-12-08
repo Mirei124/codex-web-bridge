@@ -21,7 +21,17 @@ it("only reads on mount and runs explicit version and manual path requests on th
     modelChecks: [],
   }));
   const target = { hostId: "worker", instanceId: "instance" };
-  render(<EnginePrograms bridge={{ engineDiagnostics }} target={target} ready />);
+  render(
+    <EnginePrograms
+      bridge={{
+        engineDiagnostics,
+        engineConfigurations: async () => [],
+        remoteEngineConfigurations: async () => [],
+      }}
+      target={target}
+      ready
+    />,
+  );
   expect(await screen.findByText("1.2.3")).toBeVisible();
   expect(engineDiagnostics.mock.calls).toEqual([[{ target }]]);
   const form = screen.getByRole("form", { name: "Codex 程序设置" });

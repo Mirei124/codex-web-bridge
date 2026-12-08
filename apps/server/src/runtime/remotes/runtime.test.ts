@@ -1132,8 +1132,8 @@ it("previews and confirms remote Claude Bearer using the public origin and no pr
   expect(publicData).not.toContain(secret);
   expect(publicData).not.toContain("/private/route");
 });
-it("uses the connected worker for fixed CLI diagnosis and a selected absolute path", async () => {
-  const { manager, hostId, instanceId, root, service } = await setup();
+it("uses the connected worker for fixed CLI diagnostics, manual paths and saved model history", async () => {
+  const { manager, hostId, instanceId, root, service, store } = await setup();
   const path = join(root, "worker-claude");
   await writeFile(path, '#!/bin/sh\n[ "$1" = --version ] || exit 1\nprintf "claude 1.2.3\\n"\n');
   await chmod(path, 0o700);
@@ -1151,6 +1151,30 @@ it("uses the connected worker for fixed CLI diagnosis and a selected absolute pa
   });
   expect(response.modelChecks).toEqual([]);
   expect(service.engineDiagnostics.executable("claude")).toBe(path);
+  const configuration = service.engineConfigurations.create(
+    {
+      id: randomUUID(),
+      name: "Worker profile",
+      model: "fixture-model",
+      baseUrl: "https://example.test",
+      authentication: { kind: "api-key", key: "fixture-only" },
+    },
+    "claude",
+  );
+  const history = {
+    requestId: randomUUID(),
+    configurationId: configuration.id,
+    revision: configuration.revision,
+    startedAt: "2026-12-07T12:00:00.000Z",
+    status: "failed" as const,
+  };
+  store.saveEngineModelCheck(history);
+  expect(await manager.runtimeProfiles(hostId, instanceId)).toMatchObject([
+    { id: configuration.id, revision: configuration.revision, engine: "claude", name: "Worker profile" },
+  ]);
+  expect((await manager.runtimeEngineDiagnostics(hostId, instanceId)).modelChecks).toEqual([history]);
+  const rechecked = await manager.runtimeEngineDiagnostics(hostId, instanceId, { kind: "program", engine: "claude" });
+  expect(rechecked.modelChecks).toEqual([history]);
 });
 it("routes a scoped remote copy to the new profile and returns its single Agent binding", async () => {
   const { manager, service, hostId, instanceId } = await setup();
