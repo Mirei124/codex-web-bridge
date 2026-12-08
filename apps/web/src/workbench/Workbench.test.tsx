@@ -658,3 +658,74 @@ it("opens cwd-local files from the primary Workbench and preserves its preview t
   expect(screen.getByRole("heading", { name: "child/ignored.txt" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "文件内容" })).toBeNull();
 });
+
+it("adds cwd path references from the tree and @ search only after a choice, then sends the edited draft", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const left = { ...conversation, cwd: "/repo/left" };
+  const right = { ...left, id: "right", title: "右侧草稿", cwd: "/repo/right" };
+  const f = makeBridge({ ...emptySnapshot(), agents: [agent], conversations: [left, right] });
+  const scope = (id: string) => ({
+    conversationId: id,
+    cwd: id === "c" ? left.cwd : right.cwd,
+    root: id === "c" ? left.cwd : right.cwd,
+    scopeId: (id === "c" ? "a" : "b").repeat(64),
+  });
+  f.bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
+  f.bridge.workspaceScope.mockImplementation(async ({ conversationId }) => scope(conversationId));
+  f.bridge.workspaceTree.mockImplementation(async ({ conversationId }) => ({
+    scope: scope(conversationId),
+    path: "",
+    parent: null,
+    entries: [{ path: "reports", name: "reports", kind: "directory" }],
+  }));
+  f.bridge.workspaceSearchPaths.mockImplementation(async ({ conversationId, query }) => ({
+    scope: scope(conversationId),
+    partial: false,
+    entries: query === "needle" ? [{ path: "inner/needle file.md", kind: "file" }] : [],
+  }));
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
+  fireEvent.click(await screen.findByRole("button", { name: "文件" }));
+  const referenceMenu = await screen.findByRole("button", { name: "引用路径 reports" });
+  fireEvent.click(referenceMenu);
+  expect(screen.getByRole("button", { name: "添加路径引用" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("同设备目标会话"), { target: { value: "right" } });
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  fireEvent.click(referenceMenu);
+  expect(screen.getByLabelText("同设备目标会话")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("同设备目标会话"), { target: { value: "right" } });
+  fireEvent.click(screen.getByRole("button", { name: "添加路径引用" }));
+  expect(screen.getByText("路径已加入「右侧草稿」草稿。")).toBeVisible();
+  expect(f.bridge.workspaceFile).not.toHaveBeenCalled();
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+
+  fireEvent.click(await screen.findByRole("button", { name: "右侧草稿" }));
+  const message = await screen.findByRole("textbox", { name: "消息" });
+  await waitFor(() => expect(message).toBeEnabled());
+  const referencedDir = screen.getByRole("button", { name: "移除路径引用 /repo/left/reports" });
+  expect(referencedDir).toBeVisible();
+  fireEvent.change(message, { target: { value: "查看 @needle" } });
+  const found = await screen.findByRole("button", { name: "文件 · /repo/right/inner/needle file.md" });
+  expect(f.bridge.workspaceSearchPaths).toHaveBeenLastCalledWith({
+    conversationId: "right",
+    scopeId: scope("right").scopeId,
+    query: "needle",
+  });
+  fireEvent.keyDown(message, { key: "Enter" });
+  expect(found).toHaveFocus();
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+  fireEvent.click(found);
+  expect(message).toHaveValue("查看 ");
+  fireEvent.click(screen.getByRole("button", { name: "移除路径引用 /repo/right/inner/needle file.md" }));
+  expect(screen.queryByRole("button", { name: /移除路径引用.*needle/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "发送" }));
+  await waitFor(() =>
+    expect(f.bridge.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: "right",
+        input: '查看 \n\n路径引用（执行设备上的绝对路径，按 JSON 字符串表示）\n- 目录 "/repo/left/reports"',
+      }),
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("list", { name: "消息路径引用" })).toBeNull());
+});

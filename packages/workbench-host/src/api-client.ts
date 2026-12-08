@@ -1061,6 +1061,11 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
       this.workspacePath(input, "/tree", { scopeId: input.scopeId, path: input.path, cursor: input.cursor }),
     );
   }
+  workspaceSearchPaths(
+    input: Parameters<DesktopBridge["workspaceSearchPaths"]>[0],
+  ): ReturnType<DesktopBridge["workspaceSearchPaths"]> {
+    return this.call("GET", this.workspacePath(input, "/paths", { scopeId: input.scopeId, query: input.query }));
+  }
   workspaceFile(input: Parameters<DesktopBridge["workspaceFile"]>[0]): ReturnType<DesktopBridge["workspaceFile"]> {
     return this.call("GET", this.workspacePath(input, "/file", { scopeId: input.scopeId, path: input.path }));
   }

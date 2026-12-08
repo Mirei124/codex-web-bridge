@@ -1,0 +1,66 @@
+import { useId, useState } from "react";
+import type { Conversation } from "@cwb/runtime-core";
+import { Button } from "../../components/ui/button";
+import type { PathReference } from "./paths";
+
+export interface PathReferenceTargets {
+  conversations: readonly Conversation[];
+  add(conversationId: string, reference: PathReference): boolean;
+}
+
+export function TreeReferenceChoice({
+  reference,
+  targets,
+  close,
+  added,
+}: {
+  reference: PathReference;
+  targets: PathReferenceTargets;
+  close(): void;
+  added(conversation: Conversation): void;
+}) {
+  const id = useId();
+  const [chosenId, setChosenId] = useState("");
+  const [failed, setFailed] = useState(false);
+  const candidates = targets.conversations.filter((value) => !value.purpose);
+  const chosen = candidates.length === 1 ? candidates[0] : candidates.find((value) => value.id === chosenId);
+  return (
+    <div className="path-reference-choice" role="group" aria-label="添加路径引用到会话">
+      <p>
+        {reference.kind === "directory" ? "目录" : "文件"} · {reference.path}
+      </p>
+      {candidates.length > 1 ? (
+        <>
+          <label htmlFor={id}>同设备目标会话</label>
+          <select id={id} value={chosenId} onChange={(event) => setChosenId(event.target.value)}>
+            <option value="">请选择会话</option>
+            {candidates.map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.title ?? candidate.id} · {candidate.cwd}
+              </option>
+            ))}
+          </select>
+        </>
+      ) : chosen ? (
+        <p>目标会话 · {chosen.title ?? chosen.id}</p>
+      ) : (
+        <p>此设备没有可用的普通会话。</p>
+      )}
+      {failed && <p role="alert">目标设备或会话已经变化，请重新选择。</p>}
+      <Button
+        type="button"
+        size="sm"
+        disabled={!chosen}
+        onClick={() => {
+          if (chosen && targets.add(chosen.id, reference)) added(chosen);
+          else setFailed(true);
+        }}
+      >
+        添加路径引用
+      </Button>
+      <Button type="button" size="sm" variant="ghost" onClick={close}>
+        取消
+      </Button>
+    </div>
+  );
+}

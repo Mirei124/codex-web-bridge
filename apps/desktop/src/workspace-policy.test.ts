@@ -41,3 +41,21 @@ it("keeps tool-event cursors bounded and rejects nonmetadata query capabilities 
   ])
     expect(() => workspaceInput("workspaceEvents", input)).toThrowError(expect.objectContaining({ statusCode: 400 }));
 });
+
+it("allows only bounded literal search text in a captured workspace path search", () => {
+  expect(workspaceInput("workspaceSearchPaths", { ...target, query: "", remote })).toEqual({
+    ...target,
+    query: "",
+    remote,
+  });
+  for (const input of [
+    { ...target },
+    { ...target, query: "a".repeat(257) },
+    { ...target, query: "a\0b" },
+    { ...target, query: "name", root: "/other" },
+  ]) {
+    expect(() => workspaceInput("workspaceSearchPaths", input)).toThrowError(
+      expect.objectContaining({ statusCode: 400 }),
+    );
+  }
+});

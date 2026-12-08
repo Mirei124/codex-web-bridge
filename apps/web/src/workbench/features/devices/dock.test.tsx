@@ -557,3 +557,58 @@ it("pins Worker files by worktree and compares two fixed tabs through a real spl
     expect(f.bridge.workspaceGitStatus).toHaveBeenLastCalledWith(expect.objectContaining({ gitScope: "conversation" })),
   );
 });
+
+it("uses the selected Worker for path search and for a cross-cwd draft in the same Worker", async () => {
+  const f = fixture();
+  const scope = (id: string) => ({
+    conversationId: id,
+    cwd: `/${id}`,
+    root: `/${id}`,
+    scopeId: (id === "one" ? "1" : "2").repeat(64),
+  });
+  f.bridge.workspaceScope.mockImplementation(async ({ conversationId }) => scope(conversationId));
+  f.bridge.workspaceTree.mockImplementation(async ({ conversationId }) => ({
+    scope: scope(conversationId),
+    path: "",
+    parent: null,
+    entries: [{ name: "directory", path: "directory", kind: "directory" }],
+  }));
+  f.bridge.workspaceSearchPaths.mockImplementation(async ({ conversationId }) => ({
+    scope: scope(conversationId),
+    entries: [{ path: "hidden-nesting/needle", kind: "file" }],
+    partial: false,
+  }));
+  f.choose("one");
+  await screen.findByRole("heading", { name: "One" });
+  fireEvent.click(screen.getByRole("button", { name: "文件" }));
+  fireEvent.click(await screen.findByRole("button", { name: "引用路径 directory" }));
+  fireEvent.change(screen.getByLabelText("同设备目标会话"), { target: { value: "two" } });
+  fireEvent.click(screen.getByRole("button", { name: "添加路径引用" }));
+  f.choose("two");
+  const box = await screen.findByRole("textbox", { name: "消息" });
+  await waitFor(() => expect(box).toBeEnabled());
+  expect(screen.getByRole("button", { name: "移除路径引用 /one/directory" })).toBeVisible();
+  fireEvent.change(box, { target: { value: "@needle" } });
+  fireEvent.click(await screen.findByRole("button", { name: "文件 · /two/hidden-nesting/needle" }));
+  expect(f.bridge.workspaceSearchPaths).toHaveBeenCalledWith({
+    conversationId: "two",
+    query: "needle",
+    scopeId: scope("two").scopeId,
+    remote: f.props.workspace.target,
+  });
+  expect(box).toHaveValue("");
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "发送" }));
+  await waitFor(() =>
+    expect(f.bridge.sendRemoteMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ...f.props.workspace.target,
+        execution: expect.objectContaining({
+          conversationId: "two",
+          input:
+            '路径引用（执行设备上的绝对路径，按 JSON 字符串表示）\n- 目录 "/one/directory"\n- 文件 "/two/hidden-nesting/needle"',
+        }),
+      }),
+    ),
+  );
+});

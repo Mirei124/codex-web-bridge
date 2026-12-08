@@ -34,7 +34,7 @@ function PrimaryDockSession({
       selectedConversationId={shell.conversation?.id}
       onSelect={(conversationId) => shell.navigate({ kind: "conversation", conversationId })}
       onCloseConversation={(conversationId) => {
-        if (shell.desktop.status === "failed") quickClient.setSourceMessage(instanceId, conversationId, "");
+        if (shell.desktop.status === "failed") quickClient.clearSourceMessage(instanceId, conversationId);
       }}
       renderPanel={(panel, active, controls, open) =>
         panel.kind === "conversation" ? (

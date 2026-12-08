@@ -43,7 +43,7 @@ export function RemoteConversationDock({
             undefined,
             primaryInstanceId,
           );
-          quick.setSourceMessage(draftInstanceId, conversationId, "");
+          quick.clearSourceMessage(draftInstanceId, conversationId);
         }}
         renderPanel={(panel, active, controls, open) =>
           panel.kind === "conversation" ? (

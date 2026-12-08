@@ -101,6 +101,13 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
+    workspaceSearchPaths: vi.fn(
+      async (
+        _input: Parameters<DesktopBridge["workspaceSearchPaths"]>[0],
+      ): ReturnType<DesktopBridge["workspaceSearchPaths"]> => {
+        throw new Error("not configured");
+      },
+    ),
     workspaceTree: vi.fn(
       async (_input: Parameters<DesktopBridge["workspaceTree"]>[0]): ReturnType<DesktopBridge["workspaceTree"]> => {
         throw new Error("not configured");

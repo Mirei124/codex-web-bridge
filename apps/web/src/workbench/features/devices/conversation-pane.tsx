@@ -1,3 +1,4 @@
+import { searchPathReferences } from "../path-references/paths";
 import { ConversationProjectMenu } from "../projects/conversation-project-menu";
 import { randomId } from "../../random-id";
 import { continueRemoteConfiguration } from "../pending/remote-continue";
@@ -5,7 +6,7 @@ import { workerPendingSource } from "../pending/target";
 import { respondToRemoteRequest } from "../pending/remote-response";
 import { AgentPauseNotice } from "../agent-pause";
 import { assertRemoteSnapshot, beforeRemoteDispatch } from "./source-scope";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
 import { ConversationTools } from "../conversation-tools";
 import { ConversationView } from "../conversation";
@@ -74,6 +75,11 @@ export function RemoteConversationPane({
       <T,>(work: () => Promise<T>) =>
         registry.read(origin, work),
     [registry, origin],
+  );
+  const searchPaths = useCallback(
+    (query: string, current: () => boolean) =>
+      read(() => searchPathReferences(client.bridge, { conversationId, remote: target }, query, current)),
+    [client, read, conversationId, target, source.epoch],
   );
   const traceSource = useMemo(
     () =>
@@ -202,6 +208,13 @@ export function RemoteConversationPane({
               />
             )
           }
+          pathReferences={{
+            search: active && availability.ready ? searchPaths : undefined,
+            values: adapter.quick.messageDraft(adapter.draftInstanceId, conversation.id).references,
+            add: (reference, text) =>
+              adapter.quick.addSourceReference(adapter.draftInstanceId, conversation.id, reference, text),
+            remove: (path) => adapter.quick.removeSourceReference(adapter.draftInstanceId, conversation.id, path),
+          }}
           draft={{
             text: adapter.quick.messageDraft(adapter.draftInstanceId, conversation.id).text,
             set: (value) => {

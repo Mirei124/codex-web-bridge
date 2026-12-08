@@ -21,7 +21,7 @@ export function PrimaryWorkspacePane({
   panel: PrimaryPanel;
   open: OpenDockPanel;
 }) {
-  const { conversationPanes } = useWorkbenchClients();
+  const { conversationPanes, quickClient } = useWorkbenchClients();
   const activityBridge = useMemo(
     () => ({
       ...bridge,
@@ -69,6 +69,17 @@ export function PrimaryWorkspacePane({
         fixedPath={panel.filePath}
         onPinFile={(path) => open("files", path)}
         ready={ready}
+        referenceTargets={
+          ready && snapshot
+            ? {
+                conversations: snapshot.conversations,
+                add: (conversationId, reference) =>
+                  ready &&
+                  snapshot.conversations.some((value) => value.id === conversationId && !value.purpose) &&
+                  quickClient.addSourceReference(instanceId, conversationId, reference),
+              }
+            : undefined
+        }
         onSelectTab={open}
         activity={
           <ActivityPanel

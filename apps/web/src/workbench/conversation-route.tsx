@@ -1,9 +1,10 @@
+import { searchPathReferences } from "./features/path-references/paths";
 import { ConversationProjectMenu } from "./features/projects/conversation-project-menu";
 import { primaryPendingSource } from "./features/pending/target";
 import { AgentPauseNotice } from "./features/agent-pause";
 import { knownIntentRejection } from "./store/intent-store";
 import { ConversationExecutionOptions, useExecutionOptions } from "./features/execution-preferences/control";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useAgentBinding } from "./use-workbench-session";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
@@ -70,6 +71,11 @@ export function PrimaryConversationPane({
     conversation?.id,
     agent?.engine,
     conversation?.executionPreferences,
+  );
+  const searchPaths = useCallback(
+    (query: string, current: () => boolean) =>
+      conversationPanes.runPrimary(instanceId, () => searchPathReferences(bridge, { conversationId }, query, current)),
+    [bridge, conversationPanes, instanceId, conversationId],
   );
   if (!agent || !conversation)
     return <p role="status">{ready ? "此普通会话不可用。" : "原执行来源尚未连接，保留此标签。"}</p>;
@@ -144,6 +150,12 @@ export function PrimaryConversationPane({
           traceSource={traceSource}
           traceReady={ready && active}
           pending={requests}
+          pathReferences={{
+            search: ready && active ? searchPaths : undefined,
+            values: quickClient.messageDraft(instanceId, conversation.id).references,
+            add: (reference, text) => quickClient.addSourceReference(instanceId, conversation.id, reference, text),
+            remove: (path) => quickClient.removeSourceReference(instanceId, conversation.id, path),
+          }}
           draft={{
             text: quickClient.messageDraft(instanceId, conversation.id).text,
             set: (value) => {

@@ -2,6 +2,7 @@ import type {
   WorkspaceScope,
   WorkspaceEvents,
   WorkspaceTree,
+  WorkspacePathSearch,
   WorkspaceFile,
   WorkspaceGitStatus,
   WorkspaceGitScope,
@@ -22,6 +23,7 @@ export interface WorkspaceDesktopBridge {
   workspaceEvents(input: WorkspaceReadTarget & { after: number; limit?: number }): Promise<WorkspaceEvents>;
   workspaceScope(input: WorkspaceTarget): Promise<WorkspaceScope>;
   workspaceTree(input: WorkspaceReadTarget & { path?: string; cursor?: string }): Promise<WorkspaceTree>;
+  workspaceSearchPaths(input: WorkspaceReadTarget & { query: string }): Promise<WorkspacePathSearch>;
   workspaceFile(input: WorkspaceReadTarget & { path: string }): Promise<WorkspaceFile>;
   workspaceGitStatus(input: WorkspaceGitReadTarget): Promise<WorkspaceGitStatus>;
   workspaceGitHistory(input: WorkspaceGitReadTarget & { offset?: number }): Promise<WorkspaceGitHistory>;

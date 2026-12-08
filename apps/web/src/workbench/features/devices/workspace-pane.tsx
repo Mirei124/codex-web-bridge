@@ -86,6 +86,22 @@ export function RemoteWorkspacePane({
         fixedPath={panel.filePath}
         onPinFile={(path) => open("files", path)}
         ready={availability.ready}
+        referenceTargets={
+          availability.ready
+            ? {
+                conversations: snapshot.conversations,
+                add: (conversationId, reference) => {
+                  if (
+                    !remotePaneAvailability(source).ready ||
+                    !snapshot.conversations.some((value) => value.id === conversationId && !value.purpose)
+                  )
+                    return false;
+                  const { quick, draftInstanceId } = client.quickAdapter(target, undefined, origin.primaryInstanceId);
+                  return quick.addSourceReference(draftInstanceId, conversationId, reference);
+                },
+              }
+            : undefined
+        }
         onSelectTab={open}
         activity={
           <ActivityPanel

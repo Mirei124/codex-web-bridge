@@ -30,6 +30,7 @@ export function registerWorkspaceApi(app: FastifyInstance, service: WorkspaceSer
   type Query = {
     scopeId: string;
     gitScope?: WorkspaceGitScope;
+    query?: string;
     after?: number;
     limit?: number;
     path?: string;
@@ -58,6 +59,9 @@ export function registerWorkspaceApi(app: FastifyInstance, service: WorkspaceSer
   );
   route("/tree", { path, cursor: { type: "string", maxLength: 16000 } }, [], (id, q) =>
     service.tree(id, q.scopeId, q.path, q.cursor),
+  );
+  route("/paths", { query: { type: "string", maxLength: 256 } }, ["query"], (id, q) =>
+    service.searchPaths(id, q.scopeId, q.query!),
   );
   route("/file", { path }, ["path"], (id, q) => service.file(id, q.scopeId, q.path!));
   route("/git", { gitScope }, [], (id, q) => service.status(id, q.scopeId, q.gitScope));

@@ -9,7 +9,7 @@ import type {
   WorkspaceEvents,
 } from "@cwb/runtime-core";
 import { RuntimeServiceError } from "../service-errors.js";
-import { workspaceFile, workspaceTree } from "./files.js";
+import { searchWorkspacePaths, workspaceFile, workspaceTree } from "./files.js";
 import { WorkspaceGit } from "./git.js";
 export class WorkspaceService {
   private closed = false;
@@ -95,6 +95,9 @@ export class WorkspaceService {
   }
   tree(id: string, scopeId: string, path = "", cursor?: string) {
     return this.read(id, scopeId, (scope) => workspaceTree(scope, path, cursor));
+  }
+  searchPaths(id: string, scopeId: string, query: string) {
+    return this.read(id, scopeId, (scope) => searchWorkspacePaths(scope, query));
   }
   file(id: string, scopeId: string, path: string) {
     return this.read(id, scopeId, (scope) => workspaceFile(scope, path));

@@ -170,3 +170,21 @@ it.each(["accepted", "rejected", "unknown"] as const)(
     }
   },
 );
+
+it("retains a later path edit when an acknowledgement proves the original reference", async () => {
+  const f = setup();
+  const original = { kind: "directory" as const, path: "/original path" };
+  const later = { kind: "file" as const, path: "/new file" };
+  f.quick.addSourceReference("a", "c", original, "");
+  const ack = deferred<StoredExecution>();
+  vi.mocked(f.transport.send).mockReturnValue(ack.promise);
+  const sent = f.client.submit("send");
+  const request = f.client.getState().pending!.request;
+  expect(request.input).toContain('- 目录 "/original path"');
+  f.quick.removeSourceReference("a", "c", original.path);
+  f.quick.addSourceReference("a", "c", later);
+  ack.resolve({ ...request, agentId: "agent", status: "queued", attempts: 0 });
+  await sent;
+  expect(f.quick.messageDraft("a", "c").references).toEqual([later]);
+  expect(f.client.getState().pending).toBeUndefined();
+});

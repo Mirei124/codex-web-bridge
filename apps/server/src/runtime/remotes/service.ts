@@ -1157,6 +1157,9 @@ export class RemoteHostService {
   workspaceTree(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
     return this.workspaceRead(hostId, instanceId, id, "tree", query);
   }
+  workspaceSearchPaths(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
+    return this.workspaceRead(hostId, instanceId, id, "paths", query);
+  }
   workspaceFile(hostId: string, instanceId: string, id: string, query: WorkspaceQuery) {
     return this.workspaceRead(hostId, instanceId, id, "file", query);
   }

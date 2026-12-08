@@ -536,6 +536,40 @@ it("forwards only conversation-bound workspace reads and rejects foreign scopes/
   ).rejects.toMatchObject({ statusCode: 409 });
   expect(() => f.manager.workspaceScope(f.hostId, randomUUID(), "c")).toThrow();
 });
+it("searches paths and queues an absolute reference only on the selected Worker instance", async () => {
+  const f = await setup();
+  f.service.createAgent({ id: "reference-agent", engine: "codex" });
+  configureFixtureAgent(f.service, "reference-agent");
+  f.service.setAgentPaused("reference-agent", true);
+  const left = join(f.directory, "left"),
+    right = join(f.directory, "right");
+  await mkdir(join(left, "nested"), { recursive: true });
+  await mkdir(right);
+  await writeFile(join(left, "nested/needle"), "left contents stay on Worker");
+  await writeFile(join(right, "needle"), "right");
+  f.service.createConversation({ id: "left", agentId: "reference-agent", cwd: left });
+  f.service.createConversation({ id: "right", agentId: "reference-agent", cwd: right });
+  const scope = await f.manager.workspaceScope(f.hostId, f.instanceId, "left"),
+    query = { scopeId: scope.scopeId, query: "needle" };
+  expect(await f.manager.workspaceSearchPaths(f.hostId, f.instanceId, "left", query)).toEqual({
+    scope,
+    entries: [{ path: "nested/needle", kind: "file" }],
+    partial: false,
+  });
+  await expect(f.manager.workspaceSearchPaths(f.hostId, f.instanceId, "right", query)).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  expect(() => f.manager.workspaceSearchPaths(f.hostId, randomUUID(), "left", query)).toThrow();
+  const id = randomUUID();
+  const input = `查看目录\n\n路径引用（执行设备上的绝对路径，按 JSON 字符串表示）\n- 目录 ${JSON.stringify(join(left, "nested"))}`;
+  const sent = await f.manager.mutateRuntime(f.hostId, f.instanceId, id, "sendMessage", {
+    execution: { id, conversationId: "right", input },
+  });
+  expect(sent.result).toMatchObject({ id, conversationId: "right", input, status: "queued" });
+  expect(f.store.executions().find((entry) => entry.id === id)?.input).toBe(input);
+  expect(f.store.conversation("right")?.cwd).toBe(right);
+});
+
 it("journals device-owned Project CAS and default directories, preserving existing conversation cwd and original receipts", async () => {
   const f = await setup(),
     projectId = "project-p",

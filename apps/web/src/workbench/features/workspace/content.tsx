@@ -1,3 +1,5 @@
+import { absoluteReference, type PathReference } from "../path-references/paths";
+import { TreeReferenceChoice, type PathReferenceTargets } from "../path-references/tree-choice";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
 import Input from "@douyinfe/semi-ui/lib/es/input";
@@ -25,6 +27,7 @@ export function WorkspaceContent({
   device,
   fixedPath,
   onPinFile,
+  referenceTargets,
   showRefresh = true,
   activity,
   idle = false,
@@ -38,6 +41,7 @@ export function WorkspaceContent({
   device?: string;
   fixedPath?: string;
   onPinFile?(path: string): void;
+  referenceTargets?: PathReferenceTargets;
   showRefresh?: boolean;
   activity: ReactNode;
   idle?: boolean;
@@ -48,6 +52,12 @@ export function WorkspaceContent({
     prefix = useId();
   const [localFilter, setLocalFilter] = useState("");
   const [showHidden, setShowHidden] = useState(false);
+  const [selectedReference, setSelectedReference] = useState<{ reference: PathReference; scopeId: string }>();
+  const [referenceNotice, setReferenceNotice] = useState<{ path: string; message: string }>();
+  useEffect(() => {
+    setSelectedReference(undefined);
+    setReferenceNotice(undefined);
+  }, [state.scope?.scopeId, client, ready]);
   const controlledFilter = !!filterDraft;
   useEffect(() => {
     if (!controlledFilter) setLocalFilter("");
@@ -179,36 +189,78 @@ export function WorkspaceContent({
                   {state.tree && (
                     <>
                       <ul className="workspace-file-list">
-                        {matchingEntries?.map((entry) => (
-                          <li key={entry.path}>
-                            <Button
-                              htmlType="button"
-                              type="tertiary"
-                              theme="borderless"
-                              size="small"
-                              onClick={() =>
-                                void (entry.kind === "directory"
-                                  ? client.directory(entry.path)
-                                  : client.file(entry.path))
-                              }
-                              onDoubleClick={
-                                entry.kind === "file" && onPinFile ? () => onPinFile(entry.path) : undefined
-                              }
-                              aria-pressed={state.preview?.kind === "file" && state.preview.path === entry.path}
-                            >
-                              <span>{entry.name}</span>
-                              <small>
-                                {entry.kind === "directory"
-                                  ? "目录"
-                                  : entry.kind === "symlink"
-                                    ? "链接"
-                                    : entry.kind === "other"
-                                      ? "特殊文件"
-                                      : ""}
-                              </small>
-                            </Button>
-                          </li>
-                        ))}
+                        {matchingEntries?.map((entry) => {
+                          const scope = state.scope!;
+                          const reference = referenceTargets && absoluteReference(scope, entry);
+                          const expanded =
+                            !!reference &&
+                            selectedReference?.scopeId === scope.scopeId &&
+                            selectedReference.reference.path === reference.path;
+                          return (
+                            <li key={entry.path}>
+                              <div className="workspace-reference-row">
+                                <Button
+                                  htmlType="button"
+                                  type="tertiary"
+                                  theme="borderless"
+                                  size="small"
+                                  onClick={() =>
+                                    void (entry.kind === "directory"
+                                      ? client.directory(entry.path)
+                                      : client.file(entry.path))
+                                  }
+                                  onDoubleClick={
+                                    entry.kind === "file" && onPinFile ? () => onPinFile(entry.path) : undefined
+                                  }
+                                  aria-pressed={state.preview?.kind === "file" && state.preview.path === entry.path}
+                                >
+                                  <span>{entry.name}</span>
+                                  <small>
+                                    {entry.kind === "directory"
+                                      ? "目录"
+                                      : entry.kind === "symlink"
+                                        ? "链接"
+                                        : entry.kind === "other"
+                                          ? "特殊文件"
+                                          : ""}
+                                  </small>
+                                </Button>
+                                {reference && (
+                                  <Button
+                                    htmlType="button"
+                                    size="small"
+                                    theme="borderless"
+                                    aria-label={`引用路径 ${entry.name}`}
+                                    aria-expanded={expanded}
+                                    onClick={() => {
+                                      setReferenceNotice(undefined);
+                                      setSelectedReference(
+                                        expanded ? undefined : { reference, scopeId: scope.scopeId },
+                                      );
+                                    }}
+                                  >
+                                    引用
+                                  </Button>
+                                )}
+                              </div>
+                              {expanded && referenceTargets && (
+                                <TreeReferenceChoice
+                                  reference={reference}
+                                  targets={referenceTargets}
+                                  close={() => setSelectedReference(undefined)}
+                                  added={(target) => {
+                                    setSelectedReference(undefined);
+                                    setReferenceNotice({
+                                      path: entry.path,
+                                      message: `路径已加入「${target.title ?? target.id}」草稿。`,
+                                    });
+                                  }}
+                                />
+                              )}
+                              {referenceNotice?.path === entry.path && <p role="status">{referenceNotice.message}</p>}
+                            </li>
+                          );
+                        })}
                       </ul>
                       {state.tree.entries.length === 0 && <p className="muted">此目录为空。</p>}
                       {state.tree.entries.length > 0 && !matchingEntries?.length && (

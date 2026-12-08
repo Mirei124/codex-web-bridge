@@ -1,3 +1,5 @@
+import { PathMentionResults, PathReferenceBlocks, usePathMention, type PathSearch } from "./path-references/mention";
+import type { PathReference } from "./path-references/paths";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { useSyncExternalStore } from "react";
 import type { ConversationPaneClient } from "./conversation/pane-client";
@@ -47,6 +49,7 @@ export function ConversationView({
   onStartInOtherDirectory,
   onContinueConfiguration,
   draft,
+  pathReferences,
   headingLevel = 1,
   steeringDraft,
   sendErrorResetKey,
@@ -88,6 +91,12 @@ export function ConversationView({
   traceSource?: TraceSource;
   traceReady?: boolean;
   pending?: StoredPendingRequest[];
+  pathReferences?: {
+    search?: PathSearch;
+    values: readonly PathReference[];
+    add(reference: PathReference, text: string): void;
+    remove(path: string): void;
+  };
   draft?: { text: string; set: Dispatch<SetStateAction<string>> };
   steeringDraft?: {
     value?: { id: string; input: string };
@@ -112,6 +121,12 @@ export function ConversationView({
   const [localMessage, setLocalMessage] = useState("");
   const message = draft?.text ?? localMessage;
   const setMessage = draft?.set ?? setLocalMessage;
+  const pathPicker = usePathMention(pathReferences?.search);
+  const hasMessage = !!message.trim() || !!pathReferences?.values.length;
+  const closePathPicker = () => {
+    pathPicker.close();
+    composer.current?.focus({ preventScroll: true });
+  };
   const Heading = headingLevel === 1 ? "h1" : "h2";
   const { run, busy: localBusy, error: localError, clearError } = useAction();
   const submission = useSyncExternalStore(
@@ -293,14 +308,7 @@ export function ConversationView({
         aria-label={accessibleName ? `发送消息 · ${accessibleName}` : "发送消息"}
         onSubmit={(event) => {
           event.preventDefault();
-          if (
-            !message.trim() ||
-            !canSend ||
-            blocked ||
-            executionOptionsBlocked ||
-            unconfirmedSteer ||
-            submissionBlocked
-          )
+          if (!hasMessage || !canSend || blocked || executionOptionsBlocked || unconfirmedSteer || submissionBlocked)
             return;
           if (intentClient) {
             void intentClient.submit("send");
@@ -322,20 +330,49 @@ export function ConversationView({
           name="message"
           rows={2}
           value={message}
-          onChange={(event) => setMessage(event.target.value)}
+          onChange={(event) => {
+            setMessage(event.target.value);
+            pathPicker.update(event.target.value, event.target.selectionStart);
+          }}
           placeholder="描述你想完成的工作…"
           maxLength={1_000_000}
-          required
+          required={!pathReferences?.values.length}
+          aria-controls={pathPicker.match ? `${fieldId}-path-results` : undefined}
           aria-describedby={`${fieldId}-hint`}
           disabled={!offline && (!canSend || blocked)}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            if (pathPicker.match && event.key === "Escape") {
+              event.preventDefault();
+              pathPicker.close();
+              return;
+            }
+            if (pathPicker.match && (event.key === "ArrowDown" || (event.key === "Enter" && !event.shiftKey))) {
+              event.preventDefault();
+              pathPicker.focusFirst();
+              return;
+            }
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
-              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
               event.currentTarget.form?.requestSubmit();
             }
           }}
         />
+        {pathReferences && (
+          <>
+            <PathMentionResults
+              id={`${fieldId}-path-results`}
+              picker={pathPicker}
+              select={(reference, match) => {
+                pathReferences.add(reference, message.slice(0, match.start) + message.slice(match.end));
+                closePathPicker();
+                requestAnimationFrame(() => composer.current?.setSelectionRange(match.start, match.start));
+              }}
+              cancel={closePathPicker}
+            />
+            <PathReferenceBlocks references={pathReferences.values} remove={pathReferences.remove} />
+          </>
+        )}
         {steerAction.error && (
           <p role="alert" className="form-error">
             {steerAction.error}
@@ -361,7 +398,9 @@ export function ConversationView({
                   : "当前引擎暂不能核对未知执行，Agent 仍保持暂停。"
               : offline
                 ? "设备离线，草稿仅保留在当前工作台。重连后请手动发送。"
-                : "Enter 发送，Shift+Enter 换行"}
+                : pathReferences?.search
+                  ? "Enter 发送，Shift+Enter 换行，@ 查找路径"
+                  : "Enter 发送，Shift+Enter 换行"}
           </span>
           {target && canSteer && (
             <Button
@@ -375,7 +414,7 @@ export function ConversationView({
                 !canSend ||
                 blocked ||
                 executionOptionsBlocked ||
-                !message.trim()
+                !hasMessage
               }
               onClick={() => {
                 if (intentClient) {

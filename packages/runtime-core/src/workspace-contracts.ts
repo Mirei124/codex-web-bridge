@@ -12,6 +12,11 @@ export interface WorkspaceTree {
   entries: Array<{ name: string; path: string; kind: "directory" | "file" | "symlink" | "other" }>;
   cursor?: string;
 }
+export interface WorkspacePathSearch {
+  scope: WorkspaceScope;
+  entries: Array<{ path: string; kind: "directory" | "file" }>;
+  partial: boolean;
+}
 export type WorkspaceFile = { scope: WorkspaceScope; path: string; bytes: number; hash: string } & (
   | { kind: "text"; text: string }
   | { kind: "image"; mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"; data: string }

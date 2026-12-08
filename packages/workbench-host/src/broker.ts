@@ -429,6 +429,9 @@ export function createWorkbenchBroker(options: {
   handle("workbench:workspace-events", (value) => host.workspaceEvents(workspaceInput("workspaceEvents", value)));
   handle("workbench:workspace-scope", (value) => host.workspaceScope(workspaceInput("workspaceScope", value)));
   handle("workbench:workspace-tree", (value) => host.workspaceTree(workspaceInput("workspaceTree", value)));
+  handle("workbench:workspace-search-paths", (value) =>
+    host.workspaceSearchPaths(workspaceInput("workspaceSearchPaths", value)),
+  );
   handle("workbench:workspace-file", (value) => host.workspaceFile(workspaceInput("workspaceFile", value)));
   handle("workbench:workspace-git-status", (value) =>
     host.workspaceGitStatus(workspaceInput("workspaceGitStatus", value)),

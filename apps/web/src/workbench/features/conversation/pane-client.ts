@@ -1,3 +1,4 @@
+import { messageWithReferences, type PathReference } from "../path-references/paths";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { IntentStore } from "../../store/intent-store";
@@ -11,6 +12,7 @@ export type PaneIntent =
   | { readonly kind: "steer"; readonly request: PaneSteer; readonly draftRevision: number };
 export interface PaneDraft {
   text: string;
+  references?: readonly PathReference[];
   revision: number;
 }
 export interface PaneTransport {
@@ -106,12 +108,13 @@ export class ConversationPaneClient extends IntentStore<PaneState> {
   async submit(kind: "send" | "steer", target?: Pick<PaneSteer, "executionId" | "attempt" | "nativeTurnId">) {
     if (!this.state.connected || this.state.busy || this.state.pending) return;
     const draft = this.draft.read();
-    if (!draft.text.trim()) return;
-    if (draft.text.length > 1_000_000 || (kind === "steer" && !target)) {
+    const input = messageWithReferences(draft.text, draft.references);
+    if (!input.trim()) return;
+    if (input.length > 1_000_000 || (kind === "steer" && !target)) {
       this.update({ error: "消息或追加目标无效，尚未提交。" });
       return;
     }
-    const base = { id: randomId(), conversationId: this.conversationId, input: draft.text };
+    const base = { id: randomId(), conversationId: this.conversationId, input };
     const intent: PaneIntent =
       kind === "send"
         ? { kind, request: base, draftRevision: draft.revision }

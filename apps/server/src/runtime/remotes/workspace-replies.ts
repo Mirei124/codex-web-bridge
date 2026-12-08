@@ -5,6 +5,7 @@ import type {
   WorkspaceScope,
   WorkspaceEvents,
   WorkspaceTree,
+  WorkspacePathSearch,
   WorkspaceFile,
   WorkspaceGitStatus,
   WorkspaceGitScope,
@@ -17,6 +18,7 @@ export interface WorkspaceReplies {
   events: WorkspaceEvents;
   scope: WorkspaceScope;
   tree: WorkspaceTree;
+  paths: WorkspacePathSearch;
   file: WorkspaceFile;
   status: WorkspaceGitStatus;
   history: WorkspaceGitHistory;
@@ -29,6 +31,7 @@ export interface WorkspaceQuery {
   scopeId?: string;
   gitScope?: WorkspaceGitScope;
   path?: string;
+  query?: string;
   cursor?: string;
   offset?: number;
   commit?: string;
@@ -120,6 +123,22 @@ export function workspaceReply<K extends keyof WorkspaceReplies>(
               ["directory", "file", "symlink", "other"].includes(String(entry.kind)),
           ) &&
           (value.cursor === undefined || string(value.cursor, 16000));
+        break;
+      case "paths":
+        valid =
+          typeof value.partial === "boolean" &&
+          Array.isArray(value.entries) &&
+          value.entries.length <= 40 &&
+          value.entries.every(
+            (entry) =>
+              record(entry) &&
+              string(entry.path) &&
+              entry.path.length > 0 &&
+              !isAbsolute(entry.path) &&
+              !entry.path.includes("\0") &&
+              entry.path.split("/").every((part) => part && part !== "." && part !== "..") &&
+              (entry.kind === "file" || entry.kind === "directory"),
+          );
         break;
       case "file":
         valid =
@@ -231,6 +250,7 @@ export const workspaceSuffixes = {
   scope: "",
   events: "/events",
   tree: "/tree",
+  paths: "/paths",
   file: "/file",
   status: "/git",
   history: "/git/history",

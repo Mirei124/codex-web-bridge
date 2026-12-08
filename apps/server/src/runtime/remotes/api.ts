@@ -498,6 +498,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       { path: { type: "string", maxLength: 4096 }, cursor: { type: "string", maxLength: 16000 } },
       ["scopeId"],
     ],
+    ["/paths", "workspaceSearchPaths", { query: { type: "string", maxLength: 256 } }, ["scopeId", "query"]],
     ["/file", "workspaceFile", { path: { type: "string", minLength: 1, maxLength: 4096 } }, ["scopeId", "path"]],
     ["/git", "workspaceGitStatus", { gitScope }, ["scopeId"]],
     [

@@ -8,6 +8,7 @@ const fields: Record<keyof Inputs, string[]> = {
   workspaceScope: [],
   workspaceEvents: ["after", "limit"],
   workspaceTree: ["path", "cursor"],
+  workspaceSearchPaths: ["query"],
   workspaceFile: ["path"],
   workspaceGitStatus: ["gitScope"],
   workspaceGitHistory: ["offset", "gitScope"],
@@ -76,6 +77,7 @@ export function workspaceInput<K extends keyof Inputs>(kind: K, value: unknown):
     result.after = input.after;
     if (input.limit !== undefined) result.limit = input.limit;
   }
+  if (kind === "workspaceSearchPaths") result.query = text(input.query, 256);
   if (kind === "workspaceTree" && input.path !== undefined) result.path = path(input.path, true);
   if (kind === "workspaceFile" || kind === "workspaceGitDiff") result.path = path(input.path, false);
   if (input.cursor !== undefined) result.cursor = text(input.cursor, 16000);

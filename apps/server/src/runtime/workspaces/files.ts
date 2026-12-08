@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { isAbsolute, relative, resolve, sep, posix } from "node:path";
-import type { WorkspaceFile, WorkspaceScope, WorkspaceTree } from "@cwb/runtime-core";
+import type { WorkspaceFile, WorkspacePathSearch, WorkspaceScope, WorkspaceTree } from "@cwb/runtime-core";
 import { RuntimeServiceError } from "../service-errors.js";
 export const textLimit = 1_048_576,
   imageLimit = 2_097_152;
@@ -156,4 +156,44 @@ export async function workspaceTree(scope: WorkspaceScope, path = "", cursor?: s
         }
       : {}),
   };
+}
+
+/** Read directory entries only, with a fixed traversal budget. Never follow directory links. */
+export async function searchWorkspacePaths(scope: WorkspaceScope, query: string): Promise<WorkspacePathSearch> {
+  if (typeof query !== "string" || query.length > 256 || query.includes("\0"))
+    throw new RuntimeServiceError("路径搜索字词无效。", 400);
+  const term = query.trim().toLowerCase();
+  const showHidden = term.split("/").some((part) => part.startsWith("."));
+  const entries: WorkspacePathSearch["entries"] = [];
+  const pending = [""];
+  let scanned = 0;
+  let partial = false;
+  for (let index = 0; index < pending.length && !partial; index++) {
+    const parent = pending[index]!;
+    const canonical = await scopedPath(scope, parent, true);
+    if (canonical !== resolve(scope.root, parent)) continue;
+    const version = identity(await stat(canonical));
+    for await (const entry of await opendir(canonical)) {
+      if (++scanned > 10_000) {
+        partial = true;
+        break;
+      }
+      if (entry.name.startsWith(".") && (!showHidden || entry.name.toLowerCase() === ".git")) continue;
+      const path = parent ? `${parent}/${entry.name}` : entry.name;
+      if (path.length > 4096) continue;
+      const kind = entry.isDirectory() ? "directory" : entry.isFile() ? "file" : undefined;
+      if (kind && path.toLowerCase().includes(term)) {
+        if (entries.length === 40) {
+          partial = true;
+          break;
+        }
+        entries.push({ path, kind });
+      }
+      if (kind === "directory" && term) pending.push(path);
+    }
+    if (identity(await stat(canonical)) !== version || (await scopedPath(scope, parent, true)) !== canonical)
+      throw new RuntimeServiceError("目录读取期间已变化，请重试。", 409);
+  }
+  entries.sort((a, b) => a.path.localeCompare(b.path));
+  return { scope, entries, partial };
 }

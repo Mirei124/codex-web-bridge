@@ -1,3 +1,4 @@
+import type { PathReference } from "../path-references/paths";
 import {
   sameInitialExecutionPreferences,
   validExecutionPreferences,
@@ -50,9 +51,16 @@ interface State {
   drafts: ReadonlyMap<string, QuickDraft>;
   confirmed: ReadonlyMap<string, ConfirmedStart>;
   messages: ReadonlyMap<string, string>;
+  references: ReadonlyMap<string, readonly PathReference[]>;
   archived: readonly { instanceId: string; draft: QuickDraft }[];
 }
-const initialState = (): State => ({ drafts: new Map(), confirmed: new Map(), messages: new Map(), archived: [] });
+const initialState = (): State => ({
+  drafts: new Map(),
+  confirmed: new Map(),
+  messages: new Map(),
+  references: new Map(),
+  archived: [],
+});
 
 export class QuickConversationClient extends IntentStore<State> {
   protected state = initialState();
@@ -290,23 +298,56 @@ export class QuickConversationClient extends IntentStore<State> {
     const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
     return {
       text: source?.messages.get(conversationId) ?? "",
+      references: source?.references.get(conversationId) ?? [],
       revision: this.messageRevisions.get(instanceId)?.get(conversationId) ?? 0,
     };
   }
-  setSourceMessage(instanceId: string, conversationId: string, text: string) {
+  private editSourceDraft(
+    instanceId: string,
+    conversationId: string,
+    text: string,
+    references: readonly PathReference[],
+  ) {
     const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
     if (!source) return false;
     const revisions = this.messageRevisions.get(instanceId) ?? new Map<string, number>();
     revisions.set(conversationId, (revisions.get(conversationId) ?? 0) + 1);
     this.messageRevisions.set(instanceId, revisions);
-    const messages = new Map(source.messages).set(conversationId, text);
-    if (instanceId === this.instance) this.update({ messages });
-    else this.scopes.set(instanceId, { ...source, messages });
+    const patch = {
+      messages: new Map(source.messages).set(conversationId, text),
+      references: new Map(source.references).set(conversationId, references),
+    };
+    if (instanceId === this.instance) this.update(patch);
+    else this.scopes.set(instanceId, { ...source, ...patch });
     return true;
   }
-  clearSourceMessage(instanceId: string, conversationId: string, revision: number) {
-    if (this.messageDraft(instanceId, conversationId).revision !== revision) return false;
-    return this.setSourceMessage(instanceId, conversationId, "");
+  setSourceMessage(instanceId: string, conversationId: string, text: string) {
+    return this.editSourceDraft(
+      instanceId,
+      conversationId,
+      text,
+      this.messageDraft(instanceId, conversationId).references,
+    );
+  }
+  addSourceReference(instanceId: string, conversationId: string, reference: PathReference, text?: string) {
+    const draft = this.messageDraft(instanceId, conversationId);
+    const references = draft.references.some((value) => value.path === reference.path)
+      ? draft.references
+      : [...draft.references, reference];
+    return this.editSourceDraft(instanceId, conversationId, text ?? draft.text, references);
+  }
+  removeSourceReference(instanceId: string, conversationId: string, path: string) {
+    const { text, references } = this.messageDraft(instanceId, conversationId);
+    return this.editSourceDraft(
+      instanceId,
+      conversationId,
+      text,
+      references.filter((value) => value.path !== path),
+    );
+  }
+  clearSourceMessage(instanceId: string, conversationId: string, revision?: number) {
+    if (revision !== undefined && this.messageDraft(instanceId, conversationId).revision !== revision) return false;
+    return this.editSourceDraft(instanceId, conversationId, "", []);
   }
   setMessage(conversationId: string, text: string) {
     if (this.instance) this.setSourceMessage(this.instance, conversationId, text);

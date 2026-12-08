@@ -14,6 +14,7 @@ export const workbenchOperations = {
   workspaceEvents: "workspace-events",
   workspaceScope: "workspace-scope",
   workspaceTree: "workspace-tree",
+  workspaceSearchPaths: "workspace-search-paths",
   workspaceFile: "workspace-file",
   workspaceGitStatus: "workspace-git-status",
   workspaceGitHistory: "workspace-git-history",
