@@ -112,6 +112,7 @@ export function PrimaryConversationPane({
       )}
       <div className="conversation-pane-content">
         <ConversationView
+          readingActive={active}
           key={conversation.id}
           accessibleName={`${conversation.title ?? "会话"} · ${conversation.id}`}
           intentClient={conversationPanes.getPrimary(instanceId, conversation.id, agent.id)}

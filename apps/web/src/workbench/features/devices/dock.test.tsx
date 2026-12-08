@@ -7,13 +7,19 @@ import { conversationDock } from "../../layout/conversation-dock";
 import { dockGroups } from "../../layout/dock-model";
 import { remoteSourceKey } from "./source-scope";
 import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
-afterEach(cleanup);
-function fixture() {
+import type { StoredExecution } from "@cwb/runtime-core";
+import { latestOffset, mockReadingGeometry, readingHistory, readRound } from "../messages/reading-test-fixture";
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+function fixture(executions: StoredExecution[] = []) {
   const target = { hostId: "worker", instanceId: "instance" },
     f = makeBridge(),
     client = makeDevicesClient(f.bridge, target);
   const snapshot = {
     ...emptySnapshot(),
+    executions,
     agents: [
       { id: "a", name: "Agent A", engine: "codex" as const },
       { id: "b", name: "Agent B", engine: "codex" as const },
@@ -338,4 +344,64 @@ it("edits a Worker conversation tool list through the bound device and opens its
   expect(f.bridge.selectAgentResources).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "管理资源库" }));
   expect(await screen.findByRole("heading", { name: /的资源库/ })).toBeVisible();
+});
+
+it("keeps a Worker reading position through snapshots and separate dock tabs", async () => {
+  mockReadingGeometry();
+  const first = readingHistory("one", "a", 52);
+  const second = readingHistory("two", "b", 52);
+  const f = fixture([...first, ...second]);
+  const workerRegion = () => screen.getByRole("region", { name: /会话消息.*One.*one/ });
+  const round = () => within(workerRegion()).getByRole("article", { name: "第15轮消息" });
+  f.choose("one");
+  await screen.findByRole("heading", { name: "One" });
+  expect(workerRegion().scrollTop).toBe(latestOffset(workerRegion()));
+  readRound(workerRegion(), round());
+  expect(round().getBoundingClientRect().top).toBe(-6);
+  f.choose("two");
+  await screen.findByRole("heading", { name: "Two" });
+  f.view.rerender(
+    <RemoteWorkspace
+      {...f.props}
+      workspace={{
+        ...f.props.workspace,
+        snapshot: {
+          ...f.props.workspace.snapshot,
+          executions: [
+            ...first.map((item, index) =>
+              index === 13 ? { ...item, output: "Expanding prior output ".repeat(10) } : item,
+            ),
+            ...second,
+            { ...first.at(-1)!, id: "one-new", output: "New Worker message" },
+          ],
+        },
+      }}
+    />,
+  );
+  const other = screen.getByRole("region", { name: /会话消息.*Two.*two/ });
+  expect(other.scrollTop).toBe(latestOffset(other));
+  f.choose("one");
+  await screen.findByRole("heading", { name: "One" });
+  expect(round().getBoundingClientRect().top).toBe(-6);
+  expect(within(workerRegion()).getByText("New Worker message")).toBeInTheDocument();
+  act(() =>
+    f.dock.model.doAction(
+      Actions.moveNode(
+        f.dock.panelId("one", "conversation"),
+        dockGroups(f.dock.model)[0]!.getId(),
+        DockLocation.RIGHT,
+        -1,
+      ),
+    ),
+  );
+  await waitFor(() => expect(screen.getAllByRole("region", { name: /会话消息/ })).toHaveLength(2));
+  expect(round().getBoundingClientRect().top).toBe(-6);
+  fireEvent.click(within(workerRegion()).getByRole("button", { name: "加载更早消息" }));
+  expect(within(workerRegion()).getAllByRole("article")).toHaveLength(53);
+  expect(round().getBoundingClientRect().top).toBe(-6);
+  const otherPane = screen.getByRole("region", { name: /会话消息.*Two.*two/ });
+  expect(otherPane.scrollTop).toBe(latestOffset(otherPane));
+  fireEvent.click(screen.getByRole("button", { name: "回到最新" }));
+  expect(workerRegion().scrollTop).toBe(latestOffset(workerRegion()));
+  expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
 });

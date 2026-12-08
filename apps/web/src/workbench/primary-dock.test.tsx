@@ -9,6 +9,7 @@ import { dockGroups } from "./layout/dock-model";
 import { deferred, emptySnapshot, makeBridge } from "./test-bridge";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { StoredExecution } from "@cwb/runtime-core";
+import { latestOffset, mockReadingGeometry, readingHistory, readRound } from "./features/messages/reading-test-fixture";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -28,7 +29,7 @@ function Harness({ bridge }: { bridge: DesktopBridge }) {
     </>
   );
 }
-function setup() {
+function setup(executions: StoredExecution[] = []) {
   window.history.replaceState(null, "", "#/conversation?conversationId=a");
   const snapshot = emptySnapshot();
   snapshot.agents = [
@@ -39,6 +40,7 @@ function setup() {
     { id: "a", agentId: "agent-a", cwd: "/alpha", title: "Alpha" },
     { id: "b", agentId: "agent-b", cwd: "/beta", title: "Beta" },
   ];
+  snapshot.executions = executions;
   const fixture = makeBridge(snapshot);
   fixture.bridge.agentEngineConfiguration.mockImplementation(async (agentId) => ({
     agentId,
@@ -174,4 +176,91 @@ it("title updates preserve navigation and never reopen a closed tab or an empty 
   fireEvent.click(screen.getByRole("button", { name: "Open Beta" }));
   await screen.findByRole("heading", { name: "Beta latest" });
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+});
+
+it("keeps each ordinary split pane's anchor, follows at bottom, and quotes into the owning composer", async () => {
+  mockReadingGeometry();
+  const alpha = readingHistory("a", "agent-a");
+  const beta = readingHistory("b", "agent-b");
+  const f = setup([...alpha, ...beta]);
+  const alphaRegion = () => screen.getByRole("region", { name: "会话消息 · Alpha · a" });
+  await screen.findByRole("region", { name: "会话消息 · Alpha · a" });
+  expect(alphaRegion().scrollTop).toBe(latestOffset(alphaRegion()));
+  expect(within(alphaRegion()).getAllByRole("article")).toHaveLength(40);
+  const round = () => within(alphaRegion()).getByRole("article", { name: "第50轮消息" });
+  readRound(alphaRegion(), round());
+  expect(round().getBoundingClientRect().top).toBe(-6);
+
+  fireEvent.click(screen.getByRole("button", { name: "Open Beta" }));
+  await screen.findByRole("heading", { name: "Beta" });
+  const dock = primaryDock(f.bridge, "test-runtime");
+  act(() =>
+    dock.model.doAction(
+      Actions.moveNode(dock.panelId("a", "conversation"), dockGroups(dock.model)[0]!.getId(), DockLocation.RIGHT, -1),
+    ),
+  );
+  await waitFor(() => expect(screen.getAllByRole("region", { name: /会话消息/ })).toHaveLength(2));
+  const betaRegion = screen.getByRole("region", { name: "会话消息 · Beta · b" });
+  expect(round().getBoundingClientRect().top).toBe(-6);
+  const betaBefore = betaRegion.scrollTop;
+
+  const alphaView = within(screen.getByRole("heading", { name: "Alpha" }).closest<HTMLElement>(".conversation-view")!);
+  fireEvent.click(alphaView.getByRole("button", { name: "加载更早消息" }));
+  expect(within(alphaRegion()).getAllByRole("article")).toHaveLength(80);
+  expect(round().getBoundingClientRect().top).toBe(-6);
+  expect(betaRegion.scrollTop).toBe(betaBefore);
+
+  fireEvent.click(alphaView.getByRole("tab", { name: "轨迹" }));
+  expect(screen.queryByRole("region", { name: "会话消息 · Alpha · a" })).not.toBeInTheDocument();
+  fireEvent.click(alphaView.getByRole("tab", { name: "对话" }));
+  expect(round().getBoundingClientRect().top).toBe(-6);
+
+  act(() =>
+    f.emit({
+      sequence: 1,
+      event: {
+        type: "execution.output",
+        conversationId: "a",
+        executionId: alpha[47]!.id,
+        text: "A longer streaming update ".repeat(10),
+      },
+    }),
+  );
+  expect(round().getBoundingClientRect().top).toBe(-6);
+  act(() =>
+    f.emit({
+      sequence: 2,
+      event: {
+        type: "execution.output",
+        conversationId: "b",
+        executionId: beta.at(-1)!.id,
+        text: "Growing latest reply ".repeat(10),
+      },
+    }),
+  );
+  expect(betaRegion.scrollTop).toBeGreaterThan(betaBefore);
+  expect(betaRegion.scrollTop).toBe(latestOffset(betaRegion));
+  expect(round().getBoundingClientRect().top).toBe(-6);
+  act(() =>
+    f.emit({
+      sequence: 3,
+      event: {
+        type: "execution.updated",
+        conversationId: "a",
+        execution: { ...alpha.at(-1)!, id: "a-new", status: "completed", output: "New while reading" },
+      },
+    }),
+  );
+  expect(within(alphaRegion()).getByText("New while reading")).toBeInTheDocument();
+  expect(round().getBoundingClientRect().top).toBe(-6);
+
+  fireEvent.click(within(round()).getByRole("button", { name: "引用第50轮助手消息" }));
+  expect(alphaView.getByRole("textbox", { name: "消息" })).toHaveValue("> Answer 50\n\n");
+  const betaView = within(screen.getByRole("heading", { name: "Beta" }).closest<HTMLElement>(".conversation-view")!);
+  expect(betaView.getByRole("textbox", { name: "消息" })).toHaveValue("");
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+
+  fireEvent.click(alphaView.getByRole("button", { name: "回到最新" }));
+  expect(alphaRegion().scrollTop).toBe(latestOffset(alphaRegion()));
+  expect(alphaRegion()).toHaveFocus();
 });

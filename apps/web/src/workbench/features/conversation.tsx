@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { ConversationPaneClient } from "./conversation/pane-client";
 import { ConversationIntentStatus } from "./conversation/intent-status";
 import { WorkbenchIcon } from "../components/workbench-icon";
-import { ConversationExchange } from "./messages/exchange";
+import { ConversationTranscript } from "./messages/transcript";
 import { TraceTimeline, useConversationTraces } from "./traces/view";
 import type { TraceSource } from "./traces/client";
 import { randomId } from "../random-id";
@@ -32,6 +32,7 @@ export function ConversationView({
   executionOptionsControl,
   intentClient,
   accessibleName,
+  readingActive = true,
   executionOptionsBlocked = false,
   steering = [],
   onStartInOtherDirectory,
@@ -60,6 +61,7 @@ export function ConversationView({
   agentBlocked: boolean;
   intentClient?: ConversationPaneClient;
   accessibleName?: string;
+  readingActive?: boolean;
   executionOptionsControl?: ReactNode;
   executionOptionsBlocked?: boolean;
   steering?: StoredSteering[];
@@ -90,7 +92,7 @@ export function ConversationView({
           .map((line) => "> " + line)
           .join("\n")}\n\n`,
     );
-    composer.current?.focus();
+    composer.current?.focus({ preventScroll: true });
   };
 
   const [localMessage, setLocalMessage] = useState("");
@@ -117,12 +119,6 @@ export function ConversationView({
   const setUnconfirmedSteer = steeringDraft?.set ?? setLocalSteer;
   const namingOwnsSlot = !!conversation.titleGeneration && !conversation.titleGeneration.stopConfirmed;
   const target = namingOwnsSlot ? undefined : executions.find((item) => item.status === "running" && item.nativeTurnId);
-  const scroll = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
-  useEffect(() => {
-    const element = scroll.current;
-    if (element && follow.current) element.scrollTop = element.scrollHeight;
-  }, [executions]);
   return (
     <section className="conversation-view">
       <header className="workspace-header">
@@ -225,7 +221,7 @@ export function ConversationView({
           </button>
         ))}
       </div>
-      {tab === "traces" ? (
+      {tab === "traces" && (
         <div className="message-scroll" role="tabpanel" tabIndex={0} aria-labelledby={`${fieldId}-traces-tab`}>
           <TraceTimeline
             executions={executions}
@@ -238,44 +234,30 @@ export function ConversationView({
             more={() => void traceClient?.loadMore()}
           />
         </div>
-      ) : (
-        <div className="conversation-message-panel" role="tabpanel" aria-labelledby={`${fieldId}-messages-tab`}>
-          <div
-            className="message-scroll"
-            role="region"
-            tabIndex={0}
-            ref={scroll}
-            onScroll={() => {
-              const element = scroll.current;
-              if (element) follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 90;
-            }}
-            aria-label={accessibleName ? `会话消息 · ${accessibleName}` : "会话消息"}
-          >
-            {traceState.error && (
-              <p className="form-error" role="alert">
-                {traceState.error}
-              </p>
-            )}
-            {traceState.limited && <p className="muted">部分轨迹已省略，可在轨迹页只读核对。</p>}
-            {executions.length === 0 && (
-              <div className="conversation-empty">
-                <div className="agent-mark">{(agent.name ?? "A").slice(0, 1)}</div>
-                <h2>与 {agent.name ?? "Agent"} 开始工作</h2>
-                <p>发送消息，工作记录会保存在这个会话中。</p>
-              </div>
-            )}
-            {executions.map((execution, round) => (
-              <ConversationExchange
-                key={execution.id}
-                execution={execution}
-                round={round}
-                steering={steering}
-                quote={quote}
-              />
-            ))}
-          </div>
-        </div>
       )}
+      <ConversationTranscript
+        active={readingActive}
+        shown={tab === "messages"}
+        label={accessibleName ? `会话消息 · ${accessibleName}` : "会话消息"}
+        tabId={`${fieldId}-messages-tab`}
+        executions={executions}
+        steering={steering}
+        quote={quote}
+      >
+        {traceState.error && (
+          <p className="form-error" role="alert">
+            {traceState.error}
+          </p>
+        )}
+        {traceState.limited && <p className="muted">部分轨迹已省略，可在轨迹页只读核对。</p>}
+        {executions.length === 0 && (
+          <div className="conversation-empty">
+            <div className="agent-mark">{(agent.name ?? "A").slice(0, 1)}</div>
+            <h2>与 {agent.name ?? "Agent"} 开始工作</h2>
+            <p>发送消息，工作记录会保存在这个会话中。</p>
+          </div>
+        )}
+      </ConversationTranscript>
       <form
         className="composer"
         aria-label={accessibleName ? `发送消息 · ${accessibleName}` : "发送消息"}
@@ -291,12 +273,10 @@ export function ConversationView({
           )
             return;
           if (intentClient) {
-            follow.current = true;
             void intentClient.submit("send");
             return;
           }
           const text = message;
-          follow.current = true;
           void run(async () => {
             await bridge.sendMessage({ id: randomId(), conversationId: conversation.id, input: text });
             setMessage((current) => (current === text ? "" : current));

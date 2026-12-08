@@ -1,0 +1,160 @@
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
+import { Button } from "../../components/ui/button";
+import { ConversationExchange } from "./exchange";
+import "./transcript.css";
+
+const pageSize = 40;
+const followDistance = 24;
+
+interface ReadingPosition {
+  top: number;
+  anchor?: { id: string; offset: number };
+}
+
+function recordPosition(scroller: HTMLElement): ReadingPosition {
+  const top = scroller.getBoundingClientRect().top;
+  for (const round of scroller.querySelectorAll<HTMLElement>("[data-reading-round]")) {
+    const box = round.getBoundingClientRect();
+    if (box.bottom > top && round.dataset.readingRound)
+      return { top: scroller.scrollTop, anchor: { id: round.dataset.readingRound, offset: box.top - top } };
+  }
+  return { top: scroller.scrollTop };
+}
+
+export function ConversationTranscript({
+  active,
+  shown,
+  label,
+  tabId,
+  executions,
+  steering,
+  quote,
+  children,
+}: {
+  active: boolean;
+  shown: boolean;
+  label: string;
+  tabId: string;
+  executions: readonly StoredExecution[];
+  steering: readonly StoredSteering[];
+  quote(text: string): void;
+  children?: ReactNode;
+}) {
+  const [startId, setStartId] = useState<string>();
+  const initialStart = Math.max(0, executions.length - pageSize);
+  const retainedStart = startId ? executions.findIndex((item) => item.id === startId) : -1;
+  const start = retainedStart >= 0 ? retainedStart : initialStart;
+  const firstId = executions[start]?.id;
+
+  const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const position = useRef<ReadingPosition | undefined>(undefined);
+  const scriptedTop = useRef<number | undefined>(undefined);
+  const [following, setFollowing] = useState(true);
+
+  const align = useCallback(() => {
+    const element = scroller.current;
+    if (!active || !shown || !element || element.clientHeight === 0) return;
+    const anchor = position.current?.anchor;
+    const round =
+      anchor &&
+      [...element.querySelectorAll<HTMLElement>("[data-reading-round]")].find(
+        (item) => item.dataset.readingRound === anchor.id,
+      );
+    const nextTop = round
+      ? element.scrollTop + round.getBoundingClientRect().top - element.getBoundingClientRect().top - anchor.offset
+      : (position.current?.top ?? element.scrollHeight);
+    const previous = element.scrollTop;
+    element.scrollTop = nextTop;
+    if (previous !== element.scrollTop) scriptedTop.current = element.scrollTop;
+  }, [active, shown]);
+
+  useLayoutEffect(() => {
+    if (startId !== firstId) setStartId(firstId);
+    align();
+  });
+
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    const messages = content.current;
+    if (!active || !shown || !element || !messages || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(align);
+    observer.observe(element);
+    observer.observe(messages);
+    return () => observer.disconnect();
+  }, [active, shown, align]);
+
+  const loadEarlier = () => {
+    const element = scroller.current;
+    if (!element || start === 0) return;
+    position.current = recordPosition(element);
+    scriptedTop.current = undefined;
+    setFollowing(false);
+    const nextStart = Math.max(0, start - pageSize);
+    if (nextStart === 0) element.focus({ preventScroll: true });
+    setStartId(executions[nextStart]?.id);
+  };
+
+  if (!shown) return null;
+  return (
+    <div className="conversation-message-panel" role="tabpanel" aria-labelledby={tabId}>
+      <div
+        className="message-scroll conversation-transcript"
+        role="region"
+        tabIndex={0}
+        ref={scroller}
+        aria-label={label}
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          if (!active || element.clientHeight === 0) return;
+          if (element.scrollTop === scriptedTop.current) {
+            scriptedTop.current = undefined;
+            return;
+          }
+          scriptedTop.current = undefined;
+          const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight <= followDistance;
+          position.current = atBottom ? undefined : recordPosition(element);
+          setFollowing(atBottom);
+        }}
+      >
+        <div ref={content}>
+          {start > 0 && (
+            <div className="conversation-history-control">
+              <Button type="button" variant="outline" size="sm" onClick={loadEarlier}>
+                加载更早消息
+              </Button>
+            </div>
+          )}
+          {children}
+          {executions.slice(start).map((execution, index) => (
+            <ConversationExchange
+              key={execution.id}
+              execution={execution}
+              round={start + index}
+              steering={steering}
+              quote={quote}
+            />
+          ))}
+        </div>
+      </div>
+      {!following && (
+        <div className="conversation-latest-control">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              position.current = undefined;
+              setFollowing(true);
+              align();
+              scroller.current?.focus({ preventScroll: true });
+            }}
+          >
+            回到最新
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

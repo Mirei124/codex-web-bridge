@@ -28,7 +28,7 @@ export function ConversationExchange({
   const showAssistant =
     !!execution.output || execution.status !== "completed" || !!execution.error || additions.length > 0;
   return (
-    <article className="conversation-exchange" aria-label={`${label}消息`}>
+    <article className="conversation-exchange" aria-label={`${label}消息`} data-reading-round={execution.id}>
       <div
         className={`conversation-message ${system ? "conversation-system-message" : "conversation-user-message"}`}
         role="group"

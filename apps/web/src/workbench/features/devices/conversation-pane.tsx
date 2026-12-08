@@ -161,6 +161,7 @@ export function RemoteConversationPane({
       )}
       <div className="conversation-pane-content">
         <ConversationView
+          readingActive={active}
           bridge={bridge}
           accessibleName={`${source.label} · ${conversation.title ?? "会话"} · ${conversation.id}`}
           headingLevel={2}
