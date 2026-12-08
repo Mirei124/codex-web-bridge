@@ -256,5 +256,12 @@ const bridge: DesktopBridgeWire = {
       ipcRenderer.removeListener("workbench:state-event", handler);
     };
   },
+  onQuickNavigation: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on("workbench:quick-navigation", handler);
+    return () => {
+      ipcRenderer.removeListener("workbench:quick-navigation", handler);
+    };
+  },
 };
 contextBridge.exposeInMainWorld("workbench", Object.freeze(bridge));

@@ -27,6 +27,8 @@ export type WorkbenchRoute =
       hostId?: string;
       remoteConversationId?: string;
       remoteAgentId?: string;
+      remoteProjectId?: string;
+      remoteInstanceId?: string;
       groupId?: string;
     } & NavigationContext);
 export const invalidRouteMessage = "此链接无效或目标已不存在，已返回工作台首页。";
@@ -39,6 +41,8 @@ const fields = [
   "hostId",
   "remoteConversationId",
   "remoteAgentId",
+  "remoteProjectId",
+  "remoteInstanceId",
   "browserAgentId",
 ] as const;
 const identifier = (value: string) => value.length > 0 && value.length <= 512 && !/[\u0000-\u0020\u007f]/u.test(value);
@@ -68,7 +72,16 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
       : kind === "directory-conversation"
         ? ["draftId"]
         : kind === "devices"
-          ? ["agentId", "projectId", "hostId", "remoteConversationId", "remoteAgentId", "groupId"]
+          ? [
+              "agentId",
+              "projectId",
+              "hostId",
+              "remoteConversationId",
+              "remoteAgentId",
+              "remoteProjectId",
+              "remoteInstanceId",
+              "groupId",
+            ]
           : kind === "browser"
             ? ["agentId", "projectId", "browserAgentId"]
             : kind === "groups"
@@ -83,9 +96,11 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
   if (kind === "directory-conversation" && !values.draftId) return undefined;
   if (["project", "project-conversation"].includes(kind) && !values.projectId) return undefined;
   if (kind === "agent-configuration" && !values.agentId) return undefined;
-  if (kind === "devices" && (values.remoteConversationId || values.remoteAgentId || values.groupId) && !values.hostId)
-    return undefined;
-  if (kind === "devices" && values.remoteAgentId && (values.remoteConversationId || values.groupId)) return undefined;
+  if (kind === "devices") {
+    const targets = [values.remoteConversationId, values.remoteAgentId, values.remoteProjectId].filter(Boolean);
+    if ((targets.length || values.groupId || values.remoteInstanceId) && !values.hostId) return undefined;
+    if (targets.length > 1 || (values.groupId && (values.remoteAgentId || values.remoteProjectId))) return undefined;
+  }
   if (
     ![
       ...plainKinds,

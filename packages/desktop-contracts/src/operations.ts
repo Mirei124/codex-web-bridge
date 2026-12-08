@@ -229,4 +229,4 @@ export const workbenchOperations = {
   continueConfigurationConflict: "continue-configuration",
   respond: "respond",
   requestQuit: "quit",
-} as const satisfies Record<Exclude<keyof DesktopBridge, "onRuntimeEvent" | "onState">, string>;
+} as const satisfies Record<Exclude<keyof DesktopBridge, "onRuntimeEvent" | "onState" | "onQuickNavigation">, string>;

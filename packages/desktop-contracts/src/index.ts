@@ -268,6 +268,7 @@ export interface DesktopBridge
   requestQuit(): Promise<void>;
   onRuntimeEvent(listener: (event: RuntimeEventEnvelope) => void): () => void;
   onState(listener: (state: DesktopState) => void): () => void;
+  onQuickNavigation?(listener: () => void): () => void;
 }
 
 /** Data crosses contextBridge; Error custom properties do not survive its world boundary. */

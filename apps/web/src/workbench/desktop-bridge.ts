@@ -141,5 +141,6 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     requestQuit: (...args) => unwrap(wire.requestQuit(...args)),
     onRuntimeEvent: (listener) => wire.onRuntimeEvent(listener),
     onState: (listener) => wire.onState(listener),
+    onQuickNavigation: wire.onQuickNavigation,
   };
 }

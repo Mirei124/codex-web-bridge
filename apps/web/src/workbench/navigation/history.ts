@@ -58,16 +58,16 @@ export class HashNavigationHistory {
     const intent = ++this.intent;
     this.options.controller.cancel();
     const perform = () => {
-      if (!this.active || intent !== this.intent) return;
-      void this.options.controller.navigate(route, (target) => this.write(target, false), undefined, alreadyAllowed);
+      if (!this.active || intent !== this.intent) return false;
+      return this.options.controller.navigate(route, (target) => this.write(target, false), undefined, alreadyAllowed);
     };
     if (this.moving)
-      void this.moving.promise.then(async () => {
-        if (!this.active || intent !== this.intent) return;
+      return this.moving.promise.then(async () => {
+        if (!this.active || intent !== this.intent) return false;
         await this.move(this.index);
-        perform();
+        return perform();
       });
-    else perform();
+    return perform();
   }
   async restoreInitial() {
     if (this.intent || this.initialRestored) return;

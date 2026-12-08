@@ -5,6 +5,7 @@ import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { errorMessage } from "./client";
 import Button from "@douyinfe/semi-ui/lib/es/button";
 import { WorkbenchIcon } from "./components/workbench-icon";
+import { QuickNavigation, workbenchPages } from "./navigation/quick-navigation";
 
 import type { WorkbenchShell } from "./use-workbench-shell";
 
@@ -53,6 +54,13 @@ export function WorkbenchRail({
         <WorkbenchIcon name="conversation" />
         <span className="rail-label">会话</span>
       </Button>
+      <QuickNavigation
+        key={shell.desktop.instanceId}
+        bridge={bridge}
+        clientKind={clientKind}
+        shell={shell}
+        devices={devices}
+      />
       {shell.workspaceMode && (
         <Button
           htmlType="button"
@@ -70,18 +78,7 @@ export function WorkbenchRail({
       )}
       <nav className="workbench-tools" aria-label="工作台功能">
         {(
-          [
-            ["browser", "浏览器"],
-            ["authorizations", "授权管理"],
-            ["cron", "计划任务"],
-            ["groups", "群聊"],
-            ["knowledge", "知识库"],
-            ["resources", "资源库"],
-            ["engine-configurations", "引擎配置"],
-            ["devices", "设备"],
-            ["preferences", "默认设置"],
-            ...(clientKind === "electron" ? [["local-server", "本机服务"] as const] : []),
-          ] as const
+          [...workbenchPages, ...(clientKind === "electron" ? [["local-server", "本机服务"] as const] : [])] as const
         ).map(([target, label]) => (
           <Button
             key={target}

@@ -52,6 +52,8 @@ export function DevicesPage({
     hostId: string;
     conversationId?: string;
     agentId?: string;
+    projectId?: string;
+    instanceId?: string;
     groupName?: string;
     groupId?: string;
     nonce: number;
@@ -86,11 +88,21 @@ export function DevicesPage({
     client.connectPrimary(desktop);
   }, [client, desktop]);
   useEffect(() => {
-    if (active && online && requested) {
+    if (active && (online || desktop.instanceId) && requested) {
       setSelected(requested.hostId);
       setRegister(false);
+      setInstalling(false);
+      if (requested.instanceId) {
+        const value = client.getSnapshot();
+        const cached = value.workspaces[requested.hostId];
+        const observedInstance = value.states[requested.hostId]?.runtime?.instanceId;
+        setWorkspaceOpen(
+          cached?.target.instanceId === requested.instanceId &&
+            (!observedInstance || observedInstance === requested.instanceId),
+        );
+      }
     }
-  }, [active, online, requested]);
+  }, [active, client, desktop.instanceId, online, requested]);
   useEffect(() => {
     if (active && online && client.sources.ownerAvailable) void client.inventory();
   }, [client, active, online, desktop.instanceId, desktop.serviceOnline]);
@@ -101,6 +113,18 @@ export function DevicesPage({
       .inspect(selected)
       .then(async (remote) => {
         if (!live || requested?.hostId !== selected || requested.openWorkspace === false) return;
+        if (requested.instanceId) {
+          const observed = remote?.runtime?.instanceId;
+          if (observed && observed !== requested.instanceId) {
+            setWorkspaceOpen(false);
+            setNotice("设备实例已变化，请核对目标后再打开记录。");
+            return;
+          }
+          if (client.getSnapshot().workspaces[selected]?.target.instanceId === requested.instanceId) {
+            setWorkspaceOpen(true);
+            return;
+          }
+        }
         if (remote?.phase === "connected" && remote.runtime) {
           await client.refresh({ hostId: selected, instanceId: remote.runtime.instanceId });
           if (live) setWorkspaceOpen(true);

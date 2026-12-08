@@ -116,7 +116,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   }, [route]);
   const page = (kind: PlainKind | "browser" | "groups" | "devices") => {
     const previous = rememberedRoutes.current.get(kind);
-    navigate({
+    return navigate({
       ...previous,
       ...context,
       ...(kind === "browser" ? { browserAgentId: selectedAgent } : {}),
@@ -130,9 +130,16 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
             hostId: route.hostId,
             conversationId: route.remoteConversationId,
             agentId: route.remoteAgentId,
+            projectId: route.remoteProjectId,
+            instanceId: route.remoteInstanceId,
             groupId: route.groupId,
             groupName: groupsState.groups.find((group) => group.id === route.groupId)?.name,
-            openWorkspace: !!(route.remoteConversationId || route.remoteAgentId || route.groupId),
+            openWorkspace: !!(
+              route.remoteConversationId ||
+              route.remoteAgentId ||
+              route.remoteProjectId ||
+              route.groupId
+            ),
             nonce: 0,
           }
         : undefined,

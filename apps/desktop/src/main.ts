@@ -430,6 +430,13 @@ if (!app.requestSingleInstanceLock()) {
             label: "工作台",
             submenu: [
               {
+                label: "快速导航",
+                accelerator: "CmdOrCtrl+K",
+                click: () => {
+                  if (!contents.isDestroyed()) contents.send("workbench:quick-navigation");
+                },
+              },
+              {
                 label: "退出工作台",
                 accelerator: "CmdOrCtrl+Q",
                 click: () => {
