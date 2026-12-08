@@ -64,7 +64,7 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
       throw new ResourceError("MCP 导入核对不接受正文或额外查询参数。");
   };
   app.get("/resources/mcp-imports", { preValidation: noQueryOrBody }, async () => service.resources.nativeMcpRecords());
-  app.post<{ Body: { source: "codex" | "claude"; path: string } }>(
+  app.post(
     "/resources/mcp-imports/preview",
     {
       preValidation: async (request) => {
@@ -73,17 +73,18 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
           !request.body ||
           typeof request.body !== "object" ||
           Array.isArray(request.body) ||
-          Object.keys(request.body).some((key) => !["source", "path"].includes(key))
+          Object.keys(request.body).some((key) => !["source", "path", "json"].includes(key))
         )
           throw new ResourceError("MCP 来源预览请求无效。");
       },
       schema: {
         body: object(
           {
-            source: { type: "string", enum: ["codex", "claude"] },
+            source: { type: "string", enum: ["codex", "claude", "json"] },
+            json: { type: "string", minLength: 1, maxLength: 131072 },
             path: { type: "string", minLength: 1, maxLength: 4096 },
           },
-          ["source", "path"],
+          ["source"],
         ),
       },
     },

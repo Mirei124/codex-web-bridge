@@ -1,5 +1,7 @@
 import type { McpResourceSummary } from "./resource-contracts.js";
-export type NativeMcpSource = "codex" | "claude";
+export type NativeMcpSource = "codex" | "claude" | "json";
+export type McpImportInput = { source: "codex" | "claude"; path: string } | { source: "json"; json: string };
+export const maxPastedMcpLength = 128 * 1024;
 export interface NativeMcpImportRecord {
   id: string;
   source: NativeMcpSource;
@@ -11,7 +13,11 @@ export interface NativeMcpImportPreview {
   source: NativeMcpSource;
   items: readonly (
     | { ordinal: number; supported: true; resource: McpResourceSummary }
-    | { ordinal: number; supported: false; reason: "unsupported" | "invalid" | "missing-variable" | "disabled" }
+    | {
+        ordinal: number;
+        supported: false;
+        reason: "unsupported" | "invalid" | "missing-variable" | "disabled" | "name-conflict";
+      }
   )[];
 }
 export type NativeMcpImportReceipt =
@@ -23,6 +29,7 @@ export type NativeMcpImportReceipt =
       source: NativeMcpSource;
       resources: readonly McpResourceSummary[];
       unavailableResourceIds: readonly string[];
+      skippedNameConflicts?: number;
     };
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -31,7 +38,7 @@ const keys = (value: Record<string, unknown>, allowed: string[]) =>
   Object.keys(value).every((key) => allowed.includes(key));
 const id = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
-const source = (value: unknown) => value === "codex" || value === "claude";
+const source = (value: unknown) => value === "codex" || value === "claude" || value === "json";
 export function isNativeMcpImportRecords(value: unknown): value is NativeMcpImportRecord[] {
   return (
     Array.isArray(value) &&
@@ -113,7 +120,7 @@ export function isNativeMcpImportPreview(value: unknown): value is NativeMcpImpo
     if (item.supported === false)
       return (
         keys(item, ["ordinal", "supported", "reason"]) &&
-        ["unsupported", "invalid", "missing-variable", "disabled"].includes(item.reason as string)
+        ["unsupported", "invalid", "missing-variable", "disabled", "name-conflict"].includes(item.reason as string)
       );
     if (
       item.supported !== true ||
@@ -133,9 +140,12 @@ export function isNativeMcpImportReceipt(value: unknown): value is NativeMcpImpo
   if (
     value.state !== "confirmed" ||
     !source(value.source) ||
-    !keys(value, ["state", "previewId", "source", "resources", "unavailableResourceIds"]) ||
+    !keys(value, ["state", "previewId", "source", "resources", "unavailableResourceIds", "skippedNameConflicts"]) ||
+    (value.skippedNameConflicts !== undefined &&
+      (!Number.isSafeInteger(value.skippedNameConflicts) ||
+        (value.skippedNameConflicts as number) < 1 ||
+        (value.skippedNameConflicts as number) > 200)) ||
     !Array.isArray(value.resources) ||
-    value.resources.length === 0 ||
     value.resources.length > 200 ||
     !value.resources.every(summary) ||
     !Array.isArray(value.unavailableResourceIds)

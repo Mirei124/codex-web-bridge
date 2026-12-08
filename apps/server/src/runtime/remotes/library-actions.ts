@@ -37,7 +37,7 @@ export function libraryAction(
   const target = () => needId(parameter);
   if (action === "confirmMcpImport") {
     const value = object(input, ["source", "previewId"]);
-    if (!["codex", "claude"].includes(value.source as string) || !uuid(value.previewId))
+    if (!["codex", "claude", "json"].includes(value.source as string) || !uuid(value.previewId))
       throw new RemoteError("MCP 预览身份无效。", 400);
     return {
       path: `/resources/mcp-imports/${value.previewId}/confirm`,

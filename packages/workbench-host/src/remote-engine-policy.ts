@@ -24,7 +24,7 @@ type Names =
   | "confirmRemoteEngineImport"
   | "confirmRemoteEngineAuthImport";
 const fields: Record<Names, string[]> = {
-  previewRemoteMcpImport: ["source", "selectionId"],
+  previewRemoteMcpImport: ["source", "selectionId", "json"],
   confirmRemoteMcpImport: ["source", "previewId"],
   remoteMcpImportRecords: [],
   remoteMcpImportReceipt: ["previewId"],
@@ -46,8 +46,17 @@ export function remoteEngineInput<K extends Names>(value: unknown, kind: K): Par
       instanceId: engineConfigurationId(v.instanceId),
     };
   if (write) result.requestId = engineConfigurationId(v.requestId);
-  if (kind === "previewRemoteMcpImport" || kind === "confirmRemoteMcpImport") result.source = engine(v.source);
-  if (kind === "previewRemoteMcpImport") result.selectionId = engineConfigurationId(v.selectionId);
+  if (kind === "previewRemoteMcpImport" || kind === "confirmRemoteMcpImport")
+    result.source = v.source === "json" ? "json" : engine(v.source);
+  if (kind === "previewRemoteMcpImport") {
+    if (result.source === "json") {
+      if (v.selectionId !== undefined || typeof v.json !== "string" || v.json.length > 131072) return bad();
+      result.json = v.json;
+    } else {
+      if (v.json !== undefined) return bad();
+      result.selectionId = engineConfigurationId(v.selectionId);
+    }
+  }
   if (kind === "confirmRemoteMcpImport" || kind === "remoteMcpImportReceipt")
     result.previewId = engineConfigurationId(v.previewId);
   if (fields[kind].includes("configurationId") && kind !== "remoteEngineImportReceipt")

@@ -52,7 +52,7 @@ it("selects a remote Skill source through its dedicated chooser and keeps its dr
   view.rerender(<RemoteResources {...props} mode="library" />);
   expect(screen.getByLabelText("名称")).toHaveValue("设备技能");
 });
-it("imports MCP through the real remote resource entry using its dedicated file purpose and receipt", async () => {
+it.each(["claude", "json"] as const)("imports MCP from %s through the real remote resource entry", async (source) => {
   Object.defineProperty(HTMLDialogElement.prototype, "close", {
     configurable: true,
     value: function (this: HTMLDialogElement) {
@@ -98,7 +98,7 @@ it("imports MCP through the real remote resource entry using its dedicated file 
   }));
   bridge.previewRemoteMcpImport.mockResolvedValue({
     id,
-    source: "claude",
+    source,
     items: [{ ordinal: 1, supported: true, resource }],
   });
   bridge.confirmRemoteMcpImport.mockImplementation(async (input) => ({
@@ -111,14 +111,14 @@ it("imports MCP through the real remote resource entry using its dedicated file 
       state: "accepted",
       createdAt: "now",
       updatedAt: "now",
-      mcpImport: { source: "claude", previewId: id },
+      mcpImport: { source, previewId: id },
     },
     state: {
       hostId: target.hostId,
       phase: "connected",
       runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
     },
-    result: { state: "confirmed", previewId: id, source: "claude", resources: [resource], unavailableResourceIds: [] },
+    result: { state: "confirmed", previewId: id, source, resources: [resource], unavailableResourceIds: [] },
   }));
   render(
     <RemoteResources
@@ -134,27 +134,35 @@ it("imports MCP through the real remote resource entry using its dedicated file 
       onPicking={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByText("从 Codex / Claude 配置导入 MCP"));
-  fireEvent.click(screen.getByRole("radio", { name: "Claude" }));
-  fireEvent.click(screen.getByRole("button", { name: "选择 MCP 来源文件" }));
-  await screen.findByRole("heading", { name: "选择远端 Claude MCP JSON 文件" });
-  fireEvent.click(await screen.findByRole("button", { name: ".claude.json · 文件" }));
-  fireEvent.click(screen.getByRole("button", { name: "选择此文件" }));
-  await waitFor(() => expect(screen.getByLabelText("已授权的 MCP 来源文件")).toHaveValue("/remote/.claude.json"));
+  fireEvent.click(screen.getByText("批量导入 MCP"));
+  const json = '{"Remote imported":{"command":"worker-command"}}';
+  if (source === "claude") {
+    fireEvent.click(screen.getByRole("radio", { name: "Claude" }));
+    fireEvent.click(screen.getByRole("button", { name: "选择 MCP 来源文件" }));
+    await screen.findByRole("heading", { name: "选择远端 Claude MCP JSON 文件" });
+    fireEvent.click(await screen.findByRole("button", { name: ".claude.json · 文件" }));
+    fireEvent.click(screen.getByRole("button", { name: "选择此文件" }));
+    await waitFor(() => expect(screen.getByLabelText("已授权的 MCP 来源文件")).toHaveValue("/remote/.claude.json"));
+  } else {
+    fireEvent.click(screen.getByRole("radio", { name: "粘贴 JSON" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "MCP JSON" }), { target: { value: json } });
+  }
   fireEvent.click(screen.getByRole("button", { name: "预览 MCP 导入" }));
   await screen.findByText(/Remote imported · stdio/);
   fireEvent.click(screen.getByRole("button", { name: "确认创建 MCP 副本" }));
   await screen.findByText(/原确认已完成/);
   expect(bridge.previewRemoteMcpImport).toHaveBeenCalledWith({
     ...target,
-    source: "claude",
-    selectionId: "mcp-file-grant",
+    source,
+    ...(source === "json" ? { json } : { selectionId: "mcp-file-grant" }),
   });
   expect(bridge.previewNativeMcpImport).not.toHaveBeenCalled();
   expect(bridge.chooseNativeMcpFile).not.toHaveBeenCalled();
-  expect(bridge.selectRemoteEngineSource).toHaveBeenCalledWith({
-    ...target,
-    kind: "claude-mcp",
-    path: "/remote/.claude.json",
-  });
+  if (source === "claude")
+    expect(bridge.selectRemoteEngineSource).toHaveBeenCalledWith({
+      ...target,
+      kind: "claude-mcp",
+      path: "/remote/.claude.json",
+    });
+  else expect(bridge.selectRemoteEngineSource).not.toHaveBeenCalled();
 });

@@ -178,7 +178,7 @@ export interface RemoteDesktopBridge {
 
   remoteSkills(input: RemoteTarget): Promise<SkillResourceSummary[]>;
   previewRemoteMcpImport(
-    input: RemoteTarget & { source: import("@cwb/runtime-core").NativeMcpSource; selectionId: string },
+    input: RemoteTarget & ({ source: "codex" | "claude"; selectionId: string } | { source: "json"; json: string }),
   ): Promise<import("@cwb/runtime-core").NativeMcpImportPreview>;
   confirmRemoteMcpImport(
     input: RemoteRequest & { source: import("@cwb/runtime-core").NativeMcpSource; previewId: string },

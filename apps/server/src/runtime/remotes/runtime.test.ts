@@ -613,6 +613,30 @@ it("preserves only the fixed readonly Git upgrade diagnostic through SSH workspa
   ).rejects.toMatchObject({ statusCode: 422, message: "远端读取被拒绝，请核对实例、路径或服务版本。" });
 });
 
+it("previews pasted MCP JSON on its Worker and confirms only non-conflicting names", async () => {
+  const { manager, hostId, instanceId, service } = await setup();
+  service.resources.create({ id: randomUUID(), name: "Shared", transport: "stdio", command: "must-not-run" });
+  const json = JSON.stringify({
+    Shared: { command: "never-run" },
+    second: { command: "private-cmd", env: { KEY: "private-paste" } },
+    third: { type: "http", url: "https://example.test/private-path" },
+  });
+  const preview = await manager.previewMcpImport(hostId, instanceId, { source: "json", json });
+  expect(preview.items.map((item) => item.supported)).toEqual([false, true, true]);
+  expect(JSON.stringify(preview)).not.toMatch(/private-cmd|private-paste|private-path/);
+  const confirmation = await manager.mutateRuntime(hostId, instanceId, randomUUID(), "confirmMcpImport", {
+    source: "json",
+    previewId: preview.id,
+  });
+  expect(confirmation.operation.state).toBe("accepted");
+  const receipt = await manager.runtimeMcpImportReceipt(hostId, instanceId, preview.id);
+  expect(receipt).toMatchObject({ source: "json", state: "confirmed", skippedNameConflicts: 1 });
+  expect((await manager.runtimeMcp(hostId, instanceId)).map((item) => item.name)).toEqual([
+    "Shared",
+    "second",
+    "third",
+  ]);
+});
 it("removes a Worker Skill with confirmed bindings and restores automatic discovery by original identity", async () => {
   const f = await setup();
   const { manager, hostId, instanceId } = f;

@@ -1,14 +1,17 @@
-import { useEffect, useId, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { McpImportClient, type McpImportIntent } from "./mcp-import-client";
-const sourceNames = { codex: "Codex", claude: "Claude" };
+import { Textarea } from "../../components/ui/textarea";
+import { maxPastedMcpLength } from "@cwb/runtime-core";
+const sourceNames = { codex: "Codex", claude: "Claude", json: "粘贴 JSON" };
 const reasons = {
   unsupported: "包含尚不支持的限制或字段，未导入",
   invalid: "定义无效，未导入",
   "missing-variable": "执行设备缺少所需环境变量，未导入",
   disabled: "原生定义已停用，未导入",
+  "name-conflict": "设备上已有同名 MCP，跳过。请在已有登记中编辑。",
 };
 export function McpImportSection({
   client,
@@ -23,6 +26,7 @@ export function McpImportSection({
   instanceId?: string;
   headingLevel?: 2 | 3;
 }) {
+  const [json, setJson] = useState("");
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const state = useSyncExternalStore(client.subscribe, client.getState),
     prefix = useId(),
@@ -36,11 +40,8 @@ export function McpImportSection({
   for (const record of originals) history.set(record.previewId, record);
   return (
     <details className="resource-import">
-      <summary>从 Codex / Claude 配置导入 MCP</summary>
-      <p>
-        选择当前执行设备的原生文件，先预览再确认。每次确认创建新副本，不覆盖应用内已有修订，不启动 MCP，也不自动为 Agent
-        启用。
-      </p>
+      <summary>批量导入 MCP</summary>
+      <p>粘贴 JSON 或选择当前执行设备的原生文件。预览后确认登记，同名项目跳过。登记时不会连接 MCP。</p>
       <p className="muted">
         Codex 通常为 ~/.codex/config.toml；Claude 用户配置通常为 ~/.claude.json，项目配置为 .mcp.json。不会执行
         headersHelper 或其他命令。
@@ -49,13 +50,15 @@ export function McpImportSection({
         aria-labelledby={`${prefix}-title`}
         onSubmit={(event) => {
           event.preventDefault();
-          void client.preview();
+          void client.preview(json).then((accepted) => {
+            if (accepted) setJson("");
+          });
         }}
       >
         <Heading id={`${prefix}-title`}>MCP 来源预览</Heading>
         <fieldset disabled={!ready || !!state.busy || locked}>
-          <legend>原生格式</legend>
-          {(["codex", "claude"] as const).map((source) => (
+          <legend>导入来源</legend>
+          {(["codex", "claude", "json"] as const).map((source) => (
             <div key={source} className="checkbox-row">
               <input
                 id={`${prefix}-${source}`}
@@ -63,30 +66,57 @@ export function McpImportSection({
                 name={`${prefix}-source`}
                 value={source}
                 checked={state.source === source}
-                onChange={() => client.selectSource(source)}
+                onChange={() => {
+                  setJson("");
+                  client.selectSource(source);
+                }}
               />
               <Label htmlFor={`${prefix}-${source}`}>{sourceNames[source]}</Label>
             </div>
           ))}
         </fieldset>
-        <Label htmlFor={`${prefix}-path`}>已授权的 MCP 来源文件</Label>
-        <Input
-          id={`${prefix}-path`}
-          name="sourceFile"
-          readOnly
-          value={state.path}
-          placeholder="通过专用文件选择器授权来源"
-        />
+        {state.source === "json" ? (
+          <>
+            <Label htmlFor={`${prefix}-json-text`}>MCP JSON</Label>
+            <Textarea
+              id={`${prefix}-json-text`}
+              value={json}
+              onChange={(event) => {
+                setJson(event.target.value);
+                if (state.preview) client.clearPreview();
+              }}
+              maxLength={maxPastedMcpLength}
+              spellCheck={false}
+              autoComplete="off"
+              disabled={!ready || locked || !!state.busy}
+              placeholder={'{"mcpServers":{"示例":{"command":"my-mcp"}}}'}
+            />
+          </>
+        ) : (
+          <>
+            <Label htmlFor={`${prefix}-path`}>已授权的 MCP 来源文件</Label>
+            <Input
+              id={`${prefix}-path`}
+              name="sourceFile"
+              readOnly
+              value={state.path}
+              placeholder="通过专用文件选择器授权来源"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!ready || locked || (!!state.busy && state.busy !== "choose")}
+              onClick={() => void client.choose()}
+            >
+              {state.busy === "choose" ? "正在选择…" : "选择 MCP 来源文件"}
+            </Button>
+          </>
+        )}
         <div className="device-actions">
           <Button
-            type="button"
-            variant="outline"
-            disabled={!ready || locked || (!!state.busy && state.busy !== "choose")}
-            onClick={() => void client.choose()}
+            type="submit"
+            disabled={!ready || locked || !!state.busy || !(state.source === "json" ? json.trim() : state.path)}
           >
-            {state.busy === "choose" ? "正在选择…" : "选择 MCP 来源文件"}
-          </Button>
-          <Button type="submit" disabled={!ready || locked || !!state.busy || !state.path}>
             {state.busy === "preview" ? "正在预览…" : "预览 MCP 导入"}
           </Button>
         </div>
@@ -139,7 +169,7 @@ export function McpImportSection({
                 </li>
               ))}
             </ul>
-            {!state.preview.items.length && <p>此文件没有可预览的 MCP 定义。</p>}
+            {!state.preview.items.length && <p>此来源没有可预览的 MCP 定义。</p>}
             <Button
               type="button"
               disabled={!ready || !!state.busy || !state.preview.items.some((item) => item.supported)}

@@ -20,13 +20,20 @@ export class RemoteResourcesAdapter {
     this.target = { ...target };
     const bridge: ResourceBridge = {
       chooseNativeMcpFile: (source) => this.chooseMcpFile(source),
-      previewNativeMcpImport: ({ source, path }) =>
-        this.read(() => {
-          const selected = this.mcpGrants.get(`${source}:${path}`);
-          if (!selected || !(Date.parse(selected.expiresAt) > Date.now()))
-            throw Object.assign(Error("请重新选择此设备的专用 MCP 来源文件。"), { statusCode: 400 });
-          return devices.bridge.previewRemoteMcpImport({ ...this.target, source, selectionId: selected.selectionId });
-        }),
+      previewNativeMcpImport: (input) =>
+        input.source === "json"
+          ? this.read(() => devices.bridge.previewRemoteMcpImport({ ...this.target, ...input }))
+          : this.read(() => {
+              const { source, path } = input;
+              const selected = this.mcpGrants.get(`${source}:${path}`);
+              if (!selected || !(Date.parse(selected.expiresAt) > Date.now()))
+                throw Object.assign(Error("请重新选择此设备的专用 MCP 来源文件。"), { statusCode: 400 });
+              return devices.bridge.previewRemoteMcpImport({
+                ...this.target,
+                source,
+                selectionId: selected.selectionId,
+              });
+            }),
       confirmNativeMcpImport: (previewId) => {
         const source = this.resources.imports.getState().preview?.source;
         if (!source || this.resources.imports.getState().preview?.id !== previewId)

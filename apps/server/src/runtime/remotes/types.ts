@@ -321,7 +321,7 @@ function validMcpImportReference(value: Record<string, unknown>) {
   return (
     record(reference) &&
     Object.keys(reference).every((key) => ["source", "previewId"].includes(key)) &&
-    ["codex", "claude"].includes(reference.source as string) &&
+    ["codex", "claude", "json"].includes(reference.source as string) &&
     uuid(reference.previewId) &&
     reference.previewId === value.target
   );

@@ -32,7 +32,7 @@ it("selects, previews and confirms through the actual shared resource page witho
     return { state: "confirmed", previewId: id, source: "claude", resources: [resource], unavailableResourceIds: [] };
   });
   render(<ResourcesPage client={client} ready />);
-  fireEvent.click(screen.getByText("从 Codex / Claude 配置导入 MCP"));
+  fireEvent.click(screen.getByText("批量导入 MCP"));
   fireEvent.click(screen.getByRole("radio", { name: "Claude" }));
   fireEvent.click(screen.getByRole("button", { name: "选择 MCP 来源文件" }));
   await waitFor(() => expect(screen.getByLabelText("已授权的 MCP 来源文件")).toHaveValue("/server/.claude.json"));
@@ -56,7 +56,7 @@ it("keeps unknown confirmation across page unmount, never unlocks on not_found, 
   });
   bridge.confirmNativeMcpImport.mockRejectedValue(Error("lost"));
   let view = render(<ResourcesPage client={client} ready />);
-  fireEvent.click(screen.getByText("从 Codex / Claude 配置导入 MCP"));
+  fireEvent.click(screen.getByText("批量导入 MCP"));
   fireEvent.click(screen.getByRole("button", { name: "选择 MCP 来源文件" }));
   await waitFor(() => expect(client.imports.getState().path).not.toBe(""));
   fireEvent.click(screen.getByRole("button", { name: "预览 MCP 导入" }));
@@ -65,7 +65,7 @@ it("keeps unknown confirmation across page unmount, never unlocks on not_found, 
   await screen.findByText("原确认待核对");
   view.unmount();
   view = render(<ResourcesPage client={client} ready />);
-  fireEvent.click(screen.getByText("从 Codex / Claude 配置导入 MCP"));
+  fireEvent.click(screen.getByText("批量导入 MCP"));
   expect(screen.getByRole("button", { name: "选择 MCP 来源文件" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "只读核对原确认" }));
   await screen.findByText(/未查到成功回执不代表原请求未执行/);
@@ -78,10 +78,44 @@ it("keeps unknown confirmation across page unmount, never unlocks on not_found, 
   ]);
   const recovered = new ResourceClient(bridge);
   render(<ResourcesPage client={recovered} ready />);
-  fireEvent.click(screen.getByText("从 Codex / Claude 配置导入 MCP"));
+  fireEvent.click(screen.getByText("批量导入 MCP"));
   await waitFor(() => expect(recovered.imports.getState().records).toHaveLength(1));
   fireEvent.click(screen.getByText("原 MCP 导入确认记录（1）"));
   fireEvent.click(screen.getByRole("button", { name: "只读核对 Codex aaaaaaaa" }));
   await screen.findByText("原确认待核对");
   expect(bridge.confirmNativeMcpImport).toHaveBeenCalledTimes(1);
+});
+
+it("previews pasted JSON, displays skipped names and clears pasted secrets after preview", async () => {
+  const { bridge } = makeBridge();
+  const client = new ResourceClient(bridge);
+  const json = '{"mcpServers":{"one":{"command":"runner","env":{"KEY":"fixture-private"}}}}';
+  bridge.previewNativeMcpImport.mockResolvedValue({
+    id,
+    source: "json",
+    items: [
+      { ordinal: 1, supported: false, reason: "name-conflict" },
+      { ordinal: 2, supported: true, resource },
+    ],
+  });
+  bridge.confirmNativeMcpImport.mockResolvedValue({
+    state: "confirmed",
+    previewId: id,
+    source: "json",
+    resources: [resource],
+    unavailableResourceIds: [],
+    skippedNameConflicts: 1,
+  });
+  render(<ResourcesPage client={client} ready />);
+  fireEvent.click(screen.getByText("批量导入 MCP"));
+  fireEvent.click(screen.getByRole("radio", { name: "粘贴 JSON" }));
+  const input = screen.getByRole("textbox", { name: "MCP JSON" });
+  fireEvent.change(input, { target: { value: json } });
+  fireEvent.click(screen.getByRole("button", { name: "预览 MCP 导入" }));
+  await screen.findByText(/已有同名 MCP/);
+  expect(input).toHaveValue("");
+  expect(bridge.previewNativeMcpImport).toHaveBeenCalledWith({ source: "json", json });
+  expect(bridge.confirmNativeMcpImport).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认创建 MCP 副本" }));
+  expect(await screen.findByText(/跳过 1 个同名项目/)).toBeVisible();
 });

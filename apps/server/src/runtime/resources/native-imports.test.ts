@@ -82,9 +82,9 @@ it("persists a pending original identity after an accepted write loses acknowled
   const f = fixture(),
     imports = f.create(),
     preview = imports.preview({ source: "claude", path: f.path }),
-    save = f.store.save.bind(f.store);
-  const spy = vi.spyOn(f.store, "save").mockImplementation((value, expected) => {
-    save(value, expected);
+    save = f.store.saveImport.bind(f.store);
+  const spy = vi.spyOn(f.store, "saveImport").mockImplementation((values) => {
+    save(values);
     throw new ResourceError("synthetic lost ACK", 503);
   });
   expect(() => imports.confirm(preview.id)).toThrow("结果尚未确认");
@@ -100,5 +100,17 @@ it("rejects symlink sources and malformed extra input safely", () => {
     link = join(f.root, "link.json");
   symlinkSync(f.path, link);
   expect(() => imports.preview({ source: "claude", path: link })).toThrow("无法安全读取");
-  expect(() => imports.preview({ source: "claude", path: f.path, ignored: "private-value" })).toThrow("来源无效");
+  expect(() => imports.preview({ source: "claude", path: f.path, ignored: "private-value" })).toThrow("导入文件无效");
+});
+
+it("rechecks name ownership at confirmation and records late conflicts without replay", () => {
+  const { create, store } = fixture();
+  const imports = create();
+  const preview = imports.preview({ source: "json", json: '{"Name":{"command":"late-must-not-run"}}' });
+  const existing = imports.preview({ source: "json", json: '{"name":{"command":"kept-must-not-run"}}' });
+  imports.confirm(existing.id);
+  const receipt = imports.confirm(preview.id);
+  expect(receipt).toMatchObject({ state: "confirmed", resources: [], skippedNameConflicts: 1 });
+  expect(imports.receipt(preview.id)).toEqual(receipt);
+  expect(store.list()).toMatchObject([{ name: "name" }]);
 });

@@ -1263,8 +1263,11 @@ export class RemoteHostService {
       "file",
     );
   }
-  previewMcpImport(hostId: string, instanceId: string, input: { source: NativeMcpSource; selectionId: string }) {
-    if (!["codex", "claude"].includes(input.source)) throw new RemoteError("MCP 来源类型无效。", 400);
+  previewMcpImport(
+    hostId: string,
+    instanceId: string,
+    input: { source: "codex" | "claude"; selectionId: string } | { source: "json"; json: string },
+  ) {
     const session = this.connectedSession(hostId, instanceId),
       ctx = { hostId, instanceId, generation: session.generation };
     return this.readRuntime(
@@ -1273,14 +1276,17 @@ export class RemoteHostService {
       "/resources/mcp-imports/preview",
       (value) => this.engineCapabilities.mcpPreview(value, ctx, input.source),
       "POST",
-      () => ({
-        source: input.source,
-        path: this.engineCapabilities.source(
-          input.selectionId,
-          input.source === "codex" ? "codex-mcp" : "claude-mcp",
-          ctx,
-        ),
-      }),
+      () =>
+        input.source === "json"
+          ? input
+          : {
+              source: input.source,
+              path: this.engineCapabilities.source(
+                input.selectionId,
+                input.source === "codex" ? "codex-mcp" : "claude-mcp",
+                ctx,
+              ),
+            },
       "file",
     );
   }

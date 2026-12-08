@@ -237,8 +237,12 @@ export class NativeResourceDiscoveryService {
               if (!items.has(id)) items.set(id, { source, ordinal: entry.ordinal, id, outcome: "existing" });
               continue;
             }
-            if (entry.value) this.mcp.save(entry.value);
-            items.set(id, { source, ordinal: entry.ordinal, id, outcome: entry.reason ?? "registered" });
+            const outcome = entry.value
+              ? this.mcp.saveImport([entry.value]).length
+                ? "registered"
+                : "existing"
+              : (entry.reason ?? "unsupported");
+            items.set(id, { source, ordinal: entry.ordinal, id, outcome });
           }
         } catch (error) {
           if (error instanceof ResourceError && error.statusCode !== 422) throw error;

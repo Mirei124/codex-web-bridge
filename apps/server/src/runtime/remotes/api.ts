@@ -303,11 +303,23 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     "/remote-hosts/:id/runtime/resources/mcp-imports/preview",
     { schema: { params } },
     async (request) => {
-      const input = body(request.body, ["instanceId", "source", "selectionId"]);
-      if (!uuid(input.instanceId) || !uuid(input.selectionId) || !["codex", "claude"].includes(input.source as string))
+      const input = body(request.body, ["instanceId", "source", "selectionId", "json"]);
+      if (!uuid(input.instanceId)) throw new RemoteError("MCP 执行实例无效。", 400);
+      if (
+        input.source === "json" &&
+        input.selectionId === undefined &&
+        typeof input.json === "string" &&
+        Buffer.byteLength(input.json) <= 131072
+      )
+        return remotes.previewMcpImport(request.params.id, input.instanceId, { source: "json", json: input.json });
+      if (
+        (input.source !== "codex" && input.source !== "claude") ||
+        !uuid(input.selectionId) ||
+        input.json !== undefined
+      )
         throw new RemoteError("MCP 来源预览请求无效。", 400);
       return remotes.previewMcpImport(request.params.id, input.instanceId, {
-        source: input.source as "codex" | "claude",
+        source: input.source,
         selectionId: input.selectionId,
       });
     },

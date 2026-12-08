@@ -1,10 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import type { NativeMcpImportPreview, NativeMcpImportReceipt, McpResourceSummary } from "@cwb/runtime-core";
+import {
+  maxPastedMcpLength,
+  type NativeMcpSource,
+  type NativeMcpImportPreview,
+  type NativeMcpImportReceipt,
+  type McpResourceSummary,
+} from "@cwb/runtime-core";
 import { PrivateResourceFile } from "./private-file.js";
-import { McpResourceStore } from "./mcp-store.js";
+import { McpResourceStore, mcpNameIdentity } from "./mcp-store.js";
 import { readNativeResourceFile, nativeResourceId } from "./native-discovery.js";
-import { parseNativeMcp, type NativeResourceSource } from "./native-mcp.js";
+import { parseNativeMcp } from "./native-mcp.js";
 import {
   record,
   resourceId,
@@ -16,24 +22,26 @@ import {
 interface Entry {
   ordinal: number;
   definition?: McpDefinition;
-  reason?: "unsupported" | "invalid" | "missing-variable" | "disabled";
+  reason?: "unsupported" | "invalid" | "missing-variable" | "disabled" | "name-conflict";
 }
 interface Preview {
   id: string;
-  source: NativeResourceSource;
-  path: string;
+  source: NativeMcpSource;
+  path?: string;
   hash: string;
   createdAt: number;
   state: "preview" | "submitted" | "confirmed";
   entries: Entry[];
   resources?: McpResourceSummary[];
+  skippedNameConflicts?: number;
 }
 interface Document {
   version: 1;
   previews: Preview[];
 }
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-const source = (value: unknown): value is NativeResourceSource => value === "codex" || value === "claude";
+const source = (value: unknown): value is NativeMcpSource =>
+  value === "codex" || value === "claude" || value === "json";
 function valid(value: unknown): value is Document {
   if (
     !record(value) ||
@@ -49,13 +57,24 @@ function valid(value: unknown): value is Document {
       if (
         !record(item) ||
         Object.keys(item).some(
-          (key) => !["id", "source", "path", "hash", "createdAt", "state", "entries", "resources"].includes(key),
+          (key) =>
+            ![
+              "id",
+              "source",
+              "path",
+              "hash",
+              "createdAt",
+              "state",
+              "entries",
+              "resources",
+              "skippedNameConflicts",
+            ].includes(key),
         ) ||
         !resourceId(item.id) ||
         !source(item.source) ||
-        typeof item.path !== "string" ||
-        !item.path.startsWith("/") ||
-        item.path.length > 4096 ||
+        (item.source === "json"
+          ? item.path !== undefined
+          : typeof item.path !== "string" || !item.path.startsWith("/") || item.path.length > 4096) ||
         typeof item.hash !== "string" ||
         !/^[a-f0-9]{64}$/.test(item.hash) ||
         !Number.isSafeInteger(item.createdAt) ||
@@ -74,18 +93,24 @@ function valid(value: unknown): value is Document {
             (entry.ordinal as number) <= 200 &&
             (entry.definition
               ? validMcpDefinition(entry.definition) && entry.reason === undefined
-              : ["unsupported", "invalid", "missing-variable", "disabled"].includes(entry.reason as string)),
+              : ["unsupported", "invalid", "missing-variable", "disabled", "name-conflict"].includes(
+                  entry.reason as string,
+                )),
         )
       )
         return false;
       if (item.state === "confirmed")
         return (
           item.entries.length === 0 &&
+          (item.skippedNameConflicts === undefined ||
+            (Number.isSafeInteger(item.skippedNameConflicts) &&
+              (item.skippedNameConflicts as number) >= 1 &&
+              (item.skippedNameConflicts as number) <= 200)) &&
           Array.isArray(item.resources) &&
           item.resources.length <= 200 &&
           item.resources.every(validSummary)
         );
-      return item.resources === undefined;
+      return item.resources === undefined && item.skippedNameConflicts === undefined;
     })
   );
 }
@@ -150,26 +175,42 @@ export class NativeMcpImports {
       }));
   }
   preview(input: unknown): NativeMcpImportPreview {
-    if (
-      !record(input) ||
-      Object.keys(input).some((key) => !["source", "path"].includes(key)) ||
-      !source(input.source) ||
-      typeof input.path !== "string"
-    )
-      throw new ResourceError("MCP 导入来源无效。");
-    let text: string;
-    try {
-      text = readNativeResourceFile(input.path);
-    } catch {
-      throw new ResourceError("MCP 来源无法安全读取，请检查文件与权限。", 422);
+    if (!record(input) || !source(input.source)) throw new ResourceError("MCP 导入来源无效。");
+    const kind = input.source;
+    let text: string, path: string | undefined;
+    if (kind === "json") {
+      if (
+        Object.keys(input).some((key) => !["source", "json"].includes(key)) ||
+        typeof input.json !== "string" ||
+        !input.json.trim() ||
+        Buffer.byteLength(input.json) > maxPastedMcpLength
+      )
+        throw new ResourceError("MCP 粘贴 JSON 无效或超过大小限制。");
+      text = input.json;
+    } else {
+      if (Object.keys(input).some((key) => !["source", "path"].includes(key)) || typeof input.path !== "string")
+        throw new ResourceError("MCP 导入文件无效。");
+      path = input.path;
+      try {
+        text = readNativeResourceFile(path);
+      } catch {
+        throw new ResourceError("MCP 来源无法安全读取，请检查文件与权限。", 422);
+      }
     }
-    const id = randomUUID(),
-      entries: Entry[] = parseNativeMcp(
-        text,
-        input.source,
-        (key) => nativeResourceId(input.source as NativeResourceSource, id, key),
-        this.environment(),
-      ).map(({ ordinal, value, reason }) => ({ ordinal, ...(value ? { definition: value } : { reason }) }));
+    const id = randomUUID();
+    const names = new Set(this.store.list().map((item) => mcpNameIdentity(item.name)));
+    const entries: Entry[] = parseNativeMcp(
+      text,
+      kind,
+      (key) => nativeResourceId(kind === "json" ? "claude" : kind, id, key),
+      this.environment(),
+    ).map(({ ordinal, value, reason }) => {
+      if (!value) return { ordinal, reason };
+      const name = mcpNameIdentity(value.name);
+      if (names.has(name)) return { ordinal, reason: "name-conflict" };
+      names.add(name);
+      return { ordinal, definition: value };
+    });
     const loaded = this.load(),
       now = this.clock();
     // Only unused previews expire; submitted/confirmed intent identities remain available for read-only verification.
@@ -180,7 +221,7 @@ export class NativeMcpImports {
     const item: Preview = {
       id,
       source: input.source,
-      path: input.path,
+      ...(path === undefined ? {} : { path }),
       hash: digest(text),
       createdAt: now,
       state: "preview",
@@ -208,6 +249,7 @@ export class NativeMcpImports {
       previewId,
       source: item.source,
       resources: structuredClone(item.resources!),
+      ...(item.skippedNameConflicts ? { skippedNameConflicts: item.skippedNameConflicts } : {}),
       unavailableResourceIds: item
         .resources!.filter((resource) => !available.has(resource.id))
         .map((resource) => resource.id),
@@ -221,7 +263,7 @@ export class NativeMcpImports {
     if (item.state !== "preview") throw new ResourceError("此确认已开始或已完成，只能读取原回执，不能重复提交。", 409);
     if (this.clock() - item.createdAt >= 30 * 60_000) throw new ResourceError("MCP 预览已过期，请重新预览。", 409);
     try {
-      if (digest(readNativeResourceFile(item.path)) !== item.hash) throw Error();
+      if (item.path !== undefined && digest(readNativeResourceFile(item.path)) !== item.hash) throw Error();
     } catch {
       throw new ResourceError("MCP 来源已变化或无法核对，请重新预览；未开始登记。", 409);
     }
@@ -233,15 +275,20 @@ export class NativeMcpImports {
     this.file.save(loaded.document, loaded.hash);
     // Once the submitted marker is durable, any write failure remains pending; no automatic replay.
     try {
-      const resources = supported.map((definition) => this.store.save(definition));
+      const resources = this.store.saveImport(supported);
+      const count =
+        supported.length - resources.length + item.entries.filter((entry) => entry.reason === "name-conflict").length;
+      const skipped = count ? { skippedNameConflicts: count } : {};
+
       const latest = this.load(),
         current = latest.document.previews.find((value) => value.id === previewId);
       if (!current || current.state !== "submitted" || !isDeepStrictEqual(current.entries, item.entries)) throw Error();
       current.state = "confirmed";
       current.resources = resources;
+      Object.assign(current, skipped);
       current.entries = [];
       this.file.save(latest.document, latest.hash);
-      return { state: "confirmed", previewId, source: item.source, resources, unavailableResourceIds: [] };
+      return { state: "confirmed", previewId, source: item.source, resources, unavailableResourceIds: [], ...skipped };
     } catch {
       throw new ResourceError("MCP 导入结果尚未确认，请只读核对原回执，不要重复确认。", 503);
     }

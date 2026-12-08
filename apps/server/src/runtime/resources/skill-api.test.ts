@@ -182,3 +182,37 @@ it("reconciles Agent bindings at initialization after the Skill tombstone was pu
   service.resources.initializeNative(root, {});
   expect((await get("/agents/a/resources")).json()).toMatchObject({ revision: 2, resourceIds: [] });
 });
+
+it("skips a same-name MCP in pasted JSON and preserves original registration on edits and receipt reads", async () => {
+  const { post, get, postEmpty } = await setup();
+  const original = { id: randomUUID(), name: "Shared", transport: "stdio", command: "original-must-not-run" };
+  expect((await post("/resources/mcp", original)).statusCode).toBe(200);
+  expect((await post("/resources/mcp", { ...original, id: randomUUID(), name: " shared " })).statusCode).toBe(409);
+  const json = JSON.stringify({
+    mcpServers: {
+      SHARED: { command: "replacement-must-not-run" },
+      second: { command: "private-command", env: { KEY: "private-pasted-secret" } },
+      third: { url: "https://example.test/private-path", headers: { Authorization: "private-token" } },
+    },
+  });
+  const preview = await post("/resources/mcp-imports/preview", { source: "json", json });
+  expect(preview.statusCode, preview.body).toBe(200);
+  expect(preview.json().items.map((item: { supported: boolean }) => item.supported)).toEqual([false, true, true]);
+  expect(preview.json().items[0].reason).toBe("name-conflict");
+  expect(preview.body).not.toMatch(/private-pasted-secret|private-command|private-path|private-token/);
+  expect((await get("/resources/mcp")).json()).toHaveLength(1);
+  const previewId = preview.json().id;
+  const confirmed = await postEmpty(`/resources/mcp-imports/${previewId}/confirm`);
+  expect(confirmed.json()).toMatchObject({ state: "confirmed", skippedNameConflicts: 1 });
+  expect(confirmed.json().resources.map((item: { name: string }) => item.name)).toEqual(["second", "third"]);
+  expect((await get(`/resources/mcp-imports/${previewId}`)).json()).toEqual(confirmed.json());
+  const [second] = confirmed.json().resources;
+  expect((await post(`/resources/mcp/${second.id}/edit`, { expectedRevision: 1, name: "SHARED" })).statusCode).toBe(
+    409,
+  );
+  expect(
+    (await post(`/resources/mcp/${original.id}/edit`, { expectedRevision: 1, name: "Shared", env: { KEY: "updated" } }))
+      .statusCode,
+  ).toBe(200);
+  expect((await postEmpty(`/resources/mcp-imports/${previewId}/confirm`)).statusCode).toBe(409);
+});

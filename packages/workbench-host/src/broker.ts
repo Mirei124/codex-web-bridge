@@ -240,15 +240,27 @@ export function createWorkbenchBroker(options: {
       !value ||
       typeof value !== "object" ||
       Array.isArray(value) ||
-      Object.keys(value).some((key) => !["source", "path"].includes(key))
+      Object.keys(value).some((key) => !["source", "path", "json"].includes(key))
     )
       throw Object.assign(Error("MCP 来源请求无效。"), { statusCode: 400 });
-    const input = value as { source?: unknown; path?: unknown },
-      source = mcpSource(input.source);
-    if (typeof input.path !== "string" || !(source === "codex" ? selectedCodexMcp : selectedClaudeMcp).has(input.path))
-      throw Object.assign(Error("请通过专用 MCP 文件选择器授权当前执行设备来源。"), { statusCode: 400 });
+    const input = value as { source?: unknown; path?: unknown; json?: unknown };
+    const source = input.source === "json" ? "json" : mcpSource(input.source);
+    let previewInput: import("@cwb/runtime-core").McpImportInput;
+    if (source === "json") {
+      if (input.path !== undefined || typeof input.json !== "string" || input.json.length > 131072)
+        throw Object.assign(Error("MCP 粘贴 JSON 无效。"), { statusCode: 400 });
+      previewInput = { source, json: input.json };
+    } else {
+      if (
+        input.json !== undefined ||
+        typeof input.path !== "string" ||
+        !(source === "codex" ? selectedCodexMcp : selectedClaudeMcp).has(input.path)
+      )
+        throw Object.assign(Error("请通过专用 MCP 文件选择器授权当前执行设备来源。"), { statusCode: 400 });
+      previewInput = { source, path: input.path };
+    }
     if (authorizedMcpPreviews.size >= 100) throw Object.assign(Error("待确认 MCP 预览过多。"), { statusCode: 429 });
-    const preview = await host.previewNativeMcpImport({ source, path: input.path });
+    const preview = await host.previewNativeMcpImport(previewInput);
     check();
     if (!isNativeMcpImportPreview(preview) || preview.source !== source)
       throw Object.assign(Error("MCP 预览回执无效。"), { statusCode: 502 });

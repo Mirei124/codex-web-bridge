@@ -29,7 +29,7 @@ function map(value: unknown, env: Readonly<NodeJS.ProcessEnv>, expandValues: boo
 }
 export function parseNativeMcp(
   text: string,
-  source: NativeResourceSource,
+  source: NativeResourceSource | "json",
   id: (key: string) => string,
   env: Readonly<NodeJS.ProcessEnv>,
 ): ParsedNativeMcp[] {
@@ -40,14 +40,20 @@ export function parseNativeMcp(
     throw new ResourceError("原生 MCP 配置无法安全解析，未显示可能包含凭据的原文。", 422);
   }
   if (!record(document)) throw new ResourceError("原生 MCP 配置必须是对象。", 422);
-  const servers = document[source === "codex" ? "mcp_servers" : "mcpServers"];
+  const servers =
+    source === "json" && !Object.hasOwn(document, "mcpServers")
+      ? document
+      : document[source === "codex" ? "mcp_servers" : "mcpServers"];
   if (servers === undefined) return [];
   if (!record(servers) || Object.keys(servers).length > 200)
     throw new ResourceError("原生 MCP 项目格式无效或超过数量限制。", 422);
   return Object.entries(servers).map(([key, raw], ordinal) => {
     const base = { key, ordinal: ordinal + 1 };
     if (!record(raw)) return { ...base, reason: "invalid" as const };
-    const stdio = source === "codex" ? raw.command !== undefined : raw.type === undefined || raw.type === "stdio";
+    const stdio =
+      source === "codex"
+        ? raw.command !== undefined
+        : raw.type === "stdio" || (raw.type === undefined && (source !== "json" || raw.url === undefined));
     const allowed =
       source === "codex"
         ? [
@@ -65,10 +71,7 @@ export function parseNativeMcp(
     if (Object.keys(raw).some((name) => !allowed.includes(name))) return { ...base, reason: "unsupported" as const };
     if (raw.enabled === false) return { ...base, reason: "disabled" as const };
     if (raw.enabled !== undefined && raw.enabled !== true) return { ...base, reason: "invalid" as const };
-    if (
-      source === "claude" &&
-      ![undefined, "stdio", "http", "streamable-http"].includes(raw.type as string | undefined)
-    )
+    if (source !== "codex" && ![undefined, "stdio", "http", "streamable-http"].includes(raw.type as string | undefined))
       return { ...base, reason: "unsupported" as const };
     try {
       const literal = (value: unknown) => {

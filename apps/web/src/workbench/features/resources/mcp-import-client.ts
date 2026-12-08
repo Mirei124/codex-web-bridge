@@ -90,6 +90,7 @@ export class McpImportClient {
   async choose() {
     if (this.state.busy || this.locked()) return;
     const source = this.state.source;
+    if (source === "json") return;
     this.set({ busy: "choose", error: undefined });
     try {
       const path = await this.bridge.chooseNativeMcpFile(source);
@@ -101,9 +102,10 @@ export class McpImportClient {
       this.set({ busy: undefined });
     }
   }
-  async preview() {
-    if (this.state.busy || this.locked() || !this.state.path) return;
-    const input = { source: this.state.source, path: this.state.path };
+  async preview(json = "") {
+    const { source, path } = this.state;
+    if (this.state.busy || this.locked() || !(source === "json" ? json.trim() : path)) return false;
+    const input = source === "json" ? ({ source, json } as const) : { source, path };
     this.set({
       busy: "preview",
       preview: undefined,
@@ -116,12 +118,14 @@ export class McpImportClient {
       const preview = await this.bridge.previewNativeMcpImport(input);
       if (!isNativeMcpImportPreview(preview) || preview.source !== input.source) throw Error();
       this.set({ preview });
+      return true;
     } catch (error) {
       this.set({
         error: known(error)
           ? errorMessage(error, "无法预览 MCP 配置。")
           : "MCP 预览未完成；没有自动提交确认，可重新读取预览。",
       });
+      return false;
     } finally {
       this.set({ busy: undefined });
     }
@@ -137,7 +141,7 @@ export class McpImportClient {
       receipt,
       checked: true,
       error: undefined,
-      notice: `原确认已完成，登记 ${receipt.resources.length} 个 MCP 副本。${receipt.unavailableResourceIds.length ? "部分原副本现已删除，不会恢复。" : ""}`,
+      notice: `原确认已完成，登记 ${receipt.resources.length} 个 MCP 副本。${receipt.skippedNameConflicts ? `跳过 ${receipt.skippedNameConflicts} 个同名项目。` : ""}${receipt.unavailableResourceIds.length ? "部分原副本现已删除，不会恢复。" : ""}`,
     });
     try {
       await this.imported();
