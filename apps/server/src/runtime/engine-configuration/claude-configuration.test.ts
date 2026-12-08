@@ -132,12 +132,25 @@ it("explicit Claude settings import is read-only, confirms once, detects source 
   expect(await readFile(path, "utf8")).toBe(source + " ");
   await writeFile(
     path,
-    JSON.stringify({ model: "claude-fable-5[1m]", modelSettings: {}, env: { ANTHROPIC_AUTH_TOKEN: "fixture-bearer" } }),
+    JSON.stringify({
+      model: "native-top-level-model",
+      modelSettings: {},
+      env: {
+        ANTHROPIC_AUTH_TOKEN: "fixture-bearer",
+        ANTHROPIC_MODEL: "claude-fable-5[1m]",
+        ANTHROPIC_DEFAULT_FABLE_MODEL: "fable-model-alias",
+        ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME: "private-haiku-name",
+        CLAUDE_CODE_SUBAGENT_MODEL: "private-subagent-model",
+      },
+    }),
   );
   const bearer = await post("/engine-configurations/claude/import-preview", { configPath: path });
   expect(bearer.json()).toMatchObject({ supported: true, authentication: "bearer", model: "claude-fable-5[1m]" });
   expect(bearer.json().exclusions.join(" ")).toContain("每模型参数");
-  expect(bearer.body).not.toContain("fixture-bearer");
+  expect(bearer.json().exclusions.join(" ")).toContain("CLAUDE_CODE_SUBAGENT_MODEL");
+  expect(bearer.json().exclusions.join(" ")).toContain("顶层 model 不会导入");
+  for (const value of ["fixture-bearer", "fable-model-alias", "private-haiku-name", "private-subagent-model"])
+    expect(bearer.body).not.toContain(value);
   expect((await post("/engine-configurations/claude/import-confirm", { previewId: bearer.json().id })).statusCode).toBe(
     200,
   );

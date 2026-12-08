@@ -12,6 +12,8 @@ it("keeps static Bearer distinct from OAuth and rejects ambiguous or unknown imp
     { ...input, env: { CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth" } },
     { ...input, model: "claude-fable-5[2m]" },
     { ...input, unknownRoutingSetting: true },
+    { ...input, env: { ...input.env, ANTHROPIC_DEFAULT_UNKNOWN_MODEL: "routing" } },
+    { ...input, env: { ...input.env, ANTHROPIC_MODEL: null } },
     { ...input, env: { ANTHROPIC_AUTH_TOKEN: "bad\nheader" } },
   ])
     expect(parseNativeClaude(JSON.stringify(bad)).preview.supported).toBe(false);
