@@ -92,6 +92,8 @@ export class RemoteConversationPanes extends IntentStore<{ revision: number }> {
       conversationId,
       agentId,
       {
+        uploadImage: (input) =>
+          this.read(origin, () => this.devices.bridge.uploadConversationImage({ ...input, remote: target })),
         send: (input) =>
           write(async () => {
             const scope = capture(true);
@@ -129,6 +131,8 @@ export class RemoteConversationPanes extends IntentStore<{ revision: number }> {
       },
       {
         read: () => quick.quick.messageDraft(quick.draftInstanceId, conversationId),
+        setUpload: (id, uploaded, error) =>
+          quick.quick.updateSourceImageUpload(quick.draftInstanceId, conversationId, id, uploaded, error),
         clear: (revision) => quick.quick.clearSourceMessage(quick.draftInstanceId, conversationId, revision),
       },
     );

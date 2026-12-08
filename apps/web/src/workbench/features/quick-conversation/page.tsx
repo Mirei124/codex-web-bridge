@@ -1,3 +1,4 @@
+import { acceptClientImages, ComposerImages } from "../conversation-images/view";
 import { AgentPauseNotice } from "../agent-pause";
 import { ExecutionOptionsPopover } from "../execution-preferences/popover";
 import { sameInitialExecutionPreferences } from "@cwb/runtime-core";
@@ -42,6 +43,7 @@ export function QuickConversation({
     draft = state.drafts.get(draftKey),
     prefix = useId();
   const [binding, setBinding] = useState<{ agentId: string; configurationId: string | null }>();
+  const [imageError, setImageError] = useState<string>();
   const [bindingError, setBindingError] = useState<string>();
   const [bindingRead, setBindingRead] = useState(0);
   const bridge = client.bridge;
@@ -71,6 +73,9 @@ export function QuickConversation({
   const available = snapshot?.engines.some((engine) => engine.id === agent?.engine && engine.available);
   const archived = agent?.archived === true;
   const locked = draft.busy || !!draft.pending;
+  const addImages = (files: Iterable<File>) => {
+    if (!locked) setImageError(acceptClientImages(files, (images) => client.addFirstImages(draftKey, images)));
+  };
   const project = snapshot?.projects?.find((value) => value.id === draft.projectId);
   return (
     <section className="creation-pane">
@@ -102,6 +107,19 @@ export function QuickConversation({
       )}
       <form
         aria-label="开始新会话"
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.files.length) return;
+          event.preventDefault();
+          addImages(event.dataTransfer.files);
+        }}
+        onPaste={(event) => {
+          if (!event.clipboardData.files.length) return;
+          if (!event.clipboardData.getData("text/plain")) event.preventDefault();
+          addImages(event.clipboardData.files);
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           if (ready && configured && available && !locked && !archived) void client.submit(draftKey, agent?.engine);
@@ -132,7 +150,7 @@ export function QuickConversation({
           <Textarea
             id={`${prefix}-message`}
             name="message"
-            required
+            required={!draft.images?.length}
             autoFocus
             value={draft.text}
             maxLength={1_000_000}
@@ -145,6 +163,16 @@ export function QuickConversation({
             }}
           />
         </div>
+        <ComposerImages
+          controls={{
+            values: draft.images ?? [],
+            add: (images) => client.addFirstImages(draftKey, images),
+            remove: (index) => client.removeFirstImage(draftKey, index),
+            move: (index, direction) => client.moveFirstImage(draftKey, index, direction),
+          }}
+          disabled={locked}
+        />
+        {imageError && <p role="alert">{imageError}</p>}
         {(!draft.sourceConversationId || archived || draft.archiveReselection) && (
           <details>
             <summary>
@@ -263,7 +291,11 @@ export function QuickConversation({
             />
           )}
           <Button type="submit" disabled={!ready || locked || draft.picking || !configured || !available || archived}>
-            {draft.busy ? "正在提交…" : "发送并开始会话"}
+            {draft.busy
+              ? "正在提交…"
+              : draft.images?.some((image) => image.error)
+                ? "重试图片并开始会话"
+                : "发送并开始会话"}
           </Button>
         </div>
       </form>

@@ -536,6 +536,68 @@ it("forwards only conversation-bound workspace reads and rejects foreign scopes/
   ).rejects.toMatchObject({ statusCode: 409 });
   expect(() => f.manager.workspaceScope(f.hostId, randomUUID(), "c")).toThrow();
 });
+it("uploads and reads immutable images on the bound Worker, including an atomic first message", async () => {
+  const f = await setup();
+  const data = "R0lGODlhAQABAAAAACwAAAAAAQABAAA=";
+  f.service.createAgent({ id: "images", engine: "codex" });
+  configureFixtureAgent(f.service, "images");
+  f.service.setAgentPaused("images", true);
+  f.service.createConversation({ id: "existing", agentId: "images", cwd: f.directory });
+  const upload = { conversationId: "existing", id: randomUUID(), data };
+  expect(() => f.manager.conversationImages.upload(f.hostId, randomUUID(), upload)).toThrow();
+  expect(await f.manager.conversationImages.upload(f.hostId, f.instanceId, upload)).toEqual({ id: upload.id });
+  const executionId = randomUUID();
+  const accepted = await f.manager.mutateRuntime(f.hostId, f.instanceId, executionId, "sendMessage", {
+    execution: {
+      id: executionId,
+      conversationId: upload.conversationId,
+      input: "",
+      images: [{ kind: "upload", id: upload.id }],
+    },
+  });
+  expect(accepted.operation.state).toBe("accepted");
+  expect(
+    await f.manager.conversationImages.history(f.hostId, f.instanceId, {
+      conversationId: upload.conversationId,
+      executionId,
+      id: upload.id,
+    }),
+  ).toEqual({
+    mimeType: "image/gif",
+    data,
+  });
+  const first = { id: randomUUID(), executionId: randomUUID(), conversationId: randomUUID(), image: randomUUID() };
+  const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  await f.manager.conversationImages.upload(f.hostId, f.instanceId, {
+    conversationId: first.conversationId,
+    id: first.image,
+    data,
+    firstMessage: { requestId: first.id, executionId: first.executionId },
+  });
+  expect(f.store.conversation(first.conversationId)).toBeUndefined();
+  const started = await f.manager.mutateRuntime(f.hostId, f.instanceId, first.id, "startConversation", {
+    id: first.id,
+    executionId: first.executionId,
+    conversationId: first.conversationId,
+    agentId: "images",
+    selectionId: selection.selectionId,
+    input: "",
+    images: [{ kind: "upload", id: first.image }],
+  });
+  expect(started.operation.state).toBe("accepted");
+  expect(
+    await f.manager.conversationImages.history(f.hostId, f.instanceId, {
+      conversationId: first.conversationId,
+      executionId: first.executionId,
+      id: first.image,
+    }),
+  ).toEqual({
+    mimeType: "image/gif",
+    data,
+  });
+  expect(await readFile(join(f.managerDir, "hosts.json"), "utf8")).not.toContain(data);
+});
+
 it("searches paths and queues an absolute reference only on the selected Worker instance", async () => {
   const f = await setup();
   f.service.createAgent({ id: "reference-agent", engine: "codex" });

@@ -213,6 +213,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
                   status: "configuration-blocked",
                   attempts: 0,
                   error: error.message,
+                  configurationConflict: error.reason,
                 }),
               );
               context.groupTools.release(request.execution.id, request.execution.attempts);

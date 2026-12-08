@@ -1,3 +1,4 @@
+import { registerConversationImageApi } from "./conversation-images/api.js";
 import type { ConversationProjectInput } from "@cwb/runtime-core";
 import { registerAgentSetupApi } from "./agent-setup-api.js";
 import { registerConversationOptionsApi } from "./conversation-options-api.js";
@@ -169,6 +170,7 @@ export function buildRuntimeApi({
   );
   registerProjectApi(app, service.projects);
   registerWorkspaceApi(app, service.workspaces);
+  registerConversationImageApi(app, service.conversationImages);
   registerGroupWorkerApi(app, service.groupWorkers, service.instanceId);
   app.get(
     "/connection/identity",

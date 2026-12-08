@@ -69,6 +69,9 @@ export function PrimaryWorkspacePane({
         fixedPath={panel.filePath}
         onPinFile={(path) => open("files", path)}
         ready={ready}
+        attachImage={
+          ready ? (image) => quickClient.addSourceImages(instanceId, panel.conversationId, [image]) : undefined
+        }
         referenceTargets={
           ready && snapshot
             ? {

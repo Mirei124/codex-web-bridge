@@ -14,6 +14,7 @@ import {
   type NativeTraceObservation,
   type EngineExecution,
   type EngineStartRequest,
+  type ConversationImageData,
 } from "@cwb/runtime-core";
 import { claudeEnvironment, redactClaude, type ClaudeLaunchOptions } from "./environment.js";
 import { OwnedClaudeProcess } from "./owned-process.js";
@@ -33,6 +34,7 @@ export interface LocalClaudeOptions {
   purpose?: "title";
   executable: string;
   executableForStart?: () => string;
+  prepareImages?(request: EngineStartRequest): Promise<ConversationImageData[]>;
   prepareLaunch(request: EngineStartRequest): ClaudeLaunchOptions | Promise<ClaudeLaunchOptions>;
   sessions: {
     load(conversationId: string): Promise<string | undefined>;
@@ -289,6 +291,11 @@ export class LocalClaudeAdapter implements NativeAdapter {
       try {
         launch = await this.options.prepareLaunch(request);
         if (cancelled || closed) return;
+        const expectedImages = request.execution.images?.length ?? 0;
+        const images = expectedImages ? await this.options.prepareImages?.(request) : undefined;
+        if (expectedImages && images?.length !== expectedImages)
+          throw new EngineFailure("图片未能完整准备，尚未发送模型请求。");
+        if (cancelled || closed) return;
         const resourcesControlled = launch.mcpServers !== undefined || launch.skills !== undefined;
         const environment = claudeEnvironment(launch);
         mcpFile = writeClaudeMcpFile(launch.homeDirectory, launch.mcpServers ?? {});
@@ -312,7 +319,18 @@ export class LocalClaudeAdapter implements NativeAdapter {
             uuid: nativeTurnId,
             session_id: sessionId,
             parent_tool_use_id: null,
-            message: { role: "user", content: request.execution.input },
+            message: {
+              role: "user",
+              content: images?.length
+                ? [
+                    ...(request.execution.input ? [{ type: "text" as const, text: request.execution.input }] : []),
+                    ...images.map(({ mimeType, data }) => ({
+                      type: "image" as const,
+                      source: { type: "base64" as const, media_type: mimeType, data },
+                    })),
+                  ]
+                : request.execution.input,
+            },
           };
         }
         handle = query({

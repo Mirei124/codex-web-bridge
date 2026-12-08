@@ -1,3 +1,5 @@
+import { Button } from "../../components/ui/button";
+import { HistoricalImages, type ReadConversationImage } from "../conversation-images/view";
 import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { executionLabels } from "../execution-labels";
 import { MessageActions } from "../traces/message-actions";
@@ -16,11 +18,15 @@ export function ConversationExchange({
   round,
   steering,
   quote,
+  readImage,
+  recoverImage,
 }: {
   execution: StoredExecution;
   round: number;
   steering: readonly StoredSteering[];
   quote(text: string): void;
+  readImage?: ReadConversationImage;
+  recoverImage?(execution: StoredExecution): void;
 }) {
   const label = `第${round + 1}轮`;
   const additions = steering.filter((item) => item.executionId === execution.id);
@@ -36,6 +42,15 @@ export function ConversationExchange({
       >
         {system && <span className="conversation-system-label">系统通知</span>}
         <div className="conversation-message-text">{system ? "人工接管已完成，继续原任务" : execution.input}</div>
+        <HistoricalImages execution={execution} read={readImage} />
+        {recoverImage &&
+          execution.status === "cancelled" &&
+          execution.attempts === 0 &&
+          execution.configurationConflict === "unsupported-images" && (
+            <Button type="button" size="sm" variant="outline" onClick={() => recoverImage(execution)}>
+              从历史取回图片消息
+            </Button>
+          )}
         {!execution.origin && <MessageActions text={execution.input} label={`${label}用户消息`} quote={quote} />}
       </div>
       {showAssistant && (

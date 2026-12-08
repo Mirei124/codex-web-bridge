@@ -1,3 +1,4 @@
+import { type ReadConversationImage } from "../conversation-images/view";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ConversationReading, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
@@ -31,6 +32,8 @@ export function ConversationTranscript({
   executions,
   steering,
   quote,
+  readImage,
+  recoverImage,
   children,
   reading,
   markRead,
@@ -42,6 +45,8 @@ export function ConversationTranscript({
   executions: readonly StoredExecution[];
   steering: readonly StoredSteering[];
   quote(text: string): void;
+  readImage?: ReadConversationImage;
+  recoverImage?(execution: StoredExecution): void;
   children?: ReactNode;
   reading?: ConversationReading;
   markRead?(through: number): Promise<void>;
@@ -140,6 +145,8 @@ export function ConversationTranscript({
               round={start + index}
               steering={steering}
               quote={quote}
+              readImage={active ? readImage : undefined}
+              recoverImage={recoverImage}
             />
           ))}
         </div>

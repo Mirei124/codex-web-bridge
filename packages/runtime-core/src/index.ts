@@ -1,4 +1,5 @@
 export * from "./contracts.js";
+export * from "./conversation-images.js";
 export * from "./project-contracts.js";
 export { Runtime } from "./runtime.js";
 export * from "./service-contracts.js";

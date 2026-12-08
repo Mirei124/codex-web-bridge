@@ -1,3 +1,4 @@
+import { validFirstConversationImages } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 import { realpath, stat } from "node:fs/promises";
 import type { Conversation, Execution, Runtime, RuntimeEventEnvelope, WorkbenchPreferences } from "@cwb/runtime-core";
@@ -56,6 +57,7 @@ export class ConversationStarts {
             "cwd",
             "preferencesRevision",
             "input",
+            "images",
             "initialExecutionPreferences",
           ].includes(key),
       ) ||
@@ -63,7 +65,8 @@ export class ConversationStarts {
       (input.agentId !== undefined && !validId(input.agentId)) ||
       (input.projectId !== undefined && !validId(input.projectId)) ||
       typeof input.input !== "string" ||
-      !input.input.trim() ||
+      (input.images !== undefined && !validFirstConversationImages(input.images)) ||
+      (!input.input.trim() && !input.images?.length) ||
       input.input.length > 1_000_000 ||
       (input.preferencesRevision !== undefined &&
         (!Number.isSafeInteger(input.preferencesRevision) || input.preferencesRevision < 0))
@@ -94,6 +97,7 @@ export class ConversationStarts {
     // Caller-owned objects must not change the initial proof while directory IO is pending.
     input = {
       ...input,
+      ...(input.images?.length ? { images: input.images.map((image) => ({ ...image })) } : {}),
       ...(input.initialExecutionPreferences
         ? { initialExecutionPreferences: { ...input.initialExecutionPreferences } }
         : {}),
@@ -133,6 +137,20 @@ export class ConversationStarts {
     if (this.context.store.hasUnknown(agent.id))
       throw new RuntimeServiceError("Agent 尚有结果未知的执行，请先核对", 409);
     this.context.agentConfiguration(agent.id);
+    if (
+      input.images?.some(
+        ({ id }) =>
+          !this.context.store.conversationImages.hasStaged(
+            {
+              requestId: input.id,
+              executionId: input.executionId,
+              conversationId: input.conversationId,
+            },
+            id,
+          ),
+      )
+    )
+      throw new RuntimeServiceError("首消息的图片尚未就绪或属于其它草稿。", 400);
     const prompt = this.context.agentDocuments(agent.id).prompt;
     const conversation: Conversation = {
       id: input.conversationId,
@@ -161,6 +179,7 @@ export class ConversationStarts {
       conversationId: conversation.id,
       agentId: agent.id,
       input: input.input,
+      ...(input.images?.length ? { images: input.images } : {}),
       status: "queued",
       attempts: 0,
     };
@@ -180,7 +199,12 @@ export class ConversationStarts {
     for (const event of events) this.context.commit(() => event);
     this.context.liveIds.add(execution.id);
     this.context.write(() =>
-      this.context.runtime.submit({ id: execution.id, conversationId: conversation.id, input: execution.input }),
+      this.context.runtime.submit({
+        id: execution.id,
+        conversationId: conversation.id,
+        input: execution.input,
+        ...(execution.images?.length ? { images: execution.images } : {}),
+      }),
     );
     return this.receipt(input.id);
   }

@@ -12,6 +12,7 @@ import type { WorkbenchApiClient } from "./api-client.js";
 import { hasLocalSkillDirectoryAccess, type DesktopState, type PrimarySourcePurpose } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import { isNativeMcpImportPreview, isNativeMcpImportReceipt, isNativeMcpImportRecords } from "@cwb/runtime-core";
+import { conversationImageUploadInput, conversationImageHistoryInput } from "./conversation-image-policy.js";
 import { workspaceInput } from "./workspace-policy.js";
 import {
   groupId,
@@ -454,6 +455,10 @@ export function createWorkbenchBroker(options: {
   handle("workbench:change-directory", (_value) => {
     throw Object.assign(Error(fixedConversationDirectoryMessage), { statusCode: 409 });
   });
+  handle("workbench:upload-conversation-image", (value) =>
+    host.uploadConversationImage(conversationImageUploadInput(value)),
+  );
+  handle("workbench:conversation-image", (value) => host.conversationImage(conversationImageHistoryInput(value)));
   handle("workbench:send-message", (value) => host.sendMessage(messageInput(value)));
   handle("workbench:steer-message", (value) => host.steerMessage(steeringInput(value)));
   handle("workbench:cancel-execution", (value) => host.cancelExecution(executionId(value)));

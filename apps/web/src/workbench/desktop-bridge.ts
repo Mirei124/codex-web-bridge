@@ -21,6 +21,8 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
 
     workspaceEvents: (...args) => unwrap(wire.workspaceEvents(...args)),
     workspaceScope: (...args) => unwrap(wire.workspaceScope(...args)),
+    uploadConversationImage: (...args) => unwrap(wire.uploadConversationImage(...args)),
+    conversationImage: (...args) => unwrap(wire.conversationImage(...args)),
     workspaceTree: (...args) => unwrap(wire.workspaceTree(...args)),
     workspaceSearchPaths: (...args) => unwrap(wire.workspaceSearchPaths(...args)),
     workspaceFile: (...args) => unwrap(wire.workspaceFile(...args)),

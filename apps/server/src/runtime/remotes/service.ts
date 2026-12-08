@@ -1,3 +1,4 @@
+import { RemoteConversationImages } from "../conversation-images/remote-service.js";
 import { RemoteConversationOptions } from "./conversation-options.js";
 import { isExecutionPreferencesReceipt } from "@cwb/runtime-core";
 import { redactConversationPayload } from "./redaction.js";
@@ -101,6 +102,9 @@ interface RemoteOptions {
 /** Server-side only: public state never includes SSH credentials, bearer tokens. */
 export class RemoteHostService {
   readonly store: RemoteHostStore;
+  readonly conversationImages = new RemoteConversationImages((hostId, instanceId, path, transform, method, body) =>
+    this.readRuntime(hostId, instanceId, path, transform, method, body, "file"),
+  );
   private readonly engineCapabilities = new RemoteEngineCapabilities(() => this.now());
   private readonly bootstrapChallenges = new Map<
     string,
@@ -1842,7 +1846,8 @@ export class RemoteHostService {
               ? value
               : action === "startConversation" ||
                   action === "renameConversation" ||
-                  action === "moveConversationProject"
+                  action === "moveConversationProject" ||
+                  action === "sendMessage"
                 ? redactConversationPayload(value, [...secrets, ...(session.password ? [session.password] : [])])
                 : redact(value, secrets),
           state: this.state(hostId),

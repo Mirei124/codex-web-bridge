@@ -12,6 +12,7 @@ export interface ConversationStartInput {
   preferencesRevision?: number;
   initialExecutionPreferences?: import("./execution-preferences.js").ExecutionPreferences;
   input: string;
+  images?: readonly Extract<import("./conversation-images.js").ConversationImage, { kind: "upload" }>[];
 }
 export interface ConversationStartRecord {
   request: Omit<ConversationStartInput, "input">;

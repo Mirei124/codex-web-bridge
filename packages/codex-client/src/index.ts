@@ -155,10 +155,11 @@ export class CodexClient extends EventEmitter {
     clientUserMessageId?: string,
     cwd?: string,
     overrides?: { model?: string; effort?: string | null },
+    images: readonly { type: "image"; url: string }[] = [],
   ): Promise<unknown> {
     return this.request("turn/start", {
       threadId,
-      input: [{ type: "text", text, text_elements: [] }],
+      input: [...(text ? [{ type: "text", text, text_elements: [] }] : []), ...images],
       ...(clientUserMessageId ? { clientUserMessageId } : {}),
       ...(cwd ? { cwd } : {}),
       ...(overrides ?? {}),

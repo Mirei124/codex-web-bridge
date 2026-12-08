@@ -1,3 +1,4 @@
+import { validConversationImages } from "@cwb/runtime-core";
 import {
   isKnowledgeDocumentId,
   validEngineConfigurationEditScope,
@@ -79,10 +80,17 @@ export function conversationInput(value: unknown, selectedDirectories: ReadonlyS
   };
 }
 export function messageInput(value: unknown) {
-  const input = record(value, ["id", "conversationId", "input"]);
-  if (typeof input.input !== "string" || !input.input.trim() || input.input.length > 1_000_000)
+  const input = record(value, ["id", "conversationId", "input", "images"]);
+  const images = input.images;
+  if (images !== undefined && !validConversationImages(images)) throw new DesktopValidationError("图片引用无效。");
+  if (typeof input.input !== "string" || (!input.input.trim() && !images?.length) || input.input.length > 1_000_000)
     throw new DesktopValidationError("Message is empty or exceeds the size limit");
-  return { id: identifier(input.id), conversationId: identifier(input.conversationId), input: input.input };
+  return {
+    id: identifier(input.id),
+    conversationId: identifier(input.conversationId),
+    input: input.input,
+    ...(images?.length ? { images } : {}),
+  };
 }
 export function steeringInput(value: unknown) {
   const input = record(value, ["id", "conversationId", "executionId", "attempt", "nativeTurnId", "input"]);

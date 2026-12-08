@@ -1,3 +1,4 @@
+import type { DraftImage } from "../conversation-images/draft";
 import { absoluteReference, type PathReference } from "../path-references/paths";
 import { TreeReferenceChoice, type PathReferenceTargets } from "../path-references/tree-choice";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -27,6 +28,7 @@ export function WorkspaceContent({
   device,
   fixedPath,
   onPinFile,
+  attachImage,
   referenceTargets,
   showRefresh = true,
   activity,
@@ -41,6 +43,7 @@ export function WorkspaceContent({
   device?: string;
   fixedPath?: string;
   onPinFile?(path: string): void;
+  attachImage?(image: DraftImage): boolean;
   referenceTargets?: PathReferenceTargets;
   showRefresh?: boolean;
   activity: ReactNode;
@@ -53,10 +56,12 @@ export function WorkspaceContent({
   const [localFilter, setLocalFilter] = useState("");
   const [showHidden, setShowHidden] = useState(false);
   const [selectedReference, setSelectedReference] = useState<{ reference: PathReference; scopeId: string }>();
+  const [imageNotice, setImageNotice] = useState<string>();
   const [referenceNotice, setReferenceNotice] = useState<{ path: string; message: string }>();
   useEffect(() => {
     setSelectedReference(undefined);
     setReferenceNotice(undefined);
+    setImageNotice(undefined);
   }, [state.scope?.scopeId, client, ready]);
   const controlledFilter = !!filterDraft;
   useEffect(() => {
@@ -315,6 +320,32 @@ export function WorkspaceContent({
               {state.file?.kind === "image" && (
                 <figure className="workspace-image-preview">
                   <img src={`data:${state.file.mimeType};base64,${state.file.data}`} alt={`${state.file.path} 预览`} />
+                  {attachImage && (
+                    <Button
+                      htmlType="button"
+                      size="small"
+                      theme="outline"
+                      onClick={() => {
+                        const file = state.file;
+                        if (file?.kind !== "image") return;
+                        const reference = absoluteReference(file.scope, { kind: "file", path: file.path });
+                        if (!reference) return;
+                        setImageNotice(
+                          attachImage({
+                            kind: "workspace",
+                            path: file.path,
+                            reference,
+                            preview: `data:${file.mimeType};base64,${file.data}`,
+                          })
+                            ? "已加入本会话草稿，执行时读取最新版。"
+                            : "无法添加，检查草稿图片数量或设备来源。",
+                        );
+                      }}
+                    >
+                      作为图片加入本会话
+                    </Button>
+                  )}
+                  {imageNotice && <p role="status">{imageNotice}</p>}
                   <figcaption>{state.file.bytes.toLocaleString()} 字节</figcaption>
                 </figure>
               )}

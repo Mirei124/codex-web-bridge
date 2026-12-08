@@ -73,6 +73,7 @@ export class ConversationPaneRegistry extends IntentStore<{ revision: number }> 
       conversationId,
       agentId,
       {
+        uploadImage: (input) => current(() => this.bridge.uploadConversationImage(input))(),
         send: (input) => current(() => this.bridge.sendMessage(input))(),
         steer: (input) => current(() => this.bridge.steerMessage(input))(),
         snapshot: async () => {
@@ -86,6 +87,8 @@ export class ConversationPaneRegistry extends IntentStore<{ revision: number }> 
       },
       {
         read: () => this.drafts.messageDraft(instanceId, conversationId),
+        setUpload: (id, uploaded, error) =>
+          this.drafts.updateSourceImageUpload(instanceId, conversationId, id, uploaded, error),
         clear: (revision) => this.drafts.clearSourceMessage(instanceId, conversationId, revision),
       },
     );

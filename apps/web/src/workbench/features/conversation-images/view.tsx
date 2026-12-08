@@ -1,0 +1,203 @@
+import { useEffect, useRef, useState } from "react";
+import { conversationImageByteLimit, type ConversationImageData, type StoredExecution } from "@cwb/runtime-core";
+import { Button } from "../../components/ui/button";
+import { randomId } from "../../random-id";
+import { draftImageKey, imageFileData, type DraftImage } from "./draft";
+import "./images.css";
+
+export type ReadConversationImage = (executionId: string, id: string) => Promise<ConversationImageData>;
+export interface ComposerImageControls {
+  values: readonly DraftImage[];
+  add(images: readonly DraftImage[]): boolean;
+  remove(index: number, asPath?: boolean): void;
+  move(index: number, direction: -1 | 1): void;
+  read?: ReadConversationImage;
+  recover?(execution: StoredExecution): Promise<void>;
+}
+
+export function acceptClientImages(files: Iterable<File>, add: ComposerImageControls["add"]): string | undefined {
+  const images: DraftImage[] = [];
+  let rejected = false;
+  for (const file of files) {
+    if (
+      !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(file.type) ||
+      !file.size ||
+      file.size > conversationImageByteLimit
+    ) {
+      rejected = true;
+      continue;
+    }
+    images.push({ kind: "upload", id: randomId(), file, uploaded: false });
+  }
+  if (images.length && !add(images)) return "一条消息最多可添加 8 张图片。";
+  if (rejected) return "仅支持 2 MiB 以内的 PNG、JPEG、GIF 和 WebP 图片。";
+}
+
+function ClientImage({ file, label }: { file: File; label: string }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let current = true;
+    void imageFileData(file).then(
+      (data) => {
+        if (current) setUrl(`data:${file.type};base64,${data}`);
+      },
+      () => {
+        if (current) setUrl(undefined);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [file]);
+  return url ? <img src={url} alt={label} /> : null;
+}
+
+function UploadedImage({
+  executionId,
+  id,
+  label,
+  read,
+}: {
+  executionId: string;
+  id: string;
+  label: string;
+  read?: ReadConversationImage;
+}) {
+  const container = useRef<HTMLDivElement>(null);
+  const [nearby, setNearby] = useState(false);
+  useEffect(() => {
+    const element = container.current;
+    if (!element || nearby) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNearby(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) setNearby(true);
+      },
+      { rootMargin: "120px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [nearby]);
+  const [image, setImage] = useState<ConversationImageData>();
+  const [failure, setFailure] = useState(false);
+  useEffect(() => {
+    if (!read || !nearby || image) return;
+    let current = true;
+    void read(executionId, id).then(
+      (value) => {
+        if (current) {
+          setFailure(false);
+          setImage(value);
+        }
+      },
+      () => {
+        if (current) setFailure(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [executionId, id, read, nearby, image]);
+  return (
+    <div ref={container} className="conversation-image-frame">
+      {image ? (
+        <img loading="lazy" src={`data:${image.mimeType};base64,${image.data}`} alt={label} />
+      ) : failure ? (
+        <span role="status">暂时无法读取{label}</span>
+      ) : (
+        <span>{label}</span>
+      )}
+    </div>
+  );
+}
+
+export function ComposerImages({
+  controls,
+  disabled = false,
+}: {
+  controls: ComposerImageControls;
+  disabled?: boolean;
+}) {
+  if (!controls.values.length) return null;
+  return (
+    <ol className="conversation-images" aria-label="待发送图片">
+      {controls.values.map((image, index) => {
+        const label = `图片 ${index + 1}`;
+        return (
+          <li key={`${image.kind}:${draftImageKey(image)}`}>
+            {image.kind === "upload" && image.file && <ClientImage file={image.file} label={label} />}
+            {image.kind === "upload" && !image.file && image.historyExecutionId && (
+              <UploadedImage executionId={image.historyExecutionId} id={image.id} label={label} read={controls.read} />
+            )}
+            {image.kind === "workspace" && image.preview && <img src={image.preview} alt={label} />}
+            <span>{image.kind === "upload" ? image.file?.name || label : image.path}</span>
+            {image.kind === "upload" && image.error && <p role="status">{image.error}</p>}
+            <div className="conversation-image-actions">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={disabled || index === 0}
+                aria-label={`前移${label}`}
+                onClick={() => controls.move(index, -1)}
+              >
+                前移
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={disabled || index === controls.values.length - 1}
+                aria-label={`后移${label}`}
+                onClick={() => controls.move(index, 1)}
+              >
+                后移
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={disabled}
+                aria-label={`移除${label}`}
+                onClick={() => controls.remove(index)}
+              >
+                移除
+              </Button>
+              {image.kind === "workspace" && image.reference && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={disabled}
+                  onClick={() => controls.remove(index, true)}
+                >
+                  改发路径
+                </Button>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function HistoricalImages({ execution, read }: { execution: StoredExecution; read?: ReadConversationImage }) {
+  if (!execution.images?.length) return null;
+  return (
+    <ol className="conversation-images" aria-label="消息图片">
+      {execution.images.map((image, index) => (
+        <li key={image.kind === "upload" ? `upload:${image.id}` : `workspace:${image.path}`}>
+          {image.kind === "upload" ? (
+            <UploadedImage executionId={execution.id} id={image.id} label={`历史图片 ${index + 1}`} read={read} />
+          ) : (
+            <span>工作区图片 · {image.path}</span>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}

@@ -1,3 +1,5 @@
+import { draftImageKey, imageFileData, type DraftImage } from "../conversation-images/draft";
+import { conversationImageCountLimit, sameConversationImages } from "@cwb/runtime-core";
 import type { PathReference } from "../path-references/paths";
 import {
   sameInitialExecutionPreferences,
@@ -38,6 +40,7 @@ export interface QuickDraft {
   defaultCwd: string;
   preferencesRevision: number;
   text: string;
+  images?: readonly Extract<DraftImage, { kind: "upload" }>[];
   initialExecutionPreferences?: ExecutionPreferences;
   candidateExecutionPreferences?: ExecutionPreferences;
   busy: boolean;
@@ -52,6 +55,7 @@ interface State {
   confirmed: ReadonlyMap<string, ConfirmedStart>;
   messages: ReadonlyMap<string, string>;
   references: ReadonlyMap<string, readonly PathReference[]>;
+  images: ReadonlyMap<string, readonly DraftImage[]>;
   archived: readonly { instanceId: string; draft: QuickDraft }[];
 }
 const initialState = (): State => ({
@@ -59,6 +63,7 @@ const initialState = (): State => ({
   confirmed: new Map(),
   messages: new Map(),
   references: new Map(),
+  images: new Map(),
   archived: [],
 });
 
@@ -83,7 +88,8 @@ export class QuickConversationClient extends IntentStore<State> {
     readonly bridge: Pick<
       DesktopBridge,
       "startConversation" | "conversationStartReceipt" | "chooseDirectory" | "agentEngineConfiguration"
-    >,
+    > &
+      Partial<Pick<DesktopBridge, "uploadConversationImage">>,
   ) {
     super();
   }
@@ -213,6 +219,7 @@ export class QuickConversationClient extends IntentStore<State> {
     if (
       (draft.agentId !== draft.initialAgentId ||
         draft.text.trim() ||
+        draft.images?.length ||
         draft.cwd ||
         draft.initialExecutionPreferences ||
         draft.candidateExecutionPreferences) &&
@@ -299,6 +306,7 @@ export class QuickConversationClient extends IntentStore<State> {
     return {
       text: source?.messages.get(conversationId) ?? "",
       references: source?.references.get(conversationId) ?? [],
+      images: source?.images.get(conversationId) ?? [],
       revision: this.messageRevisions.get(instanceId)?.get(conversationId) ?? 0,
     };
   }
@@ -307,6 +315,7 @@ export class QuickConversationClient extends IntentStore<State> {
     conversationId: string,
     text: string,
     references: readonly PathReference[],
+    images = this.messageDraft(instanceId, conversationId).images,
   ) {
     const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
     if (!source) return false;
@@ -316,6 +325,7 @@ export class QuickConversationClient extends IntentStore<State> {
     const patch = {
       messages: new Map(source.messages).set(conversationId, text),
       references: new Map(source.references).set(conversationId, references),
+      images: new Map(source.images).set(conversationId, images),
     };
     if (instanceId === this.instance) this.update(patch);
     else this.scopes.set(instanceId, { ...source, ...patch });
@@ -347,11 +357,141 @@ export class QuickConversationClient extends IntentStore<State> {
   }
   clearSourceMessage(instanceId: string, conversationId: string, revision?: number) {
     if (revision !== undefined && this.messageDraft(instanceId, conversationId).revision !== revision) return false;
-    return this.editSourceDraft(instanceId, conversationId, "", []);
+    return this.editSourceDraft(instanceId, conversationId, "", [], []);
+  }
+  restoreSourceImages(
+    instanceId: string,
+    conversationId: string,
+    revision: number,
+    text: string,
+    images: readonly DraftImage[],
+  ) {
+    if (this.messageDraft(instanceId, conversationId).revision !== revision) return false;
+    return this.editSourceDraft(instanceId, conversationId, text, [], images);
+  }
+  addSourceImages(instanceId: string, conversationId: string, additions: readonly DraftImage[]) {
+    const { text, references, images } = this.messageDraft(instanceId, conversationId);
+    const all = [...images];
+    for (const image of additions) {
+      if (!all.some((value) => value.kind === image.kind && draftImageKey(value) === draftImageKey(image)))
+        all.push(image);
+    }
+    if (all.length > conversationImageCountLimit) return false;
+    return this.editSourceDraft(instanceId, conversationId, text, references, all);
+  }
+  removeSourceImage(instanceId: string, conversationId: string, index: number, asPath = false) {
+    const { text, references, images } = this.messageDraft(instanceId, conversationId);
+    const image = images[index];
+    if (!image) return;
+    const reference = asPath && image.kind === "workspace" ? image.reference : undefined;
+    const next =
+      reference && !references.some((value) => value.path === reference.path) ? [...references, reference] : references;
+    this.editSourceDraft(
+      instanceId,
+      conversationId,
+      text,
+      next,
+      images.filter((_, i) => i !== index),
+    );
+  }
+  moveSourceImage(instanceId: string, conversationId: string, index: number, direction: -1 | 1) {
+    const { text, references, images } = this.messageDraft(instanceId, conversationId);
+    const from = images[index],
+      to = images[index + direction];
+    if (!from || !to) return;
+    const next = [...images];
+    next[index] = to;
+    next[index + direction] = from;
+    this.editSourceDraft(instanceId, conversationId, text, references, next);
+  }
+  updateSourceImageUpload(instanceId: string, conversationId: string, id: string, uploaded: boolean, error?: string) {
+    const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
+    const images = source?.images.get(conversationId);
+    if (!source || !images?.some((image) => image.kind === "upload" && image.id === id)) return;
+    const patch = {
+      images: new Map(source.images).set(
+        conversationId,
+        images.map((image) => (image.kind === "upload" && image.id === id ? { ...image, uploaded, error } : image)),
+      ),
+    };
+    if (instanceId === this.instance) this.update(patch);
+    else this.scopes.set(instanceId, { ...source, ...patch });
   }
   setMessage(conversationId: string, text: string) {
     if (this.instance) this.setSourceMessage(this.instance, conversationId, text);
     else this.update({ messages: new Map(this.state.messages).set(conversationId, text) });
+  }
+  addFirstImages(key: string, additions: readonly DraftImage[]) {
+    const draft = this.state.drafts.get(key);
+    if (
+      !draft ||
+      draft.busy ||
+      draft.pending ||
+      draft.receipt ||
+      additions.some((image) => image.kind !== "upload") ||
+      (draft.images?.length ?? 0) + additions.length > conversationImageCountLimit
+    )
+      return false;
+    this.put({ ...draft, images: [...(draft.images ?? []), ...additions.filter((image) => image.kind === "upload")] });
+    return true;
+  }
+  removeFirstImage(key: string, index: number) {
+    const draft = this.state.drafts.get(key);
+    if (!draft || draft.busy || draft.pending || draft.receipt) return;
+    this.put({ ...draft, images: draft.images?.filter((_, i) => i !== index) });
+  }
+  moveFirstImage(key: string, index: number, direction: -1 | 1) {
+    const draft = this.state.drafts.get(key);
+    const from = draft?.images?.[index],
+      to = draft?.images?.[index + direction];
+    if (!draft || draft.busy || draft.pending || draft.receipt || !from || !to) return;
+    const images = [...draft.images!];
+    images[index] = to;
+    images[index + direction] = from;
+    this.put({ ...draft, images });
+  }
+  private async prepareFirstImages(key: string, original: QuickDraft, generation: number) {
+    let failed = false;
+    const current = () =>
+      generation === this.generation && this.state.drafts.get(key)?.id === original.id
+        ? this.state.drafts.get(key)
+        : undefined;
+    for (const image of original.images ?? []) {
+      if (image.uploaded) continue;
+      let error: string | undefined;
+      try {
+        if (!this.bridge.uploadConversationImage || !image.file) throw Error("客户端图片不可用。");
+        const data = await imageFileData(image.file);
+        if (!current()) return;
+        const receipt = await this.bridge.uploadConversationImage({
+          id: image.id,
+          conversationId: original.conversationId,
+          data,
+          firstMessage: { requestId: original.id, executionId: original.executionId },
+        });
+        if (receipt.id !== image.id) throw Error("首消息图片回执身份不一致。");
+      } catch (failure) {
+        failed = true;
+        error = errorMessage(failure, "图片上传失败。");
+      }
+      const draft = current();
+      if (!draft) return;
+      this.put({
+        ...draft,
+        images: draft.images?.map((item) => (item.id === image.id ? { ...item, uploaded: !error, error } : item)),
+      });
+    }
+    const draft = current();
+    if (!draft) return;
+    if (failed || draft.text !== original.text) {
+      this.put({
+        ...draft,
+        busy: false,
+        error: failed ? "图片未全部就绪，尚未创建会话。再次发送仅重试未完成图片。" : "草稿已有修改，尚未创建会话。",
+      });
+      return;
+    }
+    return draft;
   }
   private accept(key: string, receipt: ConversationStartReceipt) {
     const d = this.state.drafts.get(key);
@@ -378,6 +518,8 @@ export class QuickConversationClient extends IntentStore<State> {
       receipt.execution.id !== expected.executionId ||
       receipt.execution.conversationId !== expected.conversationId ||
       receipt.execution.agentId !== expected.agentId ||
+      !sameConversationImages(expected.images, receipt.intent.images) ||
+      !sameConversationImages(expected.images, receipt.execution.images) ||
       !sameInitialExecutionPreferences(expected.initialExecutionPreferences, receipt.intent.initialExecutionPreferences)
     ) {
       this.put({ ...d, busy: false, error: "回执与原首消息意图不符，请核对原记录；不会重发。" });
@@ -389,6 +531,7 @@ export class QuickConversationClient extends IntentStore<State> {
       drafts: retainDraft(this.state.drafts, d.key, {
         ...d,
         text,
+        images: undefined,
         busy: false,
         pending: undefined,
         receipt,
@@ -413,12 +556,20 @@ export class QuickConversationClient extends IntentStore<State> {
       receipt: undefined,
       error: undefined,
       text: d.text === d.pending.input ? "" : d.text,
+      images: undefined,
     };
     this.update({ drafts: archiveDraft(this.state.drafts, archived.key, archived, key, next) });
   }
   async submit(key: string, engine?: string) {
-    const d = this.state.drafts.get(key);
-    if (!this.ready || !d || intentBlocked(d.busy, d.pending, d.receipt) || d.picking || !d.text.trim() || !d.agentId)
+    let d = this.state.drafts.get(key);
+    if (
+      !this.ready ||
+      !d ||
+      intentBlocked(d.busy, d.pending, d.receipt) ||
+      d.picking ||
+      (!d.text.trim() && !d.images?.length) ||
+      !d.agentId
+    )
       return;
     if (
       d.initialExecutionPreferences !== undefined &&
@@ -431,19 +582,25 @@ export class QuickConversationClient extends IntentStore<State> {
       this.put({ ...d, error: "首发模型/推理设置不适用于当前 Agent，请重新应用候选。" });
       return;
     }
+    const generation = this.generation;
+    if (d.images?.length) {
+      this.put({ ...d, busy: true, error: undefined });
+      d = await this.prepareFirstImages(key, d, generation);
+      if (!d) return;
+    }
     const input: ConversationStartInput = {
       id: d.id,
       conversationId: d.conversationId,
       executionId: d.executionId,
       agentId: d.agentId,
       input: d.text,
+      ...(d.images?.length ? { images: d.images.map(({ id }) => ({ kind: "upload" as const, id })) } : {}),
       ...(d.initialExecutionPreferences === undefined
         ? {}
         : { initialExecutionPreferences: { ...d.initialExecutionPreferences } }),
       ...(d.projectId ? { projectId: d.projectId } : {}),
       ...(d.cwd ? { cwd: d.cwd } : d.projectId ? {} : { preferencesRevision: d.preferencesRevision }),
     };
-    const generation = this.generation;
     this.put({ ...d, pending: input, busy: true, error: undefined });
     try {
       const receipt = await this.bridge.startConversation(input);

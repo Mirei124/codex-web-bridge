@@ -729,3 +729,76 @@ it("adds cwd path references from the tree and @ search only after a choice, the
   );
   await waitFor(() => expect(screen.queryByRole("list", { name: "消息路径引用" })).toBeNull());
 });
+
+it("previews, sorts and retries only the failed pasted/dropped image before submitting one ordinary message", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const f = makeBridge({ ...emptySnapshot(), agents: [agent], conversations: [conversation] });
+  f.bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
+  f.bridge.uploadConversationImage.mockImplementationOnce(async ({ id }) => ({ id }));
+  f.bridge.uploadConversationImage.mockRejectedValueOnce(Error("fixture upload interruption"));
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
+  const input = await screen.findByRole("textbox", { name: "消息" });
+  await waitFor(() => expect(input).toBeEnabled());
+  const png = (name: string) => new File([name], name, { type: "image/png" });
+  fireEvent.paste(input, { clipboardData: { files: [png("first.png"), png("remove.png")], getData: () => "" } });
+  fireEvent.drop(input, { dataTransfer: { files: [png("other.png")], types: ["Files"] } });
+  fireEvent.click(screen.getByRole("button", { name: "移除图片 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "前移图片 2" }));
+  expect(
+    within(screen.getByRole("list", { name: "待发送图片" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual([expect.stringContaining("other.png"), expect.stringContaining("first.png")]);
+  expect(f.bridge.uploadConversationImage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "发送" }));
+  const retry = await screen.findByRole("button", { name: "重试图片并发送" });
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  await waitFor(() => expect(f.bridge.sendMessage).toHaveBeenCalledOnce());
+  const uploads = f.bridge.uploadConversationImage.mock.calls.map(([value]) => value);
+  expect(uploads).toHaveLength(3);
+  expect(uploads[2]).toEqual(uploads[1]);
+  expect(f.bridge.sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      conversationId: "c",
+      input: "",
+      images: [
+        { kind: "upload", id: uploads[0]!.id },
+        { kind: "upload", id: uploads[1]!.id },
+      ],
+    }),
+  );
+  await waitFor(() => expect(screen.queryByRole("list", { name: "待发送图片" })).toBeNull());
+});
+
+it("preserves an explicitly blocked image message and edits it only after the original unstarted run is cancelled", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const original: StoredExecution = {
+    id: "image-blocked",
+    agentId: "a",
+    conversationId: "c",
+    input: "保留正文",
+    attempts: 0,
+    status: "configuration-blocked",
+    configurationConflict: "unsupported-images",
+    images: [{ kind: "workspace", path: "relative.png" }],
+  };
+  const f = makeBridge({ ...emptySnapshot(), agents: [agent], conversations: [conversation], executions: [original] });
+  f.bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
+  const stopped = deferred<StoredExecution>();
+  f.bridge.cancelExecution.mockReturnValue(stopped.promise);
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
+  expect(screen.getByRole("button", { name: "修正后继续原消息" })).toBeEnabled();
+  const composer = await screen.findByRole("textbox", { name: "消息" });
+  fireEvent.click(screen.getByRole("button", { name: "取回图片消息以编辑" }));
+  await waitFor(() => expect(f.bridge.cancelExecution).toHaveBeenCalledWith(original.id));
+  expect(composer).toHaveValue("");
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+  await act(async () => stopped.resolve({ ...original, status: "cancelled" }));
+  await waitFor(() => expect(composer).toHaveValue("保留正文"));
+  fireEvent.click(screen.getByRole("button", { name: "改发路径" }));
+  expect(screen.getByRole("button", { name: "移除路径引用 /tmp/work/relative.png" })).toBeVisible();
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+});

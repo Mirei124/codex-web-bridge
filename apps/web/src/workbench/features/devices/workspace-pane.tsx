@@ -86,6 +86,15 @@ export function RemoteWorkspacePane({
         fixedPath={panel.filePath}
         onPinFile={(path) => open("files", path)}
         ready={availability.ready}
+        attachImage={
+          availability.ready
+            ? (image) => {
+                if (!remotePaneAvailability(source).ready) return false;
+                const { quick, draftInstanceId } = client.quickAdapter(target, undefined, origin.primaryInstanceId);
+                return quick.addSourceImages(draftInstanceId, panel.conversationId, [image]);
+              }
+            : undefined
+        }
         referenceTargets={
           availability.ready
             ? {

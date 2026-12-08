@@ -13,6 +13,28 @@ export abstract class ConversationOptionsApiClient extends TraceApiClient {
       });
     } else await this.call("POST", "/conversation-read", position);
   }
+  uploadConversationImage(
+    input: Parameters<DesktopBridge["uploadConversationImage"]>[0],
+  ): ReturnType<DesktopBridge["uploadConversationImage"]> {
+    const { conversationId, remote, ...image } = input;
+    const prefix = remote ? `/remote-hosts/${encodeURIComponent(remote.hostId)}/runtime` : "";
+    return this.call(
+      "POST",
+      `${prefix}/conversation-images/${encodeURIComponent(conversationId)}`,
+      remote ? { ...image, instanceId: remote.instanceId } : image,
+    );
+  }
+  conversationImage(
+    input: Parameters<DesktopBridge["conversationImage"]>[0],
+  ): ReturnType<DesktopBridge["conversationImage"]> {
+    const { conversationId, remote, executionId, id } = input;
+    const prefix = remote ? `/remote-hosts/${encodeURIComponent(remote.hostId)}/runtime` : "";
+    const suffix = remote ? `?instanceId=${encodeURIComponent(remote.instanceId)}` : "";
+    return this.call(
+      "GET",
+      `${prefix}/conversation-images/${encodeURIComponent(conversationId)}/${encodeURIComponent(executionId)}/${encodeURIComponent(id)}${suffix}`,
+    );
+  }
   startConversation(
     input: Parameters<DesktopBridge["startConversation"]>[0],
   ): ReturnType<DesktopBridge["startConversation"]> {

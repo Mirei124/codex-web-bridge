@@ -1,3 +1,4 @@
+import type { ConversationMessageInput } from "@cwb/runtime-core";
 import type { CronSnapshot, CronPlan, CronRun, CronManualReceipt } from "@cwb/runtime-core";
 import type {
   RemoteEngineSourceKind,
@@ -309,7 +310,7 @@ export interface RemoteDesktopBridge {
     input: RemoteRequest & { conversationId: string; selectionId: string },
   ): Promise<RemoteMutationResult<Conversation>>;
   sendRemoteMessage(
-    input: RemoteRequest & { execution: { id: string; conversationId: string; input: string } },
+    input: RemoteRequest & { execution: ConversationMessageInput },
   ): Promise<RemoteMutationResult<StoredExecution>>;
   cancelRemoteExecution(input: RemoteRequest & { executionId: string }): Promise<RemoteMutationResult<StoredExecution>>;
   continueRemoteConfigurationConflict(

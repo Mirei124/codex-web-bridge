@@ -1,0 +1,31 @@
+.conversation-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px;
+}
+
+.conversation-images li {
+  display: grid;
+  gap: 4px;
+  max-inline-size: 15rem;
+  overflow-wrap: anywhere;
+}
+
+.conversation-images img {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 15rem;
+  block-size: 96px;
+  object-fit: contain;
+}
+
+.conversation-image-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.conversation-image-frame {
+  min-block-size: 96px;
+  min-inline-size: 96px;
+}

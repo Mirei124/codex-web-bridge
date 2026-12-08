@@ -108,6 +108,10 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
+    uploadConversationImage: vi.fn<DesktopBridge["uploadConversationImage"]>(async ({ id }) => ({ id })),
+    conversationImage: vi.fn<DesktopBridge["conversationImage"]>(async () => {
+      throw Error("image fixture unavailable");
+    }),
     workspaceTree: vi.fn(
       async (_input: Parameters<DesktopBridge["workspaceTree"]>[0]): ReturnType<DesktopBridge["workspaceTree"]> => {
         throw new Error("not configured");

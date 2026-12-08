@@ -10,12 +10,14 @@ export function ConfigurationConflictCard({
   source,
   offline,
   onContinue,
+  onEditImages,
 }: {
   execution: StoredExecution;
   active: boolean;
   source?: string;
   offline?: boolean;
   onContinue?: (id: string) => Promise<void>;
+  onEditImages?(): Promise<void>;
 }) {
   const action = useAction();
   const key = conflictKey(execution.id);
@@ -32,6 +34,11 @@ export function ConfigurationConflictCard({
       >
         修正后继续原消息
       </Button>
+      {onEditImages && (
+        <Button type="button" disabled={action.busy} onClick={() => void action.run(onEditImages)}>
+          取回图片消息以编辑
+        </Button>
+      )}
       {action.error && <p role="alert">{action.error}</p>}
     </section>
   );

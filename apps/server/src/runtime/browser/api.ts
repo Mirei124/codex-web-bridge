@@ -51,7 +51,7 @@ export function registerBrowserApi(
       request.url.split("?")[0] === "/executions" &&
       request.body &&
       typeof request.body === "object" &&
-      Object.keys(request.body).some((key) => !["id", "conversationId", "input"].includes(key))
+      Object.keys(request.body).some((key) => !["id", "conversationId", "input", "images"].includes(key))
     )
       throw new RuntimeServiceError("普通执行不接受来源或其它内部元数据。", 400);
     if (request.method !== "POST" || !request.url.startsWith("/browsers/")) return;

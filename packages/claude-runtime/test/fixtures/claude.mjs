@@ -71,6 +71,17 @@ input.on("line", (line) => {
       },
     });
   } else if (value.type === "user") {
+    if (mode === "image") {
+      const image = value.message.content?.[1];
+      if (
+        value.message.content?.[0]?.text !== "fixture prompt" ||
+        image?.type !== "image" ||
+        image.source?.type !== "base64" ||
+        image.source.media_type !== "image/png" ||
+        image.source.data !== "aGVsbG8="
+      )
+        throw Error("Claude prompt lost or mutated its image bytes.");
+    }
     if (process.env.CWB_MCP_PROMPT_AUDIT) appendFileSync(process.env.CWB_MCP_PROMPT_AUDIT, "user\n");
     session = value.session_id;
     send({ type: "system", subtype: "init", session_id: session, tools: ["Bash", "AskUserQuestion"], mcp_servers: [] });

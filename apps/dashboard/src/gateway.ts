@@ -1,4 +1,4 @@
-import { agentSetupBodyLimit, canonicalServerOrigin } from "@cwb/runtime-core";
+import { agentSetupBodyLimit, conversationImageBodyLimit, canonicalServerOrigin } from "@cwb/runtime-core";
 import { workbenchOperations } from "@cwb/desktop-contracts";
 import { dashboardAssets, defaultDashboardBundle, type DashboardBundle } from "./assets.js";
 import { DashboardEvents } from "./events.js";
@@ -252,13 +252,20 @@ export async function startDashboard(options: {
           return;
         }
         const agentSetup = url.pathname === `/api/rpc/${workbenchOperations.setupAgent}`;
-        if (request.method === "POST" && (url.pathname === "/api/rpc" || agentSetup)) {
-          const input = await body(request, agentSetup ? agentSetupBodyLimit : undefined);
+        const uploadImage = url.pathname === `/api/rpc/${workbenchOperations.uploadConversationImage}`;
+        if (request.method === "POST" && (url.pathname === "/api/rpc" || agentSetup || uploadImage)) {
+          const input = await body(
+            request,
+            agentSetup ? agentSetupBodyLimit : uploadImage ? conversationImageBodyLimit : undefined,
+          );
           exact(input, ["operation", "input"]);
           if (!active(session)) throw new RequestError(401, "登录已过期。");
           if (typeof input.operation !== "string" || !/^[a-z][a-z-]{0,99}$/.test(input.operation))
             throw new RequestError(400, "Unknown fixed operation");
-          if (agentSetup && input.operation !== workbenchOperations.setupAgent)
+          if (
+            (agentSetup && input.operation !== workbenchOperations.setupAgent) ||
+            (uploadImage && input.operation !== workbenchOperations.uploadConversationImage)
+          )
             throw new RequestError(400, "Unknown fixed operation");
           const action = session.broker.actions.get(`workbench:${input.operation}`);
           if (!action && (Object.values(workbenchOperations) as string[]).includes(input.operation))

@@ -1136,7 +1136,7 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
       cwd: input.cwd,
     });
   }
-  sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution> {
+  sendMessage(input: Parameters<DesktopBridge["sendMessage"]>[0]): Promise<StoredExecution> {
     return this.call("POST", "/executions", input);
   }
   steerMessage(input: Parameters<DesktopBridge["steerMessage"]>[0]): ReturnType<DesktopBridge["steerMessage"]> {

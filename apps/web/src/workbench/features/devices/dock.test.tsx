@@ -612,3 +612,50 @@ it("uses the selected Worker for path search and for a cross-cwd draft in the sa
     ),
   );
 });
+
+it("attaches a Worker workspace image and converts it to a path without uploading its preview", async () => {
+  const f = fixture();
+  const scope = { conversationId: "one", cwd: "/one", root: "/one", scopeId: "1".repeat(64) };
+  f.bridge.workspaceScope.mockResolvedValue(scope);
+  f.bridge.workspaceTree.mockResolvedValue({
+    scope,
+    path: "",
+    parent: null,
+    entries: [{ path: "image.gif", name: "image.gif", kind: "file" }],
+  });
+  f.bridge.workspaceFile.mockResolvedValue({
+    scope,
+    path: "image.gif",
+    kind: "image",
+    mimeType: "image/gif",
+    bytes: 26,
+    data: "R0lGODlhAQABAAAAACwAAAAAAQABAAA=",
+    hash: "a".repeat(64),
+  });
+  f.choose("one");
+  await screen.findByRole("heading", { name: "One" });
+  fireEvent.click(screen.getByRole("button", { name: "文件" }));
+  fireEvent.click(await screen.findByRole("button", { name: "image.gif" }));
+  fireEvent.click(await screen.findByRole("button", { name: "作为图片加入本会话" }));
+  expect(screen.getByText("已加入本会话草稿，执行时读取最新版。")).toBeVisible();
+  f.choose("one");
+  const convert = await screen.findByRole("button", { name: "改发路径" });
+  fireEvent.click(convert);
+  expect(screen.queryByRole("list", { name: "待发送图片" })).toBeNull();
+  expect(screen.getByRole("button", { name: "移除路径引用 /one/image.gif" })).toBeVisible();
+  const send = screen.getByRole("button", { name: "发送" });
+  await waitFor(() => expect(send).toBeEnabled());
+  fireEvent.click(send);
+  await waitFor(() =>
+    expect(f.bridge.sendRemoteMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ...f.props.workspace.target,
+        execution: expect.objectContaining({
+          conversationId: "one",
+          input: expect.stringContaining('- 文件 "/one/image.gif"'),
+        }),
+      }),
+    ),
+  );
+  expect(f.bridge.uploadConversationImage).not.toHaveBeenCalled();
+});

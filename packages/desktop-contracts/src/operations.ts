@@ -13,6 +13,8 @@ export const workbenchOperations = {
   selectPrimarySource: "select-primary-source",
   workspaceEvents: "workspace-events",
   workspaceScope: "workspace-scope",
+  uploadConversationImage: "upload-conversation-image",
+  conversationImage: "conversation-image",
   workspaceTree: "workspace-tree",
   workspaceSearchPaths: "workspace-search-paths",
   workspaceFile: "workspace-file",

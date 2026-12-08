@@ -1,3 +1,4 @@
+import { sourceImageControls } from "../conversation-images/source";
 import { searchPathReferences } from "../path-references/paths";
 import { ConversationProjectMenu } from "../projects/conversation-project-menu";
 import { randomId } from "../../random-id";
@@ -75,6 +76,11 @@ export function RemoteConversationPane({
       <T,>(work: () => Promise<T>) =>
         registry.read(origin, work),
     [registry, origin],
+  );
+  const readImage = useCallback(
+    (executionId: string, id: string) =>
+      read(() => client.bridge.conversationImage({ conversationId, executionId, id, remote: target })),
+    [client, conversationId, read, target],
   );
   const searchPaths = useCallback(
     (query: string, current: () => boolean) =>
@@ -208,6 +214,13 @@ export function RemoteConversationPane({
               />
             )
           }
+          images={sourceImageControls(
+            adapter.quick,
+            adapter.draftInstanceId,
+            conversation,
+            active && availability.ready ? readImage : undefined,
+            (execution) => registry.actions.run(origin, source.label, execution, "cancelExecution"),
+          )}
           pathReferences={{
             search: active && availability.ready ? searchPaths : undefined,
             values: adapter.quick.messageDraft(adapter.draftInstanceId, conversation.id).references,

@@ -83,7 +83,17 @@ input.on("line", (line) => {
   if (rpc.method === "model/list") {
     catalogRequests++;
     result(rpc.id, {
-      data: [{ id: "catalog-model", model: "catalog-model", defaultReasoningEffort: process.argv[3] ?? "low" }],
+      data:
+        mode === "image-accept" || mode === "image-deny"
+          ? [
+              {
+                id: "fixture",
+                model: "fixture",
+                defaultReasoningEffort: "low",
+                inputModalities: mode === "image-deny" ? ["text"] : ["text", "image"],
+              },
+            ]
+          : [{ id: "catalog-model", model: "catalog-model", defaultReasoningEffort: process.argv[3] ?? "low" }],
       nextCursor: null,
     });
   }
@@ -103,6 +113,12 @@ input.on("line", (line) => {
     result(rpc.id, { thread: { id: threadId } });
   }
   if (rpc.method === "turn/start") {
+    if (mode === "image-accept" || mode === "image-deny") {
+      writeFileSync(join(process.cwd(), "image-input.json"), JSON.stringify(rpc.params.input));
+      result(rpc.id, { turn: { id: turnId } });
+      complete();
+      return;
+    }
     if (mode === "exit") {
       process.exit(1);
       return;

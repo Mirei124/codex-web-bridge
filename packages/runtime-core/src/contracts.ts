@@ -6,7 +6,14 @@ export interface EngineCapabilities {
 
 /** Authorizers can cancel an unstarted entry without awaiting its own readiness promise. */
 export class BeforeStartCancellation extends Error {}
-export class BeforeStartConfigurationConflict extends Error {}
+export class BeforeStartConfigurationConflict extends Error {
+  constructor(
+    message: string,
+    readonly reason?: "unsupported-images",
+  ) {
+    super(message);
+  }
+}
 
 export interface Agent {
   readonly id: string;
@@ -91,6 +98,8 @@ export interface Execution {
   readonly conversationId: string;
   readonly agentId: string;
   readonly input: string;
+  readonly images?: readonly import("./conversation-images.js").ConversationImage[];
+  readonly configurationConflict?: "unsupported-images";
   readonly status: ExecutionStatus;
   /** Initial attempt plus at most three explicitly safe retries. */
   readonly attempts: number;
@@ -167,7 +176,7 @@ export interface BuiltInModule {
 }
 
 export interface BuiltInModuleContext {
-  submit(request: { id: string; conversationId: string; input: string }): Execution;
+  submit(request: import("./conversation-images.js").ConversationMessageInput): Execution;
   subscribe(listener: (event: RuntimeEvent) => void): () => void;
   beforeExecution(hook: NonNullable<ExecutionHook["beforeExecution"]>): void;
 }

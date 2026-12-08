@@ -401,3 +401,15 @@ it("sends an explicit empty tool catalog and no session persistence only for the
   expect(state.sessions.size).toBe(0);
   expect(state.pending).toHaveLength(0);
 });
+
+it("emits text and base64 image content through the live SDK prompt stream", async () => {
+  const state = await setup("image", {
+    prepareImages: async () => [{ mimeType: "image/png", data: "aGVsbG8=" }],
+  });
+  const original = request("with-image");
+  const run = state.adapter.start({
+    ...original,
+    execution: { ...original.execution, images: [{ kind: "workspace", path: "file.png" }] },
+  });
+  expect(await run.completion).toEqual({ output: "fixture response" });
+});

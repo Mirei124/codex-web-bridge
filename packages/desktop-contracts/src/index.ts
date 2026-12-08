@@ -4,8 +4,11 @@ export { workbenchOperations } from "./operations.js";
 import type { PrimarySourceBridge } from "./primary-sources.js";
 export * from "./primary-sources.js";
 import type { CronManualReceipt } from "@cwb/runtime-core";
+import type { ConversationImageBridge } from "./conversation-images.js";
+import type { ConversationMessageInput } from "@cwb/runtime-core";
 import type { WorkspaceDesktopBridge } from "./workspaces.js";
 export * from "./workspaces.js";
+export * from "./conversation-images.js";
 import type { BrowserDesktopBridge } from "./browser.js";
 import type { ProjectDesktopBridge } from "./projects.js";
 export * from "./projects.js";
@@ -105,7 +108,8 @@ export interface DesktopBridge
     RemoteDesktopBridge,
     BrowserDesktopBridge,
     ProjectDesktopBridge,
-    WorkspaceDesktopBridge {
+    WorkspaceDesktopBridge,
+    ConversationImageBridge {
   workbenchPreferences(): Promise<{
     preferences: import("@cwb/runtime-core").WorkbenchPreferences;
     nativeDefaults: import("@cwb/runtime-core").NativeConfigurationDefaults;
@@ -254,7 +258,7 @@ export interface DesktopBridge
     title?: string;
   }): Promise<Conversation>;
   changeDirectory(input: { conversationId: string; cwd: string }): Promise<Conversation>;
-  sendMessage(input: { id: string; conversationId: string; input: string }): Promise<StoredExecution>;
+  sendMessage(input: ConversationMessageInput): Promise<StoredExecution>;
   steerMessage(input: {
     id: string;
     conversationId: string;

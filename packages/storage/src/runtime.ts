@@ -15,6 +15,7 @@ import type {
   EngineProgram,
 } from "@cwb/runtime-core";
 import { runtimeServiceEventConversationId } from "@cwb/runtime-core";
+import { ConversationImageLedger } from "./conversation-images.js";
 import { ConversationReadingLedger, deliveredReply } from "./conversation-reading.js";
 import { ExecutionPreferencesLedger } from "./execution-preferences.js";
 import { GroupLedger } from "./groups.js";
@@ -34,6 +35,7 @@ export class RuntimeStorage {
   readonly projects: ProjectLedger;
   readonly traces: TraceLedger;
   readonly reading: ConversationReadingLedger;
+  readonly conversationImages: ConversationImageLedger;
   private transactionDepth = 0;
   constructor(path: string) {
     this.storage = new SqliteDatabase(path);
@@ -61,6 +63,7 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_cron_manual_requests(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES runtime_cron_plans(id), run_id TEXT NOT NULL REFERENCES runtime_cron_runs(id));
     `);
     try {
+      this.conversationImages = new ConversationImageLedger(this.storage.db);
       this.reading = new ConversationReadingLedger(this.storage.db);
       this.transaction(() => this.reading.initializeHistory());
       this.groups = new GroupLedger(this.storage.db, (operation) => this.transaction(operation));
@@ -471,7 +474,16 @@ export class RuntimeStorage {
       this.storage.db
         .prepare("INSERT INTO runtime_conversation_starts(id,payload) VALUES(?,?)")
         .run(record.request.id, JSON.stringify(record));
-      return [this.createConversation(conversation), this.createExecution(execution)];
+      const created = this.createConversation(conversation);
+      this.conversationImages.claim(
+        {
+          requestId: record.request.id,
+          executionId: execution.id,
+          conversationId: conversation.id,
+        },
+        (record.request.images ?? []).map((image) => image.id),
+      );
+      return [created, this.createExecution(execution)];
     });
   }
   createConversation(conversation: Conversation): RuntimeEventEnvelope {

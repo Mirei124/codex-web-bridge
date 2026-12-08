@@ -1,3 +1,4 @@
+import { registerRemoteConversationImages } from "../conversation-images/remote-api.js";
 import { registerServerInstallApi } from "./install-api.js";
 import { traceHttpInput, noTraceBody } from "../trace-api.js";
 import { sourceKind } from "../engine-configuration/sources.js";
@@ -25,6 +26,7 @@ function password(value: unknown): string | undefined {
 }
 export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostService, instanceId: string) {
   registerServerInstallApi(app, remotes.installations, instanceId);
+  registerRemoteConversationImages(app, remotes);
   const params = {
     type: "object",
     additionalProperties: false,
@@ -628,6 +630,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
         "selectionId",
         "preferencesRevision",
         "input",
+        "images",
         "initialExecutionPreferences",
       ],
     ],

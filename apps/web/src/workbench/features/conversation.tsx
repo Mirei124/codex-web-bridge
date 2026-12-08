@@ -1,3 +1,4 @@
+import { acceptClientImages, ComposerImages, type ComposerImageControls } from "./conversation-images/view";
 import { PathMentionResults, PathReferenceBlocks, usePathMention, type PathSearch } from "./path-references/mention";
 import type { PathReference } from "./path-references/paths";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
@@ -50,6 +51,7 @@ export function ConversationView({
   onContinueConfiguration,
   draft,
   pathReferences,
+  images,
   headingLevel = 1,
   steeringDraft,
   sendErrorResetKey,
@@ -91,6 +93,7 @@ export function ConversationView({
   traceSource?: TraceSource;
   traceReady?: boolean;
   pending?: StoredPendingRequest[];
+  images?: ComposerImageControls;
   pathReferences?: {
     search?: PathSearch;
     values: readonly PathReference[];
@@ -122,7 +125,13 @@ export function ConversationView({
   const message = draft?.text ?? localMessage;
   const setMessage = draft?.set ?? setLocalMessage;
   const pathPicker = usePathMention(pathReferences?.search);
-  const hasMessage = !!message.trim() || !!pathReferences?.values.length;
+  const hasImages = !!images?.values.length;
+  const hasMessage = !!message.trim() || !!pathReferences?.values.length || hasImages;
+  const [imageError, setImageError] = useState<string>();
+  const imageRecovery = useAction();
+  const addImages = (files: Iterable<File>) => {
+    if (images) setImageError(acceptClientImages(files, images.add));
+  };
   const closePathPicker = () => {
     pathPicker.close();
     composer.current?.focus({ preventScroll: true });
@@ -188,6 +197,11 @@ export function ConversationView({
             active={readingActive}
             offline={offline}
             onContinue={onContinueConfiguration}
+            onEditImages={
+              item.configurationConflict === "unsupported-images" && images?.recover && readingActive && !offline
+                ? () => images.recover!(item)
+                : undefined
+            }
           />
         ))}
       {respondRequest && pending.some((request) => request.state !== "resolved") && (
@@ -287,6 +301,12 @@ export function ConversationView({
         tabId={`${fieldId}-messages-tab`}
         executions={executions}
         steering={steering}
+        readImage={images?.read}
+        recoverImage={
+          images?.recover && readingActive && !offline
+            ? (execution) => void imageRecovery.run(() => images.recover!(execution))
+            : undefined
+        }
         quote={quote}
       >
         {traceState.error && (
@@ -306,6 +326,19 @@ export function ConversationView({
       <form
         className="composer"
         aria-label={accessibleName ? `发送消息 · ${accessibleName}` : "发送消息"}
+        onDragOver={(event) => {
+          if (images && event.dataTransfer.types.includes("Files")) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          if (!images || !event.dataTransfer.files.length) return;
+          event.preventDefault();
+          addImages(event.dataTransfer.files);
+        }}
+        onPaste={(event) => {
+          if (!images || !event.clipboardData.files.length) return;
+          if (!event.clipboardData.getData("text/plain")) event.preventDefault();
+          addImages(event.clipboardData.files);
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           if (!hasMessage || !canSend || blocked || executionOptionsBlocked || unconfirmedSteer || submissionBlocked)
@@ -336,7 +369,7 @@ export function ConversationView({
           }}
           placeholder="描述你想完成的工作…"
           maxLength={1_000_000}
-          required={!pathReferences?.values.length}
+          required={!pathReferences?.values.length && !hasImages}
           aria-controls={pathPicker.match ? `${fieldId}-path-results` : undefined}
           aria-describedby={`${fieldId}-hint`}
           disabled={!offline && (!canSend || blocked)}
@@ -372,6 +405,13 @@ export function ConversationView({
             />
             <PathReferenceBlocks references={pathReferences.values} remove={pathReferences.remove} />
           </>
+        )}
+        {images && <ComposerImages controls={images} />}
+        {imageRecovery.error && <p role="alert">{imageRecovery.error}</p>}
+        {imageError && (
+          <p className="form-error" role="alert">
+            {imageError}
+          </p>
         )}
         {steerAction.error && (
           <p role="alert" className="form-error">
@@ -414,7 +454,8 @@ export function ConversationView({
                 !canSend ||
                 blocked ||
                 executionOptionsBlocked ||
-                !hasMessage
+                !hasMessage ||
+                hasImages
               }
               onClick={() => {
                 if (intentClient) {
@@ -484,7 +525,11 @@ export function ConversationView({
               executionOptionsBlocked
             }
           >
-            {busy ? "正在提交…" : "发送"}
+            {busy
+              ? "正在提交…"
+              : images?.values.some((image) => image.kind === "upload" && image.error)
+                ? "重试图片并发送"
+                : "发送"}
           </Button>
         </div>
       </form>

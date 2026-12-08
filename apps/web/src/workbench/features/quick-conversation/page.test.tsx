@@ -465,3 +465,44 @@ it("preserves a project draft when it is archived and still sends it with the or
   );
   delayed.resolve(receipt(bridge.startConversation.mock.calls[0][0]));
 });
+
+it("stages an image-only first message before calling the original atomic start operation", async () => {
+  const { bridge } = setup();
+  bridge.workbenchPreferences.mockResolvedValue({
+    preferences: { revision: 0, defaultAgentId: "a", defaultCwd: "/workspace", onboardingHandled: true },
+    nativeDefaults: { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" },
+  });
+  const staged = deferred<{ id: string }>();
+  bridge.uploadConversationImage.mockReturnValue(staged.promise);
+  bridge.startConversation.mockImplementation(async (intent) => {
+    const result = receipt(intent);
+    return { ...result, execution: { ...result.execution, images: intent.images } };
+  });
+  render(<Workbench bridge={bridge} />);
+  const field = await screen.findByLabelText("第一条消息");
+  fireEvent.paste(field, {
+    clipboardData: {
+      files: [new File(["test"], "first.png", { type: "image/png" })],
+      getData: () => "",
+    },
+  });
+  const send = screen.getByRole("button", { name: "发送并开始会话" });
+  await waitFor(() => expect(send).toBeEnabled());
+  fireEvent.click(send);
+  await waitFor(() => expect(bridge.uploadConversationImage).toHaveBeenCalledOnce());
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  const upload = bridge.uploadConversationImage.mock.calls[0]![0];
+  await act(async () => staged.resolve({ id: upload.id }));
+  await waitFor(() =>
+    expect(bridge.startConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: upload.conversationId,
+        id: upload.firstMessage?.requestId,
+        executionId: upload.firstMessage?.executionId,
+        input: "",
+        images: [{ kind: "upload", id: upload.id }],
+      }),
+    ),
+  );
+  expect(bridge.startConversation).toHaveBeenCalledOnce();
+});

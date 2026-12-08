@@ -1,3 +1,5 @@
+import type { ConversationMessageInput } from "@cwb/runtime-core";
+import { ConversationImages } from "./conversation-images/service.js";
 import { isConversationProjectInput, type ConversationProjectInput } from "@cwb/runtime-core";
 import { browserReturnInstruction } from "@cwb/runtime-core";
 import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
@@ -102,6 +104,7 @@ export class RuntimeService {
   readonly knowledge: KnowledgeService;
   readonly projects: ProjectService;
   readonly workspaces: WorkspaceService;
+  readonly conversationImages: ConversationImages;
   readonly cron: CronService;
   readonly groups: GroupService;
   readonly groupWorkers: GroupWorkerService;
@@ -193,6 +196,7 @@ export class RuntimeService {
       () => this.conversationProjection(),
       (id, after, limit) => this.store.workspaceToolEvents(id, after, limit),
     );
+    this.conversationImages = new ConversationImages(this.store, this.workspaces, () => this.assertWritable());
     this.groupTools = new GroupTools({
       store: this.store,
       directory: resolve(options.agentDataDirectory, "../group-tools"),
@@ -308,6 +312,7 @@ export class RuntimeService {
           reasoningEffort: profile.reasoningEffort,
         };
       },
+      prepareImages: (request) => this.conversationImages.prepare(request),
       beforeTurn: (id) => {
         this.assertHealthy();
         const execution = this.store.execution(id)!;
@@ -350,6 +355,7 @@ export class RuntimeService {
         },
         sessions: callbacks.sessions,
         beforeTurn: callbacks.beforeTurn,
+        prepareImages: callbacks.prepareImages,
         onTurnStarted: callbacks.onTurnStarted!,
         onRequestResolved: callbacks.onRequestResolved,
         onLifecycleError: callbacks.onLifecycleError,
@@ -1225,7 +1231,9 @@ export class RuntimeService {
     const execution = this.store.execution(id);
     if (!execution || execution.status !== "configuration-blocked" || execution.attempts !== 0)
       throw new RuntimeServiceError("原消息没有等待解决的配置冲突。", 409);
-    this.commit(() => this.store.saveExecution({ ...execution, status: "queued", error: undefined }));
+    this.commit(() =>
+      this.store.saveExecution({ ...execution, status: "queued", error: undefined, configurationConflict: undefined }),
+    );
     this.runtime.continueConfigurationConflict(id);
     return this.store.execution(id)!;
   }
@@ -1608,7 +1616,7 @@ export class RuntimeService {
     }
     return admitted;
   }
-  submit(request: { id: string; conversationId: string; input: string }): StoredExecution {
+  submit(request: ConversationMessageInput): StoredExecution {
     this.assertWritable();
     if (this.store.browsers.humanSessions().some((s) => s.handoff?.executionId === request.id))
       throw new RuntimeServiceError("该执行身份已为浏览器就绪通知保留。", 409);
@@ -1621,6 +1629,7 @@ export class RuntimeService {
       throw new RuntimeServiceError("群专用会话只接受群消息投递。", 409);
     const conversation = this.store.conversations().find((value) => value.id === request.conversationId);
     if (!conversation) throw new RuntimeServiceError("Conversation does not exist", 404);
+    this.conversationImages.validate(request);
     this.agentConfiguration(conversation.agentId);
     if (this.store.hasUnknown(conversation.agentId))
       throw new RuntimeServiceError("Agent has an unknown previous execution; reconcile before executing again");

@@ -161,7 +161,7 @@ export class Runtime {
     throw new Error(fixedConversationDirectoryMessage);
   }
 
-  submit(request: { id: string; conversationId: string; input: string }): Execution {
+  submit(request: import("./conversation-images.js").ConversationMessageInput): Execution {
     const conversation = this.requireConversation(request.conversationId);
     if (this.executions.has(request.id)) throw new Error(`Execution already exists: ${request.id}`);
     const entry: Entry = {
@@ -179,7 +179,8 @@ export class Runtime {
     const entry = this.requireEntry(id);
     if (entry.value.attempts !== 0 || !this.terminal(entry) || this.owners.get(entry.value.agentId) === entry)
       throw new Error("Execution is not a settled never-started entry");
-    const request = { id, conversationId: entry.value.conversationId, input: entry.value.input };
+    const { conversationId, input, images } = entry.value;
+    const request = { id, conversationId, input, ...(images?.length ? { images } : {}) };
     this.executions.delete(id);
     return this.submit(request);
   }
@@ -208,7 +209,7 @@ export class Runtime {
   continueConfigurationConflict(id: string): void {
     const entry = this.requireEntry(id);
     if (entry.value.status !== "configuration-blocked") throw new Error("Execution is not waiting for configuration");
-    this.update(entry, { status: "queued", error: undefined });
+    this.update(entry, { status: "queued", error: undefined, configurationConflict: undefined });
     this.pump(entry.value.agentId);
   }
 
@@ -320,7 +321,12 @@ export class Runtime {
   private failed(entry: Entry, error: unknown): void {
     if (this.terminal(entry)) return;
     if (error instanceof BeforeStartConfigurationConflict && entry.value.attempts === 1) {
-      this.finish(entry, { status: "configuration-blocked", attempts: 0, error: error.message });
+      this.finish(entry, {
+        status: "configuration-blocked",
+        attempts: 0,
+        error: error.message,
+        configurationConflict: error.reason,
+      });
       return;
     }
     if (!entry.cancelRequested && error instanceof EngineFailure && error.safeToRetry && entry.value.attempts <= 3) {

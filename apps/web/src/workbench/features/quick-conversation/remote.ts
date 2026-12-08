@@ -1,5 +1,5 @@
 import { assertRemoteSnapshot } from "../devices/source-scope";
-import { sameInitialExecutionPreferences } from "@cwb/runtime-core";
+import { sameInitialExecutionPreferences, sameConversationImages } from "@cwb/runtime-core";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import type {
   ConversationStartInput,
@@ -50,6 +50,8 @@ export class RemoteQuickAdapter {
     };
     this.quick = new QuickConversationClient({
       chooseDirectory,
+      uploadConversationImage: (input) =>
+        this.read(() => devices.bridge.uploadConversationImage({ ...input, remote: target })),
       agentEngineConfiguration: (agentId) =>
         this.read(() => devices.bridge.remoteAgentEngineConfiguration({ ...target, agentId })),
       startConversation: async (input) => {
@@ -155,6 +157,11 @@ export class RemoteQuickAdapter {
       !sameInitialExecutionPreferences(receipt.intent.initialExecutionPreferences, intent.initialExecutionPreferences)
     )
       throw Error("回执与原首消息模型/推理意图不符，请核对原记录。");
+    if (
+      !sameConversationImages(receipt.intent.images, intent.images) ||
+      !sameConversationImages(receipt.execution.images, intent.images)
+    )
+      throw Error("回执与原首消息图片不符，请核对原记录。");
     return {
       ...receipt,
       intent: { ...receipt.intent, input: intent.input, ...(intent.cwd ? { cwd: intent.cwd } : {}) },

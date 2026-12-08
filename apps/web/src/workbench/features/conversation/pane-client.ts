@@ -1,3 +1,5 @@
+import { sameConversationImages } from "@cwb/runtime-core";
+import { imageDescriptor, imageFileData, type DraftImage, type UploadDraftImage } from "../conversation-images/draft";
 import { messageWithReferences, type PathReference } from "../path-references/paths";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
@@ -13,12 +15,14 @@ export type PaneIntent =
 export interface PaneDraft {
   text: string;
   references?: readonly PathReference[];
+  images?: readonly DraftImage[];
   revision: number;
 }
 export interface PaneTransport {
   send(input: PaneSend): Promise<StoredExecution>;
   steer(input: PaneSteer): Promise<StoredSteering>;
   snapshot(): Promise<RuntimeSnapshot>;
+  uploadImage?: UploadDraftImage;
 }
 interface PaneState {
   connected: boolean;
@@ -48,7 +52,11 @@ export class ConversationPaneClient extends IntentStore<PaneState> {
     readonly conversationId: string,
     readonly agentId: string,
     private readonly transport: PaneTransport,
-    private readonly draft: { read(): PaneDraft; clear(revision: number): boolean },
+    private readonly draft: {
+      read(): PaneDraft;
+      clear(revision: number): boolean;
+      setUpload?(id: string, uploaded: boolean, error?: string): void;
+    },
   ) {
     super();
     this.origin = Object.freeze({ ...origin });
@@ -87,7 +95,11 @@ export class ConversationPaneClient extends IntentStore<PaneState> {
       intent.kind === "send"
         ? this.executionMatches(result as StoredExecution, intent)
         : this.steeringMatches(result as StoredSteering, intent);
-    if (!matches || (readback && result.input !== intent.request.input)) {
+    if (
+      !matches ||
+      (intent.kind === "send" && !sameConversationImages((result as StoredExecution).images, intent.request.images)) ||
+      (readback && result.input !== intent.request.input)
+    ) {
       this.update({ busy: false, error: "读取记录无法证明原消息意图，可能包含脱敏内容；保留待核对，不会重新提交。" });
       return;
     }
@@ -109,17 +121,49 @@ export class ConversationPaneClient extends IntentStore<PaneState> {
     if (!this.state.connected || this.state.busy || this.state.pending) return;
     const draft = this.draft.read();
     const input = messageWithReferences(draft.text, draft.references);
-    if (!input.trim()) return;
-    if (input.length > 1_000_000 || (kind === "steer" && !target)) {
-      this.update({ error: "消息或追加目标无效，尚未提交。" });
+    const draftImages = draft.images ?? [];
+    if (!input.trim() && !draftImages.length) return;
+    if (input.length > 1_000_000 || (kind === "steer" && (!target || draftImages.length))) {
+      this.update({ error: "消息、图片或追加目标无效，尚未提交。" });
       return;
+    }
+    const epoch = this.epoch;
+    if (draftImages.length) {
+      this.update({ busy: true, error: undefined });
+      let failed = false;
+      for (const image of draftImages) {
+        if (image.kind !== "upload" || image.uploaded) continue;
+        try {
+          if (!this.transport.uploadImage || !image.file) throw Error("客户端图片不可用。");
+          const data = await imageFileData(image.file);
+          if (this.epoch !== epoch) return;
+          const receipt = await this.transport.uploadImage({ id: image.id, conversationId: this.conversationId, data });
+          if (this.epoch !== epoch) return;
+          if (receipt.id !== image.id) throw Error("图片上传回执不一致。");
+          this.draft.setUpload?.(image.id, true);
+        } catch (error) {
+          if (this.epoch !== epoch) return;
+          failed = true;
+          this.draft.setUpload?.(image.id, false, errorMessage(error, "图片上传失败。"));
+        }
+      }
+      if (failed || this.draft.read().revision !== draft.revision) {
+        this.update({
+          busy: false,
+          error: failed ? "图片未全部就绪，消息未发送。再次发送仅重试未完成图片。" : "草稿已有修改，未发送原草稿。",
+        });
+        return;
+      }
     }
     const base = { id: randomId(), conversationId: this.conversationId, input };
     const intent: PaneIntent =
       kind === "send"
-        ? { kind, request: base, draftRevision: draft.revision }
+        ? {
+            kind,
+            request: { ...base, ...(draftImages.length ? { images: draftImages.map(imageDescriptor) } : {}) },
+            draftRevision: draft.revision,
+          }
         : { kind, request: { ...base, ...target! }, draftRevision: draft.revision };
-    const epoch = this.epoch;
     this.update({ pending: intent, busy: true, error: undefined });
     try {
       const result =

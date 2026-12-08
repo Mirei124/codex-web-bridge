@@ -1,4 +1,4 @@
-import { BeforeStartConfigurationConflict } from "@cwb/runtime-core";
+import { BeforeStartConfigurationConflict, unsupportedConversationImagesMessage } from "@cwb/runtime-core";
 import { CodexTraceCollector } from "./traces.js";
 import { codexTitleArguments, supportsCodexTitleMode } from "./title-policy.js";
 import {
@@ -16,6 +16,7 @@ import {
   type EngineAdapter,
   type EngineExecution,
   type EngineStartRequest,
+  type ConversationImageData,
   type NativeRequestTarget,
   type NativeToolCompletion,
   type NativeTraceObservation,
@@ -86,6 +87,7 @@ export interface LocalCodexOptions {
   /** Internal auxiliary request; never accepted by the business HTTP API. */
   purpose?: "title";
   executable: string;
+  prepareImages?(request: EngineStartRequest): Promise<ConversationImageData[]>;
   prepareLaunch?(request: EngineStartRequest): CodexLaunchOptions;
   prepareInspection?(conversationId: string, nativeTurnId: string): CodexLaunchOptions;
   sessions: CodexSessionStore;
@@ -499,24 +501,40 @@ export class LocalCodexAdapter implements EngineAdapter {
         if (stopping()) return;
       }
       let effort = launch?.reasoningEffort;
-      if (launch && !effort) {
+      if (launch && (!effort || request.execution.images?.length)) {
         const cursors = new Set<string>();
         let cursor: string | undefined;
         do {
-          const catalog = await client.request<{
-            data: Array<{ id: string; model: string; defaultReasoningEffort: string }>;
-            nextCursor?: string | null;
-          }>("model/list", { includeHidden: true, limit: 100, ...(cursor ? { cursor } : {}) });
+          let catalog;
+          try {
+            catalog = await client.request<{
+              data: Array<{ id: string; model: string; defaultReasoningEffort: string; inputModalities?: unknown }>;
+              nextCursor?: string | null;
+            }>("model/list", { includeHidden: true, limit: 100, ...(cursor ? { cursor } : {}) });
+          } catch (error) {
+            if (!effort) throw error;
+            break; // With a concrete effort, absent modality metadata is advisory.
+          }
           if (stopping()) return;
           const entry = catalog.data?.find((item) => item.model === launch.model || item.id === launch.model);
           if (entry) {
-            effort = entry.defaultReasoningEffort;
+            const modalities = entry.inputModalities;
+            if (
+              request.execution.images?.length &&
+              Array.isArray(modalities) &&
+              modalities.includes("text") &&
+              !modalities.includes("image")
+            )
+              throw new BeforeStartConfigurationConflict(unsupportedConversationImagesMessage, "unsupported-images");
+            effort ??= entry.defaultReasoningEffort;
             break;
           }
           const next = catalog.nextCursor;
           if (!next) break;
-          if (cursors.has(next)) throw new EngineFailure("引擎模型目录分页无效，尚未提交模型回合。");
-          if (cursors.size >= 100) throw new EngineFailure("引擎模型目录过大，请手动选择推理档位。");
+          if (cursors.has(next) || cursors.size >= 100) {
+            if (effort) break;
+            throw new EngineFailure("引擎模型目录分页无效或过大，尚未提交模型回合。");
+          }
           cursors.add(next);
           cursor = next;
         } while (true);
@@ -573,6 +591,11 @@ export class LocalCodexAdapter implements EngineAdapter {
       // A new thread that failed readiness has no model history and may have no resumable rollout.
       if (this.options.purpose !== "title") await this.options.sessions.save(request.conversation.id, nativeThreadId);
       if (stopping()) return;
+      const expectedImages = request.execution.images?.length ?? 0;
+      const images = expectedImages ? await this.options.prepareImages?.(request) : undefined;
+      if (expectedImages && images?.length !== expectedImages)
+        throw new EngineFailure("图片未能完整准备，尚未发送模型请求。");
+      if (stopping()) return;
       this.options.beforeTurn?.(request.execution.id);
       startingTurn = true;
       turnSubmitted = true;
@@ -582,6 +605,7 @@ export class LocalCodexAdapter implements EngineAdapter {
         request.execution.id,
         request.conversation.cwd,
         launch ? { model: launch.model, effort: effort! } : undefined,
+        images?.map(({ mimeType, data }) => ({ type: "image", url: `data:${mimeType};base64,${data}` })),
       )) as {
         turn: { id: string };
       };

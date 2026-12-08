@@ -15,6 +15,7 @@ const extras = {
     "selectionId",
     "preferencesRevision",
     "input",
+    "images",
     "initialExecutionPreferences",
   ],
   saveRemoteWorkbenchPreferences: [

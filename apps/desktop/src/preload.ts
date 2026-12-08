@@ -16,6 +16,8 @@ const bridge: DesktopBridgeWire = {
 
   workspaceEvents: (input) => invoke("workbench:workspace-events", input),
   workspaceScope: (input) => invoke("workbench:workspace-scope", input),
+  uploadConversationImage: (input) => invoke("workbench:upload-conversation-image", input),
+  conversationImage: (input) => invoke("workbench:conversation-image", input),
   workspaceTree: (input) => invoke("workbench:workspace-tree", input),
   workspaceSearchPaths: (input) => invoke("workbench:workspace-search-paths", input),
   workspaceFile: (input) => invoke("workbench:workspace-file", input),

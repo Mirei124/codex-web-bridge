@@ -1,3 +1,8 @@
+import {
+  validFirstConversationImages,
+  validConversationImages,
+  type ConversationMessageInput,
+} from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
@@ -44,9 +49,11 @@ export function registerConversationOptionsApi(app: FastifyInstance, service: Ru
                 "cwd",
                 "preferencesRevision",
                 "input",
+                "images",
                 "initialExecutionPreferences",
               ].includes(key),
-          )
+          ) ||
+          (request.body.images !== undefined && !validFirstConversationImages(request.body.images))
         )
           return reply.code(400).send({ message: "Invalid first-message input" });
       },
@@ -60,7 +67,8 @@ export function registerConversationOptionsApi(app: FastifyInstance, service: Ru
             projectId: id,
             cwd: { type: "string", minLength: 1, maxLength: 4096 },
             preferencesRevision: { type: "integer", minimum: 0 },
-            input: text,
+            input: { ...text, minLength: 0 },
+            images: { type: "array" },
             initialExecutionPreferences: {
               type: "object",
               additionalProperties: false,
@@ -121,7 +129,7 @@ export function registerConversationOptionsApi(app: FastifyInstance, service: Ru
     },
     async (request) => service.executionPreferences.receipt(request.params.id),
   );
-  app.post<{ Body: { id?: string; conversationId: string; input: string } }>(
+  app.post<{ Body: Omit<ConversationMessageInput, "id"> & { id?: string } }>(
     "/executions",
     {
       preValidation: async (request, reply) => {
@@ -130,11 +138,17 @@ export function registerConversationOptionsApi(app: FastifyInstance, service: Ru
           !request.body ||
           typeof request.body !== "object" ||
           Array.isArray(request.body) ||
-          Object.keys(request.body).some((key) => !["id", "conversationId", "input"].includes(key))
+          Object.keys(request.body).some((key) => !["id", "conversationId", "input", "images"].includes(key)) ||
+          (request.body.images !== undefined && !validConversationImages(request.body.images))
         )
-          return reply.code(400).send({ message: "Message accepts only identity and text" });
+          return reply.code(400).send({ message: "Message accepts only identity, text and scoped image references" });
       },
-      schema: { body: objectBody({ id, conversationId: id, input: text }, ["conversationId", "input"]) },
+      schema: {
+        body: objectBody({ id, conversationId: id, input: { ...text, minLength: 0 }, images: { type: "array" } }, [
+          "conversationId",
+          "input",
+        ]),
+      },
     },
     async (request, reply) => {
       return reply.code(202).send(service.submit({ ...request.body, id: request.body.id ?? randomUUID() }));

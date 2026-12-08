@@ -48,7 +48,12 @@ async function setup(
   const traces: NativeTraceObservation[] = [];
   const adapter = new LocalCodexAdapter({
     executable: process.execPath,
-    ...(mcpServers || skills || chatgpt
+    ...(mode.startsWith("image-")
+      ? {
+          prepareImages: async () => [{ mimeType: "image/png" as const, data: "aGVsbG8=" }],
+        }
+      : {}),
+    ...(mcpServers || skills || chatgpt || mode.startsWith("image-")
       ? {
           prepareLaunch: () => ({
             environment: {},
@@ -586,3 +591,27 @@ it.each(["title", "unsupported-title"])(
     }
   },
 );
+
+it("sends an inline user image through Codex JSON-RPC and holds explicit text-only models before turn/start", async () => {
+  const accepting = await setup("image-accept"),
+    denying = await setup("image-deny");
+  for (const [fixture, id] of [
+    [accepting, "accepted-image"],
+    [denying, "denied-image"],
+  ] as const) {
+    fixture.runtime.submit({ id, conversationId: "c", input: "", images: [{ kind: "workspace", path: "a.png" }] });
+  }
+  await vi.waitFor(() => expect(accepting.runtime.getExecution("accepted-image").status).toBe("completed"));
+  expect(JSON.parse(await readFile(join(accepting.cwd, "image-input.json"), "utf8"))).toEqual([
+    { type: "image", url: "data:image/png;base64,aGVsbG8=" },
+  ]);
+  await vi.waitFor(() =>
+    expect(denying.runtime.getExecution("denied-image")).toMatchObject({
+      status: "configuration-blocked",
+      attempts: 0,
+      configurationConflict: "unsupported-images",
+      images: [{ kind: "workspace", path: "a.png" }],
+    }),
+  );
+  await expect(readFile(join(denying.cwd, "image-input.json"))).rejects.toMatchObject({ code: "ENOENT" });
+});

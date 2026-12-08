@@ -1,3 +1,4 @@
+import { sourceImageControls } from "./features/conversation-images/source";
 import { searchPathReferences } from "./features/path-references/paths";
 import { ConversationProjectMenu } from "./features/projects/conversation-project-menu";
 import { primaryPendingSource } from "./features/pending/target";
@@ -71,6 +72,11 @@ export function PrimaryConversationPane({
     conversation?.id,
     agent?.engine,
     conversation?.executionPreferences,
+  );
+  const readImage = useCallback(
+    (executionId: string, id: string) =>
+      conversationPanes.runPrimary(instanceId, () => bridge.conversationImage({ conversationId, executionId, id })),
+    [bridge, conversationId, conversationPanes, instanceId],
   );
   const searchPaths = useCallback(
     (query: string, current: () => boolean) =>
@@ -150,6 +156,13 @@ export function PrimaryConversationPane({
           traceSource={traceSource}
           traceReady={ready && active}
           pending={requests}
+          images={sourceImageControls(
+            quickClient,
+            instanceId,
+            conversation,
+            ready && active ? readImage : undefined,
+            (execution) => conversationPanes.runPrimary(instanceId, () => bridge.cancelExecution(execution.id)),
+          )}
           pathReferences={{
             search: ready && active ? searchPaths : undefined,
             values: quickClient.messageDraft(instanceId, conversation.id).references,

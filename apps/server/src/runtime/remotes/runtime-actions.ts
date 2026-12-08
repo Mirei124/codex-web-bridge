@@ -1,3 +1,4 @@
+import { sameConversationImages, validConversationImages, validFirstConversationImages } from "@cwb/runtime-core";
 import { isConversationProjectInput } from "@cwb/runtime-core";
 import {
   fixedConversationDirectoryMessage,
@@ -164,6 +165,7 @@ export function nativeAction(
         "selectionId",
         "preferencesRevision",
         "input",
+        "images",
         "initialExecutionPreferences",
       ]);
       for (const key of ["id", "conversationId", "executionId"]) needId(value[key]);
@@ -176,7 +178,8 @@ export function nativeAction(
         (value.preferencesRevision !== undefined &&
           (!Number.isSafeInteger(value.preferencesRevision) || (value.preferencesRevision as number) < 0)) ||
         typeof value.input !== "string" ||
-        !value.input.trim() ||
+        (value.images !== undefined && !validFirstConversationImages(value.images)) ||
+        (!value.input.trim() && !(value.images as unknown[] | undefined)?.length) ||
         value.input.length > 1_000_000
       )
         throw new RemoteError("首消息参数无效。", 400);
@@ -249,7 +252,7 @@ export function nativeAction(
       throw new RemoteError(fixedConversationDirectoryMessage, 409);
     case "sendMessage": {
       const outer = object(input, ["execution"]),
-        value = object(outer.execution, ["id", "conversationId", "input"]);
+        value = object(outer.execution, ["id", "conversationId", "input", "images"]);
       return { path: "/executions", body: value, target: needId(value.id) };
     }
     case "cancelExecution":
@@ -364,6 +367,7 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
   if (action === "steerMessage") return ["sending", "accepted", "rejected", "unknown"].includes(value.state as string);
   return (
     id(value.conversationId) &&
+    (value.images === undefined || validConversationImages(value.images)) &&
     [
       "queued",
       "running",
@@ -462,6 +466,7 @@ export function conversationStartReply(
         "cwd",
         "preferencesRevision",
         "input",
+        "images",
         "initialExecutionPreferences",
       ].includes(key),
     ) &&
@@ -477,8 +482,11 @@ export function conversationStartReply(
     intent.id === target &&
     id(intent.conversationId) &&
     id(intent.executionId) &&
+    (intent.images === undefined || validFirstConversationImages(intent.images)) &&
+    (execution.images === undefined || validFirstConversationImages(execution.images)) &&
+    sameConversationImages(intent.images, execution.images) &&
     typeof intent.input === "string" &&
-    !!intent.input.trim() &&
+    (!!intent.input.trim() || !!intent.images?.length) &&
     intent.input.length <= 1_000_000 &&
     resolved.id === intent.conversationId &&
     conversation.id === intent.conversationId &&
