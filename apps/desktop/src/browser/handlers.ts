@@ -9,12 +9,12 @@ const revision = (value: unknown): void => {
   if (!Number.isSafeInteger(value) || (value as number) < 1) invalid("浏览器版本无效。");
 };
 const text = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
-const object = (value: unknown, keys: string[]): Record<string, unknown> => {
+const object = (value: unknown, keys: string[], optional: string[] = []): Record<string, unknown> => {
   if (
     !value ||
     typeof value !== "object" ||
     Array.isArray(value) ||
-    Object.keys(value).some((key) => !keys.includes(key)) ||
+    Object.keys(value).some((key) => !keys.includes(key) && !optional.includes(key)) ||
     keys.some((key) => !(key in value))
   )
     invalid("浏览器请求包含无效字段。");
@@ -77,10 +77,11 @@ export function registerBrowserHandlers(
   });
   handle("workbench:browser-page-metadata", (value) => view().metadata(id(value)));
   handle("workbench:take-over-browser", (value) => {
-    const input = object(value, ["agentId", "id", "expectedRevision", "expectedLeaseId"]);
+    const input = object(value, ["agentId", "id", "expectedRevision", "expectedLeaseId"], ["cancelRequestId"]);
     id(input.agentId);
     id(input.id);
     id(input.expectedLeaseId);
+    if (input.cancelRequestId !== undefined) id(input.cancelRequestId);
     revision(input.expectedRevision);
     view().transition(input.agentId as string);
     return host.takeOverBrowser(input as unknown as Parameters<DesktopBridge["takeOverBrowser"]>[0]);

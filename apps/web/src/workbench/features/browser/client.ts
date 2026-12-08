@@ -371,9 +371,13 @@ export class BrowserClient extends IntentStore<State> {
       intentBlocked(this.state.busy, this.state.intents[agentId]) ||
       !page?.state.owner ||
       !page.available ||
+      (page.takeoverRequest?.state === "pending" && page.takeoverAccess !== "ready") ||
       !this.state.metadata[agentId]?.hasPage ||
       !!page.state.stopProof ||
-      !(page.state.phase === "leased" || (page.state.phase === "fenced" && !!page.review?.records.length))
+      !(
+        page.state.phase === "leased" ||
+        (page.state.phase === "fenced" && (!!page.review?.records.length || page.takeoverRequest?.state === "pending"))
+      )
     )
       return;
     const input: Takeover = {
@@ -383,6 +387,33 @@ export class BrowserClient extends IntentStore<State> {
       expectedLeaseId: page.state.owner.leaseId,
     };
     await this.control(agentId, { kind: "takeover", input });
+  }
+  async withdrawTakeover(agentId: string): Promise<void> {
+    const page = this.page(agentId);
+    const request = page?.takeoverRequest;
+    if (
+      this.state.busy ||
+      !page?.available ||
+      !request ||
+      request.state === "cancelled" ||
+      (request.state === "pending" ? !!page.state.takeoverId : page.state.phase !== "human" || !page.state.takeoverId)
+    )
+      return;
+    this.update({ busy: true, notice: undefined });
+    try {
+      await this.bridge.takeOverBrowser({
+        agentId,
+        id: randomId(),
+        expectedRevision: page.state.revision,
+        expectedLeaseId: request.owner.leaseId,
+        cancelRequestId: request.id,
+      });
+    } catch (error) {
+      this.update({ notice: errorMessage(error, "未确认接管请求是否已取消。") });
+    } finally {
+      this.update({ busy: false });
+      await this.refresh(agentId);
+    }
   }
   private reviewDraft(agentId: string, patch: Partial<ReviewDraft>) {
     this.update({

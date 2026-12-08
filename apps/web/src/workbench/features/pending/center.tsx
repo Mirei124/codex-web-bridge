@@ -25,6 +25,7 @@ import { errorMessage } from "../../client";
 import { PendingFocusContext } from "./focus";
 import { devicePendingItems, type PendingItem } from "./items";
 import { primaryPendingSource, workerPendingSource, type PendingFocus } from "./target";
+import { BrowserTakeoverContext } from "./takeover-card";
 import "./pending.css";
 
 const PendingCenterContext = createContext<{ count: number; open(): void }>({ count: 0, open() {} });
@@ -222,7 +223,17 @@ export function PendingCenter({
     <NotificationPreferencesContext.Provider value={settings}>
       <PendingCenterContext.Provider value={{ open, count: items.length }}>
         <PendingFocusContext.Provider value={focus}>
-          {children}
+          <BrowserTakeoverContext.Provider
+            value={{
+              items: items.filter(({ takeoverAgentId }) => !!takeoverAgentId),
+              browse:
+                shell.desktop.browserControl === "native"
+                  ? (browserAgentId) => void shell.navigate({ kind: "browser", browserAgentId })
+                  : undefined,
+            }}
+          >
+            {children}
+          </BrowserTakeoverContext.Provider>
           {notificationStatus && (
             <p role="status" className="connection-banner">
               {notificationStatus}

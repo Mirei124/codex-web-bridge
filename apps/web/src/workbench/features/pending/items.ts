@@ -1,7 +1,7 @@
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { WorkbenchRoute } from "../../navigation/routes";
 import { requestKind } from "../request-kind";
-import { conflictKey, requestKey, type PendingFocus } from "./target";
+import { conflictKey, requestKey, takeoverKey, type PendingFocus } from "./target";
 
 export interface PendingItem extends PendingFocus {
   readonly route: WorkbenchRoute;
@@ -12,6 +12,7 @@ export interface PendingItem extends PendingFocus {
   readonly offline: boolean;
   readonly state: string;
   readonly detail: string;
+  readonly takeoverAgentId?: string;
 }
 
 export function pendingRoute(
@@ -60,6 +61,15 @@ export function devicePendingItems(
     ];
   };
   return [
+    ...(snapshot.browserTakeoverRequests ?? []).flatMap((request) =>
+      item(
+        request.owner.conversationId,
+        takeoverKey(request.owner.leaseId, request.id),
+        "浏览器接管",
+        "待接管",
+        request.reason,
+      ).map((value) => ({ ...value, takeoverAgentId: request.agentId })),
+    ),
     ...snapshot.pending
       .filter((value) => value.state !== "resolved")
       .flatMap((request) => {

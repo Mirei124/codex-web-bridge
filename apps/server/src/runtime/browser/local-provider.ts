@@ -78,6 +78,7 @@ export async function startLocalBrowserProvider(service: RuntimeService, dataDir
                   id: input.id as string,
                   expectedRevision: input.expectedRevision as number,
                   expectedLeaseId: input.expectedLeaseId as string,
+                  cancelRequestId: input.cancelRequestId as string | undefined,
                 });
               case "finish":
                 return service.browsers.completeTakeover(agentId, input.takeoverId as string, {

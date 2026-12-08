@@ -30,8 +30,8 @@ const mac = (key: Buffer, role: "server" | "client", context: string[]) =>
 const proofMatches = (value: unknown, proof: string) =>
   isNonce(value) && timingSafeEqual(Buffer.from(value), Buffer.from(proof));
 function manualInput(action: unknown, input: unknown): input is Record<string, unknown> {
+  if (!object(input)) return false;
   if (action === "human") {
-    if (!object(input)) return false;
     const keys =
       input.action === "open"
         ? ["action", "agentId", "sessionId", "expectedRevision"]
@@ -63,7 +63,13 @@ function manualInput(action: unknown, input: unknown): input is Record<string, u
   }
   const keys =
     action === "takeover"
-      ? ["agentId", "id", "expectedRevision", "expectedLeaseId"]
+      ? [
+          "agentId",
+          "id",
+          "expectedRevision",
+          "expectedLeaseId",
+          ...(input.cancelRequestId !== undefined ? ["cancelRequestId"] : []),
+        ]
       : action === "finish"
         ? ["agentId", "takeoverId", "requestId", "expectedRevision"]
         : action === "review"

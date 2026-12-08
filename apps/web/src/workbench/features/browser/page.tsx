@@ -34,6 +34,12 @@ interface BrowserPageProps {
   onSelectAgent?: (agentId: string) => void;
   onPending?: () => void;
 }
+const takeoverAccessLabels = {
+  ready: "待接管。",
+  "host-offline": "原浏览器宿主离线，等待重新连接。",
+  "host-replaced": "当前宿主与原宿主不一致，等待原宿主核对。",
+  "previous-lease-stopped": "原浏览器租约已停止，可以取消原请求。",
+};
 export function BrowserPage(props: BrowserPageProps) {
   return props.nativeControl ? <NativeBrowserPage {...props} /> : <ReadonlyBrowserPage {...props} />;
 }
@@ -82,14 +88,17 @@ function NativeBrowserPage({
   const human = manual?.phase === "human" || (page?.state.phase === "human" && !!page.state.takeoverId);
   const canFinish =
     (!manual && human) || (page?.state.phase === "fenced" && !!page.state.takeoverId && !!page.state.stopProof);
+  const requestedTakeover = page?.takeoverRequest?.state === "pending" ? page.takeoverRequest : undefined;
+  const sourceResumable = page?.takeoverRequest?.state === "accepted" && !sourceCancelled && human;
   const reviewDraft = state.reviews[agentId];
   const review = page?.review;
   const canTakeOver =
     !!page?.available &&
     !!metadata?.hasPage &&
     !page.state.stopProof &&
+    (!requestedTakeover || page.takeoverAccess === "ready") &&
     (page.state.phase === "leased" ||
-      (page.state.phase === "fenced" && !!review?.records.length && !!page.state.owner));
+      (page.state.phase === "fenced" && (!!review?.records.length || !!requestedTakeover) && !!page.state.owner));
   const canNavigate =
     human && !blocked && state.visible && (!metadata?.nativeState || metadata.nativeState === "human");
   const [minimumTop, setMinimumTop] = useState(
@@ -424,6 +433,33 @@ function NativeBrowserPage({
           >
             接管网页
           </Button>
+          {sourceResumable && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={blocked || !page?.available}
+              onClick={() => void client.withdrawTakeover(agentId)}
+            >
+              取消原任务续行
+            </Button>
+          )}
+          {requestedTakeover && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={
+                blocked ||
+                !page?.available ||
+                !!page.state.takeoverId ||
+                !["ready", "previous-lease-stopped"].includes(page.takeoverAccess ?? "")
+              }
+              onClick={() => void client.withdrawTakeover(agentId)}
+            >
+              取消接管请求
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
@@ -474,13 +510,19 @@ function NativeBrowserPage({
           )}
         </div>
         <p className="browser-feedback" role="status">
+          {requestedTakeover && (
+            <span>
+              {takeoverAccessLabels[page?.takeoverAccess ?? "host-offline"]}
+              {requestedTakeover.reason}{" "}
+            </span>
+          )}
           {state.notice ??
             (manual
               ? manual.phase === "human"
                 ? "可直接操作网页；结束手动浏览后释放浏览器。"
                 : "手动浏览状态待核对，原操作不会自动重放。"
               : human
-                ? sourceCancelled
+                ? sourceCancelled || page?.takeoverRequest?.state === "cancelled"
                   ? "原任务已取消，完成接管后不再发送继续消息。"
                   : "人工接管期间可直接操作网页，完成后会通知原任务继续。"
                 : "自动浏览器操作期间，网页不接受人工输入。")}
@@ -696,6 +738,12 @@ function ReadonlyBrowserPage({
                 ? `原任务：${source?.title ?? owner.conversationId}`
                 : "尚无任务占用"}
           </p>
+          {page?.takeoverRequest?.state === "pending" && (
+            <p>
+              {takeoverAccessLabels[page.takeoverAccess ?? "host-offline"]}
+              {page.takeoverRequest.reason}
+            </p>
+          )}
           <div className="browser-actions">
             <Button
               type="button"

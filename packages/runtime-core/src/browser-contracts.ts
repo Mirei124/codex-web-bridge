@@ -5,6 +5,13 @@ export interface BrowserOwner {
   readonly conversationId: string;
   readonly attempt: number;
 }
+export interface BrowserTakeoverRequest {
+  readonly id: string;
+  readonly agentId: string;
+  readonly owner: BrowserOwner;
+  readonly reason: string;
+  readonly state: "pending" | "accepted" | "cancelled";
+}
 export interface BrowserState {
   readonly agentId: string;
   readonly revision: number;
@@ -39,6 +46,8 @@ export interface BrowserOperation {
   readonly error?: string;
 }
 export interface BrowserSnapshot {
+  readonly takeoverRequest?: BrowserTakeoverRequest;
+  readonly takeoverAccess?: "ready" | "host-offline" | "host-replaced" | "previous-lease-stopped";
   readonly humanSession?: BrowserHumanSession;
   readonly humanHandoff?: BrowserHumanHandoff & {
     readonly state: "await-release" | "no-target" | "pending" | "queued";

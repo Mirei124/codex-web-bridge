@@ -16,6 +16,8 @@ import type {
   BrowserHumanSession,
   BrowserHumanRequest,
   BrowserHumanReceipt,
+  BrowserTakeoverRequest,
+  RuntimeEventEnvelope,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeServiceError } from "../service-errors.js";
@@ -28,6 +30,7 @@ interface Options {
   write<T>(operation: () => T): T;
   activeOwner(agentId: string, owner: BrowserOwner): boolean;
   continuationReady?(): void;
+  publishTakeover?(operation: () => RuntimeEventEnvelope): void;
   freezeHumanHandoff?(agentId: string): NonNullable<BrowserHumanSession["handoff"]>;
   humanReady?(): void;
 }
@@ -131,7 +134,21 @@ export class BrowserService {
       .filter((s) => s.agentId === agentId)
       .at(-1);
     const handoff = manual?.handoff;
+    const takeoverRequest = state.owner && this.options.store.browsers.takeoverRequest(state.owner.leaseId);
+    const takeoverAccess =
+      takeoverRequest?.state !== "pending"
+        ? undefined
+        : stopped(state)
+          ? "previous-lease-stopped"
+          : !this.hostOnline || !this.providers.available
+            ? "host-offline"
+            : state.hostInstanceId !== this.providers.host?.instanceId ||
+                state.runtimeInstanceId !== this.options.instanceId
+              ? "host-replaced"
+              : "ready";
     return {
+      takeoverRequest,
+      takeoverAccess,
       humanSession: this.options.store.browsers.activeHumanSession(agentId),
       humanHandoff: handoff
         ? {
@@ -185,7 +202,11 @@ export class BrowserService {
       throw new RuntimeServiceError("群 worker 尚无同设备桌面浏览器宿主。", 409);
     const state = this.snapshot(agentId).state;
     const freshAfterStop = stopped(state) && !state.takeoverId && state.owner?.leaseId !== owner.leaseId;
-    if (state.takeoverId || (state.phase !== "idle" && !freshAfterStop))
+    if (
+      (state.owner && this.options.store.browsers.takeoverRequest(state.owner.leaseId)?.state === "pending") ||
+      state.takeoverId ||
+      (state.phase !== "idle" && !freshAfterStop)
+    )
       throw new RuntimeServiceError("该 Agent 的浏览器已被占用或需要核对。", 409);
     const context: BrowserOwner = {
       leaseId: owner.leaseId,
@@ -572,12 +593,54 @@ export class BrowserService {
     this.options.continuationReady?.();
     return { ...this.snapshot(state.agentId), continuation: this.continuation(intent.id) };
   }
+  requestTakeover(agentId: string, owner: BrowserOwner, id: string, reason: string): BrowserTakeoverRequest {
+    this.writable();
+    const ledger = this.options.store.browsers;
+    const state = ledger.state(agentId);
+    if (
+      !validId(id) ||
+      !reason.trim() ||
+      reason.length > 1000 ||
+      !state?.owner ||
+      state.owner.executionId !== owner.executionId ||
+      state.owner.conversationId !== owner.conversationId ||
+      state.owner.attempt !== owner.attempt ||
+      state.owner.leaseId !== owner.leaseId ||
+      state.hostInstanceId !== this.providers.host?.instanceId ||
+      !this.options.activeOwner(agentId, owner) ||
+      ledger.cancelled(owner.executionId, owner.attempt)
+    )
+      throw new RuntimeServiceError("接管请求必须来自当前浏览器执行。", 409);
+    const old = ledger.takeoverRequest(owner.leaseId);
+    if (old) {
+      if (old.id !== id || old.reason !== reason) throw new RuntimeServiceError("原浏览器执行已登记接管请求。", 409);
+      return old;
+    }
+    if (ledger.commandIntent(owner.executionId, owner.attempt, id))
+      throw new RuntimeServiceError("原 requestId 已用于网页操作。", 409);
+    this.freeFlight(agentId);
+    if (state.phase !== "leased" || !state.generation)
+      throw new RuntimeServiceError("当前浏览器占用不可申请接管。", 409);
+    const request: BrowserTakeoverRequest = { id, agentId, owner: state.owner, reason, state: "pending" };
+    this.persistTakeover(request);
+    return request;
+  }
+  private persistTakeover(request: BrowserTakeoverRequest, mutate: () => void = () => {}) {
+    const write = () =>
+      this.options.store.browsers.atomic(() => {
+        mutate();
+        return this.options.store.saveBrowserTakeoverRequest(request);
+      });
+    if (this.options.publishTakeover) this.options.publishTakeover(write);
+    else this.options.write(write);
+  }
   takeOver(
     agentId: string,
-    input: { id: string; expectedRevision: number; expectedLeaseId: string },
+    input: { id: string; expectedRevision: number; expectedLeaseId: string; cancelRequestId?: string },
   ): Promise<BrowserSnapshot> {
     this.writable();
     this.agent(agentId);
+    if (input.cancelRequestId) return this.withdrawTakeover(agentId, input);
     const old = this.options.store.browsers.operation(input.id);
     if (old) {
       if (
@@ -600,6 +663,8 @@ export class BrowserService {
       state.owner.leaseId !== input.expectedLeaseId ||
       !["leased", "fenced"].includes(state.phase) ||
       !state.generation ||
+      stopped(state) ||
+      state.runtimeInstanceId !== this.options.instanceId ||
       state.hostInstanceId !== this.providers.host!.instanceId
     )
       throw new RuntimeServiceError("浏览器占用已变化，请重新读取并核对。", 409);
@@ -616,6 +681,30 @@ export class BrowserService {
       generation: state.generation,
     };
     return this.begin(state, request, "fencing");
+  }
+  private async withdrawTakeover(
+    agentId: string,
+    input: { expectedRevision: number; expectedLeaseId: string; cancelRequestId?: string },
+  ): Promise<BrowserSnapshot> {
+    const ledger = this.options.store.browsers;
+    const request = ledger.takeoverRequest(input.expectedLeaseId);
+    const state = ledger.state(agentId);
+    if (!request || request.id !== input.cancelRequestId || request.agentId !== agentId)
+      throw new RuntimeServiceError("原接管请求不存在。", 404);
+    if (request.state === "cancelled") return this.snapshot(agentId);
+    if (
+      !state ||
+      state.owner?.leaseId !== input.expectedLeaseId ||
+      state.revision !== input.expectedRevision ||
+      (request.state === "pending" ? !!state.takeoverId : !state.takeoverId || state.phase !== "human") ||
+      (!stopped(state) && state.hostInstanceId !== this.providers.host?.instanceId)
+    )
+      throw new RuntimeServiceError("接管请求或浏览器宿主已变化。", 409);
+    this.freeFlight(agentId);
+    const { executionId, attempt } = request.owner;
+    this.persistTakeover({ ...request, state: "cancelled" }, () => ledger.cancel(executionId, attempt));
+    await this.cancelExecution(executionId, attempt);
+    return this.snapshot(agentId);
   }
   /** Explicit POST performs only inspect: neither control kind is ever resent here. */
   reconcile(agentId: string, id: string): Promise<BrowserSnapshot> {
@@ -638,7 +727,15 @@ export class BrowserService {
     });
   }
   /** Native completion never clears a takeover's origin or makes a human-owned page available. */
-  executionEnded(executionId: string, attempt: number): Promise<void> {
+  executionEnded(executionId: string, attempt: number, preserveTakeover = true): Promise<void> {
+    if (
+      preserveTakeover &&
+      !this.options.store.browsers.cancelled(executionId, attempt) &&
+      this.options.store.browsers
+        .pendingTakeoverRequests()
+        .some(({ owner }) => owner.executionId === executionId && owner.attempt === attempt)
+    )
+      return Promise.resolve();
     return this.cancelExecution(executionId, attempt).catch(() => {
       const state = this.options.store.browsers
         .states()
@@ -664,6 +761,10 @@ export class BrowserService {
     const key = `${executionId}:${attempt}`,
       previous = this.settlements.get(key);
     if (previous) return previous;
+    const pending = this.options.store.browsers
+      .pendingTakeoverRequests()
+      .find(({ owner }) => owner.executionId === executionId && owner.attempt === attempt);
+    if (pending) this.persistTakeover({ ...pending, state: "cancelled" });
     const work = this.settleExecution(executionId, attempt).finally(() => {
       if (this.settlements.get(key) === work) this.settlements.delete(key);
     });
@@ -767,6 +868,8 @@ export class BrowserService {
       throw new RuntimeServiceError("浏览器操作不属于当前活动租约。", 409);
     if (this.options.store.browsers.unresolvedCommands(request.agentId).length)
       throw new RuntimeServiceError("网页操作仍待人工核对，自动操作保持关闭。", 409);
+    if (this.options.store.browsers.takeoverRequest(request.owner.leaseId)?.state === "pending")
+      throw new RuntimeServiceError("接管请求已登记，自动操作保持关闭。", 409);
   }
   review(agentId: string): BrowserReviewSummary {
     const values = this.options.store.browsers.unresolvedCommands(agentId),
@@ -1100,12 +1203,18 @@ export class BrowserService {
             revision: state.revision + 1,
             phase,
             generation: receipt?.generation ?? state.generation,
+            ...(rejected && operation.request.kind === "takeover" ? { takeoverId: undefined } : {}),
             error: finished.error,
           };
     // An inspect is a proof, never a new dispatch; repeated identical proofs need no mutation.
     if (inspect && JSON.stringify(operation) === JSON.stringify(finished) && state.phase === phase)
       return this.snapshot(state.agentId);
-    this.save(next, state.revision, finished);
+    const pending = state.owner && this.options.store.browsers.takeoverRequest(state.owner.leaseId);
+    if (phase === "human" && pending?.state === "pending")
+      this.persistTakeover({ ...pending, state: "accepted" }, () =>
+        this.options.store.browsers.save(next, state.revision, finished),
+      );
+    else this.save(next, state.revision, finished);
     return this.snapshot(state.agentId);
   }
   private run(agentId: string, work: () => Promise<BrowserSnapshot>): Promise<BrowserSnapshot> {

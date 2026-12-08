@@ -58,6 +58,11 @@ export type RuntimeServiceEvent = (
   | { readonly type: "conversation.read"; readonly conversationId: string; readonly through: number }
   | { readonly type: "execution.stored"; readonly conversationId: string; readonly execution: StoredExecution }
   | { readonly type: "request.updated"; readonly conversationId: string; readonly request: StoredPendingRequest }
+  | {
+      readonly type: "browser.takeover-request";
+      readonly conversationId: string;
+      readonly request: import("./browser-contracts.js").BrowserTakeoverRequest;
+    }
   | { readonly type: "request.pending"; readonly conversationId: string; readonly request: StoredPendingRequest }
   | {
       readonly type: "request.resolved";

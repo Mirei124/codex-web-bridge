@@ -207,7 +207,7 @@ describe("persistent private browser continuation", () => {
     await vi.waitFor(() => expect(f.starts).toHaveLength(1));
     expect(f.starts[0]!.request.execution.id).toBe(first.continuation.executionId);
   });
-  it("projects a target failed before start as terminal instead of leaving its intent queued forever", async () => {
+  it("retains the original continuation when startup configuration blocks it and resumes explicitly", async () => {
     const f = await fixture();
     await f.begin();
     f.starts[0]!.result.resolve({ output: "waiting" });
@@ -219,10 +219,19 @@ describe("persistent private browser continuation", () => {
     f.service.startBrowserContinuations();
     f.starts[1]!.result.resolve({ output: "done" });
     await vi.waitFor(() =>
-      expect(f.store.execution(continuation.executionId)).toMatchObject({ status: "failed", attempts: 0 }),
+      expect(f.store.execution(continuation.executionId)).toMatchObject({
+        status: "configuration-blocked",
+        attempts: 0,
+      }),
     );
-    await vi.waitFor(() => expect(f.store.browsers.continuation(continuation.id)?.state).toBe("failed"));
     expect(f.starts).toHaveLength(2);
+    configureFixtureAgent(f.service, "a");
+    expect(f.starts).toHaveLength(2);
+    f.service.continueConfigurationConflict(continuation.executionId);
+    await vi.waitFor(() => expect(f.starts).toHaveLength(3));
+    expect(f.starts[2]?.request.execution.id).toBe(continuation.executionId);
+    f.starts[2]!.result.resolve({ output: "continued" });
+    await vi.waitFor(() => expect(f.store.browsers.continuation(continuation.id)?.state).toBe("completed"));
   });
   it("keeps a post-host-ACK enqueue failure durable and restores the same identity without repeating finish", async () => {
     const f = await fixture();

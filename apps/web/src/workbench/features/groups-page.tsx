@@ -1,3 +1,4 @@
+import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { primaryPendingSource } from "./pending/target";
 import { AgentPauseNotice } from "./agent-pause";
 import type { Group } from "@cwb/runtime-core";
@@ -730,6 +731,11 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
               </details>
               <details>
                 <summary>本机执行与授权</summary>
+                <BrowserTakeoverCards
+                  source={instanceId ? primaryPendingSource(instanceId) : undefined}
+                  active={active}
+                  groupId={group.id}
+                />
                 <ActivityPanel
                   label="本群本机执行与授权"
                   source={instanceId ? primaryPendingSource(instanceId) : undefined}

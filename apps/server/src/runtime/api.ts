@@ -315,6 +315,7 @@ export function buildRuntimeApi({
     conversations: service.conversationProjection(),
     executions: service.store.executions(),
     pending: service.store.pending(),
+    browserTakeoverRequests: service.store.browsers.pendingTakeoverRequests(),
     steering: service.store.steering(),
     sequence: service.store.latestSequence(),
   }));

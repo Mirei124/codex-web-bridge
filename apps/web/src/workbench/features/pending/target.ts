@@ -14,3 +14,5 @@ export const workerPendingSource = (primaryId: string, hostId: string, instanceI
 export const requestKey = (request: StoredPendingRequest) =>
   JSON.stringify(["request", request.executionId, request.attempt, request.nativeTurnId, request.requestId]);
 export const conflictKey = (executionId: string) => JSON.stringify(["configuration", executionId]);
+
+export const takeoverKey = (leaseId: string, id: string) => JSON.stringify(["takeover", leaseId, id]);

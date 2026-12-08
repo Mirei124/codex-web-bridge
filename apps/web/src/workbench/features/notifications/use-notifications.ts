@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { clientNotificationTitles, type DesktopBridge } from "@cwb/desktop-contracts";
-import { requestKey } from "../pending/target";
+import { requestKey, takeoverKey } from "../pending/target";
 import { BrowserNotificationGate, notificationCardVisible } from "./browser";
 import { NotificationObservations, type NotificationSource, type NotificationTarget } from "./events";
 import type { useNotificationPreferences } from "./preferences";
@@ -61,9 +61,15 @@ export function useNotifications({
                     source.id === target.source &&
                     (target.kind === "completed"
                       ? latest.settings.value.completed
-                      : source.snapshot.pending.some(
-                          (request) => request.state === "pending" && requestKey(request) === target.key,
-                        )),
+                      : target.kind === "takeover"
+                        ? source.snapshot.browserTakeoverRequests?.some(
+                            (request) =>
+                              request.state === "pending" &&
+                              takeoverKey(request.owner.leaseId, request.id) === target.key,
+                          )
+                        : source.snapshot.pending.some(
+                            (request) => request.state === "pending" && requestKey(request) === target.key,
+                          )),
                 )
               )
                 return;

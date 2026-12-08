@@ -131,6 +131,9 @@ it("awaits authenticated native binding, maps only fixed manual RPCs, and detach
   const takeover = { agentId: "a", id: "intent", expectedRevision: 1, expectedLeaseId: "lease" };
   await f.host.takeOverBrowser(takeover);
   expect(f.manual).toHaveBeenLastCalledWith("takeover", takeover);
+  const withdrawal = { ...takeover, id: "withdraw", cancelRequestId: "original-request" };
+  await f.host.takeOverBrowser(withdrawal);
+  expect(f.manual).toHaveBeenLastCalledWith("takeover", withdrawal);
   await f.host.reconcileBrowser({ agentId: "a", id: "original-op" });
   expect(f.manual).toHaveBeenLastCalledWith("reconcile", { agentId: "a", operationId: "original-op" });
   await f.host.finishBrowser({ agentId: "a", takeoverId: "take", requestId: "finish", expectedRevision: 2 });

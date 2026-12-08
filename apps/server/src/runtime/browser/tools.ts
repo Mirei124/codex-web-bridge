@@ -20,7 +20,7 @@ const MCP_NAME = "cwb_internal_browser",
   SKILL_NAME = "cwb-browser",
   PLUGIN_NAME = "cwb-internal-browser";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Operate this Agent's application-owned shared browser through restricted tools.\n---\nUse only ${MCP_NAME} for this application's embedded browser. status and receipt never create a page. Start browser work with snapshot; the first snapshot lazily claims the page for this actual execution. Every fresh lease needs a fresh snapshot.\nFor each intended browser command choose one stable requestId and keep its arguments unchanged. If a response is unknown or lost, call receipt with that original requestId. Do not invent a new requestId to replay the action. A successful transport alone is not proof that the page action succeeded.\nSnapshot returns data.refs and snapshotId. Pass the matching @e reference and snapshotId to click/fill. Mutations invalidate old references; take a new snapshot before using references again. Screenshot returns an actual image. tabs_list returns tab IDs; tabs_create accepts an HTTP/HTTPS URL, tabs_select and tabs_close accept tabId. Creating/selecting/closing a tab can change the selected page and invalidates all old references; take a fresh snapshot afterward. No raw selectors, JavaScript, executable, path, owner, Agent, engine or device parameters are accepted.\nIf status or a result requires human review, stop browser operations and ask the user to use the application's browser takeover/review controls. Normal final answers do not resolve review. Human completion is coordinated by the application in the original private/group conversation; do not send your own continuation. You may continue non-browser work.\n`;
+const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Operate this Agent's application-owned shared browser through restricted tools.\n---\nUse only ${MCP_NAME} for this application's embedded browser. status and receipt never create a page. Start browser work with snapshot; the first snapshot lazily claims the page for this actual execution. Every fresh lease needs a fresh snapshot.\nFor each intended browser command choose one stable requestId and keep its arguments unchanged. If a response is unknown or lost, call receipt with that original requestId. Do not invent a new requestId to replay the action. A successful transport alone is not proof that the page action succeeded.\nSnapshot returns data.refs and snapshotId. Pass the matching @e reference and snapshotId to click/fill. Mutations invalidate old references; take a new snapshot before using references again. Screenshot returns an actual image. tabs_list returns tab IDs; tabs_create accepts an HTTP/HTTPS URL, tabs_select and tabs_close accept tabId. Creating/selecting/closing a tab can change the selected page and invalidates all old references; take a fresh snapshot afterward. No raw selectors, JavaScript, executable, path, owner, Agent, engine or device parameters are accepted.\nCall request_takeover with a stable requestId and a short reason when the human must use the current page. Do not include passwords, tokens, or form contents. Finish your current turn after requesting; the application resumes the original conversation only after the human returns control. If status or a result requires human review, stop browser operations and ask the user to use the application's browser takeover/review controls. Normal final answers do not resolve review. Human completion is coordinated by the application in the original private/group conversation; do not send your own continuation. You may continue non-browser work.\n`;
 interface Capability extends BrowserToolScope, BrowserMcpScope {
   token: string;
   active: boolean;
@@ -32,6 +32,7 @@ interface Options {
   assertWritable(): void;
   write<T>(operation: () => T): T;
   active(executionId: string, attempt: number): boolean;
+  safeReason(executionId: string, reason: string): string;
 }
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -210,6 +211,7 @@ export class BrowserTools {
     const requestId = { type: "string", pattern: "^[A-Za-z0-9_-]{1,100}$" };
     const fields: Record<string, object> = {
       requestId,
+      reason: { type: "string", minLength: 1, maxLength: 1000 },
       url: { type: "string", maxLength: 8192 },
       tabId: { type: "string", pattern: "^[0-9a-f-]{36}$" },
       ref: { type: "string", pattern: "^@e[1-9][0-9]{0,6}$" },
@@ -219,13 +221,15 @@ export class BrowserTools {
       direction: { type: "string", enum: ["up", "down"] },
       pixels: { type: "integer", minimum: 1, maximum: 3000 },
     };
-    return ["status", "receipt", ...Object.keys(browserCommandKeys)].map((name) => {
+    return ["status", "receipt", "request_takeover", ...Object.keys(browserCommandKeys)].map((name) => {
       const keys =
         name === "status"
           ? []
           : name === "receipt"
             ? ["requestId"]
-            : ["requestId", ...browserCommandKeys[name as BrowserCommand["kind"]].filter((key) => key !== "kind")];
+            : name === "request_takeover"
+              ? ["requestId", "reason"]
+              : ["requestId", ...browserCommandKeys[name as BrowserCommand["kind"]].filter((key) => key !== "kind")];
       const read = ["status", "receipt", "snapshot", "screenshot", "tabs_list"].includes(name);
       return {
         name,
@@ -234,7 +238,9 @@ export class BrowserTools {
             ? "Inspect the original requestId without replaying it"
             : name === "status"
               ? "Read this execution's browser status without claiming a page"
-              : `${name} in the current Agent browser; keep one stable requestId per intended action; unknown results require receipt/human review`,
+              : name === "request_takeover"
+                ? "Request human control of this execution's current browser page. The reason is shown to the user."
+                : `${name} in the current Agent browser; keep one stable requestId per intended action; unknown results require receipt/human review`,
         inputSchema: {
           type: "object",
           properties: Object.fromEntries(keys.map((key) => [key, fields[key]])),
@@ -264,11 +270,32 @@ export class BrowserTools {
         !/^[A-Za-z0-9_-]{1,100}$/.test(args.requestId)
       )
         return text({ state: "not-sent", message: "receipt 只接受原 requestId。" }, true);
+      const request = this.options.store.browsers.takeoverRequest(capability.leaseId);
+      if (request?.id === args.requestId) return text({ requestId: request.id, state: request.state });
       return this.commands!.receipt(capability, args.requestId);
+    }
+    if (name === "request_takeover") {
+      if (
+        !object(args, ["requestId", "reason"]) ||
+        typeof args.requestId !== "string" ||
+        typeof args.reason !== "string" ||
+        !args.reason.trim() ||
+        args.reason.length > 1000
+      )
+        return text({ state: "not-sent", message: "接管需要稳定的 requestId 和简短原因。" }, true);
+      const request = this.options.browsers.requestTakeover(
+        capability.agentId,
+        capability,
+        args.requestId,
+        this.options.safeReason(capability.executionId, args.reason).trim(),
+      );
+      return text({ requestId: request.id, state: request.state });
     }
     if (!Object.hasOwn(browserCommandKeys, name) || !record(args))
       return text({ state: "not-sent", message: "不支持此网页工具。" }, true);
     const { requestId, ...values } = args;
+    if (this.options.store.browsers.takeoverRequest(capability.leaseId)?.id === requestId)
+      return text({ state: "not-sent", message: "原 requestId 已用于接管请求。" }, true);
     const command = { ...values, kind: name };
     if (
       typeof requestId !== "string" ||

@@ -131,6 +131,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
     throw safe;
   }
   let browserSettledEarly = false;
+  let normalCompletion = false;
   return {
     cancel: async () => {
       context.groupTools.revoke(request.execution.id);
@@ -150,6 +151,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
       handle.completion
         .then(
           async (result) => {
+            normalCompletion = !result.cancelled;
             const tail = output.push("", true);
             if (tail) {
               context.commit(() => context.store.appendOutput(request.execution.id, tail));
@@ -227,7 +229,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
         .finally(() =>
           browserSettledEarly
             ? undefined
-            : context.browsers.executionEnded(request.execution.id, request.execution.attempts),
+            : context.browsers.executionEnded(request.execution.id, request.execution.attempts, normalCompletion),
         ),
     ),
   };

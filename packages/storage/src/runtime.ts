@@ -564,6 +564,12 @@ export class RuntimeStorage {
       hasMore: rows.length === limit,
     };
   }
+  saveBrowserTakeoverRequest(request: import("@cwb/runtime-core").BrowserTakeoverRequest): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      this.browsers.saveTakeoverRequest(request);
+      return this.event({ type: "browser.takeover-request", conversationId: request.owner.conversationId, request });
+    });
+  }
   saveToolCompletion(event: Extract<RuntimeServiceEvent, { type: "tool.completed" }>): RuntimeEventEnvelope {
     return this.transaction(() => this.event(event));
   }

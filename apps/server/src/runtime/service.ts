@@ -630,11 +630,13 @@ export class RuntimeService {
         );
       },
       continuationReady: () => this.drainBrowserContinuations(),
+      publishTakeover: (operation) => this.commit(operation),
       freezeHumanHandoff: (agentId) => this.freezeHumanHandoff(agentId),
       humanReady: () => this.drainHumanHandoffs(),
     });
     this.browserTools = new BrowserTools({
       store: this.store,
+      safeReason: (id, reason) => this.redactValue(id, reason) as string,
       directory: resolve(options.agentDataDirectory, "../browser-tools"),
       browsers: this.browsers,
       assertWritable: () => this.assertWritable(),

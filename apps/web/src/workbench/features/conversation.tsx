@@ -1,3 +1,4 @@
+import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { useSyncExternalStore } from "react";
 import type { ConversationPaneClient } from "./conversation/pane-client";
 import { ConversationIntentStatus } from "./conversation/intent-status";
@@ -161,6 +162,7 @@ export function ConversationView({
         </div>
       </header>
       {toolSelection}
+      <BrowserTakeoverCards source={requestSource} active={readingActive} conversationId={conversation.id} />
       {executions
         .filter((item) => item.status === "configuration-blocked")
         .map((item) => (

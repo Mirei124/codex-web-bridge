@@ -24,7 +24,7 @@ export function registerBrowserApi(
       : route.endsWith("/finish")
         ? ["requestId", "expectedRevision"]
         : route.endsWith("/takeovers")
-          ? ["id", "expectedRevision", "expectedLeaseId"]
+          ? ["id", "expectedRevision", "expectedLeaseId", "cancelRequestId"]
           : [];
     if (
       Object.keys(request.query as object).length ||
@@ -56,7 +56,7 @@ export function registerBrowserApi(
       : finish
         ? ["requestId", "expectedRevision"]
         : takeover
-          ? ["id", "expectedRevision", "expectedLeaseId"]
+          ? ["id", "expectedRevision", "expectedLeaseId", "cancelRequestId"]
           : [];
     if (
       body !== undefined &&
@@ -195,7 +195,10 @@ export function registerBrowserApi(
     { schema: { params: object({ id }, ["id"]) } },
     async (request) => service.operation(request.params.id),
   );
-  app.post<{ Params: { agentId: string }; Body: { id: string; expectedRevision: number; expectedLeaseId: string } }>(
+  app.post<{
+    Params: { agentId: string };
+    Body: { id: string; expectedRevision: number; expectedLeaseId: string; cancelRequestId?: string };
+  }>(
     "/browsers/agents/:agentId/takeovers",
     {
       preValidation: controlInput,
@@ -203,11 +206,10 @@ export function registerBrowserApi(
       bodyLimit: 4096,
       schema: {
         params: object({ agentId: id }, ["agentId"]),
-        body: object({ id, expectedRevision: { type: "integer", minimum: 1 }, expectedLeaseId: id }, [
-          "id",
-          "expectedRevision",
-          "expectedLeaseId",
-        ]),
+        body: object(
+          { id, expectedRevision: { type: "integer", minimum: 1 }, expectedLeaseId: id, cancelRequestId: id },
+          ["id", "expectedRevision", "expectedLeaseId"],
+        ),
       },
     },
     async (request) => service.takeOver(request.params.agentId, request.body),

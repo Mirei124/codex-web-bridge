@@ -574,3 +574,47 @@ it("keeps unknown tab transitions fenced even after an applied inspect receipt a
   expect(f.scope.snapshotGeneration).toBeUndefined();
   expect(f.store.browsers.unresolvedCommands("a")).toHaveLength(1);
 });
+
+it("retains a requested origin through host loss and rejects a replacement taking the old lease", async () => {
+  const { service, store, host, owner, claim, options } = fixture();
+  await claim();
+  service.requestTakeover("a", owner, "human", "等待人工");
+  service.hostDisconnected(host.instanceId);
+  expect(service.snapshot("a")).toMatchObject({ available: false, takeoverRequest: { id: "human", state: "pending" } });
+  const replacement = { ...host, instanceId: "replacement" };
+  const restarted = new BrowserService({ ...options, instanceId: "runtime-2", host: replacement });
+  const state = restarted.snapshot("a").state;
+  expect(state.phase).toBe("fenced");
+  expect(() =>
+    restarted.takeOver("a", { id: "try", expectedLeaseId: owner.leaseId, expectedRevision: state.revision }),
+  ).toThrow(/占用已变化/);
+  expect(replacement.fence).not.toHaveBeenCalled();
+  expect(store.browsers.pendingTakeoverRequests()).toHaveLength(1);
+});
+
+it("returns a requested takeover to the original cancelled execution without enqueuing continuation", async () => {
+  const { service, store, owner, claim, takeover } = fixture();
+  await claim();
+  expect(() => service.requestTakeover("a", { ...owner, attempt: 2 }, "invalid", "等待人工")).toThrow();
+  const waiting = service.requestTakeover("a", owner, "human", "等待人工");
+  expect(service.requestTakeover("a", owner, "human", "等待人工")).toEqual(waiting);
+  expect(() => service.requestTakeover("a", owner, "human", "变更原因")).toThrow();
+  await service.executionEnded(owner.executionId, owner.attempt);
+  expect(store.browsers.pendingTakeoverRequests()).toEqual([waiting]);
+  await takeover();
+  expect(store.browsers.pendingTakeoverRequests()).toEqual([]);
+  const withheld = await service.takeOver("a", {
+    id: "withhold-continuation",
+    cancelRequestId: waiting.id,
+    expectedLeaseId: owner.leaseId,
+    expectedRevision: service.snapshot("a").state.revision,
+  });
+  expect(withheld.state.phase).toBe("human");
+  expect(store.browsers.cancelled(owner.executionId, owner.attempt)).toBe(true);
+  const result = await service.completeTakeover("a", "take-1", {
+    requestId: "finish-human",
+    expectedRevision: service.snapshot("a").state.revision,
+  });
+  expect(result.continuation).toMatchObject({ owner, state: "suppressed-cancelled" });
+  expect(result.state.phase).toBe("idle");
+});

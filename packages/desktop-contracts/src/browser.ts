@@ -63,6 +63,7 @@ export interface BrowserDesktopBridge {
     id: string;
     expectedRevision: number;
     expectedLeaseId: string;
+    cancelRequestId?: string;
   }): Promise<BrowserSnapshot>;
   finishBrowser(input: {
     agentId: string;

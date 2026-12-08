@@ -1,6 +1,7 @@
 import type {
   BrowserOperation,
   BrowserState,
+  BrowserTakeoverRequest,
   BrowserContinuation,
   BrowserCommandIntent,
   BrowserReviewConfirmation,
@@ -22,6 +23,8 @@ export class BrowserLedger {
       CREATE TABLE IF NOT EXISTS runtime_browser_review_confirmations(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES runtime_agents(id),payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_browser_commands(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,request_id TEXT NOT NULL,agent_id TEXT NOT NULL REFERENCES runtime_agents(id),lease_id TEXT NOT NULL,generation TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(execution_id,attempt,request_id));
       CREATE INDEX IF NOT EXISTS runtime_browser_commands_scope ON runtime_browser_commands(agent_id,lease_id,generation);
+      CREATE TABLE IF NOT EXISTS runtime_browser_takeover_requests(lease_id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES runtime_agents(id),state TEXT NOT NULL,payload TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS runtime_browser_takeover_pending ON runtime_browser_takeover_requests(state,agent_id);
       CREATE TABLE IF NOT EXISTS runtime_browser_states(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id),revision INTEGER NOT NULL,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_browser_operations(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES runtime_agents(id),execution_id TEXT NOT NULL REFERENCES runtime_executions(id),payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS runtime_browser_operations_agent ON runtime_browser_operations(agent_id);
@@ -32,6 +35,23 @@ export class BrowserLedger {
   }
   atomic<T>(operation: () => T): T {
     return this.transact(operation);
+  }
+  takeoverRequest(leaseId: string): BrowserTakeoverRequest | undefined {
+    return this.read("SELECT payload FROM runtime_browser_takeover_requests WHERE lease_id=?", leaseId);
+  }
+  pendingTakeoverRequests(): BrowserTakeoverRequest[] {
+    return (
+      this.db.prepare("SELECT payload FROM runtime_browser_takeover_requests WHERE state='pending'").all() as {
+        payload: string;
+      }[]
+    ).map((row) => JSON.parse(row.payload));
+  }
+  saveTakeoverRequest(request: BrowserTakeoverRequest): void {
+    this.db
+      .prepare(
+        "INSERT INTO runtime_browser_takeover_requests(lease_id,agent_id,state,payload) VALUES(?,?,?,?) ON CONFLICT(lease_id) DO UPDATE SET state=excluded.state,payload=excluded.payload",
+      )
+      .run(request.owner.leaseId, request.agentId, request.state, JSON.stringify(request));
   }
   humanSession(id: string): BrowserHumanSession | undefined {
     return this.read("SELECT payload FROM runtime_browser_human_sessions WHERE id=?", id);

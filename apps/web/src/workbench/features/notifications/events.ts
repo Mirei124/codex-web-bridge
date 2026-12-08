@@ -2,7 +2,7 @@ import type { ClientNotificationKind, RuntimeSnapshot } from "@cwb/desktop-contr
 import type { WorkbenchRoute } from "../../navigation/routes";
 import { requestKind } from "../request-kind";
 import { pendingRoute } from "../pending/items";
-import { requestKey, type PendingFocus } from "../pending/target";
+import { requestKey, takeoverKey, type PendingFocus } from "../pending/target";
 
 export interface NotificationTarget extends PendingFocus {
   readonly kind: ClientNotificationKind;
@@ -36,6 +36,10 @@ export function notificationTargets(
       sourceLabel: label.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 160),
     });
   };
+  for (const request of snapshot.browserTakeoverRequests ?? []) {
+    if (request.state === "pending")
+      append(request.owner.conversationId, "takeover", takeoverKey(request.owner.leaseId, request.id));
+  }
   for (const request of snapshot.pending) {
     const kind = requestKind(request);
     if (kind && request.state === "pending" && request.attempt !== undefined && request.nativeTurnId)

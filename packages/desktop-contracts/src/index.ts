@@ -61,6 +61,7 @@ export interface RuntimeSnapshot {
   conversations: Conversation[];
   executions: StoredExecution[];
   pending: StoredPendingRequest[];
+  browserTakeoverRequests?: import("@cwb/runtime-core").BrowserTakeoverRequest[];
   steering: StoredSteering[];
   sequence: number;
   resourceSelections?: AgentResourceSelection[];
@@ -276,7 +277,7 @@ export interface DesktopBridge
   onQuickNavigation?(listener: () => void): () => void;
 }
 
-export type ClientNotificationKind = "approval" | "input" | "completed";
+export type ClientNotificationKind = "approval" | "input" | "completed" | "takeover";
 export interface ClientNotification {
   readonly id: string;
   readonly kind: ClientNotificationKind;
@@ -287,6 +288,7 @@ export const clientNotificationTitles: Record<ClientNotificationKind, string> = 
   approval: "原生审批",
   input: "原生提问",
   completed: "执行完成",
+  takeover: "浏览器接管",
 };
 
 /** Data crosses contextBridge; Error custom properties do not survive its world boundary. */

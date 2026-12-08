@@ -49,6 +49,13 @@ export function applyRuntimeEvent(snapshot: RuntimeSnapshot, envelope: RuntimeEv
         item.id === event.executionId ? { ...item, output: (item.output ?? "") + event.text } : item,
       );
       break;
+    case "browser.takeover-request": {
+      const requests = (snapshot.browserTakeoverRequests ?? []).filter(
+        (request) => request.owner.leaseId !== event.request.owner.leaseId,
+      );
+      next.browserTakeoverRequests = event.request.state === "pending" ? [...requests, event.request] : requests;
+      break;
+    }
     case "request.pending":
     case "request.updated":
       next.pending = [

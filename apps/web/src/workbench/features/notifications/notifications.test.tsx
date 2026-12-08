@@ -304,3 +304,46 @@ it("Dashboard asks on enable, sends approved native questions via the browser, a
   expect(bridge.respond).not.toHaveBeenCalled();
   Reflect.deleteProperty(navigator, "locks");
 });
+
+it("projects Agent takeover into the pending source card and sends only the notification type and device", async () => {
+  window.history.replaceState(null, "", "#/preferences");
+  const { bridge, emit, native, click } = await show("electron");
+  const takeover: import("@cwb/runtime-core").BrowserTakeoverRequest = {
+    id: "takeover-id",
+    agentId: "agent",
+    owner: { leaseId: "lease", executionId: "execution", conversationId: "conversation", attempt: 1 },
+    reason: "仅在应用内显示的原因",
+    state: "pending",
+  };
+  act(() =>
+    emit({
+      sequence: 1,
+      event: { type: "browser.takeover-request", conversationId: takeover.owner.conversationId, request: takeover },
+    }),
+  );
+  expect(await screen.findByRole("button", { name: "待处理 1 项" })).toBeVisible();
+  expect(native).toHaveBeenCalledExactlyOnceWith({
+    id: expect.any(String),
+    kind: "takeover",
+    sourceLabel: "主 Server",
+  });
+  bridge.snapshot.mockResolvedValue({ ...snapshot(), sequence: 2, browserTakeoverRequests: [takeover] });
+  act(() => click(native.mock.calls[0][0].id));
+  const card = (await screen.findByRole("heading", { name: "浏览器接管请求" })).closest(".request-block");
+  await waitFor(() => expect(card).toHaveFocus());
+  expect(screen.getByText(takeover.reason)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "打开浏览器处理" })).not.toBeInTheDocument();
+  expect(bridge.takeOverBrowser).not.toHaveBeenCalled();
+  act(() =>
+    emit({
+      sequence: 3,
+      event: {
+        type: "browser.takeover-request",
+        conversationId: takeover.owner.conversationId,
+        request: { ...takeover, state: "accepted" },
+      },
+    }),
+  );
+  expect(screen.queryByRole("heading", { name: "浏览器接管请求" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "待处理 1 项" })).not.toBeInTheDocument();
+});

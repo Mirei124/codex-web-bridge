@@ -22,7 +22,7 @@ const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
-async function setup(withHost = true) {
+async function setup(withHost = true, withCommands = false) {
   const directory = await mkdtemp(join(tmpdir(), "cwb-browser-api-"));
   const store = new RuntimeStorage(join(directory, "runtime.sqlite"));
   const starts: { request: EngineStartRequest; resolve(value: { output?: string; cancelled?: boolean }): void }[] = [];
@@ -31,8 +31,20 @@ async function setup(withHost = true) {
     state: "applied" as const,
     generation: request.generation ?? "gen",
   });
+  const runCommand = vi.fn(async (request: BrowserCommandRequest): Promise<BrowserCommandReceipt> => ({
+    id: request.id,
+    generation: request.generation,
+    state: "applied",
+    result: { kind: "json", data: { refs: {} }, snapshotId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" },
+  }));
+  const inspectCommand = vi.fn(async (request: BrowserCommandRequest): Promise<BrowserCommandReceipt> => ({
+    id: request.id,
+    generation: request.generation,
+    state: "unknown",
+  }));
   const host = {
     instanceId: "desktop-host",
+    ...(withCommands ? { runCommand, inspectCommand } : {}),
     grant: vi.fn(async (request) => receipt(request)),
     fence: vi.fn(async (request) => receipt(request)),
     finish: vi.fn(async (request) => receipt(request)),
@@ -82,7 +94,7 @@ async function setup(withHost = true) {
     store.close();
     await rm(directory, { recursive: true, force: true });
   });
-  return { service, app, host, starts, store };
+  return { service, app, host, starts, store, runCommand };
 }
 describe("fixed browser control HTTP boundary", () => {
   it("times out an unconfirmed cancelled wrapper without closing the database or claiming stop success", async () => {
@@ -535,4 +547,69 @@ it("authorizes independent manual controls and rejects unknown fields before coe
   expect(closed.json()).toMatchObject({ phase: "closed", handoff: { executionId: expect.any(String) } });
   expect(f.service.browsers.snapshot("a").humanSession).toBeUndefined();
   expect(f.host.grant).not.toHaveBeenCalled();
+});
+
+it("registers and reads a real tool request, requires trusted control, and withdraws the original completed execution demand", async () => {
+  const { service, app, host, starts, store, runCommand } = await setup(true, true);
+  await service.browserTools.start();
+  service.submit({ id: "original", conversationId: "c1", input: "request" });
+  await vi.waitFor(() => expect(starts).toHaveLength(1));
+  const mcp = service.browserTools.compose(starts[0]!.request, {}, []).mcpServers.cwb_internal_browser;
+  if (!mcp || mcp.transport !== "http") throw Error("Browser MCP missing");
+  const rpc = async (id: number, method: string, params: object) => {
+    const response = await fetch(mcp.url, {
+      method: "POST",
+      headers: { ...mcp.headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  const call = (id: number, name: string, args: object) => rpc(id, "tools/call", { name, arguments: args });
+  await rpc(0, "initialize", {
+    protocolVersion: "2025-11-25",
+    capabilities: {},
+    clientInfo: { name: "fixture", version: "1" },
+  });
+  expect((await call(1, "snapshot", { requestId: "read" })).result.isError).not.toBe(true);
+  const values = { requestId: "human-request", reason: "请核实当前网页" };
+  expect((await call(2, "request_takeover", values)).result.content[0].text).toBe(
+    JSON.stringify({ requestId: values.requestId, state: "pending" }),
+  );
+  expect((await call(3, "receipt", { requestId: values.requestId })).result.content[0].text).toBe(
+    JSON.stringify({ requestId: values.requestId, state: "pending" }),
+  );
+  await call(4, "request_takeover", values);
+  expect((await call(5, "snapshot", { requestId: "new-read" })).result.isError).toBe(true);
+  await call(6, "snapshot", { requestId: "read" });
+  expect(runCommand).toHaveBeenCalledOnce();
+  starts[0]!.resolve({ output: "waiting for the human" });
+  await vi.waitFor(() => expect(store.execution("original")?.status).toBe("completed"));
+  const read = await app.inject({ url: "/snapshot", headers });
+  expect(read.json().browserTakeoverRequests).toEqual([
+    expect.objectContaining({
+      id: values.requestId,
+      reason: values.reason,
+      state: "pending",
+      owner: expect.objectContaining({ executionId: "original", conversationId: "c1", attempt: 1 }),
+    }),
+  ]);
+  const state = service.browsers.snapshot("a").state;
+  const payload = {
+    id: "cancel-human",
+    cancelRequestId: values.requestId,
+    expectedRevision: state.revision,
+    expectedLeaseId: state.owner!.leaseId,
+  };
+  const action = (auth: typeof headers) =>
+    app.inject({ method: "POST", url: "/browsers/agents/a/takeovers", headers: auth, payload });
+  expect((await action(headers)).statusCode).toBe(403);
+  expect(host.fence).not.toHaveBeenCalled();
+  expect((await action(ownedHeaders)).statusCode).toBe(200);
+  expect((await action(ownedHeaders)).statusCode).toBe(200);
+  expect(service.browsers.snapshot("a").state.phase).toBe("idle");
+  expect(host.fence).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: "release" }));
+  expect(store.browsers.pendingTakeoverRequests()).toEqual([]);
+  expect(store.browsers.cancelled("original", 1)).toBe(true);
+  expect(starts).toHaveLength(1);
 });
