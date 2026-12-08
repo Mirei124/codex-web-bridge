@@ -7,6 +7,7 @@ import type {
   WorkspaceTree,
   WorkspaceFile,
   WorkspaceGitStatus,
+  WorkspaceGitScope,
   WorkspaceGitHistory,
   WorkspaceGitCommit,
   WorkspaceGitDiff,
@@ -26,6 +27,7 @@ export interface WorkspaceQuery {
   after?: number;
   limit?: number;
   scopeId?: string;
+  gitScope?: WorkspaceGitScope;
   path?: string;
   cursor?: string;
   offset?: number;
@@ -150,6 +152,8 @@ export function workspaceReply<K extends keyof WorkspaceReplies>(
               string(entry.path) &&
               (entry.staged === undefined || change(entry.staged)) &&
               (entry.working === undefined || change(entry.working)) &&
+              (entry.untracked === undefined ||
+                (entry.untracked === true && entry.working === "added" && entry.staged === undefined)) &&
               (entry.warning === undefined || string(entry.warning)),
           ) &&
           Array.isArray(value.diagnostics) &&

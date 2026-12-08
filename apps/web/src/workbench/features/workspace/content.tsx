@@ -3,6 +3,11 @@ import Button from "@douyinfe/semi-ui/lib/es/button";
 import Input from "@douyinfe/semi-ui/lib/es/input";
 import type { WorkspaceGitChangeKind } from "@cwb/runtime-core";
 import type { WorkspaceClient, WorkspaceTab } from "./client";
+const gitGroups = [
+  { label: "已暂存", kind: "staged" },
+  { label: "未暂存", kind: "working" },
+  { label: "未跟踪", kind: "working", untracked: true },
+] as const;
 const changeLabels: Record<WorkspaceGitChangeKind, string> = {
   added: "新增",
   modified: "修改",
@@ -17,6 +22,10 @@ export function WorkspaceContent({
   tab,
   cwd,
   ready,
+  device,
+  fixedPath,
+  onPinFile,
+  showRefresh = true,
   activity,
   idle = false,
   onSelectTab,
@@ -26,6 +35,10 @@ export function WorkspaceContent({
   tab: WorkspaceTab;
   cwd: string;
   ready: boolean;
+  device?: string;
+  fixedPath?: string;
+  onPinFile?(path: string): void;
+  showRefresh?: boolean;
   activity: ReactNode;
   idle?: boolean;
   onSelectTab(tab: WorkspaceTab): void;
@@ -34,19 +47,22 @@ export function WorkspaceContent({
   const state = useSyncExternalStore(client.subscribe, client.getState),
     prefix = useId();
   const [localFilter, setLocalFilter] = useState("");
+  const [showHidden, setShowHidden] = useState(false);
   const controlledFilter = !!filterDraft;
   useEffect(() => {
     if (!controlledFilter) setLocalFilter("");
   }, [client, cwd, controlledFilter]);
   const fileFilter = filterDraft?.value ?? localFilter,
     setFileFilter = filterDraft?.set ?? setLocalFilter;
-  const matchingEntries = state.tree?.entries.filter((entry) =>
-    entry.name.toLocaleLowerCase().includes(fileFilter.trim().toLocaleLowerCase()),
+  const matchingEntries = state.tree?.entries.filter(
+    (entry) =>
+      (showHidden || !entry.name.startsWith(".")) &&
+      entry.name.toLocaleLowerCase().includes(fileFilter.trim().toLocaleLowerCase()),
   );
   const live = ready && !!state.scope;
   return (
     <>
-      {(tab === "files" || (tab === "activity" && idle)) && (
+      {((tab === "files" && !fixedPath) || (tab === "activity" && idle)) && (
         <div className={`workspace-discovery ${tab === "activity" ? "is-idle" : ""}`}>
           {tab === "activity" && (
             <>
@@ -97,81 +113,150 @@ export function WorkspaceContent({
               {state.error}
             </p>
           )}
-          {state.loading.size > 0 && <p className="muted">正在读取…</p>}
+          <div className="workspace-reading-controls">
+            {showRefresh && (
+              <Button
+                htmlType="button"
+                size="small"
+                theme="outline"
+                disabled={!ready || state.loading.has("scope")}
+                onClick={() => void client.open()}
+              >
+                刷新工作区
+              </Button>
+            )}
+            {state.loading.size > 0 && (
+              <span className="muted" role="status">
+                正在读取…
+              </span>
+            )}
+          </div>
           {live && (
             <p className="workspace-root" title={cwd}>
-              工作目录 · {cwd}
+              {device && `${device} · `}工作目录 · {state.scope?.cwd ?? cwd}
             </p>
           )}
           {live && (tab === "git" || tab === "history") && (
-            <p className="workspace-root">
-              Git 仓库根 · {(tab === "git" ? state.git : state.history)?.repositoryRoot ?? "尚未提供"}
-            </p>
+            <>
+              <label className="workspace-git-scope">
+                <input
+                  type="checkbox"
+                  checked={state.gitScope === "conversation"}
+                  onChange={(event) => client.selectGitScope(event.target.checked ? "conversation" : "repository")}
+                />
+                仅会话目录
+              </label>
+              <p className="workspace-root">
+                Git 仓库根 · {(tab === "git" ? state.git : state.history)?.repositoryRoot ?? "尚未提供"}
+              </p>
+            </>
           )}
           {live && tab === "files" && (
             <>
-              <div className="file-directory-heading">
-                <span>{state.directory || "根目录"}</span>
-                {state.tree?.parent !== null && state.tree?.parent !== undefined && (
-                  <Button
-                    htmlType="button"
-                    size="small"
-                    theme="outline"
-                    onClick={() => void client.directory(state.tree!.parent!)}
-                  >
-                    上级目录
-                  </Button>
-                )}
-              </div>
-              {state.tree && (
+              {!fixedPath && (
                 <>
-                  <ul className="workspace-file-list">
-                    {matchingEntries?.map((entry) => (
-                      <li key={entry.path}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={showHidden}
+                      onChange={(event) => setShowHidden(event.target.checked)}
+                    />
+                    显示点号文件
+                  </label>
+                  <div className="file-directory-heading">
+                    <span>{state.directory || "根目录"}</span>
+                    {state.tree?.parent !== null && state.tree?.parent !== undefined && (
+                      <Button
+                        htmlType="button"
+                        size="small"
+                        theme="outline"
+                        onClick={() => void client.directory(state.tree!.parent!)}
+                      >
+                        上级目录
+                      </Button>
+                    )}
+                  </div>
+                  {state.tree && (
+                    <>
+                      <ul className="workspace-file-list">
+                        {matchingEntries?.map((entry) => (
+                          <li key={entry.path}>
+                            <Button
+                              htmlType="button"
+                              type="tertiary"
+                              theme="borderless"
+                              size="small"
+                              onClick={() =>
+                                void (entry.kind === "directory"
+                                  ? client.directory(entry.path)
+                                  : client.file(entry.path))
+                              }
+                              onDoubleClick={
+                                entry.kind === "file" && onPinFile ? () => onPinFile(entry.path) : undefined
+                              }
+                              aria-pressed={state.preview?.kind === "file" && state.preview.path === entry.path}
+                            >
+                              <span>{entry.name}</span>
+                              <small>
+                                {entry.kind === "directory"
+                                  ? "目录"
+                                  : entry.kind === "symlink"
+                                    ? "链接"
+                                    : entry.kind === "other"
+                                      ? "特殊文件"
+                                      : ""}
+                              </small>
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                      {state.tree.entries.length === 0 && <p className="muted">此目录为空。</p>}
+                      {state.tree.entries.length > 0 && !matchingEntries?.length && (
+                        <p className="muted">已加载条目中没有匹配文件。</p>
+                      )}
+                      {state.tree.cursor && (
                         <Button
                           htmlType="button"
-                          type="tertiary"
-                          theme="borderless"
                           size="small"
-                          onClick={() =>
-                            void (entry.kind === "directory" ? client.directory(entry.path) : client.file(entry.path))
-                          }
-                          aria-pressed={state.preview?.kind === "file" && state.preview.path === entry.path}
+                          theme="outline"
+                          disabled={state.loading.has("tree")}
+                          onClick={() => void client.directory(state.directory, true)}
                         >
-                          <span>{entry.name}</span>
-                          <small>
-                            {entry.kind === "directory"
-                              ? "目录"
-                              : entry.kind === "symlink"
-                                ? "链接"
-                                : entry.kind === "other"
-                                  ? "特殊文件"
-                                  : ""}
-                          </small>
+                          加载更多文件
                         </Button>
-                      </li>
-                    ))}
-                  </ul>
-                  {state.tree.entries.length === 0 && <p className="muted">此目录为空。</p>}
-                  {state.tree.entries.length > 0 && !matchingEntries?.length && (
-                    <p className="muted">已加载条目中没有匹配文件。</p>
+                      )}
+                    </>
                   )}
-                  {state.tree.cursor && (
+                </>
+              )}
+              {(fixedPath || state.preview?.kind === "file") && (
+                <div className="workspace-preview-heading">
+                  <h3 className="workspace-preview-title">{fixedPath ?? state.preview?.path}</h3>
+                  {!fixedPath && onPinFile && state.preview && (
                     <Button
                       htmlType="button"
                       size="small"
                       theme="outline"
-                      disabled={state.loading.has("tree")}
-                      onClick={() => void client.directory(state.directory, true)}
+                      onClick={() => onPinFile(state.preview!.path)}
                     >
-                      加载更多文件
+                      固定文件
                     </Button>
                   )}
-                </>
+                </div>
               )}
-              {state.preview?.kind === "file" && <h3 className="workspace-preview-title">{state.preview.path}</h3>}
+              {state.fileMissing ? (
+                <p role="status">此文件已删除或移走。</p>
+              ) : (
+                state.fileError && <p role="alert">{state.fileError}</p>
+              )}
               {state.file?.kind === "text" && (
-                <pre className="workspace-text-preview" role="region" aria-label="文件内容" tabIndex={0}>
+                <pre
+                  key={state.file.path}
+                  className="workspace-text-preview"
+                  role="region"
+                  aria-label="文件内容"
+                  tabIndex={0}
+                >
                   <code>{state.file.text || "（空文件）"}</code>
                 </pre>
               )}
@@ -204,43 +289,45 @@ export function WorkspaceContent({
                     {state.git.changes.length === 0 && (
                       <p>{state.git.partial ? "当前未列出可核对的变更。" : "没有发现原文变更。"}</p>
                     )}
-                    <ul className="workspace-change-list">
-                      {state.git.changes.map((change) => (
-                        <li key={change.path}>
-                          <strong>{change.path}</strong>
-                          <div>
-                            {change.staged && (
-                              <Button
-                                htmlType="button"
-                                size="small"
-                                theme="outline"
-                                onClick={() => void client.diff(change.path, "staged")}
-                              >
-                                暂存：{changeLabels[change.staged]}
-                              </Button>
-                            )}
-                            {change.working && (
-                              <Button
-                                htmlType="button"
-                                size="small"
-                                theme="outline"
-                                onClick={() => void client.diff(change.path, "working")}
-                              >
-                                工作区：{changeLabels[change.working]}
-                              </Button>
-                            )}
-                          </div>
-                          {change.warning && <p className="field-hint">{change.warning}</p>}
-                        </li>
-                      ))}
-                    </ul>
+                    {gitGroups.map(({ label, kind, ...group }) => {
+                      const changes = state.git!.changes.filter((change) =>
+                        kind === "staged"
+                          ? !!change.staged
+                          : !!change.working && !!change.untracked === "untracked" in group,
+                      );
+                      return (
+                        changes.length > 0 && (
+                          <section key={label}>
+                            <h3>{label}</h3>
+                            <ul className="workspace-change-list">
+                              {changes.map((change) => (
+                                <li key={change.path}>
+                                  <Button
+                                    htmlType="button"
+                                    size="small"
+                                    theme="outline"
+                                    onClick={() => void client.diff(change.path, kind)}
+                                  >
+                                    <span>{change.path}</span>
+                                    <small>{changeLabels[change[kind]!]}</small>
+                                  </Button>
+                                  {kind === "working" && change.warning && (
+                                    <p className="field-hint">{change.warning}</p>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </section>
+                        )
+                      );
+                    })}
                   </>
                 ))}
             </>
           )}
           {live && tab === "history" && (
             <>
-              <p className="muted">当前目录范围内的提交，变更与首个父提交比较。</p>
+              <p className="muted">按当前分支显示提交，变更与首个父提交比较。</p>
               {state.history && (
                 <>
                   <ul className="workspace-history-list">
@@ -255,13 +342,16 @@ export function WorkspaceContent({
                         >
                           <span>{commit.subject || "（无标题）"}</span>
                           <small>
-                            {commit.id.slice(0, 8)} · {commit.author}
+                            {commit.id.slice(0, 8)} · {commit.author} ·{" "}
+                            {new Date(commit.timestamp * 1000).toLocaleString()}
                           </small>
                         </Button>
                       </li>
                     ))}
                   </ul>
-                  {state.history.commits.length === 0 && <p>此目录尚无提交记录。</p>}
+                  {state.history.commits.length === 0 && (
+                    <p>{state.history.repositoryRoot ? "所选范围内尚无提交记录。" : "当前目录不是 Git 仓库。"}</p>
+                  )}
                   {state.history.hasMore && (
                     <Button
                       htmlType="button"
@@ -293,7 +383,7 @@ export function WorkspaceContent({
                       </li>
                     ))}
                   </ul>
-                  {state.commit.changes.length === 0 && <p>此提交在当前目录中没有变更。</p>}
+                  {state.commit.changes.length === 0 && <p>此提交在所选范围内没有变更。</p>}
                 </section>
               )}
             </>
@@ -303,7 +393,13 @@ export function WorkspaceContent({
               <h3 className="workspace-preview-title">{state.diff.path}</h3>
               {state.diff.diagnostic && <p className="field-hint">{state.diff.diagnostic}</p>}
               {!state.diff.binary && (
-                <pre className="workspace-text-preview" role="region" aria-label="Git 差异" tabIndex={0}>
+                <pre
+                  key={JSON.stringify([state.diff.kind, state.diff.commit, state.diff.path])}
+                  className="workspace-text-preview"
+                  role="region"
+                  aria-label="Git 差异"
+                  tabIndex={0}
+                >
                   <code>{state.diff.text || "没有文本差异。"}</code>
                 </pre>
               )}

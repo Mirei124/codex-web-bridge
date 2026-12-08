@@ -1,5 +1,6 @@
 import { afterEach, it, expect, vi } from "vitest";
 import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -1835,13 +1836,38 @@ it("advances reading on the exact connected Worker and exposes the durable curso
 it("dispatches project membership CAS only to the bound Worker and preserves its original cwd", async () => {
   const f = await setup();
   f.service.createAgent({ id: "moving-agent", engine: "codex" });
-  f.service.createConversation({ id: "moving", agentId: "moving-agent", cwd: f.directory });
+  const worktree = join(f.directory, "left");
+  await mkdir(worktree);
+  f.service.createConversation({ id: "moving", agentId: "moving-agent", cwd: worktree });
   await f.service.projects.create({
     requestId: "project-create",
     id: "worker-project",
     name: "Worker project",
     cwd: f.root,
   });
+  const sibling = join(f.directory, "sibling");
+  await mkdir(sibling);
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: f.directory,
+      env: {
+        ...process.env,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_AUTHOR_NAME: "Fixture",
+        GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+        GIT_COMMITTER_NAME: "Fixture",
+        GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+      },
+    });
+  await writeFile(join(worktree, "empty"), "");
+  await writeFile(join(sibling, "note"), "old\n");
+  git("init", "-q");
+  git("add", "--", "left", "sibling");
+  git("commit", "-qm", "Worker repository");
+  await writeFile(join(sibling, "note"), "updated\n");
+  await writeFile(join(sibling, "new"), "another\n");
+  const scope = await f.manager.workspaceScope(f.hostId, f.instanceId, "moving");
   const move = (revision: number, projectId: string | null) =>
     f.manager.mutateRuntime(
       f.hostId,
@@ -1860,9 +1886,42 @@ it("dispatches project membership CAS only to the bound Worker and preserves its
   expect(applied.result).toMatchObject({
     id: "moving",
     projectId: "worker-project",
-    cwd: f.directory,
+    cwd: worktree,
     projectRevision: 1,
   });
+  expect(await f.manager.workspaceScope(f.hostId, f.instanceId, "moving")).toEqual(scope);
+  const gitQuery = { scopeId: scope.scopeId, gitScope: "repository" as const };
+  expect(await f.manager.workspaceGitStatus(f.hostId, f.instanceId, "moving", gitQuery)).toMatchObject({
+    repositoryRoot: f.directory,
+    changes: [
+      { path: "sibling/new", untracked: true },
+      { path: "sibling/note", working: "modified" },
+    ],
+  });
+  expect(
+    await f.manager.workspaceGitDiff(f.hostId, f.instanceId, "moving", {
+      ...gitQuery,
+      path: "sibling/note",
+      kind: "working",
+    }),
+  ).toMatchObject({ scope, text: expect.stringContaining("-old\n+updated") });
+  const history = await f.manager.workspaceGitHistory(f.hostId, f.instanceId, "moving", gitQuery);
+  expect(history.commits[0]?.subject).toBe("Worker repository");
+  expect(
+    await f.manager.workspaceGitCommit(f.hostId, f.instanceId, "moving", {
+      ...gitQuery,
+      commit: history.commits[0]!.id,
+    }),
+  ).toMatchObject({ changes: expect.arrayContaining([{ path: "sibling/note", kind: "added" }]) });
+  expect((await f.manager.workspaceTree(f.hostId, f.instanceId, "moving", { scopeId: scope.scopeId })).entries).toEqual(
+    [expect.objectContaining({ path: "empty" })],
+  );
+  await expect(
+    f.manager.workspaceFile(f.hostId, f.instanceId, "moving", {
+      scopeId: scope.scopeId,
+      path: "../sibling/note",
+    }),
+  ).rejects.toMatchObject({ statusCode: 400 });
   expect((await move(0, null)).operation).toMatchObject({ state: "rejected", statusCode: 409 });
   await expect(
     f.manager.mutateRuntime(
@@ -1878,5 +1937,5 @@ it("dispatches project membership CAS only to the bound Worker and preserves its
   const removed = await move(1, null);
   expect(removed.operation.state).toBe("accepted");
   expect(removed.result).not.toHaveProperty("projectId");
-  expect(f.store.conversation("moving")).toMatchObject({ cwd: f.directory, projectRevision: 2 });
+  expect(f.store.conversation("moving")).toMatchObject({ cwd: worktree, projectRevision: 2 });
 });

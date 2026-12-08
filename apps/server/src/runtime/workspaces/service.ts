@@ -1,7 +1,13 @@
 import { isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
-import type { Conversation, WorkspaceScope, WorkspaceGitDiff, WorkspaceEvents } from "@cwb/runtime-core";
+import type {
+  Conversation,
+  WorkspaceScope,
+  WorkspaceGitDiff,
+  WorkspaceGitScope,
+  WorkspaceEvents,
+} from "@cwb/runtime-core";
 import { RuntimeServiceError } from "../service-errors.js";
 import { workspaceFile, workspaceTree } from "./files.js";
 import { WorkspaceGit } from "./git.js";
@@ -93,16 +99,23 @@ export class WorkspaceService {
   file(id: string, scopeId: string, path: string) {
     return this.read(id, scopeId, (scope) => workspaceFile(scope, path));
   }
-  status(id: string, scopeId: string) {
-    return this.read(id, scopeId, (scope) => this.git.status(scope));
+  status(id: string, scopeId: string, gitScope?: WorkspaceGitScope) {
+    return this.read(id, scopeId, (scope) => this.git.status(scope, gitScope));
   }
-  history(id: string, scopeId: string, offset = 0) {
-    return this.read(id, scopeId, (scope) => this.git.history(scope, offset));
+  history(id: string, scopeId: string, offset = 0, gitScope?: WorkspaceGitScope) {
+    return this.read(id, scopeId, (scope) => this.git.history(scope, offset, gitScope));
   }
-  commit(id: string, scopeId: string, commit: string) {
-    return this.read(id, scopeId, (scope) => this.git.commit(scope, commit));
+  commit(id: string, scopeId: string, commit: string, gitScope?: WorkspaceGitScope) {
+    return this.read(id, scopeId, (scope) => this.git.commit(scope, commit, gitScope));
   }
-  diff(id: string, scopeId: string, path: string, kind: WorkspaceGitDiff["kind"], commit?: string) {
-    return this.read(id, scopeId, (scope) => this.git.diff(scope, path, kind, commit));
+  diff(
+    id: string,
+    scopeId: string,
+    path: string,
+    kind: WorkspaceGitDiff["kind"],
+    commit?: string,
+    gitScope?: WorkspaceGitScope,
+  ) {
+    return this.read(id, scopeId, (scope) => this.git.diff(scope, path, kind, commit, gitScope));
   }
 }

@@ -2,6 +2,7 @@ import { primaryPendingSource } from "../pending/target";
 import { useEffect, useMemo } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { WorkbenchShell } from "../../use-workbench-shell";
+import type { OpenDockPanel } from "../../layout/conversation-dock";
 import type { PrimaryPanel } from "../../layout/primary-dock";
 import { useWorkbenchClients } from "../../clients-context";
 import { WorkspaceClient } from "./client";
@@ -18,7 +19,7 @@ export function PrimaryWorkspacePane({
   bridge: DesktopBridge;
   instanceId: string;
   panel: PrimaryPanel;
-  open(kind: "files" | "git" | "history" | "activity"): void;
+  open: OpenDockPanel;
 }) {
   const { conversationPanes } = useWorkbenchClients();
   const activityBridge = useMemo(
@@ -39,13 +40,16 @@ export function PrimaryWorkspacePane({
   const engine = snapshot?.engines.find((value) => value.id === agent?.engine);
   const client = useMemo(
     () =>
-      new WorkspaceClient(bridge, { conversationId: panel.conversationId }, (work) =>
-        conversationPanes.runPrimary(instanceId, work),
+      new WorkspaceClient(
+        bridge,
+        { conversationId: panel.conversationId },
+        (work) => conversationPanes.runPrimary(instanceId, work),
+        panel.filePath,
       ),
-    [bridge, panel.conversationId, conversationPanes, instanceId],
+    [bridge, panel.conversationId, panel.filePath, conversationPanes, instanceId],
   );
   const ready = !!conversation && shell.ready && shell.desktop.instanceId === instanceId;
-  const kind = panel.kind === "conversation" ? "activity" : panel.kind;
+  const kind = panel.kind === "conversation" ? "activity" : panel.kind === "file" ? "files" : panel.kind;
   useEffect(() => {
     if (!ready) {
       client.stop();
@@ -61,6 +65,9 @@ export function PrimaryWorkspacePane({
         client={client}
         tab={kind}
         cwd={conversation.cwd}
+        device="主 Server"
+        fixedPath={panel.filePath}
+        onPinFile={(path) => open("files", path)}
         ready={ready}
         onSelectTab={open}
         activity={

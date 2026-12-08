@@ -480,6 +480,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       async (request) =>
         remotes[method](request.params.id, request.query.instanceId, target ? request.params[target] : ""),
     );
+  const gitScope = { type: "string", enum: ["repository", "conversation"] };
   const workspaceRoutes = [
     [
       "/events",
@@ -498,18 +499,24 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       ["scopeId"],
     ],
     ["/file", "workspaceFile", { path: { type: "string", minLength: 1, maxLength: 4096 } }, ["scopeId", "path"]],
-    ["/git", "workspaceGitStatus", {}, ["scopeId"]],
-    ["/git/history", "workspaceGitHistory", { offset: { type: "integer", minimum: 0, maximum: 10000 } }, ["scopeId"]],
+    ["/git", "workspaceGitStatus", { gitScope }, ["scopeId"]],
+    [
+      "/git/history",
+      "workspaceGitHistory",
+      { gitScope, offset: { type: "integer", minimum: 0, maximum: 10000 } },
+      ["scopeId"],
+    ],
     [
       "/git/commit",
       "workspaceGitCommit",
-      { commit: { type: "string", pattern: "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" } },
+      { gitScope, commit: { type: "string", pattern: "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" } },
       ["scopeId", "commit"],
     ],
     [
       "/git/diff",
       "workspaceGitDiff",
       {
+        gitScope,
         path: { type: "string", minLength: 1, maxLength: 4096 },
         commit: { type: "string", pattern: "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" },
         kind: { type: "string", enum: ["working", "staged", "commit"] },

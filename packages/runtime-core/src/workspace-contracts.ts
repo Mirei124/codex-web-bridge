@@ -16,11 +16,13 @@ export type WorkspaceFile = { scope: WorkspaceScope; path: string; bytes: number
   | { kind: "text"; text: string }
   | { kind: "image"; mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"; data: string }
 );
+export type WorkspaceGitScope = "repository" | "conversation";
 export type WorkspaceGitChangeKind = "added" | "modified" | "deleted" | "type-changed" | "conflict" | "unverified";
 export interface WorkspaceGitChange {
   path: string;
   staged?: WorkspaceGitChangeKind;
   working?: WorkspaceGitChangeKind;
+  untracked?: boolean;
   warning?: string;
 }
 export interface WorkspaceGitStatus {

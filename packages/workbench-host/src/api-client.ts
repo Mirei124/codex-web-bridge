@@ -1067,20 +1067,31 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
   workspaceGitStatus(
     input: Parameters<DesktopBridge["workspaceGitStatus"]>[0],
   ): ReturnType<DesktopBridge["workspaceGitStatus"]> {
-    return this.call("GET", this.workspacePath(input, "/git", { scopeId: input.scopeId }));
+    return this.call("GET", this.workspacePath(input, "/git", { scopeId: input.scopeId, gitScope: input.gitScope }));
   }
   workspaceGitHistory(
     input: Parameters<DesktopBridge["workspaceGitHistory"]>[0],
   ): ReturnType<DesktopBridge["workspaceGitHistory"]> {
     return this.call(
       "GET",
-      this.workspacePath(input, "/git/history", { scopeId: input.scopeId, offset: input.offset }),
+      this.workspacePath(input, "/git/history", {
+        scopeId: input.scopeId,
+        gitScope: input.gitScope,
+        offset: input.offset,
+      }),
     );
   }
   workspaceGitCommit(
     input: Parameters<DesktopBridge["workspaceGitCommit"]>[0],
   ): ReturnType<DesktopBridge["workspaceGitCommit"]> {
-    return this.call("GET", this.workspacePath(input, "/git/commit", { scopeId: input.scopeId, commit: input.commit }));
+    return this.call(
+      "GET",
+      this.workspacePath(input, "/git/commit", {
+        scopeId: input.scopeId,
+        gitScope: input.gitScope,
+        commit: input.commit,
+      }),
+    );
   }
   workspaceGitDiff(
     input: Parameters<DesktopBridge["workspaceGitDiff"]>[0],
@@ -1089,6 +1100,7 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
       "GET",
       this.workspacePath(input, "/git/diff", {
         scopeId: input.scopeId,
+        gitScope: input.gitScope,
         path: input.path,
         kind: input.kind,
         commit: input.commit,

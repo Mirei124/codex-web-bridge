@@ -3,7 +3,7 @@ import { Actions, Layout, TabNode, TabSetNode, type Action, type Model } from "f
 import type { Conversation } from "@cwb/runtime-core";
 import Button from "@douyinfe/semi-ui/lib/es/button";
 import { dockGroups } from "./dock-model";
-import type { ConversationDockModel, DockPanel, DockPanelKind } from "./conversation-dock";
+import type { ConversationDockModel, DockPanel, OpenDockPanel } from "./conversation-dock";
 import { workspaceDockTranslation } from "../features/workspace/dock";
 import "./conversation-dock.css";
 interface Props {
@@ -17,7 +17,7 @@ interface Props {
   selectedConversationId?: string;
   onSelect(conversationId: string): void;
   onCloseConversation(conversationId: string): void;
-  renderPanel(panel: DockPanel, active: boolean, controls: ReactNode, open: (kind: DockPanelKind) => void): ReactNode;
+  renderPanel(panel: DockPanel, active: boolean, controls: ReactNode, open: OpenDockPanel): ReactNode;
 }
 interface Presentation {
   visible: boolean;
@@ -37,12 +37,12 @@ export function ConversationDockView(props: Props) {
   const handled = useRef<unknown>(Symbol("unhandled"));
   const live = useRef(props);
   live.current = props;
-  const open = (conversationId: string, kind: DockPanelKind) => {
+  const open = (conversationId: string, kind: Parameters<OpenDockPanel>[0], filePath?: string) => {
     const conversation = live.current.conversations.find((value) => value.id === conversationId && !value.purpose);
     if (!conversation) return;
     programmatic.current = true;
     try {
-      dock.open(conversationId, kind, conversation.title);
+      dock.open(conversationId, filePath ? "file" : kind, conversation.title, filePath);
     } finally {
       programmatic.current = false;
     }
@@ -67,7 +67,7 @@ export function ConversationDockView(props: Props) {
     for (const panel of dock.panels.values()) {
       const conversation = conversations.find((value) => value.id === panel.conversationId);
       const node = dock.model.getNodeById(panel.id);
-      if (!conversation || !(node instanceof TabNode)) continue;
+      if (!conversation || panel.kind === "file" || !(node instanceof TabNode)) continue;
       const name =
         panel.kind === "conversation"
           ? conversation.title || "会话"
@@ -89,6 +89,7 @@ export function ConversationDockView(props: Props) {
     const current = live.current;
     if (action.type === Actions.DELETE_TAB) {
       const closed = dock.panels.get(action.data.node);
+      if (closed?.kind === "file") dock.panels.delete(closed.id);
       if (closed?.kind === "conversation") current.onCloseConversation(closed.conversationId);
     }
     if (current.visible && panel && current.selectedConversationId !== panel.conversationId) {
@@ -139,8 +140,8 @@ export function ConversationDockView(props: Props) {
           visible,
           revision,
           render: (panel, active) =>
-            props.renderPanel(panel, active, controls(panel.conversationId), (kind) =>
-              open(panel.conversationId, kind),
+            props.renderPanel(panel, active, controls(panel.conversationId), (kind, filePath) =>
+              open(panel.conversationId, kind, filePath),
             ),
         }}
       >

@@ -77,7 +77,12 @@ it("keeps simultaneous file/history reads and previews in separate lanes without
     scopeId: scope.scopeId,
     path: "alpha.txt",
   });
-  expect(f.bridge.workspaceGitHistory).toHaveBeenCalledWith({ conversationId: "a", scopeId: scope.scopeId, offset: 0 });
+  expect(f.bridge.workspaceGitHistory).toHaveBeenCalledWith({
+    conversationId: "a",
+    scopeId: scope.scopeId,
+    offset: 0,
+    gitScope: "repository",
+  });
   const tab = screen.getByRole("tab", { name: "文件" });
   tab.focus();
   fireEvent.keyDown(tab, { key: "Delete", ctrlKey: true });

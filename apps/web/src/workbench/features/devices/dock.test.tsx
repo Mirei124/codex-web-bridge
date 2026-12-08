@@ -471,3 +471,89 @@ it("shows the Worker activity order and writes only the actually seen reply to i
     within(screen.getByLabelText("远端会话")).getByRole("option", { name: /One.*未读.*待处理/ }),
   ).toBeInTheDocument();
 });
+
+it("pins Worker files by worktree and compares two fixed tabs through a real split model", async () => {
+  const f = fixture();
+  const scope = (conversationId: string) => ({
+    conversationId,
+    cwd: "/repo/" + conversationId,
+    root: "/repo/" + conversationId,
+    scopeId: (conversationId === "one" ? "a" : "b").repeat(64),
+  });
+  f.props.workspace.snapshot.conversations.forEach((conversation) => {
+    conversation.cwd = scope(conversation.id).cwd;
+  });
+  f.bridge.workspaceScope.mockImplementation(async ({ conversationId }) => scope(conversationId));
+  f.bridge.workspaceTree.mockImplementation(async ({ conversationId }) => ({
+    scope: scope(conversationId),
+    path: "",
+    parent: null,
+    entries: [{ name: "same.txt", path: "same.txt", kind: "file" }],
+  }));
+  f.bridge.workspaceFile.mockImplementation(async ({ conversationId, path }) => ({
+    scope: scope(conversationId),
+    path,
+    kind: "text",
+    text: conversationId === "one" ? "左会话文件" : "",
+    bytes: 0,
+    hash: "b".repeat(64),
+  }));
+  f.bridge.workspaceGitStatus.mockImplementation(async ({ conversationId }) => ({
+    scope: scope(conversationId),
+    available: true,
+    repositoryRoot: "/repo",
+    comparison: "raw",
+    partial: false,
+    changes: [{ path: "two/same.txt", staged: "added", working: "modified" }],
+    diagnostics: [],
+  }));
+  for (const [id, title] of [
+    ["one", "One"],
+    ["two", "Two"],
+  ]) {
+    f.choose(id);
+    await screen.findByRole("heading", { name: title });
+    fireEvent.click(screen.getByRole("button", { name: "文件" }));
+    const row = await screen.findByRole("button", { name: "same.txt" });
+    if (id === "one") {
+      fireEvent.click(row);
+      expect(await screen.findByText("左会话文件")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "固定文件" }));
+    } else {
+      fireEvent.doubleClick(row);
+      expect(await screen.findByText("（空文件）")).toBeVisible();
+    }
+  }
+  act(() =>
+    f.dock.model.doAction(
+      Actions.moveNode(
+        f.dock.panelId("one", "file", "same.txt"),
+        dockGroups(f.dock.model)[0]!.getId(),
+        DockLocation.RIGHT,
+        -1,
+      ),
+    ),
+  );
+  const previews = await screen.findAllByRole("region", { name: "文件内容" });
+  expect(previews.map((node) => node.textContent).sort()).toEqual(["左会话文件", "（空文件）"]);
+  for (const preview of previews) expect(preview).toBeVisible();
+  expect(
+    f.bridge.workspaceFile.mock.calls.every(
+      ([query]) => query.remote?.hostId === "worker" && query.scopeId === scope(query.conversationId).scopeId,
+    ),
+  ).toBe(true);
+  f.choose("two");
+  await screen.findByRole("heading", { name: "Two" });
+  fireEvent.click(screen.getByRole("button", { name: "Git" }));
+  const repoRoot = await screen.findByText("Git 仓库根 · /repo");
+  expect(repoRoot).toBeVisible();
+  const gitPanel = within(repoRoot.closest(".workspace-dock-content") as HTMLElement);
+  expect(gitPanel.getByText(/工作目录 · \/repo\/two/)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "已暂存" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "未暂存" })).toBeVisible();
+  expect(f.bridge.workspaceGitStatus).toHaveBeenLastCalledWith(expect.objectContaining({ gitScope: "repository" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "仅会话目录" }));
+  await waitFor(() =>
+    expect(f.bridge.workspaceGitStatus).toHaveBeenLastCalledWith(expect.objectContaining({ gitScope: "conversation" })),
+  );
+});

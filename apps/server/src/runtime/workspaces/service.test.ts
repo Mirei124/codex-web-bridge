@@ -187,6 +187,69 @@ describe("conversation scoped readonly workspace", () => {
     await repository(join(f.cwd, "sub"));
     expect((await f.service.history("c", scope.scopeId)).commits[0].subject).toBe("First");
   });
+  it("shows both directories of a repository without widening file or arbitrary diff reads after a project move", async () => {
+    const f = await setup();
+    const first = await repository(f.cwd);
+    const left = join(f.cwd, "left"),
+      right = join(f.cwd, "right");
+    await mkdir(left);
+    await mkdir(right);
+    await writeFile(join(left, "empty"), "");
+    await writeFile(join(right, "tracked"), "base\n");
+    await writeFile(join(f.cwd, ".gitignore"), "ignored\n");
+    git(f.cwd, "add", ".");
+    git(f.cwd, "commit", "-qm", "Both directories");
+    await writeFile(join(right, "tracked"), "staged\n");
+    git(f.cwd, "add", "right/tracked");
+    await writeFile(join(right, "tracked"), "working\n");
+    await writeFile(join(right, "new"), "new\n");
+    await writeFile(join(left, "ignored"), "left ignored");
+    await writeFile(join(right, "ignored"), "right ignored");
+    await writeFile(join(f.root, "outside"), "outside");
+    await symlink(join(f.root, "outside"), join(right, "escape"));
+    await symlink(join(f.cwd, ".git", "config"), join(right, "metadata-link"));
+    const leftConversation = { ...f.conversation, cwd: left, projectId: "original" };
+    f.set(leftConversation);
+    const scope = await f.service.scope("c");
+    f.set({ ...leftConversation, projectId: "moved" });
+    expect(await f.service.scope("c")).toEqual(scope);
+    expect((await f.service.tree("c", scope.scopeId)).entries.map((entry) => entry.name)).toEqual(["empty", "ignored"]);
+    expect(await f.service.file("c", scope.scopeId, "empty")).toMatchObject({ text: "" });
+    await expect(f.service.file("c", scope.scopeId, "../right/tracked")).rejects.toMatchObject({ statusCode: 400 });
+    expect((await f.service.status("c", scope.scopeId, "conversation")).changes).toEqual([]);
+    expect(await f.service.status("c", scope.scopeId, "repository")).toMatchObject({
+      scope,
+      repositoryRoot: f.cwd,
+      changes: expect.arrayContaining([
+        expect.objectContaining({ path: "right/tracked", staged: "modified", working: "modified" }),
+        expect.objectContaining({ path: "right/new", untracked: true }),
+      ]),
+    });
+    const diff = (path: string, kind: "working" | "staged" | "commit" = "working", commit?: string) =>
+      f.service.diff("c", scope.scopeId, path, kind, commit, "repository");
+    expect((await diff("right/tracked", "staged")).text).toContain("-base\n+staged");
+    expect((await diff("right/tracked")).text).toContain("-staged\n+working");
+    expect((await diff("right/new")).text).toContain("+new");
+    await expect(diff("right/ignored")).rejects.toMatchObject({ statusCode: 404 });
+    await expect(diff("left/empty")).rejects.toMatchObject({ statusCode: 404 });
+    await expect(diff(".git/config")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(diff("../outside")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(diff("right/escape")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(diff("right/metadata-link")).rejects.toMatchObject({ statusCode: 415 });
+    const history = await f.service.history("c", scope.scopeId, 0, "repository");
+    expect(history.commits.map((entry) => entry.subject)).toEqual(["Both directories", "First"]);
+    expect((await diff("first.txt", "commit", first)).text).toContain("+old");
+    await expect(diff("right/tracked", "commit", first)).rejects.toMatchObject({ statusCode: 404 });
+    expect((await f.service.commit("c", scope.scopeId, history.commits[0]!.id, "repository")).changes).toContainEqual({
+      path: "right/tracked",
+      kind: "added",
+    });
+    f.set({ ...leftConversation, cwd: right });
+    const rightScope = await f.service.scope("c");
+    expect(rightScope.scopeId).not.toBe(scope.scopeId);
+    expect(await f.service.file("c", rightScope.scopeId, "ignored")).toMatchObject({ text: "right ignored" });
+    await expect(f.service.tree("c", scope.scopeId)).rejects.toMatchObject({ statusCode: 409 });
+  });
   it("supports unborn repositories and does not invent Git availability for plain folders", async () => {
     const f = await setup();
     expect((await f.service.status("c", f.scope.scopeId)).available).toBe(false);

@@ -126,6 +126,7 @@ export function WorkspaceSidebar({
           tab={state.tab}
           cwd={cwd}
           ready={ready}
+          showRefresh={false}
           activity={activity}
           idle={idle}
           onSelectTab={(tab) => client.selectTab(tab)}

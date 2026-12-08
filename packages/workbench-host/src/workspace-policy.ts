@@ -9,10 +9,10 @@ const fields: Record<keyof Inputs, string[]> = {
   workspaceEvents: ["after", "limit"],
   workspaceTree: ["path", "cursor"],
   workspaceFile: ["path"],
-  workspaceGitStatus: [],
-  workspaceGitHistory: ["offset"],
-  workspaceGitCommit: ["commit"],
-  workspaceGitDiff: ["path", "kind", "commit"],
+  workspaceGitStatus: ["gitScope"],
+  workspaceGitHistory: ["offset", "gitScope"],
+  workspaceGitCommit: ["commit", "gitScope"],
+  workspaceGitDiff: ["path", "kind", "commit", "gitScope"],
 };
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 function object(value: unknown, keys: string[]): Record<string, unknown> {
@@ -88,6 +88,11 @@ export function workspaceInput<K extends keyof Inputs>(kind: K, value: unknown):
     if (typeof input.commit !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(input.commit))
       throw new InvalidWorkspaceInput("提交必须是完整对象 ID。");
     result.commit = input.commit;
+  }
+  if (input.gitScope !== undefined) {
+    if (input.gitScope !== "repository" && input.gitScope !== "conversation")
+      throw new InvalidWorkspaceInput("Git 读取范围无效。");
+    result.gitScope = input.gitScope;
   }
   if (kind === "workspaceGitDiff") {
     if (!["working", "staged", "commit"].includes(String(input.kind)) || (input.kind === "commit" && !input.commit))

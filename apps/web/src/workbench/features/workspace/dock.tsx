@@ -124,6 +124,7 @@ function DockSession(props: WorkspaceDockProps) {
         <div>
           <Dropdown
             trigger="click"
+            motion={false}
             menu={workspacePanelKinds.map((kind) => ({
               node: "item" as const,
               name: labels[kind],

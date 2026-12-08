@@ -2,7 +2,7 @@ import { workerPendingSource } from "../pending/target";
 import { respondToRemoteRequest } from "../pending/remote-response";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { DockPanel, DockPanelKind } from "../../layout/conversation-dock";
+import type { DockPanel, OpenDockPanel } from "../../layout/conversation-dock";
 import { WorkspaceClient } from "../workspace/client";
 import { WorkspaceContent } from "../workspace/content";
 import { ActivityPanel } from "../requests";
@@ -18,7 +18,7 @@ export function RemoteWorkspacePane({
   source: RemotePaneSource;
   panel: DockPanel;
   active: boolean;
-  open(kind: DockPanelKind): void;
+  open: OpenDockPanel;
 }) {
   const { client, registry, origin, workspace } = source;
   const snapshot = workspace.snapshot;
@@ -28,13 +28,16 @@ export function RemoteWorkspacePane({
   const target = useMemo(() => ({ hostId: origin.hostId, instanceId: origin.instanceId }), [origin]);
   const files = useMemo(
     () =>
-      new WorkspaceClient(client.bridge, { conversationId: panel.conversationId, remote: target }, (work) =>
-        registry.read(origin, work),
+      new WorkspaceClient(
+        client.bridge,
+        { conversationId: panel.conversationId, remote: target },
+        (work) => registry.read(origin, work),
+        panel.filePath,
       ),
-    [client, registry, origin, target, panel.conversationId],
+    [client, registry, origin, target, panel.conversationId, panel.filePath],
   );
   const availability = remotePaneAvailability(source);
-  const kind = panel.kind === "conversation" ? "activity" : panel.kind;
+  const kind = panel.kind === "conversation" ? "activity" : panel.kind === "file" ? "files" : panel.kind;
   useEffect(() => {
     if (!availability.ready) {
       files.stop();
@@ -79,6 +82,9 @@ export function RemoteWorkspacePane({
         client={files}
         tab={kind}
         cwd={conversation.cwd}
+        device={source.label}
+        fixedPath={panel.filePath}
+        onPinFile={(path) => open("files", path)}
         ready={availability.ready}
         onSelectTab={open}
         activity={

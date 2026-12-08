@@ -2,17 +2,18 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, writeFile, rm, lstat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import type {
   WorkspaceScope,
   WorkspaceGitChangeKind,
   WorkspaceGitStatus,
+  WorkspaceGitScope,
   WorkspaceGitHistory,
   WorkspaceGitCommit,
   WorkspaceGitDiff,
 } from "@cwb/runtime-core";
 import { RuntimeServiceError } from "../service-errors.js";
-import { decodeText, readWorkspaceSnapshot, textLimit, workspacePath } from "./files.js";
+import { decodeText, readWorkspaceSnapshot, textLimit, workspacePath, inside } from "./files.js";
 export const unsupportedReadonlyGitMessage = "Git 不支持安全只读模式，请升级 Git 后重试。";
 const oidPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 interface Entry {
@@ -25,6 +26,7 @@ interface Repository {
   prefix: string;
   head?: string;
   algorithm: "sha1" | "sha256";
+  metadata: string[];
 }
 const nullPath = process.platform === "win32" ? "NUL" : "/dev/null";
 /** Never ask Git to inspect working files: clean/process attributes can execute programs even with --no-textconv. */
@@ -110,7 +112,10 @@ export class WorkspaceGit {
       });
     });
   }
-  private async repository(scope: WorkspaceScope): Promise<Repository | undefined> {
+  private async repository(
+    scope: Pick<WorkspaceScope, "root">,
+    gitScope?: WorkspaceGitScope,
+  ): Promise<Repository | undefined> {
     let root: string;
     try {
       root = (await this.run(scope.root, ["rev-parse", "--show-toplevel"])).toString("utf8").replace(/\r?\n$/, "");
@@ -127,7 +132,12 @@ export class WorkspaceGit {
       (await this.run(root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], [0, 1])).toString().trim() ||
       undefined;
     if (head && !oidPattern.test(head)) throw new RuntimeServiceError("Git 返回了无效对象。", 422);
-    return { root, prefix, head, algorithm };
+    const metadata = await Promise.all(
+      ["--absolute-git-dir", "--git-common-dir"].map(async (flag) =>
+        resolve(root, (await this.run(root, ["rev-parse", flag])).toString("utf8").replace(/\r?\n$/, "")),
+      ),
+    );
+    return { root, prefix: gitScope === "repository" ? "" : prefix, head, algorithm, metadata };
   }
   private required(repo: Repository | undefined): Repository {
     if (!repo) throw new RuntimeServiceError("当前工作目录不在 Git 仓库内。", 422);
@@ -136,12 +146,19 @@ export class WorkspaceGit {
   private pathspec(repo: Repository) {
     return repo.prefix ? ["--", `${repo.prefix}/`] : ["--", "."];
   }
+  private gitPath(name: string) {
+    workspacePath(name);
+    if (name.split("/").some((part) => part.replace(/[. ]+$/, "").toLowerCase() === ".git"))
+      throw new RuntimeServiceError("Git 元数据不支持差异预览。", 403);
+    return name;
+  }
   private scopedName(repo: Repository, name: string): string | undefined {
+    if (name.endsWith("/") || repo.metadata.some((dir) => inside(dir, resolve(repo.root, name)))) return;
     if (repo.prefix) {
       if (!name.startsWith(`${repo.prefix}/`)) return;
       name = name.slice(repo.prefix.length + 1);
     }
-    return workspacePath(name);
+    return this.gitPath(name);
   }
   private records(bytes: Buffer): string[] {
     let decoded: string;
@@ -190,8 +207,8 @@ export class WorkspaceGit {
     if (before.mode !== after.mode) return "type-changed";
     return before.oid !== after.oid ? "modified" : undefined;
   }
-  async status(scope: WorkspaceScope): Promise<WorkspaceGitStatus> {
-    const repo = await this.repository(scope),
+  async status(scope: WorkspaceScope, gitScope?: WorkspaceGitScope): Promise<WorkspaceGitStatus> {
+    const repo = await this.repository(scope, gitScope),
       base: WorkspaceGitStatus = {
         scope,
         available: !!repo,
@@ -201,6 +218,7 @@ export class WorkspaceGit {
         diagnostics: [],
       };
     if (!repo) return base;
+    const worktree = gitScope === "repository" ? { ...scope, root: repo.root } : scope;
     base.repositoryRoot = repo.root;
     base.head = repo.head;
     base.branch =
@@ -229,14 +247,14 @@ export class WorkspaceGit {
           warning = "已达到 32 MiB 原文扫描预算。";
         } else {
           try {
-            const { bytes, mode } = await readWorkspaceSnapshot(scope, path, Math.min(2_097_152, budget));
+            const { bytes, mode } = await readWorkspaceSnapshot(worktree, path, Math.min(2_097_152, budget), false);
             budget -= bytes.length;
             const hash = createHash(repo.algorithm).update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
             if (process.platform !== "win32" && (mode & 0o100 ? "100755" : "100644") !== entry.mode)
               working = "type-changed";
             else if (hash !== entry.oid) working = "modified";
           } catch (error) {
-            const info = await lstat(join(scope.root, path)).catch(() => undefined);
+            const info = await lstat(join(worktree.root, path)).catch(() => undefined);
             if (!info) working = "deleted";
             else {
               working = "unverified";
@@ -258,25 +276,25 @@ export class WorkspaceGit {
         break;
       }
       const path = this.scopedName(repo, raw);
-      if (path) base.changes.push({ path, working: "added" });
+      if (path) base.changes.push({ path, working: "added", untracked: true });
     }
     base.changes.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     await this.stable(repo, index);
     return base;
   }
   private async stable(repo: Repository, index?: Map<string, Entry>) {
-    const current = await this.repository({ root: repo.root } as WorkspaceScope);
+    const current = await this.repository({ root: repo.root });
     if (
       current?.head !== repo.head ||
       (index && JSON.stringify([...(await this.index(repo))]) !== JSON.stringify([...index]))
     )
       throw new RuntimeServiceError("Git 引用或索引读取期间已变化。", 409);
   }
-  async history(scope: WorkspaceScope, offset = 0): Promise<WorkspaceGitHistory> {
+  async history(scope: WorkspaceScope, offset = 0, gitScope?: WorkspaceGitScope): Promise<WorkspaceGitHistory> {
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000)
       throw new RuntimeServiceError("历史分页无效。", 400);
-    const repo = this.required(await this.repository(scope));
-    if (!repo.head) return { scope, repositoryRoot: repo.root, commits: [], offset, hasMore: false };
+    const repo = await this.repository(scope, gitScope);
+    if (!repo?.head) return { scope, repositoryRoot: repo?.root, commits: [], offset, hasMore: false };
     const bytes = await this.run(repo.root, [
       "log",
       "--no-show-signature",
@@ -288,7 +306,7 @@ export class WorkspaceGit {
       "-31",
       `--skip=${offset}`,
       repo.head,
-      ...this.pathspec(repo),
+      ...(repo.prefix ? this.pathspec(repo) : []),
     ]);
     let fields: string[];
     try {
@@ -309,8 +327,13 @@ export class WorkspaceGit {
     }
     return { scope, repositoryRoot: repo.root, commits: commits.slice(0, 30), offset, hasMore: commits.length > 30 };
   }
-  private async commitObjects(repo: Repository, commit: string) {
+  private async commitObjects(repo: Repository, commit: string, gitScope?: WorkspaceGitScope) {
     if (!oidPattern.test(commit)) throw new RuntimeServiceError("提交必须为完整对象 ID。", 400);
+    if (gitScope === "repository") {
+      if (!repo.head) throw new RuntimeServiceError("当前分支没有此提交。", 404);
+      const base = await this.run(repo.root, ["merge-base", commit, repo.head], [0, 1]);
+      if (base.toString().trim() !== commit) throw new RuntimeServiceError("当前分支没有此提交。", 404);
+    }
     const metadata = (
       await this.run(repo.root, ["show", "--no-show-signature", "--no-notes", "--no-patch", "--format=%H %P", commit])
     )
@@ -325,9 +348,9 @@ export class WorkspaceGit {
       after: await this.tree(repo, commit),
     };
   }
-  async commit(scope: WorkspaceScope, commit: string): Promise<WorkspaceGitCommit> {
-    const repo = this.required(await this.repository(scope)),
-      objects = await this.commitObjects(repo, commit),
+  async commit(scope: WorkspaceScope, commit: string, gitScope?: WorkspaceGitScope): Promise<WorkspaceGitCommit> {
+    const repo = this.required(await this.repository(scope, gitScope)),
+      objects = await this.commitObjects(repo, commit, gitScope),
       changes: WorkspaceGitCommit["changes"] = [];
     for (const path of new Set([...objects.before.keys(), ...objects.after.keys()])) {
       const kind = this.change(objects.before.get(path), objects.after.get(path));
@@ -349,9 +372,13 @@ export class WorkspaceGit {
     path: string,
     kind: WorkspaceGitDiff["kind"],
     commit?: string,
+    gitScope?: WorkspaceGitScope,
   ): Promise<WorkspaceGitDiff> {
-    workspacePath(path);
-    const repo = this.required(await this.repository(scope));
+    this.gitPath(path);
+    const repo = this.required(await this.repository(scope, gitScope));
+    const worktree = gitScope === "repository" ? { ...scope, root: repo.root } : scope;
+    if (repo.metadata.some((dir) => inside(dir, resolve(worktree.root, path))))
+      throw new RuntimeServiceError("Git 元数据不支持差异预览。", 403);
     let before: Buffer, after: Buffer;
     let diagnostic: string | undefined;
     const modes = (before?: Entry, after?: Entry) => {
@@ -361,25 +388,44 @@ export class WorkspaceGit {
     const index = await this.index(repo);
     if (kind === "commit") {
       if (!commit) throw new RuntimeServiceError("缺少提交对象 ID。", 400);
-      const objects = await this.commitObjects(repo, commit);
+      const objects = await this.commitObjects(repo, commit, gitScope);
+      if (gitScope && !this.change(objects.before.get(path), objects.after.get(path)))
+        throw new RuntimeServiceError("此路径不在所选提交的变更中。", 404);
       before = await this.blob(repo, objects.before.get(path));
       after = await this.blob(repo, objects.after.get(path));
       modes(objects.before.get(path), objects.after.get(path));
     } else if (kind === "staged") {
       const original = (await this.tree(repo, repo.head)).get(path);
+      if (gitScope && !this.change(original, index.get(path)))
+        throw new RuntimeServiceError("此路径没有已暂存变更。", 404);
       before = await this.blob(repo, original);
       after = await this.blob(repo, index.get(path));
       modes(original, index.get(path));
     } else if (kind === "working") {
+      if (!index.has(path)) {
+        const name = repo.prefix ? `${repo.prefix}/${path}` : path;
+        const untracked = this.records(
+          await this.run(repo.root, ["ls-files", "--others", "--exclude-standard", "-z", "--", name]),
+        );
+        if (!untracked.includes(name)) throw new RuntimeServiceError("此路径没有可显示的未暂存变更。", 404);
+      }
       before = await this.blob(repo, index.get(path));
-      if (await lstat(join(scope.root, path)).catch(() => undefined)) {
-        const snapshot = await readWorkspaceSnapshot(scope, path, textLimit);
+      if (await lstat(join(worktree.root, path)).catch(() => undefined)) {
+        const snapshot = await readWorkspaceSnapshot(worktree, path, textLimit, false);
         after = snapshot.bytes;
         const beforeMode = index.get(path)?.mode,
           afterMode = snapshot.mode & 0o100 ? "100755" : "100644";
         if (process.platform !== "win32" && beforeMode && beforeMode !== afterMode)
           diagnostic = `执行权限已变化（${beforeMode} → ${afterMode}）。`;
       } else after = Buffer.alloc(0);
+      if (
+        gitScope &&
+        index.has(path) &&
+        after.equals(before) &&
+        !diagnostic &&
+        (await lstat(join(worktree.root, path)).catch(() => undefined))
+      )
+        throw new RuntimeServiceError("此路径没有可显示的未暂存变更。", 404);
     } else throw new RuntimeServiceError("差异类型无效。", 400);
     await this.stable(repo, index);
     const result: WorkspaceGitDiff = { scope, path, kind, commit, text: "", binary: false, diagnostic };

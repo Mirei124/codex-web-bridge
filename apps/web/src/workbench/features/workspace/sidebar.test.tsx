@@ -84,7 +84,7 @@ it("keeps activity, text, raw Git and history in a named right workspace without
   expect(document.querySelector("script")).toBeNull();
   fireEvent.click(screen.getByRole("tab", { name: "Git" }));
   expect(await screen.findByText("仅显示部分结果；未核对项不表示没有修改。")).toBeVisible();
-  expect(screen.getByRole("button", { name: "工作区：未核对" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "hello.html 未核对" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "文件内容" })).toBeNull();
   fireEvent.click(screen.getByRole("tab", { name: "历史" }));
   fireEvent.click(await screen.findByRole("button", { name: /First commit/ }));

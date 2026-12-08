@@ -1,3 +1,4 @@
+import type { WorkspaceGitScope } from "@cwb/runtime-core";
 import type { FastifyInstance } from "fastify";
 import { RuntimeServiceError } from "../service-errors.js";
 import type { WorkspaceService } from "./service.js";
@@ -9,6 +10,7 @@ const object = (properties: object, required: string[]) => ({
 });
 const scopeId = { type: "string", pattern: "^[a-f0-9]{64}$" },
   path = { type: "string", maxLength: 4096 },
+  gitScope = { type: "string", enum: ["repository", "conversation"] },
   commit = { type: "string", pattern: "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" };
 const rejectUnknownQuery = (allowed: string[]) => async (request: { query: unknown }) => {
   if (
@@ -27,6 +29,7 @@ export function registerWorkspaceApi(app: FastifyInstance, service: WorkspaceSer
   );
   type Query = {
     scopeId: string;
+    gitScope?: WorkspaceGitScope;
     after?: number;
     limit?: number;
     path?: string;
@@ -57,15 +60,17 @@ export function registerWorkspaceApi(app: FastifyInstance, service: WorkspaceSer
     service.tree(id, q.scopeId, q.path, q.cursor),
   );
   route("/file", { path }, ["path"], (id, q) => service.file(id, q.scopeId, q.path!));
-  route("/git", {}, [], (id, q) => service.status(id, q.scopeId));
-  route("/git/history", { offset: { type: "integer", minimum: 0, maximum: 10000 } }, [], (id, q) =>
-    service.history(id, q.scopeId, q.offset),
+  route("/git", { gitScope }, [], (id, q) => service.status(id, q.scopeId, q.gitScope));
+  route("/git/history", { gitScope, offset: { type: "integer", minimum: 0, maximum: 10000 } }, [], (id, q) =>
+    service.history(id, q.scopeId, q.offset, q.gitScope),
   );
-  route("/git/commit", { commit }, ["commit"], (id, q) => service.commit(id, q.scopeId, q.commit!));
+  route("/git/commit", { commit, gitScope }, ["commit"], (id, q) =>
+    service.commit(id, q.scopeId, q.commit!, q.gitScope),
+  );
   route(
     "/git/diff",
-    { path, commit, kind: { type: "string", enum: ["working", "staged", "commit"] } },
+    { path, commit, gitScope, kind: { type: "string", enum: ["working", "staged", "commit"] } },
     ["path", "kind"],
-    (id, q) => service.diff(id, q.scopeId, q.path!, q.kind!, q.commit),
+    (id, q) => service.diff(id, q.scopeId, q.path!, q.kind!, q.commit, q.gitScope),
   );
 }

@@ -586,3 +586,75 @@ it("shares a conversation's tool draft across the Agent, filters resources and d
     resourceIds: [first.id, next.id],
   });
 });
+
+it("opens cwd-local files from the primary Workbench and preserves its preview through refresh and project movement", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const left = { ...conversation, cwd: "/repo/left", projectId: "old" };
+  const right = { ...conversation, id: "right", cwd: "/repo/right", title: "右目录会话" };
+  const scopes = {
+    c: { conversationId: "c", cwd: left.cwd, root: left.cwd, scopeId: "a".repeat(64) },
+    right: { conversationId: "right", cwd: right.cwd, root: right.cwd, scopeId: "b".repeat(64) },
+  };
+  const getScope = (id: string) => scopes[id as keyof typeof scopes];
+  const f = makeBridge({ ...emptySnapshot(), agents: [agent], conversations: [left, right] });
+  f.bridge.workspaceScope.mockImplementation(async ({ conversationId }) => getScope(conversationId));
+  f.bridge.workspaceTree.mockImplementation(async ({ conversationId, path = "" }) => ({
+    scope: getScope(conversationId),
+    path,
+    parent: path ? "" : null,
+    entries:
+      conversationId === "right"
+        ? [{ name: "other.txt", path: "other.txt", kind: "file" }]
+        : path
+          ? [{ name: "ignored.txt", path: "child/ignored.txt", kind: "file" }]
+          : [
+              { name: ".hidden", path: ".hidden", kind: "file" },
+              { name: "child", path: "child", kind: "directory" },
+            ],
+  }));
+  let text = "首版文件正文";
+  let deleted = false;
+  f.bridge.workspaceFile.mockImplementation(async ({ conversationId, path }) => {
+    if (deleted) throw Object.assign(Error("gone"), { statusCode: 404 });
+    return { scope: getScope(conversationId), path, text, kind: "text", bytes: 0, hash: "c".repeat(64) };
+  });
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
+  fireEvent.click(await screen.findByRole("button", { name: "文件" }));
+  expect(await screen.findByText("主 Server · 工作目录 · /repo/left")).toBeVisible();
+  expect(screen.queryByRole("button", { name: ".hidden" })).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "显示点号文件" }));
+  expect(screen.getByRole("button", { name: ".hidden" })).toBeVisible();
+  expect(f.bridge.workspaceTree.mock.calls.map(([query]) => query.path)).toEqual([""]);
+  fireEvent.click(screen.getByRole("button", { name: "child 目录" }));
+  fireEvent.click(await screen.findByRole("button", { name: "ignored.txt" }));
+  const preview = await screen.findByRole("region", { name: "文件内容" });
+  preview.scrollTop = 150;
+  text = "刷新后的文件正文";
+  fireEvent.click(screen.getByRole("button", { name: "刷新工作区" }));
+  await waitFor(() => expect(preview).toHaveTextContent("刷新后的文件正文"));
+  expect(screen.getByRole("region", { name: "文件内容" })).toBe(preview);
+  expect(preview.scrollTop).toBe(150);
+  act(() =>
+    f.emit({ sequence: 1, event: { type: "conversation.updated", conversation: { ...left, projectId: "moved" } } }),
+  );
+  await waitFor(() => expect(f.bridge.workspaceScope).toHaveBeenCalledTimes(3));
+  expect(preview).toBeVisible();
+  expect(screen.getByRole("button", { name: "ignored.txt" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "固定文件" }));
+  expect(await screen.findByRole("tab", { name: "ignored.txt" })).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "右目录会话" }));
+  fireEvent.click(await screen.findByRole("button", { name: "文件" }));
+  expect(await screen.findByRole("button", { name: "other.txt" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "ignored.txt" })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "ignored.txt" }));
+  const fixed = (await screen.findByRole("region", { name: "文件内容" })).closest(
+    ".workspace-dock-content",
+  ) as HTMLElement;
+  expect(within(fixed).getByText("主 Server · 工作目录 · /repo/left")).toBeVisible();
+  deleted = true;
+  fireEvent.click(screen.getByRole("button", { name: "刷新工作区" }));
+  expect(await screen.findByText("此文件已删除或移走。")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "child/ignored.txt" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "文件内容" })).toBeNull();
+});

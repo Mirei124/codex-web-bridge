@@ -25,8 +25,9 @@ export function inside(root: string, path: string): boolean {
 }
 export async function scopedPath(scope: WorkspaceScope, value: string, allowRoot = false): Promise<string> {
   workspacePath(value, allowRoot);
-  const path = await realpath(resolve(scope.root, value)).catch(() => {
-    throw new RuntimeServiceError("文件不存在或不可读取。", 422);
+  const path = await realpath(resolve(scope.root, value)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") throw new RuntimeServiceError("文件或目录已不存在。", 404);
+    throw new RuntimeServiceError("文件不可读取。", 422);
   });
   if (!inside(scope.root, path)) throw new RuntimeServiceError("符号链接指向工作目录之外。", 403);
   return path;
@@ -38,8 +39,11 @@ export async function readWorkspaceSnapshot(
   scope: WorkspaceScope,
   path: string,
   limit = imageLimit,
+  followSymlinks = true,
 ): Promise<{ bytes: Buffer; mode: number }> {
   const canonical = await scopedPath(scope, path);
+  if (!followSymlinks && canonical !== resolve(scope.root, path))
+    throw new RuntimeServiceError("符号链接不做 Git 原文比较。", 415);
   const before = await lstat(canonical);
   if (!before.isFile()) throw new RuntimeServiceError("仅支持普通文件预览。", 415);
   if (before.size > limit) throw new RuntimeServiceError("文件超过预览大小限制。", 413);
