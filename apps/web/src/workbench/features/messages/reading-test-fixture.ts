@@ -64,3 +64,35 @@ export function readRound(view: HTMLElement, round: HTMLElement) {
 export function latestOffset(view: HTMLElement) {
   return view.scrollHeight - view.clientHeight;
 }
+
+export function mockVisibleReplies() {
+  const current = new Map<Element, IntersectionObserverCallback>();
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains("conversation-reply-end") ? new DOMRect(0, 50, 1, 1) : new DOMRect(0, 0, 400, 500);
+  });
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      private element?: Element;
+      constructor(private readonly onVisible: IntersectionObserverCallback) {}
+      observe(element: Element) {
+        this.element = element;
+        current.set(element, this.onVisible);
+      }
+      disconnect() {
+        if (this.element) current.delete(this.element);
+      }
+    },
+  );
+  return (executionId: string) => {
+    for (const [target, callback] of current) {
+      if (target.closest<HTMLElement>("[data-reading-round]")?.dataset.readingRound !== executionId) continue;
+      callback(
+        [{ isIntersecting: true, intersectionRect: new DOMRect(0, 50, 1, 1) } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+    }
+  };
+}

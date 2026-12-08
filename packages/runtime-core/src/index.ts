@@ -2,6 +2,7 @@ export * from "./contracts.js";
 export * from "./project-contracts.js";
 export { Runtime } from "./runtime.js";
 export * from "./service-contracts.js";
+export * from "./conversation-reading.js";
 
 export * from "./knowledge-contracts.js";
 export * from "./cron-contracts.js";

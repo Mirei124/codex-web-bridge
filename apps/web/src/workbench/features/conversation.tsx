@@ -33,6 +33,7 @@ export function ConversationView({
   intentClient,
   accessibleName,
   readingActive = true,
+  markRead,
   executionOptionsBlocked = false,
   steering = [],
   onStartInOtherDirectory,
@@ -62,6 +63,7 @@ export function ConversationView({
   intentClient?: ConversationPaneClient;
   accessibleName?: string;
   readingActive?: boolean;
+  markRead?(through: number): Promise<void>;
   executionOptionsControl?: ReactNode;
   executionOptionsBlocked?: boolean;
   steering?: StoredSteering[];
@@ -237,6 +239,8 @@ export function ConversationView({
       )}
       <ConversationTranscript
         active={readingActive}
+        reading={conversation.reading}
+        markRead={markRead}
         shown={tab === "messages"}
         label={accessibleName ? `会话消息 · ${accessibleName}` : "会话消息"}
         tabId={`${fieldId}-messages-tab`}

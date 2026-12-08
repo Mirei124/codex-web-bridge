@@ -5,7 +5,12 @@ import type { WorkspaceQuery } from "./workspace-replies.js";
 import type { FastifyInstance } from "fastify";
 import { RemoteHostService } from "./service.js";
 import { RemoteError, record, uuid, type OperationInput } from "./types.js";
-import { agentSetupBodyLimit, validAgentSetupInput, validEngineDiagnosticCommand } from "@cwb/runtime-core";
+import {
+  agentSetupBodyLimit,
+  isMarkConversationRead,
+  validAgentSetupInput,
+  validEngineDiagnosticCommand,
+} from "@cwb/runtime-core";
 function body(value: unknown, keys: readonly string[]) {
   const input = value === undefined ? {} : value;
   if (!record(input) || Object.keys(input).some((key) => !keys.includes(key)))
@@ -28,6 +33,17 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       id: { type: "string", pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
     },
   };
+  app.post<{ Params: { id: string } }>(
+    "/remote-hosts/:id/runtime/conversation-read",
+    { schema: { params } },
+    async (request, reply) => {
+      const { instanceId, ...position } = body(request.body, ["instanceId", "conversationId", "through"]);
+      if (!uuid(instanceId) || !isMarkConversationRead(position) || Object.keys(request.query as object).length)
+        throw new RemoteError("远端会话已读位置无效。", 400);
+      await remotes.markRuntimeConversationRead(request.params.id, instanceId, position);
+      return reply.send({ accepted: true });
+    },
+  );
   app.post<{ Params: { id: string } }>(
     "/remote-hosts/:id/runtime/agent-setups",
     { schema: { params }, bodyLimit: agentSetupBodyLimit },

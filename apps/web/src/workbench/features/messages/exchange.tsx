@@ -44,7 +44,12 @@ export function ConversationExchange({
           role="group"
           aria-label={`${label}助手消息`}
         >
-          {execution.output && <div className="conversation-message-text">{execution.output}</div>}
+          {execution.output && (
+            <div className="conversation-message-text">
+              {execution.output}
+              <span className="conversation-reply-end" aria-hidden />
+            </div>
+          )}
           {execution.output && <MessageActions text={execution.output} label={`${label}助手消息`} quote={quote} />}
           {execution.status !== "completed" && (
             <p

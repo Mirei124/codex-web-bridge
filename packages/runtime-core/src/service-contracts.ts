@@ -44,7 +44,7 @@ export interface StoredSteering {
   readonly state: "sending" | "accepted" | "rejected" | "unknown";
   readonly error?: string;
 }
-export type RuntimeServiceEvent =
+export type RuntimeServiceEvent = (
   | RuntimeEvent
   | RuntimeTraceUpdate
   | RuntimeTraceLimit
@@ -55,6 +55,7 @@ export type RuntimeServiceEvent =
   | { readonly type: "project.updated"; readonly project: Project }
   | { readonly type: "conversation.created"; readonly conversation: Conversation }
   | { readonly type: "conversation.updated"; readonly conversation: Conversation }
+  | { readonly type: "conversation.read"; readonly conversationId: string; readonly through: number }
   | { readonly type: "execution.stored"; readonly conversationId: string; readonly execution: StoredExecution }
   | { readonly type: "request.updated"; readonly conversationId: string; readonly request: StoredPendingRequest }
   | { readonly type: "request.pending"; readonly conversationId: string; readonly request: StoredPendingRequest }
@@ -63,7 +64,8 @@ export type RuntimeServiceEvent =
       readonly conversationId: string;
       readonly executionId: string;
       readonly requestId: string | number;
-    };
+    }
+) & { readonly messageActivity?: import("./conversation-reading.js").ConversationMessageActivity };
 export interface RuntimeEventEnvelope {
   readonly sequence: number;
   readonly event: RuntimeServiceEvent;

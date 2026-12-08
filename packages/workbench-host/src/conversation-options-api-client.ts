@@ -2,6 +2,17 @@ import { TraceApiClient } from "./trace-api-client.js";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Conversation } from "@cwb/runtime-core";
 export abstract class ConversationOptionsApiClient extends TraceApiClient {
+  async markConversationRead({
+    target,
+    ...position
+  }: Parameters<DesktopBridge["markConversationRead"]>[0]): Promise<void> {
+    if (target) {
+      await this.call("POST", `/remote-hosts/${encodeURIComponent(target.hostId)}/runtime/conversation-read`, {
+        instanceId: target.instanceId,
+        ...position,
+      });
+    } else await this.call("POST", "/conversation-read", position);
+  }
   startConversation(
     input: Parameters<DesktopBridge["startConversation"]>[0],
   ): ReturnType<DesktopBridge["startConversation"]> {

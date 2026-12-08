@@ -267,6 +267,9 @@ export interface DesktopBridge
   respond(input: NativeResponse): Promise<void>;
   requestQuit(): Promise<void>;
   onRuntimeEvent(listener: (event: RuntimeEventEnvelope) => void): () => void;
+  markConversationRead(
+    input: import("@cwb/runtime-core").MarkConversationRead & { target?: RemoteTarget },
+  ): Promise<void>;
   onState(listener: (state: DesktopState) => void): () => void;
   onQuickNavigation?(listener: () => void): () => void;
 }

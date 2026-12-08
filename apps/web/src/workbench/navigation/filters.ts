@@ -1,5 +1,6 @@
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { Project } from "@cwb/runtime-core";
+import { recentConversations } from "./conversation-status";
 
 export type ProjectFilter = { kind: "all" } | { kind: "none" } | { kind: "project"; id: string };
 export type ProjectGroupFilter = { kind: "all" } | { kind: "none" } | { kind: "group"; name: string };
@@ -69,5 +70,11 @@ export function deriveNavigationLists(
       : source.loading
         ? "loading"
         : "not-loaded";
-  return { projects, projectGroups: groupNavigationProjects(projects), conversations, availability, search };
+  return {
+    projects,
+    projectGroups: groupNavigationProjects(projects),
+    conversations: recentConversations(conversations),
+    availability,
+    search,
+  };
 }

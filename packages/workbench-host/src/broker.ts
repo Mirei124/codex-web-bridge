@@ -1,11 +1,12 @@
 import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { executionPreferencesInput } from "./execution-preferences-policy.js";
 import { registerServerInstallHandlers } from "./server-install-handlers.js";
-import { isConversationTraceQuery } from "@cwb/runtime-core";
+import { isConversationTraceQuery, isMarkConversationRead } from "@cwb/runtime-core";
 import { agentSetupInput, agentSetupReceiptInput } from "./agent-setup-policy.js";
 import { conversationStartInput, conversationTitleInput } from "./conversation-start-policy.js";
 import { PrimarySources } from "./primary-sources.js";
 import { registerRemoteHandlers } from "./remote-handlers.js";
+import { remoteTargetInput } from "./remote-policy.js";
 import type { WorkbenchApiClient } from "./api-client.js";
 import { hasLocalSkillDirectoryAccess, type DesktopState, type PrimarySourcePurpose } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
@@ -154,6 +155,15 @@ export function createWorkbenchBroker(options: {
     return host.conversationTraces(value);
   });
   handle("workbench:snapshot", () => host.snapshot());
+  handle("workbench:mark-conversation-read", (value) => {
+    const invalid = () => Object.assign(Error("会话已读位置无效。"), { statusCode: 400 });
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
+    const { target, ...position } = value as Record<string, unknown>;
+    if (!isMarkConversationRead(position)) throw invalid();
+    return host.markConversationRead(
+      target === undefined ? position : { ...position, target: remoteTargetInput(target, "snapshot") },
+    );
+  });
   handle("workbench:setup-agent", (value) => host.setupAgent(agentSetupInput(value)));
   handle("workbench:agent-setup-receipt", (value) => host.agentSetupReceipt(agentSetupReceiptInput(value)));
   handle("workbench:start-conversation", (value) =>

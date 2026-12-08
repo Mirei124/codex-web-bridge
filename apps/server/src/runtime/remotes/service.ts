@@ -930,6 +930,23 @@ export class RemoteHostService {
   runtimeConversationStartReceipt(hostId: string, instanceId: string, requestId: string) {
     return this.conversationOptions.startReceipt(hostId, instanceId, requestId);
   }
+  markRuntimeConversationRead(
+    hostId: string,
+    instanceId: string,
+    position: import("@cwb/runtime-core").MarkConversationRead,
+  ) {
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      "/conversation-read",
+      (value) => {
+        if (!record(value) || value.accepted !== true || Object.keys(value).length !== 1)
+          throw new RemoteError("远端已读响应无效。", 502);
+      },
+      "POST",
+      position,
+    );
+  }
   runtimeAgentSetup(hostId: string, instanceId: string, target: string | import("@cwb/runtime-core").AgentSetupInput) {
     const id = typeof target === "string" ? target : target.id;
     return this.readRuntime(

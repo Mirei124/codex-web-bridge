@@ -270,6 +270,8 @@ export function RemoteProjects({
               client={client}
               project={project}
               agents={workspace.snapshot.agents}
+              pending={workspace.snapshot.pending}
+              executions={workspace.snapshot.executions}
               conversations={workspace.snapshot.conversations.filter(
                 (value) => !value.purpose && value.projectId === project.id,
               )}

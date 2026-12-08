@@ -1244,7 +1244,7 @@ export class RuntimeService {
       return "执行失败，请核对应用配置与执行状态。";
     }
   }
-  private projectConversation({ purpose: _untrusted, ...conversation }: Conversation): Conversation {
+  private projectConversation({ purpose: _untrusted, reading: _reading, ...conversation }: Conversation): Conversation {
     const member = this.store.groups.conversation(conversation.id),
       worker = this.store.groups.workerConversation(conversation.id);
     return {
@@ -1267,7 +1267,23 @@ export class RuntimeService {
     };
   }
   conversationProjection(): Conversation[] {
-    return this.store.conversations().map((conversation) => this.projectConversation(conversation));
+    const readings = this.store.reading.all();
+    return this.store.conversations().map((conversation) => {
+      const projected = this.projectConversation(conversation);
+      const reading = projected.purpose ? undefined : readings.get(conversation.id);
+      return reading ? { ...projected, reading } : projected;
+    });
+  }
+  markConversationRead({ conversationId, through }: import("@cwb/runtime-core").MarkConversationRead): void {
+    this.assertWritable();
+    const conversation = this.store.conversation(conversationId);
+    if (!conversation || this.projectConversation(conversation).purpose)
+      throw new RuntimeServiceError("普通会话不存在。", 404);
+    const reading = this.store.reading.read(conversationId);
+    if (reading && through <= reading.readSequence) return;
+    if (!reading?.reply || through > reading.reply.sequence || !this.store.reading.hasReply(conversationId, through))
+      throw new RuntimeServiceError("已读位置不是该会话的回复。", 409);
+    this.commit(() => this.store.markConversationRead(conversationId, through));
   }
   private projectEvent(envelope: RuntimeEventEnvelope): RuntimeEventEnvelope {
     const event = envelope.event;

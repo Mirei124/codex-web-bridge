@@ -162,6 +162,15 @@ export function RemoteConversationPane({
       <div className="conversation-pane-content">
         <ConversationView
           readingActive={active}
+          markRead={
+            availability.ready
+              ? (through) =>
+                  read(async () => {
+                    if (!client.sources.primaryReady) throw Error("当前设备不可更新已读位置。");
+                    await client.bridge.markConversationRead({ target, conversationId, through });
+                  })
+              : undefined
+          }
           bridge={bridge}
           accessibleName={`${source.label} · ${conversation.title ?? "会话"} · ${conversation.id}`}
           headingLevel={2}

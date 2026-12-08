@@ -14,6 +14,8 @@ import type {
   EngineModelCheck,
   EngineProgram,
 } from "@cwb/runtime-core";
+import { runtimeServiceEventConversationId } from "@cwb/runtime-core";
+import { ConversationReadingLedger, deliveredReply } from "./conversation-reading.js";
 import { ExecutionPreferencesLedger } from "./execution-preferences.js";
 import { GroupLedger } from "./groups.js";
 import { BrowserLedger } from "./browsers.js";
@@ -31,6 +33,7 @@ export class RuntimeStorage {
   readonly browsers: BrowserLedger;
   readonly projects: ProjectLedger;
   readonly traces: TraceLedger;
+  readonly reading: ConversationReadingLedger;
   private transactionDepth = 0;
   constructor(path: string) {
     this.storage = new SqliteDatabase(path);
@@ -58,6 +61,8 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_cron_manual_requests(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES runtime_cron_plans(id), run_id TEXT NOT NULL REFERENCES runtime_cron_runs(id));
     `);
     try {
+      this.reading = new ConversationReadingLedger(this.storage.db);
+      this.transaction(() => this.reading.initializeHistory());
       this.groups = new GroupLedger(this.storage.db, (operation) => this.transaction(operation));
       this.groups.initializeIdentity();
       this.browsers = new BrowserLedger(this.storage.db, (operation) => this.transaction(operation));
@@ -360,6 +365,9 @@ export class RuntimeStorage {
   conversations(): Conversation[] {
     return this.payloads<Conversation>("SELECT payload FROM runtime_conversations ORDER BY rowid");
   }
+  conversation(id: string): Conversation | undefined {
+    return this.payload<Conversation>("SELECT payload FROM runtime_conversations WHERE id=?", id);
+  }
   executions(): StoredExecution[] {
     return this.payloads<StoredExecution>("SELECT payload FROM runtime_executions ORDER BY rowid");
   }
@@ -384,12 +392,20 @@ export class RuntimeStorage {
   }
   saveSteering(value: StoredSteering): RuntimeEventEnvelope {
     return this.transaction(() => {
+      const accepted =
+        value.state === "accepted" &&
+        this.payload<StoredSteering>("SELECT payload FROM runtime_steering WHERE id=?", value.id)?.state !== "accepted";
       if (
         this.storage.db.prepare("UPDATE runtime_steering SET payload=? WHERE id=?").run(JSON.stringify(value), value.id)
           .changes !== 1
       )
         throw new Error("Steering record does not exist");
-      return this.event({ type: "steering.updated", conversationId: value.conversationId, steering: value });
+      return this.event({
+        type: "steering.updated",
+        conversationId: value.conversationId,
+        steering: value,
+        ...(accepted ? { messageActivity: { kind: "input" } } : {}),
+      });
     });
   }
   pending(): StoredPendingRequest[] {
@@ -482,7 +498,17 @@ export class RuntimeStorage {
       this.storage.db
         .prepare("INSERT INTO runtime_executions(id,conversation_id,agent_id,status,payload) VALUES(?,?,?,?,?)")
         .run(execution.id, execution.conversationId, execution.agentId, execution.status, JSON.stringify(execution));
-      return this.event({ type: "execution.stored", conversationId: execution.conversationId, execution });
+      const messageActivity = deliveredReply(execution)
+        ? { kind: "reply" as const, executionId: execution.id }
+        : !execution.origin && execution.input.trim()
+          ? { kind: "input" as const }
+          : undefined;
+      return this.event({
+        type: "execution.stored",
+        conversationId: execution.conversationId,
+        execution,
+        messageActivity,
+      });
     });
   }
   saveExecution(execution: StoredExecution, shutdownDeferredRun?: CronRun): RuntimeEventEnvelope {
@@ -493,13 +519,21 @@ export class RuntimeStorage {
       throw new Error("Shutdown deferral requires a confirmed never-started cancellation");
     return this.transaction(() => {
       if (shutdownDeferredRun) this.saveCronRun({ ...shutdownDeferredRun, shutdownDeferred: true });
+      const previous = deliveredReply(execution) ? this.execution(execution.id) : undefined;
       if (
         this.storage.db
           .prepare("UPDATE runtime_executions SET status=?,payload=? WHERE id=?")
           .run(execution.status, JSON.stringify(execution), execution.id).changes !== 1
       )
         throw new Error("Execution does not exist");
-      return this.event({ type: "execution.stored", conversationId: execution.conversationId, execution });
+      return this.event({
+        type: "execution.stored",
+        conversationId: execution.conversationId,
+        execution,
+        ...(deliveredReply(execution) && previous && !deliveredReply(previous)
+          ? { messageActivity: { kind: "reply", executionId: execution.id } }
+          : {}),
+      });
     });
   }
   resumeCronExecution(execution: StoredExecution, run: CronRun): RuntimeEventEnvelope {
@@ -693,6 +727,9 @@ export class RuntimeStorage {
       }
     ).sequence;
   }
+  markConversationRead(conversationId: string, through: number): RuntimeEventEnvelope | undefined {
+    return this.transaction(() => this.reading.mark(conversationId, through, (event) => this.event(event)));
+  }
   close(): void {
     this.storage.close();
   }
@@ -700,6 +737,10 @@ export class RuntimeStorage {
   private event(event: RuntimeServiceEvent): RuntimeEventEnvelope {
     this.storage.db.prepare("INSERT INTO runtime_events(payload) VALUES(?)").run(JSON.stringify(event));
     const row = this.storage.db.prepare("SELECT last_insert_rowid() AS sequence").get() as { sequence: number };
+    if (event.messageActivity) {
+      const conversationId = runtimeServiceEventConversationId(event);
+      if (conversationId) this.reading.note(conversationId, row.sequence, event.messageActivity);
+    }
     return { sequence: row.sequence, event };
   }
   private transaction<T>(operation: () => T): T {

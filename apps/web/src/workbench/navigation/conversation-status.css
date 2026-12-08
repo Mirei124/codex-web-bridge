@@ -1,0 +1,18 @@
+.conversation-status-labels {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 11px;
+  margin-inline-start: 6px;
+}
+
+.conversation-status-unread {
+  color: var(--semi-color-primary);
+}
+
+.conversation-status-pending {
+  color: var(--semi-color-text-0);
+  border: 1px solid var(--semi-color-border);
+  border-radius: 4px;
+  padding-inline: 3px;
+}

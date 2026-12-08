@@ -12,6 +12,17 @@
   line-height: 1.8;
   font-size: 14px;
 }
+.conversation-assistant-message > .conversation-message-text {
+  position: relative;
+}
+.conversation-reply-end {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
 .conversation-user-message > .conversation-message-text {
   background: var(--semi-color-fill-0);
   border: 1px solid var(--semi-color-border);

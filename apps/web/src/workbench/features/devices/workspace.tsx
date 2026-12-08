@@ -1,3 +1,4 @@
+import { conversationStatus, pendingConversationIds } from "../../navigation/conversation-status";
 import { RemoteConversationDock } from "./dock";
 import type { RemotePaneSource } from "./pane-source";
 import { useId, useMemo, useState } from "react";
@@ -163,6 +164,11 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     ],
   );
   const selectedHidden = !!conversation && !navigationLists.conversations.some((value) => value.id === conversation.id);
+  const pendingIds = pendingConversationIds(snapshot.pending, snapshot.executions);
+  const conversationLabel = (value: (typeof navigationLists.conversations)[number]) => {
+    const status = conversationStatus(value, pendingIds);
+    return `${value.title ?? "会话"}${status.unread ? " · 未读" : ""}${status.pending ? " · 待处理" : ""}`;
+  };
 
   return (
     <div className="remote-workspace">
@@ -233,11 +239,11 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           >
             <option value="">选择会话</option>
             {selectedHidden && conversation && (
-              <option value={conversation.id}>{conversation.title ?? "会话"}（当前，已被筛选隐藏）</option>
+              <option value={conversation.id}>{conversationLabel(conversation)}（当前，已被筛选隐藏）</option>
             )}
             {navigationLists.conversations.map((value) => (
               <option key={value.id} value={value.id}>
-                {value.title ?? "会话"}
+                {conversationLabel(value)}
               </option>
             ))}
           </select>

@@ -1,3 +1,10 @@
+import {
+  ConversationStatusLabels,
+  conversationStatus,
+  pendingConversationIds,
+  recentConversations,
+} from "../../navigation/conversation-status";
+import type { StoredExecution, StoredPendingRequest } from "@cwb/runtime-core";
 import ProjectButton from "@douyinfe/semi-ui/lib/es/button";
 import ProjectInput from "@douyinfe/semi-ui/lib/es/input";
 import { useWorkbenchClients } from "../../clients-context";
@@ -215,6 +222,8 @@ export function ProjectPage({
   client,
   project,
   conversations,
+  pending = [],
+  executions = [],
   agents,
   ready,
   onEdit,
@@ -226,6 +235,8 @@ export function ProjectPage({
   client: ProjectClient;
   project: Project;
   conversations: readonly Conversation[];
+  pending?: readonly StoredPendingRequest[];
+  executions?: readonly StoredExecution[];
   agents: readonly Agent[];
   ready: boolean;
   onEdit: () => void;
@@ -236,6 +247,7 @@ export function ProjectPage({
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     action = state.drafts.get(`archive:${project.id}`);
+  const pendingIds = pendingConversationIds(pending, executions);
   const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
     <section className="project-page">
@@ -287,10 +299,13 @@ export function ProjectPage({
         <h2>项目会话</h2>
         {conversations.length ? (
           <ul className="project-conversations">
-            {conversations.map((conversation) => (
+            {recentConversations(conversations).map((conversation) => (
               <li key={conversation.id}>
                 <button type="button" onClick={() => onConversation(conversation)}>
-                  <strong>{conversation.title ?? "会话"}</strong>
+                  <strong>
+                    {conversation.title ?? "会话"}
+                    <ConversationStatusLabels {...conversationStatus(conversation, pendingIds)} />
+                  </strong>
                   <span>
                     {agents.find((x) => x.id === conversation.agentId)?.name ?? conversation.agentId} ·{" "}
                     {conversation.cwd}

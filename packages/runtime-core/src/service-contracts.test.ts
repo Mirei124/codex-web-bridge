@@ -55,6 +55,7 @@ describe("rewrite event routing", () => {
       [{ type: "execution.updated", conversationId: "c", execution }, "c"],
       [{ type: "execution.stored", conversationId: "c", execution }, "c"],
       [{ type: "execution.output", conversationId: "c", executionId: "e", text: "hello" }, "c"],
+      [{ type: "conversation.read", conversationId: "c", through: 3 }, "c"],
       [{ type: "request.pending", conversationId: "c", request: pending }, "c"],
       [{ type: "request.updated", conversationId: "c", request: { ...pending, state: "unknown" } }, "c"],
       [{ type: "request.resolved", conversationId: "c", executionId: "e", requestId: 1 }, "c"],

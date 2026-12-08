@@ -1,3 +1,4 @@
+import { ConversationStatusLabels, conversationStatus, pendingConversationIds } from "./navigation/conversation-status";
 import { ConversationIntentArchives } from "./features/conversation/intent-status";
 import { useId } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
@@ -42,6 +43,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
     navigationAvailability,
     navigationScope,
   } = shell;
+  const pendingIds = pendingConversationIds(snapshot?.pending ?? [], snapshot?.executions ?? []);
   const { projectClient, browserClient } = useWorkbenchClients();
   const prefix = useId();
   const status =
@@ -297,11 +299,9 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                     {value.projectId
                       ? (navigationSourceProjects.find((item) => item.id === value.projectId)?.name ?? "项目未读取")
                       : "无项目"}
+                    <ConversationStatusLabels {...conversationStatus(value, pendingIds)} />
                   </small>
                 </span>
-                {snapshot?.pending.some((request) => request.conversationId === value.id) && (
-                  <span className="request-indicator" aria-label="有待处理请求" />
-                )}
               </Button>
             );
           })}

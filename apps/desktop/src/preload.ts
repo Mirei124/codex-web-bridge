@@ -10,6 +10,7 @@ async function invoke<T>(channel: string, input?: unknown): Promise<DesktopResul
   }
 }
 const bridge: DesktopBridgeWire = {
+  markConversationRead: (input) => invoke("workbench:mark-conversation-read", input),
   primarySourceList: (input) => invoke("workbench:primary-source-list", input),
   selectPrimarySource: (input) => invoke("workbench:select-primary-source", input),
 

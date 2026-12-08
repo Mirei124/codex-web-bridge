@@ -113,6 +113,14 @@ export function PrimaryConversationPane({
       <div className="conversation-pane-content">
         <ConversationView
           readingActive={active}
+          markRead={
+            ready
+              ? (through) =>
+                  conversationPanes.runPrimary(instanceId, () =>
+                    bridge.markConversationRead({ conversationId, through }),
+                  )
+              : undefined
+          }
           key={conversation.id}
           accessibleName={`${conversation.title ?? "会话"} · ${conversation.id}`}
           intentClient={conversationPanes.getPrimary(instanceId, conversation.id, agent.id)}

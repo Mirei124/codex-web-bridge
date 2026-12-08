@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
+import type { ConversationReading, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { ConversationExchange } from "./exchange";
+import { useVisibleReply } from "./reply-visibility";
 import "./transcript.css";
 
 const pageSize = 40;
@@ -31,6 +32,8 @@ export function ConversationTranscript({
   steering,
   quote,
   children,
+  reading,
+  markRead,
 }: {
   active: boolean;
   shown: boolean;
@@ -40,6 +43,8 @@ export function ConversationTranscript({
   steering: readonly StoredSteering[];
   quote(text: string): void;
   children?: ReactNode;
+  reading?: ConversationReading;
+  markRead?(through: number): Promise<void>;
 }) {
   const [startId, setStartId] = useState<string>();
   const initialStart = Math.max(0, executions.length - pageSize);
@@ -52,6 +57,7 @@ export function ConversationTranscript({
   const position = useRef<ReadingPosition | undefined>(undefined);
   const scriptedTop = useRef<number | undefined>(undefined);
   const [following, setFollowing] = useState(true);
+  useVisibleReply(scroller, active && shown && !!markRead, firstId, reading, markRead);
 
   const align = useCallback(() => {
     const element = scroller.current;

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
+  isMarkConversationRead,
   validExecutionPreferences,
   validSaveExecutionPreferences,
   type SaveConversationExecutionPreferences,
@@ -15,6 +16,12 @@ const objectBody = (properties: object, required: string[]) => ({
   required,
 });
 export function registerConversationOptionsApi(app: FastifyInstance, service: RuntimeService) {
+  app.post("/conversation-read", async (request, reply) => {
+    if (Object.keys(request.query as object).length || !isMarkConversationRead(request.body))
+      return reply.code(400).send({ message: "Invalid conversation reading position" });
+    service.markConversationRead(request.body);
+    return reply.send({ accepted: true });
+  });
   app.post<{ Body: import("@cwb/runtime-core").ConversationStartInput }>(
     "/conversation-starts",
     {

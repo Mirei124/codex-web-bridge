@@ -1,5 +1,5 @@
 import type { DesktopBridge, DesktopState, RuntimeSnapshot } from "@cwb/desktop-contracts";
-import type { RuntimeEventEnvelope } from "@cwb/runtime-core";
+import { runtimeServiceEventConversationId, type RuntimeEventEnvelope } from "@cwb/runtime-core";
 
 export function errorMessage(error: unknown, fallback: string): string {
   return error && typeof error === "object" && "message" in error && typeof error.message === "string"
@@ -32,9 +32,14 @@ export function applyRuntimeEvent(snapshot: RuntimeSnapshot, envelope: RuntimeEv
       next.agents = replace(snapshot.agents, event.agent);
       break;
     case "conversation.created":
-    case "conversation.updated":
-      next.conversations = replace(snapshot.conversations, event.conversation);
+    case "conversation.updated": {
+      const reading = snapshot.conversations.find(({ id }) => id === event.conversation.id)?.reading;
+      next.conversations = replace(
+        snapshot.conversations,
+        reading ? { ...event.conversation, reading } : event.conversation,
+      );
       break;
+    }
     case "execution.updated":
     case "execution.stored":
       next.executions = replace(snapshot.executions, event.execution);
@@ -58,6 +63,29 @@ export function applyRuntimeEvent(snapshot: RuntimeSnapshot, envelope: RuntimeEv
         (item) => !(item.executionId === event.executionId && item.requestId === event.requestId),
       );
       break;
+  }
+  if (event.messageActivity || event.type === "conversation.read") {
+    const id = runtimeServiceEventConversationId(event);
+    next.conversations = next.conversations.map((conversation) => {
+      if (conversation.id !== id || conversation.purpose) return conversation;
+      const reading = conversation.reading ?? { activitySequence: 0, readSequence: 0 };
+      if (event.type === "conversation.read")
+        return {
+          ...conversation,
+          reading: { ...reading, readSequence: Math.max(reading.readSequence, event.through) },
+        };
+      const activity = event.messageActivity;
+      return {
+        ...conversation,
+        reading: {
+          ...reading,
+          activitySequence: envelope.sequence,
+          ...(activity?.kind === "reply"
+            ? { reply: { sequence: envelope.sequence, executionId: activity.executionId } }
+            : {}),
+        },
+      };
+    });
   }
   return next;
 }
@@ -142,6 +170,7 @@ export class WorkbenchClient {
       try {
         let snapshot = await this.bridge.snapshot();
         if (!this.active || generation !== this.generation || epoch !== this.runtimeEpoch) return;
+        if (this.state.snapshot && this.state.snapshot.sequence > snapshot.sequence) snapshot = this.state.snapshot;
         for (const event of this.buffered) snapshot = applyRuntimeEvent(snapshot, event);
         this.buffered = [];
         this.set({ ...this.state, snapshot, error: undefined });

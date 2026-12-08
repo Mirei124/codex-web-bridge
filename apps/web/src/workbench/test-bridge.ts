@@ -494,6 +494,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
     ),
     respond: vi.fn(async () => {}),
     requestQuit: vi.fn(async () => {}),
+    markConversationRead: vi.fn<DesktopBridge["markConversationRead"]>(async () => {}),
     onRuntimeEvent: vi.fn((listener: (event: RuntimeEventEnvelope) => void) => {
       events.add(listener);
       return () => {

@@ -292,12 +292,6 @@ p {
   color: var(--foreground);
   font-weight: 550;
 }
-.request-indicator {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--agent-avatar);
-}
 .nav-empty {
   padding: 12px 10px;
   font-size: 12px;

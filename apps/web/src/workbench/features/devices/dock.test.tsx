@@ -8,10 +8,17 @@ import { dockGroups } from "../../layout/dock-model";
 import { remoteSourceKey } from "./source-scope";
 import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
 import type { StoredExecution } from "@cwb/runtime-core";
-import { latestOffset, mockReadingGeometry, readingHistory, readRound } from "../messages/reading-test-fixture";
+import {
+  latestOffset,
+  mockReadingGeometry,
+  mockVisibleReplies,
+  readingHistory,
+  readRound,
+} from "../messages/reading-test-fixture";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 function fixture(executions: StoredExecution[] = []) {
   const target = { hostId: "worker", instanceId: "instance" },
@@ -404,4 +411,63 @@ it("keeps a Worker reading position through snapshots and separate dock tabs", a
   fireEvent.click(screen.getByRole("button", { name: "回到最新" }));
   expect(workerRegion().scrollTop).toBe(latestOffset(workerRegion()));
   expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
+});
+
+it("shows the Worker activity order and writes only the actually seen reply to its exact instance", async () => {
+  const showReply = mockVisibleReplies();
+  const f = fixture(readingHistory("one", "a", 1));
+  const snapshot = f.props.workspace.snapshot;
+  const workspace = {
+    ...f.props.workspace,
+    snapshot: {
+      ...snapshot,
+      conversations: [
+        {
+          ...snapshot.conversations[0]!,
+          reading: { activitySequence: 3, readSequence: 0, reply: { sequence: 3, executionId: "one-round-1" } },
+        },
+        { ...snapshot.conversations[1]!, reading: { activitySequence: 4, readSequence: 0 } },
+      ],
+      executions: [
+        ...snapshot.executions,
+        {
+          id: "blocked-two",
+          conversationId: "two",
+          agentId: "b",
+          input: "Waiting",
+          status: "configuration-blocked" as const,
+          attempts: 0,
+        },
+      ],
+      pending: [
+        {
+          conversationId: "one",
+          executionId: "one-round-1",
+          requestId: 1,
+          method: "approval",
+          params: {},
+          state: "pending" as const,
+        },
+      ],
+    },
+  };
+  f.view.rerender(<RemoteWorkspace {...f.props} workspace={workspace} connected={false} />);
+  const options = within(screen.getByLabelText("远端会话")).getAllByRole("option");
+  expect(options.map((item) => item.textContent)).toEqual(["选择会话", "Two · 待处理", "One · 未读 · 待处理"]);
+  f.choose("one");
+  await screen.findByRole("heading", { name: "One" });
+  act(() => showReply("one-round-1"));
+  expect(f.bridge.markConversationRead).not.toHaveBeenCalled();
+  f.view.rerender(<RemoteWorkspace {...f.props} workspace={workspace} />);
+  act(() => showReply("one-round-1"));
+  await waitFor(() =>
+    expect(f.bridge.markConversationRead).toHaveBeenCalledExactlyOnceWith({
+      target: workspace.target,
+      conversationId: "one",
+      through: 3,
+    }),
+  );
+  expect(
+    within(screen.getByLabelText("远端会话")).getByRole("option", { name: /One.*未读.*待处理/ }),
+  ).toBeInTheDocument();
 });

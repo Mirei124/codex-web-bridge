@@ -1794,3 +1794,40 @@ it("continues the original Worker configuration conflict through a journaled HTT
   );
   expect(f.store.executions()).toHaveLength(1);
 });
+
+it("advances reading on the exact connected Worker and exposes the durable cursor in its next snapshot", async () => {
+  const f = await setup();
+  const { default: Fastify } = await import("fastify");
+  const { registerRemoteApi } = await import("./api.js");
+  const proxy = Fastify();
+  cleanup.push(() => proxy.close());
+  registerRemoteApi(proxy, f.manager, randomUUID());
+  f.store.createAgent({ id: "reading-agent", engine: "codex" });
+  f.store.createConversation({ id: "reading-chat", agentId: "reading-agent", cwd: f.directory });
+  const execution = {
+    id: "reading-execution",
+    conversationId: "reading-chat",
+    agentId: "reading-agent",
+    status: "queued" as const,
+    attempts: 0,
+    input: "hello",
+  };
+  f.store.createExecution(execution);
+  const reply = f.store.saveExecution({ ...execution, status: "completed", output: "complete" }).sequence;
+  const mark = (instanceId: string, extra = {}) =>
+    proxy.inject({
+      method: "POST",
+      url: `/remote-hosts/${f.hostId}/runtime/conversation-read`,
+      payload: { instanceId, conversationId: execution.conversationId, through: reply, ...extra },
+    });
+  expect((await mark(randomUUID())).statusCode).toBe(409);
+  expect((await mark(f.instanceId, { device: "foreign" })).statusCode).toBe(400);
+  expect(f.store.reading.read(execution.conversationId)?.readSequence).toBe(0);
+  expect((await mark(f.instanceId)).statusCode).toBe(200);
+  const recordedSequence = f.store.latestSequence();
+  expect((await mark(f.instanceId)).statusCode).toBe(200);
+  expect(f.store.latestSequence()).toBe(recordedSequence);
+  expect((await f.manager.runtimeSnapshot(f.hostId, f.instanceId)).snapshot).toMatchObject({
+    conversations: [{ id: execution.conversationId, reading: { readSequence: reply, reply: { sequence: reply } } }],
+  });
+});

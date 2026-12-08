@@ -341,6 +341,8 @@ export function WorkbenchContent({
         <ProjectPage
           key={project.id}
           project={project}
+          pending={snapshot?.pending}
+          executions={snapshot?.executions}
           conversations={
             snapshot?.conversations.filter((value) => !value.purpose && value.projectId === project.id) ?? []
           }

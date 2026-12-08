@@ -51,6 +51,8 @@ export interface Conversation {
   readonly titleRevision?: number;
   readonly titleSource?: "provisional" | "automatic" | "manual";
   readonly titleGeneration?: ConversationTitleGeneration;
+  /** Server projection keyed to durable message event sequences. */
+  readonly reading?: import("./conversation-reading.js").ConversationReading;
   /** Server-derived read-only ownership; dedicated group conversations are not private chat targets. */
   readonly purpose?: {
     readonly kind: "group-member" | "group-worker";
