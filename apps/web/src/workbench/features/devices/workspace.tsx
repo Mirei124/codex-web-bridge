@@ -1,3 +1,5 @@
+import { continueRemoteConfiguration } from "../pending/remote-continue";
+import { workerPendingSource } from "../pending/target";
 import { conversationStatus, pendingConversationIds } from "../../navigation/conversation-status";
 import { RemoteConversationDock } from "./dock";
 import type { RemotePaneSource } from "./pane-source";
@@ -750,6 +752,11 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                       setAgentId(id);
                       setPanel("agent");
                     }}
+                    source={workerPendingSource(origin.primaryInstanceId, origin.hostId, origin.instanceId)}
+                    responseOwner={client}
+                    focusRequests={visible && !!requestedGroup?.groupId}
+                    offline={!connected}
+                    onContinueConfiguration={(id) => continueRemoteConfiguration(client, origin, id)}
                     label={`群成员执行 ${conversation.purpose!.groupId} ${conversation.purpose!.memberId}`}
                     bridge={activityBridge}
                     conversations={snapshot.conversations}

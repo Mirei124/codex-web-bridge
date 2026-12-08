@@ -1,3 +1,4 @@
+import { primaryPendingSource } from "./pending/target";
 import { AgentPauseNotice } from "./agent-pause";
 import type { Group } from "@cwb/runtime-core";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -48,7 +49,7 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
     selected,
     onSelect,
     onDevices,
-    onAuthorizations,
+    instanceId,
     onBrowser,
     onConfigureAgent,
     state,
@@ -729,11 +730,15 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
               </details>
               <details>
                 <summary>本机执行与授权</summary>
-                <Button type="button" variant="ghost" onClick={onAuthorizations}>
-                  打开授权管理
-                </Button>
                 <ActivityPanel
                   label="本群本机执行与授权"
+                  source={instanceId ? primaryPendingSource(instanceId) : undefined}
+                  responseOwner={bridge}
+                  focusRequests={active}
+                  offline={!ready}
+                  onContinueConfiguration={async (id) => {
+                    await bridge.continueConfigurationConflict(id);
+                  }}
                   conversations={snapshot?.conversations}
                   agents={snapshot?.agents}
                   onConfigureAgent={onConfigureAgent}
@@ -745,17 +750,25 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                   bridge={bridge}
                   disabled={!ready}
                   executions={
-                    snapshot?.executions.filter((execution) =>
-                      current.deliveries.some(
-                        (delivery) =>
-                          !members.find((member) => member.id === delivery.memberId)?.remote &&
-                          delivery.executionId === execution.id,
-                      ),
+                    snapshot?.executions.filter(
+                      (execution) =>
+                        snapshot.conversations.some(
+                          (value) => value.id === execution.conversationId && value.purpose?.groupId === group.id,
+                        ) ||
+                        current.deliveries.some(
+                          (delivery) =>
+                            !members.find((member) => member.id === delivery.memberId)?.remote &&
+                            delivery.executionId === execution.id,
+                        ),
                     ) ?? []
                   }
                   requests={
-                    snapshot?.pending.filter((request) =>
-                      members.some((member) => !member.remote && member.conversationId === request.conversationId),
+                    snapshot?.pending.filter(
+                      (request) =>
+                        snapshot.conversations.some(
+                          (value) => value.id === request.conversationId && value.purpose?.groupId === group.id,
+                        ) ||
+                        members.some((member) => !member.remote && member.conversationId === request.conversationId),
                     ) ?? []
                   }
                 />

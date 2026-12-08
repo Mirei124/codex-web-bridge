@@ -1,6 +1,7 @@
+import { continueRemoteConfiguration } from "../pending/remote-continue";
+import { workerPendingSource } from "../pending/target";
+import { respondToRemoteRequest } from "../pending/remote-response";
 import { AgentPauseNotice } from "../agent-pause";
-import { knownIntentRejection } from "../../store/intent-store";
-import { randomId } from "../../random-id";
 import { assertRemoteSnapshot } from "./source-scope";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
@@ -21,7 +22,6 @@ export function RemoteConversationPane({
   active: boolean;
   controls: ReactNode;
 }) {
-  const configurationRequests = useRef(new Map<string, string>());
   const { client, registry, origin, workspace } = source;
   const liveSource = useRef(source);
   liveSource.current = source;
@@ -162,6 +162,12 @@ export function RemoteConversationPane({
       <div className="conversation-pane-content">
         <ConversationView
           readingActive={active}
+          requestSource={workerPendingSource(origin.primaryInstanceId, origin.hostId, origin.instanceId)}
+          responseOwner={client}
+          requestReady={availability.writable}
+          respondRequest={(response) =>
+            respondToRemoteRequest(registry, origin, source.label, workspace.snapshot, conversation.id, response)
+          }
           markRead={
             availability.ready
               ? (through) =>
@@ -208,39 +214,7 @@ export function RemoteConversationPane({
           offline={!availability.ready}
           canSend={active && availability.writable && !!engine?.available && bound && bindingRead}
           onContinueConfiguration={
-            active && availability.writable
-              ? async (executionId) => {
-                  const unresolved = source.client
-                    .getSnapshot()
-                    .mutations[origin.hostId]?.find(
-                      (item) =>
-                        item.instanceId === origin.instanceId &&
-                        item.target === executionId &&
-                        item.action === "continueConfiguration" &&
-                        (item.state === "sending" || item.state === "unknown"),
-                    );
-                  const requestId =
-                    configurationRequests.current.get(executionId) ?? unresolved?.requestId ?? randomId();
-                  configurationRequests.current.set(executionId, requestId);
-                  try {
-                    await source.client.mutation(
-                      { hostId: origin.hostId, instanceId: origin.instanceId },
-                      () =>
-                        source.client.bridge.continueRemoteConfigurationConflict({
-                          hostId: origin.hostId,
-                          instanceId: origin.instanceId,
-                          executionId,
-                          requestId,
-                        }),
-                      { requestId, action: "continueConfiguration" },
-                    );
-                    configurationRequests.current.delete(executionId);
-                  } catch (error) {
-                    if (knownIntentRejection(error)) configurationRequests.current.delete(executionId);
-                    throw error;
-                  }
-                }
-              : undefined
+            active && availability.writable ? (id) => continueRemoteConfiguration(client, origin, id) : undefined
           }
           canStartInOtherDirectory={active && availability.writable}
           canSteer={!!engine?.nativeSteering && !agent.manuallyPaused}

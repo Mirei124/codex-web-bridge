@@ -1,3 +1,5 @@
+import { workerPendingSource } from "../pending/target";
+import { respondToRemoteRequest } from "../pending/remote-response";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { DockPanel, DockPanelKind } from "../../layout/conversation-dock";
@@ -45,19 +47,8 @@ export function RemoteWorkspacePane({
   const actionBlocked = registry.actions.forSource(origin).some((record) => record.agentId === agent?.id);
   const bridge = useMemo(
     () => ({
-      respond: async (response: Parameters<DesktopBridge["respond"]>[0]) => {
-        const execution = snapshot.executions.find((value) => value.id === response.executionId);
-        const request = snapshot.pending.find(
-          (value) =>
-            value.executionId === response.executionId &&
-            value.requestId === response.requestId &&
-            value.attempt === response.attempt &&
-            value.nativeTurnId === response.nativeTurnId,
-        );
-        if (!execution || execution.agentId !== agent?.id || !request || request.conversationId !== conversation?.id)
-          throw beforeRemoteDispatch("原审批目标尚未读取或已变化。");
-        await registry.actions.respond(origin, source.label, execution, response);
-      },
+      respond: (response: Parameters<DesktopBridge["respond"]>[0]) =>
+        respondToRemoteRequest(registry, origin, source.label, snapshot, panel.conversationId, response),
       cancelExecution: async (id: string) => {
         const execution = snapshot.executions.find((value) => value.id === id);
         if (!execution) throw beforeRemoteDispatch("原执行目标尚未读取。");
@@ -69,7 +60,7 @@ export function RemoteWorkspacePane({
         return registry.actions.run(origin, source.label, execution, "reconcileExecution");
       },
     }),
-    [registry, origin, snapshot, source.label, agent?.id, conversation?.id],
+    [registry, origin, snapshot, source.label, panel.conversationId],
   );
   if (!conversation) return <p role="status">此设备的工作区目标尚未读取或已不可用。</p>;
   return (
@@ -93,6 +84,9 @@ export function RemoteWorkspacePane({
         activity={
           <ActivityPanel
             key={source.epoch}
+            source={workerPendingSource(origin.primaryInstanceId, origin.hostId, origin.instanceId)}
+            responseOwner={client}
+            offline={!availability.ready}
             label={`活动与审批 · ${source.label} · ${conversation.title ?? conversation.id}`}
             disabled={!active || !availability.ready || actionBlocked}
             bridge={bridge}

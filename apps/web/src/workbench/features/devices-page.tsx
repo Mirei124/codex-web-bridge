@@ -120,7 +120,11 @@ export function DevicesPage({
             setNotice("设备实例已变化，请核对目标后再打开记录。");
             return;
           }
-          if (client.getSnapshot().workspaces[selected]?.target.instanceId === requested.instanceId) {
+          const cached = client.getSnapshot().workspaces[selected];
+          if (
+            cached?.target.instanceId === requested.instanceId &&
+            (!cached.overviewOnly || remote?.phase !== "connected")
+          ) {
             setWorkspaceOpen(true);
             return;
           }
@@ -349,7 +353,7 @@ export function DevicesPage({
                     if (
                       remote?.phase !== "connected" ||
                       !remote.runtime ||
-                      workspace?.target.instanceId === remote.runtime.instanceId
+                      (workspace?.target.instanceId === remote.runtime.instanceId && !workspace.overviewOnly)
                     ) {
                       setWorkspaceOpen(true);
                       return;
@@ -539,34 +543,36 @@ export function DevicesPage({
               <p className="muted">远端需预先具备 Node、服务入口与执行引擎；应用不会自动安装。</p>
             </div>
           )}
-          {Object.entries(state.workspaces).map(([hostId, value]) => (
-            <div
-              className="remote-workspace-shell"
-              key={`${desktop.instanceId}:${hostId}:${value.target.instanceId}`}
-              hidden={register || !workspaceOpen || selected !== hostId}
-            >
-              <RemoteWorkspace
-                client={client}
-                leaveRegistration={leaveRegistration}
-                primaryInstanceId={desktop.instanceId}
-                dark={dark}
-                preparePresentation={preparePresentation}
-                executionPreferencesSources={executionPreferencesSources}
-                visible={active && !register && workspaceOpen && selected === hostId}
-                requestedGroup={requested?.hostId === hostId ? requested : undefined}
-                onSelectConversation={onSelectConversation ? (id) => onSelectConversation(hostId, id) : undefined}
-                workspace={value}
-                connected={
-                  state.states[hostId]?.phase === "connected" &&
-                  state.states[hostId]?.runtime?.instanceId === value.target.instanceId
-                }
-                connectionGeneration={state.connections[hostId] ?? 0}
-                writable={writable}
-                busy={!!state.busy[hostId]}
-                pollPaused={selected === hostId && workspaceOpen ? pausePoll : ignorePause}
-              />
-            </div>
-          ))}
+          {Object.entries(state.workspaces)
+            .filter(([hostId, value]) => !value.overviewOnly || selected === hostId)
+            .map(([hostId, value]) => (
+              <div
+                className="remote-workspace-shell"
+                key={`${desktop.instanceId}:${hostId}:${value.target.instanceId}`}
+                hidden={register || !workspaceOpen || selected !== hostId}
+              >
+                <RemoteWorkspace
+                  client={client}
+                  leaveRegistration={leaveRegistration}
+                  primaryInstanceId={desktop.instanceId}
+                  dark={dark}
+                  preparePresentation={preparePresentation}
+                  executionPreferencesSources={executionPreferencesSources}
+                  visible={active && !register && workspaceOpen && selected === hostId}
+                  requestedGroup={requested?.hostId === hostId ? requested : undefined}
+                  onSelectConversation={onSelectConversation ? (id) => onSelectConversation(hostId, id) : undefined}
+                  workspace={value}
+                  connected={
+                    state.states[hostId]?.phase === "connected" &&
+                    state.states[hostId]?.runtime?.instanceId === value.target.instanceId
+                  }
+                  connectionGeneration={state.connections[hostId] ?? 0}
+                  writable={writable}
+                  busy={!!state.busy[hostId]}
+                  pollPaused={selected === hostId && workspaceOpen ? pausePoll : ignorePause}
+                />
+              </div>
+            ))}
         </div>
       </div>
     </section>

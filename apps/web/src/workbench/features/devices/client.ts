@@ -27,8 +27,10 @@ export const knownRejection = (error: unknown) =>
 export interface DeviceWorkspace {
   target: RemoteTarget;
   snapshot: RuntimeSnapshot;
+  overviewOnly?: boolean;
   profiles: EngineConfigurationSummary[];
   bindings: Record<string, string | null>;
+  observedAt?: number;
 }
 export interface DevicesState {
   hosts: RemoteHost[];
@@ -127,6 +129,7 @@ export class DevicesClient {
   }
   private listeners = new Set<() => void>();
   private reads = new Map<string, number>();
+  private stateReads = new Map<string, number>();
   private inventoryRead = 0;
   private active = new Set<string>();
   private activeTickets = new Map<string, symbol>();
@@ -172,6 +175,24 @@ export class DevicesClient {
     } finally {
       if (this.workspaceReads.get(hostId) === pending) this.workspaceReads.delete(hostId);
     }
+  }
+
+  async refreshPendingSnapshot(target: RemoteTarget) {
+    const scope = this.sources.capture(target);
+    return this.workspaceRead(target.hostId, async () => {
+      this.sources.assert(scope, true);
+      const cached = this.value.workspaces[target.hostId];
+      const previous = cached?.target.instanceId === target.instanceId ? cached : undefined;
+      if (previous && !previous.overviewOnly && Date.now() - (previous.observedAt ?? 0) < 2800) return;
+      const result = await this.bridge.remoteSnapshot(target);
+      this.sources.assert(scope);
+      assertRemoteSnapshot(result, target);
+      if (previous && previous.snapshot.sequence >= result.snapshot.sequence) return;
+      const workspace: DeviceWorkspace = previous
+        ? { ...previous, snapshot: result.snapshot }
+        : { target, snapshot: result.snapshot, profiles: [], bindings: {}, overviewOnly: true };
+      this.update({ workspaces: { ...this.value.workspaces, [target.hostId]: workspace } });
+    });
   }
   readonly installations: ServerInstallClient;
   constructor(readonly bridge: DesktopBridge) {
@@ -245,35 +266,39 @@ export class DevicesClient {
     this.sources.observeRemote(state);
     this.update({ states: { ...this.value.states, [state.hostId]: state } });
   }
-  async inspect(hostId: string) {
+  async inspect(hostId: string, { stateOnly = false } = {}) {
     const owner = this.sources.captureOwner(),
       generation = this.value.connections[hostId] ?? 0,
       observed = this.sources.remoteEpoch(hostId);
-    const ticket = (this.reads.get(hostId) ?? 0) + 1;
-    this.reads.set(hostId, ticket);
+    const reads = stateOnly ? this.stateReads : this.reads;
+    const foreground = this.reads.get(hostId);
+    const ticket = (reads.get(hostId) ?? 0) + 1;
+    reads.set(hostId, ticket);
     const [state, operations, mutations] = await Promise.all([
       this.bridge.remoteHostState(hostId),
-      this.bridge.remoteHostOperations(hostId),
-      this.bridge.remoteRuntimeOperations({ hostId }),
+      stateOnly ? undefined : this.bridge.remoteHostOperations(hostId),
+      stateOnly ? undefined : this.bridge.remoteRuntimeOperations({ hostId }),
     ]);
     if (
       !this.sources.ownerCurrent(owner) ||
       generation !== (this.value.connections[hostId] ?? 0) ||
       this.sources.remoteEpoch(hostId) !== observed ||
-      ticket !== this.reads.get(hostId)
+      ticket !== reads.get(hostId) ||
+      (stateOnly && foreground !== this.reads.get(hostId))
     )
       return this.value.states[hostId];
     if (
       state.hostId !== hostId ||
-      operations.some((item) => item.hostId !== hostId) ||
-      mutations.some((item) => item.hostId !== hostId)
+      operations?.some((item) => item.hostId !== hostId) ||
+      mutations?.some((item) => item.hostId !== hostId)
     )
       throw new Error("设备记录返回了其他主机身份。");
     this.setState(state);
-    this.update({
-      operations: { ...this.value.operations, [hostId]: operations },
-      mutations: { ...this.value.mutations, [hostId]: mutations },
-    });
+    if (operations && mutations)
+      this.update({
+        operations: { ...this.value.operations, [hostId]: operations },
+        mutations: { ...this.value.mutations, [hostId]: mutations },
+      });
     return state;
   }
   async connect(hostId: string, password?: string) {
@@ -334,7 +359,7 @@ export class DevicesClient {
           this.update({
             workspaces: {
               ...this.value.workspaces,
-              [target.hostId]: { target, snapshot: result.snapshot, profiles, bindings },
+              [target.hostId]: { target, snapshot: result.snapshot, profiles, bindings, observedAt: Date.now() },
             },
           });
           return true;

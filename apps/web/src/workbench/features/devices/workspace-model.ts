@@ -1,3 +1,4 @@
+import { respondToRemoteRequest } from "../pending/remote-response";
 import { useConfirmedQuickStarts } from "../quick-conversation/confirmed-snapshot";
 import { RemoteResourcesAdapter } from "../resources/remote";
 import type { AgentDetailLeave, AgentDetailLeaveRef } from "../agent-detail-leave";
@@ -442,7 +443,9 @@ export function useRemoteWorkspaceModel({
   };
   const activityBridge = {
     respond: async (response: Parameters<DesktopBridge["respond"]>[0]) => {
-      await client.mutation(target, () => client.bridge.respondRemote({ ...target, requestId: randomId(), response }));
+      const execution = snapshot.executions.find((value) => value.id === response.executionId);
+      if (!execution) throw beforeRemoteDispatch("原群执行目标不可用。");
+      await respondToRemoteRequest(registry, origin, target.hostId, snapshot, execution.conversationId, response);
     },
     cancelExecution: (id: string) => checkedExecution(id, "cancel"),
     reconcileExecution: (id: string) => checkedExecution(id, "reconcile"),

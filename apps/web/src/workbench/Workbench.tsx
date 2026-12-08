@@ -8,6 +8,7 @@ import { useWorkbenchShell } from "./use-workbench-shell";
 import { WorkbenchRail } from "./workbench-rail";
 import { WorkbenchSidebar } from "./workbench-sidebar";
 import { WorkbenchContent } from "./workbench-content";
+import { PendingCenter } from "./features/pending/center";
 
 export function Workbench({
   bridge,
@@ -55,13 +56,15 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
         } as React.CSSProperties
       }
     >
-      <ResizableNavigation client={chromeClient} kind="rail" browserMode={shell.mode === "browser"}>
-        <WorkbenchRail shell={shell} bridge={bridge} clientKind={clientKind} />
-      </ResizableNavigation>
-      <ResizableNavigation client={chromeClient} kind="sidebar" browserMode={shell.mode === "browser"}>
-        <WorkbenchSidebar shell={shell} />
-      </ResizableNavigation>
-      <WorkbenchContent shell={shell} bridge={bridge} clientKind={clientKind} />
+      <PendingCenter shell={shell}>
+        <ResizableNavigation client={chromeClient} kind="rail" browserMode={shell.mode === "browser"}>
+          <WorkbenchRail shell={shell} bridge={bridge} clientKind={clientKind} />
+        </ResizableNavigation>
+        <ResizableNavigation client={chromeClient} kind="sidebar" browserMode={shell.mode === "browser"}>
+          <WorkbenchSidebar shell={shell} />
+        </ResizableNavigation>
+        <WorkbenchContent shell={shell} bridge={bridge} clientKind={clientKind} />
+      </PendingCenter>
     </div>
   );
 }

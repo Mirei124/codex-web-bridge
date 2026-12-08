@@ -7,7 +7,6 @@ import { EngineBinding } from "./engine-binding";
 import { CreateAgent } from "./create-forms";
 import { PendingRequest } from "./requests";
 import { Workbench } from "../Workbench";
-import { AuthorizationPage } from "./authorization-page";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -154,7 +153,7 @@ it("submits native multi-select and Other answers as exact q-ID string arrays an
   );
   expect(screen.getByRole("button", { name: "提交回答" })).toBeDisabled();
 });
-it("classifies native Claude approvals in the global page and displays original tool operation details", async () => {
+it("classifies native Claude approvals in their source conversation and displays original tool operation details", async () => {
   const { bridge } = makeBridge();
   const snapshot = emptySnapshot();
   snapshot.agents = [{ id: "a", engine: "claude", name: "Claude 助手" }];
@@ -173,10 +172,11 @@ it("classifies native Claude approvals in the global page and displays original 
       params: { toolName: "Write", input: { file_path: "/tmp/file.md", content: "redacted content" } },
     },
   ];
-  render(
-    <AuthorizationPage bridge={bridge} snapshot={snapshot} ready onRefresh={() => {}} onOpenConversation={() => {}} />,
-  );
-  fireEvent.click(screen.getByRole("radio", { name: "待批准" }));
+  bridge.snapshot.mockResolvedValue(snapshot);
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "待处理 1 项" }));
+  fireEvent.click(await screen.findByRole("button", { name: /原生审批.*Claude 助手/ }));
+  await screen.findByRole("region", { name: "工具操作内容" });
   expect(screen.getByRole("button", { name: "允许本次" })).toBeVisible();
   expect(screen.getByRole("region", { name: "工具操作内容" })).toHaveTextContent("/tmp/file.md");
   fireEvent.click(screen.getByRole("button", { name: "允许本次" }));

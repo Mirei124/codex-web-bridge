@@ -1,0 +1,45 @@
+.pending-center-items {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  max-height: min(55vh, 28rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.pending-center-items .semi-button {
+  width: 100%;
+  min-height: 3rem;
+  padding: 6px 8px;
+  justify-content: flex-start;
+}
+
+.pending-center-items .semi-button-content {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.conversation-native-requests {
+  max-height: min(36vh, 21rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 0 0 auto;
+  padding-inline: 12px;
+}
+
+.request-block:focus-visible,
+.pending-configuration:focus-visible {
+  outline: 2px solid var(--semi-color-primary);
+  outline-offset: -2px;
+}
+.workbench-pending-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  padding: 2px 12px;
+  border-block-end: 1px solid var(--semi-color-border);
+}

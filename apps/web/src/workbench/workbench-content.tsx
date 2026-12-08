@@ -1,3 +1,4 @@
+import { PendingCenterButton, usePendingCenter } from "./features/pending/center";
 import { hasLocalSkillDirectoryAccess } from "@cwb/desktop-contracts";
 import { ExecutionOptionsArchives } from "./features/execution-preferences/archives";
 import {
@@ -38,10 +39,6 @@ const PrimaryDock = routePage(async () => {
 const AgentConfiguration = routePage(async () => {
   const module = await import("./features/agent-configuration");
   return { default: module.ConnectedAgentConfiguration };
-});
-const AuthorizationPage = routePage(async () => {
-  const module = await import("./features/authorization-page");
-  return { default: module.AuthorizationPage };
 });
 const BrowserPage = routePage(async () => {
   const module = await import("./features/browser/page");
@@ -180,12 +177,16 @@ export function WorkbenchContent({
     refresh,
     ready,
   } = shell;
+  const pendingCenter = usePendingCenter();
   const homeDraftKey = homeAgent && `private:${homeAgent.id}`;
-  const { quickClient, preferencesClient, projectClient, engineConfigurationsClient, devicesClient } =
-    useWorkbenchClients();
-  const devices = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
+  const { quickClient, preferencesClient, projectClient, engineConfigurationsClient } = useWorkbenchClients();
   return (
     <main className="workspace-body">
+      {pendingCenter.count > 0 && (
+        <header className="workbench-pending-toolbar" aria-label="工作台顶栏">
+          <PendingCenterButton />
+        </header>
+      )}
       <ExecutionOptionsArchives />
       <PrimaryDock shell={shell} bridge={bridge} />
       {navigationError && (
@@ -236,11 +237,11 @@ export function WorkbenchContent({
         onDevices={(hostId, conversationId, _groupName, groupId) => {
           navigate({ kind: "devices", ...context, hostId, remoteConversationId: conversationId, groupId });
         }}
-        onAuthorizations={() => page("authorizations")}
         onConfigureAgent={(agentId, hostId) => {
           if (hostId) navigate({ kind: "devices", hostId, remoteAgentId: agentId });
           else navigate({ kind: "agent-configuration", agentId });
         }}
+        instanceId={desktop.instanceId}
         onBrowser={(agentId) => {
           navigate({ kind: "browser", ...context, browserAgentId: agentId });
         }}
@@ -291,10 +292,10 @@ export function WorkbenchContent({
           requestedAgent={browserAgent}
           onSelectAgent={(browserAgentId) => navigate({ kind: "browser", ...context, browserAgentId })}
           ready={ready}
-          onAuthorizations={() => page("authorizations")}
+          onPending={pendingCenter.count ? pendingCenter.open : undefined}
           onSource={(id) => {
             const value = snapshot?.conversations.find((item) => item.id === id);
-            if (value?.purpose?.kind === "group-member") {
+            if (value?.purpose) {
               navigate({ kind: "groups", ...context, groupId: value.purpose.groupId });
             } else if (value && !value.purpose) {
               openConversation(value);
@@ -366,35 +367,6 @@ export function WorkbenchContent({
               ? (id) => bridge.openSkillFolder(id)
               : undefined
           }
-        />
-      ) : mode === "authorizations" && snapshot ? (
-        <AuthorizationPage
-          remoteConflicts={Object.values(devices.workspaces).flatMap(({ target, snapshot }) =>
-            snapshot.executions
-              .filter((item) => item.status === "configuration-blocked")
-              .map((item) => ({
-                id: `${target.hostId}:${item.id}`,
-                label: `${devices.hosts.find((host) => host.id === target.hostId)?.name ?? target.hostId} · ${item.input}`,
-                open: () =>
-                  navigate({ kind: "devices", hostId: target.hostId, remoteConversationId: item.conversationId }),
-              })),
-          )}
-          bridge={bridge}
-          snapshot={snapshot}
-          ready={ready}
-          onRefresh={() => void refresh()}
-          onOpenConversation={(conversationId) => {
-            const value = snapshot.conversations.find((item) => item.id === conversationId);
-            if (value?.purpose) {
-              if (value.purpose.kind === "group-member") {
-                navigate({ kind: "groups", ...context, groupId: value.purpose.groupId });
-              }
-              return;
-            }
-            if (value) {
-              openConversation(value);
-            }
-          }}
         />
       ) : mode === "agent-configuration" && agent ? (
         <AgentConfiguration

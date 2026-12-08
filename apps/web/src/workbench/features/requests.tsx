@@ -7,7 +7,11 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { useAction } from "../use-workbench";
 import { requestKind } from "./request-kind";
-import { executionLabels } from "./conversation";
+import { executionLabels } from "./execution-labels";
+import { useRequestResponse } from "./pending/response-guard";
+import { usePendingFocus } from "./pending/focus";
+import { requestKey, type PendingLocation } from "./pending/target";
+import { ConfigurationConflictCard } from "./pending/conflict-card";
 
 interface Question {
   id: string;
@@ -43,20 +47,36 @@ export function PendingRequest({
   bridge,
   request,
   disabled = false,
+  agent,
+  conversation,
+  source,
+  responseOwner,
+  focusRequest = true,
+  offline = false,
 }: {
   bridge: Pick<DesktopBridge, "respond">;
   request: StoredPendingRequest;
   disabled?: boolean;
+  agent?: Agent;
+  conversation?: Conversation;
+  source?: string;
+  responseOwner?: object;
+  focusRequest?: boolean;
+  offline?: boolean;
 }) {
   const { run, busy, error } = useAction();
   const formId = useId();
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [custom, setCustom] = useState<Record<string, boolean>>({});
   const [other, setOther] = useState<Record<string, string>>({});
-  const [locallySubmitted, setSubmitted] = useState(false);
-  const [responseUnknown, setResponseUnknown] = useState(false);
+  const key = requestKey(request);
+  const response = useRequestResponse(responseOwner, source, key);
+  const location: PendingLocation | undefined = source ? { source, conversationId: request.conversationId } : undefined;
+  const card = usePendingFocus(location, key, focusRequest);
+  const locallySubmitted = response.state === "submitted" || response.state === "unknown";
+  const responseUnknown = response.state === "unknown";
   const submitted =
-    locallySubmitted || request.state !== "pending" || request.attempt === undefined || !request.nativeTurnId;
+    !!response.state || request.state !== "pending" || request.attempt === undefined || !request.nativeTurnId;
   const params =
     request.params && typeof request.params === "object" ? (request.params as Record<string, unknown>) : {};
   const questions = parseQuestions(params, request.engine === "claude" || request.method === "user.questions");
@@ -71,26 +91,27 @@ export function PendingRequest({
     typeof network?.host === "string"
       ? `${typeof network.protocol === "string" ? network.protocol + "://" : ""}${network.host}${typeof network.port === "number" || typeof network.port === "string" ? ":" + network.port : ""}`
       : undefined;
-  const submit = async (response: Parameters<DesktopBridge["respond"]>[0]) => {
-    try {
-      await bridge.respond(response);
-      setSubmitted(true);
-    } catch (failure) {
-      const status = failure && typeof failure === "object" && "statusCode" in failure ? failure.statusCode : undefined;
-      if (!(typeof status === "number" && status >= 400 && status < 500)) {
-        setSubmitted(true);
-        setResponseUnknown(true);
-      }
-      throw failure;
-    }
+  const submit = (value: Parameters<DesktopBridge["respond"]>[0]) => {
+    if (submitted || disabled || busy) return Promise.resolve();
+    return response.submit(() => bridge.respond(value));
   };
   const isApproval = requestKind(request) === "approval";
+  const operation =
+    request.method === "item/commandExecution/requestApproval"
+      ? "执行命令"
+      : request.method === "item/fileChange/requestApproval"
+        ? "变更文件"
+        : typeof params.toolName === "string"
+          ? params.toolName
+          : request.method === "mcpServer/elicitation/request"
+            ? "MCP 调用"
+            : undefined;
   return (
-    <section className="request-block">
+    <section className="request-block" ref={card} tabIndex={-1} data-pending-target={key}>
       <h3>
         {request.state === "unknown" || responseUnknown
           ? "请求需要重新核对"
-          : request.state === "responding"
+          : request.state === "responding" || response.state === "sending"
             ? "正在发送回答"
             : request.state === "submitted" || locallySubmitted
               ? "等待原生确认"
@@ -98,8 +119,16 @@ export function PendingRequest({
                 ? "等待你的批准"
                 : "需要你的回答"}
       </h3>
-      {request.engine === "claude" && typeof params.toolName === "string" && (
-        <p className="field-hint">Claude 工具：{params.toolName}</p>
+      {agent && <p className="field-hint">Agent · {agent.name ?? agent.id}</p>}
+      {operation && <p className="field-hint">操作 · {operation}</p>}
+      {typeof params.cwd !== "string" && conversation && <p className="field-hint">工作目录：{conversation.cwd}</p>}
+      {offline && <p className="field-hint">执行设备离线，保留原请求待核对。</p>}
+      {isApproval && <p className="field-hint">允许范围 · 当前原生调用</p>}
+      {typeof params.path === "string" && <p className="field-hint">操作对象 · {params.path}</p>}
+      {params.changes != null && typeof params.changes === "object" && (
+        <pre className="command-preview" role="region" aria-label="文件变更内容">
+          {JSON.stringify(params.changes, null, 2)}
+        </pre>
       )}
       {request.engine === "claude" && isApproval && params.input != null && typeof params.input === "object" && (
         <pre className="command-preview" role="region" aria-label="工具操作内容">
@@ -393,6 +422,11 @@ export function ActivityPanel({
   canReconcileFor,
   disabled = false,
   label = "Agent 动态",
+  source,
+  responseOwner,
+  focusRequests = false,
+  offline = false,
+  onContinueConfiguration,
 }: {
   bridge: Pick<DesktopBridge, "respond" | "cancelExecution" | "reconcileExecution">;
   canReconcile?: boolean;
@@ -404,6 +438,11 @@ export function ActivityPanel({
   agents?: readonly Agent[];
   onConfigureAgent?: (agentId: string) => void;
   requests: StoredPendingRequest[];
+  source?: string;
+  responseOwner?: object;
+  focusRequests?: boolean;
+  offline?: boolean;
+  onContinueConfiguration?: (id: string) => Promise<void>;
 }) {
   const { run, busy, error } = useAction();
   const [notice, setNotice] = useState<string>();
@@ -426,14 +465,38 @@ export function ActivityPanel({
         <span>{requests.length ? `${requests.length} 个请求` : "暂无待处理请求"}</span>
       </header>
       <div className="activity-scroll">
-        {requests.map((request) => (
-          <PendingRequest
-            key={`${request.executionId}-${request.attempt}-${request.nativeTurnId}-${typeof request.requestId}-${request.requestId}`}
-            bridge={bridge}
-            request={request}
-            disabled={disabled}
-          />
-        ))}
+        {requests
+          .filter((request) => request.state !== "resolved")
+          .map((request) => {
+            const conversation = conversations.find((value) => value.id === request.conversationId);
+            return (
+              <PendingRequest
+                key={requestKey(request)}
+                bridge={bridge}
+                request={request}
+                disabled={disabled}
+                source={source}
+                responseOwner={responseOwner}
+                agent={agents.find((value) => value.id === conversation?.agentId)}
+                conversation={conversation}
+                focusRequest={focusRequests}
+                offline={offline}
+              />
+            );
+          })}
+        {focusRequests &&
+          executions
+            .filter((execution) => execution.status === "configuration-blocked")
+            .map((execution) => (
+              <ConfigurationConflictCard
+                key={execution.id}
+                execution={execution}
+                source={source}
+                active
+                offline={offline}
+                onContinue={disabled ? undefined : onContinueConfiguration}
+              />
+            ))}
         <section className="execution-panel">
           <h3>执行状态</h3>
           {unfinished.length === 0 ? (

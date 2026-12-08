@@ -40,7 +40,7 @@ export function useGroupsModel({
   selected,
   onSelect,
   onDevices,
-  onAuthorizations,
+  instanceId,
   onBrowser,
   onConfigureAgent,
 }: {
@@ -53,7 +53,7 @@ export function useGroupsModel({
   selected?: string;
   onSelect: (id: string | undefined) => void;
   onDevices: (hostId?: string, conversationId?: string, groupName?: string, groupId?: string) => void;
-  onAuthorizations: () => void;
+  instanceId?: string;
   onBrowser?: (agentId: string) => void;
   onConfigureAgent?: (agentId: string, hostId?: string) => void;
 }) {
@@ -206,7 +206,7 @@ export function useGroupsModel({
     selected,
     onSelect,
     onDevices,
-    onAuthorizations,
+    instanceId,
     onBrowser,
     onConfigureAgent,
     state,

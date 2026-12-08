@@ -66,7 +66,7 @@ it("protects address drafts and IME while binding submitted URL to its original 
       requestedAgent="a"
       ready
       onSource={() => {}}
-      onAuthorizations={() => {}}
+      onPending={() => {}}
     />,
   );
   const input = screen.getByLabelText("网页地址");
@@ -103,9 +103,9 @@ it("protects address drafts and IME while binding submitted URL to its original 
   );
   expect(input).toHaveValue("https://example.com/草稿");
 });
-it("waits for confirmed hidden before opening authorization or a replacement agent picker", async () => {
+it("opens the shared pending center without leaving the native browser route", async () => {
   const f = fixture(),
-    onAuthorizations = vi.fn();
+    onPending = vi.fn();
   render(
     <BrowserPage
       nativeControl
@@ -114,16 +114,14 @@ it("waits for confirmed hidden before opening authorization or a replacement age
       requestedAgent="a"
       ready
       onSource={() => {}}
-      onAuthorizations={onAuthorizations}
+      onPending={onPending}
     />,
   );
   await waitFor(() => expect(f.client.getSnapshot().visible).toBe(true));
-  const pending = deferred<void>();
-  f.bridge.cancelBrowserPanel.mockReturnValueOnce(pending.promise);
-  fireEvent.click(screen.getByRole("button", { name: "授权管理" }));
-  expect(onAuthorizations).not.toHaveBeenCalled();
-  pending.resolve();
-  await waitFor(() => expect(onAuthorizations).toHaveBeenCalledOnce());
+  const cancelCount = f.bridge.cancelBrowserPanel.mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: "查看待处理" }));
+  expect(onPending).toHaveBeenCalledOnce();
+  expect(f.bridge.cancelBrowserPanel).toHaveBeenCalledTimes(cancelCount);
 });
 it("shows empty existing-page state and permits confirmed stopped takeover completion", async () => {
   const f = fixture();
@@ -147,7 +145,7 @@ it("shows empty existing-page state and permits confirmed stopped takeover compl
       requestedAgent="a"
       ready
       onSource={() => {}}
-      onAuthorizations={() => {}}
+      onPending={() => {}}
     />,
   );
   await waitFor(() => expect(screen.getByRole("button", { name: "完成接管" })).not.toBeDisabled());
@@ -230,7 +228,7 @@ it("labels an existing idle page as idle and hides a previous source's cancelled
       requestedAgent="a"
       ready
       onSource={() => {}}
-      onAuthorizations={() => {}}
+      onPending={() => {}}
     />,
   );
   await waitFor(() => expect(screen.getByText("空闲")).toBeInTheDocument());
@@ -246,7 +244,7 @@ it("restores a cached real URL when the same Agent browser is remounted from ano
     ready: true,
     nativeControl: true,
     onSource: () => {},
-    onAuthorizations: () => {},
+    onPending: () => {},
   };
   const first = render(<BrowserPage {...props} />);
   await waitFor(() => expect(screen.getByLabelText("网页地址")).toHaveValue("https://example.com/old"));
@@ -276,7 +274,7 @@ it("requires explicit checkbox and submission for closed-page review and never c
       requestedAgent="a"
       ready
       onSource={() => {}}
-      onAuthorizations={() => {}}
+      onPending={() => {}}
     />,
   );
   const button = await screen.findByRole("button", { name: "已人工核对，解除限制" });
@@ -313,7 +311,7 @@ it("shows readonly browser status and pending records without metadata, native p
       ready
       requestedAgent="a"
       onSource={onSource}
-      onAuthorizations={() => {}}
+      onPending={() => {}}
     />,
   );
   await screen.findByText("click · unknown · unknown");
@@ -348,7 +346,7 @@ it("hides the old native panel when control is lost and switches to status witho
     ready: true,
     requestedAgent: "a",
     onSource: () => {},
-    onAuthorizations: () => {},
+    onPending: () => {},
   };
   const view = render(<BrowserPage {...props} nativeControl />);
   await waitFor(() => expect(f.client.getSnapshot().visible).toBe(true));
@@ -417,7 +415,7 @@ it("discovers background tabs and permits explicit tab actions only during human
       requestedAgent="a"
       ready
       onSource={() => {}}
-      onAuthorizations={() => {}}
+      onPending={() => {}}
     />,
   );
   const popup = await screen.findByRole("button", { name: "Login <script>" });
@@ -478,7 +476,7 @@ it("offers idle manual browsing and an accurate independent end action without a
       requestedAgent="a"
       ready
       onSource={() => {}}
-      onAuthorizations={() => {}}
+      onPending={() => {}}
     />,
   );
   fireEvent.click(await screen.findByRole("button", { name: "手动浏览" }));
@@ -525,7 +523,7 @@ it("shows independent manual state to readonly clients without native/manual act
       requestedAgent="a"
       ready
       onSource={() => {}}
-      onAuthorizations={() => {}}
+      onPending={() => {}}
     />,
   );
   expect(await screen.findByText("手动浏览中")).toBeInTheDocument();

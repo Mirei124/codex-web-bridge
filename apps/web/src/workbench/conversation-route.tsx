@@ -1,3 +1,4 @@
+import { primaryPendingSource } from "./features/pending/target";
 import { AgentPauseNotice } from "./features/agent-pause";
 import { knownIntentRejection } from "./store/intent-store";
 import { ConversationExecutionOptions, useExecutionOptions } from "./features/execution-preferences/control";
@@ -113,6 +114,10 @@ export function PrimaryConversationPane({
       <div className="conversation-pane-content">
         <ConversationView
           readingActive={active}
+          requestSource={primaryPendingSource(instanceId)}
+          responseOwner={bridge}
+          requestReady={ready}
+          respondRequest={(response) => conversationPanes.runPrimary(instanceId, () => bridge.respond(response))}
           markRead={
             ready
               ? (through) =>

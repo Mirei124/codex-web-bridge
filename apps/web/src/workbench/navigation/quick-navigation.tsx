@@ -13,7 +13,6 @@ import "./quick-navigation.css";
 
 export const workbenchPages = [
   ["browser", "浏览器"],
-  ["authorizations", "授权管理"],
   ["cron", "计划任务"],
   ["groups", "群聊"],
   ["knowledge", "知识库"],
@@ -196,7 +195,7 @@ export function QuickNavigation({
   const filter = (isCommand ? input.slice(1).trim() : input).toLocaleLowerCase();
   const results = isCommand
     ? [...workbenchPages, ...(clientKind === "electron" ? [["local-server", "本机服务"] as const] : [])]
-        .filter(([kind]) => kind !== "authorizations" && (kind !== "browser" || shell.ready))
+        .filter(([kind]) => kind !== "browser" || shell.ready)
         .map(([kind, title]) => ({
           key: kind,
           title: `打开${title}`,

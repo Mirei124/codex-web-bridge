@@ -5,7 +5,6 @@ export const plainKinds = [
   "preferences",
   "local-server",
   "create-agent",
-  "authorizations",
   "resources",
   "knowledge",
   "cron",
@@ -92,6 +91,7 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
     if (!allowed.includes(key) || key in values || !identifier(value)) return undefined;
     values[key] = value;
   }
+  if (kind === "authorizations") return { kind: "welcome" };
   if (kind === "conversation" && !values.conversationId) return undefined;
   if (kind === "directory-conversation" && !values.draftId) return undefined;
   if (["project", "project-conversation"].includes(kind) && !values.projectId) return undefined;

@@ -1,0 +1,79 @@
+import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
+import type { WorkbenchRoute } from "../../navigation/routes";
+import { requestKind } from "../request-kind";
+import { conflictKey, requestKey, type PendingFocus } from "./target";
+
+export interface PendingItem extends PendingFocus {
+  readonly route: WorkbenchRoute;
+  readonly title: string;
+  readonly conversation: string;
+  readonly agent: string;
+  readonly device: string;
+  readonly offline: boolean;
+  readonly state: string;
+  readonly detail: string;
+}
+
+export function devicePendingItems(
+  snapshot: RuntimeSnapshot,
+  source: string,
+  device: string,
+  offline: boolean,
+  target?: { hostId: string; instanceId: string },
+): PendingItem[] {
+  const item = (conversationId: string, key: string, title: string, state: string, detail: string): PendingItem[] => {
+    const conversation = snapshot.conversations.find((value) => value.id === conversationId);
+    if (!conversation) return [];
+    const groupId = conversation.purpose?.groupId;
+    return [
+      {
+        key,
+        source,
+        conversationId,
+        title,
+        state,
+        detail,
+        device,
+        offline,
+        agent: snapshot.agents.find((value) => value.id === conversation.agentId)?.name ?? conversation.agentId,
+        conversation: conversation.title ?? (groupId ? "群成员执行" : "会话"),
+        route: target
+          ? {
+              kind: "devices",
+              hostId: target.hostId,
+              remoteInstanceId: target.instanceId,
+              remoteConversationId: conversationId,
+              ...(groupId ? { groupId } : {}),
+            }
+          : groupId
+            ? { kind: "groups", groupId }
+            : { kind: "conversation", conversationId },
+      },
+    ];
+  };
+  return [
+    ...snapshot.pending
+      .filter((value) => value.state !== "resolved")
+      .flatMap((request) => {
+        const title =
+          requestKind(request) === "approval" ? "原生审批" : requestKind(request) === "input" ? "原生提问" : "原生请求";
+        const state =
+          request.state === "unknown" || request.attempt === undefined || !request.nativeTurnId
+            ? "待核对"
+            : request.state === "pending"
+              ? "待处理"
+              : "已发送待确认";
+        const params =
+          request.params && typeof request.params === "object" ? (request.params as Record<string, unknown>) : {};
+        const question = Array.isArray(params.questions) ? params.questions[0]?.question : undefined;
+        const detail =
+          [params.command, params.toolName, params.path, question, params.message, request.method].find(
+            (value): value is string => typeof value === "string" && !!value.trim(),
+          ) ?? "";
+        return item(request.conversationId, requestKey(request), title, state, detail);
+      }),
+    ...snapshot.executions
+      .filter((value) => value.status === "configuration-blocked")
+      .flatMap((value) => item(value.conversationId, conflictKey(value.id), "启动配置冲突", "待修正", value.input)),
+  ];
+}

@@ -32,7 +32,7 @@ interface BrowserPageProps {
   nativeControl: boolean;
   onSource: (conversationId: string) => void;
   onSelectAgent?: (agentId: string) => void;
-  onAuthorizations: () => void;
+  onPending?: () => void;
 }
 export function BrowserPage(props: BrowserPageProps) {
   return props.nativeControl ? <NativeBrowserPage {...props} /> : <ReadonlyBrowserPage {...props} />;
@@ -47,7 +47,7 @@ function NativeBrowserPage({
   requestedAgent,
   ready,
   onSource,
-  onAuthorizations,
+  onPending,
   onSelectAgent,
 }: BrowserPageProps) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
@@ -453,9 +453,11 @@ function NativeBrowserPage({
           >
             回原任务
           </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => void leave(onAuthorizations)}>
-            授权管理
-          </Button>
+          {onPending && (
+            <Button type="button" size="sm" variant="ghost" onClick={onPending}>
+              查看待处理
+            </Button>
+          )}
           {dirty && (
             <Button
               type="button"
@@ -620,7 +622,7 @@ function ReadonlyBrowserPage({
   onSelectAgent,
   ready,
   onSource,
-  onAuthorizations,
+  onPending,
 }: BrowserPageProps) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [agentId, setAgentId] = useState(requestedAgent ?? snapshot?.agents[0]?.id ?? "");
@@ -715,9 +717,11 @@ function ReadonlyBrowserPage({
             >
               回原任务
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={onAuthorizations}>
-              授权管理
-            </Button>
+            {onPending && (
+              <Button type="button" size="sm" variant="ghost" onClick={onPending}>
+                查看待处理
+              </Button>
+            )}
           </div>
           {page && !page.available && <p className="muted">浏览器提供者当前不可用；此处不会自动连接或恢复旧租约。</p>}
           {page?.state.stopProof && <p className="muted">原浏览器已确认关闭。</p>}

@@ -83,7 +83,6 @@ function setup(initial: string | null = "g", onBrowser?: (agentId: string) => vo
           selected={selected}
           onSelect={onSelect}
           onDevices={onDevices}
-          onAuthorizations={() => {}}
           onBrowser={onBrowser}
         />
       </>

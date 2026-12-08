@@ -211,7 +211,6 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                       "groups",
                       "devices",
                       "resources",
-                      "authorizations",
                       "knowledge",
                       "cron",
                       "engine-configurations",

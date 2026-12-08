@@ -3,6 +3,9 @@ import type { ConversationPaneClient } from "./conversation/pane-client";
 import { ConversationIntentStatus } from "./conversation/intent-status";
 import { WorkbenchIcon } from "../components/workbench-icon";
 import { ConversationTranscript } from "./messages/transcript";
+import { PendingRequest } from "./requests";
+import { requestKey } from "./pending/target";
+import { ConfigurationConflictCard } from "./pending/conflict-card";
 import { TraceTimeline, useConversationTraces } from "./traces/view";
 import type { TraceSource } from "./traces/client";
 import { randomId } from "../random-id";
@@ -34,6 +37,10 @@ export function ConversationView({
   accessibleName,
   readingActive = true,
   markRead,
+  requestSource,
+  responseOwner,
+  respondRequest,
+  requestReady = true,
   executionOptionsBlocked = false,
   steering = [],
   onStartInOtherDirectory,
@@ -64,6 +71,10 @@ export function ConversationView({
   accessibleName?: string;
   readingActive?: boolean;
   markRead?(through: number): Promise<void>;
+  requestSource?: string;
+  responseOwner?: object;
+  respondRequest?: DesktopBridge["respond"];
+  requestReady?: boolean;
   executionOptionsControl?: ReactNode;
   executionOptionsBlocked?: boolean;
   steering?: StoredSteering[];
@@ -114,7 +125,6 @@ export function ConversationView({
   }, [sendErrorResetKey, clearError]);
   const blocked = agentBlocked;
   const directoryAction = useAction();
-  const configurationAction = useAction();
   const steerAction = useAction();
   const [localSteer, setLocalSteer] = useState<{ id: string; input: string }>();
   const unconfirmedSteer = steeringDraft ? steeringDraft.value : localSteer;
@@ -154,21 +164,35 @@ export function ConversationView({
       {executions
         .filter((item) => item.status === "configuration-blocked")
         .map((item) => (
-          <div key={item.id} className="connection-banner">
-            <p role="status">消息尚未开始，等待修正配置。{item.error}</p>
-            <p>{item.input}</p>
-            <Button
-              type="button"
-              disabled={!onContinueConfiguration || configurationAction.busy}
-              onClick={() =>
-                onContinueConfiguration && void configurationAction.run(() => onContinueConfiguration(item.id))
-              }
-            >
-              修正后继续原消息
-            </Button>
-          </div>
+          <ConfigurationConflictCard
+            key={item.id}
+            execution={item}
+            source={requestSource}
+            active={readingActive}
+            offline={offline}
+            onContinue={onContinueConfiguration}
+          />
         ))}
-      {configurationAction.error && <p role="alert">{configurationAction.error}</p>}
+      {respondRequest && pending.some((request) => request.state !== "resolved") && (
+        <section className="conversation-native-requests" aria-label="本会话待处理请求">
+          {pending
+            .filter((request) => request.state !== "resolved")
+            .map((request) => (
+              <PendingRequest
+                key={requestKey(request)}
+                bridge={{ respond: respondRequest }}
+                request={request}
+                disabled={!readingActive || !requestReady || offline}
+                agent={agent}
+                conversation={conversation}
+                source={requestSource}
+                responseOwner={responseOwner}
+                focusRequest={readingActive}
+                offline={offline}
+              />
+            ))}
+        </section>
+      )}
       {intentClient && <ConversationIntentStatus client={intentClient} />}
       {!intentClient && unconfirmedSteer && (
         <div role="alert" className="form-error">

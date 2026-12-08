@@ -439,7 +439,8 @@ it("shows separate CLI and model status on the real device details before openin
   const workerSummary = within(screen.getByRole("region", { name: "引擎配置与模型测试" }));
   expect(workerSummary.queryByText(/primary-model/)).not.toBeInTheDocument();
   expect(bridge.remoteEngineConfigurations).toHaveBeenCalledWith(target);
-  expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
+  expect(bridge.remoteAgentEngineConfiguration).not.toHaveBeenCalled();
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
 
   const form = within(screen.getByRole("form", { name: "Codex 程序设置" }));
   fireEvent.click(form.getByRole("button", { name: "重新检测" }));

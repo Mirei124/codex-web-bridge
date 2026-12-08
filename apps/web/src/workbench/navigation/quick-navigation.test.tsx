@@ -109,7 +109,7 @@ it("loads connected Worker records in all-device search and opens exact cached e
   let dialog = await palette();
   search(dialog, "远端");
   expect(dialog.queryByRole("button", { name: /远端会话/ })).not.toBeInTheDocument();
-  expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
   fireEvent.change(dialog.getByLabelText("搜索设备"), { target: { value: "all" } });
   const result = await dialog.findByRole("button", { name: /远端会话.*测试设备/ });
   expect(bridge.remoteSnapshot).toHaveBeenCalledWith(target);

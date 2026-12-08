@@ -48,9 +48,7 @@ export async function resolveRoute(
           !result.snapshot.conversations.some(
             (value) =>
               value.id === route.remoteConversationId &&
-              (route.groupId
-                ? value.purpose?.kind === "group-member" && value.purpose.groupId === route.groupId
-                : !value.purpose),
+              (route.groupId ? value.purpose?.groupId === route.groupId : !value.purpose),
           )
         )
           return undefined;

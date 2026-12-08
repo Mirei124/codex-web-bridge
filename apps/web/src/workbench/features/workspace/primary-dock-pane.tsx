@@ -1,3 +1,4 @@
+import { primaryPendingSource } from "../pending/target";
 import { useEffect, useMemo } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { WorkbenchShell } from "../../use-workbench-shell";
@@ -65,6 +66,10 @@ export function PrimaryWorkspacePane({
         activity={
           <ActivityPanel
             bridge={activityBridge}
+            source={primaryPendingSource(instanceId)}
+            responseOwner={bridge}
+            disabled={!ready}
+            offline={!ready}
             conversations={snapshot?.conversations}
             agents={snapshot?.agents}
             onConfigureAgent={(agentId) => shell.navigate({ kind: "agent-configuration", agentId })}

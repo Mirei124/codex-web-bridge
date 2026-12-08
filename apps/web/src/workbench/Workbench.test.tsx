@@ -495,9 +495,9 @@ it("surfaces a configuration conflict in pending work and resumes the original e
     status: "queued",
   }));
   render(<Workbench bridge={bridge} />);
-  fireEvent.click(await screen.findByRole("button", { name: /授权管理/ }));
-  expect(await screen.findByText("待修正配置 · original queued text")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "打开原会话" }));
+  fireEvent.click(await screen.findByRole("button", { name: "待处理 1 项" }));
+  fireEvent.click(await screen.findByRole("button", { name: /启动配置冲突/ }));
+  expect(await screen.findByText(/等待修正配置.*model needs change/)).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: "修正后继续原消息" }));
   await waitFor(() => expect(bridge.continueConfigurationConflict).toHaveBeenCalledExactlyOnceWith("original"));
   expect(bridge.sendMessage).not.toHaveBeenCalled();
