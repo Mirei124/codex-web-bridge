@@ -21,6 +21,20 @@ export abstract class ConversationOptionsApiClient extends TraceApiClient {
   conversationStartReceipt(id: string): ReturnType<DesktopBridge["conversationStartReceipt"]> {
     return this.call("GET", `/conversation-starts/${encodeURIComponent(id)}`);
   }
+  moveConversationProject(input: Parameters<DesktopBridge["moveConversationProject"]>[0]): Promise<Conversation> {
+    const { conversationId, ...body } = input;
+    return this.call("POST", `/conversations/${encodeURIComponent(conversationId)}/project`, body);
+  }
+  moveRemoteConversationProject(
+    input: Parameters<DesktopBridge["moveRemoteConversationProject"]>[0],
+  ): ReturnType<DesktopBridge["moveRemoteConversationProject"]> {
+    const { hostId, conversationId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/conversations/${encodeURIComponent(conversationId)}/project`,
+      body,
+    );
+  }
   renameConversation(input: Parameters<DesktopBridge["renameConversation"]>[0]): Promise<Conversation> {
     const { conversationId, ...body } = input;
     return this.call("POST", `/conversations/${encodeURIComponent(conversationId)}/title`, body);

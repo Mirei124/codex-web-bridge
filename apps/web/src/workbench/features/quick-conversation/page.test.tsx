@@ -425,3 +425,43 @@ it("keeps an archived default Agent's homepage draft editable and permits select
     ),
   );
 });
+
+it("preserves a project draft when it is archived and still sends it with the original project", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const { bridge, snapshot, emit } = setup();
+  const project = {
+    id: "retiring",
+    name: "Project to archive",
+    cwd: "/project/original",
+    archived: false,
+    revision: 1,
+  };
+  snapshot.projects = [project];
+  bridge.projects.mockResolvedValue([project]);
+  const delayed = deferred<ConversationStartReceipt>();
+  bridge.startConversation.mockReturnValueOnce(delayed.promise);
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: project.name }));
+  fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
+  const first = await screen.findByLabelText("第一条消息");
+  fireEvent.change(first, { target: { value: "draft made before archive" } });
+  act(() =>
+    emit({ sequence: 1, event: { type: "project.updated", project: { ...project, archived: true, revision: 2 } } }),
+  );
+  expect(await screen.findByText("Project to archive · 已归档")).toBeVisible();
+  expect(first).toHaveValue("draft made before archive");
+  const profile = snapshot.agents[0]!;
+  act(() => emit({ sequence: 2, event: { type: "agent.updated", agent: { ...profile, archived: true } } }));
+  expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  expect(first).toHaveValue("draft made before archive");
+  act(() => emit({ sequence: 3, event: { type: "agent.updated", agent: profile } }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
+  expect(bridge.startConversation).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      projectId: project.id,
+      input: "draft made before archive",
+    }),
+  );
+  delayed.resolve(receipt(bridge.startConversation.mock.calls[0][0]));
+});

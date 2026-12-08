@@ -84,6 +84,7 @@ export type RemoteAction =
   | "saveExecutionPreferences"
   | "startConversation"
   | "renameConversation"
+  | "moveConversationProject"
   | "saveWorkbenchPreferences"
   | "createConversation"
   | "changeDirectory"

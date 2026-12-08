@@ -177,6 +177,7 @@ export const remoteActions = [
   "bindEngineConfiguration",
   "saveExecutionPreferences",
   "startConversation",
+  "moveConversationProject",
   "renameConversation",
   "saveWorkbenchPreferences",
   "createConversation",

@@ -117,6 +117,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     saveConversationExecutionPreferences: (...args) => unwrap(wire.saveConversationExecutionPreferences(...args)),
     executionPreferencesReceipt: (...args) => unwrap(wire.executionPreferencesReceipt(...args)),
     conversationStartReceipt: (...args) => unwrap(wire.conversationStartReceipt(...args)),
+    moveConversationProject: (...args) => unwrap(wire.moveConversationProject(...args)),
     renameConversation: (...args) => unwrap(wire.renameConversation(...args)),
     workbenchPreferences: (...args) => unwrap(wire.workbenchPreferences(...args)),
     saveWorkbenchPreferences: (...args) => unwrap(wire.saveWorkbenchPreferences(...args)),

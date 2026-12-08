@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Conversation, Project, ProjectMutation } from "@cwb/runtime-core";
 import { makeBridge, emptySnapshot, deferred, flush } from "../../test-bridge";
 import { ProjectClient } from "./client";
@@ -235,4 +235,102 @@ it("allows name editing while picking but prevents form submission until the dir
   pending.resolve("/tmp/new");
   await waitFor(() => expect(screen.getByLabelText("默认工作目录")).toHaveValue("/tmp/new"));
   expect(screen.getByLabelText("项目名称")).toHaveValue("Manual name");
+});
+
+it("moves a regular conversation through its own menu and shows independent status on the project list", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  let conversation: Conversation = {
+    id: "moving",
+    agentId: a.id,
+    cwd: p.cwd,
+    title: "Same cwd remains unassigned",
+    reading: { activitySequence: 5, readSequence: 0, reply: { sequence: 5, executionId: "task" } },
+  };
+  const current = () => ({
+    ...emptySnapshot(),
+    agents: [a],
+    projects: [p, { ...q, archived: true }],
+    conversations: [conversation],
+    executions: [
+      {
+        id: "task",
+        conversationId: conversation.id,
+        agentId: a.id,
+        input: "hold",
+        status: "running" as const,
+        attempts: 1,
+      },
+      {
+        id: "blocked",
+        conversationId: conversation.id,
+        agentId: a.id,
+        input: "hold",
+        status: "configuration-blocked" as const,
+        attempts: 0,
+      },
+    ],
+    sequence: conversation.projectRevision ?? 0,
+  });
+  const f = makeBridge(current());
+  f.bridge.snapshot.mockImplementation(async () => current());
+  f.bridge.moveConversationProject.mockImplementation(async (input) => {
+    conversation = {
+      ...conversation,
+      projectId: input.projectId ?? undefined,
+      projectRevision: input.expectedRevision + 1,
+    };
+    act(() =>
+      f.emit({ sequence: conversation.projectRevision!, event: { type: "conversation.updated", conversation } }),
+    );
+    return conversation;
+  });
+  render(<Workbench bridge={f.bridge} />);
+  const title = conversation.title!;
+  fireEvent.click(await screen.findByRole("button", { name: p.name }));
+  const emptyProject = await screen.findByRole("heading", { name: "项目会话" });
+  expect(
+    within(emptyProject.parentElement!).queryByRole("button", { name: new RegExp(title) }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(title) }));
+  fireEvent.keyDown(await screen.findByRole("button", { name: "项目归属" }), { key: "Enter" });
+  expect(screen.queryByRole("menuitem", { name: /Other Project/ })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("menuitem", { name: "移入项目 · One Project" }));
+  await waitFor(() =>
+    expect(f.bridge.moveConversationProject).toHaveBeenCalledExactlyOnceWith({
+      conversationId: "moving",
+      expectedRevision: 0,
+      projectId: "p",
+    }),
+  );
+  expect(await screen.findByRole("button", { name: "项目概览" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "项目概览" }));
+  const rows = await screen.findByRole("heading", { name: "项目会话" });
+  const row = within(rows.parentElement!).getByRole("button", { name: new RegExp(title) });
+  expect(row).toHaveTextContent("执行中");
+  expect(row).toHaveTextContent("未读");
+  expect(row).toHaveTextContent("待处理");
+  fireEvent.click(row);
+  fireEvent.keyDown(await screen.findByRole("button", { name: "项目归属" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "移出项目" }));
+  await waitFor(() =>
+    expect(f.bridge.moveConversationProject).toHaveBeenLastCalledWith({
+      conversationId: "moving",
+      expectedRevision: 1,
+      projectId: null,
+    }),
+  );
+  expect(screen.queryByRole("button", { name: "项目概览" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+  expect(f.bridge.changeDirectory).not.toHaveBeenCalled();
+});
+
+it("opens an archived project via an old create link without creating a new draft", async () => {
+  window.history.replaceState(null, "", "#/project-conversation?projectId=p&agentId=a");
+  const { bridge } = makeBridge({ ...emptySnapshot(), agents: [a], projects: [{ ...p, archived: true }] });
+  render(<Workbench bridge={bridge} />);
+  expect(await screen.findByRole("heading", { name: p.name, level: 1 })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "项目中新建会话" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "继续已有草稿" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "第一条消息" })).not.toBeInTheDocument();
+  expect(bridge.startConversation).not.toHaveBeenCalled();
 });

@@ -51,6 +51,9 @@ export function remoteTestBridge() {
     remoteConversationStartReceipt: vi.fn<RemoteDesktopBridge["remoteConversationStartReceipt"]>(async () => {
       throw Error("Remote fixture not configured");
     }),
+    moveRemoteConversationProject: vi.fn<RemoteDesktopBridge["moveRemoteConversationProject"]>(async () => {
+      throw Error("Remote project move fixture not configured");
+    }),
     renameRemoteConversation: vi.fn<RemoteDesktopBridge["renameRemoteConversation"]>(async () => {
       throw Error("Remote fixture not configured");
     }),

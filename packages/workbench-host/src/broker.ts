@@ -1,3 +1,4 @@
+import { isConversationProjectInput } from "@cwb/runtime-core";
 import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { executionPreferencesInput } from "./execution-preferences-policy.js";
 import { registerServerInstallHandlers } from "./server-install-handlers.js";
@@ -177,6 +178,10 @@ export function createWorkbenchBroker(options: {
   );
   handle("workbench:execution-preferences-receipt", (value) => host.executionPreferencesReceipt(executionId(value)));
   handle("workbench:conversation-start-receipt", (value) => host.conversationStartReceipt(executionId(value)));
+  handle("workbench:move-conversation-project", (value) => {
+    if (!isConversationProjectInput(value)) throw Object.assign(Error("会话项目参数无效。"), { statusCode: 400 });
+    return host.moveConversationProject(value);
+  });
   handle("workbench:rename-conversation", (value) => host.renameConversation(conversationTitleInput(value)));
   handle("workbench:preferences", () => host.workbenchPreferences());
   handle("workbench:save-preferences", async (value) => {

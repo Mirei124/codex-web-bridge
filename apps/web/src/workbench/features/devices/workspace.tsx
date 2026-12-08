@@ -445,14 +445,26 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         agentId={agentId}
         onPicking={setProjectPicking}
         onClose={() => setPanel("conversation")}
+        canResumeDraft={(projectId) => {
+          const draft = quickState.drafts.get(`project:${projectId}`);
+          return !!draft && !draft.receipt;
+        }}
         onStartConversation={(project) => {
+          const key = `project:${project.id}`;
+          if (project.archived) {
+            const draft = quickState.drafts.get(key);
+            if (draft && !draft.receipt) {
+              setQuickDraftKey(key);
+              setPanel("new-conversation");
+            }
+            return;
+          }
           const defaults = preferenceState.value;
           if (!defaults) {
             setError("请先读取此设备的默认设置，再开始项目会话。");
             void quickAdapter.preferences.refresh();
             return;
           }
-          const key = `project:${project.id}`;
           const initial =
             snapshot.agents.find((item) => item.id === agentId && !item.archived)?.id ??
             snapshot.agents.find((item) => item.id === defaults.defaultAgentId && !item.archived)?.id ??

@@ -1,4 +1,4 @@
-import type { Conversation, StoredExecution, StoredPendingRequest } from "@cwb/runtime-core";
+import type { BrowserTakeoverRequest, Conversation, StoredExecution, StoredPendingRequest } from "@cwb/runtime-core";
 import "./conversation-status.css";
 
 export function recentConversations(conversations: readonly Conversation[]): Conversation[] {
@@ -10,11 +10,13 @@ export function recentConversations(conversations: readonly Conversation[]): Con
 export function pendingConversationIds(
   pending: readonly StoredPendingRequest[],
   executions: readonly StoredExecution[],
+  takeovers: readonly BrowserTakeoverRequest[] = [],
 ) {
   const ids = new Set<string>();
   for (const request of pending) if (request.state !== "resolved") ids.add(request.conversationId);
   for (const execution of executions)
     if (execution.status === "configuration-blocked") ids.add(execution.conversationId);
+  for (const request of takeovers) if (request.state === "pending") ids.add(request.owner.conversationId);
   return ids;
 }
 

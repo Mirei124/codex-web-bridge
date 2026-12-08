@@ -381,6 +381,9 @@ export function makeBridge(snapshot = emptySnapshot()) {
       throw Error("Execution preferences fixture not configured");
     }),
     conversationStartReceipt: vi.fn<DesktopBridge["conversationStartReceipt"]>(async () => ({ state: "not_found" })),
+    moveConversationProject: vi.fn<DesktopBridge["moveConversationProject"]>(async () => {
+      throw Error("Project move fixture not configured");
+    }),
     renameConversation: vi.fn<DesktopBridge["renameConversation"]>(async (input) => ({
       id: input.conversationId,
       agentId: "a",

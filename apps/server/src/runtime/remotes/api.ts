@@ -633,6 +633,12 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       "saveExecutionPreferences",
       ["id", "conversationId", "expectedRevision", "model", "reasoningEffort"],
     ],
+    [
+      "/conversations/:conversationId/project",
+      "moveConversationProject",
+      ["expectedRevision", "projectId"],
+      "conversationId",
+    ],
     ["/conversations/:conversationId/title", "renameConversation", ["expectedRevision", "title"], "conversationId"],
     ["/conversations", "createConversation", ["conversation"]],
     ["/conversations/:conversationId/directory", "changeDirectory", ["selectionId"], "conversationId"],

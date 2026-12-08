@@ -142,17 +142,16 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
     { id: "default", engine: "codex", name: "Worker default" },
     { id: "selected", engine: "codex", name: "Worker chosen" },
   ];
-  render(
-    <RemoteWorkspace
-      client={devices}
-      workspace={{ target, snapshot, profiles: [], bindings: {} }}
-      connected
-      writable
-      busy={false}
-      connectionGeneration={1}
-      pollPaused={vi.fn()}
-    />,
-  );
+  const props = {
+    client: devices,
+    workspace: { target, snapshot, profiles: [], bindings: {} },
+    connected: true,
+    writable: true,
+    busy: false,
+    connectionGeneration: 1,
+    pollPaused: vi.fn(),
+  };
+  const view = render(<RemoteWorkspace {...props} />);
   fireEvent.change(screen.getByLabelText("远端 Agent"), { target: { value: "selected" } });
   fireEvent.click(screen.getByRole("button", { name: "项目" }));
   fireEvent.click(await screen.findByRole("button", { name: "Worker project" }));
@@ -161,6 +160,19 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
   expect(directory).toHaveTextContent("/worker/project");
   expect(screen.getByText("Agent · Worker chosen", { selector: "summary" })).toBeVisible();
   fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "Worker project first" } });
+  const archived = { ...project, archived: true, revision: 2 };
+  bridge.remoteProjects.mockResolvedValue([archived]);
+  view.rerender(
+    <RemoteWorkspace
+      {...props}
+      workspace={{
+        ...props.workspace,
+        snapshot: { ...snapshot, projects: [archived] },
+      }}
+    />,
+  );
+  expect(await screen.findByText("Worker project · 已归档")).toBeVisible();
+  expect(screen.getByLabelText("第一条消息")).toHaveValue("Worker project first");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
   await waitFor(() => expect(bridge.startRemoteConversation).toHaveBeenCalledOnce());
@@ -170,4 +182,60 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
   expect(input).not.toHaveProperty("selectionId");
   expect(bridge.chooseDirectory).not.toHaveBeenCalled();
   expect(bridge.createRemoteConversation).not.toHaveBeenCalled();
+});
+
+it("moves a Worker conversation only on its own device through the normal conversation menu", async () => {
+  const { bridge } = makeBridge();
+  const target = { hostId: "worker", instanceId: "worker-instance" };
+  const devices = makeDevicesClient(bridge, target);
+  vi.spyOn(devices, "workspaceRead").mockImplementation(async (_, read) => read());
+  const mutation = vi.spyOn(devices, "mutation").mockImplementation(async (_, call) => (await call()).result);
+  const conversation = { id: "worker-moving", agentId: "a", cwd: "/worker/original", title: "Worker moving" };
+  const snapshot = {
+    ...emptySnapshot(),
+    conversations: [conversation],
+    projects: [
+      { id: "worker-project", name: "Worker destination", cwd: "/worker/other", archived: false, revision: 1 },
+      { id: "retired", name: "Archived Worker project", cwd: "/worker/retired", archived: true, revision: 1 },
+    ],
+    agents: [{ id: "a", engine: "codex" as const, name: "Worker Agent" }],
+  };
+  bridge.remoteAgentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "config" });
+  bridge.moveRemoteConversationProject.mockImplementation(
+    async (input) =>
+      ({
+        result: {
+          ...conversation,
+          projectId: input.projectId ?? undefined,
+          projectRevision: input.expectedRevision + 1,
+        },
+      }) as Awaited<ReturnType<typeof bridge.moveRemoteConversationProject>>,
+  );
+  render(
+    <RemoteWorkspace
+      client={devices}
+      workspace={{ target, snapshot, profiles: [], bindings: { a: "config" } }}
+      connected
+      writable
+      busy={false}
+      connectionGeneration={1}
+      pollPaused={vi.fn()}
+    />,
+  );
+  fireEvent.change(await screen.findByLabelText("远端会话"), { target: { value: conversation.id } });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "项目归属" }), { key: "Enter" });
+  expect(screen.queryByRole("menuitem", { name: /Archived Worker project/ })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("menuitem", { name: "移入项目 · Worker destination" }));
+  await waitFor(() =>
+    expect(bridge.moveRemoteConversationProject).toHaveBeenCalledExactlyOnceWith({
+      ...target,
+      requestId: expect.any(String),
+      conversationId: conversation.id,
+      projectId: "worker-project",
+      expectedRevision: 0,
+    }),
+  );
+  expect(bridge.moveConversationProject).not.toHaveBeenCalled();
+  expect(bridge.changeRemoteDirectory).not.toHaveBeenCalled();
+  expect(mutation.mock.calls[0]?.[2]).toMatchObject({ action: "moveConversationProject" });
 });

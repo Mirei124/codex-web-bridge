@@ -10,6 +10,7 @@ export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDeskt
     remoteExecutionPreferencesReceipt: (...args) => unwrap(wire.remoteExecutionPreferencesReceipt(...args)),
     startRemoteConversation: (...args) => unwrap(wire.startRemoteConversation(...args)),
     remoteConversationStartReceipt: (...args) => unwrap(wire.remoteConversationStartReceipt(...args)),
+    moveRemoteConversationProject: (...args) => unwrap(wire.moveRemoteConversationProject(...args)),
     renameRemoteConversation: (...args) => unwrap(wire.renameRemoteConversation(...args)),
     remoteCronSnapshot: (...args) => unwrap(wire.remoteCronSnapshot(...args)),
     remoteCronManualReceipt: (...args) => unwrap(wire.remoteCronManualReceipt(...args)),

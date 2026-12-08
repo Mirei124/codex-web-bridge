@@ -146,6 +146,17 @@ export class Runtime {
     return value;
   }
 
+  updateConversationProject(
+    conversationId: string,
+    projectId: string | undefined,
+    projectRevision: number,
+  ): Conversation {
+    const conversation = this.requireConversation(conversationId);
+    const { projectId: _previousProject, ...rest } = conversation;
+    const value = Object.freeze({ ...rest, ...(projectId ? { projectId } : {}), projectRevision });
+    this.conversations.set(conversationId, value);
+    return value;
+  }
   changeDirectory(_conversationId: string, _cwd: string): never {
     throw new Error(fixedConversationDirectoryMessage);
   }

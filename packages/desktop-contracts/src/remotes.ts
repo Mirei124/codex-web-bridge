@@ -77,6 +77,9 @@ export interface RemoteDesktopBridge {
   remoteConversationStartReceipt(
     input: RemoteTarget & { requestId: string },
   ): Promise<import("@cwb/runtime-core").ConversationStartReceipt>;
+  moveRemoteConversationProject(
+    input: RemoteRequest & import("@cwb/runtime-core").ConversationProjectInput,
+  ): Promise<RemoteMutationResult<Conversation>>;
   renameRemoteConversation(
     input: RemoteRequest & import("@cwb/runtime-core").ConversationTitleInput,
   ): Promise<RemoteMutationResult<Conversation>>;

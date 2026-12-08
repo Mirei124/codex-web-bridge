@@ -1,3 +1,4 @@
+import { isConversationProjectInput, type ConversationProjectInput } from "@cwb/runtime-core";
 import { browserReturnInstruction } from "@cwb/runtime-core";
 import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
@@ -1421,6 +1422,28 @@ export class RuntimeService {
     this.commit(() => {
       const event = this.store.updateConversation(updated);
       this.runtime.updateConversationTitle(updated.id, updated.title, updated.titleRevision, updated.titleSource);
+      return event;
+    });
+    return this.projectConversation(updated);
+  }
+  moveConversationProject(input: ConversationProjectInput): Conversation {
+    this.assertWritable();
+    if (!isConversationProjectInput(input)) throw new RuntimeServiceError("会话项目参数无效。", 400);
+    const conversation = this.store.conversation(input.conversationId);
+    if (!conversation) throw new RuntimeServiceError("会话不存在。", 404);
+    if (this.projectConversation(conversation).purpose)
+      throw new RuntimeServiceError("群专用会话不能移动到普通项目。", 409);
+    if ((conversation.projectRevision ?? 0) !== input.expectedRevision)
+      throw new RuntimeServiceError("会话项目已变化，请重新读取。", 409);
+    if (input.projectId && this.projects.read(input.projectId).archived)
+      throw new RuntimeServiceError("项目已归档，不能移入会话。", 409);
+    const { projectId: _previousProject, ...rest } = conversation;
+    const projectId = input.projectId ?? undefined;
+    const projectRevision = input.expectedRevision + 1;
+    const updated = { ...rest, ...(projectId ? { projectId } : {}), projectRevision };
+    this.commit(() => {
+      const event = this.store.updateConversation(updated);
+      this.runtime.updateConversationProject(conversation.id, projectId, projectRevision);
       return event;
     });
     return this.projectConversation(updated);

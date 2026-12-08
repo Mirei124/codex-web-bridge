@@ -40,11 +40,31 @@ export interface ConversationTitleGeneration {
   readonly canRetryStop?: boolean;
   readonly error?: string;
 }
+export interface ConversationProjectInput {
+  readonly conversationId: string;
+  readonly expectedRevision: number;
+  readonly projectId: string | null;
+}
+export function isConversationProjectInput(value: unknown): value is ConversationProjectInput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const input = value as ConversationProjectInput;
+  const validId = (id: unknown) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(id);
+  return (
+    Object.keys(input).every((key) => ["conversationId", "expectedRevision", "projectId"].includes(key)) &&
+    validId(input.conversationId) &&
+    Number.isSafeInteger(input.expectedRevision) &&
+    input.expectedRevision >= 0 &&
+    input.expectedRevision < Number.MAX_SAFE_INTEGER &&
+    (input.projectId === null || validId(input.projectId))
+  );
+}
+
 export interface Conversation {
   readonly id: string;
   readonly agentId: string;
   /** Optional organizational membership; changing a project's defaults does not change this cwd. */
   readonly projectId?: string;
+  readonly projectRevision?: number;
   readonly cwd: string;
   readonly executionPreferences?: import("./execution-preferences.js").ConversationExecutionPreferences;
   readonly title?: string;

@@ -1831,3 +1831,52 @@ it("advances reading on the exact connected Worker and exposes the durable curso
     conversations: [{ id: execution.conversationId, reading: { readSequence: reply, reply: { sequence: reply } } }],
   });
 });
+
+it("dispatches project membership CAS only to the bound Worker and preserves its original cwd", async () => {
+  const f = await setup();
+  f.service.createAgent({ id: "moving-agent", engine: "codex" });
+  f.service.createConversation({ id: "moving", agentId: "moving-agent", cwd: f.directory });
+  await f.service.projects.create({
+    requestId: "project-create",
+    id: "worker-project",
+    name: "Worker project",
+    cwd: f.root,
+  });
+  const move = (revision: number, projectId: string | null) =>
+    f.manager.mutateRuntime(
+      f.hostId,
+      f.instanceId,
+      randomUUID(),
+      "moveConversationProject",
+      { expectedRevision: revision, projectId },
+      "moving",
+    );
+  const applied = await move(0, "worker-project");
+  expect(applied.operation).toMatchObject({
+    state: "accepted",
+    action: "moveConversationProject",
+    instanceId: f.instanceId,
+  });
+  expect(applied.result).toMatchObject({
+    id: "moving",
+    projectId: "worker-project",
+    cwd: f.directory,
+    projectRevision: 1,
+  });
+  expect((await move(0, null)).operation).toMatchObject({ state: "rejected", statusCode: 409 });
+  await expect(
+    f.manager.mutateRuntime(
+      f.hostId,
+      randomUUID(),
+      randomUUID(),
+      "moveConversationProject",
+      { expectedRevision: 1, projectId: null },
+      "moving",
+    ),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  expect(f.store.conversation("moving")?.projectId).toBe("worker-project");
+  const removed = await move(1, null);
+  expect(removed.operation.state).toBe("accepted");
+  expect(removed.result).not.toHaveProperty("projectId");
+  expect(f.store.conversation("moving")).toMatchObject({ cwd: f.directory, projectRevision: 2 });
+});

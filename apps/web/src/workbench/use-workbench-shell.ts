@@ -191,13 +191,19 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     navigate({ kind: "conversation", conversationId: value.id });
   };
   const beginConversation = (forProject = false) => {
+    const currentProject = forProject ? project : undefined;
+    if (currentProject?.archived) {
+      const prior = quickState.drafts.get(`project:${currentProject.id}`);
+      if (prior && !prior.receipt)
+        navigate({ kind: "project-conversation", projectId: currentProject.id, agentId: prior.agentId });
+      return;
+    }
     const defaults = primaryPreferences;
     if (!defaults) {
       setNavigationError("请先读取工作台默认设置，再开始新会话。");
       page("preferences");
       return;
     }
-    const currentProject = forProject ? project : undefined;
     const retained = !currentProject && agent?.archived ? quickState.drafts.get(`private:${agent.id}`) : undefined;
     const candidate = (
       agent && (!agent.archived || (retained && !retained.receipt)) ? agent : (defaultAgent ?? firstAvailableAgent)
@@ -215,8 +221,10 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   useEffect(() => {
     if (snapshot?.projects) projectClient.observe(snapshot.projects);
   }, [projectClient, snapshot?.projects]);
+  const projectDraft = project && quickState.drafts.get(`project:${project.id}`);
+  const canResumeProjectDraft = !!projectDraft && !projectDraft.receipt;
   const quickDraftKey =
-    route.kind === "project-conversation" && project
+    route.kind === "project-conversation" && project && (!project.archived || canResumeProjectDraft)
       ? `project:${project.id}`
       : route.kind === "create-conversation"
         ? `private:${route.agentId ?? ""}`
@@ -301,6 +309,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     openConversation,
     beginConversation,
     beginProjectConversation,
+    canResumeProjectDraft,
     executions,
     requests,
   };

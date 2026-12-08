@@ -1,3 +1,4 @@
+import { isConversationProjectInput } from "@cwb/runtime-core";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 import { engineConfigurationId, executionId } from "./bridge-policy.js";
 import { conversationStartInput, conversationTitleInput } from "./conversation-start-policy.js";
@@ -23,6 +24,7 @@ const extras = {
     "selectionId",
     "onboardingHandled",
   ],
+  moveRemoteConversationProject: ["requestId", "conversationId", "expectedRevision", "projectId"],
   renameRemoteConversation: ["requestId", "conversationId", "expectedRevision", "title"],
 } as const;
 type Name = keyof typeof extras;
@@ -54,6 +56,9 @@ export function remoteConversationInput<K extends Name>(
       { ...intent, ...(selectionId === undefined ? {} : { cwd: "selected" }) },
       new Set(["selected"]),
     );
+  } else if (kind === "moveRemoteConversationProject") {
+    const { hostId: _hostId, instanceId: _instanceId, requestId: _requestId, ...intent } = v;
+    if (!isConversationProjectInput(intent)) fail();
   } else if (kind === "renameRemoteConversation") {
     conversationTitleInput({ conversationId: v.conversationId, expectedRevision: v.expectedRevision, title: v.title });
   } else if (kind === "saveRemoteWorkbenchPreferences") {

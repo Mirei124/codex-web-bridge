@@ -35,9 +35,11 @@ export function RemoteProjects({
   onClose,
   onPicking,
   onStartConversation,
+  canResumeDraft,
   preparePresentation,
 }: {
   preparePresentation?: () => Promise<() => void>;
+  canResumeDraft?: (projectId: string) => boolean;
   onStartConversation?: (project: import("@cwb/runtime-core").Project) => void;
   devices: DevicesClient;
   workspace: DeviceWorkspace;
@@ -119,6 +121,10 @@ export function RemoteProjects({
     setSelected(requested.projectId);
     if (requested.newConversation && requested.projectId) {
       const project = state.projects.find((value) => value.id === requested.projectId)!;
+      if (project.archived && !canResumeDraft?.(project.id)) {
+        setMode("page");
+        return;
+      }
       if (onStartConversation) {
         setMode("page");
         onStartConversation(project);
@@ -272,6 +278,8 @@ export function RemoteProjects({
               agents={workspace.snapshot.agents}
               pending={workspace.snapshot.pending}
               executions={workspace.snapshot.executions}
+              takeovers={workspace.snapshot.browserTakeoverRequests}
+              canResumeDraft={canResumeDraft?.(project.id)}
               conversations={workspace.snapshot.conversations.filter(
                 (value) => !value.purpose && value.projectId === project.id,
               )}

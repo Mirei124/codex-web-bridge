@@ -1,3 +1,4 @@
+import { ConversationProjectMenu } from "./features/projects/conversation-project-menu";
 import { primaryPendingSource } from "./features/pending/target";
 import { AgentPauseNotice } from "./features/agent-pause";
 import { knownIntentRejection } from "./store/intent-store";
@@ -166,6 +167,21 @@ export function PrimaryConversationPane({
           workspaceControl={
             <>
               <RenameConversation conversation={conversation} ready={ready} />
+              <ConversationProjectMenu
+                conversation={conversation}
+                projects={snapshot?.projects ?? []}
+                ready={active && ready}
+                read={async () =>
+                  (await shell.readLatest(instanceId))?.conversations.find(({ id }) => id === conversation.id)
+                }
+                move={async (input) => {
+                  const value = await conversationPanes.runPrimary(instanceId, () =>
+                    bridge.moveConversationProject(input),
+                  );
+                  await shell.refresh();
+                  return value;
+                }}
+              />
               {workspaceControl}
             </>
           }

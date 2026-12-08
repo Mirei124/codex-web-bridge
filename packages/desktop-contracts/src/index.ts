@@ -133,6 +133,7 @@ export interface DesktopBridge
     input: import("@cwb/runtime-core").ConversationTraceQuery,
   ): Promise<import("@cwb/runtime-core").TracePage>;
   conversationStartReceipt(id: string): Promise<import("@cwb/runtime-core").ConversationStartReceipt>;
+  moveConversationProject(input: import("@cwb/runtime-core").ConversationProjectInput): Promise<Conversation>;
   renameConversation(input: import("@cwb/runtime-core").ConversationTitleInput): Promise<Conversation>;
   groups(): Promise<Group[]>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;

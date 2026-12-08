@@ -55,6 +55,9 @@ export function registerRemoteHandlers(
   handle("workbench:remote-conversation-start-receipt", (value) =>
     host.remoteConversationStartReceipt(remoteConversationInput(value, "remoteConversationStartReceipt")),
   );
+  handle("workbench:move-remote-conversation-project", (value) =>
+    host.moveRemoteConversationProject(remoteConversationInput(value, "moveRemoteConversationProject")),
+  );
   handle("workbench:rename-remote-conversation", (value) =>
     host.renameRemoteConversation(remoteConversationInput(value, "renameRemoteConversation")),
   );

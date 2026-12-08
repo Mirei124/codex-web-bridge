@@ -1,3 +1,4 @@
+import { isConversationProjectInput } from "@cwb/runtime-core";
 import {
   fixedConversationDirectoryMessage,
   validExecutionPreferences,
@@ -186,6 +187,16 @@ export function nativeAction(
         target: needId(value.id),
       };
     }
+    case "moveConversationProject": {
+      const value = object(input, ["expectedRevision", "projectId"]);
+      const conversationId = needId(parameter);
+      if (!isConversationProjectInput({ ...value, conversationId })) throw new RemoteError("会话项目参数无效。", 400);
+      return {
+        path: `/conversations/${encodeURIComponent(conversationId)}/project`,
+        body: value,
+        target: conversationId,
+      };
+    }
     case "renameConversation": {
       const value = object(input, ["expectedRevision", "title"]);
       if (
@@ -270,6 +281,13 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
   if (action === "saveExecutionPreferences") return isExecutionPreferencesReceipt(value) && value.intent.id === target;
   if (action === "startConversation") return conversationStartReply(value, target);
   if (action === "saveWorkbenchPreferences") return preferencesReply(value);
+  if (action === "moveConversationProject")
+    return (
+      value.id === target &&
+      id(value.agentId) &&
+      Number.isSafeInteger(value.projectRevision) &&
+      (value.projectId === undefined || id(value.projectId))
+    );
   if (action === "renameConversation")
     return (
       value.id === target &&

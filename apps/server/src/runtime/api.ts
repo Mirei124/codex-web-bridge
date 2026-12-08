@@ -1,3 +1,4 @@
+import type { ConversationProjectInput } from "@cwb/runtime-core";
 import { registerAgentSetupApi } from "./agent-setup-api.js";
 import { registerConversationOptionsApi } from "./conversation-options-api.js";
 import { registerCronApi } from "./cron/api.js";
@@ -254,6 +255,22 @@ export function buildRuntimeApi({
       },
     },
     async (request) => service.renameConversation({ ...request.body, conversationId: request.params.id }),
+  );
+  app.post<{ Params: { id: string }; Body: Omit<ConversationProjectInput, "conversationId"> }>(
+    "/conversations/:id/project",
+    {
+      preValidation: async (request, reply) => {
+        if (
+          Object.keys(request.query as object).length ||
+          !request.body ||
+          typeof request.body !== "object" ||
+          Array.isArray(request.body) ||
+          Object.keys(request.body).some((key) => key !== "projectId" && key !== "expectedRevision")
+        )
+          return reply.code(400).send({ message: "会话项目参数无效。" });
+      },
+    },
+    async (request) => service.moveConversationProject({ ...request.body, conversationId: request.params.id }),
   );
   registerCronApi(app, service);
   for (const source of [false, true]) {

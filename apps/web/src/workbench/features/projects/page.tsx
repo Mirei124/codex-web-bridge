@@ -4,7 +4,7 @@ import {
   pendingConversationIds,
   recentConversations,
 } from "../../navigation/conversation-status";
-import type { StoredExecution, StoredPendingRequest } from "@cwb/runtime-core";
+import type { BrowserTakeoverRequest, StoredExecution, StoredPendingRequest } from "@cwb/runtime-core";
 import ProjectButton from "@douyinfe/semi-ui/lib/es/button";
 import ProjectInput from "@douyinfe/semi-ui/lib/es/input";
 import { useWorkbenchClients } from "../../clients-context";
@@ -218,6 +218,13 @@ export function ProjectEditor({
   );
 }
 
+const projectExecutionStatus: Partial<Record<StoredExecution["status"], { label: string; priority: number }>> = {
+  running: { label: "执行中", priority: 3 },
+  retrying: { label: "重试中", priority: 3 },
+  unknown: { label: "执行待核对", priority: 4 },
+  queued: { label: "排队中", priority: 2 },
+  paused: { label: "已暂停", priority: 2 },
+};
 export function ProjectPage({
   client,
   project,
@@ -228,6 +235,8 @@ export function ProjectPage({
   ready,
   onEdit,
   onNewConversation,
+  canResumeDraft = false,
+  takeovers = [],
   onConversation,
   deviceLabel = "本机",
   headingLevel = 1,
@@ -241,13 +250,21 @@ export function ProjectPage({
   ready: boolean;
   onEdit: () => void;
   onNewConversation: () => void;
+  canResumeDraft?: boolean;
+  takeovers?: readonly BrowserTakeoverRequest[];
   onConversation: (conversation: Conversation) => void;
   deviceLabel?: string;
   headingLevel?: 1 | 2;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     action = state.drafts.get(`archive:${project.id}`);
-  const pendingIds = pendingConversationIds(pending, executions);
+  const pendingIds = pendingConversationIds(pending, executions, takeovers);
+  const executionLabels = new Map<string, { label: string; priority: number }>();
+  for (const execution of executions) {
+    const status = projectExecutionStatus[execution.status];
+    if (status && status.priority > (executionLabels.get(execution.conversationId)?.priority ?? 0))
+      executionLabels.set(execution.conversationId, status);
+  }
   const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
     <section className="project-page">
@@ -268,9 +285,11 @@ export function ProjectPage({
         <p className="project-directory">{project.cwd}</p>
         <p className="field-hint">新会话默认使用此目录，已有会话保持各自的工作目录。</p>
         <div className="form-actions">
-          <Button type="button" disabled={!ready || !agents.length} onClick={onNewConversation}>
-            项目中新建会话
-          </Button>
+          {(!project.archived || canResumeDraft) && (
+            <Button type="button" disabled={!ready || !agents.length} onClick={onNewConversation}>
+              {project.archived ? "继续已有草稿" : "项目中新建会话"}
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -304,6 +323,9 @@ export function ProjectPage({
                 <button type="button" onClick={() => onConversation(conversation)}>
                   <strong>
                     {conversation.title ?? "会话"}
+                    {executionLabels.has(conversation.id) && (
+                      <span className="conversation-status-labels">{executionLabels.get(conversation.id)?.label}</span>
+                    )}
                     <ConversationStatusLabels {...conversationStatus(conversation, pendingIds)} />
                   </strong>
                   <span>

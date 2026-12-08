@@ -1739,6 +1739,7 @@ export class RemoteHostService {
                 "startConversation",
                 "saveExecutionPreferences",
                 "renameConversation",
+                "moveConversationProject",
                 "saveWorkbenchPreferences",
               ].includes(action) ||
                 projectAction ||
@@ -1778,6 +1779,13 @@ export class RemoteHostService {
             requestHash(result.value.intent) !== nativeRequestHash)
         )
           throw new RemoteError("设置回执与原意图不一致。", 502);
+        if (
+          action === "moveConversationProject" &&
+          (!record(result.value) ||
+            (result.value.projectId ?? null) !== native.body?.projectId ||
+            result.value.projectRevision !== (native.body?.expectedRevision as number) + 1)
+        )
+          throw new RemoteError("会话项目回执与原意图不一致。", 502);
         if (
           action === "renameConversation" &&
           (!record(result.value) ||
@@ -1829,7 +1837,9 @@ export class RemoteHostService {
             engineActions.has(action) ||
             cronActions.has(action)
               ? value
-              : action === "startConversation" || action === "renameConversation"
+              : action === "startConversation" ||
+                  action === "renameConversation" ||
+                  action === "moveConversationProject"
                 ? redactConversationPayload(value, [...secrets, ...(session.password ? [session.password] : [])])
                 : redact(value, secrets),
           state: this.state(hostId),

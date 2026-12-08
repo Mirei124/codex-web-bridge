@@ -171,6 +171,7 @@ export function WorkbenchContent({
     project,
     openConversation,
     beginProjectConversation,
+    canResumeProjectDraft,
     desktop,
     snapshot,
     error,
@@ -338,12 +339,14 @@ export function WorkbenchContent({
           }}
           onReloadDefaults={() => preferencesClient.readDefaults()}
         />
-      ) : mode === "project" && project ? (
+      ) : (mode === "project" || (mode === "project-conversation" && !quickDraftKey)) && project ? (
         <ProjectPage
           key={project.id}
           project={project}
           pending={snapshot?.pending}
           executions={snapshot?.executions}
+          takeovers={snapshot?.browserTakeoverRequests}
+          canResumeDraft={canResumeProjectDraft}
           conversations={
             snapshot?.conversations.filter((value) => !value.purpose && value.projectId === project.id) ?? []
           }

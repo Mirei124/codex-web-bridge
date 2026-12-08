@@ -274,3 +274,60 @@ describe("device-local projects", () => {
     ).toThrow("群会话");
   });
 });
+
+it("moves only ordinary conversation membership through HTTP and keeps the running conversation and queued plan intact", async () => {
+  const f = await setup();
+  await f.create();
+  f.service.createConversation({ id: "moving", agentId: "a", cwd: f.other, title: "Original" });
+  f.store.bindNativeThread("moving", "same-native-thread");
+  f.service.submit({ id: "running-move", conversationId: "moving", input: "hold" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(1));
+  f.service.cron.create({
+    id: "move-plan",
+    name: "Existing plan",
+    expression: "0 0 1 1 *",
+    action: { type: "agent.message", payload: { conversationId: "moving", input: "scheduled" } },
+  });
+  f.service.cron.start();
+  const run = f.service.cron.runNow("move-plan", "manual");
+  const plan = f.store.cronPlans()[0];
+  const submitted = f.store.execution("running-move");
+  const move = (payload: object, id = "moving") =>
+    f.app.inject({
+      method: "POST",
+      url: `/conversations/${id}/project`,
+      headers,
+      payload,
+    });
+  expect((await move({ expectedRevision: 0, projectId: null, cwd: f.cwd })).statusCode).toBe(400);
+  expect((await move({ expectedRevision: 0, projectId: "unknown" })).statusCode).toBe(404);
+  const joined = await move({ expectedRevision: 0, projectId: "p" });
+  expect(joined.statusCode).toBe(200);
+  expect(joined.json()).toMatchObject({
+    id: "moving",
+    agentId: "a",
+    cwd: f.other,
+    projectId: "p",
+    projectRevision: 1,
+    title: "Original",
+  });
+  expect((await move({ expectedRevision: 0, projectId: null })).statusCode).toBe(409);
+  expect(f.store.execution("running-move")).toEqual(submitted);
+  expect(f.store.execution(run.executionId)?.status).toBe("queued");
+  expect(f.store.nativeThreadId("moving")).toBe("same-native-thread");
+  expect(f.store.cronPlans()[0]).toEqual(plan);
+  f.starts[0]!.resolve({ output: "done" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(2));
+  expect(f.starts[1]?.request.conversation).toMatchObject({ id: "moving", cwd: f.other, projectId: "p" });
+  await f.service.projects.update("p", { requestId: "archive-moved", expectedRevision: 1, archived: true });
+  const left = await move({ expectedRevision: 1, projectId: null });
+  expect(left.json()).toMatchObject({ id: "moving", cwd: f.other, projectRevision: 2 });
+  expect(left.json()).not.toHaveProperty("projectId");
+  expect((await move({ expectedRevision: 2, projectId: "p" })).statusCode).toBe(409);
+  f.service.groups.create({
+    id: "g",
+    name: "Group",
+    members: [{ id: "m", agentId: "a", cwd: f.cwd, conversationId: "group-only" }],
+  });
+  expect((await move({ expectedRevision: 0, projectId: null }, "group-only")).statusCode).toBe(409);
+});
