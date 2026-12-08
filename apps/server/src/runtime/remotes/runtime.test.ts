@@ -613,6 +613,44 @@ it("preserves only the fixed readonly Git upgrade diagnostic through SSH workspa
   ).rejects.toMatchObject({ statusCode: 422, message: "远端读取被拒绝，请核对实例、路径或服务版本。" });
 });
 
+it("executes an explicit MCP test on the selected Worker and reads the stored result", async () => {
+  const { manager, hostId, instanceId, service, root } = await setup();
+  const script = join(root, "mcp-worker.cjs");
+  await writeFile(
+    script,
+    `
+const input = require("node:readline").createInterface({ input: process.stdin });
+input.on("line", line => {
+  const request = JSON.parse(line);
+  if (request.method === "tools/call") process.exit(2);
+  if (request.id === undefined) return;
+  const result = request.method === "initialize"
+    ? { protocolVersion: request.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "worker", version: "1" } }
+    : { tools: [{ name: "worker_tool", inputSchema: { type: "object" } }] };
+  console.log(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }));
+});
+`,
+  );
+  const id = randomUUID();
+  service.resources.create({
+    id,
+    name: "Worker MCP",
+    description: "Worker fixture",
+    transport: "stdio",
+    command: process.execPath,
+    args: [script],
+  });
+  expect((await manager.runtimeMcpDetails(hostId, instanceId, id)).lastTest).toBeUndefined();
+  const requestId = randomUUID();
+  const result = await manager.mutateRuntime(hostId, instanceId, requestId, "testMcp", { expectedRevision: 1 }, id);
+  expect(result.operation.state).toBe("accepted");
+  expect(result.result).toMatchObject({ revision: 1, state: "passed", tools: ["worker_tool"], incomplete: false });
+  expect((await manager.runtimeMcpDetails(hostId, instanceId, id)).lastTest).toEqual(result.result);
+  expect(
+    (await manager.mutateRuntime(hostId, instanceId, requestId, "testMcp", { expectedRevision: 1 }, id)).operation
+      .state,
+  ).toBe("accepted");
+});
 it("previews pasted MCP JSON on its Worker and confirms only non-conflicting names", async () => {
   const { manager, hostId, instanceId, service } = await setup();
   service.resources.create({ id: randomUUID(), name: "Shared", transport: "stdio", command: "must-not-run" });

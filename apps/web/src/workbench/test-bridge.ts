@@ -179,6 +179,12 @@ export function makeBridge(snapshot = emptySnapshot()) {
       sources: [],
       items: [],
     })),
+    mcpDetails: vi.fn<DesktopBridge["mcpDetails"]>(async () => {
+      throw Error("Fixture not configured");
+    }),
+    testMcp: vi.fn<DesktopBridge["testMcp"]>(async () => {
+      throw Error("Fixture not configured");
+    }),
     mcpResources: vi.fn(async (): ReturnType<DesktopBridge["mcpResources"]> => []),
     createMcpResource: vi.fn(
       async (
@@ -194,7 +200,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
-    deleteMcpResource: vi.fn(async (_id: string) => {}),
+    deleteMcpResource: vi.fn<DesktopBridge["deleteMcpResource"]>(async () => {}),
     agentResources: vi.fn(async (agentId: string): ReturnType<DesktopBridge["agentResources"]> => ({
       agentId,
       revision: 0,

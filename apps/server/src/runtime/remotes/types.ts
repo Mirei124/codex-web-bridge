@@ -163,6 +163,7 @@ export const remoteActions = [
   "removeSkill",
   "createMcp",
   "updateMcp",
+  "testMcp",
   "removeMcp",
   "selectAgentResources",
   "createKnowledge",

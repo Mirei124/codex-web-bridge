@@ -36,6 +36,8 @@ export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDeskt
     remoteMcpImportRecords: (...args) => unwrap(wire.remoteMcpImportRecords(...args)),
     remoteMcpImportReceipt: (...args) => unwrap(wire.remoteMcpImportReceipt(...args)),
     remoteNativeResourceDiscovery: (...args) => unwrap(wire.remoteNativeResourceDiscovery(...args)),
+    remoteMcpDetails: (...args) => unwrap(wire.remoteMcpDetails(...args)),
+    testRemoteMcp: (...args) => unwrap(wire.testRemoteMcp(...args)),
     remoteMcp: (...args) => unwrap(wire.remoteMcp(...args)),
     remoteSkillSource: (...args) => unwrap(wire.remoteSkillSource(...args)),
     remoteAgentResources: (...args) => unwrap(wire.remoteAgentResources(...args)),

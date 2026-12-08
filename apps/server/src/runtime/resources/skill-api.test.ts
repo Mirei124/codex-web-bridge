@@ -216,3 +216,43 @@ it("skips a same-name MCP in pasted JSON and preserves original registration on 
   ).toBe(200);
   expect((await postEmpty(`/resources/mcp-imports/${previewId}/confirm`)).statusCode).toBe(409);
 });
+
+it("lists stored MCP metadata, unbinds confirmed Agents and restores removed native MCP through import", async () => {
+  const { root, get, post, postEmpty, service } = await setup();
+  const source = join(root, ".claude.json");
+  const content = JSON.stringify({
+    mcpServers: {
+      fixture: {
+        type: "http",
+        url: "https://example.test/private-mcp",
+        description: "Fixture description",
+        headers: { Authorization: "Bearer private-token" },
+      },
+    },
+  });
+  await writeFile(source, content);
+  service.resources.initializeNative(root, {});
+  const [original] = (await get("/resources/mcp")).json();
+  expect(original).toMatchObject({
+    description: "Fixture description",
+    transport: "http",
+    endpointOrigin: "https://example.test",
+  });
+  const details = await get(`/resources/mcp/${original.id}/details`);
+  expect(details.json()).toMatchObject({ id: original.id, revision: 1, transport: "http" });
+  expect(details.body).not.toMatch(/private-mcp|private-token/);
+  expect(details.json().lastTest).toBeUndefined();
+  service.createAgent({ id: "a", engine: "codex" });
+  await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [original.id] });
+  expect((await post(`/resources/mcp/${original.id}/remove`, { agentIds: [] })).statusCode).toBe(409);
+  expect((await post(`/resources/mcp/${original.id}/remove`, { agentIds: ["a"] })).statusCode).toBe(200);
+  expect((await get("/agents/a/resources")).json()).toMatchObject({ revision: 2, resourceIds: [] });
+  expect((await get("/resources/native-discovery")).json().items).toContainEqual(
+    expect.objectContaining({ id: original.id, outcome: "ignored" }),
+  );
+  const preview = (await post("/resources/mcp-imports/preview", { source: "claude", path: source })).json();
+  const confirmed = (await postEmpty(`/resources/mcp-imports/${preview.id}/confirm`)).json();
+  expect(confirmed.resources).toMatchObject([{ name: original.name, description: "Fixture description" }]);
+  expect(confirmed.resources[0].id).not.toBe(original.id);
+  expect(await readFile(source, "utf8")).toBe(content);
+});

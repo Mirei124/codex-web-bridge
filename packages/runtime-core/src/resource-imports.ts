@@ -60,13 +60,24 @@ export function isNativeMcpImportRecords(value: unknown): value is NativeMcpImpo
 function summary(value: unknown): value is McpResourceSummary {
   if (
     !object(value) ||
-    !keys(value, ["id", "revision", "kind", "name", "transport", "endpointOrigin", "environmentKeys", "headerNames"]) ||
+    !keys(value, [
+      "id",
+      "revision",
+      "kind",
+      "name",
+      "description",
+      "transport",
+      "endpointOrigin",
+      "environmentKeys",
+      "headerNames",
+    ]) ||
     !id(value.id) ||
     value.revision !== 1 ||
     value.kind !== "mcp" ||
     typeof value.name !== "string" ||
     !value.name.trim() ||
     value.name.length > 200 ||
+    (value.description !== undefined && (typeof value.description !== "string" || value.description.length > 1024)) ||
     !["stdio", "http"].includes(value.transport as string)
   )
     return false;

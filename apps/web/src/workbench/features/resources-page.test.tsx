@@ -152,3 +152,45 @@ it("shows original Skill metadata and Agent removal impact before submitting", a
   fireEvent.click(screen.getByRole("button", { name: "确认删除登记" }));
   await waitFor(() => expect(bridge.deleteSkillResource).toHaveBeenCalledWith({ id: "skill", agentIds: ["a"] }));
 });
+
+it("runs MCP connection tests only on click and differentiates an incomplete tool list from an empty one", async () => {
+  const { bridge } = makeBridge();
+  const client = new ResourceClient(bridge);
+  const id = "fixture-mcp";
+  bridge.mcpResources.mockResolvedValue([
+    {
+      id,
+      revision: 2,
+      name: "MCP fixture",
+      description: "Fixture introduction",
+      kind: "mcp",
+      transport: "http",
+      endpointOrigin: "https://example.test",
+      environmentKeys: [],
+      headerNames: ["Authorization"],
+    },
+  ]);
+  bridge.mcpDetails.mockResolvedValue({
+    id,
+    revision: 2,
+    transport: "http",
+    lastTest: { revision: 1, testedAt: "2026-12-08T00:00:00.000Z", state: "passed", tools: [], incomplete: false },
+  });
+  bridge.testMcp.mockResolvedValue({
+    revision: 2,
+    testedAt: "2026-12-08T00:01:00.000Z",
+    state: "passed",
+    tools: [],
+    incomplete: true,
+  });
+  render(<ResourcesPage client={client} ready />);
+  expect(await screen.findByText("Fixture introduction")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /MCP fixture/ }));
+  expect(await screen.findByText("连接成功，服务未提供工具。")).toBeVisible();
+  expect(screen.getByText(/适用于先前登记版本/)).toBeVisible();
+  expect(bridge.testMcp).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "测试连接并列出工具" }));
+  expect(await screen.findByText("未取得可显示的工具名称。")).toBeVisible();
+  expect(screen.queryByText("连接成功，服务未提供工具。")).not.toBeInTheDocument();
+  expect(bridge.testMcp).toHaveBeenCalledExactlyOnceWith({ id, expectedRevision: 2 });
+});

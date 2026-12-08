@@ -132,6 +132,12 @@ export function remoteTestBridge() {
         items: [],
       }),
     ),
+    remoteMcpDetails: vi.fn<RemoteDesktopBridge["remoteMcpDetails"]>(async () => {
+      throw Error("Fixture not configured");
+    }),
+    testRemoteMcp: vi.fn<RemoteDesktopBridge["testRemoteMcp"]>(async () => {
+      throw Error("Fixture not configured");
+    }),
     remoteMcp: vi.fn<RemoteDesktopBridge["remoteMcp"]>(async () => {
       throw Error("Remote fixture not configured");
     }),

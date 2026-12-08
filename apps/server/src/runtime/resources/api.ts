@@ -16,6 +16,7 @@ const map = (nullable = false) => ({
     : { type: "string", maxLength: 16384 },
 });
 const fields = {
+  description: { type: "string", maxLength: 1024 },
   name: { type: "string", minLength: 1, maxLength: 200 },
   command: { type: "string", maxLength: 4096 },
   args: { type: "array", maxItems: 100, items: { type: "string", maxLength: 16384 } },
@@ -40,7 +41,11 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
         ? ["expectedRevision", "resourceIds"]
         : path.endsWith("/edit")
           ? ["expectedRevision", ...Object.keys(fields)]
-          : ["id", "transport", ...Object.keys(fields)];
+          : path.endsWith("/remove")
+            ? ["agentIds"]
+            : path.endsWith("/test")
+              ? ["expectedRevision"]
+              : ["id", "transport", ...Object.keys(fields)];
     if (Object.keys(request.body).some((key) => !allowed.includes(key)))
       throw new ResourceError("资源请求包含当前不支持的字段，未忽略或应用。");
     for (const key of ["env", "headers"]) {
@@ -200,6 +205,44 @@ export function registerResourceApi(app: FastifyInstance, service: RuntimeServic
       },
     },
     async (request) => service.resources.edit(request.params.id, request.body),
+  );
+  app.get<{ Params: { id: string } }>(
+    "/resources/mcp/:id/details",
+    { preValidation: noQueryOrBody, schema: { params: object({ id }, ["id"]) } },
+    async (request) => service.resources.mcpDetails(request.params.id),
+  );
+  app.post<{ Params: { id: string }; Body: { expectedRevision: number } }>(
+    "/resources/mcp/:id/test",
+    {
+      schema: {
+        params: object({ id }, ["id"]),
+        body: object({ expectedRevision: { type: "integer", minimum: 1 } }, ["expectedRevision"]),
+      },
+    },
+    async ({ params, body }) => service.resources.testMcp(params.id, body.expectedRevision),
+  );
+  app.post<{ Params: { id: string }; Body: { agentIds: string[] } }>(
+    "/resources/mcp/:id/remove",
+    {
+      schema: {
+        params: object({ id }, ["id"]),
+        body: object(
+          {
+            agentIds: {
+              type: "array",
+              uniqueItems: true,
+              maxItems: 10000,
+              items: { type: "string", pattern: "^[a-zA-Z0-9_-]{1,100}$" },
+            },
+          },
+          ["agentIds"],
+        ),
+      },
+    },
+    async ({ params, body }) => {
+      service.resources.remove(params.id, body.agentIds);
+      return { deleted: true };
+    },
   );
   app.delete<{ Params: { id: string } }>(
     "/resources/mcp/:id",

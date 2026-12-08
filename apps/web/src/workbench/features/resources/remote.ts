@@ -47,6 +47,11 @@ export class RemoteResourcesAdapter {
       nativeMcpImportRecords: () => this.read(() => devices.bridge.remoteMcpImportRecords(this.target)),
       skillResources: () => this.read(() => devices.bridge.remoteSkills(this.target)),
       nativeResourceDiscovery: () => this.read(() => devices.bridge.remoteNativeResourceDiscovery(this.target)),
+      mcpDetails: (resourceId) => this.read(() => devices.bridge.remoteMcpDetails({ ...this.target, resourceId })),
+      testMcp: ({ id: resourceId, expectedRevision }) =>
+        this.mutate((requestId) =>
+          devices.bridge.testRemoteMcp({ ...this.target, requestId, resourceId, expectedRevision }),
+        ),
       mcpResources: () => this.read(() => devices.bridge.remoteMcp(this.target)),
       skillSource: (resourceId) => this.read(() => devices.bridge.remoteSkillSource({ ...this.target, resourceId })),
       agentResources: (agentId) => this.read(() => devices.bridge.remoteAgentResources({ ...this.target, agentId })),
@@ -96,8 +101,16 @@ export class RemoteResourcesAdapter {
           devices.bridge.updateRemoteMcp({ ...this.target, requestId, resourceId: id, patch }),
         );
       },
-      deleteMcpResource: async (resourceId) => {
-        await this.mutate((requestId) => devices.bridge.removeRemoteMcp({ ...this.target, requestId, resourceId }));
+      deleteMcpResource: async (input) => {
+        const { id: resourceId, agentIds } = typeof input === "string" ? { id: input } : input;
+        await this.mutate((requestId) =>
+          devices.bridge.removeRemoteMcp({
+            ...this.target,
+            requestId,
+            resourceId,
+            ...(agentIds === undefined ? {} : { agentIds }),
+          }),
+        );
       },
       selectAgentResources: (input) =>
         this.mutate((requestId) => devices.bridge.selectRemoteAgentResources({ ...this.target, requestId, ...input })),

@@ -261,6 +261,23 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     const query = new URLSearchParams({ instanceId: input.instanceId });
     return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/skills?${query}`);
   }
+  remoteMcpDetails(
+    input: Parameters<DesktopBridge["remoteMcpDetails"]>[0],
+  ): ReturnType<DesktopBridge["remoteMcpDetails"]> {
+    const query = new URLSearchParams({ instanceId: input.instanceId });
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/mcp/${encodeURIComponent(input.resourceId)}/details?${query}`,
+    );
+  }
+  testRemoteMcp(input: Parameters<DesktopBridge["testRemoteMcp"]>[0]): ReturnType<DesktopBridge["testRemoteMcp"]> {
+    const { hostId, resourceId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/resources/mcp/${encodeURIComponent(resourceId)}/test`,
+      body,
+    );
+  }
   remoteMcp(input: Parameters<DesktopBridge["remoteMcp"]>[0]): ReturnType<DesktopBridge["remoteMcp"]> {
     const query = new URLSearchParams({ instanceId: input.instanceId });
     return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/mcp?${query}`);
@@ -815,6 +832,14 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
       `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/native-discovery?${query}`,
     );
   }
+  mcpDetails(id: string): ReturnType<DesktopBridge["mcpDetails"]> {
+    return this.call("GET", `/resources/mcp/${encodeURIComponent(id)}/details`);
+  }
+  testMcp(input: Parameters<DesktopBridge["testMcp"]>[0]): ReturnType<DesktopBridge["testMcp"]> {
+    return this.call("POST", `/resources/mcp/${encodeURIComponent(input.id)}/test`, {
+      expectedRevision: input.expectedRevision,
+    });
+  }
   mcpResources(): ReturnType<DesktopBridge["mcpResources"]> {
     return this.call("GET", "/resources/mcp");
   }
@@ -829,8 +854,10 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     const { id, ...body } = input;
     return this.call("POST", `/resources/mcp/${encodeURIComponent(id)}/edit`, body);
   }
-  async deleteMcpResource(id: string): Promise<void> {
-    await this.call("DELETE", `/resources/mcp/${encodeURIComponent(id)}`);
+  async deleteMcpResource(id: string, agentIds?: readonly string[]): Promise<void> {
+    const path = `/resources/mcp/${encodeURIComponent(id)}`;
+    if (agentIds === undefined) await this.call("DELETE", path);
+    else await this.call("POST", path + "/remove", { agentIds });
   }
   agentResources(id: string): ReturnType<DesktopBridge["agentResources"]> {
     return this.call("GET", `/agents/${encodeURIComponent(id)}/resources`);

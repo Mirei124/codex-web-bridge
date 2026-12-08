@@ -37,6 +37,7 @@ export function mcpReply(value: unknown): McpResourceSummary {
     id: id(v.id),
     revision: num(v.revision, 1),
     kind: "mcp",
+    ...(v.description === undefined ? {} : { description: text(v.description, 4096) }),
     name: text(v.name, 800),
     transport: v.transport as "stdio" | "http",
     ...(v.endpointOrigin === undefined ? {} : { endpointOrigin: text(v.endpointOrigin) }),

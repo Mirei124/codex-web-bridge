@@ -15,6 +15,7 @@ import {
   isNativeMcpImportReceipt,
   isNativeMcpImportRecords,
   type NativeMcpSource,
+  isMcpResourceDetails,
 } from "@cwb/runtime-core";
 import { cronActions, cronActionResult, cronSnapshotReply, cronManualReceiptReply } from "./cron-actions.js";
 import { sourceKind, type EngineSourceKind } from "../engine-configuration/sources.js";
@@ -980,6 +981,21 @@ export class RemoteHostService {
   }
   runtimeMcp(hostId: string, instanceId: string) {
     return this.readRuntime(hostId, instanceId, "/resources/mcp", mcpsReply, "GET", undefined, "file");
+  }
+  runtimeMcpDetails(hostId: string, instanceId: string, id: string) {
+    if (!uuid(id)) throw new RemoteError("资源ID无效。", 400);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/resources/mcp/${id}/details`,
+      (value) => {
+        if (!isMcpResourceDetails(value) || value.id !== id) throw new RemoteError("远端 MCP 详情无效。", 502);
+        return structuredClone(value);
+      },
+      "GET",
+      undefined,
+      "file",
+    );
   }
   runtimeNativeResourceDiscovery(hostId: string, instanceId: string) {
     return this.readRuntime(

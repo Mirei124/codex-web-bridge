@@ -129,6 +129,10 @@ export function registerRemoteHandlers(
   handle("workbench:remote-mcp-import-receipt", (value) =>
     host.remoteMcpImportReceipt(remoteEngineInput(value, "remoteMcpImportReceipt")),
   );
+  handle("workbench:remote-mcp-details", (value) =>
+    host.remoteMcpDetails(remoteLibraryInput(value, "remoteMcpDetails")),
+  );
+  handle("workbench:test-remote-mcp", (value) => host.testRemoteMcp(remoteLibraryInput(value, "testRemoteMcp")));
   handle("workbench:remote-mcp", (value) => host.remoteMcp(remoteLibraryInput(value, "remoteMcp")));
   handle("workbench:remote-skill-source", (value) =>
     host.remoteSkillSource(remoteLibraryInput(value, "remoteSkillSource")),

@@ -4,6 +4,7 @@ export interface McpResourceSummary {
   readonly revision: number;
   readonly name: string;
   readonly kind: "mcp";
+  readonly description?: string;
   readonly transport: "stdio" | "http";
   readonly endpointOrigin?: string;
   readonly environmentKeys: readonly string[];
@@ -39,7 +40,7 @@ export interface SkillResourceUpdate {
   name: string;
   sourceRoot?: string;
 }
-export type McpResourceInput = { id: string; name: string } & (
+export type McpResourceInput = { id: string; name: string; description?: string } & (
   | { transport: "stdio"; command: string; args?: string[]; env?: Record<string, string> }
   | { transport: "http"; url: string; headers?: Record<string, string> }
 );
@@ -48,6 +49,7 @@ export interface McpResourceUpdate {
   id: string;
   expectedRevision: number;
   name: string;
+  description?: string;
   command?: string;
   args?: string[];
   env?: Record<string, string | null>;
@@ -85,3 +87,64 @@ export type NativeMcpServer =
       readonly env: Readonly<Record<string, string>>;
     }
   | { readonly transport: "http"; readonly url: string; readonly headers: Readonly<Record<string, string>> };
+
+export type McpResourceTestResult = {
+  readonly revision: number;
+  readonly testedAt: string;
+} & (
+  | { readonly state: "passed"; readonly tools: readonly string[]; readonly incomplete: boolean }
+  | { readonly state: "failed"; readonly reason: "connection" | "timeout" | "cleanup" }
+);
+
+export interface McpResourceDetails {
+  readonly id: string;
+  readonly revision: number;
+  readonly transport: "stdio" | "http";
+  readonly argumentCount?: number;
+  readonly lastTest?: McpResourceTestResult;
+}
+
+export function isMcpResourceDetails(value: unknown): value is McpResourceDetails {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const item = value as Record<string, unknown>;
+  return (
+    Object.keys(item).every((key) => ["id", "revision", "transport", "argumentCount", "lastTest"].includes(key)) &&
+    typeof item.id === "string" &&
+    Number.isSafeInteger(item.revision) &&
+    (item.revision as number) >= 1 &&
+    (item.transport === "stdio"
+      ? Number.isSafeInteger(item.argumentCount) &&
+        (item.argumentCount as number) >= 0 &&
+        (item.argumentCount as number) <= 100
+      : item.transport === "http" && item.argumentCount === undefined) &&
+    (item.lastTest === undefined ||
+      (isMcpResourceTestResult(item.lastTest) && item.lastTest.revision <= (item.revision as number)))
+  );
+}
+
+export function isMcpResourceTestResult(value: unknown): value is McpResourceTestResult {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const item = value as Record<string, unknown>;
+  if (
+    !Number.isSafeInteger(item.revision) ||
+    (item.revision as number) < 1 ||
+    typeof item.testedAt !== "string" ||
+    item.testedAt.length > 30 ||
+    !Number.isFinite(Date.parse(item.testedAt))
+  )
+    return false;
+  if (item.state === "passed") {
+    return (
+      Object.keys(item).length === 5 &&
+      typeof item.incomplete === "boolean" &&
+      Array.isArray(item.tools) &&
+      item.tools.length <= 100 &&
+      item.tools.every((name: unknown) => typeof name === "string" && name.length <= 128 && !/[\r\n\0]/.test(name))
+    );
+  }
+  return (
+    item.state === "failed" &&
+    Object.keys(item).length === 4 &&
+    ["connection", "timeout", "cleanup"].includes(item.reason as string)
+  );
+}

@@ -1,6 +1,6 @@
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 import { engineConfigurationId, executionId, knowledgeListInput, knowledgeWriteInput } from "./bridge-policy.js";
-import { mcpResourceInput, resourceSelectionInput, skillRemovalInput } from "./resource-policy.js";
+import { mcpResourceInput, resourceSelectionInput, skillRemovalInput, mcpTestInput } from "./resource-policy.js";
 const bad = (): never => {
   throw Object.assign(Error("远端资源请求格式无效。"), { statusCode: 400 });
 };
@@ -12,6 +12,8 @@ function object(v: unknown, keys: string[]) {
 type Names =
   | "remoteSkills"
   | "remoteNativeResourceDiscovery"
+  | "remoteMcpDetails"
+  | "testRemoteMcp"
   | "remoteMcp"
   | "remoteSkillSource"
   | "remoteAgentResources"
@@ -32,6 +34,8 @@ const extras: Record<Names, string[]> = {
   remoteSkills: [],
   remoteNativeResourceDiscovery: [],
   remoteMcp: [],
+  remoteMcpDetails: ["resourceId"],
+  testRemoteMcp: ["resourceId", "expectedRevision"],
   remoteSkillSource: ["resourceId"],
   remoteAgentResources: ["agentId"],
   remoteKnowledgeList: ["query", "offset", "limit"],
@@ -43,13 +47,13 @@ const extras: Record<Names, string[]> = {
   removeRemoteSkill: ["resourceId", "agentIds"],
   createRemoteMcp: ["resource"],
   updateRemoteMcp: ["resourceId", "patch"],
-  removeRemoteMcp: ["resourceId"],
+  removeRemoteMcp: ["resourceId", "agentIds"],
   selectRemoteAgentResources: ["agentId", "expectedRevision", "resourceIds"],
   createRemoteKnowledge: ["document"],
   saveRemoteKnowledge: ["documentId", "document"],
 };
 export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Parameters<RemoteDesktopBridge[K]>[0] {
-  const write = /^(create|update|remove|restore|save|selectRemoteAgent)/.test(kind),
+  const write = /^(create|update|remove|restore|save|test|selectRemoteAgent)/.test(kind),
     v = object(value, ["hostId", "instanceId", ...(write ? ["requestId"] : []), ...extras[kind]]),
     result: Record<string, unknown> = {
       hostId: engineConfigurationId(v.hostId),
@@ -57,6 +61,8 @@ export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Pa
     };
   if (write) result.requestId = engineConfigurationId(v.requestId);
   if (extras[kind].includes("resourceId")) result.resourceId = engineConfigurationId(v.resourceId);
+  if (kind === "testRemoteMcp")
+    result.expectedRevision = mcpTestInput({ id: v.resourceId, expectedRevision: v.expectedRevision }).expectedRevision;
   if (extras[kind].includes("agentId")) result.agentId = executionId(v.agentId);
   if (extras[kind].includes("documentId")) result.documentId = engineConfigurationId(v.documentId);
   if (kind === "remoteKnowledgeList") {
@@ -67,7 +73,7 @@ export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Pa
     if (typeof v.path !== "string" || !v.path.startsWith("/") || v.path.length > 4096 || /[\0\r\n]/.test(v.path)) bad();
     result.path = v.path;
   }
-  if (kind === "removeRemoteSkill" && v.agentIds !== undefined)
+  if ((kind === "removeRemoteSkill" || kind === "removeRemoteMcp") && v.agentIds !== undefined)
     result.agentIds = skillRemovalInput({ id: v.resourceId, agentIds: v.agentIds }).agentIds;
   if (kind === "createRemoteSkill" || kind === "updateRemoteSkill") {
     const create = kind === "createRemoteSkill",

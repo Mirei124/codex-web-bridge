@@ -23,11 +23,13 @@
     "@cwb/runtime-core": "workspace:*",
     "@cwb/server-connection": "workspace:*",
     "@cwb/storage": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "cron-parser": "5.10.4",
     "fastify": "^5.3.2",
     "smol-toml": "1.9.1",
     "ws": "^8.18.0",
-    "yaml": "2.8.3"
+    "yaml": "2.8.3",
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@types/ws": "^8.5.13",

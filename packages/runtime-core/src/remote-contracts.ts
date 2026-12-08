@@ -66,6 +66,8 @@ export type RemoteAction =
   | "removeSkill"
   | "createMcp"
   | "updateMcp"
+  | "testMcp"
+  | "testMcp"
   | "removeMcp"
   | "selectAgentResources"
   | "createKnowledge"

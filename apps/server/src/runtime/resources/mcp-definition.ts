@@ -8,6 +8,7 @@ export type McpDefinition = {
   readonly revision: number;
   readonly name: string;
   readonly kind: "mcp";
+  readonly description?: string;
 } & (
   | {
       readonly transport: "stdio";
@@ -62,10 +63,11 @@ export function validMcpDefinition(value: unknown): value is McpDefinition {
     (value.revision as number) < 1 ||
     value.kind !== "mcp" ||
     !text(value.name, 200) ||
-    !value.name.trim()
+    !value.name.trim() ||
+    (value.description !== undefined && !text(value.description, 1024))
   )
     return false;
-  const common = ["id", "revision", "name", "kind", "transport"];
+  const common = ["id", "revision", "name", "kind", "transport", "description"];
   let secrets: string[];
   if (value.transport === "stdio") {
     if (
@@ -97,7 +99,11 @@ export function validMcpDefinition(value: unknown): value is McpDefinition {
   } else return false;
   // Names are public; users must not accidentally place a private value in them.
   const name = value.name;
-  return !secrets.some((secret) => secret.length >= 4 && name.includes(secret));
+  return !secrets.some(
+    (secret) =>
+      secret.length >= 4 &&
+      (name.includes(secret) || (typeof value.description === "string" && value.description.includes(secret))),
+  );
 }
 
 export function summarizeMcp(value: McpDefinition): McpResourceSummary {
@@ -106,6 +112,7 @@ export function summarizeMcp(value: McpDefinition): McpResourceSummary {
     revision: value.revision,
     name: value.name,
     kind: "mcp",
+    ...(value.description === undefined ? {} : { description: value.description }),
     transport: value.transport,
     ...(value.transport === "http" ? { endpointOrigin: new URL(value.url).origin } : {}),
     environmentKeys: value.transport === "stdio" ? Object.keys(value.env) : [],

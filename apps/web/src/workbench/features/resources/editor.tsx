@@ -27,7 +27,7 @@ export function ResourceEditor({
   useEffect(() => {
     if (draft.error) errorRef.current?.focus();
   }, [draft.error]);
-  const [impact, setImpact] = useState<Awaited<ReturnType<ResourceClient["skillRemovalImpact"]>>>();
+  const [impact, setImpact] = useState<Awaited<ReturnType<ResourceClient["resourceRemovalImpact"]>>>();
   const [impactError, setImpactError] = useState(false);
   const impactRead = useRef(0);
   const openRemoval = async () => {
@@ -35,9 +35,8 @@ export function ResourceEditor({
     setImpact(undefined);
     setImpactError(false);
     const read = ++impactRead.current;
-    if (draft.kind !== "skill") return;
     try {
-      const result = await client.skillRemovalImpact(draft.id, agents);
+      const result = await client.resourceRemovalImpact(draft.id, agents);
       if (read === impactRead.current) setImpact(result);
     } catch {
       if (read === impactRead.current) setImpactError(true);
@@ -71,6 +70,17 @@ export function ResourceEditor({
           )}
         </header>
         <fieldset disabled={locked} className="resource-fields">
+          {draft.kind === "mcp" && (
+            <div className="resource-field">
+              <Label htmlFor="mcp-description">简介</Label>
+              <Input
+                id="mcp-description"
+                value={draft.description ?? ""}
+                maxLength={1024}
+                onChange={(event) => patch({ description: event.target.value })}
+              />
+            </div>
+          )}
           <legend className="sr-only">资源配置</legend>
           <div className="field">
             <Label htmlFor="resource-name">名称</Label>
@@ -277,29 +287,28 @@ export function ResourceEditor({
         <div className="resource-delete" role="group" aria-label="删除登记确认">
           <p>
             删除“{draft.name}”的登记？
-            {draft.kind === "skill" ? "原目录与文件会保留。" : "已被 Agent 或未完成执行引用时，服务会拒绝删除。"}
+            {draft.kind === "skill" ? "原目录与文件会保留。" : "原生配置文件会保留。"}
           </p>
-          {draft.kind === "skill" &&
-            (impactError ? (
-              <p role="alert">无法读取受影响 Agent，请重新打开删除确认。</p>
-            ) : impact === undefined ? (
-              <p role="status">正在读取受影响 Agent…</p>
-            ) : impact.length ? (
-              <>
-                <p>删除会解除以下 Agent 的关联：</p>
-                <ul>
-                  {impact.map((agent) => (
-                    <li key={agent.id}>{agent.name ?? agent.id}</li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p>没有已关联的 Agent。</p>
-            ))}
+          {impactError ? (
+            <p role="alert">无法读取受影响 Agent，请重新打开删除确认。</p>
+          ) : impact === undefined ? (
+            <p role="status">正在读取受影响 Agent…</p>
+          ) : impact.length ? (
+            <>
+              <p>删除会解除以下 Agent 的关联：</p>
+              <ul>
+                {impact.map((agent) => (
+                  <li key={agent.id}>{agent.name ?? agent.id}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p>没有已关联的 Agent。</p>
+          )}
           <Button
             type="button"
             variant="destructive"
-            disabled={locked || (draft.kind === "skill" && !impact)}
+            disabled={locked || !impact}
             onClick={() =>
               void client.remove(
                 draft.id,

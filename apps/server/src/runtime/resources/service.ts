@@ -1,5 +1,6 @@
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import type { AgentResourceSelection, NativeMcpServer, NativeSkill, ResourceVersion } from "@cwb/runtime-core";
+import { McpTests } from "./mcp-test.js";
 import { McpResourceStore } from "./mcp-store.js";
 import { SkillResourceStore } from "./skill-store.js";
 import { readSkillSource } from "./skill-source.js";
@@ -18,6 +19,7 @@ import {
 export class ResourceService {
   readonly store: McpResourceStore;
   readonly skills: SkillResourceStore;
+  private readonly tests: McpTests;
   private readonly stages: SkillStager;
   private discovery?: NativeResourceDiscoveryService;
   private readonly imports: NativeMcpImports;
@@ -28,6 +30,7 @@ export class ResourceService {
     private readonly write: <T>(operation: () => T) => T,
   ) {
     this.store = new McpResourceStore(directory);
+    this.tests = new McpTests(directory);
     this.skills = new SkillResourceStore(directory);
     this.stages = new SkillStager(directory);
     this.imports = new NativeMcpImports(directory, this.store);
@@ -48,8 +51,8 @@ export class ResourceService {
   }
   initializeNative(home: string, environment: Readonly<NodeJS.ProcessEnv>) {
     this.assertWritable();
-    const deleted = this.skills.deletedIds();
-    if (deleted.size) for (const agent of this.runtime.agents()) this.normalizeSkillSelection(agent.id, deleted);
+    const deleted = this.deletedResourceIds();
+    if (deleted.size) for (const agent of this.runtime.agents()) this.normalizeResourceSelection(agent.id, deleted);
     this.discovery ??= new NativeResourceDiscoveryService(
       this.store.directory,
       home,
@@ -80,7 +83,7 @@ export class ResourceService {
       throw new ResourceError("该资源 ID 已用于 Skill，不能用于 MCP。", 409);
     if (
       Object.keys(body).some(
-        (key) => !["id", "name", "transport", "command", "args", "env", "url", "headers"].includes(key),
+        (key) => !["id", "name", "description", "transport", "command", "args", "env", "url", "headers"].includes(key),
       )
     )
       throw new ResourceError("资源请求包含当前不支持的字段。");
@@ -100,7 +103,7 @@ export class ResourceService {
       throw new ResourceError("资源版本无效。");
     if (
       Object.keys(body).some(
-        (key) => !["expectedRevision", "name", "command", "args", "env", "url", "headers"].includes(key),
+        (key) => !["expectedRevision", "name", "description", "command", "args", "env", "url", "headers"].includes(key),
       )
     )
       throw new ResourceError("资源更新包含当前不支持的字段。");
@@ -129,28 +132,36 @@ export class ResourceService {
     };
     return this.store.save(value as McpDefinition, expectedRevision as number);
   }
-  remove(id: string): void {
+  mcpDetails(id: string): import("@cwb/runtime-core").McpResourceDetails {
+    const resource = this.store.resolveLatest(id);
+    return {
+      id,
+      revision: resource.revision,
+      transport: resource.transport,
+      ...(resource.transport === "stdio" ? { argumentCount: resource.args.length } : {}),
+      lastTest: this.tests.read(id),
+    };
+  }
+  testMcp(id: string, expectedRevision: number) {
     this.assertWritable();
-    this.store.remove(id, () => {
-      if (
-        this.runtime.resourceBound(id) ||
-        this.runtime
-          .executions()
-          .some(
-            (e) => e.resources?.some((r) => r.id === id) && !["completed", "failed", "cancelled"].includes(e.status),
-          )
-      )
-        throw new ResourceError("资源仍被 Agent 或未完成执行引用，不能删除。", 409);
-    });
+    const configuration = this.store.resolveLatest(id);
+    if (configuration.revision !== expectedRevision) throw new ResourceError("MCP 登记已变化，请重新读取后测试。", 409);
+    return this.tests.run(configuration);
+  }
+  remove(id: string, expectedAgentIds?: readonly string[]): void {
+    this.removeResource(id, this.store, "MCP", expectedAgentIds);
+  }
+  private deletedResourceIds() {
+    return new Set([...this.skills.deletedIds(), ...this.store.deletedIds()]);
   }
   selection(agentId: string): AgentResourceSelection {
     if (!this.runtime.agents().some((agent) => agent.id === agentId)) throw new ResourceError("Agent 不存在。", 404);
-    return this.normalizeSkillSelection(agentId);
+    return this.normalizeResourceSelection(agentId);
   }
-  private normalizeSkillSelection(agentId: string, deleted?: ReadonlySet<string>): AgentResourceSelection {
+  private normalizeResourceSelection(agentId: string, deleted?: ReadonlySet<string>): AgentResourceSelection {
     const current = this.runtime.agentResources(agentId);
     if (!current.resourceIds.length) return current;
-    const tombstones = deleted ?? this.skills.deletedIds();
+    const tombstones = deleted ?? this.deletedResourceIds();
     const resourceIds = current.resourceIds.filter((id) => !tombstones.has(id));
     if (resourceIds.length === current.resourceIds.length) return current;
     if (!this.write(() => this.runtime.saveAgentResources(agentId, current.revision, resourceIds)))
@@ -303,35 +314,45 @@ export class ResourceService {
     return readSkillSource(this.skills.resolve(id).sourceRoot).inspection;
   }
   removeSkill(id: string, expectedAgentIds?: readonly string[]): void {
+    this.removeResource(id, this.skills, "Skill", expectedAgentIds);
+  }
+  private removeResource(
+    id: string,
+    store: SkillResourceStore | McpResourceStore,
+    label: "Skill" | "MCP",
+    expectedAgentIds?: readonly string[],
+  ): void {
     this.assertWritable();
-    if (expectedAgentIds !== undefined) {
-      const deleted = this.skills.isDeleted(id);
-      if (!deleted) this.skills.resolve(id);
-      const affected = this.runtime
-        .agents()
-        .filter((agent) => this.runtime.agentResources(agent.id).resourceIds.includes(id))
-        .map((agent) => agent.id);
-      if (deleted && affected.length === 0) return;
-      if (
-        affected.length !== expectedAgentIds.length ||
-        !affected.every((agentId) => expectedAgentIds.includes(agentId))
-      )
-        throw new ResourceError("受影响 Agent 已变化，请重新核对后删除。", 409);
-      this.assertNoLiveSkillUse(id);
-      this.write(() => this.runtime.removeResourceBindings(id, () => this.skills.remove(id, () => {})));
+    if (label === "MCP" && this.tests.running(id)) throw new ResourceError("MCP 正在测试，请等待测试结束。", 409);
+    if (expectedAgentIds === undefined) {
+      store.remove(id, () => {
+        if (this.runtime.resourceBound(id))
+          throw new ResourceError(`${label} 仍被 Agent 引用，请先确认移除影响。`, 409);
+        this.assertNoLiveResourceUse(id, label);
+      });
       return;
     }
-    this.skills.remove(id, () => {
-      if (this.runtime.resourceBound(id)) throw new ResourceError("Skill 仍被 Agent 引用，请先确认移除影响。", 409);
-      this.assertNoLiveSkillUse(id);
-    });
+    const deleted = store.deletedIds().has(id);
+    if (!deleted) {
+      if (store instanceof SkillResourceStore) store.resolve(id);
+      else store.resolveLatest(id);
+    }
+    const affected = this.runtime
+      .agents()
+      .filter((agent) => this.runtime.agentResources(agent.id).resourceIds.includes(id))
+      .map((agent) => agent.id);
+    if (deleted && !affected.length) return;
+    if (affected.length !== expectedAgentIds.length || !affected.every((agentId) => expectedAgentIds.includes(agentId)))
+      throw new ResourceError("受影响 Agent 已变化，请重新核对后删除。", 409);
+    this.assertNoLiveResourceUse(id, label);
+    this.write(() => this.runtime.removeResourceBindings(id, () => store.remove(id, () => {})));
   }
-  private assertNoLiveSkillUse(id: string) {
+  private assertNoLiveResourceUse(id: string, label: "Skill" | "MCP") {
     if (
       this.runtime
         .executions()
         .some((e) => e.resources?.some((r) => r.id === id) && !["completed", "failed", "cancelled"].includes(e.status))
     )
-      throw new ResourceError("Skill 仍被未完成执行引用，请等待执行结束后移除。", 409);
+      throw new ResourceError(`${label} 仍被未完成执行引用，请等待执行结束后移除。`, 409);
   }
 }

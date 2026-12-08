@@ -57,6 +57,7 @@ export function parseNativeMcp(
     const allowed =
       source === "codex"
         ? [
+            "description",
             "command",
             "args",
             "env",
@@ -67,7 +68,7 @@ export function parseNativeMcp(
             "bearer_token_env_var",
             "enabled",
           ]
-        : ["type", "command", "args", "env", "url", "headers"];
+        : ["type", "description", "command", "args", "env", "url", "headers"];
     if (Object.keys(raw).some((name) => !allowed.includes(name))) return { ...base, reason: "unsupported" as const };
     if (raw.enabled === false) return { ...base, reason: "disabled" as const };
     if (raw.enabled !== undefined && raw.enabled !== true) return { ...base, reason: "invalid" as const };
@@ -78,6 +79,8 @@ export function parseNativeMcp(
         if (typeof value !== "string") throw new Error();
         return source === "claude" ? expand(value, env) : value;
       };
+      if (raw.description !== undefined && typeof raw.description !== "string") throw Error();
+      const description = raw.description === undefined ? {} : { description: raw.description };
       let value: McpDefinition;
       if (stdio) {
         if (
@@ -105,6 +108,7 @@ export function parseNativeMcp(
           revision: 1,
           kind: "mcp",
           name: key,
+          ...description,
           transport: "stdio",
           command: literal(raw.command),
           args: args.map(literal),
@@ -129,7 +133,16 @@ export function parseNativeMcp(
           if (Object.keys(headers).some((name) => name.toLowerCase() === "authorization")) throw new Error();
           headers.Authorization = "Bearer " + token;
         }
-        value = { id: id(key), revision: 1, kind: "mcp", name: key, transport: "http", url: literal(raw.url), headers };
+        value = {
+          id: id(key),
+          revision: 1,
+          kind: "mcp",
+          name: key,
+          ...description,
+          transport: "http",
+          url: literal(raw.url),
+          headers,
+        };
       }
       if (!validMcpDefinition(value)) throw new Error();
       return { ...base, value };

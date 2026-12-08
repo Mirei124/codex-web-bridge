@@ -60,6 +60,14 @@ export class McpResourceStore {
   list(): McpResourceSummary[] {
     return latestDefinitions(this.load().document.resources).map(summarizeMcp);
   }
+  deletedIds(): ReadonlySet<string> {
+    return new Set(this.load().document.deletedIds);
+  }
+  resolveLatest(id: string): McpDefinition {
+    const value = latestDefinitions(this.load().document.resources).find((item) => item.id === id);
+    if (!value) throw new ResourceError("MCP 资源不存在。", 404);
+    return value;
+  }
   hasIdentity(id: string): boolean {
     const { document } = this.load();
     return document.deletedIds.includes(id) || document.resources.some((item) => item.id === id);

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 const requireHash = (text: string) => createHash("sha256").update(text).digest("hex");
 import { agentDocumentReply } from "./agent-document-replies.js";
 import type { RemoteAction } from "@cwb/runtime-core";
-import { isNativeMcpImportReceipt } from "@cwb/runtime-core";
+import { isNativeMcpImportReceipt, isMcpResourceTestResult } from "@cwb/runtime-core";
 import { record, uuid, RemoteError } from "./types.js";
 import { skillReply, mcpReply, selectionReply, documentReply } from "./library-replies.js";
 function object(v: unknown, keys: string[]) {
@@ -23,6 +23,7 @@ export const libraryActions = new Set<RemoteAction>([
   "removeSkill",
   "createMcp",
   "updateMcp",
+  "testMcp",
   "removeMcp",
   "selectAgentResources",
   "createKnowledge",
@@ -66,8 +67,14 @@ export function libraryAction(
       target: target(),
     };
   }
+  if (action === "testMcp") {
+    const value = object(input, ["expectedRevision"]);
+    if (!Number.isSafeInteger(value.expectedRevision) || (value.expectedRevision as number) < 1)
+      throw new RemoteError("MCP 版本无效。", 400);
+    return { path: `/resources/mcp/${encodeURIComponent(target())}/test`, target: target(), body: value };
+  }
   if (action === "removeSkill" || action === "removeMcp") {
-    const value = object(input, action === "removeSkill" ? ["agentIds"] : []);
+    const value = object(input, ["agentIds"]);
     if (value.agentIds !== undefined) {
       if (
         !Array.isArray(value.agentIds) ||
@@ -76,7 +83,7 @@ export function libraryAction(
       )
         throw new RemoteError("受影响 Agent 清单无效。", 400);
       return {
-        path: `/resources/skills/${encodeURIComponent(target())}/remove`,
+        path: `/resources/${action === "removeSkill" ? "skills" : "mcp"}/${encodeURIComponent(target())}/remove`,
         target: target(),
         body: { agentIds: value.agentIds.map(needId) },
       };
@@ -112,6 +119,7 @@ export function libraryAction(
       o = object(input, [create ? "resource" : "patch"]),
       v = object(o[create ? "resource" : "patch"], [
         "name",
+        "description",
         "command",
         "args",
         "env",
@@ -176,5 +184,6 @@ export function libraryResult(action: RemoteAction, target: string, value: unkno
     return { deleted: true as const };
   if (action === "restoreDiscoveredSkill" && record(value) && value.restored === true)
     return { restored: true as const };
+  if (action === "testMcp" && isMcpResourceTestResult(value)) return structuredClone(value);
   throw Error("Invalid resource result");
 }

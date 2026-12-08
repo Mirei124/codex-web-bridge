@@ -169,10 +169,12 @@ export interface DesktopBridge
   nativeMcpImportRecords(): Promise<import("@cwb/runtime-core").NativeMcpImportRecord[]>;
   nativeMcpImportReceipt(previewId: string): Promise<import("@cwb/runtime-core").NativeMcpImportReceipt>;
   nativeResourceDiscovery(): Promise<import("@cwb/runtime-core").NativeResourceDiscovery>;
+  mcpDetails(id: string): Promise<import("@cwb/runtime-core").McpResourceDetails>;
+  testMcp(input: { id: string; expectedRevision: number }): Promise<import("@cwb/runtime-core").McpResourceTestResult>;
   mcpResources(): Promise<McpResourceSummary[]>;
   createMcpResource(input: McpResourceInput): Promise<McpResourceSummary>;
   updateMcpResource(input: McpResourceUpdate): Promise<McpResourceSummary>;
-  deleteMcpResource(id: string): Promise<void>;
+  deleteMcpResource(input: string | { id: string; agentIds: readonly string[] }): Promise<void>;
   agentResources(agentId: string): Promise<AgentResourceSelection>;
   selectAgentResources(input: {
     agentId: string;

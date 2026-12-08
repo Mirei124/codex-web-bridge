@@ -66,6 +66,7 @@ export function mcpResourceInput(value: unknown, editing = false): McpResourceIn
   const input = object(value, [
     "id",
     "name",
+    "description",
     "command",
     "args",
     "env",
@@ -74,6 +75,11 @@ export function mcpResourceInput(value: unknown, editing = false): McpResourceIn
     ...(editing ? ["expectedRevision"] : ["transport"]),
   ]);
   const fields: Record<string, unknown> = { id: engineConfigurationId(input.id), name: name(input.name) };
+  if (input.description !== undefined) {
+    if (typeof input.description !== "string" || input.description.length > 1024 || /[\r\n\0]/.test(input.description))
+      throw new InvalidResourceRequest("MCP 简介格式无效。");
+    fields.description = input.description;
+  }
   if (!editing) {
     if (input.transport !== "stdio" && input.transport !== "http")
       throw new InvalidResourceRequest("请选择 stdio 或 HTTP 传输。");
@@ -140,4 +146,9 @@ export function skillRemovalInput(value: unknown): { id: string; agentIds: strin
   )
     throw new InvalidResourceRequest("受影响 Agent 清单无效。");
   return { id: engineConfigurationId(input.id), agentIds: input.agentIds.map(executionId) };
+}
+
+export function mcpTestInput(value: unknown): { id: string; expectedRevision: number } {
+  const input = object(value, ["id", "expectedRevision"]);
+  return { id: engineConfigurationId(input.id), expectedRevision: revision(input.expectedRevision) };
 }

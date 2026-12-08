@@ -122,14 +122,23 @@ function validSummary(value: unknown): value is McpResourceSummary {
     value.kind !== "mcp" ||
     typeof value.name !== "string" ||
     value.name.length > 200 ||
+    (value.description !== undefined && (typeof value.description !== "string" || value.description.length > 1024)) ||
     !["stdio", "http"].includes(value.transport as string) ||
     !Array.isArray(value.environmentKeys) ||
     !Array.isArray(value.headerNames) ||
     Object.keys(value).some(
       (key) =>
-        !["id", "revision", "kind", "name", "transport", "endpointOrigin", "environmentKeys", "headerNames"].includes(
-          key,
-        ),
+        ![
+          "id",
+          "revision",
+          "kind",
+          "name",
+          "description",
+          "transport",
+          "endpointOrigin",
+          "environmentKeys",
+          "headerNames",
+        ].includes(key),
     )
   )
     return false;

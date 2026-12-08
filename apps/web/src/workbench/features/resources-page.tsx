@@ -4,6 +4,7 @@ import { MarkdownContent } from "../components/markdown-content";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { ResourceClient } from "./resources/client";
+import { McpDetails } from "./resources/mcp-details";
 import { ResourceEditor } from "./resources/editor";
 import { McpImportSection } from "./resources/mcp-import";
 import type { McpImportIntent } from "./resources/mcp-import-client";
@@ -170,6 +171,7 @@ export function ResourcesPage({
                         {item.kind === "skill" ? "目录引用" : item.transport === "stdio" ? "stdio" : "HTTP"}
                       </small>
                     </Button>
+                    {item.kind === "mcp" && item.description && <p className="muted">{item.description}</p>}
                   </li>
                 ))}
               </ul>
@@ -211,6 +213,15 @@ export function ResourcesPage({
                 ready={ready}
                 headingLevel={headingLevel === 1 ? 2 : 3}
               />
+              {draft.kind === "mcp" && summary?.kind === "mcp" && (
+                <McpDetails
+                  key={summary.id + ":" + summary.revision}
+                  client={client}
+                  summary={summary}
+                  ready={ready && !draft.busy && !draft.unknown}
+                  headingLevel={headingLevel === 1 ? 2 : 3}
+                />
+              )}
               {draft.kind === "skill" && draft.revision && (
                 <section className="resource-source">
                   <header>

@@ -23,6 +23,8 @@ export type ResourceBridge = Pick<
   DesktopBridge,
   | "skillResources"
   | "mcpResources"
+  | "mcpDetails"
+  | "testMcp"
   | "nativeResourceDiscovery"
   | "skillSource"
   | "agentResources"
@@ -51,6 +53,7 @@ export interface ResourceDraft {
   transport: "stdio" | "http";
   revision?: number;
   name: string;
+  description?: string;
   sourceRoot: string;
   command: string;
   url: string;
@@ -122,6 +125,7 @@ const editing = (value: ResourceSummary): ResourceDraft => ({
   replaceArgs: false,
   ...(value.kind === "mcp"
     ? {
+        description: value.description,
         env: value.environmentKeys.map((key) => row(key, true)),
         headers: value.headerNames.map((key) => row(key, true)),
       }
@@ -379,6 +383,7 @@ export class ResourceClient extends IntentStore<State> {
             id,
             ...casRevision(draft.revision),
             name: draft.name,
+            ...(draft.description === undefined ? {} : { description: draft.description }),
             ...(draft.command ? { command: draft.command } : {}),
             ...(draft.url ? { url: draft.url } : {}),
             ...(args ? { args } : {}),
@@ -388,10 +393,19 @@ export class ResourceClient extends IntentStore<State> {
         else
           summary = await this.bridge.createMcpResource(
             (draft.transport === "stdio"
-              ? { id, name: draft.name, transport: "stdio", command: draft.command, args: args ?? [], env: env ?? {} }
+              ? {
+                  id,
+                  name: draft.name,
+                  ...(draft.description === undefined ? {} : { description: draft.description }),
+                  transport: "stdio",
+                  command: draft.command,
+                  args: args ?? [],
+                  env: env ?? {},
+                }
               : {
                   id,
                   name: draft.name,
+                  ...(draft.description === undefined ? {} : { description: draft.description }),
                   transport: "http",
                   url: draft.url,
                   headers: headers ?? {},
@@ -428,7 +442,13 @@ export class ResourceClient extends IntentStore<State> {
       this.restorePending.delete(id);
     }
   }
-  async skillRemovalImpact(id: string, agents: readonly { id: string; name?: string }[]) {
+  mcpDetails(id: string) {
+    return this.bridge.mcpDetails(id);
+  }
+  testMcp(id: string, expectedRevision: number) {
+    return this.bridge.testMcp({ id, expectedRevision });
+  }
+  async resourceRemovalImpact(id: string, agents: readonly { id: string; name?: string }[]) {
     const selections = await Promise.all(agents.map((agent) => this.bridge.agentResources(agent.id)));
     return agents.filter((_, index) => selections[index]?.resourceIds.includes(id));
   }
@@ -438,7 +458,7 @@ export class ResourceClient extends IntentStore<State> {
     this.draft({ ...draft, busy: true, error: undefined });
     try {
       if (draft.kind === "skill") await this.bridge.deleteSkillResource(agentIds === undefined ? id : { id, agentIds });
-      else await this.bridge.deleteMcpResource(id);
+      else await this.bridge.deleteMcpResource(agentIds === undefined ? id : { id, agentIds });
       this.read++;
       const drafts = new Map(this.state.drafts);
       drafts.delete(id);
@@ -450,7 +470,7 @@ export class ResourceClient extends IntentStore<State> {
         skills: this.state.skills.filter((item) => item.id !== id),
         mcp: this.state.mcp.filter((item) => item.id !== id),
       });
-      if (draft.kind === "skill" && this.state.discovery?.initialized) await this.refresh();
+      if (this.state.discovery?.initialized) await this.refresh();
     } catch (error) {
       this.draft({
         ...draft,

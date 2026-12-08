@@ -50,7 +50,13 @@ import {
   steeringInput,
 } from "./bridge-policy.js";
 import { createProjectInput, updateProjectInput } from "./project-policy.js";
-import { mcpResourceInput, skillResourceInput, resourceSelectionInput, skillRemovalInput } from "./resource-policy.js";
+import {
+  mcpResourceInput,
+  skillResourceInput,
+  resourceSelectionInput,
+  skillRemovalInput,
+  mcpTestInput,
+} from "./resource-policy.js";
 export function createWorkbenchBroker(options: {
   host: WorkbenchApiClient & { state(): DesktopState };
   choose?: (purpose: PrimarySourcePurpose) => Promise<string | undefined>;
@@ -287,10 +293,16 @@ export function createWorkbenchBroker(options: {
     if (!isNativeMcpImportRecords(records)) throw Object.assign(Error("MCP 确认记录无效。"), { statusCode: 502 });
     return records;
   });
+  handle("workbench:mcp-details", (value) => host.mcpDetails(engineConfigurationId(value)));
+  handle("workbench:test-mcp", (value) => host.testMcp(mcpTestInput(value)));
   handle("workbench:mcp-resources", () => host.mcpResources());
   handle("workbench:create-mcp-resource", (value) => host.createMcpResource(mcpResourceInput(value)));
   handle("workbench:update-mcp-resource", (value) => host.updateMcpResource(mcpResourceInput(value, true)));
-  handle("workbench:delete-mcp-resource", (value) => host.deleteMcpResource(engineConfigurationId(value)));
+  handle("workbench:delete-mcp-resource", (value) => {
+    if (typeof value === "string") return host.deleteMcpResource(engineConfigurationId(value));
+    const { id, agentIds } = skillRemovalInput(value);
+    return host.deleteMcpResource(id, agentIds);
+  });
   handle("workbench:agent-resources", (value) => host.agentResources(executionId(value)));
   handle("workbench:select-agent-resources", (value) => host.selectAgentResources(resourceSelectionInput(value)));
   handle("workbench:choose-native-engine-file", async (value) => {

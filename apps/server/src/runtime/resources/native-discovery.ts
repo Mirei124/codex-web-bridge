@@ -220,6 +220,11 @@ export class NativeResourceDiscoveryService {
         state: (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unreadable",
       });
     }
+    const removedMcp = this.mcp.deletedIds();
+    for (const [id, item] of items) {
+      if (item.source !== "skills" && item.outcome === "registered" && removedMcp.has(id))
+        items.set(id, { ...item, outcome: "ignored" });
+    }
     if (!previous.initialized)
       for (const source of ["codex", "claude"] as const) {
         const path = source === "codex" ? join(this.home, ".codex/config.toml") : join(this.home, ".claude.json");

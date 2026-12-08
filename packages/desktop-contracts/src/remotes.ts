@@ -188,6 +188,12 @@ export interface RemoteDesktopBridge {
     input: RemoteTarget & { previewId: string },
   ): Promise<import("@cwb/runtime-core").NativeMcpImportReceipt>;
   remoteNativeResourceDiscovery(input: RemoteTarget): Promise<import("@cwb/runtime-core").NativeResourceDiscovery>;
+  remoteMcpDetails(
+    input: RemoteTarget & { resourceId: string },
+  ): Promise<import("@cwb/runtime-core").McpResourceDetails>;
+  testRemoteMcp(
+    input: RemoteRequest & { resourceId: string; expectedRevision: number },
+  ): Promise<RemoteMutationResult<import("@cwb/runtime-core").McpResourceTestResult>>;
   remoteMcp(input: RemoteTarget): Promise<McpResourceSummary[]>;
   remoteSkillSource(input: RemoteTarget & { resourceId: string }): Promise<SkillSourceInspection>;
   remoteAgentResources(input: RemoteTarget & { agentId: string }): Promise<AgentResourceSelection>;
@@ -213,7 +219,9 @@ export interface RemoteDesktopBridge {
   updateRemoteMcp(
     input: RemoteRequest & { resourceId: string; patch: Omit<McpResourceUpdate, "id"> },
   ): Promise<RemoteMutationResult<McpResourceSummary>>;
-  removeRemoteMcp(input: RemoteRequest & { resourceId: string }): Promise<RemoteMutationResult<{ deleted: true }>>;
+  removeRemoteMcp(
+    input: RemoteRequest & { resourceId: string; agentIds?: readonly string[] },
+  ): Promise<RemoteMutationResult<{ deleted: true }>>;
   selectRemoteAgentResources(
     input: RemoteRequest & { agentId: string; expectedRevision: number; resourceIds: string[] },
   ): Promise<RemoteMutationResult<AgentResourceSelection>>;
