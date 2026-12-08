@@ -177,21 +177,22 @@ export class DevicesClient {
     }
   }
 
-  async refreshPendingSnapshot(target: RemoteTarget) {
+  async refreshPendingSnapshot(target: RemoteTarget, force = false) {
     const scope = this.sources.capture(target);
     return this.workspaceRead(target.hostId, async () => {
       this.sources.assert(scope, true);
       const cached = this.value.workspaces[target.hostId];
       const previous = cached?.target.instanceId === target.instanceId ? cached : undefined;
-      if (previous && !previous.overviewOnly && Date.now() - (previous.observedAt ?? 0) < 2800) return;
+      if (!force && previous && !previous.overviewOnly && Date.now() - (previous.observedAt ?? 0) < 2800) return;
       const result = await this.bridge.remoteSnapshot(target);
       this.sources.assert(scope);
       assertRemoteSnapshot(result, target);
-      if (previous && previous.snapshot.sequence >= result.snapshot.sequence) return;
+      if (previous && previous.snapshot.sequence >= result.snapshot.sequence) return previous.snapshot;
       const workspace: DeviceWorkspace = previous
         ? { ...previous, snapshot: result.snapshot }
         : { target, snapshot: result.snapshot, profiles: [], bindings: {}, overviewOnly: true };
       this.update({ workspaces: { ...this.value.workspaces, [target.hostId]: workspace } });
+      return workspace.snapshot;
     });
   }
   readonly installations: ServerInstallClient;

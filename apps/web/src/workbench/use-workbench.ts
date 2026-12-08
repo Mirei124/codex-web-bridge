@@ -4,7 +4,11 @@ import { errorMessage, WorkbenchClient } from "./client";
 export function useWorkbench(bridge: DesktopBridge) {
   const client = useMemo(() => new WorkbenchClient(bridge), [bridge]);
   useEffect(() => client.start(), [client]);
-  return { ...useSyncExternalStore(client.subscribe, client.getState), refresh: () => client.refresh() };
+  return {
+    ...useSyncExternalStore(client.subscribe, client.getState),
+    refresh: () => client.refresh(),
+    readLatest: (id: string) => client.readLatest(id),
+  };
 }
 export function useAction() {
   const mounted = useRef(true);

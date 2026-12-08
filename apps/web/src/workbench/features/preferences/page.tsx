@@ -4,6 +4,7 @@ import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
+import { ClientNotificationSettings } from "../notifications/preferences";
 import { PreferencesClient } from "./client";
 export function PreferencesPage({
   client,
@@ -179,5 +180,12 @@ export function ConnectedPreferencesPage(
   props: Omit<import("react").ComponentProps<typeof PreferencesPage>, "client">,
 ) {
   const { preferencesClient } = useWorkbenchClients();
-  return <PreferencesPage {...props} client={preferencesClient} />;
+  return (
+    <>
+      <PreferencesPage {...props} client={preferencesClient} />
+      <section className="creation-pane">
+        <ClientNotificationSettings />
+      </section>
+    </>
+  );
 }

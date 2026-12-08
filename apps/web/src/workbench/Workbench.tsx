@@ -56,7 +56,7 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
         } as React.CSSProperties
       }
     >
-      <PendingCenter shell={shell}>
+      <PendingCenter shell={shell} bridge={bridge} clientKind={clientKind}>
         <ResizableNavigation client={chromeClient} kind="rail" browserMode={shell.mode === "browser"}>
           <WorkbenchRail shell={shell} bridge={bridge} clientKind={clientKind} />
         </ResizableNavigation>

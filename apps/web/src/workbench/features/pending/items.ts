@@ -14,6 +14,24 @@ export interface PendingItem extends PendingFocus {
   readonly detail: string;
 }
 
+export function pendingRoute(
+  conversation: RuntimeSnapshot["conversations"][number],
+  target?: { hostId: string; instanceId: string },
+): WorkbenchRoute {
+  const groupId = conversation.purpose?.groupId;
+  return target
+    ? {
+        kind: "devices",
+        hostId: target.hostId,
+        remoteInstanceId: target.instanceId,
+        remoteConversationId: conversation.id,
+        ...(groupId ? { groupId } : {}),
+      }
+    : groupId
+      ? { kind: "groups", groupId }
+      : { kind: "conversation", conversationId: conversation.id };
+}
+
 export function devicePendingItems(
   snapshot: RuntimeSnapshot,
   source: string,
@@ -37,17 +55,7 @@ export function devicePendingItems(
         offline,
         agent: snapshot.agents.find((value) => value.id === conversation.agentId)?.name ?? conversation.agentId,
         conversation: conversation.title ?? (groupId ? "群成员执行" : "会话"),
-        route: target
-          ? {
-              kind: "devices",
-              hostId: target.hostId,
-              remoteInstanceId: target.instanceId,
-              remoteConversationId: conversationId,
-              ...(groupId ? { groupId } : {}),
-            }
-          : groupId
-            ? { kind: "groups", groupId }
-            : { kind: "conversation", conversationId },
+        route: pendingRoute(conversation, target),
       },
     ];
   };

@@ -107,7 +107,14 @@ export function PendingRequest({
             ? "MCP 调用"
             : undefined;
   return (
-    <section className="request-block" ref={card} tabIndex={-1} data-pending-target={key}>
+    <section
+      className="request-block"
+      ref={card}
+      tabIndex={-1}
+      data-pending-target={key}
+      data-pending-source={focusRequest !== false && !offline ? source : undefined}
+      data-pending-conversation={request.conversationId}
+    >
       <h3>
         {request.state === "unknown" || responseUnknown
           ? "请求需要重新核对"

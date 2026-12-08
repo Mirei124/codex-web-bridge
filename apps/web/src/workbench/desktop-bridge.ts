@@ -143,5 +143,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     onState: (listener) => wire.onState(listener),
     markConversationRead: (...args) => unwrap(wire.markConversationRead(...args)),
     onQuickNavigation: wire.onQuickNavigation,
+    showClientNotification: wire.showClientNotification && ((value) => unwrap(wire.showClientNotification!(value))),
+    onClientNotificationClick: wire.onClientNotificationClick,
   };
 }

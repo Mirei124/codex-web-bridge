@@ -271,15 +271,30 @@ export interface DesktopBridge
     input: import("@cwb/runtime-core").MarkConversationRead & { target?: RemoteTarget },
   ): Promise<void>;
   onState(listener: (state: DesktopState) => void): () => void;
+  showClientNotification?(notification: ClientNotification): Promise<void>;
+  onClientNotificationClick?(listener: (id: string) => void): () => void;
   onQuickNavigation?(listener: () => void): () => void;
 }
+
+export type ClientNotificationKind = "approval" | "input" | "completed";
+export interface ClientNotification {
+  readonly id: string;
+  readonly kind: ClientNotificationKind;
+  readonly sourceLabel: string;
+}
+
+export const clientNotificationTitles: Record<ClientNotificationKind, string> = {
+  approval: "原生审批",
+  input: "原生提问",
+  completed: "执行完成",
+};
 
 /** Data crosses contextBridge; Error custom properties do not survive its world boundary. */
 export type DesktopResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly message: string; readonly statusCode?: number };
 export type DesktopBridgeWire = {
-  [K in keyof DesktopBridge]: DesktopBridge[K] extends (...args: infer A) => Promise<infer R>
+  [K in keyof DesktopBridge]: NonNullable<DesktopBridge[K]> extends (...args: infer A) => Promise<infer R>
     ? (...args: A) => Promise<DesktopResult<R>>
     : DesktopBridge[K];
 };

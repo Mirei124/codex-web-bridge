@@ -12,6 +12,14 @@ import Button from "@douyinfe/semi-ui/lib/es/button";
 import Modal from "@douyinfe/semi-ui/lib/es/modal";
 import { IconShield } from "@douyinfe/semi-icons";
 import { useWorkbenchClients } from "../../clients-context";
+import type { DesktopBridge } from "@cwb/desktop-contracts";
+import {
+  NotificationPreferencesContext,
+  useNotificationPreferences,
+  type NotificationClient,
+} from "../notifications/preferences";
+import { notificationTargets, type NotificationSource, type NotificationTarget } from "../notifications/events";
+import { useNotifications } from "../notifications/use-notifications";
 import type { WorkbenchShell } from "../../use-workbench-shell";
 import { errorMessage } from "../../client";
 import { PendingFocusContext } from "./focus";
@@ -22,10 +30,27 @@ import "./pending.css";
 const PendingCenterContext = createContext<{ count: number; open(): void }>({ count: 0, open() {} });
 export const usePendingCenter = () => useContext(PendingCenterContext);
 
-export function PendingCenter({ shell, children }: { shell: WorkbenchShell; children: ReactNode }) {
+export function PendingCenter({
+  shell,
+  bridge,
+  clientKind,
+  children,
+}: {
+  shell: WorkbenchShell;
+  bridge: DesktopBridge;
+  clientKind: NotificationClient;
+  children: ReactNode;
+}) {
   const { devicesClient, browserClient } = useWorkbenchClients();
   const devices = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
+  const settings = useNotificationPreferences(clientKind);
   const primaryId = shell.desktop.instanceId;
+  const current = useRef({ primaryId, shell });
+  current.current = { primaryId, shell };
+  const sources: NotificationSource[] = [];
+  if (primaryId && shell.ready && shell.snapshot) {
+    sources.push({ id: primaryPendingSource(primaryId), label: "主 Server", snapshot: shell.snapshot });
+  }
   const items: PendingItem[] =
     primaryId && shell.snapshot
       ? devicePendingItems(shell.snapshot, primaryPendingSource(primaryId), "主 Server", !shell.ready)
@@ -35,10 +60,13 @@ export function PendingCenter({ shell, children }: { shell: WorkbenchShell; chil
       const cached = devices.workspaces[host.id];
       const observed = devices.states[host.id];
       if (!cached || (observed?.runtime && observed.runtime.instanceId !== cached.target.instanceId)) continue;
+      const source = workerPendingSource(primaryId, host.id, cached.target.instanceId);
+      if (shell.ready && observed?.phase === "connected")
+        sources.push({ id: source, label: host.name, snapshot: cached.snapshot, target: cached.target });
       items.push(
         ...devicePendingItems(
           cached.snapshot,
-          workerPendingSource(primaryId, host.id, cached.target.instanceId),
+          source,
           host.name,
           !shell.ready || observed?.phase !== "connected",
           cached.target,
@@ -47,13 +75,69 @@ export function PendingCenter({ shell, children }: { shell: WorkbenchShell; chil
     }
   }
   const [focus, setFocus] = useState<PendingFocus>();
+  const [notificationStatus, setNotificationStatus] = useState<string>();
   const [visible, setVisible] = useState(false);
   const [prepared, setPrepared] = useState(false);
   const [error, setError] = useState<string>();
   const [choosing, setChoosing] = useState(false);
   const activation = useRef<symbol | undefined>(undefined);
   const cover = useRef<(() => void) | undefined>(undefined);
-  const selected = useRef<PendingItem | undefined>(undefined);
+  const selected = useRef<PendingFocus | undefined>(undefined);
+  const reveal = (item?: PendingFocus) => {
+    if (cover.current) {
+      selected.current = item;
+      setVisible(false);
+    } else {
+      activation.current = undefined;
+      if (item) setFocus({ ...item });
+    }
+  };
+  const openNotification = async (item: NotificationTarget) => {
+    setNotificationStatus(undefined);
+    const initial = current.current;
+    const owner = initial.primaryId;
+    if (!owner) {
+      setNotificationStatus("通知的原执行设备当前不可用。");
+      return;
+    }
+    const target =
+      item.route.kind === "devices" && item.route.hostId && item.route.remoteInstanceId
+        ? { hostId: item.route.hostId, instanceId: item.route.remoteInstanceId }
+        : undefined;
+    if (
+      item.source !==
+      (target ? workerPendingSource(owner, target.hostId, target.instanceId) : primaryPendingSource(owner))
+    ) {
+      setNotificationStatus("通知属于先前连接的执行设备。");
+      return;
+    }
+    try {
+      const snapshot = target
+        ? await devicesClient.refreshPendingSnapshot(target, true)
+        : await initial.shell.readLatest(owner);
+      if (!snapshot) throw new Error("通知的原执行设备当前不可用。");
+      if (current.current.primaryId !== owner) return;
+      const latest = (
+        item.kind === "completed"
+          ? notificationTargets({ id: item.source, label: item.sourceLabel, snapshot, target })
+          : devicePendingItems(snapshot, item.source, item.sourceLabel, false, target)
+      ).find(({ key }) => key === item.key);
+      if (!snapshot.conversations.some(({ id }) => id === item.conversationId)) {
+        setNotificationStatus("找不到通知的原会话。");
+        return;
+      }
+      if (
+        (await current.current.shell.navigate(latest?.route ?? item.route)) === false ||
+        current.current.primaryId !== owner
+      )
+        return;
+      reveal(latest);
+      if (!latest) setNotificationStatus("原请求已处理或不再等待处理。");
+    } catch {
+      setNotificationStatus("未能读取通知来源的最新状态。请检查设备连接后再试。");
+    }
+  };
+  useNotifications({ bridge, settings, sources, open: (item) => void openNotification(item) });
   const count = useRef(items.length);
   count.current = items.length;
   useEffect(() => {
@@ -63,7 +147,7 @@ export function PendingCenter({ shell, children }: { shell: WorkbenchShell; chil
     const poll = async () => {
       try {
         if (
-          document.visibilityState !== "visible" ||
+          (document.visibilityState !== "visible" && !settings.active) ||
           devicesClient.sources.owner !== primaryId ||
           !devicesClient.sources.ownerAvailable
         )
@@ -89,7 +173,7 @@ export function PendingCenter({ shell, children }: { shell: WorkbenchShell; chil
       live = false;
       clearTimeout(timer);
     };
-  }, [devicesClient, primaryId, shell.ready]);
+  }, [devicesClient, primaryId, shell.ready, settings.active]);
   const open = useCallback(async () => {
     if (!count.current || activation.current) return;
     const ticket = Symbol();
@@ -129,65 +213,71 @@ export function PendingCenter({ shell, children }: { shell: WorkbenchShell; chil
     setChoosing(true);
     try {
       if ((await shell.navigate(item.route)) === false) return;
-      selected.current = item;
-      setVisible(false);
+      reveal(item);
     } finally {
       setChoosing(false);
     }
   };
   return (
-    <PendingCenterContext.Provider value={{ open, count: items.length }}>
-      <PendingFocusContext.Provider value={focus}>
-        {children}
-        {error && <p role="alert">{error}</p>}
-        {prepared && (
-          <Modal
-            title="待处理"
-            visible={visible}
-            footer={null}
-            motion={false}
-            keepDOM={false}
-            width="min(560px, calc(100vw - 32px))"
-            onCancel={() => {
-              if (!choosing) setVisible(false);
-            }}
-            afterClose={() => {
-              activation.current = undefined;
-              cover.current?.();
-              cover.current = undefined;
-              setPrepared(false);
-              if (selected.current) {
-                setFocus({ ...selected.current });
-                selected.current = undefined;
-              }
-            }}
-          >
-            {shell.navigationError && <p role="alert">{shell.navigationError}</p>}
-            <ul className="pending-center-items">
-              {items.map((item) => (
-                <li key={JSON.stringify([item.source, item.key])}>
-                  <Button
-                    htmlType="button"
-                    theme="borderless"
-                    type="tertiary"
-                    disabled={choosing}
-                    onClick={() => void choose(item)}
-                  >
-                    <strong>
-                      {item.title} · {item.agent}
-                    </strong>
-                    <span>
-                      {item.device} · {item.conversation} · {item.offline ? "离线 · 待核对" : item.state}
-                    </span>
-                    <small>{item.detail.length > 100 ? `${item.detail.slice(0, 100)}…` : item.detail}</small>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </Modal>
-        )}
-      </PendingFocusContext.Provider>
-    </PendingCenterContext.Provider>
+    <NotificationPreferencesContext.Provider value={settings}>
+      <PendingCenterContext.Provider value={{ open, count: items.length }}>
+        <PendingFocusContext.Provider value={focus}>
+          {children}
+          {notificationStatus && (
+            <p role="status" className="connection-banner">
+              {notificationStatus}
+            </p>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {prepared && (
+            <Modal
+              title="待处理"
+              visible={visible}
+              footer={null}
+              motion={false}
+              keepDOM={false}
+              width="min(560px, calc(100vw - 32px))"
+              onCancel={() => {
+                if (!choosing) setVisible(false);
+              }}
+              afterClose={() => {
+                activation.current = undefined;
+                cover.current?.();
+                cover.current = undefined;
+                setPrepared(false);
+                if (selected.current) {
+                  setFocus({ ...selected.current });
+                  selected.current = undefined;
+                }
+              }}
+            >
+              {shell.navigationError && <p role="alert">{shell.navigationError}</p>}
+              <ul className="pending-center-items">
+                {items.map((item) => (
+                  <li key={JSON.stringify([item.source, item.key])}>
+                    <Button
+                      htmlType="button"
+                      theme="borderless"
+                      type="tertiary"
+                      disabled={choosing}
+                      onClick={() => void choose(item)}
+                    >
+                      <strong>
+                        {item.title} · {item.agent}
+                      </strong>
+                      <span>
+                        {item.device} · {item.conversation} · {item.offline ? "离线 · 待核对" : item.state}
+                      </span>
+                      <small>{item.detail.length > 100 ? `${item.detail.slice(0, 100)}…` : item.detail}</small>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </Modal>
+          )}
+        </PendingFocusContext.Provider>
+      </PendingCenterContext.Provider>
+    </NotificationPreferencesContext.Provider>
   );
 }
 

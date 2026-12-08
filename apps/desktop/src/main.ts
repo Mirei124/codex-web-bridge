@@ -5,7 +5,19 @@ import { registerLocalServerHandlers } from "./local-server/handlers.js";
 import { packagedResources, validatePackagedEnvironment } from "./packaged-resources.js";
 import { createWorkbenchBroker } from "@cwb/workbench-host";
 import { readServerDescriptor, serverConnectionArguments } from "./server-startup.js";
-import { app, type BaseWindow, type MessageBoxOptions, dialog, ipcMain, Menu, net, protocol, shell } from "electron";
+import { clientNotificationTitles, type ClientNotification } from "@cwb/desktop-contracts";
+import {
+  app,
+  type BaseWindow,
+  type MessageBoxOptions,
+  dialog,
+  ipcMain,
+  Menu,
+  net,
+  Notification,
+  protocol,
+  shell,
+} from "electron";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve } from "node:path";
@@ -359,6 +371,49 @@ if (!app.requestSingleInstanceLock()) {
             };
           }
         });
+      const notifications = new Map<string, Notification>();
+      const clearNotifications = () => {
+        for (const notice of notifications.values()) notice.close();
+        notifications.clear();
+      };
+      surface.onRendererLost(clearNotifications);
+      window.once("closed", clearNotifications);
+      handle("workbench:client-notification", (value) => {
+        const input = value as Partial<ClientNotification> | null;
+        if (
+          !input ||
+          typeof input.id !== "string" ||
+          !/^[0-9a-f-]{36}$/.test(input.id) ||
+          !input.kind ||
+          !Object.hasOwn(clientNotificationTitles, input.kind) ||
+          typeof input.sourceLabel !== "string" ||
+          input.sourceLabel.length > 160
+        )
+          throw new Error("无效的客户端通知。");
+        const { id } = input;
+        if (!Notification.isSupported() || notifications.has(id)) return;
+        if (notifications.size >= 100) {
+          const oldest = notifications.keys().next().value!;
+          notifications.get(oldest)?.close();
+          notifications.delete(oldest);
+        }
+        const notice = new Notification({
+          title: clientNotificationTitles[input.kind],
+          body: input.sourceLabel,
+        });
+        notifications.set(id, notice);
+        notice.once("click", () => {
+          if (!window || window.isDestroyed() || contents.isDestroyed()) return;
+          if (window.isMinimized()) window.restore();
+          window.show();
+          window.focus();
+          contents.send("workbench:client-notification-click", id);
+          notifications.delete(id);
+        });
+        notice.once("close", () => notifications.delete(id));
+        notice.once("failed", () => notifications.delete(id));
+        notice.show();
+      });
       const broker = createWorkbenchBroker({
         host,
         quit: () => quit.request(),

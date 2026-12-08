@@ -19,7 +19,7 @@ export function useWorkbenchSession(bridge: DesktopBridge) {
     engineConfigurationsClient,
   } = useWorkbenchClients();
   const titlesInstance = useRef<string | undefined>(undefined);
-  const { desktop, snapshot, error, refresh } = useWorkbench(bridge);
+  const { desktop, snapshot, error, refresh, readLatest } = useWorkbench(bridge);
   const traceSource = useMemo(
     () => (desktop.instanceId ? primaryTraceSource(bridge, desktop.instanceId) : undefined),
     [bridge, desktop.instanceId],
@@ -71,7 +71,7 @@ export function useWorkbenchSession(bridge: DesktopBridge) {
   useEffect(() => {
     if (ready) void projectClient.refresh();
   }, [projectClient, ready]);
-  return { desktop, snapshot, error, refresh, traceSource, ready };
+  return { desktop, snapshot, error, refresh, readLatest, traceSource, ready };
 }
 
 export function useAgentBinding(bridge: DesktopBridge, ready: boolean, selectedAgent: string | undefined) {

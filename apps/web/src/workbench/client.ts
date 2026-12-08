@@ -183,6 +183,12 @@ export class WorkbenchClient {
     this.refreshPending = pending;
     return pending;
   }
+  async readLatest(instanceId: string) {
+    await this.refresh();
+    const { desktop, snapshot, error } = this.state;
+    if (desktop.instanceId !== instanceId || desktop.status !== "ready" || error) return;
+    return snapshot;
+  }
   private report(error: unknown) {
     if (this.active) this.set({ ...this.state, error: errorMessage(error, "无法读取工作区") });
   }

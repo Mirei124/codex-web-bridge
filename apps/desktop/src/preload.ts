@@ -257,6 +257,12 @@ const bridge: DesktopBridgeWire = {
       ipcRenderer.removeListener("workbench:state-event", handler);
     };
   },
+  showClientNotification: (value) => invoke("workbench:client-notification", value),
+  onClientNotificationClick: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, id: string) => listener(id);
+    ipcRenderer.on("workbench:client-notification-click", handler);
+    return () => ipcRenderer.removeListener("workbench:client-notification-click", handler);
+  },
   onQuickNavigation: (listener) => {
     const handler = () => listener();
     ipcRenderer.on("workbench:quick-navigation", handler);
