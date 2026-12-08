@@ -61,21 +61,24 @@ export function PreferencesPage({
               onChange={(event) => client.change({ defaultAgentId: event.target.value || null })}
             >
               <option value="">未设置</option>
-              {draft.defaultAgentId && !snapshot?.agents.some((agent) => agent.id === draft.defaultAgentId) && (
-                <option value={draft.defaultAgentId}>原默认 Agent 已不可用</option>
-              )}
-              {snapshot?.agents.map((agent) => (
-                <option
-                  key={agent.id}
-                  value={agent.id}
-                  disabled={!snapshot.engines.some((engine) => engine.id === agent.engine && engine.available)}
-                >
-                  {agent.name ?? agent.id} · {agent.engine}
-                  {snapshot.engines.some((engine) => engine.id === agent.engine && engine.available)
-                    ? ""
-                    : "（引擎不可用）"}
-                </option>
-              ))}
+              {draft.defaultAgentId &&
+                !snapshot?.agents.some((agent) => !agent.archived && agent.id === draft.defaultAgentId) && (
+                  <option value={draft.defaultAgentId}>原默认 Agent 已不可用</option>
+                )}
+              {snapshot?.agents
+                .filter((agent) => !agent.archived)
+                .map((agent) => (
+                  <option
+                    key={agent.id}
+                    value={agent.id}
+                    disabled={!snapshot.engines.some((engine) => engine.id === agent.engine && engine.available)}
+                  >
+                    {agent.name ?? agent.id} · {agent.engine}
+                    {snapshot.engines.some((engine) => engine.id === agent.engine && engine.available)
+                      ? ""
+                      : "（引擎不可用）"}
+                  </option>
+                ))}
             </select>
             <p className="muted">Agent 的引擎创建后固定。使用前仍需在 Agent 页面绑定已导入或手动创建的引擎配置。</p>
           </div>

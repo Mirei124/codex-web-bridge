@@ -45,6 +45,12 @@ export function agentPauseInput(value: unknown) {
   return { agentId: executionId(input.agentId), paused: input.paused };
 }
 
+export function agentArchiveInput(value: unknown) {
+  const input = record(value, ["agentId", "archived"]);
+  if (typeof input.archived !== "boolean") throw Object.assign(Error("Agent 归档请求无效。"), { statusCode: 400 });
+  return { agentId: executionId(input.agentId), archived: input.archived };
+}
+
 export function agentInput(value: unknown) {
   const input = record(value, ["id", "engine", "name"]);
   if (input.engine !== "codex" && input.engine !== "claude")

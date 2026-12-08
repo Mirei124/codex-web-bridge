@@ -10,6 +10,7 @@ describe("workbench hash routes", () => {
     { kind: "project-editor" },
     { kind: "project-editor", projectId: "p" },
     { kind: "create-conversation", agentId: "a" },
+    { kind: "create-conversation" },
     { kind: "agent-configuration", agentId: "a" },
     { kind: "groups" },
     { kind: "groups", groupId: "g" },

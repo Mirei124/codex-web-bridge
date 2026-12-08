@@ -293,6 +293,9 @@ export function registerRemoteHandlers(
   handle("workbench:set-remote-agent-paused", (value) =>
     host.setRemoteAgentPaused(remoteLibraryInput(value, "setRemoteAgentPaused")),
   );
+  handle("workbench:set-remote-agent-archived", (value) =>
+    host.setRemoteAgentArchived(remoteLibraryInput(value, "setRemoteAgentArchived")),
+  );
   handle("workbench:create-remote-agent", (value) => host.createRemoteAgent(remoteMutationInput(value, "agent")));
   handle("workbench:select-remote-engine-configuration", (value) =>
     host.selectRemoteEngineConfiguration(remoteMutationInput(value, "binding")),

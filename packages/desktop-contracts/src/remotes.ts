@@ -288,6 +288,9 @@ export interface RemoteDesktopBridge {
   setRemoteAgentPaused(
     input: RemoteRequest & { agentId: string; paused: boolean },
   ): Promise<RemoteMutationResult<import("@cwb/runtime-core").Agent>>;
+  setRemoteAgentArchived(
+    input: RemoteRequest & { agentId: string; archived: boolean },
+  ): Promise<RemoteMutationResult<import("@cwb/runtime-core").Agent>>;
   createRemoteAgent(
     input: RemoteRequest & { agent: { id: string; engine: "codex" | "claude"; name?: string } },
   ): Promise<RemoteMutationResult<Agent>>;

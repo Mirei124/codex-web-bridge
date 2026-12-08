@@ -51,7 +51,7 @@ export function useWorkbenchSession(bridge: DesktopBridge) {
   useEffect(() => {
     const refreshDefaults = () => void preferencesClient.refresh();
     const off = bridge.onRuntimeEvent(({ event }) => {
-      if (event.type === "agent.created") refreshDefaults();
+      if (event.type === "agent.created" || event.type === "agent.updated") refreshDefaults();
     });
     window.addEventListener("focus", refreshDefaults);
     return () => {

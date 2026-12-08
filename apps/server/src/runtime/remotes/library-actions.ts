@@ -16,6 +16,7 @@ const needId = (v: unknown): string => {
 };
 export const libraryActions = new Set<RemoteAction>([
   "confirmMcpImport",
+  "setAgentArchived",
   "setAgentPaused",
   "saveAgentDocument",
   "createSkill",
@@ -51,6 +52,15 @@ export function libraryAction(
     const value = object(input, ["paused"]);
     if (typeof value.paused !== "boolean") throw new RemoteError("Agent 暂停请求无效。", 400);
     return { path: `/agents/${encodeURIComponent(target())}/pause`, target: target(), body: { paused: value.paused } };
+  }
+  if (action === "setAgentArchived") {
+    const value = object(input, ["archived"]);
+    if (typeof value.archived !== "boolean") throw new RemoteError("Agent 归档请求无效。", 400);
+    return {
+      path: `/agents/${encodeURIComponent(target())}/archive`,
+      target: target(),
+      body: { archived: value.archived },
+    };
   }
   if (action === "saveAgentDocument") {
     const v = object(input, ["field", "expectedHash", "text"]);
@@ -192,18 +202,20 @@ export function libraryResult(action: RemoteAction, target: string, value: unkno
     return { restored: true as const };
   if (action === "testMcp" && isMcpResourceTestResult(value)) return structuredClone(value);
   if (
-    action === "setAgentPaused" &&
+    (action === "setAgentPaused" || action === "setAgentArchived") &&
     record(value) &&
     value.id === target &&
     ["codex", "claude"].includes(value.engine as string) &&
     (value.name === undefined || (typeof value.name === "string" && value.name.length <= 100)) &&
-    (value.manuallyPaused === undefined || typeof value.manuallyPaused === "boolean")
+    (value.manuallyPaused === undefined || typeof value.manuallyPaused === "boolean") &&
+    (value.archived === undefined || typeof value.archived === "boolean")
   )
     return {
       id: target,
       engine: value.engine as string,
       name: value.name as string | undefined,
       manuallyPaused: value.manuallyPaused === true,
+      archived: value.archived === true,
     };
   throw Error("Invalid resource result");
 }

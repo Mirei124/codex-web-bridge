@@ -1,6 +1,7 @@
 import Tabs from "@douyinfe/semi-ui/lib/es/tabs";
 import type { ResourceClient } from "./resources/client";
 import { AgentResources } from "./agent-resources";
+import { AgentArchiveControl } from "./agent-archive";
 import { AgentPauseControl } from "./agent-pause";
 import { useAgentDetailLeave, type AgentDetailLeaveRef } from "./agent-detail-leave";
 import "./agent-configuration.css";
@@ -17,6 +18,7 @@ export function AgentConfiguration({
   agent,
   connection,
   onSetPaused,
+  onSetArchived,
   resources,
   onManageResources,
   leaveRegistration,
@@ -28,6 +30,7 @@ export function AgentConfiguration({
   client: AgentDocumentsClient;
   agent: Agent;
   connection?: React.ReactNode;
+  onSetArchived?: (archived: boolean) => Promise<unknown>;
   onSetPaused?: (paused: boolean) => Promise<unknown>;
   resources?: ResourceClient;
   onManageResources?: () => void;
@@ -117,7 +120,17 @@ export function AgentConfiguration({
         </div>
       </header>
       <div className="agent-configuration-content">
-        {onSetPaused && <AgentPauseControl key={agent.id} agent={agent} ready={ready} onChange={onSetPaused} />}
+        {onSetArchived && (
+          <AgentArchiveControl
+            key={agent.id + ":archive"}
+            archived={!!agent.archived}
+            ready={ready}
+            change={onSetArchived}
+          />
+        )}
+        {onSetPaused && (
+          <AgentPauseControl key={agent.id + ":pause"} agent={agent} ready={ready} onChange={onSetPaused} />
+        )}
         {resources && onManageResources ? (
           <Tabs activeKey={tab} onChange={setTab} keepDOM>
             <Tabs.TabPane itemKey="basic" tab="基本设置">

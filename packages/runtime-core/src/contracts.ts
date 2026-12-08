@@ -13,6 +13,7 @@ export interface Agent {
   readonly engine: string;
   readonly name?: string;
   readonly manuallyPaused?: boolean;
+  readonly archived?: boolean;
 }
 
 export type AgentDocumentField = "prompt" | "memory";

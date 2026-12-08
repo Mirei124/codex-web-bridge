@@ -18,7 +18,8 @@ export type WorkbenchRoute =
   | { kind: "directory-conversation"; draftId: string }
   | { kind: "project" | "project-conversation"; projectId: string; agentId?: string }
   | { kind: "project-editor"; projectId?: string; agentId?: string }
-  | { kind: "create-conversation" | "agent-configuration"; agentId: string; projectId?: string }
+  | { kind: "create-conversation"; agentId?: string; projectId?: string }
+  | { kind: "agent-configuration"; agentId: string; projectId?: string }
   | ({ kind: "groups"; groupId?: string } & NavigationContext)
   | ({ kind: "browser"; browserAgentId?: string } & NavigationContext)
   | ({
@@ -81,7 +82,7 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
   if (kind === "conversation" && !values.conversationId) return undefined;
   if (kind === "directory-conversation" && !values.draftId) return undefined;
   if (["project", "project-conversation"].includes(kind) && !values.projectId) return undefined;
-  if (["create-conversation", "agent-configuration"].includes(kind) && !values.agentId) return undefined;
+  if (kind === "agent-configuration" && !values.agentId) return undefined;
   if (kind === "devices" && (values.remoteConversationId || values.remoteAgentId || values.groupId) && !values.hostId)
     return undefined;
   if (kind === "devices" && values.remoteAgentId && (values.remoteConversationId || values.groupId)) return undefined;

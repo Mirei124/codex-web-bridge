@@ -50,7 +50,7 @@ export class WorkbenchSettings {
     if (current.revision !== input.expectedRevision) throw new RuntimeServiceError("默认设置已更新，请读取后比较", 409);
     if (input.defaultAgentId !== null) {
       const selected = this.agent(input.defaultAgentId);
-      if (!selected || !this.engineAvailable(selected.engine))
+      if (!selected || selected.archived || !this.engineAvailable(selected.engine))
         throw new RuntimeServiceError("默认 Agent 不存在或执行引擎不可用", 409);
     }
     if (!isAbsolute(input.defaultCwd) || input.defaultCwd.length > 4096 || /[\0\r\n]/.test(input.defaultCwd))

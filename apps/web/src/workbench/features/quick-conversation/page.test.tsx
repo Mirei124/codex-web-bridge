@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ConversationStartInput, ConversationStartReceipt } from "@cwb/runtime-core";
 import { Workbench } from "../../Workbench";
 import { emptySnapshot, makeBridge, deferred } from "../../test-bridge";
@@ -383,4 +383,45 @@ it("starts a real project draft at the project directory and sends the changed A
   pending.resolve({ ...value, conversation, resolved: conversation });
   expect(await screen.findByLabelText("消息")).toBeVisible();
   expect(bridge.createConversation).not.toHaveBeenCalled();
+});
+
+it("keeps an archived default Agent's homepage draft editable and permits selecting an active Agent", async () => {
+  const { bridge, snapshot, emit } = setup();
+  const retired = { ...snapshot.agents[0]!, archived: true };
+  const active = { id: "b", name: "备用助理", engine: "codex" };
+  snapshot.agents = [...snapshot.agents, active, { ...retired, id: "c", name: "其他归档助理" }];
+  const defaults = {
+    preferences: { revision: 0, defaultAgentId: "a", defaultCwd: "/workspace", onboardingHandled: true },
+    nativeDefaults: { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" },
+  };
+  bridge.workbenchPreferences.mockResolvedValue(defaults);
+  render(<Workbench bridge={bridge} />);
+  const text = await screen.findByLabelText("第一条消息");
+  fireEvent.change(text, { target: { value: "待保留草稿" } });
+  expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled();
+  bridge.workbenchPreferences.mockResolvedValue({
+    ...defaults,
+    preferences: { ...defaults.preferences, revision: 1, defaultAgentId: null },
+  });
+  act(() => emit({ sequence: 1, event: { type: "agent.updated", agent: retired } }));
+  expect(await screen.findByText(/已归档。草稿仍可编辑/)).toBeVisible();
+  expect(screen.getByLabelText("第一条消息")).toHaveValue("待保留草稿");
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "归档后继续编辑" } });
+  expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  fireEvent.submit(screen.getByRole("form", { name: "开始新会话" }));
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText(/Agent · 默认助理/));
+  expect(screen.queryByRole("option", { name: /其他归档助理/ })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "Agent" }), { target: { value: "b" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
+  await waitFor(() =>
+    expect(bridge.startConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentId: "b",
+        preferencesRevision: 1,
+        input: "归档后继续编辑",
+      }),
+    ),
+  );
 });

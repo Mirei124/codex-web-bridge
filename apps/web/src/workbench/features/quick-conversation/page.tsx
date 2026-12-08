@@ -69,6 +69,7 @@ export function QuickConversation({
   const agent = snapshot?.agents.find((value) => value.id === draft.agentId),
     configured = binding?.agentId === agent?.id && !!binding?.configurationId;
   const available = snapshot?.engines.some((engine) => engine.id === agent?.engine && engine.available);
+  const archived = agent?.archived === true;
   const locked = draft.busy || !!draft.pending;
   const project = snapshot?.projects?.find((value) => value.id === draft.projectId);
   return (
@@ -81,7 +82,7 @@ export function QuickConversation({
         </p>
       )}
       {!draft.sourceConversationId && project?.archived && <p>{project.name} · 已归档</p>}
-      {configured && available && (
+      {configured && available && !archived && (
         <p className="muted">
           直接发送第一条消息。Agent 创建会话后固定，工作目录已准备好；首轮回复后会独立总结名称，手动修改后不再覆盖。
         </p>
@@ -103,7 +104,7 @@ export function QuickConversation({
         aria-label="开始新会话"
         onSubmit={(event) => {
           event.preventDefault();
-          if (ready && configured && available && !locked) void client.submit(draftKey, agent?.engine);
+          if (ready && configured && available && !locked && !archived) void client.submit(draftKey, agent?.engine);
         }}
       >
         <QuickDirectoryControl
@@ -140,13 +141,16 @@ export function QuickConversation({
               if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229)
                 return;
               event.preventDefault();
-              if (ready && configured && available && !locked) void client.submit(draftKey, agent?.engine);
+              if (ready && configured && available && !locked && !archived) void client.submit(draftKey, agent?.engine);
             }}
           />
         </div>
-        {!draft.sourceConversationId && (
+        {(!draft.sourceConversationId || archived || draft.archiveReselection) && (
           <details>
-            <summary>Agent · {agent?.name ?? agent?.id ?? "请选择"}</summary>
+            <summary>
+              Agent · {agent?.name ?? agent?.id ?? "请选择"}
+              {archived ? " · 已归档" : ""}
+            </summary>
             <div className="field">
               <Label htmlFor={`${prefix}-agent`}>Agent</Label>
               <select
@@ -155,19 +159,34 @@ export function QuickConversation({
                 required
                 value={draft.agentId}
                 disabled={locked}
-                onChange={(event) => client.change(draftKey, { agentId: event.target.value })}
+                onChange={(event) => client.change(draftKey, { agentId: event.target.value }, archived)}
               >
                 <option value="">选择 Agent</option>
-                {snapshot?.agents.map((value) => (
-                  <option key={value.id} value={value.id}>
-                    {value.name ?? value.id} · {value.engine}
+                {archived && (
+                  <option value={agent.id} disabled>
+                    {agent.name ?? agent.id} · 已归档
                   </option>
-                ))}
+                )}
+                {snapshot?.agents
+                  .filter((value) => !value.archived)
+                  .map((value) => (
+                    <option key={value.id} value={value.id}>
+                      {value.name ?? value.id} · {value.engine}
+                    </option>
+                  ))}
               </select>
             </div>
           </details>
         )}
-        {!configured && (
+        {archived && (
+          <div role="status" className="connection-banner">
+            {agent.name ?? agent.id} · 已归档。草稿仍可编辑，发送前请选择其他 Agent 或恢复此 Agent。
+            <Button type="button" variant="outline" onClick={() => onConfigure(agent.id)}>
+              前往 Agent 详情
+            </Button>
+          </div>
+        )}
+        {!archived && !configured && (
           <p role="status">
             {bindingError
               ? "Agent 配置核对失败，暂时不能发送。"
@@ -243,7 +262,7 @@ export function QuickConversation({
               details={<p>首次发送前可选择 Agent；创建后 Agent 与引擎固定。</p>}
             />
           )}
-          <Button type="submit" disabled={!ready || locked || draft.picking || !configured || !available}>
+          <Button type="submit" disabled={!ready || locked || draft.picking || !configured || !available || archived}>
             {draft.busy ? "正在提交…" : "发送并开始会话"}
           </Button>
         </div>

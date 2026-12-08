@@ -73,7 +73,11 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const currentNavigation = capture();
   const mode = route.kind;
   const primaryPreferences = preferencesState.instanceId === desktop.instanceId ? preferencesState.value : undefined;
-  const defaultAgent = snapshot?.agents.find((value) => value.id === primaryPreferences?.defaultAgentId);
+  const defaultAgent = snapshot?.agents.find(
+    (value) => value.id === primaryPreferences?.defaultAgentId && !value.archived,
+  );
+  const firstAvailableAgent = snapshot?.agents.find((value) => !value.archived);
+  const previousHome = useRef<{ instanceId?: string; agentId: string }>(undefined);
   const workspaceMode = isWorkspaceRoute(route);
   const blockedWorkspaceRoute = useRef<WorkbenchRoute | undefined>(undefined);
   const workspaceMemory = useRef<{ instanceId?: string; route: WorkbenchRoute }>({ route: { kind: "welcome" } });
@@ -144,7 +148,24 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     localStorage.setItem("cwb-workbench-theme", dark ? "dark" : "light");
   }, [dark]);
   const agent = snapshot?.agents.find((value) => value.id === selectedAgent);
-  const homeAgent = mode === "welcome" && defaultAgent && primaryPreferences?.defaultCwd ? agent : undefined;
+  const previousHomeDraft =
+    previousHome.current?.instanceId === desktop.instanceId && previousHome.current
+      ? quickState.drafts.get(`private:${previousHome.current.agentId}`)
+      : undefined;
+  const pendingHomeAgent =
+    previousHomeDraft && !previousHomeDraft.receipt
+      ? snapshot?.agents.find((item) => item.id === previousHome.current?.agentId)
+      : undefined;
+  const homeAgent =
+    mode === "welcome" && primaryPreferences?.defaultCwd
+      ? pendingHomeAgent &&
+        (pendingHomeAgent.archived || previousHomeDraft?.text || previousHomeDraft?.pending || !defaultAgent)
+        ? pendingHomeAgent
+        : defaultAgent && (agent?.archived ? defaultAgent : agent)
+      : undefined;
+  useEffect(() => {
+    if (homeAgent) previousHome.current = { instanceId: desktop.instanceId, agentId: homeAgent.id };
+  }, [desktop.instanceId, homeAgent]);
   const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
   const navigationSourceProjects = snapshot?.projects ?? [];
   const project = navigationSourceProjects.find((value) => value.id === selectedProject);
@@ -170,22 +191,14 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
       return;
     }
     const currentProject = forProject ? project : undefined;
-    const key = currentProject
-      ? `project:${currentProject.id}`
-      : `private:${selectedAgent ?? defaults.defaultAgentId ?? ""}`;
-    quickClient.begin(
-      key,
-      selectedAgent ?? defaults.defaultAgentId ?? snapshot?.agents[0]?.id ?? "",
-      defaults,
-      currentProject,
-    );
-    if (currentProject)
-      navigate({ kind: "project-conversation", projectId: currentProject.id, agentId: selectedAgent });
-    else
-      navigate({
-        kind: "create-conversation",
-        agentId: selectedAgent ?? defaults.defaultAgentId ?? snapshot?.agents[0]?.id ?? "",
-      });
+    const retained = !currentProject && agent?.archived ? quickState.drafts.get(`private:${agent.id}`) : undefined;
+    const candidate = (
+      agent && (!agent.archived || (retained && !retained.receipt)) ? agent : (defaultAgent ?? firstAvailableAgent)
+    )?.id;
+    const key = currentProject ? `project:${currentProject.id}` : `private:${candidate ?? ""}`;
+    quickClient.begin(key, candidate ?? "", defaults, currentProject);
+    if (currentProject) navigate({ kind: "project-conversation", projectId: currentProject.id, agentId: candidate });
+    else navigate({ kind: "create-conversation", agentId: candidate });
   };
   const beginProjectConversation = () => beginConversation(true);
   const beginDirectoryConversation = (source: Conversation, cwd: string) => {
@@ -198,18 +211,18 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const quickDraftKey =
     route.kind === "project-conversation" && project
       ? `project:${project.id}`
-      : route.kind === "create-conversation" && selectedAgent
-        ? `private:${selectedAgent}`
+      : route.kind === "create-conversation"
+        ? `private:${route.agentId ?? ""}`
         : undefined;
   useEffect(() => {
     if (route.kind === "project-editor") {
       if (route.projectId && !project) return;
       setProjectDraftKey(project ? projectClient.editDraft(project) : projectClient.createDraft());
     }
-    if (quickDraftKey && selectedAgent && primaryPreferences)
+    if (quickDraftKey && primaryPreferences)
       quickClient.begin(
         quickDraftKey,
-        selectedAgent,
+        route.kind === "create-conversation" || route.kind === "project-conversation" ? (route.agentId ?? "") : "",
         primaryPreferences,
         route.kind === "project-conversation" ? project : undefined,
       );

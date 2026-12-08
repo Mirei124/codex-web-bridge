@@ -32,6 +32,7 @@ export interface QuickDraft {
   initialAgentId: string;
   projectId?: string;
   sourceConversationId?: string;
+  archiveReselection?: boolean;
   cwd?: string;
   defaultCwd: string;
   preferencesRevision: number;
@@ -178,8 +179,15 @@ export class QuickConversationClient extends IntentStore<State> {
   begin(key: string, agentId: string, defaults: WorkbenchPreferences, project?: Project) {
     const existing = this.state.drafts.get(key);
     if (existing && !existing.receipt) {
-      if (project && !existing.pending && existing.defaultCwd !== project.cwd)
-        this.put({ ...existing, defaultCwd: project.cwd });
+      if (!existing.pending && !existing.busy) {
+        if (project && existing.defaultCwd !== project.cwd) this.put({ ...existing, defaultCwd: project.cwd });
+        else if (
+          !project &&
+          existing.defaultCwd === defaults.defaultCwd &&
+          existing.preferencesRevision < defaults.revision
+        )
+          this.put({ ...existing, preferencesRevision: defaults.revision });
+      }
       return key;
     }
     return this.createDraft({
@@ -214,11 +222,19 @@ export class QuickConversationClient extends IntentStore<State> {
     for (const conversation of snapshot.conversations) confirmed.delete(conversation.id);
     if (confirmed.size !== this.state.confirmed.size) this.update({ confirmed });
   }
-  change(key: string, patch: Partial<Pick<QuickDraft, "text" | "agentId">>) {
+  change(key: string, patch: Partial<Pick<QuickDraft, "text" | "agentId">>, reselectArchived = false) {
     const d = this.state.drafts.get(key);
     if (!d) return;
-    if (patch.agentId !== undefined && (d.busy || d.pending || d.sourceConversationId)) return;
-    this.put({ ...d, ...patch });
+    if (
+      patch.agentId !== undefined &&
+      (d.busy || d.pending || (d.sourceConversationId && !d.archiveReselection && !reselectArchived))
+    )
+      return;
+    this.put({
+      ...d,
+      ...patch,
+      ...(reselectArchived && d.sourceConversationId && patch.agentId ? { archiveReselection: true } : {}),
+    });
   }
   restoreProjectDirectory(key: string) {
     const draft = this.state.drafts.get(key);

@@ -52,6 +52,7 @@ export function GroupRemoteMember({
         : undefined,
     workspace = state.workspaces[value.hostId],
     usable = target && workspace?.target.instanceId === target.instanceId;
+  const archived = !!usable && workspace.snapshot.agents.find((agent) => agent.id === value.agentId)?.archived;
   const inspect = () =>
     run(async () => {
       const remote = await devices.inspect(value.hostId);
@@ -67,7 +68,7 @@ export function GroupRemoteMember({
         aria-label="添加远端群成员"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!value.selection || !target || value.unknown) return;
+          if (!value.selection || !target || value.unknown || archived) return;
           const intent = {
             groupId,
             id: value.id,
@@ -138,12 +139,19 @@ export function GroupRemoteMember({
             }
           >
             <option value="">读取后选择 Agent</option>
+            {archived && (
+              <option value={value.agentId} disabled>
+                {workspace.snapshot.agents.find((agent) => agent.id === value.agentId)?.name ?? value.agentId} · 已归档
+              </option>
+            )}
             {usable &&
-              workspace.snapshot.agents.map((agent) => (
-                <option key={agent.id} value={agent.id}>
-                  {agent.name ?? agent.id} · {agent.engine}
-                </option>
-              ))}
+              workspace.snapshot.agents
+                .filter((agent) => !agent.archived)
+                .map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.name ?? agent.id} · {agent.engine}
+                  </option>
+                ))}
           </select>
           <Label htmlFor="group-remote-directory">远端工作目录</Label>
           <Input id="group-remote-directory" readOnly required value={value.selection?.path ?? ""} />
@@ -151,12 +159,14 @@ export function GroupRemoteMember({
             选择远端目录
           </Button>
         </fieldset>
+        {archived && <p role="status">所选 Agent 已归档，请改选其他 Agent。</p>}
         <Button
           type="submit"
           disabled={
             busy ||
             !!value.unknown ||
             !value.agentId ||
+            archived ||
             !value.selection ||
             !target ||
             value.selection.instanceId !== target.instanceId

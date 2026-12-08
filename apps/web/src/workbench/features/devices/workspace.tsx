@@ -209,6 +209,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             {snapshot.agents.map((value) => (
               <option key={value.id} value={value.id}>
                 {value.name ?? value.id} · {engineName(value.engine)}
+                {value.archived ? " · 已归档" : ""}
               </option>
             ))}
           </select>
@@ -248,7 +249,8 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                 if (preferenceState.value)
                   quickAdapter.quick.begin(
                     "private",
-                    preferenceState.value.defaultAgentId ?? "",
+                    snapshot.agents.find((item) => item.id === preferenceState.value?.defaultAgentId && !item.archived)
+                      ?.id ?? "",
                     preferenceState.value,
                   );
                 else void quickAdapter.preferences.refresh();
@@ -332,7 +334,15 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                   } else {
                     setQuickDraftKey("private");
                     if (preferenceState.value) {
-                      quickAdapter.quick.begin("private", agent.id, preferenceState.value);
+                      quickAdapter.quick.begin(
+                        "private",
+                        !agent.archived
+                          ? agent.id
+                          : (snapshot.agents.find(
+                              (item) => item.id === preferenceState.value?.defaultAgentId && !item.archived,
+                            )?.id ?? ""),
+                        preferenceState.value,
+                      );
                       setPanel("new-conversation");
                     } else {
                       setPanel("new-conversation");
@@ -429,7 +439,11 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             return;
           }
           const key = `project:${project.id}`;
-          quickAdapter.quick.begin(key, agentId ?? defaults.defaultAgentId ?? "", defaults, project);
+          const initial =
+            snapshot.agents.find((item) => item.id === agentId && !item.archived)?.id ??
+            snapshot.agents.find((item) => item.id === defaults.defaultAgentId && !item.archived)?.id ??
+            "";
+          quickAdapter.quick.begin(key, initial, defaults, project);
           setQuickDraftKey(key);
           setPanel("new-conversation");
         }}
@@ -541,6 +555,15 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             unknownForm ||
             (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") !== (workspace.bindings[agent.id] ?? "")
           }
+          onSetArchived={async (archived) => {
+            const requestId = randomId();
+            await client.mutation(
+              target,
+              () => client.bridge.setRemoteAgentArchived({ ...target, requestId, agentId: agent.id, archived }),
+              { requestId, action: "setAgentArchived" },
+            );
+            await quickAdapter.preferences.refresh();
+          }}
           onSetPaused={async (paused) => {
             const requestId = randomId();
             await client.mutation(

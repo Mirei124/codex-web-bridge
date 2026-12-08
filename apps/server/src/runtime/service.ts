@@ -582,8 +582,7 @@ export class RuntimeService {
         )
           throw new RuntimeServiceError("群成员和专用会话不可重复。", 400);
         const conversations = input.members.map((member) => {
-          if (!this.store.agents().some((agent) => agent.id === member.agentId))
-            throw new RuntimeServiceError("Agent 不存在。", 404);
+          this.requireAgentForNewWork(member.agentId);
           if (
             this.store.groups.member(member.id) ||
             this.store.conversations().some((c) => c.id === member.conversationId)
@@ -1331,6 +1330,19 @@ export class RuntimeService {
     return { ...existing, manuallyPaused: paused };
   }
 
+  setAgentArchived(id: string, archived: boolean): Agent {
+    this.assertWritable();
+    const existing = this.store.agents().find((agent) => agent.id === id);
+    if (!existing) throw new RuntimeServiceError("Agent 不存在。", 404);
+    this.commit(() => this.store.setAgentArchived(id, archived));
+    return { ...existing, archived };
+  }
+  private requireAgentForNewWork(id: string): void {
+    const agent = this.store.agents().find((value) => value.id === id);
+    if (!agent) throw new RuntimeServiceError("Agent 不存在。", 404);
+    if (agent.archived) throw new RuntimeServiceError("Agent 已归档，请改选或恢复后继续。", 409);
+  }
+
   createAgent(agent: Agent): Agent {
     this.assertWritable();
     if (!this.available.has(agent.engine)) throw new RuntimeServiceError("Engine is not available", 400);
@@ -1388,8 +1400,7 @@ export class RuntimeService {
       this.projects.read(conversation.projectId);
       if (conversation.purpose) throw new RuntimeServiceError("群会话不能作为项目私有会话创建。", 409);
     }
-    if (!this.store.agents().some((value) => value.id === conversation.agentId))
-      throw new RuntimeServiceError("Agent does not exist", 404);
+    this.requireAgentForNewWork(conversation.agentId);
     if (this.store.conversations().some((value) => value.id === conversation.id))
       throw new RuntimeServiceError("Conversation already exists");
     const prompt = this.agentDocuments(conversation.agentId).prompt;
@@ -1410,8 +1421,7 @@ export class RuntimeService {
   }
   private createWorkerBinding(binding: GroupWorkerBinding) {
     this.assertWritable();
-    if (!this.store.agents().some((agent) => agent.id === binding.agentId))
-      throw new RuntimeServiceError("远端 Agent 不存在。", 404);
+    this.requireAgentForNewWork(binding.agentId);
     if (this.store.conversations().some((conversation) => conversation.id === binding.conversationId))
       throw new RuntimeServiceError("会话身份已使用，不可复用已有会话。", 409);
     const prompt = this.agentDocuments(binding.agentId).prompt;

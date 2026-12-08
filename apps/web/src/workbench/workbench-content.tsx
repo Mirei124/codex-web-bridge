@@ -115,10 +115,8 @@ function HomeConversation({
   const { draftKey, ready } = props;
   useEffect(() => {
     if (!ready) return;
-    if (!prepared) {
-      quickClient.begin(draftKey, agentId, defaults);
-      setPrepared(true);
-    }
+    quickClient.begin(draftKey, agentId, defaults);
+    if (!prepared) setPrepared(true);
     const draft = quickClient.getState().drafts.get(draftKey);
     if (draft && draft.preferencesRevision !== defaults.revision && !draft.text && !draft.cwd)
       void quickClient.reloadDefaults(draftKey, async () => defaults);
@@ -403,6 +401,10 @@ export function WorkbenchContent({
           ready={ready}
           leaveRegistration={agentDetailLeave}
           bindingDirty={() => bindingDrafts.current.has(agent.id)}
+          onSetArchived={async (archived) => {
+            await bridge.setAgentArchived({ agentId: agent.id, archived });
+            await Promise.all([refresh(), preferencesClient.refresh()]);
+          }}
           onSetPaused={async (paused) => {
             await bridge.setAgentPaused({ agentId: agent.id, paused });
             await refresh();

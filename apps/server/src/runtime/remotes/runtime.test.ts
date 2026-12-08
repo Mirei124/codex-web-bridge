@@ -150,6 +150,43 @@ async function setup(
     commands,
   };
 }
+it("clears and does not reclaim the Worker default when archiving and restoring", async () => {
+  const { instanceId, service, manager, hostId } = await setup();
+  const target = "worker-archive";
+  service.createAgent({ id: target, engine: "codex" });
+  const preferences = service.workbenchPreferences();
+  service.saveWorkbenchPreferences({
+    expectedRevision: preferences.revision,
+    defaultAgentId: target,
+    defaultCwd: preferences.defaultCwd,
+    onboardingHandled: true,
+  });
+  const archived = await manager.mutateRuntime(
+    hostId,
+    instanceId,
+    randomUUID(),
+    "setAgentArchived",
+    { archived: true },
+    target,
+  );
+  expect(archived.operation.state).toBe("accepted");
+  expect(archived.result).toMatchObject({ id: target, archived: true });
+  expect(service.workbenchPreferences().defaultAgentId).toBeNull();
+  expect((await manager.runtimeSnapshot(hostId, instanceId)).snapshot.agents).toMatchObject([
+    { id: target, archived: true },
+  ]);
+  const restored = await manager.mutateRuntime(
+    hostId,
+    instanceId,
+    randomUUID(),
+    "setAgentArchived",
+    { archived: false },
+    target,
+  );
+  expect(restored.operation.state).toBe("accepted");
+  expect(restored.result).toMatchObject({ id: target, archived: false });
+  expect(service.workbenchPreferences().defaultAgentId).toBeNull();
+});
 it("preserves Worker Agent pause in operation receipts and runtime snapshots", async () => {
   const { instanceId, service, manager, hostId } = await setup();
   service.createAgent({ id: "worker-agent", engine: "codex" });

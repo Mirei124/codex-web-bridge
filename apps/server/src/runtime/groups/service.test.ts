@@ -373,6 +373,23 @@ describe("local persistent group coordination", () => {
     expect(f.store.groups.member("m")?.completedThrough).toBe(0);
     expect(f.starts).toHaveLength(0);
   });
+  it("refuses a new group member for an archived Agent while continuing established group dispatch", async () => {
+    const f = await setup();
+    expect((await f.create()).statusCode).toBe(201);
+    f.service.setAgentArchived("a", true);
+    const refused = await f.post("/groups", {
+      id: "new-g",
+      name: "New",
+      members: [{ id: "new-m", agentId: "a", conversationId: "new-c", cwd: f.dir }],
+    });
+    expect(refused.statusCode).toBe(409);
+    await f.message("existing-group");
+    f.service.groups.tick();
+    await flush();
+    expect(f.starts[0]?.request.conversation.id).toBe("group-conv");
+    f.starts[0]?.resolve({ output: "handled" });
+    await flush();
+  });
   it("admits group work to a manually paused Agent without starting it until resume", async () => {
     const f = await setup();
     await f.create();
@@ -440,6 +457,18 @@ describe("local persistent group coordination", () => {
     const binding = created.json();
     expect(binding.dataId).toBe(f.store.groups.identity());
     expect((await workerPost("/group-workers/bindings", input)).statusCode).toBe(201);
+    f.service.setAgentArchived("a", true);
+    expect((await workerPost("/group-workers/bindings", input)).statusCode).toBe(201);
+    expect(
+      (
+        await workerPost("/group-workers/bindings", {
+          ...input,
+          id: "archived-binding",
+          memberId: "archived-member",
+          conversationId: "archived-conversation",
+        })
+      ).statusCode,
+    ).toBe(409);
     expect(() =>
       f.service.submit({ id: "bypass-worker", conversationId: input.conversationId, input: "wrong" }),
     ).toThrow("群专用");

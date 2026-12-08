@@ -588,6 +588,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     ["/projects", "createProject", ["project"]],
     ["/projects/:projectId", "updateProject", ["patch"], "projectId"],
     ["/agents/:agentId/pause", "setAgentPaused", ["paused"], "agentId"],
+    ["/agents/:agentId/archive", "setAgentArchived", ["archived"], "agentId"],
     ["/agents", "createAgent", ["agent"]],
     ["/engine-configurations", "createEngineConfiguration", ["configuration"]],
     ["/agents/:agentId/engine-configuration", "bindEngineConfiguration", ["configurationId"], "agentId"],

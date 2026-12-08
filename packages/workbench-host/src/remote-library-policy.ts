@@ -18,6 +18,7 @@ type Names =
   | "remoteSkillSource"
   | "remoteAgentResources"
   | "setRemoteAgentPaused"
+  | "setRemoteAgentArchived"
   | "remoteKnowledgeList"
   | "remoteKnowledgeDocument"
   | "selectRemoteSkillDirectory"
@@ -40,6 +41,7 @@ const extras: Record<Names, string[]> = {
   remoteSkillSource: ["resourceId"],
   remoteAgentResources: ["agentId"],
   setRemoteAgentPaused: ["agentId", "paused"],
+  setRemoteAgentArchived: ["agentId", "archived"],
   remoteKnowledgeList: ["query", "offset", "limit"],
   remoteKnowledgeDocument: ["documentId"],
   selectRemoteSkillDirectory: ["path"],
@@ -55,7 +57,10 @@ const extras: Record<Names, string[]> = {
   saveRemoteKnowledge: ["documentId", "document"],
 };
 export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Parameters<RemoteDesktopBridge[K]>[0] {
-  const write = /^(create|update|remove|restore|save|test|setRemoteAgentPaused|selectRemoteAgent)/.test(kind),
+  const write =
+      /^(create|update|remove|restore|save|test|setRemoteAgentPaused|setRemoteAgentArchived|selectRemoteAgent)/.test(
+        kind,
+      ),
     v = object(value, ["hostId", "instanceId", ...(write ? ["requestId"] : []), ...extras[kind]]),
     result: Record<string, unknown> = {
       hostId: engineConfigurationId(v.hostId),
@@ -68,6 +73,10 @@ export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Pa
   if (kind === "setRemoteAgentPaused") {
     if (typeof v.paused !== "boolean") return bad();
     result.paused = v.paused;
+  }
+  if (kind === "setRemoteAgentArchived") {
+    if (typeof v.archived !== "boolean") return bad();
+    result.archived = v.archived;
   }
   if (extras[kind].includes("agentId")) result.agentId = executionId(v.agentId);
   if (extras[kind].includes("documentId")) result.documentId = engineConfigurationId(v.documentId);

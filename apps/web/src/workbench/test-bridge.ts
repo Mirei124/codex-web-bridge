@@ -468,6 +468,11 @@ export function makeBridge(snapshot = emptySnapshot()) {
       engine: "codex",
       manuallyPaused: paused,
     })),
+    setAgentArchived: vi.fn<DesktopBridge["setAgentArchived"]>(async ({ agentId, archived }) => ({
+      id: agentId,
+      engine: "codex",
+      archived,
+    })),
     createAgent: vi.fn(async (input) => input),
     createConversation: vi.fn(async (input) => ({
       ...input,

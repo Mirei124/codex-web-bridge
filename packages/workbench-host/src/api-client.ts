@@ -578,6 +578,16 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
       body,
     );
   }
+  setRemoteAgentArchived(
+    input: Parameters<DesktopBridge["setRemoteAgentArchived"]>[0],
+  ): ReturnType<DesktopBridge["setRemoteAgentArchived"]> {
+    const { hostId, agentId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/agents/${encodeURIComponent(agentId)}/archive`,
+      body,
+    );
+  }
   createRemoteAgent(
     input: Parameters<DesktopBridge["createRemoteAgent"]>[0],
   ): ReturnType<DesktopBridge["createRemoteAgent"]> {
@@ -1014,6 +1024,11 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
   }
   setAgentPaused(input: Parameters<DesktopBridge["setAgentPaused"]>[0]): ReturnType<DesktopBridge["setAgentPaused"]> {
     return this.call("POST", `/agents/${encodeURIComponent(input.agentId)}/pause`, { paused: input.paused });
+  }
+  setAgentArchived(
+    input: Parameters<DesktopBridge["setAgentArchived"]>[0],
+  ): ReturnType<DesktopBridge["setAgentArchived"]> {
+    return this.call("POST", `/agents/${encodeURIComponent(input.agentId)}/archive`, { archived: input.archived });
   }
   createAgent(input: { id: string; engine: "codex" | "claude"; name?: string }): Promise<Agent> {
     return this.call("POST", "/agents", input);

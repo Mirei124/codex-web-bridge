@@ -87,6 +87,7 @@ export class ConversationStarts {
     const agent = this.context.store.agents().find((value) => value.id === agentId);
     if (!agent || !this.context.available.has(agent.engine))
       throw new RuntimeServiceError("请先设置可用的默认 Agent", 409);
+    if (agent.archived) throw new RuntimeServiceError("Agent 已归档，请改选或恢复后发送首条消息。", 409);
     this.context.agentConfiguration(agent.id);
     if (input.initialExecutionPreferences !== undefined)
       validateExecutionPreferences(agent.engine, input.initialExecutionPreferences);
@@ -116,6 +117,8 @@ export class ConversationStarts {
       throw new RuntimeServiceError("工作目录不存在或不可访问", 400);
     }
     this.context.assertWritable();
+    if (this.context.store.agents().some((value) => value.id === agent.id && value.archived))
+      throw new RuntimeServiceError("Agent 已归档，请改选或恢复后发送首条消息。", 409);
     if (project && this.context.projects.read(project.id).revision !== project.revision)
       throw new RuntimeServiceError("项目默认目录已改变，请重新核对", 409);
     if (defaults && this.context.workbenchPreferences().revision !== defaults.revision)

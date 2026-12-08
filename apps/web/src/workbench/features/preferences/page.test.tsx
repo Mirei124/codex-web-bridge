@@ -69,7 +69,7 @@ it("keeps an unavailable default Agent selected and offers device repair in both
     name: "新建",
   });
   fireEvent.click(newChat);
-  await screen.findByRole("button", { name: "返回" });
+  await screen.findByRole("button", { name: "关闭草稿" });
   expect(screen.getByLabelText("Agent")).toHaveValue("default");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   expect(screen.queryByText(/直接发送第一条消息/)).not.toBeInTheDocument();

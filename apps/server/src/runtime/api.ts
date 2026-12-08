@@ -403,6 +403,17 @@ export function buildRuntimeApi({
     },
     async ({ params, body }) => service.setAgentPaused(params.id, body.paused),
   );
+  app.post<{ Params: { id: string }; Body: { archived: boolean } }>(
+    "/agents/:id/archive",
+    {
+      preValidation: async ({ body }) => {
+        if (!body || typeof body !== "object" || Object.keys(body).length !== 1 || typeof body.archived !== "boolean")
+          throw new RuntimeServiceError("Agent 归档请求无效。", 400);
+      },
+      schema: { params: objectBody({ id }, ["id"]), body: objectBody({ archived: { type: "boolean" } }, ["archived"]) },
+    },
+    async ({ params, body }) => service.setAgentArchived(params.id, body.archived),
+  );
   app.get<{ Params: { id: string } }>("/agents/:id/documents", async (request) =>
     service.agentDocuments(request.params.id),
   );

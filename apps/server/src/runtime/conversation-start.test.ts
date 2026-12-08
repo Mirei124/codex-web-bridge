@@ -362,3 +362,68 @@ it("real HTTP rejects unknown nested initial/settings fields and never accepts e
 
   expect(f.service.health().healthy).toBe(true);
 });
+
+it("archives and restores without losing accepted receipts, existing conversation rights or a new default", async () => {
+  const f = await setup();
+  const request = (url: string, payload: object) => f.app.inject({ method: "POST", url, headers: f.headers, payload });
+  expect((await request("/conversation-starts", input)).statusCode).toBe(200);
+  await vi.waitFor(() => expect(f.store.execution(input.executionId)?.status).toBe("completed"));
+  const preferenceRevision = f.service.workbenchPreferences().revision;
+  f.service.setAgentPaused("a", true);
+  expect((await request("/agents/a/archive", { archived: true })).json()).toMatchObject({
+    archived: true,
+    manuallyPaused: true,
+  });
+  expect(f.service.workbenchPreferences()).toMatchObject({ revision: preferenceRevision + 1, defaultAgentId: null });
+  const blocked = await request("/conversation-starts", {
+    ...input,
+    id: "archived",
+    conversationId: "blocked-c",
+    executionId: "blocked-e",
+    agentId: "a",
+    preferencesRevision: undefined,
+    cwd: f.root,
+  });
+  expect(blocked.statusCode).toBe(409);
+  expect(blocked.body).toContain("已归档");
+  expect(f.service.conversationStartReceipt(input.id)).toMatchObject({ state: "accepted" });
+  expect(f.service.conversationStartReceipt("archived")).toMatchObject({ state: "not_found" });
+  f.service.setAgentPaused("a", false);
+  f.service.submit({ id: "existing-send", conversationId: input.conversationId, input: "existing" });
+  await vi.waitFor(() => expect(f.store.execution("existing-send")?.status).toBe("completed"));
+  f.service.cron.create({
+    id: "existing-cron",
+    name: "Existing conversation statement",
+    expression: "0 9 * * *",
+    action: { type: "agent.message", payload: { conversationId: input.conversationId, input: "cron" } },
+  });
+  f.service.cron.start();
+  const scheduled = f.service.cron.runNow("existing-cron", "archived-manual");
+  await vi.waitFor(() => expect(f.store.execution(scheduled.executionId)?.status).toBe("completed"));
+  const reopened = new RuntimeStorage(f.path);
+  try {
+    expect(reopened.agents()[0]).toMatchObject({ archived: true, manuallyPaused: false });
+    expect(reopened.workbenchPreferences()?.defaultAgentId).toBeNull();
+  } finally {
+    reopened.close();
+  }
+
+  f.service.createAgent({ id: "b", engine: "codex" });
+  const current = f.service.workbenchPreferences();
+  expect(() =>
+    f.service.saveWorkbenchPreferences({
+      expectedRevision: current.revision,
+      defaultAgentId: "a",
+      defaultCwd: current.defaultCwd,
+      onboardingHandled: true,
+    }),
+  ).toThrow();
+  f.service.saveWorkbenchPreferences({
+    expectedRevision: current.revision,
+    defaultAgentId: "b",
+    defaultCwd: current.defaultCwd,
+    onboardingHandled: true,
+  });
+  expect((await request("/agents/a/archive", { archived: false })).json()).toMatchObject({ archived: false });
+  expect(f.service.workbenchPreferences().defaultAgentId).toBe("b");
+});

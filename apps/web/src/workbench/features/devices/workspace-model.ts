@@ -215,16 +215,25 @@ export function useRemoteWorkspaceModel({
   }, [requestedGroup, visible, snapshot.agents, snapshot.conversations]);
   const [quickDraftKey, setQuickDraftKey] = useState("private");
   const quickDraft = quickState.drafts.get(quickDraftKey);
+  const newConversationAgent =
+    snapshot.agents.find((item) => item.id === agentId && !item.archived)?.id ??
+    snapshot.agents.find((item) => item.id === preferenceState.value?.defaultAgentId && !item.archived)?.id ??
+    "";
   const quickProject = snapshot.projects?.find((project) => project.id === quickDraft?.projectId);
   useEffect(() => {
     const defaults = preferenceState.value;
     if (panel !== "new-conversation" || !defaults) return;
-    if (!quickDraft && quickDraftKey === "private")
-      quickAdapter.quick.begin("private", agentId ?? defaults.defaultAgentId ?? "", defaults);
-    else if (quickDraft && !quickDraft.receipt && !quickDraft.sourceConversationId && quickProject)
+    if (!quickDraft && quickDraftKey === "private") quickAdapter.quick.begin("private", newConversationAgent, defaults);
+    else if (quickDraft && !quickDraft.receipt && !quickDraft.sourceConversationId)
       quickAdapter.quick.begin(quickDraftKey, quickDraft.agentId, defaults, quickProject);
-  }, [panel, preferenceState.value, quickAdapter, agentId, quickDraftKey, quickDraft, quickProject]);
+  }, [panel, preferenceState.value, quickAdapter, newConversationAgent, quickDraftKey, quickDraft, quickProject]);
 
+  const archivedDefault = snapshot.agents.some(
+    (item) => item.id === preferenceState.value?.defaultAgentId && item.archived,
+  );
+  useEffect(() => {
+    if (connected && archivedDefault) void quickAdapter.preferences.refresh();
+  }, [connected, archivedDefault, quickAdapter]);
   const agentSetup = useMemo(() => {
     const remote = { hostId: target.hostId, instanceId: target.instanceId };
     const verifyOwner = () => {

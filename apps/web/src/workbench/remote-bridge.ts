@@ -86,6 +86,7 @@ export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDeskt
     remoteRuntimeOperations: (...args) => unwrap(wire.remoteRuntimeOperations(...args)),
     createRemoteEngineConfiguration: (...args) => unwrap(wire.createRemoteEngineConfiguration(...args)),
     setRemoteAgentPaused: (...args) => unwrap(wire.setRemoteAgentPaused(...args)),
+    setRemoteAgentArchived: (...args) => unwrap(wire.setRemoteAgentArchived(...args)),
     createRemoteAgent: (...args) => unwrap(wire.createRemoteAgent(...args)),
     selectRemoteEngineConfiguration: (...args) => unwrap(wire.selectRemoteEngineConfiguration(...args)),
     createRemoteConversation: (...args) => unwrap(wire.createRemoteConversation(...args)),

@@ -128,6 +128,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     agentDocuments: (...args) => unwrap(wire.agentDocuments(...args)),
     saveAgentDocument: (...args) => unwrap(wire.saveAgentDocument(...args)),
     setAgentPaused: (...args) => unwrap(wire.setAgentPaused(...args)),
+    setAgentArchived: (...args) => unwrap(wire.setAgentArchived(...args)),
     createAgent: (...args) => unwrap(wire.createAgent(...args)),
     createConversation: (...args) => unwrap(wire.createConversation(...args)),
     changeDirectory: (...args) => unwrap(wire.changeDirectory(...args)),

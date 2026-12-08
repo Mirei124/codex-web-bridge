@@ -415,6 +415,18 @@ export class RuntimeStorage {
       return this.event({ type: "agent.updated", agent });
     });
   }
+  setAgentArchived(id: string, archived: boolean): RuntimeEventEnvelope | undefined {
+    return this.transaction(() => {
+      const previous = this.payload<Agent>("SELECT payload FROM runtime_agents WHERE id=?", id);
+      if (!previous || !!previous.archived === archived) return undefined;
+      const agent = { ...previous, archived };
+      this.storage.db.prepare("UPDATE runtime_agents SET payload=? WHERE id=?").run(JSON.stringify(agent), id);
+      const preferences = this.workbenchPreferences();
+      if (archived && preferences?.defaultAgentId === id)
+        this.saveWorkbenchPreferences({ ...preferences, revision: preferences.revision + 1, defaultAgentId: null });
+      return this.event({ type: "agent.updated", agent });
+    });
+  }
   agentSetup(id: string): import("@cwb/runtime-core").AgentSetupRecord | undefined {
     return this.payload("SELECT payload FROM runtime_agent_setups WHERE id=?", id);
   }

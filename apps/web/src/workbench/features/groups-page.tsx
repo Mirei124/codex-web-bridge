@@ -178,6 +178,12 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
             onSubmit={(event) => {
               event.preventDefault();
               if (create.unknown) return;
+              if (
+                Object.values(create.members).some(
+                  (member) => snapshot?.agents.find((agent) => agent.id === member.agentId)?.archived,
+                )
+              )
+                return;
               const intent = { id: create.id, name: create.name.trim(), members: Object.values(create.members) };
               void act(async () => {
                 try {
@@ -203,64 +209,76 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                 onChange={(event) => setCreate({ ...create, name: event.target.value })}
               />
               <p className="muted">本机成员只在创建时选择。无需本机成员时可直接创建，随后添加远端成员。</p>
-              {snapshot?.agents.map((agent) => {
-                const member = create.members[agent.id],
-                  checkboxId = `group-create-${agent.id}`;
-                return (
-                  <div className="group-create-member" key={agent.id}>
-                    <div className="group-check">
-                      <input
-                        id={checkboxId}
-                        type="checkbox"
-                        checked={!!member}
-                        onChange={(event) =>
-                          setCreate((existing) => {
-                            const next = { ...existing, members: { ...existing.members } };
-                            if (event.target.checked)
-                              next.members[agent.id] = {
-                                id: randomId(),
-                                agentId: agent.id,
-                                conversationId: randomId(),
-                                cwd: "",
-                              };
-                            else delete next.members[agent.id];
-                            return next;
-                          })
-                        }
-                      />
-                      <Label htmlFor={checkboxId}>
-                        {agent.name ?? agent.id} · {agent.engine}
-                      </Label>
-                    </div>
-                    {member && (
-                      <div>
-                        <Label htmlFor={`${checkboxId}-cwd`}>成员工作目录 · {agent.name ?? agent.id}</Label>
-                        <Input id={`${checkboxId}-cwd`} required readOnly value={member.cwd} />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() =>
-                            void act(async () => {
-                              const cwd = await bridge.chooseDirectory();
-                              if (cwd)
-                                setCreate((existing) => ({
-                                  ...existing,
-                                  members: { ...existing.members, [agent.id]: { ...existing.members[agent.id]!, cwd } },
-                                }));
+              {snapshot?.agents
+                .filter((agent) => !agent.archived || !!create.members[agent.id])
+                .map((agent) => {
+                  const member = create.members[agent.id],
+                    checkboxId = `group-create-${agent.id}`;
+                  return (
+                    <div className="group-create-member" key={agent.id}>
+                      <div className="group-check">
+                        <input
+                          id={checkboxId}
+                          type="checkbox"
+                          checked={!!member}
+                          onChange={(event) =>
+                            setCreate((existing) => {
+                              const next = { ...existing, members: { ...existing.members } };
+                              if (event.target.checked && !agent.archived)
+                                next.members[agent.id] = {
+                                  id: randomId(),
+                                  agentId: agent.id,
+                                  conversationId: randomId(),
+                                  cwd: "",
+                                };
+                              else delete next.members[agent.id];
+                              return next;
                             })
                           }
-                        >
-                          选择成员目录 · {agent.name ?? agent.id}
-                        </Button>
+                        />
+                        <Label htmlFor={checkboxId}>
+                          {agent.name ?? agent.id} · {agent.engine}
+                          {agent.archived ? " · 已归档" : ""}
+                        </Label>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
+                      {member && (
+                        <div>
+                          <Label htmlFor={`${checkboxId}-cwd`}>成员工作目录 · {agent.name ?? agent.id}</Label>
+                          <Input id={`${checkboxId}-cwd`} required readOnly value={member.cwd} />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                              void act(async () => {
+                                const cwd = await bridge.chooseDirectory();
+                                if (cwd)
+                                  setCreate((existing) => ({
+                                    ...existing,
+                                    members: {
+                                      ...existing.members,
+                                      [agent.id]: { ...existing.members[agent.id]!, cwd },
+                                    },
+                                  }));
+                              })
+                            }
+                          >
+                            选择成员目录 · {agent.name ?? agent.id}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
             </fieldset>
             <Button
               type="submit"
-              disabled={locked || !!create.unknown || Object.values(create.members).some((member) => !member.cwd)}
+              disabled={
+                locked ||
+                !!create.unknown ||
+                Object.values(create.members).some(
+                  (member) => !member.cwd || snapshot?.agents.find((agent) => agent.id === member.agentId)?.archived,
+                )
+              }
             >
               创建群聊
             </Button>
