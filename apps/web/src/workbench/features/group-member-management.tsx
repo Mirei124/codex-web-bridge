@@ -295,7 +295,10 @@ export function ManageGroupMember({
       {confirm && (
         <section aria-label={confirm === "move" ? "确认更换成员目录" : "确认移出成员"}>
           {confirm === "move" ? (
-            <p>新分派将使用 {cwd}。已有分派留在原目录，原成员会话的计划将暂停。</p>
+            <>
+              <p>新分派将使用 {cwd}。已有分派留在原目录，原成员会话的计划将暂停。</p>
+              {!!plans?.length && <p>换目录后，可在群里请该成员按名称复制原计划。Bash 副本需要重新批准。</p>}
+            </>
           ) : (
             <p>未入队分派将撤销。已入队的任务在原会话收尾，原成员会话的计划将暂停。</p>
           )}

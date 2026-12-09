@@ -36,6 +36,7 @@ export function useRemoteWorkspaceModel({
   busy,
   pollPaused,
   requestedGroup,
+  onOpenGroup,
   onSelectConversation,
   visible = true,
   leaveRegistration: sharedLeaveRegistration,
@@ -58,10 +59,12 @@ export function useRemoteWorkspaceModel({
   visible?: boolean;
   leaveRegistration?: AgentDetailLeaveRef;
   onSelectConversation?: (conversationId?: string) => void;
+  onOpenGroup?: (groupId: string) => void;
   requestedGroup?: {
     conversationId?: string;
     agentId?: string;
     projectId?: string;
+    cronRunId?: string;
     groupName?: string;
     groupId?: string;
     nonce: number;
@@ -197,9 +200,15 @@ export function useRemoteWorkspaceModel({
       requested,
       requestedGroup.agentId,
       requestedGroup.projectId,
+      requestedGroup.cronRunId,
       requestedGroup.nonce,
     ]);
     if (appliedRoute.current === key) return;
+    if (requestedGroup.cronRunId) {
+      appliedRoute.current = key;
+      setPanelState("cron");
+      return;
+    }
     if (requestedGroup.agentId) {
       if (!snapshot.agents.some((value) => value.id === requestedGroup.agentId)) return;
       appliedRoute.current = key;
@@ -472,6 +481,7 @@ export function useRemoteWorkspaceModel({
     writable,
     busy,
     requestedGroup,
+    onOpenGroup,
     visible,
     groupActivity,
     projectRequest,

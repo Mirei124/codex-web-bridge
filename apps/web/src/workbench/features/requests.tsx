@@ -1,7 +1,13 @@
 import { useId, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { AgentPauseNotice } from "./agent-pause";
-import type { Agent, StoredExecution, StoredPendingRequest, Conversation } from "@cwb/runtime-core";
+import {
+  cronBashApprovalMethod,
+  type Agent,
+  type StoredExecution,
+  type StoredPendingRequest,
+  type Conversation,
+} from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -96,6 +102,7 @@ export function PendingRequest({
     return response.submit(() => bridge.respond(value));
   };
   const isApproval = requestKind(request) === "approval";
+  const cronApproval = request.method === cronBashApprovalMethod;
   const operation =
     request.method === "item/commandExecution/requestApproval"
       ? "执行命令"
@@ -122,7 +129,7 @@ export function PendingRequest({
             ? "正在发送回答"
             : request.state === "submitted" || locallySubmitted
               ? "等待原生确认"
-              : isApproval
+              : isApproval || cronApproval
                 ? "等待你的批准"
                 : "需要你的回答"}
       </h3>
@@ -130,7 +137,7 @@ export function PendingRequest({
       {operation && <p className="field-hint">操作 · {operation}</p>}
       {typeof params.cwd !== "string" && conversation && <p className="field-hint">工作目录：{conversation.cwd}</p>}
       {offline && <p className="field-hint">执行设备离线，保留原请求待核对。</p>}
-      {isApproval && <p className="field-hint">允许范围 · 当前原生调用</p>}
+      {isApproval && !cronApproval && <p className="field-hint">允许范围 · 当前原生调用</p>}
       {typeof params.path === "string" && <p className="field-hint">操作对象 · {params.path}</p>}
       {params.changes != null && typeof params.changes === "object" && (
         <pre className="command-preview" role="region" aria-label="文件变更内容">
@@ -158,6 +165,23 @@ export function PendingRequest({
       {typeof params.reason === "string" && <p>{params.reason}</p>}
       {typeof params.command === "string" && <pre className="command-preview">{params.command}</pre>}
       {typeof params.cwd === "string" && <p className="field-hint">工作目录：{params.cwd}</p>}
+      {cronApproval && (
+        <>
+          <p className="field-hint">执行设备 · {source?.startsWith('["worker",') ? "Worker" : "主 Server"}</p>
+          {params.details && typeof params.details === "object" && (
+            <dl>
+              {Object.entries(params.details)
+                .filter(([, entry]) => typeof entry === "string" || typeof entry === "number")
+                .map(([label, entry]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{String(entry)}</dd>
+                  </div>
+                ))}
+            </dl>
+          )}
+        </>
+      )}
       {typeof params.grantRoot === "string" && <p className="field-hint">申请写入目录：{params.grantRoot}</p>}
       {params.networkApprovalContext != null && (
         <div className="field-hint">网络访问范围：{networkScope ?? "未提供可识别的访问目标"}</div>
@@ -167,7 +191,7 @@ export function PendingRequest({
       )}
       {request.state === "unknown" || request.attempt === undefined || !request.nativeTurnId ? (
         <p className="field-hint">请求状态未确认，不能重复回答。请先核对执行状态。</p>
-      ) : isApproval ? (
+      ) : isApproval && !cronApproval ? (
         <div className="approval-actions">
           {supported.includes("accept") && (
             <Button
@@ -239,6 +263,56 @@ export function PendingRequest({
             </Button>
           )}
         </div>
+      ) : cronApproval ? (
+        <form
+          aria-label="Bash 计划确认"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(() =>
+              submit({
+                attempt: request.attempt!,
+                nativeTurnId: request.nativeTurnId!,
+                executionId: request.executionId,
+                requestId: request.requestId,
+                answers: { choice: ["approve"] },
+              }),
+            );
+          }}
+        >
+          <Label htmlFor={formId + "-cron-reason"}>拒绝原因（可选）</Label>
+          <Input
+            id={formId + "-cron-reason"}
+            maxLength={2000}
+            value={other.cronReason ?? ""}
+            disabled={busy || submitted || disabled}
+            onChange={(event) => setOther({ cronReason: event.target.value })}
+          />
+          <Button type="submit" size="sm" disabled={busy || submitted || disabled}>
+            批准 Bash 计划
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy || submitted || disabled}
+            onClick={() =>
+              void run(() =>
+                submit({
+                  attempt: request.attempt!,
+                  nativeTurnId: request.nativeTurnId!,
+                  executionId: request.executionId,
+                  requestId: request.requestId,
+                  answers: {
+                    choice: ["decline"],
+                    ...(other.cronReason?.trim() ? { reason: [other.cronReason.trim()] } : {}),
+                  },
+                }),
+              )
+            }
+          >
+            拒绝 Bash 计划
+          </Button>
+        </form>
       ) : questions.length ? (
         <form
           aria-label="回答 Agent"

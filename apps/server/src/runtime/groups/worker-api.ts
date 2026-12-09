@@ -30,6 +30,12 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
       (path.endsWith("/result") || path.endsWith("/path-search") || path.endsWith("/path-reference"))
     )
       return;
+    if (request.method === "POST" && path.endsWith("/freeze-cron")) {
+      const body = request.body as { departed?: unknown } | undefined;
+      if (!body || typeof body.departed !== "boolean" || Object.keys(body).length !== 1)
+        throw new RuntimeServiceError("群计划冻结请求格式无效。", 400);
+      return;
+    }
     if (request.method === "POST" && path.endsWith("/steering")) {
       if (
         request.body &&
@@ -186,6 +192,11 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     "/group-workers/bindings/:bindingId/outbox",
     { schema: { params, querystring } },
     async (request) => service.outbox(request.params.bindingId, request.query.coordinatorId),
+  );
+  app.post<{ Params: { bindingId: string }; Querystring: { coordinatorId: string }; Body: { departed: boolean } }>(
+    "/group-workers/bindings/:bindingId/freeze-cron",
+    { schema: { params, querystring, body: object({ departed: { type: "boolean" } }, ["departed"]) } },
+    async (request) => service.freezeCron(request.params.bindingId, request.query.coordinatorId, request.body.departed),
   );
   app.post<{
     Params: { bindingId: string; historyId: string };

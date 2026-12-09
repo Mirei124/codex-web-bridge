@@ -24,6 +24,7 @@ interface Options {
   assertWritable(): void;
   write<T>(operation: () => T): T;
   create(binding: GroupWorkerBinding): void;
+  onCronBindingFrozen?(conversationId: string): void;
   admit(binding: GroupWorkerBinding, receipt: GroupWorkerDelivery, input: string): void;
 }
 /** Worker owns only bounded execution receipts; group routing remains on the local coordinator. */
@@ -70,19 +71,43 @@ export class GroupWorkerService {
       reference.sourceConversationId ? undefined : binding,
     );
   }
+  freezeCron(bindingId: string, coordinatorId: string, departed: boolean) {
+    this.options.assertWritable();
+    const binding = this.binding(bindingId, coordinatorId);
+    this.options.write(() =>
+      this.options.store.cronTransaction(() =>
+        this.options.store.pauseGroupConversationPlans(binding.conversationId, departed),
+      ),
+    );
+    this.options.onCronBindingFrozen?.(binding.conversationId);
+    return { frozen: true };
+  }
   outbox(bindingId: string, coordinatorId: string) {
     const binding = this.binding(bindingId, coordinatorId),
       entries = this.options.store.groups.pendingOutbox(bindingId, 21);
     const pending = this.options.history.list(bindingId);
     const history = pending.length ? pending : undefined;
     let count = 0;
-    let size = Buffer.byteLength(JSON.stringify({ binding, entries: [], more: true, history }));
+    let size = Buffer.byteLength(JSON.stringify({ binding, entries: [], more: true, history, scheduled: [] }));
+    const scheduled = [];
+    for (const intent of this.options.store.pendingCronGroupIntents(binding.conversationId)) {
+      const next = Buffer.byteLength(JSON.stringify(intent)) + 1;
+      if (size + next > 1_500_000) break;
+      scheduled.push(intent);
+      size += next;
+    }
     for (const entry of entries.slice(0, 20)) {
       size += Buffer.byteLength(JSON.stringify(entry)) + 1;
       if (size > 2_000_000) break;
       count++;
     }
-    return { binding, entries: entries.slice(0, count), more: entries.length > count, ...(history ? { history } : {}) };
+    return {
+      binding,
+      entries: entries.slice(0, count),
+      more: entries.length > count,
+      ...(history ? { history } : {}),
+      ...(scheduled.length ? { scheduled } : {}),
+    };
   }
   async steer(bindingId: string, coordinatorId: string, deliveryId: string, input: NativeGroupSteering) {
     const delivery = this.delivery(bindingId, deliveryId, coordinatorId);

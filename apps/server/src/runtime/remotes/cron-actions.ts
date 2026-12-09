@@ -123,6 +123,7 @@ function cronPlanReplyValue(value: unknown): CronPlan {
     "once",
     "action",
     "revision",
+    "controlVersion",
     "enabled",
     "pauseReason",
     "createdAt",
@@ -151,6 +152,7 @@ function cronPlanReplyValue(value: unknown): CronPlan {
     ...cadence,
     action: action(v.action),
     revision: revision(v.revision),
+    ...(v.controlVersion === undefined ? {} : { controlVersion: revision(v.controlVersion) }),
     enabled: bool(v.enabled),
     createdAt: date(v.createdAt),
     updatedAt: date(v.updatedAt),
@@ -185,7 +187,7 @@ function bashReply(value: unknown): CronBashRun {
   if (v.notification === undefined) return { attempts };
   const n = object(v.notification, ["executionId", "state", "shutdownDeferred", "error"]);
   if (
-    (n.state !== "pending" && n.state !== "accepted") ||
+    (n.state !== "pending" && n.state !== "accepted" && n.state !== "skipped") ||
     (n.shutdownDeferred !== undefined && n.shutdownDeferred !== true)
   )
     return invalid();
@@ -326,10 +328,29 @@ export function cronActionResult(
 }
 
 export function remoteCronReaders(
-  read: <T>(hostId: string, instanceId: string, path: string, transform: (value: unknown) => T) => Promise<T>,
+  read: <T>(
+    hostId: string,
+    instanceId: string,
+    path: string,
+    transform: (value: unknown) => T,
+    method?: "POST",
+    body?: unknown,
+  ) => Promise<T>,
 ) {
   return {
     snapshot: (hostId: string, instanceId: string) => read(hostId, instanceId, "/cron/snapshot", cronSnapshotReply),
+    freezeGroup: (hostId: string, instanceId: string, bindingId: string, coordinatorId: string, departed: boolean) =>
+      read(
+        hostId,
+        instanceId,
+        `/group-workers/bindings/${id(bindingId)}/freeze-cron?${new URLSearchParams({ coordinatorId: id(coordinatorId) })}`,
+        (value) => {
+          if (!record(value) || value.frozen !== true) throw new RemoteError("群计划冻结未确认。", 502);
+          return true;
+        },
+        "POST",
+        { departed },
+      ),
     runDetails: (hostId: string, instanceId: string, runId: string) =>
       read(hostId, instanceId, `/cron/runs/${id(runId)}`, (value) =>
         upstream(() => {

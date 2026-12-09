@@ -62,8 +62,10 @@ import {
   configurationSecrets,
 } from "./engine-configuration/launch.js";
 import { readMarkdown } from "./markdown-files.js";
+import { CronManagement } from "./cron/tools.js";
+import { CronProposals } from "./cron/proposals.js";
 import type { CronService } from "./cron/service.js";
-import { registerRuntimeCron } from "./cron/register.js";
+import { deferCronOnShutdown, registerRuntimeCron } from "./cron/register.js";
 import { ResourceService } from "./resources/service.js";
 import { GroupWorkerService } from "./groups/worker.js";
 import { BrowserTools } from "./browser/tools.js";
@@ -109,6 +111,8 @@ export class RuntimeService {
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
+  readonly cronProposals: CronProposals;
+  readonly cronManagement: CronManagement;
   readonly groups: GroupService;
   readonly groupWorkers: GroupWorkerService;
   readonly groupTools: GroupTools;
@@ -202,6 +206,10 @@ export class RuntimeService {
     this.knowledgeTools = new KnowledgeTools({
       store: this.store,
       knowledge: this.knowledge,
+      cron: (execution, name, input) => {
+        this.assertWritable();
+        return this.cronManagement.call(execution, name, input);
+      },
       assertReadable: () => this.assertHealthy(),
       active: (id, attempt) => this.liveAttempt(id, attempt),
       commit: (operation) => this.commit(operation),
@@ -512,9 +520,12 @@ export class RuntimeService {
       commit: (operation) => this.commit(operation),
       write: (operation) => this.write(operation),
     });
+    this.cronProposals = new CronProposals(this.store, this.cron, (operation) => this.commit(operation));
+    this.cronManagement = new CronManagement(this.store, this.cron, this.cronProposals);
     this.groupWorkers = new GroupWorkerService({
       store: this.store,
       history: this.groupTools.history,
+      onCronBindingFrozen: (id) => this.cronProposals.invalidateConversation(id),
       workspaces: this.workspaces,
       steer: (input) => this.steer(input, "group"),
       write: (operation) => this.write(operation),
@@ -541,6 +552,7 @@ export class RuntimeService {
         write: (operation) => this.write(operation),
       }),
       admit: (delivery) => this.admitGroupDelivery(delivery),
+      onCronBindingFrozen: (id) => this.cronProposals.invalidateConversation(id),
       steer: (input) => this.steer(input, "group"),
     });
     this.browsers = new BrowserService({
@@ -1440,11 +1452,15 @@ export class RuntimeService {
     if (this.store.hasUnknown(binding.agentId)) throw new RuntimeServiceError("Agent 有未知执行，请核对后继续。", 409);
     if (this.store.execution(receipt.executionId)) throw new RuntimeServiceError("执行身份已使用。", 409);
     const request = { id: receipt.executionId, conversationId: binding.conversationId, input };
+    const cron = this.store.cronGroupIntent(request.id);
+    if (cron && (cron.conversationId !== binding.conversationId || cron.input !== input))
+      throw new RuntimeServiceError("原群计划投递身份不匹配。", 409);
     const event = this.write(() =>
       this.store.groups.atomic(() => {
         const event = this.store.createExecution({
           ...request,
           agentId: binding.agentId,
+          ...(cron ? { cronSource: { planId: cron.planId, runId: cron.runId, kind: cron.kind } } : {}),
           status: "queued",
           attempts: 0,
         });
@@ -1514,6 +1530,7 @@ export class RuntimeService {
         event = this.store.createExecution({
           ...request,
           agentId: member.agentId,
+          ...(delivery.cron ? { cronSource: delivery.cron } : {}),
           status: "queued",
           attempts: 0,
           ...(continuation
@@ -1729,6 +1746,7 @@ export class RuntimeService {
     response: { decision?: ApprovalDecision; answers?: Record<string, string[]> } & NativeRequestTarget,
   ): Promise<void> {
     this.assertWritable();
+    if (this.cronProposals.matches(requestId)) return this.cronProposals.respond(id, requestId, response);
     if (this.knowledgeTools.proposals.matches(requestId))
       return this.knowledgeTools.proposals.respond(id, requestId, response);
     const pending = this.store
@@ -1853,6 +1871,12 @@ export class RuntimeService {
       () => undefined,
       (error) => error as unknown,
     );
+    const cronShutdown = {
+      store: this.store,
+      runtime: this.runtime,
+      write: <T>(operation: () => T) => this.write(operation),
+      commit: (operation: () => RuntimeEventEnvelope | undefined) => this.commit(operation),
+    };
     const ids = [...this.liveIds];
     for (const states of [["queued"], ["running", "retrying"]]) {
       for (const id of ids) {
@@ -1864,7 +1888,6 @@ export class RuntimeService {
           continue;
         try {
           const before = this.store.execution(id)!;
-          const cronRun = this.store.cronRunForExecution(id);
           const continuation = this.store.browsers.forExecution(id);
           if (
             continuation &&
@@ -1880,21 +1903,7 @@ export class RuntimeService {
                 return this.store.saveExecution({ ...before, status: "cancelled" });
               }),
             );
-          } else if (
-            before.cronSource?.kind === "bash" &&
-            before.attempts === 0 &&
-            this.runtime.getExecution(id).status === "queued"
-          ) {
-            this.write(() => this.store.markCronBashNotificationDeferred(before));
-            await this.runtime.cancel(id);
-            if (this.runtime.getExecution(id).status !== "cancelled")
-              throw new RuntimeServiceError("未开始的 Bash 通知未确认停止");
-          } else if (cronRun && before.attempts === 0 && this.runtime.getExecution(id).status === "queued") {
-            await this.runtime.cancel(id);
-            if (this.runtime.getExecution(id).status !== "cancelled")
-              throw new RuntimeServiceError("未开始执行未确认停止");
-            this.commit(() => this.store.saveExecution({ ...before, status: "cancelled" }, cronRun));
-          } else await this.cancel(id);
+          } else if (!(await deferCronOnShutdown(cronShutdown, before))) await this.cancel(id);
         } catch (error) {
           failures.push(error);
         }

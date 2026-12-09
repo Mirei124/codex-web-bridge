@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { EngineStartRequest, NativeMcpServer } from "@cwb/runtime-core";
+import type { EngineStartRequest, NativeMcpServer, StoredExecution } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalMcpHttp, type LocalMcpScope, type LocalMcpResult } from "../local-mcp-http.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { KnowledgePathOccupied } from "../knowledge-files.js";
 import type { KnowledgeService } from "../knowledge-service.js";
 import { canWriteKnowledgeFromMessage } from "./authorization.js";
+import { cronTools } from "../cron/tools.js";
 import { KnowledgeProposals } from "./proposals.js";
 import { runKnowledgeWriteTool, writeTools } from "./agent-write.js";
 import { runKnowledgeTool, tools, KnowledgeToolError } from "./agent-search.js";
@@ -42,6 +43,7 @@ export class KnowledgeTools {
       knowledge: KnowledgeService;
       store: RuntimeStorage;
       assertReadable(): void;
+      cron?(execution: StoredExecution, name: string, args: unknown): unknown;
       active(executionId: string, attempt: number): boolean;
       commit: ConstructorParameters<typeof KnowledgeProposals>[0]["commit"];
       safe: ConstructorParameters<typeof KnowledgeProposals>[0]["safe"];
@@ -58,7 +60,7 @@ export class KnowledgeTools {
       check: (scope) => {
         this.conversation(scope);
       },
-      tools: () => [...tools, ...writeTools],
+      tools: () => [...tools, ...writeTools, ...(options.cron ? cronTools : [])],
       call: (scope, name, args, id) => this.call(scope, name, args, id),
       cancel: (scope, id) => scope.requests.get(id)?.abort(),
       lost: (scope, id) => scope.requests.get(id)?.abort(),
@@ -169,6 +171,11 @@ export class KnowledgeTools {
     try {
       const conversation = check();
       const execution = this.options.store.execution(scope.executionId)!;
+      if (this.options.cron && cronTools.some((tool) => tool.name === name)) {
+        const result = this.options.cron(execution, name, args);
+        check();
+        return reply(result);
+      }
       const result = await (name === "search" || name === "read"
         ? runKnowledgeTool(name, args, this.options.knowledge, conversation, check)
         : runKnowledgeWriteTool(name, args, this.options.knowledge, {
@@ -186,7 +193,7 @@ export class KnowledgeTools {
           message:
             error instanceof KnowledgeToolError ||
             error instanceof KnowledgePathOccupied ||
-            (error instanceof RuntimeServiceError && [400, 403, 409].includes(error.statusCode))
+            (error instanceof RuntimeServiceError && [400, 403, 404, 409].includes(error.statusCode))
               ? this.options.safe(scope.executionId, error.message)
               : "无法完成当前设备的知识库操作。",
         },

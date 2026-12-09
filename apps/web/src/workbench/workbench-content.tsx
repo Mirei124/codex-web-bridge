@@ -227,6 +227,7 @@ export function WorkbenchContent({
         dark={shell.dark}
         requested={deviceRequest}
         leaveRegistration={agentDetailLeave}
+        onOpenGroup={(groupId) => navigate({ kind: "groups", ...context, groupId })}
         onSelectHost={(hostId) => navigate({ kind: "devices", ...context, hostId }, true)}
         onSelectConversation={(hostId, remoteConversationId) => {
           if (currentNavigation() && route.kind === "devices" && route.hostId === hostId)
@@ -244,6 +245,13 @@ export function WorkbenchContent({
         ready={ready}
         selected={selectedGroup}
         onSelect={(groupId) => navigate({ kind: "groups", ...context, groupId })}
+        onCronRun={(runId, hostId) => {
+          if (hostId) navigate({ kind: "devices", ...context, hostId, remoteCronRunId: runId });
+          else {
+            setFocusedCronRun(runId);
+            navigate({ kind: "cron", ...context });
+          }
+        }}
         onDevices={(hostId, conversationId, _groupName, groupId, remoteInstanceId) => {
           navigate({
             kind: "devices",
@@ -292,10 +300,9 @@ export function WorkbenchContent({
         active={mode === "cron"}
         ready={ready}
         onConversation={(id) => {
-          const value = snapshot?.conversations.find((conversation) => !conversation.purpose && conversation.id === id);
-          if (value) {
-            openConversation(value);
-          }
+          const value = snapshot?.conversations.find((conversation) => conversation.id === id);
+          if (value?.purpose) navigate({ kind: "groups", ...context, groupId: value.purpose.groupId });
+          else if (value) openConversation(value);
         }}
       />
       {mode === "preferences" ||

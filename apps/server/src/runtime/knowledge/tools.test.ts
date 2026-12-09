@@ -527,3 +527,142 @@ it("keeps a Cron-triggered execution read-only even if an old stored run is mark
   expect(() => f.service.knowledge.read("denied")).toThrow();
   finish();
 });
+
+it.each([true, false])(
+  "routes Agent Cron tools by actual attempt on primary=%s and requires a human Bash receipt",
+  async (groupCoordinator) => {
+    let endpoint: Extract<NativeMcpServer, { transport: "http" }> | undefined;
+    let finish!: () => void;
+    const completion = new Promise<{ output: string }>((resolve) => {
+      finish = () => resolve({ output: "done" });
+    });
+    const f = await fixture({
+      groupCoordinator,
+      adapterFactory: (callbacks) => ({
+        id: "codex",
+        capabilities: {
+          changeDirectoryInSession: false,
+          insertAtToolBoundary: false,
+          releaseExecutionWhileWaiting: false,
+        },
+        start(request) {
+          const config = callbacks.prepareLaunch!(request).mcpServers?.[knowledgeMcpName];
+          if (config?.transport === "http") endpoint = config;
+          void callbacks.onTurnStarted?.(request.execution.id, "cron-thread", "cron-turn");
+          return { completion, cancel: async () => finish() };
+        },
+        respondApproval: async () => {
+          throw Error("Unexpected native approval");
+        },
+        respondUserInput: async () => {
+          throw Error("Unexpected native input");
+        },
+      }),
+    });
+    await prepare(f);
+    f.service.createAgent({ id: "other", engine: "codex" });
+    f.service.createConversation({ id: "other-chat", agentId: "other", cwd: f.root });
+    f.service.createConversation({ id: "own-chat", agentId: "a", cwd: f.root });
+    f.service.submit({ id: "cron-e", conversationId: "c", input: "请每天 9 点发送提醒，另提议运行 Bash。" });
+    await vi.waitFor(() => expect(endpoint).toBeDefined());
+    let index = 0;
+    const rpc = async (method: string, params: unknown) => {
+      const response = await fetch(endpoint!.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...endpoint!.headers },
+        body: JSON.stringify({ jsonrpc: "2.0", id: ++index, method, params }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()).result;
+    };
+    await rpc("initialize", {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    });
+    expect((await rpc("tools/list", {})).tools.map(({ name }: { name: string }) => name)).toContain("cron_save");
+    const call = async (name: string, args: unknown) => {
+      const result = await rpc("tools/call", { name, arguments: args });
+      return { error: result.isError === true, value: JSON.parse(result.content[0].text) };
+    };
+    const save = (args: object) => call("cron_save", args);
+    const reminder = { name: "提醒", input: "请检查", expression: "0 9 * * *" };
+    expect((await save({ ...reminder, id: "msg" })).value).toMatchObject({
+      action: { payload: { conversationId: "c" } },
+    });
+    expect((await save({ ...reminder, id: "other-msg", conversationId: "other-chat", scope: "all" })).error).toBe(true);
+    expect((await save({ ...reminder, id: "own-msg", conversationId: "own-chat" })).error).toBe(false);
+    expect((await call("cron_list", {})).value.plans.map(({ id }: { id: string }) => id)).toEqual(["msg"]);
+    expect((await call("cron_list", { scope: "all" })).value.plans.map(({ id }: { id: string }) => id)).toEqual([
+      "msg",
+      "own-msg",
+    ]);
+    const propose = { id: "shell", name: "Shell", expression: "0 9 * * *", bash: { command: "printf visible" } };
+    expect((await save({ ...propose, proposalId: "declined", approved: true })).error).toBe(true);
+    expect((await save({ ...propose, proposalId: "declined" })).value.state).toBe("pending");
+    expect(f.store.cronPlans().find((plan) => plan.id === "shell")).toBeUndefined();
+    expect(() => f.service.cron.runNow("shell", "illegal", 1)).toThrow("不存在");
+    const token = "cron-management-isolated-test-token-012345";
+    const app = buildRuntimeApi({ service: f.service, token });
+    cleanup.push(() => app.close());
+    const respond = (id: string, choice: string, reason?: string) =>
+      app.inject({
+        method: "POST",
+        url: "/requests/respond",
+        headers: { authorization: `Bearer ${token}` },
+        payload: {
+          executionId: "cron-e",
+          requestId: "cron-bash-proposal-" + id,
+          attempt: 1,
+          nativeTurnId: "cron-turn",
+          answers: { choice: [choice], ...(reason ? { reason: [reason] } : {}) },
+        },
+      });
+    expect((await respond("declined", "approve", "wrong")).statusCode).toBe(400);
+    expect((await respond("declined", "decline", "try again")).statusCode).toBeLessThan(300);
+    expect((await call("cron_proposal_status", { id: "declined" })).value).toMatchObject({
+      state: "declined",
+      reason: "try again",
+    });
+    expect((await save({ ...propose, proposalId: "approved" })).value.state).toBe("pending");
+    expect((await respond("approved", "approve")).statusCode).toBeLessThan(300);
+    expect((await respond("approved", "approve")).statusCode).toBeLessThan(300);
+    expect(f.store.cronPlans().find((plan) => plan.id === "shell")).toMatchObject({ enabled: true, revision: 1 });
+    expect(
+      (await save({ id: "shell", proposalId: "change", expectedRevision: 1, bash: { command: "printf changed" } }))
+        .value.state,
+    ).toBe("pending");
+    expect(f.store.cronPlans().find((plan) => plan.id === "shell")?.action.payload.command).toBe("printf visible");
+    expect((await call("cron_set_state", { id: "shell", state: "pause" })).error).toBe(false);
+    expect((await respond("change", "approve")).statusCode).toBe(409);
+    expect((await call("cron_proposal_status", { id: "change" })).value.state).toBe("invalid");
+    expect((await save({ id: "shell", expectedRevision: 1, bash: { timeoutSeconds: 60 } })).value.revision).toBe(2);
+    const oldRun = f.service.cron.runNow("shell", "old-frozen", 2);
+    expect(
+      (
+        await save({
+          id: "shell",
+          proposalId: "fresh",
+          expectedRevision: 2,
+          expression: "0 10 * * *",
+          bash: { command: "printf changed" },
+        })
+      ).value.state,
+    ).toBe("pending");
+    expect((await respond("fresh", "approve")).statusCode).toBeLessThan(300);
+    expect(f.store.cronPlans().find((plan) => plan.id === "shell")).toMatchObject({
+      revision: 3,
+      enabled: false,
+      expression: "0 10 * * *",
+    });
+    f.service.cron.start();
+    await vi.waitFor(() =>
+      expect(f.store.cronRun(oldRun.id)).toMatchObject({
+        state: "completed",
+        planRevision: 2,
+        bash: { attempts: [{ output: "visible" }] },
+      }),
+    );
+    finish();
+  },
+);

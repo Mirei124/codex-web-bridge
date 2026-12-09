@@ -1,3 +1,4 @@
+import { publishCronGroupIntent } from "../cron/group-delivery.js";
 import { randomUUID } from "node:crypto";
 import {
   groupAliasKey,
@@ -309,32 +310,13 @@ export class RemoteGroupCoordinator {
   }
   private async pausePlans(member: GroupMember) {
     const remote = member.remote!;
-    const snapshot = await this.options.remotes.runtimeCronSnapshot(remote.hostId, remote.instanceId);
-    for (const plan of snapshot.plans) {
-      if (plan.action.payload.conversationId !== member.conversationId) continue;
-      if (plan.enabled) {
-        const result = await this.options.remotes.mutateRuntime(
-          remote.hostId,
-          remote.instanceId,
-          randomUUID(),
-          "setCronPlanEnabled",
-          { enabled: false },
-          plan.id,
-        );
-        if (result.operation.state !== "accepted") throw new RemoteError("原成员计划暂停未确认。", 409);
-      }
-      for (const run of snapshot.runs.filter((item) => item.planId === plan.id && item.state === "pending")) {
-        const result = await this.options.remotes.mutateRuntime(
-          remote.hostId,
-          remote.instanceId,
-          randomUUID(),
-          "cancelCronPending",
-          { runId: run.id },
-          plan.id,
-        );
-        if (result.operation.state !== "accepted") throw new RemoteError("原成员未入队计划取消未确认。", 409);
-      }
-    }
+    await this.options.remotes.freezeGroupCron(
+      remote.hostId,
+      remote.instanceId,
+      remote.bindingId,
+      remote.coordinatorId,
+      !!member.departedAt,
+    );
   }
   private async pullOutbox(original: GroupMember) {
     try {
@@ -364,6 +346,18 @@ export class RemoteGroupCoordinator {
         remote.coordinatorId,
       );
       this.acceptBinding(member, page.binding, remote.instanceId!);
+      for (const intent of page.scheduled ?? []) {
+        const current = ledger.member(member.id);
+        if (
+          !current ||
+          current.departedAt ||
+          current.conversationId !== page.binding.conversationId ||
+          current.remote?.bindingId !== remote.bindingId ||
+          intent.conversationId !== page.binding.conversationId
+        )
+          continue;
+        this.options.write(() => publishCronGroupIntent(this.options.store, current, intent));
+      }
       const unconfirmed = ledger.unconfirmedSteering(remote.bindingId);
       const start = unconfirmed.findIndex((intent) => intent.id === this.steeringAfter.get(remote.bindingId)) + 1;
       for (const intent of [...unconfirmed.slice(start), ...unconfirmed.slice(0, start)].slice(0, 8)) {

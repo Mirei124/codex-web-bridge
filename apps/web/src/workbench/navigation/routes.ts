@@ -28,6 +28,7 @@ export type WorkbenchRoute =
       remoteAgentId?: string;
       remoteProjectId?: string;
       remoteInstanceId?: string;
+      remoteCronRunId?: string;
       groupId?: string;
     } & NavigationContext);
 export const invalidRouteMessage = "此链接无效或目标已不存在，已返回工作台首页。";
@@ -42,6 +43,7 @@ const fields = [
   "remoteAgentId",
   "remoteProjectId",
   "remoteInstanceId",
+  "remoteCronRunId",
   "browserAgentId",
 ] as const;
 const identifier = (value: string) => value.length > 0 && value.length <= 512 && !/[\u0000-\u0020\u007f]/u.test(value);
@@ -79,6 +81,7 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
               "remoteAgentId",
               "remoteProjectId",
               "remoteInstanceId",
+              "remoteCronRunId",
               "groupId",
             ]
           : kind === "browser"
@@ -97,9 +100,18 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
   if (["project", "project-conversation"].includes(kind) && !values.projectId) return undefined;
   if (kind === "agent-configuration" && !values.agentId) return undefined;
   if (kind === "devices") {
-    const targets = [values.remoteConversationId, values.remoteAgentId, values.remoteProjectId].filter(Boolean);
+    const targets = [
+      values.remoteConversationId,
+      values.remoteAgentId,
+      values.remoteProjectId,
+      values.remoteCronRunId,
+    ].filter(Boolean);
     if ((targets.length || values.groupId || values.remoteInstanceId) && !values.hostId) return undefined;
-    if (targets.length > 1 || (values.groupId && (values.remoteAgentId || values.remoteProjectId))) return undefined;
+    if (
+      targets.length > 1 ||
+      (values.groupId && (values.remoteAgentId || values.remoteProjectId || values.remoteCronRunId))
+    )
+      return undefined;
   }
   if (
     ![

@@ -18,6 +18,7 @@ interface CronOptions {
   readonly store: RuntimeStorage;
   readonly registry: CronActionRegistry;
   readonly bash?: CronBashAction;
+  readonly assertTarget?: (action: CronPlan["action"], rejectGroup?: boolean) => void;
   readonly assertWritable: () => void;
   readonly write: <T>(operation: () => T) => T;
   readonly clock?: () => Date;
@@ -35,10 +36,14 @@ export class CronService {
   private readonly timezone: () => string;
   private readonly admissionClock: () => number;
   private lastAdmission = -Infinity;
+  onPlanChanged?: (planId: string) => void;
   constructor(private readonly options: CronOptions) {
     this.clock = options.clock ?? (() => new Date());
     this.timezone = options.timezone ?? deviceTimezone;
     this.admissionClock = options.admissionClock ?? (() => performance.now());
+  }
+  currentTimezone(): string {
+    return this.timezone();
   }
   isReady(): boolean {
     return this.ready && !this.sealed;
@@ -109,7 +114,14 @@ export class CronService {
     }, 500);
     this.timer.unref();
   }
-  create(input: CronPlanCreate): CronPlan {
+  preview(input: CronPlanCreate) {
+    this.options.registry.require(input.action);
+    this.options.assertTarget?.(input.action);
+    const now = this.clock().toISOString();
+    const timezone = this.timezone();
+    return { ...this.schedule(input, now, timezone), timezone, now };
+  }
+  create(input: CronPlanCreate, allowGroup = false): CronPlan {
     this.options.assertWritable();
     const existing = this.options.store.cronPlans().find((item) => item.id === input.id);
     if (existing) {
@@ -124,6 +136,7 @@ export class CronService {
       throw new RuntimeServiceError("计划 ID 已存在且内容不同");
     }
     this.options.registry.require(input.action);
+    this.options.assertTarget?.(input.action, !allowGroup);
     const now = this.clock().toISOString(),
       timezone = this.timezone();
     const plan: CronPlan = {
@@ -140,10 +153,10 @@ export class CronService {
     this.options.write(() => this.options.store.createCronPlan(plan));
     return plan;
   }
-  edit(id: string, input: CronPlanEdit): CronPlan {
+  edit(id: string, input: CronPlanEdit, preserveAcceptedRuns = false): CronPlan {
     this.options.assertWritable();
     const plan = this.plan(id);
-    this.assertIdle(id);
+    if (!preserveAcceptedRuns) this.assertIdle(id);
     if (plan.revision !== input.expectedRevision) throw new RuntimeServiceError("计划已变化，请重新读取");
     if (plan.action.type !== "agent.message" && plan.action.type !== "bash")
       throw new RuntimeServiceError("该动作不支持此编辑入口", 400);
@@ -152,15 +165,16 @@ export class CronService {
       ? { type: "bash", payload: { conversationId, ...input.bash } }
       : { type: "agent.message", payload: { conversationId, input: input.input } };
     this.options.registry.require(action);
+    this.options.assertTarget?.(action);
     const now = this.clock().toISOString(),
       timezone = this.timezone();
     const { expression: previousExpression, once: previousOnce, ...previous } = plan;
-    const unchangedOnce =
-      previousOnce && previousOnce.localAt === input.localAt && previousExpression === input.expression;
+    const unchanged = previousOnce?.localAt === input.localAt && previousExpression === input.expression;
+    const cadence = previousOnce ? { once: previousOnce } : { expression: previousExpression! };
     const updated: CronPlan = {
       ...previous,
-      ...(unchangedOnce
-        ? { once: previousOnce, nextDue: plan.nextDue, cursorTimezone: plan.cursorTimezone }
+      ...(unchanged && (previousOnce || preserveAcceptedRuns)
+        ? { ...cadence, nextDue: plan.nextDue, cursorTimezone: plan.cursorTimezone }
         : { ...this.schedule(input, now, timezone), cursorTimezone: timezone }),
       name: input.name,
       action,
@@ -168,6 +182,7 @@ export class CronService {
       updatedAt: now,
     };
     this.options.write(() => this.options.store.saveCronPlan(updated));
+    if (!preserveAcceptedRuns) this.onPlanChanged?.(id);
     return updated;
   }
   delete(id: string): void {
@@ -179,6 +194,7 @@ export class CronService {
     this.options.write(() =>
       this.options.store.saveCronPlan({ ...plan, enabled: false, deletedAt: now, updatedAt: now }),
     );
+    this.onPlanChanged?.(id);
   }
   private assertIdle(id: string): void {
     if (this.options.store.cronHasUnfinished(id))
@@ -189,15 +205,18 @@ export class CronService {
     const plan = this.plan(id),
       now = this.clock().toISOString(),
       timezone = this.timezone();
+    if (enabled) this.options.assertTarget?.(plan.action);
     const updated: CronPlan = {
       ...plan,
       enabled,
+      controlVersion: (plan.controlVersion ?? 0) + 1,
       pauseReason: enabled ? undefined : "user",
       updatedAt: now,
       nextDue: enabled && !plan.enabled && !plan.once ? nextOccurrence(plan.expression, now, timezone) : plan.nextDue,
       cursorTimezone: enabled && !plan.once ? timezone : plan.cursorTimezone,
     };
     this.options.write(() => this.options.store.saveCronPlan(updated));
+    this.onPlanChanged?.(id);
     this.tick();
     return this.plan(id);
   }
@@ -211,6 +230,10 @@ export class CronService {
     const plan = this.plan(id);
     if ((plan.action.type === "bash" || expectedRevision !== undefined) && expectedRevision !== plan.revision)
       throw new RuntimeServiceError("请核对当前 Bash 命令版本后确认运行", 409);
+    this.options.assertTarget?.(plan.action);
+    const pending = this.options.store.cronPending(id);
+    if (pending && pending.planRevision !== plan.revision)
+      throw new RuntimeServiceError("原版本运行仍在合并等待，请先核对。", 409);
     const run = this.trigger(plan, "manual", this.clock().toISOString(), requestId);
     this.tick();
     return this.options.store.cronRun(run.id)!;
@@ -268,7 +291,8 @@ export class CronService {
             candidates.push({ run: active, pending: false, order: stableOrder });
           }
         }
-        if (plan.enabled) {
+        const prior = this.options.store.cronPending(plan.id);
+        if (plan.enabled && (!prior || prior.planRevision === plan.revision)) {
           if (plan.once) {
             if (!plan.once.triggeredAt && Date.parse(plan.nextDue) <= Date.parse(now)) {
               plan = { ...plan, once: { ...plan.once, triggeredAt: now }, updatedAt: now };

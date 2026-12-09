@@ -33,6 +33,7 @@ export function DevicesPage({
   onSelectHost,
   leaveRegistration,
   onSelectConversation,
+  onOpenGroup,
   preparePresentation,
   executionPreferencesSources,
   dark = false,
@@ -47,12 +48,14 @@ export function DevicesPage({
   onProgramsChanged?: () => void;
   leaveRegistration?: AgentDetailLeaveRef;
   onSelectHost?: (hostId: string) => void;
+  onOpenGroup?: (groupId: string) => void;
   onSelectConversation?: (hostId: string, conversationId?: string) => void;
   requested?: {
     hostId: string;
     conversationId?: string;
     agentId?: string;
     projectId?: string;
+    cronRunId?: string;
     instanceId?: string;
     groupName?: string;
     groupId?: string;
@@ -559,6 +562,7 @@ export function DevicesPage({
                   preparePresentation={preparePresentation}
                   executionPreferencesSources={executionPreferencesSources}
                   visible={active && !register && workspaceOpen && selected === hostId}
+                  onOpenGroup={onOpenGroup}
                   requestedGroup={requested?.hostId === hostId ? requested : undefined}
                   onSelectConversation={onSelectConversation ? (id) => onSelectConversation(hostId, id) : undefined}
                   workspace={value}

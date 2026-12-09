@@ -65,6 +65,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     writable,
     busy,
     requestedGroup,
+    onOpenGroup,
     visible,
     groupActivity,
     projectRequest,
@@ -504,7 +505,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         onPicking={setEnginePicking}
       />
       <RemoteCron
-        focusedRun={focusedCronRun}
+        focusedRun={focusedCronRun ?? requestedGroup?.cronRunId}
         onConfigureAgent={(id) => {
           setAgentId(id);
           setPanel("agent");
@@ -519,7 +520,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         onClose={() => setPanel("conversation")}
         onConversation={(id) => {
           const value = workspace.snapshot.conversations.find((c) => c.id === id);
-          if (value) {
+          if (value?.purpose) {
+            onOpenGroup?.(value.purpose.groupId);
+          } else if (value) {
             setAgentId(value.agentId);
             setConversationId(value.id);
             setPanel("conversation");

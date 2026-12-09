@@ -1,5 +1,5 @@
 import { request as httpRequest } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import type {
@@ -158,12 +158,7 @@ async function remoteSetup() {
     instanceId,
     snapshot: { agents: [{ id: "a", name: "远端 A" }] },
   });
-  vi.spyOn(f.service.remotes, "runtimeCronSnapshot").mockResolvedValue({
-    timezone: "UTC",
-    ready: true,
-    plans: [],
-    runs: [],
-  });
+  vi.spyOn(f.service.remotes, "freezeGroupCron").mockResolvedValue(true);
   vi.spyOn(f.service.remotes.store, "runtimeOperation").mockImplementation((id) => journals.get(id));
   vi.spyOn(f.service.remotes, "groupBinding").mockImplementation(async (_host, _instance, id) => {
     const value = bindings.get(id);
@@ -2021,4 +2016,64 @@ it("keeps local member identity through renames and directory changes, and preve
       expect.objectContaining({ text: "finished after leaving", authorCwd: newCwd, memberId: "m" }),
     ]),
   );
+});
+
+it("keeps local Cron bound to the original member, permits explicit copy after move, and rejects rejoin copy", async () => {
+  const f = await setup();
+  expect((await f.create()).statusCode).toBe(201);
+  const membership = (input: object) =>
+    f.post("/groups/g/membership", {
+      ...input,
+      expectedRevision: f.service.groups.snapshot("g").group.revision,
+    });
+  const plan = f.service.cron.create(
+    {
+      id: "bound-plan",
+      name: "Old plan",
+      localAt: "2031-12-09T10:00",
+      action: { type: "agent.message", payload: { conversationId: "group-conv", input: "private planned task" } },
+    },
+    true,
+  );
+  await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, true);
+  f.service.cron.start();
+  const original = f.service.cron.runNow(plan.id, "old-run");
+  f.service.groups.tick();
+  await vi.waitFor(() => expect(f.starts[0]?.request.execution.id).toBe(original.executionId));
+  const newCwd = join(f.dir, "new");
+  await mkdir(newCwd);
+  expect((await membership({ action: "move", memberId: "m", conversationId: "moved", cwd: newCwd })).statusCode).toBe(
+    200,
+  );
+  expect(f.store.cronPlans()[0]).toMatchObject({ id: plan.id, enabled: false });
+  expect(() => f.service.cron.setEnabled(plan.id, true)).toThrow(/冻结|更换目录/);
+  expect(f.starts[0]?.request.conversation.cwd).toBe(f.dir);
+  f.starts[0]?.resolve({ output: "original result" });
+  await vi.waitFor(() => {
+    f.service.groups.tick();
+    expect(f.store.groups.messages("g").at(-1)).toMatchObject({
+      author: "member",
+      memberId: "m",
+      authorCwd: f.dir,
+      text: "original result",
+    });
+  });
+  const movedExecution = { ...f.store.execution(original.executionId)!, conversationId: "moved" };
+  expect(f.service.cronManagement.call(movedExecution, "cron_copy", { sourceId: plan.id, id: "copied" })).toMatchObject(
+    {
+      enabled: true,
+      action: { payload: { conversationId: "moved" } },
+    },
+  );
+  expect((await membership({ action: "remove", memberId: "m" })).statusCode).toBe(200);
+  expect(
+    (await membership({ action: "add", id: "rejoined", agentId: "a", conversationId: "rejoined-chat", cwd: newCwd }))
+      .statusCode,
+  ).toBe(200);
+  expect(() =>
+    f.service.cronManagement.call({ ...movedExecution, conversationId: "rejoined-chat" }, "cron_copy", {
+      sourceId: plan.id,
+      id: "bad-copy",
+    }),
+  ).toThrow("同一成员");
 });

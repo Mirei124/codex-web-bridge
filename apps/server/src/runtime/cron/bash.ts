@@ -43,7 +43,7 @@ export class CronBashAction implements CronActionHandler {
   constructor(
     private readonly store: RuntimeStorage,
     private readonly write: <T>(operation: () => T) => T,
-    private readonly enqueue: (request: { id: string; conversationId: string; input: string }, run: CronRun) => void,
+    private readonly enqueue: (request: { id: string; conversationId: string; input: string }, run: CronRun) => boolean,
   ) {}
 
   private payload(payload: CronRun["action"]["payload"]) {
@@ -57,8 +57,7 @@ export class CronBashAction implements CronActionHandler {
     const { conversationId } = this.payload(payload);
     const conversation = this.store.conversations().find((item) => item.id === conversationId);
     if (!conversation) throw new RuntimeServiceError("绑定会话不存在", 404);
-    if (this.store.groups.conversation(conversationId) || this.store.groups.workerConversation(conversationId))
-      throw new RuntimeServiceError("Bash 计划当前仅支持普通会话", 409);
+
     if (process.platform === "win32") throw new RuntimeServiceError("当前设备不支持 Bash 进程组", 400);
   }
 
@@ -122,6 +121,27 @@ export class CronBashAction implements CronActionHandler {
     for (const run of this.store.cronPendingNotifications()) {
       const notification = run.bash!.notification!;
       const { conversationId, command } = this.payload(run.action.payload);
+      const previous = this.store.execution(notification.executionId);
+      const member = this.store.groups.conversation(conversationId);
+      const current = member && this.store.groups.member(member.id);
+      if (
+        !previous &&
+        (this.store.cronGroupBindingFrozen(conversationId) ||
+          (member && (!current || current.departedAt || current.conversationId !== conversationId)))
+      ) {
+        this.save({
+          ...run,
+          bash: {
+            ...run.bash!,
+            notification: {
+              ...notification,
+              state: "skipped",
+              error: "原成员已离群或更换目录，未通知 Agent。",
+            },
+          },
+        });
+        continue;
+      }
       const cwd = this.cwd(conversationId);
       const attempt = run.bash!.attempts.at(-1)!;
       const input = [
@@ -132,9 +152,23 @@ export class CronBashAction implements CronActionHandler {
         `输出${attempt.truncated ? "（已截取）" : ""}：\n${attempt.output ?? ""}`,
       ].join("\n");
       try {
-        const previous = this.store.execution(notification.executionId);
+        const delivery = this.store.groups.deliveryForExecution(notification.executionId);
+        if (!previous && delivery && ["failed", "cancelled"].includes(delivery.state)) {
+          this.save({
+            ...run,
+            bash: {
+              ...run.bash!,
+              notification: {
+                ...notification,
+                state: "skipped",
+                error: delivery.error ?? "群计划通知未入队。",
+              },
+            },
+          });
+          continue;
+        }
         if (!previous || (notification.shutdownDeferred && ["cancelled", "paused"].includes(previous.status))) {
-          this.enqueue({ id: notification.executionId, conversationId, input }, run);
+          if (!this.enqueue({ id: notification.executionId, conversationId, input }, run)) continue;
         } else if (
           previous.cronSource?.kind !== "bash" ||
           previous.cronSource.runId !== run.id ||

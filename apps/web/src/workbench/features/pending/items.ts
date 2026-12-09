@@ -1,3 +1,4 @@
+import { cronBashApprovalMethod } from "@cwb/runtime-core";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { WorkbenchRoute } from "../../navigation/routes";
 import { requestKind } from "../request-kind";
@@ -73,8 +74,14 @@ export function devicePendingItems(
     ...snapshot.pending
       .filter((value) => value.state !== "resolved")
       .flatMap((request) => {
-        const title =
-          requestKind(request) === "approval" ? "原生审批" : requestKind(request) === "input" ? "原生提问" : "原生请求";
+        const proposal = request.method === cronBashApprovalMethod;
+        const title = proposal
+          ? "Bash 计划审批"
+          : requestKind(request) === "approval"
+            ? "原生审批"
+            : requestKind(request) === "input"
+              ? "原生提问"
+              : "原生请求";
         const state =
           request.state === "unknown" || request.attempt === undefined || !request.nativeTurnId
             ? "待核对"
@@ -85,9 +92,10 @@ export function devicePendingItems(
           request.params && typeof request.params === "object" ? (request.params as Record<string, unknown>) : {};
         const question = Array.isArray(params.questions) ? params.questions[0]?.question : undefined;
         const detail =
-          [params.command, params.toolName, params.path, question, params.message, request.method].find(
-            (value): value is string => typeof value === "string" && !!value.trim(),
-          ) ?? "";
+          (proposal
+            ? [params.toolName]
+            : [params.command, params.toolName, params.path, question, params.message, request.method]
+          ).find((value): value is string => typeof value === "string" && !!value.trim()) ?? "";
         return item(request.conversationId, requestKey(request), title, state, detail);
       }),
     ...snapshot.executions

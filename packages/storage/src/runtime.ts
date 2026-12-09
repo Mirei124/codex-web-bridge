@@ -2,6 +2,8 @@ import type {
   Agent,
   CronPlan,
   CronRun,
+  CronBashProposal,
+  CronGroupIntent,
   AgentFileWrite,
   KnowledgeFileWrite,
   KnowledgePins,
@@ -15,7 +17,7 @@ import type {
   EngineModelCheck,
   EngineProgram,
 } from "@cwb/runtime-core";
-import { runtimeServiceEventConversationId, sharedKnowledgeMethod } from "@cwb/runtime-core";
+import { runtimeServiceEventConversationId, sharedKnowledgeMethod, cronBashApprovalMethod } from "@cwb/runtime-core";
 import { ConversationImageLedger } from "./conversation-images.js";
 import { ConversationReadingLedger, deliveredReply } from "./conversation-reading.js";
 import { ExecutionPreferencesLedger } from "./execution-preferences.js";
@@ -61,6 +63,11 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_steering(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES runtime_conversations(id), execution_id TEXT NOT NULL REFERENCES runtime_executions(id), payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_events(sequence INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_cron_plans(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_cron_frozen_group_bindings(conversation_id TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS runtime_cron_group_intents(execution_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, payload TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS runtime_cron_group_conversation ON runtime_cron_group_intents(conversation_id);
+      CREATE TABLE IF NOT EXISTS runtime_cron_bash_proposals(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, state TEXT NOT NULL, payload TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS runtime_cron_bash_plan_proposals ON runtime_cron_bash_proposals(plan_id) WHERE state='pending';
       CREATE TABLE IF NOT EXISTS runtime_cron_runs(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES runtime_cron_plans(id), execution_id TEXT NOT NULL UNIQUE, state TEXT NOT NULL, payload TEXT NOT NULL);
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_cron_pending_slot ON runtime_cron_runs(plan_id) WHERE state='pending';
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_cron_active_slot ON runtime_cron_runs(plan_id) WHERE state IN ('dispatching','active','unknown');
@@ -140,8 +147,31 @@ export class RuntimeStorage {
       .run(value.requestId, value.configurationId, JSON.stringify(value));
   }
 
+  cronGroupBindingFrozen(conversationId: string): boolean {
+    return !!this.storage.db
+      .prepare("SELECT 1 FROM runtime_cron_frozen_group_bindings WHERE conversation_id=?")
+      .get(conversationId);
+  }
   pauseGroupConversationPlans(conversationId: string, departed = false) {
     const now = new Date().toISOString();
+    this.storage.db.prepare("INSERT OR IGNORE INTO runtime_cron_frozen_group_bindings VALUES(?)").run(conversationId);
+    const error = departed ? "原成员已离群，未通知 Agent。" : "成员已更换工作目录，原计划暂停。";
+    for (const intent of this.pendingCronGroupIntents(conversationId, -1)) {
+      const run = this.cronRun(intent.runId);
+      if (!run) continue;
+      if (intent.kind === "bash" && run.bash?.notification?.state === "pending")
+        this.saveCronRun({
+          ...run,
+          bash: { ...run.bash, notification: { ...run.bash.notification, state: "skipped", error } },
+        });
+      else if (!intent.kind && (run.state === "dispatching" || run.state === "active"))
+        this.saveCronRun({ ...run, state: "cancelled", updatedAt: now, error });
+    }
+    this.storage.db
+      .prepare(
+        "DELETE FROM runtime_cron_group_intents WHERE conversation_id=? AND NOT EXISTS (SELECT 1 FROM runtime_executions e WHERE e.id=execution_id)",
+      )
+      .run(conversationId);
     for (const plan of this.cronPlans()) {
       if (plan.deletedAt || plan.action.payload.conversationId !== conversationId) continue;
       if (plan.enabled)
@@ -150,6 +180,7 @@ export class RuntimeStorage {
           enabled: false,
           pauseReason: "user",
           revision: plan.revision + 1,
+          controlVersion: (plan.controlVersion ?? 0) + 1,
           updatedAt: now,
         });
       for (const run of this.cronRuns(plan.id)) {
@@ -164,6 +195,51 @@ export class RuntimeStorage {
     }
   }
 
+  saveCronGroupIntent(intent: CronGroupIntent): void {
+    this.storage.db
+      .prepare("INSERT OR IGNORE INTO runtime_cron_group_intents VALUES(?,?,?)")
+      .run(intent.executionId, intent.conversationId, JSON.stringify(intent));
+  }
+  cronGroupIntent(executionId: string): CronGroupIntent | undefined {
+    return this.payload<CronGroupIntent>(
+      "SELECT payload FROM runtime_cron_group_intents WHERE execution_id=?",
+      executionId,
+    );
+  }
+  pendingCronGroupIntents(conversationId: string, limit = 4): CronGroupIntent[] {
+    return this.payloads<CronGroupIntent>(
+      "SELECT i.payload FROM runtime_cron_group_intents i WHERE i.conversation_id=? AND NOT EXISTS (SELECT 1 FROM runtime_executions e WHERE e.id=i.execution_id) ORDER BY i.rowid LIMIT ?",
+      conversationId,
+      limit,
+    );
+  }
+  cronTransaction<T>(operation: () => T): T {
+    return this.transaction(operation);
+  }
+  cronBashProposal(id: string): CronBashProposal | undefined {
+    return this.payload<CronBashProposal>("SELECT payload FROM runtime_cron_bash_proposals WHERE id=?", id);
+  }
+  saveCronBashProposal(proposal: CronBashProposal): void {
+    this.storage.db
+      .prepare(
+        `INSERT INTO runtime_cron_bash_proposals(id,plan_id,state,payload) VALUES(?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET state=excluded.state,payload=excluded.payload`,
+      )
+      .run(proposal.id, proposal.plan.id, proposal.state, JSON.stringify(proposal));
+  }
+  pendingCronBashProposalsForConversation(conversationId: string): CronBashProposal[] {
+    return this.payloads<CronBashProposal>(
+      "SELECT payload FROM runtime_cron_bash_proposals WHERE state='pending' AND (json_extract(payload,'$.sourceConversationId')=? OR json_extract(payload,'$.plan.action.payload.conversationId')=?)",
+      conversationId,
+      conversationId,
+    );
+  }
+  pendingCronBashProposals(planId: string): CronBashProposal[] {
+    return this.payloads<CronBashProposal>(
+      "SELECT payload FROM runtime_cron_bash_proposals WHERE plan_id=? AND state='pending'",
+      planId,
+    );
+  }
   cronPlans(): CronPlan[] {
     return this.payloads<CronPlan>("SELECT payload FROM runtime_cron_plans ORDER BY rowid");
   }
@@ -864,7 +940,8 @@ export class RuntimeStorage {
         events.push(this.event({ type: "steering.updated", conversationId: value.conversationId, steering: value }));
       }
       for (const pending of this.pending()) {
-        if (pending.method === sharedKnowledgeMethod && pending.state === "pending") continue;
+        if ([sharedKnowledgeMethod, cronBashApprovalMethod].includes(pending.method) && pending.state === "pending")
+          continue;
         if (!["pending", "responding", "submitted"].includes(pending.state)) continue;
         this.storage.db
           .prepare("UPDATE runtime_pending SET state='unknown',payload=? WHERE execution_id=? AND rpc_id=?")

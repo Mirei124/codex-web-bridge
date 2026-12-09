@@ -26,7 +26,7 @@ Dashboard 空配置首屏与原生导入预览、取消、确认已实测。共�
 
 规格 40 普通会话的 Agent 写入、共享正文选择及版本冲突已通过主端和 Worker 验收。[实施与验证](2026-12-09-knowledge-agent-writes.md)
 
-G1 群成员身份与目录绑定已通过主端和 Worker HTTP 验收，群计划复制留待 Cron 工单。[实施与验证](2026-12-09-group-member-identity.md)
+G1 群成员身份与目录绑定已通过主端和 Worker HTTP 验收，群计划复制已在 Cron 工单验收。[实施与验证](2026-12-09-group-member-identity.md)
 
 G2 群发布已验收，覆盖多目标原子写入、离群前后、Worker 回执及草稿保留。[实施与验证](2026-12-09-group-publication.md)
 
@@ -41,6 +41,8 @@ G5 已通过 Dashboard 与 Electron 的群执行详情、回答、插话及停�
 规格 17 一次性会话提醒已验收，覆盖设备时区、重启补跑、暂停时手动触发和会话回查。[实施与验证](2026-12-09-cron-one-time.md)
 
 规格 17 的普通会话 Bash 计划与结果通知已通过 Linux 主端、Worker 回环及 Dashboard 验收。[实施与验证](2026-12-09-cron-bash.md)
+
+规格 17、53–56 的 Agent 计划管理、Bash 审批及群成员绑定已通过主端和 Worker 验收。[实施与验证](2026-12-09-cron-agent-management.md)
 
 ## 总任务
 

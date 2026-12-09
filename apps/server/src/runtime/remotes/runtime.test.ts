@@ -2942,3 +2942,90 @@ it("sends both original same-named paths in order to local and Worker targets wi
     group.snapshot("g").deliveries.filter((delivery) => delivery.triggerMessageId === "assistant-paths"),
   ).toMatchObject([{ memberId: "worker", source: "assistant-router" }]);
 });
+
+it("returns Worker Cron executions and Bash notices through the original group without disclosing command output in the system item", async () => {
+  const f = await setup("worker-group-cron");
+  await f.service.groupTools.start();
+  const { GroupService } = await import("../groups/service.js");
+  const primaryStore = new RuntimeStorage(join(f.root, "cron-primary.sqlite"));
+  const group = new GroupService({
+    store: primaryStore,
+    remotes: f.manager,
+    assertWritable() {},
+    write: (operation) => operation(),
+    fault(error) {
+      throw error;
+    },
+    admit: () => false,
+    bindLocal() {},
+    create(_input, value, members) {
+      primaryStore.groups.create(value, members);
+    },
+  });
+  cleanup.push(async () => {
+    await group.seal();
+    primaryStore.close();
+  });
+  f.service.createAgent({ id: "worker", engine: "codex" });
+  configureFixtureAgent(f.service, "worker");
+  group.create({ id: "g", name: "定时群", members: [] });
+  const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  const member = await group.addRemote("g", {
+    id: "member",
+    agentId: "worker",
+    conversationId: "member-chat",
+    hostId: f.hostId,
+    instanceId: f.instanceId,
+    selectionId: selection.selectionId,
+  });
+  expect(member.remote?.state).toBe("ready");
+  await group.pause("g", group.snapshot("g").group.revision, true);
+  const plan = f.service.cron.create(
+    {
+      id: "shell",
+      name: "private",
+      localAt: "2031-12-09T10:00",
+      action: {
+        type: "bash",
+        payload: {
+          conversationId: "member-chat",
+          command: "printf cron-private-result",
+          retries: 0,
+          timeoutSeconds: 5,
+          failure: "pause",
+          notify: "always",
+        },
+      },
+    },
+    true,
+  );
+  f.service.cron.start();
+  const run = f.service.cron.runNow(plan.id, "manual", plan.revision);
+  await vi.waitFor(
+    () => {
+      group.tick();
+      const delivery = group.snapshot("g").deliveries[0];
+      expect(delivery?.state, delivery?.error).toBe("completed");
+      expect(delivery).toMatchObject({ source: "cron", conversationId: "member-chat" });
+    },
+    { timeout: 6500 },
+  );
+  const messages = group.snapshot("g").messages;
+  expect(messages.filter((message) => message.cronSource)).toMatchObject([
+    { author: "system", cronSource: { kind: "bash", runId: run.id } },
+  ]);
+  expect(messages.find((message) => message.author === "system" && message.cronSource)?.text).not.toContain(
+    "cron-private-result",
+  );
+  expect(messages.at(-1)).toMatchObject({ author: "member", text: "fixture-completed", memberId: "member" });
+  const notice = f.store.cronRun(run.id)?.bash?.notification;
+  expect(notice?.executionId).toBe(group.snapshot("g").deliveries[0]?.executionId);
+  expect(f.store.execution(notice!.executionId)).toMatchObject({
+    cronSource: { planId: plan.id, runId: run.id, kind: "bash" },
+    input: expect.stringContaining("cron-private-result"),
+  });
+  expect(f.store.execution(notice!.executionId)?.humanMessage).toBeUndefined();
+  await f.manager.freezeGroupCron(f.hostId, f.instanceId, member.remote!.bindingId, member.remote!.coordinatorId, true);
+  expect(f.store.cronPlans()[0]?.enabled).toBe(false);
+  expect(() => f.service.cron.setEnabled(plan.id, true)).toThrow("冻结");
+}, 12000);

@@ -171,8 +171,13 @@ export function CronBashHistory({ run, format }: { run: CronRun; format: (date: 
       </ol>
       {run.bash.notification && (
         <p>
-          会话通知 · {run.bash.notification.state === "accepted" ? "已入队" : "待入队"} ·{" "}
-          <code>{run.bash.notification.executionId}</code>
+          会话通知 ·{" "}
+          {run.bash.notification.state === "accepted"
+            ? "已入队"
+            : run.bash.notification.state === "skipped"
+              ? "未通知"
+              : "待入队"}{" "}
+          · <code>{run.bash.notification.executionId}</code>
         </p>
       )}
       {run.bash.notification?.error && <p>{run.bash.notification.error}</p>}

@@ -530,11 +530,7 @@ export class GroupLedger {
     return this.atomic(() => {
       const current = this.delivery(delivery.id);
       if (!current || current.state !== "pending" || !this.canAdmit(delivery)) return false;
-      const head = this.db
-        .prepare(
-          "SELECT id FROM runtime_group_deliveries WHERE member_id=? AND state IN ('pending','dispatching','active','unknown') ORDER BY rowid LIMIT 1",
-        )
-        .get(delivery.memberId) as { id: string } | undefined;
+      const head = this.admissionHead(delivery.groupId, delivery.memberId);
       if (head?.id !== delivery.id) return false;
       if (
         this.db
@@ -591,9 +587,18 @@ export class GroupLedger {
       .prepare("UPDATE runtime_group_round_slots SET state='committed' WHERE delivery_id=? AND state='reserved'")
       .run(deliveryId);
   }
+  admissionHead(groupId: string, memberId: string) {
+    return this.all<GroupDelivery>(
+      "SELECT payload FROM runtime_group_deliveries WHERE group_id=? AND member_id=? AND state IN ('pending','dispatching','active','unknown') ORDER BY rowid",
+      groupId,
+      memberId,
+    ).find((item) => item.state !== "pending" || this.canAdmit(item));
+  }
   canAdmit(delivery: GroupDelivery): boolean {
     const rounds = this.group(delivery.groupId)?.rounds;
     const member = this.member(delivery.memberId);
+    if (delivery.source === "cron")
+      return !!member && !member.departedAt && member.conversationId === delivery.conversationId;
     return (
       !!member &&
       !member.paused &&
@@ -606,6 +611,7 @@ export class GroupLedger {
   }
   canSendReserved(deliveryId: string): boolean {
     const delivery = this.delivery(deliveryId);
+    if (delivery?.source === "cron") return this.canAdmit(delivery);
     if (
       !delivery ||
       this.member(delivery.memberId)?.departedAt ||

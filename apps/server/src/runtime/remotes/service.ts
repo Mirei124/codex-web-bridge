@@ -1,5 +1,5 @@
 import { nativeGroupSteering, sameGroupSteering } from "../groups/interactions.js";
-import { isGroupHistoryRequest } from "../groups/history.js";
+import { groupOutboxReply } from "./group-outbox-reply.js";
 import { isKnowledgeHistoryRequest, isKnowledgeHistoryRead } from "@cwb/runtime-core";
 import { knowledgeHistoryReply } from "./library-replies.js";
 import { RemoteConversationImages } from "../conversation-images/remote-service.js";
@@ -996,12 +996,13 @@ export class RemoteHostService {
       "file",
     );
   }
-  private readonly cronReads = remoteCronReaders((hostId, instanceId, path, transform) =>
-    this.readRuntime(hostId, instanceId, path, transform, "GET", undefined, "file"),
+  private readonly cronReads = remoteCronReaders((hostId, instanceId, path, transform, method, body) =>
+    this.readRuntime(hostId, instanceId, path, transform, method, body, "file"),
   );
   readonly runtimeCronSnapshot = this.cronReads.snapshot;
   readonly runtimeCronRunDetails = this.cronReads.runDetails;
   readonly runtimeCronManualReceipt = this.cronReads.manualReceipt;
+  readonly freezeGroupCron = this.cronReads.freezeGroup;
   runtimeSkills(hostId: string, instanceId: string) {
     return this.readRuntime(hostId, instanceId, "/resources/skills", skillsReply, "GET", undefined, "file");
   }
@@ -1659,24 +1660,7 @@ export class RemoteHostService {
       hostId,
       instanceId,
       `/group-workers/bindings/${encodeURIComponent(bindingId)}/outbox?${new URLSearchParams({ coordinatorId })}`,
-      (value) => {
-        if (
-          !record(value) ||
-          !record(value.binding) ||
-          !validNativeResult("createGroupBinding", bindingId, value.binding) ||
-          !Array.isArray(value.entries) ||
-          value.entries.some((entry) => !record(entry)) ||
-          Buffer.byteLength(JSON.stringify(value), "utf8") > 2_000_000 ||
-          value.entries.length > 20 ||
-          (value.history !== undefined &&
-            (!Array.isArray(value.history) ||
-              value.history.length > 4 ||
-              !value.history.every(isGroupHistoryRequest))) ||
-          typeof value.more !== "boolean"
-        )
-          throw new RemoteError("远端群工具账本格式无效。", 502);
-        return value as unknown as GroupOutboxPage;
-      },
+      (value) => groupOutboxReply(value, bindingId),
     );
   }
   resolveGroupHistory(

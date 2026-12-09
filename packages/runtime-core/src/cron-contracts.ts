@@ -44,11 +44,39 @@ export interface CronBashAttempt {
   readonly truncated?: true;
   readonly error?: string;
 }
+export interface CronGroupIntent {
+  readonly executionId: string;
+  readonly runId: string;
+  readonly planId: string;
+  readonly conversationId: string;
+  readonly createdAt: string;
+  readonly input: string;
+  readonly kind?: "bash";
+}
+export function validCronGroupIntent(value: unknown): value is CronGroupIntent {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    Object.keys(v).every((key) =>
+      ["executionId", "runId", "planId", "conversationId", "createdAt", "input", "kind"].includes(key),
+    ) &&
+    [v.executionId, v.runId, v.planId, v.conversationId].every(
+      (id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(id),
+    ) &&
+    typeof v.createdAt === "string" &&
+    v.createdAt.length < 40 &&
+    Number.isFinite(Date.parse(v.createdAt)) &&
+    typeof v.input === "string" &&
+    !!v.input.trim() &&
+    v.input.length <= 1_000_000 &&
+    (v.kind === undefined || v.kind === "bash")
+  );
+}
 export interface CronBashRun {
   readonly attempts: readonly CronBashAttempt[];
   readonly notification?: {
     readonly executionId: string;
-    readonly state: "pending" | "accepted";
+    readonly state: "pending" | "accepted" | "skipped";
     readonly shutdownDeferred?: true;
     readonly error?: string;
   };
@@ -67,6 +95,7 @@ interface CronPlanData {
   readonly name: string;
   readonly action: CronAction;
   readonly revision: number;
+  readonly controlVersion?: number;
   readonly enabled: boolean;
   readonly pauseReason?: "user" | "failed";
   readonly createdAt: string;
@@ -90,6 +119,20 @@ export type CronConversationPlanInput = CronScheduleInput &
     conversationId: string;
   };
 export type CronConversationPlanPatch = CronPlanEdit & { id: string };
+export const cronBashApprovalMethod = "cron.bash-proposal";
+export interface CronBashProposal {
+  readonly id: string;
+  readonly executionId: string;
+  readonly sourceConversationId: string;
+  readonly agentId: string;
+  readonly attempt: number;
+  readonly nativeTurnId: string;
+  readonly plan: CronPlanCreate;
+  readonly expectedRevision?: number;
+  readonly expectedControlVersion?: number;
+  readonly state: "pending" | "approved" | "declined" | "invalid";
+  readonly reason?: string;
+}
 export type CronRunState = "pending" | "dispatching" | "active" | "unknown" | "completed" | "failed" | "cancelled";
 export interface CronRun {
   readonly id: string;

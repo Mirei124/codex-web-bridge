@@ -131,6 +131,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
             conversationId: route.remoteConversationId,
             agentId: route.remoteAgentId,
             projectId: route.remoteProjectId,
+            cronRunId: route.remoteCronRunId,
             instanceId: route.remoteInstanceId,
             groupId: route.groupId,
             groupName: groupsState.groups.find((group) => group.id === route.groupId)?.name,
@@ -138,6 +139,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
               route.remoteConversationId ||
               route.remoteAgentId ||
               route.remoteProjectId ||
+              route.remoteCronRunId ||
               route.groupId
             ),
             nonce: 0,

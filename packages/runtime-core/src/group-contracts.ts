@@ -93,6 +93,7 @@ export interface GroupMessage {
   readonly author: "user" | "member" | "system";
   readonly authorName?: string;
   readonly authorCwd?: string;
+  readonly cronSource?: Pick<import("./cron-contracts.js").CronGroupIntent, "planId" | "runId" | "kind">;
   readonly quote?: GroupQuote;
   readonly memberId?: string;
   readonly causeMessageId?: string;
@@ -109,7 +110,8 @@ export type GroupDeliverySource =
   | "assistant-dispatch"
   | "assistant-summary"
   | "browser-continuation"
-  | "browser-ready";
+  | "browser-ready"
+  | "cron";
 export interface GroupToolContext {
   readonly coordinatorId: string;
   readonly groupId: string;
@@ -142,6 +144,7 @@ export interface GroupDelivery {
   };
   /** Missing on the earlier mentions-only ledger means a human explicit mention. */
   readonly source?: GroupDeliverySource;
+  readonly cron?: GroupMessage["cronSource"];
   readonly requests?: GroupRequestActivity;
   readonly pathReferences?: readonly GroupLabeledPath[];
   readonly purpose?: "reply" | "router" | "summary";
@@ -167,7 +170,7 @@ export interface GroupDelivery {
   readonly error?: string;
 }
 export function groupDeliveryIsAutomatic(delivery: Pick<GroupDelivery, "source">): boolean {
-  return delivery.source !== undefined && delivery.source !== "user-mention";
+  return delivery.source !== undefined && delivery.source !== "user-mention" && delivery.source !== "cron";
 }
 export interface GroupSummary {
   readonly dispatchMessageId: string;
@@ -353,6 +356,7 @@ export interface GroupHistoryPage {
 export type GroupHistoryResponse = { readonly page: GroupHistoryPage } | { readonly unavailable: true };
 
 export interface GroupOutboxPage {
+  readonly scheduled?: readonly import("./cron-contracts.js").CronGroupIntent[];
   readonly history?: readonly GroupHistoryRequest[];
   readonly binding: GroupWorkerBinding;
   readonly entries: readonly GroupOutboxEntry[];

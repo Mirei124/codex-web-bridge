@@ -49,6 +49,7 @@ interface Options {
     existing?: boolean,
   ) => void;
   readonly admit: (delivery: GroupDelivery) => boolean;
+  readonly onCronBindingFrozen?: (conversationId: string) => void;
   readonly steer?: (input: NativeGroupSteering) => Promise<StoredSteering>;
 }
 /** Durable group messages are inputs, not background memory or an observer-owned event log. */
@@ -314,6 +315,7 @@ export class GroupService {
           } else ledger.touch(id);
         }),
       );
+      if (!member.remote) this.options.onCronBindingFrozen?.(member.conversationId);
       return this.snapshot(id);
     }
     if (member.remote) {
@@ -341,6 +343,7 @@ export class GroupService {
       },
       true,
     );
+    this.options.onCronBindingFrozen?.(member.conversationId);
     return this.snapshot(id);
   }
   private uniqueAlias(groupId: string, alias: string, id?: string) {
@@ -679,12 +682,7 @@ export class GroupService {
           continue;
         }
         if (!ledger.canAdmit(delivery)) continue;
-        const head = ledger
-          .deliveries(delivery.groupId)
-          .find(
-            (d) =>
-              d.memberId === delivery.memberId && ["pending", "dispatching", "active", "unknown"].includes(d.state),
-          );
+        const head = ledger.admissionHead(delivery.groupId, delivery.memberId);
         if (head?.id !== delivery.id) continue;
         if (
           ledger
@@ -698,41 +696,44 @@ export class GroupService {
         }
         const trigger = ledger.message(delivery.triggerMessageId)!;
         const cutoff = delivery.continuation?.cutoffSequence ?? trigger.sequence;
-        const rendered = delivery.browserReady
-          ? {
-              messages: [] as GroupMessage[],
-              input: JSON.stringify({
-                type: "browser-ready",
-                groupId: delivery.groupId,
-                memberId: member.id,
-                sessionId: delivery.browserReady.sessionId,
-                page: delivery.browserReady.details,
-                notice: "浏览器已可用。这是仅发给你的应用系统通知，请重新读取浏览器状态。",
-              }),
-            }
-          : groupTurn(
-              {
-                groupId: delivery.groupId,
-                replyingToMessageId: trigger.id,
-                memberId: member.id,
-                ...(delivery.pathReferences ? { pathReferences: delivery.pathReferences } : {}),
-                ...(delivery.continuation
-                  ? {
-                      continuation: {
-                        type: "browser-continuation",
-                        intentId: delivery.continuation.intentId,
-                        sourceDeliveryId: delivery.continuation.sourceDeliveryId,
-                        notice: delivery.continuation.notice,
-                        page: delivery.continuation.details,
-                        cutoffSequence: cutoff,
-                        originalTrigger: trigger,
-                      },
-                    }
-                  : {}),
-              },
-              trigger,
-              ledger.turnHistory(delivery.groupId, member.completedThrough, cutoff, member.id, trigger.id),
-            );
+        const rendered =
+          delivery.source === "cron"
+            ? { messages: [] as GroupMessage[], input: delivery.input! }
+            : delivery.browserReady
+              ? {
+                  messages: [] as GroupMessage[],
+                  input: JSON.stringify({
+                    type: "browser-ready",
+                    groupId: delivery.groupId,
+                    memberId: member.id,
+                    sessionId: delivery.browserReady.sessionId,
+                    page: delivery.browserReady.details,
+                    notice: "浏览器已可用。这是仅发给你的应用系统通知，请重新读取浏览器状态。",
+                  }),
+                }
+              : groupTurn(
+                  {
+                    groupId: delivery.groupId,
+                    replyingToMessageId: trigger.id,
+                    memberId: member.id,
+                    ...(delivery.pathReferences ? { pathReferences: delivery.pathReferences } : {}),
+                    ...(delivery.continuation
+                      ? {
+                          continuation: {
+                            type: "browser-continuation",
+                            intentId: delivery.continuation.intentId,
+                            sourceDeliveryId: delivery.continuation.sourceDeliveryId,
+                            notice: delivery.continuation.notice,
+                            page: delivery.continuation.details,
+                            cutoffSequence: cutoff,
+                            originalTrigger: trigger,
+                          },
+                        }
+                      : {}),
+                  },
+                  trigger,
+                  ledger.turnHistory(delivery.groupId, member.completedThrough, cutoff, member.id, trigger.id),
+                );
         if (!rendered) {
           this.options.write(() => ledger.save({ ...delivery, state: "failed", error: "触发消息超过分派输入上限。" }));
           continue;
@@ -754,11 +755,12 @@ export class GroupService {
     return {
       ...delivery,
       fromSequence: member.completedThrough,
-      throughSequence: delivery.browserReady
-        ? member.completedThrough
-        : delivery.continuation
-          ? Math.max(member.completedThrough, cutoff)
-          : cutoff,
+      throughSequence:
+        delivery.browserReady || delivery.source === "cron"
+          ? member.completedThrough
+          : delivery.continuation
+            ? Math.max(member.completedThrough, cutoff)
+            : cutoff,
       input: rendered.input,
       toolContext: {
         coordinatorId: ledger.identity(),

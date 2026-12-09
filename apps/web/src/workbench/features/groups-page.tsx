@@ -49,11 +49,21 @@ const deliveryLabels = {
   unknown: "待核对",
 };
 
-export function GroupsPage(props: Parameters<typeof useGroupsModel>[0]) {
-  return <GroupsPageView model={useGroupsModel(props)} />;
+type OpenGroupCronRun = (runId: string, hostId?: string) => void;
+export function GroupsPage({
+  onCronRun,
+  ...props
+}: Parameters<typeof useGroupsModel>[0] & { onCronRun?: OpenGroupCronRun }) {
+  return <GroupsPageView model={useGroupsModel(props)} onCronRun={onCronRun} />;
 }
 
-function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> }) {
+function GroupsPageView({
+  model,
+  onCronRun,
+}: {
+  model: ReturnType<typeof useGroupsModel>;
+  onCronRun?: OpenGroupCronRun;
+}) {
   const {
     client,
     bridge,
@@ -409,6 +419,11 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                     ? publicMessages.get(message.causeMessageId ?? "")
                     : undefined;
                   const summary = summaries.get(message.id);
+                  const cronDelivery =
+                    message.cronSource &&
+                    current.deliveries.find((delivery) => delivery.triggerMessageId === message.id);
+                  const cronHost =
+                    cronDelivery && roster.find((member) => member.id === cronDelivery.memberId)?.remote?.hostId;
                   return (
                     <li key={message.id} id={`group-message-${message.id}`} tabIndex={-1}>
                       <header>
@@ -457,6 +472,16 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                         </blockquote>
                       )}
                       <div className="group-message-text">{original?.text ?? message.text}</div>
+                      {message.cronSource && onCronRun && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onCronRun(message.cronSource!.runId, cronHost)}
+                        >
+                          查看该次计划运行
+                        </Button>
+                      )}
                       {message.author !== "system" && (
                         <div className="group-message-actions">
                           <Button
