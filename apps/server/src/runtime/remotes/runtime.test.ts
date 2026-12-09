@@ -13,6 +13,7 @@ import { buildRuntimeApi } from "../api.js";
 import { HostKeyError } from "./host-key.js";
 import { RemoteHostService } from "./service.js";
 import { RemoteHostStore } from "./store.js";
+import { RemoteError } from "./types.js";
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -25,6 +26,8 @@ async function setup(
     skipConnect?: boolean;
     credentialPatch?: Record<string, unknown>;
     onStart?: (request: EngineStartRequest, service: RuntimeService) => Promise<void>;
+    onSteer?: (executionId: string, attempt: number, turnId: string, text: string) => Promise<void>;
+    onRespond?: (executionId: string, requestId: string | number, answers: Record<string, string[]>) => Promise<void>;
   } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "cwb-vertical-"));
@@ -56,7 +59,8 @@ async function setup(
           cancel: async () => {},
         }),
         respondApproval: async () => {},
-        respondUserInput: async () => {},
+        respondUserInput: options.onRespond ?? (async () => {}),
+        steerExecution: options.onSteer,
       }),
     }),
     app = buildRuntimeApi({ service, token });
@@ -2580,3 +2584,117 @@ it("publishes one Worker summary from the original remote assistant over the aut
     conversationId: "remote-assistant",
   });
 }, 12000);
+
+it("reads a Worker group response and a lost steering acknowledgement without replaying the native call", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const onSteer = vi.fn(async () => {});
+  const onRespond = vi.fn(async () => {});
+  const f = await setup(undefined, {
+    onStart: async () => gate,
+    onSteer,
+    onRespond,
+  });
+  await f.service.groupTools.start();
+  const { GroupService } = await import("../groups/service.js");
+  const local = new RuntimeStorage(join(f.root, "interactive-primary.sqlite"));
+  const group = new GroupService({
+    store: local,
+    remotes: f.manager,
+    assertWritable() {},
+    write: (operation) => operation(),
+    fault(error) {
+      throw error;
+    },
+    admit: () => false,
+    bindLocal() {},
+    create(_input, value, members) {
+      local.groups.create(value, members);
+    },
+  });
+  cleanup.push(async () => {
+    release();
+    await group.seal();
+    local.close();
+  });
+  group.create({ id: "group", name: "Worker actions", members: [] });
+  f.service.createAgent({ id: "worker", engine: "codex" });
+  configureFixtureAgent(f.service, "worker");
+  const grant = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  const member = await group.addRemote("group", {
+    id: "member",
+    agentId: "worker",
+    conversationId: "group-worker",
+    hostId: f.hostId,
+    instanceId: f.instanceId,
+    selectionId: grant.selectionId,
+  });
+  group.post("group", { id: "task", text: "worker task", mentions: ["member"] });
+  const delivery = group.snapshot("group").deliveries[0];
+  await vi.waitFor(() => {
+    group.tick();
+    expect(f.store.execution(delivery.executionId)?.status).toBe("running");
+  });
+  f.store.bindNativeThread("group-worker", "worker-thread");
+  f.store.bindNativeTurn(delivery.executionId, "worker-turn");
+  f.store.savePending({
+    executionId: delivery.executionId,
+    conversationId: "group-worker",
+    requestId: "worker-ask",
+    attempt: 1,
+    nativeTurnId: "worker-turn",
+    kind: "input",
+    method: "user.questions",
+    params: { questions: [] },
+  });
+  await vi.waitFor(() => {
+    group.tick();
+    expect(group.snapshot("group").deliveries[0].requests).toMatchObject({ pendingInput: true });
+  });
+  const respond = await f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), "respond", {
+    response: {
+      executionId: delivery.executionId,
+      requestId: "worker-ask",
+      attempt: 1,
+      nativeTurnId: "worker-turn",
+      answers: { q: ["private-worker-answer"] },
+    },
+  });
+  expect(respond.operation.state).toBe("accepted");
+  expect(onRespond).toHaveBeenCalledOnce();
+  f.store.resolvePending(delivery.executionId, "worker-ask", { attempt: 1, nativeTurnId: "worker-turn" });
+  await vi.waitFor(() => {
+    group.tick();
+    expect(group.snapshot("group").deliveries[0].requests).toMatchObject({ answeredInput: true, pendingInput: false });
+  });
+  expect(JSON.stringify(group.snapshot("group"))).not.toContain("private-worker-answer");
+
+  const remoteSteering = f.manager.groupSteering.bind(f.manager);
+  vi.spyOn(f.manager, "groupSteering").mockImplementation(async (...args) => {
+    const receipt = await remoteSteering(...args);
+    if (args[5]) throw new RemoteError("simulated lost acknowledgement", 502);
+    return receipt;
+  });
+  const intent = {
+    id: "interruption",
+    groupId: "group",
+    deliveryId: delivery.id,
+    attempt: 1,
+    nativeTurnId: "worker-turn",
+    input: "single worker steer",
+  };
+  await expect(group.steer(intent)).resolves.toMatchObject({ state: "unknown" });
+  await vi.waitFor(() => {
+    group.tick();
+    expect(group.snapshot("group").steering).toMatchObject([{ id: intent.id, state: "accepted" }]);
+  });
+  await expect(group.steer(intent)).resolves.toMatchObject({ state: "accepted" });
+  expect(onSteer).toHaveBeenCalledExactlyOnceWith(delivery.executionId, 1, intent.nativeTurnId, intent.input);
+  expect(group.snapshot("group").messages.filter(({ id }) => id === intent.id)).toMatchObject([
+    { id: intent.id, steeringDeliveryId: delivery.id, mentions: [] },
+  ]);
+  expect(group.snapshot("group").deliveries.map(({ id }) => id)).toEqual([delivery.id]);
+  expect(member.remote?.bindingId).toBe(group.snapshot("group").steering?.[0].bindingId);
+});

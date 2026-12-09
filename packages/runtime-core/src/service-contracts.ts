@@ -31,6 +31,7 @@ export interface StoredPendingRequest {
   readonly params: unknown;
   readonly attempt?: number;
   readonly nativeTurnId?: string;
+  readonly responseAccepted?: true;
   readonly responseIntent?: { readonly kind: "approval" | "input"; readonly decision?: string };
   readonly state: "pending" | "responding" | "submitted" | "resolved" | "unknown";
 }

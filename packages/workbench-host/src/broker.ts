@@ -16,6 +16,8 @@ import { conversationImageUploadInput, conversationImageHistoryInput } from "./c
 import { workspaceInput } from "./workspace-policy.js";
 import {
   groupId,
+  groupDeliveryInput,
+  groupSteeringInput,
   createGroupInput,
   manageGroupMemberInput,
   groupMessageInput,
@@ -340,6 +342,8 @@ export function createWorkbenchBroker(options: {
   });
   handle("workbench:groups", () => host.groups());
   handle("workbench:group-snapshot", (value) => host.groupSnapshot(groupId(value)));
+  handle("workbench:steer-group-delivery", (value) => host.steerGroupDelivery(groupSteeringInput(value)));
+  handle("workbench:withdraw-group-delivery", (value) => host.withdrawGroupDelivery(groupDeliveryInput(value)));
   const groupDirectories = async () => {
     const { preferences } = await host.workbenchPreferences();
     return new Set([...selectedDirectories, ...(preferences.defaultCwd ? [preferences.defaultCwd] : [])]);

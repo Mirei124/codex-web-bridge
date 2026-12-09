@@ -1,5 +1,6 @@
 import { BrowserTakeoverCards } from "./pending/takeover-card";
-import { primaryPendingSource } from "./pending/target";
+import { type StoredPendingRequest } from "@cwb/runtime-core";
+import { primaryPendingSource, requestKey } from "./pending/target";
 import { AgentPauseNotice } from "./agent-pause";
 import { plainGroupMessage, type Group, type GroupMessage } from "@cwb/runtime-core";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -13,6 +14,7 @@ import { executionLabels } from "./conversation";
 import { knownRejection } from "./devices/client";
 import { AddLocalGroupMember, ManageGroupMember } from "./group-member-management";
 import { GroupRemoteMember } from "./group-remote-member";
+import { GroupDeliveryDetails } from "./group-delivery-details";
 import { useGroupsModel } from "./groups-page-model";
 import "./groups-page.css";
 import { ActivityPanel } from "./requests";
@@ -122,11 +124,26 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
   };
   const roster = [...members, ...(current?.formerMembers ?? [])];
   const summaries = new Map(current?.summaries?.map((summary) => [summary.dispatchMessageId, summary]));
+  const replies = new Map(
+    current?.messages.filter((message) => message.deliveryId).map((message) => [message.deliveryId, message.id]),
+  );
+  const publicMessages = new Map(current?.messages.map((message) => [message.id, message]));
   const jumpToReply = (id: string) => {
     const target = document.getElementById(`group-message-${id}`);
     if (!target || !list.current?.contains(target)) return;
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: "nearest" });
+  };
+  const jumpToRequest = (request: StoredPendingRequest) => {
+    if (!instanceId) return;
+    const source = primaryPendingSource(instanceId);
+    const card = Array.from(document.querySelectorAll<HTMLElement>("[data-pending-target]")).find(
+      (element) => element.dataset.pendingTarget === requestKey(request) && element.dataset.pendingSource === source,
+    );
+    const details = card?.closest("details");
+    if (details) details.open = true;
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView?.({ block: "nearest" });
   };
   useLayoutEffect(() => {
     if (!active) {
@@ -371,9 +388,10 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                       (delivery) =>
                         delivery.triggerMessageId === message.id && delivery.source === "assistant-dispatch",
                     ),
-                    original = forwarded
-                      ? current.messages.find((value) => value.id === message.causeMessageId)
-                      : undefined;
+                    original = forwarded ? publicMessages.get(message.causeMessageId ?? "") : undefined;
+                  const interrupted = message.steeringDeliveryId
+                    ? publicMessages.get(message.causeMessageId ?? "")
+                    : undefined;
                   const summary = summaries.get(message.id);
                   return (
                     <li key={message.id} id={`group-message-${message.id}`} tabIndex={-1}>
@@ -399,6 +417,8 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                         <span>
                           #{message.sequence}
                           {original ? ` · 转交原消息 #${original.sequence}` : ""}
+                          {message.steeringDeliveryId &&
+                            ` · 公开插话${interrupted ? ` · 原消息 #${interrupted.sequence}` : ""}`}
                         </span>
                       </header>
                       {message.mentions.length > 0 && (
@@ -450,20 +470,27 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                         {current.deliveries
                           .filter((delivery) => delivery.triggerMessageId === message.id)
                           .map((delivery) => {
-                            const member = roster.find((value) => value.id === delivery.memberId),
-                              local = snapshot?.executions.find(
-                                (value) => !member?.remote && value.id === delivery.executionId,
-                              ),
-                              remote =
-                                member?.remote &&
-                                deviceState.states[member.remote.hostId]?.phase === "connected" &&
-                                deviceState.states[member.remote.hostId]?.runtime?.instanceId ===
-                                  deviceState.workspaces[member.remote.hostId]?.target.instanceId
-                                  ? deviceState.workspaces[member.remote.hostId]?.snapshot.executions.find(
-                                      (value) => value.id === delivery.executionId,
-                                    )
-                                  : undefined,
-                              execution = local ?? remote;
+                            const member = roster.find((value) => value.id === delivery.memberId);
+                            const remote = member?.remote;
+                            const cached = remote && deviceState.workspaces[remote.hostId];
+                            const remoteConnected =
+                              !!remote &&
+                              deviceState.states[remote.hostId]?.phase === "connected" &&
+                              deviceState.states[remote.hostId]?.runtime?.instanceId === remote.instanceId;
+                            const deviceSnapshot = remote
+                              ? cached?.target.instanceId === remote.instanceId
+                                ? cached?.snapshot
+                                : undefined
+                              : snapshot;
+                            const execution = deviceSnapshot?.executions.find(
+                              (value) =>
+                                value.id === delivery.executionId &&
+                                value.conversationId === (delivery.conversationId ?? member?.conversationId),
+                            );
+                            const replyId = replies.get(delivery.id);
+                            const localRequest =
+                              !remote &&
+                              snapshot?.pending.find((request) => request.executionId === delivery.executionId);
                             const waiting =
                               delivery.state === "pending" &&
                               (current.group.paused
@@ -480,7 +507,9 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                                   {memberName(member)} ·{" "}
                                   {delivery.state === "active" &&
                                   execution &&
-                                  ["queued", "running", "retrying"].includes(execution.status)
+                                  ["queued", "running", "retrying", "configuration-blocked", "paused"].includes(
+                                    execution.status,
+                                  )
                                     ? executionLabels[execution.status]
                                     : deliveryLabels[delivery.state]}
                                 </span>
@@ -489,6 +518,36 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                                   ["pending", "unknown", "failed", "cancelled"].includes(delivery.state) && (
                                     <p className="form-error">{delivery.error}</p>
                                   )}
+                                {delivery.requests?.pendingInput && <span> · 待你回答</span>}
+                                {delivery.requests?.answeredInput && <span> · 已回答</span>}
+                                {delivery.requests?.pendingApproval && <span> · 待审批</span>}
+                                {localRequest && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => jumpToRequest(localRequest)}
+                                  >
+                                    打开本轮待办
+                                  </Button>
+                                )}
+                                {replyId && (
+                                  <Button type="button" size="sm" variant="ghost" onClick={() => jumpToReply(replyId)}>
+                                    查看回复
+                                  </Button>
+                                )}
+                                <GroupDeliveryDetails
+                                  delivery={delivery}
+                                  member={member}
+                                  bridge={bridge}
+                                  devices={devices}
+                                  ready={active && ready}
+                                  instanceId={instanceId}
+                                  remoteConnected={remoteConnected}
+                                  snapshot={deviceSnapshot}
+                                  steering={current.steering ?? []}
+                                  reload={reload}
+                                />
                                 {member?.remote && ["active", "unknown", "dispatching"].includes(delivery.state) && (
                                   <Button
                                     type="button"
@@ -500,6 +559,7 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                                         delivery.conversationId ?? member.conversationId,
                                         group.name,
                                         group.id,
+                                        member.remote!.instanceId,
                                       )
                                     }
                                   >

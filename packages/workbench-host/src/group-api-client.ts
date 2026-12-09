@@ -14,6 +14,24 @@ export abstract class GroupApiClient extends KnowledgeApiClient {
   groupSnapshot(id: string): ReturnType<DesktopBridge["groupSnapshot"]> {
     return this.call("GET", `/groups/${encodeURIComponent(id)}/snapshot`);
   }
+  steerGroupDelivery(
+    input: Parameters<DesktopBridge["steerGroupDelivery"]>[0],
+  ): ReturnType<DesktopBridge["steerGroupDelivery"]> {
+    const { groupId, deliveryId, ...body } = input;
+    return this.call(
+      "POST",
+      `/groups/${encodeURIComponent(groupId)}/deliveries/${encodeURIComponent(deliveryId)}/steering`,
+      body,
+    );
+  }
+  withdrawGroupDelivery(
+    input: Parameters<DesktopBridge["withdrawGroupDelivery"]>[0],
+  ): ReturnType<DesktopBridge["withdrawGroupDelivery"]> {
+    return this.call(
+      "POST",
+      `/groups/${encodeURIComponent(input.groupId)}/deliveries/${encodeURIComponent(input.deliveryId)}/withdraw`,
+    );
+  }
   createGroup(input: Parameters<DesktopBridge["createGroup"]>[0]): ReturnType<DesktopBridge["createGroup"]> {
     return this.call("POST", "/groups", input);
   }

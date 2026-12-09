@@ -81,6 +81,30 @@ export function groupMessageInput(value: unknown) {
     ...(input.quoteMessageId !== undefined ? { quoteMessageId: groupId(input.quoteMessageId) } : {}),
   };
 }
+export function groupSteeringInput(value: unknown) {
+  const input = object(value, ["groupId", "deliveryId", "id", "attempt", "nativeTurnId", "input"]);
+  if (
+    typeof input.input !== "string" ||
+    !input.input.trim() ||
+    input.input.length > 16_000 ||
+    typeof input.nativeTurnId !== "string" ||
+    !input.nativeTurnId.trim() ||
+    input.nativeTurnId.length > 200
+  )
+    throw new GroupInputError("原生回合身份或插话正文无效。");
+  return {
+    groupId: groupId(input.groupId),
+    deliveryId: groupId(input.deliveryId),
+    id: groupId(input.id),
+    attempt: revision(input.attempt),
+    nativeTurnId: input.nativeTurnId,
+    input: input.input,
+  };
+}
+export function groupDeliveryInput(value: unknown) {
+  const input = object(value, ["groupId", "deliveryId"]);
+  return { groupId: groupId(input.groupId), deliveryId: groupId(input.deliveryId) };
+}
 export function groupPauseInput(value: unknown) {
   const input = object(value, ["groupId", "expectedRevision", "paused"]);
   if (typeof input.paused !== "boolean") throw new GroupInputError("群暂停状态无效。");

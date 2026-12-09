@@ -1,3 +1,5 @@
+import { nativeGroupSteering, projectGroupSteering, type NativeGroupSteering } from "./interactions.js";
+import { RemoteError } from "../remotes/types.js";
 import { groupSummaryStatus, prepareGroupSummary } from "./summaries.js";
 import { isAbsolute } from "node:path";
 import { realpath, stat } from "node:fs/promises";
@@ -8,6 +10,9 @@ import {
   groupTurnFits,
   plainGroupMessage,
   type GroupMessage,
+  type GroupSteering,
+  type GroupSteeringInput,
+  type StoredSteering,
   type CreateGroupInput,
   type Group,
   type GroupDelivery,
@@ -36,6 +41,7 @@ interface Options {
     existing?: boolean,
   ) => void;
   readonly admit: (delivery: GroupDelivery) => boolean;
+  readonly steer?: (input: NativeGroupSteering) => Promise<StoredSteering>;
 }
 /** Durable group messages are inputs, not background memory or an observer-owned event log. */
 export class GroupService {
@@ -92,8 +98,15 @@ export class GroupService {
       members: ledger.members(id),
       formerMembers: ledger.allMembers(id).filter((member) => member.departedAt),
       messages: ledger.messages(id),
-      deliveries: ledger.deliveries(id),
+      deliveries: ledger
+        .deliveries(id)
+        .map((delivery) =>
+          ledger.memberForDelivery(delivery)?.remote
+            ? delivery
+            : { ...delivery, requests: this.options.store.groupRequestActivity(delivery.executionId) },
+        ),
       summaries: ledger.groupSummaries(id).map((entry) => groupSummaryStatus(ledger, entry)),
+      steering: ledger.groupSteering(id),
       capabilities: { localMentions: true, automaticRouting: true, crossDevice: true, memberTools: true },
     };
   }
@@ -319,6 +332,85 @@ export class GroupService {
     this.wake();
     return value;
   }
+  withdraw(groupId: string, deliveryId: string) {
+    this.assertWritable();
+    const ledger = this.options.store.groups;
+    const delivery = ledger.delivery(deliveryId);
+    if (!delivery || delivery.groupId !== groupId) throw new RuntimeServiceError("群投递不存在。", 404);
+    if (delivery.state === "cancelled") return delivery;
+    if (delivery.state !== "pending") throw new RuntimeServiceError("投递已入队或仍待确认，请从原执行停止。", 409);
+    const cancelled = { ...delivery, state: "cancelled" as const, error: "真人已撤回未入队投递。" };
+    this.options.write(() => ledger.save(cancelled));
+    this.wake();
+    return cancelled;
+  }
+  async steer(input: GroupSteeringInput) {
+    this.assertWritable();
+    const ledger = this.options.store.groups;
+    if (!input.input.trim() || Buffer.byteLength(input.input) > 64_000)
+      throw new RuntimeServiceError("插话不能为空或超过 64 KB。", 400);
+    const old = ledger.steering(input.id);
+    if (old) {
+      if (Object.entries(input).some(([key, value]) => old[key as keyof GroupSteeringInput] !== value))
+        throw new RuntimeServiceError("原插话身份已记录不同内容，请核对。", 409);
+      return old;
+    }
+    if (ledger.message(input.id) || this.options.store.steeringById(input.id))
+      throw new RuntimeServiceError("原插话身份已被使用。", 409);
+    if (
+      ledger
+        .groupSteering(input.groupId)
+        .some(
+          (entry) =>
+            entry.deliveryId === input.deliveryId &&
+            entry.attempt === input.attempt &&
+            ["sending", "unknown"].includes(entry.state),
+        )
+    )
+      throw new RuntimeServiceError("本轮已有插话待核对，请按原请求身份读取。", 409);
+    const delivery = ledger.delivery(input.deliveryId);
+    if (!delivery || delivery.groupId !== input.groupId) throw new RuntimeServiceError("群投递不存在。", 404);
+    if (delivery.state !== "active") throw new RuntimeServiceError("原群投递不在运行状态。", 409);
+    const member = ledger.memberForDelivery(delivery);
+    if (!member) throw new RuntimeServiceError("原成员会话不存在。", 409);
+    const remote = member.remote;
+    const instanceId = remote && this.options.remotes.state(remote.hostId).runtime?.instanceId;
+    if (
+      remote &&
+      (this.options.remotes.state(remote.hostId).phase !== "connected" ||
+        !instanceId ||
+        instanceId !== remote.instanceId)
+    )
+      throw new RuntimeServiceError("原执行设备未连接，请核对设备。", 409);
+    if (!remote && !this.options.steer) throw new RuntimeServiceError("原执行设备不支持插话。", 409);
+    const intent: GroupSteering = {
+      ...input,
+      conversationId: member.conversationId,
+      executionId: delivery.executionId,
+      ...(remote ? { bindingId: remote.bindingId } : {}),
+      state: "sending",
+    };
+    this.options.write(() => ledger.createSteering(intent));
+    this.wake();
+    try {
+      const receipt = remote
+        ? await this.options.remotes.groupSteering(
+            remote.hostId,
+            instanceId!,
+            remote.bindingId,
+            remote.coordinatorId,
+            intent,
+            true,
+          )
+        : await this.options.steer!(nativeGroupSteering(intent));
+      return this.options.write(() => projectGroupSteering(this.options.store, intent, receipt));
+    } catch (error) {
+      if (!(error instanceof RuntimeServiceError || error instanceof RemoteError)) throw error;
+      const state =
+        error.statusCode >= 400 && error.statusCode < 500 && error.statusCode !== 408 ? "rejected" : "unknown";
+      return this.options.write(() => ledger.settleSteering({ ...intent, state, error: error.message }));
+    }
+  }
   post(groupId: string, input: { id: string; text: string; mentions: readonly string[]; quoteMessageId?: string }) {
     this.assertWritable();
     this.needGroup(groupId);
@@ -329,6 +421,7 @@ export class GroupService {
       if (
         old.groupId !== groupId ||
         old.author !== "user" ||
+        old.steeringDeliveryId !== undefined ||
         old.text !== input.text ||
         old.quote?.messageId !== input.quoteMessageId ||
         JSON.stringify(old.mentions) !== JSON.stringify(input.mentions)
@@ -341,6 +434,7 @@ export class GroupService {
       input.mentions.some((id) => !members.some((m) => m.id === id))
     )
       throw new RuntimeServiceError("@ 成员不属于本群或重复。", 400);
+    if (ledger.steering(input.id)) throw new RuntimeServiceError("消息身份已被群插话使用。", 409);
     const { quoteMessageId, ...content } = input;
     const quoted = quoteMessageId ? ledger.message(quoteMessageId) : undefined;
     if (quoteMessageId && (!quoted || quoted.groupId !== groupId))
@@ -410,6 +504,11 @@ export class GroupService {
     try {
       this.options.assertWritable();
       const ledger = this.options.store.groups;
+      for (const intent of ledger.unconfirmedSteering()) {
+        const receipt = this.options.store.steeringById(intent.id);
+        if (receipt && receipt.state !== "sending")
+          this.options.write(() => projectGroupSteering(this.options.store, intent, receipt));
+      }
       for (const entry of ledger.pendingOutbox())
         this.options.write(() =>
           ledger.atomic(() => {

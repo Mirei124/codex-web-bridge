@@ -61,6 +61,7 @@ export interface GroupMessage {
   readonly quote?: GroupQuote;
   readonly memberId?: string;
   readonly causeMessageId?: string;
+  readonly steeringDeliveryId?: string;
   readonly deliveryId?: string;
   readonly text: string;
   readonly mentions: readonly string[];
@@ -92,6 +93,11 @@ export interface GroupToolContext {
   /** Local-only, revalidated against the durable continuation ancestry. Not accepted by worker ingress. */
   readonly dispatchRootExecutionId?: string;
 }
+export interface GroupRequestActivity {
+  readonly pendingInput: boolean;
+  readonly answeredInput: boolean;
+  readonly pendingApproval: boolean;
+}
 export interface GroupDelivery {
   readonly conversationId?: string;
   readonly browserReady?: {
@@ -101,6 +107,7 @@ export interface GroupDelivery {
   };
   /** Missing on the earlier mentions-only ledger means a human explicit mention. */
   readonly source?: GroupDeliverySource;
+  readonly requests?: GroupRequestActivity;
   readonly purpose?: "reply" | "router" | "summary";
   readonly summary?: { readonly cutoffSequence: number };
   readonly toolContext?: GroupToolContext;
@@ -142,6 +149,21 @@ export interface GroupSummaryStatus {
   readonly replyMessageId?: string;
   readonly reason?: string;
 }
+export interface GroupSteeringInput {
+  readonly id: string;
+  readonly groupId: string;
+  readonly deliveryId: string;
+  readonly attempt: number;
+  readonly nativeTurnId: string;
+  readonly input: string;
+}
+export interface GroupSteering extends GroupSteeringInput {
+  readonly executionId: string;
+  readonly conversationId: string;
+  readonly bindingId?: string;
+  readonly state: "sending" | "accepted" | "rejected" | "unknown";
+  readonly error?: string;
+}
 export interface GroupSnapshot {
   readonly error?: string;
   readonly group: Group;
@@ -150,6 +172,7 @@ export interface GroupSnapshot {
   readonly messages: readonly GroupMessage[];
   readonly deliveries: readonly GroupDelivery[];
   readonly summaries?: readonly GroupSummaryStatus[];
+  readonly steering?: readonly GroupSteering[];
   readonly capabilities: {
     readonly localMentions: true;
     readonly automaticRouting: true;
@@ -219,6 +242,7 @@ export interface GroupWorkerDelivery {
     readonly agentId: string;
     readonly status: string;
     readonly attempts: number;
+    readonly requests?: GroupRequestActivity;
     readonly output?: string;
     readonly error?: string;
   };

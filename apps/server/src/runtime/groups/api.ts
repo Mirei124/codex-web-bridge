@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { isGroupMembershipChange, type CreateGroupInput } from "@cwb/runtime-core";
+import { isGroupMembershipChange, type GroupSteeringInput, type CreateGroupInput } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
 import type { GroupService } from "./service.js";
@@ -155,6 +155,32 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
   );
   app.get<{ Params: { id: string } }>("/groups/:id/snapshot", { schema: { params } }, async (request) =>
     service.snapshot(request.params.id),
+  );
+  app.post<{ Params: { id: string; deliveryId: string } }>(
+    "/groups/:id/deliveries/:deliveryId/withdraw",
+    { schema: { params: object({ id, deliveryId: id }, ["id", "deliveryId"]) } },
+    async ({ params }) => service.withdraw(params.id, params.deliveryId),
+  );
+  app.post<{
+    Params: { id: string; deliveryId: string };
+    Body: Omit<GroupSteeringInput, "groupId" | "deliveryId">;
+  }>(
+    "/groups/:id/deliveries/:deliveryId/steering",
+    {
+      schema: {
+        params: object({ id, deliveryId: id }, ["id", "deliveryId"]),
+        body: object(
+          {
+            id,
+            attempt: { type: "integer", minimum: 1 },
+            nativeTurnId: { type: "string", minLength: 1, maxLength: 200 },
+            input: { type: "string", minLength: 1, maxLength: 16_000 },
+          },
+          ["id", "attempt", "nativeTurnId", "input"],
+        ),
+      },
+    },
+    async ({ params, body }) => service.steer({ ...body, groupId: params.id, deliveryId: params.deliveryId }),
   );
   app.post<{ Params: { id: string }; Body: { id: string; text: string; mentions: string[]; quoteMessageId?: string } }>(
     "/groups/:id/messages",

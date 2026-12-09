@@ -1,6 +1,6 @@
 # Semi Design 工作台重构进度
 
-- [ ] S6 群协作按[专项工单 G1–G5](2026-11-24-workbench-delivery.md#群协作实施与验收)逐项验收。
+- [x] S6 群协作按[专项工单 G1–G5](2026-11-24-workbench-delivery.md#群协作实施与验收)逐项验收。
 
 **当前批次**：按[交付工单](2026-11-24-workbench-delivery.md)的 1a–1d 推进，按[最新规格](../product/2026-11-24-confirmed-workbench.md)验收。下方 S/U/B 项保留已完成的技术基线和历史证据；S6 的授权界面改为全局待处理入口与会话内操作。
 
@@ -33,6 +33,8 @@ G2 群发布已验收，覆盖多目标原子写入、离群前后、Worker 回�
 G3 群上下文及历史查询已通过主端和 Worker 绑定范围、分页及早期引文隔离验收。[实施与验证](2026-12-09-group-history.md)
 
 G4 可选汇总已通过主端和 Worker 验收，覆盖直接目标终态、原助理绑定和重启防重。[实施与验证](2026-12-09-group-summaries.md)
+
+G5 已通过 Dashboard 与 Electron 的群执行详情、回答、插话及停止验收。规格 26 群内路径搜索单独跟踪。[实施与验证](2026-12-09-group-interactions.md)
 
 ## 总任务
 

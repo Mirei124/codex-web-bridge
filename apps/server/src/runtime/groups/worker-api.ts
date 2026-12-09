@@ -8,6 +8,7 @@ import {
 } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
+import type { NativeGroupSteering } from "./interactions.js";
 import type { GroupWorkerService } from "./worker.js";
 import { RuntimeServiceError } from "../service-errors.js";
 const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
@@ -24,6 +25,17 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     if (request.headers["x-cwb-runtime-instance"] !== instanceId)
       throw new RuntimeServiceError("群执行接口要求当前服务实例。", 409);
     if (request.method === "POST" && path.endsWith("/result")) return;
+    if (request.method === "POST" && path.endsWith("/steering")) {
+      if (
+        request.body &&
+        typeof request.body === "object" &&
+        Object.keys(request.body).some(
+          (key) => !["id", "conversationId", "executionId", "attempt", "nativeTurnId", "input"].includes(key),
+        )
+      )
+        throw new RuntimeServiceError("群插话请求包含不支持的字段。", 400);
+      return;
+    }
     if (request.method === "POST" && path.endsWith("/ack")) {
       if (request.body !== undefined && !isGroupPublication(request.body))
         throw new RuntimeServiceError("群发布结果格式无效。", 400);
@@ -97,6 +109,45 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     { schema: { params: object({ bindingId: id, deliveryId: id }, ["bindingId", "deliveryId"]), querystring } },
     async (request) =>
       service.delivery(request.params.bindingId, request.params.deliveryId, request.query.coordinatorId),
+  );
+  app.post<{
+    Params: { bindingId: string; deliveryId: string };
+    Querystring: { coordinatorId: string };
+    Body: NativeGroupSteering;
+  }>(
+    "/group-workers/bindings/:bindingId/deliveries/:deliveryId/steering",
+    {
+      schema: {
+        params: object({ bindingId: id, deliveryId: id }, ["bindingId", "deliveryId"]),
+        querystring,
+        body: object(
+          {
+            id,
+            conversationId: id,
+            executionId: id,
+            attempt: { type: "integer", minimum: 1 },
+            nativeTurnId: { type: "string", minLength: 1, maxLength: 200 },
+            input: { type: "string", minLength: 1, maxLength: 16_000 },
+          },
+          ["id", "conversationId", "executionId", "attempt", "nativeTurnId", "input"],
+        ),
+      },
+    },
+    async ({ params, query, body }) => service.steer(params.bindingId, query.coordinatorId, params.deliveryId, body),
+  );
+  app.get<{
+    Params: { bindingId: string; deliveryId: string; steeringId: string };
+    Querystring: { coordinatorId: string };
+  }>(
+    "/group-workers/bindings/:bindingId/deliveries/:deliveryId/steering/:steeringId",
+    {
+      schema: {
+        params: object({ bindingId: id, deliveryId: id, steeringId: id }, ["bindingId", "deliveryId", "steeringId"]),
+        querystring,
+      },
+    },
+    async ({ params, query }) =>
+      service.steering(params.bindingId, query.coordinatorId, params.deliveryId, params.steeringId),
   );
   app.get<{ Params: { bindingId: string }; Querystring: { coordinatorId: string } }>(
     "/group-workers/bindings/:bindingId/outbox",

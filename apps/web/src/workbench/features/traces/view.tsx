@@ -16,14 +16,19 @@ import "./view.css";
 export { TraceDetails } from "./details";
 const empty: TraceState = { items: [], loading: false, hasMore: false, limited: false, availability: "unavailable" };
 const noop = () => () => {};
-export function useConversationTraces(source: TraceSource | undefined, conversationId: string, ready: boolean) {
+export function useConversationTraces(
+  source: TraceSource | undefined,
+  conversationId: string,
+  ready: boolean,
+  executionId?: string,
+) {
   const client = useMemo(() => (source ? new TraceClient(source) : undefined), [source]);
   const state = useSyncExternalStore(client?.subscribe ?? noop, client?.getSnapshot ?? (() => empty));
   useEffect(() => {
-    if (ready) void client?.open({ conversationId });
+    if (ready) void client?.open({ conversationId, ...(executionId ? { executionId } : {}) });
     else client?.close();
     return () => client?.close();
-  }, [client, conversationId, ready]);
+  }, [client, conversationId, ready, executionId]);
   return { state, client };
 }
 export function TraceTimeline({

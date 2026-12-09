@@ -440,6 +440,9 @@ export class RuntimeStorage {
       .prepare("SELECT id FROM runtime_executions WHERE agent_id=? AND status='unknown' LIMIT 1")
       .get(agentId);
   }
+  steeringById(id: string) {
+    return this.payload<StoredSteering>("SELECT payload FROM runtime_steering WHERE id=?", id);
+  }
   steering(): StoredSteering[] {
     return this.payloads<StoredSteering>("SELECT payload FROM runtime_steering ORDER BY rowid");
   }
@@ -705,6 +708,48 @@ export class RuntimeStorage {
         .run(state, JSON.stringify(updated), executionId, JSON.stringify(requestId));
       return this.event({ type: "request.updated", conversationId: pending.conversationId, request: updated });
     });
+  }
+  acceptInputResponse(executionId: string, requestId: string | number, attempt: number, nativeTurnId: string) {
+    return this.transaction(() => {
+      const pending = this.payload<StoredPendingRequest>(
+        "SELECT payload FROM runtime_pending WHERE execution_id=? AND rpc_id=?",
+        executionId,
+        JSON.stringify(requestId),
+      );
+      if (
+        !pending ||
+        pending.responseIntent?.kind !== "input" ||
+        pending.attempt !== attempt ||
+        pending.nativeTurnId !== nativeTurnId
+      )
+        return;
+      const updated: StoredPendingRequest = {
+        ...pending,
+        state: pending.state === "responding" ? "submitted" : pending.state,
+        responseAccepted: true,
+      };
+      this.storage.db
+        .prepare("UPDATE runtime_pending SET state=?,payload=? WHERE execution_id=? AND rpc_id=?")
+        .run(updated.state, JSON.stringify(updated), executionId, JSON.stringify(requestId));
+      return this.event({ type: "request.updated", conversationId: pending.conversationId, request: updated });
+    });
+  }
+  groupRequestActivity(executionId: string) {
+    const requests = this.payloads<StoredPendingRequest>(
+      "SELECT payload FROM runtime_pending WHERE execution_id=?",
+      executionId,
+    );
+    if (!requests.length) return;
+    const input = (request: StoredPendingRequest) =>
+      request.kind === "input" ||
+      (!request.kind && ["user.questions", "item/tool/requestUserInput"].includes(request.method));
+    return {
+      pendingInput: requests.some(
+        (request) => input(request) && request.state !== "resolved" && !request.responseAccepted,
+      ),
+      answeredInput: requests.some((request) => input(request) && !!request.responseAccepted),
+      pendingApproval: requests.some((request) => !input(request) && request.state !== "resolved"),
+    };
   }
   resolvePending(
     executionId: string,

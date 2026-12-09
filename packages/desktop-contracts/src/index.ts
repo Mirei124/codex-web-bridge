@@ -146,6 +146,13 @@ export interface DesktopBridge
   renameConversation(input: import("@cwb/runtime-core").ConversationTitleInput): Promise<Conversation>;
   groups(): Promise<Group[]>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;
+  steerGroupDelivery(
+    input: import("@cwb/runtime-core").GroupSteeringInput,
+  ): Promise<import("@cwb/runtime-core").GroupSteering>;
+  withdrawGroupDelivery(input: {
+    groupId: string;
+    deliveryId: string;
+  }): Promise<import("@cwb/runtime-core").GroupDelivery>;
   manageGroupMember(
     input: import("@cwb/runtime-core").GroupMembershipChange & { groupId: string },
   ): Promise<GroupSnapshot>;

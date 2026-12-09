@@ -38,6 +38,10 @@ async function setup(coordinator = true) {
     resolve: (v: { output?: string; cancelled?: boolean }) => void;
     reject: (e: unknown) => void;
   }[] = [];
+  const nativeSteer = vi.fn(async (_executionId: string, _attempt: number, _turn: string, _input: string) => {});
+  const nativeRespond = vi.fn(
+    async (_executionId: string, _requestId: string | number, _answers: Record<string, string[]>) => {},
+  );
   let observedNative: { status: string; output?: string } | undefined;
   const service = new RuntimeService({
     store,
@@ -66,7 +70,8 @@ async function setup(coordinator = true) {
         };
       },
       async respondApproval() {},
-      async respondUserInput() {},
+      respondUserInput: nativeRespond,
+      steerExecution: nativeSteer,
       async inspectTurn() {
         return observedNative;
       },
@@ -108,6 +113,9 @@ async function setup(coordinator = true) {
     create,
     message,
     dir,
+    nativeSteer,
+    nativeRespond,
+    token,
     observeNative(value: typeof observedNative) {
       observedNative = value;
     },
@@ -406,6 +414,123 @@ describe("local persistent group coordination", () => {
     expect(f.starts).toHaveLength(0);
     expect(f.store.groups.deliveries("g")[0].state).toBe("pending");
   });
+  it("keeps targeted steering, replies, approvals and trace reads on the original group execution", async () => {
+    const f = await setup();
+    await f.create();
+    await f.message("question", []);
+    expect(f.service.groups.snapshot("g").deliveries).toHaveLength(0);
+    expect(f.store.pending()).toHaveLength(0);
+    await f.message("task");
+    await f.message("waiting");
+    f.service.groups.tick();
+    await flush();
+    const [active, waiting] = f.store.groups.deliveries("g");
+    const executionId = active.executionId;
+    const nativeTurnId = "native-group-turn";
+    f.store.bindNativeThread("group-conv", "native-group-thread");
+    f.store.bindNativeTurn(executionId, nativeTurnId);
+    f.store.traces.save(
+      {
+        executionId,
+        attempt: 1,
+        nativeTurnId,
+        nativeThreadId: "native-group-thread",
+        conversationId: "group-conv",
+        agentId: "a",
+        itemId: "trace",
+        revision: 1,
+        kind: "tool",
+        toolKind: "command",
+        state: "failed",
+        name: "fixture",
+        output: "private-trace-marker",
+        observedAt: "2026-12-09T00:00:00Z",
+        truncatedFields: [],
+      },
+      "trace-event",
+    );
+    const headers = { authorization: `Bearer ${f.token}` };
+    const read = (url: string) => f.app.inject({ url, headers });
+    const trace = await read(`/conversations/group-conv/traces?executionId=${executionId}`);
+    expect(trace.json().items).toMatchObject([{ item: { executionId, output: "private-trace-marker" } }]);
+    expect((await read(`/conversations/private/traces?executionId=${executionId}`)).statusCode).toBe(404);
+    const rpc = await groupMcp(f.service, f.starts[0].request);
+    expect(
+      JSON.parse(
+        (
+          await rpc("tools/call", {
+            name: "history",
+            arguments: { keyword: "private-trace-marker" },
+          })
+        ).content[0].text,
+      ).messages,
+    ).toEqual([]);
+    expect((await rpc("tools/call", { name: "trace", arguments: { executionId } })).isError).toBe(true);
+
+    f.store.savePending({
+      executionId,
+      conversationId: "group-conv",
+      requestId: "question-id",
+      attempt: 1,
+      nativeTurnId,
+      kind: "input",
+      method: "user.questions",
+      params: { questions: [{ id: "q", question: "Private question" }] },
+    });
+    expect(f.service.groups.snapshot("g").deliveries[0].requests).toMatchObject({ pendingInput: true });
+    const response = {
+      executionId,
+      requestId: "question-id",
+      attempt: 1,
+      nativeTurnId,
+      answers: { q: ["private-answer"] },
+    };
+    expect((await f.post("/requests/respond", { ...response, executionId: waiting.executionId })).statusCode).toBe(409);
+    expect((await f.post("/requests/respond", response)).statusCode).toBe(200);
+    expect(f.nativeRespond).toHaveBeenCalledExactlyOnceWith(
+      executionId,
+      "question-id",
+      { q: ["private-answer"] },
+      expect.anything(),
+    );
+    f.store.resolvePending(executionId, "question-id", { attempt: 1, nativeTurnId });
+    expect(f.service.groups.snapshot("g").deliveries[0].requests).toMatchObject({
+      answeredInput: true,
+      pendingInput: false,
+    });
+    expect(JSON.stringify(f.service.groups.snapshot("g"))).not.toMatch(/private-answer|Private question/);
+
+    const intent = { id: "public-steer", attempt: 1, nativeTurnId, input: "one public interruption @without dispatch" };
+    expect((await f.post("/steering", { ...intent, executionId, conversationId: "group-conv" })).statusCode).toBe(409);
+    expect((await f.post(`/groups/other/deliveries/${active.id}/steering`, intent)).statusCode).toBe(404);
+    const route = `/groups/g/deliveries/${active.id}/steering`;
+    const accepted = await f.post(route, intent);
+    expect(accepted.json()).toMatchObject({ state: "accepted", executionId });
+    expect((await f.post(route, intent)).json()).toEqual(accepted.json());
+    expect(f.nativeSteer).toHaveBeenCalledExactlyOnceWith(executionId, 1, nativeTurnId, intent.input);
+    expect(f.store.groups.message(intent.id)).toMatchObject({
+      steeringDeliveryId: active.id,
+      mentions: [],
+      text: intent.input,
+    });
+    expect(f.store.groups.deliveries("g")).toHaveLength(2);
+    f.nativeSteer.mockRejectedValueOnce(new Error("native result unknown"));
+    const uncertain = { ...intent, id: "uncertain-steer", input: "never publish without proof" };
+    expect((await f.post(route, uncertain)).json()).toMatchObject({ state: "unknown" });
+    expect((await f.post(route, uncertain)).json()).toMatchObject({ state: "unknown" });
+    expect(f.nativeSteer).toHaveBeenCalledTimes(2);
+    expect(f.store.groups.message(uncertain.id)).toBeUndefined();
+
+    expect((await f.post(`/groups/g/deliveries/${active.id}/withdraw`, {})).statusCode).toBe(409);
+    expect((await f.post(`/groups/g/deliveries/${waiting.id}/withdraw`, {})).json()).toMatchObject({
+      state: "cancelled",
+    });
+    expect((await f.post(`/executions/${executionId}/cancel`, {})).json()).toMatchObject({ status: "cancelled" });
+    f.service.groups.tick();
+    expect(f.starts).toHaveLength(1);
+    expect(f.store.groups.message("waiting")).toBeDefined();
+  });
+
   it("rejects the entire post if any target has departed and preserves an earlier accepted quoted post", async () => {
     const f = await setup();
     f.service.createAgent({ id: "b", engine: "codex", name: "Another" });

@@ -3,18 +3,21 @@ import type {
   GroupWorkerBinding,
   GroupPublication,
   GroupHistoryResponse,
+  StoredSteering,
   GroupWorkerBindingInput,
   GroupWorkerDelivery,
   GroupWorkerDeliveryInput,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { checkToolContext, contextHash } from "./context.js";
+import type { NativeGroupSteering } from "./interactions.js";
 import type { GroupHistoryRelay } from "./history.js";
 import { RuntimeServiceError } from "../service-errors.js";
 export const groupInputHash = (input: string) => createHash("sha256").update(input).digest("hex");
 interface Options {
   store: RuntimeStorage;
   history: GroupHistoryRelay;
+  steer(input: NativeGroupSteering): Promise<StoredSteering>;
   assertWritable(): void;
   write<T>(operation: () => T): T;
   create(binding: GroupWorkerBinding): void;
@@ -59,6 +62,22 @@ export class GroupWorkerService {
       count++;
     }
     return { binding, entries: entries.slice(0, count), more: entries.length > count, ...(history ? { history } : {}) };
+  }
+  async steer(bindingId: string, coordinatorId: string, deliveryId: string, input: NativeGroupSteering) {
+    const delivery = this.delivery(bindingId, deliveryId, coordinatorId);
+    if (delivery.executionId !== input.executionId || delivery.conversationId !== input.conversationId)
+      throw new RuntimeServiceError("插话必须送入原群投递执行。", 409);
+    return this.options.steer(input);
+  }
+  steering(bindingId: string, coordinatorId: string, deliveryId: string, id: string) {
+    const delivery = this.delivery(bindingId, deliveryId, coordinatorId);
+    const receipt = this.options.store.steeringById(id);
+    return {
+      receipt:
+        receipt?.executionId === delivery.executionId && receipt.conversationId === delivery.conversationId
+          ? receipt
+          : null,
+    };
   }
   resolveHistory(bindingId: string, coordinatorId: string, requestId: string, result: GroupHistoryResponse) {
     this.binding(bindingId, coordinatorId);
@@ -142,6 +161,7 @@ export class GroupWorkerService {
         agentId: execution.agentId,
         status: execution.status,
         attempts: execution.attempts,
+        requests: this.options.store.groupRequestActivity(execution.id),
         output: execution.output,
         error: execution.error,
       },

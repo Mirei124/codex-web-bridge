@@ -235,8 +235,15 @@ export function WorkbenchContent({
         ready={ready}
         selected={selectedGroup}
         onSelect={(groupId) => navigate({ kind: "groups", ...context, groupId })}
-        onDevices={(hostId, conversationId, _groupName, groupId) => {
-          navigate({ kind: "devices", ...context, hostId, remoteConversationId: conversationId, groupId });
+        onDevices={(hostId, conversationId, _groupName, groupId, remoteInstanceId) => {
+          navigate({
+            kind: "devices",
+            ...context,
+            hostId,
+            remoteConversationId: conversationId,
+            groupId,
+            remoteInstanceId,
+          });
         }}
         onConfigureAgent={(agentId, hostId) => {
           if (hostId) navigate({ kind: "devices", hostId, remoteAgentId: agentId });

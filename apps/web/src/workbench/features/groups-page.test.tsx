@@ -80,6 +80,7 @@ function setup(initial: string | null = "g", onBrowser?: (agentId: string) => vo
           snapshot={workspace}
           active={active}
           ready
+          instanceId="test-runtime"
           selected={selected}
           onSelect={onSelect}
           onDevices={onDevices}
@@ -91,6 +92,110 @@ function setup(initial: string | null = "g", onBrowser?: (agentId: string) => vo
   render(<View />);
   return { bridge, groups, workspace, client, onDevices };
 }
+it("reads only the selected original group execution and submits public steering separately from mentions", async () => {
+  const f = setup();
+  f.workspace.executions = [
+    {
+      id: "old-e",
+      conversationId: "group-conv",
+      agentId: "a",
+      status: "failed",
+      attempts: 1,
+      input: "old trace",
+      error: "tool failed",
+    },
+    {
+      id: "run-e",
+      conversationId: "group-conv",
+      agentId: "a",
+      status: "running",
+      attempts: 1,
+      input: "live trace",
+      nativeTurnId: "turn",
+    },
+  ];
+  const base = { groupId: "g", memberId: "member", conversationId: "group-conv" };
+  f.groups.g = {
+    ...f.groups.g,
+    messages: ["previous", "current"].map((id, i) => ({
+      id,
+      groupId: "g",
+      sequence: i + 1,
+      author: "user",
+      text: id,
+      mentions: ["member"],
+      createdAt: "2026-12-09T00:00:00Z",
+    })),
+    deliveries: [
+      {
+        ...base,
+        id: "prior",
+        executionId: "old-e",
+        triggerMessageId: "previous",
+        state: "failed",
+        error: "tool failed",
+      },
+      {
+        ...base,
+        id: "running",
+        executionId: "run-e",
+        triggerMessageId: "current",
+        state: "active",
+        requests: { pendingInput: true, answeredInput: false, pendingApproval: false },
+      },
+    ],
+  };
+  await f.client.reload("g");
+  const row = (await screen.findByText("current")).closest("li")!;
+  expect(within(row).getByText(/待你回答/)).toBeInTheDocument();
+  fireEvent.click(within(row).getByRole("button", { name: "查看本轮执行" }));
+  await waitFor(() =>
+    expect(f.bridge.conversationTraces).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: "group-conv",
+        executionId: "run-e",
+      }),
+    ),
+  );
+  expect(f.bridge.conversationTraces.mock.calls.every(([scope]) => scope.executionId === "run-e")).toBe(true);
+  expect(within(row).getByText("live trace")).toBeInTheDocument();
+  expect(screen.queryByText("old trace")).not.toBeInTheDocument();
+  f.bridge.steerGroupDelivery.mockImplementationOnce(async (intent) => {
+    f.groups.g = {
+      ...f.groups.g,
+      messages: [
+        ...f.groups.g.messages,
+        {
+          id: intent.id,
+          groupId: "g",
+          sequence: 3,
+          author: "user",
+          text: intent.input,
+          steeringDeliveryId: "running",
+          causeMessageId: "current",
+          mentions: [],
+          createdAt: "2026-12-09T00:00:00Z",
+        },
+      ],
+    };
+    return { ...intent, state: "accepted", executionId: "run-e", conversationId: "group-conv" };
+  });
+  fireEvent.change(within(row).getByRole("textbox", { name: "公开插话" }), { target: { value: "@正文是插话" } });
+  fireEvent.click(within(row).getByRole("button", { name: "插话到本轮" }));
+  await screen.findByText(/公开插话 · 原消息 #2/);
+  expect(f.bridge.steerGroupDelivery).toHaveBeenCalledWith(
+    expect.objectContaining({
+      groupId: "g",
+      deliveryId: "running",
+      attempt: 1,
+      nativeTurnId: "turn",
+      input: "@正文是插话",
+    }),
+  );
+  expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
+  fireEvent.click(within(row).getByRole("button", { name: "停止本轮执行" }));
+  await waitFor(() => expect(f.bridge.cancelExecution).toHaveBeenCalledExactlyOnceWith("run-e"));
+});
 it("quotes a departed member without swallowing the draft or retargeting the reply", async () => {
   const f = setup();
   f.groups.g = {

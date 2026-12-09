@@ -11,6 +11,7 @@ import type {
   GroupOutboxEntry,
   GroupPublication,
   GroupSummary,
+  GroupSteering,
   BrowserContinuation,
 } from "@cwb/runtime-core";
 import type { SqliteDatabase } from "./sqlite.js";
@@ -30,6 +31,9 @@ export class GroupLedger {
       CREATE TABLE IF NOT EXISTS runtime_group_deliveries(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,admission_key TEXT NOT NULL,UNIQUE(member_id,admission_key));
       CREATE INDEX IF NOT EXISTS runtime_group_delivery_state ON runtime_group_deliveries(group_id,state);
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_group_member_active ON runtime_group_deliveries(member_id) WHERE state IN ('dispatching','active','unknown');
+      CREATE TABLE IF NOT EXISTS runtime_group_steering(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),binding_id TEXT,state TEXT NOT NULL,payload TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS runtime_group_steering_binding ON runtime_group_steering(binding_id,state);
+      CREATE INDEX IF NOT EXISTS runtime_group_steering_group ON runtime_group_steering(group_id);
       CREATE TABLE IF NOT EXISTS runtime_group_summaries(dispatch_id TEXT PRIMARY KEY REFERENCES runtime_group_messages(id),group_id TEXT NOT NULL REFERENCES runtime_groups(id),state TEXT NOT NULL,payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS runtime_group_summaries_state ON runtime_group_summaries(state);
       CREATE INDEX IF NOT EXISTS runtime_group_summaries_group ON runtime_group_summaries(group_id);
@@ -421,6 +425,63 @@ export class GroupLedger {
         }),
         `message:${delivery.triggerMessageId}`,
       );
+  }
+  steering(id: string) {
+    return this.all<GroupSteering>("SELECT payload FROM runtime_group_steering WHERE id=?", id)[0];
+  }
+  groupSteering(groupId: string) {
+    return this.all<GroupSteering>(
+      "SELECT payload FROM runtime_group_steering WHERE group_id=? ORDER BY rowid",
+      groupId,
+    );
+  }
+  unconfirmedSteering(bindingId?: string) {
+    return bindingId === undefined
+      ? this.all<GroupSteering>(
+          "SELECT payload FROM runtime_group_steering WHERE binding_id IS NULL AND state IN ('sending','unknown') ORDER BY rowid",
+        )
+      : this.all<GroupSteering>(
+          "SELECT payload FROM runtime_group_steering WHERE binding_id=? AND state IN ('sending','unknown') ORDER BY rowid",
+          bindingId,
+        );
+  }
+  createSteering(intent: GroupSteering) {
+    this.db
+      .prepare("INSERT INTO runtime_group_steering(id,group_id,binding_id,state,payload) VALUES(?,?,?,?,?)")
+      .run(intent.id, intent.groupId, intent.bindingId ?? null, intent.state, JSON.stringify(intent));
+  }
+  settleSteering(intent: GroupSteering) {
+    return this.atomic(() => {
+      const current = this.steering(intent.id);
+      if (!current) throw new Error("Group steering intent disappeared");
+      if (
+        current.state === "accepted" ||
+        current.state === "rejected" ||
+        (current.state === intent.state && current.error === intent.error)
+      )
+        return current;
+      if (intent.state === "accepted") {
+        const delivery = this.delivery(intent.deliveryId);
+        if (!delivery) throw new Error("Group steering delivery disappeared");
+        this.post(
+          {
+            id: intent.id,
+            groupId: intent.groupId,
+            author: "user",
+            text: intent.input,
+            mentions: [],
+            createdAt: new Date().toISOString(),
+            causeMessageId: delivery.triggerMessageId,
+            steeringDeliveryId: intent.deliveryId,
+          },
+          [],
+        );
+      }
+      this.db
+        .prepare("UPDATE runtime_group_steering SET state=?,payload=? WHERE id=?")
+        .run(intent.state, JSON.stringify(intent), intent.id);
+      return intent;
+    });
   }
   groupSummaries(groupId: string) {
     return this.all<GroupSummary>(

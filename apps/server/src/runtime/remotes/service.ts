@@ -1,3 +1,4 @@
+import { nativeGroupSteering, sameGroupSteering } from "../groups/interactions.js";
 import { isGroupHistoryRequest } from "../groups/history.js";
 import { isKnowledgeHistoryRequest, isKnowledgeHistoryRead } from "@cwb/runtime-core";
 import { knowledgeHistoryReply } from "./library-replies.js";
@@ -58,6 +59,8 @@ import type {
   GroupWorkerBinding,
   GroupOutboxPage,
   GroupHistoryResponse,
+  GroupSteering,
+  StoredSteering,
   GroupOutboxEntry,
   GroupWorkerDelivery,
 } from "@cwb/runtime-core";
@@ -1588,6 +1591,35 @@ export class RemoteHostService {
           throw new RemoteError("远端群投递回执无效。", 502);
         return value as unknown as GroupWorkerDelivery;
       },
+    );
+  }
+  groupSteering(
+    hostId: string,
+    instanceId: string,
+    bindingId: string,
+    coordinatorId: string,
+    intent: GroupSteering,
+    send = false,
+  ): Promise<StoredSteering | undefined> {
+    const route = `/group-workers/bindings/${encodeURIComponent(bindingId)}/deliveries/${encodeURIComponent(intent.deliveryId)}/steering`;
+    const suffix = send ? "" : `/${encodeURIComponent(intent.id)}`;
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `${route}${suffix}?${new URLSearchParams({ coordinatorId })}`,
+      (value) => {
+        const receipt = send ? value : record(value) ? value.receipt : undefined;
+        if (!send && receipt === null) return undefined;
+        if (
+          !record(receipt) ||
+          !["sending", "accepted", "rejected", "unknown"].includes(receipt.state as string) ||
+          !sameGroupSteering(intent, receipt as unknown as StoredSteering)
+        )
+          throw new RemoteError("原群插话回执身份不匹配，请核对。", 502);
+        return receipt as unknown as StoredSteering;
+      },
+      send ? "POST" : "GET",
+      send ? nativeGroupSteering(intent) : undefined,
     );
   }
   groupOutbox(hostId: string, instanceId: string, bindingId: string, coordinatorId: string): Promise<GroupOutboxPage> {

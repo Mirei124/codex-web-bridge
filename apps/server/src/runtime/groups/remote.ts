@@ -16,6 +16,7 @@ import { RemoteError } from "../remotes/types.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { checkToolContext, contextHash } from "./context.js";
 import { remoteGroupHistory } from "./history.js";
+import { projectGroupSteering } from "./interactions.js";
 import { groupActionHash } from "./publication.js";
 import { groupInputHash } from "./worker.js";
 interface Options {
@@ -29,6 +30,7 @@ interface Options {
 export class RemoteGroupCoordinator {
   private sealed = false;
   private readonly flights = new Map<string, { promise: Promise<unknown>; groupId: string; admission: boolean }>();
+  private readonly steeringAfter = new Map<string, string>();
   private readonly outboxCandidates = new Map<string, Map<string, GroupMember>>();
   private readonly candidates = new Map<string, Map<string, { member: GroupMember; delivery: GroupDelivery }>>();
   constructor(private readonly options: Options) {
@@ -362,6 +364,20 @@ export class RemoteGroupCoordinator {
         remote.coordinatorId,
       );
       this.acceptBinding(member, page.binding, remote.instanceId!);
+      const unconfirmed = ledger.unconfirmedSteering(remote.bindingId);
+      const start = unconfirmed.findIndex((intent) => intent.id === this.steeringAfter.get(remote.bindingId)) + 1;
+      for (const intent of [...unconfirmed.slice(start), ...unconfirmed.slice(0, start)].slice(0, 8)) {
+        this.steeringAfter.set(remote.bindingId, intent.id);
+        const receipt = await this.options.remotes.groupSteering(
+          remote.hostId,
+          remote.instanceId!,
+          remote.bindingId,
+          remote.coordinatorId,
+          intent,
+        );
+        if (receipt && receipt.state !== "sending")
+          this.options.write(() => projectGroupSteering(this.options.store, intent, receipt));
+      }
       for (const request of page.history ?? []) {
         const result = await remoteGroupHistory(this.options.store, member, request, (id) =>
           this.options.remotes.groupDelivery(
@@ -704,6 +720,19 @@ export class RemoteGroupCoordinator {
       execution.agentId !== member.agentId
     )
       throw new RemoteError("群投递回执不匹配，未更新群结果。", 409);
+    const requests = execution.requests;
+    delivery = {
+      ...delivery,
+      ...(requests
+        ? {
+            requests: {
+              pendingInput: requests.pendingInput === true,
+              answeredInput: requests.answeredInput === true,
+              pendingApproval: requests.pendingApproval === true,
+            },
+          }
+        : {}),
+    };
     this.options.write(() => this.options.store.groups.commitRound(delivery.id));
     if (execution.status === "completed")
       this.options.write(() =>

@@ -584,6 +584,7 @@ export class RuntimeService {
     this.groupWorkers = new GroupWorkerService({
       store: this.store,
       history: this.groupTools.history,
+      steer: (input) => this.steer(input, "group"),
       write: (operation) => this.write(operation),
       assertWritable: () => this.assertWritable(),
       create: (binding) => this.createWorkerBinding(binding),
@@ -607,6 +608,7 @@ export class RuntimeService {
         write: (operation) => this.write(operation),
       }),
       admit: (delivery) => this.admitGroupDelivery(delivery),
+      steer: (input) => this.steer(input, "group"),
     });
     this.browsers = new BrowserService({
       store: this.store,
@@ -1648,20 +1650,24 @@ export class RuntimeService {
     this.runtime.submit(request);
     return this.store.execution(execution.id)!;
   }
-  async steer(input: {
-    id: string;
-    conversationId: string;
-    executionId: string;
-    attempt: number;
-    nativeTurnId: string;
-    input: string;
-  }): Promise<StoredSteering> {
+  async steer(
+    input: {
+      id: string;
+      conversationId: string;
+      executionId: string;
+      attempt: number;
+      nativeTurnId: string;
+      input: string;
+    },
+    source: "conversation" | "group" = "conversation",
+  ): Promise<StoredSteering> {
     if (
-      this.store.groups.conversation(input.conversationId) ||
-      this.store.groups.workerConversation(input.conversationId)
+      source === "conversation" &&
+      (this.store.groups.conversation(input.conversationId) ||
+        this.store.groups.workerConversation(input.conversationId))
     )
       throw new RuntimeServiceError("群专用会话不接受私聊插话。", 409);
-    const existing = this.store.steering().find((item) => item.id === input.id);
+    const existing = this.store.steeringById(input.id);
     if (existing) {
       if (
         existing.conversationId !== input.conversationId ||
@@ -1854,7 +1860,11 @@ export class RuntimeService {
       this.commit(() => this.store.transitionPending(id, requestId, ["responding"], "unknown"));
       throw new RuntimeServiceError("回答发送结果未知，请核对执行状态，不要重复发送。", 502);
     }
-    this.commit(() => this.store.transitionPending(id, requestId, ["responding"], "submitted"));
+    this.commit(() =>
+      approval
+        ? this.store.transitionPending(id, requestId, ["responding"], "submitted")
+        : this.store.acceptInputResponse(id, requestId, response.attempt, response.nativeTurnId),
+    );
   }
 
   /** Confirm all owned execution stops before the API/DB owner closes those resources. */

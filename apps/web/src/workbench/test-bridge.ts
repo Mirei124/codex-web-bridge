@@ -231,6 +231,12 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
+    steerGroupDelivery: vi.fn<DesktopBridge["steerGroupDelivery"]>(async () => {
+      throw Error("not mocked");
+    }),
+    withdrawGroupDelivery: vi.fn<DesktopBridge["withdrawGroupDelivery"]>(async () => {
+      throw Error("not mocked");
+    }),
     manageGroupMember: vi.fn<DesktopBridge["manageGroupMember"]>(async () => {
       throw Error("not mocked");
     }),
