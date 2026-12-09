@@ -71,6 +71,7 @@ import { WorkspaceService } from "./workspaces/service.js";
 import { ProjectService } from "./projects/service.js";
 import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
+import { groupConversations } from "./groups/conversations.js";
 import { BrowserService } from "./browser/service.js";
 import { normalizeTrace } from "./traces.js";
 import { isNativeTraceObservation, traceIdentityText, type NativeTraceObservation } from "@cwb/runtime-core";
@@ -591,42 +592,14 @@ export class RuntimeService {
       },
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
-      create: (input, group, members) => {
-        this.assertWritable();
-        if (
-          new Set(input.members.map((m) => m.id)).size !== members.length ||
-          new Set(input.members.map((m) => m.agentId)).size !== members.length ||
-          new Set(input.members.map((m) => m.conversationId)).size !== members.length
-        )
-          throw new RuntimeServiceError("群成员和专用会话不可重复。", 400);
-        const conversations = input.members.map((member) => {
-          this.requireAgentForNewWork(member.agentId);
-          if (
-            this.store.groups.member(member.id) ||
-            this.store.conversations().some((c) => c.id === member.conversationId)
-          )
-            throw new RuntimeServiceError("群成员或会话身份已使用，不可复用个人会话。", 409);
-          const prompt = this.agentDocuments(member.agentId).prompt;
-          return {
-            id: member.conversationId,
-            agentId: member.agentId,
-            cwd: member.cwd,
-            title: `${input.name} · 群会话`,
-            promptSnapshot: { hash: prompt.hash, text: prompt.text },
-          };
-        });
-        const events: RuntimeEventEnvelope[] = [];
-        this.write(() =>
-          this.store.groups.atomic(() => {
-            for (const conversation of conversations) events.push(this.store.createConversation(conversation));
-            this.store.groups.create(group, members);
-          }),
-        );
-        this.write(() => {
-          for (const conversation of conversations) this.runtime.createConversation(conversation);
-        });
-        for (const event of events) this.commit(() => event);
-      },
+      ...groupConversations({
+        store: this.store,
+        requireAgent: (id) => this.requireAgentForNewWork(id),
+        prompt: (id) => this.agentDocuments(id).prompt,
+        register: (conversation) => this.runtime.createConversation(conversation),
+        emit: (event) => this.commit(() => event),
+        write: (operation) => this.write(operation),
+      }),
       admit: (delivery) => this.admitGroupDelivery(delivery),
     });
     this.browsers = new BrowserService({
@@ -764,7 +737,7 @@ export class RuntimeService {
       return;
     const member = this.store.groups.conversation(conversation.id);
     const source = member && this.store.groups.deliveryForExecution(execution?.id ?? "");
-    if (member && (!source || source.memberId !== member.id)) return;
+    if (member && (!source || source.memberId !== member.id || this.store.groups.member(member.id)?.departedAt)) return;
     return {
       conversationId: conversation.id,
       label: member ? (this.store.groups.group(member.groupId)?.name ?? "原群") : (conversation.title ?? "会话"),
@@ -801,11 +774,12 @@ export class RuntimeService {
       if (!target) continue; // Frozen missing targets remain pending; never select a replacement.
       if (handoff.groupDeliveryId) {
         const source = this.store.groups.delivery(handoff.sourceDeliveryId!);
-        const member = source && this.store.groups.member(source.memberId);
+        const member = source && this.store.groups.memberForDelivery(source);
         if (
           !source ||
           !member ||
           member.remote ||
+          this.store.groups.member(member.id)?.departedAt ||
           member.agentId !== session.agentId ||
           member.conversationId !== target.id
         )
@@ -1543,7 +1517,7 @@ export class RuntimeService {
   }
   private admitGroupDelivery(delivery: GroupDelivery): boolean {
     this.assertWritable();
-    const member = this.store.groups.member(delivery.memberId);
+    const member = this.store.groups.memberForDelivery(delivery);
     if (!member || member.groupId !== delivery.groupId || delivery.input === undefined)
       throw new RuntimeServiceError("群投递身份无效。", 409);
     if (delivery.browserReady) {

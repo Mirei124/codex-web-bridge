@@ -179,6 +179,7 @@ export const workbenchOperations = {
   chooseNativeEngineFile: "choose-native-engine-file",
   groups: "groups",
   groupSnapshot: "group-snapshot",
+  manageGroupMember: "manage-group-member",
   createGroup: "create-group",
   postGroupMessage: "post-group-message",
   setGroupPaused: "set-group-paused",

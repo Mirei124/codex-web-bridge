@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { GroupSnapshot } from "@cwb/runtime-core";
 import { makeBridge, emptySnapshot, makeDevicesClient } from "../test-bridge";
 import { GroupsClient, creationProof } from "./groups-client";
@@ -364,4 +364,50 @@ it("offers the shared local browser only for local group members", async () => {
   expect(screen.getAllByRole("button", { name: "查看浏览器" })).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "查看浏览器" }));
   expect(onBrowser).toHaveBeenCalledWith("a");
+});
+
+it("manages the original member from the group page and preserves a stale selected identity for explicit removal", async () => {
+  const f = setup();
+  await screen.findByRole("heading", { name: "设计群" });
+  fireEvent.click(screen.getByRole("checkbox", { name: "助手一 · 本机" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "群消息" }), { target: { value: "保留草稿" } });
+  fireEvent.click(screen.getByText("管理 助手一"));
+  const form = screen.getByRole("form", { name: "群成员资料" });
+  fireEvent.change(within(form).getByLabelText("群内别名"), { target: { value: "群助手" } });
+  fireEvent.change(within(form).getByLabelText("群内职责"), { target: { value: "审阅" } });
+  f.bridge.manageGroupMember.mockImplementationOnce(async () => {
+    const original = f.groups.g;
+    const member = { ...original.members[0], alias: "群助手", duty: "审阅" };
+    return (f.groups.g = { ...original, group: { ...original.group, revision: 2 }, members: [member] });
+  });
+  fireEvent.click(within(form).getByRole("button", { name: "保存成员资料" }));
+  await waitFor(() =>
+    expect(f.bridge.manageGroupMember).toHaveBeenCalledWith({
+      groupId: "g",
+      action: "edit",
+      expectedRevision: 1,
+      memberId: "member",
+      alias: "群助手",
+      duty: "审阅",
+      paused: false,
+    }),
+  );
+  expect(await screen.findByRole("checkbox", { name: "群助手 · 本机" })).toBeChecked();
+
+  const current = f.groups.g;
+  f.groups.g = {
+    ...current,
+    group: { ...current.group, revision: 3 },
+    formerMembers: [{ ...current.members[0], departedAt: "2026-12-09T06:00:00Z" }],
+    members: [{ ...current.members[0], id: "fresh-member", conversationId: "fresh-conversation" }],
+  };
+  await f.client.reload("g");
+  const remove = await screen.findByRole("button", { name: "移除旧 @" });
+  expect(screen.getByRole("checkbox", { name: "群助手 · 本机" })).not.toBeChecked();
+  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveValue("保留草稿");
+  fireEvent.click(remove);
+  fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));
+  await waitFor(() =>
+    expect(f.bridge.postGroupMessage).toHaveBeenCalledWith(expect.objectContaining({ mentions: [] })),
+  );
 });

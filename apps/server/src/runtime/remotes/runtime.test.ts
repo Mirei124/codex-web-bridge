@@ -2264,3 +2264,87 @@ it("answers a Worker knowledge proposal through the authenticated primary-to-Wor
   });
   expect(f.service.knowledge.read(doc.id).text).toBe(doc.text);
 });
+
+it("keeps a Worker task on its original binding after an authenticated group member directory switch", async () => {
+  const f = await setup();
+  await f.service.groupTools.start();
+  const { GroupService } = await import("../groups/service.js");
+  const primaryStore = new RuntimeStorage(join(f.root, "group-primary.sqlite"));
+  const group = new GroupService({
+    store: primaryStore,
+    remotes: f.manager,
+    assertWritable() {},
+    write: (operation) => operation(),
+    fault(error) {
+      throw error;
+    },
+    admit: () => false,
+    bindLocal() {},
+    create(_input, value, members) {
+      primaryStore.groups.create(value, members);
+    },
+  });
+  cleanup.push(async () => {
+    await group.seal();
+    primaryStore.close();
+  });
+  primaryStore.createAgent({ id: "local", engine: "codex", name: "同名" });
+  group.create({
+    id: "g",
+    name: "群",
+    members: [{ id: "local-member", agentId: "local", conversationId: "local-c", cwd: f.directory }],
+  });
+  f.service.createAgent({ id: "worker", engine: "codex", name: "同名" });
+  configureFixtureAgent(f.service, "worker");
+  const old = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  const member = {
+    id: "worker-member",
+    agentId: "worker",
+    conversationId: "worker-old",
+    hostId: f.hostId,
+    instanceId: f.instanceId,
+    selectionId: old.selectionId,
+  };
+  await expect(group.addRemote("g", member)).rejects.toMatchObject({ statusCode: 409 });
+  const added = await group.addRemote("g", { ...member, alias: "Worker 独立别名" });
+  expect(added.remote?.state).toBe("ready");
+  group.post("g", { id: "old-task", text: "old task", mentions: [member.id] });
+  const next = join(f.root, "worker next");
+  await mkdir(next);
+  const selected = await f.manager.selectDirectory(f.hostId, f.instanceId, next);
+  const switched = await group.manage("g", {
+    action: "move",
+    memberId: member.id,
+    conversationId: "worker-new",
+    expectedRevision: group.snapshot("g").group.revision,
+    instanceId: f.instanceId,
+    selectionId: selected.selectionId,
+  });
+  expect(switched.members).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: member.id, conversationId: "worker-new", alias: "Worker 独立别名" }),
+    ]),
+  );
+  group.post("g", { id: "next-task", text: "new task", mentions: [member.id] });
+  await vi.waitFor(
+    () => {
+      group.tick();
+      expect(group.snapshot("g").deliveries.map((item) => [item.state, item.error])).not.toContainEqual(
+        expect.arrayContaining(["failed"]),
+      );
+      expect(
+        group.snapshot("g").deliveries.map((item) => item.state),
+        JSON.stringify(group.snapshot("g").deliveries.map((item) => ({ state: item.state, error: item.error }))),
+      ).toEqual(["completed", "completed"]);
+    },
+    { timeout: 7000 },
+  );
+  expect(
+    group
+      .snapshot("g")
+      .messages.filter((message) => message.author === "member")
+      .map((message) => message.authorCwd),
+  ).toEqual([f.directory, next]);
+  expect(f.store.conversation("worker-old")?.cwd).toBe(f.directory);
+  expect(f.store.conversation("worker-new")?.cwd).toBe(next);
+}, 12000);

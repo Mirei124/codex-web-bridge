@@ -81,6 +81,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     chooseNativeEngineFile: (...args) => unwrap(wire.chooseNativeEngineFile(...args)),
     groups: (...args) => unwrap(wire.groups(...args)),
     groupSnapshot: (...args) => unwrap(wire.groupSnapshot(...args)),
+    manageGroupMember: (...args) => unwrap(wire.manageGroupMember(...args)),
     createGroup: (...args) => unwrap(wire.createGroup(...args)),
     postGroupMessage: (...args) => unwrap(wire.postGroupMessage(...args)),
     setGroupPaused: (...args) => unwrap(wire.setGroupPaused(...args)),

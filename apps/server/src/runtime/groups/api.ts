@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { CreateGroupInput } from "@cwb/runtime-core";
+import { isGroupMembershipChange, type CreateGroupInput } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
 import type { GroupService } from "./service.js";
@@ -28,7 +28,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
         : path.endsWith("/messages")
           ? ["id", "text", "mentions"]
           : path.endsWith("/remote-members")
-            ? ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId"]
+            ? ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId", "alias"]
             : path.endsWith("/routing")
               ? ["expectedRevision", "mode", "assistantMemberId"]
               : path.endsWith("/continue")
@@ -45,7 +45,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     };
     rejectExtras(body, keys);
     if (path === "/groups" && body && typeof body === "object" && "members" in body && Array.isArray(body.members))
-      for (const member of body.members) rejectExtras(member, ["id", "agentId", "conversationId", "cwd"]);
+      for (const member of body.members) rejectExtras(member, ["id", "agentId", "conversationId", "cwd", "alias"]);
   });
   app.post<{
     Params: { id: string };
@@ -83,14 +83,18 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     {
       schema: {
         params,
-        body: object({ id, hostId: id, instanceId: id, agentId: id, conversationId: id, selectionId: id }, [
-          "id",
-          "hostId",
-          "instanceId",
-          "agentId",
-          "conversationId",
-          "selectionId",
-        ]),
+        body: object(
+          {
+            id,
+            hostId: id,
+            instanceId: id,
+            agentId: id,
+            conversationId: id,
+            selectionId: id,
+            alias: { type: "string", maxLength: 100 },
+          },
+          ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId"],
+        ),
       },
     },
     async (request) => service.addRemote(request.params.id, request.body),
@@ -107,6 +111,10 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
       return service.reconcileRemote(request.params.id, request.params.memberId);
     },
   );
+  app.post<{ Params: { id: string } }>("/groups/:id/membership", { schema: { params } }, async (request) => {
+    if (!isGroupMembershipChange(request.body)) throw new RuntimeServiceError("群成员操作格式无效。", 400);
+    return service.manage(request.params.id, request.body);
+  });
   app.get("/groups", async () => service.list());
   app.post<{ Body: CreateGroupInput }>(
     "/groups",
@@ -121,7 +129,13 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
               minItems: 0,
               maxItems: 20,
               items: object(
-                { id, agentId: id, conversationId: id, cwd: { type: "string", minLength: 1, maxLength: 4096 } },
+                {
+                  id,
+                  agentId: id,
+                  conversationId: id,
+                  cwd: { type: "string", minLength: 1, maxLength: 4096 },
+                  alias: { type: "string", maxLength: 100 },
+                },
                 ["id", "agentId", "conversationId", "cwd"],
               ),
             },

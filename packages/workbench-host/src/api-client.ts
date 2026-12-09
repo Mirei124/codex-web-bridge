@@ -1,8 +1,8 @@
-import { KnowledgeApiClient } from "./knowledge-api-client.js";
+import { GroupApiClient } from "./group-api-client.js";
 import type { Agent, Conversation, StoredExecution } from "@cwb/runtime-core";
 import type { DesktopBridge, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
 /** Fixed service methods shared by trusted hosts; callers cannot supply arbitrary endpoint paths. */
-export abstract class WorkbenchApiClient extends KnowledgeApiClient {
+export abstract class WorkbenchApiClient extends GroupApiClient {
   protected callBrowserControl<T>(_path: string, _body?: unknown): Promise<T> {
     return Promise.reject(Object.assign(Error("浏览器人工操作仅允许可信同机 Electron 宿主。"), { statusCode: 403 }));
   }
@@ -683,49 +683,6 @@ export abstract class WorkbenchApiClient extends KnowledgeApiClient {
   }
   snapshot(): Promise<RuntimeSnapshot> {
     return this.call("GET", "/snapshot");
-  }
-  groups(): ReturnType<DesktopBridge["groups"]> {
-    return this.call("GET", "/groups");
-  }
-  groupSnapshot(id: string): ReturnType<DesktopBridge["groupSnapshot"]> {
-    return this.call("GET", `/groups/${encodeURIComponent(id)}/snapshot`);
-  }
-  createGroup(input: Parameters<DesktopBridge["createGroup"]>[0]): ReturnType<DesktopBridge["createGroup"]> {
-    return this.call("POST", "/groups", input);
-  }
-  postGroupMessage(
-    input: Parameters<DesktopBridge["postGroupMessage"]>[0],
-  ): ReturnType<DesktopBridge["postGroupMessage"]> {
-    const { groupId, ...body } = input;
-    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/messages`, body);
-  }
-  setGroupPaused(input: Parameters<DesktopBridge["setGroupPaused"]>[0]): ReturnType<DesktopBridge["setGroupPaused"]> {
-    const { groupId, ...body } = input;
-    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/paused`, body);
-  }
-  continueGroup(input: Parameters<DesktopBridge["continueGroup"]>[0]): ReturnType<DesktopBridge["continueGroup"]> {
-    const { groupId, ...body } = input;
-    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/continue`, body);
-  }
-  configureGroupRouting(
-    input: Parameters<DesktopBridge["configureGroupRouting"]>[0],
-  ): ReturnType<DesktopBridge["configureGroupRouting"]> {
-    const { groupId, ...body } = input;
-    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/routing`, body);
-  }
-  addRemoteGroupMember(
-    input: Parameters<DesktopBridge["addRemoteGroupMember"]>[0],
-  ): ReturnType<DesktopBridge["addRemoteGroupMember"]> {
-    const { groupId, ...body } = input;
-    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/remote-members`, body);
-  }
-  reconcileRemoteGroupMember(
-    input: Parameters<DesktopBridge["reconcileRemoteGroupMember"]>[0],
-  ): ReturnType<DesktopBridge["reconcileRemoteGroupMember"]> {
-    return this.call(
-      "POST",
-      `/groups/${encodeURIComponent(input.groupId)}/members/${encodeURIComponent(input.memberId)}/reconcile`,
-    );
   }
   engineImportReceipt(
     input: Parameters<DesktopBridge["engineImportReceipt"]>[0],

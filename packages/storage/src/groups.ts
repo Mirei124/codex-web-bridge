@@ -22,6 +22,7 @@ export class GroupLedger {
     db.exec(`
       CREATE TABLE IF NOT EXISTS runtime_groups(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_members(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),agent_id TEXT REFERENCES runtime_agents(id),agent_key TEXT NOT NULL,device_key TEXT NOT NULL,conversation_id TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(group_id,device_key,agent_key),UNIQUE(device_key,conversation_id));
+      CREATE TABLE IF NOT EXISTS runtime_group_old_bindings(member_id TEXT NOT NULL REFERENCES runtime_group_members(id),conversation_id TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(member_id,conversation_id));
       CREATE TABLE IF NOT EXISTS runtime_group_messages(sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,group_id TEXT NOT NULL REFERENCES runtime_groups(id),delivery_id TEXT UNIQUE,payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS runtime_group_messages_group ON runtime_group_messages(group_id,sequence);
       CREATE TABLE IF NOT EXISTS runtime_group_deliveries(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,admission_key TEXT NOT NULL,UNIQUE(member_id,admission_key));
@@ -127,16 +128,101 @@ export class GroupLedger {
     return this.all<Group>("SELECT payload FROM runtime_groups WHERE id=?", id)[0];
   }
   members(groupId: string) {
+    return this.allMembers(groupId).filter((member) => !member.departedAt);
+  }
+  allMembers(groupId: string) {
     return this.all<GroupMember>("SELECT payload FROM runtime_group_members WHERE group_id=? ORDER BY rowid", groupId);
+  }
+  freezeAuthor(member: GroupMember) {
+    for (const message of this.messages(member.groupId)) {
+      if (message.author === "member" && message.memberId === member.id && !message.authorName)
+        this.db
+          .prepare("UPDATE runtime_group_messages SET payload=? WHERE id=?")
+          .run(JSON.stringify({ ...message, authorName: this.memberName(member) }), message.id);
+    }
+  }
+  memberName(member: GroupMember): string {
+    if (member.alias || member.remote) return member.alias ?? member.agentId;
+    const agent = this.all<{ name?: string }>("SELECT payload FROM runtime_agents WHERE id=?", member.agentId)[0];
+    return agent?.name ?? member.agentId;
   }
   member(id: string) {
     return this.all<GroupMember>("SELECT payload FROM runtime_group_members WHERE id=?", id)[0];
   }
-  conversation(id: string) {
+  memberBinding(id: string, conversationId?: string) {
+    const member = this.member(id);
+    if (!conversationId || member?.conversationId === conversationId) return member;
     return this.all<GroupMember>(
-      "SELECT payload FROM runtime_group_members WHERE device_key='local' AND conversation_id=?",
+      "SELECT payload FROM runtime_group_old_bindings WHERE member_id=? AND conversation_id=?",
       id,
+      conversationId,
     )[0];
+  }
+  memberForDelivery(delivery: GroupDelivery) {
+    return this.memberBinding(delivery.memberId, delivery.conversationId);
+  }
+  conversation(id: string) {
+    return (
+      this.all<GroupMember>(
+        "SELECT payload FROM runtime_group_members WHERE agent_id IS NOT NULL AND conversation_id=?",
+        id,
+      )[0] ??
+      this.all<GroupMember>(
+        "SELECT payload FROM runtime_group_old_bindings WHERE conversation_id=? AND json_extract(payload,'$.remote') IS NULL",
+        id,
+      )[0]
+    );
+  }
+  moveMember(member: GroupMember, next: GroupMember) {
+    this.atomic(() => {
+      this.freezeDeliveries(member);
+      this.db
+        .prepare("INSERT INTO runtime_group_old_bindings VALUES(?,?,?)")
+        .run(member.id, member.conversationId, JSON.stringify(member));
+      this.db
+        .prepare("UPDATE runtime_group_members SET conversation_id=?,payload=? WHERE id=?")
+        .run(next.conversationId, JSON.stringify(next), member.id);
+    });
+  }
+  departMember(member: GroupMember, departedAt: string) {
+    this.atomic(() => {
+      this.freezeDeliveries(member);
+      this.db
+        .prepare("UPDATE runtime_group_members SET device_key=?,payload=? WHERE id=?")
+        .run(`departed:${member.id}`, JSON.stringify({ ...member, departedAt }), member.id);
+      for (const delivery of this.deliveries(member.groupId)) {
+        if (delivery.memberId === member.id && delivery.state === "pending")
+          this.save({ ...delivery, state: "cancelled", error: "原成员已离群，未入队。" });
+      }
+    });
+  }
+  system(groupId: string, text: string) {
+    return this.post(
+      { id: randomUUID(), groupId, author: "system", text, mentions: [], createdAt: new Date().toISOString() },
+      [],
+    );
+  }
+  lastSequence(groupId: string) {
+    const result = this.db
+      .prepare("SELECT COALESCE(MAX(sequence),0) AS sequence FROM runtime_group_messages WHERE group_id=?")
+      .get(groupId) as { sequence: number };
+    return result.sequence;
+  }
+  oldBindings(groupId: string) {
+    return this.all<GroupMember>(
+      "SELECT payload FROM runtime_group_old_bindings WHERE member_id IN (SELECT id FROM runtime_group_members WHERE group_id=?)",
+      groupId,
+    );
+  }
+  private freezeDeliveries(member: GroupMember) {
+    for (const delivery of this.deliveries(member.groupId)) {
+      if (delivery.memberId === member.id && !delivery.conversationId)
+        this.save({ ...delivery, conversationId: member.conversationId });
+    }
+  }
+  touch(groupId: string) {
+    const group = this.group(groupId)!;
+    this.saveGroup({ ...group, revision: group.revision + 1 });
   }
   messages(groupId: string) {
     return this.all<GroupMessage>(
@@ -166,7 +252,13 @@ export class GroupLedger {
       this.db
         .prepare("INSERT INTO runtime_groups(id,payload) VALUES(?,?)")
         .run(group.id, JSON.stringify(this.withRounds(group)));
-      for (const member of members) this.addMember(member);
+      for (const member of members) {
+        this.addMember(member);
+        if (member.alias) {
+          const joined = this.system(group.id, `${this.memberName(member)} 加入了群。`);
+          this.saveMember({ ...member, completedThrough: joined.sequence - 1 });
+        }
+      }
     });
   }
   addMember(member: GroupMember) {
@@ -185,6 +277,16 @@ export class GroupLedger {
       );
   }
   saveMember(member: GroupMember) {
+    const current = this.member(member.id);
+    if (current?.conversationId !== member.conversationId) {
+      if (
+        this.db
+          .prepare("UPDATE runtime_group_old_bindings SET payload=? WHERE member_id=? AND conversation_id=?")
+          .run(JSON.stringify(member), member.id, member.conversationId).changes !== 1
+      )
+        throw new Error("Group historical binding changed");
+      return;
+    }
     if (
       this.db
         .prepare(
@@ -195,7 +297,7 @@ export class GroupLedger {
           member.id,
           member.groupId,
           member.agentId,
-          member.remote?.hostId ?? "local",
+          current?.departedAt ? `departed:${member.id}` : (member.remote?.hostId ?? "local"),
           member.conversationId,
         ).changes !== 1
     )
@@ -221,8 +323,10 @@ export class GroupLedger {
       this.db
         .prepare("INSERT INTO runtime_group_messages(id,group_id,delivery_id,payload) VALUES(?,?,?,?)")
         .run(message.id, message.groupId, message.deliveryId ?? null, "{}");
+      const author = message.memberId && message.author === "member" ? this.member(message.memberId) : undefined;
       const value = {
         ...message,
+        ...(message.authorName || !author ? {} : { authorName: this.memberName(author) }),
         sequence: (this.db.prepare("SELECT last_insert_rowid() AS sequence").get() as { sequence: number }).sequence,
       };
       if (human) {
@@ -243,7 +347,10 @@ export class GroupLedger {
             delivery.triggerMessageId,
             delivery.executionId,
             delivery.state,
-            JSON.stringify(delivery),
+            JSON.stringify({
+              ...delivery,
+              conversationId: delivery.conversationId ?? this.member(delivery.memberId)?.conversationId,
+            }),
             `message:${delivery.triggerMessageId}`,
           );
       return value;
@@ -317,11 +424,25 @@ export class GroupLedger {
   }
   canAdmit(delivery: GroupDelivery): boolean {
     const rounds = this.group(delivery.groupId)?.rounds;
-    return !!rounds && !rounds.manualPaused && (!groupDeliveryIsAutomatic(delivery) || !rounds.limitPaused);
+    const member = this.member(delivery.memberId);
+    return (
+      !!member &&
+      !member.paused &&
+      !member.departedAt &&
+      !!rounds &&
+      !rounds.manualPaused &&
+      (!groupDeliveryIsAutomatic(delivery) || !rounds.limitPaused)
+    );
   }
   canSendReserved(deliveryId: string): boolean {
     const delivery = this.delivery(deliveryId);
-    if (!delivery || this.group(delivery.groupId)?.rounds?.manualPaused !== false) return false;
+    if (
+      !delivery ||
+      this.member(delivery.memberId)?.departedAt ||
+      this.member(delivery.memberId)?.paused ||
+      this.group(delivery.groupId)?.rounds?.manualPaused !== false
+    )
+      return false;
     if (!groupDeliveryIsAutomatic(delivery)) return true;
     const slot = this.roundSlot(deliveryId);
     return !!slot && slot.state !== "released";
@@ -434,7 +555,7 @@ export class GroupLedger {
       return old;
     }
     const source = this.delivery(group.sourceDeliveryId),
-      member = this.member(group.memberId);
+      member = source && this.memberForDelivery(source);
     if (
       !source ||
       !member ||
@@ -452,6 +573,7 @@ export class GroupLedger {
       id: group.deliveryId,
       groupId: group.groupId,
       memberId: group.memberId,
+      conversationId: member.conversationId,
       executionId: intent.executionId,
       triggerMessageId: group.triggerMessageId,
       state: "pending",
@@ -491,7 +613,7 @@ export class GroupLedger {
       return old;
     }
     const source = this.delivery(handoff.sourceDeliveryId!),
-      member = source && this.member(source.memberId);
+      member = source && this.memberForDelivery(source);
     if (
       !source ||
       !member ||
@@ -504,6 +626,7 @@ export class GroupLedger {
       id: handoff.groupDeliveryId!,
       groupId: source.groupId,
       memberId: source.memberId,
+      conversationId: member.conversationId,
       triggerMessageId: source.triggerMessageId,
       executionId: handoff.executionId,
       state: "pending",
@@ -645,12 +768,16 @@ export class GroupLedger {
       const author = this.member(entry.memberId);
       if (!author || author.groupId !== entry.groupId || entry.coordinatorId !== this.identity())
         throw new Error("Group outbox owner mismatch");
-      if (
-        entry.memberIds.some(
-          (id) => id === author.id || !this.members(entry.groupId).some((member) => member.id === id),
-        )
-      )
+      if (entry.memberIds.some((id) => id === author.id || this.member(id)?.groupId !== entry.groupId))
         throw new Error("Group outbox target mismatch");
+      if (author.departedAt || entry.memberIds.some((id) => this.member(id)?.departedAt)) {
+        this.db
+          .prepare(
+            "INSERT INTO runtime_group_outbox_imports(id,group_id,member_id,request_hash,acked) VALUES(?,?,?,?,0)",
+          )
+          .run(entry.id, entry.groupId, entry.memberId, entry.requestHash);
+        return false;
+      }
       const trigger = this.message(entry.context.triggerMessageId);
       if (
         entry.kind === "dispatch" &&
@@ -676,6 +803,7 @@ export class GroupLedger {
           groupId: entry.groupId,
           author: "member",
           memberId: author.id,
+          authorName: this.memberName(author),
           causeMessageId: entry.context.triggerMessageId,
           text:
             entry.kind === "dispatch"
@@ -728,15 +856,22 @@ export class GroupLedger {
     this.atomic(() => {
       const current = this.delivery(delivery.id);
       if (!current || current.state === "completed") return;
-      const member = this.member(delivery.memberId);
+      const member = this.memberForDelivery(delivery);
       if (!member || delivery.throughSequence === undefined) throw new Error("Group completion boundary missing");
-      this.post(reply, []);
-      this.db
-        .prepare("UPDATE runtime_group_members SET payload=? WHERE id=?")
-        .run(
-          JSON.stringify({ ...member, completedThrough: Math.max(member.completedThrough, delivery.throughSequence) }),
-          member.id,
-        );
+      const currentName = this.member(member.id);
+      this.post(
+        {
+          ...reply,
+          authorName: currentName && this.memberName(currentName),
+          authorCwd:
+            member.cwd ??
+            member.remote?.cwd ??
+            this.all<{ cwd: string }>("SELECT payload FROM runtime_conversations WHERE id=?", member.conversationId)[0]
+              ?.cwd,
+        },
+        [],
+      );
+      this.saveMember({ ...member, completedThrough: Math.max(member.completedThrough, delivery.throughSequence) });
       this.save({ ...delivery, state: "completed" });
     });
   }

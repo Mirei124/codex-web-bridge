@@ -34,10 +34,12 @@ export function checkToolContext(
     value.roster.some(
       (peer) =>
         !object(peer) ||
-        Object.keys(peer).some((key) => !["id", "name"].includes(key)) ||
+        Object.keys(peer).some((key) => !["id", "name", "duty", "accepting"].includes(key)) ||
         !id(peer.id) ||
         typeof peer.name !== "string" ||
-        peer.name.length > 200,
+        peer.name.length > 200 ||
+        (peer.duty !== undefined && (typeof peer.duty !== "string" || peer.duty.length > 400)) ||
+        (peer.accepting !== undefined && typeof peer.accepting !== "boolean"),
     ) ||
     new Set(value.roster.map((peer) => peer.id)).size !== value.roster.length ||
     !value.roster.some((peer) => peer.id === value.memberId)

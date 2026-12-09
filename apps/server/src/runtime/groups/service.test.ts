@@ -115,6 +115,17 @@ async function remoteSetup() {
   };
   vi.spyOn(f.service.remotes, "state").mockImplementation(() => state);
   vi.spyOn(f.service.remotes, "selectedGroupDirectory").mockReturnValue(f.dir);
+  vi.spyOn(f.service.remotes, "runtimeSnapshot").mockResolvedValue({
+    hostId,
+    instanceId,
+    snapshot: { agents: [{ id: "a", name: "远端 A" }] },
+  });
+  vi.spyOn(f.service.remotes, "runtimeCronSnapshot").mockResolvedValue({
+    timezone: "UTC",
+    ready: true,
+    plans: [],
+    runs: [],
+  });
   vi.spyOn(f.service.remotes.store, "runtimeOperation").mockImplementation((id) => journals.get(id));
   vi.spyOn(f.service.remotes, "groupBinding").mockImplementation(async (_host, _instance, id) => {
     const value = bindings.get(id);
@@ -254,7 +265,9 @@ describe("local persistent group coordination", () => {
     f.service.groups.tick();
     await flush();
     const first = JSON.parse(f.starts[0].request.execution.input);
-    expect(first.messages.map((m: { id: string }) => m.id)).toEqual(["background", "first"]);
+    expect(
+      first.messages.filter((m: { author: string }) => m.author !== "system").map((m: { id: string }) => m.id),
+    ).toEqual(["background", "first"]);
     await f.message("later", []);
     f.starts[0].resolve({ output: "own reply" });
     await flush();
@@ -264,7 +277,9 @@ describe("local persistent group coordination", () => {
     f.service.groups.tick();
     await flush();
     const second = JSON.parse(f.starts[1].request.execution.input);
-    expect(second.messages.map((m: { id: string }) => m.id)).toEqual(["later", "second"]);
+    expect(
+      second.messages.filter((m: { author: string }) => m.author !== "system").map((m: { id: string }) => m.id),
+    ).toEqual(["later", "second"]);
     expect(second.replyingToMessageId).toBe("second");
     expect(f.store.groups.messages("g").filter((m) => m.author === "member")).toHaveLength(1);
   });
@@ -281,7 +296,11 @@ describe("local persistent group coordination", () => {
     f.service.groups.tick();
     await flush();
     expect(f.starts).toHaveLength(1);
-    expect(JSON.parse(f.starts[0].request.execution.input).messages.map((m: { id: string }) => m.id)).toEqual(["one"]);
+    expect(
+      JSON.parse(f.starts[0].request.execution.input)
+        .messages.filter((m: { author: string }) => m.author !== "system")
+        .map((m: { id: string }) => m.id),
+    ).toEqual(["one"]);
     f.service.groups.pause("g", 3, true);
     f.starts[0].resolve({ output: "one reply" });
     await flush();
@@ -290,7 +309,11 @@ describe("local persistent group coordination", () => {
     f.service.groups.pause("g", 4, false);
     f.service.groups.tick();
     await flush();
-    expect(JSON.parse(f.starts[1].request.execution.input).messages.map((m: { id: string }) => m.id)).toEqual(["two"]);
+    expect(
+      JSON.parse(f.starts[1].request.execution.input)
+        .messages.filter((m: { author: string }) => m.author !== "system")
+        .map((m: { id: string }) => m.id),
+    ).toEqual(["two"]);
   });
   it("does not let a reentrant observer overtake the durable group FIFO admission", async () => {
     const f = await setup();
@@ -703,7 +726,9 @@ describe("local persistent group coordination", () => {
     await flush();
     expect(f.receipts.has(deliveries[1].id)).toBe(true);
     const second = JSON.parse(f.store.groups.delivery(deliveries[1].id)!.input!);
-    expect(second.messages.map((m: { id: string }) => m.id)).toEqual(["second-remote"]);
+    expect(
+      second.messages.filter((m: { author: string }) => m.author !== "system").map((m: { id: string }) => m.id),
+    ).toEqual(["second-remote"]);
   });
   it("does not let a duplicate human message reset a reserved reply budget", async () => {
     const f = await setup();
@@ -1003,7 +1028,10 @@ describe("local persistent group coordination", () => {
     await f.message("original", []);
     f.service.groups.tick();
     await flush();
-    expect(f.store.groups.messages("g")[0].routing).toEqual({ mode: "assistant", assistantMemberId: "m" });
+    expect(f.store.groups.messages("g").find((message) => message.author === "user")?.routing).toEqual({
+      mode: "assistant",
+      assistantMemberId: "m",
+    });
     const router = f.starts[0];
     expect(f.store.groups.deliveries("g")[0].source).toBe("assistant-router");
     const native = f.service.groupTools.compose(router.request, {}, []),
@@ -1210,4 +1238,110 @@ describe("local persistent group coordination", () => {
     }
     expect(f.service.health().healthy).toBe(true);
   });
+});
+
+it("keeps local member identity through renames and directory changes, and prevents rejoin from inheriting old work", async () => {
+  const f = await setup();
+  const { mkdir } = await import("node:fs/promises");
+  const newCwd = join(f.dir, "new directory");
+  await mkdir(newCwd);
+  const membership = (input: object) =>
+    f.post("/groups/g/membership", {
+      ...input,
+      expectedRevision: f.store.groups.group("g")!.revision,
+    });
+  const create = await f.create();
+  expect(create.statusCode).toBe(201);
+  expect(f.store.groups.messages("g")).toMatchObject([{ author: "system" }]);
+  await f.message("first");
+  f.service.groups.tick();
+  await flush();
+  expect(f.starts[0].request.conversation.cwd).toBe(f.dir);
+  f.starts[0].resolve({ output: "original signature" });
+  await flush();
+  f.service.groups.tick();
+  const authorName = f.store.groups.messages("g").find((message) => message.text === "original signature")?.authorName;
+  await f.message("old-binding");
+  const renamed = await membership({ action: "edit", memberId: "m", alias: "新名字", duty: "检查结果", paused: false });
+  expect(renamed.statusCode, renamed.body).toBe(200);
+  expect(f.store.groups.messages("g").find((message) => message.text === "original signature")?.authorName).toBe(
+    authorName,
+  );
+  expect(f.store.groups.messages("g")).toEqual(
+    expect.arrayContaining([expect.objectContaining({ author: "system", text: `${authorName} 更名为 新名字。` })]),
+  );
+  expect(f.store.groups.deliveries("g")).toHaveLength(2);
+
+  const timestamp = new Date().toISOString();
+  f.store.createCronPlan({
+    id: "old-plan",
+    name: "old plan",
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    enabled: true,
+    expression: "0 * * * *",
+    revision: 1,
+    nextDue: timestamp,
+    cursorTimezone: "UTC",
+    action: { type: "agent.message", payload: { conversationId: "group-conv", input: "old scheduled task" } },
+  });
+  const moved = await membership({ action: "move", memberId: "m", conversationId: "next-conv", cwd: newCwd });
+  expect(moved.statusCode, moved.body).toBe(200);
+  expect(moved.json().members[0]).toMatchObject({ id: "m", conversationId: "next-conv", alias: "新名字" });
+  expect(f.store.cronPlans()).toMatchObject([
+    { id: "old-plan", enabled: false, action: { payload: { conversationId: "group-conv" } } },
+  ]);
+  await f.message("new-binding");
+  f.service.groups.tick();
+  await flush();
+  expect(f.starts[1].request.conversation.cwd).toBe(f.dir);
+  f.starts[1].resolve({ output: "returned from old" });
+  await flush();
+  f.service.groups.tick();
+  await flush();
+  expect(f.starts[2].request.conversation.cwd).toBe(newCwd);
+  const next = JSON.parse(f.starts[2].request.execution.input);
+  expect(next.messages.map((message: { id: string }) => message.id)).toContain("new-binding");
+  expect(next.messages.map((message: { id: string }) => message.id)).not.toContain("old-binding");
+  expect(f.store.groups.messages("g")).toEqual(
+    expect.arrayContaining([expect.objectContaining({ text: "returned from old", authorCwd: f.dir, memberId: "m" })]),
+  );
+
+  await f.message("must-cancel");
+  const group = f.store.groups.group("g")!;
+  await f.post("/groups/g/routing", { mode: "assistant", assistantMemberId: "m", expectedRevision: group.revision });
+  const removed = await membership({ action: "remove", memberId: "m" });
+  expect(removed.statusCode, removed.body).toBe(200);
+  expect(removed.json()).toMatchObject({
+    group: { mode: "mentions" },
+    members: [],
+    formerMembers: [{ id: "m", alias: "新名字" }],
+  });
+  expect(f.store.groups.deliveries("g").find((delivery) => delivery.triggerMessageId === "must-cancel")?.state).toBe(
+    "cancelled",
+  );
+  const rejoined = await membership({
+    action: "add",
+    id: "m-new",
+    agentId: "a",
+    conversationId: "brand-new",
+    cwd: f.dir,
+    alias: "新名字",
+  });
+  expect(rejoined.statusCode, rejoined.body).toBe(200);
+  expect(rejoined.json().members).toMatchObject([{ id: "m-new", conversationId: "brand-new" }]);
+  expect((await f.message("wrong-target")).statusCode).toBe(400);
+  expect(f.store.groups.message("wrong-target")).toBeUndefined();
+  f.starts[2].resolve({ output: "finished after leaving" });
+  await flush();
+  f.service.groups.tick();
+  await f.message("new-only", ["m-new"]);
+  f.service.groups.tick();
+  await flush();
+  expect(f.starts[3].request.conversation.id).toBe("brand-new");
+  expect(f.store.groups.messages("g")).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ text: "finished after leaving", authorCwd: newCwd, memberId: "m" }),
+    ]),
+  );
 });

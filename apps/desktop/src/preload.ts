@@ -192,6 +192,7 @@ const bridge: DesktopBridgeWire = {
   chooseNativeEngineFile: (kind) => invoke("workbench:choose-native-engine-file", kind),
   groups: () => invoke("workbench:groups"),
   groupSnapshot: (input) => invoke("workbench:group-snapshot", input),
+  manageGroupMember: (input) => invoke("workbench:manage-group-member", input),
   createGroup: (input) => invoke("workbench:create-group", input),
   postGroupMessage: (input) => invoke("workbench:post-group-message", input),
   setGroupPaused: (input) => invoke("workbench:set-group-paused", input),

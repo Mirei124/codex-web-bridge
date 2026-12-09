@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type {
-  GroupDelivery,
-  GroupOutboxEntry,
-  GroupMember,
-  GroupWorkerBinding,
-  GroupWorkerDelivery,
-  RemoteGroupMemberInput,
+import {
+  groupAliasKey,
+  type GroupMembershipChange,
+  type GroupDelivery,
+  type GroupOutboxEntry,
+  type GroupMember,
+  type GroupWorkerBinding,
+  type GroupWorkerDelivery,
+  type RemoteGroupMemberInput,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import type { RemoteHostService } from "../remotes/service.js";
@@ -42,6 +44,7 @@ export class RemoteGroupCoordinator {
     const old = ledger.member(input.id),
       setupIntentHash = requestHash(input);
     if (old) {
+      if (old.departedAt) throw new RuntimeServiceError("原成员已离群，重新加入必须使用新身份。", 409);
       if (
         old.groupId !== groupId ||
         old.agentId !== input.agentId ||
@@ -72,13 +75,32 @@ export class RemoteGroupCoordinator {
         )
     )
       throw new RuntimeServiceError("远端群会话身份已使用。", 409);
+    const { snapshot } = await this.options.remotes.runtimeSnapshot(input.hostId, input.instanceId);
+    this.assertWritable();
+    if (ledger.group(groupId)?.revision !== group.revision || this.flights.has(input.hostId))
+      throw new RuntimeServiceError("群配置已变化，请重新读取。", 409);
+    const agent = (snapshot.agents as { id: string; name?: string; archived?: boolean }[])?.find(
+      (entry) => entry.id === input.agentId,
+    );
+    if (agent?.archived) throw new RuntimeServiceError("远端 Agent 已归档。", 409);
+    const alias = (input.alias ?? agent?.name ?? input.agentId).trim();
+    if (!alias || alias.length > 100 || /[\u0000-\u001f\u007f]/u.test(alias))
+      throw new RuntimeServiceError("群成员名称无效。", 400);
+    if (
+      ledger
+        .members(groupId)
+        .some((value) => value.id !== input.id && groupAliasKey(ledger.memberName(value)) === groupAliasKey(alias))
+    )
+      throw new RuntimeServiceError("群成员名称已使用，请指定唯一别名。", 409);
     const cwd = this.options.remotes.selectedGroupDirectory(input.hostId, input.instanceId, input.selectionId);
     const member: GroupMember = {
       id: input.id,
       groupId,
       agentId: input.agentId,
       conversationId: input.conversationId,
-      completedThrough: old?.completedThrough ?? 0,
+      alias,
+      cwd,
+      completedThrough: old?.completedThrough ?? ledger.lastSequence(groupId),
       remote: {
         hostId: input.hostId,
         bindingId: old?.remote?.bindingId ?? randomUUID(),
@@ -135,13 +157,125 @@ export class RemoteGroupCoordinator {
       }
     });
   }
+  async move(member: GroupMember, input: Extract<GroupMembershipChange, { action: "move" }>) {
+    const remote = member.remote!;
+    const ledger = this.options.store.groups;
+    if (input.cwd || !input.selectionId || !input.instanceId || remote.state !== "ready" || !remote.dataId)
+      throw new RuntimeServiceError("请先连接已确认的成员设备并选择新目录。", 409);
+    const cwd = this.options.remotes.selectedGroupDirectory(remote.hostId, input.instanceId, input.selectionId);
+    if (cwd === remote.cwd || ledger.memberBinding(member.id, input.conversationId))
+      throw new RuntimeServiceError("请选择新目录和未使用的会话。", 409);
+    return this.run(remote.hostId, member.groupId, false, async () => {
+      const current = await this.verify(member);
+      if (
+        ledger.group(member.groupId)?.revision !== input.expectedRevision ||
+        current.departedAt ||
+        current.pendingMove
+      )
+        throw new RuntimeServiceError("群配置已变化，请重新读取。", 409);
+      const candidate = {
+        conversationId: input.conversationId,
+        remote: {
+          ...current.remote!,
+          instanceId: input.instanceId!,
+          bindingId: randomUUID(),
+          setupRequestId: randomUUID(),
+          setupIntentHash: requestHash(input),
+          cwd,
+          state: "creating" as const,
+        },
+      };
+      this.options.write(() =>
+        ledger.atomic(() => {
+          ledger.saveMember({ ...current, pendingMove: candidate });
+          ledger.touch(member.groupId);
+        }),
+      );
+      try {
+        const result = await this.options.remotes.mutateRuntime(
+          remote.hostId,
+          input.instanceId!,
+          candidate.remote.setupRequestId,
+          "createGroupBinding",
+          {
+            binding: {
+              id: candidate.remote.bindingId,
+              coordinatorId: remote.coordinatorId,
+              groupId: member.groupId,
+              memberId: member.id,
+              agentId: member.agentId,
+              conversationId: candidate.conversationId,
+              selectionId: input.selectionId,
+            },
+          },
+        );
+        if (result.operation.state === "accepted" && result.result)
+          return await this.finishMove(current, candidate, result.result as GroupWorkerBinding);
+        if (result.operation.state === "rejected") {
+          this.options.write(() => ledger.saveMember({ ...ledger.member(member.id)!, pendingMove: undefined }));
+          throw new RuntimeServiceError(result.operation.error ?? "新目录绑定被远端拒绝。", 409);
+        }
+      } catch (error) {
+        if (!ledger.member(member.id)?.pendingMove) throw error;
+        if (!(error instanceof RemoteError || error instanceof RuntimeServiceError)) throw error;
+      }
+      throw new RuntimeServiceError("目录切换结果未确认，请核对原请求。", 502);
+    });
+  }
+  private async finishMove(
+    member: GroupMember,
+    candidate: NonNullable<GroupMember["pendingMove"]>,
+    proof: GroupWorkerBinding,
+  ) {
+    const ledger = this.options.store.groups;
+    const current = ledger.member(member.id)!;
+    if (current.pendingMove?.remote.bindingId !== candidate.remote.bindingId || current.departedAt)
+      throw new RuntimeServiceError("成员目录切换身份已变化。", 409);
+    const next = {
+      ...current,
+      conversationId: candidate.conversationId,
+      cwd: candidate.remote.cwd,
+      remote: { ...candidate.remote, state: "ready" as const },
+      pendingMove: undefined,
+    };
+    this.bindingProof(next, proof);
+    await this.pausePlans(current);
+    return this.options.write(() =>
+      ledger.atomic(() => {
+        const changed = ledger.system(member.groupId, `${ledger.memberName(current)} 已更换工作目录。`);
+        ledger.moveMember(
+          { ...current, remote: { ...current.remote!, plansPaused: true }, pendingMove: undefined },
+          { ...next, completedThrough: changed.sequence },
+        );
+        ledger.touch(member.groupId);
+        return ledger.member(member.id)!;
+      }),
+    );
+  }
   async reconcile(member: GroupMember): Promise<GroupMember> {
     if (!member.remote) throw new RuntimeServiceError("成员不是远端群成员。", 400);
     const old = this.flights.get(member.remote.hostId);
     if (old) await old.promise;
     return this.run(member.remote.hostId, member.groupId, false, async () => {
       try {
-        return await this.verify(this.options.store.groups.member(member.id)!);
+        const latest = this.options.store.groups.member(member.id)!;
+        if (latest.pendingMove) {
+          const { remote } = latest.pendingMove;
+          const state = this.options.remotes.state(remote.hostId);
+          if (state.phase !== "connected" || !state.runtime) throw new RemoteError("设备尚未连接。", 409);
+          const proof = await this.options.remotes.groupBinding(
+            remote.hostId,
+            state.runtime.instanceId,
+            remote.bindingId,
+            remote.coordinatorId,
+          );
+          return this.finishMove(
+            latest,
+            { ...latest.pendingMove, remote: { ...remote, instanceId: state.runtime.instanceId } },
+            proof,
+          );
+        }
+        return await this.verify(latest);
       } catch (error) {
         if (error instanceof RemoteError || error instanceof RuntimeServiceError)
           return this.update(member, { error: "远端群绑定尚未核对，请先连接正确设备。" });
@@ -166,14 +300,47 @@ export class RemoteGroupCoordinator {
       queue = new Map();
       this.outboxCandidates.set(member.remote.hostId, queue);
     }
-    queue.set(member.id, member);
+    queue.set(member.remote.bindingId, member);
     queueMicrotask(() => this.drain(member.remote!.hostId));
+  }
+  private async pausePlans(member: GroupMember) {
+    const remote = member.remote!;
+    const snapshot = await this.options.remotes.runtimeCronSnapshot(remote.hostId, remote.instanceId);
+    for (const plan of snapshot.plans) {
+      if (plan.action.payload.conversationId !== member.conversationId) continue;
+      if (plan.enabled) {
+        const result = await this.options.remotes.mutateRuntime(
+          remote.hostId,
+          remote.instanceId,
+          randomUUID(),
+          "setCronPlanEnabled",
+          { enabled: false },
+          plan.id,
+        );
+        if (result.operation.state !== "accepted") throw new RemoteError("原成员计划暂停未确认。", 409);
+      }
+      for (const run of snapshot.runs.filter((item) => item.planId === plan.id && item.state === "pending")) {
+        const result = await this.options.remotes.mutateRuntime(
+          remote.hostId,
+          remote.instanceId,
+          randomUUID(),
+          "cancelCronPending",
+          { runId: run.id },
+          plan.id,
+        );
+        if (result.operation.state !== "accepted") throw new RemoteError("原成员未入队计划取消未确认。", 409);
+      }
+    }
   }
   private async pullOutbox(original: GroupMember) {
     try {
       const member = await this.verify(original),
         remote = member.remote!,
         ledger = this.options.store.groups;
+      if (member.departedAt && !remote.plansPaused) {
+        await this.pausePlans(member);
+        this.update(member, { plansPaused: true });
+      }
       for (const { id, requestHash: expectedHash } of ledger.pendingImportAcks(member.id)) {
         const acknowledged = await this.options.remotes.acknowledgeGroupOutbox(
           remote.hostId,
@@ -243,11 +410,11 @@ export class RemoteGroupCoordinator {
         this.validateAck(member, acknowledged, entry.requestHash);
         this.options.write(() => ledger.acknowledgeImport(entry.id));
       }
-      const latest = ledger.member(member.id)!;
+      const latest = ledger.memberBinding(member.id, member.conversationId)!;
       if (latest.remote?.outboxError) this.update(latest, { outboxError: undefined });
     } catch (error) {
       if (error instanceof RemoteError || error instanceof RuntimeServiceError) {
-        const latest = this.options.store.groups.member(original.id)!;
+        const latest = this.options.store.groups.memberBinding(original.id, original.conversationId)!;
         if (latest.remote?.outboxError !== error.message) this.update(latest, { outboxError: error.message });
         return;
       }
@@ -291,7 +458,7 @@ export class RemoteGroupCoordinator {
     for (const [id, candidate] of queue) {
       queue.delete(id);
       const latest = this.options.store.groups.delivery(id),
-        member = this.options.store.groups.member(candidate.member.id);
+        member = latest && this.options.store.groups.memberForDelivery(latest);
       if (
         !latest ||
         !member?.remote ||
@@ -349,7 +516,7 @@ export class RemoteGroupCoordinator {
     );
     return this.acceptBinding(member, binding, state.runtime.instanceId);
   }
-  private acceptBinding(member: GroupMember, binding: GroupWorkerBinding, instanceId: string) {
+  private bindingProof(member: GroupMember, binding: GroupWorkerBinding) {
     const remote = member.remote!;
     if (
       binding.id !== remote.bindingId ||
@@ -362,10 +529,38 @@ export class RemoteGroupCoordinator {
       (remote.dataId !== undefined && remote.dataId !== binding.dataId)
     )
       throw new RemoteError("持久群绑定或设备数据身份不匹配，不会重建或投递。", 409);
-    return this.update(member, { state: "ready", dataId: binding.dataId, instanceId, error: undefined });
+  }
+  private acceptBinding(member: GroupMember, binding: GroupWorkerBinding, instanceId: string) {
+    this.bindingProof(member, binding);
+    const ledger = this.options.store.groups;
+    return this.options.write(() =>
+      ledger.atomic(() => {
+        const current = ledger.memberBinding(member.id, member.conversationId)!;
+        const first = current.remote?.state !== "ready" && !current.departedAt;
+        if (
+          first &&
+          ledger
+            .members(member.groupId)
+            .some(
+              (peer) =>
+                peer.id !== member.id &&
+                peer.agentId === member.agentId &&
+                peer.remote?.dataId === binding.dataId &&
+                peer.remote.state === "ready",
+            )
+        )
+          return this.update(member, { state: "rejected", error: "该设备 Agent 已在本群。" });
+        const value = this.update(member, { state: "ready", dataId: binding.dataId, instanceId, error: undefined });
+        if (!first) return value;
+        const joined = ledger.system(member.groupId, `${ledger.memberName(value)} 加入了群。`);
+        const added = { ...value, completedThrough: joined.sequence - 1 };
+        ledger.saveMember(added);
+        return added;
+      }),
+    );
   }
   private update(member: GroupMember, patch: Partial<NonNullable<GroupMember["remote"]>>) {
-    const latest = this.options.store.groups.member(member.id)!;
+    const latest = this.options.store.groups.memberBinding(member.id, member.conversationId)!;
     const next = { ...latest, remote: { ...latest.remote!, ...patch } };
     if (JSON.stringify(next) !== JSON.stringify(latest))
       this.options.write(() => this.options.store.groups.saveMember(next));
@@ -397,6 +592,7 @@ export class RemoteGroupCoordinator {
               toolContext: originalDelivery.toolContext,
             }
           : latest;
+      if (delivery.state === "cancelled") return;
       if (delivery.state !== "pending") {
         const receipt = await this.options.remotes.groupDelivery(
           remote.hostId,
@@ -448,12 +644,17 @@ export class RemoteGroupCoordinator {
       if (!(error instanceof RemoteError || error instanceof RuntimeServiceError)) throw error;
       const journal = this.options.remotes.store.runtimeOperation(delivery.id);
       const latest = ledger.delivery(delivery.id)!;
+      if (latest.state === "cancelled") return;
       if (originalDelivery.state === "pending" && !journal) this.options.write(() => ledger.releaseRound(delivery.id));
       else if (journal) this.options.write(() => ledger.commitRound(delivery.id));
       this.block(
         latest,
         "远端群投递暂不可确认，请连接后只读核对；不会自动重发。",
-        originalDelivery.state === "pending" && !journal ? "pending" : "unknown",
+        originalDelivery.state === "pending" && !journal
+          ? ledger.member(latest.memberId)?.departedAt
+            ? "cancelled"
+            : "pending"
+          : "unknown",
       );
     }
   }

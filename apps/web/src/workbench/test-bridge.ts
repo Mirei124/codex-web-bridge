@@ -231,6 +231,9 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
+    manageGroupMember: vi.fn<DesktopBridge["manageGroupMember"]>(async () => {
+      throw Error("not mocked");
+    }),
     createGroup: vi.fn(
       async (..._args: Parameters<DesktopBridge["createGroup"]>): ReturnType<DesktopBridge["createGroup"]> => {
         throw new Error("not configured");

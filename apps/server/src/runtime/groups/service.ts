@@ -1,5 +1,15 @@
+import { isAbsolute } from "node:path";
+import { realpath, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import type { CreateGroupInput, Group, GroupDelivery, GroupMember, GroupSnapshot } from "@cwb/runtime-core";
+import {
+  groupAliasKey,
+  type CreateGroupInput,
+  type Group,
+  type GroupDelivery,
+  type GroupMember,
+  type GroupSnapshot,
+  type GroupMembershipChange,
+} from "@cwb/runtime-core";
 import type { RemoteHostService } from "../remotes/service.js";
 import { RemoteGroupCoordinator } from "./remote.js";
 import type { RemoteGroupMemberInput } from "@cwb/runtime-core";
@@ -15,6 +25,11 @@ interface Options {
   readonly assertWritable: () => void;
   readonly write: <T>(operation: () => T) => T;
   readonly create: (input: CreateGroupInput, group: Group, members: readonly GroupMember[]) => void;
+  readonly bindLocal: (
+    value: { id: string; agentId: string; cwd: string; title: string },
+    bind: () => void,
+    existing?: boolean,
+  ) => void;
   readonly admit: (delivery: GroupDelivery) => boolean;
 }
 /** Durable group messages are inputs, not background memory or an observer-owned event log. */
@@ -26,6 +41,28 @@ export class GroupService {
   private readonly remote: RemoteGroupCoordinator;
   constructor(private readonly options: Options) {
     this.remote = new RemoteGroupCoordinator(options);
+    const ledger = options.store.groups;
+    for (const group of ledger.groups()) {
+      const members = ledger.members(group.id);
+      const used = new Set(members.flatMap((member) => (member.alias ? [groupAliasKey(member.alias)] : [])));
+      for (const member of members) {
+        if (member.alias) continue;
+        const base = ledger.memberName(member).trim().slice(0, 90) || member.id;
+        let alias = base;
+        for (let suffix = 2; used.has(groupAliasKey(alias)); suffix++) alias = `${base} (${suffix})`;
+        used.add(groupAliasKey(alias));
+        options.write(() =>
+          ledger.atomic(() => {
+            ledger.freezeAuthor(member);
+            ledger.saveMember({
+              ...member,
+              alias,
+              cwd: member.remote?.cwd ?? options.store.conversation(member.conversationId)?.cwd,
+            });
+          }),
+        );
+      }
+    }
   }
   addRemote(groupId: string, input: RemoteGroupMemberInput) {
     this.assertWritable();
@@ -34,7 +71,8 @@ export class GroupService {
   reconcileRemote(groupId: string, memberId: string) {
     this.assertWritable();
     const member = this.options.store.groups.member(memberId);
-    if (!member || member.groupId !== groupId) throw new RuntimeServiceError("群成员不存在。", 404);
+    if (!member || member.departedAt || member.groupId !== groupId)
+      throw new RuntimeServiceError("群成员不存在。", 404);
     return this.remote.reconcile(member);
   }
   list() {
@@ -47,6 +85,7 @@ export class GroupService {
       error: this.error,
       group,
       members: ledger.members(id),
+      formerMembers: ledger.allMembers(id).filter((member) => member.departedAt),
       messages: ledger.messages(id),
       deliveries: ledger.deliveries(id),
       capabilities: { localMentions: true, automaticRouting: true, crossDevice: true, memberTools: true },
@@ -77,15 +116,159 @@ export class GroupService {
       return this.snapshot(input.id);
     }
     const group: Group = { id: input.id, name: input.name, revision: 1, paused: false, mode: "mentions" };
-    const members = input.members.map((m) => ({
-      id: m.id,
-      groupId: group.id,
-      agentId: m.agentId,
-      conversationId: m.conversationId,
-      completedThrough: 0,
-    }));
+    const names = new Set<string>();
+    const members = input.members.map((m) => {
+      const alias = this.alias(
+        m.alias,
+        this.options.store.agents().find((agent) => agent.id === m.agentId)?.name ?? m.agentId,
+      );
+      if (names.has(groupAliasKey(alias))) throw new RuntimeServiceError("群成员名称已使用，请指定唯一别名。", 409);
+      names.add(groupAliasKey(alias));
+      return {
+        id: m.id,
+        groupId: group.id,
+        agentId: m.agentId,
+        conversationId: m.conversationId,
+        cwd: m.cwd,
+        alias,
+        completedThrough: 0,
+      };
+    });
     this.options.create(input, group, members);
     return this.snapshot(group.id);
+  }
+  private alias(input: string | undefined, fallback: string) {
+    const value = (input ?? fallback).trim();
+    if (!value || value.length > 100 || /[\u0000-\u001f\u007f]/u.test(value))
+      throw new RuntimeServiceError("群成员名称无效。", 400);
+    return value;
+  }
+  private async directory(path: string | undefined) {
+    try {
+      if (!path || !isAbsolute(path) || path.length > 4096) throw Error();
+      const directory = await realpath(path);
+      if (!(await stat(directory)).isDirectory()) throw Error();
+      return directory;
+    } catch {
+      throw new RuntimeServiceError("群成员工作目录必须是已有的本机目录。", 400);
+    }
+  }
+  async manage(id: string, input: GroupMembershipChange) {
+    this.assertWritable();
+    const ledger = this.options.store.groups;
+    const validatedGroup = () => {
+      this.assertWritable();
+      const group = this.needGroup(id);
+      if (group.revision !== input.expectedRevision) throw new RuntimeServiceError("群配置已变化，请重新读取。", 409);
+      return group;
+    };
+    const group = validatedGroup();
+    if (input.action === "add") {
+      const cwd = await this.directory(input.cwd);
+      validatedGroup();
+      const agent = this.options.store.agents().find((entry) => entry.id === input.agentId);
+      if (!agent || agent.archived) throw new RuntimeServiceError("本机 Agent 不可加入群。", 409);
+      if (
+        ledger.member(input.id) ||
+        ledger.members(id).some((member) => !member.remote && member.agentId === input.agentId)
+      )
+        throw new RuntimeServiceError("群成员身份已使用。", 409);
+      const alias = this.alias(input.alias, agent.name ?? agent.id);
+      this.uniqueAlias(id, alias);
+      const member = {
+        id: input.id,
+        groupId: id,
+        agentId: input.agentId,
+        conversationId: input.conversationId,
+        cwd,
+        alias,
+        completedThrough: 0,
+      };
+      this.options.bindLocal(
+        { id: member.conversationId, agentId: member.agentId, cwd, title: `${group.name} · 群会话` },
+        () => {
+          const joined = ledger.system(id, `${alias} 加入了群。`);
+          ledger.addMember({ ...member, completedThrough: joined.sequence - 1 });
+          ledger.touch(id);
+        },
+      );
+      return this.snapshot(id);
+    }
+    const member = ledger.member(input.memberId);
+    if (!member || member.groupId !== id || member.departedAt) throw new RuntimeServiceError("当前群成员不存在。", 404);
+    if (member.pendingMove || member.remote?.state === "creating")
+      throw new RuntimeServiceError("成员绑定正在核对。", 409);
+    if (input.action === "edit") {
+      const alias = this.alias(input.alias, "");
+      this.uniqueAlias(id, alias, member.id);
+      if (input.duty.length > 400 || /[\u0000-\u001f\u007f]/u.test(input.duty))
+        throw new RuntimeServiceError("群内职责无效。", 400);
+      this.options.write(() =>
+        ledger.atomic(() => {
+          const oldName = ledger.memberName(member);
+          ledger.freezeAuthor(member);
+          ledger.saveMember({ ...member, alias, duty: input.duty.trim() || undefined, paused: input.paused });
+          if (oldName !== alias) ledger.system(id, `${oldName} 更名为 ${alias}。`);
+          if ((member.duty ?? "") !== input.duty.trim())
+            ledger.system(
+              id,
+              `${alias} ${input.duty.trim() ? `的职责更新为 ${input.duty.trim()}` : "清除了群内职责"}。`,
+            );
+          ledger.touch(id);
+        }),
+      );
+      if (!input.paused) this.wake();
+      return this.snapshot(id);
+    }
+    if (input.action === "remove") {
+      this.options.write(() =>
+        ledger.atomic(() => {
+          ledger.freezeAuthor(member);
+          ledger.departMember(member, new Date().toISOString());
+          if (!member.remote) this.options.store.pauseGroupConversationPlans(member.conversationId, true);
+          ledger.system(id, `${ledger.memberName(member)} 离开了群。`);
+          if (group.assistantMemberId === member.id) {
+            ledger.configureRouting(id, group.revision, "mentions");
+            ledger.system(id, "原助理已离群，群已切换为仅 @。");
+          } else ledger.touch(id);
+        }),
+      );
+      return this.snapshot(id);
+    }
+    if (member.remote) {
+      await this.remote.move(member, input);
+      return this.snapshot(id);
+    }
+    if (input.selectionId || input.instanceId) throw new RuntimeServiceError("本机成员目录参数无效。", 400);
+    const cwd = await this.directory(input.cwd);
+    validatedGroup();
+    if (cwd === (member.cwd ?? this.options.store.conversation(member.conversationId)?.cwd))
+      throw new RuntimeServiceError("请选择不同的目录。", 409);
+    this.options.bindLocal(
+      { id: input.conversationId, agentId: member.agentId, cwd, title: `${group.name} · 群会话` },
+      () => {
+        this.options.store.pauseGroupConversationPlans(member.conversationId);
+        const changed = ledger.system(id, `${ledger.memberName(member)} 已更换工作目录。`);
+        ledger.moveMember(member, {
+          ...member,
+          cwd,
+          conversationId: input.conversationId,
+          completedThrough: changed.sequence,
+        });
+        ledger.touch(id);
+      },
+      true,
+    );
+    return this.snapshot(id);
+  }
+  private uniqueAlias(groupId: string, alias: string, id?: string) {
+    const ledger = this.options.store.groups;
+    if (
+      ledger
+        .members(groupId)
+        .some((member) => member.id !== id && groupAliasKey(ledger.memberName(member)) === groupAliasKey(alias))
+    )
+      throw new RuntimeServiceError("群成员名称已使用，请指定唯一别名。", 409);
   }
   async pause(id: string, expectedRevision: number, paused: boolean): Promise<Group> {
     this.assertWritable();
@@ -107,7 +290,19 @@ export class GroupService {
       (mode === "mentions" && assistantMemberId !== undefined)
     )
       throw new RuntimeServiceError("助理模式必须选择本群成员，仅@模式不设置助理。", 400);
-    return this.options.write(() => ledger.configureRouting(id, expectedRevision, mode, assistantMemberId));
+    return this.options.write(() =>
+      ledger.atomic(() => {
+        const next = ledger.configureRouting(id, expectedRevision, mode, assistantMemberId);
+        if (group.assistantMemberId !== assistantMemberId)
+          ledger.system(
+            id,
+            assistantMemberId
+              ? `${ledger.memberName(ledger.member(assistantMemberId)!)} 接任群助理。`
+              : "群已切换为仅 @。",
+          );
+        return next;
+      }),
+    );
   }
   continue(id: string, expectedRevision: number): Group {
     this.assertWritable();
@@ -122,11 +317,6 @@ export class GroupService {
     this.needGroup(groupId);
     const ledger = this.options.store.groups,
       members = ledger.members(groupId);
-    if (
-      new Set(input.mentions).size !== input.mentions.length ||
-      input.mentions.some((id) => !members.some((m) => m.id === id))
-    )
-      throw new RuntimeServiceError("@ 成员不属于本群或重复。", 400);
     const old = ledger.message(input.id);
     if (old) {
       if (
@@ -138,6 +328,11 @@ export class GroupService {
         throw new RuntimeServiceError("消息身份已存在但内容不同。", 409);
       return old;
     }
+    if (
+      new Set(input.mentions).size !== input.mentions.length ||
+      input.mentions.some((id) => !members.some((m) => m.id === id))
+    )
+      throw new RuntimeServiceError("@ 成员不属于本群或重复。", 400);
     const group = this.needGroup(groupId),
       router = input.mentions.length === 0 && group.mode === "assistant" ? group.assistantMemberId : undefined;
     const deliveries = (router ? [router] : input.mentions).map((memberId) => ({
@@ -212,9 +407,10 @@ export class GroupService {
           }),
         );
       for (const group of ledger.groups())
-        for (const member of ledger.members(group.id)) if (member.remote) this.remote.poll(member);
+        for (const member of [...ledger.allMembers(group.id), ...ledger.oldBindings(group.id)])
+          if (member.remote) this.remote.poll(member);
       for (const delivery of ledger.unfinished()) {
-        const member = ledger.member(delivery.memberId)!;
+        const member = ledger.memberForDelivery(delivery)!;
         if (member.remote && delivery.state !== "pending") {
           this.remote.schedule(member, delivery);
           continue;
@@ -296,9 +492,15 @@ export class GroupService {
             purpose: delivery.purpose ?? "reply",
             roster: ledger.members(delivery.groupId).map((peer) => ({
               id: peer.id,
-              name:
-                this.options.store.agents().find((agent) => !peer.remote && agent.id === peer.agentId)?.name ??
-                peer.agentId,
+              name: ledger.memberName(peer),
+              ...(peer.duty ? { duty: peer.duty } : {}),
+              accepting:
+                !peer.paused &&
+                !this.needGroup(delivery.groupId).paused &&
+                (peer.remote
+                  ? peer.remote.state === "ready" &&
+                    this.options.remotes.state(peer.remote.hostId).phase === "connected"
+                  : !this.options.store.agents().find((agent) => agent.id === peer.agentId)?.manuallyPaused),
             })),
             ...(root?.purpose === "router" ? { dispatchRootExecutionId: root.executionId } : {}),
           },
@@ -332,7 +534,7 @@ export class GroupService {
         );
       return;
     }
-    const member = ledger.member(delivery.memberId)!;
+    const member = ledger.memberForDelivery(delivery)!;
     if (execution.conversationId !== member.conversationId || execution.input !== delivery.input)
       throw new Error("Group execution identity changed");
     if (delivery.continuation && execution.attempts === 0 && !execution.nativeTurnId) {

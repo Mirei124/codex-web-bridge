@@ -1,4 +1,9 @@
-import type { CreateGroupInput, RemoteDirectorySelection, RemoteGroupMemberInput } from "@cwb/runtime-core";
+import {
+  isGroupMembershipChange,
+  type CreateGroupInput,
+  type RemoteDirectorySelection,
+  type RemoteGroupMemberInput,
+} from "@cwb/runtime-core";
 class GroupInputError extends Error {
   readonly statusCode = 400;
 }
@@ -38,7 +43,7 @@ export function createGroupInput(value: unknown, directories: ReadonlySet<string
   )
     throw new GroupInputError("群名称或成员清单无效。");
   const members = input.members.map((value) => {
-    const member = object(value, ["id", "agentId", "conversationId", "cwd"]);
+    const member = object(value, ["id", "agentId", "conversationId", "cwd", "alias"]);
     if (typeof member.cwd !== "string" || !directories.has(member.cwd))
       throw new GroupInputError("请先使用原生选择器选择成员工作目录。");
     return {
@@ -46,6 +51,7 @@ export function createGroupInput(value: unknown, directories: ReadonlySet<string
       agentId: groupId(member.agentId),
       conversationId: groupId(member.conversationId),
       cwd: member.cwd,
+      ...aliasField(member.alias),
     };
   });
   if (
@@ -102,7 +108,16 @@ export function remoteGroupMemberInput(
   value: unknown,
   selections: ReadonlyMap<string, RemoteDirectorySelection>,
 ): RemoteGroupMemberInput & { groupId: string } {
-  const input = object(value, ["groupId", "id", "hostId", "instanceId", "agentId", "conversationId", "selectionId"]),
+  const input = object(value, [
+      "groupId",
+      "id",
+      "hostId",
+      "instanceId",
+      "agentId",
+      "conversationId",
+      "selectionId",
+      "alias",
+    ]),
     hostId = uuid(input.hostId),
     instanceId = uuid(input.instanceId),
     selectionId = uuid(input.selectionId),
@@ -123,9 +138,33 @@ export function remoteGroupMemberInput(
     agentId: groupId(input.agentId),
     conversationId: groupId(input.conversationId),
     selectionId,
+    ...aliasField(input.alias),
   };
 }
 export function groupMemberInput(value: unknown) {
   const input = object(value, ["groupId", "memberId"]);
   return { groupId: groupId(input.groupId), memberId: groupId(input.memberId) };
+}
+
+const aliasField = (value: unknown) => {
+  if (value === undefined) return {};
+  if (typeof value !== "string" || !value.trim() || value.length > 100) throw new GroupInputError("群成员名称无效。");
+  return { alias: value };
+};
+export function manageGroupMemberInput(
+  value: unknown,
+  directories: ReadonlySet<string>,
+  selections: ReadonlyMap<string, RemoteDirectorySelection>,
+) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new GroupInputError("群成员操作格式无效。");
+  const { groupId: group, ...input } = value as Record<string, unknown>;
+  if (!isGroupMembershipChange(input)) throw new GroupInputError("群成员操作格式无效。");
+  if ((input.action === "add" || input.action === "move") && input.cwd && !directories.has(input.cwd))
+    throw new GroupInputError("请先选择成员工作目录。");
+  if (input.action === "move" && input.selectionId) {
+    const selection = selections.get(input.selectionId);
+    if (!selection || selection.instanceId !== input.instanceId || !(Date.parse(selection.expiresAt) > Date.now()))
+      throw new GroupInputError("请先在当前远端设备实例选择工作目录。");
+  }
+  return { groupId: groupId(group), ...input };
 }

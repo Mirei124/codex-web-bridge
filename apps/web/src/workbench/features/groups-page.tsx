@@ -11,6 +11,7 @@ import { Label } from "../components/ui/label";
 import { randomId } from "../random-id";
 import { executionLabels } from "./conversation";
 import { knownRejection } from "./devices/client";
+import { AddLocalGroupMember, ManageGroupMember } from "./group-member-management";
 import { GroupRemoteMember } from "./group-remote-member";
 import { useGroupsModel } from "./groups-page-model";
 import "./groups-page.css";
@@ -60,6 +61,7 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
     clearError,
     creating,
     setCreating,
+    defaultCwd,
     create,
     setCreate,
     setRoutingDrafts,
@@ -95,6 +97,7 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
     lastSeen = useRef<Record<string, string | undefined>>({}),
     [newMessages, setNewMessages] = useState(false);
   const lastMessage = current?.messages.at(-1)?.id;
+  const roster = [...members, ...(current?.formerMembers ?? [])];
   useLayoutEffect(() => {
     if (!active) {
       loadedGroup.current = undefined;
@@ -210,7 +213,7 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                 value={create.name}
                 onChange={(event) => setCreate({ ...create, name: event.target.value })}
               />
-              <p className="muted">本机成员只在创建时选择。无需本机成员时可直接创建，随后添加远端成员。</p>
+              <p className="muted">可先创建群，再添加本机或远端成员。</p>
               {snapshot?.agents
                 .filter((agent) => !agent.archived || !!create.members[agent.id])
                 .map((agent) => {
@@ -231,7 +234,7 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                                   id: randomId(),
                                   agentId: agent.id,
                                   conversationId: randomId(),
-                                  cwd: "",
+                                  cwd: defaultCwd,
                                 };
                               else delete next.members[agent.id];
                               return next;
@@ -245,6 +248,24 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                       </div>
                       {member && (
                         <div>
+                          <Label htmlFor={`${checkboxId}-alias`}>群内别名 · {agent.name ?? agent.id}</Label>
+                          <Input
+                            id={`${checkboxId}-alias`}
+                            value={member.alias ?? ""}
+                            maxLength={100}
+                            onChange={(event) =>
+                              setCreate((existing) => ({
+                                ...existing,
+                                members: {
+                                  ...existing.members,
+                                  [agent.id]: {
+                                    ...existing.members[agent.id]!,
+                                    alias: event.target.value || undefined,
+                                  },
+                                },
+                              }))
+                            }
+                          />
                           <Label htmlFor={`${checkboxId}-cwd`}>成员工作目录 · {agent.name ?? agent.id}</Label>
                           <Input id={`${checkboxId}-cwd`} required readOnly value={member.cwd} />
                           <Button
@@ -326,11 +347,24 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                   return (
                     <li key={message.id} id={`group-message-${message.id}`}>
                       <header>
-                        <strong>
-                          {message.author === "user"
-                            ? "你"
-                            : memberName(members.find((member) => member.id === message.memberId))}
-                        </strong>
+                        <div>
+                          {message.author === "user" ? (
+                            <strong>你</strong>
+                          ) : message.author === "system" ? (
+                            <strong>系统</strong>
+                          ) : (
+                            <details>
+                              <summary>
+                                {message.authorName ??
+                                  memberName(roster.find((member) => member.id === message.memberId))}
+                              </summary>
+                              当前成员 · {memberName(roster.find((member) => member.id === message.memberId))}
+                              {current.formerMembers?.some((member) => member.id === message.memberId)
+                                ? "（已离群）"
+                                : ""}
+                            </details>
+                          )}
+                        </div>
                         <span>
                           #{message.sequence}
                           {original ? ` · 转交原消息 #${original.sequence}` : ""}
@@ -340,16 +374,17 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                         <p className="group-mentions">
                           @{" "}
                           {message.mentions
-                            .map((id) => memberName(members.find((member) => member.id === id)))
+                            .map((id) => memberName(roster.find((member) => member.id === id)))
                             .join("、")}
                         </p>
                       )}
                       <div className="group-message-text">{original?.text ?? message.text}</div>
+                      {message.authorCwd && <p className="field-hint">执行目录 · {message.authorCwd}</p>}
                       <ul className="group-delivery-status">
                         {current.deliveries
                           .filter((delivery) => delivery.triggerMessageId === message.id)
                           .map((delivery) => {
-                            const member = members.find((value) => value.id === delivery.memberId),
+                            const member = roster.find((value) => value.id === delivery.memberId),
                               local = snapshot?.executions.find(
                                 (value) => !member?.remote && value.id === delivery.executionId,
                               ),
@@ -383,7 +418,12 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                                     size="sm"
                                     variant="ghost"
                                     onClick={() =>
-                                      onDevices(member.remote!.hostId, member.conversationId, group.name, group.id)
+                                      onDevices(
+                                        member.remote!.hostId,
+                                        delivery.conversationId ?? member.conversationId,
+                                        group.name,
+                                        group.id,
+                                      )
                                     }
                                   >
                                     到设备处理执行/授权
@@ -447,6 +487,25 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                       </div>
                     ))}
                   </div>
+                  {messageDraft.mentions
+                    .filter((id) => !members.some((member) => member.id === id))
+                    .map((id) => (
+                      <div key={id} role="status">
+                        原收件人已离群 · {memberName(roster.find((member) => member.id === id))}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() =>
+                            updateMessage({
+                              ...messageDraft,
+                              mentions: messageDraft.mentions.filter((memberId) => memberId !== id),
+                            })
+                          }
+                        >
+                          移除旧 @
+                        </Button>
+                      </div>
+                    ))}
                   <Label htmlFor="group-message-text">群消息</Label>
                   <textarea
                     id="group-message-text"
@@ -506,6 +565,25 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                     return (
                       <li key={member.id}>
                         <strong>{memberName(member)}</strong>
+                        {member.duty && <p className="field-hint">{member.duty}</p>}
+                        {member.paused && <p className="field-hint">本群已暂停接单</p>}
+                        <ManageGroupMember
+                          key={member.id + member.conversationId}
+                          group={group}
+                          member={member}
+                          displayName={member.alias ?? agent?.name ?? member.agentId}
+                          bridge={bridge}
+                          devices={devices}
+                          target={
+                            member.remote && deviceState.states[member.remote.hostId]?.phase === "connected"
+                              ? deviceState.workspaces[member.remote.hostId]?.target
+                              : undefined
+                          }
+                          deliveries={current.deliveries}
+                          run={act}
+                          reload={reload}
+                          busy={locked}
+                        />
                         <AgentPauseNotice
                           agent={agent}
                           onConfigure={onConfigureAgent && ((id) => onConfigureAgent(id, member.remote?.hostId))}
@@ -777,6 +855,20 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                         members.some((member) => !member.remote && member.conversationId === request.conversationId),
                     ) ?? []
                   }
+                />
+              </details>
+              <details>
+                <summary>添加本机成员</summary>
+                <AddLocalGroupMember
+                  key={group.id}
+                  group={group}
+                  agents={snapshot?.agents ?? []}
+                  defaultCwd={defaultCwd}
+                  members={members}
+                  bridge={bridge}
+                  run={act}
+                  reload={reload}
+                  busy={locked}
                 />
               </details>
               <details>

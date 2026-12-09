@@ -457,6 +457,12 @@ export class GroupTools {
       if (old.requestHash !== fingerprint) throw new RuntimeServiceError("该请求ID已记录不同内容，请只读核对。", 409);
       return this.receipt(old);
     }
+    if (
+      !capability.bindingId &&
+      (this.options.store.groups.member(capability.context.memberId)?.departedAt ||
+        memberIds.some((id) => this.options.store.groups.member(id)?.departedAt))
+    )
+      throw new RuntimeServiceError("原成员已离群，群分派未发送。", 409);
     if (dispatch) {
       const previous = this.options.write(() =>
         this.options.store.groups.dispatchForExecution(

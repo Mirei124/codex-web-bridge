@@ -21,6 +21,12 @@ export interface GroupMember {
   readonly conversationId: string;
   /** Only successful completion advances this boundary; it is not a native consumption acknowledgement. */
   readonly completedThrough: number;
+  readonly alias?: string;
+  readonly duty?: string;
+  readonly paused?: boolean;
+  readonly departedAt?: string;
+  readonly cwd?: string;
+  readonly pendingMove?: { readonly conversationId: string; readonly remote: NonNullable<GroupMember["remote"]> };
   readonly remote?: {
     readonly hostId: string;
     readonly bindingId: string;
@@ -33,6 +39,7 @@ export interface GroupMember {
     readonly state: "creating" | "ready" | "rejected" | "unknown";
     readonly error?: string;
     readonly outboxError?: string;
+    readonly plansPaused?: boolean;
   };
 }
 export interface GroupMessage {
@@ -40,7 +47,9 @@ export interface GroupMessage {
   readonly groupId: string;
   readonly sequence: number;
   readonly routing?: { readonly mode: "mentions" | "assistant"; readonly assistantMemberId?: string };
-  readonly author: "user" | "member";
+  readonly author: "user" | "member" | "system";
+  readonly authorName?: string;
+  readonly authorCwd?: string;
   readonly memberId?: string;
   readonly causeMessageId?: string;
   readonly deliveryId?: string;
@@ -62,11 +71,17 @@ export interface GroupToolContext {
   readonly triggerMessageId: string;
   readonly sourceEpochId: string;
   readonly purpose: "reply" | "router";
-  readonly roster: readonly { readonly id: string; readonly name: string }[];
+  readonly roster: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly duty?: string;
+    readonly accepting?: boolean;
+  }[];
   /** Local-only, revalidated against the durable continuation ancestry. Not accepted by worker ingress. */
   readonly dispatchRootExecutionId?: string;
 }
 export interface GroupDelivery {
+  readonly conversationId?: string;
   readonly browserReady?: {
     readonly sessionId: string;
     readonly sourceDeliveryId: string;
@@ -102,6 +117,7 @@ export interface GroupSnapshot {
   readonly error?: string;
   readonly group: Group;
   readonly members: readonly GroupMember[];
+  readonly formerMembers?: readonly GroupMember[];
   readonly messages: readonly GroupMessage[];
   readonly deliveries: readonly GroupDelivery[];
   readonly capabilities: {
@@ -120,6 +136,7 @@ export interface CreateGroupInput {
     readonly agentId: string;
     readonly conversationId: string;
     readonly cwd: string;
+    readonly alias?: string;
   }[];
 }
 
@@ -130,6 +147,7 @@ export interface RemoteGroupMemberInput {
   readonly agentId: string;
   readonly conversationId: string;
   readonly selectionId: string;
+  readonly alias?: string;
 }
 export interface GroupWorkerBinding {
   readonly id: string;
@@ -198,4 +216,65 @@ export interface GroupOutboxPage {
   readonly binding: GroupWorkerBinding;
   readonly entries: readonly GroupOutboxEntry[];
   readonly more: boolean;
+}
+
+export type GroupMembershipChange =
+  | {
+      action: "add";
+      expectedRevision: number;
+      id: string;
+      agentId: string;
+      conversationId: string;
+      cwd: string;
+      alias?: string;
+    }
+  | { action: "edit"; expectedRevision: number; memberId: string; alias: string; duty: string; paused: boolean }
+  | { action: "remove"; expectedRevision: number; memberId: string }
+  | {
+      action: "move";
+      expectedRevision: number;
+      memberId: string;
+      conversationId: string;
+      cwd?: string;
+      selectionId?: string;
+      instanceId?: string;
+    };
+
+export const groupAliasKey = (alias: string) => alias.trim().normalize("NFKC").toLowerCase();
+
+export function isGroupMembershipChange(value: unknown): value is GroupMembershipChange {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const input = value as Record<string, unknown>;
+  const id = (value: unknown) => typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
+  const text = (value: unknown, count: number) => typeof value === "string" && value.length <= count;
+  const keys = (...allowed: string[]) =>
+    Object.keys(input).every((key) => ["action", "expectedRevision", ...allowed].includes(key));
+  if (!Number.isSafeInteger(input.expectedRevision) || Number(input.expectedRevision) < 1) return false;
+  if (input.action === "add")
+    return (
+      keys("id", "agentId", "conversationId", "cwd", "alias") &&
+      id(input.id) &&
+      id(input.agentId) &&
+      id(input.conversationId) &&
+      text(input.cwd, 4096) &&
+      (input.alias === undefined || text(input.alias, 100))
+    );
+  if (!id(input.memberId)) return false;
+  if (input.action === "edit")
+    return (
+      keys("memberId", "alias", "duty", "paused") &&
+      text(input.alias, 100) &&
+      text(input.duty, 400) &&
+      typeof input.paused === "boolean"
+    );
+  if (input.action === "remove") return keys("memberId");
+  if (input.action === "move")
+    return (
+      keys("memberId", "conversationId", "cwd", "selectionId", "instanceId") &&
+      id(input.conversationId) &&
+      (input.cwd !== undefined
+        ? text(input.cwd, 4096) && input.selectionId === undefined && input.instanceId === undefined
+        : id(input.selectionId) && id(input.instanceId))
+    );
+  return false;
 }

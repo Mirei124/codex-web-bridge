@@ -60,6 +60,7 @@ export function useGroupsModel({
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
     deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot),
     { run, busy, error, clearError } = useAction();
+  const [defaultCwd, setDefaultCwd] = useState("");
   const [creating, setCreating] = useState(false),
     [create, setCreate] = useState<CreateDraft>(newCreate),
     [messages, setMessages] = useState<Record<string, MessageDraft>>({}),
@@ -87,6 +88,20 @@ export function useGroupsModel({
       return client.watch(selected);
     }
   }, [client, devices, active, ready, selected]);
+  useEffect(() => {
+    setDefaultCwd("");
+    if (!ready || !active) return;
+    let current = true;
+    void bridge
+      .workbenchPreferences()
+      .then((value) => {
+        if (current) setDefaultCwd(value.preferences.defaultCwd ?? "");
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [active, ready, bridge, instanceId]);
   const act = (action: () => Promise<void>) => {
     setNotice(undefined);
     return run(action);
@@ -102,7 +117,7 @@ export function useGroupsModel({
       device = member.remote
         ? (deviceState.hosts.find((host) => host.id === member.remote!.hostId)?.name ?? "远端设备")
         : "本机";
-    return `${agent?.name ?? member.agentId} · ${device}`;
+    return `${member.alias ?? agent?.name ?? member.agentId} · ${device}`;
   };
   const reload = async () => {
     if (selected) await client.reload(selected);
@@ -217,6 +232,7 @@ export function useGroupsModel({
     clearError,
     creating,
     setCreating,
+    defaultCwd,
     create,
     setCreate,
     messages,

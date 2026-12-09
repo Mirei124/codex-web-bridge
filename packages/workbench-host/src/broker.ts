@@ -17,6 +17,7 @@ import { workspaceInput } from "./workspace-policy.js";
 import {
   groupId,
   createGroupInput,
+  manageGroupMemberInput,
   groupMessageInput,
   groupPauseInput,
   groupContinueInput,
@@ -339,7 +340,16 @@ export function createWorkbenchBroker(options: {
   });
   handle("workbench:groups", () => host.groups());
   handle("workbench:group-snapshot", (value) => host.groupSnapshot(groupId(value)));
-  handle("workbench:create-group", (value) => host.createGroup(createGroupInput(value, selectedDirectories)));
+  const groupDirectories = async () => {
+    const { preferences } = await host.workbenchPreferences();
+    return new Set([...selectedDirectories, ...(preferences.defaultCwd ? [preferences.defaultCwd] : [])]);
+  };
+  handle("workbench:manage-group-member", async (value) =>
+    host.manageGroupMember(manageGroupMemberInput(value, await groupDirectories(), groupRemoteSelections)),
+  );
+  handle("workbench:create-group", async (value) =>
+    host.createGroup(createGroupInput(value, await groupDirectories())),
+  );
   handle("workbench:post-group-message", (value) => host.postGroupMessage(groupMessageInput(value)));
   handle("workbench:set-group-paused", (value) => host.setGroupPaused(groupPauseInput(value)));
   handle("workbench:continue-group", (value) => host.continueGroup(groupContinueInput(value)));

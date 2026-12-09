@@ -138,6 +138,30 @@ export class RuntimeStorage {
       .run(value.requestId, value.configurationId, JSON.stringify(value));
   }
 
+  pauseGroupConversationPlans(conversationId: string, departed = false) {
+    const now = new Date().toISOString();
+    for (const plan of this.cronPlans()) {
+      if (plan.deletedAt || plan.action.payload.conversationId !== conversationId) continue;
+      if (plan.enabled)
+        this.saveCronPlan({
+          ...plan,
+          enabled: false,
+          pauseReason: "user",
+          revision: plan.revision + 1,
+          updatedAt: now,
+        });
+      for (const run of this.cronRuns(plan.id)) {
+        if (run.state === "pending")
+          this.saveCronRun({
+            ...run,
+            state: "cancelled",
+            updatedAt: now,
+            error: departed ? "原成员已离群，未通知 Agent。" : "成员已更换工作目录，原计划暂停。 ",
+          });
+      }
+    }
+  }
+
   cronPlans(): CronPlan[] {
     return this.payloads<CronPlan>("SELECT payload FROM runtime_cron_plans ORDER BY rowid");
   }

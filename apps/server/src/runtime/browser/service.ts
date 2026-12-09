@@ -452,6 +452,7 @@ export class BrowserService {
     const target = this.options.store.execution(intent.executionId);
     return (
       intent.state === "suppressed-cancelled" ||
+      (!!intent.group && !target && !!this.options.store.groups.member(intent.group.memberId)?.departedAt) ||
       this.options.store.browsers.cancelled(intent.owner.executionId) ||
       source?.status === "cancelled" ||
       (!!target && this.options.store.browsers.cancelled(target.id))

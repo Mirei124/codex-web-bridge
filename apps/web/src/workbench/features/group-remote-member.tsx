@@ -12,6 +12,7 @@ export interface GroupRemoteDraft {
   conversationId: string;
   hostId: string;
   agentId: string;
+  alias?: string;
   selection?: RemoteDirectorySelection;
   unknown?: boolean;
 }
@@ -56,9 +57,21 @@ export function GroupRemoteMember({
   const inspect = () =>
     run(async () => {
       const remote = await devices.inspect(value.hostId);
-      if (remote?.phase === "connected" && remote.runtime)
-        await devices.refresh({ hostId: value.hostId, instanceId: remote.runtime.instanceId });
-      else setNotice("设备未连接，请到设备页显式连接；不会自动认证或启动。");
+      if (remote?.phase === "connected" && remote.runtime) {
+        const current = { hostId: value.hostId, instanceId: remote.runtime.instanceId };
+        await devices.refresh(current);
+        if (!value.selection) {
+          const selection = await devices
+            .workspaceRead(current.hostId, async () => {
+              const defaults = await devices.bridge.remoteWorkbenchPreferences(current);
+              return defaults.preferences.defaultCwd
+                ? devices.bridge.selectRemoteDirectory({ ...current, path: defaults.preferences.defaultCwd })
+                : undefined;
+            })
+            .catch(() => undefined);
+          if (selection) onChange({ ...value, selection });
+        }
+      } else setNotice("设备未连接，请到设备页显式连接；不会自动认证或启动。");
     });
   return (
     <section className="group-settings-section">
@@ -77,6 +90,7 @@ export function GroupRemoteMember({
             agentId: value.agentId,
             conversationId: value.conversationId,
             selectionId: value.selection.selectionId,
+            ...(value.alias?.trim() ? { alias: value.alias.trim() } : {}),
           };
           void run(async () => {
             let result;
@@ -153,6 +167,13 @@ export function GroupRemoteMember({
                   </option>
                 ))}
           </select>
+          <Label htmlFor="group-remote-alias">远端群内别名</Label>
+          <Input
+            id="group-remote-alias"
+            value={value.alias ?? ""}
+            maxLength={100}
+            onChange={(event) => onChange({ ...value, alias: event.target.value })}
+          />
           <Label htmlFor="group-remote-directory">远端工作目录</Label>
           <Input id="group-remote-directory" readOnly required value={value.selection?.path ?? ""} />
           <Button type="button" variant="outline" disabled={!usable} onClick={() => setPicker(true)}>
