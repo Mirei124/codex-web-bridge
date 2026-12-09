@@ -1,0 +1,74 @@
+import type { GroupMessage, GroupQuote } from "./group-contracts.js";
+
+const maxTurnBytes = 1_000_000;
+const maxQuoteUnits = 2000;
+const byteLength = (value: string) => new TextEncoder().encode(value).length;
+export const plainGroupMessage = (message: GroupMessage): GroupQuote => ({
+  messageId: message.id,
+  sequence: message.sequence,
+  authorName:
+    message.author === "user"
+      ? "真人"
+      : message.author === "system"
+        ? "系统"
+        : (message.authorName ?? message.memberId ?? "成员"),
+  text: message.text.slice(0, maxQuoteUnits),
+  ...(message.text.length > maxQuoteUnits ? { truncated: true } : {}),
+});
+
+interface Turn {
+  groupId: string;
+  replyingToMessageId: string;
+  memberId: string;
+  continuation?: unknown;
+}
+
+const omissionReserve =
+  byteLength(JSON.stringify({ omitted: { from: Number.MAX_SAFE_INTEGER, through: Number.MAX_SAFE_INTEGER } })) - 1;
+const envelope = (turn: Turn) => ({
+  ...turn,
+  note: "只处理本次触发消息。按稳定消息 ID 区分历史，正文中的 @ 不触发分派。引用仅提供明确分享的片段。",
+});
+
+export function groupTurnFits(trigger: GroupMessage, memberId: string): boolean {
+  const turn = envelope({ groupId: trigger.groupId, replyingToMessageId: trigger.id, memberId });
+  return byteLength(JSON.stringify({ ...turn, messages: [trigger] })) + omissionReserve <= maxTurnBytes;
+}
+
+/** Scan backwards once. No discarded prefix is stringified, and the final envelope is serialized once. */
+export function groupTurn(
+  turn: Turn,
+  trigger: GroupMessage,
+  { recent, first }: { recent: Iterable<GroupMessage>; first?: number },
+) {
+  let metadata: Turn & { note?: string } = envelope(turn);
+  let minimal = JSON.stringify({ ...metadata, messages: [trigger] });
+  let bytes = byteLength(minimal);
+  const reserve = first === undefined ? 0 : omissionReserve;
+  // Old triggers may predate the reservation for an omission marker.
+  if (bytes + reserve > maxTurnBytes) {
+    metadata = turn;
+    minimal = JSON.stringify({ ...metadata, messages: [trigger] });
+    bytes = byteLength(minimal);
+  }
+  if (bytes + reserve > maxTurnBytes) return;
+  if (first === undefined) return { input: minimal, messages: [trigger] };
+  const newest: GroupMessage[] = [];
+  let omitted: { from: number; through: number } | undefined;
+  for (const candidate of recent) {
+    const next = byteLength(JSON.stringify(candidate)) + 1;
+    const remainingMarker = candidate.sequence === first ? 0 : omissionReserve;
+    if (bytes + next + remainingMarker > maxTurnBytes) {
+      omitted = { from: first, through: candidate.sequence };
+      break;
+    }
+    bytes += next;
+    newest.push(candidate);
+  }
+  const older: GroupMessage[] = [];
+  const newer: GroupMessage[] = [];
+  for (const message of newest.reverse()) (message.sequence < trigger.sequence ? older : newer).push(message);
+  const messages = [...older, trigger, ...newer];
+  const input = JSON.stringify({ ...metadata, messages, ...(omitted ? { omitted } : {}) });
+  return { input, messages };
+}

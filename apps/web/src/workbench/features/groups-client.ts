@@ -9,6 +9,7 @@ export function messageProof(snapshot: GroupSnapshot, intent: GroupMessageIntent
     message.groupId !== intent.groupId ||
     message.author !== "user" ||
     message.text !== intent.text ||
+    message.quote?.messageId !== intent.quoteMessageId ||
     JSON.stringify(message.mentions) !== JSON.stringify(intent.mentions)
   )
     throw Object.assign(new Error("原消息身份存在但内容不同，请保留草稿并核对。"), { statusCode: 409 });

@@ -13,7 +13,7 @@ import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { ensurePrivateDirectory, readMarkdown } from "../markdown-files.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { checkToolContext, contextHash } from "./context.js";
-import { requestHash } from "../remotes/runtime-actions.js";
+import { groupActionHash, groupRejection } from "./publication.js";
 const MCP_NAME = "cwb_internal_group",
   SKILL_NAME = "cwb-group",
   PLUGIN_NAME = "cwb-internal-group";
@@ -22,7 +22,7 @@ const id = (value: unknown): value is string => typeof value === "string" && /^[
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA recorded receipt means the request was durably stored, not that the other member started or completed. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are routing the original human request. You may answer directly, or call dispatch once with other member IDs to forward that original request. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
+const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA worker-recorded receipt has not yet been confirmed by the group coordinator. A published receipt confirms the public message and delivery intents, not execution. If receipt reports rejected, update the target list or message and use a new requestId. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are routing the original human request. You may answer directly, or call dispatch once with other member IDs to forward that original request. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
 interface Options {
   store: RuntimeStorage;
   directory: string;
@@ -379,15 +379,17 @@ export class GroupTools {
       },
       {
         name: "send_to_members",
-        description: "Durably record a message to other members; does not wait for their execution",
+        description:
+          "Send a message to other members. quoteMessageId is optional and must be a public message actually visible to this turn. Worker storage, primary publication and execution are separate.",
         inputSchema: {
           type: "object",
           properties: {
             requestId: { type: "string" },
             text: { type: "string" },
+            quoteMessageId: { type: "string" },
             memberIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20, uniqueItems: true },
           },
-          required: ["requestId", "text", "memberIds"],
+          required: ["requestId", "text", "memberIds", "quoteMessageId"],
           additionalProperties: false,
         },
         annotations,
@@ -429,7 +431,8 @@ export class GroupTools {
     if (
       (!dispatch && name !== "send_to_members") ||
       Object.keys(args).some(
-        (key) => !(dispatch ? ["requestId", "memberIds"] : ["requestId", "text", "memberIds"]).includes(key),
+        (key) =>
+          !(dispatch ? ["requestId", "memberIds"] : ["requestId", "text", "memberIds", "quoteMessageId"]).includes(key),
       ) ||
       !id(args.requestId) ||
       (!dispatch &&
@@ -444,11 +447,17 @@ export class GroupTools {
       )
     )
       throw new RuntimeServiceError("群发送参数无效，目标必须是其他群成员。", 400);
+    if (
+      args.quoteMessageId !== undefined &&
+      (!id(args.quoteMessageId) || !capability.context.readableMessageIds?.includes(args.quoteMessageId))
+    )
+      throw new RuntimeServiceError("引用必须来自本轮已提供的公开消息。", 400);
     const requestId = args.requestId,
       text = dispatch ? undefined : (args.text as string),
       memberIds = args.memberIds as string[],
       kind = dispatch ? ("dispatch" as const) : ("send" as const),
-      fingerprint = requestHash(dispatch ? { kind, memberIds } : { kind, text, memberIds });
+      quoteMessageId = typeof args.quoteMessageId === "string" ? args.quoteMessageId : undefined,
+      fingerprint = groupActionHash({ kind, memberIds, text, quoteMessageId });
     // No await occurs between the final authority check and the durable write.
     // Expected scope/idempotency rejection must never enter the persistence fault boundary.
     this.check(capability);
@@ -457,12 +466,6 @@ export class GroupTools {
       if (old.requestHash !== fingerprint) throw new RuntimeServiceError("该请求ID已记录不同内容，请只读核对。", 409);
       return this.receipt(old);
     }
-    if (
-      !capability.bindingId &&
-      (this.options.store.groups.member(capability.context.memberId)?.departedAt ||
-        memberIds.some((id) => this.options.store.groups.member(id)?.departedAt))
-    )
-      throw new RuntimeServiceError("原成员已离群，群分派未发送。", 409);
     if (dispatch) {
       const previous = this.options.write(() =>
         this.options.store.groups.dispatchForExecution(
@@ -474,32 +477,43 @@ export class GroupTools {
         throw new RuntimeServiceError("原助理任务已确定分派目标，续行只能只读核对原请求，不能再次分派。", 409);
       }
     }
+    const ledger = this.options.store.groups;
+    const entry: GroupOutboxEntry = {
+      id: randomUUID(),
+      dataId: ledger.identity(),
+      ...(capability.bindingId ? { bindingId: capability.bindingId } : {}),
+      coordinatorId: capability.context.coordinatorId,
+      groupId: capability.context.groupId,
+      memberId: capability.context.memberId,
+      executionId: capability.executionId,
+      attempt: capability.attempt,
+      requestId,
+      context: capability.context,
+      kind,
+      ...(text !== undefined ? { text } : {}),
+      ...(quoteMessageId ? { quoteMessageId } : {}),
+      memberIds,
+      requestHash: fingerprint,
+      acknowledged: false,
+      createdAt: new Date().toISOString(),
+    };
+    if (!entry.bindingId) {
+      const publication = ledger.validateOutbox(entry);
+      if (publication.state === "rejected") throw new RuntimeServiceError(groupRejection(publication), 409);
+    }
     return this.options.write(() =>
-      this.options.store.groups.atomic(() => {
-        const entry: GroupOutboxEntry = {
-          id: randomUUID(),
-          dataId: this.options.store.groups.identity(),
-          ...(capability.bindingId ? { bindingId: capability.bindingId } : {}),
-          coordinatorId: capability.context.coordinatorId,
-          groupId: capability.context.groupId,
-          memberId: capability.context.memberId,
-          executionId: capability.executionId,
-          attempt: capability.attempt,
-          requestId,
-          context: capability.context,
-          kind,
-          ...(text !== undefined ? { text } : {}),
-          memberIds,
-          requestHash: fingerprint,
-          acknowledged: false,
-          createdAt: new Date().toISOString(),
-        };
-        this.options.store.groups.createOutbox(entry);
-        return this.receipt(entry);
+      ledger.atomic(() => {
+        ledger.createOutbox(entry);
+        if (entry.bindingId) return this.receipt(entry);
+        ledger.importOutbox(entry);
+        ledger.acknowledgeImport(entry.id);
+        return this.receipt(ledger.acknowledgeOutbox(entry.id, ledger.outboxPublication(entry.id)));
       }),
     );
   }
   private receipt(entry: GroupOutboxEntry) {
+    const publication =
+      entry.publication ?? (!entry.bindingId ? this.options.store.groups.outboxPublication(entry.id) : undefined);
     return {
       recorded: true,
       id: entry.id,
@@ -507,7 +521,9 @@ export class GroupTools {
       kind: entry.kind,
       memberIds: entry.memberIds,
       acknowledged: entry.acknowledged,
-      status: "recorded-not-completed",
+      status: publication?.state ?? "worker-recorded",
+      ...(publication ? { publication } : {}),
+      ...(publication?.state === "rejected" ? { message: groupRejection(publication) } : {}),
     };
   }
 }

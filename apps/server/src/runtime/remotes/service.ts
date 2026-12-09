@@ -9,6 +9,8 @@ import { bootstrapProbe } from "./bootstrap.js";
 import { normalizeTrace } from "../traces.js";
 import {
   canonicalServerOrigin,
+  isGroupPublication,
+  type GroupPublication,
   validRemoteBootstrapTarget,
   type RemoteBootstrapTarget,
   isConversationTraceQuery,
@@ -1613,6 +1615,7 @@ export class RemoteHostService {
     bindingId: string,
     coordinatorId: string,
     outboxId: string,
+    publication?: GroupPublication,
   ): Promise<GroupOutboxEntry> {
     return this.readRuntime(
       hostId,
@@ -1624,12 +1627,19 @@ export class RemoteHostService {
           value.id !== outboxId ||
           value.bindingId !== bindingId ||
           value.coordinatorId !== coordinatorId ||
-          value.acknowledged !== true
+          value.acknowledged !== true ||
+          (publication &&
+            (!isGroupPublication(value.publication) ||
+              value.publication.state !== publication.state ||
+              (publication.state === "rejected" &&
+                value.publication.state === "rejected" &&
+                value.publication.reason !== publication.reason)))
         )
           throw new RemoteError("远端群工具确认格式无效。", 502);
         return value as unknown as GroupOutboxEntry;
       },
       "POST",
+      publication,
     );
   }
   runtimeOperations(hostId: string, instanceId?: string) {

@@ -507,6 +507,43 @@ it("journals bounded group-worker actions and reads receipts over the fixed HTTP
   const receipt = await f.manager.groupDelivery(f.hostId, f.instanceId, bindingId, deliveryId, coordinatorId);
   expect(receipt.executionId).toBe(executionId);
   expect(receipt.conversationId).toBe(conversationId);
+  const outboxId = randomUUID();
+  f.store.groups.createOutbox({
+    id: outboxId,
+    coordinatorId,
+    groupId,
+    memberId,
+    bindingId,
+    dataId: binding.dataId,
+    requestId: "stable-group-tool-request",
+    executionId,
+    attempt: 1,
+    context: {
+      coordinatorId,
+      groupId,
+      memberId,
+      triggerMessageId: "trigger",
+      sourceEpochId: "epoch",
+      purpose: "reply",
+      roster: [],
+    },
+    kind: "send",
+    text: "local pending message",
+    memberIds: ["departed"],
+    requestHash: "a".repeat(64),
+    acknowledged: false,
+    createdAt: new Date().toISOString(),
+  });
+  const pending = await f.manager.groupOutbox(f.hostId, f.instanceId, bindingId, coordinatorId);
+  expect(pending.entries).toMatchObject([{ id: outboxId, acknowledged: false }]);
+  expect(pending.entries[0].publication).toBeUndefined();
+  const reject = { state: "rejected", reason: "member-left" } as const;
+  const ack = () =>
+    f.manager.acknowledgeGroupOutbox(f.hostId, f.instanceId, bindingId, coordinatorId, outboxId, reject);
+  expect(await ack()).toMatchObject({ id: outboxId, acknowledged: true, publication: reject });
+  expect(await ack()).toMatchObject({ id: outboxId, acknowledged: true, publication: reject });
+  expect(f.store.groups.outbox(outboxId)?.publication).toEqual(reject);
+  expect((await f.manager.groupOutbox(f.hostId, f.instanceId, bindingId, coordinatorId)).entries).toHaveLength(0);
   expect(new RemoteHostStore(f.managerDir).runtimeOperations(f.hostId).map((op) => op.action)).toContain(
     "deliverGroup",
   );
@@ -2289,10 +2326,14 @@ it("keeps a Worker task on its original binding after an authenticated group mem
     primaryStore.close();
   });
   primaryStore.createAgent({ id: "local", engine: "codex", name: "同名" });
+  primaryStore.createAgent({ id: "peer", engine: "codex", name: "保留成员" });
   group.create({
     id: "g",
     name: "群",
-    members: [{ id: "local-member", agentId: "local", conversationId: "local-c", cwd: f.directory }],
+    members: [
+      { id: "local-member", agentId: "local", conversationId: "local-c", cwd: f.directory },
+      { id: "peer-member", agentId: "peer", conversationId: "peer-c", cwd: f.directory },
+    ],
   });
   f.service.createAgent({ id: "worker", engine: "codex", name: "同名" });
   configureFixtureAgent(f.service, "worker");
@@ -2347,4 +2388,43 @@ it("keeps a Worker task on its original binding after an authenticated group mem
   ).toEqual([f.directory, next]);
   expect(f.store.conversation("worker-old")?.cwd).toBe(f.directory);
   expect(f.store.conversation("worker-new")?.cwd).toBe(next);
+
+  const source = group.snapshot("g").deliveries.find((item) => item.triggerMessageId === "old-task")!;
+  const remote = added.remote!;
+  const originalBinding = await f.manager.groupBinding(f.hostId, f.instanceId, remote.bindingId, remote.coordinatorId);
+  await group.manage("g", {
+    action: "remove",
+    memberId: "local-member",
+    expectedRevision: group.snapshot("g").group.revision,
+  });
+  const { groupActionHash } = await import("../groups/publication.js");
+  const action = { kind: "send" as const, text: "no partial publication", memberIds: ["local-member", "peer-member"] };
+  const outboxId = randomUUID();
+  f.store.groups.createOutbox({
+    ...action,
+    id: outboxId,
+    groupId: "g",
+    memberId: member.id,
+    coordinatorId: remote.coordinatorId,
+    bindingId: remote.bindingId,
+    dataId: originalBinding.dataId,
+    executionId: source.executionId,
+    attempt: 1,
+    requestId: "worker-old-binding-publication",
+    requestHash: groupActionHash(action),
+    acknowledged: false,
+    context: source.toolContext!,
+    createdAt: new Date().toISOString(),
+  });
+  expect(f.store.groups.outbox(outboxId)?.publication).toBeUndefined();
+  await vi.waitFor(
+    () => {
+      group.tick();
+      expect(f.store.groups.outbox(outboxId)?.publication).toEqual({ state: "rejected", reason: "member-left" });
+    },
+    { timeout: 5000 },
+  );
+  expect(primaryStore.groups.outboxPublication(outboxId)).toEqual({ state: "rejected", reason: "member-left" });
+  expect(primaryStore.groups.message(outboxId)).toBeUndefined();
+  expect(group.snapshot("g").deliveries.filter((item) => item.triggerMessageId === outboxId)).toEqual([]);
 }, 12000);

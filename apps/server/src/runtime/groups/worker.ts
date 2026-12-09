@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type {
   GroupWorkerBinding,
+  GroupPublication,
   GroupWorkerBindingInput,
   GroupWorkerDelivery,
   GroupWorkerDeliveryInput,
@@ -45,15 +46,31 @@ export class GroupWorkerService {
   outbox(bindingId: string, coordinatorId: string) {
     const binding = this.binding(bindingId, coordinatorId),
       entries = this.options.store.groups.pendingOutbox(bindingId, 21);
-    return { binding, entries: entries.slice(0, 20), more: entries.length > 20 };
+    let count = 0;
+    let size = Buffer.byteLength(JSON.stringify({ binding, entries: [], more: true }));
+    for (const entry of entries.slice(0, 20)) {
+      size += Buffer.byteLength(JSON.stringify(entry)) + 1;
+      if (size > 2_000_000) break;
+      count++;
+    }
+    return { binding, entries: entries.slice(0, count), more: entries.length > count };
   }
-  acknowledge(bindingId: string, coordinatorId: string, outboxId: string) {
+  acknowledge(bindingId: string, coordinatorId: string, outboxId: string, publication?: GroupPublication) {
     this.options.assertWritable();
     this.binding(bindingId, coordinatorId);
     const entry = this.options.store.groups.outbox(outboxId);
     if (!entry || entry.bindingId !== bindingId || entry.coordinatorId !== coordinatorId)
       throw new RuntimeServiceError("群工具回执未找到。", 404);
-    return this.options.write(() => this.options.store.groups.acknowledgeOutbox(outboxId));
+    if (
+      entry.publication &&
+      publication &&
+      (entry.publication.state !== publication.state ||
+        (entry.publication.state === "rejected" &&
+          publication.state === "rejected" &&
+          entry.publication.reason !== publication.reason))
+    )
+      throw new RuntimeServiceError("原群发布回执已记录不同结果。", 409);
+    return this.options.write(() => this.options.store.groups.acknowledgeOutbox(outboxId, publication));
   }
   deliver(bindingId: string, input: GroupWorkerDeliveryInput): GroupWorkerDelivery {
     this.options.assertWritable();

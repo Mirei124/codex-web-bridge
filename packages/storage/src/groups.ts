@@ -1,5 +1,5 @@
 import { browserReturnInstruction } from "@cwb/runtime-core";
-import { groupDeliveryIsAutomatic } from "@cwb/runtime-core";
+import { groupDeliveryIsAutomatic, groupTurnFits, plainGroupMessage } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
 import type {
   Group,
@@ -9,6 +9,7 @@ import type {
   GroupWorkerBinding,
   GroupWorkerDelivery,
   GroupOutboxEntry,
+  GroupPublication,
   BrowserContinuation,
 } from "@cwb/runtime-core";
 import type { SqliteDatabase } from "./sqlite.js";
@@ -36,10 +37,19 @@ export class GroupLedger {
       CREATE TABLE IF NOT EXISTS runtime_group_worker_deliveries(id TEXT PRIMARY KEY,binding_id TEXT NOT NULL REFERENCES runtime_group_worker_bindings(id),execution_id TEXT NOT NULL UNIQUE REFERENCES runtime_executions(id),payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_dispatch_decisions(root_execution_id TEXT PRIMARY KEY REFERENCES runtime_executions(id),outbox_id TEXT NOT NULL UNIQUE REFERENCES runtime_group_outbox(id));
     `);
+    const importColumns = this.db.prepare("PRAGMA table_info(runtime_group_outbox_imports)").all() as {
+      name: string;
+    }[];
+    this.atomic(() => {
+      if (!importColumns.some((column) => column.name === "binding_id"))
+        this.db.exec("ALTER TABLE runtime_group_outbox_imports ADD COLUMN binding_id TEXT");
+      if (!importColumns.some((column) => column.name === "publication"))
+        this.db.exec("ALTER TABLE runtime_group_outbox_imports ADD COLUMN publication TEXT");
+    });
     this.migrateDeliveryKeys();
     this.atomic(() => {
       for (const entry of this.all<GroupOutboxEntry>("SELECT payload FROM runtime_group_outbox ORDER BY rowid"))
-        if (entry.kind === "dispatch") {
+        if (entry.kind === "dispatch" && entry.publication?.state !== "rejected") {
           const rootId = entry.context.dispatchRootExecutionId ?? entry.executionId;
           const old = this.dispatchForExecution(rootId);
           if (old && old.id !== entry.id) throw new Error("Conflicting historical group dispatch decisions");
@@ -229,6 +239,28 @@ export class GroupLedger {
       "SELECT payload FROM runtime_group_messages WHERE group_id=? ORDER BY sequence",
       groupId,
     );
+  }
+  turnHistory(groupId: string, after: number, through: number, memberId: string, triggerId: string) {
+    const where =
+      "group_id=? AND sequence>? AND sequence<=? AND id<>? AND COALESCE(json_extract(payload,'$.memberId'),'')<>?";
+    const first = this.db
+      .prepare(`SELECT sequence FROM runtime_group_messages WHERE ${where} ORDER BY sequence LIMIT 1`)
+      .get(groupId, after, through, triggerId, memberId) as { sequence: number } | undefined;
+    const recent = this.db.prepare(
+      `SELECT sequence,payload FROM runtime_group_messages WHERE ${where} ORDER BY sequence DESC LIMIT 1`,
+    );
+    return {
+      first: first?.sequence,
+      recent: (function* () {
+        for (let cursor = through; cursor > after;) {
+          const row = recent.get(groupId, after, cursor, triggerId, memberId) as
+            { sequence: number; payload: string } | undefined;
+          if (!row) break;
+          yield JSON.parse(row.payload) as GroupMessage;
+          cursor = row.sequence - 1;
+        }
+      })(),
+    };
   }
   message(id: string) {
     return this.all<GroupMessage>("SELECT payload FROM runtime_group_messages WHERE id=?", id)[0];
@@ -748,87 +780,138 @@ export class GroupLedger {
       }
     });
   }
-  acknowledgeOutbox(id: string) {
+  acknowledgeOutbox(id: string, publication?: GroupPublication) {
     const entry = this.outbox(id);
     if (!entry) throw new Error("Group outbox does not exist");
-    if (!entry.acknowledged)
-      this.db
-        .prepare("UPDATE runtime_group_outbox SET acked=1,payload=? WHERE id=?")
-        .run(JSON.stringify({ ...entry, acknowledged: true }), id);
-    return { ...entry, acknowledged: true };
+    const confirmed = { ...entry, acknowledged: true, ...(publication ? { publication } : {}) };
+    this.atomic(() => {
+      if (!entry.acknowledged || (publication && !entry.publication)) {
+        this.db
+          .prepare("UPDATE runtime_group_outbox SET acked=1,payload=? WHERE id=?")
+          .run(JSON.stringify(confirmed), id);
+        if (publication?.state === "rejected" && entry.kind === "dispatch")
+          this.db.prepare("DELETE FROM runtime_group_dispatch_decisions WHERE outbox_id=?").run(id);
+      }
+    });
+    return entry.publication ? { ...entry, acknowledged: true } : confirmed;
+  }
+  private imported(id: string) {
+    return this.db
+      .prepare("SELECT request_hash, binding_id, publication FROM runtime_group_outbox_imports WHERE id=?")
+      .get(id) as { request_hash: string; binding_id: string | null; publication: string | null } | undefined;
+  }
+  outboxPublication(id: string): GroupPublication | undefined {
+    const row = this.imported(id);
+    if (!row) return;
+    if (row.publication) return JSON.parse(row.publication) as GroupPublication;
+    // Older ledgers only stored acceptance of the outbox acknowledgement.
+    return this.message(id) ? { state: "published" } : { state: "rejected", reason: "member-left" };
+  }
+  validateOutbox(entry: GroupOutboxEntry): GroupPublication {
+    const author = this.member(entry.memberId);
+    if (!author || author.groupId !== entry.groupId || entry.coordinatorId !== this.identity())
+      return { state: "rejected", reason: "source-unavailable" };
+    if (
+      author.departedAt ||
+      !entry.memberIds.length ||
+      new Set(entry.memberIds).size !== entry.memberIds.length ||
+      entry.memberIds.some(
+        (id) => id === author.id || this.member(id)?.groupId !== entry.groupId || this.member(id)?.departedAt,
+      )
+    )
+      return { state: "rejected", reason: "member-left" };
+    const trigger = this.message(entry.context.triggerMessageId);
+    if (
+      !trigger ||
+      trigger.groupId !== entry.groupId ||
+      (entry.kind === "dispatch" && (entry.context.purpose !== "router" || trigger.author !== "user"))
+    )
+      return { state: "rejected", reason: "source-unavailable" };
+    const quoted = entry.quoteMessageId && this.message(entry.quoteMessageId);
+    if (
+      entry.quoteMessageId &&
+      (!quoted || quoted.groupId !== entry.groupId || !entry.context.readableMessageIds?.includes(entry.quoteMessageId))
+    )
+      return { state: "rejected", reason: "quote-unavailable" };
+    const message = { ...this.outboxMessage(entry), sequence: Number.MAX_SAFE_INTEGER };
+    if (entry.memberIds.some((memberId) => !groupTurnFits(message, memberId)))
+      return { state: "rejected", reason: "too-large" };
+    return { state: "published" };
+  }
+  private outboxMessage(entry: GroupOutboxEntry): Omit<GroupMessage, "sequence"> {
+    const author = this.member(entry.memberId)!;
+    const trigger = this.message(entry.context.triggerMessageId)!;
+    const quoted = entry.quoteMessageId && this.message(entry.quoteMessageId);
+    return {
+      id: entry.id,
+      groupId: entry.groupId,
+      author: "member",
+      memberId: author.id,
+      authorName: this.memberName(author),
+      causeMessageId: trigger.id,
+      text:
+        entry.kind === "dispatch"
+          ? JSON.stringify({ type: "assistant-dispatch", sourceMessageId: trigger.id, text: trigger.text })
+          : (entry.text ?? ""),
+      ...(quoted
+        ? { quote: plainGroupMessage(quoted) }
+        : entry.kind === "dispatch" && trigger.quote
+          ? { quote: trigger.quote }
+          : {}),
+      mentions: [...entry.memberIds],
+      createdAt: entry.createdAt,
+    };
   }
   importOutbox(entry: GroupOutboxEntry): boolean {
     return this.atomic(() => {
-      const old = this.db.prepare("SELECT request_hash FROM runtime_group_outbox_imports WHERE id=?").get(entry.id) as
-        { request_hash: string } | undefined;
+      const old = this.imported(entry.id);
       if (old) {
-        if (old.request_hash !== entry.requestHash) throw new Error("Group outbox identity changed");
+        if (old.request_hash !== entry.requestHash || (old.binding_id && old.binding_id !== entry.bindingId))
+          throw new Error("Group outbox identity changed");
+        if (!old.binding_id && entry.bindingId)
+          this.db
+            .prepare("UPDATE runtime_group_outbox_imports SET binding_id=? WHERE id=?")
+            .run(entry.bindingId, entry.id);
         return false;
       }
-      const author = this.member(entry.memberId);
-      if (!author || author.groupId !== entry.groupId || entry.coordinatorId !== this.identity())
-        throw new Error("Group outbox owner mismatch");
-      if (entry.memberIds.some((id) => id === author.id || this.member(id)?.groupId !== entry.groupId))
-        throw new Error("Group outbox target mismatch");
-      if (author.departedAt || entry.memberIds.some((id) => this.member(id)?.departedAt)) {
-        this.db
-          .prepare(
-            "INSERT INTO runtime_group_outbox_imports(id,group_id,member_id,request_hash,acked) VALUES(?,?,?,?,0)",
-          )
-          .run(entry.id, entry.groupId, entry.memberId, entry.requestHash);
-        return false;
-      }
-      const trigger = this.message(entry.context.triggerMessageId);
-      if (
-        entry.kind === "dispatch" &&
-        (entry.context.purpose !== "router" ||
-          !trigger ||
-          trigger.author !== "user" ||
-          trigger.groupId !== entry.groupId)
-      )
-        throw new Error("Group dispatch lacks its original human trigger");
-      const deliveries = entry.memberIds.map((memberId) => ({
-        id: randomUUID(),
-        groupId: entry.groupId,
-        memberId,
-        triggerMessageId: entry.id,
-        executionId: randomUUID(),
-        state: "pending" as const,
-        source: entry.kind === "dispatch" ? ("assistant-dispatch" as const) : ("agent-mention" as const),
-        purpose: "reply" as const,
-      }));
-      this.post(
-        {
-          id: entry.id,
+      const publication = this.validateOutbox(entry);
+      if (publication.state === "published") {
+        const deliveries = entry.memberIds.map((memberId) => ({
+          id: randomUUID(),
           groupId: entry.groupId,
-          author: "member",
-          memberId: author.id,
-          authorName: this.memberName(author),
-          causeMessageId: entry.context.triggerMessageId,
-          text:
-            entry.kind === "dispatch"
-              ? JSON.stringify({ type: "assistant-dispatch", sourceMessageId: trigger!.id, text: trigger!.text })
-              : (entry.text ?? ""),
-          mentions: [...entry.memberIds],
-          createdAt: entry.createdAt,
-        },
-        deliveries,
-      );
+          memberId,
+          triggerMessageId: entry.id,
+          executionId: randomUUID(),
+          state: "pending" as const,
+          source: entry.kind === "dispatch" ? ("assistant-dispatch" as const) : ("agent-mention" as const),
+          purpose: "reply" as const,
+        }));
+        this.post(this.outboxMessage(entry), deliveries);
+      }
       this.db
-        .prepare("INSERT INTO runtime_group_outbox_imports(id,group_id,member_id,request_hash,acked) VALUES(?,?,?,?,0)")
-        .run(entry.id, entry.groupId, entry.memberId, entry.requestHash);
-      return true;
+        .prepare(
+          "INSERT INTO runtime_group_outbox_imports(id,group_id,member_id,request_hash,acked,binding_id,publication) VALUES(?,?,?,?,0,?,?)",
+        )
+        .run(
+          entry.id,
+          entry.groupId,
+          entry.memberId,
+          entry.requestHash,
+          entry.bindingId ?? null,
+          JSON.stringify(publication),
+        );
+      return publication.state === "published";
     });
   }
   acknowledgeImport(id: string) {
     this.db.prepare("UPDATE runtime_group_outbox_imports SET acked=1 WHERE id=?").run(id);
   }
-  pendingImportAcks(memberId: string) {
+  pendingImportAcks(memberId: string, bindingId: string) {
     return this.db
       .prepare(
-        "SELECT id,request_hash AS requestHash FROM runtime_group_outbox_imports WHERE member_id=? AND acked=0 ORDER BY rowid LIMIT 20",
+        "SELECT id,request_hash AS requestHash FROM runtime_group_outbox_imports WHERE member_id=? AND binding_id=? AND acked=0 ORDER BY rowid LIMIT 20",
       )
-      .all(memberId) as { id: string; requestHash: string }[];
+      .all(memberId, bindingId) as { id: string; requestHash: string }[];
   }
   workerBinding(id: string) {
     return this.all<GroupWorkerBinding>("SELECT payload FROM runtime_group_worker_bindings WHERE id=?", id)[0];

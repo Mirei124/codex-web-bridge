@@ -42,6 +42,13 @@ export interface GroupMember {
     readonly plansPaused?: boolean;
   };
 }
+export interface GroupQuote {
+  readonly messageId: string;
+  readonly sequence: number;
+  readonly authorName: string;
+  readonly text: string;
+  readonly truncated?: boolean;
+}
 export interface GroupMessage {
   readonly id: string;
   readonly groupId: string;
@@ -50,6 +57,7 @@ export interface GroupMessage {
   readonly author: "user" | "member" | "system";
   readonly authorName?: string;
   readonly authorCwd?: string;
+  readonly quote?: GroupQuote;
   readonly memberId?: string;
   readonly causeMessageId?: string;
   readonly deliveryId?: string;
@@ -69,6 +77,7 @@ export interface GroupToolContext {
   readonly groupId: string;
   readonly memberId: string;
   readonly triggerMessageId: string;
+  readonly readableMessageIds?: readonly string[];
   readonly sourceEpochId: string;
   readonly purpose: "reply" | "router";
   readonly roster: readonly {
@@ -194,6 +203,24 @@ export interface GroupWorkerDelivery {
   };
 }
 
+export type GroupPublication =
+  | { readonly state: "published" }
+  | {
+      readonly state: "rejected";
+      readonly reason: "member-left" | "source-unavailable" | "quote-unavailable" | "too-large";
+    };
+
+export function isGroupPublication(value: unknown): value is GroupPublication {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const publication = value as Record<string, unknown>;
+  if (publication.state === "published") return Object.keys(publication).length === 1;
+  return (
+    publication.state === "rejected" &&
+    Object.keys(publication).length === 2 &&
+    ["member-left", "source-unavailable", "quote-unavailable", "too-large"].includes(publication.reason as string)
+  );
+}
+
 export interface GroupOutboxEntry {
   readonly id: string;
   readonly dataId: string;
@@ -210,6 +237,8 @@ export interface GroupOutboxEntry {
   readonly memberIds: readonly string[];
   readonly requestHash: string;
   readonly acknowledged: boolean;
+  readonly publication?: GroupPublication;
+  readonly quoteMessageId?: string;
   readonly createdAt: string;
 }
 export interface GroupOutboxPage {

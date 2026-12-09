@@ -1,5 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import type { GroupWorkerBindingInput, GroupWorkerDeliveryInput } from "@cwb/runtime-core";
+import {
+  isGroupPublication,
+  type GroupPublication,
+  type GroupWorkerBindingInput,
+  type GroupWorkerDeliveryInput,
+} from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
 import type { GroupWorkerService } from "./worker.js";
@@ -17,8 +22,11 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     if (!path.startsWith("/group-workers/")) return;
     if (request.headers["x-cwb-runtime-instance"] !== instanceId)
       throw new RuntimeServiceError("群执行接口要求当前服务实例。", 409);
-    if (request.method === "POST" && path.endsWith("/ack") && request.body !== undefined)
-      throw new RuntimeServiceError("群工具确认不接受请求正文。", 400);
+    if (request.method === "POST" && path.endsWith("/ack")) {
+      if (request.body !== undefined && !isGroupPublication(request.body))
+        throw new RuntimeServiceError("群发布结果格式无效。", 400);
+      return;
+    }
     if (request.method === "POST" && request.body && typeof request.body === "object") {
       const keys =
         path === "/group-workers/bindings"
@@ -62,6 +70,7 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
   app.post<{ Params: { bindingId: string }; Body: GroupWorkerDeliveryInput }>(
     "/group-workers/bindings/:bindingId/deliveries",
     {
+      bodyLimit: 2_200_000,
       schema: {
         params,
         body: object(
@@ -92,10 +101,14 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     { schema: { params, querystring } },
     async (request) => service.outbox(request.params.bindingId, request.query.coordinatorId),
   );
-  app.post<{ Params: { bindingId: string; outboxId: string }; Querystring: { coordinatorId: string } }>(
+  app.post<{
+    Params: { bindingId: string; outboxId: string };
+    Querystring: { coordinatorId: string };
+    Body: GroupPublication | undefined;
+  }>(
     "/group-workers/bindings/:bindingId/outbox/:outboxId/ack",
     { schema: { params: object({ bindingId: id, outboxId: id }, ["bindingId", "outboxId"]), querystring } },
     async (request) =>
-      service.acknowledge(request.params.bindingId, request.query.coordinatorId, request.params.outboxId),
+      service.acknowledge(request.params.bindingId, request.query.coordinatorId, request.params.outboxId, request.body),
   );
 }

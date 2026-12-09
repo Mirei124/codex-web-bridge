@@ -20,6 +20,7 @@ export function checkToolContext(
           "memberId",
           "triggerMessageId",
           "sourceEpochId",
+          "readableMessageIds",
           "purpose",
           "roster",
           "dispatchRootExecutionId",
@@ -28,6 +29,11 @@ export function checkToolContext(
     ![value.coordinatorId, value.groupId, value.memberId, value.triggerMessageId, value.sourceEpochId].every(id) ||
     !["reply", "router"].includes(value.purpose as string) ||
     (value.dispatchRootExecutionId !== undefined && (!id(value.dispatchRootExecutionId) || !!binding)) ||
+    (value.readableMessageIds !== undefined &&
+      (!Array.isArray(value.readableMessageIds) ||
+        value.readableMessageIds.length > 513 ||
+        value.readableMessageIds.some((messageId) => !id(messageId)) ||
+        new Set(value.readableMessageIds).size !== value.readableMessageIds.length)) ||
     !Array.isArray(value.roster) ||
     value.roster.length < 1 ||
     value.roster.length > 100 ||

@@ -26,7 +26,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
       path === "/groups"
         ? ["id", "name", "members"]
         : path.endsWith("/messages")
-          ? ["id", "text", "mentions"]
+          ? ["id", "text", "mentions", "quoteMessageId"]
           : path.endsWith("/remote-members")
             ? ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId", "alias"]
             : path.endsWith("/routing")
@@ -156,7 +156,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
   app.get<{ Params: { id: string } }>("/groups/:id/snapshot", { schema: { params } }, async (request) =>
     service.snapshot(request.params.id),
   );
-  app.post<{ Params: { id: string }; Body: { id: string; text: string; mentions: string[] } }>(
+  app.post<{ Params: { id: string }; Body: { id: string; text: string; mentions: string[]; quoteMessageId?: string } }>(
     "/groups/:id/messages",
     {
       schema: {
@@ -166,6 +166,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
             id,
             text: { type: "string", minLength: 1, maxLength: 1_000_000 },
             mentions: { type: "array", maxItems: 20, uniqueItems: true, items: id },
+            quoteMessageId: id,
           },
           ["id", "text", "mentions"],
         ),

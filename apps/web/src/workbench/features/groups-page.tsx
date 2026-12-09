@@ -1,7 +1,7 @@
 import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { primaryPendingSource } from "./pending/target";
 import { AgentPauseNotice } from "./agent-pause";
-import type { Group } from "@cwb/runtime-core";
+import { plainGroupMessage, type Group, type GroupMessage } from "@cwb/runtime-core";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Badge } from "../components/ui/badge";
@@ -76,6 +76,7 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
     group,
     messageDraft,
     members,
+    staleMentions,
     modeDraft,
     stableRemote,
     locked,
@@ -97,6 +98,19 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
     lastSeen = useRef<Record<string, string | undefined>>({}),
     [newMessages, setNewMessages] = useState(false);
   const lastMessage = current?.messages.at(-1)?.id;
+  const quoted = current?.messages.find((message) => message.id === messageDraft?.quoteMessageId);
+  const excerpt = quoted && plainGroupMessage(quoted);
+  const quote = (message: GroupMessage, reply: boolean) => {
+    if (!messageDraft || messageDraft.unknown || settingsLocked) return;
+    updateMessage({
+      ...messageDraft,
+      quoteMessageId: message.id,
+      mentions:
+        reply && message.author === "member" && message.memberId && !messageDraft.mentions.includes(message.memberId)
+          ? [...messageDraft.mentions, message.memberId]
+          : messageDraft.mentions,
+    });
+  };
   const roster = [...members, ...(current?.formerMembers ?? [])];
   useLayoutEffect(() => {
     if (!active) {
@@ -378,7 +392,42 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                             .join("、")}
                         </p>
                       )}
+                      {message.quote && (
+                        <blockquote className="group-quote">
+                          <strong>
+                            {message.quote.authorName} · #{message.quote.sequence}
+                          </strong>
+                          <div>
+                            {message.quote.text}
+                            {message.quote.truncated ? "…" : ""}
+                          </div>
+                        </blockquote>
+                      )}
                       <div className="group-message-text">{original?.text ?? message.text}</div>
+                      {message.author !== "system" && (
+                        <div className="group-message-actions">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={settingsLocked || !!messageDraft.unknown}
+                            aria-label={`回复消息 #${message.sequence}`}
+                            onClick={() => quote(message, true)}
+                          >
+                            回复
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={settingsLocked || !!messageDraft.unknown}
+                            aria-label={`引用消息 #${message.sequence}`}
+                            onClick={() => quote(message, false)}
+                          >
+                            引用
+                          </Button>
+                        </div>
+                      )}
                       {message.authorCwd && <p className="field-hint">执行目录 · {message.authorCwd}</p>}
                       <ul className="group-delivery-status">
                         {current.deliveries
@@ -398,6 +447,15 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                                     )
                                   : undefined,
                               execution = local ?? remote;
+                            const waiting =
+                              delivery.state === "pending" &&
+                              (current.group.paused
+                                ? "群已暂停，恢复后继续"
+                                : member?.paused
+                                  ? "成员已暂停，恢复后继续"
+                                  : member?.remote && deviceState.states[member.remote.hostId]?.phase !== "connected"
+                                    ? "执行设备离线，重连后继续"
+                                    : undefined);
                             return (
                               <li key={delivery.id}>
                                 <span>
@@ -408,6 +466,7 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                                     ? executionLabels[execution.status]
                                     : deliveryLabels[delivery.state]}
                                 </span>
+                                {waiting && !delivery.error && <p className="field-hint">{waiting}</p>}
                                 {delivery.error &&
                                   ["pending", "unknown", "failed", "cancelled"].includes(delivery.state) && (
                                     <p className="form-error">{delivery.error}</p>
@@ -487,25 +546,53 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                       </div>
                     ))}
                   </div>
-                  {messageDraft.mentions
-                    .filter((id) => !members.some((member) => member.id === id))
-                    .map((id) => (
-                      <div key={id} role="status">
-                        原收件人已离群 · {memberName(roster.find((member) => member.id === id))}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() =>
-                            updateMessage({
-                              ...messageDraft,
-                              mentions: messageDraft.mentions.filter((memberId) => memberId !== id),
-                            })
-                          }
-                        >
-                          移除旧 @
-                        </Button>
-                      </div>
-                    ))}
+                  {staleMentions.map((id) => (
+                    <div key={id} role="status">
+                      原收件人已离群 · {memberName(roster.find((member) => member.id === id))}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() =>
+                          updateMessage({
+                            ...messageDraft,
+                            mentions: messageDraft.mentions.filter((memberId) => memberId !== id),
+                          })
+                        }
+                      >
+                        移除旧 @
+                      </Button>
+                    </div>
+                  ))}
+                  {messageDraft.quoteMessageId && (
+                    <div className="group-quote">
+                      {excerpt ? (
+                        <>
+                          <strong>
+                            引用 #{excerpt.sequence} · {excerpt.authorName}
+                          </strong>
+                          <div>
+                            {excerpt.text}
+                            {excerpt.truncated ? "…" : ""}
+                          </div>
+                        </>
+                      ) : (
+                        <strong>原引用待核对</strong>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          updateMessage({
+                            ...messageDraft,
+                            quoteMessageId: undefined,
+                          })
+                        }
+                      >
+                        移除引用
+                      </Button>
+                    </div>
+                  )}
                   <Label htmlFor="group-message-text">群消息</Label>
                   <textarea
                     id="group-message-text"
@@ -543,7 +630,10 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                     </Button>
                   </div>
                 ) : (
-                  <Button type="submit" disabled={settingsLocked || !messageDraft.text.trim()}>
+                  <Button
+                    type="submit"
+                    disabled={settingsLocked || staleMentions.length > 0 || !messageDraft.text.trim()}
+                  >
                     发送群消息
                   </Button>
                 )}

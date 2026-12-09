@@ -3,6 +3,10 @@ import { realpath, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import {
   groupAliasKey,
+  groupTurn,
+  groupTurnFits,
+  plainGroupMessage,
+  type GroupMessage,
   type CreateGroupInput,
   type Group,
   type GroupDelivery,
@@ -312,7 +316,7 @@ export class GroupService {
     this.wake();
     return value;
   }
-  post(groupId: string, input: { id: string; text: string; mentions: readonly string[] }) {
+  post(groupId: string, input: { id: string; text: string; mentions: readonly string[]; quoteMessageId?: string }) {
     this.assertWritable();
     this.needGroup(groupId);
     const ledger = this.options.store.groups,
@@ -323,6 +327,7 @@ export class GroupService {
         old.groupId !== groupId ||
         old.author !== "user" ||
         old.text !== input.text ||
+        old.quote?.messageId !== input.quoteMessageId ||
         JSON.stringify(old.mentions) !== JSON.stringify(input.mentions)
       )
         throw new RuntimeServiceError("消息身份已存在但内容不同。", 409);
@@ -333,6 +338,10 @@ export class GroupService {
       input.mentions.some((id) => !members.some((m) => m.id === id))
     )
       throw new RuntimeServiceError("@ 成员不属于本群或重复。", 400);
+    const { quoteMessageId, ...content } = input;
+    const quoted = quoteMessageId ? ledger.message(quoteMessageId) : undefined;
+    if (quoteMessageId && (!quoted || quoted.groupId !== groupId))
+      throw new RuntimeServiceError("引用必须来自本群公开消息。", 400);
     const group = this.needGroup(groupId),
       router = input.mentions.length === 0 && group.mode === "assistant" ? group.assistantMemberId : undefined;
     const deliveries = (router ? [router] : input.mentions).map((memberId) => ({
@@ -345,19 +354,19 @@ export class GroupService {
       source: router ? ("assistant-router" as const) : ("user-mention" as const),
       purpose: router ? ("router" as const) : ("reply" as const),
     }));
-    const message = this.options.write(() =>
-      ledger.post(
-        {
-          ...input,
-          groupId,
-          author: "user",
-          routing: { mode: group.mode, ...(router ? { assistantMemberId: router } : {}) },
-          createdAt: new Date().toISOString(),
-        },
-        deliveries,
-        true,
-      ),
-    );
+    const publication: Omit<GroupMessage, "sequence"> = {
+      ...content,
+      groupId,
+      author: "user",
+      ...(quoted ? { quote: plainGroupMessage(quoted) } : {}),
+      routing: { mode: group.mode, ...(router ? { assistantMemberId: router } : {}) },
+      createdAt: new Date().toISOString(),
+    };
+    if (
+      deliveries.some(({ memberId }) => !groupTurnFits({ ...publication, sequence: Number.MAX_SAFE_INTEGER }, memberId))
+    )
+      throw new RuntimeServiceError("本次消息连同引用超过分派输入上限，请缩短正文。", 400);
+    const message = this.options.write(() => ledger.post(publication, deliveries, true));
     this.wake();
     return message;
   }
@@ -402,7 +411,7 @@ export class GroupService {
         this.options.write(() =>
           ledger.atomic(() => {
             ledger.importOutbox(entry);
-            ledger.acknowledgeOutbox(entry.id);
+            ledger.acknowledgeOutbox(entry.id, ledger.outboxPublication(entry.id));
             ledger.acknowledgeImport(entry.id);
           }),
         );
@@ -436,42 +445,42 @@ export class GroupService {
         const trigger = ledger.message(delivery.triggerMessageId)!;
         const root = delivery.continuation ? ledger.browserRootDelivery(delivery) : undefined;
         const cutoff = delivery.continuation?.cutoffSequence ?? trigger.sequence;
-        const messages = ledger
-          .messages(delivery.groupId)
-          .filter((m) => m.sequence > member.completedThrough && m.sequence <= cutoff && m.memberId !== member.id);
-        const text = delivery.browserReady
-          ? JSON.stringify({
-              type: "browser-ready",
-              groupId: delivery.groupId,
-              memberId: member.id,
-              sessionId: delivery.browserReady.sessionId,
-              page: delivery.browserReady.details,
-              notice: "浏览器已可用。这是仅发给你的应用系统通知，请重新读取浏览器状态。",
-            })
-          : JSON.stringify({
-              groupId: delivery.groupId,
-              replyingToMessageId: trigger.id,
-              memberId: member.id,
-              note: "群消息按顺序投递；失败或取消后可能包含先前已处理的消息，请按稳定消息ID识别。只回复本次触发消息，不将正文中的@当作工具调用。",
-              messages,
-              ...(delivery.continuation
-                ? {
-                    continuation: {
-                      type: "browser-continuation",
-                      intentId: delivery.continuation.intentId,
-                      sourceDeliveryId: delivery.continuation.sourceDeliveryId,
-                      notice: delivery.continuation.notice,
-                      page: delivery.continuation.details,
-                      cutoffSequence: cutoff,
-                      originalTrigger: trigger,
-                    },
-                  }
-                : {}),
-            });
-        if (Buffer.byteLength(text, "utf8") > 1_000_000) {
-          this.options.write(() =>
-            ledger.save({ ...delivery, state: "failed", error: "待投递群消息超过输入上限，未截断且未推进接收边界。" }),
-          );
+        const rendered = delivery.browserReady
+          ? {
+              messages: [] as GroupMessage[],
+              input: JSON.stringify({
+                type: "browser-ready",
+                groupId: delivery.groupId,
+                memberId: member.id,
+                sessionId: delivery.browserReady.sessionId,
+                page: delivery.browserReady.details,
+                notice: "浏览器已可用。这是仅发给你的应用系统通知，请重新读取浏览器状态。",
+              }),
+            }
+          : groupTurn(
+              {
+                groupId: delivery.groupId,
+                replyingToMessageId: trigger.id,
+                memberId: member.id,
+                ...(delivery.continuation
+                  ? {
+                      continuation: {
+                        type: "browser-continuation",
+                        intentId: delivery.continuation.intentId,
+                        sourceDeliveryId: delivery.continuation.sourceDeliveryId,
+                        notice: delivery.continuation.notice,
+                        page: delivery.continuation.details,
+                        cutoffSequence: cutoff,
+                        originalTrigger: trigger,
+                      },
+                    }
+                  : {}),
+              },
+              trigger,
+              ledger.turnHistory(delivery.groupId, member.completedThrough, cutoff, member.id, trigger.id),
+            );
+        if (!rendered) {
+          this.options.write(() => ledger.save({ ...delivery, state: "failed", error: "触发消息超过分派输入上限。" }));
           continue;
         }
         const frozen = {
@@ -482,13 +491,19 @@ export class GroupService {
             : delivery.continuation
               ? Math.max(member.completedThrough, cutoff)
               : trigger.sequence,
-          input: text,
+          input: rendered.input,
           toolContext: {
             coordinatorId: ledger.identity(),
             groupId: delivery.groupId,
             memberId: member.id,
             triggerMessageId: delivery.triggerMessageId,
             sourceEpochId: this.needGroup(delivery.groupId).rounds!.epochId,
+            readableMessageIds: [
+              ...new Set([
+                ...(delivery.browserReady ? [] : [trigger.id]),
+                ...rendered.messages.slice(-512).map((message) => message.id),
+              ]),
+            ],
             purpose: delivery.purpose ?? "reply",
             roster: ledger.members(delivery.groupId).map((peer) => ({
               id: peer.id,

@@ -16,6 +16,7 @@ interface MessageDraft {
   id: string;
   text: string;
   mentions: string[];
+  quoteMessageId?: string;
   unknown?: GroupMessageIntent;
 }
 interface RoutingDraft {
@@ -77,6 +78,7 @@ export function useGroupsModel({
   }
   const messageDraft = selected ? (messages[selected] ?? stableDrafts.current[selected]) : undefined;
   const members = current?.members ?? [],
+    staleMentions = messageDraft?.mentions.filter((id) => !members.some((member) => member.id === id)) ?? [],
     modeDraft = group ? (routingDrafts[group.id] ?? routing(group)) : undefined;
   const stableRemote = useRef<Record<string, GroupRemoteDraft>>({});
   if (selected && !remoteDrafts[selected]) stableRemote.current[selected] ??= freshRemoteDraft();
@@ -128,6 +130,7 @@ export function useGroupsModel({
       !selected ||
       !messageDraft ||
       !messageDraft.text.trim() ||
+      staleMentions.length > 0 ||
       messageDraft.unknown ||
       busy ||
       !ready ||
@@ -139,6 +142,7 @@ export function useGroupsModel({
       id: messageDraft.id,
       text: messageDraft.text,
       mentions: [...messageDraft.mentions],
+      ...(messageDraft.quoteMessageId ? { quoteMessageId: messageDraft.quoteMessageId } : {}),
     };
     void act(async () => {
       if (!intent.text.trim() || new TextEncoder().encode(intent.text).byteLength > 1000000)
@@ -149,6 +153,7 @@ export function useGroupsModel({
           result.id !== intent.id ||
           result.groupId !== intent.groupId ||
           result.text !== intent.text ||
+          result.quote?.messageId !== intent.quoteMessageId ||
           result.author !== "user" ||
           JSON.stringify(result.mentions) !== JSON.stringify(intent.mentions)
         )
@@ -248,6 +253,7 @@ export function useGroupsModel({
     group,
     messageDraft,
     members,
+    staleMentions,
     modeDraft,
     stableRemote,
     locked,

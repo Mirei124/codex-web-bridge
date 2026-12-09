@@ -15,6 +15,7 @@ import { requestHash } from "../remotes/runtime-actions.js";
 import { RemoteError } from "../remotes/types.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { checkToolContext, contextHash } from "./context.js";
+import { groupActionHash } from "./publication.js";
 import { groupInputHash } from "./worker.js";
 interface Options {
   store: RuntimeStorage;
@@ -341,13 +342,14 @@ export class RemoteGroupCoordinator {
         await this.pausePlans(member);
         this.update(member, { plansPaused: true });
       }
-      for (const { id, requestHash: expectedHash } of ledger.pendingImportAcks(member.id)) {
+      for (const { id, requestHash: expectedHash } of ledger.pendingImportAcks(member.id, remote.bindingId)) {
         const acknowledged = await this.options.remotes.acknowledgeGroupOutbox(
           remote.hostId,
           remote.instanceId!,
           remote.bindingId,
           remote.coordinatorId,
           id,
+          ledger.outboxPublication(id),
         );
         this.validateAck(member, acknowledged, expectedHash);
         this.options.write(() => ledger.acknowledgeImport(id));
@@ -379,12 +381,8 @@ export class RemoteGroupCoordinator {
           entry.memberIds.some(
             (id) => typeof id !== "string" || id === member.id || !entry.context.roster.some((peer) => peer.id === id),
           ) ||
-          entry.requestHash !==
-            requestHash(
-              entry.kind === "dispatch"
-                ? { kind: entry.kind, memberIds: entry.memberIds }
-                : { kind: entry.kind, text: entry.text, memberIds: entry.memberIds },
-            ) ||
+          (entry.quoteMessageId !== undefined && (entry.kind !== "send" || typeof entry.quoteMessageId !== "string")) ||
+          entry.requestHash !== groupActionHash(entry) ||
           ![entry.id, entry.executionId, entry.requestId].every(
             (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value),
           ) ||
@@ -397,7 +395,11 @@ export class RemoteGroupCoordinator {
         const source = ledger
           .deliveries(member.groupId)
           .find((delivery) => delivery.executionId === entry.executionId && delivery.memberId === member.id);
-        if (!source || contextHash(source.toolContext) !== contextHash(entry.context))
+        if (
+          !source ||
+          (source.conversationId && source.conversationId !== member.conversationId) ||
+          contextHash(source.toolContext) !== contextHash(entry.context)
+        )
           throw new RemoteError("远端群工具缺少对应投递证明。", 502);
         this.options.write(() => ledger.importOutbox(entry));
         const acknowledged = await this.options.remotes.acknowledgeGroupOutbox(
@@ -406,6 +408,7 @@ export class RemoteGroupCoordinator {
           remote.bindingId,
           remote.coordinatorId,
           entry.id,
+          ledger.outboxPublication(entry.id),
         );
         this.validateAck(member, acknowledged, entry.requestHash);
         this.options.write(() => ledger.acknowledgeImport(entry.id));

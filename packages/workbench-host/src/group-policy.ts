@@ -63,7 +63,7 @@ export function createGroupInput(value: unknown, directories: ReadonlySet<string
   return { id: groupId(input.id), name: input.name, members };
 }
 export function groupMessageInput(value: unknown) {
-  const input = object(value, ["groupId", "id", "text", "mentions"]);
+  const input = object(value, ["groupId", "id", "text", "mentions", "quoteMessageId"]);
   if (
     typeof input.text !== "string" ||
     !input.text.trim() ||
@@ -78,6 +78,7 @@ export function groupMessageInput(value: unknown) {
     id: groupId(input.id),
     text: input.text,
     mentions: input.mentions.map(groupId),
+    ...(input.quoteMessageId !== undefined ? { quoteMessageId: groupId(input.quoteMessageId) } : {}),
   };
 }
 export function groupPauseInput(value: unknown) {

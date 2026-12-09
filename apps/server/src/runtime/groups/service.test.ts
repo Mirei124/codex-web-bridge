@@ -376,25 +376,75 @@ describe("local persistent group coordination", () => {
     expect(f.starts).toHaveLength(0);
     expect(f.store.groups.deliveries("g")[0].state).toBe("pending");
   });
-  it("does not truncate an oversized unread range or advance its completion boundary", async () => {
+  it("rejects the entire post if any target has departed and preserves an earlier accepted quoted post", async () => {
+    const f = await setup();
+    f.service.createAgent({ id: "b", engine: "codex", name: "Another" });
+    configureFixtureAgent(f.service, "b");
+    expect(
+      (
+        await f.post("/groups", {
+          id: "g",
+          name: "group",
+          members: [
+            { id: "m", agentId: "a", conversationId: "group-conv", cwd: f.dir },
+            { id: "n", agentId: "b", conversationId: "group-n", cwd: f.dir },
+          ],
+        })
+      ).statusCode,
+    ).toBe(201);
+    expect((await f.post("/groups", { id: "other-group", name: "Other", members: [] })).statusCode).toBe(201);
+    expect(
+      (await f.post("/groups/other-group/messages", { id: "foreign", text: "other group only", mentions: [] }))
+        .statusCode,
+    ).toBe(200);
+    await f.service.groups.pause("g", 1, true);
+    await f.message("original", []);
+    const accepted = { id: "accepted", text: "follow-up", mentions: ["m", "n"], quoteMessageId: "original" };
+    expect((await f.post("/groups/g/messages", { ...accepted, quoteMessageId: "foreign" })).statusCode).toBe(400);
+    const receipt = await f.post("/groups/g/messages", accepted);
+    expect(receipt.statusCode, receipt.body).toBe(200);
+    expect(receipt.json().quote).toMatchObject({ messageId: "original", text: "text-original" });
+    expect(
+      (
+        await f.post("/groups/g/membership", {
+          action: "remove",
+          memberId: "n",
+          expectedRevision: f.store.groups.group("g")!.revision,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const rejected = await f.post("/groups/g/messages", { ...accepted, id: "rejected" });
+    expect(rejected.statusCode).toBe(400);
+    expect(f.store.groups.message("rejected")).toBeUndefined();
+    expect(f.store.groups.deliveries("g")).toMatchObject([
+      { triggerMessageId: "accepted", memberId: "m", state: "pending" },
+      { triggerMessageId: "accepted", memberId: "n", state: "cancelled" },
+    ]);
+    expect((await f.post("/groups/g/messages", accepted)).json()).toEqual(receipt.json());
+  });
+  it("preserves complete recent background and the trigger within the input budget without advancing the cursor", async () => {
     const f = await setup();
     await f.create();
     expect(
       (await f.post("/groups/g/messages", { id: "large-background", text: "x".repeat(600_000), mentions: [] }))
         .statusCode,
     ).toBe(200);
+    expect((await f.message("recent-background", [])).statusCode).toBe(200);
     expect(
       (await f.post("/groups/g/messages", { id: "large-trigger", text: "y".repeat(600_000), mentions: ["m"] }))
         .statusCode,
     ).toBe(200);
     f.service.groups.tick();
     await flush();
-    expect(f.store.groups.deliveries("g")[0]).toMatchObject({
-      state: "failed",
-      error: expect.stringContaining("未截断"),
-    });
+    const delivery = f.store.groups.deliveries("g")[0];
+    expect(delivery.state).toBe("active");
+    const input = f.starts[0].request.execution.input;
+    const turn = JSON.parse(input);
+    expect(Buffer.byteLength(input)).toBeLessThanOrEqual(1_000_000);
+    expect(turn.messages.map((message: { id: string }) => message.id)).toEqual(["recent-background", "large-trigger"]);
+    expect(turn.messages.at(-1).text).toBe("y".repeat(600_000));
+    expect(turn.omitted.through).toBe(f.store.groups.message("large-background")?.sequence);
     expect(f.store.groups.member("m")?.completedThrough).toBe(0);
-    expect(f.starts).toHaveLength(0);
   });
   it("refuses a new group member for an archived Agent while continuing established group dispatch", async () => {
     const f = await setup();
@@ -885,8 +935,17 @@ describe("local persistent group coordination", () => {
     expect((await rpc("initialize", { protocolVersion: "2099-01-01" })).body.result.protocolVersion).toBe("2025-11-25");
     const action = {
       name: "send_to_members",
-      arguments: { requestId: "stable", text: "please check", memberIds: ["other"] },
+      arguments: { requestId: "stable", text: "please check", memberIds: ["other"], quoteMessageId: "source" },
     };
+    await f.message("later-unread", []);
+    expect(
+      (
+        await rpc("tools/call", {
+          ...action,
+          arguments: { ...action.arguments, quoteMessageId: "later-unread" },
+        })
+      ).body.result.isError,
+    ).toBe(true);
     expect((await rpc("tools/call", action)).body.result.isError).toBe(false);
     expect((await rpc("tools/call", action)).body.result.isError).toBe(false);
     expect(
@@ -897,7 +956,22 @@ describe("local persistent group coordination", () => {
       (await rpc("tools/call", { ...action, arguments: { ...action.arguments, requestId: "second" } })).body.result
         .isError,
     ).toBe(false);
-    expect(f.store.groups.pendingOutbox()).toHaveLength(2);
+    expect(f.store.groups.pendingOutbox()).toHaveLength(0);
+    const publications = f.store.groups.messages("g").filter((message) => message.text === "please check");
+    expect(publications).toHaveLength(2);
+    for (const message of publications) {
+      expect(
+        f.store.groups.deliveries("g").filter((delivery) => delivery.triggerMessageId === message.id),
+      ).toMatchObject([{ memberId: "other" }]);
+    }
+    expect(
+      (
+        await rpc("tools/call", {
+          name: "receipt",
+          arguments: { requestId: "stable" },
+        })
+      ).body.result.content[0].text,
+    ).toContain('"status":"published"');
     const unauthorized = await fetch(server.url, {
       method: "POST",
       headers: { ...server.headers, Origin: "https://example.com" },
@@ -974,7 +1048,7 @@ describe("local persistent group coordination", () => {
     const ack = vi
       .spyOn(f.service.remotes, "acknowledgeGroupOutbox")
       .mockRejectedValueOnce(new RemoteError("lost ACK", 502))
-      .mockResolvedValue({ ...entry, acknowledged: true });
+      .mockResolvedValue({ ...entry, acknowledged: true, publication: { state: "published" } });
     await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, true);
     f.service.groups.tick();
     await flush();
@@ -986,6 +1060,7 @@ describe("local persistent group coordination", () => {
     await flush();
     await flush();
     expect(ack.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(ack.mock.calls.every((call) => call[5]?.state === "published")).toBe(true);
     expect(f.store.groups.messages("g").filter((m) => m.id === entry.id)).toHaveLength(1);
     expect(f.store.groups.member(member.id)?.remote?.outboxError).toBeUndefined();
     await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, false);

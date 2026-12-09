@@ -20,6 +20,7 @@ export * from "./resource-imports.js";
 
 export * from "./remote-contracts.js";
 export * from "./group-contracts.js";
+export * from "./group-publication.js";
 export * from "./browser-contracts.js";
 
 export * from "./browser-ipc.js";

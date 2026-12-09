@@ -91,6 +91,57 @@ function setup(initial: string | null = "g", onBrowser?: (agentId: string) => vo
   render(<View />);
   return { bridge, groups, workspace, client, onDevices };
 }
+it("quotes a departed member without swallowing the draft or retargeting the reply", async () => {
+  const f = setup();
+  f.groups.g = {
+    ...f.groups.g,
+    formerMembers: [{ ...f.groups.g.members[0], id: "departed", alias: "原成员", departedAt: "2026-12-09T00:00:00Z" }],
+    messages: [
+      {
+        id: "original",
+        groupId: "g",
+        sequence: 1,
+        author: "member",
+        memberId: "departed",
+        authorName: "原成员",
+        text: "保留这句",
+        mentions: [],
+        createdAt: "2026-12-09T00:00:00Z",
+      },
+    ],
+  };
+  await f.client.reload("g");
+  fireEvent.click(await screen.findByRole("button", { name: "回复消息 #1" }));
+  const textbox = screen.getByRole("textbox", { name: "群消息" });
+  fireEvent.change(textbox, { target: { value: "我的回复" } });
+  expect(screen.getByRole("button", { name: "发送群消息" })).toBeDisabled();
+  expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "移除旧 @" }));
+  f.bridge.postGroupMessage.mockRejectedValueOnce(new Error("回执丢失"));
+  fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));
+  const check = await screen.findByRole("button", { name: "核对原消息" });
+  const intent = f.bridge.postGroupMessage.mock.calls[0][0];
+  expect(intent).toMatchObject({ text: "我的回复", mentions: [], quoteMessageId: "original" });
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      ...f.groups.g.messages,
+      {
+        id: intent.id,
+        groupId: "g",
+        sequence: 2,
+        author: "user",
+        text: intent.text,
+        mentions: intent.mentions,
+        quote: { messageId: "original", sequence: 1, authorName: "原成员", text: "保留这句" },
+        createdAt: "2026-12-09T00:00:00Z",
+      },
+    ],
+  };
+  fireEvent.click(check);
+  await screen.findByText("已找到原消息，没有重新发送。");
+  expect(f.bridge.postGroupMessage).toHaveBeenCalledOnce();
+});
 it("uses explicit checkbox member IDs, ignores textual @ and IME confirmation, and recovers unknown messages by read proof only", async () => {
   const f = setup();
   await screen.findByRole("heading", { name: "设计群" });

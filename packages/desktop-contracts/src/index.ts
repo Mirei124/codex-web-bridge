@@ -150,7 +150,13 @@ export interface DesktopBridge
     input: import("@cwb/runtime-core").GroupMembershipChange & { groupId: string },
   ): Promise<GroupSnapshot>;
   createGroup(input: CreateGroupInput): Promise<GroupSnapshot>;
-  postGroupMessage(input: { groupId: string; id: string; text: string; mentions: string[] }): Promise<GroupMessage>;
+  postGroupMessage(input: {
+    groupId: string;
+    id: string;
+    text: string;
+    mentions: string[];
+    quoteMessageId?: string;
+  }): Promise<GroupMessage>;
   setGroupPaused(input: { groupId: string; expectedRevision: number; paused: boolean }): Promise<Group>;
   continueGroup(input: { groupId: string; expectedRevision: number }): Promise<Group>;
   configureGroupRouting(input: {
