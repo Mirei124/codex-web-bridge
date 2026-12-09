@@ -5,6 +5,7 @@ import { LocalMcpHttp, type LocalMcpScope, type LocalMcpResult } from "../local-
 import { RuntimeServiceError } from "../service-errors.js";
 import { KnowledgePathOccupied } from "../knowledge-files.js";
 import type { KnowledgeService } from "../knowledge-service.js";
+import { canWriteKnowledgeFromMessage } from "./authorization.js";
 import { KnowledgeProposals } from "./proposals.js";
 import { runKnowledgeWriteTool, writeTools } from "./agent-write.js";
 import { runKnowledgeTool, tools, KnowledgeToolError } from "./agent-search.js";
@@ -173,7 +174,7 @@ export class KnowledgeTools {
         : runKnowledgeWriteTool(name, args, this.options.knowledge, {
             conversation,
             writer: { actor: "agent", agentId: scope.agentId },
-            allowWrite: execution.humanMessage === true && !!execution.input.trim(),
+            allowWrite: canWriteKnowledgeFromMessage(this.options.store, execution),
             propose: (input) => this.proposals.create(execution, input),
             status: (requestId) => this.proposals.status(execution, requestId),
           }));

@@ -78,6 +78,7 @@ it("atomically starts with Server defaults and receipt never reinterprets or rep
   const receipt = response.json();
   expect(receipt).toMatchObject({
     state: "accepted",
+    execution: { humanMessage: true },
     intent: input,
     resolved: { agentId: "a", cwd: join(f.root, "workspace"), title: "中文 首条消息" },
   });

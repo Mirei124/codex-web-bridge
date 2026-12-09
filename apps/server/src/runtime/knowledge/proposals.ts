@@ -9,6 +9,7 @@ import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeServiceError } from "../service-errors.js";
 import { contentHash } from "../markdown-files.js";
 import type { KnowledgeService } from "../knowledge-service.js";
+import { canWriteKnowledgeFromMessage } from "./authorization.js";
 import { KnowledgeToolError } from "./agent-search.js";
 import type { SharedKnowledgeProposal } from "./agent-write.js";
 
@@ -109,7 +110,7 @@ export class KnowledgeProposals {
     if (
       !proposal ||
       !execution ||
-      !execution.humanMessage ||
+      !canWriteKnowledgeFromMessage(this.options.store, execution) ||
       proposal.attempt !== input.attempt ||
       proposal.nativeTurnId !== input.nativeTurnId ||
       execution.attempts !== proposal.attempt ||

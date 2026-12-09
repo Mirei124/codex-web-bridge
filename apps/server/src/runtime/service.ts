@@ -548,7 +548,7 @@ export class RuntimeService {
           input: run.action.payload.input as string,
         };
         const previous = this.store.execution(run.executionId);
-        if (!previous) this.submit(request);
+        if (!previous) this.enqueueConversationMessage(request, "cron");
         else {
           if (
             previous.attempts !== 0 ||
@@ -561,7 +561,12 @@ export class RuntimeService {
             !["failed", "cancelled"].includes(this.runtime.getExecution(previous.id).status)
           )
             throw new RuntimeServiceError("未开始执行仍在收尾，请稍后核对");
-          this.commit(() => this.store.resumeCronExecution({ ...previous, status: "queued", error: undefined }, run));
+          this.commit(() =>
+            this.store.resumeCronExecution(
+              { ...previous, humanMessage: undefined, status: "queued", error: undefined },
+              run,
+            ),
+          );
           if (this.liveIds.has(previous.id)) this.runtime.resumeUnstarted(previous.id);
           else {
             this.liveIds.add(previous.id);
@@ -1606,6 +1611,9 @@ export class RuntimeService {
     return admitted;
   }
   submit(request: ConversationMessageInput): StoredExecution {
+    return this.enqueueConversationMessage(request, "user");
+  }
+  private enqueueConversationMessage(request: ConversationMessageInput, source: "user" | "cron"): StoredExecution {
     this.assertWritable();
     if (this.store.browsers.humanSessions().some((s) => s.handoff?.executionId === request.id))
       throw new RuntimeServiceError("该执行身份已为浏览器就绪通知保留。", 409);
@@ -1629,7 +1637,7 @@ export class RuntimeService {
     if (this.store.execution(request.id)) throw new RuntimeServiceError("Execution already exists");
     const execution: StoredExecution = {
       ...request,
-      humanMessage: true,
+      humanMessage: source === "user" ? true : undefined,
       agentId: conversation.agentId,
       status: "queued",
       attempts: 0,

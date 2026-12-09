@@ -449,3 +449,81 @@ it.each(["primary", "worker"] as const)(
     expect(f.service.knowledge.read("pinned").text).toBe("# Confirmed shared");
   },
 );
+
+it("keeps a Cron-triggered execution read-only even if an old stored run is marked as a human message", async () => {
+  let config: Extract<NativeMcpServer, { transport: "http" }> | undefined;
+  let finish!: () => void;
+  const f = await fixture({
+    adapterFactory: (callbacks) => ({
+      id: "codex",
+      capabilities: {
+        changeDirectoryInSession: false,
+        insertAtToolBoundary: false,
+        releaseExecutionWhileWaiting: false,
+      },
+      start(request) {
+        const server = callbacks.prepareLaunch!(request).mcpServers?.[knowledgeMcpName];
+        if (server?.transport === "http") config = server;
+        return {
+          completion: new Promise<{ output: string }>((resolve) => {
+            finish = () => resolve({ output: "done" });
+          }),
+          cancel: async () => finish(),
+        };
+      },
+      respondApproval: async () => {},
+      respondUserInput: async () => {},
+    }),
+  });
+  await prepare(f);
+  const token = "cron-knowledge-test-token-at-least-thirty-two-chars";
+  const app = buildRuntimeApi({ service: f.service, token });
+  cleanup.push(() => app.close());
+  const post = (url: string, payload: object) =>
+    app.inject({ method: "POST", url, payload, headers: { authorization: `Bearer ${token}` } });
+  const task = {
+    id: "plan",
+    name: "Cron knowledge",
+    expression: "0 9 * * *",
+    action: { type: "agent.message", payload: { conversationId: "c", input: "请写入知识库。" } },
+  };
+  expect((await post("/cron/plans", task)).statusCode).toBe(201);
+  f.service.cron.start();
+  const triggered = await post("/cron/plans/plan/run", { requestId: "start-cron-knowledge" });
+  expect(triggered.statusCode).toBeLessThan(300);
+  const { executionId, id } = triggered.json();
+  await vi.waitFor(() => expect(config).toBeDefined());
+  expect(f.store.execution(executionId)?.humanMessage).toBeUndefined();
+  const duplicate = await post("/cron/plans/plan/run", { requestId: "start-cron-knowledge" });
+  expect(duplicate.json()).toMatchObject({ id, executionId });
+
+  let rpcId = 0;
+  const rpc = async (method: string, params: unknown) => {
+    const response = await fetch(config!.url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...config!.headers },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.error).toBeUndefined();
+    return body.result;
+  };
+  await rpc("initialize", {
+    protocolVersion: "2025-11-25",
+    capabilities: {},
+    clientInfo: { name: "test", version: "1" },
+  });
+  const read = await rpc("tools/call", { name: "read", arguments: { path: "pinned.md", startLine: 2, endLine: 2 } });
+  expect(JSON.parse(read.content[0].text).lines[0].text).toBe("Protocol Token");
+  const attemptWrite = () =>
+    rpc("tools/call", {
+      name: "write",
+      arguments: { action: "create", path: "denied.md", text: "# Must not create", intent: "explicit" },
+    });
+  expect(await attemptWrite()).toMatchObject({ isError: true });
+  f.store.saveExecution({ ...f.store.execution(executionId)!, humanMessage: true });
+  expect(await attemptWrite()).toMatchObject({ isError: true });
+  expect(() => f.service.knowledge.read("denied")).toThrow();
+  finish();
+});
