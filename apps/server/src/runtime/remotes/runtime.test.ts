@@ -2134,3 +2134,62 @@ it("dispatches project membership CAS only to the bound Worker and preserves its
   expect(removed.result).not.toHaveProperty("projectId");
   expect(f.store.conversation("moving")).toMatchObject({ cwd: worktree, projectRevision: 2 });
 });
+
+it("uses Worker history and trash through the remote mutation receipt boundary", async () => {
+  const f = await setup();
+  const local = await f.manager.runtimeKnowledgeList(f.hostId, f.instanceId);
+  await writeFile(join(local.root, "远端旧笔记.md"), "# Worker history\nunique-note");
+  const current = await f.manager.runtimeKnowledgeDocument(f.hostId, f.instanceId, "远端旧笔记");
+  const { default: Fastify } = await import("fastify");
+  const { registerRemoteApi } = await import("./api.js");
+  const proxy = Fastify();
+  registerRemoteApi(proxy, f.manager, randomUUID());
+  cleanup.push(() => proxy.close());
+  const url = `/remote-hosts/${f.hostId}/runtime/knowledge/history`;
+  const read = (command: object, instanceId = f.instanceId) =>
+    proxy.inject({ method: "POST", url: url + "/read", payload: { instanceId, command } });
+  const mutate = (command: object, requestId = randomUUID()) =>
+    proxy.inject({ method: "POST", url, payload: { instanceId: f.instanceId, requestId, command } });
+  const key = current.historyKey;
+  expect((await read({ action: "history", key })).json().history).toMatchObject([
+    { version: current.version, actor: "external" },
+  ]);
+  expect((await read({ action: "version", key, version: current.version })).json().version.text).toContain(
+    "unique-note",
+  );
+  const deletion = { action: "delete", key, expectedVersion: current.version };
+  expect((await read(deletion)).statusCode).toBe(400);
+  expect((await read({ action: "trash" }, randomUUID())).statusCode).toBe(409);
+  const deletionId = randomUUID();
+  expect((await mutate(deletion, deletionId)).json().operation.state).toBe("accepted");
+  expect((await mutate(deletion, deletionId)).json().operation.state).toBe("accepted");
+  expect((await read({ action: "trash" })).json().trash).toMatchObject([{ key, deletedBy: "user" }]);
+  await writeFile(join(local.root, "远端旧笔记.md"), "# Occupied");
+  expect(
+    (
+      await mutate({
+        action: "restore",
+        key,
+        expectedVersion: current.version,
+        version: current.version,
+      })
+    ).json().operation,
+  ).toMatchObject({
+    state: "rejected",
+    statusCode: 409,
+    error: "目标路径已占用，请另选路径。",
+  });
+  expect(await readFile(join(local.root, "远端旧笔记.md"), "utf8")).toBe("# Occupied");
+  const restored = (
+    await mutate({
+      action: "restore",
+      key,
+      expectedVersion: current.version,
+      version: current.version,
+      destination: "已恢复/新版",
+    })
+  ).json();
+  expect(restored.operation.state).toBe("accepted");
+  expect(restored.result.document).toMatchObject({ historyKey: key, id: "已恢复/新版", text: current.text });
+  expect(await readFile(join(local.root, "已恢复", "新版.md"), "utf8")).toBe(current.text);
+});

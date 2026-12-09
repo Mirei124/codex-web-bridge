@@ -127,6 +127,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     chooseDirectory: (...args) => unwrap(wire.chooseDirectory(...args)),
     knowledgeList: (...args) => unwrap(wire.knowledgeList(...args)),
     pinKnowledgeDocument: (...args) => unwrap(wire.pinKnowledgeDocument(...args)),
+    knowledgeHistory: (...args) => unwrap(wire.knowledgeHistory(...args)),
     knowledgeDocument: (...args) => unwrap(wire.knowledgeDocument(...args)),
     createKnowledgeDocument: (...args) => unwrap(wire.createKnowledgeDocument(...args)),
     saveKnowledgeDocument: (...args) => unwrap(wire.saveKnowledgeDocument(...args)),

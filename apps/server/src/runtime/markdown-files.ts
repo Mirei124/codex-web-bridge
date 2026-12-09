@@ -63,6 +63,7 @@ export function saveMarkdown(
   expectedHash: string | null,
   text: string,
   validateDirectory: () => void = () => {},
+  publicationProof?: string,
 ): { text: string; hash: string } {
   if (Buffer.byteLength(text, "utf8") > documentLimit) throw new Error("Markdown document exceeds the size limit");
   const directory = dirname(path);
@@ -90,6 +91,7 @@ export function saveMarkdown(
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;
+    if (publicationProof) linkSync(temporary, publicationProof);
     check();
     if (expectedHash === null) {
       try {

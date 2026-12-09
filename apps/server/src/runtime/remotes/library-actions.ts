@@ -9,6 +9,8 @@ import {
   isNewKnowledgeDocumentId,
   knowledgeDocumentRoute,
   isKnowledgePinUpdate,
+  isKnowledgeHistoryRequest,
+  isKnowledgeHistoryRead,
   sameKnowledgePins,
 } from "@cwb/runtime-core";
 import { record, uuid, RemoteError } from "./types.js";
@@ -39,6 +41,7 @@ export const libraryActions = new Set<RemoteAction>([
   "createKnowledge",
   "saveKnowledge",
   "pinKnowledge",
+  "knowledgeHistory",
 ]);
 export function libraryAction(
   action: RemoteAction,
@@ -162,6 +165,12 @@ export function libraryAction(
     const v = object(input, ["expectedRevision", "resourceIds"]);
     return { path: `/agents/${encodeURIComponent(target())}/resources`, body: v, target: target() };
   }
+  if (action === "knowledgeHistory") {
+    const { command } = object(input, ["command"]);
+    if (!isKnowledgeHistoryRequest(command) || isKnowledgeHistoryRead(command) || !("key" in command))
+      throw new RemoteError("知识库历史操作无效。", 400);
+    return { path: "/knowledge/history", body: { ...command }, target: command.key };
+  }
   if (action === "pinKnowledge") {
     const { pins } = object(input, ["pins"]);
     if (!isKnowledgePinUpdate(pins)) throw new RemoteError("知识库固定范围无效。", 400);
@@ -212,6 +221,19 @@ export function libraryResult(action: RemoteAction, target: string, value: unkno
     return v;
   }
   if (action === "selectAgentResources") return selectionReply(value, target);
+  if (action === "knowledgeHistory") {
+    const { command } = object(input, ["command"]);
+    if (!isKnowledgeHistoryRequest(command)) throw Error("Invalid history receipt");
+    const reply = object(value, ["document"]);
+    if (command.action === "move" || command.action === "restore") {
+      if (!record(reply.document) || !isKnowledgeDocumentId(reply.document.id)) throw Error("Invalid document receipt");
+      const document = documentReply(reply.document, command.destination ?? reply.document.id);
+      if (document.historyKey !== target || !document.version) throw Error("Invalid document history identity");
+      return { document };
+    }
+    if (Object.keys(reply).length) throw Error("Unexpected history receipt");
+    return {};
+  }
   if (action === "pinKnowledge") {
     const result = knowledgePinsReply(value, target);
     const { pins } = object(input, ["pins"]);

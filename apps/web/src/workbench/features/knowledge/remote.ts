@@ -1,6 +1,6 @@
 import { randomId } from "../../random-id";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
-import type { RemoteMutationResult } from "@cwb/runtime-core";
+import { isKnowledgeHistoryRead, type RemoteMutationResult } from "@cwb/runtime-core";
 import { DevicesClient } from "../devices/client";
 import { KnowledgeClient, type KnowledgeBridge } from "./client";
 /** Device-global documents use the existing drafts/CAS without local catalogs or SSE. */
@@ -17,6 +17,13 @@ export class RemoteKnowledgeAdapter {
     this.target = { ...target };
     this.owner = devices.sources.owner;
     const bridge: KnowledgeBridge = {
+      knowledgeHistory: (command) =>
+        isKnowledgeHistoryRead(command)
+          ? this.read(() => devices.bridge.remoteKnowledgeHistory({ ...this.target, command }))
+          : this.mutate(
+              (requestId) => devices.bridge.mutateRemoteKnowledgeHistory({ ...this.target, requestId, command }),
+              "knowledgeHistory",
+            ),
       knowledgeList: (query) => this.read(() => devices.bridge.remoteKnowledgeList({ ...this.target, ...query })),
       knowledgeDocument: (documentId) =>
         this.read(() => devices.bridge.remoteKnowledgeDocument({ ...this.target, documentId })),
@@ -56,7 +63,7 @@ export class RemoteKnowledgeAdapter {
   }
   private async mutate<T>(
     call: (requestId: string) => Promise<RemoteMutationResult<T>>,
-    action?: "pinKnowledge",
+    action?: "pinKnowledge" | "knowledgeHistory",
   ): Promise<T> {
     const generation = this.generation;
     this.check(generation);

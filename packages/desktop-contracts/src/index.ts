@@ -1,3 +1,4 @@
+import type { KnowledgeHistoryRequest, KnowledgeHistoryResult } from "@cwb/runtime-core";
 import type { LocalServerBridge } from "./local-server.js";
 export * from "./local-server.js";
 export { workbenchOperations } from "./operations.js";
@@ -240,6 +241,7 @@ export interface DesktopBridge
   state(): Promise<DesktopState>;
   snapshot(): Promise<RuntimeSnapshot>;
   knowledgeList(input?: KnowledgeListInput): Promise<KnowledgeList>;
+  knowledgeHistory(input: KnowledgeHistoryRequest): Promise<KnowledgeHistoryResult>;
   knowledgeDocument(id: string): Promise<KnowledgeDocument>;
   pinKnowledgeDocument(input: KnowledgePinUpdate): Promise<KnowledgePins & { id: string }>;
   createKnowledgeDocument(input: { id: string; text: string }): Promise<KnowledgeDocument>;

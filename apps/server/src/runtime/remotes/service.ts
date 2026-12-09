@@ -1,3 +1,5 @@
+import { isKnowledgeHistoryRequest, isKnowledgeHistoryRead } from "@cwb/runtime-core";
+import { knowledgeHistoryReply } from "./library-replies.js";
 import { RemoteConversationImages } from "../conversation-images/remote-service.js";
 import { RemoteConversationOptions } from "./conversation-options.js";
 import { isExecutionPreferencesReceipt } from "@cwb/runtime-core";
@@ -1077,6 +1079,19 @@ export class RemoteHostService {
       "file",
     );
   }
+  runtimeKnowledgeHistory(hostId: string, instanceId: string, input: unknown) {
+    if (!isKnowledgeHistoryRequest(input) || !isKnowledgeHistoryRead(input))
+      throw new RemoteError("知识库历史读取请求无效。", 400);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      "/knowledge/history",
+      (value) => knowledgeHistoryReply(value, input),
+      "POST",
+      input,
+      "file",
+    );
+  }
   runtimeKnowledgeDocument(hostId: string, instanceId: string, id: string) {
     if (!isKnowledgeDocumentId(id)) throw new RemoteError("文档路径无效。", 400);
     return this.readRuntime(
@@ -1740,11 +1755,20 @@ export class RemoteHostService {
             });
           }
           const known = result.response.status >= 400 && result.response.status < 500;
+          const occupied =
+            action === "knowledgeHistory" &&
+            result.response.status === 409 &&
+            record(result.value) &&
+            result.value.code === "KNOWLEDGE_PATH_OCCUPIED";
           return {
             operation: this.store.finishRuntime(
               requestId,
               known ? "rejected" : "unknown",
-              known ? "远端请求被明确拒绝，请核对目标与输入。" : "远端请求结果未确认，请读取状态核对；不会自动重发。",
+              occupied
+                ? "目标路径已占用，请另选路径。"
+                : known
+                  ? "远端请求被明确拒绝，请核对目标与输入。"
+                  : "远端请求结果未确认，请读取状态核对；不会自动重发。",
               undefined,
               ([
                 "startConversation",

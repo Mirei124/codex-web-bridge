@@ -630,6 +630,15 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       );
     },
   );
+  app.post<{ Params: { id: string }; Body: unknown }>(
+    "/remote-hosts/:id/runtime/knowledge/history/read",
+    { schema: { params } },
+    async (request) => {
+      const input = body(request.body, ["instanceId", "command"]);
+      if (!uuid(input.instanceId)) throw new RemoteError("实例无效。", 400);
+      return remotes.runtimeKnowledgeHistory(request.params.id, input.instanceId, input.command);
+    },
+  );
   const mutations = [
     ["/resources/mcp-imports/confirm", "confirmMcpImport", ["source", "previewId"]],
     ["/cron/plans", "createCronPlan", ["plan"]],
@@ -664,6 +673,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     ["/agents/:agentId/resources", "selectAgentResources", ["expectedRevision", "resourceIds"], "agentId"],
     ["/knowledge/documents", "createKnowledge", ["document"]],
     ["/knowledge/pins", "pinKnowledge", ["pins"]],
+    ["/knowledge/history", "knowledgeHistory", ["command"]],
     ["/knowledge/documents/:documentId", "saveKnowledge", ["document"], "documentId"],
     ["/projects", "createProject", ["project"]],
     ["/projects/:projectId", "updateProject", ["patch"], "projectId"],

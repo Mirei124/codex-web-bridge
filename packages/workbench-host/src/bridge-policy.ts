@@ -1,3 +1,4 @@
+import { isKnowledgeHistoryRequest } from "@cwb/runtime-core";
 import { conversationMessageFields, validConversationImages, validKnowledgeReferences } from "@cwb/runtime-core";
 import {
   isKnowledgeDocumentId,
@@ -467,4 +468,9 @@ export function engineImportReceiptInput(value: unknown) {
     previewId: engineConfigurationId(input.previewId),
     ...(input.configurationId === undefined ? {} : { configurationId: engineConfigurationId(input.configurationId) }),
   };
+}
+
+export function knowledgeHistoryInput(input: unknown) {
+  if (!isKnowledgeHistoryRequest(input)) throw Object.assign(Error("知识库历史操作无效。"), { statusCode: 400 });
+  return input;
 }

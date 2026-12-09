@@ -448,6 +448,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
       limit: input?.limit ?? 50,
       hasMore: false,
     })),
+    knowledgeHistory: vi.fn<DesktopBridge["knowledgeHistory"]>(async () => ({})),
     pinKnowledgeDocument: vi.fn<DesktopBridge["pinKnowledgeDocument"]>(async ({ expectedRevision, ...pins }) => ({
       ...pins,
       revision: expectedRevision + 1,

@@ -14,7 +14,8 @@ import {
   type KnowledgeList,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
-import { KnowledgeFiles } from "./knowledge-files.js";
+import { KnowledgeHistory } from "./knowledge/history.js";
+import { KnowledgeFiles, KnowledgePathOccupied } from "./knowledge-files.js";
 import { contentHash, documentLimit, MarkdownConflict } from "./markdown-files.js";
 import { RuntimeServiceError } from "./service-errors.js";
 interface Options {
@@ -25,9 +26,13 @@ interface Options {
 }
 export class KnowledgeService {
   private readonly files: KnowledgeFiles;
+  private readonly history: KnowledgeHistory;
   private readonly recoveryErrors = new Map<string, string>();
   constructor(private readonly options: Options) {
     this.files = new KnowledgeFiles(options.directory);
+    this.history = new KnowledgeHistory(options.store, this.files, (operation) =>
+      options.write(() => options.store.knowledgeTransaction(operation)),
+    );
     this.recover();
   }
   async list(query = "", offset = 0, limit = 50, folder?: string, conversationId?: string): Promise<KnowledgeList> {
@@ -42,11 +47,12 @@ export class KnowledgeService {
       limit > 100
     )
       throw new RuntimeServiceError("Invalid knowledge search bounds", 400);
-    if (conversationId !== undefined) return this.conversationDocuments(conversationId, query, offset, limit);
     this.recover();
+    this.history.scanKnown();
+    if (conversationId !== undefined) return this.conversationDocuments(conversationId, query, offset, limit);
     let result: KnowledgeList;
     try {
-      result = await this.files.list(query, offset, limit, folder);
+      result = await this.files.list(query, offset, limit, folder, (doc) => this.history.observe(doc, "external"));
     } catch (error) {
       throw this.fileError(error);
     }
@@ -95,8 +101,9 @@ export class KnowledgeService {
     this.options.assertWritable();
     if (!isKnowledgePinUpdate(input)) throw new RuntimeServiceError("知识库固定范围无效。", 400);
     const { id, expectedRevision, projectIds, agentIds, global } = input;
+    let document: KnowledgeDocument;
     try {
-      this.files.read(id);
+      document = this.read(id);
     } catch (error) {
       throw this.fileError(error);
     }
@@ -116,23 +123,38 @@ export class KnowledgeService {
       global,
     };
     if (sameKnowledgePins(current, pins)) return { id, ...current };
-    const saved = this.options.write(() => store.saveKnowledgePins(id, expectedRevision, pins));
+    const saved = this.options.write(() =>
+      store.knowledgeTransaction(() => {
+        const result = store.saveKnowledgePins(id, expectedRevision, pins);
+        if (result) this.history.observe(document, "user");
+        return result;
+      }),
+    );
     if (!saved) throw new RuntimeServiceError("固定范围已变化，请核对后重试。", 409);
     return { id, ...pins };
   }
   readSavedText(id: string): string {
-    return this.files.read(id).text;
-  }
-  read(id: string): KnowledgeDocument {
-    this.validateId(id);
     let document: KnowledgeDocument;
     try {
       document = this.files.read(id);
     } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") this.history.missing(id);
+      throw error;
+    }
+    return this.history.observe(document, "external").text;
+  }
+  read(id: string): KnowledgeDocument {
+    this.validateId(id);
+    this.history.recover();
+    let document: KnowledgeDocument;
+    try {
+      document = this.files.read(id);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") this.history.missing(id);
       throw this.fileError(error);
     }
-    this.reconcile(id, document.hash);
-    return { ...document, pins: this.options.store.knowledgeDocumentPins(id) ?? emptyKnowledgePins };
+    this.reconcile(id, document.hash, document);
+    return this.history.observe(document, "external");
   }
   create(id: string, text: string): KnowledgeDocument {
     this.options.assertWritable();
@@ -180,11 +202,17 @@ export class KnowledgeService {
       this.recoveryErrors.set(id, error instanceof Error ? error.message : "文件保存未确认");
       throw new RuntimeServiceError("保存结果未确认，请重新读取文档核对。", 502);
     }
-    this.options.write(() => this.options.store.finishKnowledgeWrite({ ...intent, state: "applied" }));
+    const saved = this.options.write(() =>
+      this.options.store.knowledgeTransaction(() => {
+        this.options.store.finishKnowledgeWrite({ ...intent, state: "applied" });
+        return this.history.observe(result, "user");
+      }),
+    );
     this.recoveryErrors.delete(id);
-    return { ...result, pins: this.options.store.knowledgeDocumentPins(id) ?? emptyKnowledgePins };
+    return saved;
   }
   private recover(): void {
+    this.history.recover();
     const ids = new Set(
       this.options.store
         .knowledgeWrites()
@@ -192,27 +220,40 @@ export class KnowledgeService {
         .map((item) => item.documentId),
     );
     for (const id of ids) {
-      let hash: string | null;
+      let document: KnowledgeDocument | undefined;
       try {
-        hash = this.files.read(id).hash;
+        document = this.files.read(id);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") hash = null;
-        else {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
           this.recoveryErrors.set(id, error instanceof Error ? error.message : "文档不可读取");
           continue;
         }
       }
-      this.reconcile(id, hash);
+      this.reconcile(id, document?.hash ?? null, document);
     }
   }
-  private reconcile(id: string, hash: string | null): void {
+  private reconcile(id: string, hash: string | null, document?: KnowledgeDocument): void {
     for (const pending of this.options.store
       .knowledgeWrites()
       .filter((item) => item.documentId === id && item.state === "pending")) {
       const state = hash === pending.afterHash ? "applied" : hash === pending.beforeHash ? "not_applied" : "conflict";
-      this.options.write(() => this.options.store.finishKnowledgeWrite({ ...pending, state }));
+      this.options.write(() =>
+        this.options.store.knowledgeTransaction(() => {
+          this.options.store.finishKnowledgeWrite({ ...pending, state });
+          if (state === "applied" && document) this.history.observe(document, "user");
+        }),
+      );
     }
     this.recoveryErrors.delete(id);
+  }
+  historyCommand(input: unknown) {
+    try {
+      return this.history.command(input, () => this.options.assertWritable());
+    } catch (error) {
+      if (error instanceof RuntimeServiceError || error instanceof KnowledgePathOccupied) throw error;
+      if (error instanceof MarkdownConflict) throw new RuntimeServiceError(error.message, 409);
+      throw this.fileError(error);
+    }
   }
   private validateId(id: string) {
     if (!isKnowledgeDocumentId(id)) throw new RuntimeServiceError("Invalid knowledge document ID", 400);

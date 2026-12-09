@@ -1,3 +1,4 @@
+import type { KnowledgeHistoryRequest, KnowledgeHistoryResult, KnowledgeVersionInfo } from "@cwb/runtime-core";
 import { createHash } from "node:crypto";
 import type {
   SkillResourceSummary,
@@ -110,6 +111,11 @@ export function documentReply(value: unknown, documentId: string): KnowledgeDocu
     hash: digest,
     text: body,
     ...(isKnowledgePins(v.pins) ? { pins: v.pins } : {}),
+    ...(v.historyKey === undefined && v.version === undefined
+      ? {}
+      : uuid(v.historyKey) && uuid(v.version)
+        ? { historyKey: v.historyKey, version: v.version }
+        : fail()),
   };
 }
 export function knowledgeReply(value: unknown): KnowledgeList {
@@ -146,4 +152,37 @@ export function knowledgeReply(value: unknown): KnowledgeList {
       return { name: text(d.name), error: text(d.error, 16384) };
     }),
   };
+}
+
+export function knowledgeHistoryReply(value: unknown, request: KnowledgeHistoryRequest): KnowledgeHistoryResult {
+  const info = (input: unknown): KnowledgeVersionInfo => {
+    const v = obj(input);
+    if (!uuid(v.version) || !isKnowledgePins(v.pins) || (v.actor !== "user" && v.actor !== "external")) return fail();
+    return {
+      version: v.version,
+      pins: v.pins,
+      id: documentPath(v.id),
+      hash: hash(v.hash),
+      actor: v.actor,
+      at: num(v.at),
+    };
+  };
+  const v = obj(value);
+  if (request.action === "trash")
+    return {
+      trash: list(v.trash, (entry) => {
+        const t = obj(entry);
+        if (!uuid(t.key) || (t.deletedBy !== "external" && t.deletedBy !== "user")) return fail();
+        return { key: t.key, deletedBy: t.deletedBy, deletedAt: num(t.deletedAt), last: info(t.last) };
+      }),
+    };
+  if (request.action === "history") return { history: list(v.history, info) };
+  if (request.action === "version") {
+    const version = info(v.version);
+    const body = text(obj(v.version).text, 1000000);
+    if (version.version !== request.version || hash(version.hash) !== createHash("sha256").update(body).digest("hex"))
+      return fail();
+    return { version: { ...version, text: body } };
+  }
+  return fail();
 }

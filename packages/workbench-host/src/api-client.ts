@@ -1,9 +1,8 @@
-import { knowledgeDocumentRoute } from "@cwb/runtime-core";
-import { ConversationOptionsApiClient } from "./conversation-options-api-client.js";
+import { KnowledgeApiClient } from "./knowledge-api-client.js";
 import type { Agent, Conversation, StoredExecution } from "@cwb/runtime-core";
 import type { DesktopBridge, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
 /** Fixed service methods shared by trusted hosts; callers cannot supply arbitrary endpoint paths. */
-export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
+export abstract class WorkbenchApiClient extends KnowledgeApiClient {
   protected callBrowserControl<T>(_path: string, _body?: unknown): Promise<T> {
     return Promise.reject(Object.assign(Error("浏览器人工操作仅允许可信同机 Electron 宿主。"), { statusCode: 403 }));
   }
@@ -301,23 +300,6 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
       `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/agents/${encodeURIComponent(input.agentId)}/resources?${query}`,
     );
   }
-  remoteKnowledgeList(
-    input: Parameters<DesktopBridge["remoteKnowledgeList"]>[0],
-  ): ReturnType<DesktopBridge["remoteKnowledgeList"]> {
-    const query = new URLSearchParams({ instanceId: input.instanceId });
-    for (const key of ["query", "offset", "limit", "folder", "conversationId"] as const)
-      if (input[key] !== undefined) query.set(key, String(input[key]));
-    return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/knowledge/documents?${query}`);
-  }
-  remoteKnowledgeDocument(
-    input: Parameters<DesktopBridge["remoteKnowledgeDocument"]>[0],
-  ): ReturnType<DesktopBridge["remoteKnowledgeDocument"]> {
-    const query = new URLSearchParams({ instanceId: input.instanceId });
-    return this.call(
-      "GET",
-      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime${knowledgeDocumentRoute(input.documentId, query)}`,
-    );
-  }
   selectRemoteSkillDirectory(
     input: Parameters<DesktopBridge["selectRemoteSkillDirectory"]>[0],
   ): ReturnType<DesktopBridge["selectRemoteSkillDirectory"]> {
@@ -393,28 +375,6 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     return this.call(
       "POST",
       `/remote-hosts/${encodeURIComponent(hostId)}/runtime/agents/${encodeURIComponent(agentId)}/resources`,
-      body,
-    );
-  }
-  pinRemoteKnowledge(
-    input: Parameters<DesktopBridge["pinRemoteKnowledge"]>[0],
-  ): ReturnType<DesktopBridge["pinRemoteKnowledge"]> {
-    const { hostId, ...body } = input;
-    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/knowledge/pins`, body);
-  }
-  createRemoteKnowledge(
-    input: Parameters<DesktopBridge["createRemoteKnowledge"]>[0],
-  ): ReturnType<DesktopBridge["createRemoteKnowledge"]> {
-    const { hostId, ...body } = input;
-    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/knowledge/documents`, body);
-  }
-  saveRemoteKnowledge(
-    input: Parameters<DesktopBridge["saveRemoteKnowledge"]>[0],
-  ): ReturnType<DesktopBridge["saveRemoteKnowledge"]> {
-    const { hostId, documentId, ...body } = input;
-    return this.call(
-      "POST",
-      `/remote-hosts/${encodeURIComponent(hostId)}/runtime${knowledgeDocumentRoute(documentId)}`,
       body,
     );
   }
@@ -994,36 +954,6 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
   }
   async deleteCronPlan(id: string): Promise<void> {
     await this.call("DELETE", `/cron/plans/${encodeURIComponent(id)}`);
-  }
-  knowledgeList(input: Parameters<DesktopBridge["knowledgeList"]>[0] = {}): ReturnType<DesktopBridge["knowledgeList"]> {
-    const query = new URLSearchParams();
-    if (input?.folder !== undefined) query.set("folder", input.folder);
-    if (input?.conversationId !== undefined) query.set("conversationId", input.conversationId);
-    if (input?.query !== undefined) query.set("query", input.query);
-    if (input?.offset !== undefined) query.set("offset", String(input.offset));
-    if (input?.limit !== undefined) query.set("limit", String(input.limit));
-    return this.call("GET", `/knowledge/documents?${query}`);
-  }
-  pinKnowledgeDocument(
-    input: Parameters<DesktopBridge["pinKnowledgeDocument"]>[0],
-  ): ReturnType<DesktopBridge["pinKnowledgeDocument"]> {
-    return this.call("POST", "/knowledge/pins", input);
-  }
-  knowledgeDocument(id: string): ReturnType<DesktopBridge["knowledgeDocument"]> {
-    return this.call("GET", knowledgeDocumentRoute(id));
-  }
-  createKnowledgeDocument(
-    input: Parameters<DesktopBridge["createKnowledgeDocument"]>[0],
-  ): ReturnType<DesktopBridge["createKnowledgeDocument"]> {
-    return this.call("POST", "/knowledge/documents", input);
-  }
-  saveKnowledgeDocument(
-    input: Parameters<DesktopBridge["saveKnowledgeDocument"]>[0],
-  ): ReturnType<DesktopBridge["saveKnowledgeDocument"]> {
-    return this.call("POST", knowledgeDocumentRoute(input.id), {
-      expectedHash: input.expectedHash,
-      text: input.text,
-    });
   }
   agentDocuments(agentId: string): ReturnType<DesktopBridge["agentDocuments"]> {
     return this.call("GET", `/agents/${encodeURIComponent(agentId)}/documents`);

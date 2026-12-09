@@ -9,6 +9,7 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
 import { KnowledgePinControls, type KnowledgePinTargets } from "./knowledge/pin-controls";
+import { KnowledgeHistoryPanel } from "./knowledge/history-panel";
 import { KnowledgeClient, type KnowledgeDraft } from "./knowledge/client";
 export interface KnowledgeReferenceTargets {
   conversations: readonly Conversation[];
@@ -35,6 +36,7 @@ export function KnowledgePage({
   const Heading = headingLevel === 1 ? "h1" : "h2",
     Subheading = headingLevel === 1 ? "h2" : "h3";
   const queryId = useId();
+  const [trash, showTrash] = useState(false);
   const state = useSyncExternalStore(client.subscribe, client.getState);
   useEffect(() => {
     if (!ready) return;
@@ -61,10 +63,22 @@ export function KnowledgePage({
           <Heading>{deviceLabel ? `${deviceLabel}的知识库` : "知识库"}</Heading>
           <p>{deviceLabel ? "此设备独立保存的Markdown文档，不自动同步。" : "当前执行设备的全局知识库"}</p>
         </div>
-        <Button type="button" disabled={!ready} onClick={() => client.createDraft()}>
-          新建文档
-        </Button>
+        <div className="knowledge-view-actions">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!ready}
+            onClick={() => showTrash(!trash)}
+            aria-expanded={trash}
+          >
+            回收站
+          </Button>
+          <Button type="button" disabled={!ready} onClick={() => client.createDraft()}>
+            新建文档
+          </Button>
+        </div>
       </header>
+      {trash && <KnowledgeHistoryPanel client={client} ready={ready} close={() => showTrash(false)} />}
       <div className="knowledge-layout">
         <aside className="knowledge-library" aria-label="知识库文档列表">
           <search>
@@ -303,6 +317,8 @@ function KnowledgeEditor({
   const markdownId = useId();
   const latestId = useId();
   const [choosingReference, chooseReference] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const known = draft.latest ?? draft.base;
   const preview = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const text = draft.mode === "read" ? (draft.latest?.text ?? draft.base?.text ?? draft.text) : draft.text;
@@ -354,6 +370,29 @@ function KnowledgeEditor({
           </Button>
         </div>
       </header>
+      {known?.historyKey && known.version && (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-expanded={showHistory}
+            disabled={!ready || dirty || loading || !!draft.submitted}
+            onClick={() => setShowHistory(!showHistory)}
+          >
+            版本与管理
+          </Button>
+          {showHistory && !dirty && (
+            <KnowledgeHistoryPanel
+              key={known.historyKey}
+              client={client}
+              ready={ready && !loading}
+              current={{ key: known.historyKey, version: known.version, id: known.id }}
+              close={() => setShowHistory(false)}
+            />
+          )}
+        </>
+      )}
       {pins && pinTargets && (
         <KnowledgePinControls documentId={draft.id} pins={pins} targets={pinTargets} client={client} ready={ready} />
       )}

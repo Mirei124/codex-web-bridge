@@ -4,6 +4,8 @@ import {
   knowledgeFolder,
   isKnowledgePins,
   sameKnowledgePins,
+  isKnowledgeHistoryRead,
+  type KnowledgeHistoryRequest,
   type KnowledgeDocument,
   type KnowledgeList,
   type KnowledgePins,
@@ -12,7 +14,12 @@ import {
 import { errorMessage } from "../../client";
 export type KnowledgeBridge = Pick<
   DesktopBridge,
-  "knowledgeList" | "knowledgeDocument" | "saveKnowledgeDocument" | "createKnowledgeDocument" | "pinKnowledgeDocument"
+  | "knowledgeHistory"
+  | "knowledgeList"
+  | "knowledgeDocument"
+  | "saveKnowledgeDocument"
+  | "createKnowledgeDocument"
+  | "pinKnowledgeDocument"
 >;
 const knownRejection = (error: unknown) =>
   !!error &&
@@ -64,6 +71,8 @@ export class KnowledgeClient {
   private listGeneration = 0;
   private lifecycle = 0;
   private loads = new Map<string, number>();
+  private readonly unknownHistory = new Map<string, "history" | "trash">();
+  private trashKeys = new Set<string>();
   constructor(private readonly bridge: KnowledgeBridge) {}
   getState = () => this.state;
   subscribe = (listener: () => void) => {
@@ -170,6 +179,64 @@ export class KnowledgeClient {
         notice: undefined,
       });
   }
+  async history(input: KnowledgeHistoryRequest) {
+    const lifecycle = this.lifecycle;
+    const editing = !isKnowledgeHistoryRead(input) && "key" in input;
+    const key = "key" in input ? input.key : undefined;
+    if (editing && key && this.unknownHistory.has(key)) throw Error("上次操作结果未确认，请先读取版本或回收站核对。");
+    let result;
+    try {
+      result = await this.bridge.knowledgeHistory(input);
+    } catch (error) {
+      if (
+        editing &&
+        key &&
+        !knownRejection(error) &&
+        !(error && typeof error === "object" && "beforeDispatch" in error && error.beforeDispatch)
+      )
+        this.unknownHistory.set(
+          key,
+          input.action === "delete" || input.action === "purge" || this.trashKeys.has(key) ? "trash" : "history",
+        );
+      throw error;
+    }
+    if (input.action === "history") {
+      this.unknownHistory.delete(input.key);
+      const selected = this.selected();
+      if (selected?.base?.historyKey === input.key) await this.load(selected.id);
+    }
+    if (input.action === "trash") {
+      this.trashKeys = new Set(result.trash?.map(({ key }) => key));
+      for (const [pending, source] of this.unknownHistory) if (source === "trash") this.unknownHistory.delete(pending);
+    }
+    if (!isKnowledgeHistoryRead(input) && this.active && lifecycle === this.lifecycle) {
+      const document = result.document;
+      const previous =
+        "key" in input
+          ? [...this.state.drafts.values()].find((draft) => draft.base?.historyKey === input.key)
+          : undefined;
+      if (input.action === "delete" || document) {
+        const drafts = new Map(this.state.drafts);
+        if (previous?.base && previous.text === previous.base.text && !previous.submitted) drafts.delete(previous.id);
+        const existing = document && drafts.get(document.id);
+        if (document && !existing)
+          drafts.set(document.id, {
+            id: document.id,
+            base: document,
+            text: document.text,
+            saving: false,
+            mode: "read",
+          });
+        if (document) {
+          this.openFolder(knowledgeFolder(document.id));
+          this.set({ drafts, selectedId: document.id, documentError: undefined });
+          if (existing) void this.load(document.id);
+        } else this.set({ drafts, selectedId: undefined, documentError: undefined });
+      }
+      await this.refresh();
+    }
+    return result;
+  }
   async savePins(input: KnowledgePinUpdate) {
     const { id, ...pins } = await this.bridge.pinKnowledgeDocument(input);
     if (
@@ -180,6 +247,7 @@ export class KnowledgeClient {
     )
       throw Error("固定关系回执不一致，请重新读取。");
     this.rememberPins(id, pins);
+    if (this.state.selectedId === id) await this.load(id);
     return pins;
   }
   async readPins(id: string) {
@@ -304,7 +372,8 @@ export class KnowledgeClient {
           error: undefined,
           notice: afterSave ? "已读取并确认保存内容" : draft.notice,
         });
-      else if (document.hash === draft.base?.hash) this.put({ ...draft, ...cleared, latest: undefined });
+      else if (document.hash === draft.base?.hash)
+        this.put({ ...draft, ...cleared, base: document, latest: undefined });
       else if (draft.base && draft.text === draft.base.text)
         this.put({ ...draft, ...cleared, base: document, text: document.text, latest: undefined });
       else this.put({ ...draft, ...cleared, latest: document });

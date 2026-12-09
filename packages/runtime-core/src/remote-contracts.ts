@@ -73,6 +73,7 @@ export type RemoteAction =
   | "createKnowledge"
   | "saveKnowledge"
   | "pinKnowledge"
+  | "knowledgeHistory"
   | "createGroupBinding"
   | "deliverGroup"
   | "createProject"

@@ -1,6 +1,6 @@
-import { lstatSync } from "node:fs";
+import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, renameSync, unlinkSync } from "node:fs";
 import { opendir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import {
   firstKnowledgeMatch,
@@ -12,7 +12,7 @@ import {
   type KnowledgePinSource,
   type KnowledgeSummary,
 } from "@cwb/runtime-core";
-import { ensurePrivateDirectory, readMarkdown, saveMarkdown } from "./markdown-files.js";
+import { ensurePrivateDirectory, MarkdownConflict, readMarkdown, saveMarkdown } from "./markdown-files.js";
 
 export function knowledgeTitle(text: string): string {
   return /^#[ \t]+(.+)$/m.exec(text)?.[1].trim().slice(0, 160) || "未命名文档";
@@ -42,23 +42,32 @@ function summary(document: KnowledgeDocument, needle: string): KnowledgeSummary 
 const orderDocuments = (a: KnowledgeSummary, b: KnowledgeSummary) =>
   a.title.localeCompare(b.title, "zh-CN") || a.id.localeCompare(b.id);
 
+export class KnowledgePathOccupied extends MarkdownConflict {}
+
 export class KnowledgeFiles {
   constructor(readonly root: string) {}
 
-  private folder(path: string) {
+  private folder(path: string, create = false) {
     if (!isKnowledgeFolder(path)) throw new Error("Invalid knowledge folder");
     ensurePrivateDirectory(this.root);
     let directory = this.root;
     for (const part of path ? path.split("/") : []) {
       directory = join(directory, part);
+      if (create) {
+        try {
+          mkdirSync(directory, { mode: 0o700 });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        }
+      }
       if (!lstatSync(directory).isDirectory()) throw new Error("知识库目录必须是真实目录，不能是符号链接。");
     }
     return directory;
   }
 
-  private path(id: string) {
+  private path(id: string, createParent = false) {
     if (!isKnowledgeDocumentId(id)) throw new Error("Invalid knowledge document ID");
-    this.folder(knowledgeFolder(id));
+    this.folder(knowledgeFolder(id), createParent);
     return join(this.root, `${id}.md`);
   }
 
@@ -68,10 +77,114 @@ export class KnowledgeFiles {
     return { id, path, ...content, title: knowledgeTitle(content.text) };
   }
 
-  save(id: string, expectedHash: string | null, text: string): KnowledgeDocument {
-    const path = this.path(id);
-    const content = saveMarkdown(path, expectedHash, text, () => this.folder(knowledgeFolder(id)));
+  save(id: string, expectedHash: string | null, text: string, proofId?: string): KnowledgeDocument {
+    const path = this.path(id, expectedHash === null);
+    const proof = proofId ? this.proofPath(proofId) : undefined;
+    const content = saveMarkdown(path, expectedHash, text, () => this.folder(knowledgeFolder(id)), proof);
     return { id, path, ...content, title: knowledgeTitle(content.text) };
+  }
+
+  exists(id: string) {
+    try {
+      lstatSync(this.path(id));
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+      throw error;
+    }
+  }
+
+  assertVacant(id: string) {
+    if (this.exists(id)) throw new KnowledgePathOccupied("目标路径已占用，请另选路径。");
+  }
+
+  hold<T>(id: string, hash: string, backupId: string, operation: () => T): T {
+    const source = this.path(id);
+    const folder = dirname(source);
+    if (readMarkdown(source).hash !== hash) throw new MarkdownConflict("原文档已变化，请重新读取。");
+    // If the process stops before metadata commits, the original remains available as a Markdown recovery copy.
+    const backup = this.path(backupId);
+    const reserve = openSync(backup, "wx", 0o600);
+    closeSync(reserve);
+    try {
+      renameSync(source, backup);
+    } catch (error) {
+      unlinkSync(backup);
+      throw error;
+    }
+    const syncDirectory = () => {
+      if (process.platform === "win32") return;
+      const fd = openSync(folder, "r");
+      try {
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+    };
+    let result: T;
+    try {
+      syncDirectory();
+      if (readMarkdown(backup).hash !== hash) throw new MarkdownConflict("原文档已变化，请重新读取。");
+      result = operation();
+    } catch (error) {
+      // Never replace an external file that appeared at the original path during the operation.
+      try {
+        linkSync(backup, source);
+        unlinkSync(backup);
+        syncDirectory();
+      } catch {
+        /* Keep the recovery copy if the original path cannot safely be recreated. */
+      }
+      throw error;
+    }
+    try {
+      if (readMarkdown(backup).hash === hash) {
+        unlinkSync(backup);
+        syncDirectory();
+      }
+    } catch {
+      /* The committed operation remains valid. Any surviving copy is still readable Markdown. */
+    }
+    return result;
+  }
+
+  identity(id: string) {
+    const file = lstatSync(this.path(id), { bigint: true });
+    return `${file.dev}:${file.ino}`;
+  }
+
+  private proofPath(id: string) {
+    this.folder(knowledgeFolder(id));
+    return join(this.root, id);
+  }
+
+  ownsPublication(id: string, proofId: string) {
+    try {
+      const proof = lstatSync(this.proofPath(proofId), { bigint: true });
+      const document = lstatSync(this.path(id), { bigint: true });
+      return proof.isFile() && document.isFile() && proof.dev === document.dev && proof.ino === document.ino;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  }
+
+  releaseProof(proofId: string) {
+    try {
+      unlinkSync(this.proofPath(proofId));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+
+  releaseBackup(id: string, hash: string, restoreTo?: string) {
+    const backup = this.path(id);
+    if (readMarkdown(backup).hash !== hash) return;
+    if (restoreTo) {
+      // Preserve an existing file even when an external process raced the read.
+      linkSync(backup, this.path(restoreTo, true));
+    }
+    unlinkSync(backup);
   }
 
   async listPinned(
@@ -139,7 +252,13 @@ export class KnowledgeFiles {
     }
   }
 
-  async list(query: string, offset: number, limit: number, folder?: string): Promise<KnowledgeList> {
+  async list(
+    query: string,
+    offset: number,
+    limit: number,
+    folder?: string,
+    observed?: (doc: KnowledgeDocument) => void,
+  ): Promise<KnowledgeList> {
     const needle = query.trim();
     const matches: KnowledgeSummary[] = [];
     const diagnostics: KnowledgeList["diagnostics"] = [];
@@ -151,6 +270,7 @@ export class KnowledgeFiles {
       else if (needle || folder === undefined || folder === knowledgeFolder(entry.id)) {
         try {
           const document = this.read(entry.id);
+          observed?.(document);
           total++;
           const found = summary(document, needle);
           if (found) matches.push(found);

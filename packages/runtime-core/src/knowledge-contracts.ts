@@ -54,6 +54,8 @@ export interface KnowledgeSummary {
 export interface KnowledgeDocument extends Omit<KnowledgeSummary, "excerpt"> {
   readonly text: string;
   readonly pins?: KnowledgePins;
+  readonly historyKey?: string;
+  readonly version?: string;
 }
 export interface KnowledgeDiagnostic {
   readonly name: string;
@@ -151,3 +153,84 @@ export function sameKnowledgePins(left: KnowledgePinSelection, right: KnowledgeP
     sameScope(left.agentIds, right.agentIds)
   );
 }
+
+export interface KnowledgeVersionInfo {
+  readonly version: string;
+  readonly id: string;
+  readonly hash: string;
+  readonly pins: KnowledgePins;
+  readonly actor: "user" | "external";
+  readonly at: number;
+}
+
+export interface KnowledgeVersion extends KnowledgeVersionInfo {
+  readonly text: string;
+}
+
+export interface KnowledgeTrashEntry {
+  readonly key: string;
+  readonly last: KnowledgeVersionInfo;
+  readonly deletedAt: number;
+  readonly deletedBy: KnowledgeVersionInfo["actor"];
+}
+
+export type KnowledgeHistoryRequest =
+  | { action: "history"; key: string }
+  | { action: "version"; key: string; version: string }
+  | { action: "trash" }
+  | { action: "move"; key: string; expectedVersion: string; destination: string }
+  | { action: "delete"; key: string; expectedVersion: string }
+  | { action: "restore"; key: string; expectedVersion: string; version: string; destination?: string; pins?: boolean }
+  | { action: "purge"; key: string; expectedVersion: string }
+  | { action: "clear"; key: string; versions: string[] };
+
+export interface KnowledgeHistoryResult {
+  readonly history?: KnowledgeVersionInfo[];
+  readonly version?: KnowledgeVersion;
+  readonly trash?: KnowledgeTrashEntry[];
+  readonly document?: KnowledgeDocument;
+}
+
+const historyKey = (value: unknown): value is string => typeof value === "string" && uuidFileStem.test(value);
+export function isKnowledgeHistoryRequest(value: unknown): value is KnowledgeHistoryRequest {
+  if (!knowledgeRecord(value)) return false;
+  const keys = (...allowed: string[]) => Object.keys(value).every((key) => key === "action" || allowed.includes(key));
+  if (value.action === "trash") return keys();
+  if (!historyKey(value.key)) return false;
+  switch (value.action) {
+    case "history":
+      return keys("key");
+    case "version":
+      return keys("key", "version") && historyKey(value.version);
+    case "clear":
+      return (
+        keys("key", "versions") &&
+        Array.isArray(value.versions) &&
+        value.versions.length > 0 &&
+        value.versions.length <= 100 &&
+        value.versions.every(historyKey)
+      );
+    case "delete":
+    case "purge":
+      return keys("key", "expectedVersion") && historyKey(value.expectedVersion);
+    case "move":
+      return (
+        keys("key", "expectedVersion", "destination") &&
+        historyKey(value.expectedVersion) &&
+        isKnowledgeDocumentId(value.destination)
+      );
+    case "restore":
+      return (
+        keys("key", "expectedVersion", "version", "destination", "pins") &&
+        historyKey(value.expectedVersion) &&
+        historyKey(value.version) &&
+        (value.destination === undefined || isKnowledgeDocumentId(value.destination)) &&
+        (value.pins === undefined || typeof value.pins === "boolean")
+      );
+    default:
+      return false;
+  }
+}
+
+export const isKnowledgeHistoryRead = (value: KnowledgeHistoryRequest) =>
+  value.action === "history" || value.action === "version" || value.action === "trash";

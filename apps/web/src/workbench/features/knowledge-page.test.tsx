@@ -257,3 +257,67 @@ describe("device knowledge workbench", () => {
     );
   });
 });
+
+it("restores the selected version from the real primary knowledge entry with body-only defaults", async () => {
+  const { bridge } = makeBridge();
+  const key = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const base = {
+    id: "note",
+    title: "Current note",
+    text: "# Current note",
+    path: "/tmp/note.md",
+    hash: "b".repeat(64),
+    historyKey: key,
+    version: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  };
+  const version = {
+    id: "old",
+    version: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    hash: "c".repeat(64),
+    pins: emptyKnowledgePins,
+    actor: "user" as const,
+    at: 1,
+    text: "# Older note",
+  };
+  let current = base;
+  bridge.knowledgeList.mockImplementation(async () => ({
+    root: "/tmp",
+    documents: [{ ...current, excerpt: current.text }],
+    query: "",
+    diagnostics: [],
+    total: 1,
+    matched: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+  }));
+  bridge.knowledgeDocument.mockImplementation(async () => current);
+  bridge.knowledgeHistory.mockImplementation(async (input) => {
+    if (input.action === "history") return { history: [version] };
+    if (input.action === "version") return { version };
+    if (input.action === "restore") {
+      current = { ...base, title: "Older note", text: version.text, hash: version.hash };
+      return { document: current };
+    }
+    return {};
+  });
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "知识库" }));
+  fireEvent.click(await screen.findByRole("button", { name: "版本与管理" }));
+  fireEvent.click(screen.getByRole("button", { name: "读取版本" }));
+  fireEvent.click(await screen.findByRole("button", { name: "查看版本" }));
+  expect(await screen.findByDisplayValue("# Older note")).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: "同时恢复该版本的路径" })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "同时恢复该版本的固定范围" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "恢复此版本" }));
+  await waitFor(() =>
+    expect(bridge.knowledgeHistory).toHaveBeenLastCalledWith({
+      action: "restore",
+      key,
+      expectedVersion: base.version,
+      version: version.version,
+      pins: false,
+    }),
+  );
+  expect(await within(screen.getByRole("region", { name: "文档预览" })).findByText("Older note")).toBeVisible();
+});

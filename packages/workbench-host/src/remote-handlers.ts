@@ -146,6 +146,12 @@ export function registerRemoteHandlers(
   handle("workbench:remote-knowledge-list", (value) =>
     host.remoteKnowledgeList(remoteLibraryInput(value, "remoteKnowledgeList")),
   );
+  handle("workbench:remote-knowledge-history", (value) =>
+    host.remoteKnowledgeHistory(remoteLibraryInput(value, "remoteKnowledgeHistory")),
+  );
+  handle("workbench:mutate-remote-knowledge-history", (value) =>
+    host.mutateRemoteKnowledgeHistory(remoteLibraryInput(value, "mutateRemoteKnowledgeHistory")),
+  );
   handle("workbench:remote-knowledge-document", (value) =>
     host.remoteKnowledgeDocument(remoteLibraryInput(value, "remoteKnowledgeDocument")),
   );

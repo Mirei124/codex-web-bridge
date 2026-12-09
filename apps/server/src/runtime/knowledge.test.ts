@@ -306,7 +306,11 @@ describe("device-global knowledge", () => {
           agentDataDirectory: join(directory, "agents"),
           knowledgeDirectory: root,
         });
-        expect(restarted.knowledge.read(id).text).toBe(actual);
+        const observed = restarted.knowledge.read(id);
+        expect(observed.text).toBe(actual);
+        expect(reader.knowledgeHistory.versions(observed.historyKey!)[0]).toMatchObject({
+          actor: kind === "third" ? "external" : "user",
+        });
         expect(reader.knowledgeWrites().find((item) => item.id === "pending")?.state).toBe(
           kind === "before" ? "not_applied" : kind === "after" ? "applied" : "conflict",
         );
@@ -336,3 +340,160 @@ describe("device-global knowledge", () => {
     expect(starts).not.toHaveBeenCalled();
   });
 });
+
+it("retains version identity through moves and restores selected history without overwriting an occupied path", async () => {
+  const { get, post, root, service } = await setup();
+  const history = (command: object) => post("/knowledge/history", command);
+  const read = async (id: string) => (await get(`/knowledge/document?documentId=${encodeURIComponent(id)}`)).json();
+  await mkdir(root, { recursive: true });
+  const original = "原笔记 1.2";
+  await writeFile(join(root, original + ".md"), "# Legacy\noriginal");
+  const first = await read(original);
+  const key = first.historyKey;
+  expect((await history({ action: "history", key })).json().history).toMatchObject([
+    { actor: "external", version: first.version },
+  ]);
+  service.createAgent({ id: "a", engine: "codex" });
+  await post("/knowledge/pins", { id: original, expectedRevision: 0, agentIds: ["a"], projectIds: [], global: false });
+  await post("/knowledge/pins", { id: original, expectedRevision: 1, agentIds: ["a"], projectIds: [], global: false });
+  expect((await history({ action: "history", key })).json().history).toHaveLength(2);
+  const save = (
+    await post(`/knowledge/document?documentId=${encodeURIComponent(original)}`, {
+      expectedHash: first.hash,
+      text: "# Edit\nchanged",
+    })
+  ).json();
+  const moved = (
+    await history({ action: "move", key, expectedVersion: save.version, destination: "资料/ 新路径" })
+  ).json().document;
+  expect(moved).toMatchObject({
+    historyKey: key,
+    text: "# Edit\nchanged",
+    id: "资料/ 新路径",
+    pins: { agentIds: ["a"] },
+  });
+  expect((await get(`/knowledge/document?documentId=${encodeURIComponent(original)}`)).statusCode).toBe(404);
+  const restored = (
+    await history({
+      action: "restore",
+      key,
+      expectedVersion: moved.version,
+      version: first.version,
+    })
+  ).json().document;
+  expect(restored).toMatchObject({ historyKey: key, id: moved.id, pins: { agentIds: ["a"] }, text: first.text });
+  expect(restored.version).not.toBe(first.version);
+  const reverted = (
+    await history({
+      action: "restore",
+      key,
+      expectedVersion: restored.version,
+      version: first.version,
+      destination: original,
+      pins: true,
+    })
+  ).json().document;
+  expect(reverted).toMatchObject({ historyKey: key, id: original, pins: { agentIds: [] }, text: first.text });
+  expect((await history({ action: "delete", key, expectedVersion: reverted.version })).statusCode).toBe(200);
+  await writeFile(join(root, original + ".md"), "# Unrelated replacement");
+  const replacement = await read(original);
+  expect(replacement.historyKey).not.toBe(key);
+  const occupied = await history({
+    action: "restore",
+    key,
+    expectedVersion: reverted.version,
+    version: reverted.version,
+  });
+  expect(occupied.statusCode).toBe(409);
+  expect(await readFile(join(root, original + ".md"), "utf8")).toBe("# Unrelated replacement");
+  const alternative = (
+    await history({
+      action: "restore",
+      key,
+      expectedVersion: reverted.version,
+      version: reverted.version,
+      destination: "归档/恢复旧笔记",
+    })
+  ).json().document;
+  expect(alternative).toMatchObject({ historyKey: key, text: first.text });
+  await history({ action: "clear", key, versions: [first.version] });
+  expect((await history({ action: "version", key, version: first.version })).statusCode).toBe(404);
+  expect((await history({ action: "purge", key, expectedVersion: alternative.version })).statusCode).toBe(409);
+  await history({ action: "delete", key, expectedVersion: alternative.version });
+  await history({ action: "purge", key, expectedVersion: alternative.version });
+  expect((await history({ action: "history", key })).statusCode).toBe(404);
+  expect(await readFile(join(root, original + ".md"), "utf8")).toBe("# Unrelated replacement");
+});
+
+it("tracks only observed external versions and creates a new document identity after an external rename", async () => {
+  const { get, post, root } = await setup();
+  await mkdir(root, { recursive: true });
+  await writeFile(join(root, "old.md"), "# Initial");
+  const original = (await get("/knowledge/document?documentId=old")).json();
+  await writeFile(join(root, "old.md"), "# Intermediate unobserved");
+  await writeFile(join(root, "old.md"), "# Latest observation");
+  const latest = (await get("/knowledge/document?documentId=old")).json();
+  expect(latest.version).not.toBe(original.version);
+  await rename(join(root, "old.md"), join(root, "new.md"));
+  await get("/knowledge/documents");
+  expect((await post("/knowledge/history", { action: "trash" })).json().trash).toMatchObject([
+    { key: original.historyKey, deletedBy: "external", last: { version: latest.version, id: "old" } },
+  ]);
+  expect(
+    (await post("/knowledge/history", { action: "history", key: original.historyKey })).json().history,
+  ).toHaveLength(2);
+  const renamed = (await get("/knowledge/document?documentId=new")).json();
+  expect(renamed.historyKey).not.toBe(original.historyKey);
+  expect(renamed.text).toBe(latest.text);
+});
+
+it.each([true, false])(
+  "recovers an interrupted move only when the target has publication proof (%s)",
+  async (published) => {
+    const { get, store, root, path } = await setup();
+    await mkdir(root, { recursive: true });
+    await writeFile(join(root, "before.md"), "# Prior saved data");
+    const first = (await get("/knowledge/document?documentId=before")).json();
+    const files = new KnowledgeFiles(root);
+    const backupId = "recover-original";
+    const proofId = ".save-proof-fixture";
+    store.knowledgeHistory.start({
+      key: first.historyKey,
+      originalVersion: first.version,
+      originalHash: first.hash,
+      sourceIdentity: files.identity("before"),
+      backupId,
+      proofId,
+      result: { id: "after", hash: first.hash, pins: first.pins },
+    });
+    await rename(join(root, "before.md"), join(root, backupId + ".md"));
+    if (published) files.save("after", null, first.text, proofId);
+    else await writeFile(join(root, "after.md"), first.text); // identical, but independently created
+
+    const reopened = new RuntimeStorage(path);
+    try {
+      const { KnowledgeService } = await import("./knowledge-service.js");
+      const knowledge = new KnowledgeService({
+        directory: root,
+        store: reopened,
+        assertWritable() {},
+        write: (operation) => operation(),
+      });
+      const destination = knowledge.read("after");
+      expect(destination.text).toBe(first.text);
+      if (published) {
+        expect(destination.historyKey).toBe(first.historyKey);
+        expect(destination.version).not.toBe(first.version);
+        expect(() => knowledge.read("before")).toThrow();
+      } else {
+        expect(destination.historyKey).not.toBe(first.historyKey);
+        expect(knowledge.read("before").historyKey).toBe(first.historyKey);
+      }
+      expect(reopened.knowledgeHistory.intents()).toEqual([]);
+      expect(await readdir(root)).not.toContain(backupId + ".md");
+      expect(await readdir(root)).not.toContain(proofId);
+    } finally {
+      reopened.close();
+    }
+  },
+);

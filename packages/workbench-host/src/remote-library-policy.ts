@@ -3,6 +3,7 @@ import {
   engineConfigurationId,
   executionId,
   knowledgeDocumentId,
+  knowledgeHistoryInput,
   knowledgeListInput,
   knowledgePinInput,
   knowledgeWriteInput,
@@ -28,6 +29,8 @@ type Names =
   | "setRemoteAgentArchived"
   | "remoteKnowledgeList"
   | "remoteKnowledgeDocument"
+  | "remoteKnowledgeHistory"
+  | "mutateRemoteKnowledgeHistory"
   | "selectRemoteSkillDirectory"
   | "createRemoteSkill"
   | "updateRemoteSkill"
@@ -51,6 +54,8 @@ const extras: Record<Names, string[]> = {
   setRemoteAgentPaused: ["agentId", "paused"],
   setRemoteAgentArchived: ["agentId", "archived"],
   remoteKnowledgeList: ["query", "offset", "limit", "folder", "conversationId"],
+  remoteKnowledgeHistory: ["command"],
+  mutateRemoteKnowledgeHistory: ["command"],
   remoteKnowledgeDocument: ["documentId"],
   selectRemoteSkillDirectory: ["path"],
   createRemoteSkill: ["skill"],
@@ -67,7 +72,7 @@ const extras: Record<Names, string[]> = {
 };
 export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Parameters<RemoteDesktopBridge[K]>[0] {
   const write =
-      /^(create|update|remove|restore|save|test|pin|setRemoteAgentPaused|setRemoteAgentArchived|selectRemoteAgent)/.test(
+      /^(mutate|create|update|remove|restore|save|test|pin|setRemoteAgentPaused|setRemoteAgentArchived|selectRemoteAgent)/.test(
         kind,
       ),
     v = object(value, ["hostId", "instanceId", ...(write ? ["requestId"] : []), ...extras[kind]]),
@@ -125,6 +130,8 @@ export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Pa
     const { hostId, instanceId, requestId, ...input } = v;
     Object.assign(result, resourceSelectionInput(input));
   }
+  if (kind === "remoteKnowledgeHistory" || kind === "mutateRemoteKnowledgeHistory")
+    result.command = knowledgeHistoryInput(v.command);
   if (kind === "pinRemoteKnowledge") result.pins = knowledgePinInput(v.pins);
   if (kind === "createRemoteKnowledge" || kind === "saveRemoteKnowledge") {
     const edit = kind === "saveRemoteKnowledge",

@@ -21,6 +21,7 @@ import { ConversationReadingLedger, deliveredReply } from "./conversation-readin
 import { ExecutionPreferencesLedger } from "./execution-preferences.js";
 import { GroupLedger } from "./groups.js";
 import { BrowserLedger } from "./browsers.js";
+import { KnowledgeHistoryLedger } from "./knowledge-history.js";
 import { ProjectLedger } from "./projects.js";
 import { SqliteDatabase } from "./sqlite.js";
 import { TraceLedger } from "./traces.js";
@@ -34,6 +35,7 @@ export class RuntimeStorage {
   readonly groups: GroupLedger;
   readonly browsers: BrowserLedger;
   readonly projects: ProjectLedger;
+  readonly knowledgeHistory: KnowledgeHistoryLedger;
   readonly traces: TraceLedger;
   readonly reading: ConversationReadingLedger;
   readonly conversationImages: ConversationImageLedger;
@@ -65,6 +67,7 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_cron_manual_requests(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES runtime_cron_plans(id), run_id TEXT NOT NULL REFERENCES runtime_cron_runs(id));
     `);
     try {
+      this.knowledgeHistory = new KnowledgeHistoryLedger(this.storage.db);
       this.conversationImages = new ConversationImageLedger(this.storage.db);
       this.reading = new ConversationReadingLedger(this.storage.db);
       this.transaction(() => this.reading.initializeHistory());
@@ -373,6 +376,12 @@ export class RuntimeStorage {
         )
         .run(id, pins.revision, JSON.stringify(pins), expectedRevision).changes === 1
     );
+  }
+  knowledgeTransaction<T>(operation: () => T): T {
+    return this.transaction(operation);
+  }
+  deleteKnowledgePins(id: string): void {
+    this.storage.db.prepare("DELETE FROM runtime_knowledge_pins WHERE document_id=?").run(id);
   }
   knowledgeWrites(): KnowledgeFileWrite[] {
     return this.payloads<KnowledgeFileWrite>("SELECT payload FROM runtime_knowledge_file_writes ORDER BY rowid");

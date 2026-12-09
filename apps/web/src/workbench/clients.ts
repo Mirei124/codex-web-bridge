@@ -67,6 +67,7 @@ export class WorkbenchClients {
       return this.conversationPanes.runPrimary(instanceId, work);
     };
     const scoped = new KnowledgeClient({
+      knowledgeHistory: (input) => current(() => bridge.knowledgeHistory(input)),
       knowledgeList: (input) => current(() => bridge.knowledgeList(input)),
       knowledgeDocument: (id) => current(() => bridge.knowledgeDocument(id)),
       createKnowledgeDocument: (input) => current(() => bridge.createKnowledgeDocument(input)),

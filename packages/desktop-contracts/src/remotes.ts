@@ -1,3 +1,4 @@
+import type { KnowledgeHistoryRequest, KnowledgeHistoryResult } from "@cwb/runtime-core";
 import type { ConversationMessageInput } from "@cwb/runtime-core";
 import type { CronSnapshot, CronPlan, CronRun, CronManualReceipt } from "@cwb/runtime-core";
 import type {
@@ -233,6 +234,10 @@ export interface RemoteDesktopBridge {
     input: RemoteRequest & { agentId: string; expectedRevision: number; resourceIds: string[] },
   ): Promise<RemoteMutationResult<AgentResourceSelection>>;
   remoteKnowledgeList(input: RemoteTarget & KnowledgeListInput): Promise<KnowledgeList>;
+  remoteKnowledgeHistory(input: RemoteTarget & { command: KnowledgeHistoryRequest }): Promise<KnowledgeHistoryResult>;
+  mutateRemoteKnowledgeHistory(
+    input: RemoteRequest & { command: KnowledgeHistoryRequest },
+  ): Promise<RemoteMutationResult<KnowledgeHistoryResult>>;
   remoteKnowledgeDocument(input: RemoteTarget & { documentId: string }): Promise<KnowledgeDocument>;
   pinRemoteKnowledge(
     input: RemoteRequest & { pins: KnowledgePinUpdate },
