@@ -15,6 +15,7 @@ import { requestHash } from "../remotes/runtime-actions.js";
 import { RemoteError } from "../remotes/types.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { checkToolContext, contextHash } from "./context.js";
+import { remoteGroupHistory } from "./history.js";
 import { groupActionHash } from "./publication.js";
 import { groupInputHash } from "./worker.js";
 interface Options {
@@ -246,7 +247,7 @@ export class RemoteGroupCoordinator {
         const changed = ledger.system(member.groupId, `${ledger.memberName(current)} 已更换工作目录。`);
         ledger.moveMember(
           { ...current, remote: { ...current.remote!, plansPaused: true }, pendingMove: undefined },
-          { ...next, completedThrough: changed.sequence },
+          { ...next, completedThrough: changed.sequence, historyAfter: changed.sequence },
         );
         ledger.touch(member.groupId);
         return ledger.member(member.id)!;
@@ -361,6 +362,25 @@ export class RemoteGroupCoordinator {
         remote.coordinatorId,
       );
       this.acceptBinding(member, page.binding, remote.instanceId!);
+      for (const request of page.history ?? []) {
+        const result = await remoteGroupHistory(this.options.store, member, request, (id) =>
+          this.options.remotes.groupDelivery(
+            remote.hostId,
+            remote.instanceId!,
+            remote.bindingId,
+            id,
+            remote.coordinatorId,
+          ),
+        );
+        await this.options.remotes.resolveGroupHistory(
+          remote.hostId,
+          remote.instanceId!,
+          remote.bindingId,
+          remote.coordinatorId,
+          request.id,
+          result,
+        );
+      }
       for (const entry of page.entries) {
         checkToolContext(entry.context, page.binding);
         if (
@@ -556,7 +576,7 @@ export class RemoteGroupCoordinator {
         const value = this.update(member, { state: "ready", dataId: binding.dataId, instanceId, error: undefined });
         if (!first) return value;
         const joined = ledger.system(member.groupId, `${ledger.memberName(value)} 加入了群。`);
-        const added = { ...value, completedThrough: joined.sequence - 1 };
+        const added = { ...value, completedThrough: joined.sequence - 1, historyAfter: joined.sequence - 1 };
         ledger.saveMember(added);
         return added;
       }),

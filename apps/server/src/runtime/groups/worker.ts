@@ -2,16 +2,19 @@ import { createHash } from "node:crypto";
 import type {
   GroupWorkerBinding,
   GroupPublication,
+  GroupHistoryResponse,
   GroupWorkerBindingInput,
   GroupWorkerDelivery,
   GroupWorkerDeliveryInput,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { checkToolContext, contextHash } from "./context.js";
+import type { GroupHistoryRelay } from "./history.js";
 import { RuntimeServiceError } from "../service-errors.js";
 export const groupInputHash = (input: string) => createHash("sha256").update(input).digest("hex");
 interface Options {
   store: RuntimeStorage;
+  history: GroupHistoryRelay;
   assertWritable(): void;
   write<T>(operation: () => T): T;
   create(binding: GroupWorkerBinding): void;
@@ -46,14 +49,20 @@ export class GroupWorkerService {
   outbox(bindingId: string, coordinatorId: string) {
     const binding = this.binding(bindingId, coordinatorId),
       entries = this.options.store.groups.pendingOutbox(bindingId, 21);
+    const pending = this.options.history.list(bindingId);
+    const history = pending.length ? pending : undefined;
     let count = 0;
-    let size = Buffer.byteLength(JSON.stringify({ binding, entries: [], more: true }));
+    let size = Buffer.byteLength(JSON.stringify({ binding, entries: [], more: true, history }));
     for (const entry of entries.slice(0, 20)) {
       size += Buffer.byteLength(JSON.stringify(entry)) + 1;
       if (size > 2_000_000) break;
       count++;
     }
-    return { binding, entries: entries.slice(0, count), more: entries.length > count };
+    return { binding, entries: entries.slice(0, count), more: entries.length > count, ...(history ? { history } : {}) };
+  }
+  resolveHistory(bindingId: string, coordinatorId: string, requestId: string, result: GroupHistoryResponse) {
+    this.binding(bindingId, coordinatorId);
+    return { received: this.options.history.resolve(bindingId, requestId, result) };
   }
   acknowledge(bindingId: string, coordinatorId: string, outboxId: string, publication?: GroupPublication) {
     this.options.assertWritable();

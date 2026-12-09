@@ -14,6 +14,7 @@ import { ensurePrivateDirectory, readMarkdown } from "../markdown-files.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { checkToolContext, contextHash } from "./context.js";
 import { groupActionHash, groupRejection } from "./publication.js";
+import { GroupHistoryRelay, groupHistoryPage, isGroupHistoryQuery } from "./history.js";
 const MCP_NAME = "cwb_internal_group",
   SKILL_NAME = "cwb-group",
   PLUGIN_NAME = "cwb-internal-group";
@@ -22,7 +23,7 @@ const id = (value: unknown): value is string => typeof value === "string" && /^[
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA worker-recorded receipt has not yet been confirmed by the group coordinator. A published receipt confirms the public message and delivery intents, not execution. If receipt reports rejected, update the target list or message and use a new requestId. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are routing the original human request. You may answer directly, or call dispatch once with other member IDs to forward that original request. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
+const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA worker-recorded receipt has not yet been confirmed by the group coordinator. A published receipt confirms the public message and delivery intents, not execution. If receipt reports rejected, update the target list or message and use a new requestId. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are routing the original human request. You may answer directly, or call dispatch once with other member IDs to forward that original request. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nUse history with optional from and through public message numbers. Add keyword for literal search. Continue with next as cursor and the same filters, even if a page has no matches. Reopen a numbered message without keyword to read every part. Shared quote excerpts do not grant access to the original message.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
 interface Options {
   store: RuntimeStorage;
   directory: string;
@@ -43,6 +44,7 @@ interface Capability {
 }
 /** In-memory attempt authority only. No main API token or credential is stored in the group ledger. */
 export class GroupTools {
+  readonly history = new GroupHistoryRelay();
   private server?: Server;
   private port?: number;
   private sealed = false;
@@ -76,6 +78,7 @@ export class GroupTools {
   }
   seal() {
     this.sealed = true;
+    this.history.cancel();
     for (const capability of this.capabilities.values()) capability.active = false;
   }
   async close() {
@@ -178,10 +181,12 @@ export class GroupTools {
       .map((capability) => capability.token);
   }
   revoke(executionId: string) {
+    this.history.cancel(executionId);
     for (const capability of this.attempts.values())
       if (capability.executionId === executionId) capability.active = false;
   }
   release(executionId: string, attempt: number) {
+    this.history.cancel(executionId, attempt);
     const key = `${executionId}:${attempt}`,
       capability = this.attempts.get(key);
     if (capability) {
@@ -324,7 +329,10 @@ export class GroupTools {
       const params = message.params;
       if (!record(params) || typeof params.name !== "string") throw new RuntimeServiceError("群工具请求无效。", 400);
       this.check(capability);
-      const result = this.call(capability, params.name, params.arguments);
+      const abort = new AbortController();
+      response.once("close", () => abort.abort());
+      const result = await this.call(capability, params.name, params.arguments, abort.signal);
+      if (params.name === "history") this.check(capability);
       reply({ content: [{ type: "text", text: JSON.stringify(result) }], isError: false });
     } catch (error) {
       reply({
@@ -360,6 +368,31 @@ export class GroupTools {
             },
           ]
         : []),
+      ...(capability.context.history
+        ? [
+            {
+              name: "history",
+              description:
+                "Read the frozen public group history by message number or literal keyword. Return next as cursor with the same filters to continue.",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  from: { type: "integer", minimum: 1 },
+                  through: { type: "integer", minimum: 1 },
+                  keyword: { type: "string", minLength: 1, maxLength: 200 },
+                  cursor: {
+                    type: "object",
+                    properties: { sequence: { type: "integer", minimum: 1 }, offset: { type: "integer", minimum: 0 } },
+                    required: ["sequence", "offset"],
+                    additionalProperties: false,
+                  },
+                },
+                additionalProperties: false,
+              },
+              annotations: { ...annotations, readOnlyHint: true },
+            },
+          ]
+        : []),
       {
         name: "roster",
         description: "List other members and the current member ID in this group",
@@ -389,15 +422,33 @@ export class GroupTools {
             quoteMessageId: { type: "string" },
             memberIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20, uniqueItems: true },
           },
-          required: ["requestId", "text", "memberIds", "quoteMessageId"],
+          required: ["requestId", "text", "memberIds"],
           additionalProperties: false,
         },
         annotations,
       },
     ];
   }
-  private call(capability: Capability, name: string, args: unknown) {
+  private async call(capability: Capability, name: string, args: unknown, signal: AbortSignal) {
     if (!record(args)) throw new RuntimeServiceError("群工具参数必须是对象。", 400);
+    if (name === "history") {
+      if (!capability.context.history || !isGroupHistoryQuery(args))
+        throw new RuntimeServiceError("群历史范围或参数无效。", 400);
+      if (capability.bindingId)
+        return this.history.read(
+          capability.bindingId,
+          {
+            executionId: capability.executionId,
+            attempt: capability.attempt,
+            contextHash: capability.contextHash,
+            query: args,
+          },
+          signal,
+        );
+      const delivery = this.options.store.groups.deliveryForExecution(capability.executionId);
+      if (!delivery) throw new RuntimeServiceError("群历史缺少冻结的投递记录。", 409);
+      return groupHistoryPage(this.options.store, delivery, args);
+    }
     if (name === "roster") {
       if (Object.keys(args).length) throw new RuntimeServiceError("成员查询不接受额外参数。", 400);
       const previous =

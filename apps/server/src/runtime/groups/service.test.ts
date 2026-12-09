@@ -422,6 +422,116 @@ describe("local persistent group coordination", () => {
     ]);
     expect((await f.post("/groups/g/messages", accepted)).json()).toEqual(receipt.json());
   });
+  it("reads the frozen public history across turns without revealing pre-join quotes or later messages", async () => {
+    const f = await setup();
+    await f.create();
+    const old = (
+      await f.post("/groups/g/messages", {
+        id: "old",
+        text: "shared " + "x".repeat(2000) + " secret tail",
+        mentions: [],
+      })
+    ).json();
+    f.service.createAgent({ id: "b", engine: "codex", name: "Later" });
+    configureFixtureAgent(f.service, "b");
+    expect(
+      (
+        await f.post("/groups/g/membership", {
+          action: "add",
+          expectedRevision: f.store.groups.group("g")!.revision,
+          id: "later",
+          agentId: "b",
+          conversationId: "group-later",
+          cwd: f.dir,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const background = (
+      await f.post("/groups/g/messages", {
+        id: "background",
+        text: "find-me " + "⛵".repeat(175_000),
+        mentions: [],
+      })
+    ).json();
+    const first = await f.post("/groups/g/messages", {
+      id: "first",
+      text: "y".repeat(600_000),
+      mentions: ["later"],
+      quoteMessageId: "old",
+    });
+    expect(first.statusCode, first.statusCode === 200 ? undefined : first.body).toBe(200);
+    await f.message("after-first", []);
+    f.service.groups.tick();
+    await flush();
+    const entry = f.starts[0];
+    const input = JSON.parse(entry.request.execution.input);
+    expect(input.messages.map((message: { id: string }) => message.id)).toEqual(["first"]);
+    expect(input.messages[0].quote.text).not.toContain("secret tail");
+    expect(input.omitted.through).toBe(background.sequence);
+    const client = async (start: typeof entry) => {
+      const native = f.service.groupTools.compose(start.request, {}, []).mcpServers.cwb_internal_group;
+      if (native.transport !== "http") throw new Error("Expected HTTP");
+      const rpc = async (method: string, params: unknown = {}) => {
+        const response = await fetch(native.url, {
+          method: "POST",
+          headers: { ...native.headers, "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        });
+        return { status: response.status, result: (await response.json().catch(() => undefined))?.result };
+      };
+      await rpc("initialize", { protocolVersion: "2025-11-25" });
+      return rpc;
+    };
+    const rpc = await client(entry);
+    const call = async (rpc: Awaited<ReturnType<typeof client>>, args: object) =>
+      JSON.parse((await rpc("tools/call", { name: "history", arguments: args })).result.content[0].text);
+    expect(await call(rpc, { from: old.sequence, through: old.sequence })).toEqual({ messages: [] });
+    expect(await call(rpc, { keyword: "secret tail" })).toEqual({ messages: [] });
+    expect(await call(rpc, { keyword: "shared" })).toMatchObject({
+      messages: [{ id: "first", quoted: true, quote: { messageId: "old", truncated: true } }],
+    });
+    expect(await call(rpc, { keyword: "after-first" })).toEqual({ messages: [] });
+    expect(await call(rpc, { keyword: "find-me" })).toMatchObject({ messages: [{ id: "background", partial: true }] });
+    const page = await call(rpc, { from: background.sequence, through: background.sequence });
+    expect(page).toMatchObject({
+      messages: [{ id: "background", offset: 0, partial: true }],
+      next: { sequence: background.sequence },
+    });
+    const more = await call(rpc, { from: background.sequence, through: background.sequence, cursor: page.next });
+    expect(more.messages[0].offset).toBe(page.messages[0].text.length);
+    expect(more.messages[0].text).toBe(
+      background.text.slice(more.messages[0].offset, more.messages[0].offset + more.messages[0].text.length),
+    );
+    entry.resolve({ output: "first turn done" });
+    await flush();
+    expect((await rpc("tools/list")).status).toBe(401);
+    f.service.groups.tick();
+    await f.message("second", ["later"]);
+    f.service.groups.tick();
+    await flush();
+    const secondTurn = f.starts[1];
+    expect(secondTurn.request.execution.input).not.toContain("find-me");
+    expect(await call(await client(secondTurn), { keyword: "find-me" })).toMatchObject({
+      messages: [{ id: "background" }],
+    });
+  });
+  it("continues an empty bounded keyword page to find a later in-range hit", async () => {
+    const f = await setup();
+    await f.create();
+    for (let n = 0; n < 33; n++) await f.message(`skip-${n}`, []);
+    await f.message("literal-hit", ["m"]);
+    await f.message("literal-hit-outside", []);
+    f.service.groups.tick();
+    await flush();
+    const { groupHistoryPage } = await import("./history.js");
+    const turn = f.store.groups.deliveryForExecution(f.starts[0].request.execution.id)!;
+    const first = groupHistoryPage(f.store, turn, { keyword: "literal-hit" });
+    expect(first.messages).toEqual([]);
+    expect(first.next).toBeDefined();
+    const last = groupHistoryPage(f.store, turn, { keyword: "literal-hit", cursor: first.next });
+    expect(last.messages.map(({ id }) => id)).toEqual(["literal-hit"]);
+    expect(last.next).toBeUndefined();
+  });
   it("preserves complete recent background and the trigger within the input budget without advancing the cursor", async () => {
     const f = await setup();
     await f.create();
@@ -633,6 +743,31 @@ describe("local persistent group coordination", () => {
     await flush();
     expect(f.posts.filter((action) => action === "deliverGroup")).toHaveLength(1);
     expect(f.store.groups.deliveries("g")[0].state).toBe("completed");
+  });
+  it("freezes offline backlog at each queued trigger when the Worker reconnects", async () => {
+    const f = await remoteSetup();
+    f.state.phase = "disconnected";
+    await f.message("offline-background", []);
+    const first = (await f.message("offline-first", ["remote-member"])).json();
+    await f.message("offline-later", []);
+    const second = (await f.message("offline-second", ["remote-member"])).json();
+    f.service.groups.tick();
+    await flush();
+    expect(f.store.groups.deliveries("g").map(({ state }) => state)).toEqual(["pending", "pending"]);
+    expect(f.posts).toEqual(["createGroupBinding"]);
+    f.state.phase = "connected";
+    for (let n = 0; n < 4; n++) {
+      f.service.groups.tick();
+      await flush();
+    }
+    const [old, next] = f.store.groups.deliveries("g");
+    expect(old.toolContext?.history?.through).toBe(first.sequence);
+    expect(next.toolContext?.history?.through).toBe(second.sequence);
+    expect(next.toolContext?.history?.after).toBe(old.toolContext?.history?.after);
+    expect(old.input).toContain("offline-background");
+    expect(old.input).not.toContain("offline-later");
+    expect(next.input).toContain("offline-later");
+    expect(next.input).not.toContain("offline-background");
   });
   it("keeps old unknown remote work unknown when a read fails even without a local mutation journal", async () => {
     const f = await remoteSetup();

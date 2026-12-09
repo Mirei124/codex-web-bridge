@@ -240,6 +240,34 @@ export class GroupLedger {
       groupId,
     );
   }
+  historyAfter(member: GroupMember): number {
+    if (member.historyAfter !== undefined) return member.historyAfter;
+    // Legacy bindings recover the earliest frozen cursor proven by a delivery of that conversation.
+    const old = this.db
+      .prepare(
+        `
+      SELECT MIN(json_extract(payload,'$.fromSequence')) AS earliest
+      FROM runtime_group_deliveries WHERE member_id=? AND
+        (json_extract(payload,'$.conversationId')=? OR
+          (json_extract(payload,'$.conversationId') IS NULL AND
+           EXISTS (SELECT 1 FROM runtime_group_members WHERE id=? AND conversation_id=?)))
+    `,
+      )
+      .get(member.id, member.conversationId, member.id, member.conversationId) as { earliest: number | null };
+    return old.earliest ?? member.completedThrough;
+  }
+  *historyRows(groupId: string, from: number, through: number) {
+    const next = this.db.prepare(`
+      SELECT sequence,payload FROM runtime_group_messages
+      WHERE group_id=? AND sequence BETWEEN ? AND ? ORDER BY sequence LIMIT 1
+    `);
+    for (let cursor = from; cursor <= through;) {
+      const row = next.get(groupId, cursor, through) as { sequence: number; payload: string } | undefined;
+      if (!row) break;
+      yield JSON.parse(row.payload) as GroupMessage;
+      cursor = row.sequence + 1;
+    }
+  }
   turnHistory(groupId: string, after: number, through: number, memberId: string, triggerId: string) {
     const where =
       "group_id=? AND sequence>? AND sequence<=? AND id<>? AND COALESCE(json_extract(payload,'$.memberId'),'')<>?";
@@ -288,7 +316,7 @@ export class GroupLedger {
         this.addMember(member);
         if (member.alias) {
           const joined = this.system(group.id, `${this.memberName(member)} 加入了群。`);
-          this.saveMember({ ...member, completedThrough: joined.sequence - 1 });
+          this.saveMember({ ...member, completedThrough: joined.sequence - 1, historyAfter: joined.sequence - 1 });
         }
       }
     });

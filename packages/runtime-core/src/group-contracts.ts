@@ -21,6 +21,7 @@ export interface GroupMember {
   readonly conversationId: string;
   /** Only successful completion advances this boundary; it is not a native consumption acknowledgement. */
   readonly completedThrough: number;
+  readonly historyAfter?: number;
   readonly alias?: string;
   readonly duty?: string;
   readonly paused?: boolean;
@@ -78,6 +79,7 @@ export interface GroupToolContext {
   readonly memberId: string;
   readonly triggerMessageId: string;
   readonly readableMessageIds?: readonly string[];
+  readonly history?: { readonly after: number; readonly through: number };
   readonly sourceEpochId: string;
   readonly purpose: "reply" | "router";
   readonly roster: readonly {
@@ -241,7 +243,37 @@ export interface GroupOutboxEntry {
   readonly quoteMessageId?: string;
   readonly createdAt: string;
 }
+export interface GroupHistoryQuery {
+  readonly from?: number;
+  readonly through?: number;
+  readonly keyword?: string;
+  readonly cursor?: { readonly sequence: number; readonly offset: number };
+}
+export interface GroupHistoryRequest {
+  readonly id: string;
+  readonly executionId: string;
+  readonly attempt: number;
+  readonly contextHash: string;
+  readonly query: GroupHistoryQuery;
+}
+export interface GroupHistoryPage {
+  readonly messages: readonly {
+    readonly id: string;
+    readonly sequence: number;
+    readonly authorName: string;
+    readonly createdAt: string;
+    readonly text: string;
+    readonly offset: number;
+    readonly partial?: boolean;
+    readonly quoted?: boolean;
+    readonly quote?: GroupQuote;
+  }[];
+  readonly next?: GroupHistoryQuery["cursor"];
+}
+export type GroupHistoryResponse = { readonly page: GroupHistoryPage } | { readonly unavailable: true };
+
 export interface GroupOutboxPage {
+  readonly history?: readonly GroupHistoryRequest[];
   readonly binding: GroupWorkerBinding;
   readonly entries: readonly GroupOutboxEntry[];
   readonly more: boolean;

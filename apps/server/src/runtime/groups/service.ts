@@ -192,7 +192,7 @@ export class GroupService {
         { id: member.conversationId, agentId: member.agentId, cwd, title: `${group.name} · 群会话` },
         () => {
           const joined = ledger.system(id, `${alias} 加入了群。`);
-          ledger.addMember({ ...member, completedThrough: joined.sequence - 1 });
+          ledger.addMember({ ...member, completedThrough: joined.sequence - 1, historyAfter: joined.sequence - 1 });
           ledger.touch(id);
         },
       );
@@ -258,6 +258,7 @@ export class GroupService {
           cwd,
           conversationId: input.conversationId,
           completedThrough: changed.sequence,
+          historyAfter: changed.sequence,
         });
         ledger.touch(id);
       },
@@ -498,6 +499,11 @@ export class GroupService {
             memberId: member.id,
             triggerMessageId: delivery.triggerMessageId,
             sourceEpochId: this.needGroup(delivery.groupId).rounds!.epochId,
+            ...(delivery.browserReady
+              ? {}
+              : {
+                  history: { after: ledger.historyAfter(member), through: cutoff },
+                }),
             readableMessageIds: [
               ...new Set([
                 ...(delivery.browserReady ? [] : [trigger.id]),

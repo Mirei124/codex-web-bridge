@@ -1,3 +1,4 @@
+import { isGroupHistoryRequest } from "../groups/history.js";
 import { isKnowledgeHistoryRequest, isKnowledgeHistoryRead } from "@cwb/runtime-core";
 import { knowledgeHistoryReply } from "./library-replies.js";
 import { RemoteConversationImages } from "../conversation-images/remote-service.js";
@@ -56,6 +57,7 @@ import type {
   RemoteMutationResult,
   GroupWorkerBinding,
   GroupOutboxPage,
+  GroupHistoryResponse,
   GroupOutboxEntry,
   GroupWorkerDelivery,
 } from "@cwb/runtime-core";
@@ -1602,11 +1604,35 @@ export class RemoteHostService {
           value.entries.some((entry) => !record(entry)) ||
           Buffer.byteLength(JSON.stringify(value), "utf8") > 2_000_000 ||
           value.entries.length > 20 ||
+          (value.history !== undefined &&
+            (!Array.isArray(value.history) ||
+              value.history.length > 4 ||
+              !value.history.every(isGroupHistoryRequest))) ||
           typeof value.more !== "boolean"
         )
           throw new RemoteError("远端群工具账本格式无效。", 502);
         return value as unknown as GroupOutboxPage;
       },
+    );
+  }
+  resolveGroupHistory(
+    hostId: string,
+    instanceId: string,
+    bindingId: string,
+    coordinatorId: string,
+    requestId: string,
+    result: GroupHistoryResponse,
+  ) {
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/group-workers/bindings/${encodeURIComponent(bindingId)}/history/${encodeURIComponent(requestId)}/result?${new URLSearchParams({ coordinatorId })}`,
+      (value) => {
+        if (!record(value) || typeof value.received !== "boolean") throw new RemoteError("远端群历史回执无效。", 502);
+        return value.received;
+      },
+      "POST",
+      result,
     );
   }
   acknowledgeGroupOutbox(

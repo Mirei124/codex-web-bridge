@@ -21,6 +21,7 @@ export function checkToolContext(
           "triggerMessageId",
           "sourceEpochId",
           "readableMessageIds",
+          "history",
           "purpose",
           "roster",
           "dispatchRootExecutionId",
@@ -34,6 +35,13 @@ export function checkToolContext(
         value.readableMessageIds.length > 513 ||
         value.readableMessageIds.some((messageId) => !id(messageId)) ||
         new Set(value.readableMessageIds).size !== value.readableMessageIds.length)) ||
+    (value.history !== undefined &&
+      (!object(value.history) ||
+        Object.keys(value.history).length !== 2 ||
+        !Number.isSafeInteger(value.history.after) ||
+        (value.history.after as number) < 0 ||
+        !Number.isSafeInteger(value.history.through) ||
+        (value.history.through as number) < (value.history.after as number))) ||
     !Array.isArray(value.roster) ||
     value.roster.length < 1 ||
     value.roster.length > 100 ||

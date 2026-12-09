@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import {
   isGroupPublication,
   type GroupPublication,
+  type GroupHistoryResponse,
   type GroupWorkerBindingInput,
   type GroupWorkerDeliveryInput,
 } from "@cwb/runtime-core";
@@ -22,6 +23,7 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     if (!path.startsWith("/group-workers/")) return;
     if (request.headers["x-cwb-runtime-instance"] !== instanceId)
       throw new RuntimeServiceError("群执行接口要求当前服务实例。", 409);
+    if (request.method === "POST" && path.endsWith("/result")) return;
     if (request.method === "POST" && path.endsWith("/ack")) {
       if (request.body !== undefined && !isGroupPublication(request.body))
         throw new RuntimeServiceError("群发布结果格式无效。", 400);
@@ -100,6 +102,76 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     "/group-workers/bindings/:bindingId/outbox",
     { schema: { params, querystring } },
     async (request) => service.outbox(request.params.bindingId, request.query.coordinatorId),
+  );
+  app.post<{
+    Params: { bindingId: string; historyId: string };
+    Querystring: { coordinatorId: string };
+    Body: GroupHistoryResponse;
+  }>(
+    "/group-workers/bindings/:bindingId/history/:historyId/result",
+    {
+      bodyLimit: 400_000,
+      schema: {
+        params: object({ bindingId: id, historyId: id }, ["bindingId", "historyId"]),
+        querystring,
+        body: {
+          oneOf: [
+            object({ unavailable: { const: true } }, ["unavailable"]),
+            object(
+              {
+                page: object(
+                  {
+                    messages: {
+                      type: "array",
+                      maxItems: 8,
+                      items: object(
+                        {
+                          id,
+                          sequence: { type: "integer", minimum: 1 },
+                          authorName: { type: "string", maxLength: 200 },
+                          createdAt: { type: "string", maxLength: 100 },
+                          text: { type: "string", maxLength: 4097 },
+                          offset: { type: "integer", minimum: 0 },
+                          partial: { type: "boolean" },
+                          quoted: { type: "boolean" },
+                          quote: object(
+                            {
+                              messageId: id,
+                              sequence: { type: "integer", minimum: 1 },
+                              authorName: { type: "string", maxLength: 200 },
+                              text: { type: "string", maxLength: 2000 },
+                              truncated: { type: "boolean" },
+                            },
+                            ["messageId", "sequence", "authorName", "text"],
+                          ),
+                        },
+                        ["id", "sequence", "authorName", "createdAt", "text", "offset"],
+                      ),
+                    },
+                    next: object(
+                      {
+                        sequence: { type: "integer", minimum: 1 },
+                        offset: { type: "integer", minimum: 0 },
+                      },
+                      ["sequence", "offset"],
+                    ),
+                  },
+                  ["messages"],
+                ),
+              },
+              ["page"],
+            ),
+          ],
+        },
+      },
+    },
+    async (request) =>
+      service.resolveHistory(
+        request.params.bindingId,
+        request.query.coordinatorId,
+        request.params.historyId,
+        request.body,
+      ),
   );
   app.post<{
     Params: { bindingId: string; outboxId: string };

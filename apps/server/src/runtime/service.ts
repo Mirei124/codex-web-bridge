@@ -583,6 +583,7 @@ export class RuntimeService {
     });
     this.groupWorkers = new GroupWorkerService({
       store: this.store,
+      history: this.groupTools.history,
       write: (operation) => this.write(operation),
       assertWritable: () => this.assertWritable(),
       create: (binding) => this.createWorkerBinding(binding),

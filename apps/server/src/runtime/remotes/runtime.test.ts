@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { SshConnection, CommandResult } from "@cwb/remote-runtime";
+import type { EngineStartRequest, GroupHistoryPage } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { configureFixtureAgent } from "../engine-configuration/test-fixture.js";
 import { RuntimeService } from "../service.js";
@@ -19,7 +20,12 @@ afterEach(async () => {
 });
 async function setup(
   password = "fixture-ssh-password",
-  options: { single?: boolean; skipConnect?: boolean; credentialPatch?: Record<string, unknown> } = {},
+  options: {
+    single?: boolean;
+    skipConnect?: boolean;
+    credentialPatch?: Record<string, unknown>;
+    onStart?: (request: EngineStartRequest, service: RuntimeService) => Promise<void>;
+  } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "cwb-vertical-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
@@ -30,7 +36,7 @@ async function setup(
   const store = new RuntimeStorage(join(remoteDir, "runtime.sqlite")),
     instanceId = randomUUID(),
     token = "controlled-bearer-" + "a".repeat(40),
-    service = new RuntimeService({
+    service: RuntimeService = new RuntimeService({
       store,
       instanceId,
       // This fixture exercises worker transport, never an auxiliary native model.
@@ -43,7 +49,12 @@ async function setup(
           insertAtToolBoundary: false,
           releaseExecutionWhileWaiting: false,
         },
-        start: () => ({ completion: Promise.resolve({ output: "fixture-completed" }), cancel: async () => {} }),
+        start: (request) => ({
+          completion: Promise.resolve(options.onStart?.(request, service)).then(() => ({
+            output: "fixture-completed",
+          })),
+          cancel: async () => {},
+        }),
         respondApproval: async () => {},
         respondUserInput: async () => {},
       }),
@@ -2303,7 +2314,26 @@ it("answers a Worker knowledge proposal through the authenticated primary-to-Wor
 });
 
 it("keeps a Worker task on its original binding after an authenticated group member directory switch", async () => {
-  const f = await setup();
+  const history = new Map<string, GroupHistoryPage>();
+  const f = await setup(undefined, {
+    onStart: async (request, service) => {
+      const native = service.groupTools.compose(request, {}, []).mcpServers.cwb_internal_group;
+      if (native.transport !== "http") throw new Error("Expected HTTP");
+      const rpc = async (method: string, params: unknown) => {
+        const response = await fetch(native.url, {
+          method: "POST",
+          headers: { ...native.headers, "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        });
+        expect(response.status).toBe(200);
+        return (await response.json()).result;
+      };
+      await rpc("initialize", { protocolVersion: "2025-11-25" });
+      const result = await rpc("tools/call", { name: "history", arguments: {} });
+      expect(result.isError, result.content[0].text).toBe(false);
+      history.set(request.conversation.id, JSON.parse(result.content[0].text));
+    },
+  });
   await f.service.groupTools.start();
   const { GroupService } = await import("../groups/service.js");
   const primaryStore = new RuntimeStorage(join(f.root, "group-primary.sqlite"));
@@ -2347,9 +2377,12 @@ it("keeps a Worker task on its original binding after an authenticated group mem
     selectionId: old.selectionId,
   };
   await expect(group.addRemote("g", member)).rejects.toMatchObject({ statusCode: 409 });
+  group.post("g", { id: "before-join", text: "prior private to this binding", mentions: [] });
   const added = await group.addRemote("g", { ...member, alias: "Worker 独立别名" });
   expect(added.remote?.state).toBe("ready");
+  group.post("g", { id: "old-background", text: "old visible history", mentions: [] });
   group.post("g", { id: "old-task", text: "old task", mentions: [member.id] });
+  group.post("g", { id: "after-old-task", text: "beyond the old cutoff", mentions: [] });
   const next = join(f.root, "worker next");
   await mkdir(next);
   const selected = await f.manager.selectDirectory(f.hostId, f.instanceId, next);
@@ -2366,7 +2399,9 @@ it("keeps a Worker task on its original binding after an authenticated group mem
       expect.objectContaining({ id: member.id, conversationId: "worker-new", alias: "Worker 独立别名" }),
     ]),
   );
+  group.post("g", { id: "new-background", text: "new visible history", mentions: [] });
   group.post("g", { id: "next-task", text: "new task", mentions: [member.id] });
+  group.post("g", { id: "after-next-task", text: "beyond the new cutoff", mentions: [] });
   await vi.waitFor(
     () => {
       group.tick();
@@ -2388,6 +2423,13 @@ it("keeps a Worker task on its original binding after an authenticated group mem
   ).toEqual([f.directory, next]);
   expect(f.store.conversation("worker-old")?.cwd).toBe(f.directory);
   expect(f.store.conversation("worker-new")?.cwd).toBe(next);
+  expect(
+    history
+      .get("worker-old")
+      ?.messages.map(({ id }) => id)
+      .filter((id) => !/^[a-f0-9-]{36}$/.test(id)),
+  ).toEqual(["old-background", "old-task"]);
+  expect(history.get("worker-new")?.messages.map(({ id }) => id)).toEqual(["new-background", "next-task"]);
 
   const source = group.snapshot("g").deliveries.find((item) => item.triggerMessageId === "old-task")!;
   const remote = added.remote!;

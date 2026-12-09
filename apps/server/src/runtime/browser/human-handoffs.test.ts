@@ -182,11 +182,37 @@ it("notifies only the group member privately, preserves the human epoch, and pos
   f.service.groups.tick();
   await vi.waitFor(() => expect(f.starts).toHaveLength(1));
   const epoch = f.store.groups.group("g")!.rounds!.epochId;
+  const sourceExecution = f.starts[0].request.execution;
+  const privateAnswer = "structured-answer-kept-in-source-session";
+  const privateToolId = "tool-trace-kept-in-source-session";
+  f.store.savePending({
+    executionId: sourceExecution.id,
+    conversationId: "gc",
+    requestId: "private-structured-input",
+    attempt: 1,
+    nativeTurnId: "private-native-turn",
+    method: "item/tool/requestUserInput",
+    kind: "input",
+    params: { privateAnswer },
+  });
+  f.store.resolvePending(sourceExecution.id, "private-structured-input");
+  f.store.saveToolCompletion({
+    type: "tool.completed",
+    toolId: privateToolId,
+    toolKind: "tool",
+    outcome: "completed",
+    executionId: sourceExecution.id,
+    conversationId: "gc",
+    attempt: 1,
+    nativeTurnId: "private-native-turn",
+    nativeThreadId: "private-native-thread",
+  });
+  const publicBefore = f.store.groups.messages("g");
   await f.open();
   const details = { note: "页面已打开", position: "https://example.test/orders" };
   const result = await f.close({ details });
   expect(result.handoff?.conversationId).toBe("gc");
-  expect(f.store.groups.messages("g")).toHaveLength(1);
+  expect(f.store.groups.messages("g")).toEqual(publicBefore);
   f.starts[0]!.finish({ output: "first" });
   await vi.waitFor(() => expect(f.store.execution(f.starts[0]!.request.execution.id)?.status).toBe("completed"));
   f.service.setAgentConfiguration("a", null);
@@ -204,12 +230,42 @@ it("notifies only the group member privately, preserves the human epoch, and pos
     page: details,
     notice: expect.stringContaining("浏览器已可用"),
   });
+  const groupRpc = async (start: (typeof f.starts)[number]) => {
+    const server = f.service.groupTools.compose(start.request, {}, []).mcpServers.cwb_internal_group;
+    if (server.transport !== "http") throw new Error("Expected HTTP");
+    const rpc = async (method: string, params: object = {}) => {
+      const response = await fetch(server.url, {
+        method: "POST",
+        headers: { ...server.headers, "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()).result;
+    };
+    await rpc("initialize", { protocolVersion: "2025-11-25" });
+    return rpc;
+  };
+  const privateTools = await groupRpc(f.starts[1]!);
+  expect((await privateTools("tools/list")).tools.map((tool: { name: string }) => tool.name)).not.toContain("history");
   expect(f.store.groups.group("g")!.rounds!.epochId).toBe(epoch);
   f.starts[1]!.finish({ output: "browser ready reply" });
   await vi.waitFor(() => expect(f.store.execution(notice.id)?.status).toBe("completed"));
   f.service.groups.tick();
-  expect(f.store.groups.messages("g").map((m) => m.text)).toEqual(["task", "first", "browser ready reply"]);
+  expect(
+    f.store.groups
+      .messages("g")
+      .filter((m) => m.author !== "system")
+      .map((m) => m.text),
+  ).toEqual(["task", "first", "browser ready reply"]);
   expect(f.store.groups.deliveries("g").filter((d) => d.memberId === "peer")).toHaveLength(0);
+  f.service.groups.post("g", { id: "peer-turn", text: "check history", mentions: ["peer"] });
+  f.service.groups.tick();
+  await vi.waitFor(() => expect(f.starts).toHaveLength(3));
+  const peerTools = await groupRpc(f.starts[2]!);
+  for (const keyword of [details.note, details.position, privateAnswer, privateToolId]) {
+    const result = await peerTools("tools/call", { name: "history", arguments: { keyword } });
+    expect(JSON.parse(result.content[0].text)).toEqual({ messages: [] });
+  }
 });
 
 it("requires confirmation when the displayed target changes and rejects another Agent even as the old target", async () => {
