@@ -5,19 +5,12 @@ import { randomId } from "../random-id";
 import { useAction } from "../use-workbench";
 import { knownRejection, type DevicesClient } from "./devices/client";
 import { freshRemoteDraft, type GroupRemoteDraft } from "./group-remote-member";
-import { GroupsClient, creationProof, messageProof, type GroupMessageIntent } from "./groups-client";
+import { GroupsClient, creationProof, messageProof, type GroupMessageDraft } from "./groups-client";
 interface CreateDraft {
   id: string;
   name: string;
   members: Record<string, CreateGroupInput["members"][number]>;
   unknown?: CreateGroupInput;
-}
-interface MessageDraft {
-  id: string;
-  text: string;
-  mentions: string[];
-  quoteMessageId?: string;
-  unknown?: GroupMessageIntent;
 }
 interface RoutingDraft {
   expectedRevision: number;
@@ -25,7 +18,6 @@ interface RoutingDraft {
   assistantMemberId?: string;
 }
 const newCreate = (): CreateDraft => ({ id: randomId(), name: "", members: {} });
-const newMessage = (): MessageDraft => ({ id: randomId(), text: "", mentions: [] });
 const routing = (group: Group): RoutingDraft => ({
   expectedRevision: group.revision,
   mode: group.mode,
@@ -70,7 +62,6 @@ export function useGroupsModel({
   const [defaultCwd, setDefaultCwd] = useState("");
   const [creating, setCreating] = useState(false),
     [create, setCreate] = useState<CreateDraft>(newCreate),
-    [messages, setMessages] = useState<Record<string, MessageDraft>>({}),
     [routingDrafts, setRoutingDrafts] = useState<Record<string, RoutingDraft>>({}),
     [remoteDrafts, setRemoteDrafts] = useState<Record<string, GroupRemoteDraft>>({}),
     [settingsUnknown, setSettingsUnknown] = useState<Record<string, boolean>>({}),
@@ -78,11 +69,7 @@ export function useGroupsModel({
     [notice, setNotice] = useState<string>();
   const current = selected ? state.snapshots[selected] : undefined,
     group = current?.group;
-  const stableDrafts = useRef<Record<string, MessageDraft>>({});
-  if (selected && !messages[selected]) {
-    stableDrafts.current[selected] ??= newMessage();
-  }
-  const messageDraft = selected ? (messages[selected] ?? stableDrafts.current[selected]) : undefined;
+  const messageDraft = selected ? client.draft(instanceId, selected) : undefined;
   const members = current?.members ?? [],
     staleMentions = messageDraft?.mentions.filter((id) => !members.some((member) => member.id === id)) ?? [],
     modeDraft = group ? (routingDrafts[group.id] ?? routing(group)) : undefined;
@@ -114,8 +101,8 @@ export function useGroupsModel({
     setNotice(undefined);
     return run(action);
   };
-  const updateMessage = (value: MessageDraft) => {
-    if (selected) setMessages((existing) => ({ ...existing, [selected]: value }));
+  const updateMessage = (value: GroupMessageDraft) => {
+    if (selected) client.setDraft(instanceId, selected, value);
   };
   const memberName = (member?: GroupMember) => {
     if (!member) return "未知成员";
@@ -135,9 +122,10 @@ export function useGroupsModel({
     if (
       !selected ||
       !messageDraft ||
-      !messageDraft.text.trim() ||
+      (!messageDraft.text.trim() && !messageDraft.paths.length) ||
       staleMentions.length > 0 ||
       messageDraft.unknown ||
+      messageDraft.sending ||
       busy ||
       !ready ||
       settingsUnknown[selected]
@@ -148,11 +136,13 @@ export function useGroupsModel({
       id: messageDraft.id,
       text: messageDraft.text,
       mentions: [...messageDraft.mentions],
+      ...(messageDraft.paths.length ? { paths: [...messageDraft.paths] } : {}),
       ...(messageDraft.quoteMessageId ? { quoteMessageId: messageDraft.quoteMessageId } : {}),
     };
     void act(async () => {
-      if (!intent.text.trim() || new TextEncoder().encode(intent.text).byteLength > 1000000)
+      if ((!intent.text.trim() && !intent.paths?.length) || new TextEncoder().encode(intent.text).byteLength > 1000000)
         throw Object.assign(new Error("群消息为空或超过1MB，草稿已保留。"), { statusCode: 400 });
+      client.setDraft(instanceId, intent.groupId, { ...messageDraft, sending: true });
       try {
         const result = await bridge.postGroupMessage(intent);
         if (
@@ -165,11 +155,13 @@ export function useGroupsModel({
         )
           throw new Error("消息回执内容未确认，请只读核对原身份。");
       } catch (failure) {
-        if (!knownRejection(failure))
-          setMessages((existing) => ({ ...existing, [intent.groupId]: { ...messageDraft, unknown: intent } }));
+        client.setDraft(instanceId, intent.groupId, {
+          ...messageDraft,
+          ...(!knownRejection(failure) ? { unknown: intent } : {}),
+        });
         throw failure;
       }
-      setMessages((existing) => ({ ...existing, [intent.groupId]: newMessage() }));
+      client.setDraft(instanceId, intent.groupId);
       await client.reload(intent.groupId);
     });
   };
@@ -178,8 +170,12 @@ export function useGroupsModel({
     const intent = messageDraft.unknown;
     void act(async () => {
       const proof = await client.reload(intent.groupId);
-      if (proof && messageProof(proof, intent)) {
-        setMessages((existing) => ({ ...existing, [intent.groupId]: newMessage() }));
+      if (
+        proof &&
+        messageProof(proof, intent) &&
+        (!intent.paths?.length || (await bridge.groupMessageProof(intent)).accepted)
+      ) {
+        client.setDraft(instanceId, intent.groupId);
         setNotice("已找到原消息，没有重新发送。");
       } else setNotice("仍未找到原消息，保留草稿与身份；不会重发，请检查服务状态。");
     });
@@ -246,7 +242,6 @@ export function useGroupsModel({
     defaultCwd,
     create,
     setCreate,
-    messages,
     setRoutingDrafts,
     remoteDrafts,
     setRemoteDrafts,

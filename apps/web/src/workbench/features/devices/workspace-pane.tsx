@@ -95,6 +95,15 @@ export function RemoteWorkspacePane({
               }
             : undefined
         }
+        groupReferenceWorkspace={
+          availability.ready
+            ? {
+                groups: client.groups,
+                instanceId: origin.primaryInstanceId,
+                current: () => remotePaneAvailability(source).ready,
+              }
+            : undefined
+        }
         referenceTargets={
           availability.ready
             ? {

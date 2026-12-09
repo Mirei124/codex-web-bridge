@@ -1,5 +1,6 @@
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { CreateGroupInput, Group, GroupSnapshot, Conversation } from "@cwb/runtime-core";
+import type { CreateGroupInput, Group, GroupSnapshot, Conversation, GroupPathReference } from "@cwb/runtime-core";
+import { randomId } from "../random-id";
 import { errorMessage } from "../client";
 export type GroupMessageIntent = Parameters<DesktopBridge["postGroupMessage"]>[0];
 export function messageProof(snapshot: GroupSnapshot, intent: GroupMessageIntent): boolean {
@@ -8,6 +9,7 @@ export function messageProof(snapshot: GroupSnapshot, intent: GroupMessageIntent
   if (
     message.groupId !== intent.groupId ||
     message.author !== "user" ||
+    message.steeringDeliveryId !== undefined ||
     message.text !== intent.text ||
     message.quote?.messageId !== intent.quoteMessageId ||
     JSON.stringify(message.mentions) !== JSON.stringify(intent.mentions)
@@ -41,14 +43,37 @@ export function creationProof(
     throw Object.assign(new Error("群创建身份与草稿不同，请核对。"), { statusCode: 409 });
   return true;
 }
+export interface GroupMessageDraft {
+  id: string;
+  text: string;
+  mentions: string[];
+  paths: GroupPathReference[];
+  quoteMessageId?: string;
+  sending?: boolean;
+  unknown?: GroupMessageIntent;
+}
+const newDraft = (): GroupMessageDraft => ({ id: randomId(), text: "", mentions: [], paths: [] });
+export const groupPathKey = (value: GroupPathReference) =>
+  JSON.stringify([
+    value.memberId,
+    value.conversationId,
+    value.sourceConversationId,
+    value.sourceHostId,
+    value.sourceInstanceId,
+    value.scopeId,
+    value.path,
+    value.kind,
+  ]);
 interface State {
   groups: Group[];
   snapshots: Record<string, GroupSnapshot>;
+  drafts: Record<string, GroupMessageDraft>;
   error?: string;
 }
 /** Read-only renderer projection. No polling callback ever connects, submits or retries business. */
 export class GroupsClient {
-  private state: State = { groups: [], snapshots: {} };
+  private state: State = { groups: [], snapshots: {}, drafts: {} };
+  private readonly defaults = new Map<string, GroupMessageDraft>();
   private ticket = 0;
   private listeners = new Set<() => void>();
   constructor(readonly bridge: DesktopBridge) {}
@@ -62,6 +87,26 @@ export class GroupsClient {
   private update(patch: Partial<State>) {
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener();
+  }
+  draft(instanceId: string | undefined, groupId: string) {
+    const key = JSON.stringify([instanceId, groupId]);
+    const known = this.state.drafts[key] ?? this.defaults.get(key);
+    if (known) return known;
+    const draft = newDraft();
+    this.defaults.set(key, draft);
+    return draft;
+  }
+  setDraft(instanceId: string | undefined, groupId: string, draft = newDraft()) {
+    const key = JSON.stringify([instanceId, groupId]);
+    this.defaults.delete(key);
+    this.update({ drafts: { ...this.state.drafts, [key]: draft } });
+  }
+  addPath(instanceId: string | undefined, groupId: string, reference: GroupPathReference) {
+    const draft = this.draft(instanceId, groupId);
+    if (!instanceId || draft.sending || draft.unknown || draft.paths.length >= 20) return false;
+    if (!draft.paths.some((item) => groupPathKey(item) === groupPathKey(reference)))
+      this.setDraft(instanceId, groupId, { ...draft, paths: [...draft.paths, reference] });
+    return true;
   }
   async reload(id?: string) {
     const ticket = ++this.ticket;

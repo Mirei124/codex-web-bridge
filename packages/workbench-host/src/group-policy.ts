@@ -1,6 +1,7 @@
 import {
   isGroupMembershipChange,
   type CreateGroupInput,
+  type GroupPathReference,
   type RemoteDirectorySelection,
   type RemoteGroupMemberInput,
 } from "@cwb/runtime-core";
@@ -63,23 +64,74 @@ export function createGroupInput(value: unknown, directories: ReadonlySet<string
   return { id: groupId(input.id), name: input.name, members };
 }
 export function groupMessageInput(value: unknown) {
-  const input = object(value, ["groupId", "id", "text", "mentions", "quoteMessageId"]);
+  const input = object(value, ["groupId", "id", "text", "mentions", "quoteMessageId", "paths"]);
   if (
     typeof input.text !== "string" ||
-    !input.text.trim() ||
+    (!input.text.trim() && !(Array.isArray(input.paths) && input.paths.length)) ||
     Buffer.byteLength(input.text, "utf8") > 1000000 ||
     !Array.isArray(input.mentions) ||
     input.mentions.length > 20 ||
     new Set(input.mentions).size !== input.mentions.length
   )
     throw new GroupInputError("群消息或@成员清单无效。");
+  if (input.paths !== undefined && (!Array.isArray(input.paths) || input.paths.length > 20))
+    throw new GroupInputError("路径引用数量无效。");
+  const paths = (input.paths as unknown[] | undefined)?.map((raw): GroupPathReference => {
+    const item = object(raw, [
+      "memberId",
+      "conversationId",
+      "sourceConversationId",
+      "sourceHostId",
+      "sourceInstanceId",
+      "scopeId",
+      "path",
+      "kind",
+    ]);
+    if (
+      (item.kind !== "file" && item.kind !== "directory") ||
+      typeof item.scopeId !== "string" ||
+      !/^[a-f0-9]{64}$/.test(item.scopeId) ||
+      typeof item.path !== "string" ||
+      !item.path.length ||
+      item.path.length > 4096 ||
+      item.path.includes("\0")
+    )
+      throw new GroupInputError("路径引用作用域或类型无效。");
+    return {
+      memberId: groupId(item.memberId),
+      conversationId: groupId(item.conversationId),
+      kind: item.kind,
+      path: item.path,
+      scopeId: item.scopeId,
+      ...(item.sourceConversationId === undefined ? {} : { sourceConversationId: groupId(item.sourceConversationId) }),
+      ...(item.sourceHostId === undefined ? {} : { sourceHostId: uuid(item.sourceHostId) }),
+      ...(item.sourceInstanceId === undefined ? {} : { sourceInstanceId: uuid(item.sourceInstanceId) }),
+    };
+  });
   return {
     groupId: groupId(input.groupId),
     id: groupId(input.id),
     text: input.text,
+    ...(paths?.length ? { paths } : {}),
     mentions: input.mentions.map(groupId),
     ...(input.quoteMessageId !== undefined ? { quoteMessageId: groupId(input.quoteMessageId) } : {}),
   };
+}
+export function groupPathSearchInput(value: unknown) {
+  const input = object(value, ["groupId", "memberId", "conversationId", "query"]);
+  if (typeof input.query !== "string" || input.query.length > 256 || input.query.includes("\0"))
+    throw new GroupInputError("路径搜索无效。");
+  return {
+    ...groupMemberInput({ groupId: input.groupId, memberId: input.memberId }),
+    conversationId: groupId(input.conversationId),
+    query: input.query,
+  };
+}
+export function groupPathTargetsInput(value: unknown) {
+  const input = object(value, ["remote"]);
+  if (input.remote === undefined) return {};
+  const remote = object(input.remote, ["hostId", "instanceId"]);
+  return { remote: { hostId: uuid(remote.hostId), instanceId: uuid(remote.instanceId) } };
 }
 export function groupSteeringInput(value: unknown) {
   const input = object(value, ["groupId", "deliveryId", "id", "attempt", "nativeTurnId", "input"]);

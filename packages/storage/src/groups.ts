@@ -31,6 +31,7 @@ export class GroupLedger {
       CREATE TABLE IF NOT EXISTS runtime_group_deliveries(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,admission_key TEXT NOT NULL,UNIQUE(member_id,admission_key));
       CREATE INDEX IF NOT EXISTS runtime_group_delivery_state ON runtime_group_deliveries(group_id,state);
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_group_member_active ON runtime_group_deliveries(member_id) WHERE state IN ('dispatching','active','unknown');
+      CREATE TABLE IF NOT EXISTS runtime_group_message_path_proofs(message_id TEXT PRIMARY KEY REFERENCES runtime_group_messages(id),digest TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_steering(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),binding_id TEXT,state TEXT NOT NULL,payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS runtime_group_steering_binding ON runtime_group_steering(binding_id,state);
       CREATE INDEX IF NOT EXISTS runtime_group_steering_group ON runtime_group_steering(group_id);
@@ -512,6 +513,17 @@ export class GroupLedger {
     const origin = this.member(delivery.memberId);
     if (!origin || origin.departedAt) return "原助理成员已离群。";
     if (origin.conversationId !== delivery.conversationId) return "原助理成员已更换会话。";
+  }
+  setPathPublicationProof(messageId: string, digest: string) {
+    this.db
+      .prepare("INSERT INTO runtime_group_message_path_proofs(message_id,digest) VALUES(?,?)")
+      .run(messageId, digest);
+  }
+  pathPublicationProof(messageId: string) {
+    const row = this.db
+      .prepare("SELECT digest FROM runtime_group_message_path_proofs WHERE message_id=?")
+      .get(messageId) as { digest: string } | undefined;
+    return row?.digest;
   }
   /** Admission is synchronous and transactional with Runtime's queued record insertion. */
   admit(delivery: GroupDelivery, insertExecution: () => void): boolean {

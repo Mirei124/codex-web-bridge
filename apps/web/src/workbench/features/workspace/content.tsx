@@ -1,5 +1,6 @@
 import type { DraftImage } from "../conversation-images/draft";
 import { absoluteReference, type PathReference } from "../path-references/paths";
+import { GroupTreeReferenceChoice, type GroupReferenceWorkspace } from "../path-references/group-tree-choice";
 import { TreeReferenceChoice, type PathReferenceTargets } from "../path-references/tree-choice";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
@@ -30,6 +31,7 @@ export function WorkspaceContent({
   onPinFile,
   attachImage,
   referenceTargets,
+  groupReferenceWorkspace,
   showRefresh = true,
   activity,
   idle = false,
@@ -45,6 +47,7 @@ export function WorkspaceContent({
   onPinFile?(path: string): void;
   attachImage?(image: DraftImage): boolean;
   referenceTargets?: PathReferenceTargets;
+  groupReferenceWorkspace?: GroupReferenceWorkspace;
   showRefresh?: boolean;
   activity: ReactNode;
   idle?: boolean;
@@ -196,7 +199,8 @@ export function WorkspaceContent({
                       <ul className="workspace-file-list">
                         {matchingEntries?.map((entry) => {
                           const scope = state.scope!;
-                          const reference = referenceTargets && absoluteReference(scope, entry);
+                          const reference =
+                            (referenceTargets || groupReferenceWorkspace) && absoluteReference(scope, entry);
                           const expanded =
                             !!reference &&
                             selectedReference?.scopeId === scope.scopeId &&
@@ -258,6 +262,21 @@ export function WorkspaceContent({
                                     setReferenceNotice({
                                       path: entry.path,
                                       message: `路径已加入「${target.title ?? target.id}」草稿。`,
+                                    });
+                                  }}
+                                />
+                              )}
+                              {expanded && groupReferenceWorkspace && (
+                                <GroupTreeReferenceChoice
+                                  owner={groupReferenceWorkspace}
+                                  target={client.target}
+                                  scope={scope}
+                                  entry={{ path: entry.path, kind: reference.kind }}
+                                  added={(target) => {
+                                    setSelectedReference(undefined);
+                                    setReferenceNotice({
+                                      path: entry.path,
+                                      message: `路径已加入「${target.groupName}」草稿。`,
                                     });
                                   }}
                                 />

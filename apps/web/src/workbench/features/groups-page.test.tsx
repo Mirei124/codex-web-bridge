@@ -92,6 +92,78 @@ function setup(initial: string | null = "g", onBrowser?: (agentId: string) => vo
   render(<View />);
   return { bridge, groups, workspace, client, onDevices };
 }
+it("groups @ candidates by source and retains ordered paths without silently selecting recipients", async () => {
+  const f = setup("g", undefined, true);
+  f.bridge.groupSearchPaths.mockImplementation(async ({ conversationId }) => ({
+    scope: {
+      conversationId,
+      cwd: `/${conversationId}`,
+      root: `/${conversationId}`,
+      scopeId: (conversationId === "group-conv" ? "a" : "b").repeat(64),
+    },
+    entries: [{ kind: "file", path: "nested/same.txt" }],
+    partial: false,
+  }));
+  await screen.findByRole("heading", { name: "设计群" });
+  const field = screen.getByRole("textbox", { name: "群消息" });
+  fireEvent.change(field, { target: { value: "@same" } });
+  const matches = await screen.findByRole("group", { name: "按成员工作目录查找" });
+  fireEvent.click(within(matches).getByRole("button", { name: "查找 助手一 · 本机 的目录" }));
+  fireEvent.click(await screen.findByRole("button", { name: "文件 · nested/same.txt" }));
+  expect(screen.getByRole("checkbox", { name: "助手一 · 本机" })).not.toBeChecked();
+  expect(field).toHaveValue("");
+  fireEvent.change(field, { target: { value: "@same" } });
+  const again = await screen.findByRole("group", { name: "按成员工作目录查找" });
+  fireEvent.click(within(again).getByRole("button", { name: /查找 remote-agent/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "文件 · nested/same.txt" }));
+  expect(screen.getByRole("checkbox", { name: /remote-agent/ })).not.toBeChecked();
+  expect(f.bridge.groupSearchPaths.mock.calls.map(([item]) => item.conversationId)).toEqual([
+    "group-conv",
+    "remote-conv",
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "其他群" }));
+  await screen.findByRole("heading", { name: "其他群" });
+  expect(screen.queryByRole("list", { name: "群消息路径引用" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "设计群" }));
+  await screen.findByRole("heading", { name: "设计群" });
+  const refs = screen.getByRole("list", { name: "群消息路径引用" });
+  expect(within(refs).getAllByRole("listitem")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("checkbox", { name: "助手一 · 本机" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /remote-agent/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "群消息" }), { target: { value: "compare the references" } });
+  f.bridge.postGroupMessage.mockRejectedValueOnce(new Error("lost receipt"));
+  fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));
+  const check = await screen.findByRole("button", { name: "核对原消息" });
+  const intent = f.bridge.postGroupMessage.mock.calls[0][0];
+  expect(intent).toMatchObject({
+    mentions: ["member", "remote"],
+    paths: [
+      { memberId: "member", conversationId: "group-conv", path: "nested/same.txt" },
+      { memberId: "remote", conversationId: "remote-conv", path: "nested/same.txt" },
+    ],
+  });
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      {
+        id: intent.id,
+        groupId: "g",
+        author: "user",
+        text: intent.text,
+        mentions: intent.mentions,
+        sequence: 1,
+        createdAt: "2026-12-09T00:00:00Z",
+      },
+    ],
+  };
+  f.bridge.groupMessageProof.mockResolvedValueOnce({ accepted: true });
+  fireEvent.click(check);
+  await screen.findByText("已找到原消息，没有重新发送。");
+  expect(f.bridge.groupMessageProof).toHaveBeenCalledExactlyOnceWith(intent);
+  expect(f.bridge.postGroupMessage).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("list", { name: "群消息路径引用" })).not.toBeInTheDocument();
+});
+
 it("reads only the selected original group execution and submits public steering separately from mentions", async () => {
   const f = setup();
   f.workspace.executions = [

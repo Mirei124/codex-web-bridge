@@ -1,16 +1,23 @@
-import { isAbsolute } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { realpath, stat } from "node:fs/promises";
+import { lstat, realpath, stat } from "node:fs/promises";
 import type {
   Conversation,
+  GroupExecutionPath,
   WorkspaceScope,
   WorkspaceGitDiff,
   WorkspaceGitScope,
   WorkspaceEvents,
 } from "@cwb/runtime-core";
 import { RuntimeServiceError } from "../service-errors.js";
-import { searchWorkspacePaths, workspaceFile, workspaceTree } from "./files.js";
+import { scopedPath, searchWorkspacePaths, workspaceFile, workspaceTree } from "./files.js";
 import { WorkspaceGit } from "./git.js";
+export type GroupWorkspaceBinding = {
+  readonly conversationId: string;
+  readonly groupId: string;
+  readonly memberId: string;
+  readonly cwd: string;
+};
 export class WorkspaceService {
   private closed = false;
   private readonly generations = new Map<string, number>();
@@ -28,10 +35,19 @@ export class WorkspaceService {
     this.git.close();
     await Promise.allSettled([...this.pending]);
   }
-  private async capture(conversationId: string): Promise<WorkspaceScope> {
+  private async capture(conversationId: string, binding?: GroupWorkspaceBinding): Promise<WorkspaceScope> {
     if (this.closed) throw new RuntimeServiceError("工作区已关闭。", 503);
     const conversation = this.conversations().find((item) => item.id === conversationId);
-    if (!conversation || conversation.purpose) throw new RuntimeServiceError("私有会话不存在。", 404);
+    if (
+      !conversation ||
+      (!binding
+        ? !!conversation.purpose
+        : conversationId !== binding.conversationId ||
+          conversation.cwd !== binding.cwd ||
+          conversation.purpose?.groupId !== binding.groupId ||
+          conversation.purpose.memberId !== binding.memberId)
+    )
+      throw new RuntimeServiceError("指定会话及其工作目录作用域不存在。", 404);
     if (!isAbsolute(conversation.cwd)) throw new RuntimeServiceError("会话工作目录必须为绝对路径。", 422);
     const generation = this.generations.get(conversationId) ?? 0;
     let root: string, info: Awaited<ReturnType<typeof stat>>;
@@ -43,7 +59,17 @@ export class WorkspaceService {
       throw new RuntimeServiceError("会话工作目录不存在或不可读取。", 422);
     }
     const scopeId = createHash("sha256")
-      .update(JSON.stringify([conversationId, conversation.cwd, root, info.dev, info.ino, generation]))
+      .update(
+        JSON.stringify([
+          conversationId,
+          conversation.cwd,
+          root,
+          info.dev,
+          info.ino,
+          generation,
+          ...(binding ? [binding.groupId, binding.memberId] : []),
+        ]),
+      )
       .digest("hex");
     return { conversationId, cwd: conversation.cwd, root, scopeId };
   }
@@ -61,9 +87,14 @@ export class WorkspaceService {
       return scope;
     });
   }
-  private read<T>(id: string, expected: string, operation: (scope: WorkspaceScope) => Promise<T>): Promise<T> {
+  private read<T>(
+    id: string,
+    expected: string,
+    operation: (scope: WorkspaceScope) => Promise<T>,
+    binding?: GroupWorkspaceBinding,
+  ): Promise<T> {
     return this.track(async () => {
-      const scope = await this.capture(id);
+      const scope = await this.capture(id, binding);
       if (!expected || scope.scopeId !== expected) throw new RuntimeServiceError("工作区已变化，请重新打开。", 409);
       let result: T;
       try {
@@ -78,12 +109,36 @@ export class WorkspaceService {
           throw new RuntimeServiceError("工作区文件已变化或不可读取，请刷新。", 422);
         throw error;
       }
-      if ((await this.capture(id)).scopeId !== expected)
+      if ((await this.capture(id, binding)).scopeId !== expected)
         throw new RuntimeServiceError("读取期间会话工作目录已变化。", 409);
       if (Buffer.byteLength(JSON.stringify(result)) > 3_145_728)
         throw new RuntimeServiceError("工作区结果超过 3 MiB 限制，请选择更具体的目录。", 413);
       return result;
     });
+  }
+  searchGroupPaths(binding: GroupWorkspaceBinding, query: string) {
+    return this.track(async () => {
+      const scope = await this.capture(binding.conversationId, binding);
+      return this.read(binding.conversationId, scope.scopeId, (value) => searchWorkspacePaths(value, query), binding);
+    });
+  }
+  validateGroupPath(id: string, scopeId: string, reference: GroupExecutionPath, binding?: GroupWorkspaceBinding) {
+    return this.read(
+      id,
+      scopeId,
+      async (scope): Promise<GroupExecutionPath> => {
+        if (reference.path.split("/").some((part) => part.toLowerCase() === ".git"))
+          throw new RuntimeServiceError("Git 元数据目录不能作为路径引用。", 403);
+        const path = await scopedPath(scope, reference.path);
+        if (path !== resolve(scope.root, reference.path))
+          throw new RuntimeServiceError("链接不能作为群路径引用。", 403);
+        const entry = await lstat(path);
+        if (reference.kind === "file" ? !entry.isFile() : !entry.isDirectory())
+          throw new RuntimeServiceError("文件或目录类型已变化，请重新选择。", 422);
+        return { kind: reference.kind, path };
+      },
+      binding,
+    );
   }
   events(id: string, scopeId: string, after: number, limit = 200): Promise<WorkspaceEvents> {
     if (!Number.isSafeInteger(after) || after < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 500)

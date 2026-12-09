@@ -1,5 +1,11 @@
 import type { FastifyInstance } from "fastify";
-import { isGroupMembershipChange, type GroupSteeringInput, type CreateGroupInput } from "@cwb/runtime-core";
+import {
+  isGroupMembershipChange,
+  type GroupPathSearchInput,
+  type GroupMessageInput,
+  type GroupSteeringInput,
+  type CreateGroupInput,
+} from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
 import type { GroupService } from "./service.js";
@@ -12,21 +18,62 @@ const object = (properties: object, required: string[]) => ({
   required,
 });
 const params = object({ id }, ["id"]);
+const referenceKeys = [
+  "memberId",
+  "conversationId",
+  "sourceConversationId",
+  "sourceHostId",
+  "sourceInstanceId",
+  "scopeId",
+  "path",
+  "kind",
+];
+const messageBody = object(
+  {
+    id,
+    text: { type: "string", maxLength: 1_000_000 },
+    mentions: { type: "array", maxItems: 20, uniqueItems: true, items: id },
+    quoteMessageId: id,
+    paths: {
+      type: "array",
+      maxItems: 20,
+      items: object(
+        {
+          memberId: id,
+          conversationId: id,
+          sourceConversationId: id,
+          sourceHostId: id,
+          sourceInstanceId: id,
+          scopeId: { type: "string", pattern: "^[a-f0-9]{64}$" },
+          path: { type: "string", minLength: 1, maxLength: 4096 },
+          kind: { type: "string", enum: ["file", "directory"] },
+        },
+        ["memberId", "conversationId", "scopeId", "path", "kind"],
+      ),
+    },
+  },
+  ["id", "text", "mentions"],
+);
 export function registerGroupApi(app: FastifyInstance, service: GroupService) {
   // Fastify's shared AJV removes additional properties. Reject group capability/author fields before that step.
   app.addHook("preValidation", async (request) => {
     const path = request.url.split("?")[0];
+    const publication = /\/messages(?:\/proof)?$/.test(path);
     if (
       request.method !== "POST" ||
-      !(path === "/groups" || /^\/groups\/[^/]+\/(?:messages|paused|remote-members|continue|routing)$/.test(path))
+      !(
+        publication ||
+        path === "/groups" ||
+        /^\/groups\/[^/]+\/(?:messages|paused|remote-members|continue|routing)$/.test(path)
+      )
     )
       return;
     const body = request.body;
     const keys =
       path === "/groups"
         ? ["id", "name", "members"]
-        : path.endsWith("/messages")
-          ? ["id", "text", "mentions", "quoteMessageId"]
+        : publication
+          ? ["id", "text", "mentions", "quoteMessageId", "paths"]
           : path.endsWith("/remote-members")
             ? ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId", "alias"]
             : path.endsWith("/routing")
@@ -44,6 +91,8 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
         throw new RuntimeServiceError("群请求包含不支持的字段。", 400);
     };
     rejectExtras(body, keys);
+    if (publication && body && typeof body === "object" && "paths" in body && Array.isArray(body.paths))
+      for (const reference of body.paths) rejectExtras(reference, referenceKeys);
     if (path === "/groups" && body && typeof body === "object" && "members" in body && Array.isArray(body.members))
       for (const member of body.members) rejectExtras(member, ["id", "agentId", "conversationId", "cwd", "alias"]);
   });
@@ -72,6 +121,28 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
         request.body.mode,
         request.body.assistantMemberId,
       ),
+  );
+  app.get<{ Querystring: { hostId?: string; instanceId?: string } }>(
+    "/groups/path-targets",
+    { schema: { querystring: object({ hostId: id, instanceId: id }, []) } },
+    async ({ query }) => service.pathTargets(query.hostId, query.instanceId),
+  );
+  app.post<{ Params: { id: string }; Body: Omit<GroupPathSearchInput, "groupId"> }>(
+    "/groups/:id/path-search",
+    {
+      schema: {
+        params,
+        body: object(
+          {
+            memberId: id,
+            conversationId: id,
+            query: { type: "string", maxLength: 256 },
+          },
+          ["memberId", "conversationId", "query"],
+        ),
+      },
+    },
+    async ({ params, body }) => service.searchPaths({ groupId: params.id, ...body }),
   );
   app.post<{ Params: { id: string }; Body: { expectedRevision: number } }>(
     "/groups/:id/continue",
@@ -182,26 +253,18 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     },
     async ({ params, body }) => service.steer({ ...body, groupId: params.id, deliveryId: params.deliveryId }),
   );
-  app.post<{ Params: { id: string }; Body: { id: string; text: string; mentions: string[]; quoteMessageId?: string } }>(
+  app.post<{ Params: { id: string }; Body: GroupMessageInput }>(
     "/groups/:id/messages",
-    {
-      schema: {
-        params,
-        body: object(
-          {
-            id,
-            text: { type: "string", minLength: 1, maxLength: 1_000_000 },
-            mentions: { type: "array", maxItems: 20, uniqueItems: true, items: id },
-            quoteMessageId: id,
-          },
-          ["id", "text", "mentions"],
-        ),
-      },
+    { schema: { params, body: messageBody } },
+    async ({ params, body }) => {
+      if (!body.text.trim() && !body.paths?.length) throw new RuntimeServiceError("群消息不可为空。", 400);
+      return service.publish(params.id, body);
     },
-    async (request) => {
-      if (!request.body.text.trim()) throw new RuntimeServiceError("群消息不可为空。", 400);
-      return service.post(request.params.id, request.body);
-    },
+  );
+  app.post<{ Params: { id: string }; Body: GroupMessageInput }>(
+    "/groups/:id/messages/proof",
+    { schema: { params, body: messageBody } },
+    async ({ params, body }) => service.pathMessageProof(params.id, body),
   );
   app.post<{ Params: { id: string }; Body: { expectedRevision: number; paused: boolean } }>(
     "/groups/:id/paused",

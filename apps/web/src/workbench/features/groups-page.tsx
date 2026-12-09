@@ -3,7 +3,7 @@ import { type StoredPendingRequest } from "@cwb/runtime-core";
 import { primaryPendingSource, requestKey } from "./pending/target";
 import { AgentPauseNotice } from "./agent-pause";
 import { plainGroupMessage, type Group, type GroupMessage } from "@cwb/runtime-core";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -14,6 +14,8 @@ import { executionLabels } from "./conversation";
 import { knownRejection } from "./devices/client";
 import { AddLocalGroupMember, ManageGroupMember } from "./group-member-management";
 import { GroupRemoteMember } from "./group-remote-member";
+import { GroupPathPicker, useGroupPathPicker } from "./group-path-picker";
+import { groupPathKey } from "./groups-client";
 import { GroupDeliveryDetails } from "./group-delivery-details";
 import { useGroupsModel } from "./groups-page-model";
 import "./groups-page.css";
@@ -108,6 +110,20 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
     loadedList = useRef<HTMLOListElement | null>(null),
     lastSeen = useRef<Record<string, string | undefined>>({}),
     [newMessages, setNewMessages] = useState(false);
+  const entryBox = useRef<HTMLTextAreaElement>(null);
+  const pathsId = useId();
+  const pathPicker = useGroupPathPicker(bridge, instanceId, active && ready ? group?.id : undefined, members);
+  const selectAt = (change: Partial<NonNullable<typeof messageDraft>>) => {
+    if (!messageDraft || !pathPicker.match) return;
+    const { start, end } = pathPicker.match;
+    updateMessage({
+      ...messageDraft,
+      ...change,
+      text: messageDraft.text.slice(0, start) + messageDraft.text.slice(end),
+    });
+    entryBox.current?.focus();
+    pathPicker.close();
+  };
   const lastMessage = current?.messages.at(-1)?.id;
   const quoted = current?.messages.find((message) => message.id === messageDraft?.quoteMessageId);
   const excerpt = quoted && plainGroupMessage(quoted);
@@ -692,12 +708,27 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                   <Label htmlFor="group-message-text">群消息</Label>
                   <textarea
                     id="group-message-text"
-                    required
+                    ref={entryBox}
+                    aria-controls={pathPicker.match ? pathsId : undefined}
+                    required={!messageDraft.paths.length}
                     maxLength={1000000}
                     value={messageDraft.text}
                     aria-describedby="group-send-hint"
-                    onChange={(event) => updateMessage({ ...messageDraft, text: event.target.value })}
+                    onChange={(event) => {
+                      updateMessage({ ...messageDraft, text: event.target.value });
+                      pathPicker.update(event.target.value, event.target.selectionStart);
+                    }}
+                    onSelect={(event) =>
+                      pathPicker.update(event.currentTarget.value, event.currentTarget.selectionStart)
+                    }
                     onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                      if (pathPicker.match && ["ArrowDown", "Enter", "Escape"].includes(event.key) && !event.shiftKey) {
+                        event.preventDefault();
+                        if (event.key === "Escape") pathPicker.close();
+                        else pathPicker.focusFirst();
+                        return;
+                      }
                       if (
                         event.key === "Enter" &&
                         !event.shiftKey &&
@@ -709,9 +740,66 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                       }
                     }}
                   />
+                  {pathPicker.match && (
+                    <GroupPathPicker
+                      id={pathsId}
+                      picker={pathPicker}
+                      members={members}
+                      memberName={memberName}
+                      mention={(member) =>
+                        selectAt({
+                          mentions: [...new Set([...messageDraft.mentions, member.id])],
+                        })
+                      }
+                      reference={(entry) => {
+                        if (messageDraft.paths.length >= 20) return;
+                        const paths = messageDraft.paths.some((value) => groupPathKey(value) === groupPathKey(entry))
+                          ? messageDraft.paths
+                          : [...messageDraft.paths, entry];
+                        selectAt({ paths });
+                      }}
+                      close={() => {
+                        pathPicker.close();
+                        entryBox.current?.focus();
+                      }}
+                    />
+                  )}
+                  {messageDraft.paths.length > 0 && (
+                    <ul className="path-reference-blocks" aria-label="群消息路径引用">
+                      {messageDraft.paths.map((entry) => {
+                        const target = members.find(
+                          (value) => value.id === entry.memberId && value.conversationId === entry.conversationId,
+                        );
+                        return (
+                          <li key={groupPathKey(entry)}>
+                            <span>
+                              {entry.kind === "directory" ? "目录" : "文件"} · {entry.path} ·{" "}
+                              {target ? memberName(target) : "原成员会话已变化"}
+                            </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`移除路径引用 ${entry.path}`}
+                              onClick={() =>
+                                updateMessage({
+                                  ...messageDraft,
+                                  paths: messageDraft.paths.filter(
+                                    (value) => groupPathKey(value) !== groupPathKey(entry),
+                                  ),
+                                })
+                              }
+                            >
+                              移除
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </fieldset>
                 <p id="group-send-hint" className="muted">
-                  勾选成员才是显式@。
+                  勾选或选择成员才是显式@。选择路径不改变收件人。
                   {group.mode === "assistant"
                     ? "未勾选时交给助理；普通成员回复不会再唤醒助理。"
                     : "未勾选时只保存消息，不执行成员。"}{" "}
@@ -728,7 +816,11 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                 ) : (
                   <Button
                     type="submit"
-                    disabled={settingsLocked || staleMentions.length > 0 || !messageDraft.text.trim()}
+                    disabled={
+                      settingsLocked ||
+                      staleMentions.length > 0 ||
+                      (!messageDraft.text.trim() && !messageDraft.paths.length)
+                    }
                   >
                     发送群消息
                   </Button>

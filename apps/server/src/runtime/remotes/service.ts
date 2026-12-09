@@ -60,6 +60,9 @@ import type {
   GroupOutboxPage,
   GroupHistoryResponse,
   GroupSteering,
+  GroupMember,
+  GroupPathReference,
+  GroupExecutionPath,
   StoredSteering,
   GroupOutboxEntry,
   GroupWorkerDelivery,
@@ -1591,6 +1594,45 @@ export class RemoteHostService {
           throw new RemoteError("远端群投递回执无效。", 502);
         return value as unknown as GroupWorkerDelivery;
       },
+    );
+  }
+  groupPathSearch(remote: NonNullable<GroupMember["remote"]>, conversationId: string, query: string) {
+    const route = `/group-workers/bindings/${encodeURIComponent(remote.bindingId)}/path-search?${new URLSearchParams({ coordinatorId: remote.coordinatorId })}`;
+    return this.readRuntime(
+      remote.hostId,
+      remote.instanceId!,
+      route,
+      (value) => workspaceReply("paths", value, conversationId, { query }),
+      "POST",
+      { query },
+      "file",
+    );
+  }
+  groupPathReference(
+    remote: NonNullable<GroupMember["remote"]>,
+    reference: GroupPathReference,
+  ): Promise<GroupExecutionPath> {
+    const { sourceConversationId, scopeId, path, kind } = reference;
+    const body = { sourceConversationId, scopeId, path, kind };
+    const route = `/group-workers/bindings/${encodeURIComponent(remote.bindingId)}/path-reference?${new URLSearchParams({ coordinatorId: remote.coordinatorId })}`;
+    return this.readRuntime(
+      remote.hostId,
+      remote.instanceId!,
+      route,
+      (value) => {
+        if (
+          !record(value) ||
+          value.kind !== body.kind ||
+          typeof value.path !== "string" ||
+          value.path.length > 8192 ||
+          !/^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(value.path)
+        )
+          throw new RemoteError("Worker 返回的路径引用无效。", 502);
+        return { kind: body.kind, path: value.path };
+      },
+      "POST",
+      body,
+      "file",
     );
   }
   groupSteering(

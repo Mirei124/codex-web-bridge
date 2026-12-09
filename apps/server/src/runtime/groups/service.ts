@@ -1,4 +1,5 @@
 import { nativeGroupSteering, projectGroupSteering, type NativeGroupSteering } from "./interactions.js";
+import { requestHash } from "../remotes/runtime-actions.js";
 import { RemoteError } from "../remotes/types.js";
 import { groupSummaryStatus, prepareGroupSummary } from "./summaries.js";
 import { isAbsolute } from "node:path";
@@ -10,6 +11,11 @@ import {
   groupTurnFits,
   plainGroupMessage,
   type GroupMessage,
+  type GroupMessageInput,
+  type GroupLabeledPath,
+  type GroupPathReference,
+  type GroupPathSearchInput,
+  type GroupPathTarget,
   type GroupSteering,
   type GroupSteeringInput,
   type StoredSteering,
@@ -25,11 +31,13 @@ import { RemoteGroupCoordinator } from "./remote.js";
 import type { RemoteGroupMemberInput } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { EngineConfigurationError } from "../engine-configuration/types.js";
+import type { WorkspaceService, GroupWorkspaceBinding } from "../workspaces/service.js";
 import { RuntimeServiceError } from "../service-errors.js";
 
 interface Options {
   readonly store: RuntimeStorage;
   readonly enabled?: boolean;
+  readonly workspaces?: WorkspaceService;
   readonly remotes: RemoteHostService;
   readonly fault: (error: unknown) => void;
   readonly assertWritable: () => void;
@@ -86,6 +94,56 @@ export class GroupService {
       throw new RuntimeServiceError("群成员不存在。", 404);
     return this.remote.reconcile(member);
   }
+  private pathMember(groupId: string, memberId: string, conversationId: string) {
+    const ledger = this.options.store.groups;
+    const member = ledger.member(memberId);
+    if (!member || member.groupId !== groupId || member.departedAt || member.conversationId !== conversationId)
+      throw new RuntimeServiceError("成员已离群或更换目录，请重新选择。", 409);
+    const cwd = member.remote?.cwd ?? member.cwd ?? this.options.store.conversation(conversationId)?.cwd;
+    if (!cwd) throw new RuntimeServiceError("成员目录尚不可用。", 409);
+    const binding: GroupWorkspaceBinding = { groupId, memberId, conversationId, cwd };
+    return { member, binding };
+  }
+  async searchPaths(input: GroupPathSearchInput) {
+    if (this.options.enabled === false) throw new RuntimeServiceError("请从群所在的主 Server 查找路径。", 409);
+    const { member, binding } = this.pathMember(input.groupId, input.memberId, input.conversationId);
+    const remote = member.remote;
+    const result = remote
+      ? await this.options.remotes.groupPathSearch(remote, binding.conversationId, input.query)
+      : await this.options.workspaces?.searchGroupPaths(binding, input.query);
+    const current = this.pathMember(input.groupId, input.memberId, input.conversationId);
+    if (!result || current.binding.cwd !== binding.cwd || current.member.remote?.bindingId !== remote?.bindingId)
+      throw new RuntimeServiceError("成员目录已变化，请重新选择。", 409);
+    return result;
+  }
+  pathTargets(hostId?: string, instanceId?: string): GroupPathTarget[] {
+    if (this.options.enabled === false) return [];
+    if (!!hostId !== !!instanceId) throw new RuntimeServiceError("请选择完整的文件来源设备。", 400);
+    if (hostId) {
+      const state = this.options.remotes.state(hostId);
+      if (!instanceId || state.phase !== "connected" || state.runtime?.instanceId !== instanceId)
+        throw new RuntimeServiceError("原文件设备已变化，请重新打开。", 409);
+    }
+    const ledger = this.options.store.groups;
+    return ledger.groups().flatMap((group) =>
+      ledger
+        .members(group.id)
+        .filter((member) =>
+          hostId
+            ? member.remote?.hostId === hostId &&
+              member.remote?.instanceId === instanceId &&
+              member.remote.state === "ready"
+            : !member.remote,
+        )
+        .map((member) => ({
+          groupId: group.id,
+          groupName: group.name,
+          memberId: member.id,
+          memberName: ledger.memberName(member),
+          conversationId: member.conversationId,
+        })),
+    );
+  }
   list() {
     return this.options.store.groups.groups();
   }
@@ -100,6 +158,10 @@ export class GroupService {
       messages: ledger.messages(id),
       deliveries: ledger
         .deliveries(id)
+        .map(({ pathReferences, input, ...delivery }) => ({
+          ...delivery,
+          ...(!pathReferences && input ? { input } : {}),
+        }))
         .map((delivery) =>
           ledger.memberForDelivery(delivery)?.remote
             ? delivery
@@ -411,24 +473,82 @@ export class GroupService {
       return this.options.write(() => ledger.settleSteering({ ...intent, state, error: error.message }));
     }
   }
-  post(groupId: string, input: { id: string; text: string; mentions: readonly string[]; quoteMessageId?: string }) {
+  private matchPublication(groupId: string, input: GroupMessageInput, digest?: string): GroupMessage | undefined {
+    const ledger = this.options.store.groups;
+    const old = ledger.message(input.id);
+    if (!old) return;
+    if (
+      old.groupId !== groupId ||
+      old.author !== "user" ||
+      old.steeringDeliveryId !== undefined ||
+      old.text !== input.text ||
+      old.quote?.messageId !== input.quoteMessageId ||
+      JSON.stringify(old.mentions) !== JSON.stringify(input.mentions) ||
+      ledger.pathPublicationProof(input.id) !== digest
+    )
+      throw new RuntimeServiceError("消息身份已存在但内容不同。", 409);
+    return old;
+  }
+  pathMessageProof(groupId: string, input: GroupMessageInput) {
+    const digest = input.paths?.length ? requestHash(input.paths) : undefined;
+    return { accepted: !!this.matchPublication(groupId, input, digest) };
+  }
+  async publish(groupId: string, input: GroupMessageInput) {
+    const { paths: refs, ...message } = input;
+    if (!refs?.length) return this.post(groupId, message);
+    this.assertWritable();
+    this.needGroup(groupId);
+    if (refs.length > 20) throw new RuntimeServiceError("本条消息的路径引用超过上限。", 400);
+    const digest = requestHash(refs);
+    const previous = this.matchPublication(groupId, input, digest);
+    if (previous) return previous;
+    // Perform filesystem reads before the SQLite publication, then check every binding again.
+    const paths: GroupLabeledPath[] = [];
+    for (const reference of refs) paths.push(await this.resolvePathReference(groupId, reference));
+    this.assertWritable();
+    for (const ref of refs) this.pathMember(groupId, ref.memberId, ref.conversationId);
+    return this.post(groupId, message, { digest, paths });
+  }
+  private async resolvePathReference(groupId: string, reference: GroupPathReference): Promise<GroupLabeledPath> {
+    const { member, binding } = this.pathMember(groupId, reference.memberId, reference.conversationId);
+    const remote = member.remote;
+    const source = reference.sourceConversationId ?? binding.conversationId;
+    if (!reference.sourceConversationId && (reference.sourceHostId || reference.sourceInstanceId))
+      throw new RuntimeServiceError("路径来源设备身份无效。", 400);
+    if (
+      reference.sourceConversationId &&
+      (reference.sourceHostId !== remote?.hostId || reference.sourceInstanceId !== remote?.instanceId)
+    )
+      throw new RuntimeServiceError("文件树来源与所选收件组的来源设备不一致，请重新选择。", 409);
+    const path = remote
+      ? await this.options.remotes.groupPathReference(remote, reference)
+      : await this.options.workspaces?.validateGroupPath(
+          source,
+          reference.scopeId,
+          reference,
+          reference.sourceConversationId ? undefined : binding,
+        );
+    if (!path) throw new RuntimeServiceError("原文件作用域不可用，请重新选择。", 409);
+    const current = this.pathMember(groupId, reference.memberId, reference.conversationId);
+    if (current.binding.cwd !== binding.cwd || current.member.remote?.bindingId !== remote?.bindingId)
+      throw new RuntimeServiceError("原成员目录已变化，请重新选择。", 409);
+    return {
+      ...path,
+      sourceDevice: remote ? this.options.remotes.store.host(remote.hostId).name : "主 Server",
+      ...(remote ? { sourceHostId: remote.hostId } : {}),
+    };
+  }
+  post(
+    groupId: string,
+    input: Omit<GroupMessageInput, "paths">,
+    paths?: { digest: string; paths: readonly GroupLabeledPath[] },
+  ) {
     this.assertWritable();
     this.needGroup(groupId);
     const ledger = this.options.store.groups,
       members = ledger.members(groupId);
-    const old = ledger.message(input.id);
-    if (old) {
-      if (
-        old.groupId !== groupId ||
-        old.author !== "user" ||
-        old.steeringDeliveryId !== undefined ||
-        old.text !== input.text ||
-        old.quote?.messageId !== input.quoteMessageId ||
-        JSON.stringify(old.mentions) !== JSON.stringify(input.mentions)
-      )
-        throw new RuntimeServiceError("消息身份已存在但内容不同。", 409);
-      return old;
-    }
+    const old = this.matchPublication(groupId, input, paths?.digest);
+    if (old) return old;
     if (
       new Set(input.mentions).size !== input.mentions.length ||
       input.mentions.some((id) => !members.some((m) => m.id === id))
@@ -450,6 +570,7 @@ export class GroupService {
       state: "pending" as const,
       source: router ? ("assistant-router" as const) : ("user-mention" as const),
       purpose: router ? ("router" as const) : ("reply" as const),
+      ...(paths ? { pathReferences: paths.paths } : {}),
     }));
     const publication: Omit<GroupMessage, "sequence"> = {
       ...content,
@@ -460,10 +581,18 @@ export class GroupService {
       createdAt: new Date().toISOString(),
     };
     if (
-      deliveries.some(({ memberId }) => !groupTurnFits({ ...publication, sequence: Number.MAX_SAFE_INTEGER }, memberId))
+      deliveries.some(
+        ({ memberId }) => !groupTurnFits({ ...publication, sequence: Number.MAX_SAFE_INTEGER }, memberId, paths?.paths),
+      )
     )
       throw new RuntimeServiceError("本次消息连同引用超过分派输入上限，请缩短正文。", 400);
-    const message = this.options.write(() => ledger.post(publication, deliveries, true));
+    const message = this.options.write(() =>
+      ledger.atomic(() => {
+        const publicMessage = ledger.post(publication, deliveries, true);
+        if (paths) ledger.setPathPublicationProof(publicMessage.id, paths.digest);
+        return publicMessage;
+      }),
+    );
     this.wake();
     return message;
   }
@@ -586,6 +715,7 @@ export class GroupService {
                 groupId: delivery.groupId,
                 replyingToMessageId: trigger.id,
                 memberId: member.id,
+                ...(delivery.pathReferences ? { pathReferences: delivery.pathReferences } : {}),
                 ...(delivery.continuation
                   ? {
                       continuation: {

@@ -716,6 +716,55 @@ it("uses the selected Worker for path search and for a cross-cwd draft in the sa
   );
 });
 
+it("selects an explicit same-device group draft from a Worker file tree and preserves the source scope", async () => {
+  const f = fixture();
+  const scope = { conversationId: "one", cwd: "/one", root: "/one", scopeId: "1".repeat(64) };
+  f.bridge.workspaceScope.mockResolvedValue(scope);
+  f.bridge.workspaceTree.mockResolvedValue({
+    scope,
+    path: "",
+    parent: null,
+    entries: [{ name: "same.txt", path: "same.txt", kind: "file" }],
+  });
+  f.bridge.groupPathTargets.mockResolvedValue([
+    { groupId: "g1", groupName: "Group One", memberId: "m1", memberName: "Worker member", conversationId: "group-c1" },
+    { groupId: "g2", groupName: "Group Two", memberId: "m2", memberName: "Other member", conversationId: "group-c2" },
+  ]);
+  f.choose("one");
+  await screen.findByRole("heading", { name: "One" });
+  fireEvent.click(screen.getByRole("button", { name: "文件" }));
+  fireEvent.click(await screen.findByRole("button", { name: "引用路径 same.txt" }));
+  fireEvent.click(await screen.findByRole("button", { name: "加入群草稿" }));
+  const choose = await screen.findByLabelText("同设备群与成员");
+  expect(screen.queryByRole("button", { name: "添加路径到群" })).not.toBeInTheDocument();
+  fireEvent.change(choose, { target: { value: JSON.stringify(["g2", "m2", "group-c2"]) } });
+  fireEvent.click(screen.getByRole("button", { name: "取消加入群" }));
+  expect(f.client.groups.draft("test-runtime", "g2").paths).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "加入群草稿" }));
+  fireEvent.change(await screen.findByLabelText("同设备群与成员"), {
+    target: { value: JSON.stringify(["g2", "m2", "group-c2"]) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "添加路径到群" }));
+  await screen.findByText("路径已加入「Group Two」草稿。");
+  expect(f.bridge.groupPathTargets).toHaveBeenCalledWith({ remote: f.props.workspace.target });
+  expect(f.client.groups.draft("test-runtime", "g1").paths).toHaveLength(0);
+  expect(f.client.groups.draft("test-runtime", "g2")).toMatchObject({
+    mentions: [],
+    paths: [
+      {
+        memberId: "m2",
+        conversationId: "group-c2",
+        sourceConversationId: "one",
+        sourceHostId: "worker",
+        sourceInstanceId: "instance",
+        scopeId: scope.scopeId,
+        path: "same.txt",
+        kind: "file",
+      },
+    ],
+  });
+});
+
 it("attaches a Worker workspace image and converts it to a path without uploading its preview", async () => {
   const f = fixture();
   const scope = { conversationId: "one", cwd: "/one", root: "/one", scopeId: "1".repeat(64) };

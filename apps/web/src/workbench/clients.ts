@@ -48,7 +48,7 @@ export class WorkbenchClients {
     this.projectClient = new ProjectClient(bridge);
     this.groupsClient = new GroupsClient(bridge);
     this.ownedServerClient = new OwnedServerClient(bridge);
-    this.devicesClient = new DevicesClient(bridge);
+    this.devicesClient = new DevicesClient(bridge, this.groupsClient);
     this.remoteConversationPanes = remotePaneRegistry(this.devicesClient);
     this.executionPreferencesSources = new ExecutionPreferencesSources(bridge, this.devicesClient);
     this.engineConfigurationsClient = new EngineConfigurationsClient(bridge);

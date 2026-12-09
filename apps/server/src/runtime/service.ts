@@ -584,6 +584,7 @@ export class RuntimeService {
     this.groupWorkers = new GroupWorkerService({
       store: this.store,
       history: this.groupTools.history,
+      workspaces: this.workspaces,
       steer: (input) => this.steer(input, "group"),
       write: (operation) => this.write(operation),
       assertWritable: () => this.assertWritable(),
@@ -593,6 +594,7 @@ export class RuntimeService {
     this.groups = new GroupService({
       store: this.store,
       enabled: options.groupCoordinator,
+      workspaces: this.workspaces,
       remotes: this.remotes,
       fault: (error) => {
         this.fault = error;

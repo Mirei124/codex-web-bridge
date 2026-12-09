@@ -2698,3 +2698,148 @@ it("reads a Worker group response and a lost steering acknowledgement without re
   expect(group.snapshot("group").deliveries.map(({ id }) => id)).toEqual([delivery.id]);
   expect(member.remote?.bindingId).toBe(group.snapshot("group").steering?.[0].bindingId);
 });
+
+it("sends both original same-named paths in order to local and Worker targets without copying or publishing them", async () => {
+  const workerInputs: string[] = [];
+  const f = await setup(undefined, {
+    onStart: async ({ execution }) => {
+      workerInputs.push(execution.input);
+    },
+  });
+  await f.service.groupTools.start();
+  const { GroupService } = await import("../groups/service.js");
+  const { WorkspaceService } = await import("../workspaces/service.js");
+  const store = new RuntimeStorage(join(f.root, "group-path-primary.sqlite"));
+  const cwd = join(f.root, "primary workspace");
+  await mkdir(cwd);
+  await writeFile(join(cwd, "same.txt"), "LOCAL FILE NEVER COPIED");
+  await writeFile(join(f.directory, "same.txt"), "WORKER FILE NEVER COPIED");
+  store.createAgent({ id: "local", engine: "codex" });
+  const workspaces = new WorkspaceService(() => store.conversations());
+  const group = new GroupService({
+    store,
+    workspaces,
+    remotes: f.manager,
+    assertWritable() {},
+    write: (operation) => operation(),
+    fault(error) {
+      throw error;
+    },
+    bindLocal() {},
+    admit: (delivery) =>
+      store.groups.admit(delivery, () => {
+        store.createExecution({
+          id: delivery.executionId,
+          conversationId: delivery.conversationId!,
+          agentId: "local",
+          input: delivery.input!,
+          status: "queued",
+          attempts: 0,
+        });
+      }),
+    create(_input, value, members) {
+      for (const member of members)
+        store.createConversation({
+          id: member.conversationId,
+          agentId: member.agentId,
+          cwd: member.cwd!,
+          purpose: { kind: "group-member", groupId: value.id, memberId: member.id },
+        });
+      store.groups.create(value, members);
+    },
+  });
+  cleanup.push(async () => {
+    await group.seal();
+    await workspaces.close();
+    store.close();
+  });
+  group.create({
+    id: "g",
+    name: "cross-device",
+    members: [{ id: "local", agentId: "local", conversationId: "local-group", cwd }],
+  });
+  f.service.createAgent({ id: "worker", engine: "codex" });
+  configureFixtureAgent(f.service, "worker");
+  const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  await group.addRemote("g", {
+    id: "worker",
+    agentId: "worker",
+    conversationId: "worker-group",
+    hostId: f.hostId,
+    instanceId: f.instanceId,
+    selectionId: selection.selectionId,
+    alias: "Worker member",
+  });
+  const local = await group.searchPaths({
+    groupId: "g",
+    memberId: "local",
+    conversationId: "local-group",
+    query: "same",
+  });
+  const remote = await group.searchPaths({
+    groupId: "g",
+    memberId: "worker",
+    conversationId: "worker-group",
+    query: "same",
+  });
+  expect(local.entries).toEqual(remote.entries);
+  expect(local.scope.root).toBe(cwd);
+  expect(remote.scope.root).toBe(f.directory);
+  expect(group.pathTargets()).toMatchObject([{ memberId: "local" }]);
+  expect(group.pathTargets(f.hostId, f.instanceId)).toMatchObject([{ memberId: "worker" }]);
+  const refs = [
+    {
+      memberId: "worker",
+      conversationId: "worker-group",
+      scopeId: remote.scope.scopeId,
+      path: "same.txt",
+      kind: "file" as const,
+    },
+    {
+      memberId: "local",
+      conversationId: "local-group",
+      scopeId: local.scope.scopeId,
+      path: "same.txt",
+      kind: "file" as const,
+    },
+  ];
+  const message = { id: "cross-device-paths", text: "compare references", mentions: ["local", "worker"], paths: refs };
+  const published = await group.publish("g", message);
+  expect(group.pathMessageProof("g", message)).toEqual({ accepted: true });
+  await expect(group.publish("g", { ...message, paths: [...refs].reverse() })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  await expect(
+    group.publish("g", {
+      ...message,
+      id: "mixed-scope",
+      paths: [{ ...refs[0], scopeId: local.scope.scopeId }],
+    }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  await vi.waitFor(() => {
+    group.tick();
+    expect(workerInputs).toHaveLength(1);
+    expect(store.executions()).toHaveLength(1);
+  });
+  const expected = [
+    { kind: "file", path: join(f.directory, "same.txt"), sourceDevice: "remote", sourceHostId: f.hostId },
+    { kind: "file", path: join(cwd, "same.txt"), sourceDevice: "主 Server" },
+  ];
+  expect(JSON.parse(workerInputs[0]).pathReferences).toEqual(expected);
+  expect(JSON.parse(store.executions()[0].input).pathReferences).toEqual(expected);
+  const publicState = JSON.stringify(group.snapshot("g"));
+  expect(publicState).not.toMatch(/same\.txt|NEVER COPIED/);
+  expect(published.text).toBe("compare references");
+  expect(group.snapshot("g").deliveries.every((delivery) => delivery.triggerMessageId === published.id)).toBe(true);
+  group.configureRouting("g", group.snapshot("g").group.revision, "assistant", "worker");
+  const assistantOnly = await group.publish("g", { id: "assistant-paths", text: "", mentions: [], paths: refs });
+  expect(assistantOnly.routing).toMatchObject({ assistantMemberId: "worker" });
+  await vi.waitFor(() => {
+    group.tick();
+    expect(workerInputs).toHaveLength(2);
+  });
+  expect(JSON.parse(workerInputs[1]).pathReferences).toEqual(expected);
+  expect(
+    group.snapshot("g").deliveries.filter((delivery) => delivery.triggerMessageId === "assistant-paths"),
+  ).toMatchObject([{ memberId: "worker", source: "assistant-router" }]);
+});

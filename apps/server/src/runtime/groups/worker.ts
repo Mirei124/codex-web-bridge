@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type {
   GroupWorkerBinding,
+  GroupPathReference,
   GroupPublication,
   GroupHistoryResponse,
   StoredSteering,
@@ -8,6 +9,7 @@ import type {
   GroupWorkerDelivery,
   GroupWorkerDeliveryInput,
 } from "@cwb/runtime-core";
+import type { WorkspaceService } from "../workspaces/service.js";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { checkToolContext, contextHash } from "./context.js";
 import type { NativeGroupSteering } from "./interactions.js";
@@ -17,6 +19,7 @@ export const groupInputHash = (input: string) => createHash("sha256").update(inp
 interface Options {
   store: RuntimeStorage;
   history: GroupHistoryRelay;
+  workspaces: WorkspaceService;
   steer(input: NativeGroupSteering): Promise<StoredSteering>;
   assertWritable(): void;
   write<T>(operation: () => T): T;
@@ -48,6 +51,24 @@ export class GroupWorkerService {
       throw new RuntimeServiceError("远端群绑定的会话目录或身份已变化。", 409);
     if (binding.coordinatorId !== coordinatorId) throw new RuntimeServiceError("远端群绑定不属于该协调器。", 409);
     return binding;
+  }
+  searchPaths(bindingId: string, coordinatorId: string, query: string) {
+    const binding = this.binding(bindingId, coordinatorId);
+    return this.options.workspaces.searchGroupPaths(binding, query);
+  }
+  validatePath(
+    bindingId: string,
+    coordinatorId: string,
+    reference: Omit<GroupPathReference, "memberId" | "conversationId">,
+  ) {
+    const binding = this.binding(bindingId, coordinatorId);
+    const source = reference.sourceConversationId ?? binding.conversationId;
+    return this.options.workspaces.validateGroupPath(
+      source,
+      reference.scopeId,
+      reference,
+      reference.sourceConversationId ? undefined : binding,
+    );
   }
   outbox(bindingId: string, coordinatorId: string) {
     const binding = this.binding(bindingId, coordinatorId),

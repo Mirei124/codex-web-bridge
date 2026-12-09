@@ -21,7 +21,7 @@ export function PrimaryWorkspacePane({
   panel: PrimaryPanel;
   open: OpenDockPanel;
 }) {
-  const { conversationPanes, quickClient } = useWorkbenchClients();
+  const { conversationPanes, quickClient, groupsClient } = useWorkbenchClients();
   const activityBridge = useMemo(
     () => ({
       ...bridge,
@@ -71,6 +71,15 @@ export function PrimaryWorkspacePane({
         ready={ready}
         attachImage={
           ready ? (image) => quickClient.addSourceImages(instanceId, panel.conversationId, [image]) : undefined
+        }
+        groupReferenceWorkspace={
+          ready
+            ? {
+                groups: groupsClient,
+                instanceId,
+                current: () => ready && shell.desktop.instanceId === instanceId,
+              }
+            : undefined
         }
         referenceTargets={
           ready && snapshot

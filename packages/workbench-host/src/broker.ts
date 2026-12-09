@@ -17,6 +17,8 @@ import { workspaceInput } from "./workspace-policy.js";
 import {
   groupId,
   groupDeliveryInput,
+  groupPathSearchInput,
+  groupPathTargetsInput,
   groupSteeringInput,
   createGroupInput,
   manageGroupMemberInput,
@@ -342,6 +344,8 @@ export function createWorkbenchBroker(options: {
   });
   handle("workbench:groups", () => host.groups());
   handle("workbench:group-snapshot", (value) => host.groupSnapshot(groupId(value)));
+  handle("workbench:group-search-paths", (value) => host.groupSearchPaths(groupPathSearchInput(value)));
+  handle("workbench:group-path-targets", (value) => host.groupPathTargets(groupPathTargetsInput(value)));
   handle("workbench:steer-group-delivery", (value) => host.steerGroupDelivery(groupSteeringInput(value)));
   handle("workbench:withdraw-group-delivery", (value) => host.withdrawGroupDelivery(groupDeliveryInput(value)));
   const groupDirectories = async () => {
@@ -355,6 +359,7 @@ export function createWorkbenchBroker(options: {
     host.createGroup(createGroupInput(value, await groupDirectories())),
   );
   handle("workbench:post-group-message", (value) => host.postGroupMessage(groupMessageInput(value)));
+  handle("workbench:group-message-proof", (value) => host.groupMessageProof(groupMessageInput(value)));
   handle("workbench:set-group-paused", (value) => host.setGroupPaused(groupPauseInput(value)));
   handle("workbench:continue-group", (value) => host.continueGroup(groupContinueInput(value)));
   handle("workbench:configure-group-routing", (value) => host.configureGroupRouting(groupRoutingInput(value)));

@@ -414,6 +414,104 @@ describe("local persistent group coordination", () => {
     expect(f.starts).toHaveLength(0);
     expect(f.store.groups.deliveries("g")[0].state).toBe("pending");
   });
+  it("searches only the chosen group cwd and keeps path receipts private through move and departure", async () => {
+    const f = await setup();
+    const { mkdir, writeFile, symlink } = await import("node:fs/promises");
+    const oldCwd = join(f.dir, "old-cwd"),
+      newCwd = join(f.dir, "new-cwd");
+    await mkdir(join(oldCwd, "nested"), { recursive: true });
+    await mkdir(newCwd);
+    await writeFile(join(oldCwd, "nested", "same.txt"), "LOCAL_SOURCE");
+    await writeFile(join(newCwd, "same.txt"), "OTHER_SOURCE");
+    await symlink(newCwd, join(oldCwd, "link"));
+    expect(
+      (
+        await f.post("/groups", {
+          id: "g",
+          name: "paths",
+          members: [{ id: "m", agentId: "a", conversationId: "group-conv", cwd: oldCwd }],
+        })
+      ).statusCode,
+    ).toBe(201);
+    const headers = { authorization: `Bearer ${f.token}` };
+    expect((await f.app.inject({ url: "/workspaces/group-conv", headers })).statusCode).toBe(404);
+    const groups = await f.app.inject({ url: "/groups/path-targets", headers });
+    expect(groups.json()).toMatchObject([{ groupId: "g", memberId: "m", conversationId: "group-conv" }]);
+    const view = await f.post("/groups/g/path-search", { memberId: "m", conversationId: "group-conv", query: "same" });
+    expect(view.statusCode, view.body).toBe(200);
+    expect(view.json().entries).toEqual([{ path: "nested/same.txt", kind: "file" }]);
+    const ref = {
+      memberId: "m",
+      conversationId: "group-conv",
+      scopeId: view.json().scope.scopeId,
+      path: "nested/same.txt",
+      kind: "file",
+    };
+    const message = { id: "with-path", text: "正文", mentions: ["m"], paths: [ref] };
+    const bad = await f.post("/groups/g/messages", {
+      ...message,
+      id: "link",
+      paths: [{ ...ref, path: "link/same.txt" }],
+    });
+    expect(bad.statusCode).toBe(403);
+    expect(
+      (await f.post("/groups/g/messages", { ...message, id: "foreign", paths: [{ ...ref, scopeId: "a".repeat(64) }] }))
+        .statusCode,
+    ).toBe(409);
+    await f.service.groups.pause("g", f.store.groups.group("g")!.revision, true);
+    const sent = await f.post("/groups/g/messages", message);
+    expect(sent.statusCode, sent.body).toBe(200);
+    expect(sent.json()).toMatchObject({ id: "with-path", text: "正文", mentions: ["m"] });
+    expect(sent.body).not.toContain("same.txt");
+    expect((await f.post("/groups/g/messages/proof", message)).json()).toEqual({ accepted: true });
+    expect(
+      (await f.post("/groups/g/messages/proof", { ...message, paths: [{ ...ref, path: "different.txt" }] })).statusCode,
+    ).toBe(409);
+    const unaddressed = await f.post("/groups/g/messages", { ...message, id: "notes", mentions: [] });
+    expect(unaddressed.statusCode, unaddressed.body).toBe(200);
+    expect(f.store.groups.deliveries("g")).toHaveLength(1);
+    const moved = await f.post("/groups/g/membership", {
+      action: "move",
+      memberId: "m",
+      conversationId: "after-move",
+      cwd: newCwd,
+      expectedRevision: f.store.groups.group("g")!.revision,
+    });
+    expect(moved.statusCode, moved.body).toBe(200);
+    expect((await f.post("/groups/g/messages", { ...message, id: "stale" })).statusCode).toBe(409);
+    expect((await f.post("/groups/g/messages", message)).json()).toEqual(sent.json());
+    await f.service.groups.pause("g", f.store.groups.group("g")!.revision, false);
+    f.service.groups.tick();
+    await flush();
+    expect(f.starts[0].request.conversation.id).toBe("group-conv");
+    expect(JSON.parse(f.starts[0].request.execution.input).pathReferences).toEqual([
+      { kind: "file", path: join(oldCwd, "nested", "same.txt"), sourceDevice: "主 Server" },
+    ]);
+    expect(JSON.stringify(f.service.groups.snapshot("g"))).not.toContain("same.txt");
+    const rpc = await groupMcp(f.service, f.starts[0].request);
+    expect(
+      JSON.parse(
+        (
+          await rpc("tools/call", {
+            name: "history",
+            arguments: { keyword: "same.txt" },
+          })
+        ).content[0].text,
+      ).messages,
+    ).toEqual([]);
+    const removed = await f.post("/groups/g/membership", {
+      action: "remove",
+      memberId: "m",
+      expectedRevision: f.store.groups.group("g")!.revision,
+    });
+    expect(removed.statusCode).toBe(200);
+    expect(
+      (await f.post("/groups/g/path-search", { memberId: "m", conversationId: "after-move", query: "same" }))
+        .statusCode,
+    ).toBe(409);
+    expect(f.store.groups.messages("g").some((entry) => entry.id === "stale")).toBe(false);
+  });
+
   it("keeps targeted steering, replies, approvals and trace reads on the original group execution", async () => {
     const f = await setup();
     await f.create();

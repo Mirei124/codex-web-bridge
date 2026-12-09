@@ -231,6 +231,10 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
+    groupSearchPaths: vi.fn<DesktopBridge["groupSearchPaths"]>(async () => {
+      throw Error("not mocked");
+    }),
+    groupPathTargets: vi.fn<DesktopBridge["groupPathTargets"]>(async () => []),
     steerGroupDelivery: vi.fn<DesktopBridge["steerGroupDelivery"]>(async () => {
       throw Error("not mocked");
     }),
@@ -252,6 +256,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
+    groupMessageProof: vi.fn<DesktopBridge["groupMessageProof"]>(async () => ({ accepted: false })),
     setGroupPaused: vi.fn(
       async (..._args: Parameters<DesktopBridge["setGroupPaused"]>): ReturnType<DesktopBridge["setGroupPaused"]> => {
         throw new Error("not configured");

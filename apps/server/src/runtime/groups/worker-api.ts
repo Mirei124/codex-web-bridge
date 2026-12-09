@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import {
   isGroupPublication,
   type GroupPublication,
+  type GroupPathReference,
   type GroupHistoryResponse,
   type GroupWorkerBindingInput,
   type GroupWorkerDeliveryInput,
@@ -24,7 +25,11 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     if (!path.startsWith("/group-workers/")) return;
     if (request.headers["x-cwb-runtime-instance"] !== instanceId)
       throw new RuntimeServiceError("群执行接口要求当前服务实例。", 409);
-    if (request.method === "POST" && path.endsWith("/result")) return;
+    if (
+      request.method === "POST" &&
+      (path.endsWith("/result") || path.endsWith("/path-search") || path.endsWith("/path-reference"))
+    )
+      return;
     if (request.method === "POST" && path.endsWith("/steering")) {
       if (
         request.body &&
@@ -80,6 +85,34 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     "/group-workers/bindings/:bindingId",
     { schema: { params, querystring } },
     async (request) => service.binding(request.params.bindingId, request.query.coordinatorId),
+  );
+  app.post<{ Params: { bindingId: string }; Querystring: { coordinatorId: string }; Body: { query: string } }>(
+    "/group-workers/bindings/:bindingId/path-search",
+    { schema: { params, querystring, body: object({ query: { type: "string", maxLength: 256 } }, ["query"]) } },
+    async ({ params, query, body }) => service.searchPaths(params.bindingId, query.coordinatorId, body.query),
+  );
+  app.post<{
+    Params: { bindingId: string };
+    Querystring: { coordinatorId: string };
+    Body: Omit<GroupPathReference, "memberId" | "conversationId">;
+  }>(
+    "/group-workers/bindings/:bindingId/path-reference",
+    {
+      schema: {
+        params,
+        querystring,
+        body: object(
+          {
+            sourceConversationId: id,
+            scopeId: { type: "string", pattern: "^[a-f0-9]{64}$" },
+            path: { type: "string", minLength: 1, maxLength: 4096 },
+            kind: { type: "string", enum: ["file", "directory"] },
+          },
+          ["scopeId", "path", "kind"],
+        ),
+      },
+    },
+    async ({ params, query, body }) => service.validatePath(params.bindingId, query.coordinatorId, body),
   );
   app.post<{ Params: { bindingId: string }; Body: GroupWorkerDeliveryInput }>(
     "/group-workers/bindings/:bindingId/deliveries",

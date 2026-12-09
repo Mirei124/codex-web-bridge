@@ -43,6 +43,41 @@ export interface GroupMember {
     readonly plansPaused?: boolean;
   };
 }
+export interface GroupPathSearchInput {
+  readonly groupId: string;
+  readonly memberId: string;
+  readonly conversationId: string;
+  readonly query: string;
+}
+export interface GroupPathReference {
+  readonly memberId: string;
+  readonly conversationId: string;
+  readonly sourceConversationId?: string;
+  readonly sourceHostId?: string;
+  readonly sourceInstanceId?: string;
+  readonly scopeId: string;
+  readonly path: string;
+  readonly kind: "file" | "directory";
+}
+export interface GroupPathTarget {
+  readonly groupId: string;
+  readonly groupName: string;
+  readonly memberId: string;
+  readonly memberName: string;
+  readonly conversationId: string;
+}
+export type GroupExecutionPath = Pick<GroupPathReference, "path" | "kind">;
+export interface GroupLabeledPath extends GroupExecutionPath {
+  readonly sourceDevice: string;
+  readonly sourceHostId?: string;
+}
+export interface GroupMessageInput {
+  readonly id: string;
+  readonly text: string;
+  readonly mentions: readonly string[];
+  readonly quoteMessageId?: string;
+  readonly paths?: readonly GroupPathReference[];
+}
 export interface GroupQuote {
   readonly messageId: string;
   readonly sequence: number;
@@ -108,6 +143,7 @@ export interface GroupDelivery {
   /** Missing on the earlier mentions-only ledger means a human explicit mention. */
   readonly source?: GroupDeliverySource;
   readonly requests?: GroupRequestActivity;
+  readonly pathReferences?: readonly GroupLabeledPath[];
   readonly purpose?: "reply" | "router" | "summary";
   readonly summary?: { readonly cutoffSequence: number };
   readonly toolContext?: GroupToolContext;

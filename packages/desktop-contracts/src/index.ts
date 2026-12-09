@@ -146,6 +146,10 @@ export interface DesktopBridge
   renameConversation(input: import("@cwb/runtime-core").ConversationTitleInput): Promise<Conversation>;
   groups(): Promise<Group[]>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;
+  groupSearchPaths(
+    input: import("@cwb/runtime-core").GroupPathSearchInput,
+  ): Promise<import("@cwb/runtime-core").WorkspacePathSearch>;
+  groupPathTargets(input: { remote?: RemoteTarget }): Promise<import("@cwb/runtime-core").GroupPathTarget[]>;
   steerGroupDelivery(
     input: import("@cwb/runtime-core").GroupSteeringInput,
   ): Promise<import("@cwb/runtime-core").GroupSteering>;
@@ -163,7 +167,9 @@ export interface DesktopBridge
     text: string;
     mentions: string[];
     quoteMessageId?: string;
+    paths?: import("@cwb/runtime-core").GroupPathReference[];
   }): Promise<GroupMessage>;
+  groupMessageProof(input: Parameters<DesktopBridge["postGroupMessage"]>[0]): Promise<{ accepted: boolean }>;
   setGroupPaused(input: { groupId: string; expectedRevision: number; paused: boolean }): Promise<Group>;
   continueGroup(input: { groupId: string; expectedRevision: number }): Promise<Group>;
   configureGroupRouting(input: {

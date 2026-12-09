@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
-import type { PathReference, searchPathReferences } from "./paths";
+import type { PathReference } from "./paths";
 import "./references.css";
 
-export type PathSearch = (query: string, isCurrent: () => boolean) => ReturnType<typeof searchPathReferences>;
+export type PathSearch<T = PathReference> = (
+  query: string,
+  isCurrent: () => boolean,
+) => Promise<{ entries: T[]; partial?: boolean }>;
 type Match = { query: string; start: number; end: number };
 const matchAt = (value: string, cursor: number): Match | undefined => {
   const match = /(?:^|\s)@([^@\n\r]{0,256})$/.exec(value.slice(0, cursor));
@@ -11,10 +14,10 @@ const matchAt = (value: string, cursor: number): Match | undefined => {
   return { query: match[1]!, start: cursor - match[1]!.length - 1, end: cursor };
 };
 
-export function usePathMention(search?: PathSearch) {
+export function usePathMention<T = PathReference>(search?: PathSearch<T>) {
   const [match, setMatch] = useState<Match>();
   const [state, setState] = useState<{
-    entries: PathReference[];
+    entries: T[];
     partial?: boolean;
     loading?: boolean;
     error?: boolean;
@@ -68,7 +71,7 @@ export function PathMentionResults({
   cancel,
 }: {
   id: string;
-  picker: ReturnType<typeof usePathMention>;
+  picker: ReturnType<typeof usePathMention<PathReference>>;
   select(reference: PathReference, match: Match): void;
   cancel(): void;
 }) {

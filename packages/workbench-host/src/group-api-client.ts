@@ -14,6 +14,20 @@ export abstract class GroupApiClient extends KnowledgeApiClient {
   groupSnapshot(id: string): ReturnType<DesktopBridge["groupSnapshot"]> {
     return this.call("GET", `/groups/${encodeURIComponent(id)}/snapshot`);
   }
+  groupSearchPaths(
+    input: Parameters<DesktopBridge["groupSearchPaths"]>[0],
+  ): ReturnType<DesktopBridge["groupSearchPaths"]> {
+    const { groupId, ...body } = input;
+    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/path-search`, body);
+  }
+  groupPathTargets(
+    input: Parameters<DesktopBridge["groupPathTargets"]>[0],
+  ): ReturnType<DesktopBridge["groupPathTargets"]> {
+    const suffix = input.remote
+      ? `?${new URLSearchParams({ hostId: input.remote.hostId, instanceId: input.remote.instanceId })}`
+      : "";
+    return this.call("GET", `/groups/path-targets${suffix}`);
+  }
   steerGroupDelivery(
     input: Parameters<DesktopBridge["steerGroupDelivery"]>[0],
   ): ReturnType<DesktopBridge["steerGroupDelivery"]> {
@@ -40,6 +54,12 @@ export abstract class GroupApiClient extends KnowledgeApiClient {
   ): ReturnType<DesktopBridge["postGroupMessage"]> {
     const { groupId, ...body } = input;
     return this.call("POST", `/groups/${encodeURIComponent(groupId)}/messages`, body);
+  }
+  groupMessageProof(
+    input: Parameters<DesktopBridge["groupMessageProof"]>[0],
+  ): ReturnType<DesktopBridge["groupMessageProof"]> {
+    const { groupId, ...body } = input;
+    return this.call("POST", `/groups/${encodeURIComponent(groupId)}/messages/proof`, body);
   }
   setGroupPaused(input: Parameters<DesktopBridge["setGroupPaused"]>[0]): ReturnType<DesktopBridge["setGroupPaused"]> {
     const { groupId, ...body } = input;

@@ -5,6 +5,7 @@ import {
   remoteSourceKey,
   type RemoteSourceScope,
 } from "./source-scope";
+import { GroupsClient } from "../groups-client";
 import { RemoteQuickAdapter } from "../quick-conversation/remote";
 import { ServerInstallClient } from "./install-client";
 import type { DesktopBridge, DesktopState, RuntimeSnapshot, RemoteTarget } from "@cwb/desktop-contracts";
@@ -196,7 +197,10 @@ export class DevicesClient {
     });
   }
   readonly installations: ServerInstallClient;
-  constructor(readonly bridge: DesktopBridge) {
+  constructor(
+    readonly bridge: DesktopBridge,
+    readonly groups = new GroupsClient(bridge),
+  ) {
     this.installations = new ServerInstallClient(bridge);
   }
   getSnapshot = () => this.value;
