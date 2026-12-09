@@ -64,6 +64,8 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_cron_runs(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES runtime_cron_plans(id), execution_id TEXT NOT NULL UNIQUE, state TEXT NOT NULL, payload TEXT NOT NULL);
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_cron_pending_slot ON runtime_cron_runs(plan_id) WHERE state='pending';
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_cron_active_slot ON runtime_cron_runs(plan_id) WHERE state IN ('dispatching','active','unknown');
+      CREATE INDEX IF NOT EXISTS runtime_cron_pending_notice ON runtime_cron_runs(id)
+        WHERE json_extract(payload, '$.bash.notification.state') = 'pending';
       CREATE TABLE IF NOT EXISTS runtime_cron_manual_requests(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES runtime_cron_plans(id), run_id TEXT NOT NULL REFERENCES runtime_cron_runs(id));
     `);
     try {
@@ -169,6 +171,38 @@ export class RuntimeStorage {
     return planId
       ? this.payloads<CronRun>("SELECT payload FROM runtime_cron_runs WHERE plan_id=? ORDER BY rowid", planId)
       : this.payloads<CronRun>("SELECT payload FROM runtime_cron_runs ORDER BY rowid");
+  }
+  cronRunSummaries(): CronRun[] {
+    return this.payloads<CronRun>(`
+      SELECT CASE WHEN json_extract(payload, '$.action.type') = 'bash' THEN
+        json_set(
+          json_remove(payload, '$.bash.attempts[0].output', '$.bash.attempts[1].output',
+            '$.bash.attempts[2].output', '$.bash.attempts[3].output'),
+          '$.action.payload', json_object('conversationId', json_extract(payload, '$.action.payload.conversationId'))
+        )
+        ELSE payload END AS payload FROM runtime_cron_runs ORDER BY rowid
+    `);
+  }
+  cronPendingNotifications(): CronRun[] {
+    return this.payloads<CronRun>(
+      "SELECT payload FROM runtime_cron_runs WHERE json_extract(payload, '$.bash.notification.state') = 'pending'",
+    );
+  }
+  markCronBashNotificationDeferred(execution: StoredExecution): void {
+    const run = execution.cronSource?.kind === "bash" ? this.cronRun(execution.cronSource.runId) : undefined;
+    const notification = run?.bash?.notification;
+    if (!run?.bash || notification?.executionId !== execution.id || execution.attempts !== 0)
+      throw new Error("Invalid Bash notification shutdown recovery");
+    this.saveCronRun({
+      ...run,
+      bash: { ...run.bash, notification: { ...notification, state: "pending", shutdownDeferred: true } },
+    });
+  }
+  deferCronBashNotification(execution: StoredExecution): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      this.markCronBashNotificationDeferred(execution);
+      return this.saveExecution(execution);
+    });
   }
   cronRun(id: string): CronRun | undefined {
     return this.payload<CronRun>("SELECT payload FROM runtime_cron_runs WHERE id=?", id);
@@ -798,6 +832,10 @@ export class RuntimeStorage {
         )
           continue;
         if (!["running", "retrying", "queued"].includes(execution.status)) continue;
+        if (execution.status === "queued" && execution.attempts === 0 && execution.cronSource?.kind === "bash") {
+          events.push(this.deferCronBashNotification({ ...execution, status: "paused" }));
+          continue;
+        }
         const recovered: StoredExecution = {
           ...execution,
           status: execution.status === "queued" ? "paused" : "unknown",

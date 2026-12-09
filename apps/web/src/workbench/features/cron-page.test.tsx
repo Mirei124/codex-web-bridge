@@ -188,3 +188,92 @@ it("submits a one-time reminder with device wall time and can manually run it wh
     expect(bridge.runCronPlan).toHaveBeenCalledWith({ id: paused.id, requestId: expect.any(String) }),
   );
 });
+
+it("shows the current complete Bash action before confirming a paused manual run", async () => {
+  const { bridge } = makeBridge();
+  const client = new CronClient(bridge);
+  const bash = {
+    command: "printf hello\nprintf world",
+    timeoutSeconds: 1800,
+    retries: 0,
+    failure: "pause",
+    notify: "always",
+  };
+  bridge.cronSnapshot.mockResolvedValue({
+    timezone: "UTC",
+    ready: true,
+    plans: [
+      {
+        ...plan,
+        enabled: false,
+        revision: 4,
+        action: { type: "bash", payload: { conversationId: "conversation", ...bash } },
+      },
+    ],
+    runs: [],
+  });
+  render(
+    <CronPage
+      client={client}
+      snapshot={{
+        ...emptySnapshot(),
+        agents: [{ id: "agent", engine: "codex" }],
+        conversations: [{ id: "conversation", agentId: "agent", cwd: "/tmp/worker目录" }],
+      }}
+      remote
+      deviceLabel="Worker 甲"
+      active
+      ready
+      onConversation={() => {}}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "立即触发" }));
+  const confirm = await screen.findByRole("dialog", { name: "确认运行一次 Bash" });
+  expect(confirm).toHaveTextContent("Worker 甲");
+  expect(confirm).toHaveTextContent("/tmp/worker目录");
+  expect(confirm).toHaveTextContent("printf hello printf world");
+  expect(confirm).toHaveTextContent("每次完成");
+  expect(bridge.runCronPlan).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认运行" }));
+  await waitFor(() =>
+    expect(bridge.runCronPlan).toHaveBeenCalledWith({
+      id: "plan",
+      requestId: expect.any(String),
+      expectedRevision: 4,
+    }),
+  );
+});
+
+it("loads the selected Bash run output only when opening its history", async () => {
+  const { bridge } = makeBridge();
+  const client = new CronClient(bridge);
+  const summary = {
+    id: "history-run",
+    executionId: "shell-execution",
+    planId: plan.id,
+    planRevision: 1,
+    action: { type: "bash", payload: { conversationId: "conversation" } },
+    state: "completed" as const,
+    source: "manual" as const,
+    scheduledAt: plan.createdAt,
+    coveredThrough: plan.createdAt,
+    createdAt: plan.createdAt,
+    updatedAt: plan.createdAt,
+    bash: { attempts: [{ state: "completed" as const, startedAt: plan.createdAt, exitCode: 0 }] },
+  };
+  bridge.cronSnapshot.mockResolvedValue({ timezone: "UTC", ready: true, plans: [plan], runs: [summary] });
+  bridge.cronRunDetails.mockResolvedValue({
+    ...summary,
+    action: { ...summary.action, payload: { ...summary.action.payload, command: "printf stored" } },
+    bash: { attempts: [{ ...summary.bash.attempts[0]!, output: "stored historical output" }] },
+  });
+  const props = { client, snapshot: emptySnapshot(), active: true, ready: true, onConversation: vi.fn() };
+  const view = render(<CronPage {...props} />);
+  await screen.findByText("手动触发的运行详情");
+  expect(bridge.cronRunDetails).not.toHaveBeenCalled();
+  view.rerender(<CronPage {...props} focusedRun="history-run" />);
+  expect(await screen.findByText("stored historical output")).toBeVisible();
+  expect(bridge.cronRunDetails).toHaveBeenCalledWith({ runId: "history-run" });
+  fireEvent.click(screen.getByRole("button", { name: "打开该次运行的会话" }));
+  expect(props.onConversation).toHaveBeenCalledWith("conversation");
+});

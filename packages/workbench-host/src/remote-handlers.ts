@@ -61,6 +61,9 @@ export function registerRemoteHandlers(
   handle("workbench:rename-remote-conversation", (value) =>
     host.renameRemoteConversation(remoteConversationInput(value, "renameRemoteConversation")),
   );
+  handle("workbench:remote-cron-run-details", (value) =>
+    host.remoteCronRunDetails(remoteCronInput(value, "remoteCronRunDetails")),
+  );
   handle("workbench:remote-cron-snapshot", (value) =>
     host.remoteCronSnapshot(remoteCronInput(value, "remoteCronSnapshot")),
   );
@@ -78,6 +81,9 @@ export function registerRemoteHandlers(
   );
   handle("workbench:run-remote-cron-plan", (value) =>
     host.runRemoteCronPlan(remoteCronInput(value, "runRemoteCronPlan")),
+  );
+  handle("workbench:stop-remote-cron-bash", (value) =>
+    host.stopRemoteCronBash(remoteCronInput(value, "stopRemoteCronBash")),
   );
   handle("workbench:cancel-remote-cron-pending", (value) =>
     host.cancelRemoteCronPending(remoteCronInput(value, "cancelRemoteCronPending")),

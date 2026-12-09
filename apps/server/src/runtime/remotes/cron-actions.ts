@@ -1,5 +1,8 @@
 import {
   cronLocalTimePattern,
+  validCronBashInput,
+  type CronBashRun,
+  type CronBashAttempt,
   type CronScheduleInput,
   type RemoteAction,
   type CronPlan,
@@ -29,10 +32,16 @@ function schedule(value: Record<string, unknown>): CronScheduleInput {
   if (value.expression !== undefined) return invalid();
   return { localAt: localAt(value.localAt) };
 }
-function action(v: unknown) {
-  const a = object(v, ["type", "payload"]),
-    p = object(a.payload, ["conversationId", "input"]);
-  if (a.type !== "agent.message") invalid();
+function action(v: unknown, summary = false) {
+  const a = object(v, ["type", "payload"]);
+  if (a.type === "bash" && record(a.payload)) {
+    const { conversationId, ...bash } = a.payload;
+    if (summary && !Object.keys(bash).length) return { type: "bash", payload: { conversationId: id(conversationId) } };
+    if (!validCronBashInput(bash)) return invalid();
+    return { type: "bash", payload: { conversationId: id(conversationId), ...bash } };
+  }
+  if (a.type !== "agent.message") return invalid();
+  const p = object(a.payload, ["conversationId", "input"]);
   return { type: "agent.message", payload: { conversationId: id(p.conversationId), input: text(p.input) } };
 }
 export const cronActions = new Set<RemoteAction>([
@@ -40,6 +49,7 @@ export const cronActions = new Set<RemoteAction>([
   "updateCronPlan",
   "setCronPlanEnabled",
   "runCronPlan",
+  "stopCronBash",
   "cancelCronPending",
   "removeCronPlan",
 ]);
@@ -58,7 +68,7 @@ export function cronNativeAction(kind: RemoteAction, input: unknown, parameter?:
     }
     case "updateCronPlan": {
       const v = object(input, ["patch"]),
-        p = object(v.patch, ["expectedRevision", "name", "expression", "localAt", "input"]);
+        p = object(v.patch, ["expectedRevision", "name", "expression", "localAt", "input", "bash"]);
       return {
         path: `${path}/edit`,
         target: target!,
@@ -66,7 +76,11 @@ export function cronNativeAction(kind: RemoteAction, input: unknown, parameter?:
           expectedRevision: revision(p.expectedRevision),
           name: text(p.name, 800),
           ...schedule(p),
-          input: text(p.input),
+          ...(p.bash === undefined
+            ? { input: text(p.input) }
+            : p.input === undefined && validCronBashInput(p.bash)
+              ? { bash: p.bash }
+              : invalid()),
         },
       };
     }
@@ -75,12 +89,24 @@ export function cronNativeAction(kind: RemoteAction, input: unknown, parameter?:
       return { path: `${path}/enabled`, target: target!, body: { enabled: bool(v.enabled) } };
     }
     case "runCronPlan": {
-      const v = object(input, ["manualRequestId"]);
-      return { path: `${path}/run`, target: target!, body: { requestId: id(v.manualRequestId) } };
+      const v = object(input, ["manualRequestId", "expectedRevision"]);
+      return {
+        path: `${path}/run`,
+        target: target!,
+        body: {
+          requestId: id(v.manualRequestId),
+          ...(v.expectedRevision === undefined ? {} : { expectedRevision: revision(v.expectedRevision) }),
+        },
+      };
     }
+    case "stopCronBash":
     case "cancelCronPending": {
       const v = object(input, ["runId"]);
-      return { path: `${path}/cancel-pending`, target: target!, body: { runId: id(v.runId) } };
+      return {
+        path: `${path}/${kind === "stopCronBash" ? "stop-bash" : "cancel-pending"}`,
+        target: target!,
+        body: { runId: id(v.runId) },
+      };
     }
     case "removeCronPlan":
       object(input, []);
@@ -134,7 +160,46 @@ function cronPlanReplyValue(value: unknown): CronPlan {
     ...(v.deletedAt === undefined ? {} : { deletedAt: date(v.deletedAt) }),
   };
 }
-function cronRunReplyValue(value: unknown): CronRun {
+function bashReply(value: unknown): CronBashRun {
+  const v = object(value, ["attempts", "notification"]);
+  if (!Array.isArray(v.attempts) || v.attempts.length < 1 || v.attempts.length > 4) return invalid();
+  const attempts = v.attempts.map((attempt): CronBashAttempt => {
+    const a = object(attempt, ["startedAt", "endedAt", "state", "exitCode", "output", "truncated", "error"]);
+    if (
+      !["running", "completed", "failed", "timeout", "stopped", "unknown"].includes(a.state as string) ||
+      (a.exitCode !== undefined && !Number.isInteger(a.exitCode)) ||
+      (a.output !== undefined && (typeof a.output !== "string" || Buffer.byteLength(a.output) > 16003)) ||
+      (a.truncated !== undefined && a.truncated !== true)
+    )
+      return invalid();
+    return {
+      startedAt: date(a.startedAt),
+      state: a.state as CronBashAttempt["state"],
+      ...(a.endedAt === undefined ? {} : { endedAt: date(a.endedAt) }),
+      ...(a.exitCode === undefined ? {} : { exitCode: a.exitCode as number }),
+      ...(a.output === undefined ? {} : { output: a.output as string }),
+      ...(a.truncated === true ? { truncated: true } : {}),
+      ...(a.error === undefined ? {} : { error: text(a.error, 16000) }),
+    };
+  });
+  if (v.notification === undefined) return { attempts };
+  const n = object(v.notification, ["executionId", "state", "shutdownDeferred", "error"]);
+  if (
+    (n.state !== "pending" && n.state !== "accepted") ||
+    (n.shutdownDeferred !== undefined && n.shutdownDeferred !== true)
+  )
+    return invalid();
+  return {
+    attempts,
+    notification: {
+      state: n.state,
+      executionId: id(n.executionId),
+      ...(n.shutdownDeferred === true ? { shutdownDeferred: true } : {}),
+      ...(n.error === undefined ? {} : { error: text(n.error, 16000) }),
+    },
+  };
+}
+function cronRunReplyValue(value: unknown, summary = false): CronRun {
   const v = object(value, [
     "id",
     "planId",
@@ -150,6 +215,7 @@ function cronRunReplyValue(value: unknown): CronRun {
     "error",
     "shutdownDeferred",
     "manualWhilePaused",
+    "bash",
   ]);
   if (
     !["pending", "dispatching", "active", "unknown", "completed", "failed", "cancelled"].includes(v.state as string) ||
@@ -161,7 +227,7 @@ function cronRunReplyValue(value: unknown): CronRun {
     id: id(v.id),
     planId: id(v.planId),
     planRevision: revision(v.planRevision),
-    action: action(v.action),
+    action: action(v.action, summary),
     executionId: id(v.executionId),
     state: v.state as CronRun["state"],
     source: v.source as CronRun["source"],
@@ -172,13 +238,14 @@ function cronRunReplyValue(value: unknown): CronRun {
     ...(v.error === undefined ? {} : { error: text(v.error, 16000) }),
     ...(v.shutdownDeferred === undefined ? {} : { shutdownDeferred: bool(v.shutdownDeferred) }),
     ...(v.manualWhilePaused === true ? { manualWhilePaused: true as const } : {}),
+    ...(v.bash === undefined ? {} : { bash: bashReply(v.bash) }),
   };
 }
 function cronSnapshotReplyValue(value: unknown): CronSnapshot {
   const v = object(value, ["timezone", "ready", "error", "planErrors", "plans", "runs"]);
   if (!Array.isArray(v.plans) || !Array.isArray(v.runs) || v.plans.length > 10000 || v.runs.length > 100000) invalid();
   const plans = (v.plans as unknown[]).map(cronPlanReply),
-    runs = (v.runs as unknown[]).map(cronRunReply);
+    runs = (v.runs as unknown[]).map((run) => cronRunReply(run, true));
   if (new Set(plans.map((p) => p.id)).size !== plans.length || new Set(runs.map((r) => r.id)).size !== runs.length)
     invalid();
   const errors =
@@ -219,7 +286,7 @@ function cronActionResultValue(
     if (v[key] !== true) invalid();
     return { [key]: true };
   }
-  if (kind === "runCronPlan") {
+  if (kind === "runCronPlan" || kind === "stopCronBash") {
     const run = cronRunReply(value);
     if (run.planId !== target) invalid();
     return run;
@@ -256,4 +323,24 @@ export function cronActionResult(
   ...args: Parameters<typeof cronActionResultValue>
 ): ReturnType<typeof cronActionResultValue> {
   return upstream(() => cronActionResultValue(...args));
+}
+
+export function remoteCronReaders(
+  read: <T>(hostId: string, instanceId: string, path: string, transform: (value: unknown) => T) => Promise<T>,
+) {
+  return {
+    snapshot: (hostId: string, instanceId: string) => read(hostId, instanceId, "/cron/snapshot", cronSnapshotReply),
+    runDetails: (hostId: string, instanceId: string, runId: string) =>
+      read(hostId, instanceId, `/cron/runs/${id(runId)}`, (value) =>
+        upstream(() => {
+          const run = cronRunReplyValue(value);
+          if (run.id !== runId) invalid();
+          return run;
+        }),
+      ),
+    manualReceipt: (hostId: string, instanceId: string, planId: string, requestId: string) =>
+      read(hostId, instanceId, `/cron/plans/${id(planId)}/manual-requests/${id(requestId)}`, (value) =>
+        cronManualReceiptReply(value, planId, requestId),
+      ),
+  };
 }

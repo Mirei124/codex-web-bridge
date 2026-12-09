@@ -53,6 +53,7 @@ export type RemoteAction =
   | "updateCronPlan"
   | "setCronPlanEnabled"
   | "runCronPlan"
+  | "stopCronBash"
   | "cancelCronPending"
   | "removeCronPlan"
   | "updateEngineConfiguration"

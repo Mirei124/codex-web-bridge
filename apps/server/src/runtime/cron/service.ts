@@ -11,11 +11,13 @@ import type {
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeServiceError } from "../service-errors.js";
 import { advanceSchedule, deviceTimezone, nextOccurrence, onceOccurrence } from "./schedule.js";
+import type { CronBashAction } from "./bash.js";
 import { CronActionRegistry } from "./actions.js";
 
 interface CronOptions {
   readonly store: RuntimeStorage;
   readonly registry: CronActionRegistry;
+  readonly bash?: CronBashAction;
   readonly assertWritable: () => void;
   readonly write: <T>(operation: () => T) => T;
   readonly clock?: () => Date;
@@ -46,10 +48,15 @@ export class CronService {
       timezone: this.timezone(),
       ready: this.isReady(),
       plans: this.options.store.cronPlans().filter((plan) => !plan.deletedAt),
-      runs: this.options.store.cronRuns(),
+      runs: this.options.store.cronRunSummaries(),
       error: this.error,
       planErrors: Object.fromEntries(this.planErrors),
     };
+  }
+  runDetails(runId: string): CronRun {
+    const run = this.options.store.cronRun(runId);
+    if (!run) throw new RuntimeServiceError("计划运行不存在", 404);
+    return run;
   }
   manualReceipt(planId: string, requestId: string): CronManualReceipt {
     const reference = this.options.store.cronManualRequest(requestId);
@@ -80,6 +87,14 @@ export class CronService {
     this.ready = false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
+  }
+  async closeBash(): Promise<void> {
+    await this.options.bash?.close();
+  }
+  stopBash(planId: string, runId: string): Promise<CronRun> {
+    this.options.assertWritable();
+    if (!this.options.bash) throw new RuntimeServiceError("Bash 运行不可用", 409);
+    return this.options.bash.stop(planId, runId);
   }
   private arm(): void {
     if (!this.ready || this.sealed) return;
@@ -130,8 +145,12 @@ export class CronService {
     const plan = this.plan(id);
     this.assertIdle(id);
     if (plan.revision !== input.expectedRevision) throw new RuntimeServiceError("计划已变化，请重新读取");
-    if (plan.action.type !== "agent.message") throw new RuntimeServiceError("该动作不支持此编辑入口", 400);
-    const action = { ...plan.action, payload: { ...plan.action.payload, input: input.input } };
+    if (plan.action.type !== "agent.message" && plan.action.type !== "bash")
+      throw new RuntimeServiceError("该动作不支持此编辑入口", 400);
+    const conversationId = plan.action.payload.conversationId;
+    const action = input.bash
+      ? { type: "bash", payload: { conversationId, ...input.bash } }
+      : { type: "agent.message", payload: { conversationId, input: input.input } };
     this.options.registry.require(action);
     const now = this.clock().toISOString(),
       timezone = this.timezone();
@@ -182,7 +201,7 @@ export class CronService {
     this.tick();
     return this.plan(id);
   }
-  runNow(id: string, requestId: string): CronRun {
+  runNow(id: string, requestId: string, expectedRevision?: number): CronRun {
     this.options.assertWritable();
     const previous = this.options.store.cronManualRequest(requestId);
     if (previous) {
@@ -190,6 +209,8 @@ export class CronService {
       return this.options.store.cronRun(previous.runId)!;
     }
     const plan = this.plan(id);
+    if ((plan.action.type === "bash" || expectedRevision !== undefined) && expectedRevision !== plan.revision)
+      throw new RuntimeServiceError("请核对当前 Bash 命令版本后确认运行", 409);
     const run = this.trigger(plan, "manual", this.clock().toISOString(), requestId);
     this.tick();
     return this.options.store.cronRun(run.id)!;
@@ -211,6 +232,7 @@ export class CronService {
   tick(): void {
     if (!this.ready || this.sealed) return;
     this.options.assertWritable();
+    this.options.bash?.flushNotifications();
     const now = this.clock().toISOString(),
       timezone = this.timezone();
     const candidates: { run: CronRun; pending: boolean; order: number }[] = [];
@@ -222,7 +244,13 @@ export class CronService {
         if (active) {
           const observation = this.options.registry.require(active.action).inspect(active);
           if (observation.state !== "absent" && observation.state !== "deferred") {
-            const updated = { ...active, state: observation.state, error: observation.error, updatedAt: now };
+            const updated = {
+              ...active,
+              state: observation.state,
+              error: observation.error,
+              ...(observation.bash ? { bash: observation.bash } : {}),
+              updatedAt: now,
+            };
             const pauseOnFailure = observation.state === "failed" && plan.enabled;
             if (pauseOnFailure) plan = { ...plan, enabled: false, pauseReason: "failed", updatedAt: now };
             if (active.state !== updated.state || active.error !== updated.error)

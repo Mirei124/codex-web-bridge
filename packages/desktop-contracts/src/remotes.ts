@@ -121,6 +121,7 @@ export interface RemoteDesktopBridge {
   remoteConversationTraces(
     input: RemoteTarget & import("@cwb/runtime-core").ConversationTraceQuery,
   ): Promise<import("@cwb/runtime-core").TracePage>;
+  remoteCronRunDetails(input: RemoteTarget & { runId: string }): Promise<CronRun>;
   remoteCronSnapshot(input: RemoteTarget): Promise<CronSnapshot>;
   remoteCronManualReceipt(
     input: RemoteTarget & { planId: string; manualRequestId: string },
@@ -140,8 +141,9 @@ export interface RemoteDesktopBridge {
     input: RemoteRequest & { planId: string; enabled: boolean },
   ): Promise<RemoteMutationResult<CronPlan>>;
   runRemoteCronPlan(
-    input: RemoteRequest & { planId: string; manualRequestId: string },
+    input: RemoteRequest & { planId: string; manualRequestId: string; expectedRevision?: number },
   ): Promise<RemoteMutationResult<CronRun>>;
+  stopRemoteCronBash(input: RemoteRequest & { planId: string; runId: string }): Promise<RemoteMutationResult<CronRun>>;
   cancelRemoteCronPending(
     input: RemoteRequest & { planId: string; runId: string },
   ): Promise<RemoteMutationResult<{ cancelled: true }>>;

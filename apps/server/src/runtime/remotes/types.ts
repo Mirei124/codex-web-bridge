@@ -148,6 +148,7 @@ export const remoteActions = [
   "updateCronPlan",
   "setCronPlanEnabled",
   "runCronPlan",
+  "stopCronBash",
   "cancelCronPending",
   "removeCronPlan",
   "updateEngineConfiguration",

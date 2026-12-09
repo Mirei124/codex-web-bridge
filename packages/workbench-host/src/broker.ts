@@ -47,6 +47,7 @@ import {
   agentEngineConfigurationInput,
   cronPlanInput,
   cronPendingInput,
+  cronRunDetailsInput,
   cronEnabledInput,
   cronRunInput,
   knowledgeDocumentId,
@@ -419,6 +420,7 @@ export function createWorkbenchBroker(options: {
     host.selectAgentEngineConfiguration(agentEngineConfigurationInput(value)),
   );
   handle("workbench:cron-manual-receipt", (value) => host.cronManualReceipt(cronRunInput(value)));
+  handle("workbench:cron-run-details", (value) => host.cronRunDetails(cronRunDetailsInput(value)));
   handle("workbench:cron-snapshot", () => host.cronSnapshot());
   handle("workbench:create-cron-plan", (value) => {
     const input = cronPlanInput(value, false);
@@ -431,7 +433,8 @@ export function createWorkbenchBroker(options: {
     return host.editCronPlan(input);
   });
   handle("workbench:enable-cron-plan", (value) => host.enableCronPlan(cronEnabledInput(value)));
-  handle("workbench:run-cron-plan", (value) => host.runCronPlan(cronRunInput(value)));
+  handle("workbench:run-cron-plan", (value) => host.runCronPlan(cronRunInput(value, true)));
+  handle("workbench:stop-cron-bash", (value) => host.stopCronBash(cronPendingInput(value)));
   handle("workbench:cancel-cron-pending", (value) => host.cancelCronPending(cronPendingInput(value)));
   handle("workbench:delete-cron-plan", (value) => host.deleteCronPlan(executionId(value)));
   handle("workbench:knowledge-list", (value) => host.knowledgeList(knowledgeListInput(value)));

@@ -617,6 +617,14 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       return remotes.runtimeCronSnapshot(request.params.id, q.instanceId);
     },
   );
+  app.get<{ Params: { id: string; runId: string }; Querystring: unknown }>(
+    "/remote-hosts/:id/runtime/cron/runs/:runId",
+    async (request) => {
+      const q = body(request.query, ["instanceId"]);
+      if (!uuid(q.instanceId)) throw new RemoteError("实例无效。", 400);
+      return remotes.runtimeCronRunDetails(request.params.id, q.instanceId, request.params.runId);
+    },
+  );
   app.get<{ Params: { id: string; planId: string; manualRequestId: string }; Querystring: unknown }>(
     "/remote-hosts/:id/runtime/cron/plans/:planId/manual-requests/:manualRequestId",
     async (request) => {
@@ -644,7 +652,8 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     ["/cron/plans", "createCronPlan", ["plan"]],
     ["/cron/plans/:planId/edit", "updateCronPlan", ["patch"], "planId"],
     ["/cron/plans/:planId/enabled", "setCronPlanEnabled", ["enabled"], "planId"],
-    ["/cron/plans/:planId/run", "runCronPlan", ["manualRequestId"], "planId"],
+    ["/cron/plans/:planId/run", "runCronPlan", ["manualRequestId", "expectedRevision"], "planId"],
+    ["/cron/plans/:planId/stop-bash", "stopCronBash", ["runId"], "planId"],
     ["/cron/plans/:planId/cancel-pending", "cancelCronPending", ["runId"], "planId"],
     ["/cron/plans/:planId/remove", "removeCronPlan", [], "planId"],
     [

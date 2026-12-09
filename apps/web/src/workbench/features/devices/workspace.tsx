@@ -1,3 +1,4 @@
+import { CronSourceNavigation } from "../cron/source";
 import { continueRemoteConfiguration } from "../pending/remote-continue";
 import { workerPendingSource } from "../pending/target";
 import { conversationStatus, pendingConversationIds } from "../../navigation/conversation-status";
@@ -42,6 +43,7 @@ function ScopedRemoteWorkspace(props: Parameters<typeof useRemoteWorkspaceModel>
 
 function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWorkspaceModel> }) {
   const [returnToAgentSetup, setReturnToAgentSetup] = useState(false);
+  const [focusedCronRun, setFocusedCronRun] = useState<string>();
   const {
     origin,
     registry,
@@ -423,14 +425,21 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           )}
         </div>
       )}
-      <RemoteConversationDock
-        source={source}
-        visible={visible && panel === "conversation" && !requestedGroup?.groupId}
-        dark={dark}
-        navigationToken={dockRequest}
-        selectedConversationId={conversationId}
-        onSelect={setConversationId}
-      />
+      <CronSourceNavigation.Provider
+        value={(runId) => {
+          setFocusedCronRun(runId);
+          setPanel("cron");
+        }}
+      >
+        <RemoteConversationDock
+          source={source}
+          visible={visible && panel === "conversation" && !requestedGroup?.groupId}
+          dark={dark}
+          navigationToken={dockRequest}
+          selectedConversationId={conversationId}
+          onSelect={setConversationId}
+        />
+      </CronSourceNavigation.Provider>
       <RemoteProjects
         preparePresentation={preparePresentation}
         devices={client}
@@ -495,6 +504,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         onPicking={setEnginePicking}
       />
       <RemoteCron
+        focusedRun={focusedCronRun}
         onConfigureAgent={(id) => {
           setAgentId(id);
           setPanel("agent");

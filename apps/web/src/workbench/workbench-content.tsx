@@ -1,3 +1,4 @@
+import { CronSourceNavigation } from "./features/cron/source";
 import { PendingCenterButton, usePendingCenter } from "./features/pending/center";
 import { hasLocalSkillDirectoryAccess } from "@cwb/desktop-contracts";
 import { ExecutionOptionsArchives } from "./features/execution-preferences/archives";
@@ -179,6 +180,7 @@ export function WorkbenchContent({
     ready,
   } = shell;
   const pendingCenter = usePendingCenter();
+  const [focusedCronRun, setFocusedCronRun] = useState<string>();
   const homeDraftKey = homeAgent && `private:${homeAgent.id}`;
   const { quickClient, preferencesClient, projectClient, engineConfigurationsClient } = useWorkbenchClients();
   return (
@@ -189,7 +191,14 @@ export function WorkbenchContent({
         </header>
       )}
       <ExecutionOptionsArchives />
-      <PrimaryDock shell={shell} bridge={bridge} />
+      <CronSourceNavigation.Provider
+        value={(runId) => {
+          setFocusedCronRun(runId);
+          navigate({ kind: "cron", ...context });
+        }}
+      >
+        <PrimaryDock shell={shell} bridge={bridge} />
+      </CronSourceNavigation.Provider>
       {navigationError && (
         <div className="connection-banner" role="alert">
           {navigationError}
@@ -277,6 +286,7 @@ export function WorkbenchContent({
         authorizeSource={(input) => bridge.selectPrimarySource(input)}
       />
       <CronPage
+        focusedRun={focusedCronRun}
         onConfigureAgent={(agentId) => navigate({ kind: "agent-configuration", ...context, agentId })}
         snapshot={snapshot}
         active={mode === "cron"}

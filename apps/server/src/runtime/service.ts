@@ -62,8 +62,8 @@ import {
   configurationSecrets,
 } from "./engine-configuration/launch.js";
 import { readMarkdown } from "./markdown-files.js";
-import { CronService } from "./cron/service.js";
-import { CronActionRegistry } from "./cron/actions.js";
+import type { CronService } from "./cron/service.js";
+import { registerRuntimeCron } from "./cron/register.js";
 import { ResourceService } from "./resources/service.js";
 import { GroupWorkerService } from "./groups/worker.js";
 import { BrowserTools } from "./browser/tools.js";
@@ -502,83 +502,14 @@ export class RuntimeService {
       },
     });
     this.titles.recover();
-    const registry = new CronActionRegistry();
-    registry.register({
-      type: "agent.message",
-      retryOwner: "runtime",
-      validate: (payload) => {
-        if (
-          typeof payload.conversationId !== "string" ||
-          typeof payload.input !== "string" ||
-          !payload.input.trim() ||
-          payload.input.length > 1_000_000 ||
-          Object.keys(payload).some((key) => !["conversationId", "input"].includes(key))
-        )
-          throw new RuntimeServiceError("Agent 定时动作需要已有会话与非空消息", 400);
-        if (!this.store.conversations().some((item) => item.id === payload.conversationId))
-          throw new RuntimeServiceError("绑定会话不存在", 404);
-        if (
-          this.store.groups.conversation(payload.conversationId) ||
-          this.store.groups.workerConversation(payload.conversationId)
-        )
-          throw new RuntimeServiceError("群专用会话不能绑定普通定时消息，请通过群消息分派。", 409);
-      },
-      canDispatch: (run) => {
-        this.assertWritable();
-        const conversation = this.store.conversations().find((item) => item.id === run.action.payload.conversationId)!;
-        this.agentConfiguration(conversation.agentId);
-        return !this.store.hasUnknown(conversation.agentId);
-      },
-      inspect: (run) => {
-        const execution = this.store.execution(run.executionId);
-        if (!execution) return { state: "absent" };
-        if (
-          execution.attempts === 0 &&
-          (execution.status === "paused" || (execution.status === "cancelled" && run.shutdownDeferred))
-        )
-          return { state: "deferred" };
-        if (["queued", "running", "retrying", "paused", "configuration-blocked"].includes(execution.status))
-          return { state: "active" };
-        return { state: execution.status as "completed" | "failed" | "cancelled" | "unknown", error: execution.error };
-      },
-      dispatch: (run) => {
-        const request = {
-          id: run.executionId,
-          conversationId: run.action.payload.conversationId as string,
-          input: run.action.payload.input as string,
-        };
-        const previous = this.store.execution(run.executionId);
-        if (!previous) this.enqueueConversationMessage(request, "cron");
-        else {
-          if (
-            previous.attempts !== 0 ||
-            !(previous.status === "paused" || (previous.status === "cancelled" && run.shutdownDeferred))
-          )
-            throw new RuntimeServiceError("该执行不满足安全未开始恢复条件");
-          this.assertWritable();
-          if (
-            this.liveIds.has(previous.id) &&
-            !["failed", "cancelled"].includes(this.runtime.getExecution(previous.id).status)
-          )
-            throw new RuntimeServiceError("未开始执行仍在收尾，请稍后核对");
-          this.commit(() =>
-            this.store.resumeCronExecution(
-              { ...previous, humanMessage: undefined, status: "queued", error: undefined },
-              run,
-            ),
-          );
-          if (this.liveIds.has(previous.id)) this.runtime.resumeUnstarted(previous.id);
-          else {
-            this.liveIds.add(previous.id);
-            this.runtime.submit(request);
-          }
-        }
-      },
-    });
-    this.cron = new CronService({
+    this.cron = registerRuntimeCron({
       store: this.store,
-      registry,
+      runtime: this.runtime,
+      liveIds: this.liveIds,
+      agentConfiguration: (id) => this.agentConfiguration(id),
+      enqueue: (request, source) => this.enqueueConversationMessage(request, "cron", source),
       assertWritable: () => this.assertWritable(),
+      commit: (operation) => this.commit(operation),
       write: (operation) => this.write(operation),
     });
     this.groupWorkers = new GroupWorkerService({
@@ -1618,7 +1549,11 @@ export class RuntimeService {
   submit(request: ConversationMessageInput): StoredExecution {
     return this.enqueueConversationMessage(request, "user");
   }
-  private enqueueConversationMessage(request: ConversationMessageInput, source: "user" | "cron"): StoredExecution {
+  private enqueueConversationMessage(
+    request: ConversationMessageInput,
+    source: "user" | "cron",
+    cronSource?: StoredExecution["cronSource"],
+  ): StoredExecution {
     this.assertWritable();
     if (this.store.browsers.humanSessions().some((s) => s.handoff?.executionId === request.id))
       throw new RuntimeServiceError("该执行身份已为浏览器就绪通知保留。", 409);
@@ -1643,6 +1578,7 @@ export class RuntimeService {
     const execution: StoredExecution = {
       ...request,
       humanMessage: source === "user" ? true : undefined,
+      ...(cronSource ? { cronSource } : {}),
       agentId: conversation.agentId,
       status: "queued",
       attempts: 0,
@@ -1883,6 +1819,10 @@ export class RuntimeService {
     }
     this.remoteDetachAllowed = false;
     this.cron.seal();
+    const bashStop = this.cron.closeBash().then(
+      () => undefined,
+      (error: unknown) => ({ error }),
+    );
     this.titles.seal();
     if (this.browserTimer) clearTimeout(this.browserTimer);
     this.browserTimer = undefined;
@@ -1891,6 +1831,8 @@ export class RuntimeService {
     for (const tools of [this.groupTools, this.browserTools, this.knowledgeTools]) tools.seal();
     this.closing = true;
     const failures: unknown[] = [];
+    const bashFailure = await bashStop;
+    if (bashFailure) failures.push(bashFailure.error);
     try {
       await this.engineDiagnostics.close();
     } catch (error) {
@@ -1938,6 +1880,15 @@ export class RuntimeService {
                 return this.store.saveExecution({ ...before, status: "cancelled" });
               }),
             );
+          } else if (
+            before.cronSource?.kind === "bash" &&
+            before.attempts === 0 &&
+            this.runtime.getExecution(id).status === "queued"
+          ) {
+            this.write(() => this.store.markCronBashNotificationDeferred(before));
+            await this.runtime.cancel(id);
+            if (this.runtime.getExecution(id).status !== "cancelled")
+              throw new RuntimeServiceError("未开始的 Bash 通知未确认停止");
           } else if (cronRun && before.attempts === 0 && this.runtime.getExecution(id).status === "queued") {
             await this.runtime.cancel(id);
             if (this.runtime.getExecution(id).status !== "cancelled")

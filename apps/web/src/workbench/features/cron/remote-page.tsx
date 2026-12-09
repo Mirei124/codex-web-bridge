@@ -11,6 +11,7 @@ export function RemoteCron({
   active,
   ready,
   deviceLabel,
+  focusedRun,
   onClose,
   onConversation,
   onConfigureAgent,
@@ -22,6 +23,7 @@ export function RemoteCron({
   active: boolean;
   ready: boolean;
   deviceLabel: string;
+  focusedRun?: string;
   onClose(): void;
   onConversation(id: string): void;
   onConfigureAgent?(id: string): void;
@@ -65,12 +67,15 @@ export function RemoteCron({
         </section>
       )}
       <CronPage
+        key={workspace.target.instanceId}
         client={adapter.cron}
         headingLevel={2}
         snapshot={workspace.snapshot}
         active
         ready={ready}
         remote
+        deviceLabel={deviceLabel}
+        focusedRun={focusedRun}
         connected={connected}
         onConversation={onConversation}
         onConfigureAgent={onConfigureAgent}

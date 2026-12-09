@@ -1,19 +1,28 @@
 import { AgentPauseNotice } from "./agent-pause";
 import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useId, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
-import type { CronRun } from "@cwb/runtime-core";
+import type { CronPlan, CronRun } from "@cwb/runtime-core";
 import { CronClient } from "./cron/client";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Input } from "../components/ui/input";
-import { Textarea } from "../components/ui/textarea";
+import { CronActionFields, CronRunDetails, notificationLabels } from "./cron/bash-fields";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from "../components/ui/dialog";
 import { Label } from "../components/ui/label";
 const operationNames = {
   create: "创建计划",
   edit: "编辑计划",
   enable: "更改启用状态",
   run: "立即触发",
+  stop: "停止本次 Bash",
   cancel: "取消合并项",
   delete: "删除计划",
   restored: "历史操作",
@@ -103,6 +112,8 @@ export function CronPage({
   remote = false,
   connected = true,
   headingLevel = 1,
+  deviceLabel = "主 Server",
+  focusedRun,
 }: {
   client: CronClient;
   snapshot?: RuntimeSnapshot;
@@ -113,6 +124,8 @@ export function CronPage({
   remote?: boolean;
   connected?: boolean;
   headingLevel?: 1 | 2;
+  deviceLabel?: string;
+  focusedRun?: string;
 }) {
   const Heading = headingLevel === 1 ? "h1" : "h2",
     SectionHeading = headingLevel === 1 ? "h2" : "h3";
@@ -127,6 +140,20 @@ export function CronPage({
     if (active && ready) return client.start();
   }, [active, ready, client]);
   const data = state.snapshot;
+  const focused = data?.runs.find((run) => run.id === focusedRun);
+  useEffect(() => {
+    if (active && focused)
+      document.getElementById(prefix + "-run-" + focused.id)?.scrollIntoView?.({ block: "nearest" });
+  }, [active, focused?.id, prefix]);
+  const [confirmRun, setConfirmRun] = useState<CronPlan>();
+  const [visibleRuns, setVisibleRuns] = useState<Record<string, number>>({});
+  const planDirectory = (id: unknown) => snapshot?.conversations.find((item) => item.id === id)?.cwd;
+  const confirmedDirectory = planDirectory(confirmRun?.action.payload.conversationId);
+  const currentRunPlan = data?.plans.find((plan) => plan.id === confirmRun?.id);
+  const changedConfirmation =
+    !!confirmRun &&
+    (confirmRun.revision !== currentRunPlan?.revision ||
+      JSON.stringify(confirmRun.action) !== JSON.stringify(currentRunPlan?.action));
   const change = (field: keyof typeof draft, value: string) => client.patchDraft({ [field]: value });
   const act = async (operation: () => Promise<unknown>) => {
     try {
@@ -187,7 +214,7 @@ export function CronPage({
               {state.pending.intent.input.name} ·{" "}
               {state.pending.intent.input.localAt ?? state.pending.intent.input.expression}
               <br />
-              {state.pending.intent.input.input}
+              {state.pending.intent.input.bash?.command ?? state.pending.intent.input.input}
             </p>
           )}
           {state.pending.intent.kind === "edit" && (
@@ -195,7 +222,7 @@ export function CronPage({
               {state.pending.intent.input.name} ·{" "}
               {state.pending.intent.input.localAt ?? state.pending.intent.input.expression}
               <br />
-              {state.pending.intent.input.input}
+              {state.pending.intent.input.bash?.command ?? state.pending.intent.input.input}
             </p>
           )}
           <Button
@@ -218,6 +245,12 @@ export function CronPage({
       )}
       <div className="cron-layout">
         <div className="cron-plans">
+          {focused && !data?.plans.some((plan) => plan.id === focused.planId) && (
+            <article id={prefix + "-run-" + focused.id} className="cron-plan">
+              <SectionHeading>已删除计划的运行记录</SectionHeading>
+              <CronRunDetails focused run={focused} client={client} format={format} onConversation={onConversation} />
+            </article>
+          )}
           {!data?.plans.length && (
             <div className="empty-state">
               <SectionHeading>还没有计划</SectionHeading>
@@ -232,8 +265,10 @@ export function CronPage({
             const conversation = snapshot?.conversations.find((item) => item.id === conversationId);
             const agent = snapshot?.agents.find((item) => item.id === conversation?.agentId);
             const automatic = runs.find((run) => run.id === plan.once?.runId);
-            const latest = runs.slice(-5).reverse();
+            const limit = visibleRuns[plan.id] ?? 5;
+            const latest = runs.slice(-limit).reverse();
             if (automatic && !latest.includes(automatic)) latest.push(automatic);
+            if (focused?.planId === plan.id && !latest.includes(focused)) latest.push(focused);
             return (
               <article key={plan.id} className="cron-plan" aria-labelledby={`${prefix}-cron-plan-${plan.id}`}>
                 <div className="cron-plan-heading">
@@ -266,7 +301,14 @@ export function CronPage({
                   )}
                 </p>
                 <AgentPauseNotice agent={agent} onConfigure={onConfigureAgent} />
-                <p className="cron-message">{String(plan.action.payload.input ?? "")}</p>
+                {plan.action.type === "bash" ? (
+                  <>
+                    <p className="muted">Bash · {conversation?.cwd ?? "绑定目录不可用"}</p>
+                    <pre className="cron-message">{String(plan.action.payload.command)}</pre>
+                  </>
+                ) : (
+                  <p className="cron-message">{String(plan.action.payload.input ?? "")}</p>
+                )}
                 {data.planErrors?.[plan.id] && (
                   <p role="alert" className="form-error">
                     {data.planErrors[plan.id]}
@@ -289,7 +331,9 @@ export function CronPage({
                     type="button"
                     size="sm"
                     disabled={!ready || locked || !!busy}
-                    onClick={() => void act(() => client.run(plan.id))}
+                    onClick={() =>
+                      plan.action.type === "bash" ? setConfirmRun(plan) : void act(() => client.run(plan.id))
+                    }
                   >
                     立即触发
                   </Button>
@@ -315,6 +359,22 @@ export function CronPage({
                     删除
                   </Button>
                 </div>
+                {runs
+                  .filter((run) => run.action.type === "bash" && run.state === "active")
+                  .map((run) => (
+                    <div key={run.id}>
+                      <p>运行中 · {run.bash?.attempts.at(-1) && format(run.bash.attempts.at(-1)!.startedAt)}</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={!ready || locked || !!busy}
+                        onClick={() => void act(() => client.stop(plan.id, run.id))}
+                      >
+                        停止本次 Bash
+                      </Button>
+                    </div>
+                  ))}
                 <p className="muted">暂停仅影响后续触发；已入队的本轮继续执行。</p>
                 {pending && (
                   <Button
@@ -346,43 +406,34 @@ export function CronPage({
                 {!!latest.length && (
                   <ul className="cron-runs" aria-label={`${plan.name}最近运行`}>
                     {latest.map((run) => (
-                      <li key={run.id}>
+                      <li key={run.id} id={prefix + "-run-" + run.id}>
                         <span>
                           {states[run.state]}
                           {run.shutdownDeferred ? " · 退出后保留" : ""}
                         </span>
                         <time dateTime={run.createdAt}>{format(run.createdAt)}</time>
                         {run.error && <p>{run.error}</p>}
-                        <details>
-                          <summary>
-                            {run.id === plan.once?.runId
-                              ? "一次性时刻"
-                              : run.source === "manual"
-                                ? "手动触发"
-                                : "定时触发"}
-                            的运行详情
-                          </summary>
-                          <p>
-                            计划 ID <code>{run.planId}</code>
-                          </p>
-                          <p>
-                            运行 ID <code>{run.id}</code>
-                          </p>
-                          <p>
-                            执行 ID <code>{run.executionId}</code>
-                          </p>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => onConversation(run.action.payload.conversationId as string)}
-                          >
-                            打开该次运行的会话
-                          </Button>
-                        </details>
+                        <CronRunDetails
+                          run={run}
+                          client={client}
+                          format={format}
+                          onConversation={onConversation}
+                          focused={focusedRun === run.id}
+                          automatic={run.id === plan.once?.runId}
+                        />
                       </li>
                     ))}
                   </ul>
+                )}
+                {runs.length > limit && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setVisibleRuns((previous) => ({ ...previous, [plan.id]: limit + 5 }))}
+                  >
+                    加载更早运行
+                  </Button>
                 )}
               </article>
             );
@@ -439,18 +490,13 @@ export function CronPage({
               expressionLabel="Cron 表达式"
               onChange={(patch) => client.patchDraft(patch)}
             />
-            <div className="field">
-              <Label htmlFor={prefix + "-cron-message"}>发送消息</Label>
-              <Textarea
-                id={prefix + "-cron-message"}
-                name="message"
-                required
-                maxLength={1_000_000}
-                rows={5}
-                value={draft.input}
-                onChange={(event) => change("input", event.target.value)}
-              />
-            </div>
+            <CronActionFields
+              id={prefix + "-cron"}
+              value={draft}
+              messageLabel="发送消息"
+              cwd={planDirectory(draft.conversationId)}
+              onChange={(patch) => client.patchDraft(patch)}
+            />
             <Button type="submit" disabled={!ready || locked || !!busy}>
               {busy === "create" ? "正在创建…" : "创建并启用"}
             </Button>
@@ -484,17 +530,13 @@ export function CronPage({
                 expressionLabel="计划表达式"
                 onChange={(patch) => client.patchEdit(patch)}
               />
-              <div className="field">
-                <Label htmlFor={prefix + "-cron-edit-message"}>计划消息</Label>
-                <Textarea
-                  id={prefix + "-cron-edit-message"}
-                  name="edit-message"
-                  required
-                  rows={4}
-                  value={editing.input}
-                  onChange={(event) => client.patchEdit({ input: event.target.value })}
-                />
-              </div>
+              <CronActionFields
+                id={prefix + "-cron-edit"}
+                value={editing}
+                messageLabel="计划消息"
+                cwd={planDirectory(editing.plan.action.payload.conversationId)}
+                onChange={(patch) => client.patchEdit(patch)}
+              />
               <Button type="submit" disabled={!ready || locked || !!busy}>
                 保存修改
               </Button>
@@ -505,6 +547,37 @@ export function CronPage({
           )}
         </aside>
       </div>
+      <Dialog open={!!confirmRun && active} onOpenChange={(open) => !open && setConfirmRun(undefined)}>
+        {confirmRun && (
+          <DialogContent>
+            <DialogTitle>确认运行一次 Bash</DialogTitle>
+            <DialogDescription>
+              {confirmRun.name} · {deviceLabel}
+            </DialogDescription>
+            <p>执行目录 · {confirmedDirectory ?? "正在读取"}</p>
+            {changedConfirmation && <p role="status">计划已更改，请关闭后重新核对。</p>}
+            <pre className="cron-message">{String(confirmRun.action.payload.command)}</pre>
+            <p>会话通知 · {notificationLabels[confirmRun.action.payload.notify as keyof typeof notificationLabels]}</p>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="ghost">
+                  取消
+                </Button>
+              </DialogClose>
+              <Button
+                type="button"
+                disabled={!ready || locked || !!busy || !confirmedDirectory || changedConfirmation}
+                onClick={() => {
+                  setConfirmRun(undefined);
+                  void act(() => client.run(confirmRun.id, confirmRun.revision));
+                }}
+              >
+                确认运行
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
     </section>
   );
 }

@@ -1,16 +1,20 @@
-import type { CronAction, CronRun } from "@cwb/runtime-core";
+import type { CronAction, CronBashRun, CronRun } from "@cwb/runtime-core";
 import { RuntimeServiceError } from "../service-errors.js";
 
 export type CronActionObservation =
   | { readonly state: "absent" }
   | { readonly state: "deferred" }
-  | { readonly state: "active" | "unknown" | "completed" | "failed" | "cancelled"; readonly error?: string };
+  | {
+      readonly state: "active" | "unknown" | "completed" | "failed" | "cancelled";
+      readonly error?: string;
+      readonly bash?: CronBashRun;
+    };
 
 /** Registration is server-owned, not a renderer/plugin escape hatch around authorization. */
 export interface CronActionHandler {
   readonly type: string;
   /** Retry budget belongs to the execution owner, never multiplied by cron. */
-  readonly retryOwner: "runtime";
+  readonly retryOwner: "runtime" | "handler";
   validate(payload: Readonly<Record<string, unknown>>): void;
   inspect(run: CronRun): CronActionObservation;
   canDispatch(run: CronRun): boolean;

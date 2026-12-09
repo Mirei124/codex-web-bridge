@@ -57,6 +57,9 @@ export function remoteTestBridge() {
     renameRemoteConversation: vi.fn<RemoteDesktopBridge["renameRemoteConversation"]>(async () => {
       throw Error("Remote fixture not configured");
     }),
+    remoteCronRunDetails: vi.fn<RemoteDesktopBridge["remoteCronRunDetails"]>(async () => {
+      throw Error("unused");
+    }),
     remoteCronSnapshot: vi.fn<RemoteDesktopBridge["remoteCronSnapshot"]>(async () => {
       throw Error("Remote fixture not configured");
     }),
@@ -74,6 +77,9 @@ export function remoteTestBridge() {
     }),
     runRemoteCronPlan: vi.fn<RemoteDesktopBridge["runRemoteCronPlan"]>(async () => {
       throw Error("Remote fixture not configured");
+    }),
+    stopRemoteCronBash: vi.fn<RemoteDesktopBridge["stopRemoteCronBash"]>(async () => {
+      throw Error("unused");
     }),
     cancelRemoteCronPending: vi.fn<RemoteDesktopBridge["cancelRemoteCronPending"]>(async () => {
       throw Error("Remote fixture not configured");

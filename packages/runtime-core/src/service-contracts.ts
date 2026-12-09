@@ -7,6 +7,7 @@ import type { Agent, Conversation, Execution, ExecutionStatus, RuntimeEvent } fr
 
 export interface StoredExecution extends Omit<Execution, "status"> {
   readonly humanMessage?: true;
+  readonly cronSource?: { readonly planId: string; readonly runId: string; readonly kind?: "bash" };
   readonly origin?: {
     readonly kind: "browser-continuation";
     readonly intentId: string;

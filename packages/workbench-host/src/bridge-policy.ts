@@ -1,5 +1,6 @@
 import {
   cronLocalTimePattern,
+  validCronBashInput,
   type CronConversationPlanInput,
   type CronConversationPlanPatch,
 } from "@cwb/runtime-core";
@@ -245,16 +246,16 @@ export function cronPlanInput(value: unknown, editing: boolean) {
   const input = record(
     value,
     editing
-      ? ["id", "expectedRevision", "name", "expression", "localAt", "input"]
-      : ["id", "name", "expression", "localAt", "conversationId", "input"],
+      ? ["id", "expectedRevision", "name", "expression", "localAt", "input", "bash"]
+      : ["id", "name", "expression", "localAt", "conversationId", "input", "bash"],
   );
   if (
     typeof input.name !== "string" ||
     !input.name.trim() ||
     input.name.length > 200 ||
-    typeof input.input !== "string" ||
-    !input.input.trim() ||
-    input.input.length > 1_000_000
+    !(input.bash === undefined
+      ? typeof input.input === "string" && input.input.trim() && input.input.length <= 1_000_000
+      : input.input === undefined && validCronBashInput(input.bash))
   )
     throw new DesktopValidationError("Invalid cron plan");
   if (editing && (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 1))
@@ -275,7 +276,7 @@ export function cronPlanInput(value: unknown, editing: boolean) {
     id: identifier(input.id),
     name: input.name,
     ...schedule,
-    input: input.input,
+    ...(input.bash === undefined ? { input: input.input } : { bash: input.bash }),
     ...(editing
       ? { expectedRevision: input.expectedRevision as number }
       : { conversationId: identifier(input.conversationId) }),
@@ -286,11 +287,22 @@ export function cronEnabledInput(value: unknown) {
   if (typeof input.enabled !== "boolean") throw new DesktopValidationError("Invalid cron enabled state");
   return { id: identifier(input.id), enabled: input.enabled };
 }
-export function cronRunInput(value: unknown) {
-  const input = record(value, ["id", "requestId"]);
-  return { id: identifier(input.id), requestId: identifier(input.requestId) };
+export function cronRunInput(value: unknown, mutation = false) {
+  const input = record(value, ["id", "requestId", ...(mutation ? ["expectedRevision"] : [])]);
+  const revision = input.expectedRevision;
+  if (revision !== undefined && (!Number.isSafeInteger(revision) || Number(revision) < 1))
+    throw new DesktopValidationError("Invalid cron revision");
+  return {
+    id: identifier(input.id),
+    requestId: identifier(input.requestId),
+    ...(revision === undefined ? {} : { expectedRevision: revision as number }),
+  };
 }
 
+export function cronRunDetailsInput(value: unknown) {
+  const input = record(value, ["runId"]);
+  return { runId: identifier(input.runId) };
+}
 export function cronPendingInput(value: unknown) {
   const input = record(value, ["id", "runId"]);
   return { id: identifier(input.id), runId: identifier(input.runId) };

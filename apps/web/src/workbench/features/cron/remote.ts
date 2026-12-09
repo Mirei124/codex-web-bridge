@@ -8,6 +8,7 @@ const actions = new Set([
   "updateCronPlan",
   "setCronPlanEnabled",
   "runCronPlan",
+  "stopCronBash",
   "cancelCronPending",
   "removeCronPlan",
 ]);
@@ -24,6 +25,7 @@ export class RemoteCronAdapter {
   ) {
     this.target = { ...target };
     const bridge: CronBridge = {
+      cronRunDetails: ({ runId }) => this.read(() => devices.bridge.remoteCronRunDetails({ ...this.target, runId })),
       cronSnapshot: () => this.read(() => devices.bridge.remoteCronSnapshot(this.target)),
       cronManualReceipt: (input) =>
         this.read(() =>
@@ -43,10 +45,12 @@ export class RemoteCronAdapter {
         this.mutate((requestId) =>
           devices.bridge.enableRemoteCronPlan({ ...this.target, requestId, planId: id, enabled }),
         ),
-      runCronPlan: ({ id, requestId: manualRequestId }) =>
+      runCronPlan: ({ id, requestId: manualRequestId, ...confirmed }) =>
         this.mutate((requestId) =>
-          devices.bridge.runRemoteCronPlan({ ...this.target, requestId, planId: id, manualRequestId }),
+          devices.bridge.runRemoteCronPlan({ ...this.target, requestId, planId: id, manualRequestId, ...confirmed }),
         ),
+      stopCronBash: ({ id, runId }) =>
+        this.mutate((requestId) => devices.bridge.stopRemoteCronBash({ ...this.target, requestId, planId: id, runId })),
       cancelCronPending: async ({ id, runId }) => {
         await this.mutate((requestId) =>
           devices.bridge.cancelRemoteCronPending({ ...this.target, requestId, planId: id, runId }),

@@ -349,6 +349,9 @@ export function makeBridge(snapshot = emptySnapshot()) {
       planId: input.id,
       requestId: input.requestId,
     })),
+    cronRunDetails: vi.fn<DesktopBridge["cronRunDetails"]>(async () => {
+      throw Error("unused");
+    }),
     cronSnapshot: vi.fn(async (): ReturnType<DesktopBridge["cronSnapshot"]> => ({
       timezone: "Asia/Shanghai",
       ready: true,
@@ -371,6 +374,9 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
+    stopCronBash: vi.fn<DesktopBridge["stopCronBash"]>(async () => {
+      throw Error("unused");
+    }),
     cancelCronPending: vi.fn(async () => {}),
     deleteCronPlan: vi.fn(async () => {}),
     state: vi.fn(async (): Promise<DesktopState> => ({ status: "ready", instanceId: "test-runtime" })),

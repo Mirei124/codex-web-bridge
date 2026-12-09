@@ -27,7 +27,7 @@ import {
   knowledgeDocumentRoute,
   type KnowledgeListInput,
 } from "@cwb/runtime-core";
-import { cronActions, cronActionResult, cronSnapshotReply, cronManualReceiptReply } from "./cron-actions.js";
+import { cronActions, cronActionResult, remoteCronReaders } from "./cron-actions.js";
 import { sourceKind, type EngineSourceKind } from "../engine-configuration/sources.js";
 import { RemoteEngineCapabilities } from "./engine-capabilities.js";
 import { engineSummariesReply, engineSourceListingReply, engineReceiptReply } from "./engine-replies.js";
@@ -996,22 +996,12 @@ export class RemoteHostService {
       "file",
     );
   }
-  runtimeCronSnapshot(hostId: string, instanceId: string) {
-    return this.readRuntime(hostId, instanceId, "/cron/snapshot", cronSnapshotReply, "GET", undefined, "file");
-  }
-  runtimeCronManualReceipt(hostId: string, instanceId: string, planId: string, requestId: string) {
-    for (const id of [planId, requestId])
-      if (!/^[-_A-Za-z0-9]{1,100}$/.test(id)) throw new RemoteError("计划或触发身份无效。", 400);
-    return this.readRuntime(
-      hostId,
-      instanceId,
-      `/cron/plans/${encodeURIComponent(planId)}/manual-requests/${encodeURIComponent(requestId)}`,
-      (value) => cronManualReceiptReply(value, planId, requestId),
-      "GET",
-      undefined,
-      "file",
-    );
-  }
+  private readonly cronReads = remoteCronReaders((hostId, instanceId, path, transform) =>
+    this.readRuntime(hostId, instanceId, path, transform, "GET", undefined, "file"),
+  );
+  readonly runtimeCronSnapshot = this.cronReads.snapshot;
+  readonly runtimeCronRunDetails = this.cronReads.runDetails;
+  readonly runtimeCronManualReceipt = this.cronReads.manualReceipt;
   runtimeSkills(hostId: string, instanceId: string) {
     return this.readRuntime(hostId, instanceId, "/resources/skills", skillsReply, "GET", undefined, "file");
   }

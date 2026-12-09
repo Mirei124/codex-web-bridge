@@ -4,6 +4,7 @@ import { HistoricalImages, type ReadConversationImage } from "../conversation-im
 import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { executionLabels } from "../execution-labels";
 import { MessageActions } from "../traces/message-actions";
+import { useCronSourceNavigation } from "../cron/source";
 import "./exchange.css";
 
 const steeringLabels: Record<StoredSteering["state"], string> = {
@@ -33,7 +34,10 @@ export function ConversationExchange({
 }) {
   const label = `第${round + 1}轮`;
   const additions = steering.filter((item) => item.executionId === execution.id);
-  const system = execution.origin?.kind === "browser-continuation";
+  const continuation = execution.origin?.kind === "browser-continuation";
+  const cron = execution.cronSource;
+  const system = continuation || !!cron;
+  const openCron = useCronSourceNavigation();
   const showAssistant =
     !!execution.output || execution.status !== "completed" || !!execution.error || additions.length > 0;
   return (
@@ -43,8 +47,17 @@ export function ConversationExchange({
         role="group"
         aria-label={`${label}${system ? "系统通知" : "用户消息"}`}
       >
-        {system && <span className="conversation-system-label">系统通知</span>}
-        <div className="conversation-message-text">{system ? "人工接管已完成，继续原任务" : execution.input}</div>
+        {system && (
+          <span className="conversation-system-label">
+            {cron ? (cron.kind === "bash" ? "Bash 计划通知" : "定时任务") : "系统通知"}
+          </span>
+        )}
+        {cron && openCron && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => openCron(cron.runId)}>
+            查看该次计划运行
+          </Button>
+        )}
+        <div className="conversation-message-text">{continuation ? "人工接管已完成，继续原任务" : execution.input}</div>
         <HistoricalImages execution={execution} read={readImage} />
         {!!execution.knowledgeReferences?.length && (
           <HistoricalKnowledgeReferences paths={execution.knowledgeReferences} read={readKnowledge} />

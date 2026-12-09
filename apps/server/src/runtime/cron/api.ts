@@ -1,4 +1,4 @@
-import { cronLocalTimePattern, type CronPlanCreate, type CronPlanEdit } from "@cwb/runtime-core";
+import { cronLocalTimePattern, validCronBashInput, type CronPlanCreate, type CronPlanEdit } from "@cwb/runtime-core";
 import { RuntimeServiceError } from "../service-errors.js";
 import type { FastifyInstance } from "fastify";
 import type { RuntimeService } from "../service.js";
@@ -6,6 +6,19 @@ const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9
 const schedule = {
   expression: { type: "string", minLength: 1, maxLength: 200 },
   localAt: { type: "string", pattern: cronLocalTimePattern },
+};
+const bashKeys = ["command", "timeoutSeconds", "retries", "failure", "notify"];
+const bashSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    command: { type: "string" },
+    timeoutSeconds: { type: "integer" },
+    retries: { type: "integer" },
+    failure: { enum: ["pause", "continue"] },
+    notify: { enum: ["none", "failure", "always"] },
+  },
+  required: bashKeys,
 };
 const text = { type: "string", minLength: 1, maxLength: 1_000_000 } as const;
 const objectBody = (properties: object, required: string[]) => ({
@@ -35,15 +48,21 @@ export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
         path === "/cron/plans"
           ? ["id", "name", "expression", "localAt", "action"]
           : path.endsWith("/edit")
-            ? ["expectedRevision", "name", "expression", "localAt", "input"]
+            ? ["expectedRevision", "name", "expression", "localAt", "input", "bash"]
             : path.endsWith("/enabled")
               ? ["enabled"]
               : path.endsWith("/run")
-                ? ["requestId"]
-                : path.endsWith("/cancel-pending")
+                ? ["requestId", "expectedRevision"]
+                : path.endsWith("/cancel-pending") || path.endsWith("/stop-bash")
                   ? ["runId"]
                   : [];
       const value = strict(request.body, keys);
+      if (
+        path.endsWith("/run") &&
+        value.expectedRevision !== undefined &&
+        (!Number.isSafeInteger(value.expectedRevision) || Number(value.expectedRevision) < 1)
+      )
+        throw new RuntimeServiceError("Bash 确认版本无效", 400);
       if (path === "/cron/plans" || path.endsWith("/edit")) {
         const { expression, localAt } = value;
         if (!(
@@ -54,8 +73,19 @@ export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
       }
       if (path === "/cron/plans") {
         const action = strict(value.action, ["type", "payload"]);
-        if (action.type !== "agent.message") throw new RuntimeServiceError("不支持的计划动作", 400);
-        strict(action.payload, ["conversationId", "input"]);
+        if (action.type === "agent.message") strict(action.payload, ["conversationId", "input"]);
+        else if (action.type === "bash") {
+          const { conversationId, ...settings } = strict(action.payload, ["conversationId", ...bashKeys]);
+          if (typeof conversationId !== "string" || !validCronBashInput(settings))
+            throw new RuntimeServiceError("Bash 计划参数无效", 400);
+        } else throw new RuntimeServiceError("不支持的计划动作", 400);
+      } else if (path.endsWith("/edit")) {
+        if (
+          !(value.bash === undefined
+            ? typeof value.input === "string"
+            : value.input === undefined && validCronBashInput(value.bash))
+        )
+          throw new RuntimeServiceError("请选择会话消息或 Bash 动作", 400);
       }
     } else if (request.body !== undefined) throw new RuntimeServiceError("只读或删除请求不接受正文", 400);
   });
@@ -63,6 +93,11 @@ export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
     "/cron/plans/:id/manual-requests/:requestId",
     { schema: { params: objectBody({ id, requestId: id }, ["id", "requestId"]) } },
     async (request) => service.cron.manualReceipt(request.params.id, request.params.requestId),
+  );
+  app.get<{ Params: { runId: string } }>(
+    "/cron/runs/:runId",
+    { schema: { params: objectBody({ runId: id }, ["runId"]) } },
+    async (request) => service.cron.runDetails(request.params.runId),
   );
   app.get("/cron/snapshot", async () => service.cron.snapshot());
   app.post<{
@@ -79,8 +114,9 @@ export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
             name: { type: "string", minLength: 1, maxLength: 200 },
             ...schedule,
             input: text,
+            bash: bashSchema,
           },
-          ["expectedRevision", "name", "input"],
+          ["expectedRevision", "name"],
         ),
       },
     },
@@ -128,12 +164,20 @@ export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
     },
     async (request) => service.cron.setEnabled(request.params.id, request.body.enabled),
   );
-  app.post<{ Params: { id: string }; Body: { requestId: string } }>(
+  app.post<{ Params: { id: string }; Body: { requestId: string; expectedRevision?: number } }>(
     "/cron/plans/:id/run",
     {
-      schema: { params: objectBody({ id }, ["id"]), body: objectBody({ requestId: id }, ["requestId"]) },
+      schema: {
+        params: objectBody({ id }, ["id"]),
+        body: objectBody({ requestId: id, expectedRevision: { type: "integer", minimum: 1 } }, ["requestId"]),
+      },
     },
-    async (request) => service.cron.runNow(request.params.id, request.body.requestId),
+    async (request) => service.cron.runNow(request.params.id, request.body.requestId, request.body.expectedRevision),
+  );
+  app.post<{ Params: { id: string }; Body: { runId: string } }>(
+    "/cron/plans/:id/stop-bash",
+    { schema: { params: objectBody({ id }, ["id"]), body: objectBody({ runId: id }, ["runId"]) } },
+    async (request) => service.cron.stopBash(request.params.id, request.body.runId),
   );
   app.post<{ Params: { id: string }; Body: { runId: string } }>(
     "/cron/plans/:id/cancel-pending",

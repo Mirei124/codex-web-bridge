@@ -240,12 +240,14 @@ export interface DesktopBridge
     agentId: string;
     configurationId: string | null;
   }): Promise<AgentEngineConfiguration>;
+  cronRunDetails(input: { runId: string }): Promise<CronRun>;
   cronSnapshot(): Promise<CronSnapshot>;
   cronManualReceipt(input: { id: string; requestId: string }): Promise<CronManualReceipt>;
   createCronPlan(input: import("@cwb/runtime-core").CronConversationPlanInput): Promise<CronPlan>;
   editCronPlan(input: import("@cwb/runtime-core").CronConversationPlanPatch): Promise<CronPlan>;
   enableCronPlan(input: { id: string; enabled: boolean }): Promise<CronPlan>;
-  runCronPlan(input: { id: string; requestId: string }): Promise<CronRun>;
+  runCronPlan(input: { id: string; requestId: string; expectedRevision?: number }): Promise<CronRun>;
+  stopCronBash(input: { id: string; runId: string }): Promise<CronRun>;
   cancelCronPending(input: { id: string; runId: string }): Promise<void>;
   deleteCronPlan(id: string): Promise<void>;
   state(): Promise<DesktopState>;

@@ -1620,6 +1620,91 @@ it.each(["periodic", "once"])(
   },
 );
 
+it.skipIf(process.platform === "win32")(
+  "runs the real Bash command in the bound Worker cwd and reads its result over the original trusted route",
+  async () => {
+    const f = await setup("worker-bash"),
+      agentId = randomUUID(),
+      conversationId = randomUUID(),
+      planId = randomUUID();
+    f.service.createAgent({ id: agentId, engine: "codex" });
+    f.service.createConversation({ id: conversationId, agentId, cwd: f.directory });
+    const mutate = (kind: Parameters<typeof f.manager.mutateRuntime>[3], input: unknown) =>
+      f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), kind, input, planId);
+    const plan = {
+      id: planId,
+      name: "Worker Bash",
+      localAt: "2031-12-09T10:00",
+      action: {
+        type: "bash",
+        payload: {
+          conversationId,
+          command: "pwd; printf 'worker-result'",
+          retries: 0,
+          timeoutSeconds: 5,
+          failure: "pause",
+          notify: "none",
+        },
+      },
+    };
+    expect((await mutate("createCronPlan", { plan })).operation.state).toBe("accepted");
+    expect((await mutate("setCronPlanEnabled", { enabled: false })).operation.state).toBe("accepted");
+    f.service.cron.start();
+    const manualRequestId = randomUUID();
+    expect((await mutate("runCronPlan", { manualRequestId, expectedRevision: 1 })).operation.state).toBe("accepted");
+    await vi.waitFor(
+      async () => {
+        const worker = await f.manager.runtimeCronSnapshot(f.hostId, f.instanceId);
+        expect(worker.plans[0]).toMatchObject({ enabled: false });
+        expect(worker.runs[0]).toMatchObject({
+          planId,
+          state: "completed",
+          bash: { attempts: [{ state: "completed", exitCode: 0 }] },
+        });
+      },
+      { timeout: 6000 },
+    );
+    const receipt = await f.manager.runtimeCronManualReceipt(f.hostId, f.instanceId, planId, manualRequestId);
+    expect(receipt).toMatchObject({ state: "found", run: { state: "completed" } });
+    if (receipt.state !== "found") throw Error("Missing receipt");
+    const actual = receipt.run;
+    const fetched = await f.manager.runtimeCronRunDetails(f.hostId, f.instanceId, actual.id);
+    expect(fetched.bash?.attempts[0]?.output).toBe(`${f.directory}\nworker-result`);
+    const storedPlan = f.store.cronPlans()[0]!;
+    const output = "x".repeat(16_000);
+    let oldestId: string | undefined;
+    for (let index = 0; index < 70; index++) {
+      const candidate = f.store.triggerCron(
+        storedPlan,
+        {
+          ...actual,
+          bash: undefined,
+          id: randomUUID(),
+          executionId: randomUUID(),
+          state: "pending",
+        },
+        randomUUID(),
+      );
+      oldestId ??= candidate.id;
+      f.store.saveCronRun({
+        ...candidate,
+        state: "completed",
+        bash: { attempts: Array.from({ length: 4 }, () => ({ ...actual.bash!.attempts[0]!, output })) },
+      });
+    }
+    expect(Buffer.byteLength(JSON.stringify(f.store.cronRuns()))).toBeGreaterThan(4_194_304);
+    const bounded = await f.manager.runtimeCronSnapshot(f.hostId, f.instanceId);
+    expect(bounded.runs).toHaveLength(71);
+    expect(Buffer.byteLength(JSON.stringify(bounded))).toBeLessThan(100_000);
+    expect(bounded.runs[1]?.action.payload.command).toBeUndefined();
+    expect(bounded.runs[1]?.bash?.attempts[0]?.output).toBeUndefined();
+    const older = await f.manager.runtimeCronRunDetails(f.hostId, f.instanceId, oldestId!);
+    expect(older.action.payload.command).toBe(plan.action.payload.command);
+    expect(older.bash?.attempts.map((attempt) => attempt.output)).toEqual(Array(4).fill(output));
+    expect(f.store.executions()).toHaveLength(0);
+  },
+);
+
 it.each([false, true])(
   "uses fixed worker credential-read and direct HTTP for explicit standalone=%s without Node evaluation",
   async (single) => {
