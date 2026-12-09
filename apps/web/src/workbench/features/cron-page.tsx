@@ -28,6 +28,71 @@ const states: Record<CronRun["state"], string> = {
   failed: "失败",
   cancelled: "已取消",
 };
+type ScheduleFieldsValue = Pick<CronClient["draft"], "mode" | "localAt" | "expression">;
+
+function ScheduleFields({
+  id,
+  value,
+  timezone,
+  expressionLabel,
+  onChange,
+}: {
+  id: string;
+  value: ScheduleFieldsValue;
+  timezone?: string;
+  expressionLabel: string;
+  onChange: (change: Partial<ScheduleFieldsValue>) => void;
+}) {
+  return (
+    <>
+      <div className="field">
+        <Label htmlFor={id + "-mode"}>计划类型</Label>
+        <select
+          id={id + "-mode"}
+          value={value.mode}
+          onChange={(event) => onChange({ mode: event.target.value === "once" ? "once" : "periodic" })}
+        >
+          <option value="periodic">周期计划</option>
+          <option value="once">一次性提醒</option>
+        </select>
+      </div>
+      {value.mode === "once" ? (
+        <div className="field">
+          <Label htmlFor={id + "-time"}>日期与时间</Label>
+          <Input
+            id={id + "-time"}
+            type="datetime-local"
+            step="1"
+            required
+            value={value.localAt}
+            aria-describedby={id + "-timezone"}
+            onChange={(event) => onChange({ localAt: event.target.value })}
+          />
+          <span className="muted" id={id + "-timezone"}>
+            执行设备时区 · {timezone ?? "正在读取"}
+          </span>
+        </div>
+      ) : (
+        <div className="field">
+          <Label htmlFor={id + "-expression"}>{expressionLabel}</Label>
+          <Input
+            id={id + "-expression"}
+            required
+            maxLength={200}
+            spellCheck={false}
+            value={value.expression}
+            aria-describedby={id + "-help"}
+            onChange={(event) => onChange({ expression: event.target.value })}
+          />
+          <span className="muted" id={id + "-help"}>
+            5 或 6 字段。例如 0 9 * * * 为设备本地时间每天 09:00。禁止使用随机 H 字段。
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function CronPage({
   client,
   snapshot,
@@ -119,14 +184,16 @@ export function CronPage({
           </p>
           {state.pending.intent.kind === "create" && (
             <p className="cron-message">
-              {state.pending.intent.input.name} · {state.pending.intent.input.expression}
+              {state.pending.intent.input.name} ·{" "}
+              {state.pending.intent.input.localAt ?? state.pending.intent.input.expression}
               <br />
               {state.pending.intent.input.input}
             </p>
           )}
           {state.pending.intent.kind === "edit" && (
             <p className="cron-message">
-              {state.pending.intent.input.name} · {state.pending.intent.input.expression}
+              {state.pending.intent.input.name} ·{" "}
+              {state.pending.intent.input.localAt ?? state.pending.intent.input.expression}
               <br />
               {state.pending.intent.input.input}
             </p>
@@ -164,20 +231,39 @@ export function CronPage({
               conversationId = plan.action.payload.conversationId as string;
             const conversation = snapshot?.conversations.find((item) => item.id === conversationId);
             const agent = snapshot?.agents.find((item) => item.id === conversation?.agentId);
+            const automatic = runs.find((run) => run.id === plan.once?.runId);
             const latest = runs.slice(-5).reverse();
+            if (automatic && !latest.includes(automatic)) latest.push(automatic);
             return (
               <article key={plan.id} className="cron-plan" aria-labelledby={`${prefix}-cron-plan-${plan.id}`}>
                 <div className="cron-plan-heading">
                   <SectionHeading id={`${prefix}-cron-plan-${plan.id}`}>{plan.name}</SectionHeading>
                   <Badge variant="secondary">
-                    {plan.enabled ? "已启用" : plan.pauseReason === "failed" ? "失败后暂停" : "已暂停"}
+                    {plan.once?.triggeredAt && plan.enabled
+                      ? automatic
+                        ? states[automatic.state]
+                        : "已触发"
+                      : plan.enabled
+                        ? "已启用"
+                        : plan.pauseReason === "failed"
+                          ? "失败后暂停"
+                          : "已暂停"}
                   </Badge>
                 </div>
                 <p className="muted">
                   {agent?.name ?? conversation?.agentId} · {conversation?.title ?? conversationId}
                 </p>
                 <p>
-                  <code>{plan.expression}</code> · 下次：{plan.enabled ? format(plan.nextDue) : "启用后计算"}
+                  {plan.once ? (
+                    <>
+                      一次性提醒 · {format(plan.nextDue)}
+                      {plan.once.triggeredAt ? " · 无后续自动运行" : ""}
+                    </>
+                  ) : (
+                    <>
+                      <code>{plan.expression}</code> · 下次：{plan.enabled ? format(plan.nextDue) : "启用后计算"}
+                    </>
+                  )}
                 </p>
                 <AgentPauseNotice agent={agent} onConfigure={onConfigureAgent} />
                 <p className="cron-message">{String(plan.action.payload.input ?? "")}</p>
@@ -202,7 +288,7 @@ export function CronPage({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={!ready || locked || !!busy || !plan.enabled}
+                    disabled={!ready || locked || !!busy}
                     onClick={() => void act(() => client.run(plan.id))}
                   >
                     立即触发
@@ -267,6 +353,33 @@ export function CronPage({
                         </span>
                         <time dateTime={run.createdAt}>{format(run.createdAt)}</time>
                         {run.error && <p>{run.error}</p>}
+                        <details>
+                          <summary>
+                            {run.id === plan.once?.runId
+                              ? "一次性时刻"
+                              : run.source === "manual"
+                                ? "手动触发"
+                                : "定时触发"}
+                            的运行详情
+                          </summary>
+                          <p>
+                            计划 ID <code>{run.planId}</code>
+                          </p>
+                          <p>
+                            运行 ID <code>{run.id}</code>
+                          </p>
+                          <p>
+                            执行 ID <code>{run.executionId}</code>
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => onConversation(run.action.payload.conversationId as string)}
+                          >
+                            打开该次运行的会话
+                          </Button>
+                        </details>
                       </li>
                     ))}
                   </ul>
@@ -319,22 +432,13 @@ export function CronPage({
             {!snapshot?.conversations.some((conversation) => !conversation.purpose) && (
               <p className="muted">请先创建 Agent 和会话，再创建计划。</p>
             )}
-            <div className="field">
-              <Label htmlFor={prefix + "-cron-expression"}>Cron 表达式</Label>
-              <Input
-                id={prefix + "-cron-expression"}
-                name="expression"
-                required
-                maxLength={200}
-                spellCheck={false}
-                value={draft.expression}
-                aria-describedby={prefix + "-cron-expression-help"}
-                onChange={(event) => change("expression", event.target.value)}
-              />
-            </div>
-            <p className="muted" id={prefix + "-cron-expression-help"}>
-              5 或 6 字段。例如 0 9 * * * 为设备本地时间每天 09:00；不支持随机 H 字段。
-            </p>
+            <ScheduleFields
+              id={prefix + "-cron"}
+              value={draft}
+              timezone={data?.timezone}
+              expressionLabel="Cron 表达式"
+              onChange={(patch) => client.patchDraft(patch)}
+            />
             <div className="field">
               <Label htmlFor={prefix + "-cron-message"}>发送消息</Label>
               <Textarea
@@ -361,7 +465,7 @@ export function CronPage({
               }}
             >
               <SectionHeading id={prefix + "-cron-edit-title"}>编辑 {editing.plan.name}</SectionHeading>
-              <p className="muted">绑定会话保持不变；保存后重新计算下次时间。</p>
+              <p className="muted">可更改计划类型和时间，绑定会话保持不变。</p>
               <div className="field">
                 <Label htmlFor={prefix + "-cron-edit-name"}>计划名称</Label>
                 <Input
@@ -373,17 +477,13 @@ export function CronPage({
                   onChange={(event) => client.patchEdit({ name: event.target.value })}
                 />
               </div>
-              <div className="field">
-                <Label htmlFor={prefix + "-cron-edit-expression"}>计划表达式</Label>
-                <Input
-                  id={prefix + "-cron-edit-expression"}
-                  name="edit-expression"
-                  required
-                  maxLength={200}
-                  value={editing.expression}
-                  onChange={(event) => client.patchEdit({ expression: event.target.value })}
-                />
-              </div>
+              <ScheduleFields
+                id={prefix + "-cron-edit"}
+                value={editing}
+                timezone={data?.timezone}
+                expressionLabel="计划表达式"
+                onChange={(patch) => client.patchEdit(patch)}
+              />
               <div className="field">
                 <Label htmlFor={prefix + "-cron-edit-message"}>计划消息</Label>
                 <Textarea

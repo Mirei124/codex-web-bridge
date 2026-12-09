@@ -242,20 +242,8 @@ export interface DesktopBridge
   }): Promise<AgentEngineConfiguration>;
   cronSnapshot(): Promise<CronSnapshot>;
   cronManualReceipt(input: { id: string; requestId: string }): Promise<CronManualReceipt>;
-  createCronPlan(input: {
-    id: string;
-    name: string;
-    expression: string;
-    conversationId: string;
-    input: string;
-  }): Promise<CronPlan>;
-  editCronPlan(input: {
-    id: string;
-    expectedRevision: number;
-    name: string;
-    expression: string;
-    input: string;
-  }): Promise<CronPlan>;
+  createCronPlan(input: import("@cwb/runtime-core").CronConversationPlanInput): Promise<CronPlan>;
+  editCronPlan(input: import("@cwb/runtime-core").CronConversationPlanPatch): Promise<CronPlan>;
   enableCronPlan(input: { id: string; enabled: boolean }): Promise<CronPlan>;
   runCronPlan(input: { id: string; requestId: string }): Promise<CronRun>;
   cancelCronPending(input: { id: string; runId: string }): Promise<void>;

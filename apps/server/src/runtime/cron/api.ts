@@ -1,6 +1,12 @@
+import { cronLocalTimePattern, type CronPlanCreate, type CronPlanEdit } from "@cwb/runtime-core";
+import { RuntimeServiceError } from "../service-errors.js";
 import type { FastifyInstance } from "fastify";
 import type { RuntimeService } from "../service.js";
 const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
+const schedule = {
+  expression: { type: "string", minLength: 1, maxLength: 200 },
+  localAt: { type: "string", pattern: cronLocalTimePattern },
+};
 const text = { type: "string", minLength: 1, maxLength: 1_000_000 } as const;
 const objectBody = (properties: object, required: string[]) => ({
   type: "object",
@@ -10,6 +16,49 @@ const objectBody = (properties: object, required: string[]) => ({
 });
 /** Cron HTTP registration; shared authentication and strict raw input gate stay at the API boundary. */
 export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
+  app.addHook("preValidation", async (request) => {
+    if (!request.url.startsWith("/cron/")) return;
+    const strict = (value: unknown, keys: string[]) => {
+      if (
+        !value ||
+        typeof value !== "object" ||
+        Array.isArray(value) ||
+        Object.keys(value).some((key) => !keys.includes(key))
+      )
+        throw new RuntimeServiceError("计划请求包含不支持的字段", 400);
+      return value as Record<string, unknown>;
+    };
+    if (Object.keys(request.query as object).length) throw new RuntimeServiceError("计划查询包含不支持的字段", 400);
+    if (request.method === "POST") {
+      const path = request.url.split("?")[0]!;
+      const keys =
+        path === "/cron/plans"
+          ? ["id", "name", "expression", "localAt", "action"]
+          : path.endsWith("/edit")
+            ? ["expectedRevision", "name", "expression", "localAt", "input"]
+            : path.endsWith("/enabled")
+              ? ["enabled"]
+              : path.endsWith("/run")
+                ? ["requestId"]
+                : path.endsWith("/cancel-pending")
+                  ? ["runId"]
+                  : [];
+      const value = strict(request.body, keys);
+      if (path === "/cron/plans" || path.endsWith("/edit")) {
+        const { expression, localAt } = value;
+        if (!(
+          (typeof expression === "string" && localAt === undefined) ||
+          (typeof localAt === "string" && expression === undefined)
+        ))
+          throw new RuntimeServiceError("请选择周期表达式或一次性日期时间", 400);
+      }
+      if (path === "/cron/plans") {
+        const action = strict(value.action, ["type", "payload"]);
+        if (action.type !== "agent.message") throw new RuntimeServiceError("不支持的计划动作", 400);
+        strict(action.payload, ["conversationId", "input"]);
+      }
+    } else if (request.body !== undefined) throw new RuntimeServiceError("只读或删除请求不接受正文", 400);
+  });
   app.get<{ Params: { id: string; requestId: string } }>(
     "/cron/plans/:id/manual-requests/:requestId",
     { schema: { params: objectBody({ id, requestId: id }, ["id", "requestId"]) } },
@@ -18,7 +67,7 @@ export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
   app.get("/cron/snapshot", async () => service.cron.snapshot());
   app.post<{
     Params: { id: string };
-    Body: { expectedRevision: number; name: string; expression: string; input: string };
+    Body: CronPlanEdit;
   }>(
     "/cron/plans/:id/edit",
     {
@@ -28,10 +77,10 @@ export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
           {
             expectedRevision: { type: "integer", minimum: 1 },
             name: { type: "string", minLength: 1, maxLength: 200 },
-            expression: { type: "string", minLength: 1, maxLength: 200 },
+            ...schedule,
             input: text,
           },
-          ["expectedRevision", "name", "expression", "input"],
+          ["expectedRevision", "name", "input"],
         ),
       },
     },
@@ -46,7 +95,7 @@ export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
     },
   );
   app.post<{
-    Body: { id: string; name: string; expression: string; action: { type: string; payload: Record<string, unknown> } };
+    Body: CronPlanCreate;
   }>(
     "/cron/plans",
     {
@@ -55,7 +104,7 @@ export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
           {
             id,
             name: { type: "string", minLength: 1, maxLength: 200 },
-            expression: { type: "string", minLength: 1, maxLength: 200 },
+            ...schedule,
             action: {
               type: "object",
               additionalProperties: false,
@@ -66,7 +115,7 @@ export function registerCronApi(app: FastifyInstance, service: RuntimeService) {
               },
             },
           },
-          ["id", "name", "expression", "action"],
+          ["id", "name", "action"],
         ),
       },
     },

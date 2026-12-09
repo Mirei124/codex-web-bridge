@@ -1,13 +1,19 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { CronActionRegistry, type CronActionObservation } from "./actions.js";
 import { CronService } from "./service.js";
 const closes: Array<() => void> = [];
 afterEach(() => {
-  closes.splice(0).forEach((close) => close());
+  closes
+    .splice(0)
+    .reverse()
+    .forEach((close) => close());
 });
-function setup() {
-  const store = new RuntimeStorage(":memory:"),
+function setup(path = ":memory:") {
+  const store = new RuntimeStorage(path),
     registry = new CronActionRegistry();
   let now = new Date("2026-11-10T00:00:00Z"),
     writable = true,
@@ -39,10 +45,11 @@ function setup() {
       return operation();
     },
   });
-  closes.push(() => {
+  const close = () => {
     service.seal();
     store.close();
-  });
+  };
+  closes.push(close);
   const plan = service.create({
     id: "plan",
     name: "test",
@@ -55,6 +62,10 @@ function setup() {
     dispatch,
     observations,
     plan,
+    close: () => {
+      closes.splice(closes.indexOf(close), 1);
+      close();
+    },
     advanceAdmission: (ms = 1000) => {
       admission += ms;
     },
@@ -300,4 +311,89 @@ it("dispatches an independent registered action while an Agent is manually pause
   const run = f.service.runNow("plan", "independent");
   expect(f.dispatch).toHaveBeenCalledWith(expect.objectContaining({ executionId: run.executionId }));
   expect(f.store.agents()[0]?.manuallyPaused).toBe(true);
+});
+
+it("persists two missed one-time occurrences at stable start and admits each only once across restarts", () => {
+  const directory = mkdtempSync(join(tmpdir(), "cwb-cron-once-"));
+  closes.push(() => rmSync(directory, { recursive: true, force: true }));
+  const database = join(directory, "runtime.sqlite");
+  const first = setup(database);
+  first.service.setEnabled("plan", false);
+  for (const id of ["one", "two"]) {
+    first.service.create({
+      id,
+      name: id,
+      localAt: "2026-11-10T01:30",
+      action: { type: "test", payload: {} },
+    });
+  }
+  first.setTime("2026-11-11T10:00:00Z");
+  first.setAllowed(false);
+  expect(first.store.cronRuns()).toHaveLength(0);
+  first.service.start();
+  const pending = first.store.cronRuns();
+  expect(pending).toHaveLength(2);
+  for (const run of pending) {
+    expect(run).toMatchObject({ source: "schedule", scheduledAt: "2026-11-10T01:30:00.000Z", state: "pending" });
+    expect(first.store.cronPlans().find((plan) => plan.id === run.planId)?.once?.runId).toBe(run.id);
+  }
+  expect(first.dispatch).not.toHaveBeenCalled();
+  first.close();
+
+  const restarted = setup(database);
+  restarted.setTime("2026-11-11T10:00:01Z");
+  restarted.service.start();
+  expect(restarted.dispatch).toHaveBeenCalledTimes(1);
+  restarted.advanceAdmission(999);
+  restarted.service.tick();
+  expect(restarted.dispatch).toHaveBeenCalledTimes(1);
+  restarted.advanceAdmission(1);
+  restarted.service.tick();
+  expect(restarted.dispatch.mock.calls.map(([run]) => run.executionId)).toEqual(pending.map((run) => run.executionId));
+  for (const run of pending) restarted.observations.set(run.executionId, { state: "completed" });
+  restarted.service.tick();
+  restarted.close();
+
+  const reopened = setup(database);
+  reopened.setTime("2026-11-15T10:00:00Z");
+  reopened.service.start();
+  expect(reopened.dispatch).not.toHaveBeenCalled();
+  expect(reopened.store.cronRuns().map(({ id, state }) => ({ id, state }))).toEqual(
+    pending.map(({ id }) => ({ id, state: "completed" })),
+  );
+  reopened.close();
+});
+
+it("runs a paused one-time plan manually without consuming its due time or replaying its receipt", () => {
+  const { service, store, observations, dispatch, advanceAdmission, setTime } = setup();
+  service.setEnabled("plan", false);
+  const once = service.create({
+    id: "once",
+    name: "once",
+    localAt: "2026-11-10T01:00",
+    action: { type: "test", payload: {} },
+  });
+  service.setEnabled(once.id, false);
+  service.start();
+  const run = service.runNow(once.id, "paused-manual");
+  expect(run).toMatchObject({ source: "manual", state: "dispatching", manualWhilePaused: true });
+  expect(service.runNow(once.id, "paused-manual").id).toBe(run.id);
+  expect(service.manualReceipt(once.id, "paused-manual")).toMatchObject({ state: "found", run: { id: run.id } });
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(store.cronPlans().find((plan) => plan.id === once.id)).toMatchObject({
+    enabled: false,
+    pauseReason: "user",
+    nextDue: once.nextDue,
+    once: { localAt: once.once!.localAt },
+  });
+
+  observations.set(run.executionId, { state: "completed" });
+  advanceAdmission();
+  setTime("2026-11-11T00:00:00Z");
+  service.tick();
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  const resumed = service.setEnabled(once.id, true);
+  expect(resumed.once?.runId).toBeDefined();
+  expect(resumed.once?.runId).not.toBe(run.id);
+  expect(dispatch).toHaveBeenCalledTimes(2);
 });

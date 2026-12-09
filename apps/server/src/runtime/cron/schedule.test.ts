@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceSchedule, nextOccurrence } from "./schedule.js";
+import { advanceSchedule, nextOccurrence, onceOccurrence } from "./schedule.js";
 
 describe("device-local cron cursor", () => {
   it("accepts five and six fields with an explicit server timezone", () => {
@@ -37,4 +37,13 @@ describe("device-local cron cursor", () => {
     expect(nextOccurrence("30 2 * * *", "2026-03-08T05:00:00Z", "America/New_York")).toBe("2026-03-08T07:30:00.000Z");
     expect(() => advanceSchedule("* * * * *", "bad", "bad", "UTC")).toThrow("无效");
   });
+});
+
+it("resolves an explicit device-local one-time occurrence and rejects invalid or ambiguous wall times", () => {
+  expect(onceOccurrence("2026-12-09T09:30", "Asia/Hong_Kong")).toBe("2026-12-09T01:30:00.000Z");
+  expect(onceOccurrence("2026-12-09T09:30:45", "America/New_York")).toBe("2026-12-09T14:30:45.000Z");
+  for (const localAt of ["2026-02-30T09:30", "2026-12-09T09:30Z", "2026-12-09T24:00"])
+    expect(() => onceOccurrence(localAt, "UTC")).toThrow("有效");
+  for (const localAt of ["2026-03-08T02:30", "2026-11-01T01:30"])
+    expect(() => onceOccurrence(localAt, "America/New_York")).toThrow("不存在或重复");
 });

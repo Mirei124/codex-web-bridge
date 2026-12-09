@@ -138,3 +138,53 @@ it("associates every label and heading within its own mounted page, even for equ
   expect(clients[0]!.draft.name).toBe("");
   expect(clients[1]!.draft.name).toBe("second only");
 });
+
+it("submits a one-time reminder with device wall time and can manually run it while paused", async () => {
+  const { bridge } = makeBridge();
+  const client = new CronClient(bridge);
+  const { expression: _expression, ...base } = plan;
+  const once = {
+    ...base,
+    name: "回访提醒",
+    once: { localAt: "2026-12-09T09:30", timezone: "Asia/Shanghai" },
+  };
+  const paused = { ...once, enabled: false, pauseReason: "user" as const };
+  bridge.createCronPlan.mockResolvedValue(once);
+  bridge.cronSnapshot.mockResolvedValue({ timezone: "Asia/Shanghai", ready: true, plans: [paused], runs: [] });
+  render(
+    <CronPage
+      client={client}
+      snapshot={{
+        ...emptySnapshot(),
+        agents: [{ id: "agent", engine: "codex" }],
+        conversations: [{ id: "conversation", agentId: "agent", cwd: "/tmp", title: "回访" }],
+      }}
+      active
+      ready
+      onConversation={() => {}}
+    />,
+  );
+  await screen.findByRole("heading", { name: paused.name });
+  fireEvent.change(screen.getByLabelText("名称"), { target: { value: once.name } });
+  fireEvent.change(screen.getByLabelText("绑定会话"), { target: { value: "conversation" } });
+  fireEvent.change(screen.getByLabelText("计划类型"), { target: { value: "once" } });
+  expect(screen.queryByLabelText("Cron 表达式")).toBeNull();
+  expect(screen.getByLabelText("日期与时间")).toHaveAccessibleDescription("执行设备时区 · Asia/Shanghai");
+  fireEvent.change(screen.getByLabelText("日期与时间"), { target: { value: once.once.localAt } });
+  fireEvent.change(screen.getByLabelText("发送消息"), { target: { value: "检查进度" } });
+  fireEvent.click(screen.getByRole("button", { name: "创建并启用" }));
+  await waitFor(() => expect(bridge.createCronPlan).toHaveBeenCalledTimes(1));
+  expect(bridge.createCronPlan.mock.calls[0]?.[0]).toEqual({
+    id: expect.any(String),
+    name: once.name,
+    localAt: once.once.localAt,
+    conversationId: "conversation",
+    input: "检查进度",
+  });
+  const run = screen.getByRole("button", { name: "立即触发" });
+  expect(run).toBeEnabled();
+  fireEvent.click(run);
+  await waitFor(() =>
+    expect(bridge.runCronPlan).toHaveBeenCalledWith({ id: paused.id, requestId: expect.any(String) }),
+  );
+});

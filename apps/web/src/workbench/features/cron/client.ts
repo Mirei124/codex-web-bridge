@@ -1,6 +1,6 @@
 import { randomId } from "../../random-id";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { CronPlan, CronSnapshot } from "@cwb/runtime-core";
+import type { CronPlan, CronSnapshot, CronScheduleInput } from "@cwb/runtime-core";
 export type CronBridge = Pick<
   DesktopBridge,
   | "cronSnapshot"
@@ -12,21 +12,27 @@ export type CronBridge = Pick<
   | "cancelCronPending"
   | "deleteCronPlan"
 >;
-export interface CronDraft {
+interface ScheduleDraft {
+  mode: "periodic" | "once";
+  expression: string;
+  localAt: string;
+}
+const schedule = (draft: ScheduleDraft): CronScheduleInput =>
+  draft.mode === "once" ? { localAt: draft.localAt } : { expression: draft.expression };
+
+export interface CronDraft extends ScheduleDraft {
   id: string;
   name: string;
-  expression: string;
   conversationId: string;
   input: string;
 }
-export interface CronEdit {
+export interface CronEdit extends ScheduleDraft {
   plan: CronPlan;
   name: string;
-  expression: string;
   input: string;
 }
 export type CronIntent =
-  | { kind: "create"; input: CronDraft }
+  | { kind: "create"; input: Parameters<CronBridge["createCronPlan"]>[0] }
   | { kind: "edit"; input: Parameters<CronBridge["editCronPlan"]>[0] }
   | { kind: "enable"; input: Parameters<CronBridge["enableCronPlan"]>[0] }
   | { kind: "run"; input: Parameters<CronBridge["runCronPlan"]>[0] }
@@ -76,10 +82,17 @@ export class CronClient {
   }
   beginEdit(plan: CronPlan) {
     if (this.locked() || this.state.busy) return;
-    this.editing = { plan, name: plan.name, expression: plan.expression, input: String(plan.action.payload.input) };
+    this.editing = {
+      plan,
+      name: plan.name,
+      mode: plan.once ? "once" : "periodic",
+      expression: plan.expression ?? "0 9 * * *",
+      localAt: plan.once?.localAt ?? "",
+      input: String(plan.action.payload.input),
+    };
     this.emit();
   }
-  patchEdit(patch: Partial<Pick<CronEdit, "name" | "expression" | "input">>) {
+  patchEdit(patch: Partial<Omit<CronEdit, "plan">>) {
     if (this.editing) {
       this.editing = { ...this.editing, ...patch };
       this.emit();
@@ -142,14 +155,14 @@ export class CronClient {
     }
   }
   async create() {
-    return this.mutate({ kind: "create", input: { ...this.draft } });
+    return this.mutate({ kind: "create", input: this.createInput() });
   }
   async saveEdit() {
     if (!this.editing) return;
-    const { plan, name, expression, input } = this.editing;
+    const { plan, name, input } = this.editing;
     return this.mutate({
       kind: "edit",
-      input: { id: plan.id, expectedRevision: plan.revision, name, expression, input },
+      input: { id: plan.id, expectedRevision: plan.revision, name, ...schedule(this.editing), input },
     });
   }
   async enable(id: string, enabled: boolean) {
@@ -195,10 +208,12 @@ export class CronClient {
       // A late ACK must not clear typing entered after submission or after navigating away.
       if (intent.kind === "create") this.advanceDraft(intent.input);
       if (intent.kind === "edit" && this.editing?.plan.id === intent.input.id) {
-        const unchanged = ["name", "expression", "input"].every(
-          (k) =>
-            this.editing![k as "name" | "expression" | "input"] === intent.input[k as "name" | "expression" | "input"],
-        );
+        const current = schedule(this.editing);
+        const unchanged =
+          this.editing.name === intent.input.name &&
+          this.editing.input === intent.input.input &&
+          current.expression === intent.input.expression &&
+          current.localAt === intent.input.localAt;
         if (unchanged) this.editing = undefined;
         else if (result) this.editing = { ...this.editing, plan: result };
       }
@@ -267,12 +282,24 @@ export class CronClient {
     if (this.state.busy || this.state.pending) return;
     this.set({ ...this.state, pending: { ...pending, observed: false }, notice: "已恢复原操作索引，仅允许只读核对。" });
   }
-  private advanceDraft(original: CronDraft) {
-    if (JSON.stringify(this.draft) === JSON.stringify(original)) this.draft = this.newDraft();
+  private createInput(): Parameters<CronBridge["createCronPlan"]>[0] {
+    const { id, name, conversationId, input } = this.draft;
+    return { id, name, conversationId, input, ...schedule(this.draft) };
+  }
+  private advanceDraft(original: Parameters<CronBridge["createCronPlan"]>[0]) {
+    if (JSON.stringify(this.createInput()) === JSON.stringify(original)) this.draft = this.newDraft();
     else if (this.draft.id === original.id) this.draft = { ...this.draft, id: randomId() };
   }
   private newDraft(): CronDraft {
-    return { id: randomId(), name: "", expression: "0 9 * * *", conversationId: "", input: "" };
+    return {
+      id: randomId(),
+      name: "",
+      mode: "periodic",
+      expression: "0 9 * * *",
+      localAt: "",
+      conversationId: "",
+      input: "",
+    };
   }
   private emit() {
     this.set({ ...this.state });

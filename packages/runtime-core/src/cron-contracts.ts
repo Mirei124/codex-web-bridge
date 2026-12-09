@@ -3,10 +3,17 @@ export interface CronAction {
   readonly type: string;
   readonly payload: Readonly<Record<string, unknown>>;
 }
-export interface CronPlan {
+export const cronLocalTimePattern = "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2})?$";
+export type CronScheduleInput = { expression: string; localAt?: never } | { expression?: never; localAt: string };
+export interface CronOnceSchedule {
+  readonly localAt: string;
+  readonly timezone: string;
+  readonly triggeredAt?: string;
+  readonly runId?: string;
+}
+interface CronPlanData {
   readonly id: string;
   readonly name: string;
-  readonly expression: string;
   readonly action: CronAction;
   readonly revision: number;
   readonly enabled: boolean;
@@ -18,6 +25,20 @@ export interface CronPlan {
   readonly cursorTimezone: string;
   readonly deletedAt?: string;
 }
+export type CronPlan = CronPlanData &
+  (
+    | { readonly expression: string; readonly once?: never }
+    | { readonly expression?: never; readonly once: CronOnceSchedule }
+  );
+export type CronPlanCreate = CronScheduleInput & { id: string; name: string; action: CronAction };
+export type CronPlanEdit = CronScheduleInput & { expectedRevision: number; name: string; input: string };
+export type CronConversationPlanInput = CronScheduleInput & {
+  id: string;
+  name: string;
+  conversationId: string;
+  input: string;
+};
+export type CronConversationPlanPatch = CronPlanEdit & { id: string };
 export type CronRunState = "pending" | "dispatching" | "active" | "unknown" | "completed" | "failed" | "cancelled";
 export interface CronRun {
   readonly id: string;
@@ -35,6 +56,7 @@ export interface CronRun {
   readonly error?: string;
   /** Only a confirmed shutdown cancellation with attempts=0 may set this marker. */
   readonly shutdownDeferred?: boolean;
+  readonly manualWhilePaused?: true;
 }
 export interface CronSnapshot {
   readonly timezone: string;

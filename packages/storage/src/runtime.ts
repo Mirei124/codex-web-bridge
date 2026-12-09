@@ -224,8 +224,15 @@ export class RuntimeStorage {
         }
       }
       const stored = this.cronPlans().find((value) => value.id === plan.id);
-      if (!stored || stored.revision !== plan.revision || !stored.enabled)
+      if (
+        !stored ||
+        stored.deletedAt ||
+        stored.revision !== plan.revision ||
+        (!stored.enabled && !(candidate.source === "manual" && candidate.manualWhilePaused && requestId))
+      )
         throw new Error("Cron plan is disabled or changed");
+      if (candidate.source === "schedule" && stored.once?.triggeredAt)
+        throw new Error("A one-time occurrence is already recorded");
       if (
         candidate.planId !== plan.id ||
         candidate.planRevision !== plan.revision ||
@@ -239,6 +246,7 @@ export class RuntimeStorage {
       const run = pending
         ? {
             ...pending,
+            ...(candidate.manualWhilePaused ? { manualWhilePaused: true as const } : {}),
             coveredThrough:
               pending.coveredThrough > candidate.coveredThrough ? pending.coveredThrough : candidate.coveredThrough,
             updatedAt: candidate.updatedAt,
@@ -249,7 +257,9 @@ export class RuntimeStorage {
         this.storage.db
           .prepare("INSERT INTO runtime_cron_runs(id,plan_id,execution_id,state,payload) VALUES(?,?,?,?,?)")
           .run(run.id, run.planId, run.executionId, run.state, JSON.stringify(run));
-      this.saveCronPlan(plan);
+      this.saveCronPlan(
+        candidate.source === "schedule" && plan.once ? { ...plan, once: { ...plan.once, runId: run.id } } : plan,
+      );
       if (requestId)
         this.storage.db
           .prepare("INSERT INTO runtime_cron_manual_requests(id,plan_id,run_id) VALUES(?,?,?)")

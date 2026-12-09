@@ -127,13 +127,13 @@ export interface RemoteDesktopBridge {
   ): Promise<CronManualReceipt>;
   createRemoteCronPlan(
     input: RemoteRequest & {
-      plan: { id: string; name: string; expression: string; conversationId: string; input: string };
+      plan: import("@cwb/runtime-core").CronConversationPlanInput;
     },
   ): Promise<RemoteMutationResult<CronPlan>>;
   updateRemoteCronPlan(
     input: RemoteRequest & {
       planId: string;
-      patch: { expectedRevision: number; name: string; expression: string; input: string };
+      patch: import("@cwb/runtime-core").CronPlanEdit;
     },
   ): Promise<RemoteMutationResult<CronPlan>>;
   enableRemoteCronPlan(

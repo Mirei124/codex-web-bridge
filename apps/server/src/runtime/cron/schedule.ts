@@ -1,4 +1,5 @@
-import { CronExpressionParser } from "cron-parser";
+import { cronLocalTimePattern } from "@cwb/runtime-core";
+import { CronDate, CronExpressionParser } from "cron-parser";
 
 /** The executing device owns the timezone; renderer and plan payloads cannot override it. */
 export function deviceTimezone(): string {
@@ -13,6 +14,30 @@ function parse(expression: string, currentDate: Date, timezone: string) {
   return CronExpressionParser.parse(expression, { currentDate, tz: timezone });
 }
 
+/** Resolve the device's wall time exactly, rejecting gaps and ambiguous repeated times. */
+export function onceOccurrence(localAt: string, timezone: string): string {
+  if (!new RegExp(cronLocalTimePattern).test(localAt)) throw new Error("请选择有效的设备本地日期时间");
+  const stamp = localAt.length === 16 ? localAt + ":00" : localAt;
+  const nominal = Date.parse(stamp + "Z");
+  if (!Number.isFinite(nominal) || new Date(nominal).toISOString().slice(0, 19) !== stamp)
+    throw new Error("请选择有效的设备本地日期时间");
+  const wall = (instant: number) => {
+    const local = new CronDate(instant, timezone);
+    return Date.UTC(
+      local.getFullYear(),
+      local.getMonth(),
+      local.getDate(),
+      local.getHours(),
+      local.getMinutes(),
+      local.getSeconds(),
+    );
+  };
+  const day = 86_400_000;
+  const offsets = new Set([nominal - day, nominal, nominal + day].map((instant) => wall(instant) - instant));
+  const matches = [...offsets].map((offset) => nominal - offset).filter((instant) => wall(instant) === nominal);
+  if (matches.length !== 1) throw new Error("该设备本地时间因时区切换不存在或重复，请选择其他时间");
+  return new Date(matches[0]!).toISOString();
+}
 export function nextOccurrence(expression: string, after: string, timezone: string): string {
   return parse(expression, new Date(after), timezone).next().toISOString()!;
 }

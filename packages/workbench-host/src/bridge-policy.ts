@@ -1,3 +1,8 @@
+import {
+  cronLocalTimePattern,
+  type CronConversationPlanInput,
+  type CronConversationPlanPatch,
+} from "@cwb/runtime-core";
 import { isKnowledgeHistoryRequest } from "@cwb/runtime-core";
 import { conversationMessageFields, validConversationImages, validKnowledgeReferences } from "@cwb/runtime-core";
 import {
@@ -234,20 +239,19 @@ export function knowledgeWriteInput(value: unknown, editing: boolean) {
   };
 }
 
+export function cronPlanInput(value: unknown, editing: false): CronConversationPlanInput;
+export function cronPlanInput(value: unknown, editing: true): CronConversationPlanPatch;
 export function cronPlanInput(value: unknown, editing: boolean) {
   const input = record(
     value,
     editing
-      ? ["id", "expectedRevision", "name", "expression", "input"]
-      : ["id", "name", "expression", "conversationId", "input"],
+      ? ["id", "expectedRevision", "name", "expression", "localAt", "input"]
+      : ["id", "name", "expression", "localAt", "conversationId", "input"],
   );
   if (
     typeof input.name !== "string" ||
     !input.name.trim() ||
     input.name.length > 200 ||
-    typeof input.expression !== "string" ||
-    !input.expression.trim() ||
-    input.expression.length > 200 ||
     typeof input.input !== "string" ||
     !input.input.trim() ||
     input.input.length > 1_000_000
@@ -255,10 +259,22 @@ export function cronPlanInput(value: unknown, editing: boolean) {
     throw new DesktopValidationError("Invalid cron plan");
   if (editing && (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 1))
     throw new DesktopValidationError("Invalid cron revision");
+  const schedule =
+    typeof input.localAt === "string" &&
+    input.expression === undefined &&
+    new RegExp(cronLocalTimePattern).test(input.localAt)
+      ? { localAt: input.localAt }
+      : typeof input.expression === "string" &&
+          input.localAt === undefined &&
+          input.expression.trim() &&
+          input.expression.length <= 200
+        ? { expression: input.expression }
+        : undefined;
+  if (!schedule) throw new DesktopValidationError("Invalid cron schedule");
   return {
     id: identifier(input.id),
     name: input.name,
-    expression: input.expression,
+    ...schedule,
     input: input.input,
     ...(editing
       ? { expectedRevision: input.expectedRevision as number }

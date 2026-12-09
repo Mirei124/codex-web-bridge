@@ -1,4 +1,12 @@
-import type { RemoteAction, CronPlan, CronRun, CronSnapshot, CronManualReceipt } from "@cwb/runtime-core";
+import {
+  cronLocalTimePattern,
+  type CronScheduleInput,
+  type RemoteAction,
+  type CronPlan,
+  type CronRun,
+  type CronSnapshot,
+  type CronManualReceipt,
+} from "@cwb/runtime-core";
 import { record, RemoteError } from "./types.js";
 const invalid = (statusCode = 400): never => {
   throw new RemoteError("计划请求或回执格式无效。", statusCode);
@@ -14,6 +22,13 @@ const revision = (v: unknown): number => (Number.isSafeInteger(v) && (v as numbe
 const bool = (v: unknown): boolean => (typeof v === "boolean" ? v : invalid());
 const date = (v: unknown): string =>
   typeof v === "string" && v.length <= 40 && Number.isFinite(Date.parse(v)) ? v : invalid();
+const localAt = (value: unknown) =>
+  typeof value === "string" && new RegExp(cronLocalTimePattern).test(value) ? value : invalid();
+function schedule(value: Record<string, unknown>): CronScheduleInput {
+  if (value.localAt === undefined) return { expression: text(value.expression, 800) };
+  if (value.expression !== undefined) return invalid();
+  return { localAt: localAt(value.localAt) };
+}
 function action(v: unknown) {
   const a = object(v, ["type", "payload"]),
     p = object(a.payload, ["conversationId", "input"]);
@@ -34,23 +49,23 @@ export function cronNativeAction(kind: RemoteAction, input: unknown, parameter?:
   switch (kind) {
     case "createCronPlan": {
       const v = object(input, ["plan"]),
-        p = object(v.plan, ["id", "name", "expression", "action"]);
+        p = object(v.plan, ["id", "name", "expression", "localAt", "action"]);
       return {
         path: "/cron/plans",
         target: id(p.id),
-        body: { id: id(p.id), name: text(p.name, 800), expression: text(p.expression, 800), action: action(p.action) },
+        body: { id: id(p.id), name: text(p.name, 800), ...schedule(p), action: action(p.action) },
       };
     }
     case "updateCronPlan": {
       const v = object(input, ["patch"]),
-        p = object(v.patch, ["expectedRevision", "name", "expression", "input"]);
+        p = object(v.patch, ["expectedRevision", "name", "expression", "localAt", "input"]);
       return {
         path: `${path}/edit`,
         target: target!,
         body: {
           expectedRevision: revision(p.expectedRevision),
           name: text(p.name, 800),
-          expression: text(p.expression, 800),
+          ...schedule(p),
           input: text(p.input),
         },
       };
@@ -79,6 +94,7 @@ function cronPlanReplyValue(value: unknown): CronPlan {
     "id",
     "name",
     "expression",
+    "once",
     "action",
     "revision",
     "enabled",
@@ -90,10 +106,23 @@ function cronPlanReplyValue(value: unknown): CronPlan {
     "deletedAt",
   ]);
   if (v.pauseReason !== undefined && !["user", "failed"].includes(v.pauseReason as string)) invalid();
+  const cadence = (() => {
+    if (v.once === undefined) return { expression: text(v.expression, 800) };
+    if (v.expression !== undefined) return invalid();
+    const once = object(v.once, ["localAt", "timezone", "triggeredAt", "runId"]);
+    if ((once.triggeredAt === undefined) !== (once.runId === undefined)) return invalid();
+    return {
+      once: {
+        localAt: localAt(once.localAt),
+        timezone: text(once.timezone, 200),
+        ...(once.triggeredAt === undefined ? {} : { triggeredAt: date(once.triggeredAt), runId: id(once.runId) }),
+      },
+    };
+  })();
   return {
     id: id(v.id),
     name: text(v.name, 800),
-    expression: text(v.expression, 800),
+    ...cadence,
     action: action(v.action),
     revision: revision(v.revision),
     enabled: bool(v.enabled),
@@ -120,10 +149,12 @@ function cronRunReplyValue(value: unknown): CronRun {
     "updatedAt",
     "error",
     "shutdownDeferred",
+    "manualWhilePaused",
   ]);
   if (
     !["pending", "dispatching", "active", "unknown", "completed", "failed", "cancelled"].includes(v.state as string) ||
-    !["schedule", "manual"].includes(v.source as string)
+    !["schedule", "manual"].includes(v.source as string) ||
+    (v.manualWhilePaused !== undefined && v.manualWhilePaused !== true)
   )
     invalid();
   return {
@@ -140,6 +171,7 @@ function cronRunReplyValue(value: unknown): CronRun {
     updatedAt: date(v.updatedAt),
     ...(v.error === undefined ? {} : { error: text(v.error, 16000) }),
     ...(v.shutdownDeferred === undefined ? {} : { shutdownDeferred: bool(v.shutdownDeferred) }),
+    ...(v.manualWhilePaused === true ? { manualWhilePaused: true as const } : {}),
   };
 }
 function cronSnapshotReplyValue(value: unknown): CronSnapshot {
@@ -176,7 +208,11 @@ function cronManualReceiptReplyValue(value: unknown, planId: string, requestId: 
   if (run.planId !== planId) invalid();
   return { state: "found", planId, requestId, run };
 }
-function cronActionResultValue(kind: RemoteAction, target: string, value: unknown) {
+function cronActionResultValue(
+  kind: RemoteAction,
+  target: string,
+  value: unknown,
+): CronPlan | CronRun | Record<string, boolean> {
   if (kind === "removeCronPlan" || kind === "cancelCronPending") {
     const key = kind === "removeCronPlan" ? "deleted" : "cancelled",
       v = object(value, [key]);

@@ -1,8 +1,8 @@
-import { GroupApiClient } from "./group-api-client.js";
+import { CronApiClient } from "./cron-api-client.js";
 import type { Agent, Conversation, StoredExecution } from "@cwb/runtime-core";
 import type { DesktopBridge, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
 /** Fixed service methods shared by trusted hosts; callers cannot supply arbitrary endpoint paths. */
-export abstract class WorkbenchApiClient extends GroupApiClient {
+export abstract class WorkbenchApiClient extends CronApiClient {
   protected callBrowserControl<T>(_path: string, _body?: unknown): Promise<T> {
     return Promise.reject(Object.assign(Error("浏览器人工操作仅允许可信同机 Electron 宿主。"), { statusCode: 403 }));
   }
@@ -876,41 +876,6 @@ export abstract class WorkbenchApiClient extends GroupApiClient {
     return this.call("POST", `/agents/${encodeURIComponent(input.agentId)}/engine-configuration`, {
       configurationId: input.configurationId,
     });
-  }
-  cronManualReceipt(
-    input: Parameters<DesktopBridge["cronManualReceipt"]>[0],
-  ): ReturnType<DesktopBridge["cronManualReceipt"]> {
-    return this.call(
-      "GET",
-      `/cron/plans/${encodeURIComponent(input.id)}/manual-requests/${encodeURIComponent(input.requestId)}`,
-    );
-  }
-  cronSnapshot(): ReturnType<DesktopBridge["cronSnapshot"]> {
-    return this.call("GET", "/cron/snapshot");
-  }
-  createCronPlan(input: Parameters<DesktopBridge["createCronPlan"]>[0]): ReturnType<DesktopBridge["createCronPlan"]> {
-    return this.call("POST", "/cron/plans", {
-      id: input.id,
-      name: input.name,
-      expression: input.expression,
-      action: { type: "agent.message", payload: { conversationId: input.conversationId, input: input.input } },
-    });
-  }
-  editCronPlan(input: Parameters<DesktopBridge["editCronPlan"]>[0]): ReturnType<DesktopBridge["editCronPlan"]> {
-    const { id, ...body } = input;
-    return this.call("POST", `/cron/plans/${encodeURIComponent(id)}/edit`, body);
-  }
-  enableCronPlan(input: Parameters<DesktopBridge["enableCronPlan"]>[0]): ReturnType<DesktopBridge["enableCronPlan"]> {
-    return this.call("POST", `/cron/plans/${encodeURIComponent(input.id)}/enabled`, { enabled: input.enabled });
-  }
-  runCronPlan(input: Parameters<DesktopBridge["runCronPlan"]>[0]): ReturnType<DesktopBridge["runCronPlan"]> {
-    return this.call("POST", `/cron/plans/${encodeURIComponent(input.id)}/run`, { requestId: input.requestId });
-  }
-  async cancelCronPending(input: Parameters<DesktopBridge["cancelCronPending"]>[0]): Promise<void> {
-    await this.call("POST", `/cron/plans/${encodeURIComponent(input.id)}/cancel-pending`, { runId: input.runId });
-  }
-  async deleteCronPlan(id: string): Promise<void> {
-    await this.call("DELETE", `/cron/plans/${encodeURIComponent(id)}`);
   }
   agentDocuments(agentId: string): ReturnType<DesktopBridge["agentDocuments"]> {
     return this.call("GET", `/agents/${encodeURIComponent(agentId)}/documents`);
