@@ -74,6 +74,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
   readonly instanceId = randomUUID();
   private runtime?: string;
   private sealed = false;
+  private switchReserved = false;
   private closing?: Promise<void>;
   private entries = new Map<string, Entry>();
   private actions = new Map<string, { request: BrowserControlRequest; result: Promise<BrowserControlReceipt> }>();
@@ -180,9 +181,18 @@ export class BrowserHostController implements DesktopBrowserHostPort {
     private readonly options: {
       executable: string;
       parent: ViewHostOptions["parent"];
+      profileScope?: string;
       create?: (options: ViewHostOptions) => Promise<Page>;
     },
   ) {}
+  reserveSwitch(reserved: boolean) {
+    this.switchReserved = reserved;
+  }
+  switchOccupants() {
+    return [...this.entries]
+      .filter(([id, entry]) => entry.owner || entry.humanSessionId || this.flights.has(id))
+      .map(([agentId, entry]) => ({ agentId, conversationId: entry.owner?.conversationId }));
+  }
   bind(runtimeInstanceId: string): void {
     if (this.runtime && this.runtime !== runtimeInstanceId) throw new BrowserHostError("浏览器已绑定另一服务实例。");
     this.runtime = runtimeInstanceId;
@@ -230,12 +240,14 @@ export class BrowserHostController implements DesktopBrowserHostPort {
   private async applyHuman(request: BrowserHumanRequest): Promise<BrowserHumanReceipt> {
     let entry = this.entries.get(request.agentId);
     if (request.kind === "open") {
-      if (this.sealed || entry?.owner || entry?.humanSessionId) return { ...request, state: "not-applied" };
+      if (this.sealed || this.switchReserved || entry?.owner || entry?.humanSessionId)
+        return { ...request, state: "not-applied" };
       if (!entry) this.entries.set(request.agentId, (entry = {}));
       entry.humanSessionId = request.sessionId; // Reserve before native IO, including partial creation.
       if (!entry.page)
         entry.page = await (this.options.create ?? BrowserViewHost.create.bind(BrowserViewHost))({
           agentId: request.agentId,
+          profileScope: this.options.profileScope,
           parent: this.options.parent,
           bounds: { x: 0, y: 0, width: 800, height: 600 },
           hidden: true,
@@ -312,7 +324,8 @@ export class BrowserHostController implements DesktopBrowserHostPort {
   private async apply(request: BrowserControlRequest): Promise<BrowserControlReceipt> {
     let entry = this.entries.get(request.agentId);
     if (request.kind === "grant") {
-      if (entry?.owner || entry?.humanSessionId || this.sealed) return { ...request, state: "not-applied" };
+      if (entry?.owner || entry?.humanSessionId || this.sealed || this.switchReserved)
+        return { ...request, state: "not-applied" };
       if (!entry) {
         entry = {};
         this.entries.set(request.agentId, entry);
@@ -321,6 +334,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
       if (!entry.page)
         entry.page = await (this.options.create ?? BrowserViewHost.create.bind(BrowserViewHost))({
           agentId: request.agentId,
+          profileScope: this.options.profileScope,
           parent: this.options.parent,
           bounds: { x: 0, y: 0, width: 800, height: 600 },
           hidden: true,
@@ -374,7 +388,7 @@ export class BrowserHostController implements DesktopBrowserHostPort {
         .map((result) => result.reason);
       if (failures.length) throw new AggregateError(failures, "浏览器控制收尾未确认。");
       if (entry.page && entry.page !== page) await entry.page.close(); // A previously accepted create resolved after seal.
-      await BrowserViewHost.closeOwned(agentId);
+      await BrowserViewHost.closeOwned(agentId, this.options.profileScope);
       this.entries.delete(agentId);
     });
     const results = await Promise.allSettled([...cleanup, ...this.flights.values()]);

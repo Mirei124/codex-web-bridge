@@ -22,6 +22,8 @@ describe("browser command boundary", () => {
   it("derives stable distinct persistent partitions and validates native bounds", () => {
     expect(agentPartition("a")).toBe(agentPartition("a"));
     expect(agentPartition("a")).not.toBe(agentPartition("b"));
+    expect(agentPartition("a", "server-a")).not.toBe(agentPartition("a", "server-b"));
+    expect(agentPartition("a", "server-a")).toBe(agentPartition("a", "server-a"));
     expect(agentPartition("../outside")).toMatch(/^persist:cwb-browser-[a-f0-9]{64}$/);
     expect(() => validateBounds({ x: 0, y: 0, width: 0, height: 50 })).toThrow();
   });

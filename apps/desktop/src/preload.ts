@@ -136,6 +136,7 @@ const bridge: DesktopBridgeWire = {
   localServerReceipt: (input) => invoke("workbench:local-server-receipt", input),
   localServerOperations: (input) => invoke("workbench:local-server-operations", input),
   localServerInspect: (input) => invoke("workbench:local-server-inspect", input),
+  selectPrimaryServer: (action) => invoke("workbench:select-primary-server", action),
   localOwnedServerState: () => invoke("workbench:local-owned-server-state"),
   localOwnedServerCommand: (input) => invoke("workbench:local-owned-server-command", input),
   localOwnedServerReceipt: (input) => invoke("workbench:local-owned-server-receipt", input),

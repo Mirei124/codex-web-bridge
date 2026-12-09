@@ -13,6 +13,7 @@ export interface ViewHostOptions {
   manual?: boolean;
   /** Server-validated stable Agent identity; never a renderer-supplied partition. */
   agentId: string;
+  profileScope?: string;
   parent: Pick<View, "addChildView" | "removeChildView">;
   bounds: BrowserBounds;
   driver: DriverOptions;
@@ -27,10 +28,12 @@ export interface ViewHostOptions {
   onPageClose?: () => void;
 }
 const owners = new Map<string, BrowserTabPage>();
-export function agentPartition(agentId: string): string {
+export function agentPartition(agentId: string, scope?: string): string {
   if (typeof agentId !== "string" || !agentId || agentId.length > 256 || /[\u0000-\u001f]/.test(agentId))
     throw new BrowserHostError("Agent 浏览器身份无效。");
-  return `persist:cwb-browser-${createHash("sha256").update(agentId).digest("hex")}`;
+  return `persist:cwb-browser-${createHash("sha256")
+    .update(scope ? JSON.stringify([scope, agentId]) : agentId)
+    .digest("hex")}`;
 }
 export function validateBounds(bounds: BrowserBounds): void {
   if (
@@ -78,7 +81,7 @@ export class BrowserTabPage {
     return this.transport.generation;
   }
   static async create(options: ViewHostOptions, ownershipKey: string, automate = true): Promise<BrowserTabPage> {
-    const partition = agentPartition(options.agentId);
+    const partition = agentPartition(options.agentId, options.profileScope);
     validateBounds(options.bounds);
     if (options.hidden && !isBrowserBackground(options.parent))
       throw new BrowserHostError("后台浏览器必须使用可信工作台兄弟层。");
@@ -170,7 +173,7 @@ export class BrowserTabPage {
         outlivesOpener: true,
         overrideBrowserWindowOptions: {
           webPreferences: {
-            partition: agentPartition(this.options.agentId),
+            partition: agentPartition(this.options.agentId, this.options.profileScope),
             sandbox: true,
             contextIsolation: true,
             nodeIntegration: false,
@@ -406,11 +409,12 @@ export class BrowserViewHost {
   private recovery = false;
   private constructor(private readonly options: ViewHostOptions) {}
   static async create(options: ViewHostOptions): Promise<BrowserViewHost> {
-    agentPartition(options.agentId);
+    agentPartition(options.agentId, options.profileScope);
     validateBounds(options.bounds);
-    if (this.agents.has(options.agentId)) throw new BrowserHostError("该 Agent 的浏览器已被占用。");
+    const key = agentPartition(options.agentId, options.profileScope);
+    if (this.agents.has(key)) throw new BrowserHostError("该 Agent 的浏览器已被占用。");
     const host = new BrowserViewHost(options);
-    this.agents.set(options.agentId, host);
+    this.agents.set(key, host);
     try {
       await host.exclusive(async () => {
         await host.addPage(options.initialUrl, !options.manual);
@@ -422,8 +426,8 @@ export class BrowserViewHost {
       throw error;
     }
   }
-  static async closeOwned(agentId: string): Promise<void> {
-    await this.agents.get(agentId)?.close();
+  static async closeOwned(agentId: string, scope?: string): Promise<void> {
+    await this.agents.get(agentPartition(agentId, scope))?.close();
   }
   private get page(): BrowserTabPage {
     const page = this.selected && this.tabs.get(this.selected);
@@ -671,6 +675,6 @@ export class BrowserViewHost {
     this.closed = true;
     this.tabs.clear();
     this.handles.clear();
-    BrowserViewHost.agents.delete(this.options.agentId);
+    BrowserViewHost.agents.delete(agentPartition(this.options.agentId, this.options.profileScope));
   }
 }

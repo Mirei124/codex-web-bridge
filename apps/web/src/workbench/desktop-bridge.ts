@@ -13,6 +13,7 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
     localServerReceipt: (...args) => unwrap(wire.localServerReceipt(...args)),
     localServerOperations: (...args) => unwrap(wire.localServerOperations(...args)),
     localServerInspect: (...args) => unwrap(wire.localServerInspect(...args)),
+    selectPrimaryServer: (...args) => unwrap(wire.selectPrimaryServer(...args)),
     localOwnedServerState: (...args) => unwrap(wire.localOwnedServerState(...args)),
     localOwnedServerCommand: (...args) => unwrap(wire.localOwnedServerCommand(...args)),
     localOwnedServerReceipt: (...args) => unwrap(wire.localOwnedServerReceipt(...args)),

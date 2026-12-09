@@ -124,6 +124,7 @@ export const workbenchOperations = {
   localServerReceipt: "local-server-receipt",
   localServerOperations: "local-server-operations",
   localServerInspect: "local-server-inspect",
+  selectPrimaryServer: "select-primary-server",
   localOwnedServerState: "local-owned-server-state",
   localOwnedServerCommand: "local-owned-server-command",
   localOwnedServerReceipt: "local-owned-server-receipt",

@@ -17,7 +17,9 @@ export interface OwnedServerReceipt {
   message?: string;
 }
 /** Electron-main only. No Server credential or native provider handle crosses this interface. */
+export type SelectPrimaryServerAction = "owned" | "attach" | "attach-local" | "retry";
 export interface LocalServerBridge {
+  selectPrimaryServer(action: SelectPrimaryServerAction): Promise<void>;
   localOwnedServerState(): Promise<OwnedServerState>;
   localOwnedServerCommand(input: OwnedServerCommand): Promise<OwnedServerReceipt>;
   localOwnedServerReceipt(requestId: string): Promise<OwnedServerReceipt | null>;

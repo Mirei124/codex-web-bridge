@@ -4,7 +4,7 @@
 
 **当前批次**：按[交付工单](2026-11-24-workbench-delivery.md)的 1a–1d 推进，按[最新规格](../product/2026-11-24-confirmed-workbench.md)验收。下方 S/U/B 项保留已完成的技术基线和历史证据；S6 的授权界面改为全局待处理入口与会话内操作。
 
-Dashboard 空配置首屏与原生导入预览、取消、确认已实测。共享编辑与按 Agent 复制已验收。执行设备上的 CLI 检测与显式模型验证已验收；1b 主端和远端创建草稿已验收；已有 Agent 的三标签编辑与记忆冲突处理已验收；新聊天入口与首发前目录选择已验收；1c 已有会话固定工作目录已验收；1d 启动前配置冲突与原消息继续已验收；真实 Codex 首轮、自动标题、审批、离线输入与丢回执已验收；Claude 显式选择模型后的真实首轮、自动标题和审批已验收；规格 06 Skill 移除、恢复和来源目录操作已验收；规格 07 MCP 登记与批量导入已验收，脱敏详情、显式测试及移除已验收；规格 35 手动暂停与恢复已验收，真实 Bash 联动留待 Cron 工单；[规格 66 Agent 归档与恢复](2026-12-08-agent-archive.md)已验收；[规格 05 会话工具清单](2026-12-08-agent-tool-selection.md)已验收；[规格 04、41 启动提示词及固定目录回归](2026-12-08-agent-startup-prompt.md)已验收；[规格 46 设备详情诊断](2026-12-08-device-diagnostics.md)已验收；[规格 22 快速导航](2026-12-08-quick-navigation.md)主流程已验收。[Wayfire 实机验收](2026-12-08-electron-browser-return-acceptance.md)已通过；[普通会话分栏阅读](2026-12-08-conversation-reading.md)已验收；[规格 11 列表排序与共享已读](2026-12-08-conversation-unread.md)已验收；[规格 12、42 顶栏待处理](2026-12-08-pending-work.md)主流程已验收；[规格 23 客户端通知](2026-12-08-client-notifications.md)已通过 [Linux 系统横幅和通知中心点击验收](2026-12-08-linux-electron-notification-acceptance.md)，[规格 50、57 主动接管及通知](2026-12-08-browser-takeover-requests.md)主流程已验收；[浏览器归还与空闲目标](2026-12-08-browser-return.md)主流程已验收；[项目会话管理](2026-12-08-project-conversations.md)已验收；Electron 自有 Server 首启待复验。[开发进度与协作流程](2026-11-24-progress-and-collaboration.md)
+Dashboard 空配置首屏与原生导入预览、取消、确认已实测。共享编辑与按 Agent 复制已验收。执行设备上的 CLI 检测与显式模型验证已验收；1b 主端和远端创建草稿已验收；已有 Agent 的三标签编辑与记忆冲突处理已验收；新聊天入口与首发前目录选择已验收；1c 已有会话固定工作目录已验收；1d 启动前配置冲突与原消息继续已验收；真实 Codex 首轮、自动标题、审批、离线输入与丢回执已验收；Claude 显式选择模型后的真实首轮、自动标题和审批已验收；规格 06 Skill 移除、恢复和来源目录操作已验收；规格 07 MCP 登记与批量导入已验收，脱敏详情、显式测试及移除已验收；规格 35 手动暂停与恢复已验收，真实 Bash 联动留待 Cron 工单；[规格 66 Agent 归档与恢复](2026-12-08-agent-archive.md)已验收；[规格 05 会话工具清单](2026-12-08-agent-tool-selection.md)已验收；[规格 04、41 启动提示词及固定目录回归](2026-12-08-agent-startup-prompt.md)已验收；[规格 46 设备详情诊断](2026-12-08-device-diagnostics.md)已验收；[规格 22 快速导航](2026-12-08-quick-navigation.md)主流程已验收。[Wayfire 实机验收](2026-12-08-electron-browser-return-acceptance.md)已通过；[普通会话分栏阅读](2026-12-08-conversation-reading.md)已验收；[规格 11 列表排序与共享已读](2026-12-08-conversation-unread.md)已验收；[规格 12、42 顶栏待处理](2026-12-08-pending-work.md)主流程已验收；[规格 23 客户端通知](2026-12-08-client-notifications.md)已通过 [Linux 系统横幅和通知中心点击验收](2026-12-08-linux-electron-notification-acceptance.md)，[规格 50、57 主动接管及通知](2026-12-08-browser-takeover-requests.md)主流程已验收；[浏览器归还与空闲目标](2026-12-08-browser-return.md)主流程已验收；[项目会话管理](2026-12-08-project-conversations.md)已验收；Electron 自有 Server 首启及失败重试已通过[双服务验收](2026-12-10-primary-server-switch.md)。[开发进度与协作流程](2026-11-24-progress-and-collaboration.md)
 
 普通会话文件与 Git 工作区已通过主端及 Worker 入口回归，覆盖规格 14、15、60–62。[实施与验证](2026-12-08-conversation-workspace.md)
 
@@ -43,6 +43,8 @@ G5 已通过 Dashboard 与 Electron 的群执行详情、回答、插话及停�
 规格 17 的普通会话 Bash 计划与结果通知已通过 Linux 主端、Worker 回环及 Dashboard 验收。[实施与验证](2026-12-09-cron-bash.md)
 
 规格 17、53–56 的 Agent 计划管理、Bash 审批及群成员绑定已通过主端和 Worker 验收。[实施与验证](2026-12-09-cron-agent-management.md)
+
+规格 47 的独立窗口、浏览器控制、切换失败重试和重启恢复已通过双 Server Electron 验收。[实施与验证](2026-12-10-primary-server-switch.md)
 
 ## 总任务
 

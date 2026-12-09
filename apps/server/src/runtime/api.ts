@@ -296,6 +296,7 @@ export function buildRuntimeApi({
   app.get("/engines", async () => service.engines());
   app.get("/snapshot", async () => ({
     instanceId: service.instanceId,
+    dataId: service.store.groups.identity(),
     ...service.health(),
     engines: service.engines(),
     agents: service.store.agents(),

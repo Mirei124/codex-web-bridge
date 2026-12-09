@@ -60,6 +60,7 @@ import type {
   SkillSourceInspection,
 } from "@cwb/runtime-core";
 export interface RuntimeSnapshot {
+  dataId?: string;
   engines: EngineAvailability[];
   healthy: boolean;
   closing: boolean;

@@ -79,5 +79,12 @@ export function attachDockWindows(contents: WebContents, mainWindow: BaseWindow,
       if (close !== 1) event.preventDefault();
     });
   });
-  return { draftCount: () => [...counts.values()].reduce((total, value) => total + value.total, 0) };
+  return {
+    draftCount: () => [...counts.values()].reduce((total, value) => total + value.total, 0),
+    discardWindows() {
+      for (const target of openWindows.values()) if (!target.isDestroyed()) target.destroy();
+      openWindows.clear();
+      counts.clear();
+    },
+  };
 }

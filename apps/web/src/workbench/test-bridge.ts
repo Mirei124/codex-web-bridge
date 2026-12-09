@@ -81,6 +81,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
     localServerInspect: vi.fn<DesktopBridge["localServerInspect"]>(async () => {
       throw Error("Local manager fixture not configured");
     }),
+    selectPrimaryServer: vi.fn<DesktopBridge["selectPrimaryServer"]>(async () => {}),
     localOwnedServerState: vi.fn<DesktopBridge["localOwnedServerState"]>(async () => ({
       revision: 0,
       desktop: { status: "stopped", ownership: "owned" },

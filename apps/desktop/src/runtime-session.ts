@@ -40,6 +40,9 @@ export class RuntimeSession {
       },
     }) as unknown as RuntimeHost;
   }
+  currentHost(): RuntimeHost | undefined {
+    return this.current?.host;
+  }
   state(): DesktopState {
     const source = this.current?.host.state() ?? { status: "starting" as const };
     return {

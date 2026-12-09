@@ -1,6 +1,12 @@
 import { attachDockWindows, dockWindowShell } from "./dock-windows.js";
 import { nativeSourceStartDirectory } from "./native-source-dialog.js";
 import { RuntimeSession } from "./runtime-session.js";
+import {
+  PrimarySession,
+  readPrimarySelection,
+  savePrimarySelection,
+  type PrimarySelection,
+} from "./primary-session.js";
 import { LocalServerManager } from "./local-server/manager.js";
 import { registerLocalServerHandlers } from "./local-server/handlers.js";
 import { packagedResources, validatePackagedEnvironment } from "./packaged-resources.js";
@@ -29,7 +35,7 @@ import { WorkbenchWindow } from "./workbench-window.js";
 import { BrowserHostController, browserExecutable } from "./browser/host-controller.js";
 import { RuntimeHost, LocalBrowserDetachError, isRemoteOnlyShutdownError } from "./runtime-host.js";
 import { desktopRuntimeDirectory, applicationUrl, trustedFrame } from "./bridge-policy.js";
-import { operationStatus } from "./operation-errors.js";
+import { operationError, operationStatus } from "./operation-errors.js";
 import { QuitController } from "./quit-controller.js";
 
 declare const __CWB_DESKTOP_DISTRIBUTION__: boolean;
@@ -185,67 +191,157 @@ if (!app.requestSingleInstanceLock()) {
           window?.minimize();
         }
       });
-      let attachedCredentials = connectionDescriptor ? readServerDescriptor(connectionDescriptor) : undefined;
-      const attached = !!attachedCredentials;
-      const provideBrowser = !attached || !!localBrowserBindingDescriptor;
+      const selectionPath = join(dataDirectory, "primary-selection-v1.json");
+      let selection: PrimarySelection = { kind: "owned" };
+      let selectionError: string | undefined;
+      try {
+        selection = connectionDescriptor
+          ? {
+              kind: "attached",
+              connection: connectionDescriptor,
+              ...(localBrowserBindingDescriptor ? { browser: localBrowserBindingDescriptor } : {}),
+            }
+          : readPrimarySelection(selectionPath);
+      } catch (error) {
+        selectionError = error instanceof Error ? error.message : "无法读取主 Server 选择。";
+      }
       const browserLayer = surface.layer;
       let browserHost: BrowserHostController | undefined;
-      const runtimeSession = new RuntimeSession(attached ? "attached" : "owned", async () => {
-        const binary = provideBrowser
-          ? await browserExecutable(resources?.browserExecutable ?? process.env.CWB_AGENT_BROWSER_EXECUTABLE)
-          : undefined;
-        if (!window || window.isDestroyed() || contents.isDestroyed())
-          throw Error("工作台窗口已关闭，不能创建新的本机宿主。");
-        const controller =
-          binary && browserLayer
-            ? new BrowserHostController({ executable: binary, parent: browserLayer.parent })
-            : undefined;
-        if (localBrowserBindingDescriptor && !controller)
-          throw Error("指定本机浏览器绑定需要可用的原生浏览器与展示环境。");
-        if (attached && !attachedCredentials) throw Error("原附着凭据已释放，不能回退为自有Server或隐式重新连接。");
-        const generationHost = attached
-          ? RuntimeHost.attach({
-              ...attachedCredentials!,
-              ...(localBrowserBindingDescriptor && controller
-                ? { localBrowserBinding: { descriptorPath: localBrowserBindingDescriptor, browserHost: controller } }
-                : {}),
-            })
-          : new RuntimeHost({
-              browserHost: controller,
-              ...(resources
-                ? { launch: { kind: "single-executable" as const, executable: resources.serverExecutable } }
-                : {
-                    nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
-                    serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
-                  }),
-              dataDirectory: join(app.getPath("userData"), desktopRuntimeDirectory),
-              tokenFile: join(app.getPath("userData"), desktopRuntimeDirectory, "local-token"),
-              codexExecutable: process.env.CWB_CODEX_EXECUTABLE,
-              claudeExecutable: process.env.CWB_CLAUDE_EXECUTABLE,
-            });
-        attachedCredentials = undefined;
-        const presenter = provideBrowser
-          ? new BrowserPresenter({
-              window,
-              workbench: contents,
-              layer: browserLayer,
-              page: (id) => controller?.page(id),
-              snapshot: (id) => generationHost.browserPage(id),
-            })
-          : undefined;
-        const untransition = controller?.onTransition((id) => presenter?.transition(id));
-        browserHost = controller;
-        browserPresenter = presenter;
-        return {
-          host: generationHost,
-          invalidatePresentation: () => presenter?.invalidate(),
-          closePresentation: async () => {
-            await presenter?.close();
-            untransition?.();
-          },
-        };
+      let presenterHost: RuntimeHost | undefined;
+      let untransition: (() => void) | undefined;
+      let bindingFlight: Promise<void> | undefined;
+      const clearPresentation = async (source: RuntimeHost) => {
+        if (presenterHost !== source) return;
+        await browserPresenter?.close();
+        untransition?.();
+        untransition = undefined;
+        presenterHost = undefined;
+        browserPresenter = undefined;
+        browserHost = undefined;
+      };
+      const activatePresentation = (source: RuntimeHost, selected: PrimarySelection): Promise<void> => {
+        if (bindingFlight) return bindingFlight;
+        if (presenterHost === source || (selected.kind === "attached" ? !selected.browser : !source.canProvideBrowser))
+          return Promise.resolve();
+        const start = (async () => {
+          const binary = await browserExecutable(
+            resources?.browserExecutable ?? process.env.CWB_AGENT_BROWSER_EXECUTABLE,
+          );
+          if (!binary || !browserLayer) {
+            if (selected.kind === "attached" && selected.browser)
+              throw Error("指定本机浏览器绑定需要可用的原生浏览器。");
+            return;
+          }
+          if (!window || window.isDestroyed() || contents.isDestroyed())
+            throw Error("工作台窗口已关闭，不能创建本机浏览器。");
+          const controller = new BrowserHostController({
+            executable: binary,
+            parent: browserLayer.parent,
+            profileScope: source.state().layoutOwner ?? source.state().instanceId,
+          });
+          const presenter = new BrowserPresenter({
+            window,
+            workbench: contents,
+            layer: browserLayer,
+            page: (id) => controller.page(id),
+            snapshot: (id) => source.browserPage(id),
+          });
+          browserHost = controller;
+          browserPresenter = presenter;
+          presenterHost = source;
+          untransition = controller.onTransition((id) => presenter.transition(id));
+          try {
+            await source.bindSelectedBrowser(controller, selected.kind === "attached" ? selected.browser : undefined);
+          } catch (error) {
+            await source.unbindSelectedBrowser();
+            await clearPresentation(source);
+            throw error;
+          }
+        })().finally(() => {
+          if (bindingFlight === start) bindingFlight = undefined;
+        });
+        return (bindingFlight = start);
+      };
+      const generation = (generationHost: RuntimeHost) => ({
+        host: generationHost,
+        invalidatePresentation: () => {
+          if (presenterHost === generationHost) browserPresenter?.invalidate();
+        },
+        closePresentation: () => clearPresentation(generationHost),
       });
-      host = runtimeSession.facade;
+      const runtimeSession = new RuntimeSession("owned", async () =>
+        generation(
+          new RuntimeHost({
+            switchableBrowser: true,
+            ...(resources
+              ? { launch: { kind: "single-executable" as const, executable: resources.serverExecutable } }
+              : {
+                  nodeExecutable: process.env.CWB_NODE_EXECUTABLE ?? "",
+                  serverEntry: join(root, "apps/server/dist/runtime/cli.js"),
+                }),
+            dataDirectory: join(dataDirectory, desktopRuntimeDirectory),
+            tokenFile: join(dataDirectory, desktopRuntimeDirectory, "local-token"),
+            codexExecutable: process.env.CWB_CODEX_EXECUTABLE,
+            claudeExecutable: process.env.CWB_CLAUDE_EXECUTABLE,
+          }),
+        ),
+      );
+      const primary = new PrimarySession({
+        owned: runtimeSession,
+        selection,
+        selectionError,
+        createAttached: (selected) =>
+          new RuntimeSession("attached", async () =>
+            generation(RuntimeHost.attach(readServerDescriptor(selected.connection))),
+          ),
+        activatePresentation,
+        deactivatePresentation: async (source) => {
+          await bindingFlight?.catch(() => {});
+          browserPresenter?.invalidate();
+          await source.unbindSelectedBrowser();
+          await clearPresentation(source);
+        },
+        confirmSwitch: async () => {
+          const controller = browserHost;
+          controller?.reserveSwitch(true);
+          const occupants = controller?.switchOccupants() ?? [];
+          if (!occupants.length) return true;
+          const snapshot = await host.snapshot().catch(() => undefined);
+          const affected = occupants.map(({ agentId, conversationId }) => {
+            const agent = snapshot?.agents.find((value) => value.id === agentId);
+            const conversation = snapshot?.conversations.find((value) => value.id === conversationId);
+            return `${agent?.name ?? agentId} · ${conversation?.title ?? conversationId ?? "本机人工浏览"}`;
+          });
+          const answer = await showMessageBox({
+            type: "warning",
+            message: "当前浏览器仍有本机操作",
+            detail: affected.join("\n"),
+            buttons: ["返回", "结束本机连接后切换"],
+            defaultId: 0,
+            cancelId: 0,
+          });
+          if (answer.response !== 1) controller?.reserveSwitch(false);
+          return answer.response === 1;
+        },
+        clearRenderer: async () => {
+          localManager?.revokeAllSources();
+          await contents.loadURL("about:blank");
+          dockWindows.discardWindows();
+        },
+        render: (recovery) => contents.loadURL(applicationUrl + (recovery ? "#/local-server" : "")),
+        save: (choice) => savePrimarySelection(selectionPath, choice),
+      });
+      host = primary.facade;
+      runtimeSession.facade.on("state", (state) => {
+        const selected = runtimeSession.currentHost();
+        if (
+          state.status === "ready" &&
+          selected &&
+          primary.selection.kind === "owned" &&
+          primary.currentHost() === selected
+        )
+          void activatePresentation(selected, primary.selection).catch(() => {});
+      });
       surface.onRendererLost(() => {
         browserHost?.revoke();
         localManager?.revokeAllSources();
@@ -274,6 +370,8 @@ if (!app.requestSingleInstanceLock()) {
       });
       quit = new QuitController({
         confirm: async () => {
+          const attached = primary.selection.kind === "attached";
+          const backgroundOwned = attached && runtimeSession.currentHost()?.ownedProcessRunning;
           const snapshot = await host.snapshot().catch(() => undefined);
           const active =
             snapshot?.executions.filter((value) => ["queued", "running", "retrying"].includes(value.status)).length ??
@@ -295,8 +393,9 @@ if (!app.requestSingleInstanceLock()) {
                     : "退出工作台？",
             detail:
               (dockWindows.draftCount() ? `将丢弃 ${dockWindows.draftCount()} 份未发送草稿。\n\n` : "") +
+              (backgroundOwned ? "Electron 自有 Server 仍在后台运行，退出时会尝试停止它。\n\n" : "") +
               (attached
-                ? localBrowserBindingDescriptor
+                ? primary.selection.kind === "attached" && primary.selection.browser
                   ? "先确认关闭当前本机浏览器并解绑，再断开连接；独立 Server、其他执行与计划任务会继续运行。"
                   : "仅关闭当前连接；独立 Server、执行与计划任务会继续运行。"
                 : host.state().remoteRecoveryOnly
@@ -319,7 +418,7 @@ if (!app.requestSingleInstanceLock()) {
           app.quit();
         },
         recover: async (error) => {
-          if (attached && error instanceof LocalBrowserDetachError && error.localClosed) {
+          if (primary.selection.kind === "attached" && error instanceof LocalBrowserDetachError && error.localClosed) {
             window?.restore();
             await showMessageBox({
               type: "warning",
@@ -331,6 +430,7 @@ if (!app.requestSingleInstanceLock()) {
               cancelId: 0,
             });
             await host.disconnectWithUnconfirmedBrowserDetach();
+            await primary.stop();
             await browserPresenter?.close();
             await surface!.closeContents();
             return "exit";
@@ -483,6 +583,38 @@ if (!app.requestSingleInstanceLock()) {
       });
       handle("workbench:local-owned-server-command", (value) => runtimeSession.ownedCommand(value));
       handle("workbench:local-owned-server-receipt", (value) => runtimeSession.ownedReceipt(value));
+      handle("workbench:select-primary-server", async (value) => {
+        if (value !== "owned" && value !== "attach" && value !== "attach-local" && value !== "retry")
+          throw operationError("主 Server 操作无效。", 400);
+        let choice: PrimarySelection;
+        if (value === "owned") choice = { kind: "owned" };
+        else if (value === "retry") choice = primary.selection;
+        else {
+          if (!window || window.isDestroyed()) return;
+          browserPresenter?.invalidate();
+          const select = async (title: string) => {
+            const result = await dialog.showOpenDialog(window!, {
+              title,
+              properties: ["openFile"],
+              filters: [{ name: "JSON", extensions: ["json"] }],
+            });
+            return result.canceled ? undefined : result.filePaths[0];
+          };
+          const connection = await select("选择独立主 Server 连接描述文件");
+          if (!connection) return;
+          if (value === "attach-local") {
+            const browser = await select("选择同机 Server 的可信浏览器绑定描述文件");
+            if (!browser) return;
+            choice = { kind: "attached", connection, browser };
+          } else choice = { kind: "attached", connection };
+        }
+        const previous = browserHost;
+        try {
+          await primary.switch(choice, value === "retry");
+        } finally {
+          previous?.reserveSwitch(false);
+        }
+      });
       registerLocalServerHandlers(handle, localManager, async () => {
         browserPresenter?.invalidate();
         const result = await dialog.showOpenDialog(window!, {
@@ -518,7 +650,12 @@ if (!app.requestSingleInstanceLock()) {
       );
       browserLayer.syncViewport();
       await contents.loadURL(applicationUrl);
-      await host.start().catch(() => {}); // Status is visible; keep the window available after startup failure.
+      if (connectionDescriptor && !selectionError) await savePrimarySelection(selectionPath, selection);
+      await host.start().catch(async () => {
+        // Navigate from a fresh document so Electron does not reject the hash-only recovery load.
+        await contents.loadURL("about:blank");
+        await contents.loadURL(applicationUrl + "#/local-server");
+      });
     })
     .catch(async (error) => {
       dialog.showErrorBox("无法启动工作台", error instanceof Error ? error.message : "桌面初始化失败");

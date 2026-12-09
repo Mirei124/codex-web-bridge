@@ -1,9 +1,10 @@
 import { useWorkbenchClients } from "../../clients-context";
 import { IndependentServerPanel } from "./independent-page";
 import { useEffect, useId, useSyncExternalStore } from "react";
-import type { DesktopState } from "@cwb/desktop-contracts";
+import type { DesktopState, SelectPrimaryServerAction } from "@cwb/desktop-contracts";
 import type { OwnedServerClient } from "./client";
 import { Button } from "../../components/ui/button";
+import { useAction } from "../../use-workbench";
 const labels = {
   starting: "正在启动",
   ready: "已连接",
@@ -11,14 +12,76 @@ const labels = {
   stopped: "已确认停止",
   failed: "关闭或连接需要核对",
 };
+function PrimaryServerPanel({
+  desktop,
+  select,
+}: {
+  desktop: DesktopState;
+  select: (action: SelectPrimaryServerAction) => Promise<void>;
+}) {
+  const id = useId();
+  const { run, busy, error } = useAction();
+  const unavailable = busy || desktop.status === "starting" || desktop.status === "stopping";
+  return (
+    <section className="agent-document-editor" aria-labelledby={id}>
+      <h2 id={id}>主 Server 连接</h2>
+      <p role="status">
+        {desktop.ownership === "attached" ? "独立主 Server" : "Electron 自有 Server"} · {labels[desktop.status]}
+      </p>
+      {desktop.message && <p>{desktop.message}</p>}
+      <p className="muted">切换会关闭原工作台的独立窗口并清掉未发草稿。原服务上的已提交任务继续运行。</p>
+      <div className="device-actions">
+        <Button type="button" disabled={unavailable} onClick={() => void run(() => select("attach"))}>
+          连接独立主 Server
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={unavailable}
+          onClick={() => void run(() => select("attach-local"))}
+        >
+          连接同机独立主 Server 与浏览器
+        </Button>
+        {desktop.ownership === "attached" && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={unavailable}
+            onClick={() => void run(() => select("owned"))}
+          >
+            切回自有 Server
+          </Button>
+        )}
+        {desktop.status === "failed" && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={unavailable}
+            onClick={() => void run(() => select("retry"))}
+          >
+            重试主 Server 连接
+          </Button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function LocalServerPage({
   client,
   desktop,
   active,
+  selectPrimaryServer,
 }: {
   client: OwnedServerClient;
   desktop: DesktopState;
   active: boolean;
+  selectPrimaryServer?: (action: SelectPrimaryServerAction) => Promise<void>;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     prefix = useId(),
@@ -48,6 +111,7 @@ export function LocalServerPage({
         <p className="muted">
           此入口由当前 Electron 直接管理本机资源，不需要主 Server 在线。其它工作台操作仍要求主 Server 就绪。
         </p>
+        {selectPrimaryServer && <PrimaryServerPanel desktop={desktop} select={selectPrimaryServer} />}
         <section className="agent-document-editor" aria-labelledby={`${prefix}-owned`}>
           <h2 id={`${prefix}-owned`}>Electron 自有 Server</h2>
           {status ? (
@@ -132,5 +196,11 @@ export function ConnectedLocalServerPage(
   props: Omit<import("react").ComponentProps<typeof LocalServerPage>, "client">,
 ) {
   const { ownedServerClient } = useWorkbenchClients();
-  return <LocalServerPage {...props} client={ownedServerClient} />;
+  return (
+    <LocalServerPage
+      {...props}
+      client={ownedServerClient}
+      selectPrimaryServer={(action) => ownedServerClient.bridge.selectPrimaryServer(action)}
+    />
+  );
 }

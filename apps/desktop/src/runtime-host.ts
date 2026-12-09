@@ -3,7 +3,7 @@ import { WorkbenchApiClient } from "@cwb/workbench-host";
 import { ServerConnection, type ConnectionState } from "@cwb/server-connection";
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { operationError } from "./operation-errors.js";
 import { BrowserIpcParent } from "./browser/ipc-parent.js";
 import type { DesktopBrowserHostPort } from "./browser/host-controller.js";
@@ -29,6 +29,7 @@ export interface OwnedRuntimeOptions {
   startupTimeoutMs?: number;
   stopTimeoutMs?: number;
   browserHost?: DesktopBrowserHostPort;
+  switchableBrowser?: true;
 }
 /** Existing source launches stay explicit; a standalone program never receives a script argument. */
 export type RuntimeHostOptions = OwnedRuntimeOptions &
@@ -111,7 +112,15 @@ export class RuntimeHost extends WorkbenchApiClient {
   private providerLost = false;
   private localBindingPrepared = false;
   private detachUnconfirmed = false;
-  private readonly layoutOwner: string;
+  private layoutOwner: string;
+  private ownedBindingDescriptor?: string;
+  private boundBrowserHost?: DesktopBrowserHostPort;
+  private get switchableBrowser() {
+    return this.options.ownership !== "attached" && this.options.switchableBrowser === true;
+  }
+  private get browserHost() {
+    return this.boundBrowserHost ?? this.options.browserHost;
+  }
   private attachedCredentials?: { origin: string; token: string };
   constructor(options: RuntimeHostOptions | AttachedRuntimeHostOptions) {
     super();
@@ -150,9 +159,9 @@ export class RuntimeHost extends WorkbenchApiClient {
         this.status.status === "ready" &&
         !this.localBrowserControlRevoked &&
         !this.providerLost &&
-        !!this.options.browserHost &&
+        !!this.browserHost &&
         !!this.browserIpc?.handshaken &&
-        (this.options.ownership === "attached"
+        (this.options.ownership === "attached" || this.switchableBrowser
           ? !!this.localProvider && !this.localProvider.detached
           : !!this.localBrowserControlCapability)
           ? "native"
@@ -168,7 +177,8 @@ export class RuntimeHost extends WorkbenchApiClient {
     if (state.phase === "connected") {
       if (!this.starting) this.setState({ status: "ready" });
     } else if (state.phase === "offline" || state.phase === "mismatch") {
-      if (state.phase === "mismatch" && this.options.ownership === "attached") this.options.browserHost?.revoke?.();
+      if (state.phase === "mismatch" && (this.options.ownership === "attached" || this.switchableBrowser))
+        this.browserHost?.revoke?.();
       this.setState({ status: "failed", message: state.message ?? "服务连接需要核对。" });
     }
   };
@@ -176,6 +186,12 @@ export class RuntimeHost extends WorkbenchApiClient {
     this.connection = new ServerConnection({ origin, token, onState: this.connectionState });
     await this.connection.connect();
     const snapshot = await this.snapshot();
+    this.layoutOwner =
+      snapshot.dataId && /^[0-9a-f-]{36}$/i.test(snapshot.dataId)
+        ? `data:${snapshot.dataId}`
+        : this.options.ownership === "attached"
+          ? `instance:${this.connection.identity!.instanceId}`
+          : this.layoutOwner;
     this.connection.events(snapshot.sequence, (event) => this.emit("runtime-event", event));
     if (finalize) {
       this.starting = false;
@@ -225,11 +241,15 @@ export class RuntimeHost extends WorkbenchApiClient {
       {
         stdio: ["ignore", "ignore", "ignore", "ipc"],
         windowsHide: true,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined, CWB_DESKTOP_BROWSER_IPC: "1" },
+        env: {
+          ...process.env,
+          ELECTRON_RUN_AS_NODE: undefined,
+          CWB_DESKTOP_BROWSER_IPC: this.switchableBrowser ? undefined : "1",
+        },
       },
     );
     this.child = child;
-    const browserIpc = new BrowserIpcParent(child, this.options.browserHost);
+    const browserIpc = this.switchableBrowser ? undefined : new BrowserIpcParent(child, this.options.browserHost);
     this.browserIpc = browserIpc;
     this.unsubscribeBrowserControl = this.options.browserHost?.onDisconnected(() => {
       this.localBrowserControlRevoked = true;
@@ -238,7 +258,7 @@ export class RuntimeHost extends WorkbenchApiClient {
     child.once("disconnect", () => {
       if (this.child !== child) return;
       this.localBrowserControlCapability = undefined;
-      browserIpc.dispose();
+      browserIpc?.dispose();
       void this.cleanupBrowser().catch(() => {
         this.setState({ status: "failed", message: "浏览器宿主断线，资源停止未确认。" });
       });
@@ -246,7 +266,7 @@ export class RuntimeHost extends WorkbenchApiClient {
     child.once("exit", () => {
       if (this.child !== child) return;
       this.closeConnection();
-      browserIpc.dispose();
+      browserIpc?.dispose();
       void this.cleanupBrowser().catch(() => {
         this.setState({ status: "failed", message: "浏览器宿主资源停止未确认，请重试退出。" });
       });
@@ -279,9 +299,14 @@ export class RuntimeHost extends WorkbenchApiClient {
         child.once("error", failed);
         child.once("exit", failed);
         child.on("message", (message) => {
-          const value = message as { type?: string; address?: string; localBrowserControlCapability?: unknown };
+          const value = message as {
+            type?: string;
+            address?: string;
+            localBrowserControlCapability?: unknown;
+            browserBindingDescriptorPath?: unknown;
+          };
           if (this.child !== child || value.type !== "cwb.runtime.ready" || typeof value.address !== "string") return;
-          if (!browserIpc.handshaken) {
+          if (!this.switchableBrowser && !browserIpc?.handshaken) {
             failed();
             return;
           }
@@ -320,6 +345,16 @@ export class RuntimeHost extends WorkbenchApiClient {
             }
             this.localBrowserControlCapability = value.localBrowserControlCapability;
           }
+          if (this.switchableBrowser) {
+            const descriptor = value.browserBindingDescriptorPath;
+            if (
+              typeof descriptor === "string" &&
+              isAbsolute(descriptor) &&
+              dirname(descriptor) ===
+                join(this.options.ownership === "attached" ? "" : this.options.dataDirectory, "browser-bindings")
+            )
+              this.ownedBindingDescriptor = descriptor;
+          }
           clearTimeout(timer);
           child.removeListener("error", failed);
           child.removeListener("exit", failed);
@@ -355,34 +390,7 @@ export class RuntimeHost extends WorkbenchApiClient {
       const host = this.options.browserHost,
         descriptorPath = this.options.bindingDescriptorPath;
       if (host && descriptorPath) {
-        this.unsubscribeBrowserControl = host.onDisconnected(() => {
-          this.localBrowserControlRevoked = true;
-          this.setState({ ...this.status });
-        });
-        if (this.localBrowserControlRevoked) throw Error("本机浏览器宿主在绑定前已失效。");
-        const client = await connectLocalBrowserProvider({
-          descriptorPath,
-          expectedRuntimeInstanceId: this.connection!.identity!.instanceId,
-          hostInstanceId: host.instanceId,
-          prepare: (channel) => {
-            this.localBindingPrepared = true;
-            const parent = new BrowserIpcParent(channel, host);
-            this.browserIpc = parent;
-            return () => parent.dispose();
-          },
-        });
-        this.localProvider = client;
-        this.unsubscribeLocalProvider = client.onDisconnected(() => {
-          if (this.localProvider !== client) return;
-          this.providerLost = true;
-          if (!client.detached) {
-            this.detachUnconfirmed = true;
-            host.revoke?.();
-          }
-          this.setState({ ...this.status });
-        });
-        if (this.providerLost || this.localBrowserControlRevoked || !this.browserIpc?.handshaken || client.detached)
-          throw Error("本机浏览器绑定在启动完成前已失效。");
+        await this.bindLocalBrowser(host, descriptorPath);
       }
       if (
         this.detached ||
@@ -405,7 +413,7 @@ export class RuntimeHost extends WorkbenchApiClient {
           /* Preserve unknown binding for explicit stop verification. */
         }
       }
-      this.options.browserHost?.revoke?.();
+      this.browserHost?.revoke?.();
       let cleanupError: unknown;
       try {
         await this.cleanupBrowser();
@@ -417,6 +425,99 @@ export class RuntimeHost extends WorkbenchApiClient {
       if (cleanupError) throw new AggregateError([error, cleanupError], "启动失败且本机浏览器资源尚未确认关闭。");
       throw error;
     }
+  }
+
+  get ownedProcessRunning() {
+    return !!this.child?.pid && this.child.exitCode === null && this.child.signalCode === null;
+  }
+  async retryConnection(): Promise<void> {
+    if (!this.connection) throw operationError("原服务正在运行，连接信息尚未确认。", 409);
+    if (this.lifecycleFailure) throw operationError("原服务停止结果需要核对。", 409);
+    await this.connection.connect();
+    this.setState({ status: "ready" });
+  }
+  get canProvideBrowser() {
+    return (
+      !!this.ownedBindingDescriptor || (this.options.ownership === "attached" && !!this.options.bindingDescriptorPath)
+    );
+  }
+  async bindSelectedBrowser(host: DesktopBrowserHostPort, descriptor?: string): Promise<void> {
+    const path = descriptor ?? this.ownedBindingDescriptor;
+    if (!path || this.localProvider || this.status.status !== "ready")
+      throw operationError("当前 Server 的可信本机浏览器绑定尚未就绪。", 409);
+    try {
+      await this.bindLocalBrowser(host, path);
+    } catch (error) {
+      this.detachUnconfirmed ||= this.localBindingPrepared && !this.localProvider;
+      throw error;
+    }
+    this.setState({ ...this.status });
+  }
+  private async bindLocalBrowser(host: DesktopBrowserHostPort, descriptorPath: string) {
+    this.boundBrowserHost = host;
+    this.providerLost = false;
+    this.localBrowserControlRevoked = false;
+    this.localBrowserClosed = false;
+    this.localBindingPrepared = false;
+    this.browserCleanup = undefined;
+    this.browserCleanupFailed = false;
+    this.unsubscribeBrowserControl = host.onDisconnected(() => {
+      this.localBrowserControlRevoked = true;
+      this.setState({ ...this.status });
+    });
+    if (this.localBrowserControlRevoked) throw Error("本机浏览器宿主在绑定前已失效。");
+    const client = await connectLocalBrowserProvider({
+      descriptorPath,
+      expectedRuntimeInstanceId: this.connection!.identity!.instanceId,
+      hostInstanceId: host.instanceId,
+      prepare: (channel) => {
+        this.localBindingPrepared = true;
+        const parent = new BrowserIpcParent(channel, host);
+        this.browserIpc = parent;
+        return () => parent.dispose();
+      },
+    });
+    this.localProvider = client;
+    this.unsubscribeLocalProvider = client.onDisconnected(() => {
+      if (this.localProvider !== client) return;
+      this.providerLost = true;
+      if (!client.detached) {
+        this.detachUnconfirmed = true;
+        host.revoke?.();
+      }
+      this.setState({ ...this.status });
+    });
+    if (this.providerLost || this.localBrowserControlRevoked || !this.browserIpc?.handshaken || client.detached)
+      throw Error("本机浏览器绑定在启动完成前已失效。");
+  }
+  async unbindSelectedBrowser(): Promise<void> {
+    if (!this.boundBrowserHost) return;
+    const client = this.localProvider;
+    if (!client && this.detachUnconfirmed) {
+      await this.cleanupBrowser();
+      throw new LocalBrowserDetachError(true, undefined);
+    }
+    try {
+      if (client && !client.detached) await client.detach();
+    } catch (error) {
+      this.detachUnconfirmed = true;
+      throw new LocalBrowserDetachError(false, error);
+    }
+    this.detachUnconfirmed = false;
+    this.unsubscribeLocalProvider?.();
+    this.unsubscribeLocalProvider = undefined;
+    this.unsubscribeBrowserControl?.();
+    this.unsubscribeBrowserControl = undefined;
+    this.browserIpc?.dispose();
+    this.browserIpc = undefined;
+    this.localProvider = undefined;
+    if (this.browserCleanupFailed) {
+      this.browserCleanup = undefined;
+      this.browserCleanupFailed = false;
+    }
+    await this.cleanupBrowser();
+    this.boundBrowserHost = undefined;
+    this.setState({ ...this.status });
   }
 
   stop(): Promise<void> {
@@ -452,7 +553,7 @@ export class RuntimeHost extends WorkbenchApiClient {
       } catch (error) {
         detachError = error;
         this.detachUnconfirmed = true;
-        this.options.browserHost?.revoke?.();
+        this.browserHost?.revoke?.();
       }
     }
     try {
@@ -479,7 +580,7 @@ export class RuntimeHost extends WorkbenchApiClient {
   async disconnectWithUnconfirmedBrowserDetach(): Promise<void> {
     if (
       this.options.ownership !== "attached" ||
-      !this.options.browserHost ||
+      !this.browserHost ||
       !this.detachUnconfirmed ||
       !this.localBrowserClosed
     )
@@ -560,7 +661,7 @@ export class RuntimeHost extends WorkbenchApiClient {
 
   private cleanupBrowser(): Promise<void> {
     return (this.browserCleanup ??= Promise.resolve()
-      .then(() => this.options.browserHost?.close())
+      .then(() => this.browserHost?.close())
       .then(() => {
         this.localBrowserClosed = true;
       })
@@ -571,7 +672,7 @@ export class RuntimeHost extends WorkbenchApiClient {
   }
 
   protected callBrowserControl<T>(path: string, body?: unknown): Promise<T> {
-    if (this.options.ownership === "attached") {
+    if (this.options.ownership === "attached" || this.switchableBrowser) {
       const client = this.localProvider;
       if (
         this.status.status !== "ready" ||
