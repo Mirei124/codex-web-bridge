@@ -71,6 +71,7 @@ export type GroupDeliverySource =
   | "agent-mention"
   | "assistant-router"
   | "assistant-dispatch"
+  | "assistant-summary"
   | "browser-continuation"
   | "browser-ready";
 export interface GroupToolContext {
@@ -81,7 +82,7 @@ export interface GroupToolContext {
   readonly readableMessageIds?: readonly string[];
   readonly history?: { readonly after: number; readonly through: number };
   readonly sourceEpochId: string;
-  readonly purpose: "reply" | "router";
+  readonly purpose: "reply" | "router" | "summary";
   readonly roster: readonly {
     readonly id: string;
     readonly name: string;
@@ -100,7 +101,8 @@ export interface GroupDelivery {
   };
   /** Missing on the earlier mentions-only ledger means a human explicit mention. */
   readonly source?: GroupDeliverySource;
-  readonly purpose?: "reply" | "router";
+  readonly purpose?: "reply" | "router" | "summary";
+  readonly summary?: { readonly cutoffSequence: number };
   readonly toolContext?: GroupToolContext;
   readonly continuation?: {
     readonly intentId: string;
@@ -124,6 +126,22 @@ export interface GroupDelivery {
 export function groupDeliveryIsAutomatic(delivery: Pick<GroupDelivery, "source">): boolean {
   return delivery.source !== undefined && delivery.source !== "user-mention";
 }
+export interface GroupSummary {
+  readonly dispatchMessageId: string;
+  readonly groupId: string;
+  readonly memberId: string;
+  readonly conversationId: string;
+  readonly directDeliveryIds: readonly string[];
+  readonly state: "waiting" | "scheduled" | "skipped";
+  readonly deliveryId?: string;
+  readonly reason?: string;
+}
+export interface GroupSummaryStatus {
+  readonly dispatchMessageId: string;
+  readonly state: "waiting" | "pending" | "active" | "unknown" | "completed" | "failed" | "skipped";
+  readonly replyMessageId?: string;
+  readonly reason?: string;
+}
 export interface GroupSnapshot {
   readonly error?: string;
   readonly group: Group;
@@ -131,6 +149,7 @@ export interface GroupSnapshot {
   readonly formerMembers?: readonly GroupMember[];
   readonly messages: readonly GroupMessage[];
   readonly deliveries: readonly GroupDelivery[];
+  readonly summaries?: readonly GroupSummaryStatus[];
   readonly capabilities: {
     readonly localMentions: true;
     readonly automaticRouting: true;
@@ -235,6 +254,7 @@ export interface GroupOutboxEntry {
   readonly requestId: string;
   readonly context: GroupToolContext;
   readonly kind: "send" | "dispatch";
+  readonly summarize?: true;
   readonly text?: string;
   readonly memberIds: readonly string[];
   readonly requestHash: string;

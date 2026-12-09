@@ -391,6 +391,8 @@ export class RemoteGroupCoordinator {
           entry.memberId !== member.id ||
           !entry.context ||
           !["send", "dispatch"].includes(entry.kind) ||
+          (entry.summarize !== undefined && (entry.kind !== "dispatch" || entry.summarize !== true)) ||
+          entry.context.purpose === "summary" ||
           (entry.kind === "dispatch"
             ? entry.context.purpose !== "router" || entry.text !== undefined
             : typeof entry.text !== "string" || Buffer.byteLength(entry.text, "utf8") > 64000 || !entry.text.trim()) ||

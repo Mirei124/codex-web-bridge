@@ -28,7 +28,7 @@ export function checkToolContext(
         ].includes(key),
     ) ||
     ![value.coordinatorId, value.groupId, value.memberId, value.triggerMessageId, value.sourceEpochId].every(id) ||
-    !["reply", "router"].includes(value.purpose as string) ||
+    !["reply", "router", "summary"].includes(value.purpose as string) ||
     (value.dispatchRootExecutionId !== undefined && (!id(value.dispatchRootExecutionId) || !!binding)) ||
     (value.readableMessageIds !== undefined &&
       (!Array.isArray(value.readableMessageIds) ||

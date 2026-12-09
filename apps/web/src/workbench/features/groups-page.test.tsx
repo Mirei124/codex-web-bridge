@@ -462,3 +462,35 @@ it("manages the original member from the group page and preserves a stale select
     expect(f.bridge.postGroupMessage).toHaveBeenCalledWith(expect.objectContaining({ mentions: [] })),
   );
 });
+
+it("shows the original dispatch summary status and focuses the one published reply", async () => {
+  const f = setup();
+  const published = {
+    id: "dispatch",
+    groupId: "g",
+    sequence: 1,
+    author: "member" as const,
+    memberId: "member",
+    text: "Delegated question",
+    mentions: ["member"],
+    createdAt: "2026-12-09T00:00:00Z",
+  };
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [published],
+    summaries: [{ dispatchMessageId: published.id, state: "waiting" }],
+  };
+  await f.client.reload("g");
+  await screen.findByText("汇总等待所有直接目标结束");
+  expect(screen.queryByRole("button", { name: "查看汇总" })).not.toBeInTheDocument();
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [published, { ...published, id: "summary", sequence: 2, text: "Final answer", mentions: [] }],
+    summaries: [{ dispatchMessageId: published.id, state: "completed", replyMessageId: "summary" }],
+  };
+  await f.client.reload("g");
+  const jump = await screen.findByRole("button", { name: "查看汇总" });
+  expect(jump.closest("li")).toHaveAttribute("id", "group-message-dispatch");
+  fireEvent.click(jump);
+  expect(screen.getByText("Final answer").closest("li")).toHaveFocus();
+});

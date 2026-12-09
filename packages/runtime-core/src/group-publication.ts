@@ -21,6 +21,7 @@ interface Turn {
   replyingToMessageId: string;
   memberId: string;
   continuation?: unknown;
+  summary?: unknown;
 }
 
 const omissionReserve =
@@ -42,13 +43,18 @@ export function groupTurn(
   { recent, first }: { recent: Iterable<GroupMessage>; first?: number },
 ) {
   let metadata: Turn & { note?: string } = envelope(turn);
-  let minimal = JSON.stringify({ ...metadata, messages: [trigger] });
+  const contents = (before: GroupMessage[], after: GroupMessage[]) =>
+    turn.summary === undefined
+      ? { messages: [...before, trigger, ...after] }
+      : { originalTask: trigger, discussion: [...before, ...after] };
+  const firstContents = contents([], []);
+  let minimal = JSON.stringify({ ...metadata, ...firstContents });
   let bytes = byteLength(minimal);
   const reserve = first === undefined ? 0 : omissionReserve;
   // Old triggers may predate the reservation for an omission marker.
   if (bytes + reserve > maxTurnBytes) {
     metadata = turn;
-    minimal = JSON.stringify({ ...metadata, messages: [trigger] });
+    minimal = JSON.stringify({ ...metadata, ...firstContents });
     bytes = byteLength(minimal);
   }
   if (bytes + reserve > maxTurnBytes) return;
@@ -69,6 +75,6 @@ export function groupTurn(
   const newer: GroupMessage[] = [];
   for (const message of newest.reverse()) (message.sequence < trigger.sequence ? older : newer).push(message);
   const messages = [...older, trigger, ...newer];
-  const input = JSON.stringify({ ...metadata, messages, ...(omitted ? { omitted } : {}) });
+  const input = JSON.stringify({ ...metadata, ...contents(older, newer), ...(omitted ? { omitted } : {}) });
   return { input, messages };
 }

@@ -23,7 +23,7 @@ const id = (value: unknown): value is string => typeof value === "string" && /^[
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA worker-recorded receipt has not yet been confirmed by the group coordinator. A published receipt confirms the public message and delivery intents, not execution. If receipt reports rejected, update the target list or message and use a new requestId. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are routing the original human request. You may answer directly, or call dispatch once with other member IDs to forward that original request. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nUse history with optional from and through public message numbers. Add keyword for literal search. Continue with next as cursor and the same filters, even if a page has no matches. Reopen a numbered message without keyword to read every part. Shared quote excerpts do not grant access to the original message.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
+const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA worker-recorded receipt has not yet been confirmed by the group coordinator. A published receipt confirms the public message and delivery intents, not execution. If receipt reports rejected, update the target list or message and use a new requestId. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are routing the original human request. You may answer directly, or call dispatch once with other member IDs to forward that original request. Set summarize to true to ask for a single summary in this same conversation after all direct destinations finish. It defaults to false. A summary turn should report outstanding verification honestly and only publish a normal final reply. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nUse history with optional from and through public message numbers. Add keyword for literal search. Continue with next as cursor and the same filters, even if a page has no matches. Reopen a numbered message without keyword to read every part. Shared quote excerpts do not grant access to the original message.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
 interface Options {
   store: RuntimeStorage;
   directory: string;
@@ -359,6 +359,10 @@ export class GroupTools {
                 type: "object",
                 properties: {
                   requestId: { type: "string" },
+                  summarize: {
+                    type: "boolean",
+                    description: "Notify this original conversation once all direct targets finish. Defaults to false.",
+                  },
                   memberIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20, uniqueItems: true },
                 },
                 required: ["requestId", "memberIds"],
@@ -410,23 +414,27 @@ export class GroupTools {
         },
         annotations: { ...annotations, readOnlyHint: true },
       },
-      {
-        name: "send_to_members",
-        description:
-          "Send a message to other members. quoteMessageId is optional and must be a public message actually visible to this turn. Worker storage, primary publication and execution are separate.",
-        inputSchema: {
-          type: "object",
-          properties: {
-            requestId: { type: "string" },
-            text: { type: "string" },
-            quoteMessageId: { type: "string" },
-            memberIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20, uniqueItems: true },
-          },
-          required: ["requestId", "text", "memberIds"],
-          additionalProperties: false,
-        },
-        annotations,
-      },
+      ...(capability.context.purpose === "summary"
+        ? []
+        : [
+            {
+              name: "send_to_members",
+              description:
+                "Send a message to other members. quoteMessageId is optional and must be a public message actually visible to this turn. Worker storage, primary publication and execution are separate.",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  requestId: { type: "string" },
+                  text: { type: "string" },
+                  quoteMessageId: { type: "string" },
+                  memberIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20, uniqueItems: true },
+                },
+                required: ["requestId", "text", "memberIds"],
+                additionalProperties: false,
+              },
+              annotations,
+            },
+          ]),
     ];
   }
   private async call(capability: Capability, name: string, args: unknown, signal: AbortSignal) {
@@ -480,12 +488,15 @@ export class GroupTools {
     }
     const dispatch = name === "dispatch" && capability.context.purpose === "router";
     if (
-      (!dispatch && name !== "send_to_members") ||
+      (!dispatch && (name !== "send_to_members" || capability.context.purpose === "summary")) ||
       Object.keys(args).some(
         (key) =>
-          !(dispatch ? ["requestId", "memberIds"] : ["requestId", "text", "memberIds", "quoteMessageId"]).includes(key),
+          !(
+            dispatch ? ["requestId", "memberIds", "summarize"] : ["requestId", "text", "memberIds", "quoteMessageId"]
+          ).includes(key),
       ) ||
       !id(args.requestId) ||
+      (dispatch && args.summarize !== undefined && typeof args.summarize !== "boolean") ||
       (!dispatch &&
         (typeof args.text !== "string" || !args.text.trim() || Buffer.byteLength(args.text, "utf8") > 64000)) ||
       !Array.isArray(args.memberIds) ||
@@ -508,7 +519,8 @@ export class GroupTools {
       memberIds = args.memberIds as string[],
       kind = dispatch ? ("dispatch" as const) : ("send" as const),
       quoteMessageId = typeof args.quoteMessageId === "string" ? args.quoteMessageId : undefined,
-      fingerprint = groupActionHash({ kind, memberIds, text, quoteMessageId });
+      summarize = dispatch && args.summarize === true ? true : undefined,
+      fingerprint = groupActionHash({ kind, memberIds, text, quoteMessageId, summarize });
     // No await occurs between the final authority check and the durable write.
     // Expected scope/idempotency rejection must never enter the persistence fault boundary.
     this.check(capability);
@@ -541,6 +553,7 @@ export class GroupTools {
       requestId,
       context: capability.context,
       kind,
+      ...(summarize ? { summarize } : {}),
       ...(text !== undefined ? { text } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
       memberIds,
@@ -570,6 +583,7 @@ export class GroupTools {
       id: entry.id,
       requestId: entry.requestId,
       kind: entry.kind,
+      ...(entry.summarize ? { summarize: true } : {}),
       memberIds: entry.memberIds,
       acknowledged: entry.acknowledged,
       status: publication?.state ?? "worker-recorded",

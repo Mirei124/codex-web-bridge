@@ -10,6 +10,7 @@ import type {
   GroupWorkerDelivery,
   GroupOutboxEntry,
   GroupPublication,
+  GroupSummary,
   BrowserContinuation,
 } from "@cwb/runtime-core";
 import type { SqliteDatabase } from "./sqlite.js";
@@ -29,6 +30,9 @@ export class GroupLedger {
       CREATE TABLE IF NOT EXISTS runtime_group_deliveries(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),trigger_message_id TEXT NOT NULL REFERENCES runtime_group_messages(id),execution_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL,payload TEXT NOT NULL,admission_key TEXT NOT NULL,UNIQUE(member_id,admission_key));
       CREATE INDEX IF NOT EXISTS runtime_group_delivery_state ON runtime_group_deliveries(group_id,state);
       CREATE UNIQUE INDEX IF NOT EXISTS runtime_group_member_active ON runtime_group_deliveries(member_id) WHERE state IN ('dispatching','active','unknown');
+      CREATE TABLE IF NOT EXISTS runtime_group_summaries(dispatch_id TEXT PRIMARY KEY REFERENCES runtime_group_messages(id),group_id TEXT NOT NULL REFERENCES runtime_groups(id),state TEXT NOT NULL,payload TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS runtime_group_summaries_state ON runtime_group_summaries(state);
+      CREATE INDEX IF NOT EXISTS runtime_group_summaries_group ON runtime_group_summaries(group_id);
       CREATE TABLE IF NOT EXISTS runtime_group_outbox(id TEXT PRIMARY KEY,execution_id TEXT NOT NULL REFERENCES runtime_executions(id),request_id TEXT NOT NULL,binding_id TEXT,acked INTEGER NOT NULL,payload TEXT NOT NULL,UNIQUE(execution_id,request_id));
       CREATE INDEX IF NOT EXISTS runtime_group_outbox_pending ON runtime_group_outbox(binding_id,acked);
       CREATE TABLE IF NOT EXISTS runtime_group_outbox_imports(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),member_id TEXT NOT NULL REFERENCES runtime_group_members(id),request_hash TEXT NOT NULL,acked INTEGER NOT NULL);
@@ -395,26 +399,58 @@ export class GroupLedger {
         this.saveGroup({ ...group, rounds, paused: rounds.manualPaused });
       }
       this.db.prepare("UPDATE runtime_group_messages SET payload=? WHERE id=?").run(JSON.stringify(value), value.id);
-      for (const delivery of deliveries)
-        this.db
-          .prepare(
-            "INSERT INTO runtime_group_deliveries(id,group_id,member_id,trigger_message_id,execution_id,state,payload,admission_key) VALUES(?,?,?,?,?,?,?,?)",
-          )
-          .run(
-            delivery.id,
-            delivery.groupId,
-            delivery.memberId,
-            delivery.triggerMessageId,
-            delivery.executionId,
-            delivery.state,
-            JSON.stringify({
-              ...delivery,
-              conversationId: delivery.conversationId ?? this.member(delivery.memberId)?.conversationId,
-            }),
-            `message:${delivery.triggerMessageId}`,
-          );
+      for (const delivery of deliveries) this.queueDelivery(delivery);
       return value;
     });
+  }
+  private queueDelivery(delivery: GroupDelivery) {
+    this.db
+      .prepare(
+        "INSERT INTO runtime_group_deliveries(id,group_id,member_id,trigger_message_id,execution_id,state,payload,admission_key) VALUES(?,?,?,?,?,?,?,?)",
+      )
+      .run(
+        delivery.id,
+        delivery.groupId,
+        delivery.memberId,
+        delivery.triggerMessageId,
+        delivery.executionId,
+        delivery.state,
+        JSON.stringify({
+          ...delivery,
+          conversationId: delivery.conversationId ?? this.member(delivery.memberId)?.conversationId,
+        }),
+        `message:${delivery.triggerMessageId}`,
+      );
+  }
+  groupSummaries(groupId: string) {
+    return this.all<GroupSummary>(
+      "SELECT payload FROM runtime_group_summaries WHERE group_id=? ORDER BY rowid",
+      groupId,
+    );
+  }
+  waitingSummaries() {
+    return this.all<GroupSummary>("SELECT payload FROM runtime_group_summaries WHERE state='waiting' ORDER BY rowid");
+  }
+  replyForDelivery(id: string) {
+    return this.all<GroupMessage>("SELECT payload FROM runtime_group_messages WHERE delivery_id=?", id)[0];
+  }
+  finishSummary(summary: GroupSummary, outcome: GroupDelivery | string) {
+    this.atomic(() => {
+      const next: GroupSummary =
+        typeof outcome === "string"
+          ? { ...summary, state: "skipped", reason: outcome }
+          : { ...summary, state: "scheduled", deliveryId: outcome.id };
+      const claimed = this.db
+        .prepare("UPDATE runtime_group_summaries SET state=?,payload=? WHERE dispatch_id=? AND state='waiting'")
+        .run(next.state, JSON.stringify(next), summary.dispatchMessageId);
+      if (claimed.changes !== 0 && typeof outcome !== "string") this.queueDelivery(outcome);
+    });
+  }
+  summaryOriginError(delivery: GroupDelivery) {
+    if (!delivery.summary) return;
+    const origin = this.member(delivery.memberId);
+    if (!origin || origin.departedAt) return "原助理成员已离群。";
+    if (origin.conversationId !== delivery.conversationId) return "原助理成员已更换会话。";
   }
   /** Admission is synchronous and transactional with Runtime's queued record insertion. */
   admit(delivery: GroupDelivery, insertExecution: () => void): boolean {
@@ -489,6 +525,7 @@ export class GroupLedger {
       !!member &&
       !member.paused &&
       !member.departedAt &&
+      !this.summaryOriginError(delivery) &&
       !!rounds &&
       !rounds.manualPaused &&
       (!groupDeliveryIsAutomatic(delivery) || !rounds.limitPaused)
@@ -499,6 +536,7 @@ export class GroupLedger {
     if (
       !delivery ||
       this.member(delivery.memberId)?.departedAt ||
+      this.summaryOriginError(delivery) ||
       this.member(delivery.memberId)?.paused ||
       this.group(delivery.groupId)?.rounds?.manualPaused !== false
     )
@@ -855,6 +893,19 @@ export class GroupLedger {
       (entry.kind === "dispatch" && (entry.context.purpose !== "router" || trigger.author !== "user"))
     )
       return { state: "rejected", reason: "source-unavailable" };
+    if (entry.summarize) {
+      const source = this.deliveryForExecution(entry.executionId);
+      const origin = source && this.memberForDelivery(source);
+      if (
+        entry.kind !== "dispatch" ||
+        !source ||
+        !origin ||
+        source.memberId !== entry.memberId ||
+        source.groupId !== entry.groupId ||
+        origin.remote?.bindingId !== entry.bindingId
+      )
+        return { state: "rejected", reason: "source-unavailable" };
+    }
     const quoted = entry.quoteMessageId && this.message(entry.quoteMessageId);
     if (
       entry.quoteMessageId &&
@@ -915,6 +966,22 @@ export class GroupLedger {
           purpose: "reply" as const,
         }));
         this.post(this.outboxMessage(entry), deliveries);
+        if (entry.summarize) {
+          const source = this.deliveryForExecution(entry.executionId);
+          const origin = source && this.memberForDelivery(source);
+          if (!origin) throw new Error("Group summary origin changed after validation");
+          const summary: GroupSummary = {
+            dispatchMessageId: entry.id,
+            groupId: entry.groupId,
+            memberId: entry.memberId,
+            conversationId: origin.conversationId,
+            directDeliveryIds: deliveries.map(({ id }) => id),
+            state: "waiting",
+          };
+          this.db
+            .prepare("INSERT INTO runtime_group_summaries(dispatch_id,group_id,state,payload) VALUES(?,?,?,?)")
+            .run(entry.id, entry.groupId, summary.state, JSON.stringify(summary));
+        }
       }
       this.db
         .prepare(

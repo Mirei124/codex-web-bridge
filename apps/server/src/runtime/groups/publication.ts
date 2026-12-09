@@ -6,10 +6,11 @@ export const groupActionHash = ({
   memberIds,
   text,
   quoteMessageId,
-}: Pick<GroupOutboxEntry, "kind" | "memberIds" | "text" | "quoteMessageId">) =>
+  summarize,
+}: Pick<GroupOutboxEntry, "kind" | "memberIds" | "text" | "quoteMessageId" | "summarize">) =>
   requestHash(
     kind === "dispatch"
-      ? { kind, memberIds }
+      ? { kind, memberIds, ...(summarize ? { summarize } : {}) }
       : { kind, text, memberIds, ...(quoteMessageId ? { quoteMessageId } : {}) },
   );
 

@@ -2470,3 +2470,113 @@ it("keeps a Worker task on its original binding after an authenticated group mem
   expect(primaryStore.groups.message(outboxId)).toBeUndefined();
   expect(group.snapshot("g").deliveries.filter((item) => item.triggerMessageId === outboxId)).toEqual([]);
 }, 12000);
+
+it("publishes one Worker summary from the original remote assistant over the authenticated group bridge", async () => {
+  const observed: string[] = [];
+  let releaseTarget!: () => void;
+  const targetGate = new Promise<void>((resolve) => {
+    releaseTarget = resolve;
+  });
+  const f = await setup(undefined, {
+    onStart: async (request, service) => {
+      const input = JSON.parse(request.execution.input);
+      observed.push(input.summary ? "summary" : request.conversation.id);
+      if (request.conversation.id === "remote-target") {
+        await targetGate;
+        return;
+      }
+      if (input.summary || request.conversation.id !== "remote-assistant") return;
+      const native = service.groupTools.compose(request, {}, []).mcpServers.cwb_internal_group;
+      if (native.transport !== "http") throw new Error("Expected HTTP");
+      const rpc = async (method: string, params: object) => {
+        const response = await fetch(native.url, {
+          method: "POST",
+          headers: { ...native.headers, "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        });
+        return (await response.json()).result;
+      };
+      await rpc("initialize", { protocolVersion: "2025-11-25" });
+      const submitted = await rpc("tools/call", {
+        name: "dispatch",
+        arguments: { requestId: "remote-summary", memberIds: ["target"], summarize: true },
+      });
+      expect(submitted.isError, submitted.content[0].text).toBe(false);
+      expect(JSON.parse(submitted.content[0].text)).toMatchObject({ status: "worker-recorded", summarize: true });
+    },
+  });
+  await f.service.groupTools.start();
+  const { GroupService } = await import("../groups/service.js");
+  const path = join(f.root, "summary-primary.sqlite");
+  let primary = new RuntimeStorage(path);
+  const open = () =>
+    new GroupService({
+      store: primary,
+      remotes: f.manager,
+      assertWritable() {},
+      write: (operation) => operation(),
+      fault(error) {
+        throw error;
+      },
+      admit: () => false,
+      bindLocal() {},
+      create(_input, value, members) {
+        primary.groups.create(value, members);
+      },
+    });
+  let group = open();
+  cleanup.push(async () => {
+    releaseTarget();
+    await group.seal();
+    primary.close();
+  });
+  group.create({ id: "g", name: "Remote summary", members: [] });
+  for (const [id, conversationId] of [
+    ["assistant", "remote-assistant"],
+    ["target", "remote-target"],
+  ]) {
+    f.service.createAgent({ id, engine: "codex", name: id });
+    configureFixtureAgent(f.service, id);
+    const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+    await group.addRemote("g", {
+      id,
+      agentId: id,
+      conversationId,
+      hostId: f.hostId,
+      instanceId: f.instanceId,
+      selectionId: selection.selectionId,
+    });
+  }
+  group.configureRouting("g", group.snapshot("g").group.revision, "assistant", "assistant");
+  group.post("g", { id: "need-summary", text: "Original question", mentions: [] });
+  await vi.waitFor(
+    () => {
+      group.tick();
+      expect(observed).toEqual(["remote-assistant", "remote-target"]);
+      expect(group.snapshot("g").summaries).toMatchObject([{ state: "waiting" }]);
+    },
+    { timeout: 4000 },
+  );
+  const direct = group.snapshot("g").summaries![0].dispatchMessageId;
+  await group.seal();
+  primary.close();
+  primary = new RuntimeStorage(path);
+  group = open();
+  expect(group.snapshot("g").summaries).toMatchObject([{ state: "waiting", dispatchMessageId: direct }]);
+  releaseTarget();
+  await vi.waitFor(
+    () => {
+      group.tick();
+      expect(group.snapshot("g").summaries).toMatchObject([{ state: "completed", replyMessageId: expect.any(String) }]);
+    },
+    { timeout: 8000 },
+  );
+  expect(observed).toEqual(["remote-assistant", "remote-target", "summary"]);
+  const state = group.snapshot("g");
+  const reply = state.messages.find(({ id }) => id === state.summaries?.[0].replyMessageId)!;
+  expect(reply).toMatchObject({ memberId: "assistant", mentions: [] });
+  expect(state.deliveries.find(({ id }) => id === reply.deliveryId)).toMatchObject({
+    source: "assistant-summary",
+    conversationId: "remote-assistant",
+  });
+}, 12000);

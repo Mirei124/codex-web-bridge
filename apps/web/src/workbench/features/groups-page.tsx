@@ -26,6 +26,15 @@ const routing = (group: Group): RoutingDraft => ({
   mode: group.mode,
   ...(group.assistantMemberId ? { assistantMemberId: group.assistantMemberId } : {}),
 });
+const summaryLabels = {
+  waiting: "汇总等待所有直接目标结束",
+  pending: "汇总待入队",
+  active: "汇总已入队或执行中",
+  unknown: "汇总结果待核对",
+  completed: "已汇总",
+  failed: "汇总失败",
+  skipped: "未自动汇总",
+};
 const deliveryLabels = {
   pending: "待分派",
   dispatching: "正在确认入队",
@@ -112,6 +121,13 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
     });
   };
   const roster = [...members, ...(current?.formerMembers ?? [])];
+  const summaries = new Map(current?.summaries?.map((summary) => [summary.dispatchMessageId, summary]));
+  const jumpToReply = (id: string) => {
+    const target = document.getElementById(`group-message-${id}`);
+    if (!target || !list.current?.contains(target)) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "nearest" });
+  };
   useLayoutEffect(() => {
     if (!active) {
       loadedGroup.current = undefined;
@@ -358,8 +374,9 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                     original = forwarded
                       ? current.messages.find((value) => value.id === message.causeMessageId)
                       : undefined;
+                  const summary = summaries.get(message.id);
                   return (
-                    <li key={message.id} id={`group-message-${message.id}`}>
+                    <li key={message.id} id={`group-message-${message.id}`} tabIndex={-1}>
                       <header>
                         <div>
                           {message.author === "user" ? (
@@ -459,6 +476,7 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                             return (
                               <li key={delivery.id}>
                                 <span>
+                                  {delivery.source === "assistant-summary" ? "汇总 · " : ""}
                                   {memberName(member)} ·{" "}
                                   {delivery.state === "active" &&
                                   execution &&
@@ -492,6 +510,24 @@ function GroupsPageView({ model }: { model: ReturnType<typeof useGroupsModel> })
                             );
                           })}
                       </ul>
+                      {summary && (
+                        <div>
+                          <span>
+                            {summaryLabels[summary.state]}
+                            {summary.reason ? ` · ${summary.reason}` : ""}
+                          </span>
+                          {summary.replyMessageId && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => jumpToReply(summary.replyMessageId!)}
+                            >
+                              查看汇总
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </li>
                   );
                 })}

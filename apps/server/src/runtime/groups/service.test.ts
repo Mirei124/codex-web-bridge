@@ -38,6 +38,7 @@ async function setup(coordinator = true) {
     resolve: (v: { output?: string; cancelled?: boolean }) => void;
     reject: (e: unknown) => void;
   }[] = [];
+  let observedNative: { status: string; output?: string } | undefined;
   const service = new RuntimeService({
     store,
     executable: process.execPath,
@@ -66,6 +67,9 @@ async function setup(coordinator = true) {
       },
       async respondApproval() {},
       async respondUserInput() {},
+      async inspectTurn() {
+        return observedNative;
+      },
     }),
   });
   await service.groupTools.start();
@@ -95,7 +99,33 @@ async function setup(coordinator = true) {
       members: [{ id: "m", agentId: "a", conversationId: "group-conv", cwd: dir }],
     });
   const message = (id: string, mentions = ["m"]) => post("/groups/g/messages", { id, text: `text-${id}`, mentions });
-  return { service, store, starts, app, post, create, message, dir };
+  return {
+    service,
+    store,
+    starts,
+    app,
+    post,
+    create,
+    message,
+    dir,
+    observeNative(value: typeof observedNative) {
+      observedNative = value;
+    },
+  };
+}
+async function groupMcp(service: RuntimeService, request: EngineStartRequest) {
+  const native = service.groupTools.compose(request, {}, []).mcpServers.cwb_internal_group;
+  if (native.transport !== "http") throw new Error("Expected HTTP group tools");
+  const rpc = async (method: string, params: unknown = {}) => {
+    const response = await fetch(native.url, {
+      method: "POST",
+      headers: { ...native.headers, "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    return (await response.json()).result;
+  };
+  await rpc("initialize", { protocolVersion: "2025-11-25" });
+  return rpc;
 }
 async function remoteSetup() {
   const f = await setup();
@@ -1203,6 +1233,220 @@ describe("local persistent group coordination", () => {
     await flush();
     expect(f.starts).toHaveLength(1);
   });
+  it("summarizes direct success and failure once in the original assistant despite a follow-up and pending indirect help", async () => {
+    const f = await setup();
+    await f.create();
+    for (const [id, alias] of [
+      ["b", "First target"],
+      ["c", "Next assistant"],
+      ["d", "Indirect helper"],
+    ]) {
+      f.service.createAgent({ id, engine: "codex", name: alias });
+      configureFixtureAgent(f.service, id);
+      const response = await f.post("/groups/g/membership", {
+        action: "add",
+        expectedRevision: f.store.groups.group("g")!.revision,
+        id,
+        agentId: id,
+        conversationId: `group-${id}`,
+        cwd: f.dir,
+      });
+      expect(response.statusCode).toBe(200);
+    }
+    const routing = async (assistantMemberId: string) =>
+      f.post("/groups/g/routing", {
+        mode: "assistant",
+        assistantMemberId,
+        expectedRevision: f.store.groups.group("g")!.revision,
+      });
+    expect((await routing("m")).statusCode).toBe(200);
+    await f.message("original-task", []);
+    f.service.groups.tick();
+    await flush();
+    const rpc = await groupMcp(f.service, f.starts[0].request);
+    const action = {
+      name: "dispatch",
+      arguments: { requestId: "summary-request", memberIds: ["b", "c"], summarize: true },
+    };
+    const receipt = JSON.parse((await rpc("tools/call", action)).content[0].text);
+    expect(receipt).toMatchObject({ status: "published", summarize: true });
+    expect(JSON.parse((await rpc("tools/call", action)).content[0].text).id).toBe(receipt.id);
+    expect((await rpc("tools/call", { ...action, arguments: { ...action.arguments, summarize: false } })).isError).toBe(
+      true,
+    );
+    expect(f.service.groups.snapshot("g").summaries).toEqual([{ dispatchMessageId: receipt.id, state: "waiting" }]);
+    f.starts[0].resolve({ output: "delegated" });
+    await flush();
+    f.service.groups.tick();
+    await flush();
+    const first = f.starts.find(({ request }) => request.conversation.id === "group-b")!;
+    const second = f.starts.find(({ request }) => request.conversation.id === "group-c")!;
+    const directRpc = await groupMcp(f.service, first.request);
+    expect(
+      (
+        await directRpc("tools/call", {
+          name: "send_to_members",
+          arguments: { requestId: "indirect", memberIds: ["d"], text: "please reproduce" },
+        })
+      ).isError,
+    ).toBe(false);
+    const question = await f.post("/groups/g/messages", {
+      id: "progress",
+      text: "how far did we get?",
+      mentions: ["m"],
+    });
+    expect(question.statusCode).toBe(200);
+    expect((await routing("c")).statusCode).toBe(200);
+    f.service.groups.tick();
+    await flush();
+    const followup = f.starts.find(({ request }) => request.execution.input.includes("how far did we get?"))!;
+    followup.resolve({ output: "still waiting" });
+    await flush();
+    expect(f.starts.some(({ request }) => request.conversation.id === "group-d")).toBe(true);
+    first.resolve({ output: "asked helper; verification pending" });
+    await flush();
+    f.service.groups.tick();
+    expect(f.service.groups.snapshot("g").summaries?.[0].state).toBe("waiting");
+    f.store.bindNativeTurn(second.request.execution.id, "direct-native-turn");
+    second.reject(new EngineOutcomeUnknown("unknown direct result"));
+    await flush();
+    f.service.groups.tick();
+    f.service.groups.tick();
+    const pendingDirect = f.store.groups.deliveryForExecution(second.request.execution.id);
+    expect(pendingDirect?.state).toBe("unknown");
+    expect(f.service.groups.snapshot("g").summaries?.[0].state).toBe("waiting");
+    f.observeNative({ status: "failed" });
+    expect((await f.service.reconcile(second.request.execution.id)).status).toBe("failed");
+    await f.service.groups.pause("g", f.store.groups.group("g")!.revision, true);
+    f.service.groups.tick();
+    f.service.groups.tick();
+    const summary = f.service.groups.snapshot("g").summaries?.[0];
+    expect(summary).toMatchObject({ state: "pending", reason: "群已暂停。" });
+    const frozen = f.store.groups.deliveries("g").find(({ source }) => source === "assistant-summary")!;
+    expect(frozen.conversationId).toBe("group-conv");
+    const input = JSON.parse(frozen.input!);
+    expect(input.originalTask).toMatchObject({ id: "original-task", text: "text-original-task" });
+    expect(input.summary.directTargets).toMatchObject([
+      { memberId: "b", state: "completed", reply: { text: "asked helper; verification pending" } },
+      { memberId: "c", state: "failed" },
+    ]);
+    await f.message("after-cutoff", ["d"]);
+    const db = new SqliteDatabase(join(f.dir, "runtime.sqlite"));
+    try {
+      const value = f.store.groups.group("g")!;
+      db.db.prepare("UPDATE runtime_groups SET payload=? WHERE id='g'").run(
+        JSON.stringify({
+          ...value,
+          rounds: { ...value.rounds, used: 50, limitPaused: true },
+        }),
+      );
+    } finally {
+      db.close();
+    }
+    await f.service.groups.pause("g", f.store.groups.group("g")!.revision, false);
+    f.service.groups.tick();
+    await flush();
+    expect(f.service.groups.snapshot("g").summaries?.[0]).toMatchObject({
+      state: "pending",
+      reason: "群达到自动回合上限。",
+    });
+    expect(f.store.execution(frozen.executionId)).toBeUndefined();
+    f.service.groups.continue("g", f.store.groups.group("g")!.revision);
+    f.service.groups.tick();
+    await flush();
+    const turn = f.starts.find(({ request }) => request.execution.id === frozen.executionId)!;
+    expect(turn.request.execution.input).toBe(frozen.input);
+    expect(turn.request.execution.input).not.toContain("after-cutoff");
+    const summaryRpc = await groupMcp(f.service, turn.request);
+    expect((await summaryRpc("tools/list")).tools.map(({ name }: { name: string }) => name)).not.toContain(
+      "send_to_members",
+    );
+    turn.reject(new EngineFailure("proven safe summary startup failure", true));
+    await flush();
+    const attempts = f.starts.filter(({ request }) => request.execution.id === frozen.executionId);
+    expect(attempts.map(({ request }) => request.execution.attempts)).toEqual([1, 2]);
+    expect(attempts[1].request.execution.input).toBe(frozen.input);
+    f.store.bindNativeTurn(frozen.executionId, "summary-native-turn");
+    attempts[1].reject(new EngineOutcomeUnknown("summary result uncertain"));
+    await flush();
+    f.service.groups.tick();
+    f.service.groups.tick();
+    expect(f.service.groups.snapshot("g").summaries?.[0].state).toBe("unknown");
+    expect(f.starts.filter(({ request }) => request.execution.id === frozen.executionId)).toHaveLength(2);
+    expect(f.store.groups.replyForDelivery(frozen.id)).toBeUndefined();
+    f.observeNative({ status: "completed", output: "Summary once: still pending verification." });
+    expect((await f.service.reconcile(frozen.executionId)).status).toBe("completed");
+    f.service.groups.tick();
+    f.service.groups.tick();
+    const status = f.service.groups.snapshot("g").summaries?.[0];
+    expect(status).toMatchObject({ state: "completed", replyMessageId: expect.any(String) });
+    expect(status?.reason).toBeUndefined();
+    expect(f.store.groups.message(status!.replyMessageId!)).toMatchObject({ deliveryId: frozen.id, mentions: [] });
+    expect(
+      f.store.groups.deliveries("g").filter(({ triggerMessageId }) => triggerMessageId === status?.replyMessageId),
+    ).toEqual([]);
+    const reopened = new RuntimeStorage(join(f.dir, "runtime.sqlite"));
+    try {
+      expect(reopened.groups.groupSummaries("g")).toMatchObject([{ state: "scheduled", deliveryId: frozen.id }]);
+      expect(reopened.groups.waitingSummaries()).toHaveLength(0);
+      expect(reopened.groups.replyForDelivery(frozen.id)?.id).toBe(status?.replyMessageId);
+    } finally {
+      reopened.close();
+    }
+  });
+
+  it.each(["move", "remove"] as const)(
+    "records no automatic summary when the original assistant members %s",
+    async (kind) => {
+      const f = await setup();
+      await f.create();
+      f.service.createAgent({ id: "b", engine: "codex", name: "Peer" });
+      configureFixtureAgent(f.service, "b");
+      await f.post("/groups/g/membership", {
+        action: "add",
+        expectedRevision: 1,
+        id: "b",
+        agentId: "b",
+        conversationId: "group-b",
+        cwd: f.dir,
+      });
+      await f.post("/groups/g/routing", {
+        mode: "assistant",
+        assistantMemberId: "m",
+        expectedRevision: f.store.groups.group("g")!.revision,
+      });
+      await f.message("original", []);
+      f.service.groups.tick();
+      await flush();
+      const rpc = await groupMcp(f.service, f.starts[0].request);
+      expect(
+        (
+          await rpc("tools/call", {
+            name: "dispatch",
+            arguments: { requestId: "summary", memberIds: ["b"], summarize: true },
+          })
+        ).isError,
+      ).toBe(false);
+      await f.service.groups.pause("g", f.store.groups.group("g")!.revision, true);
+      const next = join(f.dir, "next directory");
+      await (await import("node:fs/promises")).mkdir(next);
+      const response = await f.post("/groups/g/membership", {
+        memberId: "m",
+        expectedRevision: f.store.groups.group("g")!.revision,
+        ...(kind === "move" ? { action: "move", conversationId: "next", cwd: next } : { action: "remove" }),
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      f.service.groups.tick();
+      expect(f.service.groups.snapshot("g").summaries).toMatchObject([
+        {
+          state: "skipped",
+          reason: kind === "move" ? "原助理成员已更换会话。" : "原助理成员已离群。",
+        },
+      ]);
+      expect(f.store.groups.deliveries("g").filter(({ source }) => source === "assistant-summary")).toEqual([]);
+    },
+  );
+
   it("freezes assistant routing and dispatches an old trigger with an explicit reference after the target advanced", async () => {
     const f = await setup();
     await f.create();

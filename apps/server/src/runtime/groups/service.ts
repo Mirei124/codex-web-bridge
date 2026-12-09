@@ -1,3 +1,4 @@
+import { groupSummaryStatus, prepareGroupSummary } from "./summaries.js";
 import { isAbsolute } from "node:path";
 import { realpath, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -92,6 +93,7 @@ export class GroupService {
       formerMembers: ledger.allMembers(id).filter((member) => member.departedAt),
       messages: ledger.messages(id),
       deliveries: ledger.deliveries(id),
+      summaries: ledger.groupSummaries(id).map((entry) => groupSummaryStatus(ledger, entry)),
       capabilities: { localMentions: true, automaticRouting: true, crossDevice: true, memberTools: true },
     };
   }
@@ -419,6 +421,20 @@ export class GroupService {
       for (const group of ledger.groups())
         for (const member of [...ledger.allMembers(group.id), ...ledger.oldBindings(group.id)])
           if (member.remote) this.remote.poll(member);
+      for (const summary of ledger.waitingSummaries()) {
+        const origin = ledger.member(summary.memberId);
+        if (!origin || origin.departedAt || origin.conversationId !== summary.conversationId) {
+          const reason = origin && !origin.departedAt ? "原助理成员已更换会话。" : "原助理成员已离群。";
+          this.options.write(() => ledger.finishSummary(summary, reason));
+          continue;
+        }
+        const prepared = prepareGroupSummary(ledger, summary, origin);
+        if (typeof prepared === "string") this.options.write(() => ledger.finishSummary(summary, prepared));
+        else if (prepared) {
+          const delivery = this.freeze(prepared.delivery, origin, prepared.cutoff, prepared.rendered);
+          this.options.write(() => ledger.finishSummary(summary, delivery));
+        }
+      }
       for (const delivery of ledger.unfinished()) {
         const member = ledger.memberForDelivery(delivery)!;
         if (member.remote && delivery.state !== "pending") {
@@ -427,6 +443,11 @@ export class GroupService {
         }
         if (delivery.state !== "pending") {
           this.project(delivery);
+          continue;
+        }
+        const summaryOriginError = ledger.summaryOriginError(delivery);
+        if (summaryOriginError) {
+          this.options.write(() => ledger.save({ ...delivery, state: "cancelled", error: summaryOriginError }));
           continue;
         }
         if (!ledger.canAdmit(delivery)) continue;
@@ -443,8 +464,11 @@ export class GroupService {
             .some((d) => d.memberId === delivery.memberId && ["dispatching", "active", "unknown"].includes(d.state))
         )
           continue;
+        if (delivery.summary) {
+          this.admitFrozen(member, delivery);
+          continue;
+        }
         const trigger = ledger.message(delivery.triggerMessageId)!;
-        const root = delivery.continuation ? ledger.browserRootDelivery(delivery) : undefined;
         const cutoff = delivery.continuation?.cutoffSequence ?? trigger.sequence;
         const rendered = delivery.browserReady
           ? {
@@ -484,65 +508,77 @@ export class GroupService {
           this.options.write(() => ledger.save({ ...delivery, state: "failed", error: "触发消息超过分派输入上限。" }));
           continue;
         }
-        const frozen = {
-          ...delivery,
-          fromSequence: member.completedThrough,
-          throughSequence: delivery.browserReady
-            ? member.completedThrough
-            : delivery.continuation
-              ? Math.max(member.completedThrough, cutoff)
-              : trigger.sequence,
-          input: rendered.input,
-          toolContext: {
-            coordinatorId: ledger.identity(),
-            groupId: delivery.groupId,
-            memberId: member.id,
-            triggerMessageId: delivery.triggerMessageId,
-            sourceEpochId: this.needGroup(delivery.groupId).rounds!.epochId,
-            ...(delivery.browserReady
-              ? {}
-              : {
-                  history: { after: ledger.historyAfter(member), through: cutoff },
-                }),
-            readableMessageIds: [
-              ...new Set([
-                ...(delivery.browserReady ? [] : [trigger.id]),
-                ...rendered.messages.slice(-512).map((message) => message.id),
-              ]),
-            ],
-            purpose: delivery.purpose ?? "reply",
-            roster: ledger.members(delivery.groupId).map((peer) => ({
-              id: peer.id,
-              name: ledger.memberName(peer),
-              ...(peer.duty ? { duty: peer.duty } : {}),
-              accepting:
-                !peer.paused &&
-                !this.needGroup(delivery.groupId).paused &&
-                (peer.remote
-                  ? peer.remote.state === "ready" &&
-                    this.options.remotes.state(peer.remote.hostId).phase === "connected"
-                  : !this.options.store.agents().find((agent) => agent.id === peer.agentId)?.manuallyPaused),
-            })),
-            ...(root?.purpose === "router" ? { dispatchRootExecutionId: root.executionId } : {}),
-          },
-        };
-        if (member.remote) {
-          this.remote.schedule(member, frozen);
-          continue;
-        }
-        try {
-          this.options.admit(frozen);
-        } catch (error) {
-          // Validation can fail before admission. If a queued record exists, preserve and inspect it.
-          const execution = this.options.store.execution(delivery.executionId);
-          if (execution) this.project(ledger.delivery(delivery.id)!);
-          else if (error instanceof RuntimeServiceError || error instanceof EngineConfigurationError)
-            this.options.write(() => ledger.save({ ...frozen, state: "failed", error: error.message }));
-          else throw error;
-        }
+        this.admitFrozen(member, this.freeze(delivery, member, cutoff, rendered));
       }
     } finally {
       this.ticking = false;
+    }
+  }
+  private freeze(
+    delivery: GroupDelivery,
+    member: GroupMember,
+    cutoff: number,
+    rendered: { input: string; messages: GroupMessage[] },
+  ): GroupDelivery {
+    const ledger = this.options.store.groups;
+    const root = delivery.continuation ? ledger.browserRootDelivery(delivery) : undefined;
+    return {
+      ...delivery,
+      fromSequence: member.completedThrough,
+      throughSequence: delivery.browserReady
+        ? member.completedThrough
+        : delivery.continuation
+          ? Math.max(member.completedThrough, cutoff)
+          : cutoff,
+      input: rendered.input,
+      toolContext: {
+        coordinatorId: ledger.identity(),
+        groupId: delivery.groupId,
+        memberId: member.id,
+        triggerMessageId: delivery.triggerMessageId,
+        sourceEpochId: this.needGroup(delivery.groupId).rounds!.epochId,
+        ...(delivery.browserReady
+          ? {}
+          : {
+              history: { after: ledger.historyAfter(member), through: cutoff },
+            }),
+        readableMessageIds: [
+          ...new Set([
+            ...(delivery.browserReady ? [] : [delivery.triggerMessageId]),
+            ...rendered.messages.slice(-512).map((message) => message.id),
+          ]),
+        ],
+        purpose: delivery.purpose ?? "reply",
+        roster: ledger.members(delivery.groupId).map((peer) => ({
+          id: peer.id,
+          name: ledger.memberName(peer),
+          ...(peer.duty ? { duty: peer.duty } : {}),
+          accepting:
+            !peer.paused &&
+            !this.needGroup(delivery.groupId).paused &&
+            (peer.remote
+              ? peer.remote.state === "ready" && this.options.remotes.state(peer.remote.hostId).phase === "connected"
+              : !this.options.store.agents().find((agent) => agent.id === peer.agentId)?.manuallyPaused),
+        })),
+        ...(root?.purpose === "router" ? { dispatchRootExecutionId: root.executionId } : {}),
+      },
+    };
+  }
+  private admitFrozen(member: GroupMember, frozen: GroupDelivery) {
+    const ledger = this.options.store.groups;
+    if (member.remote) {
+      this.remote.schedule(member, frozen);
+      return;
+    }
+    try {
+      this.options.admit(frozen);
+    } catch (error) {
+      // Validation can fail before admission. If a queued record exists, preserve and inspect it.
+      const execution = this.options.store.execution(frozen.executionId);
+      if (execution) this.project(ledger.delivery(frozen.id)!);
+      else if (error instanceof RuntimeServiceError || error instanceof EngineConfigurationError)
+        this.options.write(() => ledger.save({ ...frozen, state: "failed", error: error.message }));
+      else throw error;
     }
   }
   private project(delivery: GroupDelivery) {
