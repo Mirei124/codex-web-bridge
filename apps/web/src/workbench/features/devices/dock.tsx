@@ -25,14 +25,16 @@ export function RemoteConversationDock({
   );
   const { primaryInstanceId, hostId, instanceId } = source.origin;
   const host = source.client.getSnapshot().hosts.find((registration) => registration.id === hostId);
+  const deviceIdentity =
+    host?.kind === "direct" ? (source.workspace.snapshot.dataId ?? instanceId) : host?.hostKeySha256;
   const { quick, draftInstanceId } = source.client.quickAdapter({ hostId, instanceId }, undefined, primaryInstanceId);
   return (
     <div className="remote-dock-region" hidden={!visible}>
       <ConversationDockView
         dock={dock}
         layoutOwner={
-          source.client.sources.layoutOwner && host?.hostKeySha256
-            ? JSON.stringify(["worker", source.client.sources.layoutOwner, hostId, host.hostKeySha256])
+          source.client.sources.layoutOwner && deviceIdentity
+            ? JSON.stringify(["worker", source.client.sources.layoutOwner, hostId, deviceIdentity])
             : undefined
         }
         restoreReady={remotePaneAvailability(source).ready}

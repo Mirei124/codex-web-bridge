@@ -26,7 +26,12 @@ function password(value: unknown): string | undefined {
     throw new RemoteError("SSH 密码格式无效。", 400);
   return value;
 }
-export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostService, instanceId: string) {
+export function registerRemoteApi(
+  app: FastifyInstance,
+  remotes: RemoteHostService,
+  instanceId: string,
+  role: "primary" | "worker" = "primary",
+) {
   registerServerInstallApi(app, remotes.installations, instanceId);
   registerRemoteConversationImages(app, remotes);
   const params = {
@@ -141,6 +146,10 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
   );
   app.post<{ Body: unknown }>("/remote-bootstrap/preview", async (request) => remotes.previewBootstrap(request.body));
   app.post<{ Body: unknown }>("/remote-bootstrap/probe", async (request) => remotes.probeBootstrap(request.body));
+  app.post("/remote-hosts/direct", async (request) => {
+    if (role !== "primary") throw new RemoteError("请在主 Server 的设备页登记 Worker。", 409);
+    return remotes.connectDirect(request.body);
+  });
   app.get("/remote-hosts", async () => remotes.list());
   app.post<{ Body: unknown }>("/remote-hosts/preview", async (request) => remotes.preview(request.body));
   app.post<{ Body: unknown }>("/remote-hosts/confirm", async (request) => {

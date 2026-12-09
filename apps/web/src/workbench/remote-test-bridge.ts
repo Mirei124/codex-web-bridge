@@ -217,6 +217,7 @@ export function remoteTestBridge() {
     updateRemoteProject: vi.fn<RemoteDesktopBridge["updateRemoteProject"]>(async () => {
       throw new Error("Remote fixture not configured");
     }),
+    connectDirectRemoteHost: vi.fn<RemoteDesktopBridge["connectDirectRemoteHost"]>(),
     remoteHosts: vi.fn<RemoteDesktopBridge["remoteHosts"]>(async () => {
       return [];
     }),

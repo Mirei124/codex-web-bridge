@@ -34,6 +34,7 @@ import type {
   StoredExecution,
   StoredSteering,
   RemoteHostInput,
+  DirectRemoteConnection,
   RemoteHost,
   RemoteState,
   RemoteOperation,
@@ -271,6 +272,7 @@ export interface RemoteDesktopBridge {
   ): Promise<RemoteMutationResult<ProjectMutation>>;
   chooseSshIdentityFile(): Promise<string | undefined>;
   remoteHosts(): Promise<RemoteHost[]>;
+  connectDirectRemoteHost(input: DirectRemoteConnection): Promise<RemoteState>;
   previewRemoteHost(input: RemoteHostInput): Promise<{ previewId: string; fingerprint: string; expiresAt: string }>;
   confirmRemoteHost(input: { previewId: string; fingerprint: string }): Promise<RemoteHost>;
   connectRemoteHost(input: { hostId: string; password?: string }): Promise<RemoteState>;

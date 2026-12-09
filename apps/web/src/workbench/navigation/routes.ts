@@ -27,6 +27,7 @@ export type WorkbenchRoute =
       remoteConversationId?: string;
       remoteAgentId?: string;
       remoteProjectId?: string;
+      remoteView?: "projects";
       remoteInstanceId?: string;
       remoteCronRunId?: string;
       groupId?: string;
@@ -42,6 +43,7 @@ const fields = [
   "remoteConversationId",
   "remoteAgentId",
   "remoteProjectId",
+  "remoteView",
   "remoteInstanceId",
   "remoteCronRunId",
   "browserAgentId",
@@ -80,6 +82,7 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
               "remoteConversationId",
               "remoteAgentId",
               "remoteProjectId",
+              "remoteView",
               "remoteInstanceId",
               "remoteCronRunId",
               "groupId",
@@ -106,6 +109,8 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
       values.remoteProjectId,
       values.remoteCronRunId,
     ].filter(Boolean);
+    if (values.remoteView && (values.remoteView !== "projects" || !values.hostId || targets.length || values.groupId))
+      return undefined;
     if ((targets.length || values.groupId || values.remoteInstanceId) && !values.hostId) return undefined;
     if (
       targets.length > 1 ||

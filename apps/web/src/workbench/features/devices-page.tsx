@@ -12,6 +12,7 @@ import { Label } from "../components/ui/label";
 import { errorMessage } from "../client";
 import { DevicesClient, knownRejection } from "./devices/client";
 import { EnginePrograms } from "./engine-configurations/diagnostics";
+import { DirectWorkerForm } from "./devices/direct-form";
 import { HostForm } from "./devices/host-form";
 import { RemoteWorkspace } from "./devices/workspace";
 const ignorePause = (_value: boolean) => {};
@@ -61,13 +62,14 @@ export function DevicesPage({
     groupId?: string;
     nonce: number;
     openWorkspace?: boolean;
+    view?: "projects";
   };
 }) {
   const viewGeneration = useRef(0);
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [selected, setSelected] = useState<string>();
   const [installing, setInstalling] = useState(false);
-  const [register, setRegister] = useState(false),
+  const [register, setRegister] = useState<false | "direct" | "ssh">(false),
     [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [readingWorkspace, setReadingWorkspace] = useState(false);
   const [password, setPassword] = useState("");
@@ -137,7 +139,11 @@ export function DevicesPage({
           if (live) setWorkspaceOpen(true);
         } else {
           setWorkspaceOpen(false);
-          setNotice("请先显式连接此执行设备，再处理群成员执行与授权。");
+          setNotice(
+            requested.view === "projects"
+              ? "请先显式连接此执行设备，再查看项目。"
+              : "请先显式连接此执行设备，再处理群成员执行与授权。",
+          );
         }
       })
       .catch((failure) => {
@@ -260,11 +266,26 @@ export function DevicesPage({
           <Button
             type="button"
             variant="outline"
-            disabled={!writable || register}
+            disabled={!writable || !!register}
             onClick={() => {
               if (!allowLeave()) return;
               viewGeneration.current++;
-              setRegister(true);
+              setRegister("direct");
+              setInstalling(false);
+              setWorkspaceOpen(false);
+              setPassword("");
+            }}
+          >
+            连接已有 Worker
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!writable || !!register}
+            onClick={() => {
+              if (!allowLeave()) return;
+              viewGeneration.current++;
+              setRegister("ssh");
               setInstalling(false);
               setWorkspaceOpen(false);
               setPassword("");
@@ -323,7 +344,14 @@ export function DevicesPage({
               active={active}
               onClose={() => setInstalling(false)}
             />
-          ) : register ? (
+          ) : register === "direct" ? (
+            <DirectWorkerForm
+              client={client}
+              ready={writable}
+              onConnected={choose}
+              onCancel={() => setRegister(false)}
+            />
+          ) : register === "ssh" ? (
             <HostForm
               client={client}
               bridge={client.bridge}
@@ -336,9 +364,7 @@ export function DevicesPage({
               <header className="device-summary">
                 <div>
                   <h2>{host.name}</h2>
-                  <p>
-                    {host.username}@{host.hostname}:{host.port}
-                  </p>
+                  <p>{host.kind === "direct" ? host.apiOrigin : `${host.username}@${host.hostname}:${host.port}`}</p>
                 </div>
                 <Badge variant="outline">{phases[remote?.phase ?? "disconnected"]}</Badge>
                 <Button
@@ -390,7 +416,32 @@ export function DevicesPage({
                   }
                 />
               )}
-              {!workspaceOpen ? (
+              {!workspaceOpen && host.kind === "direct" && (
+                <DirectWorkerForm
+                  key={host.id}
+                  host={host}
+                  remote={remote}
+                  client={client}
+                  ready={writable}
+                  onConnected={() => {
+                    setNotice("业务连接已重新验证。");
+                    const target = client.getSnapshot().states[host.id]?.runtime;
+                    if (requested?.view === "projects" && target) {
+                      const generation = viewGeneration.current;
+                      void client
+                        .refresh({ hostId: host.id, instanceId: target.instanceId })
+                        .then(() => {
+                          if (generation === viewGeneration.current) setWorkspaceOpen(true);
+                        })
+                        .catch((error) => {
+                          if (generation === viewGeneration.current)
+                            setError(errorMessage(error, "无法读取设备项目。"));
+                        });
+                    }
+                  }}
+                />
+              )}
+              {!workspaceOpen && host.kind !== "direct" ? (
                 <div className="device-overview">
                   <dl>
                     <dt>API 地址</dt>
@@ -512,23 +563,25 @@ export function DevicesPage({
                   </section>
                 </div>
               ) : (
-                <>
-                  {!connected && (
-                    <div role="status" className="connection-banner">
-                      连接尚未确认或已断开。保留的记录仅供浏览，请返回“设备连接与记录”显式重新连接。不会自动重发消息。
-                    </div>
-                  )}
-                  {workspace ? null : (
-                    <div className="remote-empty">
-                      <h2>{connected ? "尚未读取此设备工作区" : "先连接此设备"}</h2>
-                      <p>
-                        {readingWorkspace
-                          ? "正在读取此设备的配置与会话…"
-                          : "返回设备连接页，核对远端服务后读取该设备的配置与会话。"}
-                      </p>
-                    </div>
-                  )}
-                </>
+                workspaceOpen && (
+                  <>
+                    {!connected && (
+                      <div role="status" className="connection-banner">
+                        连接尚未确认或已断开。保留的记录仅供浏览，请返回“设备连接与记录”显式重新连接。不会自动重发消息。
+                      </div>
+                    )}
+                    {workspace ? null : (
+                      <div className="remote-empty">
+                        <h2>{connected ? "尚未读取此设备工作区" : "先连接此设备"}</h2>
+                        <p>
+                          {readingWorkspace
+                            ? "正在读取此设备的配置与会话…"
+                            : "返回设备连接页，核对远端服务后读取该设备的配置与会话。"}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )
               )}
             </>
           ) : (
@@ -540,9 +593,7 @@ export function DevicesPage({
                 onChanged={onProgramsChanged}
               />
               <h2>连接你的执行设备</h2>
-              <p>
-                登记 SSH 主机与独立 API 地址，核对指纹后显式启动或连接服务。应用 API 直接连接，HTTPS 由用户反代提供。
-              </p>
+              <p>已有 Worker 可直接填写业务地址和连接凭据。</p>
               <p className="muted">远端需预先具备 Node、服务入口与执行引擎；应用不会自动安装。</p>
             </div>
           )}
@@ -552,7 +603,7 @@ export function DevicesPage({
               <div
                 className="remote-workspace-shell"
                 key={`${desktop.instanceId}:${hostId}:${value.target.instanceId}`}
-                hidden={register || !workspaceOpen || selected !== hostId}
+                hidden={!!register || !workspaceOpen || selected !== hostId}
               >
                 <RemoteWorkspace
                   client={client}

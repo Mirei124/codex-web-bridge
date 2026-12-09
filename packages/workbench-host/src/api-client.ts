@@ -362,6 +362,13 @@ export abstract class WorkbenchApiClient extends CronApiClient {
       body,
     );
   }
+  connectDirectRemoteHost(input: Parameters<DesktopBridge["connectDirectRemoteHost"]>[0]) {
+    return this.call<Awaited<ReturnType<DesktopBridge["connectDirectRemoteHost"]>>>(
+      "POST",
+      "/remote-hosts/direct",
+      input,
+    );
+  }
   remoteHosts(): ReturnType<DesktopBridge["remoteHosts"]> {
     return this.call("GET", "/remote-hosts");
   }

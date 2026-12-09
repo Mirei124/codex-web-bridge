@@ -1,3 +1,4 @@
+import type { DirectRemoteHost, SshRemoteHost } from "@cwb/runtime-core";
 import { nativeGroupSteering, sameGroupSteering } from "../groups/interactions.js";
 import { groupOutboxReply } from "./group-outbox-reply.js";
 import { isKnowledgeHistoryRequest, isKnowledgeHistoryRead } from "@cwb/runtime-core";
@@ -80,8 +81,8 @@ import {
   uuid,
   record,
   validHostInput,
+  directOrigin,
   type RemoteHostInput,
-  type RemoteHost,
   type RemoteRuntime,
   type RemoteState,
   type OperationInput,
@@ -89,7 +90,7 @@ import {
 
 interface Session {
   hostId: string;
-  ssh: SshConnection;
+  ssh?: SshConnection;
   runtime?: RemoteRuntime;
   apiOrigin: string;
   token?: string;
@@ -339,7 +340,7 @@ export class RemoteHostService {
       if (this.tasks.get(id) === task) this.tasks.delete(id);
     });
   }
-  private checkPassword(host: RemoteHost, password?: string) {
+  private checkPassword(host: SshRemoteHost, password?: string) {
     if (
       password !== undefined &&
       (host.authentication !== "password" ||
@@ -422,7 +423,7 @@ export class RemoteHostService {
     }
     return ssh;
   }
-  private makeSession(host: RemoteHost, password?: string): Session {
+  private makeSession(host: SshRemoteHost, password?: string): Session {
     this.checkPassword(host, password);
     const ssh = this.createSsh(host, password);
     const session: Session = {
@@ -460,34 +461,34 @@ export class RemoteHostService {
     session.password = undefined;
     session.secrets = [];
     try {
-      await session.ssh.disconnect();
+      await session.ssh?.disconnect();
     } catch {
       this.setState(id, { phase: "unknown", runtime: session.runtime, error: "无法确认 SSH 传输已释放。" });
       throw new RemoteError("SSH 传输释放未确认，请重新核对。", 502);
     }
     if (this.sessions.get(id) === session) this.sessions.delete(id);
   }
-  private async session(host: RemoteHost, password?: string) {
+  private async session(host: SshRemoteHost, password?: string) {
     const existing = this.sessions.get(host.id);
     if (existing) return existing;
     const session = this.makeSession(host, password);
     this.sessions.set(host.id, session);
     try {
-      await session.ssh.connect();
+      await session.ssh!.connect();
       return session;
     } catch {
       await this.closeSession(host.id).catch(() => {});
       throw new RemoteError("无法连接 SSH 或指纹校验失败；未执行远端生命周期命令。", 502);
     }
   }
-  private remoteCommand(host: RemoteHost, args: string[]) {
+  private remoteCommand(host: SshRemoteHost, args: string[]) {
     return host.launch
       ? { program: host.launch.executable, args }
       : { program: host.node, args: [host.serverEntry, ...args] };
   }
   private async cli(
     session: Session,
-    host: RemoteHost,
+    host: SshRemoteHost,
     operation: "start" | "status" | "stop",
     instanceId?: string,
   ): Promise<CliResult> {
@@ -515,7 +516,7 @@ export class RemoteHostService {
       ...(instanceId ? ["--instance-id", instanceId] : []),
     ];
     const command = this.remoteCommand(host, args);
-    const result = await session.ssh.execute(command.program, command.args, {
+    const result = await session.ssh!.execute(command.program, command.args, {
       timeoutMs: 25_000,
       maxOutputBytes: 65_536,
     });
@@ -618,12 +619,95 @@ export class RemoteHostService {
     )
       throw new RemoteError("远端 snapshot 协议不兼容。", 502);
     session.instanceBound = value.instanceId === session.runtime?.instanceId;
-    if (value.instanceId !== undefined && !session.instanceBound)
+    if ((value.instanceId !== undefined || !session.ssh) && !session.instanceBound)
       throw new RemoteError("远端 HTTP 与托管实例身份不一致。", 409);
     return redact(value, secrets);
   }
+  connectDirect(input: unknown) {
+    if (!record(input) || !uuid(input.hostId)) throw new RemoteError("设备登记 ID 无效。", 400);
+    const { hostId, name, token, confirmInstanceId } = input;
+    return this.run(hostId, false, async () => {
+      const stored = this.store.hosts().find(({ id }) => id === hostId);
+      if (stored && stored.kind !== "direct") throw new RemoteError("设备登记与此次连接不一致。", 409);
+      if (stored) this.setState(hostId, { phase: "connecting" });
+      await this.closeSession(hostId);
+      let candidateInstanceId: string | undefined;
+      try {
+        if (
+          Object.keys(input).some(
+            (key) => !["hostId", "name", "apiOrigin", "token", "confirmInstanceId"].includes(key),
+          ) ||
+          !directOrigin(input.apiOrigin) ||
+          typeof token !== "string" ||
+          !/^[A-Za-z0-9_-]{32,16384}$/.test(token) ||
+          (name !== undefined &&
+            (typeof name !== "string" || !name.trim() || name.length > 200 || /[\r\n\0]/.test(name))) ||
+          (confirmInstanceId !== undefined && !uuid(confirmInstanceId))
+        )
+          throw new RemoteError("请核对设备名称、业务地址和连接凭据格式。", 400);
+        const apiOrigin = canonicalServerOrigin(input.apiOrigin);
+        const session: Session = {
+          hostId,
+          apiOrigin,
+          token,
+          generation: randomUUID(),
+          secrets: [token],
+          unsubscribe() {},
+        };
+        const response = await fetch(apiOrigin + "/connection/identity", {
+          redirect: "error",
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (response.status === 401 || response.status === 403) {
+          await response.body?.cancel();
+          throw new RemoteError("业务凭据验证失败，请核对连接凭据。", 422);
+        }
+        const identity = await this.body(response);
+        if (
+          !record(identity) ||
+          identity.protocolVersion !== 1 ||
+          !uuid(identity.instanceId) ||
+          identity.role !== "worker"
+        )
+          throw new RemoteError("业务地址必须指向支持身份验证的 Worker。", 422);
+        if (
+          (confirmInstanceId !== undefined && confirmInstanceId !== identity.instanceId) ||
+          (stored && stored.instanceId !== identity.instanceId && confirmInstanceId === undefined)
+        ) {
+          candidateInstanceId = identity.instanceId;
+          throw new RemoteError("业务地址指向另一 Worker 实例，请核对并明确确认。", 409);
+        }
+        session.runtime = { role: "worker", instanceId: identity.instanceId, phase: "ready", healthy: true };
+        const snapshot = await this.fetchSnapshot(session);
+        if (!record(snapshot) || !snapshot.healthy || snapshot.closing)
+          throw new RemoteError("Worker 尚未就绪，请核对后重新连接。", 422);
+        const host: DirectRemoteHost = {
+          kind: "direct",
+          id: hostId,
+          name: stored?.name ?? (typeof name === "string" ? name.trim() : new URL(apiOrigin).hostname),
+          apiOrigin,
+          instanceId: identity.instanceId,
+          revision: 1,
+        };
+        this.store.saveDirect(host);
+        this.sessions.set(hostId, session);
+        return this.setState(hostId, {
+          phase: "connected",
+          runtime: session.runtime,
+          checkedAt: new Date().toISOString(),
+        });
+      } catch (error) {
+        const rejection =
+          error instanceof RemoteError ? error : new RemoteError("业务地址不可达，请修正后重新验证。", 422);
+        if (stored) this.setState(hostId, { phase: "unknown", error: rejection.message, candidateInstanceId });
+        throw rejection;
+      }
+    });
+  }
   connect(id: string, password?: string) {
     const host = this.store.host(id);
+    if (host.kind === "direct") throw new RemoteError("请输入当前 Worker 的业务连接凭据。", 400);
     return this.run(id, true, async () => {
       await this.closeSession(id);
       this.setState(id, { phase: "connecting" });
@@ -653,7 +737,7 @@ export class RemoteHostService {
           "--token-file",
           host.tokenFile,
         ]);
-        const token = await session.ssh.execute(command.program, command.args, {
+        const token = await session.ssh!.execute(command.program, command.args, {
           timeoutMs: 10_000,
           maxOutputBytes: 20_000,
         });
@@ -719,6 +803,7 @@ export class RemoteHostService {
       const session = this.sessions.get(id);
       if (!session || this.states.get(id)?.phase !== "connected") throw new RemoteError("请先连接远端服务。", 409);
       try {
+        if (host.kind === "direct") return { state: this.state(id), snapshot: await this.fetchSnapshot(session) };
         const result = await this.cli(session, host, "status");
         if (
           !result.ok ||
@@ -744,6 +829,7 @@ export class RemoteHostService {
   }
   async lifecycle(id: string, type: "start" | "stop", input: OperationInput) {
     const host = this.store.host(id);
+    if (host.kind === "direct") throw new RemoteError("独立 Worker 由所属设备管理。", 409);
     if (
       !uuid(input.operationId) ||
       input.expectedRevision !== host.revision ||
@@ -1997,7 +2083,7 @@ export class RemoteHostService {
         session.token = undefined;
         session.password = undefined;
         session.secrets = [];
-        session.ssh.destroyTransport();
+        session.ssh?.destroyTransport();
         this.sessions.delete(id);
         this.setState(id, {
           phase: "unknown",

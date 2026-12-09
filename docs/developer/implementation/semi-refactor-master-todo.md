@@ -101,3 +101,5 @@ Linux Wayfire 实机已验证：Agent 输入盾阻止物理点击；调整前隐
 - [x] B5.4：相关自动回归、Dashboard 交互与必要 Electron 原生验收、审查和清理完成后统一提交。实现者不得改本主清单。
 
 B5 独立验收进展：Dashboard 实际鼠标拖动功能栏 50→180→50，已移除展开/收起功能栏按钮；知识库/资源库侧栏宽度为0、主体紧邻功能栏。两会话真实分屏与独立草稿在功能页往返后保留；360px 功能页主体宽310，无导航独占空白。Electron 在当前 Wayfire HEADLESS-1 输出的实际合成画面中原生页原点为150,353，左侧仅50px功能栏，物理点击为trusted；切回会话侧栏260恢复且网页隐藏。最终弹层 active 补强已在 Electron/Dashboard 复验：打开工作台筛选 Modal 后通过正常历史导航返回资源库，sidebar=0/dialog=0；Electron 实际合成截图一致。两个测试 Electron 均正常确认退出，Wayfire stop errors[]；本批测试服务正常关闭，进程/四端口与凭据清理已独立核验，执行与取消均为0；模块统一提交。
+
+规格 20、59 的已有 Worker 直连登记、地址重验和项目设备选择已通过 Electron 双服务验收。SSH 安装流程另行验收。[实施与验证](2026-12-10-worker-registration.md)

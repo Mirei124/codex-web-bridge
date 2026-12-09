@@ -64,6 +64,7 @@ const bridge: DesktopBridgeWire = {
   remoteConversationStartReceipt: (input) => invoke("workbench:remote-conversation-start-receipt", input),
   moveRemoteConversationProject: (input) => invoke("workbench:move-remote-conversation-project", input),
   renameRemoteConversation: (input) => invoke("workbench:rename-remote-conversation", input),
+  connectDirectRemoteHost: (input) => invoke("workbench:connect-direct-remote-host", input),
   remoteHosts: () => invoke("workbench:remote-hosts"),
   previewRemoteHost: (input) => invoke("workbench:preview-remote-host", input),
   confirmRemoteHost: (input) => invoke("workbench:confirm-remote-host", input),

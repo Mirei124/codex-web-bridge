@@ -64,6 +64,7 @@ export function useRemoteWorkspaceModel({
     conversationId?: string;
     agentId?: string;
     projectId?: string;
+    view?: "projects";
     cronRunId?: string;
     groupName?: string;
     groupId?: string;
@@ -200,6 +201,7 @@ export function useRemoteWorkspaceModel({
       requested,
       requestedGroup.agentId,
       requestedGroup.projectId,
+      requestedGroup.view,
       requestedGroup.cronRunId,
       requestedGroup.nonce,
     ]);
@@ -215,6 +217,11 @@ export function useRemoteWorkspaceModel({
       setAgentId(requestedGroup.agentId);
       setConversationIdState(undefined);
       setPanelState("agent");
+      return;
+    }
+    if (requestedGroup.view === "projects") {
+      appliedRoute.current = key;
+      setPanelState("projects");
       return;
     }
     if (requestedGroup.projectId) {

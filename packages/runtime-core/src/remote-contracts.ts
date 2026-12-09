@@ -19,16 +19,33 @@ export type RemoteHostInput = RemoteHostBase &
     | { node: string; serverEntry: string; launch?: never }
     | { launch: { kind: "single-executable"; executable: string }; node?: never; serverEntry?: never }
   );
-export type RemoteHost = RemoteHostInput & { revision: 1; hostKeySha256: string };
+export type SshRemoteHost = RemoteHostInput & { kind?: never; revision: 1; hostKeySha256: string };
+export interface DirectRemoteHost {
+  kind: "direct";
+  id: string;
+  name: string;
+  apiOrigin: string;
+  instanceId: string;
+  revision: 1;
+}
+export interface DirectRemoteConnection {
+  hostId: string;
+  name?: string;
+  apiOrigin: string;
+  token: string;
+  confirmInstanceId?: string;
+}
+export type RemoteHost = SshRemoteHost | DirectRemoteHost;
 export interface RemoteRuntime {
   role: "worker";
   instanceId: string;
   phase: string;
   healthy: boolean;
-  cron: "running" | "suspended";
+  cron?: "running" | "suspended";
 }
 export interface RemoteState {
   review?: RemoteReview;
+  candidateInstanceId?: string;
   hostId: string;
   phase: "disconnected" | "connecting" | "connected" | "unknown" | "stopped";
   runtime?: RemoteRuntime;

@@ -12,6 +12,7 @@ import type { DesktopBridge, DesktopState, RuntimeSnapshot, RemoteTarget } from 
 import type {
   EngineConfigurationSummary,
   RemoteHost,
+  DirectRemoteConnection,
   RemoteState,
   RemoteMutationResult,
   RemoteOperation,
@@ -304,6 +305,17 @@ export class DevicesClient {
         operations: { ...this.value.operations, [hostId]: operations },
         mutations: { ...this.value.mutations, [hostId]: mutations },
       });
+    return state;
+  }
+  async connectDirect(input: DirectRemoteConnection) {
+    const { hostId } = input;
+    const state = await this.run(hostId, () => {
+      this.setState({ hostId, phase: "connecting" });
+      return this.bridge.connectDirectRemoteHost(input);
+    });
+    if (state.hostId !== hostId) throw Error("连接回执来自其他设备。");
+    this.setState(state);
+    await this.inventory();
     return state;
   }
   async connect(hostId: string, password?: string) {

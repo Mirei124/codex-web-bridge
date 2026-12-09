@@ -247,6 +247,9 @@ export function registerRemoteHandlers(
       throw Object.assign(Error("主 Server 连接已变化，探测结果已失效。"), { statusCode: 409 });
     return result;
   });
+  handle("workbench:connect-direct-remote-host", (value) =>
+    host.connectDirectRemoteHost(value as Parameters<typeof host.connectDirectRemoteHost>[0]),
+  );
   handle("workbench:remote-hosts", () => host.remoteHosts());
   handle("workbench:preview-remote-host", async (value) => {
     const generation = sourceGeneration;

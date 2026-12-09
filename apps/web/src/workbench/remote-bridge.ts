@@ -65,6 +65,7 @@ export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDeskt
     remoteProjectOperation: (...args) => unwrap(wire.remoteProjectOperation(...args)),
     createRemoteProject: (...args) => unwrap(wire.createRemoteProject(...args)),
     updateRemoteProject: (...args) => unwrap(wire.updateRemoteProject(...args)),
+    connectDirectRemoteHost: (...args) => unwrap(wire.connectDirectRemoteHost(...args)),
     remoteHosts: (...args) => unwrap(wire.remoteHosts(...args)),
     previewRemoteHost: (...args) => unwrap(wire.previewRemoteHost(...args)),
     confirmRemoteHost: (...args) => unwrap(wire.confirmRemoteHost(...args)),

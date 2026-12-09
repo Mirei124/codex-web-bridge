@@ -84,9 +84,29 @@ export function validHostInput(value: unknown): value is RemoteHostInput {
   );
 }
 export function validHost(value: unknown): value is RemoteHost {
-  if (!record(value) || value.revision !== 1 || !fingerprint(value.hostKeySha256)) return false;
+  if (!record(value) || value.revision !== 1) return false;
+  if (value.kind === "direct")
+    return (
+      Object.keys(value).sort().join(",") === "apiOrigin,id,instanceId,kind,name,revision" &&
+      uuid(value.id) &&
+      uuid(value.instanceId) &&
+      text(value.name, 200) &&
+      !!value.name.trim() &&
+      directOrigin(value.apiOrigin)
+    );
+  if (!fingerprint(value.hostKeySha256)) return false;
   const { revision: _revision, hostKeySha256: _fingerprint, ...input } = value;
   return validHostInput(input);
+}
+
+export function directOrigin(value: unknown): value is string {
+  if (!text(value, 4096)) return false;
+  try {
+    canonicalServerOrigin(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export interface OperationInput {

@@ -52,6 +52,7 @@ export const workbenchOperations = {
   remoteConversationStartReceipt: "remote-conversation-start-receipt",
   moveRemoteConversationProject: "move-remote-conversation-project",
   renameRemoteConversation: "rename-remote-conversation",
+  connectDirectRemoteHost: "connect-direct-remote-host",
   remoteHosts: "remote-hosts",
   previewRemoteHost: "preview-remote-host",
   confirmRemoteHost: "confirm-remote-host",

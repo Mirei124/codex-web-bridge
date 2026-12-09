@@ -1,4 +1,4 @@
-import type { RemoteMutation, RemoteResultRef, RemoteReview } from "@cwb/runtime-core";
+import type { DirectRemoteHost, RemoteMutation, RemoteResultRef, RemoteReview } from "@cwb/runtime-core";
 import { isDeepStrictEqual } from "node:util";
 import { PrivateResourceFile } from "../resources/private-file.js";
 import {
@@ -115,6 +115,18 @@ export class RemoteHostStore {
     document.hosts.push(host);
     this.file.save(document, hash);
     return host;
+  }
+  saveDirect(host: DirectRemoteHost) {
+    const { document, hash } = this.load();
+    const index = document.hosts.findIndex((value) => value.id === host.id);
+    if (!validHost(host) || (index !== -1 && document.hosts[index]?.kind !== "direct"))
+      throw new RemoteError("设备配置与已登记设备不一致。", 409);
+    if (index < 0) document.hosts.push(host);
+    else {
+      if (isDeepStrictEqual(document.hosts[index], host)) return;
+      document.hosts[index] = host;
+    }
+    this.file.save(document, hash);
   }
   operations(hostId: string) {
     this.host(hostId);

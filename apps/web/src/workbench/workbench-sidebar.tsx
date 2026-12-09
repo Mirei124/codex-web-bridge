@@ -1,6 +1,6 @@
 import { ConversationStatusLabels, conversationStatus, pendingConversationIds } from "./navigation/conversation-status";
 import { ConversationIntentArchives } from "./features/conversation/intent-status";
-import { useId } from "react";
+import { useId, useSyncExternalStore } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
 import Input from "@douyinfe/semi-ui/lib/es/input";
 import { NavigationFilterSummary } from "./navigation/filter-summary";
@@ -44,7 +44,8 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
     navigationScope,
   } = shell;
   const pendingIds = pendingConversationIds(snapshot?.pending ?? [], snapshot?.executions ?? []);
-  const { projectClient, browserClient } = useWorkbenchClients();
+  const { projectClient, browserClient, devicesClient } = useWorkbenchClients();
+  const { hosts } = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
   const prefix = useId();
   const status =
     desktop.status === "starting"
@@ -131,6 +132,24 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             >
               刷新项目
             </Button>
+          </div>
+          <div className="field">
+            <label htmlFor={prefix + "-project-device"}>项目设备</label>
+            <select
+              id={prefix + "-project-device"}
+              value=""
+              onChange={(event) => {
+                const host = hosts.find(({ id }) => id === event.target.value);
+                if (host) navigate({ kind: "devices", hostId: host.id, remoteView: "projects" });
+              }}
+            >
+              <option value="">{scopeLabel}</option>
+              {hosts.map((host) => (
+                <option key={host.id} value={host.id}>
+                  {host.name}
+                </option>
+              ))}
+            </select>
           </div>
           <Button
             htmlType="button"
