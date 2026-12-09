@@ -914,6 +914,31 @@ it("searches, reads and conflict-saves a nested Markdown file through the primar
   expect(await readFile(name, "utf8")).toBe("# 合并结果");
 });
 
+it("passes knowledge references to the exact Worker and reads current history from that device", async () => {
+  const f = await setup();
+  const listing = await f.manager.runtimeKnowledgeList(f.hostId, f.instanceId);
+  const id = "操作 手册/版本.二";
+  await mkdir(join(listing.root, "操作 手册"), { recursive: true });
+  await writeFile(join(listing.root, `${id}.md`), "# first");
+  f.service.createAgent({ id: "a", engine: "codex" });
+  configureFixtureAgent(f.service, "a");
+  f.service.createConversation({ id: "c", agentId: "a", cwd: f.directory });
+  f.service.setAgentPaused("a", true);
+  const requestId = randomUUID();
+  const result = await f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "sendMessage", {
+    execution: { id: requestId, conversationId: "c", input: "", knowledgeReferences: [`${id}.md`] },
+  });
+  expect(result.operation.state).toBe("accepted");
+  expect(f.store.execution(requestId)).toMatchObject({
+    status: "queued",
+    input: "",
+    knowledgeReferences: [`${id}.md`],
+  });
+  await writeFile(join(listing.root, `${id}.md`), "# latest on Worker");
+  expect((await f.manager.runtimeKnowledgeDocument(f.hostId, f.instanceId, id)).text).toBe("# latest on Worker");
+  expect(f.manager.runtimeOperations(f.hostId, f.instanceId)[0]).not.toHaveProperty("input");
+});
+
 it("keeps trusted library/knowledge/file content exact, isolates Skill grants and journals no bodies", async () => {
   const f = await setup("word"),
     { manager, hostId, instanceId } = f;

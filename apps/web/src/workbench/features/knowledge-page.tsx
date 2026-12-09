@@ -1,21 +1,29 @@
 import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useId, useRef, useSyncExternalStore } from "react";
-import { firstKnowledgeMatch, knowledgeFolder } from "@cwb/runtime-core";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { firstKnowledgeMatch, knowledgeFolder, type Conversation } from "@cwb/runtime-core";
 import "./knowledge/knowledge.css";
+import { ConversationReferenceChoice } from "./path-references/tree-choice";
 import { MarkdownContent } from "../components/markdown-content";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
 import { KnowledgeClient, type KnowledgeDraft } from "./knowledge/client";
+export interface KnowledgeReferenceTargets {
+  conversations: readonly Conversation[];
+  add(conversationId: string, path: string): boolean;
+  open(conversationId: string): void;
+}
 export function KnowledgePage({
   client,
   ready,
   onServiceCheck,
   deviceLabel,
   headingLevel = 1,
+  referenceTargets,
 }: {
   deviceLabel?: string;
+  referenceTargets?: KnowledgeReferenceTargets;
   headingLevel?: 1 | 2;
   client: KnowledgeClient;
   ready: boolean;
@@ -212,6 +220,7 @@ export function KnowledgePage({
               headingLevel={headingLevel === 1 ? 2 : 3}
               loading={state.loadingDocument}
               match={state.match?.id === draft.id ? state.match : undefined}
+              referenceTargets={ready ? referenceTargets : undefined}
               onServiceCheck={onServiceCheck}
             />
           ) : (
@@ -269,6 +278,7 @@ function KnowledgeEditor({
   ready,
   loading,
   match,
+  referenceTargets,
   onServiceCheck,
   headingLevel = 2,
 }: {
@@ -278,12 +288,14 @@ function KnowledgeEditor({
   ready: boolean;
   loading: boolean;
   match?: { query: string };
+  referenceTargets?: KnowledgeReferenceTargets;
   onServiceCheck: () => void;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const dirty = !draft.base || draft.text !== draft.base.text;
   const markdownId = useId();
   const latestId = useId();
+  const [choosingReference, chooseReference] = useState(false);
   const preview = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const text = draft.mode === "read" ? (draft.latest?.text ?? draft.base?.text ?? draft.text) : draft.text;
@@ -335,6 +347,26 @@ function KnowledgeEditor({
           </Button>
         </div>
       </header>
+      {draft.base &&
+        draft.mode === "read" &&
+        referenceTargets &&
+        (choosingReference ? (
+          <ConversationReferenceChoice
+            label="添加知识库引用"
+            detail={`${draft.id}.md`}
+            candidates={referenceTargets.conversations}
+            add={(id) => referenceTargets.add(id, `${draft.id}.md`)}
+            close={() => chooseReference(false)}
+            added={(target) => {
+              chooseReference(false);
+              referenceTargets.open(target.id);
+            }}
+          />
+        ) : (
+          <Button type="button" variant="outline" size="sm" onClick={() => chooseReference(true)}>
+            引用到会话
+          </Button>
+        ))}
       {draft.base && (
         <p className="knowledge-source">
           来源：<span>{draft.base.path}</span>

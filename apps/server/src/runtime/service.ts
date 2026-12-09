@@ -1,4 +1,4 @@
-import type { ConversationMessageInput } from "@cwb/runtime-core";
+import { validKnowledgeReferences, type ConversationMessageInput } from "@cwb/runtime-core";
 import { ConversationImages } from "./conversation-images/service.js";
 import { isConversationProjectInput, type ConversationProjectInput } from "@cwb/runtime-core";
 import { browserReturnInstruction } from "@cwb/runtime-core";
@@ -1629,6 +1629,10 @@ export class RuntimeService {
       throw new RuntimeServiceError("群专用会话只接受群消息投递。", 409);
     const conversation = this.store.conversations().find((value) => value.id === request.conversationId);
     if (!conversation) throw new RuntimeServiceError("Conversation does not exist", 404);
+    if (request.knowledgeReferences !== undefined && !validKnowledgeReferences(request.knowledgeReferences))
+      throw new RuntimeServiceError("知识库引用格式无效。", 400);
+    if (!request.input.trim() && !request.images?.length && !request.knowledgeReferences?.length)
+      throw new RuntimeServiceError("请填写消息或添加引用。", 400);
     this.conversationImages.validate(request);
     this.agentConfiguration(conversation.agentId);
     if (this.store.hasUnknown(conversation.agentId))
@@ -2010,6 +2014,7 @@ export class RuntimeService {
         browserTools: this.browserTools,
         browsers: this.browsers,
         titles: this.titles,
+        knowledge: this.knowledge,
         engineConfigurations: this.engineConfigurations,
         assertHealthy: () => this.assertHealthy(),
         executionConfiguration: (id) => this.executionConfiguration(id),

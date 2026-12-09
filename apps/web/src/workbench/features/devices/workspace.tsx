@@ -525,6 +525,18 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         ready={canWrite && !busy}
         deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
         onClose={() => setPanel("conversation")}
+        referenceTargets={
+          canWrite && !busy
+            ? {
+                conversations: workspace.snapshot.conversations,
+                add: (id, path) => quickAdapter.quick.addKnowledgeReference(quickAdapter.draftInstanceId, id, path),
+                open: (id) => {
+                  setConversationId(id);
+                  setPanel("conversation");
+                },
+              }
+            : undefined
+        }
       />
       <RemoteResources
         documents={agentDocumentsAdapter.documents}

@@ -1,3 +1,4 @@
+import type { ReadKnowledgeReference } from "../knowledge/conversation-references";
 import { type ReadConversationImage } from "../conversation-images/view";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ConversationReading, StoredExecution, StoredSteering } from "@cwb/runtime-core";
@@ -33,6 +34,7 @@ export function ConversationTranscript({
   steering,
   quote,
   readImage,
+  readKnowledge,
   recoverImage,
   children,
   reading,
@@ -46,6 +48,7 @@ export function ConversationTranscript({
   steering: readonly StoredSteering[];
   quote(text: string): void;
   readImage?: ReadConversationImage;
+  readKnowledge?: ReadKnowledgeReference;
   recoverImage?(execution: StoredExecution): void;
   children?: ReactNode;
   reading?: ConversationReading;
@@ -165,6 +168,7 @@ export function ConversationTranscript({
               steering={steering}
               quote={quote}
               readImage={active ? readImage : undefined}
+              readKnowledge={active ? readKnowledge : undefined}
               recoverImage={recoverImage}
             />
           ))}

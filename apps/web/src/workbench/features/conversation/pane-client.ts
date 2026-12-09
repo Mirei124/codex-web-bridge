@@ -1,4 +1,4 @@
-import { sameConversationImages } from "@cwb/runtime-core";
+import { sameConversationImages, sameKnowledgeReferences } from "@cwb/runtime-core";
 import { imageDescriptor, imageFileData, type DraftImage, type UploadDraftImage } from "../conversation-images/draft";
 import { messageWithReferences, type PathReference } from "../path-references/paths";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -15,6 +15,7 @@ export type PaneIntent =
 export interface PaneDraft {
   text: string;
   references?: readonly PathReference[];
+  knowledgeReferences?: readonly string[];
   images?: readonly DraftImage[];
   revision: number;
 }
@@ -97,7 +98,12 @@ export class ConversationPaneClient extends IntentStore<PaneState> {
         : this.steeringMatches(result as StoredSteering, intent);
     if (
       !matches ||
-      (intent.kind === "send" && !sameConversationImages((result as StoredExecution).images, intent.request.images)) ||
+      (intent.kind === "send" &&
+        (!sameConversationImages((result as StoredExecution).images, intent.request.images) ||
+          !sameKnowledgeReferences(
+            (result as StoredExecution).knowledgeReferences,
+            intent.request.knowledgeReferences,
+          ))) ||
       (readback && result.input !== intent.request.input)
     ) {
       this.update({ busy: false, error: "读取记录无法证明原消息意图，可能包含脱敏内容；保留待核对，不会重新提交。" });
@@ -122,8 +128,12 @@ export class ConversationPaneClient extends IntentStore<PaneState> {
     const draft = this.draft.read();
     const input = messageWithReferences(draft.text, draft.references);
     const draftImages = draft.images ?? [];
-    if (!input.trim() && !draftImages.length) return;
-    if (input.length > 1_000_000 || (kind === "steer" && (!target || draftImages.length))) {
+    const knowledgeReferences = draft.knowledgeReferences ?? [];
+    if (!input.trim() && !draftImages.length && !knowledgeReferences.length) return;
+    if (
+      input.length > 1_000_000 ||
+      (kind === "steer" && (!target || draftImages.length || knowledgeReferences.length))
+    ) {
       this.update({ error: "消息、图片或追加目标无效，尚未提交。" });
       return;
     }
@@ -160,7 +170,11 @@ export class ConversationPaneClient extends IntentStore<PaneState> {
       kind === "send"
         ? {
             kind,
-            request: { ...base, ...(draftImages.length ? { images: draftImages.map(imageDescriptor) } : {}) },
+            request: {
+              ...base,
+              ...(draftImages.length ? { images: draftImages.map(imageDescriptor) } : {}),
+              ...(knowledgeReferences.length ? { knowledgeReferences: [...knowledgeReferences] } : {}),
+            },
             draftRevision: draft.revision,
           }
         : { kind, request: { ...base, ...target! }, draftRevision: draft.revision };

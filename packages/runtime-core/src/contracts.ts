@@ -98,6 +98,7 @@ export interface Execution {
   readonly conversationId: string;
   readonly agentId: string;
   readonly input: string;
+  readonly knowledgeReferences?: readonly string[];
   readonly images?: readonly import("./conversation-images.js").ConversationImage[];
   readonly configurationConflict?: "unsupported-images";
   readonly status: ExecutionStatus;

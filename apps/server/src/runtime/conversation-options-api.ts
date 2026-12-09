@@ -1,6 +1,8 @@
 import {
+  conversationMessageFields,
   validFirstConversationImages,
   validConversationImages,
+  validKnowledgeReferences,
   type ConversationMessageInput,
 } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
@@ -138,16 +140,26 @@ export function registerConversationOptionsApi(app: FastifyInstance, service: Ru
           !request.body ||
           typeof request.body !== "object" ||
           Array.isArray(request.body) ||
-          Object.keys(request.body).some((key) => !["id", "conversationId", "input", "images"].includes(key)) ||
-          (request.body.images !== undefined && !validConversationImages(request.body.images))
+          Object.keys(request.body).some((key) => !conversationMessageFields.includes(key)) ||
+          (request.body.images !== undefined && !validConversationImages(request.body.images)) ||
+          (request.body.knowledgeReferences !== undefined &&
+            !validKnowledgeReferences(request.body.knowledgeReferences))
         )
-          return reply.code(400).send({ message: "Message accepts only identity, text and scoped image references" });
+          return reply
+            .code(400)
+            .send({ message: "Message accepts only identity, text, and scoped image or knowledge references" });
       },
       schema: {
-        body: objectBody({ id, conversationId: id, input: { ...text, minLength: 0 }, images: { type: "array" } }, [
-          "conversationId",
-          "input",
-        ]),
+        body: objectBody(
+          {
+            id,
+            conversationId: id,
+            input: { ...text, minLength: 0 },
+            images: { type: "array" },
+            knowledgeReferences: { type: "array" },
+          },
+          ["conversationId", "input"],
+        ),
       },
     },
     async (request, reply) => {

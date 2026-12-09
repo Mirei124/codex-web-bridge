@@ -1,5 +1,5 @@
 import { draftImageKey, imageFileData, type DraftImage } from "../conversation-images/draft";
-import { conversationImageCountLimit, sameConversationImages } from "@cwb/runtime-core";
+import { conversationImageCountLimit, sameConversationImages, validKnowledgeReferences } from "@cwb/runtime-core";
 import type { PathReference } from "../path-references/paths";
 import {
   sameInitialExecutionPreferences,
@@ -54,6 +54,7 @@ interface State {
   drafts: ReadonlyMap<string, QuickDraft>;
   confirmed: ReadonlyMap<string, ConfirmedStart>;
   messages: ReadonlyMap<string, string>;
+  knowledgeReferences: ReadonlyMap<string, readonly string[]>;
   references: ReadonlyMap<string, readonly PathReference[]>;
   images: ReadonlyMap<string, readonly DraftImage[]>;
   archived: readonly { instanceId: string; draft: QuickDraft }[];
@@ -63,6 +64,7 @@ const initialState = (): State => ({
   confirmed: new Map(),
   messages: new Map(),
   references: new Map(),
+  knowledgeReferences: new Map(),
   images: new Map(),
   archived: [],
 });
@@ -304,7 +306,12 @@ export class QuickConversationClient extends IntentStore<State> {
   sourceDraftCount(instanceId: string) {
     const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
     if (!source) return 0;
-    const ids = new Set([...source.messages.keys(), ...source.references.keys(), ...source.images.keys()]);
+    const ids = new Set([
+      ...source.messages.keys(),
+      ...source.references.keys(),
+      ...source.images.keys(),
+      ...source.knowledgeReferences.keys(),
+    ]);
     const existing = [...ids].filter((id) => this.hasSourceDraft(instanceId, id)).length;
     const first = [...source.drafts.values()].filter(
       (draft) => !draft.originKey && !draft.receipt && (draft.text.trim() || draft.images?.length),
@@ -313,7 +320,7 @@ export class QuickConversationClient extends IntentStore<State> {
   }
   hasSourceDraft(instanceId: string, conversationId: string) {
     const draft = this.messageDraft(instanceId, conversationId);
-    return !!(draft.text.trim() || draft.references.length || draft.images.length);
+    return !!(draft.text.trim() || draft.references.length || draft.images.length || draft.knowledgeReferences.length);
   }
   messageDraft(instanceId: string, conversationId: string) {
     const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
@@ -321,6 +328,7 @@ export class QuickConversationClient extends IntentStore<State> {
       text: source?.messages.get(conversationId) ?? "",
       references: source?.references.get(conversationId) ?? [],
       images: source?.images.get(conversationId) ?? [],
+      knowledgeReferences: source?.knowledgeReferences.get(conversationId) ?? [],
       revision: this.messageRevisions.get(instanceId)?.get(conversationId) ?? 0,
     };
   }
@@ -330,6 +338,7 @@ export class QuickConversationClient extends IntentStore<State> {
     text: string,
     references: readonly PathReference[],
     images = this.messageDraft(instanceId, conversationId).images,
+    knowledgeReferences = this.messageDraft(instanceId, conversationId).knowledgeReferences,
   ) {
     const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
     if (!source) return false;
@@ -340,6 +349,7 @@ export class QuickConversationClient extends IntentStore<State> {
       messages: new Map(source.messages).set(conversationId, text),
       references: new Map(source.references).set(conversationId, references),
       images: new Map(source.images).set(conversationId, images),
+      knowledgeReferences: new Map(source.knowledgeReferences).set(conversationId, knowledgeReferences),
     };
     if (instanceId === this.instance) this.update(patch);
     else this.scopes.set(instanceId, { ...source, ...patch });
@@ -369,9 +379,29 @@ export class QuickConversationClient extends IntentStore<State> {
       references.filter((value) => value.path !== path),
     );
   }
+  addKnowledgeReference(instanceId: string, conversationId: string, path: string) {
+    const draft = this.messageDraft(instanceId, conversationId);
+    if (draft.knowledgeReferences.includes(path)) return true;
+    const next = [...draft.knowledgeReferences, path];
+    return (
+      validKnowledgeReferences(next) &&
+      this.editSourceDraft(instanceId, conversationId, draft.text, draft.references, draft.images, next)
+    );
+  }
+  removeKnowledgeReference(instanceId: string, conversationId: string, path: string) {
+    const draft = this.messageDraft(instanceId, conversationId);
+    return this.editSourceDraft(
+      instanceId,
+      conversationId,
+      draft.text,
+      draft.references,
+      draft.images,
+      draft.knowledgeReferences.filter((value) => value !== path),
+    );
+  }
   clearSourceMessage(instanceId: string, conversationId: string, revision?: number) {
     if (revision !== undefined && this.messageDraft(instanceId, conversationId).revision !== revision) return false;
-    return this.editSourceDraft(instanceId, conversationId, "", [], []);
+    return this.editSourceDraft(instanceId, conversationId, "", [], [], []);
   }
   restoreSourceImages(
     instanceId: string,
@@ -379,9 +409,10 @@ export class QuickConversationClient extends IntentStore<State> {
     revision: number,
     text: string,
     images: readonly DraftImage[],
+    knowledgeReferences: readonly string[] = [],
   ) {
     if (this.messageDraft(instanceId, conversationId).revision !== revision) return false;
-    return this.editSourceDraft(instanceId, conversationId, text, [], images);
+    return this.editSourceDraft(instanceId, conversationId, text, [], images, knowledgeReferences);
   }
   addSourceImages(instanceId: string, conversationId: string, additions: readonly DraftImage[]) {
     const { text, references, images } = this.messageDraft(instanceId, conversationId);

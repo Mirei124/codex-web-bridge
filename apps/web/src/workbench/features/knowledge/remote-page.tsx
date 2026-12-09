@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Button } from "../../components/ui/button";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
-import { KnowledgePage } from "../knowledge-page";
+import { KnowledgePage, type KnowledgeReferenceTargets } from "../knowledge-page";
 import { RemoteKnowledgeAdapter } from "./remote";
 export function RemoteKnowledge({
   devices,
@@ -12,6 +12,7 @@ export function RemoteKnowledge({
   ready,
   deviceLabel,
   onClose,
+  referenceTargets,
 }: {
   devices: DevicesClient;
   workspace: DeviceWorkspace;
@@ -21,6 +22,7 @@ export function RemoteKnowledge({
   ready: boolean;
   deviceLabel: string;
   onClose(): void;
+  referenceTargets?: KnowledgeReferenceTargets;
 }) {
   const adapter = useMemo(
     () => new RemoteKnowledgeAdapter(devices, workspace.target),
@@ -36,6 +38,7 @@ export function RemoteKnowledge({
         client={adapter.knowledge}
         ready={ready}
         headingLevel={2}
+        referenceTargets={referenceTargets}
         deviceLabel={deviceLabel}
         onServiceCheck={() => {}}
       />

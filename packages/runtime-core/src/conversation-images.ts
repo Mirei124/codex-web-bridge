@@ -17,10 +17,13 @@ export interface ConversationImageUpload {
   readonly firstMessage?: FirstImageTarget;
 }
 
+export const conversationMessageFields = ["id", "conversationId", "input", "images", "knowledgeReferences"];
+
 export interface ConversationMessageInput {
   readonly id: string;
   readonly conversationId: string;
   readonly input: string;
+  readonly knowledgeReferences?: readonly string[];
   readonly images?: readonly ConversationImage[];
 }
 

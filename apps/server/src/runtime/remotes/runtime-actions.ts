@@ -1,4 +1,10 @@
-import { sameConversationImages, validConversationImages, validFirstConversationImages } from "@cwb/runtime-core";
+import {
+  conversationMessageFields,
+  sameConversationImages,
+  validConversationImages,
+  validFirstConversationImages,
+  validKnowledgeReferences,
+} from "@cwb/runtime-core";
 import { isConversationProjectInput } from "@cwb/runtime-core";
 import {
   fixedConversationDirectoryMessage,
@@ -252,7 +258,7 @@ export function nativeAction(
       throw new RemoteError(fixedConversationDirectoryMessage, 409);
     case "sendMessage": {
       const outer = object(input, ["execution"]),
-        value = object(outer.execution, ["id", "conversationId", "input", "images"]);
+        value = object(outer.execution, conversationMessageFields);
       return { path: "/executions", body: value, target: needId(value.id) };
     }
     case "cancelExecution":
@@ -368,6 +374,7 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
   return (
     id(value.conversationId) &&
     (value.images === undefined || validConversationImages(value.images)) &&
+    (value.knowledgeReferences === undefined || validKnowledgeReferences(value.knowledgeReferences)) &&
     [
       "queued",
       "running",

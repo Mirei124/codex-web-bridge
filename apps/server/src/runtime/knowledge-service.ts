@@ -58,6 +58,9 @@ export class KnowledgeService {
     }
     return result;
   }
+  readSavedText(id: string): string {
+    return this.files.read(id).text;
+  }
   read(id: string): KnowledgeDocument {
     this.validateId(id);
     let document: KnowledgeDocument;

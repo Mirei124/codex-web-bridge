@@ -188,3 +188,19 @@ it("retains a later path edit when an acknowledgement proves the original refere
   expect(f.quick.messageDraft("a", "c").references).toEqual([later]);
   expect(f.client.getState().pending).toBeUndefined();
 });
+
+it("includes knowledge, path and image references in one immutable ordinary send", async () => {
+  const f = setup();
+  f.quick.addKnowledgeReference("a", "c", "中文 路径/操作.说明.md");
+  f.quick.addSourceReference("a", "c", { kind: "file", path: "/original path" });
+  f.quick.addSourceImages("a", "c", [{ kind: "workspace", path: "screenshot.png" }]);
+  await f.client.submit("send");
+  expect(f.transport.send).toHaveBeenCalledWith(
+    expect.objectContaining({
+      input: expect.stringContaining("/original path"),
+      knowledgeReferences: ["中文 路径/操作.说明.md"],
+      images: [{ kind: "workspace", path: "screenshot.png" }],
+    }),
+  );
+  expect(f.quick.messageDraft("a", "c").knowledgeReferences).toEqual([]);
+});

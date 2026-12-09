@@ -5,6 +5,8 @@ import {
   type NativeAdapter,
   type RuntimeEventEnvelope,
 } from "@cwb/runtime-core";
+import { withKnowledgeReferences } from "./knowledge-execution.js";
+import type { KnowledgeService } from "./knowledge-service.js";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import type { ResourceService } from "./resources/service.js";
 import type { GroupTools } from "./groups/tools.js";
@@ -25,6 +27,7 @@ interface ExecutionContext {
   browserTools: BrowserTools;
   browsers: BrowserService;
   titles: ConversationTitles;
+  knowledge: KnowledgeService;
   engineConfigurations: EngineConfigurationService;
   assertHealthy(): void;
   executionConfiguration(id: string): EngineConfiguration;
@@ -115,6 +118,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
   try {
     handle = adapter.start({
       ...request,
+      execution: withKnowledgeReferences(request.execution, context.knowledge),
       emitOutput: (text) => {
         const safe = output.push(text);
         if (safe) {

@@ -163,6 +163,14 @@ export function PrimaryConversationPane({
             ready && active ? readImage : undefined,
             (execution) => conversationPanes.runPrimary(instanceId, () => bridge.cancelExecution(execution.id)),
           )}
+          knowledgeReferences={{
+            values: quickClient.messageDraft(instanceId, conversation.id).knowledgeReferences,
+            remove: (path) => quickClient.removeKnowledgeReference(instanceId, conversation.id, path),
+            read:
+              ready && active
+                ? (path) => conversationPanes.runPrimary(instanceId, () => bridge.knowledgeDocument(path.slice(0, -3)))
+                : undefined,
+          }}
           pathReferences={{
             search: ready && active ? searchPaths : undefined,
             values: quickClient.messageDraft(instanceId, conversation.id).references,

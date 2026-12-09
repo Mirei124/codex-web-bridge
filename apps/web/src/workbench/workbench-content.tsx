@@ -360,7 +360,19 @@ export function WorkbenchContent({
           onConversation={openConversation}
         />
       ) : mode === "knowledge" ? (
-        <KnowledgePage ready={ready} onServiceCheck={() => void refresh()} />
+        <KnowledgePage
+          ready={ready}
+          onServiceCheck={() => void refresh()}
+          referenceTargets={
+            ready && desktop.instanceId && snapshot
+              ? {
+                  conversations: snapshot.conversations,
+                  add: (id, path) => quickClient.addKnowledgeReference(desktop.instanceId!, id, path),
+                  open: (id) => navigate({ kind: "conversation", conversationId: id }),
+                }
+              : undefined
+          }
+        />
       ) : mode === "resources" ? (
         <ResourcesPage
           ready={ready}

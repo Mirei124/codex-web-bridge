@@ -1,3 +1,4 @@
+import { HistoricalKnowledgeReferences, type ReadKnowledgeReference } from "../knowledge/conversation-references";
 import { Button } from "../../components/ui/button";
 import { HistoricalImages, type ReadConversationImage } from "../conversation-images/view";
 import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
@@ -19,6 +20,7 @@ export function ConversationExchange({
   steering,
   quote,
   readImage,
+  readKnowledge,
   recoverImage,
 }: {
   execution: StoredExecution;
@@ -26,6 +28,7 @@ export function ConversationExchange({
   steering: readonly StoredSteering[];
   quote(text: string): void;
   readImage?: ReadConversationImage;
+  readKnowledge?: ReadKnowledgeReference;
   recoverImage?(execution: StoredExecution): void;
 }) {
   const label = `第${round + 1}轮`;
@@ -43,6 +46,9 @@ export function ConversationExchange({
         {system && <span className="conversation-system-label">系统通知</span>}
         <div className="conversation-message-text">{system ? "人工接管已完成，继续原任务" : execution.input}</div>
         <HistoricalImages execution={execution} read={readImage} />
+        {!!execution.knowledgeReferences?.length && (
+          <HistoricalKnowledgeReferences paths={execution.knowledgeReferences} read={readKnowledge} />
+        )}
         {recoverImage &&
           execution.status === "cancelled" &&
           execution.attempts === 0 &&

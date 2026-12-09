@@ -3,10 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { EngineStartRequest } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { configureFixtureAgent } from "./engine-configuration/test-fixture.js";
 import { RuntimeService } from "./service.js";
 import { buildRuntimeApi } from "./api.js";
+import { withKnowledgeReferences } from "./knowledge-execution.js";
 import { KnowledgeFiles } from "./knowledge-files.js";
 import { contentHash } from "./markdown-files.js";
 const closes: Array<() => Promise<void>> = [];
@@ -18,7 +20,10 @@ async function setup() {
     path = join(directory, "runtime.sqlite"),
     root = join(directory, "knowledge");
   const store = new RuntimeStorage(path),
-    starts = vi.fn(() => ({ completion: Promise.resolve({ output: "ok" }), cancel: async () => {} }));
+    starts = vi.fn((_request: EngineStartRequest) => ({
+      completion: Promise.resolve({ output: "ok" }),
+      cancel: async () => {},
+    }));
   const service = new RuntimeService({
     store,
     executable: process.execPath,
@@ -49,6 +54,31 @@ async function setup() {
   const get = (url: string) => app.inject({ method: "GET", url, headers });
   return { service, store, starts, app, post, get, root, path, directory };
 }
+it("bounds referenced content without splitting a character and describes the omitted portions", () => {
+  const path = "说明.md";
+  const document = "x".repeat(127_999) + "😀末";
+  const request = {
+    id: "e",
+    agentId: "a",
+    conversationId: "c",
+    attempts: 1,
+    status: "running" as const,
+    input: "用户任务",
+    knowledgeReferences: [path, "其余.md"],
+  };
+  const rendered = withKnowledgeReferences(request, {
+    readSavedText: (id) => (id === "说明" ? document : "后续"),
+  });
+  const rows = JSON.parse(rendered.input.split("\n\n").at(-1)!);
+  expect(rows).toEqual([
+    { path, text: "x".repeat(127_999), omitted: 3, total: 128_002 },
+    { path: "其余.md", text: "后", omitted: 1, total: 2 },
+  ]);
+  expect(request.input).toBe("用户任务");
+  expect(
+    withKnowledgeReferences({ ...request, knowledgeReferences: undefined }, { readSavedText: vi.fn() }).input,
+  ).toBe("用户任务");
+});
 describe("device-global knowledge", () => {
   it("creates idempotently, searches literal body/title case-insensitively and paginates", async () => {
     const { post, get } = await setup();
@@ -131,6 +161,49 @@ describe("device-global knowledge", () => {
     );
     expect(await readFile(created.path, "utf8")).toBe("# saved");
     expect(store.knowledgeWrites().every((item) => !("text" in item))).toBe(true);
+  });
+  it("queues device paths only and resolves the latest readable content at execution start", async () => {
+    const { service, store, post, get, starts, root, directory } = await setup();
+    const id = "运行 手册/配置.说明";
+    const missing = "运行 手册/已移动.md";
+    const path = join(root, `${id}.md`);
+    const other = join(root, missing);
+    await mkdir(join(root, "运行 手册"), { recursive: true });
+    await writeFile(path, "# draft-start-version");
+    await writeFile(other, "# move-should-not-follow");
+    service.createAgent({ id: "a", engine: "codex" });
+    configureFixtureAgent(service, "a");
+    service.createConversation({ id: "c", agentId: "a", cwd: directory });
+    service.setAgentPaused("a", true);
+    const references = [`${id}.md`, missing];
+    expect(
+      (await post("/executions", { id: "bad", conversationId: "c", input: "", knowledgeReferences: ["../outside.md"] }))
+        .statusCode,
+    ).toBe(400);
+    const submitted = await post("/executions", {
+      id: "e",
+      conversationId: "c",
+      input: "",
+      knowledgeReferences: references,
+    });
+    expect(submitted.statusCode).toBe(202);
+    expect(submitted.json()).toMatchObject({ input: "", knowledgeReferences: references, status: "queued" });
+    await rename(path, path + ".moved");
+    await writeFile(path, "# replacement-at-original-path");
+    await rename(other, other + ".moved");
+    expect(starts).not.toHaveBeenCalled();
+    service.setAgentPaused("a", false);
+    await vi.waitFor(() => expect(starts).toHaveBeenCalledOnce());
+    const native = starts.mock.calls[0]![0].execution.input;
+    expect(native).toContain("# replacement-at-original-path");
+    expect(native).toContain(missing);
+    expect(native).toContain("继续处理其余任务");
+    expect(native).not.toContain("draft-start-version");
+    expect(native).not.toContain("move-should-not-follow");
+    await vi.waitFor(() => expect(store.execution("e")?.status).toBe("completed"));
+    expect(store.execution("e")).toMatchObject({ input: "", knowledgeReferences: references });
+    const latest = await get(`/knowledge/document?documentId=${encodeURIComponent(id)}`);
+    expect(latest.json().text).toBe("# replacement-at-original-path");
   });
   it("isolates bad/symlink/oversized files and a broken root from Agent execution", async () => {
     const { service, root, directory, starts } = await setup(),

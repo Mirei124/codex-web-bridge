@@ -57,6 +57,68 @@ function fixture(executions: StoredExecution[] = []) {
   );
   return { ...f, client, props, view, choose, dock };
 }
+it("adds a Worker knowledge reference to the selected ordinary draft and reads history through that Worker", async () => {
+  const id = "运行 手册/版本.二";
+  const path = `${id}.md`;
+  const f = fixture([
+    {
+      id: "prior",
+      agentId: "b",
+      conversationId: "two",
+      input: "older",
+      attempts: 1,
+      status: "completed",
+      knowledgeReferences: [path],
+    },
+  ]);
+  const document = {
+    id,
+    title: "Worker 知识",
+    path: `/worker/knowledge/${path}`,
+    hash: "a".repeat(64),
+    text: "# 旧内容",
+  };
+  f.bridge.remoteKnowledgeList.mockResolvedValue({
+    root: "/worker/knowledge",
+    query: "",
+    documents: [{ ...document, excerpt: "" }],
+    diagnostics: [],
+    total: 1,
+    matched: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+  });
+  f.bridge.remoteKnowledgeDocument.mockResolvedValue(document);
+  fireEvent.click(screen.getByRole("button", { name: "知识库" }));
+  fireEvent.click(await screen.findByRole("button", { name: "引用到会话" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "同设备目标会话" }), { target: { value: "two" } });
+  fireEvent.click(screen.getByRole("button", { name: "添加知识库引用" }));
+  await screen.findByRole("heading", { name: "Two" });
+  const send = screen.getByRole("button", { name: "发送" });
+  await waitFor(() => expect(send).toBeEnabled());
+  fireEvent.click(send);
+  await waitFor(() =>
+    expect(f.bridge.sendRemoteMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hostId: "worker",
+        instanceId: "instance",
+        execution: expect.objectContaining({ conversationId: "two", input: "", knowledgeReferences: [path] }),
+      }),
+    ),
+  );
+  f.bridge.remoteKnowledgeDocument.mockResolvedValue({ ...document, text: "# 最新 Worker 版本" });
+  fireEvent.click(screen.getByRole("button", { name: `打开知识库引用 · ${path}` }));
+  expect(await screen.findByRole("heading", { name: "最新 Worker 版本" })).toBeVisible();
+  expect(f.bridge.remoteKnowledgeDocument).toHaveBeenLastCalledWith({
+    hostId: "worker",
+    instanceId: "instance",
+    documentId: id,
+  });
+  expect(f.bridge.knowledgeDocument).not.toHaveBeenCalled();
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+});
+
 it("two visible remote panes read their own binding and keep independent drafts through close/reopen", async () => {
   const f = fixture();
   f.choose("one");

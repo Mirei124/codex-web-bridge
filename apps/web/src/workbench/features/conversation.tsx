@@ -1,5 +1,6 @@
 import { acceptClientImages, ComposerImages, type ComposerImageControls } from "./conversation-images/view";
 import { PathMentionResults, PathReferenceBlocks, usePathMention, type PathSearch } from "./path-references/mention";
+import type { ReadKnowledgeReference } from "./knowledge/conversation-references";
 import type { PathReference } from "./path-references/paths";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { useSyncExternalStore } from "react";
@@ -51,6 +52,7 @@ export function ConversationView({
   onContinueConfiguration,
   draft,
   pathReferences,
+  knowledgeReferences,
   images,
   headingLevel = 1,
   steeringDraft,
@@ -94,6 +96,7 @@ export function ConversationView({
   traceReady?: boolean;
   pending?: StoredPendingRequest[];
   images?: ComposerImageControls;
+  knowledgeReferences?: { values: readonly string[]; remove(path: string): void; read?: ReadKnowledgeReference };
   pathReferences?: {
     search?: PathSearch;
     values: readonly PathReference[];
@@ -126,7 +129,8 @@ export function ConversationView({
   const setMessage = draft?.set ?? setLocalMessage;
   const pathPicker = usePathMention(pathReferences?.search);
   const hasImages = !!images?.values.length;
-  const hasMessage = !!message.trim() || !!pathReferences?.values.length || hasImages;
+  const hasKnowledge = !!knowledgeReferences?.values.length;
+  const hasMessage = !!message.trim() || !!pathReferences?.values.length || hasImages || hasKnowledge;
   const [imageError, setImageError] = useState<string>();
   const imageRecovery = useAction();
   const addImages = (files: Iterable<File>) => {
@@ -302,6 +306,7 @@ export function ConversationView({
         executions={executions}
         steering={steering}
         readImage={images?.read}
+        readKnowledge={knowledgeReferences?.read}
         recoverImage={
           images?.recover && readingActive && !offline
             ? (execution) => void imageRecovery.run(() => images.recover!(execution))
@@ -369,7 +374,7 @@ export function ConversationView({
           }}
           placeholder="描述你想完成的工作…"
           maxLength={1_000_000}
-          required={!pathReferences?.values.length && !hasImages}
+          required={!pathReferences?.values.length && !hasImages && !hasKnowledge}
           aria-controls={pathPicker.match ? `${fieldId}-path-results` : undefined}
           aria-describedby={`${fieldId}-hint`}
           disabled={!offline && (!canSend || blocked)}
@@ -405,6 +410,24 @@ export function ConversationView({
             />
             <PathReferenceBlocks references={pathReferences.values} remove={pathReferences.remove} />
           </>
+        )}
+        {hasKnowledge && (
+          <ul className="path-reference-blocks" aria-label="草稿的知识库引用">
+            {knowledgeReferences?.values.map((path) => (
+              <li key={path}>
+                <span>知识库 · {path}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`移除知识库引用 ${path}`}
+                  onClick={() => knowledgeReferences.remove(path)}
+                >
+                  移除
+                </Button>
+              </li>
+            ))}
+          </ul>
         )}
         {images && <ComposerImages controls={images} />}
         {imageRecovery.error && <p role="alert">{imageRecovery.error}</p>}
@@ -455,7 +478,8 @@ export function ConversationView({
                 blocked ||
                 executionOptionsBlocked ||
                 !hasMessage ||
-                hasImages
+                hasImages ||
+                hasKnowledge
               }
               onClick={() => {
                 if (intentClient) {

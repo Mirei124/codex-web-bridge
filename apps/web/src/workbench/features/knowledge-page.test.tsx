@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { KnowledgePage } from "./knowledge-page";
 import { KnowledgeClient } from "./knowledge/client";
 import { Workbench } from "../Workbench";
-import { makeBridge } from "../test-bridge";
+import { emptySnapshot, makeBridge } from "../test-bridge";
 afterEach(cleanup);
 describe("device knowledge workbench", () => {
   it("opens without an Agent, creates a real document through the bridge and safely previews Markdown", async () => {
@@ -86,6 +86,75 @@ describe("device knowledge workbench", () => {
         text: "# 磁盘改动\n本地草稿",
       }),
     );
+  });
+  it("chooses an ordinary same-device draft, removes references, and opens the history at the saved path", async () => {
+    const id = "手册/配置.说明";
+    const path = `${id}.md`;
+    const prior = {
+      id: "prior",
+      conversationId: "right",
+      agentId: "a",
+      input: "旧引用",
+      knowledgeReferences: [path],
+      status: "completed" as const,
+      attempts: 1,
+    };
+    const { bridge } = makeBridge({
+      ...emptySnapshot(),
+      agents: [{ id: "a", engine: "codex", name: "测试 Agent" }],
+      conversations: [
+        { id: "left", agentId: "a", cwd: "/left", title: "左会话" },
+        { id: "right", agentId: "a", cwd: "/right", title: "右会话" },
+      ],
+      executions: [prior],
+    });
+    bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
+    let text = "# 原始手册";
+    const document = () => ({ id, title: "操作手册", hash: "a".repeat(64), path: `/knowledge/${path}`, text });
+    bridge.knowledgeList.mockResolvedValue({
+      root: "/knowledge",
+      query: "",
+      documents: [{ ...document(), excerpt: "" }],
+      diagnostics: [],
+      total: 1,
+      matched: 1,
+      offset: 0,
+      limit: 20,
+      hasMore: false,
+    });
+    bridge.knowledgeDocument.mockImplementation(async () => document());
+    render(<Workbench bridge={bridge} clientKind="dashboard" />);
+    const select = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: /^知识库$/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "引用到会话" }));
+      const target = screen.getByRole("combobox", { name: "同设备目标会话" });
+      expect(screen.getByRole("button", { name: "添加知识库引用" })).toBeDisabled();
+      fireEvent.change(target, { target: { value: "right" } });
+      fireEvent.click(screen.getByRole("button", { name: "添加知识库引用" }));
+    };
+    await select();
+    const remove = await screen.findByRole("button", { name: `移除知识库引用 ${path}` });
+    fireEvent.click(remove);
+    expect(remove).not.toBeInTheDocument();
+    expect(bridge.sendMessage).not.toHaveBeenCalled();
+    await select();
+    await screen.findByRole("button", { name: `移除知识库引用 ${path}` });
+    const send = screen.getByRole("button", { name: "发送" });
+    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.click(send);
+    await waitFor(() =>
+      expect(bridge.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversationId: "right",
+          input: "",
+          knowledgeReferences: [path],
+        }),
+      ),
+    );
+    text = "# 磁盘当前内容";
+    fireEvent.click(screen.getByRole("button", { name: `打开知识库引用 · ${path}` }));
+    const history = await screen.findByRole("region", { name: `知识库引用 · ${path}` });
+    expect(await within(history).findByRole("heading", { name: "磁盘当前内容" })).toBeVisible();
   });
   it("sends literal search and shows isolated file diagnostics", async () => {
     const { bridge } = makeBridge();

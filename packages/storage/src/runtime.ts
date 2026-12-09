@@ -512,7 +512,7 @@ export class RuntimeStorage {
         .run(execution.id, execution.conversationId, execution.agentId, execution.status, JSON.stringify(execution));
       const messageActivity = deliveredReply(execution)
         ? { kind: "reply" as const, executionId: execution.id }
-        : !execution.origin && execution.input.trim()
+        : !execution.origin && (execution.input.trim() || execution.knowledgeReferences?.length)
           ? { kind: "input" as const }
           : undefined;
       return this.event({

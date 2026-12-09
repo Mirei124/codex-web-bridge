@@ -19,16 +19,41 @@ export function TreeReferenceChoice({
   close(): void;
   added(conversation: Conversation): void;
 }) {
+  return (
+    <ConversationReferenceChoice
+      label="添加路径引用"
+      detail={`${reference.kind === "directory" ? "目录" : "文件"} · ${reference.path}`}
+      candidates={targets.conversations}
+      add={(id) => targets.add(id, reference)}
+      close={close}
+      added={added}
+    />
+  );
+}
+
+export function ConversationReferenceChoice({
+  label,
+  detail,
+  candidates: conversations,
+  add,
+  close,
+  added,
+}: {
+  label: string;
+  detail: string;
+  candidates: readonly Conversation[];
+  add(conversationId: string): boolean;
+  close(): void;
+  added(conversation: Conversation): void;
+}) {
   const id = useId();
   const [chosenId, setChosenId] = useState("");
   const [failed, setFailed] = useState(false);
-  const candidates = targets.conversations.filter((value) => !value.purpose);
+  const candidates = conversations.filter((value) => !value.purpose);
   const chosen = candidates.length === 1 ? candidates[0] : candidates.find((value) => value.id === chosenId);
   return (
-    <div className="path-reference-choice" role="group" aria-label="添加路径引用到会话">
-      <p>
-        {reference.kind === "directory" ? "目录" : "文件"} · {reference.path}
-      </p>
+    <div className="path-reference-choice" role="group" aria-label={`${label}到会话`}>
+      <p>{detail}</p>
       {candidates.length > 1 ? (
         <>
           <label htmlFor={id}>同设备目标会话</label>
@@ -46,17 +71,17 @@ export function TreeReferenceChoice({
       ) : (
         <p>此设备没有可用的普通会话。</p>
       )}
-      {failed && <p role="alert">目标设备或会话已经变化，请重新选择。</p>}
+      {failed && <p role="alert">未能添加引用，请核对目标会话和草稿可用空间。</p>}
       <Button
         type="button"
         size="sm"
         disabled={!chosen}
         onClick={() => {
-          if (chosen && targets.add(chosen.id, reference)) added(chosen);
+          if (chosen && add(chosen.id)) added(chosen);
           else setFailed(true);
         }}
       >
-        添加路径引用
+        {label}
       </Button>
       <Button type="button" size="sm" variant="ghost" onClick={close}>
         取消

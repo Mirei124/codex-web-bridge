@@ -76,3 +76,18 @@ export interface KnowledgeFileWrite {
   readonly afterHash: string;
   readonly state: "pending" | "applied" | "not_applied" | "conflict";
 }
+
+export const knowledgeReferenceLimit = 8;
+
+export function validKnowledgeReferences(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= knowledgeReferenceLimit &&
+    new Set(value).size === value.length &&
+    value.every((path) => typeof path === "string" && path.endsWith(".md") && isKnowledgeDocumentId(path.slice(0, -3)))
+  );
+}
+
+export function sameKnowledgeReferences(left: readonly string[] = [], right: readonly string[] = []): boolean {
+  return left.length === right.length && left.every((path, index) => path === right[index]);
+}

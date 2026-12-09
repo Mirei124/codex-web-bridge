@@ -77,7 +77,7 @@ export class ConversationImages {
   validate(input: ConversationMessageInput) {
     if (input.images !== undefined && !validConversationImages(input.images))
       throw new RuntimeServiceError("图片引用格式无效。", 400);
-    if (!input.input.trim() && !input.images?.length) throw new RuntimeServiceError("请填写消息或添加图片。", 400);
+
     for (const image of input.images ?? [])
       if (image.kind === "upload" && !this.store.conversationImages.has(input.conversationId, image.id))
         throw new RuntimeServiceError("消息引用的上传图片不属于此会话，或尚未上传。", 400);

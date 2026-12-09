@@ -221,6 +221,15 @@ export function RemoteConversationPane({
             active && availability.ready ? readImage : undefined,
             (execution) => registry.actions.run(origin, source.label, execution, "cancelExecution"),
           )}
+          knowledgeReferences={{
+            values: adapter.quick.messageDraft(adapter.draftInstanceId, conversation.id).knowledgeReferences,
+            remove: (path) => adapter.quick.removeKnowledgeReference(adapter.draftInstanceId, conversation.id, path),
+            read:
+              active && availability.ready
+                ? (path) =>
+                    read(() => client.bridge.remoteKnowledgeDocument({ ...target, documentId: path.slice(0, -3) }))
+                : undefined,
+          }}
           pathReferences={{
             search: active && availability.ready ? searchPaths : undefined,
             values: adapter.quick.messageDraft(adapter.draftInstanceId, conversation.id).references,

@@ -20,7 +20,7 @@ export function sourceImageControls(
     read,
     recover: async (execution) => {
       const original = drafts.messageDraft(instanceId, id);
-      if (original.text || original.references.length || original.images.length)
+      if (original.text || original.references.length || original.images.length || original.knowledgeReferences.length)
         throw Error("当前会话已有草稿，请先保存其内容并清空，再取回原图片消息。");
       const stopped = execution.status === "cancelled" ? execution : await cancel(execution);
       if (
@@ -42,7 +42,16 @@ export function sourceImageControls(
               ),
             },
       );
-      if (!drafts.restoreSourceImages(instanceId, id, original.revision, execution.input, images))
+      if (
+        !drafts.restoreSourceImages(
+          instanceId,
+          id,
+          original.revision,
+          execution.input,
+          images,
+          execution.knowledgeReferences,
+        )
+      )
         throw Error("草稿已有修改。原图片消息仍可从历史取回。");
     },
   };

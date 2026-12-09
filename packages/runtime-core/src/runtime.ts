@@ -165,7 +165,15 @@ export class Runtime {
     const conversation = this.requireConversation(request.conversationId);
     if (this.executions.has(request.id)) throw new Error(`Execution already exists: ${request.id}`);
     const entry: Entry = {
-      value: Object.freeze({ ...request, agentId: conversation.agentId, status: "queued", attempts: 0 }),
+      value: Object.freeze({
+        ...request,
+        ...(request.knowledgeReferences
+          ? { knowledgeReferences: Object.freeze([...request.knowledgeReferences]) }
+          : {}),
+        agentId: conversation.agentId,
+        status: "queued",
+        attempts: 0,
+      }),
       cancelRequested: false,
     };
     this.executions.set(request.id, entry);
@@ -179,8 +187,14 @@ export class Runtime {
     const entry = this.requireEntry(id);
     if (entry.value.attempts !== 0 || !this.terminal(entry) || this.owners.get(entry.value.agentId) === entry)
       throw new Error("Execution is not a settled never-started entry");
-    const { conversationId, input, images } = entry.value;
-    const request = { id, conversationId, input, ...(images?.length ? { images } : {}) };
+    const { conversationId, input, images, knowledgeReferences } = entry.value;
+    const request = {
+      id,
+      conversationId,
+      input,
+      ...(images?.length ? { images } : {}),
+      ...(knowledgeReferences?.length ? { knowledgeReferences } : {}),
+    };
     this.executions.delete(id);
     return this.submit(request);
   }

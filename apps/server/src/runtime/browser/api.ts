@@ -1,4 +1,9 @@
-import { isBrowserReturnDetails, type BrowserReturnDetails, type BrowserHumanReturnInput } from "@cwb/runtime-core";
+import {
+  conversationMessageFields,
+  isBrowserReturnDetails,
+  type BrowserReturnDetails,
+  type BrowserHumanReturnInput,
+} from "@cwb/runtime-core";
 import type { FastifyInstance } from "fastify";
 import { RuntimeServiceError } from "../service-errors.js";
 import type { BrowserService } from "./service.js";
@@ -51,7 +56,7 @@ export function registerBrowserApi(
       request.url.split("?")[0] === "/executions" &&
       request.body &&
       typeof request.body === "object" &&
-      Object.keys(request.body).some((key) => !["id", "conversationId", "input", "images"].includes(key))
+      Object.keys(request.body).some((key) => !conversationMessageFields.includes(key))
     )
       throw new RuntimeServiceError("普通执行不接受来源或其它内部元数据。", 400);
     if (request.method !== "POST" || !request.url.startsWith("/browsers/")) return;

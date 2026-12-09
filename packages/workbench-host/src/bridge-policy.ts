@@ -1,4 +1,4 @@
-import { validConversationImages } from "@cwb/runtime-core";
+import { conversationMessageFields, validConversationImages, validKnowledgeReferences } from "@cwb/runtime-core";
 import {
   isKnowledgeDocumentId,
   isKnowledgeFolder,
@@ -82,16 +82,24 @@ export function conversationInput(value: unknown, selectedDirectories: ReadonlyS
   };
 }
 export function messageInput(value: unknown) {
-  const input = record(value, ["id", "conversationId", "input", "images"]);
+  const input = record(value, conversationMessageFields);
   const images = input.images;
+  const references = input.knowledgeReferences;
+  if (references !== undefined && !validKnowledgeReferences(references))
+    throw new DesktopValidationError("知识库引用无效。");
   if (images !== undefined && !validConversationImages(images)) throw new DesktopValidationError("图片引用无效。");
-  if (typeof input.input !== "string" || (!input.input.trim() && !images?.length) || input.input.length > 1_000_000)
+  if (
+    typeof input.input !== "string" ||
+    (!input.input.trim() && !images?.length && !references?.length) ||
+    input.input.length > 1_000_000
+  )
     throw new DesktopValidationError("Message is empty or exceeds the size limit");
   return {
     id: identifier(input.id),
     conversationId: identifier(input.conversationId),
     input: input.input,
     ...(images?.length ? { images } : {}),
+    ...(references?.length ? { knowledgeReferences: references } : {}),
   };
 }
 export function steeringInput(value: unknown) {
