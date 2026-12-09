@@ -1,0 +1,38 @@
+.knowledge-folders ul {
+  list-style: none;
+  padding-inline-start: 0.85rem;
+  margin-block: 0.15rem;
+}
+.knowledge-folders button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0.2rem 0.3rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.knowledge-folders [aria-current] {
+  font-weight: 650;
+  background: var(--semi-color-fill-1);
+}
+.knowledge-result-path {
+  overflow-wrap: anywhere;
+}
+.knowledge-preview [data-markdown-target] {
+  background: var(--semi-color-warning-light-default);
+  outline: 2px solid var(--semi-color-warning);
+  scroll-margin-block: 1rem;
+}
+
+.knowledge-clear-search {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.knowledge-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+}
+.knowledge-compare > div {
+  min-width: 0;
+}

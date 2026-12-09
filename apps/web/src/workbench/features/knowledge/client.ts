@@ -1,6 +1,6 @@
 import { randomId } from "../../random-id";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { KnowledgeDocument, KnowledgeList } from "@cwb/runtime-core";
+import { knowledgeFolder, type KnowledgeDocument, type KnowledgeList } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 export type KnowledgeBridge = Pick<
   DesktopBridge,
@@ -19,7 +19,7 @@ export interface KnowledgeDraft {
   base?: KnowledgeDocument;
   text: string;
   latest?: KnowledgeDocument;
-  mode: "read" | "edit";
+  mode: "read" | "edit" | "preview";
   saving: boolean;
   error?: string;
   notice?: string;
@@ -29,6 +29,8 @@ export interface KnowledgeState {
   query: string;
   searchDraft: string;
   offset: number;
+  folder: string;
+  match?: { id: string; query: string };
   selectedId?: string;
   drafts: ReadonlyMap<string, KnowledgeDraft>;
   loadingList: boolean;
@@ -42,12 +44,14 @@ export class KnowledgeClient {
     query: "",
     searchDraft: "",
     offset: 0,
+    folder: "",
     drafts: new Map(),
     loadingList: false,
     loadingDocument: false,
   };
   private listeners = new Set<() => void>();
   private active = false;
+  private beforeSearch?: { id?: string; offset: number };
   private listGeneration = 0;
   private lifecycle = 0;
   private loads = new Map<string, number>();
@@ -83,30 +87,64 @@ export class KnowledgeClient {
   }
   setSearchDraft(text: string) {
     this.set({ searchDraft: text });
+    if (!text && this.state.query) this.search();
   }
   search() {
-    this.set({ query: this.state.searchDraft.trim(), offset: 0 });
+    const query = this.state.searchDraft.trim();
+    if (!query) {
+      if (!this.state.query) return;
+      const prior = this.beforeSearch;
+      this.beforeSearch = undefined;
+      this.set({ searchDraft: "", query: "", offset: prior?.offset ?? 0, match: undefined, listing: undefined });
+      this.selectFolderDocument(prior?.id);
+    } else {
+      if (!this.state.query) this.beforeSearch = { id: this.state.selectedId, offset: this.state.offset };
+      this.set({ query, offset: 0, match: undefined, listing: undefined });
+    }
     void this.refreshList();
+  }
+  clearSearch() {
+    this.set({ searchDraft: "" });
+    this.search();
+  }
+  openFolder(folder: string) {
+    this.beforeSearch = undefined;
+    this.set({ folder, query: "", searchDraft: "", offset: 0, match: undefined, listing: undefined });
+    this.selectFolderDocument(
+      knowledgeFolder(this.state.selectedId ?? "") === folder ? this.state.selectedId : undefined,
+    );
+    void this.refreshList();
+  }
+  private selectFolderDocument(id?: string) {
+    if (id) this.select(id);
+    else this.set({ selectedId: undefined, loadingDocument: false, documentError: undefined });
   }
   page(offset: number) {
     this.set({ offset: Math.max(0, offset) });
     void this.refreshList();
   }
-  select(id: string) {
-    this.set({ selectedId: id, loadingDocument: false, documentError: undefined });
+  select(id: string, query?: string) {
+    this.set({
+      selectedId: id,
+      match: query ? { id, query } : undefined,
+      loadingDocument: false,
+      documentError: undefined,
+    });
+    const draft = this.state.drafts.get(id);
+    if (query && draft) this.put({ ...draft, mode: "read" });
     if (!this.state.drafts.has(id) || this.state.drafts.get(id)?.base || this.state.drafts.get(id)?.submitted)
       void this.load(id);
   }
   createDraft() {
-    const id = randomId();
+    const id = this.state.folder ? `${this.state.folder}/${randomId()}` : randomId();
     this.put({ id, text: "# 新文档\n\n", mode: "edit", saving: false });
-    this.set({ selectedId: id, loadingDocument: false, documentError: undefined });
+    this.set({ selectedId: id, match: undefined, loadingDocument: false, documentError: undefined });
   }
   edit(text: string) {
     const draft = this.selected();
     if (draft) this.put({ ...draft, text, notice: undefined, error: undefined });
   }
-  mode(mode: "read" | "edit") {
+  mode(mode: KnowledgeDraft["mode"]) {
     const draft = this.selected();
     if (draft) this.put({ ...draft, mode });
   }
@@ -180,13 +218,13 @@ export class KnowledgeClient {
   private async refreshList() {
     if (!this.active) return;
     const generation = ++this.listGeneration;
-    const { query, offset } = this.state;
+    const { query, offset, folder } = this.state;
     this.set({ loadingList: true });
     try {
-      const listing = await this.bridge.knowledgeList({ query, offset, limit: 20 });
+      const listing = await this.bridge.knowledgeList({ query, offset, limit: 20, ...(!query ? { folder } : {}) });
       if (!this.active || generation !== this.listGeneration) return;
       this.set({ listing, loadingList: false, error: undefined });
-      if (!this.state.selectedId && listing.documents[0]) this.select(listing.documents[0].id);
+      if (!query && !this.state.selectedId && listing.documents[0]) this.select(listing.documents[0].id);
     } catch (error) {
       if (this.active && generation === this.listGeneration)
         this.set({ loadingList: false, error: errorMessage(error, "无法读取知识库") });

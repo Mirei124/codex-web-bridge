@@ -230,7 +230,7 @@ export interface RemoteDesktopBridge {
     input: RemoteRequest & { agentId: string; expectedRevision: number; resourceIds: string[] },
   ): Promise<RemoteMutationResult<AgentResourceSelection>>;
   remoteKnowledgeList(
-    input: RemoteTarget & { query?: string; offset?: number; limit?: number },
+    input: RemoteTarget & { query?: string; offset?: number; limit?: number; folder?: string },
   ): Promise<KnowledgeList>;
   remoteKnowledgeDocument(input: RemoteTarget & { documentId: string }): Promise<KnowledgeDocument>;
   createRemoteKnowledge(

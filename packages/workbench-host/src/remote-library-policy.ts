@@ -1,5 +1,11 @@
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
-import { engineConfigurationId, executionId, knowledgeListInput, knowledgeWriteInput } from "./bridge-policy.js";
+import {
+  engineConfigurationId,
+  executionId,
+  knowledgeDocumentId,
+  knowledgeListInput,
+  knowledgeWriteInput,
+} from "./bridge-policy.js";
 import { mcpResourceInput, resourceSelectionInput, skillRemovalInput, mcpTestInput } from "./resource-policy.js";
 const bad = (): never => {
   throw Object.assign(Error("远端资源请求格式无效。"), { statusCode: 400 });
@@ -42,7 +48,7 @@ const extras: Record<Names, string[]> = {
   remoteAgentResources: ["agentId"],
   setRemoteAgentPaused: ["agentId", "paused"],
   setRemoteAgentArchived: ["agentId", "archived"],
-  remoteKnowledgeList: ["query", "offset", "limit"],
+  remoteKnowledgeList: ["query", "offset", "limit", "folder"],
   remoteKnowledgeDocument: ["documentId"],
   selectRemoteSkillDirectory: ["path"],
   createRemoteSkill: ["skill"],
@@ -79,7 +85,7 @@ export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Pa
     result.archived = v.archived;
   }
   if (extras[kind].includes("agentId")) result.agentId = executionId(v.agentId);
-  if (extras[kind].includes("documentId")) result.documentId = engineConfigurationId(v.documentId);
+  if (extras[kind].includes("documentId")) result.documentId = knowledgeDocumentId(v.documentId);
   if (kind === "remoteKnowledgeList") {
     const { hostId, instanceId, ...query } = v;
     Object.assign(result, knowledgeListInput(query));

@@ -1,5 +1,7 @@
 import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { firstKnowledgeMatch, knowledgeFolder } from "@cwb/runtime-core";
+import "./knowledge/knowledge.css";
 import { MarkdownContent } from "../components/markdown-content";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -21,6 +23,7 @@ export function KnowledgePage({
 }) {
   const Heading = headingLevel === 1 ? "h1" : "h2",
     Subheading = headingLevel === 1 ? "h2" : "h3";
+  const queryId = useId();
   const state = useSyncExternalStore(client.subscribe, client.getState);
   useEffect(() => {
     if (!ready) return;
@@ -34,7 +37,11 @@ export function KnowledgePage({
   }, [client, ready]);
   const draft = state.selectedId ? state.drafts.get(state.selectedId) : undefined;
   const pendingDrafts = [...state.drafts.values()].filter(
-    (item) => !item.base && !state.listing?.documents.some((document) => document.id === item.id),
+    (item) =>
+      !state.query &&
+      knowledgeFolder(item.id) === state.folder &&
+      !item.base &&
+      !state.listing?.documents.some((document) => document.id === item.id),
   );
   return (
     <section className="knowledge-page">
@@ -58,10 +65,10 @@ export function KnowledgePage({
                 client.search();
               }}
             >
-              <Label htmlFor="knowledge-query">关键词</Label>
+              <Label htmlFor={queryId}>关键词</Label>
               <Input
                 type="search"
-                id="knowledge-query"
+                id={queryId}
                 name="query"
                 maxLength={200}
                 value={state.searchDraft}
@@ -71,11 +78,29 @@ export function KnowledgePage({
               <Button type="submit" variant="outline" size="sm" disabled={!ready}>
                 搜索
               </Button>
+              {state.query && (
+                <Button
+                  type="button"
+                  className="knowledge-clear-search"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => client.clearSearch()}
+                >
+                  清除搜索
+                </Button>
+              )}
             </form>
           </search>
           <p className="field-hint">字面匹配标题和正文，忽略英文大小写。</p>
+          {!state.query && (
+            <KnowledgeFolders
+              folders={state.listing?.folders ?? []}
+              folder={state.folder}
+              select={(folder) => client.openFolder(folder)}
+            />
+          )}
           <div className="knowledge-list-heading">
-            <h2>文档</h2>
+            <h2>{state.query ? "搜索结果" : state.folder ? state.folder.split("/").at(-1) : "文档"}</h2>
             <Button type="button" variant="ghost" size="sm" disabled={!ready} onClick={() => void client.refresh()}>
               重新读取
             </Button>
@@ -114,10 +139,15 @@ export function KnowledgePage({
                   <button
                     type="button"
                     className={`knowledge-document-link ${state.selectedId === document.id ? "selected" : ""}`}
-                    onClick={() => client.select(document.id)}
+                    onClick={() => client.select(document.id, state.query || undefined)}
                   >
                     <strong>{document.title}</strong>
                     {dirty && <span className="knowledge-unsaved">未保存</span>}
+                    {state.query && (
+                      <span className="knowledge-result-path" title={`${document.id}.md`}>
+                        {document.id}.md
+                      </span>
+                    )}
                     <span>{document.excerpt || "空白文档"}</span>
                   </button>
                 </li>
@@ -181,6 +211,7 @@ export function KnowledgePage({
               ready={ready}
               headingLevel={headingLevel === 1 ? 2 : 3}
               loading={state.loadingDocument}
+              match={state.match?.id === draft.id ? state.match : undefined}
               onServiceCheck={onServiceCheck}
             />
           ) : (
@@ -195,11 +226,49 @@ export function KnowledgePage({
     </section>
   );
 }
+function KnowledgeFolders({
+  folders,
+  folder,
+  select,
+}: {
+  folders: readonly string[];
+  folder: string;
+  select(folder: string): void;
+}) {
+  const children = new Map<string, string[]>();
+  for (const path of folders) {
+    const parent = knowledgeFolder(path);
+    const entries = children.get(parent) ?? [];
+    entries.push(path);
+    children.set(parent, entries);
+  }
+  const tree = (parent: string) => (
+    <ul>
+      {(children.get(parent) ?? []).map((path) => (
+        <li key={path}>
+          <button type="button" aria-current={path === folder ? "location" : undefined} onClick={() => select(path)}>
+            {path.split("/").at(-1)}
+          </button>
+          {children.has(path) && tree(path)}
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <nav className="knowledge-folders" aria-label="知识库文件夹">
+      <button type="button" aria-current={!folder ? "location" : undefined} onClick={() => select("")}>
+        知识库根目录
+      </button>
+      {tree("")}
+    </nav>
+  );
+}
 function KnowledgeEditor({
   client,
   draft,
   ready,
   loading,
+  match,
   onServiceCheck,
   headingLevel = 2,
 }: {
@@ -208,15 +277,33 @@ function KnowledgeEditor({
   draft: KnowledgeDraft;
   ready: boolean;
   loading: boolean;
+  match?: { query: string };
   onServiceCheck: () => void;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const dirty = !draft.base || draft.text !== draft.base.text;
+  const markdownId = useId();
+  const latestId = useId();
+  const preview = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const text = draft.mode === "read" ? (draft.latest?.text ?? draft.base?.text ?? draft.text) : draft.text;
+  const offset = draft.mode === "read" && match ? firstKnowledgeMatch(text, match.query) : -1;
+  const selectedLine = offset >= 0 ? text.slice(0, offset).split(/\r\n?|\n/).length - 1 : undefined;
+  useEffect(() => {
+    if (!match || loading || draft.mode !== "read") return;
+    const target =
+      preview.current?.querySelector<HTMLElement>("[data-markdown-target]") ??
+      (firstKnowledgeMatch(draft.latest?.title ?? draft.base?.title ?? "", match.query) >= 0 ? heading.current : null);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: "center" });
+  }, [match, loading, draft.mode, draft.base?.title, draft.latest?.title, selectedLine]);
   return (
     <section className="knowledge-editor">
       <header className="knowledge-editor-header">
         <div>
-          <Heading>{draft.base?.title ?? "新文档"}</Heading>
+          <Heading tabIndex={-1} ref={heading}>
+            {draft.base?.title ?? "新文档"}
+          </Heading>
           <span className="field-hint">
             {draft.saving ? "正在保存…" : dirty ? (draft.base ? "有未保存的修改" : "尚未创建") : "已保存到当前设备"}
           </span>
@@ -229,6 +316,14 @@ function KnowledgeEditor({
             onClick={() => client.mode("read")}
           >
             浏览
+          </Button>
+          <Button
+            type="button"
+            variant={draft.mode === "preview" ? "secondary" : "ghost"}
+            aria-pressed={draft.mode === "preview"}
+            onClick={() => client.mode("preview")}
+          >
+            预览草稿
           </Button>
           <Button
             type="button"
@@ -276,24 +371,24 @@ function KnowledgeEditor({
           </Button>
         </div>
       )}
-      {draft.latest && (
+      {draft.latest && draft.mode !== "edit" && (
         <div className="knowledge-conflict">
           <p role="status">文件已变化，草稿已保留。请比较后选择保存基线。</p>
-          <Label htmlFor="knowledge-latest">文件中的最新内容</Label>
-          <Textarea id="knowledge-latest" value={draft.latest.text} readOnly rows={6} />
+          <Label htmlFor={latestId}>文件中的最新内容</Label>
+          <Textarea id={latestId} value={draft.latest.text} readOnly rows={6} />
           <div className="knowledge-view-actions">
             <Button type="button" variant="outline" onClick={() => client.useLatest(false)}>
               使用文件内容
             </Button>
-            <Button type="button" variant="outline" onClick={() => client.useLatest(true)}>
-              已比较，保留草稿
+            <Button type="button" variant="outline" onClick={() => client.mode("edit")}>
+              编辑与合并
             </Button>
           </div>
         </div>
       )}
-      {draft.mode === "read" ? (
-        <div className="knowledge-preview" role="region" aria-label="文档预览">
-          <MarkdownContent text={draft.text} headingOffset={headingLevel - 1} links={false} />
+      {draft.mode !== "edit" ? (
+        <div ref={preview} className="knowledge-preview" role="region" aria-label="文档预览">
+          <MarkdownContent text={text} headingOffset={headingLevel - 1} links={false} selectedLine={selectedLine} />
         </div>
       ) : (
         <form
@@ -304,17 +399,38 @@ function KnowledgeEditor({
             void client.save().finally(onServiceCheck);
           }}
         >
-          <Label htmlFor="knowledge-markdown">Markdown 内容</Label>
-          <Textarea
-            id="knowledge-markdown"
-            name="text"
-            value={draft.text}
-            onChange={(event) => client.edit(event.target.value)}
-            maxLength={1_000_000}
-            rows={18}
-            aria-describedby="knowledge-edit-hint"
-          />
-          <p id="knowledge-edit-hint" className="field-hint">
+          {draft.latest && <p role="status">文件已变化。可以核对磁盘内容并编辑左侧草稿。</p>}
+          <div className={draft.latest ? "knowledge-compare" : undefined}>
+            <div>
+              <Label htmlFor={markdownId}>Markdown 内容</Label>
+              <Textarea
+                id={markdownId}
+                name="text"
+                value={draft.text}
+                onChange={(event) => client.edit(event.target.value)}
+                maxLength={1_000_000}
+                rows={18}
+                aria-describedby={`${markdownId}-hint`}
+              />
+            </div>
+            {draft.latest && (
+              <div>
+                <Label htmlFor={latestId}>文件中的最新内容</Label>
+                <Textarea id={latestId} value={draft.latest.text} readOnly rows={18} />
+              </div>
+            )}
+          </div>
+          {draft.latest && (
+            <div className="knowledge-view-actions">
+              <Button type="button" variant="outline" onClick={() => client.useLatest(false)}>
+                使用文件内容
+              </Button>
+              <Button type="button" variant="outline" onClick={() => client.useLatest(true)}>
+                已比较，保留草稿
+              </Button>
+            </div>
+          )}
+          <p id={`${markdownId}-hint`} className="field-hint">
             标题取正文中的第一个一级标题。保存遇到外部修改时会保留草稿供比较。
           </p>
           <div className="knowledge-save-actions">

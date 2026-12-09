@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 const requireHash = (text: string) => createHash("sha256").update(text).digest("hex");
 import { agentDocumentReply } from "./agent-document-replies.js";
 import type { RemoteAction } from "@cwb/runtime-core";
-import { isNativeMcpImportReceipt, isMcpResourceTestResult } from "@cwb/runtime-core";
+import {
+  isNativeMcpImportReceipt,
+  isMcpResourceTestResult,
+  isKnowledgeDocumentId,
+  isNewKnowledgeDocumentId,
+  knowledgeDocumentRoute,
+} from "@cwb/runtime-core";
 import { record, uuid, RemoteError } from "./types.js";
 import { skillReply, mcpReply, selectionReply, documentReply } from "./library-replies.js";
 function object(v: unknown, keys: string[]) {
@@ -159,10 +165,13 @@ export function libraryAction(
       v = object(o.document, create ? ["id", "text"] : ["expectedHash", "text"]);
     if (typeof v.text !== "string" || Buffer.byteLength(v.text, "utf8") > 1000000)
       throw new RemoteError("知识库正文无效。", 400);
+    const id = create ? v.id : parameter;
+    if (!isKnowledgeDocumentId(id) || (create && !isNewKnowledgeDocumentId(id)))
+      throw new RemoteError("文档路径无效。", 400);
     return {
-      path: create ? "/knowledge/documents" : `/knowledge/documents/${encodeURIComponent(target())}`,
+      path: create ? "/knowledge/documents" : knowledgeDocumentRoute(id),
       body: v,
-      target: create ? needId(v.id) : target(),
+      target: id,
     };
   }
   throw new RemoteError("不支持的资源动作。", 400);

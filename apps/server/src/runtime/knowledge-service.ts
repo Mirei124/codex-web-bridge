@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   isKnowledgeDocumentId,
+  isKnowledgeFolder,
+  isNewKnowledgeDocumentId,
   type KnowledgeDocument,
   type KnowledgeFileWrite,
   type KnowledgeList,
@@ -22,9 +24,10 @@ export class KnowledgeService {
     this.files = new KnowledgeFiles(options.directory);
     this.recover();
   }
-  async list(query = "", offset = 0, limit = 50): Promise<KnowledgeList> {
+  async list(query = "", offset = 0, limit = 50, folder?: string): Promise<KnowledgeList> {
     if (
       query.length > 200 ||
+      (folder !== undefined && !isKnowledgeFolder(folder)) ||
       !Number.isInteger(offset) ||
       offset < 0 ||
       !Number.isInteger(limit) ||
@@ -35,7 +38,7 @@ export class KnowledgeService {
     this.recover();
     let result: KnowledgeList;
     try {
-      result = await this.files.list(query, offset, limit);
+      result = await this.files.list(query, offset, limit, folder);
     } catch (error) {
       throw this.fileError(error);
     }
@@ -68,7 +71,7 @@ export class KnowledgeService {
   }
   create(id: string, text: string): KnowledgeDocument {
     this.options.assertWritable();
-    this.validateId(id);
+    if (!isNewKnowledgeDocumentId(id)) throw new RuntimeServiceError("Invalid new knowledge document ID", 400);
     this.validateText(text);
     try {
       const existing = this.read(id);

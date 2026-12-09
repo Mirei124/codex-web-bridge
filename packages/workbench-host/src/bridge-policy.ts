@@ -1,6 +1,8 @@
 import { validConversationImages } from "@cwb/runtime-core";
 import {
   isKnowledgeDocumentId,
+  isKnowledgeFolder,
+  isNewKnowledgeDocumentId,
   validEngineConfigurationEditScope,
   validEngineDiagnosticCommand,
 } from "@cwb/runtime-core";
@@ -184,7 +186,9 @@ export function knowledgeDocumentId(value: unknown): string {
   return value;
 }
 export function knowledgeListInput(value: unknown) {
-  const input = record(value ?? {}, ["query", "offset", "limit"]);
+  const input = record(value ?? {}, ["query", "offset", "limit", "folder"]);
+  if (input.folder !== undefined && !isKnowledgeFolder(input.folder))
+    throw new DesktopValidationError("Invalid knowledge folder");
   if (input.query !== undefined && (typeof input.query !== "string" || input.query.length > 200))
     throw new DesktopValidationError("Invalid knowledge query");
   if (input.offset !== undefined && (!Number.isInteger(input.offset) || (input.offset as number) < 0))
@@ -194,7 +198,7 @@ export function knowledgeListInput(value: unknown) {
     (!Number.isInteger(input.limit) || (input.limit as number) < 1 || (input.limit as number) > 100)
   )
     throw new DesktopValidationError("Invalid knowledge limit");
-  return input as { query?: string; offset?: number; limit?: number };
+  return input as { query?: string; offset?: number; limit?: number; folder?: string };
 }
 export function knowledgeWriteInput(value: unknown, editing: boolean) {
   const input = record(value, editing ? ["id", "text", "expectedHash"] : ["id", "text"]);
@@ -202,6 +206,8 @@ export function knowledgeWriteInput(value: unknown, editing: boolean) {
     throw new DesktopValidationError("Invalid knowledge text");
   if (editing && (typeof input.expectedHash !== "string" || !/^[a-f0-9]{64}$/.test(input.expectedHash)))
     throw new DesktopValidationError("Invalid knowledge hash");
+  if (!editing && !isNewKnowledgeDocumentId(input.id))
+    throw new DesktopValidationError("Invalid new knowledge document ID");
   return {
     id: knowledgeDocumentId(input.id),
     text: input.text,

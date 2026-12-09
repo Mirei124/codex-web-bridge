@@ -1,4 +1,4 @@
-import { canonicalServerOrigin } from "@cwb/runtime-core";
+import { canonicalServerOrigin, isKnowledgeDocumentId } from "@cwb/runtime-core";
 import type { RemoteHostInput, RemoteHost, RemoteRuntime, RemoteOperation } from "@cwb/runtime-core";
 export type { RemoteHostInput, RemoteHost, RemoteRuntime, RemoteState, RemoteOperation } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
@@ -220,8 +220,10 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
     !uuid(value.hostId) ||
     !uuid(value.instanceId) ||
     !remoteActions.includes(value.action as (typeof remoteActions)[number]) ||
-    !text(value.target, 100) ||
-    !/^[-_A-Za-z0-9]+$/.test(value.target) ||
+    !(
+      (text(value.target, 100) && /^[-_A-Za-z0-9]+$/.test(value.target)) ||
+      ((value.action === "createKnowledge" || value.action === "saveKnowledge") && isKnowledgeDocumentId(value.target))
+    ) ||
     typeof value.requestHash !== "string" ||
     !/^[a-f0-9]{64}$/.test(value.requestHash) ||
     ((value.action === "createProject" ||

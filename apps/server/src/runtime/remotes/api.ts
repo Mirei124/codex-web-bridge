@@ -9,6 +9,7 @@ import { RemoteError, record, uuid, type OperationInput } from "./types.js";
 import {
   agentSetupBodyLimit,
   isMarkConversationRead,
+  knowledgePathLimit,
   validAgentSetupInput,
   validEngineDiagnosticCommand,
 } from "@cwb/runtime-core";
@@ -225,7 +226,10 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     type: "object",
     additionalProperties: false,
     required: ["id", key],
-    properties: { id: params.properties.id, [key]: resourceId },
+    properties: {
+      id: params.properties.id,
+      [key]: resourceId,
+    },
   });
   app.get<{ Params: { id: string }; Querystring: { instanceId: string } }>(
     "/remote-hosts/:id/runtime/snapshot",
@@ -407,6 +411,48 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
       });
     },
   );
+  const knowledgeIdQuery = { type: "string", maxLength: knowledgePathLimit };
+  app.get<{ Params: { id: string }; Querystring: { instanceId: string; documentId: string } }>(
+    "/remote-hosts/:id/runtime/knowledge/document",
+    {
+      schema: {
+        params,
+        querystring: {
+          ...instanceQuery,
+          required: ["instanceId", "documentId"],
+          properties: { ...instanceQuery.properties, documentId: knowledgeIdQuery },
+        },
+      },
+    },
+    async (request) =>
+      remotes.runtimeKnowledgeDocument(request.params.id, request.query.instanceId, request.query.documentId),
+  );
+  app.post<{ Params: { id: string }; Querystring: { documentId: string }; Body: unknown }>(
+    "/remote-hosts/:id/runtime/knowledge/document",
+    {
+      schema: {
+        params,
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          required: ["documentId"],
+          properties: { documentId: knowledgeIdQuery },
+        },
+      },
+    },
+    async (request) => {
+      const input = body(request.body, ["instanceId", "requestId", "document"]);
+      if (!uuid(input.instanceId) || !uuid(input.requestId)) throw new RemoteError("请提供实例与固定请求 ID。", 400);
+      return remotes.mutateRuntime(
+        request.params.id,
+        input.instanceId,
+        input.requestId,
+        "saveKnowledge",
+        { document: input.document },
+        request.query.documentId,
+      );
+    },
+  );
   const libraryReads = [
     ["/resources/mcp-imports", "runtimeMcpImportRecords", undefined],
     ["/agents/:agentId/documents", "runtimeAgentDocuments", "agentId"],
@@ -438,12 +484,12 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     );
   app.get<{
     Params: { id: string };
-    Querystring: { instanceId: string; query?: string; offset?: number; limit?: number };
+    Querystring: { instanceId: string; query?: string; offset?: number; limit?: number; folder?: string };
   }>(
     "/remote-hosts/:id/runtime/knowledge/documents",
     {
       preValidation: async (request) => {
-        if (Object.keys(request.query).some((k) => !["instanceId", "query", "offset", "limit"].includes(k)))
+        if (Object.keys(request.query).some((k) => !["instanceId", "query", "offset", "limit", "folder"].includes(k)))
           throw new RemoteError("不支持的查询字段。", 400);
       },
       schema: {
@@ -453,6 +499,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
           properties: {
             ...instanceQuery.properties,
             query: { type: "string", maxLength: 200 },
+            folder: { type: "string", maxLength: knowledgePathLimit },
             offset: { type: "integer", minimum: 0 },
             limit: { type: "integer", minimum: 1, maximum: 100 },
           },

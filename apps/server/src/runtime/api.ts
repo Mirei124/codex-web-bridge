@@ -21,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
 import type { Socket } from "node:net";
-import { canonicalServerOrigin, knowledgeIdPattern, type RuntimeEventEnvelope } from "@cwb/runtime-core";
+import { canonicalServerOrigin, knowledgePathLimit, type RuntimeEventEnvelope } from "@cwb/runtime-core";
 import { sameToken } from "./auth.js";
 import { RuntimeService, RuntimeServiceError } from "./service.js";
 
@@ -55,7 +55,11 @@ export function buildRuntimeApi({
   localBrowserControlCapability,
 }: RuntimeApiOptions) {
   if (token.length < 32) throw new Error("A local runtime token must contain at least 32 characters");
-  const app = Fastify({ logger: false, bodyLimit: 1_100_000, ajv: { customOptions: { allowUnionTypes: true } } });
+  const app = Fastify({
+    logger: false,
+    bodyLimit: 1_100_000,
+    ajv: { customOptions: { allowUnionTypes: true } },
+  });
   const api = app as typeof app & { runtimeProbeAuthority?: string };
   const publicAddress = publicOrigin ? canonicalServerOrigin(publicOrigin) : undefined;
   const matchesAuthority = (host: string, origin: string | undefined) => {
@@ -338,13 +342,14 @@ export function buildRuntimeApi({
     steering: service.store.steering(),
     sequence: service.store.latestSequence(),
   }));
-  app.get<{ Querystring: { query?: string; offset?: number; limit?: number } }>(
+  app.get<{ Querystring: { query?: string; offset?: number; limit?: number; folder?: string } }>(
     "/knowledge/documents",
     {
       schema: {
         querystring: objectBody(
           {
             query: { type: "string", maxLength: 200 },
+            folder: { type: "string", maxLength: knowledgePathLimit },
             offset: { type: "integer", minimum: 0 },
             limit: { type: "integer", minimum: 1, maximum: 100 },
           },
@@ -353,11 +358,36 @@ export function buildRuntimeApi({
       },
     },
     async (request) =>
-      service.knowledge.list(request.query.query ?? "", request.query.offset ?? 0, request.query.limit ?? 50),
+      service.knowledge.list(
+        request.query.query ?? "",
+        request.query.offset ?? 0,
+        request.query.limit ?? 50,
+        request.query.folder,
+      ),
+  );
+  const knowledgeDocumentQuery = objectBody({ documentId: { type: "string", maxLength: knowledgePathLimit } }, [
+    "documentId",
+  ]);
+  const knowledgeSaveBody = objectBody(
+    {
+      expectedHash: { type: "string", pattern: "^[a-f0-9]{64}$" },
+      text: { type: "string", maxLength: 1_000_000 },
+    },
+    ["expectedHash", "text"],
+  );
+  app.get<{ Querystring: { documentId: string } }>(
+    "/knowledge/document",
+    { schema: { querystring: knowledgeDocumentQuery } },
+    async (request) => service.knowledge.read(request.query.documentId),
+  );
+  app.post<{ Querystring: { documentId: string }; Body: { expectedHash: string; text: string } }>(
+    "/knowledge/document",
+    { schema: { querystring: knowledgeDocumentQuery, body: knowledgeSaveBody } },
+    async (request) => service.knowledge.save(request.query.documentId, request.body.expectedHash, request.body.text),
   );
   app.get<{ Params: { id: string } }>(
     "/knowledge/documents/:id",
-    { schema: { params: objectBody({ id: { type: "string", pattern: knowledgeIdPattern } }, ["id"]) } },
+    { schema: { params: objectBody({ id: { type: "string", maxLength: knowledgePathLimit } }, ["id"]) } },
     async (request) => service.knowledge.read(request.params.id),
   );
   app.post<{ Body: { id: string; text: string } }>(
@@ -365,7 +395,7 @@ export function buildRuntimeApi({
     {
       schema: {
         body: objectBody(
-          { id: { type: "string", pattern: knowledgeIdPattern }, text: { type: "string", maxLength: 1_000_000 } },
+          { id: { type: "string", maxLength: knowledgePathLimit }, text: { type: "string", maxLength: 1_000_000 } },
           ["id", "text"],
         ),
       },
@@ -376,14 +406,8 @@ export function buildRuntimeApi({
     "/knowledge/documents/:id",
     {
       schema: {
-        params: objectBody({ id: { type: "string", pattern: knowledgeIdPattern } }, ["id"]),
-        body: objectBody(
-          {
-            expectedHash: { type: "string", pattern: "^[a-f0-9]{64}$" },
-            text: { type: "string", maxLength: 1_000_000 },
-          },
-          ["expectedHash", "text"],
-        ),
+        params: objectBody({ id: { type: "string", maxLength: knowledgePathLimit } }, ["id"]),
+        body: knowledgeSaveBody,
       },
     },
     async (request) => service.knowledge.save(request.params.id, request.body.expectedHash, request.body.text),

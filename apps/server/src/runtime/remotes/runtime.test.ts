@@ -876,6 +876,44 @@ it("removes a Worker Skill with confirmed bindings and restores automatic discov
   expect(restored?.id).not.toBe(original!.id);
 });
 
+it("searches, reads and conflict-saves a nested Markdown file through the primary to Worker routes", async () => {
+  const f = await setup();
+  const listing = await f.manager.runtimeKnowledgeList(f.hostId, f.instanceId);
+  const directory = "运维 手册/版本.二";
+  const id = `${directory}/配置 说明.测试`;
+  const name = join(listing.root, `${id}.md`);
+  await mkdir(join(listing.root, directory), { recursive: true });
+  await writeFile(name, "# Worker 文档\n强制 .* 字面命中");
+  const { registerRemoteApi } = await import("./api.js");
+  const { default: Fastify } = await import("fastify");
+  const proxy = Fastify();
+  registerRemoteApi(proxy, f.manager, randomUUID());
+  cleanup.push(() => proxy.close());
+  const base = `/remote-hosts/${f.hostId}/runtime/knowledge/documents`;
+  const url = `/remote-hosts/${f.hostId}/runtime/knowledge/document?documentId=${encodeURIComponent(id)}`;
+  const scope = `instanceId=${f.instanceId}`;
+  const get = (path: string) => proxy.inject({ url: path });
+  const write = (expectedHash: string) =>
+    proxy.inject({
+      method: "POST",
+      url,
+      payload: { instanceId: f.instanceId, requestId: randomUUID(), document: { expectedHash, text: "# 合并结果" } },
+    });
+  const search = (await get(`${base}?${scope}&query=${encodeURIComponent(".*")}`)).json();
+  expect(search.folders).toContain(directory);
+  expect(search.documents).toEqual([expect.objectContaining({ id, excerpt: "强制 .* 字面命中" })]);
+  const first = await get(`${url}&${scope}`);
+  expect(first.statusCode).toBe(200);
+  await writeFile(name, "# 外部改动");
+  const stale = await write(first.json().hash);
+  expect(stale.statusCode, stale.body).toBe(200);
+  expect(stale.json().operation).toMatchObject({ state: "rejected", statusCode: 409 });
+  const current = (await get(`${url}&${scope}`)).json();
+  expect(current.text).toBe("# 外部改动");
+  expect((await write(current.hash)).json().operation.state).toBe("accepted");
+  expect(await readFile(name, "utf8")).toBe("# 合并结果");
+});
+
 it("keeps trusted library/knowledge/file content exact, isolates Skill grants and journals no bodies", async () => {
   const f = await setup("word"),
     { manager, hostId, instanceId } = f;

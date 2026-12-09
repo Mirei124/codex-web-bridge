@@ -7,6 +7,7 @@ import type {
   KnowledgeDocument,
   KnowledgeList,
 } from "@cwb/runtime-core";
+import { isKnowledgeDocumentId, isKnowledgeFolder } from "@cwb/runtime-core";
 import { record, uuid, RemoteError } from "./types.js";
 const fail = (): never => {
   throw new RemoteError("远端资源或知识库回执格式无效。", 502);
@@ -16,6 +17,7 @@ const text = (v: unknown, max = 8192): string =>
   typeof v === "string" && Buffer.byteLength(v, "utf8") <= max ? v : fail();
 const num = (v: unknown, min = 0): number => (Number.isSafeInteger(v) && (v as number) >= min ? (v as number) : fail());
 const id = (v: unknown): string => (uuid(v) ? v : fail());
+const documentPath = (value: unknown) => (isKnowledgeDocumentId(value) ? value : fail());
 const hash = (v: unknown): string => (typeof v === "string" && /^[a-f0-9]{64}$/.test(v) ? v : fail());
 const list = <T>(v: unknown, read: (v: unknown) => T, max = 10000): T[] =>
   Array.isArray(v) && v.length <= max ? v.map(read) : fail();
@@ -80,13 +82,16 @@ export function documentReply(value: unknown, documentId: string): KnowledgeDocu
   const body = text(v.text, 1000000),
     digest = hash(v.hash);
   if (createHash("sha256").update(body).digest("hex") !== digest) fail();
-  return { id: id(v.id), title: text(v.title, 640), path: text(v.path), hash: digest, text: body };
+  return { id: documentPath(v.id), title: text(v.title, 640), path: text(v.path), hash: digest, text: body };
 }
 export function knowledgeReply(value: unknown): KnowledgeList {
   const v = obj(value);
   if (typeof v.hasMore !== "boolean" || num(v.limit, 1) > 100 || num(v.matched) > num(v.total)) fail();
   return {
     root: text(v.root),
+    ...(v.folders === undefined
+      ? {}
+      : { folders: list(v.folders, (folder) => (isKnowledgeFolder(folder) && folder ? folder : fail())) }),
     query: text(v.query, 800),
     total: num(v.total),
     matched: num(v.matched),
@@ -98,11 +103,11 @@ export function knowledgeReply(value: unknown): KnowledgeList {
       (x) => {
         const d = obj(x);
         return {
-          id: id(d.id),
+          id: documentPath(d.id),
           title: text(d.title, 640),
           hash: hash(d.hash),
           path: text(d.path),
-          excerpt: text(d.excerpt, 640),
+          excerpt: text(d.excerpt, 1500),
         };
       },
       100,

@@ -25,6 +25,68 @@ describe("device knowledge workbench", () => {
     expect(preview.querySelector("a")).toBeNull();
     expect(screen.getByText("当前执行设备的全局知识库")).toBeVisible();
   });
+  it("opens a nested folder, locates the first literal search hit, restores the directory and compares edits", async () => {
+    const { bridge } = makeBridge();
+    const folder = "项目 文档/版本.二";
+    const id = `${folder}/配置 说明`;
+    const selected = {
+      id,
+      title: "配置",
+      hash: "a".repeat(64),
+      path: `/data/knowledge/${id}.md`,
+      text: "# 配置\n\n第一处 .* 命中\n\n第二处 .* 命中",
+    };
+    let current = selected;
+    bridge.knowledgeList.mockImplementation(async ({ query, folder: requested } = {}) => ({
+      root: "/data/knowledge",
+      query: query ?? "",
+      folders: ["项目 文档", folder, "空目录"],
+      documents: query || requested === folder ? [{ ...current, excerpt: "第一处 .* 命中" }] : [],
+      diagnostics: [],
+      total: 1,
+      matched: query || requested === folder ? 1 : 0,
+      limit: 20,
+      offset: 0,
+      hasMore: false,
+    }));
+    bridge.knowledgeDocument.mockImplementation(async () => current);
+    bridge.saveKnowledgeDocument.mockImplementation(async ({ expectedHash, text }) => {
+      if (expectedHash !== current.hash) throw Object.assign(Error("文件已变化"), { statusCode: 409 });
+      return (current = { ...current, hash: "c".repeat(64), text });
+    });
+    render(<Workbench bridge={bridge} />);
+    fireEvent.click(await screen.findByRole("button", { name: "知识库" }));
+    fireEvent.click(await screen.findByRole("button", { name: "版本.二" }));
+    await screen.findByText("第一处 .* 命中", { selector: ".knowledge-document-link span" });
+    fireEvent.change(screen.getByLabelText("关键词"), { target: { value: ".*" } });
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+    fireEvent.click(await screen.findByText(`${id}.md`));
+    await waitFor(() => expect(document.activeElement).toHaveTextContent("第一处 .* 命中"));
+    fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
+    expect(await screen.findByRole("button", { name: "版本.二" })).toHaveAttribute("aria-current", "location");
+    await waitFor(() =>
+      expect(bridge.knowledgeList).toHaveBeenLastCalledWith({ folder, query: "", offset: 0, limit: 20 }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^编辑$/ }));
+    fireEvent.change(screen.getByLabelText("Markdown 内容"), { target: { value: "# 本地草稿" } });
+    fireEvent.click(screen.getByRole("button", { name: "预览草稿" }));
+    expect(within(screen.getByRole("region", { name: "文档预览" })).getByText("本地草稿")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^编辑$/ }));
+    current = { ...selected, hash: "b".repeat(64), text: "# 磁盘改动" };
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    expect(await screen.findByLabelText("文件中的最新内容")).toHaveValue("# 磁盘改动");
+    expect(screen.getByLabelText("Markdown 内容")).toHaveValue("# 本地草稿");
+    fireEvent.change(screen.getByLabelText("Markdown 内容"), { target: { value: "# 磁盘改动\n本地草稿" } });
+    fireEvent.click(screen.getByRole("button", { name: "已比较，保留草稿" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    await waitFor(() =>
+      expect(bridge.saveKnowledgeDocument).toHaveBeenLastCalledWith({
+        id,
+        expectedHash: "b".repeat(64),
+        text: "# 磁盘改动\n本地草稿",
+      }),
+    );
+  });
   it("sends literal search and shows isolated file diagnostics", async () => {
     const { bridge } = makeBridge();
     bridge.knowledgeList.mockResolvedValue({

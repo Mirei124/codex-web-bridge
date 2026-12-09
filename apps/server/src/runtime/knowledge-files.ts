@@ -1,68 +1,117 @@
-import { readdirSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import {
+  firstKnowledgeMatch,
   isKnowledgeDocumentId,
+  isKnowledgeFolder,
+  knowledgeFolder,
   type KnowledgeDocument,
   type KnowledgeList,
   type KnowledgeSummary,
 } from "@cwb/runtime-core";
 import { ensurePrivateDirectory, readMarkdown, saveMarkdown } from "./markdown-files.js";
+
 export function knowledgeTitle(text: string): string {
   return /^#[ \t]+(.+)$/m.exec(text)?.[1].trim().slice(0, 160) || "未命名文档";
 }
+
+function excerpt(text: string, match: number, length: number) {
+  if (match < 0) return text.trim().slice(0, 160);
+  const lineStart = match === 0 ? 0 : text.lastIndexOf("\n", match - 1) + 1;
+  const nextBreak = text.indexOf("\n", match + length);
+  const lineEnd = nextBreak < 0 ? text.length : nextBreak;
+  const start = Math.max(lineStart, match - 45);
+  const end = Math.min(lineEnd, match + Math.max(length, 110));
+  return `${start > lineStart ? "…" : ""}${text.slice(start, end).replace(/\s+/gu, " ").trim()}${end < lineEnd ? "…" : ""}`;
+}
+
 export class KnowledgeFiles {
   constructor(readonly root: string) {}
-  path(id: string): string {
+
+  private folder(path: string) {
+    if (!isKnowledgeFolder(path)) throw new Error("Invalid knowledge folder");
+    ensurePrivateDirectory(this.root);
+    let directory = this.root;
+    for (const part of path ? path.split("/") : []) {
+      directory = join(directory, part);
+      if (!lstatSync(directory).isDirectory()) throw new Error("知识库目录必须是真实目录，不能是符号链接。");
+    }
+    return directory;
+  }
+
+  private path(id: string) {
     if (!isKnowledgeDocumentId(id)) throw new Error("Invalid knowledge document ID");
-    this.ensureRoot();
+    this.folder(knowledgeFolder(id));
     return join(this.root, `${id}.md`);
   }
+
   read(id: string): KnowledgeDocument {
     const path = this.path(id),
       content = readMarkdown(path);
     return { id, path, ...content, title: knowledgeTitle(content.text) };
   }
+
   save(id: string, expectedHash: string | null, text: string): KnowledgeDocument {
-    const path = this.path(id),
-      content = saveMarkdown(path, expectedHash, text, () => this.ensureRoot());
+    const path = this.path(id);
+    const content = saveMarkdown(path, expectedHash, text, () => this.folder(knowledgeFolder(id)));
     return { id, path, ...content, title: knowledgeTitle(content.text) };
   }
-  async list(query: string, offset: number, limit: number): Promise<KnowledgeList> {
-    this.ensureRoot();
-    const needle = query.trim().toLowerCase();
+
+  async list(query: string, offset: number, limit: number, folder?: string): Promise<KnowledgeList> {
+    this.folder("");
+    const needle = query.trim();
     const matches: KnowledgeSummary[] = [];
     const diagnostics: KnowledgeList["diagnostics"] = [];
+    const folders: string[] = [];
+    const pending = [""];
     let total = 0;
-    for (const name of readdirSync(this.root)) {
-      if (!name.toLowerCase().endsWith(".md")) continue;
-      const id = name.slice(0, -3);
+
+    while (pending.length) {
+      const directory = pending.pop()!;
       try {
-        if (!isKnowledgeDocumentId(id) || !name.endsWith(".md")) throw new Error("文档文件名必须是小写 UUIDv4.md");
-        const document = this.read(id);
-        total++;
-        if (!needle || document.title.toLowerCase().includes(needle) || document.text.toLowerCase().includes(needle)) {
-          const line = needle
-            ? document.text.split(/\r?\n/).find((value) => value.toLowerCase().includes(needle))
-            : undefined;
-          matches.push({
-            id,
-            title: document.title,
-            hash: document.hash,
-            path: document.path,
-            excerpt: (line ?? document.text).trim().slice(0, 160),
-          });
+        for (const entry of readdirSync(this.folder(directory), { withFileTypes: true })) {
+          const path = directory ? `${directory}/${entry.name}` : entry.name;
+          try {
+            if (entry.isSymbolicLink()) throw new Error("知识库不会读取符号链接。");
+            if (entry.isDirectory()) {
+              if (!isKnowledgeFolder(path)) throw new Error("知识库目录名无效。");
+              pending.push(path);
+              folders.push(path);
+              continue;
+            }
+            if (!entry.name.endsWith(".md") || (!needle && folder !== undefined && folder !== directory)) continue;
+            if (!entry.isFile()) throw new Error("知识文档必须是普通 Markdown 文件。");
+            const id = path.slice(0, -3);
+            const document = this.read(id);
+            total++;
+            const match = firstKnowledgeMatch(document.text, needle);
+            if (needle && match < 0 && firstKnowledgeMatch(document.title, needle) < 0) continue;
+            matches.push({
+              id,
+              title: document.title,
+              hash: document.hash,
+              path: document.path,
+              excerpt: excerpt(document.text, match, needle.length),
+            });
+          } catch (error) {
+            diagnostics.push({ name: path, error: error instanceof Error ? error.message : "文档不可读取" });
+          }
+          await setImmediate();
         }
       } catch (error) {
-        diagnostics.push({ name, error: error instanceof Error ? error.message : "文档不可读取" });
+        if (!directory) throw error;
+        diagnostics.push({ name: directory, error: error instanceof Error ? error.message : "目录不可读取" });
       }
-      // Bound individual reads and yield between files so execution/control traffic can progress.
       await setImmediate();
     }
+
     matches.sort((a, b) => a.title.localeCompare(b.title, "zh-CN") || a.id.localeCompare(b.id));
+    folders.sort((a, b) => a.localeCompare(b, "zh-CN"));
     return {
       root: this.root,
-      query: query.trim(),
+      folders,
+      query: needle,
       documents: matches.slice(offset, offset + limit),
       diagnostics,
       total,
@@ -71,8 +120,5 @@ export class KnowledgeFiles {
       limit,
       hasMore: offset + limit < matches.length,
     };
-  }
-  private ensureRoot() {
-    ensurePrivateDirectory(this.root);
   }
 }

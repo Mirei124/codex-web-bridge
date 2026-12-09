@@ -112,6 +112,9 @@ describe("desktop capability policy", () => {
 it("limits knowledge capabilities to canonical IDs, bounded search and text/hash bodies", () => {
   const id = "abcdef12-1234-4123-8123-abcdef123456";
   expect(knowledgeDocumentId(id)).toBe(id);
+  expect(knowledgeDocumentId("运维 文档/配置.说明")).toBe("运维 文档/配置.说明");
+  expect(knowledgeListInput({ folder: "运维 文档" })).toEqual({ folder: "运维 文档" });
+  expect(() => knowledgeListInput({ folder: ".." })).toThrow();
   expect(() => knowledgeDocumentId(id.toUpperCase())).toThrow();
   expect(() => knowledgeDocumentId("../../escape")).toThrow();
   expect(() => knowledgeListInput({ url: "https://example.com" })).toThrow();

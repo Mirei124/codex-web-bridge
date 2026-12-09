@@ -17,6 +17,8 @@ import {
   isNativeMcpImportRecords,
   type NativeMcpSource,
   isMcpResourceDetails,
+  isKnowledgeDocumentId,
+  knowledgeDocumentRoute,
 } from "@cwb/runtime-core";
 import { cronActions, cronActionResult, cronSnapshotReply, cronManualReceiptReply } from "./cron-actions.js";
 import { sourceKind, type EngineSourceKind } from "../engine-configuration/sources.js";
@@ -1059,7 +1061,7 @@ export class RemoteHostService {
   runtimeKnowledgeList(
     hostId: string,
     instanceId: string,
-    query: { query?: string; offset?: number; limit?: number } = {},
+    query: { query?: string; offset?: number; limit?: number; folder?: string } = {},
   ) {
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) if (v !== undefined) params.set(k, String(v));
@@ -1074,11 +1076,11 @@ export class RemoteHostService {
     );
   }
   runtimeKnowledgeDocument(hostId: string, instanceId: string, id: string) {
-    if (!uuid(id)) throw new RemoteError("文档ID无效。", 400);
+    if (!isKnowledgeDocumentId(id)) throw new RemoteError("文档路径无效。", 400);
     return this.readRuntime(
       hostId,
       instanceId,
-      `/knowledge/documents/${id}`,
+      knowledgeDocumentRoute(id),
       (v) => documentReply(v, id),
       "GET",
       undefined,

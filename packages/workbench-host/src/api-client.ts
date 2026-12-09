@@ -1,3 +1,4 @@
+import { knowledgeDocumentRoute } from "@cwb/runtime-core";
 import { ConversationOptionsApiClient } from "./conversation-options-api-client.js";
 import type { Agent, Conversation, StoredExecution } from "@cwb/runtime-core";
 import type { DesktopBridge, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -304,7 +305,7 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     input: Parameters<DesktopBridge["remoteKnowledgeList"]>[0],
   ): ReturnType<DesktopBridge["remoteKnowledgeList"]> {
     const query = new URLSearchParams({ instanceId: input.instanceId });
-    for (const key of ["query", "offset", "limit"] as const)
+    for (const key of ["query", "offset", "limit", "folder"] as const)
       if (input[key] !== undefined) query.set(key, String(input[key]));
     return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/knowledge/documents?${query}`);
   }
@@ -314,7 +315,7 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     const query = new URLSearchParams({ instanceId: input.instanceId });
     return this.call(
       "GET",
-      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/knowledge/documents/${encodeURIComponent(input.documentId)}?${query}`,
+      `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime${knowledgeDocumentRoute(input.documentId, query)}`,
     );
   }
   selectRemoteSkillDirectory(
@@ -407,7 +408,7 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     const { hostId, documentId, ...body } = input;
     return this.call(
       "POST",
-      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/knowledge/documents/${encodeURIComponent(documentId)}`,
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime${knowledgeDocumentRoute(documentId)}`,
       body,
     );
   }
@@ -990,13 +991,14 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
   }
   knowledgeList(input: Parameters<DesktopBridge["knowledgeList"]>[0] = {}): ReturnType<DesktopBridge["knowledgeList"]> {
     const query = new URLSearchParams();
+    if (input?.folder !== undefined) query.set("folder", input.folder);
     if (input?.query !== undefined) query.set("query", input.query);
     if (input?.offset !== undefined) query.set("offset", String(input.offset));
     if (input?.limit !== undefined) query.set("limit", String(input.limit));
     return this.call("GET", `/knowledge/documents?${query}`);
   }
   knowledgeDocument(id: string): ReturnType<DesktopBridge["knowledgeDocument"]> {
-    return this.call("GET", `/knowledge/documents/${encodeURIComponent(id)}`);
+    return this.call("GET", knowledgeDocumentRoute(id));
   }
   createKnowledgeDocument(
     input: Parameters<DesktopBridge["createKnowledgeDocument"]>[0],
@@ -1006,7 +1008,7 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
   saveKnowledgeDocument(
     input: Parameters<DesktopBridge["saveKnowledgeDocument"]>[0],
   ): ReturnType<DesktopBridge["saveKnowledgeDocument"]> {
-    return this.call("POST", `/knowledge/documents/${encodeURIComponent(input.id)}`, {
+    return this.call("POST", knowledgeDocumentRoute(input.id), {
       expectedHash: input.expectedHash,
       text: input.text,
     });

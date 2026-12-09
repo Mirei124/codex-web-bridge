@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile, rm, symlink, rename } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile, rm, symlink, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -77,6 +77,45 @@ describe("device-global knowledge", () => {
     expect((await post("/knowledge/documents", { id: first.toUpperCase(), text: "bad case" })).statusCode).toBe(400);
     expect((await get("/knowledge/documents?limit=101")).statusCode).toBe(400);
   });
+  it("lists every real folder independently of pagination and opens Unicode paths without following links", async () => {
+    const { post, get, root, directory } = await setup();
+    const folder = "运行 手册/版本.二";
+    const empty = "空目录";
+    await mkdir(join(root, folder), { recursive: true });
+    await mkdir(join(root, empty));
+    await writeFile(join(directory, "secret.md"), "# outside the library");
+    await symlink(directory, join(root, "不可信目录"));
+    const id = `${folder}/有 空格.和点.${"长".repeat(24)}`;
+    const filename = join(root, `${id}.md`);
+    await writeFile(filename, `# 主文档\n${"前文".repeat(150)} 命中 .* first and 命中 .* later`);
+    const list = (await get("/knowledge/documents?limit=1&folder=")).json();
+    expect(list.folders).toEqual(expect.arrayContaining([folder, "运行 手册", empty]));
+    expect(list.documents).toEqual([]);
+    expect(list.folders).not.toContain("不可信目录");
+    const matches = (await get(`/knowledge/documents?limit=1&query=${encodeURIComponent("命中 .*")}`)).json();
+    expect(matches.documents).toHaveLength(1);
+    expect(matches.documents[0]).toMatchObject({
+      id,
+      path: filename,
+      excerpt: expect.stringContaining("命中 .* first"),
+    });
+    const url = `/knowledge/document?documentId=${encodeURIComponent(id)}`;
+    const read = await get(url);
+    expect(read.statusCode).toBe(200);
+    await writeFile(filename, "# 磁盘改动");
+    expect((await post(url, { expectedHash: read.json().hash, text: "# 过期" })).statusCode).toBe(409);
+    const external = await get(url);
+    expect((await post(url, { expectedHash: external.json().hash, text: "# 手动合并" })).statusCode).toBe(200);
+    expect(await readFile(filename, "utf8")).toBe("# 手动合并");
+    for (const prohibited of ["../secret", "不可信目录/secret", "运行 手册/../secret"]) {
+      const response = await get(`/knowledge/document?documentId=${encodeURIComponent(prohibited)}`);
+      expect(response.statusCode).toBeGreaterThanOrEqual(400);
+      expect(response.body).not.toContain("outside the library");
+    }
+    const created = await post("/knowledge/documents", { id: `${empty}/${randomUUID()}`, text: "# Nested" });
+    expect(created.statusCode).toBe(201);
+    expect((await get(`/knowledge/documents?folder=${encodeURIComponent(empty)}`)).json().documents).toHaveLength(1);
+  });
   it("reads external changes and rejects stale saves without overwriting, while retaining only hash metadata", async () => {
     const { post, get, store } = await setup(),
       id = randomUUID();
@@ -99,7 +138,7 @@ describe("device-global knowledge", () => {
     service.knowledge.create(id, "# usable");
     await writeFile(join(root, `${randomUUID()}.md`), "x".repeat(1_000_001));
     await symlink(join(directory, "runtime.sqlite"), join(root, `${randomUUID()}.md`));
-    await writeFile(join(root, "not-a-uuid.md"), "# invalid identity");
+    await writeFile(join(root, "invalid .md"), "# invalid identity");
     const listed = await service.knowledge.list("usable");
     expect(listed.documents).toHaveLength(1);
     expect(listed.diagnostics).toHaveLength(3);

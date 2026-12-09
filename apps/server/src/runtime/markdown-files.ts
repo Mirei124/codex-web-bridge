@@ -12,7 +12,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, basename } from "node:path";
+import { dirname, join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 export const documentLimit = 1_000_000;
 export class MarkdownConflict extends Error {}
@@ -38,8 +38,10 @@ export function ensureMarkdown(path: string): void {
   }
 }
 export function readMarkdown(path: string): { text: string; hash: string } {
-  if (lstatSync(path).isSymbolicLink()) throw new Error("Markdown document cannot be a symbolic link");
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const entry = lstatSync(path);
+  if (entry.isSymbolicLink()) throw new Error("Markdown document cannot be a symbolic link");
+  if (!entry.isFile()) throw new Error("Markdown document is not a regular file");
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const info = fstatSync(fd);
     if (!info.isFile() || info.size > documentLimit)
@@ -80,7 +82,7 @@ export function saveMarkdown(
       throw new MarkdownConflict("文件已被其他来源修改，请重新读取后合并再保存。");
   };
   check();
-  const temporary = join(directory, `.${basename(path)}.${randomUUID()}.tmp`);
+  const temporary = join(directory, `.markdown-${randomUUID()}.tmp`);
   let fd: number | undefined;
   try {
     fd = openSync(temporary, "wx", 0o600);

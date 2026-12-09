@@ -32,17 +32,24 @@ export function MarkdownContent({
   text,
   headingOffset = 0,
   links = true,
+  selectedLine,
 }: {
   text: string;
   headingOffset?: number;
   links?: boolean;
+  selectedLine?: number;
 }) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let index = 0;
+  const target = (first: number, after: number) =>
+    selectedLine !== undefined && selectedLine >= first && selectedLine < after
+      ? { "data-markdown-target": true, tabIndex: -1 }
+      : {};
 
   while (index < lines.length) {
     const line = lines[index];
+    const first = index;
     if (!line.trim()) {
       index++;
       continue;
@@ -54,7 +61,12 @@ export function MarkdownContent({
       while (index < lines.length && !lines[index].startsWith("```")) code.push(lines[index++]);
       if (index < lines.length) index++;
       blocks.push(
-        <pre key={blocks.length} className="markdown-code" data-language={language || undefined}>
+        <pre
+          key={blocks.length}
+          className="markdown-code"
+          data-language={language || undefined}
+          {...target(first, index)}
+        >
           <code>{code.join("\n")}</code>
         </pre>,
       );
@@ -72,7 +84,7 @@ export function MarkdownContent({
       }
       blocks.push(
         <div className="markdown-table-wrap" key={blocks.length} tabIndex={0}>
-          <table className="markdown-table">
+          <table className="markdown-table" {...target(first, index)}>
             <thead>
               <tr>
                 {tableHeader.map((cell, cellIndex) => (
@@ -98,7 +110,11 @@ export function MarkdownContent({
     if (heading) {
       const Tag = `h${Math.max(1, Math.min(6, heading[1].length + headingOffset))}` as
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
-      blocks.push(<Tag key={blocks.length}>{inline(heading[2], links)}</Tag>);
+      blocks.push(
+        <Tag key={blocks.length} {...target(index, index + 1)}>
+          {inline(heading[2], links)}
+        </Tag>,
+      );
       index++;
       continue;
     }
@@ -114,7 +130,9 @@ export function MarkdownContent({
       blocks.push(
         <ul key={blocks.length}>
           {items.map((item, itemIndex) => (
-            <li key={itemIndex}>{inline(item, links)}</li>
+            <li key={itemIndex} {...target(first + itemIndex, first + itemIndex + 1)}>
+              {inline(item, links)}
+            </li>
           ))}
         </ul>,
       );
@@ -134,7 +152,11 @@ export function MarkdownContent({
         {paragraph.map((part, partIndex) => (
           <Fragment key={partIndex}>
             {partIndex > 0 && <br />}
-            {inline(part, links)}
+            {selectedLine === first + partIndex ? (
+              <span {...target(selectedLine, selectedLine + 1)}>{inline(part, links)}</span>
+            ) : (
+              inline(part, links)
+            )}
           </Fragment>
         ))}
       </p>,
