@@ -52,7 +52,13 @@ export function ConversationTranscript({
   markRead?(through: number): Promise<void>;
 }) {
   const [startId, setStartId] = useState<string>();
-  const initialStart = Math.max(0, executions.length - pageSize);
+  const initialRead = useRef(reading?.firstUnreadExecutionId);
+  const positioned = useRef(false);
+  const unreadIndex = initialRead.current
+    ? executions.findIndex((execution) => execution.id === initialRead.current)
+    : -1;
+  const latestStart = Math.max(0, executions.length - pageSize);
+  const initialStart = unreadIndex >= 0 ? Math.min(latestStart, unreadIndex) : latestStart;
   const retainedStart = startId ? executions.findIndex((item) => item.id === startId) : -1;
   const start = retainedStart >= 0 ? retainedStart : initialStart;
   const firstId = executions[start]?.id;
@@ -83,6 +89,19 @@ export function ConversationTranscript({
 
   useLayoutEffect(() => {
     if (startId !== firstId) setStartId(firstId);
+    const element = scroller.current;
+    if (!positioned.current && element && active && shown && element.clientHeight > 0) {
+      positioned.current = true;
+      const unread =
+        initialRead.current &&
+        [...element.querySelectorAll<HTMLElement>("[data-reading-round]")].find(
+          (round) => round.dataset.readingRound === initialRead.current,
+        );
+      if (unread) {
+        position.current = { top: element.scrollTop, anchor: { id: unread.dataset.readingRound!, offset: 0 } };
+        setFollowing(false);
+      }
+    }
     align();
   });
 

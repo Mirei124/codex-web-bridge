@@ -1,6 +1,7 @@
 export interface ConversationReading {
   readonly activitySequence: number;
   readonly readSequence: number;
+  readonly firstUnreadExecutionId?: string;
   readonly reply?: { readonly sequence: number; readonly executionId: string };
 }
 

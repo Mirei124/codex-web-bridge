@@ -301,6 +301,20 @@ export class QuickConversationClient extends IntentStore<State> {
       if (current) this.put({ ...current, error: errorMessage(error, "无法读取默认目录，请重试。") });
     }
   }
+  sourceDraftCount(instanceId: string) {
+    const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
+    if (!source) return 0;
+    const ids = new Set([...source.messages.keys(), ...source.references.keys(), ...source.images.keys()]);
+    const existing = [...ids].filter((id) => this.hasSourceDraft(instanceId, id)).length;
+    const first = [...source.drafts.values()].filter(
+      (draft) => !draft.originKey && !draft.receipt && (draft.text.trim() || draft.images?.length),
+    ).length;
+    return existing + first;
+  }
+  hasSourceDraft(instanceId: string, conversationId: string) {
+    const draft = this.messageDraft(instanceId, conversationId);
+    return !!(draft.text.trim() || draft.references.length || draft.images.length);
+  }
   messageDraft(instanceId: string, conversationId: string) {
     const source = instanceId === this.instance ? this.state : this.scopes.get(instanceId);
     return {

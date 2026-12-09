@@ -1,0 +1,169 @@
+import { Model, TabNode, type IJsonModel, type IJsonRect, type IJsonRowNode } from "flexlayout-react";
+import type { Conversation } from "@cwb/runtime-core";
+import { randomId } from "../random-id";
+import { dockGroups } from "./dock-model";
+import type { ConversationDockModel, DockPanel } from "./conversation-dock";
+
+type SavedPanel = Pick<DockPanel, "kind" | "conversationId" | "filePath"> & { agentId: string };
+type SavedGroup = { panels: SavedPanel[]; weight: number; selected: number };
+type SavedWindow = { groups: SavedGroup[]; rect?: IJsonRect };
+const supportedKinds = new Set(["conversation", "files", "file", "git", "history", "activity"]);
+const key = (owner: string) => `cwb-formal-dock-v1:${owner}`;
+const record = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+function safePath(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 4096 &&
+    !value.includes("\0") &&
+    !/^[A-Za-z]:/.test(value) &&
+    value.split("/").every((part) => part && part !== "." && part !== "..")
+  );
+}
+
+function rectangle(value: unknown): IJsonRect | undefined {
+  if (!record(value)) return;
+  const { x, y, width, height } = value as unknown as IJsonRect;
+  if (
+    ![x, y, width, height].every(Number.isFinite) ||
+    width < 400 ||
+    height < 320 ||
+    width > 8192 ||
+    height > 8192 ||
+    Math.abs(x) > 65536 ||
+    Math.abs(y) > 65536
+  )
+    return;
+  return { x, y, width, height };
+}
+
+export function saveConversationDock(
+  owner: string,
+  dock: ConversationDockModel,
+  conversations: readonly Conversation[],
+) {
+  const agents = new Map(conversations.filter((item) => !item.purpose).map((item) => [item.id, item.agentId]));
+  const ids = new Set<string>([Model.MAIN_LAYOUT_ID]);
+  dock.model.visitNodes((node) => {
+    if (node instanceof TabNode) ids.add(node.getLayoutId());
+  });
+  const json = dock.model.toJson();
+  const result: SavedWindow[] = [...ids].slice(0, 13).map((id) => ({
+    groups: dockGroups(dock.model, id)
+      .slice(0, 2)
+      .map((group) => ({
+        weight: group.getWeight(),
+        selected: group.getSelected(),
+        panels: group.getTabNodes().flatMap((node) => {
+          const panel = dock.panels.get(node.getId());
+          if (!panel) return [];
+          const { kind, conversationId, filePath } = panel;
+          const agentId = agents.get(conversationId);
+          return agentId ? [{ kind, conversationId, agentId, ...(filePath ? { filePath } : {}) }] : [];
+        }),
+      })),
+    ...(id === Model.MAIN_LAYOUT_ID ? {} : { rect: rectangle(json.subLayouts?.[id]?.rect) }),
+  }));
+  try {
+    localStorage.setItem(key(owner), JSON.stringify(result));
+  } catch {
+    // Dock keeps working when local presentation storage is unavailable.
+  }
+}
+
+export function restoreConversationDock(
+  owner: string,
+  dock: ConversationDockModel,
+  conversations: readonly Conversation[],
+) {
+  let stored: unknown;
+  try {
+    const text = localStorage.getItem(key(owner));
+    if (!text || text.length > 150_000) return;
+    stored = JSON.parse(text);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(stored) || stored.length > 13) return;
+  const allowed = new Map(
+    conversations
+      .filter((conversation) => !conversation.purpose)
+      .map((conversation) => [conversation.id, conversation]),
+  );
+  const seen = new Set<string>();
+  let count = 0;
+  const parsed = stored.flatMap((window, index) => {
+    if (!record(window) || !Array.isArray(window.groups) || window.groups.length > 2) return [];
+    const groups = window.groups.flatMap((group) => {
+      if (!record(group) || !Array.isArray(group.panels)) return [];
+      const candidates = group.panels.slice(0, 64);
+      const panels = candidates.flatMap((value, position) => {
+        if (
+          count >= 64 ||
+          !record(value) ||
+          typeof value.conversationId !== "string" ||
+          typeof value.kind !== "string" ||
+          !supportedKinds.has(value.kind) ||
+          (value.kind === "file" ? !safePath(value.filePath) : value.filePath !== undefined)
+        )
+          return [];
+        const conversation = allowed.get(value.conversationId);
+        if (!conversation || conversation.agentId !== value.agentId) return [];
+        const panel = {
+          kind: value.kind as DockPanel["kind"],
+          conversationId: conversation.id,
+          filePath: value.filePath as string | undefined,
+        };
+        const id = dock.panelId(panel.conversationId, panel.kind, panel.filePath);
+        if (seen.has(id)) return [];
+        seen.add(id);
+        count++;
+        dock.panels.set(id, { id, ...panel });
+        return [
+          {
+            node: {
+              id,
+              type: "tab",
+              name: panel.filePath?.split("/").at(-1) ?? conversation.title ?? "会话",
+              component: panel.kind,
+            },
+            position,
+          },
+        ];
+      });
+      if (!panels.length) return [];
+      const weight =
+        typeof group.weight === "number" && Number.isFinite(group.weight) && group.weight > 0 ? group.weight : 50;
+      return [
+        {
+          type: "tabset",
+          id: randomId(),
+          weight: Math.min(weight, 100),
+          selected: Math.max(
+            0,
+            panels.findIndex(({ position }) => position === group.selected),
+          ),
+          children: panels.map(({ node }) => node),
+        },
+      ];
+    });
+    const layout: IJsonRowNode = { type: "row", id: randomId(), children: groups };
+    return [{ layout, index, rect: rectangle(window.rect) }];
+  });
+  if (!count) return;
+  const main = parsed.find(({ index }) => index === 0);
+  const json: IJsonModel = {
+    global: dock.model.toJson().global,
+    layout: main?.layout ?? { type: "row", id: randomId() },
+    subLayouts: Object.fromEntries(
+      parsed
+        .filter(({ index, layout }) => index !== 0 && layout.children?.length)
+        .map(({ layout, rect }) => [randomId(), { type: "window" as const, layout, rect }]),
+    ),
+  };
+  dock.restoreModel(json);
+  const selected = dock.model.getActiveTabset() ?? dock.model.getFirstTabSet();
+  const panel = selected?.getSelectedNode();
+  return panel instanceof TabNode ? dock.panels.get(panel.getId()) : undefined;
+}

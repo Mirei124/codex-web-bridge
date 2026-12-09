@@ -2,9 +2,9 @@ import { Actions, DockLocation, Model, TabNode, TabSetNode, type Action } from "
 import { decodeSafeDockLayout, type SafeDockLayout } from "./safe-layout";
 import type { WorkspacePanelIdentity } from "./panel-identity";
 const labels = { files: "文件", git: "Git", history: "历史", activity: "活动" };
-export function dockGroups(model: Model): TabSetNode[] {
+export function dockGroups(model: Model, layoutId = Model.MAIN_LAYOUT_ID): TabSetNode[] {
   const groups: TabSetNode[] = [];
-  model.visitNodes((node) => {
+  model.visitLayoutNodes(layoutId, (node) => {
     if (node instanceof TabSetNode) groups.push(node);
   });
   return groups;
@@ -57,8 +57,12 @@ export function createWorkspaceDockModel(input: SafeDockLayout, previous?: Model
 export function allowWorkspaceDockAction(model: Model, action: Action): boolean {
   if (action.type === Actions.MOVE_NODE) {
     const { fromNode, toNode, location } = action.data;
-    if (!(model.getNodeById(fromNode) instanceof TabNode) || !model.getNodeById(toNode)) return false;
-    return location === "center" || (dockGroups(model).length < 2 && (location === "left" || location === "right"));
+    const target = model.getNodeById(toNode);
+    if (!(model.getNodeById(fromNode) instanceof TabNode) || !target) return false;
+    return (
+      location === "center" ||
+      (dockGroups(model, target.getLayoutId()).length < 2 && (location === "left" || location === "right"))
+    );
   }
   return [Actions.SELECT_TAB, Actions.DELETE_TAB, Actions.SET_ACTIVE_TABSET, Actions.ADJUST_WEIGHTS].includes(
     action.type,

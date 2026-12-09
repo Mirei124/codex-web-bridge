@@ -54,6 +54,7 @@ it("orders by accepted messages and completed replies, streams without marking u
   const oldReply = f.finish("one", "First streaming text plus more").sequence;
   expect((await f.snapshot())[0]!.reading).toEqual({
     activitySequence: oldReply,
+    firstUnreadExecutionId: "one",
     reply: { sequence: oldReply, executionId: "one" },
     readSequence: 0,
   });
@@ -62,11 +63,12 @@ it("orders by accepted messages and completed replies, streams without marking u
   f.send("three", "a");
   const latestReply = f.finish("three", "New complete reply").sequence;
   const foreignReply = f.finish("two", "Other conversation").sequence;
+  expect((await f.snapshot())[0]!.reading?.firstUnreadExecutionId).toBe("one");
   const events: RuntimeEventEnvelope[] = [];
   f.service.subscribe((event) => events.push(event));
   expect((await f.read("a", foreignReply)).statusCode).toBe(409);
   expect((await f.read("a", oldReply)).statusCode).toBe(200);
-  expect((await f.snapshot())[0]!.reading?.readSequence).toBe(oldReply);
+  expect((await f.snapshot())[0]!.reading).toMatchObject({ readSequence: oldReply, firstUnreadExecutionId: "three" });
   expect((await f.read("a", latestReply)).statusCode).toBe(200);
   expect((await f.read("a", oldReply)).statusCode).toBe(200);
   expect(events.map(({ event }) => event)).toEqual([

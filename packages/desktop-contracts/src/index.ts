@@ -72,6 +72,7 @@ export interface RuntimeSnapshot {
 export interface DesktopState {
   browserControl?: "native" | "readonly";
   ownership?: "owned" | "attached";
+  layoutOwner?: string;
   instanceId?: string;
   status: "starting" | "ready" | "failed" | "stopping" | "stopped";
   message?: string;

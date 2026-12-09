@@ -277,3 +277,10 @@ const bridge: DesktopBridgeWire = {
   },
 };
 contextBridge.exposeInMainWorld("workbench", Object.freeze(bridge));
+
+contextBridge.exposeInMainWorld("cwbDockWindows", {
+  close: (id: string) => ipcRenderer.send("workbench:dock-window-close", id),
+  focus: (id: string | null) => ipcRenderer.send("workbench:dock-window-focus", id),
+  counts: (source: string, total: number, windows: Record<string, number>) =>
+    ipcRenderer.send("workbench:dock-window-counts", { source, total, windows }),
+});

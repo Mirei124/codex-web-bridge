@@ -23,10 +23,11 @@ interface HistoricalActivity {
   has_reply: number;
 }
 
-function reading(row: ReadingRow): ConversationReading {
+function reading(row: ReadingRow, firstUnreadExecutionId?: string): ConversationReading {
   return {
     activitySequence: row.activity_sequence,
     readSequence: row.read_sequence,
+    ...(firstUnreadExecutionId ? { firstUnreadExecutionId } : {}),
     ...(row.reply_execution_id ? { reply: { sequence: row.reply_sequence, executionId: row.reply_execution_id } } : {}),
   };
 }
@@ -45,6 +46,10 @@ export class ConversationReadingLedger {
         reply_sequence INTEGER NOT NULL DEFAULT 0,
         reply_execution_id TEXT
       );
+      CREATE INDEX IF NOT EXISTS runtime_events_unread_reply
+        ON runtime_events(json_extract(payload,'$.conversationId'),sequence)
+        WHERE json_extract(payload,'$.type')='execution.stored'
+          AND json_extract(payload,'$.messageActivity.kind')='reply';
     `);
   }
 
@@ -120,16 +125,32 @@ export class ConversationReadingLedger {
     this.db.prepare("INSERT INTO runtime_metadata(key,value) VALUES('conversation-reading-v1','1')").run();
   }
 
+  private firstUnread(row: ReadingRow): string | undefined {
+    if (row.reply_sequence <= row.read_sequence) return;
+    const event = this.db
+      .prepare(
+        `
+      SELECT json_extract(payload,'$.execution.id') AS executionId FROM runtime_events
+      WHERE json_extract(payload,'$.conversationId')=? AND sequence>? AND sequence<=?
+        AND json_extract(payload,'$.type')='execution.stored'
+        AND json_extract(payload,'$.messageActivity.kind')='reply'
+      ORDER BY sequence LIMIT 1
+    `,
+      )
+      .get(row.conversation_id, row.read_sequence, row.reply_sequence) as { executionId: string } | undefined;
+    return event?.executionId ?? row.reply_execution_id ?? undefined;
+  }
+
   read(conversationId: string): ConversationReading | undefined {
     const row = this.db
       .prepare("SELECT * FROM runtime_conversation_reading WHERE conversation_id=?")
       .get(conversationId) as ReadingRow | undefined;
-    return row ? reading(row) : undefined;
+    return row ? reading(row, this.firstUnread(row)) : undefined;
   }
 
   all(): Map<string, ConversationReading> {
     const rows = this.db.prepare("SELECT * FROM runtime_conversation_reading").all() as ReadingRow[];
-    return new Map(rows.map((row) => [row.conversation_id, reading(row)]));
+    return new Map(rows.map((row) => [row.conversation_id, reading(row, this.firstUnread(row))]));
   }
 
   note(conversationId: string, sequence: number, activity: ConversationMessageActivity): void {

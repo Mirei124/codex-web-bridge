@@ -111,6 +111,7 @@ export class RuntimeHost extends WorkbenchApiClient {
   private providerLost = false;
   private localBindingPrepared = false;
   private detachUnconfirmed = false;
+  private readonly layoutOwner: string;
   private attachedCredentials?: { origin: string; token: string };
   constructor(options: RuntimeHostOptions | AttachedRuntimeHostOptions) {
     super();
@@ -122,8 +123,12 @@ export class RuntimeHost extends WorkbenchApiClient {
         ownership: "attached",
         ...(binding ? { browserHost: binding.browserHost, bindingDescriptorPath: binding.descriptorPath } : {}),
       };
+      this.layoutOwner = options.origin;
       this.attachedCredentials = { origin: options.origin, token: options.token };
-    } else this.options = options;
+    } else {
+      this.options = options;
+      this.layoutOwner = "owned";
+    }
   }
   private closeConnection() {
     this.unsubscribeBrowserControl?.();
@@ -153,6 +158,7 @@ export class RuntimeHost extends WorkbenchApiClient {
           ? "native"
           : "readonly",
       ownership: this.options.ownership === "attached" ? "attached" : "owned",
+      layoutOwner: this.layoutOwner,
       ...(this.connection?.identity ? { instanceId: this.connection.identity.instanceId } : {}),
     };
   }

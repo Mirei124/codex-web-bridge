@@ -26,15 +26,23 @@ function PrimaryDockSession({
   return (
     <ConversationDockView
       dock={dock}
+      layoutOwner={shell.desktop.layoutOwner ? JSON.stringify(["primary", shell.desktop.layoutOwner]) : undefined}
+      restoreReady={shell.ready && !!shell.snapshot}
       visible={shell.mode === "conversation"}
       dark={shell.dark}
       conversations={shell.desktop.instanceId === instanceId ? (shell.snapshot?.conversations ?? []) : []}
       navigationToken={shell.route}
       requestedConversationId={shell.route.kind === "conversation" ? shell.route.conversationId : undefined}
       selectedConversationId={shell.conversation?.id}
+      onEmpty={() => shell.navigate({ kind: "welcome" })}
       onSelect={(conversationId) => shell.navigate({ kind: "conversation", conversationId })}
-      onCloseConversation={(conversationId) => {
-        if (shell.desktop.status === "failed") quickClient.clearSourceMessage(instanceId, conversationId);
+      draftCount={{
+        total: () => quickClient.sourceDraftCount(instanceId),
+        has: (id) => quickClient.hasSourceDraft(instanceId, id),
+        subscribe: quickClient.subscribe,
+      }}
+      onCloseConversation={(conversationId, detached) => {
+        if (detached || shell.desktop.status === "failed") quickClient.clearSourceMessage(instanceId, conversationId);
       }}
       renderPanel={(panel, active, controls, open) =>
         panel.kind === "conversation" ? (

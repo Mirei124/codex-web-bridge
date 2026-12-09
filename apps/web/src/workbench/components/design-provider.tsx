@@ -10,6 +10,27 @@ export function applyWorkbenchTheme(dark: boolean) {
   else document.body.removeAttribute("theme-mode");
 }
 
+export function PopoutDesignProvider({
+  target,
+  dark,
+  children,
+}: {
+  target: Document;
+  dark: boolean;
+  children: ReactNode;
+}) {
+  useLayoutEffect(() => {
+    target.documentElement.classList.toggle("dark", dark);
+    if (dark) target.body.setAttribute("theme-mode", "dark");
+    else target.body.removeAttribute("theme-mode");
+  }, [target, dark]);
+  return (
+    <ConfigProvider locale={zh_CN} getPopupContainer={() => target.body}>
+      {children}
+    </ConfigProvider>
+  );
+}
+
 const popupContainer = () => document.body;
 
 export function WorkbenchDesignProvider({ children }: { children: ReactNode }) {

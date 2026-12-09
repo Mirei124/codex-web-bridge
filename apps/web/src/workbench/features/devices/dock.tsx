@@ -23,10 +23,19 @@ export function RemoteConversationDock({
   const [dock] = useState(() =>
     conversationDock(source.client, JSON.stringify(["remote", remoteSourceKey(source.origin)])),
   );
+  const { primaryInstanceId, hostId, instanceId } = source.origin;
+  const host = source.client.getSnapshot().hosts.find((registration) => registration.id === hostId);
+  const { quick, draftInstanceId } = source.client.quickAdapter({ hostId, instanceId }, undefined, primaryInstanceId);
   return (
     <div className="remote-dock-region" hidden={!visible}>
       <ConversationDockView
         dock={dock}
+        layoutOwner={
+          source.client.sources.layoutOwner && host?.hostKeySha256
+            ? JSON.stringify(["worker", source.client.sources.layoutOwner, hostId, host.hostKeySha256])
+            : undefined
+        }
+        restoreReady={remotePaneAvailability(source).ready}
         visible={visible}
         dark={dark}
         sourceLabel={source.label}
@@ -35,14 +44,13 @@ export function RemoteConversationDock({
         requestedConversationId={selectedConversationId}
         selectedConversationId={selectedConversationId}
         onSelect={onSelect}
-        onCloseConversation={(conversationId) => {
-          if (remotePaneAvailability(source).ready) return;
-          const { primaryInstanceId, hostId, instanceId } = source.origin;
-          const { quick, draftInstanceId } = source.client.quickAdapter(
-            { hostId, instanceId },
-            undefined,
-            primaryInstanceId,
-          );
+        draftCount={{
+          total: () => quick.sourceDraftCount(draftInstanceId),
+          has: (id) => quick.hasSourceDraft(draftInstanceId, id),
+          subscribe: quick.subscribe,
+        }}
+        onCloseConversation={(conversationId, detached) => {
+          if (!detached && remotePaneAvailability(source).ready) return;
           quick.clearSourceMessage(draftInstanceId, conversationId);
         }}
         renderPanel={(panel, active, controls, open) =>

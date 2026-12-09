@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useContext, useEffect, useRef, type RefObject } from "react";
+import { DockWindowContext } from "../../layout/electron-dock";
 import type { ConversationReading } from "@cwb/runtime-core";
 
 /** A mounted pane can be hidden, unfocused, or following a newer user message below the reply. */
@@ -9,6 +10,7 @@ export function useVisibleReply(
   reading: ConversationReading | undefined,
   markRead: ((through: number) => Promise<void>) | undefined,
 ) {
+  const dockWindow = useContext(DockWindowContext);
   const send = useRef(markRead);
   send.current = markRead;
   const attempted = useRef(0);
@@ -18,7 +20,7 @@ export function useVisibleReply(
 
   useEffect(() => {
     const viewport = scroller.current;
-    if (!enabled || !unread || !through || !viewport || typeof IntersectionObserver === "undefined") return;
+    if (!enabled || !unread || !through || !viewport) return;
     const round = [...viewport.querySelectorAll<HTMLElement>("[data-reading-round]")].find(
       (candidate) => candidate.dataset.readingRound === executionId,
     );
@@ -26,6 +28,8 @@ export function useVisibleReply(
     if (!reply) return;
     const document = viewport.ownerDocument;
     const window = document.defaultView;
+    const Observer = window?.IntersectionObserver ?? globalThis.IntersectionObserver;
+    if (!Observer) return;
     let intersects = false;
     let live = true;
     const observeRead = () => {
@@ -49,7 +53,7 @@ export function useVisibleReply(
         if (attempted.current === through) attempted.current = previous;
       });
     };
-    const observer = new IntersectionObserver(([entry]) => {
+    const observer = new Observer(([entry]) => {
       intersects = !!entry?.isIntersecting && entry.intersectionRect.height > 0 && entry.intersectionRect.width > 0;
       observeRead();
     });
@@ -63,5 +67,5 @@ export function useVisibleReply(
       document.removeEventListener("visibilitychange", observeRead);
       window?.removeEventListener("focus", observeRead);
     };
-  }, [scroller, enabled, firstVisibleId, unread, through, executionId]);
+  }, [scroller, enabled, firstVisibleId, unread, through, executionId, dockWindow]);
 }

@@ -1,5 +1,5 @@
 import { randomId } from "../random-id";
-import { Actions, DockLocation, Model, TabNode, type Action } from "flexlayout-react";
+import { Actions, DockLocation, Model, TabNode, type Action, type IJsonModel } from "flexlayout-react";
 import { dockGroups, allowWorkspaceDockAction } from "./dock-model";
 import type { WorkspacePanelKind } from "./panel-identity";
 export type DockPanelKind = "conversation" | "file" | WorkspacePanelKind;
@@ -13,6 +13,8 @@ export interface DockPanel {
 const labels = { conversation: "会话", files: "文件", git: "Git", history: "历史", activity: "活动" };
 /** Bridge-instance-owned tabs. Relative file paths stay in the private registry. */
 export class ConversationDockModel {
+  readonly identity = randomId();
+  readonly nativeWindows = Boolean(globalThis.window?.cwbDockWindows);
   readonly panels = new Map<string, DockPanel>();
   private ids = new Map<string, string>();
   panelId(conversationId: string, kind: DockPanelKind, filePath?: string) {
@@ -23,7 +25,7 @@ export class ConversationDockModel {
   }
   model = Model.fromJson({
     global: {
-      tabEnablePopout: false,
+      tabEnablePopout: this.nativeWindows,
       tabEnableFloat: false,
       tabEnablePopoutIcon: false,
       tabEnableFloatIcon: false,
@@ -39,19 +41,26 @@ export class ConversationDockModel {
   constructor() {
     this.configure();
   }
+  restoreModel(value: IJsonModel) {
+    this.model = Model.fromJson(value);
+    this.configure();
+  }
   private configure() {
     this.model.setOnAllowDrop(
       (_drag, drop) =>
         drop.location === DockLocation.CENTER ||
-        (dockGroups(this.model).length < 2 &&
+        (dockGroups(this.model, drop.node.getLayoutId()).length < 2 &&
           (drop.location === DockLocation.LEFT || drop.location === DockLocation.RIGHT)),
     );
   }
   allow(action: Action) {
-    return allowWorkspaceDockAction(this.model, action);
+    return (
+      (this.nativeWindows && action.type === Actions.POPOUT_TAB && action.data.type === "window") ||
+      allowWorkspaceDockAction(this.model, action)
+    );
   }
   open(conversationId: string, kind: DockPanelKind, title?: string, filePath?: string) {
-    if (!dockGroups(this.model).length) {
+    if (!this.model.getRootRow()?.getChildren().length && !this.nativeWindows) {
       // A fully closed workspace has no library tabset; restore only an empty
       // presentation slot before the explicit open, never any closed tab.
       const empty = new ConversationDockModel();
@@ -59,12 +68,14 @@ export class ConversationDockModel {
       this.configure();
     }
     const id = this.panelId(conversationId, kind, filePath);
-    if (this.model.getNodeById(id) instanceof TabNode) {
+    const existing = this.model.getNodeById(id);
+    if (existing instanceof TabNode) {
       this.model.doAction(Actions.selectTab(id));
+      if (existing.getLayoutId() !== Model.MAIN_LAYOUT_ID) window.cwbDockWindows?.focus(existing.getLayoutId());
       return;
     }
     this.panels.set(id, { id, conversationId, kind, filePath });
-    const group = this.model.getActiveTabset() ?? dockGroups(this.model)[0];
+    const group = this.model.getActiveTabset() ?? this.model.getFirstTabSet();
     this.model.doAction(
       Actions.addTab(
         {
@@ -77,7 +88,7 @@ export class ConversationDockModel {
                 : `${labels[kind]} · ${title || "会话"}`,
           component: kind,
         },
-        group?.getId() ?? "primary-left",
+        group?.getId() ?? this.model.getRootRow()!.getId(),
         DockLocation.CENTER,
         -1,
         true,

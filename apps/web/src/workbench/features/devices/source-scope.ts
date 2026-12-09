@@ -47,6 +47,9 @@ export class DeviceSourceScopes {
   get owner() {
     return this.primary?.instanceId;
   }
+  get layoutOwner() {
+    return this.primary?.layoutOwner;
+  }
   get primaryEpoch() {
     return this.epoch;
   }

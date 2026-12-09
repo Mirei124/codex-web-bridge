@@ -81,3 +81,27 @@
 .source-conversation-pane > .project-context-bar {
   flex-shrink: 0;
 }
+
+.dock-window-action {
+  border: 0;
+  background: transparent;
+  padding: 0 4px;
+  color: inherit;
+}
+
+.dock-detach-target {
+  border: 1px dashed currentColor;
+  padding: 4px 8px;
+}
+
+.dock-popout-header {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  z-index: 2;
+}
+
+.flexlayout__floating_window_content .conversation-dock {
+  position: absolute;
+  inset: 32px 0 0;
+}

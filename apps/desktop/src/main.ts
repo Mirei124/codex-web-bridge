@@ -1,3 +1,4 @@
+import { attachDockWindows, dockWindowShell } from "./dock-windows.js";
 import { nativeSourceStartDirectory } from "./native-source-dialog.js";
 import { RuntimeSession } from "./runtime-session.js";
 import { LocalServerManager } from "./local-server/manager.js";
@@ -127,11 +128,19 @@ if (!app.requestSingleInstanceLock()) {
           dialog.showErrorBox("未能确认资源已关闭", error instanceof Error ? error.message : "请重试退出。");
         },
       });
+      let closingDockWindows = false;
       protocol.handle("cwb", async (request) => {
         const url = new URL(request.url);
         if (url.hostname !== "workbench") return new Response("Not found", { status: 404 });
         let response: Response;
-        if (resources) response = resources.response(url.pathname);
+        if (dockWindowShell(url))
+          response = new Response(
+            "<!doctype html><html lang=zh><head><meta charset=utf-8></head><body></body></html>",
+            {
+              headers: { "Content-Type": "text/html; charset=utf-8" },
+            },
+          );
+        else if (resources) response = resources.response(url.pathname);
         else {
           const assetRoot = join(root, "apps/web/dist");
           const pathname = url.pathname === "/index.html" ? "/desktop.html" : url.pathname;
@@ -165,7 +174,7 @@ if (!app.requestSingleInstanceLock()) {
       const contents = surface.contents;
       localManager = new LocalServerManager(dataDirectory);
       contents.on("did-start-navigation", () => localManager?.revokeAllSources());
-      contents.setWindowOpenHandler(() => ({ action: "deny" }));
+      const dockWindows = attachDockWindows(contents, window, () => mayExit || closingDockWindows);
       contents.on("will-navigate", (event) => event.preventDefault());
       contents.on("will-attach-webview", (event) => event.preventDefault());
       contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -284,17 +293,20 @@ if (!app.requestSingleInstanceLock()) {
                   : active
                     ? `仍有 ${active} 项执行。停止执行并退出？`
                     : "退出工作台？",
-            detail: attached
-              ? localBrowserBindingDescriptor
-                ? "先确认关闭当前本机浏览器并解绑，再断开连接；独立 Server、其他执行与计划任务会继续运行。"
-                : "仅关闭当前连接；独立 Server、执行与计划任务会继续运行。"
-              : host.state().remoteRecoveryOnly
-                ? "将再次尝试确认远端停止；若仍无法确认，可继续核对或明确选择仅断开并退出。"
-                : host.state().status === "failed" || unknown
-                  ? "未完成的执行状态需要在下次启动后核对；退出界面不表示这些执行已停止。"
-                  : "确认停止本机及当前管理的远端后退出；窗口关闭只最小化。",
+            detail:
+              (dockWindows.draftCount() ? `将丢弃 ${dockWindows.draftCount()} 份未发送草稿。\n\n` : "") +
+              (attached
+                ? localBrowserBindingDescriptor
+                  ? "先确认关闭当前本机浏览器并解绑，再断开连接；独立 Server、其他执行与计划任务会继续运行。"
+                  : "仅关闭当前连接；独立 Server、执行与计划任务会继续运行。"
+                : host.state().remoteRecoveryOnly
+                  ? "将再次尝试确认远端停止；若仍无法确认，可继续核对或明确选择仅断开并退出。"
+                  : host.state().status === "failed" || unknown
+                    ? "未完成的执行状态需要在下次启动后核对；退出界面不表示这些执行已停止。"
+                    : "确认停止本机及当前管理的远端后退出；主窗口关闭只最小化。"),
           });
-          return answer.response === 1;
+          closingDockWindows = answer.response === 1;
+          return closingDockWindows;
         },
         stop: async () => {
           await localManager!.sealAndDrain();
@@ -344,6 +356,7 @@ if (!app.requestSingleInstanceLock()) {
           return "exit";
         },
         failed: async (error) => {
+          closingDockWindows = false;
           localManager!.resumeAfterCancelledQuit();
           window?.restore();
           await showMessageBox({
