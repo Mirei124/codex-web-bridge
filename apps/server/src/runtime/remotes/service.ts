@@ -19,6 +19,7 @@ import {
   isMcpResourceDetails,
   isKnowledgeDocumentId,
   knowledgeDocumentRoute,
+  type KnowledgeListInput,
 } from "@cwb/runtime-core";
 import { cronActions, cronActionResult, cronSnapshotReply, cronManualReceiptReply } from "./cron-actions.js";
 import { sourceKind, type EngineSourceKind } from "../engine-configuration/sources.js";
@@ -1058,18 +1059,19 @@ export class RemoteHostService {
       "file",
     );
   }
-  runtimeKnowledgeList(
-    hostId: string,
-    instanceId: string,
-    query: { query?: string; offset?: number; limit?: number; folder?: string } = {},
-  ) {
+  runtimeKnowledgeList(hostId: string, instanceId: string, query: KnowledgeListInput = {}) {
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) if (v !== undefined) params.set(k, String(v));
     return this.readRuntime(
       hostId,
       instanceId,
       `/knowledge/documents?${params}`,
-      knowledgeReply,
+      (value) => {
+        const listing = knowledgeReply(value);
+        if (query.conversationId && listing.documents.some((document) => !document.sources?.length))
+          throw new RemoteError("Worker 未返回会话知识库范围，请检查设备版本。", 502);
+        return listing;
+      },
       "GET",
       undefined,
       "file",

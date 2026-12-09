@@ -43,3 +43,29 @@
   overflow-wrap: anywhere;
   text-align: start;
 }
+
+.knowledge-pins form,
+.knowledge-pins fieldset {
+  display: grid;
+  gap: 0.4rem;
+}
+.knowledge-pins fieldset label,
+.knowledge-pins form > label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.knowledge-pinned-picker {
+  padding-inline: 0.75rem;
+}
+.knowledge-pinned-picker form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.knowledge-pinned-picker ul {
+  list-style: none;
+  max-block-size: 13rem;
+  overflow: auto;
+}

@@ -1,10 +1,18 @@
 import { randomId } from "../../random-id";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import { knowledgeFolder, type KnowledgeDocument, type KnowledgeList } from "@cwb/runtime-core";
+import {
+  knowledgeFolder,
+  isKnowledgePins,
+  sameKnowledgePins,
+  type KnowledgeDocument,
+  type KnowledgeList,
+  type KnowledgePins,
+  type KnowledgePinUpdate,
+} from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 export type KnowledgeBridge = Pick<
   DesktopBridge,
-  "knowledgeList" | "knowledgeDocument" | "saveKnowledgeDocument" | "createKnowledgeDocument"
+  "knowledgeList" | "knowledgeDocument" | "saveKnowledgeDocument" | "createKnowledgeDocument" | "pinKnowledgeDocument"
 >;
 const knownRejection = (error: unknown) =>
   !!error &&
@@ -17,6 +25,7 @@ export interface KnowledgeDraft {
   submitted?: { text: string; expectedHash?: string };
   id: string;
   base?: KnowledgeDocument;
+  pins?: KnowledgePins;
   text: string;
   latest?: KnowledgeDocument;
   mode: "read" | "edit" | "preview";
@@ -161,6 +170,30 @@ export class KnowledgeClient {
         notice: undefined,
       });
   }
+  async savePins(input: KnowledgePinUpdate) {
+    const { id, ...pins } = await this.bridge.pinKnowledgeDocument(input);
+    if (
+      id !== input.id ||
+      !isKnowledgePins(pins) ||
+      !sameKnowledgePins(pins, input) ||
+      ![input.expectedRevision, input.expectedRevision + 1].includes(pins.revision)
+    )
+      throw Error("固定关系回执不一致，请重新读取。");
+    this.rememberPins(id, pins);
+    return pins;
+  }
+  async readPins(id: string) {
+    const document = await this.bridge.knowledgeDocument(id);
+    if (document.id !== id || !isKnowledgePins(document.pins)) throw Error("无法读取该文档的固定关系。");
+    return this.rememberPins(id, document.pins);
+  }
+  private rememberPins(id: string, pins: KnowledgePins) {
+    const draft = this.state.drafts.get(id);
+    const current = draft?.pins ?? draft?.base?.pins;
+    if (current && current.revision >= pins.revision) return current;
+    if (draft) this.put({ ...draft, pins });
+    return pins;
+  }
   async reconcile() {
     const id = this.state.selectedId;
     if (id) await this.load(id, true);
@@ -241,6 +274,7 @@ export class KnowledgeClient {
       if (generation !== this.loads.get(id)) return;
       if (!afterSave && (!this.active || lifecycle !== this.lifecycle || this.state.selectedId !== id)) return;
       if (this.state.selectedId === id) this.set({ documentError: undefined });
+      if (document.pins) this.rememberPins(id, document.pins);
       const draft = this.state.drafts.get(id);
       if (draft?.saving) return;
       const cleared = afterSave ? {} : { error: undefined };

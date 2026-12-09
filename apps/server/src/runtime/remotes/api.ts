@@ -10,6 +10,7 @@ import {
   agentSetupBodyLimit,
   isMarkConversationRead,
   knowledgePathLimit,
+  type KnowledgeListInput,
   validAgentSetupInput,
   validEngineDiagnosticCommand,
 } from "@cwb/runtime-core";
@@ -484,12 +485,16 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     );
   app.get<{
     Params: { id: string };
-    Querystring: { instanceId: string; query?: string; offset?: number; limit?: number; folder?: string };
+    Querystring: { instanceId: string } & KnowledgeListInput;
   }>(
     "/remote-hosts/:id/runtime/knowledge/documents",
     {
       preValidation: async (request) => {
-        if (Object.keys(request.query).some((k) => !["instanceId", "query", "offset", "limit", "folder"].includes(k)))
+        if (
+          Object.keys(request.query).some(
+            (k) => !["instanceId", "query", "offset", "limit", "folder", "conversationId"].includes(k),
+          )
+        )
           throw new RemoteError("不支持的查询字段。", 400);
       },
       schema: {
@@ -500,6 +505,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
             ...instanceQuery.properties,
             query: { type: "string", maxLength: 200 },
             folder: { type: "string", maxLength: knowledgePathLimit },
+            conversationId: resourceId,
             offset: { type: "integer", minimum: 0 },
             limit: { type: "integer", minimum: 1, maximum: 100 },
           },
@@ -657,6 +663,7 @@ export function registerRemoteApi(app: FastifyInstance, remotes: RemoteHostServi
     ["/resources/mcp/:resourceId/remove", "removeMcp", ["agentIds"], "resourceId"],
     ["/agents/:agentId/resources", "selectAgentResources", ["expectedRevision", "resourceIds"], "agentId"],
     ["/knowledge/documents", "createKnowledge", ["document"]],
+    ["/knowledge/pins", "pinKnowledge", ["pins"]],
     ["/knowledge/documents/:documentId", "saveKnowledge", ["document"], "documentId"],
     ["/projects", "createProject", ["project"]],
     ["/projects/:projectId", "updateProject", ["patch"], "projectId"],

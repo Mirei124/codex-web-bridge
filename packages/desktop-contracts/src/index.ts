@@ -37,6 +37,9 @@ import type {
   CronRun,
   CronSnapshot,
   KnowledgeDocument,
+  KnowledgeListInput,
+  KnowledgePinUpdate,
+  KnowledgePins,
   KnowledgeList,
   AgentDocument,
   AgentDocumentField,
@@ -236,8 +239,9 @@ export interface DesktopBridge
   deleteCronPlan(id: string): Promise<void>;
   state(): Promise<DesktopState>;
   snapshot(): Promise<RuntimeSnapshot>;
-  knowledgeList(input?: { query?: string; offset?: number; limit?: number; folder?: string }): Promise<KnowledgeList>;
+  knowledgeList(input?: KnowledgeListInput): Promise<KnowledgeList>;
   knowledgeDocument(id: string): Promise<KnowledgeDocument>;
+  pinKnowledgeDocument(input: KnowledgePinUpdate): Promise<KnowledgePins & { id: string }>;
   createKnowledgeDocument(input: { id: string; text: string }): Promise<KnowledgeDocument>;
   saveKnowledgeDocument(input: { id: string; expectedHash: string; text: string }): Promise<KnowledgeDocument>;
   chooseDirectory(): Promise<string | undefined>;

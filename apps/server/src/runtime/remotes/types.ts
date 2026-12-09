@@ -168,6 +168,7 @@ export const remoteActions = [
   "selectAgentResources",
   "createKnowledge",
   "saveKnowledge",
+  "pinKnowledge",
   "createProject",
   "updateProject",
   "setAgentArchived",
@@ -222,7 +223,8 @@ export function validMutation(value: unknown): value is import("@cwb/runtime-cor
     !remoteActions.includes(value.action as (typeof remoteActions)[number]) ||
     !(
       (text(value.target, 100) && /^[-_A-Za-z0-9]+$/.test(value.target)) ||
-      ((value.action === "createKnowledge" || value.action === "saveKnowledge") && isKnowledgeDocumentId(value.target))
+      ((value.action === "createKnowledge" || value.action === "saveKnowledge" || value.action === "pinKnowledge") &&
+        isKnowledgeDocumentId(value.target))
     ) ||
     typeof value.requestHash !== "string" ||
     !/^[a-f0-9]{64}$/.test(value.requestHash) ||

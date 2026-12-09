@@ -914,6 +914,42 @@ it("searches, reads and conflict-saves a nested Markdown file through the primar
   expect(await readFile(name, "utf8")).toBe("# 合并结果");
 });
 
+it("saves Worker-only knowledge pins and validates its scoped listing", async () => {
+  const f = await setup();
+  const local = await f.manager.runtimeKnowledgeList(f.hostId, f.instanceId);
+  await writeFile(join(local.root, "已有 说明.md"), "# 原有工作器文档");
+  f.service.createAgent({ id: "a", engine: "codex" });
+  f.service.createConversation({ id: "chat", agentId: "a", cwd: f.directory });
+  const { default: Fastify } = await import("fastify");
+  const { registerRemoteApi } = await import("./api.js");
+  const proxy = Fastify();
+  registerRemoteApi(proxy, f.manager, randomUUID());
+  cleanup.push(() => proxy.close());
+  const url = `/remote-hosts/${f.hostId}/runtime/knowledge`;
+  const result = await proxy.inject({
+    method: "POST",
+    url: `${url}/pins`,
+    payload: {
+      instanceId: f.instanceId,
+      requestId: randomUUID(),
+      pins: {
+        id: "已有 说明",
+        expectedRevision: 0,
+        projectIds: [],
+        agentIds: ["a"],
+        global: true,
+      },
+    },
+  });
+  expect(result.statusCode, result.body).toBe(200);
+  expect(result.json().operation.state).toBe("accepted");
+  const scoped = await proxy.inject({ url: `${url}/documents?instanceId=${f.instanceId}&conversationId=chat` });
+  expect(scoped.json().documents).toEqual([expect.objectContaining({ id: "已有 说明", sources: ["agent", "global"] })]);
+  await expect(
+    f.manager.runtimeKnowledgeList(f.hostId, f.instanceId, { conversationId: "foreign" }),
+  ).rejects.toMatchObject({ statusCode: 404 });
+});
+
 it("passes knowledge references to the exact Worker and reads current history from that device", async () => {
   const f = await setup();
   const listing = await f.manager.runtimeKnowledgeList(f.hostId, f.instanceId);

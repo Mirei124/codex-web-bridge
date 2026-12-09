@@ -33,13 +33,13 @@ export class WorkbenchClients {
   readonly engineConfigurationsClient: EngineConfigurationsClient;
   readonly resourceClient: ResourceClient;
   readonly cronClient: CronClient;
-  readonly knowledgeClient: KnowledgeClient;
+  private readonly knowledgeSources = new Map<string | undefined, KnowledgeClient>();
   readonly agentDocumentsClient: AgentDocumentsClient;
   readonly browserClient: BrowserClient;
   readonly chromeClient: ChromeLayoutClient;
   readonly executionPreferencesSources: ExecutionPreferencesSources;
 
-  constructor(bridge: DesktopBridge) {
+  constructor(private readonly bridge: DesktopBridge) {
     this.agentSetupClient = new AgentSetupClient(bridge);
     this.quickClient = new QuickConversationClient(bridge);
     this.conversationPanes = new ConversationPaneRegistry(bridge, this.quickClient);
@@ -54,9 +54,26 @@ export class WorkbenchClients {
     this.engineConfigurationsClient = new EngineConfigurationsClient(bridge);
     this.resourceClient = new ResourceClient(bridge);
     this.cronClient = new CronClient(bridge);
-    this.knowledgeClient = new KnowledgeClient(bridge);
     this.agentDocumentsClient = new AgentDocumentsClient(bridge);
     this.browserClient = new BrowserClient(bridge);
     this.chromeClient = new ChromeLayoutClient(bridge, this.browserClient);
+  }
+  primaryKnowledge(instanceId?: string) {
+    const existing = this.knowledgeSources.get(instanceId);
+    if (existing) return existing;
+    const bridge = this.bridge;
+    const current = <T>(work: () => Promise<T>) => {
+      if (!instanceId) return Promise.reject(Error("未连接知识库的执行设备。"));
+      return this.conversationPanes.runPrimary(instanceId, work);
+    };
+    const scoped = new KnowledgeClient({
+      knowledgeList: (input) => current(() => bridge.knowledgeList(input)),
+      knowledgeDocument: (id) => current(() => bridge.knowledgeDocument(id)),
+      createKnowledgeDocument: (input) => current(() => bridge.createKnowledgeDocument(input)),
+      saveKnowledgeDocument: (input) => current(() => bridge.saveKnowledgeDocument(input)),
+      pinKnowledgeDocument: (input) => current(() => bridge.pinKnowledgeDocument(input)),
+    });
+    this.knowledgeSources.set(instanceId, scoped);
+    return scoped;
   }
 }

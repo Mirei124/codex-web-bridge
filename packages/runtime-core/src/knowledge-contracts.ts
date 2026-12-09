@@ -49,9 +49,11 @@ export interface KnowledgeSummary {
   readonly hash: string;
   readonly path: string;
   readonly excerpt: string;
+  readonly sources?: readonly KnowledgePinSource[];
 }
 export interface KnowledgeDocument extends Omit<KnowledgeSummary, "excerpt"> {
   readonly text: string;
+  readonly pins?: KnowledgePins;
 }
 export interface KnowledgeDiagnostic {
   readonly name: string;
@@ -90,4 +92,62 @@ export function validKnowledgeReferences(value: unknown): value is string[] {
 
 export function sameKnowledgeReferences(left: readonly string[] = [], right: readonly string[] = []): boolean {
   return left.length === right.length && left.every((path, index) => path === right[index]);
+}
+
+export type KnowledgePinSource = "project" | "agent" | "global";
+export interface KnowledgePinSelection {
+  readonly projectIds: readonly string[];
+  readonly agentIds: readonly string[];
+  readonly global: boolean;
+}
+export interface KnowledgePins extends KnowledgePinSelection {
+  readonly revision: number;
+}
+export interface KnowledgePinUpdate extends KnowledgePinSelection {
+  readonly id: string;
+  readonly expectedRevision: number;
+}
+export const emptyKnowledgePins: KnowledgePins = Object.freeze({
+  revision: 0,
+  projectIds: Object.freeze([]),
+  agentIds: Object.freeze([]),
+  global: false,
+});
+export interface KnowledgeListInput {
+  query?: string;
+  offset?: number;
+  limit?: number;
+  folder?: string;
+  conversationId?: string;
+}
+const scopeIds = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  new Set(value).size === value.length &&
+  value.every((id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(id));
+const knowledgeRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const pinSelection = (v: Record<string, unknown>) =>
+  scopeIds(v.projectIds) && scopeIds(v.agentIds) && typeof v.global === "boolean";
+const revisionNumber = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+export function isKnowledgePinUpdate(v: unknown): v is KnowledgePinUpdate {
+  return (
+    knowledgeRecord(v) &&
+    Object.keys(v).length === 5 &&
+    isKnowledgeDocumentId(v.id) &&
+    revisionNumber(v.expectedRevision) &&
+    pinSelection(v)
+  );
+}
+export function isKnowledgePins(v: unknown): v is KnowledgePins {
+  return knowledgeRecord(v) && Object.keys(v).length === 4 && revisionNumber(v.revision) && pinSelection(v);
+}
+export function sameKnowledgePins(left: KnowledgePinSelection, right: KnowledgePinSelection) {
+  const sameScope = (selected: readonly string[], stored: readonly string[]) => {
+    const ids = new Set(stored);
+    return selected.length === ids.size && new Set(selected).size === ids.size && selected.every((id) => ids.has(id));
+  };
+  return (
+    left.global === right.global &&
+    sameScope(left.projectIds, right.projectIds) &&
+    sameScope(left.agentIds, right.agentIds)
+  );
 }

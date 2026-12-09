@@ -1,5 +1,6 @@
 import { acceptClientImages, ComposerImages, type ComposerImageControls } from "./conversation-images/view";
 import { PathMentionResults, PathReferenceBlocks, usePathMention, type PathSearch } from "./path-references/mention";
+import { PinnedKnowledgePicker, type ReadPinnedKnowledge } from "./knowledge/pinned-picker";
 import type { ReadKnowledgeReference } from "./knowledge/conversation-references";
 import type { PathReference } from "./path-references/paths";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
@@ -96,7 +97,13 @@ export function ConversationView({
   traceReady?: boolean;
   pending?: StoredPendingRequest[];
   images?: ComposerImageControls;
-  knowledgeReferences?: { values: readonly string[]; remove(path: string): void; read?: ReadKnowledgeReference };
+  knowledgeReferences?: {
+    values: readonly string[];
+    remove(path: string): void;
+    read?: ReadKnowledgeReference;
+    pinned?: ReadPinnedKnowledge;
+    addPinned?(path: string): boolean;
+  };
   pathReferences?: {
     search?: PathSearch;
     values: readonly PathReference[];
@@ -328,6 +335,13 @@ export function ConversationView({
           </div>
         )}
       </ConversationTranscript>
+      {knowledgeReferences?.pinned && knowledgeReferences.addPinned && (
+        <PinnedKnowledgePicker
+          key={JSON.stringify([conversation.id, conversation.projectId, agent.id])}
+          read={knowledgeReferences.pinned}
+          add={knowledgeReferences.addPinned}
+        />
+      )}
       <form
         className="composer"
         aria-label={accessibleName ? `发送消息 · ${accessibleName}` : "发送消息"}

@@ -173,6 +173,9 @@ export function registerRemoteHandlers(
   handle("workbench:create-remote-knowledge", (value) =>
     host.createRemoteKnowledge(remoteLibraryInput(value, "createRemoteKnowledge")),
   );
+  handle("workbench:pin-remote-knowledge", (value) =>
+    host.pinRemoteKnowledge(remoteLibraryInput(value, "pinRemoteKnowledge")),
+  );
   handle("workbench:save-remote-knowledge", (value) =>
     host.saveRemoteKnowledge(remoteLibraryInput(value, "saveRemoteKnowledge")),
   );

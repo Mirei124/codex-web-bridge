@@ -1,3 +1,4 @@
+import type { ReadPinnedKnowledge } from "../knowledge/pinned-picker";
 import { sourceImageControls } from "../conversation-images/source";
 import { searchPathReferences } from "../path-references/paths";
 import { ConversationProjectMenu } from "../projects/conversation-project-menu";
@@ -81,6 +82,10 @@ export function RemoteConversationPane({
     (executionId: string, id: string) =>
       read(() => client.bridge.conversationImage({ conversationId, executionId, id, remote: target })),
     [client, conversationId, read, target],
+  );
+  const readPinned = useCallback<ReadPinnedKnowledge>(
+    (query) => read(() => client.bridge.remoteKnowledgeList({ ...target, ...query, conversationId })),
+    [client, target, read, conversationId],
   );
   const searchPaths = useCallback(
     (query: string, current: () => boolean) =>
@@ -222,6 +227,8 @@ export function RemoteConversationPane({
             (execution) => registry.actions.run(origin, source.label, execution, "cancelExecution"),
           )}
           knowledgeReferences={{
+            pinned: active && availability.ready ? readPinned : undefined,
+            addPinned: (path) => adapter.quick.addKnowledgeReference(adapter.draftInstanceId, conversation.id, path),
             values: adapter.quick.messageDraft(adapter.draftInstanceId, conversation.id).knowledgeReferences,
             remove: (path) => adapter.quick.removeKnowledgeReference(adapter.draftInstanceId, conversation.id, path),
             read:

@@ -3,6 +3,11 @@ import {
   isKnowledgeDocumentId,
   isKnowledgeFolder,
   isNewKnowledgeDocumentId,
+  isKnowledgePinUpdate,
+  sameKnowledgePins,
+  emptyKnowledgePins,
+  type KnowledgePins,
+  type KnowledgePinSource,
   type KnowledgeDocument,
   type KnowledgeFileWrite,
   type KnowledgeList,
@@ -24,9 +29,10 @@ export class KnowledgeService {
     this.files = new KnowledgeFiles(options.directory);
     this.recover();
   }
-  async list(query = "", offset = 0, limit = 50, folder?: string): Promise<KnowledgeList> {
+  async list(query = "", offset = 0, limit = 50, folder?: string, conversationId?: string): Promise<KnowledgeList> {
     if (
       query.length > 200 ||
+      (conversationId !== undefined && (folder !== undefined || !/^[A-Za-z0-9_-]{1,100}$/.test(conversationId))) ||
       (folder !== undefined && !isKnowledgeFolder(folder)) ||
       !Number.isInteger(offset) ||
       offset < 0 ||
@@ -35,6 +41,7 @@ export class KnowledgeService {
       limit > 100
     )
       throw new RuntimeServiceError("Invalid knowledge search bounds", 400);
+    if (conversationId !== undefined) return this.conversationDocuments(conversationId, query, offset, limit);
     this.recover();
     let result: KnowledgeList;
     try {
@@ -58,6 +65,54 @@ export class KnowledgeService {
     }
     return result;
   }
+  private async conversationDocuments(id: string, query: string, offset: number, limit: number) {
+    const store = this.options.store;
+    const conversation = store.conversations().find((value) => value.id === id);
+    if (!conversation || conversation.purpose || store.groups.conversation(id) || store.groups.workerConversation(id))
+      throw new RuntimeServiceError("普通会话不存在。", 404);
+    const scopes = new Map<string, KnowledgePinSource[]>();
+    for (const [documentId, pins] of store.knowledgePins()) {
+      const sources: KnowledgePinSource[] = [];
+      if (conversation.projectId && pins.projectIds.includes(conversation.projectId)) sources.push("project");
+      if (pins.agentIds.includes(conversation.agentId)) sources.push("agent");
+      if (pins.global) sources.push("global");
+      if (sources.length) scopes.set(documentId, sources);
+    }
+    try {
+      return await this.files.listPinned(query, offset, limit, scopes);
+    } catch (error) {
+      throw this.fileError(error);
+    }
+  }
+  pin(input: unknown): KnowledgePins & { id: string } {
+    this.options.assertWritable();
+    if (!isKnowledgePinUpdate(input)) throw new RuntimeServiceError("知识库固定范围无效。", 400);
+    const { id, expectedRevision, projectIds, agentIds, global } = input;
+    try {
+      this.files.read(id);
+    } catch (error) {
+      throw this.fileError(error);
+    }
+    const store = this.options.store;
+    const existingAgents = new Set(store.agents().map((agent) => agent.id));
+    if (
+      projectIds.some((projectId) => !store.projects.get(projectId)) ||
+      agentIds.some((agentId) => !existingAgents.has(agentId))
+    )
+      throw new RuntimeServiceError("所选项目或 Agent 不属于此设备。", 400);
+    const current = store.knowledgeDocumentPins(id) ?? emptyKnowledgePins;
+    if (current.revision !== expectedRevision) throw new RuntimeServiceError("固定范围已变化，请核对后重试。", 409);
+    const pins = {
+      revision: current.revision + 1,
+      projectIds: [...projectIds].sort(),
+      agentIds: [...agentIds].sort(),
+      global,
+    };
+    if (sameKnowledgePins(current, pins)) return { id, ...current };
+    const saved = this.options.write(() => store.saveKnowledgePins(id, expectedRevision, pins));
+    if (!saved) throw new RuntimeServiceError("固定范围已变化，请核对后重试。", 409);
+    return { id, ...pins };
+  }
   readSavedText(id: string): string {
     return this.files.read(id).text;
   }
@@ -70,7 +125,7 @@ export class KnowledgeService {
       throw this.fileError(error);
     }
     this.reconcile(id, document.hash);
-    return document;
+    return { ...document, pins: this.options.store.knowledgeDocumentPins(id) ?? emptyKnowledgePins };
   }
   create(id: string, text: string): KnowledgeDocument {
     this.options.assertWritable();
@@ -120,7 +175,7 @@ export class KnowledgeService {
     }
     this.options.write(() => this.options.store.finishKnowledgeWrite({ ...intent, state: "applied" }));
     this.recoveryErrors.delete(id);
-    return result;
+    return { ...result, pins: this.options.store.knowledgeDocumentPins(id) ?? emptyKnowledgePins };
   }
   private recover(): void {
     const ids = new Set(

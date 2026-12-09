@@ -4,6 +4,7 @@ import type {
   CronRun,
   AgentFileWrite,
   KnowledgeFileWrite,
+  KnowledgePins,
   Conversation,
   RuntimeServiceEvent,
   RuntimeEventEnvelope,
@@ -49,6 +50,7 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_agent_resources(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id),revision INTEGER NOT NULL,resource_ids TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agents(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agent_file_writes(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_knowledge_pins(document_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_knowledge_file_writes(id TEXT PRIMARY KEY, document_id TEXT NOT NULL, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_conversations(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL, native_thread_id TEXT);
       CREATE TABLE IF NOT EXISTS runtime_executions(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES runtime_conversations(id), agent_id TEXT NOT NULL REFERENCES runtime_agents(id), status TEXT NOT NULL, payload TEXT NOT NULL);
@@ -348,6 +350,29 @@ export class RuntimeStorage {
         .run(JSON.stringify(value), value.id).changes !== 1
     )
       throw new Error("Agent file intent does not exist");
+  }
+  knowledgePins(): Map<string, KnowledgePins> {
+    const rows = this.storage.db.prepare("SELECT document_id, payload FROM runtime_knowledge_pins").all() as {
+      document_id: string;
+      payload: string;
+    }[];
+    return new Map(rows.map((row) => [row.document_id, JSON.parse(row.payload) as KnowledgePins]));
+  }
+  knowledgeDocumentPins(id: string): KnowledgePins | undefined {
+    const row = this.storage.db.prepare("SELECT payload FROM runtime_knowledge_pins WHERE document_id=?").get(id) as
+      { payload: string } | undefined;
+    return row && JSON.parse(row.payload);
+  }
+  saveKnowledgePins(id: string, expectedRevision: number, pins: KnowledgePins): boolean {
+    return (
+      this.storage.db
+        .prepare(
+          `INSERT INTO runtime_knowledge_pins(document_id,revision,payload) VALUES(?,?,?)
+      ON CONFLICT(document_id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload
+      WHERE runtime_knowledge_pins.revision=?`,
+        )
+        .run(id, pins.revision, JSON.stringify(pins), expectedRevision).changes === 1
+    );
   }
   knowledgeWrites(): KnowledgeFileWrite[] {
     return this.payloads<KnowledgeFileWrite>("SELECT payload FROM runtime_knowledge_file_writes ORDER BY rowid");

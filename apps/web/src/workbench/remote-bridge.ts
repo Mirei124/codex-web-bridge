@@ -43,6 +43,7 @@ export function connectRemoteDesktopBridge(wire: DesktopBridgeWire): RemoteDeskt
     remoteSkillSource: (...args) => unwrap(wire.remoteSkillSource(...args)),
     remoteAgentResources: (...args) => unwrap(wire.remoteAgentResources(...args)),
     remoteKnowledgeList: (...args) => unwrap(wire.remoteKnowledgeList(...args)),
+    pinRemoteKnowledge: (...args) => unwrap(wire.pinRemoteKnowledge(...args)),
     remoteKnowledgeDocument: (...args) => unwrap(wire.remoteKnowledgeDocument(...args)),
     selectRemoteSkillDirectory: (...args) => unwrap(wire.selectRemoteSkillDirectory(...args)),
     createRemoteSkill: (...args) => unwrap(wire.createRemoteSkill(...args)),

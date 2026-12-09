@@ -1,3 +1,4 @@
+import { emptyKnowledgePins } from "@cwb/runtime-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { KnowledgePage } from "./knowledge-page";
@@ -155,6 +156,82 @@ describe("device knowledge workbench", () => {
     fireEvent.click(screen.getByRole("button", { name: `打开知识库引用 · ${path}` }));
     const history = await screen.findByRole("region", { name: `知识库引用 · ${path}` });
     expect(await within(history).findByRole("heading", { name: "磁盘当前内容" })).toBeVisible();
+  });
+  it("pins one document to multiple scopes and requires explicit selection before any reference is sent", async () => {
+    const project = (id: string, name: string) => ({ id, name, cwd: "/tmp", archived: false, revision: 1 });
+    const { bridge } = makeBridge({
+      ...emptySnapshot(),
+      projects: [project("p", "项目甲"), project("q", "项目乙")],
+      agents: [
+        { id: "a", name: "Agent 甲", engine: "codex" },
+        { id: "b", name: "Agent 乙", engine: "codex" },
+      ],
+      conversations: [{ id: "c", title: "目标会话", cwd: "/tmp", projectId: "p", agentId: "a" }],
+    });
+    bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
+    const document = {
+      id: "说明",
+      path: "/knowledge/说明.md",
+      title: "使用说明",
+      hash: "a".repeat(64),
+      text: "# 使用说明",
+      pins: emptyKnowledgePins,
+    };
+    bridge.knowledgeDocument.mockResolvedValue(document);
+    bridge.knowledgeList.mockImplementation(async (input) => ({
+      root: "/knowledge",
+      query: "",
+      diagnostics: [],
+      total: 1,
+      matched: 1,
+      offset: 0,
+      limit: 20,
+      hasMore: false,
+      documents: [
+        {
+          ...document,
+          excerpt: "",
+          ...(input?.conversationId ? { sources: ["project", "agent", "global"] as const } : {}),
+        },
+      ],
+    }));
+    render(<Workbench bridge={bridge} clientKind="dashboard" />);
+    fireEvent.click(await screen.findByRole("button", { name: "知识库" }));
+    fireEvent.click(await screen.findByText("固定到项目、Agent 或设备全局"));
+    const controls = screen.getByRole("form", { name: "固定知识库文档" });
+    for (const name of ["项目甲", "项目乙", "Agent 甲", "Agent 乙", "设备全局"])
+      fireEvent.click(within(controls).getByRole("checkbox", { name }));
+    fireEvent.click(within(controls).getByRole("button", { name: "保存固定范围" }));
+    await screen.findByText("固定范围已保存。");
+    expect(bridge.pinKnowledgeDocument).toHaveBeenCalledExactlyOnceWith({
+      id: "说明",
+      expectedRevision: 0,
+      projectIds: ["p", "q"],
+      agentIds: ["a", "b"],
+      global: true,
+    });
+    expect(bridge.saveKnowledgeDocument).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^会话$/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "项目甲" }));
+    fireEvent.click(await screen.findByRole("button", { name: "目标会话" }));
+    fireEvent.click(await screen.findByRole("button", { name: "引用已固定知识" }));
+    const choices = await screen.findByRole("region", { name: "此会话可引用的固定知识" });
+    const option = await within(choices).findByRole("button", { name: /使用说明/ });
+    expect(within(choices).getAllByText("使用说明")).toHaveLength(1);
+    expect(option).toHaveTextContent("当前项目 · 当前 Agent · 设备全局");
+    expect(bridge.knowledgeList).toHaveBeenLastCalledWith({ conversationId: "c", query: "", offset: 0, limit: 20 });
+    expect(screen.queryByRole("button", { name: /^移除知识库引用/ })).not.toBeInTheDocument();
+    expect(bridge.sendMessage).not.toHaveBeenCalled();
+    fireEvent.click(option);
+    expect(await screen.findByRole("button", { name: "移除知识库引用 说明.md" })).toBeVisible();
+    const send = screen.getByRole("button", { name: "发送" });
+    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.click(send);
+    await waitFor(() =>
+      expect(bridge.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ input: "", knowledgeReferences: ["说明.md"] }),
+      ),
+    );
   });
   it("sends literal search and shows isolated file diagnostics", async () => {
     const { bridge } = makeBridge();

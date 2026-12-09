@@ -19,6 +19,9 @@ import type {
   AgentResourceSelection,
   KnowledgeList,
   KnowledgeDocument,
+  KnowledgeListInput,
+  KnowledgePinUpdate,
+  KnowledgePins,
 } from "@cwb/runtime-core";
 import type { Project, ProjectMutation } from "@cwb/runtime-core";
 import type {
@@ -229,10 +232,11 @@ export interface RemoteDesktopBridge {
   selectRemoteAgentResources(
     input: RemoteRequest & { agentId: string; expectedRevision: number; resourceIds: string[] },
   ): Promise<RemoteMutationResult<AgentResourceSelection>>;
-  remoteKnowledgeList(
-    input: RemoteTarget & { query?: string; offset?: number; limit?: number; folder?: string },
-  ): Promise<KnowledgeList>;
+  remoteKnowledgeList(input: RemoteTarget & KnowledgeListInput): Promise<KnowledgeList>;
   remoteKnowledgeDocument(input: RemoteTarget & { documentId: string }): Promise<KnowledgeDocument>;
+  pinRemoteKnowledge(
+    input: RemoteRequest & { pins: KnowledgePinUpdate },
+  ): Promise<RemoteMutationResult<KnowledgePins & { id: string }>>;
   createRemoteKnowledge(
     input: RemoteRequest & { document: { id: string; text: string } },
   ): Promise<RemoteMutationResult<KnowledgeDocument>>;

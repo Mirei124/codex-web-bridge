@@ -305,7 +305,7 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
     input: Parameters<DesktopBridge["remoteKnowledgeList"]>[0],
   ): ReturnType<DesktopBridge["remoteKnowledgeList"]> {
     const query = new URLSearchParams({ instanceId: input.instanceId });
-    for (const key of ["query", "offset", "limit", "folder"] as const)
+    for (const key of ["query", "offset", "limit", "folder", "conversationId"] as const)
       if (input[key] !== undefined) query.set(key, String(input[key]));
     return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/knowledge/documents?${query}`);
   }
@@ -395,6 +395,12 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
       `/remote-hosts/${encodeURIComponent(hostId)}/runtime/agents/${encodeURIComponent(agentId)}/resources`,
       body,
     );
+  }
+  pinRemoteKnowledge(
+    input: Parameters<DesktopBridge["pinRemoteKnowledge"]>[0],
+  ): ReturnType<DesktopBridge["pinRemoteKnowledge"]> {
+    const { hostId, ...body } = input;
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/runtime/knowledge/pins`, body);
   }
   createRemoteKnowledge(
     input: Parameters<DesktopBridge["createRemoteKnowledge"]>[0],
@@ -992,10 +998,16 @@ export abstract class WorkbenchApiClient extends ConversationOptionsApiClient {
   knowledgeList(input: Parameters<DesktopBridge["knowledgeList"]>[0] = {}): ReturnType<DesktopBridge["knowledgeList"]> {
     const query = new URLSearchParams();
     if (input?.folder !== undefined) query.set("folder", input.folder);
+    if (input?.conversationId !== undefined) query.set("conversationId", input.conversationId);
     if (input?.query !== undefined) query.set("query", input.query);
     if (input?.offset !== undefined) query.set("offset", String(input.offset));
     if (input?.limit !== undefined) query.set("limit", String(input.limit));
     return this.call("GET", `/knowledge/documents?${query}`);
+  }
+  pinKnowledgeDocument(
+    input: Parameters<DesktopBridge["pinKnowledgeDocument"]>[0],
+  ): ReturnType<DesktopBridge["pinKnowledgeDocument"]> {
+    return this.call("POST", "/knowledge/pins", input);
   }
   knowledgeDocument(id: string): ReturnType<DesktopBridge["knowledgeDocument"]> {
     return this.call("GET", knowledgeDocumentRoute(id));

@@ -8,6 +8,7 @@ import {
   knowledgeFolder,
   type KnowledgeDocument,
   type KnowledgeList,
+  type KnowledgePinSource,
   type KnowledgeSummary,
 } from "@cwb/runtime-core";
 import { ensurePrivateDirectory, readMarkdown, saveMarkdown } from "./markdown-files.js";
@@ -25,6 +26,20 @@ function excerpt(text: string, match: number, length: number) {
   const end = Math.min(lineEnd, match + Math.max(length, 110));
   return `${start > lineStart ? "…" : ""}${text.slice(start, end).replace(/\s+/gu, " ").trim()}${end < lineEnd ? "…" : ""}`;
 }
+
+function summary(document: KnowledgeDocument, needle: string): KnowledgeSummary | undefined {
+  const match = firstKnowledgeMatch(document.text, needle);
+  if (needle && match < 0 && firstKnowledgeMatch(document.title, needle) < 0) return;
+  return {
+    id: document.id,
+    title: document.title,
+    hash: document.hash,
+    path: document.path,
+    excerpt: excerpt(document.text, match, needle.length),
+  };
+}
+const orderDocuments = (a: KnowledgeSummary, b: KnowledgeSummary) =>
+  a.title.localeCompare(b.title, "zh-CN") || a.id.localeCompare(b.id);
 
 export class KnowledgeFiles {
   constructor(readonly root: string) {}
@@ -58,6 +73,41 @@ export class KnowledgeFiles {
     return { id, path, ...content, title: knowledgeTitle(content.text) };
   }
 
+  async listPinned(
+    query: string,
+    offset: number,
+    limit: number,
+    scopes: Map<string, KnowledgePinSource[]>,
+  ): Promise<KnowledgeList> {
+    this.folder("");
+    const needle = query.trim();
+    const documents: (KnowledgeSummary & { sources: KnowledgePinSource[] })[] = [];
+    let total = 0;
+    for (const [id, sources] of scopes) {
+      try {
+        const document = this.read(id);
+        total++;
+        const item = summary(document, needle);
+        if (item) documents.push({ ...item, sources });
+      } catch {
+        // A fixed path may disappear externally. Keep the relationship and omit unreadable files.
+      }
+      await setImmediate();
+    }
+    const priority = { project: 0, agent: 1, global: 2 };
+    documents.sort((a, b) => priority[a.sources[0]!] - priority[b.sources[0]!] || orderDocuments(a, b));
+    return {
+      root: this.root,
+      query: needle,
+      documents: documents.slice(offset, offset + limit),
+      diagnostics: [],
+      total,
+      matched: documents.length,
+      offset,
+      limit,
+      hasMore: offset + limit < documents.length,
+    };
+  }
   async list(query: string, offset: number, limit: number, folder?: string): Promise<KnowledgeList> {
     this.folder("");
     const needle = query.trim();
@@ -85,15 +135,8 @@ export class KnowledgeFiles {
             const id = path.slice(0, -3);
             const document = this.read(id);
             total++;
-            const match = firstKnowledgeMatch(document.text, needle);
-            if (needle && match < 0 && firstKnowledgeMatch(document.title, needle) < 0) continue;
-            matches.push({
-              id,
-              title: document.title,
-              hash: document.hash,
-              path: document.path,
-              excerpt: excerpt(document.text, match, needle.length),
-            });
+            const found = summary(document, needle);
+            if (found) matches.push(found);
           } catch (error) {
             diagnostics.push({ name: path, error: error instanceof Error ? error.message : "文档不可读取" });
           }
@@ -106,7 +149,7 @@ export class KnowledgeFiles {
       await setImmediate();
     }
 
-    matches.sort((a, b) => a.title.localeCompare(b.title, "zh-CN") || a.id.localeCompare(b.id));
+    matches.sort(orderDocuments);
     folders.sort((a, b) => a.localeCompare(b, "zh-CN"));
     return {
       root: this.root,

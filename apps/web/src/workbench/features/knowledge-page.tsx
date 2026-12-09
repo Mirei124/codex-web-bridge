@@ -8,6 +8,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
+import { KnowledgePinControls, type KnowledgePinTargets } from "./knowledge/pin-controls";
 import { KnowledgeClient, type KnowledgeDraft } from "./knowledge/client";
 export interface KnowledgeReferenceTargets {
   conversations: readonly Conversation[];
@@ -20,9 +21,11 @@ export function KnowledgePage({
   onServiceCheck,
   deviceLabel,
   headingLevel = 1,
+  pinTargets,
   referenceTargets,
 }: {
   deviceLabel?: string;
+  pinTargets?: KnowledgePinTargets;
   referenceTargets?: KnowledgeReferenceTargets;
   headingLevel?: 1 | 2;
   client: KnowledgeClient;
@@ -215,6 +218,7 @@ export function KnowledgePage({
             <KnowledgeEditor
               key={draft.id}
               client={client}
+              pinTargets={pinTargets}
               draft={draft}
               ready={ready}
               headingLevel={headingLevel === 1 ? 2 : 3}
@@ -278,6 +282,7 @@ function KnowledgeEditor({
   ready,
   loading,
   match,
+  pinTargets,
   referenceTargets,
   onServiceCheck,
   headingLevel = 2,
@@ -288,10 +293,12 @@ function KnowledgeEditor({
   ready: boolean;
   loading: boolean;
   match?: { query: string };
+  pinTargets?: KnowledgePinTargets;
   referenceTargets?: KnowledgeReferenceTargets;
   onServiceCheck: () => void;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
+  const pins = draft.pins ?? draft.base?.pins;
   const dirty = !draft.base || draft.text !== draft.base.text;
   const markdownId = useId();
   const latestId = useId();
@@ -347,6 +354,9 @@ function KnowledgeEditor({
           </Button>
         </div>
       </header>
+      {pins && pinTargets && (
+        <KnowledgePinControls documentId={draft.id} pins={pins} targets={pinTargets} client={client} ready={ready} />
+      )}
       {draft.base &&
         draft.mode === "read" &&
         referenceTargets &&
@@ -480,7 +490,10 @@ function KnowledgeEditor({
 }
 
 /** Production entry; the underlying view remains independently testable. */
-export function ConnectedKnowledgePage(props: Omit<import("react").ComponentProps<typeof KnowledgePage>, "client">) {
-  const { knowledgeClient } = useWorkbenchClients();
-  return <KnowledgePage {...props} client={knowledgeClient} />;
+export function ConnectedKnowledgePage({
+  instanceId,
+  ...props
+}: Omit<import("react").ComponentProps<typeof KnowledgePage>, "client"> & { instanceId?: string }) {
+  const clients = useWorkbenchClients();
+  return <KnowledgePage key={instanceId} {...props} client={clients.primaryKnowledge(instanceId)} />;
 }

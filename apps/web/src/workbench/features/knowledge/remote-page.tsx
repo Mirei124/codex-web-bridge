@@ -40,6 +40,7 @@ export function RemoteKnowledge({
         headingLevel={2}
         referenceTargets={referenceTargets}
         deviceLabel={deviceLabel}
+        pinTargets={{ projects: workspace.snapshot.projects ?? [], agents: workspace.snapshot.agents }}
         onServiceCheck={() => {}}
       />
     </section>

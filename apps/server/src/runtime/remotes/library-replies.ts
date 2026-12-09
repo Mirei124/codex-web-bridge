@@ -6,8 +6,9 @@ import type {
   AgentResourceSelection,
   KnowledgeDocument,
   KnowledgeList,
+  KnowledgePinSource,
 } from "@cwb/runtime-core";
-import { isKnowledgeDocumentId, isKnowledgeFolder } from "@cwb/runtime-core";
+import { isKnowledgeDocumentId, isKnowledgeFolder, isKnowledgePins } from "@cwb/runtime-core";
 import { record, uuid, RemoteError } from "./types.js";
 const fail = (): never => {
   throw new RemoteError("远端资源或知识库回执格式无效。", 502);
@@ -76,13 +77,40 @@ export function sourceReply(value: unknown): SkillSourceInspection {
     ),
   };
 }
+export function knowledgePinsReply(value: unknown, documentId: string) {
+  const { id, ...pins } = obj(value);
+  if (id !== documentId || !isKnowledgePins(pins)) return fail();
+  return { id: documentId, ...pins };
+}
+const sources = ["project", "agent", "global"];
+function knowledgeSources(value: unknown): KnowledgePinSource[] {
+  if (
+    !Array.isArray(value) ||
+    !value.length ||
+    value.length > sources.length ||
+    value.some(
+      (source, index) =>
+        !sources.includes(source) || (index > 0 && sources.indexOf(source) <= sources.indexOf(value[index - 1])),
+    )
+  )
+    return fail();
+  return value;
+}
 export function documentReply(value: unknown, documentId: string): KnowledgeDocument {
   const v = obj(value);
   if (v.id !== documentId) fail();
   const body = text(v.text, 1000000),
     digest = hash(v.hash);
   if (createHash("sha256").update(body).digest("hex") !== digest) fail();
-  return { id: documentPath(v.id), title: text(v.title, 640), path: text(v.path), hash: digest, text: body };
+  if (v.pins !== undefined && !isKnowledgePins(v.pins)) fail();
+  return {
+    id: documentPath(v.id),
+    title: text(v.title, 640),
+    path: text(v.path),
+    hash: digest,
+    text: body,
+    ...(isKnowledgePins(v.pins) ? { pins: v.pins } : {}),
+  };
 }
 export function knowledgeReply(value: unknown): KnowledgeList {
   const v = obj(value);
@@ -108,6 +136,7 @@ export function knowledgeReply(value: unknown): KnowledgeList {
           hash: hash(d.hash),
           path: text(d.path),
           excerpt: text(d.excerpt, 1500),
+          ...(d.sources === undefined ? {} : { sources: knowledgeSources(d.sources) }),
         };
       },
       100,

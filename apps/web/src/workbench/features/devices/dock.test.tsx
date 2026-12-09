@@ -119,6 +119,47 @@ it("adds a Worker knowledge reference to the selected ordinary draft and reads h
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
 });
 
+it("lists pins from the current Worker conversation and adds only the selected document", async () => {
+  const f = fixture();
+  f.bridge.remoteKnowledgeList.mockResolvedValue({
+    root: "/worker/knowledge",
+    query: "",
+    diagnostics: [],
+    total: 1,
+    matched: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+    documents: [
+      {
+        id: "远端",
+        title: "远端固定文档",
+        path: "/worker/knowledge/远端.md",
+        hash: "a".repeat(64),
+        excerpt: "",
+        sources: ["agent", "global"],
+      },
+    ],
+  });
+  f.choose("two");
+  await screen.findByRole("heading", { name: "Two" });
+  fireEvent.click(screen.getByRole("button", { name: "引用已固定知识" }));
+  const item = await screen.findByRole("button", { name: /远端固定文档/ });
+  expect(item).toHaveTextContent("当前 Agent · 设备全局");
+  expect(f.bridge.remoteKnowledgeList).toHaveBeenCalledWith({
+    hostId: "worker",
+    instanceId: "instance",
+    conversationId: "two",
+    query: "",
+    offset: 0,
+    limit: 20,
+  });
+  expect(f.bridge.knowledgeList).not.toHaveBeenCalled();
+  expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
+  fireEvent.click(item);
+  expect(await screen.findByRole("button", { name: "移除知识库引用 远端.md" })).toBeVisible();
+});
+
 it("two visible remote panes read their own binding and keep independent drafts through close/reopen", async () => {
   const f = fixture();
   f.choose("one");

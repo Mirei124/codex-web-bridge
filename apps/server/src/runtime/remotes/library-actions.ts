@@ -8,9 +8,11 @@ import {
   isKnowledgeDocumentId,
   isNewKnowledgeDocumentId,
   knowledgeDocumentRoute,
+  isKnowledgePinUpdate,
+  sameKnowledgePins,
 } from "@cwb/runtime-core";
 import { record, uuid, RemoteError } from "./types.js";
-import { skillReply, mcpReply, selectionReply, documentReply } from "./library-replies.js";
+import { skillReply, mcpReply, selectionReply, documentReply, knowledgePinsReply } from "./library-replies.js";
 function object(v: unknown, keys: string[]) {
   if (!record(v) || Object.keys(v).some((k) => !keys.includes(k)))
     throw new RemoteError("远端资源请求包含不支持的字段。", 400);
@@ -36,6 +38,7 @@ export const libraryActions = new Set<RemoteAction>([
   "selectAgentResources",
   "createKnowledge",
   "saveKnowledge",
+  "pinKnowledge",
 ]);
 export function libraryAction(
   action: RemoteAction,
@@ -159,6 +162,11 @@ export function libraryAction(
     const v = object(input, ["expectedRevision", "resourceIds"]);
     return { path: `/agents/${encodeURIComponent(target())}/resources`, body: v, target: target() };
   }
+  if (action === "pinKnowledge") {
+    const { pins } = object(input, ["pins"]);
+    if (!isKnowledgePinUpdate(pins)) throw new RemoteError("知识库固定范围无效。", 400);
+    return { path: "/knowledge/pins", body: { ...pins }, target: pins.id };
+  }
   if (action === "createKnowledge" || action === "saveKnowledge") {
     const create = action === "createKnowledge",
       o = object(input, ["document"]),
@@ -204,6 +212,17 @@ export function libraryResult(action: RemoteAction, target: string, value: unkno
     return v;
   }
   if (action === "selectAgentResources") return selectionReply(value, target);
+  if (action === "pinKnowledge") {
+    const result = knowledgePinsReply(value, target);
+    const { pins } = object(input, ["pins"]);
+    if (
+      !isKnowledgePinUpdate(pins) ||
+      !sameKnowledgePins(pins, result) ||
+      ![pins.expectedRevision, pins.expectedRevision + 1].includes(result.revision)
+    )
+      throw new RemoteError("Worker 固定范围回执与原请求不符。", 502);
+    return result;
+  }
   if (action === "createKnowledge" || action === "saveKnowledge") return documentReply(value, target);
   if ((action === "removeSkill" || action === "removeMcp") && record(value) && value.deleted === true)
     return { deleted: true as const };

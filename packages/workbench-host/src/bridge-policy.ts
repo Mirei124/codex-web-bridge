@@ -2,6 +2,8 @@ import { conversationMessageFields, validConversationImages, validKnowledgeRefer
 import {
   isKnowledgeDocumentId,
   isKnowledgeFolder,
+  isKnowledgePinUpdate,
+  type KnowledgeListInput,
   isNewKnowledgeDocumentId,
   validEngineConfigurationEditScope,
   validEngineDiagnosticCommand,
@@ -194,7 +196,11 @@ export function knowledgeDocumentId(value: unknown): string {
   return value;
 }
 export function knowledgeListInput(value: unknown) {
-  const input = record(value ?? {}, ["query", "offset", "limit", "folder"]);
+  const input = record(value ?? {}, ["query", "offset", "limit", "folder", "conversationId"]);
+  if (input.conversationId !== undefined) {
+    identifier(input.conversationId);
+    if (input.folder !== undefined) throw new DesktopValidationError("Knowledge conversation and folder conflict");
+  }
   if (input.folder !== undefined && !isKnowledgeFolder(input.folder))
     throw new DesktopValidationError("Invalid knowledge folder");
   if (input.query !== undefined && (typeof input.query !== "string" || input.query.length > 200))
@@ -206,7 +212,11 @@ export function knowledgeListInput(value: unknown) {
     (!Number.isInteger(input.limit) || (input.limit as number) < 1 || (input.limit as number) > 100)
   )
     throw new DesktopValidationError("Invalid knowledge limit");
-  return input as { query?: string; offset?: number; limit?: number; folder?: string };
+  return input as KnowledgeListInput;
+}
+export function knowledgePinInput(value: unknown) {
+  if (!isKnowledgePinUpdate(value)) throw new DesktopValidationError("Invalid knowledge pins");
+  return value;
 }
 export function knowledgeWriteInput(value: unknown, editing: boolean) {
   const input = record(value, editing ? ["id", "text", "expectedHash"] : ["id", "text"]);

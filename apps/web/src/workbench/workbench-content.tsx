@@ -361,7 +361,9 @@ export function WorkbenchContent({
         />
       ) : mode === "knowledge" ? (
         <KnowledgePage
+          instanceId={desktop.instanceId}
           ready={ready}
+          pinTargets={snapshot ? { projects: snapshot.projects ?? [], agents: snapshot.agents } : undefined}
           onServiceCheck={() => void refresh()}
           referenceTargets={
             ready && desktop.instanceId && snapshot

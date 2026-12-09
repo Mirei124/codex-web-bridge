@@ -21,7 +21,12 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
 import type { Socket } from "node:net";
-import { canonicalServerOrigin, knowledgePathLimit, type RuntimeEventEnvelope } from "@cwb/runtime-core";
+import {
+  canonicalServerOrigin,
+  knowledgePathLimit,
+  type KnowledgeListInput,
+  type RuntimeEventEnvelope,
+} from "@cwb/runtime-core";
 import { sameToken } from "./auth.js";
 import { RuntimeService, RuntimeServiceError } from "./service.js";
 
@@ -342,7 +347,7 @@ export function buildRuntimeApi({
     steering: service.store.steering(),
     sequence: service.store.latestSequence(),
   }));
-  app.get<{ Querystring: { query?: string; offset?: number; limit?: number; folder?: string } }>(
+  app.get<{ Querystring: KnowledgeListInput }>(
     "/knowledge/documents",
     {
       schema: {
@@ -350,6 +355,7 @@ export function buildRuntimeApi({
           {
             query: { type: "string", maxLength: 200 },
             folder: { type: "string", maxLength: knowledgePathLimit },
+            conversationId: { type: "string", maxLength: 100 },
             offset: { type: "integer", minimum: 0 },
             limit: { type: "integer", minimum: 1, maximum: 100 },
           },
@@ -363,8 +369,10 @@ export function buildRuntimeApi({
         request.query.offset ?? 0,
         request.query.limit ?? 50,
         request.query.folder,
+        request.query.conversationId,
       ),
   );
+  app.post("/knowledge/pins", async (request) => service.knowledge.pin(request.body));
   const knowledgeDocumentQuery = objectBody({ documentId: { type: "string", maxLength: knowledgePathLimit } }, [
     "documentId",
   ]);

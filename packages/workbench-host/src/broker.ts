@@ -46,6 +46,7 @@ import {
   cronRunInput,
   knowledgeDocumentId,
   knowledgeListInput,
+  knowledgePinInput,
   knowledgeWriteInput,
   agentDocumentInput,
   conversationInput,
@@ -414,6 +415,7 @@ export function createWorkbenchBroker(options: {
   handle("workbench:cancel-cron-pending", (value) => host.cancelCronPending(cronPendingInput(value)));
   handle("workbench:delete-cron-plan", (value) => host.deleteCronPlan(executionId(value)));
   handle("workbench:knowledge-list", (value) => host.knowledgeList(knowledgeListInput(value)));
+  handle("workbench:pin-knowledge-document", (value) => host.pinKnowledgeDocument(knowledgePinInput(value)));
   handle("workbench:knowledge-document", (value) => host.knowledgeDocument(knowledgeDocumentId(value)));
   handle("workbench:create-knowledge-document", (value) =>
     host.createKnowledgeDocument(knowledgeWriteInput(value, false)),

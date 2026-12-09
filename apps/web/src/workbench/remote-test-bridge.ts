@@ -153,6 +153,9 @@ export function remoteTestBridge() {
     remoteKnowledgeList: vi.fn<RemoteDesktopBridge["remoteKnowledgeList"]>(async () => {
       throw Error("Remote fixture not configured");
     }),
+    pinRemoteKnowledge: vi.fn<RemoteDesktopBridge["pinRemoteKnowledge"]>(async () => {
+      throw Error("not configured");
+    }),
     remoteKnowledgeDocument: vi.fn<RemoteDesktopBridge["remoteKnowledgeDocument"]>(async () => {
       throw Error("Remote fixture not configured");
     }),

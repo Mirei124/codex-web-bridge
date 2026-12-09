@@ -1,3 +1,4 @@
+import type { ReadPinnedKnowledge } from "./features/knowledge/pinned-picker";
 import { sourceImageControls } from "./features/conversation-images/source";
 import { searchPathReferences } from "./features/path-references/paths";
 import { ConversationProjectMenu } from "./features/projects/conversation-project-menu";
@@ -77,6 +78,10 @@ export function PrimaryConversationPane({
     (executionId: string, id: string) =>
       conversationPanes.runPrimary(instanceId, () => bridge.conversationImage({ conversationId, executionId, id })),
     [bridge, conversationId, conversationPanes, instanceId],
+  );
+  const readPinned = useCallback<ReadPinnedKnowledge>(
+    (query) => conversationPanes.runPrimary(instanceId, () => bridge.knowledgeList({ ...query, conversationId })),
+    [bridge, conversationPanes, instanceId, conversationId],
   );
   const searchPaths = useCallback(
     (query: string, current: () => boolean) =>
@@ -164,6 +169,8 @@ export function PrimaryConversationPane({
             (execution) => conversationPanes.runPrimary(instanceId, () => bridge.cancelExecution(execution.id)),
           )}
           knowledgeReferences={{
+            pinned: ready && active ? readPinned : undefined,
+            addPinned: (path) => quickClient.addKnowledgeReference(instanceId, conversation.id, path),
             values: quickClient.messageDraft(instanceId, conversation.id).knowledgeReferences,
             remove: (path) => quickClient.removeKnowledgeReference(instanceId, conversation.id, path),
             read:

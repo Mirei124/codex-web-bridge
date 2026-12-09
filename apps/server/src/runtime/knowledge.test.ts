@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile, rm, symlink, rename } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile, rm, symlink, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -204,6 +204,64 @@ describe("device-global knowledge", () => {
     expect(store.execution("e")).toMatchObject({ input: "", knowledgeReferences: references });
     const latest = await get(`/knowledge/document?documentId=${encodeURIComponent(id)}`);
     expect(latest.json().text).toBe("# replacement-at-original-path");
+  });
+  it("stores multi-scope pins once and orders the current conversation without injecting documents", async () => {
+    const { post, get, service, store, starts, root, directory } = await setup();
+    for (const id of ["p1", "p2", "p3"]) {
+      await service.projects.create({ id, requestId: `new-${id}`, name: id, cwd: directory });
+    }
+    service.createAgent({ id: "a", engine: "codex" });
+    service.createAgent({ id: "b", engine: "codex" });
+    configureFixtureAgent(service, "a");
+    service.createConversation({ id: "c", agentId: "a", cwd: directory, projectId: "p1" });
+    await mkdir(root, { recursive: true });
+    const names = {
+      shared: "B Shared",
+      project: "C Project",
+      agent: "D Agent",
+      global: "A Global",
+      loose: "E Unpinned",
+    };
+    for (const [id, name] of Object.entries(names))
+      await writeFile(join(root, `${id}.md`), `# ${name}\nPRIVATE_MARKER_${id}`);
+    const pin = (id: string, projectIds: string[], agentIds: string[], global: boolean, expectedRevision = 0) =>
+      post("/knowledge/pins", { id, projectIds, agentIds, global, expectedRevision });
+    expect((await pin("shared", ["p1", "p2"], ["a", "b"], true)).json()).toEqual({
+      id: "shared",
+      projectIds: ["p1", "p2"],
+      agentIds: ["a", "b"],
+      global: true,
+      revision: 1,
+    });
+    expect((await pin("shared", ["p2", "p1"], ["b", "a"], true, 1)).json().revision).toBe(1);
+    expect((await pin("shared", [], [], false, 0)).statusCode).toBe(409);
+    expect((await pin("loose", ["foreign"], [], false)).statusCode).toBe(400);
+    await pin("project", ["p1"], [], false);
+    await pin("agent", [], ["a"], false);
+    await pin("global", [], [], true);
+    const scoped = async () => (await get("/knowledge/documents?conversationId=c")).json();
+    expect((await scoped()).documents.map((doc: { id: string; sources: string[] }) => [doc.id, doc.sources])).toEqual([
+      ["shared", ["project", "agent", "global"]],
+      ["project", ["project"]],
+      ["agent", ["agent"]],
+      ["global", ["global"]],
+    ]);
+    const overview = (await get("/knowledge/documents?query=PRIVATE_MARKER_loose")).json();
+    expect(overview.documents).toHaveLength(1);
+    expect(overview.documents[0].id).toBe("loose");
+    expect(await readdir(root)).toHaveLength(5);
+    expect(await readFile(join(root, "shared.md"), "utf8")).toContain("PRIVATE_MARKER_shared");
+    service.moveConversationProject({ conversationId: "c", expectedRevision: 0, projectId: "p3" });
+    expect((await scoped()).documents.map((doc: { id: string }) => doc.id)).toEqual(["shared", "agent", "global"]);
+    expect((await scoped()).documents[0].sources).toEqual(["agent", "global"]);
+    expect((await pin("shared", [], [], false, 1)).json().revision).toBe(2);
+    expect((await scoped()).documents.map((doc: { id: string }) => doc.id)).toEqual(["agent", "global"]);
+    expect(store.conversation("c")?.cwd).toBe(directory);
+    expect((await get("/knowledge/document?documentId=shared")).json().pins.revision).toBe(2);
+    const accepted = await post("/executions", { id: "e1", conversationId: "c", input: "ordinary message" });
+    expect(accepted.statusCode).toBe(202);
+    await vi.waitFor(() => expect(starts).toHaveBeenCalledOnce());
+    expect(starts.mock.calls[0]![0].execution.input).toBe("ordinary message");
   });
   it("isolates bad/symlink/oversized files and a broken root from Agent execution", async () => {
     const { service, root, directory, starts } = await setup(),
