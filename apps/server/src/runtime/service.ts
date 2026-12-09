@@ -203,6 +203,8 @@ export class RuntimeService {
       knowledge: this.knowledge,
       assertReadable: () => this.assertHealthy(),
       active: (id, attempt) => this.liveAttempt(id, attempt),
+      commit: (operation) => this.commit(operation),
+      safe: (id, value) => this.redactValue(id, value),
     });
     this.conversationImages = new ConversationImages(this.store, this.workspaces, () => this.assertWritable());
     this.groupTools = new GroupTools({
@@ -1651,7 +1653,13 @@ export class RuntimeService {
     if (this.store.hasUnknown(conversation.agentId))
       throw new RuntimeServiceError("Agent has an unknown previous execution; reconcile before executing again");
     if (this.store.execution(request.id)) throw new RuntimeServiceError("Execution already exists");
-    const execution: Execution = { ...request, agentId: conversation.agentId, status: "queued", attempts: 0 };
+    const execution: StoredExecution = {
+      ...request,
+      humanMessage: true,
+      agentId: conversation.agentId,
+      status: "queued",
+      attempts: 0,
+    };
     this.commit(() => this.store.createExecution(execution));
     this.liveIds.add(execution.id);
     this.runtime.submit(request);
@@ -1794,6 +1802,8 @@ export class RuntimeService {
     response: { decision?: ApprovalDecision; answers?: Record<string, string[]> } & NativeRequestTarget,
   ): Promise<void> {
     this.assertWritable();
+    if (this.knowledgeTools.proposals.matches(requestId))
+      return this.knowledgeTools.proposals.respond(id, requestId, response);
     const pending = this.store
       .pending()
       .find((value) => value.executionId === id && value.requestId === requestId && value.state === "pending");

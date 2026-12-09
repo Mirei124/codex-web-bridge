@@ -72,7 +72,7 @@ type Search = {
 };
 type Read = { path: string; scope: Scope; startLine: number; endLine: number };
 type ScopeContext = Pick<Conversation, "agentId" | "projectId">;
-type Allowed = Pick<KnowledgeService, "scopes" | "toolDocuments" | "readSavedText">;
+type Allowed = Pick<KnowledgeService, "scopes" | "toolDocuments" | "readSavedText" | "read">;
 const checked = (value: unknown, keys: object): Record<string, unknown> => {
   if (
     !value ||
@@ -221,13 +221,13 @@ function read(input: Read, knowledge: Allowed, conversation: ScopeContext, check
   const id = input.path.slice(0, -3);
   if (input.scope === "pinned" && !knowledge.scopes(conversation).has(id))
     throw new KnowledgeToolError("文档未固定到当前会话范围；要读取本设备未固定文档，请显式使用 scope=all。");
-  let text: string;
+  let document;
   try {
-    text = knowledge.readSavedText(id);
+    document = knowledge.read(id);
   } catch {
     throw new KnowledgeToolError("此路径当前没有可读取的已保存文档。");
   }
-  const raw = text.split(/\r?\n/);
+  const raw = document.text.split(/\r?\n/);
   if (raw.at(-1) === "") raw.pop();
   const lines: Line[] = [];
   const end = Math.min(input.endLine, raw.length, input.startLine + maximumReadLines - 1);
@@ -242,6 +242,9 @@ function read(input: Read, knowledge: Allowed, conversation: ScopeContext, check
   const last = Math.min(input.endLine, raw.length);
   return {
     path: input.path,
+    key: document.historyKey,
+    version: document.version,
+    pins: document.pins,
     totalLines: raw.length,
     lines,
     truncated: index < last || lines.some((line) => line.truncated),

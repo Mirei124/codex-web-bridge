@@ -3,7 +3,10 @@ import type { EngineStartRequest, NativeMcpServer } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalMcpHttp, type LocalMcpScope, type LocalMcpResult } from "../local-mcp-http.js";
 import { RuntimeServiceError } from "../service-errors.js";
+import { KnowledgePathOccupied } from "../knowledge-files.js";
 import type { KnowledgeService } from "../knowledge-service.js";
+import { KnowledgeProposals } from "./proposals.js";
+import { runKnowledgeWriteTool, writeTools } from "./agent-write.js";
 import { runKnowledgeTool, tools, KnowledgeToolError } from "./agent-search.js";
 
 export const knowledgeMcpName = "cwb_internal_knowledge";
@@ -30,6 +33,7 @@ export class KnowledgeTools {
   private sealed = false;
   private readonly tokens = new Map<string, Attempt>();
   private readonly attempts = new Map<string, Attempt>();
+  readonly proposals: KnowledgeProposals;
   private readonly http: LocalMcpHttp<Attempt>;
 
   constructor(
@@ -38,8 +42,11 @@ export class KnowledgeTools {
       store: RuntimeStorage;
       assertReadable(): void;
       active(executionId: string, attempt: number): boolean;
+      commit: ConstructorParameters<typeof KnowledgeProposals>[0]["commit"];
+      safe: ConstructorParameters<typeof KnowledgeProposals>[0]["safe"];
     },
   ) {
+    this.proposals = new KnowledgeProposals(options);
     this.http = new LocalMcpHttp({
       name: knowledgeMcpName,
       authorize: (token) => {
@@ -50,7 +57,7 @@ export class KnowledgeTools {
       check: (scope) => {
         this.conversation(scope);
       },
-      tools: () => [...tools],
+      tools: () => [...tools, ...writeTools],
       call: (scope, name, args, id) => this.call(scope, name, args, id),
       cancel: (scope, id) => scope.requests.get(id)?.abort(),
       lost: (scope, id) => scope.requests.get(id)?.abort(),
@@ -160,12 +167,28 @@ export class KnowledgeTools {
     };
     try {
       const conversation = check();
-      const result = await runKnowledgeTool(name, args, this.options.knowledge, conversation, check);
+      const execution = this.options.store.execution(scope.executionId)!;
+      const result = await (name === "search" || name === "read"
+        ? runKnowledgeTool(name, args, this.options.knowledge, conversation, check)
+        : runKnowledgeWriteTool(name, args, this.options.knowledge, {
+            conversation,
+            writer: { actor: "agent", agentId: scope.agentId },
+            allowWrite: execution.humanMessage === true && !!execution.input.trim(),
+            propose: (input) => this.proposals.create(execution, input),
+            status: (requestId) => this.proposals.status(execution, requestId),
+          }));
       check();
       return reply(result);
     } catch (error) {
       return reply(
-        { message: error instanceof KnowledgeToolError ? error.message : "无法读取当前设备的知识库。" },
+        {
+          message:
+            error instanceof KnowledgeToolError ||
+            error instanceof KnowledgePathOccupied ||
+            (error instanceof RuntimeServiceError && [400, 403, 409].includes(error.statusCode))
+              ? this.options.safe(scope.executionId, error.message)
+              : "无法完成当前设备的知识库操作。",
+        },
         true,
       );
     } finally {

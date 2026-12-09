@@ -26,7 +26,12 @@ export async function callKnowledgeFixture(url, headers) {
   const read = { path, startLine: 2, endLine: 2 };
   const section = JSON.parse((await rpc("tools/call", { name: "read", arguments: read })).content[0].text);
   if (section.lines[0]?.text !== "Protocol Token") throw Error("Knowledge fixture range failed");
+  const write = { action: "create", path: "fixture-new.md", text: "# fixture created", intent: "explicit" };
+  const written = JSON.parse((await rpc("tools/call", { name: "write", arguments: write })).content[0].text);
+  if (written.state !== "applied" || written.document.pins.agentIds.join(",") !== "a")
+    throw Error("Knowledge fixture creation failed");
   return [
+    { name: "write", input: write, output: written },
     { name: "search", input: search, output: found },
     { name: "read", input: read, output: section },
   ];

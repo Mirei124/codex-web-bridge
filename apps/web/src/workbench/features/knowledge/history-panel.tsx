@@ -13,7 +13,7 @@ import { errorMessage } from "../../client";
 import type { KnowledgeClient } from "./client";
 
 const recognize = (info: KnowledgeVersionInfo) =>
-  `${info.id}.md · ${new Date(info.at).toLocaleString()} · ${info.actor === "external" ? "外部观察" : "用户"}`;
+  `${info.id}.md · ${new Date(info.at).toLocaleString()} · ${info.actor === "external" ? "外部观察" : info.actor === "agent" ? `Agent ${info.agentId}` : "用户"}`;
 const stem = (path: string) => path.trim().replace(/\.md$/, "");
 
 interface Props {
@@ -142,7 +142,11 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
                   </Button>
                   <span>
                     {new Date(item.deletedAt).toLocaleString()} ·{" "}
-                    {item.deletedBy === "external" ? "外部删除或改名" : "用户删除"}
+                    {item.deletedBy === "external"
+                      ? "外部删除或改名"
+                      : item.deletedBy === "agent"
+                        ? `Agent ${item.deletedByAgentId}`
+                        : "用户删除"}
                   </span>
                 </li>
               ))}

@@ -361,7 +361,7 @@ export function validNativeResult(action: RemoteAction, target: string, value: u
       value.projectId === target &&
       value.kind === (action === "createProject" ? "create" : "update")
     );
-  if (action === "respond") return value.responded === true;
+  if (action === "respond") return value.submitted === true || value.responded === true;
   if (action === "bindEngineConfiguration")
     return value.agentId === target && (value.configurationId === null || uuid(value.configurationId));
   if (value.id !== target) return false;

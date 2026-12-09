@@ -1,7 +1,13 @@
 import { validFirstConversationImages } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 import { realpath, stat } from "node:fs/promises";
-import type { Conversation, Execution, Runtime, RuntimeEventEnvelope, WorkbenchPreferences } from "@cwb/runtime-core";
+import type {
+  Conversation,
+  StoredExecution,
+  Runtime,
+  RuntimeEventEnvelope,
+  WorkbenchPreferences,
+} from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import type { ProjectService } from "./projects/service.js";
 import { RuntimeServiceError } from "./service-errors.js";
@@ -174,7 +180,8 @@ export class ConversationStarts {
       titleSource: "provisional",
       promptSnapshot: { hash: prompt.hash, text: prompt.text },
     };
-    const execution: Execution = {
+    const execution: StoredExecution = {
+      humanMessage: true,
       id: input.executionId,
       conversationId: conversation.id,
       agentId: agent.id,

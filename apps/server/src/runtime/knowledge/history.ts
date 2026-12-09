@@ -5,10 +5,10 @@ import {
   knowledgeFolder,
   sameKnowledgePins,
   type KnowledgeDocument,
+  type KnowledgeActor,
   type KnowledgeHistoryResult,
   type KnowledgePins,
   type KnowledgeVersion,
-  type KnowledgeVersionInfo,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import type { KnowledgeFiles } from "../knowledge-files.js";
@@ -62,7 +62,7 @@ export class KnowledgeHistory {
         this.commitResult(head, destination, intent.result.pins, intent);
       } else if (!intent.result && backup?.hash === head.last.hash) {
         this.write(() => {
-          this.recycle(head, "user");
+          this.recycle(head, intent.writer ?? { actor: "user" });
           this.ledger.committed(intent);
         });
       } else {
@@ -112,13 +112,13 @@ export class KnowledgeHistory {
     return this.store.knowledgeHistory;
   }
 
-  observe(document: KnowledgeDocument, actor: KnowledgeVersionInfo["actor"]): KnowledgeDocument {
+  observe(document: KnowledgeDocument, writer: KnowledgeActor): KnowledgeDocument {
     const pins = this.store.knowledgeDocumentPins(document.id) ?? emptyKnowledgePins;
     const old = this.ledger.byPath(document.id);
     const head =
       old?.last.hash === document.hash && sameKnowledgePins(old.last.pins, pins)
         ? old
-        : this.write(() => this.snapshot(old?.key ?? randomUUID(), document, pins, actor));
+        : this.write(() => this.snapshot(old?.key ?? randomUUID(), document, pins, writer));
     return { ...document, pins, historyKey: head.key, version: head.last.version };
   }
 
@@ -126,7 +126,7 @@ export class KnowledgeHistory {
     key: string,
     document: Pick<KnowledgeDocument, "id" | "hash" | "text">,
     pins: KnowledgePins,
-    actor: KnowledgeVersionInfo["actor"],
+    writer: KnowledgeActor,
   ): Head {
     const last: KnowledgeVersion = {
       version: randomUUID(),
@@ -134,7 +134,7 @@ export class KnowledgeHistory {
       hash: document.hash,
       text: document.text,
       pins,
-      actor,
+      ...writer,
       at: Date.now(),
     };
     const head = { key, last };
@@ -145,12 +145,12 @@ export class KnowledgeHistory {
   missing(id: string) {
     const old = this.ledger.byPath(id);
     if (!old) return;
-    this.write(() => this.recycle(old, "external"));
+    this.write(() => this.recycle(old, { actor: "external" }));
   }
 
-  private recycle(head: Head, by: KnowledgeVersionInfo["actor"]) {
+  private recycle(head: Head, writer: KnowledgeActor) {
     this.store.deleteKnowledgePins(head.last.id);
-    this.ledger.save({ ...head, deleted: { at: Date.now(), by } }, false);
+    this.ledger.save({ ...head, deleted: { at: Date.now(), by: writer.actor, agentId: writer.agentId } }, false);
   }
 
   observePath(id: string) {
@@ -161,7 +161,7 @@ export class KnowledgeHistory {
       if (absent(error)) this.missing(id);
       return;
     }
-    this.observe(document, "external");
+    this.observe(document, { actor: "external" });
   }
 
   scanKnown() {
@@ -183,6 +183,12 @@ export class KnowledgeHistory {
     return this.ledger.byKey(key)!;
   }
 
+  toolHead(key: string) {
+    const { last } = this.requireHead(key);
+    const { text: _text, ...info } = last;
+    return info;
+  }
+
   private requireVersion(head: Head, id: string): KnowledgeVersion {
     const version = this.ledger.version(head.key, id);
     if (!version) throw new RuntimeServiceError("该版本不存在。", 404);
@@ -194,9 +200,11 @@ export class KnowledgeHistory {
     if (pins.revision || !sameKnowledgePins(pins, emptyKnowledgePins)) this.store.saveKnowledgePins(id, 0, pins);
   }
 
-  command(input: unknown, assertWritable: () => void): KnowledgeHistoryResult {
+  command(input: unknown, assertWritable: () => void, writer: KnowledgeActor): KnowledgeHistoryResult {
     this.recover();
     if (!isKnowledgeHistoryRequest(input)) throw new RuntimeServiceError("知识库历史操作无效。", 400);
+    if (writer.actor === "agent" && (input.action === "purge" || input.action === "clear"))
+      throw new RuntimeServiceError("Agent 不能永久删除历史或文档。", 403);
     if (input.action === "trash") {
       this.scanKnown();
       return {
@@ -205,6 +213,7 @@ export class KnowledgeHistory {
           last,
           deletedAt: deleted!.at,
           deletedBy: deleted!.by,
+          ...(deleted!.agentId ? { deletedByAgentId: deleted!.agentId } : {}),
         })),
       };
     }
@@ -233,12 +242,13 @@ export class KnowledgeHistory {
         originalHash: head.last.hash,
         backupId,
         sourceIdentity: this.files.identity(head.last.id),
+        writer,
       };
       this.begin(intent);
       this.perform(intent, () =>
         this.files.hold(head.last.id, head.last.hash, backupId, () =>
           this.write(() => {
-            this.recycle(head, "user");
+            this.recycle(head, writer);
             this.ledger.committed(intent);
           }),
         ),
@@ -247,8 +257,8 @@ export class KnowledgeHistory {
     }
     if (input.action === "move" && !head.deleted) {
       if (input.destination === head.last.id)
-        return { document: this.observe(this.files.read(head.last.id), "external") };
-      return { document: this.apply(head, head.last, input.destination, head.last.pins) };
+        return { document: this.observe(this.files.read(head.last.id), { actor: "external" }) };
+      return { document: this.apply(head, head.last, input.destination, head.last.pins, writer) };
     }
     if (input.action === "restore") {
       const version =
@@ -258,12 +268,18 @@ export class KnowledgeHistory {
         input.pins && !sameKnowledgePins(current, version.pins)
           ? { ...version.pins, revision: current.revision + 1 }
           : current;
-      return { document: this.apply(head, version, input.destination ?? head.last.id, pins) };
+      return { document: this.apply(head, version, input.destination ?? head.last.id, pins, writer) };
     }
     throw new RuntimeServiceError("文档已在回收站。", 409);
   }
 
-  private apply(head: Head, version: KnowledgeVersion, destination: string, pins: KnowledgePins): KnowledgeDocument {
+  private apply(
+    head: Head,
+    version: KnowledgeVersion,
+    destination: string,
+    pins: KnowledgePins,
+    writer: KnowledgeActor,
+  ): KnowledgeDocument {
     const samePath = !head.deleted && head.last.id === destination;
     if (!samePath) {
       // A known path that disappeared may have an older identity in the recycle bin.
@@ -281,6 +297,7 @@ export class KnowledgeHistory {
       proofId,
       sourceIdentity: backupId ? this.files.identity(head.last.id) : undefined,
       result: { id: destination, hash: version.hash, pins },
+      writer,
     };
     this.begin(intent);
     const operation = () => {
@@ -310,7 +327,7 @@ export class KnowledgeHistory {
     const updated = this.write(() => {
       if (!head.deleted && head.last.id !== document.id) this.store.deleteKnowledgePins(head.last.id);
       this.installPins(document.id, pins);
-      const result = this.snapshot(head.key, document, pins, "user");
+      const result = this.snapshot(head.key, document, pins, intent.writer ?? { actor: "user" });
       this.ledger.committed(intent);
       return result;
     });

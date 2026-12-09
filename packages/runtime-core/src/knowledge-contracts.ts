@@ -73,12 +73,20 @@ export interface KnowledgeList {
   readonly limit: number;
   readonly hasMore: boolean;
 }
+export interface KnowledgeActor {
+  readonly actor: "user" | "external" | "agent";
+  readonly agentId?: string;
+}
+
 export interface KnowledgeFileWrite {
   readonly id: string;
   readonly documentId: string;
   readonly beforeHash: string | null;
   readonly afterHash: string;
   readonly state: "pending" | "applied" | "not_applied" | "conflict";
+  readonly writer?: KnowledgeActor;
+  readonly initialPins?: KnowledgePins;
+  readonly publicationProof?: string;
 }
 
 export const knowledgeReferenceLimit = 8;
@@ -154,12 +162,11 @@ export function sameKnowledgePins(left: KnowledgePinSelection, right: KnowledgeP
   );
 }
 
-export interface KnowledgeVersionInfo {
+export interface KnowledgeVersionInfo extends KnowledgeActor {
   readonly version: string;
   readonly id: string;
   readonly hash: string;
   readonly pins: KnowledgePins;
-  readonly actor: "user" | "external";
   readonly at: number;
 }
 
@@ -172,6 +179,7 @@ export interface KnowledgeTrashEntry {
   readonly last: KnowledgeVersionInfo;
   readonly deletedAt: number;
   readonly deletedBy: KnowledgeVersionInfo["actor"];
+  readonly deletedByAgentId?: string;
 }
 
 export type KnowledgeHistoryRequest =
@@ -234,3 +242,29 @@ export function isKnowledgeHistoryRequest(value: unknown): value is KnowledgeHis
 
 export const isKnowledgeHistoryRead = (value: KnowledgeHistoryRequest) =>
   value.action === "history" || value.action === "version" || value.action === "trash";
+
+export const sharedKnowledgeMethod = "knowledge.shared-update";
+export const sharedKnowledgeChoice = {
+  shared: "修改共享原文",
+  copy: "另建项目专用文档",
+  reject: "拒绝修改",
+} as const;
+
+export interface KnowledgeProposal {
+  readonly requestId: string;
+  readonly executionId: string;
+  readonly conversationId: string;
+  readonly nativeTurnId: string;
+  readonly attempt: number;
+  readonly agentId: string;
+  readonly projectId: string;
+  readonly key: string;
+  readonly path: string;
+  readonly copyPath: string;
+  readonly expectedVersion: string;
+  readonly text: string;
+  readonly textHash: string;
+  readonly choice?: (typeof sharedKnowledgeChoice)[keyof typeof sharedKnowledgeChoice];
+  readonly state: "pending" | "applying" | "applied" | "declined" | "conflict" | "unknown";
+  readonly output?: { path: string; version?: string };
+}

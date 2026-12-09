@@ -6,6 +6,7 @@ import type { Project } from "./project-contracts.js";
 import type { Agent, Conversation, Execution, ExecutionStatus, RuntimeEvent } from "./contracts.js";
 
 export interface StoredExecution extends Omit<Execution, "status"> {
+  readonly humanMessage?: true;
   readonly origin?: {
     readonly kind: "browser-continuation";
     readonly intentId: string;

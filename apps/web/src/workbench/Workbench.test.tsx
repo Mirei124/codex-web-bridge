@@ -802,3 +802,61 @@ it("preserves an explicitly blocked image message and edits it only after the or
   expect(screen.getByRole("button", { name: "移除路径引用 /tmp/work/relative.png" })).toBeVisible();
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
 });
+
+it("shows the Agent's shared-knowledge decision in the original conversation and submits a real scoped choice", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const snapshot = emptySnapshot();
+  snapshot.agents = [agent];
+  snapshot.conversations = [conversation];
+  snapshot.executions = [
+    {
+      id: "e",
+      conversationId: "c",
+      agentId: "a",
+      input: "整理项目文档",
+      status: "completed",
+      attempts: 1,
+    },
+  ];
+  snapshot.pending = [
+    {
+      executionId: "e",
+      conversationId: "c",
+      requestId: "knowledge-proposal-fixture",
+      method: "knowledge.shared-update",
+      state: "pending",
+      kind: "input",
+      attempt: 1,
+      nativeTurnId: "turn",
+      params: {
+        toolName: "知识库共享原文修改",
+        path: "共享.md",
+        reason: "项目专用文档拟保存至 专用.md。",
+        questions: [
+          {
+            id: "choice",
+            question: "请选择这次知识库更新的范围",
+            options: ["修改共享原文", "另建项目专用文档", "拒绝修改"].map((label) => ({ label })),
+          },
+        ],
+      },
+    },
+  ];
+  const { bridge } = makeBridge(snapshot);
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: conversation.title }));
+  const selection = await screen.findByLabelText("请选择这次知识库更新的范围");
+  expect(screen.getByText("操作对象 · 共享.md")).toBeVisible();
+  expect(within(selection).getAllByRole("option")).toHaveLength(4);
+  fireEvent.change(selection, { target: { value: "另建项目专用文档" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交回答" }));
+  await waitFor(() =>
+    expect(bridge.respond).toHaveBeenCalledWith({
+      executionId: "e",
+      requestId: "knowledge-proposal-fixture",
+      attempt: 1,
+      nativeTurnId: "turn",
+      answers: { choice: ["另建项目专用文档"] },
+    }),
+  );
+});

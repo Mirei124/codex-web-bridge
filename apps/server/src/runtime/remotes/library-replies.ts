@@ -154,16 +154,28 @@ export function knowledgeReply(value: unknown): KnowledgeList {
   };
 }
 
+const actorAgent = (actor: string, id: unknown) => {
+  if (actor === "agent") return typeof id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(id) ? id : fail();
+  if (id !== undefined) return fail();
+};
+
 export function knowledgeHistoryReply(value: unknown, request: KnowledgeHistoryRequest): KnowledgeHistoryResult {
   const info = (input: unknown): KnowledgeVersionInfo => {
     const v = obj(input);
-    if (!uuid(v.version) || !isKnowledgePins(v.pins) || (v.actor !== "user" && v.actor !== "external")) return fail();
+    if (
+      !uuid(v.version) ||
+      !isKnowledgePins(v.pins) ||
+      (v.actor !== "user" && v.actor !== "external" && v.actor !== "agent")
+    )
+      return fail();
+    const agentId = actorAgent(v.actor, v.agentId);
     return {
       version: v.version,
       pins: v.pins,
       id: documentPath(v.id),
       hash: hash(v.hash),
       actor: v.actor,
+      ...(agentId ? { agentId } : {}),
       at: num(v.at),
     };
   };
@@ -172,8 +184,16 @@ export function knowledgeHistoryReply(value: unknown, request: KnowledgeHistoryR
     return {
       trash: list(v.trash, (entry) => {
         const t = obj(entry);
-        if (!uuid(t.key) || (t.deletedBy !== "external" && t.deletedBy !== "user")) return fail();
-        return { key: t.key, deletedBy: t.deletedBy, deletedAt: num(t.deletedAt), last: info(t.last) };
+        if (!uuid(t.key) || (t.deletedBy !== "external" && t.deletedBy !== "user" && t.deletedBy !== "agent"))
+          return fail();
+        const agentId = actorAgent(t.deletedBy, t.deletedByAgentId);
+        return {
+          key: t.key,
+          deletedBy: t.deletedBy,
+          deletedAt: num(t.deletedAt),
+          last: info(t.last),
+          ...(agentId ? { deletedByAgentId: agentId } : {}),
+        };
       }),
     };
   if (request.action === "history") return { history: list(v.history, info) };

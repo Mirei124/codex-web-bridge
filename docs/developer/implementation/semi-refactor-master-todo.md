@@ -22,7 +22,9 @@ Dashboard 空配置首屏与原生导入预览、取消、确认已实测。共�
 
 规格 39 的 Agent 知识库搜索、按行读取和执行轨迹已通过主端及 Worker 协议回归。[实施与验证](2026-12-09-knowledge-agent-search.md)
 
-规格 40 的用户端版本记录、移动、回收与恢复通过主端和 Worker 集成验收。Agent 写工具待接入。[实施与验证](2026-12-09-knowledge-history-trash.md)
+规格 40 的用户端版本记录、移动、回收与恢复通过主端和 Worker 集成验收。[实施与验证](2026-12-09-knowledge-history-trash.md)
+
+规格 40 普通会话的 Agent 写入、共享正文选择及版本冲突已通过主端和 Worker 验收。[实施与验证](2026-12-09-knowledge-agent-writes.md)
 
 ## 总任务
 

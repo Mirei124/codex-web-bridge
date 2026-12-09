@@ -4,11 +4,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
-import type { NativeMcpServer } from "@cwb/runtime-core";
+import { sharedKnowledgeChoice, sharedKnowledgeMethod, type NativeMcpServer } from "@cwb/runtime-core";
 import { LocalCodexAdapter, StdioCodexTransport } from "@cwb/codex-runtime";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService, type RuntimeServiceOptions } from "../service.js";
 import { configureFixtureAgent } from "../engine-configuration/test-fixture.js";
+import { buildRuntimeApi } from "../api.js";
 import { knowledgeMcpName } from "./tools.js";
 
 const cleanup: (() => Promise<void>)[] = [];
@@ -176,7 +177,7 @@ it.each([
   ["claude", "primary"],
   ["codex", "worker"],
   ["claude", "worker"],
-] as const)("registers read-only tools and persists both native MCP traces (%s on %s)", async (engine, role) => {
+] as const)("registers knowledge reads and writes and persists native MCP traces (%s on %s)", async (engine, role) => {
   vi.stubEnv("CWB_FIXTURE_MODE", "knowledge-tools");
   const f = await fixture({
     groupCoordinator: role === "primary",
@@ -194,7 +195,7 @@ it.each([
   });
   expect(f.service.connectionRole).toBe(role);
   await prepare(f, engine);
-  f.service.submit({ id: "e", conversationId: "c", input: "fixture protocol" });
+  f.service.submit({ id: "e", conversationId: "c", input: "请创建指定文档，并读取旧笔记。" });
   await vi.waitFor(
     () => {
       const execution = f.store.execution("e");
@@ -203,6 +204,248 @@ it.each([
     { timeout: 6000 },
   );
   const traces = f.service.tracePage("c", { executionId: "e" }).items.map(({ item }) => item);
-  expect(traces.map(({ name }) => name?.split("__").at(-1)).sort()).toEqual(["read", "search"]);
+  expect(traces.map(({ name }) => name?.split("__").at(-1)).sort()).toEqual(["read", "search", "write"]);
+  expect(f.service.knowledge.read("fixture-new").pins?.agentIds).toEqual(["a"]);
   expect(traces.every(({ toolKind, state }) => toolKind === "mcp" && state === "completed")).toBe(true);
 });
+
+it.each(["primary", "worker"] as const)(
+  "binds shared writes to real source responses and keeps Agent attribution (%s)",
+  async (role) => {
+    let server: Extract<NativeMcpServer, { transport: "http" }> | undefined;
+    let finish!: () => void;
+    const completion = new Promise<{ output: string }>((resolve) => {
+      finish = () => resolve({ output: "pending proposal was reported" });
+    });
+    const f = await fixture({
+      groupCoordinator: role === "primary",
+      adapterFactory: (callbacks) => ({
+        id: "codex",
+        capabilities: {
+          changeDirectoryInSession: false,
+          insertAtToolBoundary: false,
+          releaseExecutionWhileWaiting: false,
+        },
+        start(request) {
+          const config = callbacks.prepareLaunch!(request).mcpServers?.[knowledgeMcpName];
+          if (config?.transport === "http") server = config;
+          void callbacks.onTurnStarted?.(request.execution.id, "thread", "turn-fixture");
+          return { completion, cancel: async () => finish() };
+        },
+        respondApproval: async () => {
+          throw Error("Cannot dispatch proposal to native adapter");
+        },
+        respondUserInput: async () => {
+          throw Error("Cannot dispatch proposal to native adapter");
+        },
+      }),
+    });
+    await prepare(f);
+    f.service.submit({ id: "e", conversationId: "c", input: "请为这个项目整理共享笔记，保留其他项目的内容。" });
+    await vi.waitFor(() => expect(server).toBeDefined());
+    const initialized = await fetch(server!.url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...server!.headers },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 0,
+        method: "initialize",
+        params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } },
+      }),
+    });
+    expect(initialized.status).toBe(200);
+    let rpcId = 0;
+    const call = async (name: string, args: unknown) => {
+      const response = await fetch(server!.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...server!.headers },
+        body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method: "tools/call", params: { name, arguments: args } }),
+      });
+      expect(response.status).toBe(200);
+      const rpc = await response.json();
+      expect(rpc.error).toBeUndefined();
+      const body = rpc.result;
+      return { error: body.isError === true, value: JSON.parse(body.content[0].text) };
+    };
+    const write = (args: object) => call("write", args);
+    const created = (
+      await write({
+        action: "create",
+        path: "Agent 笔记.md",
+        text: "# Created",
+        intent: "explicit",
+      })
+    ).value.document;
+    expect(created.pins).toMatchObject({ agentIds: ["a"], global: false, projectIds: [] });
+    const appliedPin = (
+      await write({
+        action: "pin",
+        path: created.path,
+        expectedVersion: created.version,
+        projectIds: ["p"],
+        agentIds: [],
+        global: false,
+        intent: "explicit_shared",
+      })
+    ).value.document;
+    expect(appliedPin.pins).toMatchObject({ agentIds: [], projectIds: ["p"] });
+    const edited = (
+      await write({
+        action: "update",
+        path: created.path,
+        expectedVersion: appliedPin.version,
+        text: "# Edited",
+        intent: "project",
+      })
+    ).value.document;
+    expect(edited.version).not.toBe(appliedPin.version);
+    expect(
+      (
+        await write({
+          action: "update",
+          path: created.path,
+          expectedVersion: appliedPin.version,
+          text: "# stale",
+          intent: "explicit",
+        })
+      ).value.message,
+    ).toMatch(/重新读取/);
+    const moved = (
+      await write({
+        action: "move",
+        path: created.path,
+        expectedVersion: edited.version,
+        destination: "项目/移动.md",
+        intent: "project",
+      })
+    ).value.document;
+    expect(moved.key).toBe(created.key);
+    expect(
+      (await write({ action: "delete", path: moved.path, expectedVersion: moved.version, intent: "project" })).value
+        .state,
+    ).toBe("applied");
+    expect((await call("history", { action: "trash" })).value.trash).toMatchObject([
+      { key: moved.key, deletedBy: "agent", deletedByAgentId: "a" },
+    ]);
+    expect(
+      (await write({ action: "purge", key: moved.key, expectedVersion: moved.version, intent: "explicit" })).error,
+    ).toBe(true);
+    const restored = (
+      await write({
+        action: "restore",
+        key: moved.key,
+        expectedVersion: moved.version,
+        version: created.version,
+        intent: "project",
+      })
+    ).value.document;
+    expect(restored).toMatchObject({ key: moved.key, path: moved.path });
+    expect(f.service.knowledge.read("项目/移动").text).toBe("# Created");
+    expect((await call("history", { action: "versions", path: moved.path })).value.versions).toEqual(
+      expect.arrayContaining([expect.objectContaining({ actor: "agent", agentId: "a", version: restored.version })]),
+    );
+
+    const shared = f.service.knowledge.read("pinned");
+    const requestId = randomUUID();
+    const proposal = {
+      action: "update",
+      path: "pinned.md",
+      expectedVersion: shared.version,
+      intent: "project",
+      text: "# Project copy",
+      copyPath: "项目专用.md",
+      requestId,
+    };
+    expect((await write({ ...proposal, confirmed: true })).error).toBe(true);
+    expect((await write(proposal)).value).toMatchObject({ state: "pending", requestId });
+    expect((await write(proposal)).value.state).toBe("pending");
+    expect(f.service.knowledge.read("pinned").text).toBe(shared.text);
+    expect((await call("write_status", { requestId })).value.state).toBe("pending");
+    const approval = f.store.pending().find((pending) => pending.method === sharedKnowledgeMethod)!;
+    expect(approval).toMatchObject({ conversationId: "c", requestId: `knowledge-proposal-${requestId}` });
+
+    const token = "knowledge-write-test-token-at-least-thirty-two-chars";
+    const app = buildRuntimeApi({ service: f.service, token });
+    cleanup.push(() => app.close());
+    const respond = (choice: string, nativeTurnId = "turn-fixture") =>
+      app.inject({
+        method: "POST",
+        url: "/requests/respond",
+        headers: { authorization: `Bearer ${token}` },
+        payload: {
+          executionId: "e",
+          requestId: approval.requestId,
+          attempt: 1,
+          nativeTurnId,
+          answers: { choice: [choice] },
+        },
+      });
+    expect((await respond("伪造答复")).statusCode).toBe(400);
+    expect((await respond(sharedKnowledgeChoice.copy, "stale")).statusCode).toBe(409);
+    expect((await respond(sharedKnowledgeChoice.copy)).statusCode).toBeLessThan(300);
+    expect((await respond(sharedKnowledgeChoice.copy)).statusCode).toBeLessThan(300);
+    expect((await respond(sharedKnowledgeChoice.shared)).statusCode).toBe(409);
+    expect((await call("write_status", { requestId })).value).toMatchObject({ state: "applied", path: "项目专用.md" });
+    expect(f.service.knowledge.read("pinned").text).toBe(shared.text);
+    expect(f.service.knowledge.read("项目专用").pins).toMatchObject({ projectIds: ["p"], agentIds: [], global: false });
+
+    const declined = { ...proposal, text: "# Declined", requestId: randomUUID() };
+    expect((await write(declined)).value.state).toBe("pending");
+    const decline = f.store
+      .pending()
+      .find((pending) => pending.requestId === `knowledge-proposal-${declined.requestId}`)!;
+    await f.service.respond("e", decline.requestId, {
+      attempt: 1,
+      nativeTurnId: "turn-fixture",
+      answers: { choice: [sharedKnowledgeChoice.reject] },
+    });
+    expect((await call("write_status", { requestId: declined.requestId })).value.state).toBe("declined");
+
+    const outdated = { ...proposal, text: "# Outdated", requestId: randomUUID() };
+    expect((await write(outdated)).value.state).toBe("pending");
+    expect(
+      (
+        await write({
+          action: "update",
+          path: "pinned.md",
+          expectedVersion: shared.version,
+          intent: "explicit_shared",
+          text: "# Explicit shared",
+        })
+      ).value.state,
+    ).toBe("applied");
+    const stale = f.store
+      .pending()
+      .find((pending) => pending.requestId === `knowledge-proposal-${outdated.requestId}`)!;
+    await expect(
+      f.service.respond("e", stale.requestId, {
+        attempt: 1,
+        nativeTurnId: "turn-fixture",
+        answers: { choice: [sharedKnowledgeChoice.shared] },
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(f.service.knowledge.read("pinned").text).toBe("# Explicit shared");
+
+    const explicit = f.service.knowledge.read("pinned");
+    const deferred = {
+      ...proposal,
+      expectedVersion: explicit.version,
+      text: "# Confirmed shared",
+      requestId: randomUUID(),
+    };
+    expect((await write(deferred)).value.state).toBe("pending");
+    const remaining = f.store
+      .pending()
+      .find((pending) => pending.requestId === `knowledge-proposal-${deferred.requestId}`)!;
+    finish();
+    await vi.waitFor(() => expect(f.store.execution("e")?.status).toBe("completed"));
+    f.store.recover();
+    expect(f.store.pending().find((pending) => pending.requestId === remaining.requestId)?.state).toBe("pending");
+    await f.service.respond("e", remaining.requestId, {
+      attempt: 1,
+      nativeTurnId: "turn-fixture",
+      answers: { choice: [sharedKnowledgeChoice.shared] },
+    });
+    expect(f.service.knowledge.read("pinned").text).toBe("# Confirmed shared");
+  },
+);

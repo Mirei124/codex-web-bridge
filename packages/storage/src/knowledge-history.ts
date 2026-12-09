@@ -1,14 +1,21 @@
 import type { DatabaseConnection } from "./sqlite.js";
-import type { KnowledgeVersion, KnowledgeVersionInfo, KnowledgePins } from "@cwb/runtime-core";
+import type {
+  KnowledgeVersion,
+  KnowledgeVersionInfo,
+  KnowledgePins,
+  KnowledgeActor,
+  KnowledgeProposal,
+} from "@cwb/runtime-core";
 
 export interface KnowledgeHead {
   key: string;
   last: KnowledgeVersion;
-  deleted?: { at: number; by: KnowledgeVersionInfo["actor"] };
+  deleted?: { at: number; by: KnowledgeVersionInfo["actor"]; agentId?: string };
 }
 
 export interface KnowledgeHistoryIntent {
   key: string;
+  writer?: KnowledgeActor;
   originalVersion: string;
   originalHash: string;
   committed?: boolean;
@@ -29,8 +36,39 @@ export class KnowledgeHistoryLedger {
         payload TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS runtime_knowledge_versions_key ON runtime_knowledge_versions(document_key);
+      CREATE TABLE IF NOT EXISTS runtime_knowledge_proposals (execution_id TEXT NOT NULL, request_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(execution_id,request_id));
+      CREATE INDEX IF NOT EXISTS runtime_knowledge_proposals_request ON runtime_knowledge_proposals(request_id);
       CREATE TABLE IF NOT EXISTS runtime_knowledge_history_intents (document_key TEXT PRIMARY KEY, payload TEXT NOT NULL);
     `);
+  }
+
+  proposal(executionId: string, requestId: string): KnowledgeProposal | undefined {
+    const row = this.db
+      .prepare("SELECT payload FROM runtime_knowledge_proposals WHERE execution_id=? AND request_id=?")
+      .get(executionId, requestId) as { payload: string } | undefined;
+    return row && JSON.parse(row.payload);
+  }
+
+  conversationProposal(conversationId: string, requestId: string): KnowledgeProposal | undefined {
+    const row = this.db
+      .prepare(
+        `
+      SELECT payload FROM runtime_knowledge_proposals WHERE request_id=? AND json_extract(payload,'$.conversationId')=?
+    `,
+      )
+      .get(requestId, conversationId) as { payload: string } | undefined;
+    return row && JSON.parse(row.payload);
+  }
+
+  saveProposal(proposal: KnowledgeProposal) {
+    this.db
+      .prepare(
+        `
+      INSERT INTO runtime_knowledge_proposals VALUES(?,?,?)
+      ON CONFLICT(execution_id,request_id) DO UPDATE SET payload=excluded.payload
+    `,
+      )
+      .run(proposal.executionId, proposal.requestId, JSON.stringify(proposal));
   }
 
   intents(): KnowledgeHistoryIntent[] {

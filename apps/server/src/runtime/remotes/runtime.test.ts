@@ -2193,3 +2193,74 @@ it("uses Worker history and trash through the remote mutation receipt boundary",
   expect(restored.result.document).toMatchObject({ historyKey: key, id: "已恢复/新版", text: current.text });
   expect(await readFile(join(local.root, "已恢复", "新版.md"), "utf8")).toBe(current.text);
 });
+
+it("answers a Worker knowledge proposal through the authenticated primary-to-Worker response route", async () => {
+  const f = await setup();
+  const { sharedKnowledgeChoice, sharedKnowledgeMethod } = await import("@cwb/runtime-core");
+  f.service.createAgent({ id: "a", engine: "codex" });
+  configureFixtureAgent(f.service, "a");
+  await f.service.projects.create({
+    id: "worker-project",
+    requestId: "new-project",
+    name: "Worker project",
+    cwd: f.directory,
+  });
+  f.service.createConversation({ id: "knowledge-chat", agentId: "a", projectId: "worker-project", cwd: f.directory });
+  const doc = f.service.knowledge.create(randomUUID(), "# Shared original");
+  f.store.createExecution({
+    id: "proposal-turn",
+    agentId: "a",
+    conversationId: "knowledge-chat",
+    humanMessage: true,
+    attempts: 1,
+    status: "completed",
+    nativeTurnId: "worker-turn",
+    input: "请为项目更新共享笔记。",
+  });
+  const requestId = randomUUID();
+  f.service.knowledgeTools.proposals.create(f.store.execution("proposal-turn")!, {
+    requestId,
+    projectId: "worker-project",
+    key: doc.historyKey!,
+    path: doc.id,
+    copyPath: "worker-project-note",
+    expectedVersion: doc.version!,
+    text: "# Worker project version",
+  });
+  const snapshot = await f.manager.runtimeSnapshot(f.hostId, f.instanceId);
+  expect(snapshot.snapshot.pending).toMatchObject([
+    { method: sharedKnowledgeMethod, requestId: `knowledge-proposal-${requestId}` },
+  ]);
+  const { default: Fastify } = await import("fastify");
+  const { registerRemoteApi } = await import("./api.js");
+  const proxy = Fastify();
+  registerRemoteApi(proxy, f.manager, randomUUID());
+  cleanup.push(() => proxy.close());
+  const answer = await proxy.inject({
+    url: `/remote-hosts/${f.hostId}/runtime/requests/respond`,
+    method: "POST",
+    payload: {
+      requestId: randomUUID(),
+      instanceId: f.instanceId,
+      response: {
+        executionId: "proposal-turn",
+        requestId: `knowledge-proposal-${requestId}`,
+        attempt: 1,
+        nativeTurnId: "worker-turn",
+        answers: { choice: [sharedKnowledgeChoice.copy] },
+      },
+    },
+  });
+  expect(answer.json().operation.state).toBe("accepted");
+  const updated = await f.manager.runtimeKnowledgeDocument(f.hostId, f.instanceId, "worker-project-note");
+  const history = await f.manager.runtimeKnowledgeHistory(f.hostId, f.instanceId, {
+    action: "history",
+    key: updated.historyKey,
+  });
+  expect(history.history).toMatchObject([{ actor: "agent", agentId: "a" }]);
+  expect(updated).toMatchObject({
+    text: "# Worker project version",
+    pins: { projectIds: ["worker-project"], agentIds: [] },
+  });
+  expect(f.service.knowledge.read(doc.id).text).toBe(doc.text);
+});

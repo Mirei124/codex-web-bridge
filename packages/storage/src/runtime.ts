@@ -15,7 +15,7 @@ import type {
   EngineModelCheck,
   EngineProgram,
 } from "@cwb/runtime-core";
-import { runtimeServiceEventConversationId } from "@cwb/runtime-core";
+import { runtimeServiceEventConversationId, sharedKnowledgeMethod } from "@cwb/runtime-core";
 import { ConversationImageLedger } from "./conversation-images.js";
 import { ConversationReadingLedger, deliveredReply } from "./conversation-reading.js";
 import { ExecutionPreferencesLedger } from "./execution-preferences.js";
@@ -747,6 +747,7 @@ export class RuntimeStorage {
         events.push(this.event({ type: "steering.updated", conversationId: value.conversationId, steering: value }));
       }
       for (const pending of this.pending()) {
+        if (pending.method === sharedKnowledgeMethod && pending.state === "pending") continue;
         if (!["pending", "responding", "submitted"].includes(pending.state)) continue;
         this.storage.db
           .prepare("UPDATE runtime_pending SET state='unknown',payload=? WHERE execution_id=? AND rpc_id=?")
