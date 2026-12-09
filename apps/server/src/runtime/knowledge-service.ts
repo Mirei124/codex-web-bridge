@@ -8,6 +8,7 @@ import {
   emptyKnowledgePins,
   type KnowledgePins,
   type KnowledgePinSource,
+  type Conversation,
   type KnowledgeDocument,
   type KnowledgeFileWrite,
   type KnowledgeList,
@@ -70,19 +71,25 @@ export class KnowledgeService {
     const conversation = store.conversations().find((value) => value.id === id);
     if (!conversation || conversation.purpose || store.groups.conversation(id) || store.groups.workerConversation(id))
       throw new RuntimeServiceError("普通会话不存在。", 404);
+    try {
+      return await this.files.listPinned(query, offset, limit, this.scopes(conversation));
+    } catch (error) {
+      throw this.fileError(error);
+    }
+  }
+  scopes(conversation: Pick<Conversation, "agentId" | "projectId">): Map<string, KnowledgePinSource[]> {
     const scopes = new Map<string, KnowledgePinSource[]>();
-    for (const [documentId, pins] of store.knowledgePins()) {
+    for (const [documentId, pins] of this.options.store.knowledgePins()) {
       const sources: KnowledgePinSource[] = [];
       if (conversation.projectId && pins.projectIds.includes(conversation.projectId)) sources.push("project");
       if (pins.agentIds.includes(conversation.agentId)) sources.push("agent");
       if (pins.global) sources.push("global");
       if (sources.length) scopes.set(documentId, sources);
     }
-    try {
-      return await this.files.listPinned(query, offset, limit, scopes);
-    } catch (error) {
-      throw this.fileError(error);
-    }
+    return scopes;
+  }
+  toolDocuments() {
+    return this.files.entries();
   }
   pin(input: unknown): KnowledgePins & { id: string } {
     this.options.assertWritable();

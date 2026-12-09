@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 const mode = process.env.CWB_FIXTURE_MODE;
 if (process.env.CWB_TITLE_ARGS_AUDIT)
   appendFileSync(process.env.CWB_TITLE_ARGS_AUDIT, JSON.stringify(process.argv.slice(2)));
@@ -34,6 +34,11 @@ const result = () => {
     uuid: "result",
   });
 };
+const knowledge =
+  mode === "knowledge-tools"
+    ? JSON.parse(readFileSync(process.argv[process.argv.indexOf("--mcp-config") + 1], "utf8")).mcpServers
+        .cwb_internal_knowledge
+    : undefined;
 const input = createInterface({ input: process.stdin });
 input.on("line", (line) => {
   const value = JSON.parse(line);
@@ -62,8 +67,9 @@ input.on("line", (line) => {
               }
             : value.request.subtype === "mcp_status"
               ? {
-                  mcpServers:
-                    process.env.CWB_MCP_SELECTED === "1"
+                  mcpServers: knowledge
+                    ? [{ name: "cwb_internal_knowledge", status: "connected", tools: [] }]
+                    : process.env.CWB_MCP_SELECTED === "1"
                       ? [{ name: "selected", status: mode === "mcp-fail" ? "failed" : "connected", tools: [] }]
                       : [],
                 }
@@ -85,6 +91,40 @@ input.on("line", (line) => {
     if (process.env.CWB_MCP_PROMPT_AUDIT) appendFileSync(process.env.CWB_MCP_PROMPT_AUDIT, "user\n");
     session = value.session_id;
     send({ type: "system", subtype: "init", session_id: session, tools: ["Bash", "AskUserQuestion"], mcp_servers: [] });
+    if (knowledge) {
+      void (async () => {
+        const { callKnowledgeFixture } =
+          await import("../../../../apps/server/src/runtime/knowledge/tool-client.fixture.mjs");
+        const actions = await callKnowledgeFixture(knowledge.url, knowledge.headers);
+        for (const { name, input, output } of actions) {
+          const id = `knowledge-${name}`;
+          send({
+            type: "assistant",
+            session_id: session,
+            uuid: `call-${id}`,
+            message: {
+              role: "assistant",
+              content: [{ type: "tool_use", id, name: `mcp__cwb_internal_knowledge__${name}`, input }],
+            },
+          });
+          send({
+            type: "user",
+            session_id: session,
+            uuid: `result-${id}`,
+            parent_tool_use_id: null,
+            message: {
+              role: "user",
+              content: [{ type: "tool_result", tool_use_id: id, content: JSON.stringify(output) }],
+            },
+          });
+        }
+        result();
+      })().catch(() => {
+        process.exitCode = 1;
+        input.close();
+      });
+      return;
+    }
     if (mode === "tool-events") {
       const use = { type: "tool_use", id: "tool-1", name: "Bash", input: { command: "private-tool-body" } };
       send({

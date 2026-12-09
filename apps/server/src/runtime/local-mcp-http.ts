@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-export interface BrowserMcpResult {
+export interface LocalMcpResult {
   content: Array<{ type: "text"; text: string } | { type: "image"; mimeType: "image/png"; data: string }>;
   isError?: boolean;
 }
-export interface BrowserMcpScope {
+export interface LocalMcpScope {
   version?: string;
 }
 const versions = new Set(["2025-06-18", "2025-11-25"]);
@@ -14,7 +14,7 @@ const keys = (value: Record<string, unknown>, allowed: string[]) =>
 const rpcId = (value: unknown) => (typeof value === "string" && value.length <= 100) || Number.isSafeInteger(value);
 const meta = (value: unknown) => value === undefined || record(value);
 /** Stateless Streamable HTTP transport. Attempt authority is checked before parsing AND before dispatch. */
-export class BrowserMcpHttp<Scope extends BrowserMcpScope> {
+export class LocalMcpHttp<Scope extends LocalMcpScope> {
   private server?: Server;
   private starting?: Promise<void>;
   private closed = false;
@@ -22,22 +22,24 @@ export class BrowserMcpHttp<Scope extends BrowserMcpScope> {
   private port_?: number;
   constructor(
     private readonly options: {
+      name: string;
+      failureMessage?: string;
       authorize(token: string): Scope;
       check(scope: Scope): void;
       tools(scope: Scope): unknown[];
-      call(scope: Scope, name: string, args: unknown, rpcId: string | number): Promise<BrowserMcpResult>;
+      call(scope: Scope, name: string, args: unknown, rpcId: string | number): Promise<LocalMcpResult>;
       cancel?(scope: Scope, rpcId: string | number): void;
       lost?(scope: Scope, rpcId: string | number): void;
       finished?(scope: Scope, rpcId: string | number): void;
     },
   ) {}
   get url(): string {
-    if (!this.port_ || this.closed) throw Error("浏览器工具尚未就绪。");
+    if (!this.port_ || this.closed) throw Error("本机 MCP 工具尚未就绪。");
     return `http://127.0.0.1:${this.port_}/mcp`;
   }
   start(): Promise<void> {
     if (this.closed || this.starting || this.server)
-      return Promise.reject(Error("Browser MCP listener already started or sealed"));
+      return Promise.reject(Error("Local MCP listener already started or sealed"));
     return (this.starting = this.open().finally(() => {
       this.starting = undefined;
     }));
@@ -60,7 +62,7 @@ export class BrowserMcpHttp<Scope extends BrowserMcpScope> {
           resolve();
         });
       });
-      if (this.closed) throw Error("Browser MCP startup cancelled");
+      if (this.closed) throw Error("Local MCP startup cancelled");
       this.port_ = (server.address() as { port: number }).port;
     } catch (error) {
       await this.closeServer(server);
@@ -204,7 +206,7 @@ export class BrowserMcpHttp<Scope extends BrowserMcpScope> {
       this.response(response, 200, {
         jsonrpc: "2.0",
         id,
-        error: { code: -32602, message: "Invalid browser MCP parameters" },
+        error: { code: -32602, message: "Invalid local MCP parameters" },
       });
     if (message.method === "initialize") {
       const info = params?.clientInfo;
@@ -225,7 +227,7 @@ export class BrowserMcpHttp<Scope extends BrowserMcpScope> {
       reply({
         protocolVersion: scope.version,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "cwb_internal_browser", version: "1.0.0" },
+        serverInfo: { name: this.options.name, version: "1.0.0" },
       });
       return;
     }
@@ -233,7 +235,7 @@ export class BrowserMcpHttp<Scope extends BrowserMcpScope> {
       this.response(response, 200, {
         jsonrpc: "2.0",
         id,
-        error: { code: -32000, message: "Initialize browser MCP first" },
+        error: { code: -32000, message: "Initialize local MCP first" },
       });
       return;
     }
@@ -257,7 +259,7 @@ export class BrowserMcpHttp<Scope extends BrowserMcpScope> {
       this.response(response, 200, {
         jsonrpc: "2.0",
         id,
-        error: { code: -32601, message: "Unsupported browser MCP method" },
+        error: { code: -32601, message: "Unsupported local MCP method" },
       });
       return;
     }
@@ -305,7 +307,7 @@ export class BrowserMcpHttp<Scope extends BrowserMcpScope> {
               type: "text",
               text: JSON.stringify({
                 state: "unknown",
-                message: "网页操作结果未确认，请使用原 requestId 核对，不要更换身份重放。",
+                message: this.options.failureMessage ?? "本机 MCP 工具调用未完成。",
               }),
             },
           ],

@@ -1,4 +1,5 @@
-import { lstatSync, readdirSync } from "node:fs";
+import { lstatSync } from "node:fs";
+import { opendir } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import {
@@ -108,47 +109,57 @@ export class KnowledgeFiles {
       hasMore: offset + limit < documents.length,
     };
   }
-  async list(query: string, offset: number, limit: number, folder?: string): Promise<KnowledgeList> {
+  async *entries(): AsyncGenerator<{ folder: string } | { id: string } | { name: string; error: string }> {
     this.folder("");
+    const pending = [""];
+    while (pending.length) {
+      const directory = pending.pop()!;
+      try {
+        for await (const entry of await opendir(this.folder(directory))) {
+          const path = directory ? `${directory}/${entry.name}` : entry.name;
+          if (entry.isSymbolicLink()) {
+            yield { name: path, error: "知识库不会读取符号链接。" };
+          } else if (entry.isDirectory()) {
+            if (!isKnowledgeFolder(path)) {
+              yield { name: path, error: "知识库目录名无效。" };
+            } else {
+              pending.push(path);
+              yield { folder: path };
+            }
+          } else if (path.endsWith(".md")) {
+            if (!entry.isFile()) yield { name: path, error: "知识文档必须是普通 Markdown 文件。" };
+            else yield { id: path.slice(0, -3) };
+          }
+        }
+      } catch (error) {
+        if (!directory) throw error;
+        yield { name: directory, error: error instanceof Error ? error.message : "目录不可读取" };
+      }
+      await setImmediate();
+    }
+  }
+
+  async list(query: string, offset: number, limit: number, folder?: string): Promise<KnowledgeList> {
     const needle = query.trim();
     const matches: KnowledgeSummary[] = [];
     const diagnostics: KnowledgeList["diagnostics"] = [];
     const folders: string[] = [];
-    const pending = [""];
     let total = 0;
-
-    while (pending.length) {
-      const directory = pending.pop()!;
-      try {
-        for (const entry of readdirSync(this.folder(directory), { withFileTypes: true })) {
-          const path = directory ? `${directory}/${entry.name}` : entry.name;
-          try {
-            if (entry.isSymbolicLink()) throw new Error("知识库不会读取符号链接。");
-            if (entry.isDirectory()) {
-              if (!isKnowledgeFolder(path)) throw new Error("知识库目录名无效。");
-              pending.push(path);
-              folders.push(path);
-              continue;
-            }
-            if (!entry.name.endsWith(".md") || (!needle && folder !== undefined && folder !== directory)) continue;
-            if (!entry.isFile()) throw new Error("知识文档必须是普通 Markdown 文件。");
-            const id = path.slice(0, -3);
-            const document = this.read(id);
-            total++;
-            const found = summary(document, needle);
-            if (found) matches.push(found);
-          } catch (error) {
-            diagnostics.push({ name: path, error: error instanceof Error ? error.message : "文档不可读取" });
-          }
-          await setImmediate();
+    for await (const entry of this.entries()) {
+      if ("error" in entry) diagnostics.push(entry);
+      else if ("folder" in entry) folders.push(entry.folder);
+      else if (needle || folder === undefined || folder === knowledgeFolder(entry.id)) {
+        try {
+          const document = this.read(entry.id);
+          total++;
+          const found = summary(document, needle);
+          if (found) matches.push(found);
+        } catch (error) {
+          diagnostics.push({ name: `${entry.id}.md`, error: error instanceof Error ? error.message : "文档不可读取" });
         }
-      } catch (error) {
-        if (!directory) throw error;
-        diagnostics.push({ name: directory, error: error instanceof Error ? error.message : "目录不可读取" });
+        await setImmediate();
       }
-      await setImmediate();
     }
-
     matches.sort(orderDocuments);
     folders.sort((a, b) => a.localeCompare(b, "zh-CN"));
     return {

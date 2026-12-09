@@ -6,6 +6,7 @@ import {
   type RuntimeEventEnvelope,
 } from "@cwb/runtime-core";
 import { withKnowledgeReferences } from "./knowledge-execution.js";
+import type { KnowledgeTools } from "./knowledge/tools.js";
 import type { KnowledgeService } from "./knowledge-service.js";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import type { ResourceService } from "./resources/service.js";
@@ -28,6 +29,7 @@ interface ExecutionContext {
   browsers: BrowserService;
   titles: ConversationTitles;
   knowledge: KnowledgeService;
+  knowledgeTools: KnowledgeTools;
   engineConfigurations: EngineConfigurationService;
   assertHealthy(): void;
   executionConfiguration(id: string): EngineConfiguration;
@@ -37,6 +39,10 @@ interface ExecutionContext {
   trackNativeCompletion<T>(id: string, attempt: number, completion: Promise<T>): Promise<T>;
 }
 export function startDurable(context: ExecutionContext, request: EngineStartRequest, adapter: NativeAdapter) {
+  const tools = [context.groupTools, context.browserTools, context.knowledgeTools];
+  const releaseTools = () => {
+    for (const tool of tools) tool.release(request.execution.id, request.execution.attempts);
+  };
   context.assertHealthy();
   if (context.store.hasUnknown(request.execution.agentId)) throw new RuntimeServiceError("Agent requires review");
   let profile: EngineConfiguration;
@@ -55,8 +61,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
       context.store.execution(request.execution.id)?.resources,
       request.execution.id,
     );
-    context.groupTools.prepare(request);
-    context.browserTools.prepare(request);
+    for (const tool of tools) tool.prepare(request);
     // No await/publication after this final read and before the durable starting snapshot.
     const current = context.store.execution(request.execution.id)!;
     profile = context.executionConfiguration(request.execution.id);
@@ -73,8 +78,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
     )
       throw new EngineConfigurationError(reimportChatgptMessage, 422);
   } catch (error) {
-    context.groupTools.release(request.execution.id, request.execution.attempts);
-    context.browserTools.release(request.execution.id, request.execution.attempts);
+    releaseTools();
     if (request.execution.attempts === 1 && error instanceof EngineConfigurationError) {
       const current = context.store.execution(request.execution.id)!;
       context.commit(() =>
@@ -99,8 +103,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
   }
   const resourceSecrets = [
     ...context.resources.secrets(resources),
-    ...context.groupTools.secrets(request.execution.id),
-    ...context.browserTools.secrets(request.execution.id),
+    ...tools.flatMap((tool) => tool.secrets(request.execution.id)),
   ];
   const output = new SecretOutput([...configurationSecrets(profile), ...resourceSecrets]);
   context.commit(() =>
@@ -130,8 +133,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
   } catch (error) {
     const safe = context.safeFailure(request.execution.id, error);
     context.persistFailure(request.execution.id, safe);
-    context.groupTools.release(request.execution.id, request.execution.attempts);
-    context.browserTools.release(request.execution.id, request.execution.attempts);
+    releaseTools();
     throw safe;
   }
   let browserSettledEarly = false;
@@ -139,6 +141,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
   return {
     cancel: async () => {
       context.groupTools.revoke(request.execution.id);
+      context.knowledgeTools.revoke(request.execution.id);
       let revocationError: unknown;
       try {
         context.browserTools.revoke(request.execution.id);
@@ -169,8 +172,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
               !result.cancelled &&
               context.titles.shouldGenerate(context.store.execution(request.execution.id)!, safeResult.output ?? "")
             ) {
-              context.groupTools.release(request.execution.id, request.execution.attempts);
-              context.browserTools.release(request.execution.id, request.execution.attempts);
+              releaseTools();
               await context.browsers.executionEnded(request.execution.id, request.execution.attempts);
               browserSettledEarly = true;
               context.commit(() =>
@@ -198,8 +200,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
                 error: undefined,
               }),
             );
-            context.groupTools.release(request.execution.id, request.execution.attempts);
-            context.browserTools.release(request.execution.id, request.execution.attempts);
+            releaseTools();
             return safeResult;
           },
           (error) => {
@@ -220,14 +221,12 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
                   configurationConflict: error.reason,
                 }),
               );
-              context.groupTools.release(request.execution.id, request.execution.attempts);
-              context.browserTools.release(request.execution.id, request.execution.attempts);
+              releaseTools();
               throw error;
             }
             const safe = context.safeFailure(request.execution.id, error);
             context.persistFailure(request.execution.id, safe);
-            context.groupTools.release(request.execution.id, request.execution.attempts);
-            context.browserTools.release(request.execution.id, request.execution.attempts);
+            releaseTools();
             throw safe;
           },
         )

@@ -12,7 +12,7 @@ import {
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import type { BrowserService } from "./service.js";
-import type { BrowserMcpResult } from "./mcp-http.js";
+import type { LocalMcpResult } from "../local-mcp-http.js";
 import { RuntimeServiceError } from "../service-errors.js";
 export interface BrowserToolScope {
   agentId: string;
@@ -32,16 +32,16 @@ interface Work {
   command: BrowserCommand;
   bytes: number;
   request?: BrowserCommandRequest;
-  promise?: Promise<BrowserMcpResult>;
+  promise?: Promise<LocalMcpResult>;
   sent: boolean;
   cancelled: boolean;
-  preflight?: BrowserMcpResult;
+  preflight?: LocalMcpResult;
   queuedGeneration?: string;
   queuedTabEpoch: number;
   tabReceiptAccepted?: boolean;
   abort?: () => void;
 }
-const text = (value: unknown, isError = false): BrowserMcpResult => ({
+const text = (value: unknown, isError = false): LocalMcpResult => ({
   content: [{ type: "text", text: JSON.stringify(value) }],
   ...(isError ? { isError: true } : {}),
 });
@@ -54,7 +54,7 @@ export class BrowserToolCommands {
   private bytes = 0;
   private sealed = false;
   private inspections = new Set<() => void>();
-  private inspectionFlights = new Set<Promise<BrowserMcpResult>>();
+  private inspectionFlights = new Set<Promise<LocalMcpResult>>();
   constructor(
     private readonly options: {
       store: RuntimeStorage;
@@ -87,7 +87,7 @@ export class BrowserToolCommands {
       )
       .digest("hex");
   }
-  status(scope: BrowserToolScope): BrowserMcpResult {
+  status(scope: BrowserToolScope): LocalMcpResult {
     this.options.check(scope);
     const snapshot = this.options.browsers.snapshot(scope.agentId);
     return text({
@@ -103,7 +103,7 @@ export class BrowserToolCommands {
     id: string,
     command: BrowserCommand,
     rpcId: string | number,
-  ): Promise<BrowserMcpResult> {
+  ): Promise<LocalMcpResult> {
     this.options.check(scope);
     if (!validId(id)) return Promise.resolve(text({ state: "not-sent", message: "requestId 无效。" }, true));
     const key = this.key(scope, id),
@@ -220,7 +220,7 @@ export class BrowserToolCommands {
     for (const [key, work] of this.rpc)
       if (work.scope.executionId === executionId && work.scope.attempt === attempt) this.rpc.delete(key);
   }
-  private async perform(work: Work): Promise<BrowserMcpResult> {
+  private async perform(work: Work): Promise<LocalMcpResult> {
     const { scope, id, command } = work;
     try {
       this.options.check(scope);
@@ -380,7 +380,7 @@ export class BrowserToolCommands {
         }),
       );
   }
-  receipt(scope: BrowserToolScope, id: string): Promise<BrowserMcpResult> {
+  receipt(scope: BrowserToolScope, id: string): Promise<LocalMcpResult> {
     const work = this.inspectReceipt(scope, id);
     this.inspectionFlights.add(work);
     void work.then(
@@ -389,7 +389,7 @@ export class BrowserToolCommands {
     );
     return work;
   }
-  private async inspectReceipt(scope: BrowserToolScope, id: string): Promise<BrowserMcpResult> {
+  private async inspectReceipt(scope: BrowserToolScope, id: string): Promise<LocalMcpResult> {
     this.options.check(scope);
     if (this.sealed) return text({ requestId: id, state: "unknown", message: "浏览器服务正在关闭。" }, true);
     const value = this.options.store.browsers.commandIntent(scope.executionId, scope.attempt, id),
@@ -431,7 +431,7 @@ export class BrowserToolCommands {
       this.inspections.delete(abort);
     }
   }
-  private result(scope: BrowserToolScope, id: string, receipt: BrowserCommandReceipt): BrowserMcpResult {
+  private result(scope: BrowserToolScope, id: string, receipt: BrowserCommandReceipt): LocalMcpResult {
     const review = this.options.store.browsers.unresolvedCommands(scope.agentId).length > 0;
     const detail = receipt.result;
     const output = text(

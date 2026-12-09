@@ -13,7 +13,7 @@ import {
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { ensurePrivateDirectory, readMarkdown } from "../markdown-files.js";
 import { RuntimeServiceError } from "../service-errors.js";
-import { BrowserMcpHttp, type BrowserMcpScope, type BrowserMcpResult } from "./mcp-http.js";
+import { LocalMcpHttp, type LocalMcpScope, type LocalMcpResult } from "../local-mcp-http.js";
 import { BrowserToolCommands, type BrowserToolScope } from "./tool-commands.js";
 import type { BrowserService } from "./service.js";
 const MCP_NAME = "cwb_internal_browser",
@@ -21,7 +21,7 @@ const MCP_NAME = "cwb_internal_browser",
   PLUGIN_NAME = "cwb-internal-browser";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Operate this Agent's application-owned shared browser through restricted tools.\n---\nUse only ${MCP_NAME} for this application's embedded browser. status and receipt never create a page. Start browser work with snapshot; the first snapshot lazily claims the page for this actual execution. Every fresh lease needs a fresh snapshot.\nFor each intended browser command choose one stable requestId and keep its arguments unchanged. If a response is unknown or lost, call receipt with that original requestId. Do not invent a new requestId to replay the action. A successful transport alone is not proof that the page action succeeded.\nSnapshot returns data.refs and snapshotId. Pass the matching @e reference and snapshotId to click/fill. Mutations invalidate old references; take a new snapshot before using references again. Screenshot returns an actual image. tabs_list returns tab IDs; tabs_create accepts an HTTP/HTTPS URL, tabs_select and tabs_close accept tabId. Creating/selecting/closing a tab can change the selected page and invalidates all old references; take a fresh snapshot afterward. No raw selectors, JavaScript, executable, path, owner, Agent, engine or device parameters are accepted.\nCall request_takeover with a stable requestId and a short reason when the human must use the current page. Do not include passwords, tokens, or form contents. Finish your current turn after requesting; the application resumes the original conversation only after the human returns control. If status or a result requires human review, stop browser operations and ask the user to use the application's browser takeover/review controls. Normal final answers do not resolve review. Human completion is coordinated by the application in the original private/group conversation; do not send your own continuation. You may continue non-browser work.\n`;
-interface Capability extends BrowserToolScope, BrowserMcpScope {
+interface Capability extends BrowserToolScope, LocalMcpScope {
   token: string;
   active: boolean;
 }
@@ -40,7 +40,7 @@ const object = (value: unknown, keys: readonly string[]): value is Record<string
   record(value) &&
   Object.keys(value).every((key) => keys.includes(key)) &&
   keys.every((key) => Object.hasOwn(value, key));
-const text = (value: unknown, isError = false): BrowserMcpResult => ({
+const text = (value: unknown, isError = false): LocalMcpResult => ({
   content: [{ type: "text", text: JSON.stringify(value) }],
   ...(isError ? { isError: true } : {}),
 });
@@ -50,7 +50,7 @@ export class BrowserTools {
     return this.options.browsers.acceptsContinuations ? this.options.browsers.providers.commandHost : undefined;
   }
   private readonly commands?: BrowserToolCommands;
-  private readonly http?: BrowserMcpHttp<Capability>;
+  private readonly http?: LocalMcpHttp<Capability>;
   private sealed = false;
   private capabilities = new Map<string, Capability>();
   private attempts = new Map<string, Capability>();
@@ -65,7 +65,9 @@ export class BrowserTools {
       check: (scope) => this.check(scope as Capability),
       write: (operation) => options.write(operation),
     });
-    this.http = new BrowserMcpHttp({
+    this.http = new LocalMcpHttp({
+      name: MCP_NAME,
+      failureMessage: "网页操作结果未确认，请使用原 requestId 核对，不要更换身份重放。",
       authorize: (token) => {
         const capability = this.capabilities.get(digest(token));
         if (!capability) throw Error("Unauthorized");
@@ -256,7 +258,7 @@ export class BrowserTools {
     name: string,
     args: unknown,
     rpcId: string | number,
-  ): Promise<BrowserMcpResult> {
+  ): Promise<LocalMcpResult> {
     this.check(capability);
     if (name === "status") {
       if (!object(args === undefined ? {} : args, []))

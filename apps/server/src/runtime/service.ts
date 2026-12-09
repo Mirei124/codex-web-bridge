@@ -46,6 +46,7 @@ import { LocalCodexAdapter, type LocalCodexOptions } from "@cwb/codex-runtime";
 import { LocalClaudeAdapter, type LocalClaudeOptions, type ClaudePendingRequest } from "@cwb/claude-runtime";
 
 import { RuntimeServiceError } from "./service-errors.js";
+import { KnowledgeTools } from "./knowledge/tools.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { resolve, join } from "node:path";
 import { EngineConfigurationService } from "./engine-configuration/service.js";
@@ -102,6 +103,7 @@ export class RuntimeService {
   readonly connectionRole: "primary" | "worker";
   readonly store: RuntimeStorage;
   readonly knowledge: KnowledgeService;
+  readonly knowledgeTools: KnowledgeTools;
   readonly projects: ProjectService;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
@@ -196,6 +198,12 @@ export class RuntimeService {
       () => this.conversationProjection(),
       (id, after, limit) => this.store.workspaceToolEvents(id, after, limit),
     );
+    this.knowledgeTools = new KnowledgeTools({
+      store: this.store,
+      knowledge: this.knowledge,
+      assertReadable: () => this.assertHealthy(),
+      active: (id, attempt) => this.liveAttempt(id, attempt),
+    });
     this.conversationImages = new ConversationImages(this.store, this.workspaces, () => this.assertWritable());
     this.groupTools = new GroupTools({
       store: this.store,
@@ -650,11 +658,15 @@ export class RuntimeService {
       browsers: this.browsers,
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
-      active: (id, attempt) =>
-        this.liveIds.has(id) &&
-        this.runtime.getExecution(id).status === "running" &&
-        this.store.execution(id)?.attempts === attempt,
+      active: (id, attempt) => this.liveAttempt(id, attempt),
     });
+  }
+  private liveAttempt(id: string, attempt: number) {
+    return (
+      this.liveIds.has(id) &&
+      this.runtime.getExecution(id).status === "running" &&
+      this.store.execution(id)?.attempts === attempt
+    );
   }
   /** Trusted provider lifecycle; intentionally absent from public HTTP APIs. */
   attachBrowserProvider(host: BrowserHostPort): string {
@@ -1078,8 +1090,7 @@ export class RuntimeService {
         secrets = [
           ...this.engineConfigurations.store.secretValues(),
           ...this.resources.secrets(),
-          ...this.groupTools.secrets(execution.id),
-          ...this.browserTools.secrets(execution.id),
+          ...this.toolSecrets(execution.id),
         ];
       const normalized = normalizeTrace(
         observation,
@@ -1214,7 +1225,11 @@ export class RuntimeService {
       this.resources.native(selected),
       this.resources.nativeSkills(request.execution.agentId, request.execution.id, selected),
     );
-    return this.browserTools.compose(request, grouped.mcpServers, grouped.skills);
+    const browser = this.browserTools.compose(request, grouped.mcpServers, grouped.skills);
+    return { mcpServers: this.knowledgeTools.compose(request, browser.mcpServers), skills: browser.skills };
+  }
+  private toolSecrets(id: string) {
+    return [...this.groupTools.secrets(id), ...this.browserTools.secrets(id), ...this.knowledgeTools.secrets(id)];
   }
   private executionConfiguration(id: string): EngineConfiguration {
     const execution = this.store.execution(id);
@@ -1241,8 +1256,7 @@ export class RuntimeService {
     if (typeof value === "string")
       return redact(value, this.executionConfiguration(id), [
         ...this.resources.secrets(this.store.execution(id)?.resources ?? []),
-        ...this.groupTools.secrets(id),
-        ...this.browserTools.secrets(id),
+        ...this.toolSecrets(id),
       ]);
     if (Array.isArray(value)) return value.map((item) => this.redactValue(id, item));
     if (value && typeof value === "object")
@@ -1261,8 +1275,7 @@ export class RuntimeService {
     try {
       return redact(error instanceof Error ? error.message : String(error), this.executionConfiguration(id), [
         ...this.resources.secrets(this.store.execution(id)?.resources ?? []),
-        ...this.groupTools.secrets(id),
-        ...this.browserTools.secrets(id),
+        ...this.toolSecrets(id),
       ]);
     } catch {
       return "执行失败，请核对应用配置与执行状态。";
@@ -1722,6 +1735,7 @@ export class RuntimeService {
       throw new RuntimeServiceError("No live handle proves this execution can be stopped; native review is required");
     if (["completed", "failed", "cancelled"].includes(stored.status)) return stored;
     this.groupTools.revoke(id);
+    this.knowledgeTools.revoke(id);
     let browserRevocationError: unknown;
     try {
       this.browserTools.revoke(id);
@@ -1764,8 +1778,7 @@ export class RuntimeService {
             ? undefined
             : redact(observed.output, this.executionConfiguration(id), [
                 ...this.resources.secrets(current.resources ?? []),
-                ...this.groupTools.secrets(id),
-                ...this.browserTools.secrets(id),
+                ...this.toolSecrets(id),
               ]),
         error: observed.status === "failed" ? "Native history confirms failed turn" : undefined,
       }),
@@ -1870,8 +1883,7 @@ export class RuntimeService {
     this.browserTimer = undefined;
     this.browsers.seal();
     const groupStop = this.groups.seal();
-    this.groupTools.seal();
-    this.browserTools.seal();
+    for (const tools of [this.groupTools, this.browserTools, this.knowledgeTools]) tools.seal();
     this.closing = true;
     const failures: unknown[] = [];
     try {
@@ -1968,20 +1980,15 @@ export class RuntimeService {
     let localConfirmed = failures.length === 0 && !this.fault;
     const remoteFailure = await remoteStop;
     if (remoteFailure) failures.push(remoteFailure);
-    if (!stillOwned) {
-      try {
-        await this.groupTools.close();
-      } catch (error) {
-        failures.push(error);
-        localConfirmed = false;
+    if (!stillOwned)
+      for (const tools of [this.groupTools, this.browserTools, this.knowledgeTools]) {
+        try {
+          await tools.close();
+        } catch (error) {
+          failures.push(error);
+          localConfirmed = false;
+        }
       }
-      try {
-        await this.browserTools.close();
-      } catch (error) {
-        failures.push(error);
-        localConfirmed = false;
-      }
-    }
     if (failures.length) {
       this.closing = false;
       this.remoteDetachAllowed = localConfirmed && !!remoteFailure;
@@ -2015,6 +2022,7 @@ export class RuntimeService {
         browsers: this.browsers,
         titles: this.titles,
         knowledge: this.knowledge,
+        knowledgeTools: this.knowledgeTools,
         engineConfigurations: this.engineConfigurations,
         assertHealthy: () => this.assertHealthy(),
         executionConfiguration: (id) => this.executionConfiguration(id),

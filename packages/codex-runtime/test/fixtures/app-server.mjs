@@ -124,6 +124,22 @@ input.on("line", (line) => {
       return;
     }
     notify("turn/started", { threadId, turn: { id: turnId } });
+    if (mode === "knowledge-tools") {
+      result(rpc.id, { turn: { id: turnId } });
+      void (async () => {
+        const { callKnowledgeFixture } =
+          await import("../../../../apps/server/src/runtime/knowledge/tool-client.fixture.mjs");
+        const definition = mcpDefinitions.cwb_internal_knowledge;
+        const actions = await callKnowledgeFixture(definition.url, definition.http_headers);
+        for (const { name } of actions) {
+          const item = { id: `knowledge-${name}`, type: "mcpToolCall", server: "cwb_internal_knowledge", tool: name };
+          notify("item/started", { threadId, turnId, item: { ...item, status: "inProgress" } });
+          notify("item/completed", { threadId, turnId, item: { ...item, status: "completed" } });
+        }
+        complete();
+      })().catch(() => complete("failed"));
+      return;
+    }
     if (mode === "tool-events") {
       result(rpc.id, { turn: { id: turnId } });
       setTimeout(() => {

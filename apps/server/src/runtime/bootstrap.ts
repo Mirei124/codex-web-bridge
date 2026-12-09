@@ -194,8 +194,7 @@ export async function startRuntime(
       throw error;
     }));
   try {
-    await service.groupTools.start();
-    await service.browserTools.start();
+    for (const tools of [service.groupTools, service.browserTools, service.knowledgeTools]) await tools.start();
     await app.listen({ host: options.bind ?? "0.0.0.0", port });
     const bound = app.server.address();
     if (!bound || typeof bound === "string") throw new Error("Invalid runtime listener");

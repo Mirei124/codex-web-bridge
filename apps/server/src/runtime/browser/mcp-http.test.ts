@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { BrowserMcpHttp } from "./mcp-http.js";
-const cleanup: BrowserMcpHttp<{ version?: string }>[] = [];
+import { LocalMcpHttp } from "../local-mcp-http.js";
+const cleanup: LocalMcpHttp<{ version?: string }>[] = [];
 afterEach(async () => {
   for (const server of cleanup.splice(0)) await server.close();
 });
@@ -8,7 +8,8 @@ async function fixture() {
   const scope: { version?: string } = {};
   let active = true;
   const call = vi.fn(async () => ({ content: [{ type: "text" as const, text: "ok" }] }));
-  const server = new BrowserMcpHttp({
+  const server = new LocalMcpHttp({
+    name: "cwb_internal_browser",
     authorize(token) {
       if (token !== "a".repeat(43) || !active) throw Error("private-auth-secret");
       return scope;
