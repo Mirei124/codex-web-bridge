@@ -5,6 +5,7 @@ import {
   type NativeAdapter,
   type RuntimeEventEnvelope,
 } from "@cwb/runtime-core";
+import type { AgentMemory } from "./agent-memory.js";
 import { withKnowledgeReferences } from "./knowledge-execution.js";
 import type { KnowledgeTools } from "./knowledge/tools.js";
 import type { KnowledgeService } from "./knowledge-service.js";
@@ -30,6 +31,7 @@ interface ExecutionContext {
   titles: ConversationTitles;
   knowledge: KnowledgeService;
   knowledgeTools: KnowledgeTools;
+  memory: AgentMemory;
   engineConfigurations: EngineConfigurationService;
   assertHealthy(): void;
   executionConfiguration(id: string): EngineConfiguration;
@@ -121,7 +123,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
   try {
     handle = adapter.start({
       ...request,
-      execution: withKnowledgeReferences(request.execution, context.knowledge),
+      execution: withKnowledgeReferences(context.memory.withBackground(request.execution), context.knowledge),
       emitOutput: (text) => {
         const safe = output.push(text);
         if (safe) {

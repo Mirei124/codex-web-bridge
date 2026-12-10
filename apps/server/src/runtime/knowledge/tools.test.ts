@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -177,7 +177,7 @@ it.each([
   ["claude", "primary"],
   ["codex", "worker"],
   ["claude", "worker"],
-] as const)("registers knowledge reads and writes and persists native MCP traces (%s on %s)", async (engine, role) => {
+] as const)("uses knowledge and memory tools and persists native MCP traces (%s on %s)", async (engine, role) => {
   vi.stubEnv("CWB_FIXTURE_MODE", "knowledge-tools");
   const f = await fixture({
     groupCoordinator: role === "primary",
@@ -195,7 +195,23 @@ it.each([
   });
   expect(f.service.connectionRole).toBe(role);
   await prepare(f, engine);
-  f.service.submit({ id: "e", conversationId: "c", input: "请创建指定文档，并读取旧笔记。" });
+  const token = "isolated-agent-memory-test-only-token";
+  const app = buildRuntimeApi({ service: f.service, token });
+  cleanup.push(() => app.close());
+  const headers = { authorization: `Bearer ${token}` };
+  const documents = (await app.inject({ method: "GET", url: "/agents/a/documents", headers })).json();
+  const settings = documents["memory-settings"];
+  expect(JSON.parse(settings.text)).toEqual({ memory: false, recent: false });
+  const change = (expectedHash: string, text: string) =>
+    app.inject({
+      method: "POST",
+      url: "/agents/a/documents/memory-settings",
+      payload: { expectedHash, text },
+      headers,
+    });
+  expect((await change(settings.hash, '{"memory":true,"recent":false}')).statusCode).toBe(200);
+  expect((await change(settings.hash, '{"memory":false,"recent":true}')).statusCode).toBe(409);
+  f.service.submit({ id: "e", conversationId: "c", input: "请记住 fixture，并创建指定文档，读取旧笔记。" });
   await vi.waitFor(
     () => {
       const execution = f.store.execution("e");
@@ -204,7 +220,17 @@ it.each([
     { timeout: 6000 },
   );
   const traces = f.service.tracePage("c", { executionId: "e" }).items.map(({ item }) => item);
-  expect(traces.map(({ name }) => name?.split("__").at(-1)).sort()).toEqual(["read", "search", "write"]);
+  expect(traces.map(({ name }) => name?.split("__").at(-1)).sort()).toEqual(["read", "remember", "search", "write"]);
+  expect(f.service.agentDocuments("a").memory.text).toContain("<!-- 会话 c；执行 e -->");
+  const memoryPath = f.service.agentDocuments("a").paths.memory;
+  await appendFile(memoryPath, "\nfixture-external-edit\n");
+  const followup = "读取保存的测试结论";
+  f.service.submit({ id: "following", conversationId: "c", input: followup });
+  await vi.waitFor(() => expect(f.store.execution("following")?.status).toBe("completed"), { timeout: 6000 });
+  expect(f.store.execution("following")?.input).toBe(followup);
+  const snapshot = await app.inject({ method: "GET", url: "/snapshot", headers });
+  expect(snapshot.body).not.toContain("fixture-durable-conclusion");
+  expect(snapshot.body).not.toContain("fixture-external-edit");
   expect(f.service.knowledge.read("fixture-new").pins?.agentIds).toEqual(["a"]);
   expect(traces.every(({ toolKind, state }) => toolKind === "mcp" && state === "completed")).toBe(true);
 });
@@ -481,6 +507,9 @@ it("keeps a Cron-triggered execution read-only even if an old stored run is mark
   cleanup.push(() => app.close());
   const post = (url: string, payload: object) =>
     app.inject({ method: "POST", url, payload, headers: { authorization: `Bearer ${token}` } });
+  const agent = f.service.agentDocuments("a");
+  f.service.saveAgentDocument("a", "memory-settings", agent["memory-settings"].hash, '{"memory":true,"recent":true}');
+  f.service.saveAgentDocument("a", "memory", agent.memory.hash, "private-long-term-memory");
   const task = {
     id: "plan",
     name: "Cron knowledge",
@@ -522,7 +551,15 @@ it("keeps a Cron-triggered execution read-only even if an old stored run is mark
       arguments: { action: "create", path: "denied.md", text: "# Must not create", intent: "explicit" },
     });
   expect(await attemptWrite()).toMatchObject({ isError: true });
+  expect((await rpc("tools/list", {})).tools).not.toEqual(
+    expect.arrayContaining([expect.objectContaining({ name: "remember" })]),
+  );
+  const attemptRemember = () =>
+    rpc("tools/call", { name: "remember", arguments: { key: "cron", conclusion: "不应写入" } });
+  expect(await attemptRemember()).toMatchObject({ isError: true });
   f.store.saveExecution({ ...f.store.execution(executionId)!, humanMessage: true });
+  expect(await attemptRemember()).toMatchObject({ isError: true });
+  expect(f.service.agentDocuments("a").memory.text).toBe("private-long-term-memory");
   expect(await attemptWrite()).toMatchObject({ isError: true });
   expect(() => f.service.knowledge.read("denied")).toThrow();
   finish();

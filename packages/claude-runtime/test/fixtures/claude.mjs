@@ -95,7 +95,11 @@ input.on("line", (line) => {
       void (async () => {
         const { callKnowledgeFixture } =
           await import("../../../../apps/server/src/runtime/knowledge/tool-client.fixture.mjs");
-        const actions = await callKnowledgeFixture(knowledge.url, knowledge.headers);
+        const actions = await callKnowledgeFixture(
+          knowledge.url,
+          knowledge.headers,
+          typeof value.message.content === "string" ? value.message.content : value.message.content[0].text,
+        );
         for (const { name, input, output } of actions) {
           const id = `knowledge-${name}`;
           send({

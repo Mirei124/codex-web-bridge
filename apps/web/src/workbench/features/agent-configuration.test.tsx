@@ -44,7 +44,7 @@ describe("authoritative Agent document editors", () => {
     render(<AgentConfiguration client={client} agent={agent} />);
     expect(await screen.findByLabelText("Memory")).toHaveValue("unsaved memory");
     expect(screen.getByText("/data/agents/a/memory.md")).toBeVisible();
-    expect(screen.getByText("仅编辑保存，不会自动加入模型上下文。")).toBeVisible();
+    expect(screen.getByText("开启长期记忆后，普通私聊的下一轮会读取已保存内容。")).toBeVisible();
   });
 });
 
@@ -85,4 +85,36 @@ it("keeps an unknown save locked after the editor unmounts and only confirms the
   fireEvent.click(screen.getByRole("button", { name: "读取最新文件" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "保存Memory" })).toBeEnabled());
   expect(screen.getByLabelText("Memory")).toHaveValue("later unsaved");
+});
+
+it("saves independent memory settings through the shared Agent detail", async () => {
+  const { bridge } = makeBridge();
+  const initial = { memory: false, recent: false };
+  bridge.agentDocuments.mockResolvedValue({
+    agentId: "a",
+    prompt: { field: "prompt", text: "", hash: "a".repeat(64) },
+    memory: { field: "memory", text: "existing memory", hash: "b".repeat(64) },
+    "memory-settings": { field: "memory-settings", text: JSON.stringify(initial), hash: "c".repeat(64) },
+    paths: { prompt: "/data/agents/a/prompt.md", memory: "/data/agents/a/memory.md" },
+    writes: [],
+  });
+  bridge.saveAgentDocument.mockImplementation(async ({ field, text }) => ({ field, text, hash: "d".repeat(64) }));
+  const client = new AgentDocumentsClient(bridge);
+  render(<AgentConfiguration client={client} agent={agent} />);
+  const durable = await screen.findByRole("checkbox", { name: /启用长期记忆/ });
+  const recent = screen.getByRole("checkbox", { name: /近期私聊摘录/ });
+  expect(durable).not.toBeChecked();
+  expect(recent).not.toBeChecked();
+  fireEvent.click(recent);
+  expect(recent).toBeChecked();
+  expect(durable).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "保存记忆设置" }));
+  await waitFor(() =>
+    expect(bridge.saveAgentDocument).toHaveBeenCalledWith({
+      agentId: "a",
+      field: "memory-settings",
+      expectedHash: "c".repeat(64),
+      text: '{"memory":false,"recent":true}',
+    }),
+  );
 });

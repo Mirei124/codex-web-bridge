@@ -130,7 +130,7 @@ input.on("line", (line) => {
         const { callKnowledgeFixture } =
           await import("../../../../apps/server/src/runtime/knowledge/tool-client.fixture.mjs");
         const definition = mcpDefinitions.cwb_internal_knowledge;
-        const actions = await callKnowledgeFixture(definition.url, definition.http_headers);
+        const actions = await callKnowledgeFixture(definition.url, definition.http_headers, rpc.params.input[0].text);
         for (const { name } of actions) {
           const item = { id: `knowledge-${name}`, type: "mcpToolCall", server: "cwb_internal_knowledge", tool: name };
           notify("item/started", { threadId, turnId, item: { ...item, status: "inProgress" } });

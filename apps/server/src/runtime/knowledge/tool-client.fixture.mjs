@@ -1,4 +1,4 @@
-export async function callKnowledgeFixture(url, headers) {
+export async function callKnowledgeFixture(url, headers, input) {
   let id = 0;
   const rpc = async (method, params) => {
     const response = await fetch(url, {
@@ -19,6 +19,11 @@ export async function callKnowledgeFixture(url, headers) {
   const listed = await rpc("tools/list", {});
   if (!listed.tools.some((tool) => tool.name === "search") || !listed.tools.some((tool) => tool.name === "read"))
     throw Error("Knowledge tools absent");
+  if (input.startsWith("读取保存的测试结论")) {
+    if (!input.includes("fixture-durable-conclusion") || !input.includes("fixture-external-edit"))
+      throw Error("Missing saved Agent background in the native input");
+    return [];
+  }
   const search = { pattern: "Protocol Token", literal: true };
   const found = JSON.parse((await rpc("tools/call", { name: "search", arguments: search })).content[0].text);
   const path = found.matches.find((hit) => hit.line === 2)?.path;
@@ -30,7 +35,16 @@ export async function callKnowledgeFixture(url, headers) {
   const written = JSON.parse((await rpc("tools/call", { name: "write", arguments: write })).content[0].text);
   if (written.state !== "applied" || written.document.pins.agentIds.join(",") !== "a")
     throw Error("Knowledge fixture creation failed");
+  const actions = [];
+  if (input.startsWith("请记住 fixture")) {
+    if (!listed.tools.some((tool) => tool.name === "remember")) throw Error("Memory tool absent");
+    const name = "remember";
+    const args = { key: "fixture-key", conclusion: "fixture-durable-conclusion" };
+    const result = await rpc("tools/call", { name, arguments: args });
+    actions.push({ name, input: args, output: JSON.parse(result.content[0].text) });
+  }
   return [
+    ...actions,
     { name: "write", input: write, output: written },
     { name: "search", input: search, output: found },
     { name: "read", input: read, output: section },

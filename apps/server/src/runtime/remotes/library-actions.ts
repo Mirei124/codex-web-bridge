@@ -77,7 +77,7 @@ export function libraryAction(
   if (action === "saveAgentDocument") {
     const v = object(input, ["field", "expectedHash", "text"]);
     if (
-      !["prompt", "memory"].includes(v.field as string) ||
+      !["prompt", "memory", "memory-settings"].includes(v.field as string) ||
       typeof v.expectedHash !== "string" ||
       !/^[a-f0-9]{64}$/.test(v.expectedHash) ||
       typeof v.text !== "string" ||
@@ -206,7 +206,7 @@ export function libraryResult(action: RemoteAction, target: string, value: unkno
   }
   if (action === "saveAgentDocument") {
     const v = object(input, ["field", "expectedHash", "text"]),
-      result = agentDocumentReply(value, v.field as "prompt" | "memory");
+      result = agentDocumentReply(value, v.field as "prompt" | "memory" | "memory-settings");
     if (result.hash !== requireHash(v.text as string)) throw Error("Agent文档保存回执正文与提交不符。");
     return result;
   }

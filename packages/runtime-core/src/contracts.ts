@@ -23,7 +23,22 @@ export interface Agent {
   readonly archived?: boolean;
 }
 
-export type AgentDocumentField = "prompt" | "memory";
+export type AgentDocumentField = "prompt" | "memory" | "memory-settings";
+export interface AgentMemorySettings {
+  memory: boolean;
+  recent: boolean;
+}
+export function parseAgentMemorySettings(text: string): AgentMemorySettings {
+  const value = JSON.parse(text) as AgentMemorySettings;
+  if (
+    !value ||
+    Object.keys(value).length !== 2 ||
+    typeof value.memory !== "boolean" ||
+    typeof value.recent !== "boolean"
+  )
+    throw Error("Agent 记忆设置无效。");
+  return value;
+}
 export interface AgentDocument {
   readonly field: AgentDocumentField;
   readonly text: string;

@@ -1169,6 +1169,17 @@ it("reads and CAS-saves fixed Agent documents verbatim, rejects extra native/pro
   expect(
     (await mutate(randomUUID(), { field: "prompt", expectedHash: before.prompt.hash, text: "stale" })).operation,
   ).toMatchObject({ state: "rejected", statusCode: 409 });
+  const settings = '{"memory":false,"recent":true}';
+  const memorySettings = await mutate(randomUUID(), {
+    field: "memory-settings",
+    expectedHash: before["memory-settings"]!.hash,
+    text: settings,
+  });
+  expect(memorySettings.operation.state).toBe("accepted");
+  expect((await read())["memory-settings"]?.text).toBe(settings);
+  expect((await f.manager.runtimeAgentDocuments(f.hostId, f.instanceId, otherId))["memory-settings"]?.text).toBe(
+    '{"memory":false,"recent":false}',
+  );
   const headers = { authorization: `Bearer ${f.token}` };
   for (const payload of [
     { expectedHash: before.memory.hash, text: "x", path: "/arbitrary" },

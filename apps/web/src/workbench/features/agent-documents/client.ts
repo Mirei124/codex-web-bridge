@@ -1,5 +1,5 @@
 import type { AgentDocuments, DesktopBridge } from "@cwb/desktop-contracts";
-import type { AgentDocument, AgentDocumentField } from "@cwb/runtime-core";
+import { parseAgentMemorySettings, type AgentDocument, type AgentDocumentField } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 export type AgentDocumentsBridge = Pick<DesktopBridge, "agentDocuments" | "saveAgentDocument">;
 export interface AgentDocumentDraft {
@@ -24,7 +24,7 @@ const knownRejection = (e: unknown) =>
   typeof e.statusCode === "number" &&
   e.statusCode >= 400 &&
   e.statusCode < 500;
-const fields = ["prompt", "memory"] as const;
+const fields = ["prompt", "memory", "memory-settings"] as const;
 const key = (agentId: string, field: AgentDocumentField) => `${agentId}:${field}`;
 /** Owns each field's drafts and original submission independently of mounted editor components. */
 export class AgentDocumentsClient {
@@ -83,8 +83,14 @@ export class AgentDocumentsClient {
     this.set({ loading });
     try {
       const value = await this.bridge.agentDocuments(agentId);
-      if (value.agentId !== agentId || value.prompt.field !== "prompt" || value.memory.field !== "memory")
+      if (
+        value.agentId !== agentId ||
+        value.prompt.field !== "prompt" ||
+        value.memory.field !== "memory" ||
+        (value["memory-settings"] && value["memory-settings"].field !== "memory-settings")
+      )
         throw Error("Agent文档响应身份不一致。");
+      if (value["memory-settings"]) parseAgentMemorySettings(value["memory-settings"].text);
       if (this.reads.get(agentId) !== ticket) return;
       const previous = this.state.documents.get(agentId),
         documents = new Map(this.state.documents),
@@ -92,8 +98,10 @@ export class AgentDocumentsClient {
       fields.forEach((field, index) => {
         const current = this.draft(agentId, field),
           fresh = value[field];
+        if (!fresh) return;
         if (captured[index] !== (this.versions.get(key(agentId, field)) ?? 0) || current?.saving) {
-          if (previous) merged[field] = previous[field];
+          const prior = previous?.[field];
+          if (prior) merged[field] = prior;
           return;
         }
         if (!current) this.put(agentId, field, { baseline: fresh, draft: fresh.text, saving: false });

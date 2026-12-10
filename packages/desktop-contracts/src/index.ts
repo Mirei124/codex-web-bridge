@@ -105,6 +105,7 @@ export interface AgentDocuments {
   agentId: string;
   prompt: AgentDocument;
   memory: AgentDocument;
+  "memory-settings"?: AgentDocument;
   paths: { prompt: string; memory: string };
   writes: AgentFileWrite[];
 }

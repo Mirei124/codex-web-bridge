@@ -1,3 +1,4 @@
+import Checkbox from "@douyinfe/semi-ui/lib/es/checkbox";
 import Tabs from "@douyinfe/semi-ui/lib/es/tabs";
 import type { ResourceClient } from "./resources/client";
 import { AgentResources } from "./agent-resources";
@@ -7,7 +8,7 @@ import { useAgentDetailLeave, type AgentDetailLeaveRef } from "./agent-detail-le
 import "./agent-configuration.css";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import type { Agent, AgentDocumentField } from "@cwb/runtime-core";
+import { parseAgentMemorySettings, type Agent, type AgentDocumentField } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
@@ -57,7 +58,7 @@ export function AgentConfiguration({
         selection()?.dirty ||
         selection()?.busy ||
         selection()?.unknown ||
-        (["prompt", "memory"] as const).some((field) => {
+        (["memory-settings", "prompt", "memory"] as const).some((field) => {
           const draft = client.draft(agent.id, field);
           return draft && (draft.draft !== draft.baseline.text || draft.saving || draft.submitted);
         })
@@ -90,7 +91,7 @@ export function AgentConfiguration({
         <p role="status">有未确认或冲突的保存记录，请比较最新文件内容后继续。</p>
       )}
       {documents &&
-        (["prompt", "memory"] as const).map((field) => {
+        (["memory-settings", "prompt", "memory"] as const).map((field) => {
           const draft = client.draft(agent.id, field);
           return draft ? (
             <AgentDocumentEditor
@@ -99,7 +100,7 @@ export function AgentConfiguration({
               agentId={agent.id}
               field={field}
               draft={draft}
-              path={documents.paths[field]}
+              path={field === "memory-settings" ? undefined : documents.paths[field]}
               ready={ready}
               loading={loading}
               prefix={prefix}
@@ -167,12 +168,12 @@ export function AgentDocumentEditor({
   agentId: string;
   field: AgentDocumentField;
   draft: AgentDocumentDraft;
-  path: string;
+  path?: string;
   ready: boolean;
   loading: boolean;
   prefix: string;
 }) {
-  const label = field === "prompt" ? "提示词" : "Memory",
+  const label = field === "prompt" ? "提示词" : field === "memory" ? "Memory" : "记忆设置",
     id = `${prefix}-agent-${field}`;
   return (
     <form
@@ -183,28 +184,47 @@ export function AgentDocumentEditor({
         if (ready) void client.save(agentId, field);
       }}
     >
-      <Label htmlFor={id}>{label}</Label>
-      <p className="agent-document-path">{path}</p>
+      {field === "memory-settings" ? <h3>{label}</h3> : <Label htmlFor={id}>{label}</Label>}
+      {path && <p className="agent-document-path">{path}</p>}
       <p id={`${id}-hint`} className="muted">
         {field === "prompt"
           ? "仅在新建会话时生效；已有会话继续使用创建时的提示词。"
-          : "仅编辑保存，不会自动加入模型上下文。"}
+          : field === "memory"
+            ? "开启长期记忆后，普通私聊的下一轮会读取已保存内容。"
+            : "两项默认关闭，仅用于普通私聊。已有执行的重试沿用原来的背景。"}
       </p>
       <div className={draft.latest ? "agent-document-comparison" : undefined}>
-        <Textarea
-          id={id}
-          placeholder={field === "prompt" ? "例如：回答时先核对项目文档。" : undefined}
-          name={field}
-          value={draft.draft}
-          onChange={(event) => client.edit(agentId, field, event.target.value)}
-          aria-describedby={`${id}-hint`}
-          maxLength={1000000}
-          rows={field === "prompt" ? 8 : 6}
-        />
+        {field === "memory-settings" ? (
+          <MemoryOptions
+            text={draft.draft}
+            onChange={(text) => client.edit(agentId, field, text)}
+            disabled={!ready || draft.saving}
+          />
+        ) : (
+          <Textarea
+            id={id}
+            placeholder={field === "prompt" ? "例如：回答时先核对项目文档。" : undefined}
+            name={field}
+            value={draft.draft}
+            onChange={(event) => client.edit(agentId, field, event.target.value)}
+            aria-describedby={`${id}-hint`}
+            maxLength={1000000}
+            rows={field === "prompt" ? 8 : 6}
+          />
+        )}
         {draft.latest && (
           <div>
-            <Label htmlFor={`${id}-latest`}>文件中的最新{label}</Label>
-            <Textarea id={`${id}-latest`} value={draft.latest.text} readOnly rows={field === "prompt" ? 8 : 6} />
+            {field === "memory-settings" ? (
+              <fieldset>
+                <legend>最新记忆设置</legend>
+                <MemoryOptions text={draft.latest.text} disabled />
+              </fieldset>
+            ) : (
+              <>
+                <Label htmlFor={`${id}-latest`}>文件中的最新{label}</Label>
+                <Textarea id={`${id}-latest`} value={draft.latest.text} readOnly rows={field === "prompt" ? 8 : 6} />
+              </>
+            )}
           </div>
         )}
       </div>
@@ -262,6 +282,36 @@ export function AgentDocumentEditor({
         </Button>
       </div>
     </form>
+  );
+}
+
+function MemoryOptions({
+  text,
+  onChange,
+  disabled,
+}: {
+  text: string;
+  onChange?: (text: string) => void;
+  disabled: boolean;
+}) {
+  const settings = parseAgentMemorySettings(text);
+  return (
+    <div>
+      <Checkbox
+        checked={settings.memory}
+        disabled={disabled}
+        onChange={(event) => onChange?.(JSON.stringify({ memory: event.target.checked, recent: settings.recent }))}
+      >
+        启用长期记忆，允许按明确交办记住结论
+      </Checkbox>
+      <Checkbox
+        checked={settings.recent}
+        disabled={disabled}
+        onChange={(event) => onChange?.(JSON.stringify({ memory: settings.memory, recent: event.target.checked }))}
+      >
+        使用同项目、同目录的近期私聊摘录
+      </Checkbox>
+    </div>
   );
 }
 

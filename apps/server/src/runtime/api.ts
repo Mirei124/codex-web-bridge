@@ -359,7 +359,10 @@ export function buildRuntimeApi({
   app.get<{ Params: { id: string } }>("/agents/:id/documents", async (request) =>
     service.agentDocuments(request.params.id),
   );
-  app.post<{ Params: { id: string; field: "prompt" | "memory" }; Body: { expectedHash: string; text: string } }>(
+  app.post<{
+    Params: { id: string; field: "prompt" | "memory" | "memory-settings" };
+    Body: { expectedHash: string; text: string };
+  }>(
     "/agents/:id/documents/:field",
     {
       preValidation: async (request) => {
@@ -371,7 +374,10 @@ export function buildRuntimeApi({
           throw new RuntimeServiceError("Agent文档请求包含不支持的字段。", 400);
       },
       schema: {
-        params: objectBody({ id, field: { type: "string", enum: ["prompt", "memory"] } }, ["id", "field"]),
+        params: objectBody({ id, field: { type: "string", enum: ["prompt", "memory", "memory-settings"] } }, [
+          "id",
+          "field",
+        ]),
         body: objectBody(
           {
             expectedHash: { type: "string", pattern: "^[a-f0-9]{64}$" },

@@ -1,4 +1,4 @@
-import type { AgentDocumentField, AgentFileWrite } from "@cwb/runtime-core";
+import { parseAgentMemorySettings, type AgentDocumentField, type AgentFileWrite } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { randomUUID } from "node:crypto";
 import { AgentFiles, AgentFileConflict, contentHash, agentDocumentLimit } from "./agent-files.js";
@@ -45,6 +45,7 @@ export class AgentDocumentService {
         agentId,
         prompt: this.files.read(agentId, "prompt"),
         memory: this.files.read(agentId, "memory"),
+        "memory-settings": this.memorySettings(agentId),
         paths: this.files.paths(agentId),
         writes: this.store.fileWrites(agentId).filter((item) => item.state !== "applied"),
       };
@@ -57,9 +58,26 @@ export class AgentDocumentService {
     }
   }
 
+  memorySettings(agentId: string) {
+    const text = this.store.agentMemorySettings(agentId);
+    return { field: "memory-settings" as const, text, hash: contentHash(text) };
+  }
+
   save(agentId: string, field: AgentDocumentField, expectedHash: string, text: string) {
     this.operations.assertWritable();
     this.read(agentId);
+    if (field === "memory-settings") {
+      try {
+        if (text.length > 100) throw Error();
+        parseAgentMemorySettings(text);
+      } catch {
+        throw new RuntimeServiceError("Agent 记忆设置无效。", 400);
+      }
+      const current = this.memorySettings(agentId);
+      if (current.hash !== expectedHash) throw new RuntimeServiceError("记忆设置已变化，请重新读取并比较后保存。", 409);
+      if (current.text !== text) this.operations.write(() => this.store.saveAgentMemorySettings(agentId, text));
+      return this.memorySettings(agentId);
+    }
     if (Buffer.byteLength(text, "utf8") > agentDocumentLimit)
       throw new RuntimeServiceError("Document exceeds size limit", 400);
     if (this.files.read(agentId, field).hash !== expectedHash)

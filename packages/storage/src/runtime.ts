@@ -45,6 +45,8 @@ export class RuntimeStorage {
   constructor(path: string) {
     this.storage = new SqliteDatabase(path);
     this.storage.db.exec(`
+      CREATE TABLE IF NOT EXISTS runtime_agent_memory_settings(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id), settings TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_execution_memory(execution_id TEXT PRIMARY KEY REFERENCES runtime_executions(id), background TEXT NOT NULL, project_id TEXT, cwd TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agent_setups(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_conversation_starts(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
@@ -552,6 +554,75 @@ export class RuntimeStorage {
   executions(): StoredExecution[] {
     return this.payloads<StoredExecution>("SELECT payload FROM runtime_executions ORDER BY rowid");
   }
+  agentMemorySettings(agentId: string): string {
+    const row = this.storage.db
+      .prepare("SELECT settings FROM runtime_agent_memory_settings WHERE agent_id=?")
+      .get(agentId) as { settings: string } | undefined;
+    return row?.settings ?? '{"memory":false,"recent":false}';
+  }
+
+  saveAgentMemorySettings(agentId: string, settings: string) {
+    this.storage.db
+      .prepare(
+        "INSERT INTO runtime_agent_memory_settings(agent_id, settings) VALUES(?,?) ON CONFLICT(agent_id) DO UPDATE SET settings=excluded.settings",
+      )
+      .run(agentId, settings);
+  }
+
+  frozenExecutionMemory(id: string): string | undefined {
+    const row = this.storage.db
+      .prepare("SELECT background FROM runtime_execution_memory WHERE execution_id=?")
+      .get(id) as { background: string } | undefined;
+    return row?.background;
+  }
+
+  freezeExecutionMemory(id: string, background: string, conversation: Conversation) {
+    this.storage.db
+      .prepare("INSERT INTO runtime_execution_memory(execution_id,background,project_id,cwd) VALUES(?,?,?,?)")
+      .run(id, background, conversation.projectId ?? null, conversation.cwd);
+  }
+
+  recentPrivateConversationExamples(conversation: Conversation) {
+    return this.storage.db
+      .prepare(
+        `
+      SELECT c.id, substr(json_extract(c.payload,'$.title'),1,120) AS title,
+             substr(json_extract(e.payload,'$.input'),1,600) AS input,
+             substr(json_extract(e.payload,'$.output'),1,600) AS output
+      FROM runtime_executions e JOIN runtime_conversations c ON c.id=e.conversation_id
+      LEFT JOIN runtime_execution_memory m ON m.execution_id=e.id
+      WHERE e.agent_id=? AND e.status='completed' AND c.id<>?
+        AND json_extract(c.payload,'$.purpose') IS NULL
+        AND NOT EXISTS (SELECT 1 FROM runtime_group_members g WHERE g.conversation_id=c.id AND g.agent_id IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM runtime_group_old_bindings g WHERE g.conversation_id=c.id AND json_extract(g.payload,'$.remote') IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM runtime_group_worker_bindings g WHERE g.conversation_id=c.id)
+        AND json_extract(c.payload,'$.cwd')=?
+        AND json_extract(c.payload,'$.projectId') IS ?
+        AND ((m.execution_id IS NOT NULL AND m.cwd=? AND m.project_id IS ?)
+          OR (m.execution_id IS NULL AND coalesce(json_extract(c.payload,'$.projectRevision'),0)=0))
+        AND json_extract(e.payload,'$.humanMessage')=1
+        AND json_extract(e.payload,'$.origin') IS NULL
+        AND json_extract(e.payload,'$.cronSource') IS NULL
+        AND NOT EXISTS (SELECT 1 FROM runtime_cron_runs r WHERE r.execution_id=e.id)
+        AND length(json_extract(e.payload,'$.output'))>0
+      ORDER BY e.rowid DESC LIMIT 3
+    `,
+      )
+      .all(
+        conversation.agentId,
+        conversation.id,
+        conversation.cwd,
+        conversation.projectId ?? null,
+        conversation.cwd,
+        conversation.projectId ?? null,
+      ) as {
+      id: string;
+      title: string | null;
+      input: string;
+      output: string;
+    }[];
+  }
+
   execution(id: string): StoredExecution | undefined {
     return this.payload<StoredExecution>("SELECT payload FROM runtime_executions WHERE id=?", id);
   }

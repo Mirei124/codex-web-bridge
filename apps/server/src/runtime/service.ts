@@ -40,6 +40,7 @@ import {
 } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
 import { AgentFiles, AgentFileConflict } from "./agent-files.js";
+import { AgentMemory } from "./agent-memory.js";
 import { AgentDocumentService } from "./agent-document-service.js";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, type LocalCodexOptions } from "@cwb/codex-runtime";
@@ -128,6 +129,7 @@ export class RuntimeService {
   private readonly conversationStarts: ConversationStarts;
   readonly executionPreferences: ConversationExecutionPreferencesService;
   private readonly files: AgentFiles;
+  private readonly memory: AgentMemory;
   private readonly documents: AgentDocumentService;
   private readonly adapters = new Map<string, NativeAdapter>();
   private readonly available = new Set<string>();
@@ -204,6 +206,8 @@ export class RuntimeService {
       (id, after, limit) => this.store.workspaceToolEvents(id, after, limit),
     );
     this.knowledgeTools = new KnowledgeTools({
+      canRemember: (conversation, execution) => this.memory.canRemember(conversation, execution),
+      remember: (conversation, execution, args) => this.memory.remember(conversation, execution, args),
       store: this.store,
       knowledge: this.knowledge,
       cron: (execution, name, input) => {
@@ -230,6 +234,7 @@ export class RuntimeService {
         this.fault = error;
       },
     });
+    this.memory = new AgentMemory(this.store, this.files, this.documents);
     this.documents.recover();
     this.store.recover();
     this.runtime = new Runtime({
@@ -1988,6 +1993,7 @@ export class RuntimeService {
         titles: this.titles,
         knowledge: this.knowledge,
         knowledgeTools: this.knowledgeTools,
+        memory: this.memory,
         engineConfigurations: this.engineConfigurations,
         assertHealthy: () => this.assertHealthy(),
         executionConfiguration: (id) => this.executionConfiguration(id),

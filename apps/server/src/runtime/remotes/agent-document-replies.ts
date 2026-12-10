@@ -42,6 +42,9 @@ export function agentDocumentsReply(value: unknown, agentId: string) {
     agentId,
     prompt: agentDocumentReply(v.prompt, "prompt"),
     memory: agentDocumentReply(v.memory, "memory"),
+    ...(v["memory-settings"] === undefined
+      ? {}
+      : { "memory-settings": agentDocumentReply(v["memory-settings"], "memory-settings") }),
     paths: { prompt: path(paths.prompt), memory: path(paths.memory) },
     writes,
   };

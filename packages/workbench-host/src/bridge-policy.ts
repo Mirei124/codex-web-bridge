@@ -130,10 +130,12 @@ export function steeringInput(value: unknown) {
     nativeTurnId: input.nativeTurnId,
   };
 }
-export function agentDocumentInput(value: unknown) {
+export function agentDocumentInput(
+  value: unknown,
+): Parameters<import("@cwb/desktop-contracts").DesktopBridge["saveAgentDocument"]>[0] {
   const input = record(value, ["agentId", "field", "expectedHash", "text"]);
   if (
-    (input.field !== "prompt" && input.field !== "memory") ||
+    (input.field !== "prompt" && input.field !== "memory" && input.field !== "memory-settings") ||
     typeof input.expectedHash !== "string" ||
     !/^[a-f0-9]{64}$/.test(input.expectedHash) ||
     typeof input.text !== "string" ||
@@ -142,7 +144,7 @@ export function agentDocumentInput(value: unknown) {
     throw new DesktopValidationError("Invalid Agent document request");
   return {
     agentId: identifier(input.agentId),
-    field: input.field as "prompt" | "memory",
+    field: input.field,
     expectedHash: input.expectedHash,
     text: input.text,
   };
