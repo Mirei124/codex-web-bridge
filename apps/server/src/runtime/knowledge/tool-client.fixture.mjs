@@ -24,6 +24,42 @@ export async function callKnowledgeFixture(url, headers, input) {
       throw Error("Missing saved Agent background in the native input");
     return [];
   }
+  const call = async (name, args) => ({
+    name,
+    input: args,
+    output: JSON.parse((await rpc("tools/call", { name, arguments: args })).content[0].text),
+  });
+  if (input.startsWith("每天早上 9 点")) {
+    const args = { id: "fixture-daily", name: "检查部署", input: "请检查部署状态", expression: "0 9 * * *" };
+    const original = await call("cron_save", args);
+    const repeated = await call("cron_save", args);
+    if (
+      original.output.action?.payload?.conversationId !== "c" ||
+      JSON.stringify(original.output) !== JSON.stringify(repeated.output)
+    )
+      throw Error("Daily reminder was not bound or was replayed differently");
+    return [original];
+  }
+  if (input.startsWith("把本项目的部署步骤")) {
+    const found = await call("search", { pattern: "部署步骤", literal: true });
+    const path = found.output.matches[0]?.path;
+    if (!path) throw Error("Shared deployment notes were not found");
+    const read = await call("read", { path });
+    const args = {
+      action: "update",
+      intent: "project",
+      path,
+      expectedVersion: read.output.version,
+      text: "# 部署步骤\n运行合成检查。",
+      copyPath: "部署步骤-项目副本.md",
+      requestId: "a0000000-0000-4000-8000-000000000001",
+    };
+    const proposed = await call("write", args);
+    const checked = await call("write_status", { requestId: args.requestId });
+    if (proposed.output.state !== "pending" || checked.output.state !== "pending")
+      throw Error("Shared deployment changes must wait for a human choice");
+    return [found, read, proposed, checked];
+  }
   const search = { pattern: "Protocol Token", literal: true };
   const found = JSON.parse((await rpc("tools/call", { name: "search", arguments: search })).content[0].text);
   const path = found.matches.find((hit) => hit.line === 2)?.path;
@@ -40,8 +76,11 @@ export async function callKnowledgeFixture(url, headers, input) {
     if (!listed.tools.some((tool) => tool.name === "remember")) throw Error("Memory tool absent");
     const name = "remember";
     const args = { key: "fixture-key", conclusion: "fixture-durable-conclusion" };
-    const result = await rpc("tools/call", { name, arguments: args });
-    actions.push({ name, input: args, output: JSON.parse(result.content[0].text) });
+    const stored = await call(name, args);
+    const repeated = await call(name, args);
+    if (stored.output.state !== "saved" || repeated.output.state !== "unchanged")
+      throw Error("Memory did not confirm write and deduplication");
+    actions.push(stored);
   }
   return [
     ...actions,

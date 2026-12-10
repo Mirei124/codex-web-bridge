@@ -48,7 +48,7 @@ export const tools = [
     name: "read",
     title: "读取知识库",
     description:
-      "Read the latest saved Markdown at a knowledge-base-relative path. Line ranges are 1-based and inclusive. Defaults to current project, Agent and global pins. For an unpinned document, explicitly use scope=all. Read the next page using nextLine when present.",
+      "Read the latest saved Markdown at the relative .md path from search. Also returns version and pins: read these before writing, and use version as write.expectedVersion. Line ranges are 1-based and inclusive; follow nextLine to read remaining lines before replacing the full body. A truncated line is partial content, so do not replace it from that excerpt alone. Defaults to current project, Agent and global pins; use scope=all for an explicitly requested device-wide lookup.",
     inputSchema: schema(
       {
         path: { type: "string", minLength: 4, maxLength: 1003 },

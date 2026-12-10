@@ -12,8 +12,22 @@ import type { CronProposals } from "./proposals.js";
 import type { CronService } from "./service.js";
 
 const identifier = { type: "string", pattern: "^[A-Za-z0-9_-]{1,100}$" };
-const scopeSchema = { enum: ["current", "all"] };
-const cadenceSchema = { expression: { type: "string" }, localAt: { type: "string" } };
+const scopeSchema = {
+  type: "string",
+  enum: ["current", "all"],
+  description:
+    "Defaults to current conversation or current member in this group. Use all only when the user explicitly requests a wider scope.",
+};
+const cadenceSchema = {
+  expression: {
+    type: "string",
+    description: "Five fields: minute hour day month weekday, in execution device timezone. Daily 09:00 is 0 9 * * *.",
+  },
+  localAt: {
+    type: "string",
+    description: "Once only: device-local YYYY-MM-DDTHH:mm with no UTC offset. Omit expression.",
+  },
+};
 const tool = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) => ({
   name,
   description,
@@ -30,23 +44,43 @@ export const cronTools = [
   ),
   tool(
     "cron_save",
-    "用户交办且时间明确时建立/修改计划。使用设备时区；周期提交 Cron 表达式、一次性提交 YYYY-MM-DDTHH:mm。消息计划直接保存，Bash 新建、改命令或改频率只发真人提案。保留相同提案 ID 核对丢失的结果，拒绝后使用新提案 ID。",
+    "建立定时提醒或按用户交办更新计划。普通「每天 9 点在这里提醒我」用 input 和 expression=0 9 * * *，省略 conversationId，绑定当前会话，勿用 Bash、临时计时或新建会话。默认执行设备时区，不确定时用 cron_list 核对。新建用稳定 id、name、唯一时间字段和动作。编辑先 cron_list 查原 id 和 expectedRevision。消息计划保存直接生效；Bash 新建、改命令或改频率返回 pending，等真人批准，丢回执用原 proposalId 查询 cron_proposal_status。",
     {
       scope: scopeSchema,
-      conversationId: identifier,
-      id: identifier,
-      proposalId: identifier,
-      name: { type: "string" },
-      expectedRevision: { type: "integer" },
-      input: { type: "string" },
+      conversationId: {
+        ...identifier,
+        description:
+          "Omit to target this conversation. Only provide an existing permitted conversation ID when the user asks for a different destination.",
+      },
+      id: {
+        ...identifier,
+        description:
+          "Stable new plan ID, or an existing ID from cron_list. After an uncertain create, reuse this ID and the exact original inputs.",
+      },
+      proposalId: {
+        ...identifier,
+        description:
+          "Stable identity of the Bash approval proposal. Use as cron_proposal_status.id to check before any retry.",
+      },
+      name: { type: "string", minLength: 1, maxLength: 200, description: "Human-readable name for a new plan." },
+      expectedRevision: {
+        type: "integer",
+        minimum: 1,
+        description: "Required for edits; use the revision returned by cron_list. Omit on create.",
+      },
+      input: {
+        type: "string",
+        minLength: 1,
+        description: "Reminder message sent to the bound conversation. Omit bash when using input.",
+      },
       bash: {
         type: "object",
         properties: {
           command: { type: "string" },
           timeoutSeconds: { type: "integer" },
           retries: { type: "integer" },
-          failure: { enum: ["pause", "continue"] },
-          notify: { enum: ["none", "failure", "always"] },
+          failure: { type: "string", enum: ["pause", "continue"] },
+          notify: { type: "string", enum: ["none", "failure", "always"] },
         },
         additionalProperties: false,
       },
@@ -60,7 +94,7 @@ export const cronTools = [
     {
       scope: scopeSchema,
       id: identifier,
-      state: { enum: ["pause", "resume", "delete"] },
+      state: { type: "string", enum: ["pause", "resume", "delete"] },
     },
     ["id", "state"],
   ),
@@ -180,6 +214,34 @@ export class CronManagement {
       }
       if (args.state !== "resume" && args.state !== "pause") return fail("计划状态无效。");
       return this.publicPlan(this.cron.setEnabled(planId, args.state === "resume"));
+    }
+    // Only the original complete message-create request may be replayed without a revision.
+    // Resolve its target again from the caller instead of borrowing the stored plan's target.
+    if (
+      existing &&
+      args.expectedRevision === undefined &&
+      args.bash === undefined &&
+      typeof args.name === "string" &&
+      typeof args.input === "string" &&
+      ((typeof args.expression === "string" && args.localAt === undefined) ||
+        (typeof args.localAt === "string" && args.expression === undefined))
+    ) {
+      return this.publicPlan(
+        this.cron.create(
+          {
+            id: planId,
+            name: args.name,
+            ...(typeof args.expression === "string"
+              ? { expression: args.expression }
+              : { localAt: args.localAt as string }),
+            action: {
+              type: "agent.message",
+              payload: { conversationId: target ?? execution.conversationId, input: args.input },
+            },
+          },
+          true,
+        ),
+      );
     }
     const conversationId = existing?.action.payload.conversationId ?? target ?? execution.conversationId;
     if (typeof conversationId !== "string" || !allowed(conversationId)) return fail("目标会话不在当前计划范围。", 403);

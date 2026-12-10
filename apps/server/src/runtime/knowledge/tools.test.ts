@@ -177,7 +177,7 @@ it.each([
   ["claude", "primary"],
   ["codex", "worker"],
   ["claude", "worker"],
-] as const)("uses knowledge and memory tools and persists native MCP traces (%s on %s)", async (engine, role) => {
+] as const)("uses memory, shared knowledge and reminders over native MCP (%s on %s)", async (engine, role) => {
   vi.stubEnv("CWB_FIXTURE_MODE", "knowledge-tools");
   const f = await fixture({
     groupCoordinator: role === "primary",
@@ -233,6 +233,54 @@ it.each([
   expect(snapshot.body).not.toContain("fixture-external-edit");
   expect(f.service.knowledge.read("fixture-new").pins?.agentIds).toEqual(["a"]);
   expect(traces.every(({ toolKind, state }) => toolKind === "mcp" && state === "completed")).toBe(true);
+
+  const original = "# 部署步骤\n运行原合成检查。";
+  await writeFile(join(f.files, "部署步骤.md"), original);
+  f.service.knowledge.pin({ id: "部署步骤", expectedRevision: 0, agentIds: [], projectIds: ["p"], global: true });
+  f.service.submit({ id: "deploy", conversationId: "c", input: "把本项目的部署步骤更新为运行合成检查。" });
+  await vi.waitFor(
+    () => {
+      const result = f.store.execution("deploy");
+      expect(result?.status, result?.error).toBe("completed");
+    },
+    { timeout: 6000 },
+  );
+  expect(f.service.knowledge.read("部署步骤").text).toBe(original);
+  const pending = f.store
+    .pending()
+    .find((item) => item.executionId === "deploy" && item.method === sharedKnowledgeMethod);
+  expect(pending).toMatchObject({ conversationId: "c", state: "pending" });
+  const decision = {
+    requestId: pending!.requestId,
+    attempt: pending!.attempt,
+    nativeTurnId: pending!.nativeTurnId,
+    executionId: "deploy",
+    answers: { choice: [sharedKnowledgeChoice.copy] },
+  };
+  const chooseCopy = () => app.inject({ method: "POST", url: "/requests/respond", headers, payload: decision });
+  expect((await chooseCopy()).statusCode).toBeLessThan(300);
+  expect((await chooseCopy()).statusCode).toBeLessThan(300);
+  expect(f.service.knowledge.read("部署步骤").text).toBe(original);
+  expect(f.service.knowledge.read("部署步骤-项目副本")).toMatchObject({
+    text: "# 部署步骤\n运行合成检查。",
+    pins: { projectIds: ["p"], agentIds: [], global: false },
+  });
+  f.service.submit({ id: "daily", conversationId: "c", input: "每天早上 9 点在这个会话提醒我检查部署状态。" });
+  await vi.waitFor(
+    () => {
+      const result = f.store.execution("daily");
+      expect(result?.status, result?.error).toBe("completed");
+    },
+    { timeout: 6000 },
+  );
+  expect(f.store.cronPlans()).toMatchObject([
+    {
+      id: "fixture-daily",
+      revision: 1,
+      expression: "0 9 * * *",
+      action: { type: "agent.message", payload: { conversationId: "c", input: "请检查部署状态" } },
+    },
+  ]);
 });
 
 it.each(["primary", "worker"] as const)(
@@ -624,11 +672,21 @@ it.each([true, false])(
     };
     const save = (args: object) => call("cron_save", args);
     const reminder = { name: "提醒", input: "请检查", expression: "0 9 * * *" };
-    expect((await save({ ...reminder, id: "msg" })).value).toMatchObject({
-      action: { payload: { conversationId: "c" } },
+    const firstReminder = await save({ ...reminder, id: "msg" });
+    expect(firstReminder.value).toMatchObject({
+      expression: "0 9 * * *",
+      revision: 1,
+      action: { type: "agent.message", payload: { conversationId: "c", input: reminder.input } },
     });
+    expect(await save({ ...reminder, id: "msg" })).toEqual(firstReminder);
+    expect((await save({ ...reminder, id: "msg", input: "不同提醒" })).error).toBe(true);
+    expect(f.store.cronPlans().find((plan) => plan.id === "msg")?.revision).toBe(1);
     expect((await save({ ...reminder, id: "other-msg", conversationId: "other-chat", scope: "all" })).error).toBe(true);
-    expect((await save({ ...reminder, id: "own-msg", conversationId: "own-chat" })).error).toBe(false);
+    const explicit = { ...reminder, id: "own-msg", conversationId: "own-chat" };
+    const otherOwnChat = await save(explicit);
+    expect(otherOwnChat.error).toBe(false);
+    expect(await save(explicit)).toEqual(otherOwnChat);
+    expect((await save({ ...reminder, id: "own-msg", scope: "all" })).error).toBe(true);
     expect((await call("cron_list", {})).value.plans.map(({ id }: { id: string }) => id)).toEqual(["msg"]);
     expect((await call("cron_list", { scope: "all" })).value.plans.map(({ id }: { id: string }) => id)).toEqual([
       "msg",
