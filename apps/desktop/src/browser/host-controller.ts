@@ -358,8 +358,11 @@ export class BrowserHostController implements DesktopBrowserHostPort {
       request.generation !== entry.generation
     )
       return { ...request, state: "not-applied" };
-    if (request.kind === "takeover") await entry.page.takeOver();
-    else if (request.kind === "release") {
+    if (request.kind === "takeover") {
+      // The control flight excludes new commands while the current operation settles.
+      await this.commands.drain(request.agentId);
+      await entry.page.takeOver();
+    } else if (request.kind === "release") {
       await entry.page.release();
       entry.owner = undefined;
     } else if (request.kind === "park") {

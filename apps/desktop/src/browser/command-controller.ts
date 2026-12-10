@@ -110,6 +110,9 @@ export class BrowserCommandController {
     this.tails.set(identity.agentId, result);
     return result.then((value) => structuredClone(value));
   }
+  async drain(agentId: string): Promise<void> {
+    await this.tails.get(agentId);
+  }
   private async dispatch(entry: Entry): Promise<BrowserCommandReceipt> {
     const request = entry.request;
     let dispatched = false;

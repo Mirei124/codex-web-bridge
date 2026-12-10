@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { BrowserHostError } from "./commands.js";
 import { BrowserViewHost } from "./view-host.js";
 import { BrowserHostController, browserExecutable } from "./host-controller.js";
 import type { BrowserControlRequest } from "@cwb/runtime-core";
@@ -249,6 +250,40 @@ it("routes tab transitions through command dedupe, refreshes ownership and rejec
   ).toMatchObject({ state: "applied" });
   await f.host.close();
 });
+it("waits for an admitted command receipt before acknowledging human takeover", async () => {
+  const f = fixture();
+  await f.host.grant(f.request("grant"));
+  let settleCommand!: () => void;
+  f.page.run.mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => {
+      settleCommand = resolve;
+    });
+    throw new BrowserHostError("截图不属于当前自动浏览器占用。", "unknown");
+  });
+  const { kind: _kind, ...scope } = f.request("capture");
+  const capture = { ...scope, generation: "gen1", command: { kind: "screenshot" as const } };
+  const running = f.host.runCommand(capture);
+  await vi.waitFor(() => expect(f.page.run).toHaveBeenCalledOnce());
+  const queued = f.host.runCommand({ ...capture, id: "queued" });
+  const request = f.request("takeover", "takeover", "gen1");
+  let acknowledged = false;
+  const takeover = f.host.fence(request).then((receipt) => {
+    acknowledged = true;
+    return receipt;
+  });
+  await Promise.resolve();
+  expect(f.page.takeOver).not.toHaveBeenCalled();
+  expect(acknowledged).toBe(false);
+  expect(() => f.host.runCommand({ ...capture, id: "too-late" })).toThrow();
+  settleCommand();
+  expect(await running).toMatchObject({ state: "unknown" });
+  expect(await queued).toMatchObject({ state: "not-sent" });
+  expect(f.page.run).toHaveBeenCalledOnce();
+  expect(await takeover).toMatchObject({ state: "applied" });
+  expect(f.page.takeOver).toHaveBeenCalledOnce();
+  await f.host.close();
+});
+
 it("does not publish a new generation after host shutdown races a tab transition", async () => {
   const f = fixture();
   await f.host.grant(f.request("grant"));
