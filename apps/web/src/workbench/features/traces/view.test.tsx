@@ -98,6 +98,35 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   fireEvent.keyDown(screen.getByRole("tab", { name: "轨迹" }), { key: "Home" });
   expect(screen.getByRole("tab", { name: "对话" })).toHaveFocus();
 });
+it("names the original pending message, navigation archive, and expanded trace separately", async () => {
+  const snapshot = emptySnapshot();
+  snapshot.agents = [agent];
+  snapshot.conversations = [conversation];
+  snapshot.executions = [execution];
+  const { bridge } = makeBridge(snapshot);
+  bridge.conversationTraces.mockImplementation(async (query) => page(query));
+  bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
+  bridge.sendMessage.mockRejectedValueOnce(Error("controlled lost acknowledgement"));
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: /轨迹助理/ }));
+  fireEvent.click(screen.getByRole("button", { name: "轨迹会话" }));
+  const message = await screen.findByLabelText("消息");
+  await waitFor(() => expect(message).toBeEnabled());
+  fireEvent.change(message, { target: { value: "保留原消息" } });
+  fireEvent.submit(message.closest("form")!);
+  const pane = await screen.findByRole("region", { name: /会话 · 原消息待核对/ });
+  const summary = await screen.findByText(/消息提交记录 · 1/);
+  fireEvent.click(summary);
+  const archive = await screen.findByRole("region", { name: /消息提交记录 · 原消息待核对/ });
+  fireEvent.click(screen.getByRole("tab", { name: "轨迹" }));
+  const trace = await screen.findByRole("region", { name: "调用轨迹 · 轨迹会话 · c" });
+  fireEvent.keyDown(screen.getByRole("button", { name: /用户原文/ }), { key: "Enter", keyCode: 13 });
+  expect(trace).toHaveTextContent("公开推理内容");
+  expect(pane).toHaveTextContent("保留原消息");
+  expect(archive).toHaveTextContent("保留原消息");
+  expect(bridge.sendMessage).toHaveBeenCalledOnce();
+});
+
 it("quotes original text into the existing draft without sending and reports clipboard rejection visibly", async () => {
   const { bridge } = makeBridge();
   const writeText = vi.fn(async () => {

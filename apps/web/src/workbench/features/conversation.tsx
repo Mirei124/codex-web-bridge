@@ -219,7 +219,10 @@ export function ConversationView({
           />
         ))}
       {respondRequest && pending.some((request) => request.state !== "resolved") && (
-        <section className="conversation-native-requests" aria-label="本会话待处理请求">
+        <section
+          className="conversation-native-requests"
+          aria-label={accessibleName ? `待处理请求 · ${accessibleName}` : "本会话待处理请求"}
+        >
           {pending
             .filter((request) => request.state !== "resolved")
             .map((request) => (
@@ -297,6 +300,7 @@ export function ConversationView({
           <TraceTimeline
             executions={executions}
             agent={agent}
+            label={accessibleName ? `调用轨迹 · ${accessibleName}` : "调用轨迹"}
             state={traceState}
             pending={pending}
             steering={steering}

@@ -2,11 +2,11 @@
 
 当前批次、负责人和验收状态见[开发进度与协作流程](docs/developer/implementation/2026-11-24-progress-and-collaboration.md)。
 
-- [ ] 群协作按[专项工单 G1–G5](docs/developer/implementation/2026-11-24-workbench-delivery.md#群协作实施与验收)完善成员生命周期、上下文、投递与汇总。
+- [x] 群协作 G1–G5 已完成成员生命周期、上下文、投递、汇总与群内交互。[分项验收](docs/developer/implementation/2026-11-24-progress-and-collaboration.md)
 
 本轮开发范围、顺序与验收见[当前实施清单](docs/developer/implementation/2026-11-24-workbench-delivery.md)；用户确认后的[产品规格](docs/developer/product/2026-11-24-confirmed-workbench.md)作为行为依据。
 
-- [ ] 实现首次发送后固定会话工作目录，换目录时新建独立草稿。[迁移与验收](docs/developer/implementation/2026-11-23-module-delivery.md#目录规则迁移工单待实现)
+- [x] 首次发送后固定会话工作目录，换目录时新建独立草稿。[主端与 Worker 验收](docs/developer/implementation/2026-12-05-fixed-conversation-directory.md)
 
 ## 26-11-22 用户手册与实现
 

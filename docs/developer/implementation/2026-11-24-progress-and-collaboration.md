@@ -42,7 +42,9 @@
 | 群内文件与目录引用         | 26；成员与路径分组、所有收件人共享完整清单               | 已验收         | [实施与验证](2026-12-09-group-path-references.md)                                                                                                                                                             |
 | 普通会话图片附件           | 27；首发、上传、执行与历史                               | 主流程已验收   | [实施与验证](2026-12-09-conversation-images.md)；模型实调用与系统剪贴板尚未复验                                                                                                                               |
 | Electron 独立窗口          | 24；标签转移、窗口关闭与布局恢复                         | 主流程已验收   | [实施与验证](2026-12-09-detached-workbench-windows.md)；Linux XWayland 实测                                                                                                                                   |
-| macOS 原生通知             | 23；横幅、点击定位和最新请求状态                         | 部分已验收     | [进入系统通知中心历史](2026-12-10-s7-macos-release.md)；横幅与点击回跳待验                                                                                                                                    |
+| Agent 基础记忆与近期背景   | 04；Agent 记忆读写、来源隔离和可选背景                   | 开发中         | 固定实现者串行接续；待两引擎验收                                                                                                                                                                              |
+| 前端收尾                   | S1–S7；迁移、可访问性及端到端补验                        | 开发中         | 固定实现者按现有证据及正常入口核查                                                                                                                                                                            |
+| macOS 原生通知             | 23；横幅、点击定位和最新请求状态                         | 部分已验收     | [进入系统通知中心历史](2026-12-10-s7-macos-release.md)；按用户决定本轮跳过，下次 Mac 集中测试时提醒启用横幅，统一验证横幅和点击回跳                                                                           |
 | 图片与待处理实机复验       | 27、42；系统剪贴板、模型实收图片和原生窗口遮挡           | 待集成复验     | 沿用普通会话图片和顶栏工单，随 S7 核实                                                                                                                                                                        |
 | 知识库浏览、编辑与搜索     | 16；设备文档树、搜索定位及保存冲突                       | 已验收         | [实施与验证](2026-12-09-knowledge-reading-and-search.md)                                                                                                                                                      |
 | 知识库会话引用             | 16；同设备草稿、执行及历史                               | 普通会话已验收 | [实施与验证](2026-12-09-knowledge-conversation-references.md)                                                                                                                                                 |
@@ -66,6 +68,8 @@
 | 工作区预览地址             | 33；按设备归属打开或复制 HTTP(S) 地址                    | 主流程已验收   | [Electron 和 Dashboard 同端口对照](2026-12-10-preview-addresses.md)                                                                                                                                           |
 | S7 Linux x64 交付          | AppImage、Server CLI、Dashboard CLI                      | 主流程已验收   | [f3c3a7e 实包与重启验收](2026-12-10-s7-linux-release.md)；Arch Linux extract-and-run，FUSE 未测                                                                                                               |
 | S7 macOS arm64 交付        | DMG、Server CLI、Dashboard CLI                           | 主流程已验收   | [arm64 三件实包和重启验收](2026-12-10-s7-macos-release.md)；ad-hoc，未公证                                                                                                                                    |
+
+基础记忆与近期背景先行开发，提示词和工具 schema 的详细调整另行安排。
 
 ## 协作流程
 

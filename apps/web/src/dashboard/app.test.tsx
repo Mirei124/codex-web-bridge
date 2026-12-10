@@ -19,8 +19,11 @@ it("uses a labelled pasteable password form, shows login errors, and only clears
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: "login" }), { status: 401 }));
   render(<DashboardApp />);
-  const input = await screen.findByLabelText("临时口令");
-  await waitFor(() => expect(input).toBeEnabled());
+  const input = await waitFor(() => {
+    const field = screen.getByLabelText("临时口令");
+    expect(field).toBeEnabled();
+    return field;
+  });
   expect(input).toHaveFocus();
   expect(input).toHaveAttribute("type", "password");
   expect(input).toHaveAttribute("autocomplete", "current-password");
@@ -28,7 +31,11 @@ it("uses a labelled pasteable password form, shows login errors, and only clears
   fireEvent.change(input, { target: { value: "pasted temporary password" } });
   fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ message: "bad" }), { status: 401 }));
   fireEvent.submit(screen.getByRole("form", { name: "Dashboard 登录" }));
+  input.blur();
   await screen.findByRole("alert");
+  await waitFor(() => expect(input).toHaveFocus());
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  expect(input).toHaveAccessibleDescription("临时口令不正确或服务不可用。");
   expect(input).toHaveValue("pasted temporary password");
   fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: csrf, expiresAt: Date.now() + 60000 })));
   fireEvent.submit(screen.getByRole("form", { name: "Dashboard 登录" }));

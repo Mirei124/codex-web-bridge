@@ -32,6 +32,7 @@ export function useConversationTraces(
   return { state, client };
 }
 export function TraceTimeline({
+  label = "调用轨迹",
   executions,
   state,
   pending,
@@ -43,6 +44,7 @@ export function TraceTimeline({
   executions: StoredExecution[];
   agent: Agent;
   state: TraceState;
+  label?: string;
   pending: StoredPendingRequest[];
   title?: ConversationTitleGeneration;
   steering?: readonly StoredSteering[];
@@ -51,7 +53,7 @@ export function TraceTimeline({
 }) {
   const outstanding = pending.filter((request) => request.state !== "resolved").length;
   return (
-    <div className="execution-trace-list">
+    <section className="execution-trace-list" aria-label={label}>
       <div className="execution-trace-heading">
         <h2>调用轨迹</h2>
         <Button
@@ -122,6 +124,6 @@ export function TraceTimeline({
           继续读取历史轨迹
         </Button>
       )}
-    </div>
+    </section>
   );
 }

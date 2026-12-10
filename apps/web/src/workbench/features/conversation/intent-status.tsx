@@ -4,13 +4,21 @@ import Button from "@douyinfe/semi-ui/lib/es/button";
 import type { ConversationPaneClient } from "./pane-client";
 import { useWorkbenchClients } from "../../clients-context";
 import "./intent-status.css";
-export function ConversationIntentStatus({ client }: { client: ConversationPaneClient }) {
+export function ConversationIntentStatus({
+  client,
+  archive = false,
+}: {
+  client: ConversationPaneClient;
+  archive?: boolean;
+}) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const pending = state.pending;
   return (
     <div className="conversation-intent-status">
       {pending && (
-        <section aria-label="原消息待核对">
+        <section
+          aria-label={`${archive ? "消息提交记录" : "会话"} · 原消息待核对 · ${client.origin.label} · ${client.origin.instanceId} · ${client.conversationId}`}
+        >
           <p role="status">
             {pending.kind === "send" ? "发送" : "追加"}原请求{state.busy ? "处理中" : "结果待核对"}；不会自动重发。
           </p>
@@ -81,7 +89,11 @@ export function ConversationIntentArchives() {
       <summary>消息提交记录 · {clients.length + actions.records.length}</summary>
       <RemoteActionStatus registry={remoteConversationPanes} />
       {clients.map((client) => (
-        <ConversationIntentStatus key={JSON.stringify([client.origin, client.conversationId])} client={client} />
+        <ConversationIntentStatus
+          key={JSON.stringify([client.origin, client.conversationId])}
+          client={client}
+          archive
+        />
       ))}
     </details>
   );

@@ -1,9 +1,8 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Workbench } from "../workbench/Workbench";
 import { connectDesktopBridge } from "../workbench/desktop-bridge";
-import { Button } from "../workbench/components/ui/button";
-import { Input } from "../workbench/components/ui/input";
-import { Label } from "../workbench/components/ui/label";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { DashboardTransport } from "./bridge";
 type Session = { csrfToken: string; expiresAt: number };
 const session = (value: unknown): Session => {
@@ -36,8 +35,8 @@ export function DashboardApp() {
     return () => abort.abort();
   }, []);
   useEffect(() => {
-    if (!checking && !current) passwordInput.current?.focus();
-  }, [checking, current]);
+    if (error && !busy && !checking) passwordInput.current?.focus();
+  }, [error, busy, checking]);
   if (current)
     return (
       <Authenticated
@@ -84,8 +83,10 @@ export function DashboardApp() {
               .finally(() => setBusy(false));
           }}
         >
-          <Label htmlFor="dashboard-password">临时口令</Label>
+          <label htmlFor="dashboard-password">临时口令</label>
           <Input
+            key={checking ? "checking" : "ready"}
+            autoFocus
             ref={passwordInput}
             id="dashboard-password"
             name="password"
@@ -93,10 +94,10 @@ export function DashboardApp() {
             autoComplete="current-password"
             required
             maxLength={200}
-            autoFocus
             value={password}
             disabled={busy || checking}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={setPassword}
+            validateStatus={error ? "error" : "default"}
             aria-describedby={error ? "dashboard-error" : undefined}
           />
           {error && (
@@ -104,7 +105,7 @@ export function DashboardApp() {
               {error}
             </p>
           )}
-          <Button type="submit" disabled={busy || checking}>
+          <Button htmlType="submit" type="primary" theme="solid" disabled={busy || checking}>
             {checking ? "正在检查登录…" : busy ? "正在登录…" : "登录"}
           </Button>
         </form>
