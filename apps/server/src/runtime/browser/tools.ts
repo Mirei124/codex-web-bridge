@@ -210,10 +210,19 @@ export class BrowserTools {
       throw new RuntimeServiceError("浏览器工具凭据不属于当前本机活动执行。", 401);
   }
   private tools(): unknown[] {
-    const requestId = { type: "string", pattern: "^[A-Za-z0-9_-]{1,100}$" };
+    const requestId = {
+      type: "string",
+      pattern: "^[A-Za-z0-9_-]{1,100}$",
+      description: "Keep the same ID for this action and use it with receipt if the result is missing.",
+    };
     const fields: Record<string, object> = {
       requestId,
-      reason: { type: "string", minLength: 1, maxLength: 1000 },
+      reason: {
+        type: "string",
+        minLength: 1,
+        maxLength: 1000,
+        description: "User-visible explanation of what requires their action. Omit credentials and form contents.",
+      },
       url: { type: "string", maxLength: 8192 },
       tabId: { type: "string", pattern: "^[0-9a-f-]{36}$" },
       ref: { type: "string", pattern: "^@e[1-9][0-9]{0,6}$" },
@@ -241,8 +250,10 @@ export class BrowserTools {
             : name === "status"
               ? "Read this execution's browser status without claiming a page"
               : name === "request_takeover"
-                ? "Request human control of this execution's current browser page. The reason is shown to the user."
-                : `${name} in the current Agent browser; keep one stable requestId per intended action; unknown results require receipt/human review`,
+                ? "Ask the human to take control of the current embedded page. First call snapshot to claim this execution's page, even if the user only wants to take over and you should not navigate. After the request is pending, stop browser calls and finish the turn. If the result is missing, check receipt with the same requestId; do not submit another takeover."
+                : name === "snapshot"
+                  ? "Read the current embedded page. Call this first to claim a page for this execution before requesting human takeover. Snapshot does not navigate or change page contents."
+                  : `${name} in the current Agent browser; keep one stable requestId per intended action; unknown results require receipt/human review`,
         inputSchema: {
           type: "object",
           properties: Object.fromEntries(keys.map((key) => [key, fields[key]])),

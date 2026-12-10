@@ -23,7 +23,7 @@ const id = (value: unknown): value is string => typeof value === "string" && /^[
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA worker-recorded receipt has not yet been confirmed by the group coordinator. A published receipt confirms the public message and delivery intents, not execution. If receipt reports rejected, update the target list or message and use a new requestId. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are routing the original human request. You may answer directly, or call dispatch once with other member IDs to forward that original request. Set summarize to true to ask for a single summary in this same conversation after all direct destinations finish. It defaults to false. A summary turn should report outstanding verification honestly and only publish a normal final reply. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nUse history with optional from and through public message numbers. Add keyword for literal search. Continue with next as cursor and the same filters, even if a page has no matches. Reopen a numbered message without keyword to read every part. Shared quote excerpts do not grant access to the original message.\nYour normal final answer is posted to the group automatically. Do not duplicate it through a group tool unless contacting another member.\n`;
+const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA worker-recorded receipt has not yet been confirmed by the group coordinator. A published receipt confirms the public message and delivery intents, not execution. If receipt reports rejected, update the target list or message and use a new requestId. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are the group routing assistant for the original human request. For “delegate/assign this request to these members” (委派、分派、交给某成员处理), resolve their IDs with roster then use dispatch exactly once with all named targets together. Do not use send_to_members for this routing decision or rewrite the original request. If the user wants you to handle it directly, answer without dispatch. Set summarize to true to ask for a single summary in this same conversation after all direct destinations finish. It defaults to false. A summary turn should report outstanding verification honestly and only publish a normal final reply. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nUse history with optional from and through public message numbers. Add keyword for literal search. Continue with next as cursor and the same filters, even if a page has no matches. Reopen a numbered message without keyword to read every part. Shared quote excerpts do not grant access to the original message.\nReport the result of your own assignment in your normal final answer. The application publishes it in the original group automatically. Acknowledge or report completion there; do not call send_to_members to relay your own result to the router or replicate the assignment. Use that tool only for a distinct, intentional request to another member.\n`;
 interface Options {
   store: RuntimeStorage;
   directory: string;
@@ -354,16 +354,27 @@ export class GroupTools {
             {
               name: "dispatch",
               description:
-                "Forward the original human request once across the routing task and its browser continuations; target decision is immutable",
+                "Route the current human request to other group members, including explicit delegation such as 委派给甲和乙. Resolve names with roster; put every intended member ID in one call. This forwards the actual original request and freezes the routing decision. Use this instead of send_to_members for routing. Do not select yourself or uninvolved members.",
               inputSchema: {
                 type: "object",
                 properties: {
-                  requestId: { type: "string" },
+                  requestId: {
+                    type: "string",
+                    description:
+                      "One stable identity for this routing decision; reuse it with receipt after a lost result.",
+                  },
                   summarize: {
                     type: "boolean",
                     description: "Notify this original conversation once all direct targets finish. Defaults to false.",
                   },
-                  memberIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20, uniqueItems: true },
+                  memberIds: {
+                    type: "array",
+                    items: { type: "string" },
+                    minItems: 1,
+                    maxItems: 20,
+                    uniqueItems: true,
+                    description: "Exact IDs from roster for all assigned members, not their display names.",
+                  },
                 },
                 required: ["requestId", "memberIds"],
                 additionalProperties: false,
@@ -399,7 +410,8 @@ export class GroupTools {
         : []),
       {
         name: "roster",
-        description: "List other members and the current member ID in this group",
+        description:
+          "Resolve current group member names and aliases to stable IDs. Use the IDs for dispatch or send_to_members; do not target your own member ID.",
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
         annotations: { ...annotations, readOnlyHint: true },
       },
@@ -420,7 +432,7 @@ export class GroupTools {
             {
               name: "send_to_members",
               description:
-                "Send a message to other members. quoteMessageId is optional and must be a public message actually visible to this turn. Worker storage, primary publication and execution are separate.",
+                "Publish a distinct follow-up or clarification authored by you to other members. To report your current assignment result, answer normally; the application posts your final answer to the group, so do not send it to the router or peers. As the routing assistant, use dispatch to delegate the original request instead of sending a rewrite. Optional quoteMessageId must refer to a public message visible in this turn. Publication and member execution are separate.",
               inputSchema: {
                 type: "object",
                 properties: {
