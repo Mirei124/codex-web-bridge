@@ -1,3 +1,6 @@
 [submodule "references/tarobird"]
 	path = references/tarobird
 	url = https://github.com/cloveric/tarobird
+[submodule "references/antumi"]
+	path = references/antumi
+	url = https://github.com/flyhero/antumi

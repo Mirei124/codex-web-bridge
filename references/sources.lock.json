@@ -32,6 +32,13 @@
       "commit": "636ada65833c32ec9edc7f5b1938f19465527045",
       "branch": "main",
       "capturedOn": "2026-11-23"
+    },
+    {
+      "name": "antumi",
+      "url": "https://github.com/flyhero/antumi",
+      "commit": "95194f6b56dab4713485126526ca27667e1b3a1b",
+      "branch": "main",
+      "capturedOn": "2026-12-10"
     }
   ]
 }
