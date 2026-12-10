@@ -109,3 +109,5 @@ B5 独立验收进展：Dashboard 实际鼠标拖动功能栏 50→180→50，�
 规格 20、59 的离线索引、停止预览与核对、解除登记及原实例历史已通过 Linux Electron 与 Worker 主流程验收。[实施与验证](2026-12-10-worker-lifecycle.md)
 
 规格 19、50、57 的在途命令接管、切页保留、按原会话带备注归还和 Dashboard 只读已通过真实 Electron 与本地网页验收。[实施与验证](2026-12-10-browser-handoff-verification.md)
+
+规格 33 的会话回复预览地址已通过 Electron 和 Dashboard 的同端口页面对照。平台实包剩余验收见进度表 S7。[实施与验证](2026-12-10-preview-addresses.md)

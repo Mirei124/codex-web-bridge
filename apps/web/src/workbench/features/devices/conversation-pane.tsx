@@ -181,6 +181,7 @@ export function RemoteConversationPane({
       <div className="conversation-pane-content">
         <ConversationView
           readingActive={active}
+          previewAddresses={{ label: source.label, open: client.bridge.openPreviewAddress }}
           requestSource={workerPendingSource(origin.primaryInstanceId, origin.hostId, origin.instanceId)}
           responseOwner={client}
           requestReady={availability.writable}

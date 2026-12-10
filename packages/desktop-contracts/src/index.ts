@@ -1,4 +1,6 @@
 import type { KnowledgeHistoryRequest, KnowledgeHistoryResult } from "@cwb/runtime-core";
+import type { PreviewAddressInput } from "./preview-address.js";
+export * from "./preview-address.js";
 import type { LocalServerBridge } from "./local-server.js";
 export * from "./local-server.js";
 export { workbenchOperations } from "./operations.js";
@@ -85,7 +87,7 @@ export interface DesktopState {
   remoteRecoveryOnly?: boolean;
 }
 /** Attached Server locality is proven by its authenticated local browser provider. */
-export function hasLocalSkillDirectoryAccess(state: DesktopState): boolean {
+export function hasLocalPrimaryServer(state: DesktopState): boolean {
   return (
     state.status === "ready" &&
     (state.ownership === "owned" || (state.ownership === "attached" && state.browserControl === "native"))
@@ -190,6 +192,7 @@ export interface DesktopBridge
   chooseSkillDirectory(): Promise<string | undefined>;
   skillResources(): Promise<SkillResourceSummary[]>;
   openSkillFolder(id: string): Promise<void>;
+  openPreviewAddress?(input: PreviewAddressInput): Promise<void>;
   skillSource(id: string): Promise<SkillSourceInspection>;
   createSkillResource(input: SkillResourceInput): Promise<SkillResourceSummary>;
   updateSkillResource(input: SkillResourceUpdate): Promise<SkillResourceSummary>;

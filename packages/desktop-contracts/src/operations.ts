@@ -160,6 +160,7 @@ export const workbenchOperations = {
   chooseSshIdentityFile: "choose-ssh-identity-file",
   chooseSkillDirectory: "choose-skill-directory",
   skillResources: "skill-resources",
+  openPreviewAddress: "open-preview-address",
   openSkillFolder: "open-skill-folder",
   skillSource: "skill-source",
   createSkillResource: "create-skill-resource",

@@ -117,7 +117,7 @@ function Authenticated({ current, expired }: { current: Session; expired(): void
   const [connection, setConnection] = useState<{ bridge: ReturnType<typeof connectDesktopBridge> }>();
   useEffect(() => {
     const transport = new DashboardTransport(current.csrfToken, expired);
-    setConnection({ bridge: connectDesktopBridge(transport.wire) });
+    setConnection({ bridge: connectDesktopBridge(transport.wire, "dashboard") });
     const timer = setTimeout(
       () => {
         transport.close();

@@ -530,6 +530,7 @@ if (!app.requestSingleInstanceLock()) {
       const broker = createWorkbenchBroker({
         host,
         quit: () => quit.request(),
+        openPreviewAddress: (address) => shell.openExternal(address),
         openSkillFolder: async (path) => {
           if (await shell.openPath(path)) throw Error("无法打开 Skill 来源目录。");
         },

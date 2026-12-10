@@ -1,3 +1,4 @@
+import type { PreviewAddressSource } from "./messages/preview-addresses";
 import { acceptClientImages, ComposerImages, type ComposerImageControls } from "./conversation-images/view";
 import { PathMentionResults, PathReferenceBlocks, usePathMention, type PathSearch } from "./path-references/mention";
 import { PinnedKnowledgePicker, type ReadPinnedKnowledge } from "./knowledge/pinned-picker";
@@ -42,6 +43,7 @@ export function ConversationView({
   intentClient,
   accessibleName,
   readingActive = true,
+  previewAddresses,
   markRead,
   requestSource,
   responseOwner,
@@ -79,6 +81,7 @@ export function ConversationView({
   intentClient?: ConversationPaneClient;
   accessibleName?: string;
   readingActive?: boolean;
+  previewAddresses?: PreviewAddressSource;
   markRead?(through: number): Promise<void>;
   requestSource?: string;
   responseOwner?: object;
@@ -313,6 +316,7 @@ export function ConversationView({
         executions={executions}
         steering={steering}
         readImage={images?.read}
+        previewAddresses={previewAddresses}
         readKnowledge={knowledgeReferences?.read}
         recoverImage={
           images?.recover && readingActive && !offline

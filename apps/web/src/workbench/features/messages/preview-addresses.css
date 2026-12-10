@@ -1,0 +1,16 @@
+.preview-addresses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.preview-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.preview-address code {
+  overflow-wrap: anywhere;
+}

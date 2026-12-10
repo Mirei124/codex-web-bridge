@@ -9,7 +9,12 @@ import { PrimarySources } from "./primary-sources.js";
 import { registerRemoteHandlers } from "./remote-handlers.js";
 import { remoteTargetInput } from "./remote-policy.js";
 import type { WorkbenchApiClient } from "./api-client.js";
-import { hasLocalSkillDirectoryAccess, type DesktopState, type PrimarySourcePurpose } from "@cwb/desktop-contracts";
+import {
+  hasLocalPrimaryServer,
+  previewAddressKind,
+  type DesktopState,
+  type PrimarySourcePurpose,
+} from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import { isNativeMcpImportPreview, isNativeMcpImportReceipt, isNativeMcpImportRecords } from "@cwb/runtime-core";
 import { conversationImageUploadInput, conversationImageHistoryInput } from "./conversation-image-policy.js";
@@ -73,6 +78,7 @@ import {
 export function createWorkbenchBroker(options: {
   host: WorkbenchApiClient & { state(): DesktopState };
   choose?: (purpose: PrimarySourcePurpose) => Promise<string | undefined>;
+  openPreviewAddress?: (address: string) => Promise<void>;
   openSkillFolder?: (directory: string) => Promise<void>;
   quit(): unknown;
 }) {
@@ -225,13 +231,28 @@ export function createWorkbenchBroker(options: {
     return path;
   });
   handle("workbench:skill-resources", () => host.skillResources());
+  handle("workbench:open-preview-address", async (value) => {
+    if (!options.openPreviewAddress) throw Object.assign(Error("请从当前客户端打开预览地址。"), { statusCode: 403 });
+    const input = value as { address?: unknown; primaryInstanceId?: unknown } | null;
+    const address = input?.address;
+    const kind = typeof address === "string" && previewAddressKind(address);
+    if (typeof address !== "string" || !kind || kind === "listener")
+      throw Object.assign(Error("无法打开此预览地址。"), { statusCode: 400 });
+    const state = host.state();
+    if (
+      kind === "loopback" &&
+      (!input?.primaryInstanceId || input.primaryInstanceId !== state.instanceId || !hasLocalPrimaryServer(state))
+    )
+      throw Object.assign(Error("此地址只可在所属执行设备打开。"), { statusCode: 403 });
+    await options.openPreviewAddress(address);
+  });
   handle("workbench:open-skill-folder", async (value) => {
     const state = host.state();
-    if (!hasLocalSkillDirectoryAccess(state) || !options.openSkillFolder)
+    if (!hasLocalPrimaryServer(state) || !options.openSkillFolder)
       throw Object.assign(Error("仅本机 Electron 可打开 Skill 来源目录。"), { statusCode: 403 });
     const source = await host.skillSource(engineConfigurationId(value));
     const current = host.state();
-    if (!hasLocalSkillDirectoryAccess(current) || current.instanceId !== state.instanceId)
+    if (!hasLocalPrimaryServer(current) || current.instanceId !== state.instanceId)
       throw Object.assign(Error("执行设备已切换，请重新打开资源库。"), { statusCode: 409 });
     await options.openSkillFolder(source.canonicalRoot);
   });

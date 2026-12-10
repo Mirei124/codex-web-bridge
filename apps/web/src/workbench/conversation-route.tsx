@@ -8,7 +8,7 @@ import { knownIntentRejection } from "./store/intent-store";
 import { ConversationExecutionOptions, useExecutionOptions } from "./features/execution-preferences/control";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useAgentBinding } from "./use-workbench-session";
-import type { DesktopBridge } from "@cwb/desktop-contracts";
+import { hasLocalPrimaryServer, type DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
 import { ConversationTools } from "./features/conversation-tools";
 import { ConversationView } from "./features/conversation";
@@ -132,6 +132,11 @@ export function PrimaryConversationPane({
       <div className="conversation-pane-content">
         <ConversationView
           readingActive={active}
+          previewAddresses={{
+            label: "主 Server",
+            open: bridge.openPreviewAddress,
+            localPrimaryId: sameSource && hasLocalPrimaryServer(shell.desktop) ? instanceId : undefined,
+          }}
           requestSource={primaryPendingSource(instanceId)}
           responseOwner={bridge}
           requestReady={ready}

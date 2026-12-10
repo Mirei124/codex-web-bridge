@@ -320,3 +320,36 @@ it("opens a Skill directory only when the registered runtime is still proven loc
   await expect(action(id)).rejects.toMatchObject({ statusCode: 409 });
   expect(open).toHaveBeenCalledTimes(1);
 });
+
+it("opens a local preview only for the current verified primary and never probes from the broker", async () => {
+  const host = new Host();
+  const state = vi.spyOn(host, "state");
+  const open = vi.fn(async () => {});
+  const desktop = createWorkbenchBroker({ host, openPreviewAddress: open, quit: vi.fn() });
+  const dashboard = createWorkbenchBroker({ host, quit: vi.fn() });
+  try {
+    const show = desktop.actions.get("workbench:open-preview-address")!;
+    const address = "http://[::ffff:127.0.0.1]:3000/demo(v2)";
+    await expect(show({ address, primaryInstanceId: "instance-a" })).rejects.toMatchObject({ statusCode: 403 });
+    state.mockReturnValue({
+      status: "ready",
+      ownership: "attached",
+      browserControl: "native",
+      instanceId: "instance-a",
+    });
+    await expect(show({ address, primaryInstanceId: "old-primary" })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(show({ address })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(show({ address: "file:///tmp/preview" })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(show({ address: "http://[::]:3000" })).rejects.toMatchObject({ statusCode: 400 });
+    await show({ address, primaryInstanceId: "instance-a" });
+    await show({ address: "http://worker.example.test:3000/#demo" });
+    await expect(dashboard.actions.get("workbench:open-preview-address")!({ address })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    expect(open.mock.calls).toEqual([[address], ["http://worker.example.test:3000/#demo"]]);
+    expect(host.request).not.toHaveBeenCalled();
+  } finally {
+    desktop.close();
+    dashboard.close();
+  }
+});

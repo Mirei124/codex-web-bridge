@@ -2,7 +2,10 @@ import { unwrap } from "./wire-result";
 import { connectRemoteDesktopBridge } from "./remote-bridge";
 import type { DesktopBridge, DesktopBridgeWire } from "@cwb/desktop-contracts";
 
-export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
+export function connectDesktopBridge(
+  wire: DesktopBridgeWire,
+  client: "electron" | "dashboard" = "electron",
+): DesktopBridge {
   return {
     localServerDetect: (...args) => unwrap(wire.localServerDetect(...args)),
     localServerChoosePackage: (...args) => unwrap(wire.localServerChoosePackage(...args)),
@@ -59,6 +62,12 @@ export function connectDesktopBridge(wire: DesktopBridgeWire): DesktopBridge {
 
     chooseSkillDirectory: (...args) => unwrap(wire.chooseSkillDirectory(...args)),
     skillResources: (...args) => unwrap(wire.skillResources(...args)),
+    ...(client === "electron" && wire.openPreviewAddress
+      ? {
+          openPreviewAddress: (...args: Parameters<NonNullable<DesktopBridge["openPreviewAddress"]>>) =>
+            unwrap(wire.openPreviewAddress!(...args)),
+        }
+      : {}),
     openSkillFolder: (...args) => unwrap(wire.openSkillFolder(...args)),
     skillSource: (...args) => unwrap(wire.skillSource(...args)),
     createSkillResource: (...args) => unwrap(wire.createSkillResource(...args)),

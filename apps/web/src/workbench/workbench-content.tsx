@@ -1,6 +1,6 @@
 import { CronSourceNavigation } from "./features/cron/source";
 import { PendingCenterButton, usePendingCenter } from "./features/pending/center";
-import { hasLocalSkillDirectoryAccess } from "@cwb/desktop-contracts";
+import { hasLocalPrimaryServer } from "@cwb/desktop-contracts";
 import { ExecutionOptionsArchives } from "./features/execution-preferences/archives";
 import {
   lazy,
@@ -404,7 +404,7 @@ export function WorkbenchContent({
           ready={ready}
           agents={snapshot?.agents ?? []}
           openSkillFolder={
-            clientKind === "electron" && hasLocalSkillDirectoryAccess(shell.desktop)
+            clientKind === "electron" && hasLocalPrimaryServer(shell.desktop)
               ? (id) => bridge.openSkillFolder(id)
               : undefined
           }

@@ -1,3 +1,4 @@
+import { ReplyPreviewAddresses, type PreviewAddressSource } from "./preview-addresses";
 import { HistoricalKnowledgeReferences, type ReadKnowledgeReference } from "../knowledge/conversation-references";
 import { Button } from "../../components/ui/button";
 import { HistoricalImages, type ReadConversationImage } from "../conversation-images/view";
@@ -21,6 +22,7 @@ export function ConversationExchange({
   steering,
   quote,
   readImage,
+  previewAddresses,
   readKnowledge,
   recoverImage,
 }: {
@@ -29,6 +31,7 @@ export function ConversationExchange({
   steering: readonly StoredSteering[];
   quote(text: string): void;
   readImage?: ReadConversationImage;
+  previewAddresses?: PreviewAddressSource;
   readKnowledge?: ReadKnowledgeReference;
   recoverImage?(execution: StoredExecution): void;
 }) {
@@ -83,6 +86,9 @@ export function ConversationExchange({
               {execution.output}
               <span className="conversation-reply-end" aria-hidden />
             </div>
+          )}
+          {execution.output && previewAddresses && execution.status !== "running" && (
+            <ReplyPreviewAddresses text={execution.output} source={previewAddresses} />
           )}
           {execution.output && <MessageActions text={execution.output} label={`${label}助手消息`} quote={quote} />}
           {execution.status !== "completed" && (

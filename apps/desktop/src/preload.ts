@@ -173,6 +173,7 @@ const bridge: DesktopBridgeWire = {
 
   chooseSkillDirectory: () => invoke("workbench:choose-skill-directory"),
   skillResources: () => invoke("workbench:skill-resources"),
+  openPreviewAddress: (input) => invoke("workbench:open-preview-address", input),
   openSkillFolder: (id) => invoke("workbench:open-skill-folder", id),
   skillSource: (id) => invoke("workbench:skill-source", id),
   createSkillResource: (input) => invoke("workbench:create-skill-resource", input),

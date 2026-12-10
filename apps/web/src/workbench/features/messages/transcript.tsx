@@ -1,3 +1,4 @@
+import type { PreviewAddressSource } from "./preview-addresses";
 import type { ReadKnowledgeReference } from "../knowledge/conversation-references";
 import { type ReadConversationImage } from "../conversation-images/view";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -34,6 +35,7 @@ export function ConversationTranscript({
   steering,
   quote,
   readImage,
+  previewAddresses,
   readKnowledge,
   recoverImage,
   children,
@@ -48,6 +50,7 @@ export function ConversationTranscript({
   steering: readonly StoredSteering[];
   quote(text: string): void;
   readImage?: ReadConversationImage;
+  previewAddresses?: PreviewAddressSource;
   readKnowledge?: ReadKnowledgeReference;
   recoverImage?(execution: StoredExecution): void;
   children?: ReactNode;
@@ -168,6 +171,7 @@ export function ConversationTranscript({
               steering={steering}
               quote={quote}
               readImage={active ? readImage : undefined}
+              previewAddresses={previewAddresses}
               readKnowledge={active ? readKnowledge : undefined}
               recoverImage={recoverImage}
             />
