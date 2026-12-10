@@ -43,3 +43,18 @@
   padding: 2px 12px;
   border-block-end: 1px solid var(--semi-color-border);
 }
+
+.pending-center-trigger {
+  position: relative;
+}
+
+.pending-center-count {
+  position: absolute;
+  inset: 0 0 auto auto;
+  border-radius: 999px;
+  padding-inline: 3px;
+  background: var(--background);
+  color: var(--destructive);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}

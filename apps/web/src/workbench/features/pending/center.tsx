@@ -243,6 +243,7 @@ export function PendingCenter({
           {prepared && (
             <Modal
               title="待处理"
+              className="pending-center-trigger"
               visible={visible}
               footer={null}
               motion={false}
@@ -305,7 +306,7 @@ export function PendingCenterButton() {
     >
       <IconShield aria-hidden />
       <span>待处理</span>
-      <span className="navigation-count">{count}</span>
+      <span className="pending-center-count">{count}</span>
     </Button>
   ) : null;
 }

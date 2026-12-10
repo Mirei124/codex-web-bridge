@@ -1,9 +1,9 @@
 import { randomId } from "../../random-id";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../../components/ui/label";
-import { Textarea } from "../../components/ui/textarea";
+import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
 import { Badge } from "../../components/ui/badge";
 import type { PrivateRow, ResourceClient, ResourceDraft, ResourceSummary } from "./client";
 export function ResourceEditor({
@@ -64,7 +64,13 @@ export function ResourceEditor({
             </Heading>
           </div>
           {draft.revision && (
-            <Button type="button" variant="ghost" disabled={locked} onClick={() => void openRemoval()}>
+            <Button
+              htmlType="button"
+              theme="borderless"
+              type="tertiary"
+              disabled={locked}
+              onClick={() => void openRemoval()}
+            >
               删除登记
             </Button>
           )}
@@ -77,7 +83,7 @@ export function ResourceEditor({
                 id="mcp-description"
                 value={draft.description ?? ""}
                 maxLength={1024}
-                onChange={(event) => patch({ description: event.target.value })}
+                onChange={(value) => patch({ description: value })}
               />
             </div>
           )}
@@ -90,7 +96,7 @@ export function ResourceEditor({
               required
               maxLength={200}
               value={draft.name}
-              onChange={(event) => patch({ name: event.target.value })}
+              onChange={(value) => patch({ name: value })}
             />
           </div>
           {draft.kind === "skill" ? (
@@ -108,7 +114,12 @@ export function ResourceEditor({
                   value={draft.sourceRoot || (summary?.kind === "skill" ? summary.sourceRoot : "")}
                   placeholder="使用下方目录选择器"
                 />
-                <Button type="button" variant="outline" onClick={() => void client.chooseSource(draft.id)}>
+                <Button
+                  htmlType="button"
+                  theme="outline"
+                  type="tertiary"
+                  onClick={() => void client.chooseSource(draft.id)}
+                >
                   {draft.picking ? "正在选择…" : draft.revision ? "更换来源目录" : "选择 Skill 目录"}
                 </Button>
               </div>
@@ -143,7 +154,7 @@ export function ResourceEditor({
                       spellCheck={false}
                       value={draft.command}
                       placeholder="node / npx / 绝对路径"
-                      onChange={(event) => patch({ command: event.target.value })}
+                      onChange={(value) => patch({ command: value })}
                     />
                   </div>
                   <fieldset className="resource-arguments">
@@ -174,18 +185,19 @@ export function ResourceEditor({
                                 rows={2}
                                 value={item.value}
                                 spellCheck={false}
-                                onChange={(event) =>
+                                onChange={(value) =>
                                   patch({
                                     args: draft.args.map((row) =>
-                                      row.id === item.id ? { ...row, value: event.target.value } : row,
+                                      row.id === item.id ? { ...row, value: value } : row,
                                     ),
                                   })
                                 }
                               />
                             </div>
                             <Button
-                              type="button"
-                              variant="ghost"
+                              htmlType="button"
+                              theme="borderless"
+                              type="tertiary"
                               aria-label={`删除参数 ${index + 1}`}
                               onClick={() => patch({ args: draft.args.filter((row) => row.id !== item.id) })}
                             >
@@ -194,8 +206,9 @@ export function ResourceEditor({
                           </div>
                         ))}
                         <Button
-                          type="button"
-                          variant="outline"
+                          htmlType="button"
+                          theme="outline"
+                          type="tertiary"
                           onClick={() => patch({ args: [...draft.args, { id: randomId(), value: "" }] })}
                         >
                           添加参数
@@ -223,7 +236,7 @@ export function ResourceEditor({
                       aria-describedby="mcp-url-help"
                       value={draft.url}
                       placeholder="http://127.0.0.1:3000/mcp"
-                      onChange={(event) => patch({ url: event.target.value })}
+                      onChange={(value) => patch({ url: value })}
                     />
                   </div>
                   <PrivateMap client={client} draft={draft} field="headers" rows={draft.headers} />
@@ -247,7 +260,13 @@ export function ResourceEditor({
               当前版本 {draft.latest.revision} · 名称：{draft.latest.name}
               。草稿已保留。私密字段不回显，未修改项会保留服务端值。
             </p>
-            <Button type="button" variant="outline" disabled={locked} onClick={() => client.rebase(draft.id)}>
+            <Button
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
+              disabled={locked}
+              onClick={() => client.rebase(draft.id)}
+            >
               已比较，保留草稿
             </Button>
           </div>
@@ -257,21 +276,33 @@ export function ResourceEditor({
             <strong>操作结果未确认</strong>
             <p>先重新读取当前登记，确认后再继续编辑。</p>
             <div className="form-actions">
-              <Button type="button" variant="outline" onClick={() => void client.reconcile(draft.id)}>
+              <Button htmlType="button" theme="outline" type="tertiary" onClick={() => void client.reconcile(draft.id)}>
                 重新读取核对
               </Button>
-              <Button type="button" variant="ghost" disabled={!draft.checked} onClick={() => client.abandon(draft.id)}>
+              <Button
+                htmlType="button"
+                theme="borderless"
+                type="tertiary"
+                disabled={!draft.checked}
+                onClick={() => client.abandon(draft.id)}
+              >
                 结束本次未确认编辑
               </Button>
             </div>
           </div>
         ) : (
           <div className="form-actions">
-            <Button type="submit" disabled={locked || !!draft.latest}>
+            <Button htmlType="submit" disabled={locked || !!draft.latest}>
               {draft.busy ? "正在保存…" : draft.revision ? "保存登记" : "完成登记"}
             </Button>
             {!draft.revision && (
-              <Button type="button" variant="ghost" disabled={locked} onClick={() => client.discard(draft.id)}>
+              <Button
+                htmlType="button"
+                theme="borderless"
+                type="tertiary"
+                disabled={locked}
+                onClick={() => client.discard(draft.id)}
+              >
                 丢弃草稿
               </Button>
             )}
@@ -306,8 +337,9 @@ export function ResourceEditor({
             <p>没有已关联的 Agent。</p>
           )}
           <Button
-            type="button"
-            variant="destructive"
+            htmlType="button"
+            theme="solid"
+            type="danger"
             disabled={locked || !impact}
             onClick={() =>
               void client.remove(
@@ -319,8 +351,9 @@ export function ResourceEditor({
             确认删除登记
           </Button>
           <Button
-            type="button"
-            variant="ghost"
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
             disabled={draft.busy}
             onClick={() => {
               impactRead.current++;
@@ -366,7 +399,7 @@ function PrivateMap({
               readOnly={row.existing}
               autoComplete="off"
               spellCheck={false}
-              onChange={(event) => update(row.id, { key: event.target.value })}
+              onChange={(value) => update(row.id, { key: value })}
             />
           </div>
           {row.intent === "remove" ? (
@@ -386,7 +419,7 @@ function PrivateMap({
                 disabled={row.intent === "keep"}
                 value={row.value}
                 placeholder={row.intent === "keep" ? "已保存，无法读回" : "输入要写入的值"}
-                onChange={(event) => update(row.id, { value: event.target.value })}
+                onChange={(value) => update(row.id, { value: value })}
               />
             </div>
           )}
@@ -402,8 +435,9 @@ function PrivateMap({
               </label>
             )}
             <Button
-              type="button"
-              variant="ghost"
+              htmlType="button"
+              theme="borderless"
+              type="tertiary"
               aria-label={row.intent === "remove" ? `撤销移除 ${row.key}` : `移除${label} ${row.key || index + 1}`}
               onClick={() =>
                 row.existing
@@ -416,7 +450,7 @@ function PrivateMap({
           </div>
         </div>
       ))}
-      <Button type="button" variant="outline" onClick={() => client.addPrivate(draft.id, field)}>
+      <Button htmlType="button" theme="outline" type="tertiary" onClick={() => client.addPrivate(draft.id, field)}>
         添加{label}
       </Button>
     </fieldset>

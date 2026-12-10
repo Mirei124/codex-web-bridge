@@ -3,7 +3,7 @@ import { IndependentServerPanel } from "./independent-page";
 import { useEffect, useId, useSyncExternalStore } from "react";
 import type { DesktopState, SelectPrimaryServerAction } from "@cwb/desktop-contracts";
 import type { OwnedServerClient } from "./client";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { useAction } from "../../use-workbench";
 const labels = {
   starting: "正在启动",
@@ -31,12 +31,13 @@ function PrimaryServerPanel({
       {desktop.message && <p>{desktop.message}</p>}
       <p className="muted">切换会关闭原工作台的独立窗口并清掉未发草稿。原服务上的已提交任务继续运行。</p>
       <div className="device-actions">
-        <Button type="button" disabled={unavailable} onClick={() => void run(() => select("attach"))}>
+        <Button htmlType="button" disabled={unavailable} onClick={() => void run(() => select("attach"))}>
           连接独立主 Server
         </Button>
         <Button
-          type="button"
-          variant="outline"
+          htmlType="button"
+          theme="outline"
+          type="tertiary"
           disabled={unavailable}
           onClick={() => void run(() => select("attach-local"))}
         >
@@ -44,8 +45,9 @@ function PrimaryServerPanel({
         </Button>
         {desktop.ownership === "attached" && (
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={unavailable}
             onClick={() => void run(() => select("owned"))}
           >
@@ -54,8 +56,9 @@ function PrimaryServerPanel({
         )}
         {desktop.status === "failed" && (
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={unavailable}
             onClick={() => void run(() => select("retry"))}
           >
@@ -131,7 +134,7 @@ export function LocalServerPage({
           ) : (
             <p>正在读取本机状态…</p>
           )}
-          <Button type="button" disabled={state.reading} onClick={() => void client.refresh()}>
+          <Button htmlType="button" disabled={state.reading} onClick={() => void client.refresh()}>
             读取本机状态
           </Button>
           {status?.ownership === "owned" && (
@@ -142,15 +145,16 @@ export function LocalServerPage({
                 Server。
               </p>
               <Button
-                type="button"
+                htmlType="button"
                 disabled={changing || status.status !== "stopped"}
                 onClick={() => void client.run("start")}
               >
                 启动自有 Server
               </Button>
               <Button
-                type="button"
-                variant="outline"
+                htmlType="button"
+                theme="outline"
+                type="tertiary"
                 disabled={changing || status.status === "stopped"}
                 onClick={() => void client.run("stop")}
               >
@@ -168,7 +172,7 @@ export function LocalServerPage({
                     ? "正在处理"
                     : "结果待核对"}
               </p>
-              <Button type="button" onClick={() => void client.receipt()}>
+              <Button htmlType="button" onClick={() => void client.receipt()}>
                 只读核对原本机操作
               </Button>
               {state.receipt?.message && <p>{state.receipt.message}</p>}

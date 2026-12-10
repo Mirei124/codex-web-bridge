@@ -145,16 +145,6 @@ p {
 .workspace-nav[hidden] {
   display: none;
 }
-.navigation-count {
-  position: absolute;
-  inset: -2px -1px auto auto;
-  border-radius: 999px;
-  padding-inline: 3px;
-  background: var(--background);
-  color: var(--destructive);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
 .workspace-navigation-content > button {
   justify-content: flex-start;
   margin: 0 12px 10px;

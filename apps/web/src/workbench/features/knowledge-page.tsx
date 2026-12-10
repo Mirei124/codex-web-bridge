@@ -4,10 +4,10 @@ import { firstKnowledgeMatch, knowledgeFolder, type Conversation } from "@cwb/ru
 import "./knowledge/knowledge.css";
 import { ConversationReferenceChoice } from "./path-references/tree-choice";
 import { MarkdownContent } from "../components/markdown-content";
-import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../components/ui/label";
-import { Textarea } from "../components/ui/textarea";
+import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
 import { KnowledgePinControls, type KnowledgePinTargets } from "./knowledge/pin-controls";
 import { KnowledgeHistoryPanel } from "./knowledge/history-panel";
 import { KnowledgeClient, type KnowledgeDraft } from "./knowledge/client";
@@ -65,15 +65,16 @@ export function KnowledgePage({
         </div>
         <div className="knowledge-view-actions">
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!ready}
             onClick={() => showTrash(!trash)}
             aria-expanded={trash}
           >
             回收站
           </Button>
-          <Button type="button" disabled={!ready} onClick={() => client.createDraft()}>
+          <Button htmlType="button" disabled={!ready} onClick={() => client.createDraft()}>
             新建文档
           </Button>
         </div>
@@ -97,18 +98,19 @@ export function KnowledgePage({
                 name="query"
                 maxLength={200}
                 value={state.searchDraft}
-                onChange={(event) => client.setSearchDraft(event.target.value)}
+                onChange={(value) => client.setSearchDraft(value)}
                 placeholder="搜索标题和正文"
               />
-              <Button type="submit" variant="outline" size="sm" disabled={!ready}>
+              <Button htmlType="submit" theme="outline" type="tertiary" size="small" disabled={!ready}>
                 搜索
               </Button>
               {state.query && (
                 <Button
-                  type="button"
+                  htmlType="button"
                   className="knowledge-clear-search"
-                  variant="ghost"
-                  size="sm"
+                  theme="borderless"
+                  type="tertiary"
+                  size="small"
                   onClick={() => client.clearSearch()}
                 >
                   清除搜索
@@ -126,7 +128,14 @@ export function KnowledgePage({
           )}
           <div className="knowledge-list-heading">
             <h2>{state.query ? "搜索结果" : state.folder ? state.folder.split("/").at(-1) : "文档"}</h2>
-            <Button type="button" variant="ghost" size="sm" disabled={!ready} onClick={() => void client.refresh()}>
+            <Button
+              htmlType="button"
+              theme="borderless"
+              type="tertiary"
+              size="small"
+              disabled={!ready}
+              onClick={() => void client.refresh()}
+            >
               重新读取
             </Button>
           </div>
@@ -148,7 +157,7 @@ export function KnowledgePage({
             {pendingDrafts.map((item) => (
               <li key={item.id}>
                 <Button
-                  type="button"
+                  htmlType="button"
                   variant={state.selectedId === item.id ? "secondary" : "ghost"}
                   onClick={() => client.select(item.id)}
                 >
@@ -185,9 +194,10 @@ export function KnowledgePage({
           {state.listing && (state.offset > 0 || state.listing.hasMore) && (
             <div className="knowledge-pagination">
               <Button
-                type="button"
-                size="sm"
-                variant="outline"
+                htmlType="button"
+                size="small"
+                theme="outline"
+                type="tertiary"
                 disabled={!ready || state.offset === 0 || state.loadingList}
                 onClick={() => client.page(state.offset - 20)}
               >
@@ -195,9 +205,10 @@ export function KnowledgePage({
               </Button>
               <span>{Math.floor(state.offset / 20) + 1}</span>
               <Button
-                type="button"
-                size="sm"
-                variant="outline"
+                htmlType="button"
+                size="small"
+                theme="outline"
+                type="tertiary"
                 disabled={!ready || !state.listing.hasMore || state.loadingList}
                 onClick={() => client.page(state.offset + 20)}
               >
@@ -345,7 +356,7 @@ function KnowledgeEditor({
         </div>
         <div className="knowledge-view-actions">
           <Button
-            type="button"
+            htmlType="button"
             variant={draft.mode === "read" ? "secondary" : "ghost"}
             aria-pressed={draft.mode === "read"}
             onClick={() => client.mode("read")}
@@ -353,7 +364,7 @@ function KnowledgeEditor({
             浏览
           </Button>
           <Button
-            type="button"
+            htmlType="button"
             variant={draft.mode === "preview" ? "secondary" : "ghost"}
             aria-pressed={draft.mode === "preview"}
             onClick={() => client.mode("preview")}
@@ -361,7 +372,7 @@ function KnowledgeEditor({
             预览草稿
           </Button>
           <Button
-            type="button"
+            htmlType="button"
             variant={draft.mode === "edit" ? "secondary" : "ghost"}
             aria-pressed={draft.mode === "edit"}
             onClick={() => client.mode("edit")}
@@ -373,9 +384,10 @@ function KnowledgeEditor({
       {known?.historyKey && known.version && (
         <>
           <Button
-            type="button"
-            variant="outline"
-            size="sm"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
+            size="small"
             aria-expanded={showHistory}
             disabled={!ready || dirty || loading || !!draft.submitted}
             onClick={() => setShowHistory(!showHistory)}
@@ -412,7 +424,7 @@ function KnowledgeEditor({
             }}
           />
         ) : (
-          <Button type="button" variant="outline" size="sm" onClick={() => chooseReference(true)}>
+          <Button htmlType="button" theme="outline" type="tertiary" size="small" onClick={() => chooseReference(true)}>
             引用到会话
           </Button>
         ))}
@@ -440,14 +452,21 @@ function KnowledgeEditor({
         <div className="knowledge-conflict" role="status">
           <p>原提交结果未确认。当前草稿已保留，核对前不会重复提交。</p>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!ready || loading || draft.saving}
             onClick={() => void client.reconcile()}
           >
             只读核对原文档
           </Button>
-          <Button type="button" variant="ghost" disabled={draft.saving} onClick={() => client.abandonUnknown()}>
+          <Button
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
+            disabled={draft.saving}
+            onClick={() => client.abandonUnknown()}
+          >
             放弃此编辑（不撤销原提交）
           </Button>
         </div>
@@ -458,10 +477,10 @@ function KnowledgeEditor({
           <Label htmlFor={latestId}>文件中的最新内容</Label>
           <Textarea id={latestId} value={draft.latest.text} readOnly rows={6} />
           <div className="knowledge-view-actions">
-            <Button type="button" variant="outline" onClick={() => client.useLatest(false)}>
+            <Button htmlType="button" theme="outline" type="tertiary" onClick={() => client.useLatest(false)}>
               使用文件内容
             </Button>
-            <Button type="button" variant="outline" onClick={() => client.mode("edit")}>
+            <Button htmlType="button" theme="outline" type="tertiary" onClick={() => client.mode("edit")}>
               编辑与合并
             </Button>
           </div>
@@ -488,7 +507,7 @@ function KnowledgeEditor({
                 id={markdownId}
                 name="text"
                 value={draft.text}
-                onChange={(event) => client.edit(event.target.value)}
+                onChange={(value) => client.edit(value)}
                 maxLength={1_000_000}
                 rows={18}
                 aria-describedby={`${markdownId}-hint`}
@@ -503,10 +522,10 @@ function KnowledgeEditor({
           </div>
           {draft.latest && (
             <div className="knowledge-view-actions">
-              <Button type="button" variant="outline" onClick={() => client.useLatest(false)}>
+              <Button htmlType="button" theme="outline" type="tertiary" onClick={() => client.useLatest(false)}>
                 使用文件内容
               </Button>
-              <Button type="button" variant="outline" onClick={() => client.useLatest(true)}>
+              <Button htmlType="button" theme="outline" type="tertiary" onClick={() => client.useLatest(true)}>
                 已比较，保留草稿
               </Button>
             </div>
@@ -516,7 +535,7 @@ function KnowledgeEditor({
           </p>
           <div className="knowledge-save-actions">
             <Button
-              type="submit"
+              htmlType="submit"
               disabled={!ready || draft.saving || !!draft.submitted || !!draft.latest || !dirty || loading}
             >
               {draft.saving ? "正在保存…" : draft.base ? "保存修改" : "创建文档"}

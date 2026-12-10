@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { McpResourceDetails, McpResourceSummary, McpResourceTestResult } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { errorMessage } from "../../client";
 import { knownResourceRejection, type ResourceClient } from "./client";
 const failed = {
@@ -81,8 +81,9 @@ export function McpDetails({
         </dd>
       </dl>
       <Button
-        type="button"
-        variant="outline"
+        htmlType="button"
+        theme="outline"
+        type="tertiary"
         disabled={!ready || testing || testUnknown}
         onClick={async () => {
           if (testing || testUnknown) return;
@@ -105,8 +106,9 @@ export function McpDetails({
         <div>
           <p role="status">{testUnknown ? "测试结果未确认，请读取上次结果。" : "暂时无法读取登记详情。"}</p>
           <Button
-            type="button"
-            variant="ghost"
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
             disabled={!ready || testing}
             onClick={() => {
               setReload((value) => value + 1);

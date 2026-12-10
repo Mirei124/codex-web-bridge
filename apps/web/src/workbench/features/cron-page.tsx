@@ -4,9 +4,9 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { CronPlan, CronRun } from "@cwb/runtime-core";
 import { CronClient } from "./cron/client";
-import { Button } from "../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { Badge } from "../components/ui/badge";
-import { Input } from "../components/ui/input";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { CronActionFields, CronRunDetails, notificationLabels } from "./cron/bash-fields";
 import {
   Dialog,
@@ -75,7 +75,7 @@ function ScheduleFields({
             required
             value={value.localAt}
             aria-describedby={id + "-timezone"}
-            onChange={(event) => onChange({ localAt: event.target.value })}
+            onChange={(value) => onChange({ localAt: value })}
           />
           <span className="muted" id={id + "-timezone"}>
             执行设备时区 · {timezone ?? "正在读取"}
@@ -91,7 +91,7 @@ function ScheduleFields({
             spellCheck={false}
             value={value.expression}
             aria-describedby={id + "-help"}
-            onChange={(event) => onChange({ expression: event.target.value })}
+            onChange={(value) => onChange({ expression: value })}
           />
           <span className="muted" id={id + "-help"}>
             5 或 6 字段。例如 0 9 * * * 为设备本地时间每天 09:00。禁止使用随机 H 字段。
@@ -177,8 +177,9 @@ export function CronPage({
           <p className="muted">复用已有会话，按执行设备本地时间运行。</p>
         </div>
         <Button
-          type="button"
-          variant="outline"
+          htmlType="button"
+          theme="outline"
+          type="tertiary"
           disabled={!ready || state.loading}
           onClick={() => void client.refresh()}
         >
@@ -226,16 +227,18 @@ export function CronPage({
             </p>
           )}
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!ready || !!busy}
             onClick={() => void client.checkUnknown()}
           >
             只读核对原操作
           </Button>
           <Button
-            type="button"
-            variant="ghost"
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
             disabled={!state.pending.observed || !!busy}
             onClick={() => client.finishUnknown()}
           >
@@ -319,17 +322,18 @@ export function CronPage({
                 )}
                 <div className="cron-actions">
                   <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
+                    htmlType="button"
+                    size="small"
+                    theme="outline"
+                    type="tertiary"
                     disabled={!ready || locked || !!busy}
                     onClick={() => void act(() => client.enable(plan.id, !plan.enabled))}
                   >
                     {plan.enabled ? "暂停计划" : "启用计划"}
                   </Button>
                   <Button
-                    type="button"
-                    size="sm"
+                    htmlType="button"
+                    size="small"
                     disabled={!ready || locked || !!busy}
                     onClick={() =>
                       plan.action.type === "bash" ? setConfirmRun(plan) : void act(() => client.run(plan.id))
@@ -337,22 +341,30 @@ export function CronPage({
                   >
                     立即触发
                   </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => onConversation(conversationId)}>
+                  <Button
+                    htmlType="button"
+                    size="small"
+                    theme="borderless"
+                    type="tertiary"
+                    onClick={() => onConversation(conversationId)}
+                  >
                     打开会话
                   </Button>
                   <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
+                    htmlType="button"
+                    size="small"
+                    theme="borderless"
+                    type="tertiary"
                     disabled={!ready || locked || !!busy || blocked}
                     onClick={() => client.beginEdit(plan)}
                   >
                     编辑
                   </Button>
                   <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
+                    htmlType="button"
+                    size="small"
+                    theme="borderless"
+                    type="tertiary"
                     disabled={!ready || locked || !!busy || blocked}
                     onClick={() => client.setDelete(plan.id)}
                   >
@@ -365,9 +377,10 @@ export function CronPage({
                     <div key={run.id}>
                       <p>运行中 · {run.bash?.attempts.at(-1) && format(run.bash.attempts.at(-1)!.startedAt)}</p>
                       <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
+                        htmlType="button"
+                        theme="outline"
+                        type="tertiary"
+                        size="small"
                         disabled={!ready || locked || !!busy}
                         onClick={() => void act(() => client.stop(plan.id, run.id))}
                       >
@@ -378,9 +391,10 @@ export function CronPage({
                 <p className="muted">暂停仅影响后续触发；已入队的本轮继续执行。</p>
                 {pending && (
                   <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
+                    htmlType="button"
+                    theme="outline"
+                    type="tertiary"
+                    size="small"
                     disabled={!ready || locked || !!busy}
                     onClick={() => void act(() => client.cancel(plan.id, pending.id))}
                   >
@@ -391,14 +405,20 @@ export function CronPage({
                   <div className="cron-confirm">
                     <p>删除计划并保留历史记录？</p>
                     <Button
-                      type="button"
-                      size="sm"
+                      htmlType="button"
+                      size="small"
                       disabled={!ready || locked || !!busy}
                       onClick={() => void act(() => client.remove(plan.id))}
                     >
                       确认删除
                     </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => client.setDelete(undefined)}>
+                    <Button
+                      htmlType="button"
+                      size="small"
+                      theme="borderless"
+                      type="tertiary"
+                      onClick={() => client.setDelete(undefined)}
+                    >
                       保留计划
                     </Button>
                   </div>
@@ -427,9 +447,10 @@ export function CronPage({
                 )}
                 {runs.length > limit && (
                   <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
+                    htmlType="button"
+                    theme="borderless"
+                    type="tertiary"
+                    size="small"
                     onClick={() => setVisibleRuns((previous) => ({ ...previous, [plan.id]: limit + 5 }))}
                   >
                     加载更早运行
@@ -456,7 +477,7 @@ export function CronPage({
                 required
                 maxLength={200}
                 value={draft.name}
-                onChange={(event) => change("name", event.target.value)}
+                onChange={(value) => change("name", value)}
               />
             </div>
             <div className="field">
@@ -497,7 +518,7 @@ export function CronPage({
               cwd={planDirectory(draft.conversationId)}
               onChange={(patch) => client.patchDraft(patch)}
             />
-            <Button type="submit" disabled={!ready || locked || !!busy}>
+            <Button htmlType="submit" disabled={!ready || locked || !!busy}>
               {busy === "create" ? "正在创建…" : "创建并启用"}
             </Button>
           </form>
@@ -520,7 +541,7 @@ export function CronPage({
                   required
                   maxLength={200}
                   value={editing.name}
-                  onChange={(event) => client.patchEdit({ name: event.target.value })}
+                  onChange={(value) => client.patchEdit({ name: value })}
                 />
               </div>
               <ScheduleFields
@@ -537,10 +558,10 @@ export function CronPage({
                 cwd={planDirectory(editing.plan.action.payload.conversationId)}
                 onChange={(patch) => client.patchEdit(patch)}
               />
-              <Button type="submit" disabled={!ready || locked || !!busy}>
+              <Button htmlType="submit" disabled={!ready || locked || !!busy}>
                 保存修改
               </Button>
-              <Button type="button" variant="ghost" onClick={() => client.endEdit()}>
+              <Button htmlType="button" theme="borderless" type="tertiary" onClick={() => client.endEdit()}>
                 取消编辑
               </Button>
             </form>
@@ -560,12 +581,12 @@ export function CronPage({
             <p>会话通知 · {notificationLabels[confirmRun.action.payload.notify as keyof typeof notificationLabels]}</p>
             <DialogFooter>
               <DialogClose asChild>
-                <Button type="button" variant="ghost">
+                <Button htmlType="button" theme="borderless" type="tertiary">
                   取消
                 </Button>
               </DialogClose>
               <Button
-                type="button"
+                htmlType="button"
                 disabled={!ready || locked || !!busy || !confirmedDirectory || changedConfirmation}
                 onClick={() => {
                   setConfirmRun(undefined);

@@ -1,7 +1,7 @@
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { MarkdownContent } from "../components/markdown-content";
-import { Button } from "../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { Badge } from "../components/ui/badge";
 import { ResourceClient } from "./resources/client";
 import { McpDetails } from "./resources/mcp-details";
@@ -58,8 +58,9 @@ export function ResourcesPage({
           <p>当前执行设备的全局 Skills 与 MCP，供各 Agent 显式选择。</p>
         </div>
         <Button
-          type="button"
-          variant="outline"
+          htmlType="button"
+          theme="outline"
+          type="tertiary"
           disabled={!ready || state.loading}
           onClick={() => void client.refresh()}
         >
@@ -116,8 +117,9 @@ export function ResourcesPage({
                 }
                 {item.source === "skills" && item.outcome === "ignored" && (
                   <Button
-                    type="button"
-                    variant="outline"
+                    htmlType="button"
+                    theme="outline"
+                    type="tertiary"
                     disabled={!ready}
                     onClick={() => void client.restoreDiscoveredSkill(item.id)}
                   >
@@ -147,10 +149,22 @@ export function ResourcesPage({
       <div className="resources-layout">
         <aside className="resource-catalog" aria-label="登记资源">
           <div className="resource-create-buttons">
-            <Button type="button" variant="outline" disabled={!ready} onClick={() => client.create("skill")}>
+            <Button
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
+              disabled={!ready}
+              onClick={() => client.create("skill")}
+            >
               登记 Skill
             </Button>
-            <Button type="button" variant="outline" disabled={!ready} onClick={() => client.create("mcp")}>
+            <Button
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
+              disabled={!ready}
+              onClick={() => client.create("mcp")}
+            >
               登记 MCP
             </Button>
           </div>
@@ -161,7 +175,7 @@ export function ResourcesPage({
                 {(kind === "skill" ? state.skills : state.mcp).map((item) => (
                   <li key={item.id}>
                     <Button
-                      type="button"
+                      htmlType="button"
                       variant={state.selected === item.id ? "secondary" : "ghost"}
                       aria-current={state.selected === item.id ? "true" : undefined}
                       onClick={() => client.open(item)}
@@ -187,7 +201,7 @@ export function ResourcesPage({
                   .map((item) => (
                     <li key={item.id}>
                       <Button
-                        type="button"
+                        htmlType="button"
                         variant={state.selected === item.id ? "secondary" : "ghost"}
                         onClick={() => client.selectDraft(item.id)}
                       >
@@ -230,8 +244,9 @@ export function ResourcesPage({
                       <p className="muted">只读浏览；编辑请在原目录完成，下一轮会重新读取。</p>
                     </div>
                     <Button
-                      type="button"
-                      variant="outline"
+                      htmlType="button"
+                      theme="outline"
+                      type="tertiary"
                       disabled={!ready || state.loadingSources.has(draft.id)}
                       onClick={() => void client.loadSource(draft.id)}
                     >
@@ -308,8 +323,9 @@ function SkillFolderAction({ path, open }: { path: string; open?: () => Promise<
   return (
     <>
       <Button
-        type="button"
-        variant="outline"
+        htmlType="button"
+        theme="outline"
+        type="tertiary"
         onClick={async () => {
           try {
             if (open) await open();

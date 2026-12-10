@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import type { DirectRemoteHost, RemoteState } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import { randomId } from "../../random-id";
@@ -76,7 +76,7 @@ export function DirectWorkerForm({
         {!host && (
           <div className="field">
             <Label htmlFor={id + "-name"}>设备名称（可选）</Label>
-            <Input id={id + "-name"} name="name" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input id={id + "-name"} name="name" value={name} onChange={(value) => setName(value)} />
           </div>
         )}
         <div className="field">
@@ -88,8 +88,8 @@ export function DirectWorkerForm({
             value={apiOrigin}
             placeholder="https://worker.example.com"
             required
-            onChange={(e) => {
-              setOrigin(e.target.value);
+            onChange={(value) => {
+              setOrigin(value);
               setCandidate(undefined);
             }}
           />
@@ -103,8 +103,8 @@ export function DirectWorkerForm({
             autoComplete="off"
             value={token}
             required
-            onChange={(e) => {
-              setToken(e.target.value);
+            onChange={(value) => {
+              setToken(value);
               setCandidate(undefined);
             }}
           />
@@ -119,19 +119,26 @@ export function DirectWorkerForm({
       {candidate && <p role="status">发现 Worker 实例 {candidate}。请核对实例身份后再更换。</p>}
       <div className="device-actions">
         {!unknown && (
-          <Button type="submit" disabled={!allowed}>
+          <Button htmlType="submit" disabled={!allowed}>
             {busy ? "正在验证…" : host ? "重新验证连接" : "验证并登记"}
           </Button>
         )}
         {candidate && (
-          <Button type="button" variant="outline" disabled={!allowed} onClick={() => void connect(candidate)}>
+          <Button
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
+            disabled={!allowed}
+            onClick={() => void connect(candidate)}
+          >
             确认连接此实例
           </Button>
         )}
         {unknown && (
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={busy || !ready}
             onClick={() => {
               setBusy(true);
@@ -153,8 +160,9 @@ export function DirectWorkerForm({
         )}
         {host && remote?.phase === "connected" && (
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!allowed}
             onClick={() => {
               setBusy(true);
@@ -173,7 +181,7 @@ export function DirectWorkerForm({
           </Button>
         )}
         {onCancel && (
-          <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+          <Button htmlType="button" theme="outline" type="tertiary" disabled={busy} onClick={onCancel}>
             取消
           </Button>
         )}
