@@ -1,7 +1,7 @@
 # Electron delivery boundary
 
-The confirmed Linux x64 target is AppImage for Debian 12+/Ubuntu 22.04+; macOS arm64
-DMG follows later. The product includes Electron 45.2.3, the reviewed standalone
+The Linux x64 target is AppImage for Debian 12+/Ubuntu 22.04+. macOS uses a
+native arm64 DMG. The product includes Electron 45.2.3, the reviewed standalone
 Server (Node/SQLite/server SDK) and native agent-browser 0.38.2. Codex/Claude CLIs
 and login remain user-provided. No standalone Chromium or browser download is added.
 
@@ -141,3 +141,20 @@ bundle and image rather than a small tmpfs. Failed builds remove only their newl
 created work. This internal function does not itself publish a formal package or claim full
 OS/FUSE/browser verification. The public entry above adds complete original
 notices/source snapshots and the five-file publisher.
+
+## macOS arm64 DMG
+
+Run the native build after `pnpm -r build` with the reviewed macOS Electron zip,
+standalone darwin-arm64 Server and agent-browser executable. The package expects
+Apple command-line build tools, including `ditto`, `plutil`, `codesign`,
+`lipo`, `otool` and `hdiutil`. Follow the same embedded Server review procedure
+using the `darwin-arm64.server` pin.
+
+```sh
+pnpm package:desktop --target darwin-arm64 --electron "$ELECTRON_ZIP" \
+  --server-package "$SERVER_PACKAGE" --browser "$BROWSER_HELPER" --output-dir "$NEW_RELEASE"
+```
+
+Mount the image and copy `CWB Workbench.app` to Applications. The app is ad-hoc
+signed. The disk image is unsigned. Developer ID signing and notarization are
+separate release steps, and Gatekeeper can deny downloaded local-validation builds.

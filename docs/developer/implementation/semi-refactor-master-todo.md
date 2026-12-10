@@ -113,3 +113,5 @@ B5 独立验收进展：Dashboard 实际鼠标拖动功能栏 50→180→50，�
 规格 33 的会话回复预览地址已通过 Electron 和 Dashboard 的同端口页面对照。平台实包剩余验收见进度表 S7。[实施与验证](2026-12-10-preview-addresses.md)
 
 S7 Linux x64 三件实包已完成隔离首启、主端和 Worker 执行与重启验收。[发布物和测试范围](2026-12-10-s7-linux-release.md)
+
+S7 macOS arm64 两个 CLI 与 DMG 已在 Mac 验证执行和恢复；默认浏览器和通知中心投递通过，通知横幅和点击回跳待验。[实施与验证](2026-12-10-s7-macos-release.md)

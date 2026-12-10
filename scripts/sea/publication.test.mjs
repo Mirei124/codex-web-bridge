@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import filesystem from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { mkdtemp, writeFile, readFile, mkdir, symlink, lstat, readdir, rm, rename } from "node:fs/promises";
+import { realpath, mkdtemp, writeFile, readFile, mkdir, symlink, lstat, readdir, rm, rename } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { tmpdir } from "node:os";
 import { publishPackage } from "./publication.mjs";
 async function fixture(run) {
-  const root = await mkdtemp(join(tmpdir(), "cwb-publish-"));
+  const root = await mkdtemp(join(await realpath(tmpdir()), "cwb-publish-"));
   try {
     const source = join(root, "binary"),
       manifest = join(root, "manifest");
@@ -124,5 +124,6 @@ test("pins the output directory and never cleans a replacement directory", () =>
       },
     );
     assert.equal(await readFile(join(f.output, "foreign"), "utf8"), "untouched");
-    assert.deepEqual(await readdir(moved), []);
+    assert.deepEqual(await readdir(moved), process.platform === "darwin" ? ["cwb-server"] : []);
+    assert.deepEqual(await readdir(f.output), ["foreign"]);
   }));

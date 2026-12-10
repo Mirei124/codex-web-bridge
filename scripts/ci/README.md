@@ -25,7 +25,7 @@ The SQLite and SDK probes are mandatory, not optional-success placeholders.
 
 `ELECTRON_SKIP_BINARY_DOWNLOAD=1` deliberately limits this stage to Electron types,
 main/preload source and mocked source tests. It does not validate a native Electron
-GUI, signed bundle or DMG. Linux-only SEA/AppImage packagers are not invoked on Mac.
+GUI, signed bundle or DMG. Distribution packagers are outside this source preflight.
 `TMPDIR=/private/tmp` is a documented short canonical test directory configuration;
 it is not proof of the default macOS `/var/folders` paths or product GUI lifecycle.
 
@@ -33,9 +33,8 @@ Only three fixed files are uploaded for seven days: `ci-report.json`, `checks.lo
 and `summary.md`. They contain allowlisted runtime/check diagnostics, never a HOME
 archive, engine login, keychain identity list, source dist or release package.
 Failed checks stay nonzero; finalization preserves failure and still creates the
-summary. The report explicitly records DMG as not implemented, signing/GUI as not
-attempted and no DMG artifact produced. A passing prerequisite run is not a macOS
-release verification. Inspect its native results before planning DMG implementation.
+summary. The report records DMG, signing and GUI as not attempted in this run.
+Complete release verification separately with the [macOS package workflow](../../packaging/desktop/README.md#macos-arm64-dmg).
 
 Local validation is `pnpm test:ci`. On Linux it exercises real
 `prepare → finalize` rejection before tools/install/build and checks that forged

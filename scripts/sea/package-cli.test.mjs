@@ -24,7 +24,7 @@ test("formal package plans are truthful and unsupported targets/invalid options 
     const plan = command(["server", "--plan"]);
     assert.equal(plan.status, 0);
     assert.equal(JSON.parse(plan.stdout).artifactCreated, false);
-    assert.deepEqual(JSON.parse(plan.stdout).targetArchitectures, ["linux-x64"]);
+    assert.deepEqual(JSON.parse(plan.stdout).targetArchitectures, ["linux-x64", "darwin-arm64"]);
     for (const args of [
       ["server"],
       ["server", "--target", "darwin-arm64"],

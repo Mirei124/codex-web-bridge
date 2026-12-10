@@ -1,9 +1,8 @@
-# Linux Server single-executable package
+# Server single-executable packages
 
-The formal source packaging command supports **Linux x64**. It includes the reviewed
-Node runtime, SQLite and server SDK dependencies. Codex/Claude CLIs and their login
-remain user-provided. macOS arm64 is planned; its formal package is not implemented.
-Dashboard and Electron distribution packaging remain separate and gated.
+The formal source packaging command supports native **Linux x64** and
+**macOS arm64**. It includes the reviewed Node runtime, SQLite and server SDK
+dependencies. Codex/Claude CLIs and their login remain user-provided.
 
 ```sh
 pnpm package:server --plan
@@ -146,3 +145,11 @@ do not establish macOS support.
 `CWB_TEST_REVIEWED_NODE=/absolute/reviewed-node24.22.3` to also run the real public
 CLI long-output-path package/hash/canary regression; without that explicit build
 input the integration case is reported skipped, not passed.
+
+## macOS arm64
+
+On native macOS arm64, build the workspace with `pnpm -r build`, then use
+`pnpm package:server --target darwin-arm64 --node "$REVIEWED_NODE" --output-dir "$NEW_RELEASE"`.
+Use the reviewed official Node 24.22.3 arm64 binary and installed Apple command-line
+tools. The Mach-O executable is ad-hoc signed for local validation. Developer ID
+signing and notarization are separate from this build.

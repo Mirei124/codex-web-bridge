@@ -6,14 +6,22 @@ import { join, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isBuiltin } from "node:module";
 import { checkedCopy, runBuild, auditElf, buildTool } from "../sea/build-tools.mjs";
+import { auditMachO } from "../sea/macho.mjs";
 import { dashboardBuildEnvironment } from "../sea/dashboard-ui.mjs";
 const root = fileURLToPath(new URL("../..", import.meta.url)),
   hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const reviewed = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"))["linux-x64"];
+const reviewedAssets = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"));
 /** Private resources/app technical build. Electron/AppImage assembly belongs to a later checkpoint. */
-export async function buildDesktopResources({ server, browser, workParent } = {}) {
-  if (process.platform !== "linux" || process.arch !== "x64" || !isAbsolute(server ?? "") || !isAbsolute(browser ?? ""))
-    throw Error("Desktop resources require explicit linux-x64 reviewed executable inputs");
+export async function buildDesktopResources({ server, browser, workParent, target = "linux-x64" } = {}) {
+  const reviewed = reviewedAssets[target];
+  const mac = target === "darwin-arm64";
+  if (
+    !reviewed ||
+    `${process.platform}-${process.arch}` !== target ||
+    !isAbsolute(server ?? "") ||
+    !isAbsolute(browser ?? "")
+  )
+    throw Error("Desktop resources require explicit reviewed executable inputs for the native host");
   const work = await mkdtemp(join(workParent ?? (await realpath(tmpdir())), "cwb-desktop-build-"));
   await chmod(work, 0o700);
   try {
@@ -29,12 +37,13 @@ export async function buildDesktopResources({ server, browser, workParent } = {}
       mode: 0o755,
       maximum: 100_000_000,
     });
-    const readelf = await buildTool("readelf"),
-      baseline = { glibc: "2.35", glibcxx: "3.4.30", cxxabi: "1.3.13" };
-    const audit = {
-      server: await auditElf(join(app, "bin/cwb-server"), baseline, readelf),
-      browser: await auditElf(join(app, "bin/agent-browser"), baseline, readelf),
-    };
+    const audit = {};
+    const readelf = mac ? undefined : await buildTool("readelf");
+    const baseline = { glibc: "2.35", glibcxx: "3.4.30", cxxabi: "1.3.13" };
+    for (const [name, executable] of Object.entries({ server: "cwb-server", browser: "agent-browser" })) {
+      const file = join(app, "bin", executable);
+      audit[name] = mac ? await auditMachO(file) : await auditElf(file, baseline, readelf);
+    }
     if (runBuild(join(app, "bin/agent-browser"), ["--version"], { timeout: 5000 }).trim() !== "agent-browser 0.38.2")
       throw Error("Reviewed browser helper returned an unexpected version");
     runBuild(process.execPath, [join(root, "scripts/sea/dashboard-ui.mjs"), work, "desktop"], {
@@ -166,7 +175,7 @@ export async function buildDesktopResources({ server, browser, workParent } = {}
     };
     await normalizeModes(app);
     const report = {
-      target: "linux-x64",
+      target,
       technicalResourcesOnly: true,
       appImageCreated: false,
       reviewedAssets: reviewed,

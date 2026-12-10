@@ -13,7 +13,7 @@ const bytes = fs.readFileSync(native),
   buildId = "a".repeat(64);
 const manifest = { "better_sqlite3.node": { key: "sqlite", size: bytes.length, sha256 } };
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "cwb-asset-test-")),
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "cwb-asset-test-")),
     cacheRoot = path.join(root, "cache");
   return {
     root,
@@ -112,9 +112,14 @@ test("pins directory identity while extraction races with a rename and a replace
         return bytes;
       },
     });
-    assert.equal(typeof loader.loadNative("better_sqlite3.node").Database, "function");
+    if (process.platform === "darwin") {
+      assert.throws(() => loader.loadNative("better_sqlite3.node"), /cache failed identity/);
+      assert.deepEqual(fs.readdirSync(moved), []);
+    } else {
+      assert.equal(typeof loader.loadNative("better_sqlite3.node").Database, "function");
+      assert.deepEqual(fs.readdirSync(moved), [sha256 + ".node"]);
+    }
     assert.deepEqual(fs.readdirSync(outside), []);
-    assert.deepEqual(fs.readdirSync(moved), [sha256 + ".node"]);
   } finally {
     f.close();
   }

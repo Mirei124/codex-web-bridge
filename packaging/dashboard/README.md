@@ -1,11 +1,11 @@
-# Dashboard Linux x64 package
+# Dashboard single-executable packages
 
-`package:dashboard` creates a Linux x64 single executable containing the reviewed
+`package:dashboard` creates a native Linux x64 or macOS arm64 single executable containing the reviewed
 Node 24.22.3 runtime, authenticated gateway and complete shared Dashboard WebUI.
 It needs no system Node, repository, runtime node_modules or UI extraction directory.
 SQLite, engine SDKs, native browser hosting, user data and login are not included.
 A separately running primary Server owns those execution responsibilities.
-macOS arm64, installers and automatic updates remain separate pending targets.
+Installation utilities and automatic updates remain separate.
 
 Build workspace dependencies, then supply the official Node executable matching
 [scripts/sea/reviewed-bases.json](../../scripts/sea/reviewed-bases.json):
@@ -63,3 +63,11 @@ only Dashboard. No user-data migration, installer or external release is perform
 For a technical prototype using already-built source assets, the separate command
 `pnpm prototype:dashboard --node ABSOLUTE_NODE --output ABSOLUTE_FILE` remains
 available after `pnpm build:dashboard`; it is not the formal fresh-build package.
+
+## macOS arm64
+
+On native macOS arm64, build the workspace with `pnpm -r build`, then use
+`pnpm package:dashboard --target darwin-arm64 --node "$REVIEWED_NODE" --output-dir "$NEW_RELEASE"`.
+Use the reviewed official Node 24.22.3 arm64 binary and installed Apple command-line
+tools. The Mach-O executable is ad-hoc signed for local validation. Developer ID
+signing and notarization are separate from this build.

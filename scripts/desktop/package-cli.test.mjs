@@ -25,6 +25,13 @@ test("Desktop public plans are read-only; unsupported/mixed/missing inputs rejec
     assert.equal(JSON.parse(plan.stdout).artifactCreated, false);
     assert.equal(JSON.parse(plan.stdout).distributionPreference, "AppImage");
     assert.equal(JSON.parse(plan.stdout).runtimeSources.length, 3);
+    const macPlan = command(["--target", "darwin-arm64", "--plan"]);
+    assert.equal(macPlan.status, 0);
+    const mac = JSON.parse(macPlan.stdout);
+    assert.equal(mac.distributionPreference, "DMG");
+    assert.equal(mac.artifactCreated, false);
+    assert.match(mac.signing, /ad-hoc/);
+    assert.equal(mac.runtimeSources, undefined);
     for (const args of [
       [],
       ["--target", "darwin-arm64"],

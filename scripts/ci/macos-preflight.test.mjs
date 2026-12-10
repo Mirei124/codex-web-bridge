@@ -59,7 +59,7 @@ test(
       let report = JSON.parse(await readFile(join(directory, "ci-report.json"), "utf8"));
       assert.equal(report.status, "failed");
       assert.equal(report.actual.platform, process.platform);
-      assert.equal(report.boundary.dmg, "not_implemented");
+      assert.equal(report.boundary.dmg, "not_attempted");
       assert.equal(report.boundary.dmgProduced, false);
       assert.equal(report.nativeSqlite, undefined);
       assert.deepEqual(report.checks, []);

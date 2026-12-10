@@ -6,14 +6,17 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkedCopy, runBuild, buildEnvironment, buildTool, auditElf } from "./build-tools.mjs";
+import { adHocSign, auditMachO } from "./macho.mjs";
 import { dashboardBuildEnvironment } from "./dashboard-ui.mjs";
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const reviewed = JSON.parse(await readFile(new URL("./reviewed-bases.json", import.meta.url), "utf8"))["linux-x64"];
+const reviewedBases = JSON.parse(await readFile(new URL("./reviewed-bases.json", import.meta.url), "utf8"));
 /** Builds only in an owned private workspace. Publication belongs to its caller. */
-export async function buildSea({ target, node, profile = "prototype", workParent } = {}) {
+export async function buildSea({ target, node, profile = "prototype", workParent, platform = "linux-x64" } = {}) {
+  const mac = platform === "darwin-arm64";
+  const reviewed = reviewedBases[platform];
   if (
-    process.platform !== "linux" ||
-    process.arch !== "x64" ||
+    !reviewed ||
+    `${process.platform}-${process.arch}` !== platform ||
     !["server", "dashboard"].includes(target) ||
     !isAbsolute(node ?? "") ||
     !["prototype", "release"].includes(profile)
@@ -37,8 +40,7 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       ),
     );
     if (
-      base.platform !== "linux" ||
-      base.arch !== "x64" ||
+      `${base.platform}-${base.arch}` !== platform ||
       base.sea ||
       !/^v24\.\d+\.\d+$/.test(base.version) ||
       base.modules !== "137" ||
@@ -52,16 +54,21 @@ export async function buildSea({ target, node, profile = "prototype", workParent
     const sqlite = join(work, "better_sqlite3.node");
     let nativeAudit;
     if (profile === "release") {
-      nativeAudit = { base: await auditElf(checkedNode, reviewed.baseline, await buildTool("readelf")) };
+      nativeAudit = {
+        base: mac
+          ? await auditMachO(checkedNode)
+          : await auditElf(checkedNode, reviewed.baseline, await buildTool("readelf")),
+      };
     }
     if (target === "server") {
       const sqliteSource = resolve(dirname(require.resolve("better-sqlite3")), "../build/Release/better_sqlite3.node");
       await checkedCopy(sqliteSource, sqlite, { mode: 0o600, maximum: 100_000_000 });
       if (profile === "release") {
-        const readelf = await buildTool("readelf");
         nativeAudit = {
           ...nativeAudit,
-          sqlite: await auditElf(sqlite, reviewed.baseline, readelf),
+          sqlite: mac
+            ? await auditMachO(sqlite)
+            : await auditElf(sqlite, reviewed.baseline, await buildTool("readelf")),
         };
       }
       const probe = JSON.parse(
@@ -76,7 +83,7 @@ export async function buildSea({ target, node, profile = "prototype", workParent
           { cwd: work },
         ),
       );
-      if (probe.value !== 1 || probe.arch !== "x64" || probe.modules !== base.modules)
+      if (probe.value !== 1 || probe.arch !== base.arch || probe.modules !== base.modules)
         throw Error("SQLite does not load under the chosen Node ABI");
       nativeAudit = { ...nativeAudit, sqliteProbe: probe };
     }
@@ -249,6 +256,7 @@ export async function buildSea({ target, node, profile = "prototype", workParent
     await copyFile(checkedNode, binary);
     await chmod(binary, 0o700);
     const postject = join(dirname(require.resolve("postject/package.json")), "dist/cli.js");
+    if (mac) runBuild(await buildTool("codesign"), ["--remove-signature", binary]);
     const injection = runBuild(checkedNode, [
       postject,
       binary,
@@ -256,7 +264,9 @@ export async function buildSea({ target, node, profile = "prototype", workParent
       blob,
       "--sentinel-fuse",
       "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
+      ...(mac ? ["--macho-segment-name", "NODE_SEA"] : []),
     ]);
+    if (mac) await adHocSign(binary);
     // Managed IPC paths have a strict byte budget independent of the distribution/install path.
     const smokeDirectory = await mkdtemp(join(await realpath(tmpdir()), "cwb-smoke-"));
     let smokeOutput;

@@ -7,7 +7,7 @@ import { collectNotices } from "./sea/notices.mjs";
 import { packageDestination, publishPackage } from "./sea/publication.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 export const dashboardPackageHelp =
-  "Usage: pnpm package:dashboard --target linux-x64 --node ABSOLUTE_REVIEWED_NODE --output-dir ABSOLUTE_NEW_DIRECTORY\nUse --plan to inspect the source package boundary. No download, installer, update or external publication is performed.";
+  "Usage: pnpm package:dashboard --target <linux-x64|darwin-arm64> --node ABSOLUTE_REVIEWED_NODE --output-dir ABSOLUTE_NEW_DIRECTORY\nUse --plan to inspect the source package boundary. No download, installer, update or external publication is performed.";
 const runtimeReadme = `CWB Dashboard — Linux x64 single executable
 
 The executable includes its reviewed Node runtime, authenticated gateway and complete
@@ -63,6 +63,13 @@ with owned-inode rollback, not group-atomic. Existing destinations are never reu
 Original Node/UI/gateway vendor declarations, including generated CSS sources, are
 preserved in THIRD_PARTY_NOTICES.txt; no legal interpretation is supplied.
 `;
+const macReadme = runtimeReadme
+  .replace("Linux x64", "macOS arm64")
+  .replace(
+    /Debian 12\/glibc 2\.36\s+is the compatibility target/,
+    "This package is ad-hoc signed for local validation. It has no Developer ID signature or notarization",
+  );
+
 export async function packageDashboard(args) {
   if (args.length === 1 && args[0] === "--help") {
     console.info(dashboardPackageHelp);
@@ -88,8 +95,7 @@ export async function packageDashboard(args) {
   }
   const target = values.get("--target") ?? (plan ? "linux-x64" : undefined);
   if (target === undefined) throw Error(dashboardPackageHelp);
-  if (target !== "linux-x64")
-    throw Error("Formal Dashboard packages currently support only --target linux-x64; macOS is not implemented");
+  if (!["linux-x64", "darwin-arm64"].includes(target)) throw Error("Unsupported package architecture");
   if (plan) {
     if (values.has("--node") || values.has("--output-dir"))
       throw Error("--plan cannot be combined with build input/output paths");
@@ -97,8 +103,7 @@ export async function packageDashboard(args) {
       JSON.stringify(
         {
           target: "dashboard",
-          targetArchitectures: ["linux-x64"],
-          plannedArchitectures: ["darwin-arm64"],
+          targetArchitectures: ["linux-x64", "darwin-arm64"],
           status: "implemented",
           distributionPreference: "single-executable",
           artifactCreated: false,
@@ -120,7 +125,7 @@ export async function packageDashboard(args) {
   let build;
   let result;
   try {
-    build = await buildSea({ target: "dashboard", node, profile: "release", workParent: parent });
+    build = await buildSea({ target: "dashboard", node, profile: "release", workParent: parent, platform: target });
     const notices = await collectNotices(root, build);
     const files = [];
     const artifact = async (name, bytes, mode = 0o644) => {
@@ -140,13 +145,13 @@ export async function packageDashboard(args) {
     const { link } = await import("node:fs/promises");
     await link(build.binary, join(build.work, "cwb-dashboard"));
     const binary = await artifact("cwb-dashboard", undefined, 0o755);
-    const readme = await artifact("README.txt", runtimeReadme);
+    const readme = await artifact("README.txt", target === "darwin-arm64" ? macReadme : runtimeReadme);
     const notice = await artifact("THIRD_PARTY_NOTICES.txt", notices.bytes);
     const sums = await artifact("SHA256SUMS", `${binary.sha256}  cwb-dashboard\n`);
     const manifest = {
       formatVersion: 1,
       product: "cwb-dashboard",
-      target: "linux-x64",
+      target,
       distribution: "single-executable",
       buildId: build.report.buildId,
       binarySha256: binary.sha256,
@@ -167,7 +172,9 @@ export async function packageDashboard(args) {
       nodeLicenseSha256: notices.nodeLicenseSha256,
       automaticChecks: {
         reviewedBase: true,
-        elfBaseline: true,
+        ...(target === "darwin-arm64"
+          ? { machOSystemLibraries: true, adHocCodeSignature: true }
+          : { elfBaseline: true }),
         freshProductionUi: true,
         hashBoundUiProvenance: true,
         embeddedAssetIntegrity: true,
@@ -195,7 +202,7 @@ export async function packageDashboard(args) {
     await publishPackage(output, files);
     result = {
       target: "dashboard",
-      architecture: "linux-x64",
+      architecture: target,
       status: "built",
       artifactCreated: true,
       outputDirectory: output,

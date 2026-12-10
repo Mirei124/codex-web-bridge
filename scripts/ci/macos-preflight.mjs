@@ -36,7 +36,7 @@ const actual = () => ({
   modules: process.versions.modules,
 });
 const boundary = {
-  dmg: "not_implemented",
+  dmg: "not_attempted",
   dmgProduced: false,
   signing: "not_attempted",
   gui: "not_attempted",

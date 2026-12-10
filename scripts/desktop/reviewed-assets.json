@@ -34,5 +34,30 @@
       "url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64",
       "versionOutput": "AppImage runtime version: https://github.com/AppImage/type2-runtime/commit/dd6cebe"
     }
+  },
+  "darwin-arm64": {
+    "electron": {
+      "version": "45.2.3",
+      "archiveSha256": "4d7c429064087a47b855d9bd06c76ead4819b7f02b385de232d4a5c37ecef55f",
+      "archiveUrl": "https://github.com/electron/electron/releases/download/v45.2.3/electron-v45.2.3-darwin-arm64.zip"
+    },
+    "browser": {
+      "version": "0.38.2",
+      "sha256": "8168b86ab5d94be8f670992dfe4fe1445016518a864b48bda105e64142e7cbf9",
+      "archiveUrl": "https://registry.npmjs.org/agent-browser/-/agent-browser-0.38.2.tgz",
+      "archiveIntegrity": "sha512-b/7hvo2RrqocvybjB9kwpX12kGkxkFvtdJ4XPDoott5TLK2n3aPX+lYg7ALd+2YvPi2LrTKGzQYu/rxZC2Y7ZA==",
+      "member": "package/bin/agent-browser-darwin-arm64",
+      "originalNotices": {
+        "LICENSE": "014bb31e83d5c2e76aea1cc6e82217346ab41362f32cb355ad0f5c10aa0aeaff",
+        "cli/src/native/a11y/LICENSE-axe-core.txt": "af175b9d96ee93c21a036152e1b905b0b95304d4ae8c2c921c7609100ba8df7e",
+        "cli/src/native/a11y/LICENSE-axe-core-THIRD-PARTY.txt": "cadf92d5df0bf94bb4d74f906d5207f6198923e4f96aff0b6793d793f5f80e77"
+      }
+    },
+    "server": {
+      "sha256": "409d8ebf655f9ac2b91e800fa55da7a4b27c221b2fb7f6c89f9bd0f5fae0e851",
+      "source": "S7 macOS arm64 release from f49f534 plus native packaging changes, reviewed Node 24.22.3, ad-hoc signed",
+      "manifestSha256": "56df2ac0b4aa1bb075dd87a8a4bfa9a456fa808fa9b908d66ea9023699bab2c3",
+      "noticesSha256": "870527262e758eeaa2bd355d6f8154f48c687a6b72237686b994660f719efe05"
+    }
   }
 }

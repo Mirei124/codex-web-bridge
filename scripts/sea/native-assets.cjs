@@ -3,10 +3,10 @@ const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
 
-/** Linux prototype only: keep an opened native inode pinned through dlopen. */
+/** Pin Linux inodes through dlopen. On Darwin, load within an owner-controlled path. */
 function createNativeAssetLoader({ manifest, buildId, readAsset, cacheRoot }) {
-  if (process.platform !== "linux" || process.arch !== "x64")
-    throw Error("SEA native loading is verified only on linux-x64");
+  const mac = process.platform === "darwin" && process.arch === "arm64";
+  if (!mac && (process.platform !== "linux" || process.arch !== "x64")) throw Error("Unsupported SEA native platform");
   if (!/^[a-f0-9]{64}$/.test(buildId)) throw Error("Invalid SEA build identity");
   const uid = process.getuid();
   const loaded = new Map();
@@ -38,8 +38,25 @@ function createNativeAssetLoader({ manifest, buildId, readAsset, cacheRoot }) {
     }
     return fd;
   }
-  function checkedFile(directoryFd, name, asset) {
-    const file = `/proc/self/fd/${directoryFd}/${name}`;
+  function assertDarwinIdentity(file, fd) {
+    const pathInfo = fs.lstatSync(file),
+      opened = fs.fstatSync(fd);
+    if (pathInfo.isSymbolicLink() || pathInfo.dev !== opened.dev || pathInfo.ino !== opened.ino) fail();
+  }
+  function checkDarwinParents(directory) {
+    if (!path.isAbsolute(directory)) fail();
+    for (let current = directory; ; current = path.dirname(current)) {
+      const info = fs.lstatSync(current);
+      if (
+        !info.isDirectory() ||
+        (info.uid !== 0 && info.uid !== uid) ||
+        ((info.mode & 0o022) !== 0 && (info.mode & 0o1000) === 0)
+      )
+        fail();
+      if (current === path.dirname(current)) break;
+    }
+  }
+  function checkedFile(file, asset) {
     const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     try {
       const before = fs.fstatSync(fd);
@@ -79,19 +96,26 @@ function createNativeAssetLoader({ manifest, buildId, readAsset, cacheRoot }) {
       asset.size > 100_000_000
     )
       fail();
+    if (mac) checkDarwinParents(path.dirname(root));
     const rootFd = privateDirectory(root);
     let directoryFd, fileFd;
     try {
-      directoryFd = privateDirectory(`/proc/self/fd/${rootFd}/${buildId}`);
-      const fileName = asset.sha256 + ".node";
+      const directory = path.join(mac ? root : `/proc/self/fd/${rootFd}`, buildId);
+      directoryFd = privateDirectory(directory);
+      const scopedDirectory = mac ? directory : `/proc/self/fd/${directoryFd}`;
+      const file = path.join(scopedDirectory, asset.sha256 + ".node");
       try {
-        fileFd = checkedFile(directoryFd, fileName, asset);
+        fileFd = checkedFile(file, asset);
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
         const bytes = Buffer.from(readAsset(asset.key));
         if (bytes.length !== asset.size || crypto.createHash("sha256").update(bytes).digest("hex") !== asset.sha256)
           fail();
-        const temporary = `/proc/self/fd/${directoryFd}/.${crypto.randomUUID()}.tmp`;
+        if (mac) {
+          assertDarwinIdentity(root, rootFd);
+          assertDarwinIdentity(directory, directoryFd);
+        }
+        const temporary = path.join(scopedDirectory, `.${crypto.randomUUID()}.tmp`);
         let temporaryFd;
         try {
           temporaryFd = fs.openSync(
@@ -104,7 +128,7 @@ function createNativeAssetLoader({ manifest, buildId, readAsset, cacheRoot }) {
           fs.closeSync(temporaryFd);
           temporaryFd = undefined;
           try {
-            fs.linkSync(temporary, `/proc/self/fd/${directoryFd}/${fileName}`);
+            fs.linkSync(temporary, file);
           } catch (error) {
             if (error.code !== "EEXIST") throw error;
           }
@@ -116,10 +140,15 @@ function createNativeAssetLoader({ manifest, buildId, readAsset, cacheRoot }) {
             if (error.code !== "ENOENT") throw error;
           }
         }
-        fileFd = checkedFile(directoryFd, fileName, asset);
+        fileFd = checkedFile(file, asset);
+      }
+      if (mac) {
+        assertDarwinIdentity(root, rootFd);
+        assertDarwinIdentity(directory, directoryFd);
+        assertDarwinIdentity(file, fileFd);
       }
       const nativeModule = { exports: {} };
-      process.dlopen(nativeModule, `/proc/self/fd/${fileFd}`);
+      process.dlopen(nativeModule, mac ? file : `/proc/self/fd/${fileFd}`);
       loaded.set(name, nativeModule.exports);
       return nativeModule.exports;
     } finally {

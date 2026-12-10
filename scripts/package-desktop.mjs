@@ -1,5 +1,6 @@
 import { readFile, writeFile, chmod, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { packageDmg } from "./desktop/package-dmg.mjs";
 import { buildAppImage } from "./desktop/build-appimage.mjs";
 import { originalFile } from "./sea/notices.mjs";
 import { prepareDesktopNotices, validateRuntimeSources } from "./desktop/notices.mjs";
@@ -7,6 +8,8 @@ import { fileDigest } from "./desktop/archive.mjs";
 import { packageDestination, publishPackage } from "./sea/publication.mjs";
 export const desktopPackageHelp =
   "Usage: pnpm package:desktop --target linux-x64 --electron ABS_OFFICIAL_ZIP --server-package ABS_REVIEWED_SERVER_DIRECTORY --browser ABS_NATIVE_HELPER --appimagetool ABS_FIXED_TOOL --runtime ABS_FIXED_RUNTIME --runtime-sources ABS_SOURCE_DIRECTORY --output-dir ABS_NEW_DIRECTORY\nUse --plan for hashes/URLs. Runtime sources directory must contain runtime-20251108-source.tar.gz, fuse-3.15.0.tar.xz and squashfuse-0.5.2.tar.gz. All inputs are local and reviewed; no download, update, installer or external publication.";
+const macPackageHelp =
+  "Usage: pnpm package:desktop --target darwin-arm64 --electron ABS_OFFICIAL_ZIP --server-package ABS_REVIEWED_SERVER_DIRECTORY --browser ABS_NATIVE_HELPER --output-dir ABS_NEW_DIRECTORY";
 const runtimeReadme = `CWB Workbench — Linux x64 AppImage
 
 The AppImage includes official Electron 45.2.3, the reviewed standalone Server
@@ -99,8 +102,7 @@ export async function packageDesktop(args) {
   }
   const target = values.get("--target") ?? (plan ? "linux-x64" : undefined);
   if (target === undefined) throw Error(desktopPackageHelp);
-  if (target !== "linux-x64")
-    throw Error("Formal Desktop packages currently support only --target linux-x64; macOS is not implemented");
+  if (!["linux-x64", "darwin-arm64"].includes(target)) throw Error("Unsupported Desktop package target");
   if (plan) {
     if ([...values.keys()].some((key) => key !== "--target"))
       throw Error("--plan cannot be combined with build input/output paths");
@@ -108,12 +110,11 @@ export async function packageDesktop(args) {
       JSON.stringify(
         {
           target: "desktop",
-          targetArchitectures: ["linux-x64"],
-          plannedArchitectures: ["darwin-arm64"],
+          targetArchitectures: ["linux-x64", "darwin-arm64"],
           status: "implemented",
-          distributionPreference: "AppImage",
+          distributionPreference: target === "darwin-arm64" ? "DMG" : "AppImage",
           artifactCreated: false,
-          command: desktopPackageHelp,
+          command: target === "darwin-arm64" ? macPackageHelp : desktopPackageHelp,
           bundled: [
             "Electron 45.2.3",
             "reviewed standalone Server with Node/SQLite/SDK",
@@ -121,15 +122,21 @@ export async function packageDesktop(args) {
             "fresh desktop UI",
           ],
           external: [
-            "graphical Linux platform libraries/sandbox support",
+            target === "darwin-arm64"
+              ? "macOS arm64 graphical session"
+              : "graphical Linux platform libraries/sandbox support",
             "Codex/Claude CLIs and login",
             "Git/ssh-keyscan for relevant execution-device features",
           ],
           inputs: JSON.parse(await readFile(new URL("./desktop/reviewed-assets.json", import.meta.url), "utf8"))[
-            "linux-x64"
+            target
           ],
-          runtimeSources: JSON.parse(await readFile(new URL("./desktop/notices.json", import.meta.url), "utf8"))
-            .sourceSnapshots,
+          ...(target === "linux-x64"
+            ? {
+                runtimeSources: JSON.parse(await readFile(new URL("./desktop/notices.json", import.meta.url), "utf8"))
+                  .sourceSnapshots,
+              }
+            : { signing: "ad-hoc .app; unsigned DMG; no notarization" }),
           publication: "exclusive new directory; per-file no-clobber; manifest last",
         },
         null,
@@ -138,6 +145,7 @@ export async function packageDesktop(args) {
     );
     return;
   }
+  if (target === "darwin-arm64") return packageDmg(values);
   const required = [
     "--electron",
     "--server-package",

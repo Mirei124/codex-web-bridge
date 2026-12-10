@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { access, lstat, mkdir, open, link, unlink, rmdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
+const darwin = process.platform === "darwin";
 const same = (a, b) => a?.dev === b?.dev && a?.ino === b?.ino;
 export async function packageDestination(value) {
   if (typeof value !== "string" || !isAbsolute(value) || value.length > 4096 || /[\0\r\n]/.test(value))
@@ -12,6 +13,8 @@ export async function packageDestination(value) {
     component = join(component, part);
     const info = await lstat(component);
     if (info.isSymbolicLink() || !info.isDirectory()) throw Error("Output parent must contain only real directories");
+    if (darwin && ((info.uid !== process.getuid() && info.uid !== 0) || (info.mode & 0o022 && !(info.mode & 0o1000))))
+      throw Error("macOS publication requires an owner-controlled output path");
   }
   if (output === parent) throw Error("Output must be a new child directory");
   await access(parent, constants.W_OK | constants.X_OK);
@@ -37,16 +40,23 @@ export async function publishPackage(outputDirectory, files) {
   await mkdir(output, { mode: 0o700 });
   const owned = await lstat(output),
     published = [];
-  let directory;
+  let directory, pinned;
   try {
     directory = await open(output, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
     if (!same(owned, await directory.stat())) throw Error("Output identity changed");
-    const pinned = `/proc/self/fd/${directory.fd}`;
+    // Darwin cannot traverse a directory fd via /dev/fd. Its ancestors are owner-controlled.
+    pinned = darwin ? output : `/proc/self/fd/${directory.fd}`;
     for (const file of files) {
       if (!same(owned, await lstat(output))) throw Error("Output directory changed during publication");
       const source = await lstat(file.source);
       if (!source.isFile() || source.isSymbolicLink()) throw Error("Package source is not a regular staged file");
-      await link(file.source, join(pinned, file.name));
+      const path = join(pinned, file.name);
+      await link(file.source, path);
+      if (darwin && !same(owned, await lstat(output).catch(() => undefined))) {
+        const current = await lstat(path).catch(() => undefined);
+        if (same(source, current)) await unlink(path);
+        throw Error("Output directory changed during publication");
+      }
       published.push({ name: file.name, info: source });
       const destination = await lstat(join(pinned, file.name));
       if (!same(source, destination)) throw Error("Published package inode changed");
@@ -56,10 +66,11 @@ export async function publishPackage(outputDirectory, files) {
     return output;
   } catch (error) {
     const failures = [];
-    if (directory) {
+    if (pinned) {
       for (const file of published.reverse())
         try {
-          const path = join(`/proc/self/fd/${directory.fd}`, file.name),
+          if (darwin && !same(owned, await lstat(output).catch(() => undefined))) break;
+          const path = join(pinned, file.name),
             current = await lstat(path).catch((e) => {
               if (e.code !== "ENOENT") throw e;
             });

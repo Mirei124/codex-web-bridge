@@ -19,5 +19,20 @@
       "sha256": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace",
       "sourceMember": "node-v24.22.3-linux-x64/LICENSE"
     }
+  },
+  "darwin-arm64": {
+    "version": "v24.22.3",
+    "modules": "137",
+    "binarySha256": "ba7073582822078d8c90bca3facacc46690bc5366fab4b815aeef9148cd6e854",
+    "archive": {
+      "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-darwin-arm64.tar.xz",
+      "sha256": "1d64136c8a43d648d1b3bad10797a4c995b1ca032d2bde8799de43b37f058fe5",
+      "checksums": "https://nodejs.org/dist/v24.22.3/SHASUMS256.txt"
+    },
+    "license": {
+      "file": "licenses/node-v24.22.3-LICENSE",
+      "sha256": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace",
+      "sourceMember": "node-v24.22.3-darwin-arm64/LICENSE"
+    }
   }
 }

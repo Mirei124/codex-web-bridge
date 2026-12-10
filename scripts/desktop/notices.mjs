@@ -23,15 +23,19 @@ export async function validateRuntimeSources(runtimeSources) {
   }
 }
 export async function prepareDesktopNotices(context, runtimeSources) {
-  await validateRuntimeSources(runtimeSources);
-  const licenses = join(context.appDir, "licenses");
+  const mac = context.platform === "darwin-arm64";
+  if (!mac) await validateRuntimeSources(runtimeSources);
+  const licenses = context.licenses ?? join(context.appDir, "licenses");
   await mkdir(licenses, { mode: 0o755 });
   await mkdir(join(licenses, "originals"), { mode: 0o755 });
   await mkdir(join(licenses, "server"), { mode: 0o755 });
   await mkdir(join(licenses, "sources"), { mode: 0o755 });
   const chunks = [
       Buffer.from(
-        "CWB Workbench — original third-party declarations\nNo legal interpretation is supplied. Runtime reference-notice versions are not asserted as prebuilt component versions. Upstream source snapshots are included, not claimed as a complete relinking kit.\n",
+        "CWB Workbench — original third-party declarations\nNo legal interpretation is supplied." +
+          (mac
+            ? "\n"
+            : " Runtime reference-notice versions are not asserted as prebuilt component versions. Upstream source snapshots are included, not claimed as a complete relinking kit.\n"),
       ),
     ],
     originals = [];
@@ -58,7 +62,7 @@ export async function prepareDesktopNotices(context, runtimeSources) {
   await writeFile(join(licenses, "server/THIRD_PARTY_NOTICES.txt"), server, { flag: "wx", mode: 0o644 });
   await writeFile(join(licenses, "server/manifest.json"), manifest, { flag: "wx", mode: 0o644 });
   append("Bundled Server Node/SQLite/SDK declarations", server);
-  for (const item of specification.originals) {
+  for (const item of specification.originals.filter((item) => !mac || item.component === "agent-browser")) {
     const bytes = await originalFile(await realpath(directory), join(directory, item.file), 1_048_576);
     if (hash(bytes) !== item.sha256) throw Error("Original Desktop declaration changed");
     await writeFile(join(licenses, "originals", item.file), bytes, { flag: "wx", mode: 0o644 });
@@ -69,7 +73,7 @@ export async function prepareDesktopNotices(context, runtimeSources) {
     originals.push({ ...item, bytes: bytes.length });
   }
   const snapshots = [];
-  for (const item of specification.sourceSnapshots) {
+  for (const item of mac ? [] : specification.sourceSnapshots) {
     const copied = await checkedCopy(join(runtimeSources, item.name), join(licenses, "sources", item.name), {
       expectedSha256: item.sha256,
       mode: 0o644,
@@ -79,8 +83,10 @@ export async function prepareDesktopNotices(context, runtimeSources) {
     snapshots.push({ ...item });
   }
   const note = Buffer.from(
-    specification.sourcePolicy +
-      "\nRuntime source snapshots are named and hashed below. Four supplemental reference notices identify their own versions only; the prebuilt runtime does not declare those exact versions.\n" +
+    (mac
+      ? ""
+      : specification.sourcePolicy +
+        "\nRuntime source snapshots are named and hashed below. Four supplemental reference notices identify their own versions only; the prebuilt runtime does not declare those exact versions.\n") +
       JSON.stringify({ originals, sourceSnapshots: snapshots }, null, 2) +
       "\n",
   );
@@ -99,6 +105,6 @@ export async function prepareDesktopNotices(context, runtimeSources) {
     mainUiDependencies: mainUi.dependencies,
     originals,
     sourceSnapshots: snapshots,
-    sourcePolicy: specification.sourcePolicy,
+    ...(mac ? {} : { sourcePolicy: specification.sourcePolicy }),
   };
 }
