@@ -64,7 +64,7 @@
 | Worker 设备生命周期        | 20、59；离线、停止核对、移除和历史                       | 主流程已验收       | [离线、停止与解除登记验收](2026-12-10-worker-lifecycle.md)                                                                                                                                                    |
 | 浏览器人工接管与归还       | 19、50、57；控制权、备注与目标会话                       | 主流程已验收       | [慢导航、归还目标与 Dashboard 只读](2026-12-10-browser-handoff-verification.md)                                                                                                                               |
 | 工作区预览地址             | 33；按设备归属打开或复制 HTTP(S) 地址                    | 主流程已验收       | [Electron 和 Dashboard 同端口对照](2026-12-10-preview-addresses.md)                                                                                                                                           |
-| S7 Linux x64 交付          | AppImage、Server CLI、Dashboard CLI                      | 待当前版本实包验收 | 用隔离数据目录启动三个产物，复验连接 Worker、执行与重启                                                                                                                                                       |
+| S7 Linux x64 交付          | AppImage、Server CLI、Dashboard CLI                      | 主流程已验收       | [f3c3a7e 实包与重启验收](2026-12-10-s7-linux-release.md)；Arch Linux extract-and-run，FUSE 未测                                                                                                               |
 | S7 macOS arm64 交付        | DMG、Server CLI、Dashboard CLI                           | 待当前版本实包验收 | 在 Mac 上复验安装、启动、通知与系统打开器；记录实际构建版本                                                                                                                                                   |
 
 ## 协作流程

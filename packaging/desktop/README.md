@@ -26,6 +26,25 @@ input directory must contain the named required snapshots:
 package supplies the reviewed binary plus its original manifest and notice sidecar.
 An existing output directory, file or symlink is always rejected.
 
+For a new release, build the standalone Server from the same source revision
+used for the desktop build. Run its package smoke checks, confirm its own
+`SHA256SUMS`, and record independent runtime verification before updating the
+`linux-x64.server` entry in
+[scripts/desktop/reviewed-assets.json](../../scripts/desktop/reviewed-assets.json):
+
+```sh
+git rev-parse HEAD
+(cd "$SERVER_PACKAGE" && sha256sum -c SHA256SUMS)
+sha256sum "$SERVER_PACKAGE/cwb-server" "$SERVER_PACKAGE/manifest.json" \
+  "$SERVER_PACKAGE/THIRD_PARTY_NOTICES.txt"
+```
+
+Record the three digests as `sha256`, `manifestSha256`, and `noticesSha256`, and
+identify the source revision and validation in `source`. Package the AppImage
+with that same Server directory, then compare the AppImage manifest's Server
+hash to the standalone binary. Electron, agent-browser and the AppImage tool
+and source archive pins follow their separate upstream review process.
+
 Five files are published: `CWB_Workbench-linux-x64.AppImage`, `README.txt`,
 `THIRD_PARTY_NOTICES.txt`, `SHA256SUMS` and `manifest.json`. Files appear without
 replacement; the manifest is the last completion marker. Failed publication rolls

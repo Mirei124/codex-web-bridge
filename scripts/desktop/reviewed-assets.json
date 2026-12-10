@@ -6,10 +6,10 @@
       "archiveUrl": "https://github.com/electron/electron/releases/download/v45.2.3/electron-v45.2.3-linux-x64.zip"
     },
     "server": {
-      "sha256": "0b5b0e5ea3e91257af48ad94b58647e7012005885442fd9ff87302d8e891741e",
-      "source": "independently verified Linux x64 cwb-server package; reviewed Node 24.22.3; Debian 12 non-root HTTP/SQLite/strict stop passed",
-      "manifestSha256": "9b360b9ef2847b848bcaf29a44089cea8dc00ccf4688bfa925670db881b59114",
-      "noticesSha256": "d3e88d910d6eba3bc1b16056b9a9412e06263c912005a212204988ec81ecba67"
+      "sha256": "436d4d3519e0a9611612efd7911c935243cf40b955fe3bc8ee62fec5b8ea6d7c",
+      "source": "Linux x64 cwb-server built from f3c3a7eeffd3af654e96cc5cd0f94503a8125afe with reviewed Node 24.22.3; S7 isolated package verification",
+      "manifestSha256": "3954380bd529ca43ed52d052be9dbd6cd27576c4b23272d4a6568b6d553f2895",
+      "noticesSha256": "870527262e758eeaa2bd355d6f8154f48c687a6b72237686b994660f719efe05"
     },
     "browser": {
       "version": "0.38.2",
