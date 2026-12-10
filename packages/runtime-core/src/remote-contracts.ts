@@ -50,6 +50,7 @@ export interface RemoteRuntime {
   cron?: "running" | "suspended";
 }
 export interface RemoteState {
+  sshPhase?: "connected" | "disconnected" | "unconfigured" | "unknown";
   review?: RemoteReview;
   candidateInstanceId?: string;
   hostId: string;
@@ -200,4 +201,35 @@ export interface RemoteEngineSourceListing {
   parent: string | null;
   entries: { name: string; path: string; kind: "directory" | "file" }[];
   cursor?: string;
+}
+
+export interface RemoteDeviceHistorySource {
+  hostId: string;
+  name: string;
+  removedAt?: string;
+}
+export interface RemoteDeviceHistoryRecord {
+  instanceId: string;
+  observedAt: string;
+  sequence: number;
+  projects: Array<{ id: string; name: string }>;
+  conversations: Array<{ id: string; title: string; projectId?: string }>;
+  truncated: boolean;
+}
+export interface RemoteStopPreview {
+  instanceId: string;
+  observedAt?: string;
+  execution?: {
+    running: number;
+    queued: number;
+    pausedQueued: number;
+    blocked: number;
+    requests: number;
+    unknown: number;
+  };
+  plans?: { enabled: number; paused: number; activeRuns: number; unknownRuns: number };
+}
+export interface RemoteStopReview {
+  operation?: RemoteOperation;
+  observation: "stopped" | "running" | "different-instance" | "unknown";
 }

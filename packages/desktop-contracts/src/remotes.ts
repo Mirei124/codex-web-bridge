@@ -34,6 +34,10 @@ import type {
   StoredExecution,
   StoredSteering,
   RemoteHostInput,
+  RemoteDeviceHistorySource,
+  RemoteDeviceHistoryRecord,
+  RemoteStopPreview,
+  RemoteStopReview,
   DirectRemoteConnection,
   RemoteHost,
   RemoteState,
@@ -277,8 +281,22 @@ export interface RemoteDesktopBridge {
     input: RemoteHostInput,
   ): Promise<{ previewId: string; fingerprint: string; expiresAt: string; changed?: boolean }>;
   confirmRemoteHost(input: { previewId: string; fingerprint: string; password?: string }): Promise<RemoteHost>;
-  connectRemoteHost(input: { hostId: string; password?: string; apiOrigin?: string }): Promise<RemoteState>;
+  connectRemoteHost(input: {
+    hostId: string;
+    password?: string;
+    apiOrigin?: string;
+    confirmInstanceId?: string;
+  }): Promise<RemoteState>;
   disconnectRemoteHost(hostId: string): Promise<RemoteState>;
+  remoteDeviceHistory(input: { hostId?: string; instanceId?: string }): Promise<{
+    sources: RemoteDeviceHistorySource[];
+    records: RemoteDeviceHistoryRecord[];
+    operations?: RemoteOperation[];
+    mutations?: RemoteMutation[];
+  }>;
+  removeRemoteRegistration(hostId: string): Promise<{ removed: true }>;
+  previewRemoteStop(input: RemoteTarget): Promise<RemoteStopPreview>;
+  reviewRemoteStop(input: RemoteTarget & { operationId: string; password?: string }): Promise<RemoteStopReview>;
   remoteHostState(hostId: string): Promise<RemoteState>;
   remoteHostOperations(hostId: string): Promise<RemoteOperation[]>;
   startRemoteHost(input: {

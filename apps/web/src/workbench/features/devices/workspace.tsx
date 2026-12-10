@@ -180,6 +180,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
       <form role="search" className="remote-navigation-filters" onSubmit={(event) => event.preventDefault()}>
         <p>
           {deviceLabel} · {connected ? "当前执行设备" : "未连接，以下为此前读取的快照"}
+          {!connected && workspace.observedAt && ` · 更新于 ${new Date(workspace.observedAt).toLocaleString()}`}
         </p>
         <label htmlFor={`${workspaceId}-search`}>查找此设备的会话</label>
         <SemiInput

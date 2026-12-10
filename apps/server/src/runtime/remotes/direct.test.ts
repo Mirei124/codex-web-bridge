@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { buildRuntimeApi } from "../api.js";
 import { RuntimeService } from "../service.js";
+import { RemoteHostService } from "./service.js";
 import { RemoteHostStore } from "./store.js";
 
 it("registers only a verified Worker and revokes failed revalidation before another business operation", async () => {
@@ -43,6 +44,19 @@ it("registers only a verified Worker and revokes failed revalidation before anot
         body: JSON.stringify({ hostId, ...input }),
       });
     const inventory = async () => (await fetch(primary.origin + "/remote-hosts", { headers })).json();
+    await first.service.projects.create({
+      requestId: "known-project-request",
+      id: "known-project",
+      name: "Known Worker project",
+      cwd: first.directory,
+    });
+    first.service.createConversation({
+      id: "known-conversation",
+      agentId: "first",
+      title: "Known Worker conversation",
+      cwd: first.directory,
+      projectId: "known-project",
+    });
     const oldId = first.service.instanceId;
     const read = (instanceId: string) =>
       fetch(primary.origin + `/remote-hosts/${hostId}/runtime/snapshot?instanceId=${instanceId}`, { headers });
@@ -94,6 +108,34 @@ it("registers only a verified Worker and revokes failed revalidation before anot
       ).ok,
     ).toBe(true);
     expect((await read(second.service.instanceId)).status).toBe(409);
+    expect(
+      (await fetch(second.origin + "/connection/identity", { headers: { authorization: `Bearer ${second.token}` } }))
+        .ok,
+    ).toBe(true);
+    const removed = await fetch(primary.origin + `/remote-hosts/${hostId}/registration`, {
+      method: "DELETE",
+      headers: { authorization: headers.authorization },
+    });
+    expect(await removed.json()).toEqual({ removed: true });
+    expect(await inventory()).toEqual([]);
+    const reopened = new RemoteHostService(join(primary.directory, "remotes"));
+    expect(reopened.list()).toEqual([]);
+    expect(reopened.history(hostId, oldId)).toMatchObject({
+      sources: [{ hostId, removedAt: expect.any(String) }],
+      records: [
+        {
+          instanceId: oldId,
+          observedAt: expect.any(String),
+          projects: [{ id: "known-project", name: "Known Worker project" }],
+          conversations: [{ id: "known-conversation", title: "Known Worker conversation", projectId: "known-project" }],
+        },
+      ],
+    });
+    expect(reopened.history(hostId, second.service.instanceId).records).toMatchObject([
+      { instanceId: second.service.instanceId },
+    ]);
+    expect((await pause(false)).status).toBe(404);
+    expect((await register({ apiOrigin: second.origin, token: second.token })).status).toBe(409);
     expect(
       (await fetch(second.origin + "/connection/identity", { headers: { authorization: `Bearer ${second.token}` } }))
         .ok,

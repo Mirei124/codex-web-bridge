@@ -124,8 +124,30 @@ export function remoteConfirmInput(value: unknown) {
     ...(input.password !== undefined ? { password: password(input.password) } : {}),
   };
 }
+export function remoteHistoryInput(value: unknown) {
+  const input = object(value, ["hostId", "instanceId"]);
+  if (input.instanceId !== undefined && input.hostId === undefined)
+    throw new InvalidRemoteInput("指定历史实例时必须提供已登记设备。");
+  return {
+    ...(input.hostId !== undefined ? { hostId: uuid(input.hostId) } : {}),
+    ...(input.instanceId !== undefined ? { instanceId: uuid(input.instanceId) } : {}),
+  };
+}
+export function remoteStopInput(value: unknown) {
+  const input = object(value, ["hostId", "instanceId"]);
+  return { hostId: uuid(input.hostId), instanceId: uuid(input.instanceId) };
+}
+export function remoteStopReviewInput(value: unknown) {
+  const input = object(value, ["hostId", "instanceId", "operationId", "password"]);
+  return {
+    hostId: uuid(input.hostId),
+    instanceId: uuid(input.instanceId),
+    operationId: uuid(input.operationId),
+    ...(input.password !== undefined ? { password: password(input.password) } : {}),
+  };
+}
 export function remoteConnectionInput(value: unknown) {
-  const input = object(value, ["hostId", "password", "apiOrigin"]);
+  const input = object(value, ["hostId", "password", "apiOrigin", "confirmInstanceId"]);
   let apiOrigin: string | undefined;
   if (input.apiOrigin !== undefined) {
     try {
@@ -137,6 +159,7 @@ export function remoteConnectionInput(value: unknown) {
   return {
     hostId: uuid(input.hostId),
     ...(apiOrigin ? { apiOrigin } : {}),
+    ...(input.confirmInstanceId !== undefined ? { confirmInstanceId: uuid(input.confirmInstanceId) } : {}),
     ...(input.password !== undefined ? { password: password(input.password) } : {}),
   };
 }

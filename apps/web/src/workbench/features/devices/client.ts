@@ -318,7 +318,7 @@ export class DevicesClient {
     await this.inventory();
     return state;
   }
-  async connect(hostId: string, password?: string, apiOrigin?: string) {
+  async connect(hostId: string, password?: string, apiOrigin?: string, confirmInstanceId?: string) {
     const owner = this.sources.captureOwner(),
       generation = (this.value.connections[hostId] ?? 0) + 1;
     let observed = this.sources.remoteEpoch(hostId);
@@ -336,6 +336,7 @@ export class DevicesClient {
         hostId,
         ...(password ? { password } : {}),
         ...(apiOrigin ? { apiOrigin } : {}),
+        ...(confirmInstanceId ? { confirmInstanceId } : {}),
       });
     });
     check();

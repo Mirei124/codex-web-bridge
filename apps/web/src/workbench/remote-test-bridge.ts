@@ -233,6 +233,10 @@ export function remoteTestBridge() {
     disconnectRemoteHost: vi.fn<RemoteDesktopBridge["disconnectRemoteHost"]>(async () => {
       throw new Error("Remote fixture not configured");
     }),
+    remoteDeviceHistory: vi.fn<RemoteDesktopBridge["remoteDeviceHistory"]>(async () => ({ sources: [], records: [] })),
+    removeRemoteRegistration: vi.fn<RemoteDesktopBridge["removeRemoteRegistration"]>(),
+    previewRemoteStop: vi.fn<RemoteDesktopBridge["previewRemoteStop"]>(),
+    reviewRemoteStop: vi.fn<RemoteDesktopBridge["reviewRemoteStop"]>(),
     remoteHostState: vi.fn<RemoteDesktopBridge["remoteHostState"]>(async () => {
       throw new Error("Remote fixture not configured");
     }),

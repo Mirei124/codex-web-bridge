@@ -8,6 +8,7 @@ import {
   validHost,
   validOperation,
   record,
+  uuid,
   type RemoteHost,
   type RemoteOperation,
 } from "./types.js";
@@ -17,12 +18,14 @@ interface Document {
   operations: RemoteOperation[];
   runtimeOperations?: RemoteMutation[];
   reviews?: RemoteReview[];
+  removed?: Record<string, string>;
+  boundInstances?: Record<string, string>;
 }
 function valid(value: unknown): value is Document {
   return (
     record(value) &&
     Object.keys(value).every((key) =>
-      ["hosts", "operations", "version", "runtimeOperations", "reviews"].includes(key),
+      ["hosts", "operations", "version", "runtimeOperations", "reviews", "removed", "boundInstances"].includes(key),
     ) &&
     (value.reviews === undefined ||
       (Array.isArray(value.reviews) &&
@@ -33,6 +36,16 @@ function valid(value: unknown): value is Document {
     value.version === 1 &&
     Array.isArray(value.hosts) &&
     value.hosts.every(validHost) &&
+    [value.removed, value.boundInstances].every(
+      (data, index) =>
+        data === undefined ||
+        (record(data) &&
+          Object.entries(data).every(
+            ([id, entry]) =>
+              (value.hosts as RemoteHost[]).some((host) => host.id === id) &&
+              (index === 1 ? uuid(entry) : typeof entry === "string" && Number.isFinite(Date.parse(entry))),
+          )),
+    ) &&
     new Set(value.hosts.map((host) => host.id)).size === value.hosts.length &&
     Array.isArray(value.operations) &&
     value.operations.every(validOperation) &&
@@ -97,7 +110,33 @@ export class RemoteHostStore {
     return loaded;
   }
   hosts() {
-    return this.load().document.hosts;
+    const { hosts, removed } = this.load().document;
+    return hosts.filter(({ id }) => !removed?.[id]);
+  }
+  historySources() {
+    const { hosts, removed } = this.load().document;
+    return hosts.map(({ id, name }) => ({ hostId: id, name, ...(removed?.[id] ? { removedAt: removed[id] } : {}) }));
+  }
+  remove(id: string) {
+    const { document, hash } = this.load();
+    if (document.removed?.[id]) return;
+    this.host(id);
+    (document.removed ??= {})[id] = new Date().toISOString();
+    this.file.save(document, hash);
+  }
+  isRemoved(id: string) {
+    return !!this.load().document.removed?.[id];
+  }
+  boundInstance(id: string) {
+    this.host(id);
+    return this.load().document.boundInstances?.[id];
+  }
+  bindInstance(id: string, instanceId: string) {
+    this.host(id);
+    const { document, hash } = this.load();
+    if (document.boundInstances?.[id] === instanceId) return;
+    (document.boundInstances ??= {})[id] = instanceId;
+    this.file.save(document, hash);
   }
   host(id: string) {
     const host = this.hosts().find((host) => host.id === id);
@@ -108,6 +147,7 @@ export class RemoteHostStore {
     const { document, hash } = this.load(),
       existing = document.hosts.find((value) => value.id === host.id);
     if (existing) {
+      if (document.removed?.[host.id]) throw new RemoteError("设备已解除登记，请使用新的登记 ID。", 409);
       if (!isDeepStrictEqual(existing, host)) throw new RemoteError("主机 ID 已登记了不同配置。", 409);
       return existing;
     }
@@ -119,6 +159,7 @@ export class RemoteHostStore {
   saveDirect(host: DirectRemoteHost) {
     const { document, hash } = this.load();
     const index = document.hosts.findIndex((value) => value.id === host.id);
+    if (document.removed?.[host.id]) throw new RemoteError("设备已解除登记，请使用新的登记 ID。", 409);
     if (!validHost(host) || (index !== -1 && document.hosts[index]?.kind !== "direct"))
       throw new RemoteError("设备配置与已登记设备不一致。", 409);
     if (index < 0) document.hosts.push(host);
@@ -138,6 +179,18 @@ export class RemoteHostStore {
     document.hosts[index] = next;
     this.file.save(document, hash);
     return next;
+  }
+  historyMutations(hostId: string, instanceId?: string) {
+    return (this.load().document.runtimeOperations ?? []).filter(
+      (item) => item.hostId === hostId && (!instanceId || item.instanceId === instanceId),
+    );
+  }
+  historyOperations(hostId: string, instanceId?: string) {
+    return this.load().document.operations.filter(
+      (item) =>
+        item.hostId === hostId &&
+        (!instanceId || item.instanceId === instanceId || item.runtime?.instanceId === instanceId),
+    );
   }
   operations(hostId: string) {
     this.host(hostId);

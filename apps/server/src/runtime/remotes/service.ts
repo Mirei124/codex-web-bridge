@@ -1,5 +1,12 @@
+import { RemoteDeviceHistory } from "./device-history.js";
 import { isDeepStrictEqual } from "node:util";
-import type { DirectRemoteHost, RemoteHost, SshRemoteHost } from "@cwb/runtime-core";
+import type {
+  DirectRemoteHost,
+  RemoteHost,
+  SshRemoteHost,
+  RemoteStopPreview,
+  RemoteStopReview,
+} from "@cwb/runtime-core";
 import { nativeGroupSteering, sameGroupSteering } from "../groups/interactions.js";
 import { groupOutboxReply } from "./group-outbox-reply.js";
 import { isKnowledgeHistoryRequest, isKnowledgeHistoryRead } from "@cwb/runtime-core";
@@ -92,6 +99,7 @@ import {
 interface Session {
   hostId: string;
   ssh?: SshConnection;
+  sshAuthenticated?: boolean;
   runtime?: RemoteRuntime;
   apiOrigin: string;
   token?: string;
@@ -119,6 +127,7 @@ interface RemoteOptions {
 /** Server-side only: public state never includes SSH credentials, bearer tokens. */
 export class RemoteHostService {
   readonly store: RemoteHostStore;
+  private readonly deviceHistory: RemoteDeviceHistory;
   readonly conversationImages = new RemoteConversationImages((hostId, instanceId, path, transform, method, body) =>
     this.readRuntime(hostId, instanceId, path, transform, method, body, "file"),
   );
@@ -155,6 +164,7 @@ export class RemoteHostService {
     private readonly options: RemoteOptions = {},
   ) {
     this.store = new RemoteHostStore(directory);
+    this.deviceHistory = new RemoteDeviceHistory(join(directory, "history"));
     this.conversationOptions = new RemoteConversationOptions({
       store: this.store,
       read: (hostId, instanceId, path, transform) =>
@@ -367,11 +377,124 @@ export class RemoteHostService {
     return this.store.hosts();
   }
   state(hostId: string): RemoteState {
-    this.store.host(hostId);
+    const host = this.store.host(hostId);
     const review = this.store.pendingReview(hostId);
+    const current = this.states.get(hostId);
+    const ssh = host.kind === "direct" ? host.ssh : host;
+    const sshPhase = !ssh
+      ? "unconfigured"
+      : this.sessions.get(hostId)?.sshAuthenticated
+        ? "connected"
+        : (current?.sshPhase ?? "disconnected");
     return structuredClone({
-      ...(this.states.get(hostId) ?? { hostId, phase: "disconnected" }),
+      ...(current ?? { hostId, phase: "disconnected" }),
+      sshPhase,
       ...(review ? { review } : {}),
+    });
+  }
+  history(hostId?: string, instanceId?: string) {
+    const sources = this.store.historySources();
+    if (!hostId) return { sources: sources.filter((source) => source.removedAt), records: [] };
+    const source = sources.find((item) => item.hostId === hostId);
+    if (!source) throw new RemoteError("设备没有历史来源。", 404);
+    return {
+      sources: [source],
+      records: this.deviceHistory.list(hostId, instanceId),
+      operations: this.store.historyOperations(hostId, instanceId),
+      mutations: this.store.historyMutations(hostId, instanceId),
+    };
+  }
+  remove(id: string) {
+    this.assertOpen();
+    return this.run(id, false, async () => {
+      if (this.store.isRemoved(id)) return { removed: true as const };
+      const registration = this.store.host(id);
+      const ssh = registration.kind === "direct" ? registration.ssh : registration;
+      this.store.remove(id);
+      if (ssh?.authentication === "password") {
+        const key = this.passwordKey(ssh);
+        const shared = this.store.hosts().some((host) => {
+          const configuration = host.kind === "direct" ? host.ssh : host;
+          return configuration?.authentication === "password" && this.passwordKey(configuration) === key;
+        });
+        if (!shared) this.sshPasswords.delete(key);
+      }
+      try {
+        await this.closeSession(id, true);
+      } finally {
+        this.owned.delete(id);
+        this.states.delete(id);
+      }
+      return { removed: true as const };
+    });
+  }
+  async previewStop(hostId: string, instanceId: string): Promise<RemoteStopPreview> {
+    this.store.host(hostId);
+    const runtime = this.states.get(hostId)?.runtime;
+    if (!runtime || runtime.instanceId !== instanceId)
+      throw new RemoteError("停止预览的目标实例已变化，请先核对。", 409);
+    const result: RemoteStopPreview = { instanceId };
+    try {
+      const { snapshot } = await this.runtimeSnapshot(hostId, instanceId);
+      const items = Array.isArray(snapshot.executions) ? snapshot.executions : [];
+      const paused = new Set(
+        Array.isArray(snapshot.agents)
+          ? snapshot.agents.filter((agent) => record(agent) && agent.manuallyPaused === true).map((agent) => agent.id)
+          : [],
+      );
+      result.execution = {
+        pausedQueued: items.filter((item) => record(item) && item.status === "queued" && paused.has(item.agentId))
+          .length,
+        blocked: items.filter((item) => record(item) && item.status === "configuration-blocked").length,
+        requests: Array.isArray(snapshot.pending) ? snapshot.pending.length : 0,
+        running: items.filter((item) => record(item) && ["running", "retrying"].includes(String(item.status))).length,
+        queued: items.filter((item) => record(item) && item.status === "queued").length,
+        unknown: items.filter((item) => record(item) && item.status === "unknown").length,
+      };
+      result.observedAt = new Date().toISOString();
+    } catch {
+      // Without a verified live snapshot, counts remain unknown.
+    }
+    try {
+      const cron = await this.runtimeCronSnapshot(hostId, instanceId);
+      result.plans = {
+        enabled: cron.plans.filter((plan) => plan.enabled).length,
+        paused: cron.plans.filter((plan) => !plan.enabled).length,
+        activeRuns: cron.runs.filter((run) => ["pending", "dispatching", "active"].includes(run.state)).length,
+        unknownRuns: cron.runs.filter((run) => run.state === "unknown").length,
+      };
+      result.observedAt ??= new Date().toISOString();
+    } catch {
+      // The independent plan read can be unavailable without a verified business connection.
+    }
+    return result;
+  }
+  reviewStop(hostId: string, operationId: string, instanceId: string, password?: string): Promise<RemoteStopReview> {
+    const registration = this.store.host(hostId);
+    const host = registration.kind === "direct" ? registration.ssh : registration;
+    if (!host) throw new RemoteError("当前设备没有 SSH 管理登记。", 409);
+    return this.run(hostId, true, async () => {
+      const operation = this.store.operations(hostId).find((item) => item.operationId === operationId);
+      if (operation && (operation.type !== "stop" || operation.instanceId !== instanceId))
+        throw new RemoteError("停止回执不属于原实例。", 409);
+      if (operation?.state === "accepted") return { operation, observation: "stopped" };
+      try {
+        const session = this.sessions.get(hostId);
+        const probe = session?.ssh ? session : this.makeSession(host, password);
+        try {
+          if (probe !== session) await probe.ssh!.connect();
+          const checked = await this.cli(probe, host, "status");
+          if (checked.runtime && checked.runtime.instanceId !== instanceId)
+            return { operation, observation: "different-instance" };
+          if (checked.ok && checked.runtime?.phase === "ready") return { operation, observation: "running" };
+          if (checked.ok && checked.runtime?.phase === "stopped") return { operation, observation: "stopped" };
+        } finally {
+          if (probe !== session) await probe.ssh?.disconnect().catch(() => probe.ssh?.destroyTransport());
+        }
+      } catch {
+        // Absent or inaccessible status never confirms the original stop.
+      }
+      return { operation, observation: "unknown" };
     });
   }
   operations(hostId: string) {
@@ -499,6 +622,14 @@ export class RemoteHostService {
     };
     session.unsubscribe = ssh.onDisconnect(() => {
       if (this.sessions.get(host.id) !== session) return;
+      if (session.instanceBound && session.token && this.states.get(host.id)?.phase === "connected") {
+        session.ssh = undefined;
+        session.sshAuthenticated = false;
+        session.password = undefined;
+        session.unsubscribe();
+        this.setState(host.id, { ...this.states.get(host.id)!, sshPhase: "unknown" });
+        return;
+      }
       this.sessions.delete(host.id);
       this.clearSelections(host.id, session.generation);
       session.token = undefined;
@@ -514,7 +645,7 @@ export class RemoteHostService {
     });
     return session;
   }
-  private async closeSession(id: string) {
+  private async closeSession(id: string, removed = false) {
     const session = this.sessions.get(id);
     if (!session) return;
     session.unsubscribe();
@@ -525,6 +656,11 @@ export class RemoteHostService {
     try {
       await session.ssh?.disconnect();
     } catch {
+      if (removed) {
+        session.ssh?.destroyTransport();
+        this.sessions.delete(id);
+        return;
+      }
       this.setState(id, { phase: "unknown", runtime: session.runtime, error: "无法确认 SSH 传输已释放。" });
       throw new RemoteError("SSH 传输释放未确认，请重新核对。", 502);
     }
@@ -538,6 +674,7 @@ export class RemoteHostService {
     this.sessions.set(host.id, session);
     try {
       await session.ssh!.connect();
+      session.sshAuthenticated = true;
       this.rememberPassword(host, password);
       return session;
     } catch {
@@ -685,11 +822,20 @@ export class RemoteHostService {
     session.instanceBound = value.instanceId === session.runtime?.instanceId;
     if ((value.instanceId !== undefined || !session.ssh) && !session.instanceBound)
       throw new RemoteError("远端 HTTP 与托管实例身份不一致。", 409);
-    return redact(value, secrets);
+    const sanitized = redact(value, secrets);
+    if (session.instanceBound && value.healthy && !value.closing) {
+      try {
+        this.deviceHistory.observe(session.hostId, session.runtime!.instanceId, sanitized);
+      } catch {
+        // A local history write must not take the live Worker offline.
+      }
+    }
+    return sanitized;
   }
   connectDirect(input: unknown) {
     if (!record(input) || !uuid(input.hostId)) throw new RemoteError("设备登记 ID 无效。", 400);
     const { hostId, name, token, confirmInstanceId } = input;
+    if (this.store.isRemoved(hostId)) throw new RemoteError("设备已解除登记，请使用新的登记 ID。", 409);
     return this.run(hostId, false, async () => {
       const stored = this.store.hosts().find(({ id }) => id === hostId);
       if (stored && stored.kind !== "direct") throw new RemoteError("设备登记与此次连接不一致。", 409);
@@ -772,13 +918,14 @@ export class RemoteHostService {
       }
     });
   }
-  connect(id: string, password?: string, apiOrigin?: string) {
+  connect(id: string, password?: string, apiOrigin?: string, confirmInstanceId?: string) {
     const registration = this.store.host(id);
     const host = registration.kind === "direct" ? registration.ssh : registration;
     if (!host) throw new RemoteError("请输入当前 Worker 的业务连接凭据。", 400);
     return this.run(id, true, async () => {
       await this.closeSession(id);
       this.setState(id, { phase: "connecting" });
+      let candidateInstanceId: string | undefined;
       try {
         const session = await this.session(host, password),
           result = await this.cli(session, host, "status");
@@ -793,8 +940,16 @@ export class RemoteHostService {
           throw new RemoteError("远端服务尚未就绪，请先核对其状态。", 409);
         if (registration.kind === "direct" && result.runtime.instanceId !== registration.instanceId)
           throw new RemoteError("SSH 实例与已登记 Worker 不一致，请先在业务连接中核对更换。", 409);
+        const expected = registration.kind === "direct" ? registration.instanceId : this.store.boundInstance(id);
+        if (
+          registration.kind !== "direct" &&
+          ((confirmInstanceId && result.runtime.instanceId !== confirmInstanceId) ||
+            (expected && expected !== result.runtime.instanceId && !confirmInstanceId))
+        ) {
+          candidateInstanceId = result.runtime.instanceId;
+          throw new RemoteError("发现另一个 Worker 实例，请明确核对后重新绑定。", 409);
+        }
         session.runtime = result.runtime;
-        if (registration.kind !== "direct") this.owned.set(id, { runtime: result.runtime, unconfirmedStart: false });
         const command = this.remoteCommand(host, [
           "service",
           "credential-read",
@@ -867,12 +1022,22 @@ export class RemoteHostService {
           throw new RemoteError("连接期间远端实例已变化，请重新核对。", 409);
         if (apiOrigin && session.apiOrigin !== (host.businessOrigin ?? host.apiOrigin))
           this.store.saveSsh({ ...host, businessOrigin: session.apiOrigin });
+        if (registration.kind !== "direct") {
+          this.store.bindInstance(id, result.runtime.instanceId);
+          this.owned.set(id, { runtime: result.runtime, unconfirmedStart: false });
+        }
         return this.setState(id, { phase: "connected", runtime: result.runtime, checkedAt: new Date().toISOString() });
       } catch (error) {
-        await this.closeSession(id).catch(() => {});
+        const verified = this.sessions.get(id);
+        if (verified?.ssh && verified.runtime) {
+          verified.token = undefined;
+          verified.secrets = [];
+          verified.instanceBound = false;
+        } else await this.closeSession(id).catch(() => {});
         this.setState(id, {
           phase: "unknown",
-          runtime: this.owned.get(id)?.runtime,
+          runtime: verified?.runtime ?? this.owned.get(id)?.runtime,
+          candidateInstanceId,
           error: error instanceof RemoteError ? error.message : "远端连接未完成，请核对 SSH、服务状态和业务地址。",
         });
         throw error instanceof RemoteError ? error : new RemoteError("远端连接结果未确认，请重新核对。", 502);
@@ -993,6 +1158,7 @@ export class RemoteHostService {
           this.owned.set(id, { runtime: result.runtime, unconfirmedStart: false });
           if (registration.kind === "direct")
             this.store.saveDirect({ ...registration, instanceId: result.runtime.instanceId });
+          else this.store.bindInstance(id, result.runtime.instanceId);
           this.setState(id, { phase: "disconnected", runtime: result.runtime, checkedAt: new Date().toISOString() });
         } else {
           if (!result.runtime || result.runtime.instanceId !== input.instanceId || result.runtime.phase !== "stopped")

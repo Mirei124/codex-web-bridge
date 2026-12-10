@@ -105,3 +105,5 @@ B5 独立验收进展：Dashboard 实际鼠标拖动功能栏 50→180→50，�
 规格 20、59 的已有 Worker 直连登记、地址重验和项目设备选择已通过 Electron 双服务验收。SSH 安装流程另行验收。[实施与验证](2026-12-10-worker-registration.md)
 
 规格 20、59 的 Linux SSH 安装、复用已有 Worker、为业务登记后配 SSH 和地址纠错已通过 Electron、隔离 OpenSSH 与正式 Linux Worker 包验证。[实施与验证](2026-12-10-worker-ssh.md)
+
+规格 20、59 的离线索引、停止预览与核对、解除登记及原实例历史已通过 Linux Electron 与 Worker 主流程验收。[实施与验证](2026-12-10-worker-lifecycle.md)

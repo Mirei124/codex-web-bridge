@@ -151,6 +151,29 @@ export function registerRemoteApi(
     return remotes.connectDirect(request.body);
   });
   app.get("/remote-hosts", async () => remotes.list());
+  app.get("/remote-host-history", async (request) => {
+    const input = body(request.query, ["hostId", "instanceId"]);
+    if (
+      (input.hostId !== undefined && !uuid(input.hostId)) ||
+      (input.instanceId !== undefined && (!uuid(input.instanceId) || !uuid(input.hostId)))
+    )
+      throw new RemoteError("设备历史来源无效。", 400);
+    return remotes.history(input.hostId as string | undefined, input.instanceId as string | undefined);
+  });
+  app.delete<{ Params: { id: string } }>("/remote-hosts/:id/registration", { schema: { params } }, (request) => {
+    body(request.body, []);
+    return remotes.remove(request.params.id);
+  });
+  app.get<{ Params: { id: string } }>("/remote-hosts/:id/stop-preview", { schema: { params } }, (request) => {
+    const input = body(request.query, ["instanceId"]);
+    if (!uuid(input.instanceId)) throw new RemoteError("停止预览实例无效。", 400);
+    return remotes.previewStop(request.params.id, input.instanceId);
+  });
+  app.post<{ Params: { id: string } }>("/remote-hosts/:id/stop-review", { schema: { params } }, (request) => {
+    const input = body(request.body, ["instanceId", "operationId", "password"]);
+    if (!uuid(input.instanceId) || !uuid(input.operationId)) throw new RemoteError("停止回执来源无效。", 400);
+    return remotes.reviewStop(request.params.id, input.operationId, input.instanceId, password(input.password));
+  });
   app.post<{ Body: unknown }>("/remote-hosts/preview", async (request) => remotes.preview(request.body));
   app.post<{ Body: unknown }>("/remote-hosts/confirm", async (request) => {
     const input = body(request.body, ["previewId", "fingerprint", "password"]);
@@ -171,10 +194,17 @@ export function registerRemoteApi(
     "/remote-hosts/:id/connect",
     { schema: { params } },
     async (request) => {
-      const input = body(request.body, ["password", "apiOrigin"]);
+      const input = body(request.body, ["password", "apiOrigin", "confirmInstanceId"]);
       if (input.apiOrigin !== undefined && !directOrigin(input.apiOrigin))
         throw new RemoteError("业务地址必须为 HTTP 或 HTTPS origin。", 400);
-      return remotes.connect(request.params.id, password(input.password), input.apiOrigin as string | undefined);
+      if (input.confirmInstanceId !== undefined && !uuid(input.confirmInstanceId))
+        throw new RemoteError("确认实例无效。", 400);
+      return remotes.connect(
+        request.params.id,
+        password(input.password),
+        input.apiOrigin as string | undefined,
+        input.confirmInstanceId as string | undefined,
+      );
     },
   );
   app.post<{ Params: { id: string }; Body: unknown }>(

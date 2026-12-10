@@ -539,3 +539,33 @@ it("does not launch child inventory or writable device flows with an unknown pri
   expect(bridge.remoteHosts).not.toHaveBeenCalled();
   expect(client.sources.ownerAvailable).toBe(false);
 });
+
+it("previews an exact Worker stop and reads a lost receipt without dispatching another stop", async () => {
+  const { bridge, client } = fixture();
+  bridge.previewRemoteStop.mockResolvedValue({
+    instanceId: target.instanceId,
+    observedAt: new Date().toISOString(),
+    execution: { running: 1, queued: 3, pausedQueued: 2, blocked: 2, requests: 1, unknown: 1 },
+    plans: { enabled: 1, paused: 0, activeRuns: 1, unknownRuns: 2 },
+  });
+  bridge.stopRemoteHost.mockRejectedValue(Error("lost response"));
+  bridge.reviewRemoteStop.mockResolvedValue({ observation: "unknown" });
+  render(
+    <DevicesPage client={client} active desktop={{ status: "ready", instanceId: "test-runtime" }} onLocal={() => {}} />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /工作设备/ }));
+  const preview = screen.getByRole("button", { name: "确认停止此远端实例" });
+  await waitFor(() => expect(preview).toBeEnabled());
+  fireEvent.click(preview);
+  const before = await screen.findByRole("dialog");
+  expect(within(before).getByText(/配置待处理 2/)).toBeVisible();
+  expect(within(before).getByText(/结果待核对 2/)).toBeVisible();
+  expect(bridge.stopRemoteHost).not.toHaveBeenCalled();
+  fireEvent.click(within(before).getByRole("button", { name: "确认停止" }));
+  const review = await screen.findByRole("button", { name: "只读核对" });
+  fireEvent.click(review);
+  await waitFor(() => expect(bridge.reviewRemoteStop).toHaveBeenCalledTimes(1));
+  const sent = bridge.stopRemoteHost.mock.calls[0]![0];
+  expect(bridge.reviewRemoteStop).toHaveBeenCalledWith({ ...target, operationId: sent.operationId });
+  expect(bridge.stopRemoteHost).toHaveBeenCalledTimes(1);
+});

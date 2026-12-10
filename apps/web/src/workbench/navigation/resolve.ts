@@ -32,12 +32,23 @@ export async function resolveRoute(
   if (route.kind === "groups" && route.groupId && !(await bridge.groups()).some((group) => group.id === route.groupId))
     return undefined;
   if (route.kind === "devices" && route.hostId) {
-    if (!(await bridge.remoteHosts()).some((host) => host.id === route.hostId)) return undefined;
+    if (!(await bridge.remoteHosts()).some((host) => host.id === route.hostId)) {
+      const known = await bridge
+        .remoteDeviceHistory({ hostId: route.hostId, instanceId: route.remoteInstanceId })
+        .catch((error: unknown) => {
+          if ((error as { statusCode?: number } | undefined)?.statusCode === 404) return undefined;
+          throw error;
+        });
+      return known?.sources.some((source) => source.hostId === route.hostId && source.removedAt) ? route : undefined;
+    }
     if (route.remoteConversationId || route.remoteAgentId || route.remoteProjectId || route.remoteInstanceId) {
       const remote = await bridge.remoteHostState(route.hostId);
       // A disconnected device requires explicit connection, never an implicit connect to resolve a URL.
       if (remote.phase === "connected" && remote.runtime) {
-        if (route.remoteInstanceId && route.remoteInstanceId !== remote.runtime.instanceId) return undefined;
+        if (route.remoteInstanceId && route.remoteInstanceId !== remote.runtime.instanceId) {
+          const known = await bridge.remoteDeviceHistory({ hostId: route.hostId, instanceId: route.remoteInstanceId });
+          return known.records.some((record) => record.instanceId === route.remoteInstanceId) ? route : undefined;
+        }
         const result = await bridge.remoteSnapshot({ hostId: route.hostId, instanceId: remote.runtime.instanceId });
         if (route.remoteProjectId && !result.snapshot.projects?.some((project) => project.id === route.remoteProjectId))
           return undefined;

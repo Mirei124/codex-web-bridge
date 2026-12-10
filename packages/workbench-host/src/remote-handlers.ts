@@ -11,6 +11,9 @@ import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { WorkbenchApiClient as RuntimeHost } from "./api-client.js";
 import {
   remoteHostId,
+  remoteHistoryInput,
+  remoteStopInput,
+  remoteStopReviewInput,
   remoteBootstrapInput,
   remoteBootstrapProbeInput,
   remotePreviewInput,
@@ -270,6 +273,10 @@ export function registerRemoteHandlers(
   });
   handle("workbench:connect-remote-host", (value) => host.connectRemoteHost(remoteConnectionInput(value)));
   handle("workbench:disconnect-remote-host", (value) => host.disconnectRemoteHost(remoteHostId(value)));
+  handle("workbench:remote-device-history", (value) => host.remoteDeviceHistory(remoteHistoryInput(value)));
+  handle("workbench:remove-remote-registration", (value) => host.removeRemoteRegistration(remoteHostId(value)));
+  handle("workbench:preview-remote-stop", (value) => host.previewRemoteStop(remoteStopInput(value)));
+  handle("workbench:review-remote-stop", (value) => host.reviewRemoteStop(remoteStopReviewInput(value)));
   handle("workbench:remote-host-state", (value) => host.remoteHostState(remoteHostId(value)));
   handle("workbench:remote-host-operations", (value) => host.remoteHostOperations(remoteHostId(value)));
   handle("workbench:start-remote-host", (value) => host.startRemoteHost(remoteLifecycleInput(value)));

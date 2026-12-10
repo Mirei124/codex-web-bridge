@@ -1,3 +1,5 @@
+import { DeviceHistory } from "./devices/device-history";
+import { DeviceLifecycleDialog, type DeviceDecision } from "./devices/lifecycle-dialog";
 import type { RemoteHost, ServerInstallReceipt } from "@cwb/runtime-core";
 import type { AgentDetailLeaveRef } from "./agent-detail-leave";
 import type { ExecutionPreferencesSources } from "./execution-preferences/sources";
@@ -5,7 +7,7 @@ import { useWorkbenchClients } from "../clients-context";
 import { ServerInstallPage, type WorkerInstallSettings } from "./devices/install-page";
 import { randomId } from "../random-id";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { DesktopState } from "@cwb/desktop-contracts";
+import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Input } from "../components/ui/input";
@@ -24,6 +26,7 @@ const phases = {
   unknown: "需要核对",
   stopped: "已停止",
 };
+const sshPhases = { connected: "已连接", disconnected: "未连接", unconfigured: "未配置", unknown: "待核对" };
 const outcomes = { sending: "正在提交", accepted: "已确认", rejected: "未接受", unknown: "结果未确认" };
 export function DevicesPage({
   client,
@@ -67,6 +70,26 @@ export function DevicesPage({
   };
 }) {
   const viewGeneration = useRef(0);
+  const releaseCover = useRef<() => void>(undefined);
+  const [sources, setSources] = useState<Awaited<ReturnType<DesktopBridge["remoteDeviceHistory"]>>["sources"]>([]);
+  const [history, setHistory] = useState<Awaited<ReturnType<DesktopBridge["remoteDeviceHistory"]>>>();
+  const [decision, setDecision] = useState<DeviceDecision>();
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const closeDecision = () => {
+    releaseCover.current?.();
+    releaseCover.current = undefined;
+    setDecision(undefined);
+  };
+  const showDecision = async (value: DeviceDecision, current: () => boolean) => {
+    const release = await preparePresentation?.();
+    if (!current()) {
+      release?.();
+      return;
+    }
+    releaseCover.current?.();
+    releaseCover.current = release;
+    setDecision(value);
+  };
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [selected, setSelected] = useState<string>();
   const [installing, setInstalling] = useState(false);
@@ -85,6 +108,7 @@ export function DevicesPage({
   const host = state.hosts.find((value) => value.id === selected);
   const ssh = host?.kind === "direct" ? host.ssh : host;
   const remote = selected ? state.states[selected] : undefined;
+  const archived = sources.find((source) => source.hostId === selected && source.removedAt);
   const workspace = selected ? state.workspaces[selected] : undefined;
   const connected =
     remote?.phase === "connected" && !!remote.runtime && workspace?.target.instanceId === remote.runtime.instanceId;
@@ -118,7 +142,34 @@ export function DevicesPage({
     if (active && online && client.sources.ownerAvailable) void client.inventory();
   }, [client, active, online, desktop.instanceId, desktop.serviceOnline]);
   useEffect(() => {
-    if (!active || !online || !selected || !client.sources.ownerAvailable) return;
+    if (!active || !online || !client.sources.ownerAvailable) return;
+    let live = true;
+    void client.bridge
+      .remoteDeviceHistory({})
+      .then((value) => {
+        if (live) setSources(value.sources);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [active, online, client, desktop.instanceId]);
+  useEffect(() => {
+    setHistory((prior) => (prior?.sources[0]?.hostId === selected ? prior : undefined));
+    if (!active || !online || !selected) return;
+    let live = true;
+    void client.bridge
+      .remoteDeviceHistory({ hostId: selected, instanceId: requested?.instanceId })
+      .then((value) => {
+        if (live) setHistory(value);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [active, online, selected, requested?.instanceId, remote?.phase, desktop.instanceId, client]);
+  useEffect(() => {
+    if (!active || !online || !selected || archived || !client.sources.ownerAvailable) return;
     let live = true;
     void client
       .inspect(selected)
@@ -158,7 +209,7 @@ export function DevicesPage({
     return () => {
       live = false;
     };
-  }, [client, selected, active, online, requested, desktop.instanceId, desktop.serviceOnline]);
+  }, [client, selected, active, online, requested, archived, desktop.instanceId, desktop.serviceOnline]);
   useEffect(() => {
     if (!active || !workspaceOpen || !connected || !workspace || paused || !writable) return;
     let live = true;
@@ -181,11 +232,20 @@ export function DevicesPage({
   useEffect(() => {
     viewGeneration.current++;
     if (!active) setPassword("");
-  }, [active]);
+  }, [active, selected, desktop.instanceId]);
+  useEffect(() => {
+    closeDecision();
+    return () => releaseCover.current?.();
+  }, [active, desktop.instanceId, selected]);
+  useEffect(() => {
+    setSources([]);
+    setHistory(undefined);
+  }, [desktop.instanceId]);
   const allowLeave = () => !workspaceOpen || (leaveRegistration?.current?.() ?? true);
   const choose = (id: string) => {
     if (!allowLeave()) return;
     viewGeneration.current++;
+    closeDecision();
     setSelected(id);
     onSelectHost?.(id);
     setRegister(false);
@@ -213,30 +273,87 @@ export function DevicesPage({
       if (selected) await client.inspect(selected).catch(() => {});
     }
   };
-  const lifecycle = async (type: "start" | "stop", current: () => boolean) => {
+  const lifecycle = async (current: () => boolean, instanceId?: string) => {
     if (!host) return;
     const operationId = randomId();
-    const result = await client.run(host.id, () =>
-      type === "start"
-        ? client.bridge.startRemoteHost({
-            hostId: host.id,
+    const review = instanceId ? { kind: "review" as const, hostId: host.id, instanceId, operationId } : undefined;
+    const input = { hostId: host.id, operationId, expectedRevision: host.revision, ...(password ? { password } : {}) };
+    try {
+      const result = await client.run(host.id, () =>
+        instanceId ? client.bridge.stopRemoteHost({ ...input, instanceId }) : client.bridge.startRemoteHost(input),
+      );
+      client.setState(result.state);
+      if (review && ["unknown", "sending"].includes(result.operation.state)) {
+        if (current()) setDecision(review);
+        await client.inspect(host.id).catch(() => {});
+        return;
+      }
+      if (result.operation.state !== "accepted")
+        throw Object.assign(Error(result.operation.error ?? "生命周期操作被拒绝。"), { statusCode: 409 });
+      if (current()) {
+        closeDecision();
+        setNotice(instanceId ? "已确认远端服务停止。" : "远端已启动。请点击连接工作区。");
+      }
+      await client.inspect(host.id).catch(() => {});
+    } catch (failure) {
+      if (!review || knownRejection(failure)) throw failure;
+      if (current()) setDecision(review);
+      await client.inspect(host.id).catch(() => {});
+    }
+  };
+  const verifySsh = async (current: () => boolean, confirmInstanceId?: string) => {
+    if (!host || !ssh) return;
+    setReadingWorkspace(true);
+    try {
+      const result = await client.connect(
+        host.id,
+        password || undefined,
+        businessDraft?.hostId === host.id ? businessDraft.address : (ssh.businessOrigin ?? ssh.apiOrigin),
+        confirmInstanceId,
+      );
+      await client.inventory();
+      if (!current()) return;
+      setPassword("");
+      if (result.phase === "connected") setWorkspaceOpen(true);
+      else setNotice("已核对设备状态，服务尚未运行。连接不会自动启动服务。");
+    } finally {
+      if (current()) setReadingWorkspace(false);
+    }
+  };
+  const decide = () => {
+    if (!decision || decisionBusy) return;
+    setDecisionBusy(true);
+    void act(async (current) => {
+      if (decision.kind === "stop") await lifecycle(current, decision.preview.instanceId);
+      if (decision.kind === "review") {
+        const { hostId, instanceId, operationId } = decision;
+        const result = await client.run(hostId, () =>
+          client.bridge.reviewRemoteStop({
+            hostId,
+            instanceId,
             operationId,
-            expectedRevision: host.revision,
-            ...(password ? { password } : {}),
-          })
-        : client.bridge.stopRemoteHost({
-            hostId: host.id,
-            operationId,
-            expectedRevision: host.revision,
-            instanceId: remote!.runtime!.instanceId,
             ...(password ? { password } : {}),
           }),
-    );
-    client.setState(result.state);
-    await client.inspect(host.id);
-    if (result.operation.state !== "accepted")
-      throw new Error(result.operation.error ?? "生命周期操作尚未确认，请只读核对。");
-    if (current()) setNotice(type === "start" ? "远端已启动。请点击连接工作区。" : "已确认远端服务停止。");
+        );
+        if (current()) setDecision({ ...decision, result });
+      }
+      if (decision.kind === "remove") {
+        const hostId = decision.hostId;
+        await client.run(hostId, () => client.bridge.removeRemoteRegistration(hostId));
+        client.setState({ hostId, phase: "disconnected" });
+        await client.inventory();
+        const [index, prior] = await Promise.all([
+          client.bridge.remoteDeviceHistory({}),
+          client.bridge.remoteDeviceHistory({ hostId }),
+        ]);
+        if (current()) {
+          setSources(index.sources);
+          setWorkspaceOpen(false);
+          setHistory(prior);
+          closeDecision();
+        }
+      }
+    }).finally(() => setDecisionBusy(false));
   };
   return (
     <section className="devices-page" hidden={!active} aria-labelledby="devices-heading">
@@ -328,6 +445,11 @@ export function DevicesPage({
               </span>
             </Button>
           ))}
+          {sources.map((source) => (
+            <Button type="button" key={source.hostId} variant="ghost" onClick={() => choose(source.hostId)}>
+              {source.name} · 已解除登记
+            </Button>
+          ))}
         </aside>
         <div className="device-detail">
           {state.error && (
@@ -335,7 +457,7 @@ export function DevicesPage({
               {state.error}
             </p>
           )}
-          {error && (
+          {error && !decision && (
             <p role="alert" className="form-error">
               {error}
             </p>
@@ -377,6 +499,8 @@ export function DevicesPage({
               attaching={attaching}
               onCancel={() => setRegister(false)}
             />
+          ) : archived ? (
+            <DeviceHistory history={history} instanceId={requested?.instanceId} />
           ) : host ? (
             <>
               <header className="device-summary">
@@ -384,7 +508,10 @@ export function DevicesPage({
                   <h2>{host.name}</h2>
                   <p>{host.kind === "direct" ? host.apiOrigin : `${host.username}@${host.hostname}:${host.port}`}</p>
                 </div>
-                <Badge variant="outline">{phases[remote?.phase ?? "disconnected"]}</Badge>
+                <Badge variant="outline">业务 · {phases[remote?.phase ?? "disconnected"]}</Badge>
+                <Badge variant="outline">
+                  SSH · {sshPhases[remote?.sshPhase ?? (ssh ? "disconnected" : "unconfigured")]}
+                </Badge>
                 <Button
                   type="button"
                   variant="outline"
@@ -423,7 +550,7 @@ export function DevicesPage({
                   {readingWorkspace ? "正在读取工作区…" : workspaceOpen ? "设备连接与记录" : "打开远端工作区"}
                 </Button>
               </header>
-              {!workspaceOpen && remote?.phase === "connected" && remote.runtime && (
+              {!workspaceOpen && !readingWorkspace && remote?.phase === "connected" && remote.runtime && (
                 <EnginePrograms
                   key={`${host.id}:${remote.runtime.instanceId}`}
                   bridge={client.bridge}
@@ -448,6 +575,22 @@ export function DevicesPage({
                   {host.kind === "direct" && !host.ssh ? "配置 SSH 管理" : "重新核对 SSH 管理"}
                 </Button>
               )}
+              {!workspaceOpen && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!writable || busy}
+                  onClick={() =>
+                    void act((current) => showDecision({ kind: "remove", hostId: host.id, name: host.name }, current))
+                  }
+                >
+                  解除设备登记
+                </Button>
+              )}
+              {!workspaceOpen &&
+                (remote?.phase !== "connected" || !!requested?.instanceId || (history?.records.length ?? 0) > 1) && (
+                  <DeviceHistory history={history} instanceId={requested?.instanceId} />
+                )}
               {!workspaceOpen && host.kind === "direct" && (
                 <DirectWorkerForm
                   key={host.id}
@@ -537,32 +680,27 @@ export function DevicesPage({
                         )
                       }
                       variant="outline"
-                      onClick={() => void act((current) => lifecycle("start", current))}
+                      onClick={() => void act((current) => lifecycle(current))}
                     >
                       显式启动远端
                     </Button>
                     <Button
                       type="button"
                       disabled={!online || busy}
-                      onClick={() =>
-                        void act(async (current) => {
-                          const result = await client.connect(
-                            host.id,
-                            password || undefined,
-                            businessDraft?.hostId === host.id
-                              ? businessDraft.address
-                              : (ssh.businessOrigin ?? ssh.apiOrigin),
-                          );
-                          await client.inventory();
-                          if (!current()) return;
-                          setPassword("");
-                          if (result.phase === "connected") setWorkspaceOpen(true);
-                          else setNotice("已核对设备状态，服务尚未运行。连接不会自动启动服务。");
-                        })
-                      }
+                      onClick={() => void act((current) => verifySsh(current))}
                     >
                       连接并核对
                     </Button>
+                    {host.kind !== "direct" && remote?.candidateInstanceId && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!online || busy}
+                        onClick={() => void act((current) => verifySsh(current, remote.candidateInstanceId))}
+                      >
+                        确认重新绑定实例 {remote.candidateInstanceId}
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant="outline"
@@ -582,7 +720,29 @@ export function DevicesPage({
                       type="button"
                       variant="outline"
                       disabled={!online || busy || !remote?.runtime?.instanceId}
-                      onClick={() => void act((current) => lifecycle("stop", current))}
+                      onClick={() =>
+                        void act(async (current) => {
+                          const instanceId = remote!.runtime!.instanceId;
+                          const pending = state.operations[host.id]?.find(
+                            (item) =>
+                              item.type === "stop" &&
+                              item.instanceId === instanceId &&
+                              ["sending", "unknown"].includes(item.state),
+                          );
+                          if (pending) {
+                            await showDecision(
+                              { kind: "review", hostId: host.id, instanceId, operationId: pending.operationId },
+                              current,
+                            );
+                            return;
+                          }
+                          const preview = await client.run(host.id, () =>
+                            client.bridge.previewRemoteStop({ hostId: host.id, instanceId }),
+                          );
+                          if (preview.instanceId !== instanceId) throw Error("停止预览不属于原实例。");
+                          await showDecision({ kind: "stop", hostId: host.id, preview }, current);
+                        })
+                      }
                     >
                       确认停止此远端实例
                     </Button>
@@ -597,6 +757,27 @@ export function DevicesPage({
                         </strong>
                         <small>{new Date(value.createdAt).toLocaleString()}</small>
                         {value.error && <p>{value.error}</p>}
+                        {value.type === "stop" && value.instanceId && ["sending", "unknown"].includes(value.state) && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                              void act((current) =>
+                                showDecision(
+                                  {
+                                    kind: "review",
+                                    hostId: host.id,
+                                    instanceId: value.instanceId!,
+                                    operationId: value.operationId,
+                                  },
+                                  current,
+                                ),
+                              )
+                            }
+                          >
+                            核对原停止请求
+                          </Button>
+                        )}
                       </div>
                     ))}
                     <h3>远端操作记录</h3>
@@ -651,7 +832,11 @@ export function DevicesPage({
             </div>
           )}
           {Object.entries(state.workspaces)
-            .filter(([hostId, value]) => !value.overviewOnly || selected === hostId)
+            .filter(
+              ([hostId, value]) =>
+                !sources.some((source) => source.hostId === hostId && source.removedAt) &&
+                (!value.overviewOnly || selected === hostId),
+            )
             .map(([hostId, value]) => (
               <div
                 className="remote-workspace-shell"
@@ -683,6 +868,15 @@ export function DevicesPage({
             ))}
         </div>
       </div>
+      {decision && (
+        <DeviceLifecycleDialog
+          decision={decision}
+          busy={decisionBusy}
+          error={error}
+          onClose={closeDecision}
+          onConfirm={decide}
+        />
+      )}
     </section>
   );
 }

@@ -51,6 +51,7 @@ async function setup(single = false) {
     role: "worker" as string | undefined,
     apiOrigin: host.apiOrigin as string | undefined,
     stoppedStatus: undefined as Record<string, unknown> | undefined,
+    loseSsh: undefined as (() => void) | undefined,
     commands: [] as string[][],
     programs: [] as string[],
     hold: undefined as ReturnType<typeof deferred<void>> | undefined,
@@ -66,6 +67,9 @@ async function setup(single = false) {
     }
     async connect() {
       context.connectCalls++;
+      context.loseSsh = () => {
+        for (const listener of this.listeners) listener();
+      };
     }
     async disconnect() {}
     destroyTransport() {}
@@ -241,6 +245,8 @@ it("never replays an unknown stop, even after a later stopped status observation
     input = { operationId, expectedRevision: 1, instanceId: started.operation.runtime!.instanceId };
   expect((await manager.lifecycle(host.id, "stop", input)).operation.state).toBe("unknown");
   expect((await manager.lifecycle(host.id, "stop", input)).operation.state).toBe("unknown");
+  const reviewed = await manager.reviewStop(host.id, operationId, input.instanceId);
+  expect(reviewed).toMatchObject({ operation: { operationId, state: "unknown" }, observation: "unknown" });
   expect(context.stopCalls).toBe(1);
   expect((await manager.connect(host.id, "fixture-password")).phase).toBe("stopped");
   expect(manager.operations(host.id).find((op) => op.operationId === operationId)?.state).toBe("unknown");
@@ -468,7 +474,7 @@ it("requires a Worker business identity despite valid SSH status, revalidates wi
   );
   const corrected = "http://corrected.example.test";
   await expect(manager.connect(host.id, "test-memory-secret", corrected)).rejects.toMatchObject({ statusCode: 409 });
-  expect(manager.state(host.id).phase).toBe("unknown");
+  expect(manager.state(host.id)).toMatchObject({ phase: "unknown", sshPhase: "connected" });
   role = "worker";
   await expect(manager.connect(host.id, undefined, corrected)).resolves.toMatchObject({ phase: "connected" });
   expect(manager.store.host(host.id)).toMatchObject({ apiOrigin: host.apiOrigin, businessOrigin: corrected });
@@ -500,4 +506,57 @@ it("requires a Worker business identity despite valid SSH status, revalidates wi
     manager.lifecycle(directId, "stop", { operationId: randomUUID(), expectedRevision: 1, instanceId: original }),
   ).rejects.toMatchObject({ statusCode: 409 });
   expect(context.stopCalls).toBe(0);
+});
+
+it("pins a managed Worker across reconnects and accepts only the explicitly confirmed new instance", async () => {
+  const { host, manager, context, root } = await setup();
+  const original = randomUUID(),
+    replacement = randomUUID();
+  context.current = original;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      Response.json(
+        url.endsWith("/connection/identity")
+          ? { protocolVersion: 1, role: "worker", instanceId: context.current }
+          : {
+              instanceId: context.current,
+              healthy: true,
+              closing: false,
+              sequence: 0,
+              agents: [],
+              engines: [],
+              projects: [],
+              conversations: [],
+              executions: [],
+              pending: [],
+              steering: [],
+            },
+      ),
+    ),
+  );
+  expect(await manager.connect(host.id, "fixture-password", host.apiOrigin)).toMatchObject({
+    phase: "connected",
+    sshPhase: "connected",
+    runtime: { instanceId: original },
+  });
+  expect(new RemoteHostStore(root).boundInstance(host.id)).toBe(original);
+  context.current = replacement;
+  const credentialsBefore = context.commands.filter((command) => command.includes("credential-read")).length;
+  await expect(manager.connect(host.id, undefined, host.apiOrigin)).rejects.toMatchObject({ statusCode: 409 });
+  expect(manager.state(host.id)).toMatchObject({ phase: "unknown", candidateInstanceId: replacement });
+  expect(context.commands.filter((command) => command.includes("credential-read"))).toHaveLength(credentialsBefore);
+  await expect(manager.connect(host.id, undefined, host.apiOrigin, randomUUID())).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  expect(new RemoteHostStore(root).boundInstance(host.id)).toBe(original);
+  expect(await manager.connect(host.id, undefined, host.apiOrigin, replacement)).toMatchObject({
+    phase: "connected",
+    runtime: { instanceId: replacement },
+  });
+  expect(new RemoteHostStore(root).boundInstance(host.id)).toBe(replacement);
+  await expect(manager.runtimeSnapshot(host.id, original)).rejects.toMatchObject({ statusCode: 409 });
+  context.loseSsh?.();
+  expect(manager.state(host.id)).toMatchObject({ phase: "connected", sshPhase: "unknown" });
+  expect(await manager.runtimeSnapshot(host.id, replacement)).toMatchObject({ instanceId: replacement });
 });

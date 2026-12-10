@@ -382,6 +382,32 @@ export abstract class WorkbenchApiClient extends CronApiClient {
   ): ReturnType<DesktopBridge["confirmRemoteHost"]> {
     return this.call("POST", "/remote-hosts/confirm", input);
   }
+  remoteDeviceHistory(
+    input: Parameters<DesktopBridge["remoteDeviceHistory"]>[0],
+  ): ReturnType<DesktopBridge["remoteDeviceHistory"]> {
+    const query = new URLSearchParams();
+    if (input.hostId) query.set("hostId", input.hostId);
+    if (input.instanceId) query.set("instanceId", input.instanceId);
+    return this.call("GET", "/remote-host-history" + (query.size ? "?" + query : ""));
+  }
+  removeRemoteRegistration(hostId: string): ReturnType<DesktopBridge["removeRemoteRegistration"]> {
+    return this.call("DELETE", `/remote-hosts/${encodeURIComponent(hostId)}/registration`);
+  }
+  previewRemoteStop({
+    hostId,
+    instanceId,
+  }: Parameters<DesktopBridge["previewRemoteStop"]>[0]): ReturnType<DesktopBridge["previewRemoteStop"]> {
+    return this.call(
+      "GET",
+      `/remote-hosts/${encodeURIComponent(hostId)}/stop-preview?instanceId=${encodeURIComponent(instanceId)}`,
+    );
+  }
+  reviewRemoteStop({
+    hostId,
+    ...input
+  }: Parameters<DesktopBridge["reviewRemoteStop"]>[0]): ReturnType<DesktopBridge["reviewRemoteStop"]> {
+    return this.call("POST", `/remote-hosts/${encodeURIComponent(hostId)}/stop-review`, input);
+  }
   remoteHostState(hostId: string): ReturnType<DesktopBridge["remoteHostState"]> {
     return this.call("GET", `/remote-hosts/${encodeURIComponent(hostId)}/state`);
   }
