@@ -5,8 +5,8 @@ import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Conversation, ConversationTitleInput } from "@cwb/runtime-core";
 import { knownRejection } from "../engine-configurations/client";
 import { errorMessage } from "../../client";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../../components/ui/label";
 interface TitleDraft {
   conversation: Conversation;
@@ -145,8 +145,9 @@ export function RenameConversation({
   if (!d)
     return (
       <Button
-        type="button"
-        variant="ghost"
+        htmlType="button"
+        theme="borderless"
+        type="tertiary"
         aria-label="修改名称"
         title="修改名称"
         disabled={!ready}
@@ -173,7 +174,7 @@ export function RenameConversation({
         maxLength={120}
         required
         readOnly={d.unknown}
-        onChange={(event) => client.change(conversation.id, event.target.value)}
+        onChange={(nextValue) => client.change(conversation.id, nextValue)}
       />
       {d.error && (
         <p className="form-error" role="alert">
@@ -187,12 +188,13 @@ export function RenameConversation({
         </p>
       )}
       <div className="form-actions">
-        <Button type="submit" disabled={!ready || d.busy || d.unknown}>
+        <Button htmlType="submit" disabled={!ready || d.busy || d.unknown}>
           保存名称
         </Button>
         <Button
-          type="button"
-          variant="outline"
+          htmlType="button"
+          theme="outline"
+          type="tertiary"
           disabled={!ready || d.busy}
           onClick={() => void client.read(conversation.id)}
         >
@@ -200,8 +202,9 @@ export function RenameConversation({
         </Button>
         {d.latest && (
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={d.busy || !d.checked}
             onClick={() => client.adopt(conversation.id)}
           >
@@ -209,8 +212,9 @@ export function RenameConversation({
           </Button>
         )}
         <Button
-          type="button"
-          variant="ghost"
+          htmlType="button"
+          theme="borderless"
+          type="tertiary"
           disabled={d.busy || d.unknown}
           onClick={() => client.close(conversation.id)}
         >

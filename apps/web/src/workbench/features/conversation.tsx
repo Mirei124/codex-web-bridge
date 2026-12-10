@@ -19,8 +19,8 @@ import { randomId } from "../random-id";
 import { useEffect, useRef, useState, useId, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, StoredExecution, StoredSteering, StoredPendingRequest } from "@cwb/runtime-core";
-import { Button } from "../components/ui/button";
-import { Textarea } from "../components/ui/textarea";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Textarea as NativeTextarea } from "../components/ui/textarea";
 import { Label } from "../components/ui/label";
 import { useAction } from "../use-workbench";
 
@@ -187,8 +187,9 @@ export function ConversationView({
         </div>
         <div className="conversation-header-actions">
           <Button
-            type="button"
-            variant="ghost"
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
             aria-label="在其他目录新建会话"
             disabled={!canStartInOtherDirectory || !onStartInOtherDirectory || directoryAction.busy}
             onClick={() => onStartInOtherDirectory && void directoryAction.run(onStartInOtherDirectory)}
@@ -247,9 +248,10 @@ export function ConversationView({
           <p>追加确认中断，请先核对记录，不要重复追加：{unconfirmedSteer.input}</p>
           <p>继续会话不会取消原生操作，也不表示追加成功；已记录的未知结果仍保留供核对。</p>
           <Button
-            type="button"
-            variant="outline"
-            size="sm"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
+            size="small"
             disabled={steerAction.busy}
             onClick={() => {
               const abandoned = unconfirmedSteer.input;
@@ -384,7 +386,7 @@ export function ConversationView({
         <Label className="composer-label" htmlFor={`${fieldId}-message`}>
           消息
         </Label>
-        <Textarea
+        <NativeTextarea
           ref={composer}
           id={`${fieldId}-message`}
           name="message"
@@ -439,9 +441,10 @@ export function ConversationView({
               <li key={path}>
                 <span>知识库 · {path}</span>
                 <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
+                  htmlType="button"
+                  size="small"
+                  theme="borderless"
+                  type="tertiary"
                   aria-label={`移除知识库引用 ${path}`}
                   onClick={() => knowledgeReferences.remove(path)}
                 >
@@ -489,8 +492,9 @@ export function ConversationView({
           </span>
           {target && canSteer && (
             <Button
-              type="button"
-              variant="outline"
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
               disabled={
                 submissionBlocked ||
                 !!unconfirmedSteer ||
@@ -560,7 +564,7 @@ export function ConversationView({
           )}
           {executionOptionsControl}
           <Button
-            type="submit"
+            htmlType="submit"
             disabled={
               submissionBlocked ||
               !!unconfirmedSteer ||

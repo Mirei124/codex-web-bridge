@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { WorkspaceTarget } from "@cwb/desktop-contracts";
 import type { GroupPathReference, GroupPathTarget, WorkspaceScope } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import type { GroupsClient } from "../groups-client";
 
 export interface GroupReferenceWorkspace {
@@ -57,7 +57,7 @@ export function GroupTreeReferenceChoice({
   return (
     <div className="path-reference-choice" role="group" aria-label="添加路径到群草稿">
       {!opened ? (
-        <Button type="button" variant="ghost" size="sm" onClick={() => setOpened(true)}>
+        <Button htmlType="button" theme="borderless" type="tertiary" size="small" onClick={() => setOpened(true)}>
           加入群草稿
         </Button>
       ) : (
@@ -86,8 +86,8 @@ export function GroupTreeReferenceChoice({
           )}
           {candidate && (
             <Button
-              type="button"
-              size="sm"
+              htmlType="button"
+              size="small"
               onClick={() => {
                 if (
                   !owner.current() ||
@@ -108,9 +108,10 @@ export function GroupTreeReferenceChoice({
             </Button>
           )}
           <Button
-            type="button"
-            size="sm"
-            variant="ghost"
+            htmlType="button"
+            size="small"
+            theme="borderless"
+            type="tertiary"
             onClick={() => {
               setOpened(false);
               setError(false);

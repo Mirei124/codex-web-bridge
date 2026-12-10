@@ -1,3 +1,5 @@
+import Radio from "@douyinfe/semi-ui/lib/es/radio";
+import Checkbox from "@douyinfe/semi-ui/lib/es/checkbox";
 import { randomId } from "../../random-id";
 import { useEffect, useRef, useState } from "react";
 import Button from "@douyinfe/semi-ui/lib/es/button";
@@ -129,17 +131,18 @@ export function ResourceEditor({
               {!draft.revision && (
                 <fieldset className="resource-transport">
                   <legend>传输方式</legend>
-                  {(["stdio", "http"] as const).map((value) => (
-                    <label key={value}>
-                      <input
-                        type="radio"
-                        name="mcp-transport"
-                        checked={draft.transport === value}
-                        onChange={() => client.create("mcp", value)}
-                      />
-                      {value === "stdio" ? "执行设备进程（stdio）" : "HTTP 服务"}
-                    </label>
-                  ))}
+                  <Radio.Group
+                    name="mcp-transport"
+                    aria-label="传输方式"
+                    value={draft.transport}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (value === "stdio" || value === "http") client.create("mcp", value);
+                    }}
+                  >
+                    <Radio value="stdio">执行设备进程（stdio）</Radio>
+                    <Radio value="http">HTTP 服务</Radio>
+                  </Radio.Group>
                 </fieldset>
               )}
               {draft.transport === "stdio" ? (
@@ -160,14 +163,12 @@ export function ResourceEditor({
                   <fieldset className="resource-arguments">
                     <legend>参数</legend>
                     {draft.revision && (
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={draft.replaceArgs}
-                          onChange={(event) => patch({ replaceArgs: event.target.checked })}
-                        />
+                      <Checkbox
+                        checked={draft.replaceArgs}
+                        onChange={(event) => patch({ replaceArgs: event.target.checked })}
+                      >
                         替换全部已保存参数
-                      </label>
+                      </Checkbox>
                     )}
                     <p className="muted">
                       每项是一个独立参数，支持多行脚本。
@@ -425,14 +426,12 @@ function PrivateMap({
           )}
           <div className="resource-map-actions">
             {row.existing && row.intent !== "remove" && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={row.intent === "set"}
-                  onChange={(event) => update(row.id, { intent: event.target.checked ? "set" : "keep", value: "" })}
-                />
+              <Checkbox
+                checked={row.intent === "set"}
+                onChange={(event) => update(row.id, { intent: event.target.checked ? "set" : "keep", value: "" })}
+              >
                 替换值
-              </label>
+              </Checkbox>
             )}
             <Button
               htmlType="button"

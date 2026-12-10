@@ -1,10 +1,11 @@
+import Checkbox from "@douyinfe/semi-ui/lib/es/checkbox";
 import { BootstrapProbe } from "./bootstrap-probe";
 import type { RemoteBootstrapResult } from "@cwb/runtime-core";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { ServerInstallClient, InstallDraft } from "./install-client";
 import type { ServerInstallReceipt } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../../components/ui/label";
 const reasons = {
   "auth-or-connection": "SSH 认证或连接未完成，尚未开始上传。",
@@ -132,7 +133,7 @@ export function ServerInstallPage({
         value={d[key]}
         autoCapitalize="none"
         spellCheck={false}
-        onChange={(event) => client.edit({ [key]: key === "port" ? Number(event.target.value) : event.target.value })}
+        onChange={(nextValue) => client.edit({ [key]: key === "port" ? Number(nextValue) : nextValue })}
       />
     </div>
   );
@@ -158,7 +159,7 @@ export function ServerInstallPage({
           <div className="form-field">
             <Label htmlFor={`${prefix}-source`}>主 Server 包目录</Label>
             <Input id={`${prefix}-source`} name="sourcePath" value={d.sourcePath} readOnly required />
-            <Button type="button" onClick={() => void client.chooseSource()}>
+            <Button htmlType="button" onClick={() => void client.chooseSource()}>
               选择主 Server 包目录
             </Button>
           </div>
@@ -185,7 +186,7 @@ export function ServerInstallPage({
             <div className="form-field">
               <Label htmlFor={`${prefix}-identity`}>主 Server SSH 私钥</Label>
               <Input id={`${prefix}-identity`} value={d.identityFile} readOnly required />
-              <Button type="button" onClick={() => void client.chooseIdentity()}>
+              <Button htmlType="button" onClick={() => void client.chooseIdentity()}>
                 选择安装 SSH 私钥
               </Button>
             </div>
@@ -217,7 +218,7 @@ export function ServerInstallPage({
                   id={prefix + "-data"}
                   required
                   value={settings.dataDir}
-                  onChange={(e) => setSettings({ ...settings, dataDir: e.target.value })}
+                  onChange={(nextValue) => setSettings({ ...settings, dataDir: nextValue })}
                 />
               </div>
               <div className="form-field">
@@ -229,7 +230,7 @@ export function ServerInstallPage({
                   min={1}
                   max={65535}
                   value={settings.remotePort}
-                  onChange={(e) => setSettings({ ...settings, remotePort: Number(e.target.value) })}
+                  onChange={(nextValue) => setSettings({ ...settings, remotePort: Number(nextValue) })}
                 />
               </div>
               <div className="form-field">
@@ -239,14 +240,14 @@ export function ServerInstallPage({
                   required
                   type="url"
                   value={settings.apiOrigin}
-                  onChange={(e) => setSettings({ ...settings, apiOrigin: e.target.value })}
+                  onChange={(nextValue) => setSettings({ ...settings, apiOrigin: nextValue })}
                 />
               </div>
             </>
           )}
         </fieldset>
         <p>既有目标目录不会覆盖或复用。失败后保留目录供人工处理，不自动删除。当前只支持 Linux x64。</p>
-        <Button type="submit" disabled={!ready || locked || !!state.busy || probeBusy || needsProbe}>
+        <Button htmlType="submit" disabled={!ready || locked || !!state.busy || probeBusy || needsProbe}>
           {state.busy === "preview" ? "正在验证包与读取指纹…" : "预览安装与 SSH 指纹"}
         </Button>
       </form>
@@ -297,10 +298,9 @@ export function ServerInstallPage({
           </details>
           <fieldset disabled={!ready || !!state.busy}>
             <legend>显式确认安装写入</legend>
-            <label>
-              <input type="checkbox" checked={state.checked} onChange={(event) => client.check(event.target.checked)} />{" "}
+            <Checkbox checked={state.checked} onChange={(event) => client.check(event.target.checked === true)}>
               已核对指纹、来源和新目录，允许本次上传
-            </label>
+            </Checkbox>
             {d.authentication === "password" && (
               <div className="form-field">
                 <Label htmlFor={`${prefix}-password`}>本次安装 SSH 密码</Label>
@@ -310,12 +310,12 @@ export function ServerInstallPage({
                   type="password"
                   autoComplete="current-password"
                   value={password}
-                  onChange={(event) => setPassword(event.target.value)}
+                  onChange={(nextValue) => setPassword(nextValue)}
                   required={!onInstalled || !platform?.supported}
                 />
               </div>
             )}
-            <Button type="submit" disabled={!state.checked}>
+            <Button htmlType="submit" disabled={!state.checked}>
               确认上传五文件（不启动）
             </Button>
           </fieldset>
@@ -323,7 +323,7 @@ export function ServerInstallPage({
       )}
       {receipt && (receipt.state === "confirmed" || receipt.verification?.state === "matching") && onInstalled && (
         <Button
-          type="button"
+          htmlType="button"
           disabled={!ready}
           onClick={() =>
             onInstalled(
@@ -364,7 +364,7 @@ export function ServerInstallPage({
               原安装请求 <code>{state.selectedId}</code> 待核对；不会自动再次上传。
             </p>
           )}
-          <Button type="button" disabled={!ready || state.reading} onClick={() => void client.refresh()}>
+          <Button htmlType="button" disabled={!ready || state.reading} onClick={() => void client.refresh()}>
             读取原安装回执
           </Button>
           <form
@@ -385,13 +385,13 @@ export function ServerInstallPage({
                   type="password"
                   autoComplete="current-password"
                   value={inspectionPassword}
-                  onChange={(event) => setInspectionPassword(event.target.value)}
+                  onChange={(nextValue) => setInspectionPassword(nextValue)}
                   required
                 />
               </div>
             )}
             <Button
-              type="submit"
+              htmlType="submit"
               disabled={
                 !ready ||
                 !!state.busy ||
@@ -410,7 +410,7 @@ export function ServerInstallPage({
         <>
           <p>原操作可能仍在执行；结束编辑不撤销、不删除目标，也不会重发原请求。</p>
           <Button
-            type="button"
+            htmlType="button"
             disabled={!!state.busy}
             onClick={() => {
               client.finishEditing();
@@ -424,15 +424,16 @@ export function ServerInstallPage({
       )}
       <details>
         <summary>安装记录（{state.intents.length}）</summary>
-        <Button type="button" disabled={!ready} onClick={() => void client.loadRecords()}>
+        <Button htmlType="button" disabled={!ready} onClick={() => void client.loadRecords()}>
           刷新只读安装索引
         </Button>
         <ul>
           {state.intents.map((intent) => (
             <li key={intent.requestId}>
               <Button
-                type="button"
-                variant="ghost"
+                htmlType="button"
+                theme="borderless"
+                type="tertiary"
                 onClick={() => {
                   setInspectionPassword("");
                   client.select(intent.requestId);
@@ -444,12 +445,12 @@ export function ServerInstallPage({
           ))}
         </ul>
         {state.next && (
-          <Button type="button" disabled={!ready} onClick={() => void client.loadRecords(true)}>
+          <Button htmlType="button" disabled={!ready} onClick={() => void client.loadRecords(true)}>
             更多安装记录
           </Button>
         )}
       </details>
-      <Button type="button" variant="ghost" onClick={onClose}>
+      <Button htmlType="button" theme="borderless" type="tertiary" onClick={onClose}>
         返回设备管理
       </Button>
     </section>

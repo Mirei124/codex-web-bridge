@@ -1,3 +1,4 @@
+import Checkbox from "@douyinfe/semi-ui/lib/es/checkbox";
 import { useEffect, useId, useRef, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import {
@@ -6,8 +7,8 @@ import {
   type RemoteBootstrapChallenge,
   type RemoteBootstrapResult,
 } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 export function BootstrapProbe({
@@ -119,7 +120,13 @@ export function BootstrapProbe({
       <p className="field-hint">
         只需先填写 SSH 连接信息。确认指纹后读取有限 PATH 与常见目录，不运行候选程序，不安装、启动或登记设备。
       </p>
-      <Button type="button" variant="outline" disabled={!ready || busy} onClick={() => void preview()}>
+      <Button
+        htmlType="button"
+        theme="outline"
+        type="tertiary"
+        disabled={!ready || busy}
+        onClick={() => void preview()}
+      >
         {busy ? "正在核对…" : "获取探测 SSH 指纹"}
       </Button>
       {proof && proof.targetKey === key && (
@@ -128,16 +135,15 @@ export function BootstrapProbe({
           <p role="status">
             请核对本次探测的 SSH 指纹：<code>{proof.fingerprint}</code>
           </p>
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              name="bootstrapFingerprint"
-              checked={checked}
-              onChange={(event) => setChecked(event.target.checked)}
-              disabled={!ready || busy}
-            />
+          <Checkbox
+            className="checkbox-label"
+            name="bootstrapFingerprint"
+            checked={checked}
+            onChange={(event) => setChecked(event.target.checked === true)}
+            disabled={!ready || busy}
+          >
             已核对该指纹，允许本次探测
-          </label>
+          </Checkbox>
           {target.authentication === "password" && (
             <div className="field">
               <Label htmlFor={`${prefix}-password`}>本次探测 SSH 密码</Label>
@@ -151,13 +157,13 @@ export function BootstrapProbe({
                 autoComplete="current-password"
                 aria-describedby={`${prefix}-hint`}
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                onChange={(nextValue) => setPassword(nextValue)}
                 disabled={!ready || busy}
               />
             </div>
           )}
           <Button
-            type="button"
+            htmlType="button"
             disabled={!ready || busy || !checked || (target.authentication === "password" && !password)}
             onClick={() => void probe()}
           >

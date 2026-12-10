@@ -7,8 +7,8 @@ import type {
   EngineProgram,
   EngineConfigurationSummary,
 } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import { randomId } from "../../random-id";
@@ -116,14 +116,20 @@ export function EnginePrograms({
               value={paths[item.engine] ?? ""}
               placeholder={item.path}
               disabled={!ready || busy}
-              onChange={(event) => setPaths({ ...paths, [item.engine]: event.target.value })}
+              onChange={(nextValue) => setPaths({ ...paths, [item.engine]: nextValue })}
             />
           </div>
           <div className="form-actions">
-            <Button type="button" variant="outline" disabled={!ready || busy} onClick={() => void set(item.engine)}>
+            <Button
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
+              disabled={!ready || busy}
+              onClick={() => void set(item.engine)}
+            >
               重新检测
             </Button>
-            <Button type="submit" disabled={!ready || busy || !paths[item.engine]?.trim().startsWith("/")}>
+            <Button htmlType="submit" disabled={!ready || busy || !paths[item.engine]?.trim().startsWith("/")}>
               检测并使用此路径
             </Button>
           </div>
@@ -131,7 +137,13 @@ export function EnginePrograms({
       ))}
       <DeviceModelStatus bridge={bridge} ready={ready} target={target} checks={value?.modelChecks} />
       {error && (
-        <Button type="button" variant="ghost" disabled={!ready || busy} onClick={() => void run()}>
+        <Button
+          htmlType="button"
+          theme="borderless"
+          type="tertiary"
+          disabled={!ready || busy}
+          onClick={() => void run()}
+        >
           读取当前状态
         </Button>
       )}
@@ -190,7 +202,7 @@ function DeviceModelStatus({
       {error ? (
         <>
           <p role="alert">{error}</p>
-          <Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)}>
+          <Button htmlType="button" theme="outline" type="tertiary" onClick={() => setReload((value) => value + 1)}>
             重新读取配置
           </Button>
         </>
@@ -288,17 +300,27 @@ export function EngineModelVerification({
       {confirmationRevision === profile.revision ? (
         <>
           <p>使用已保存的模型与认证发送一次固定短消息，供应商可能计费。等待超过 20 秒时记录为结果未确认。</p>
-          <Button type="button" disabled={!ready || busy || hasRunning || !!unconfirmed} onClick={() => void submit()}>
+          <Button
+            htmlType="button"
+            disabled={!ready || busy || hasRunning || !!unconfirmed}
+            onClick={() => void submit()}
+          >
             确认发起真实测试
           </Button>
-          <Button type="button" variant="ghost" onClick={() => setConfirmationRevision(undefined)}>
+          <Button
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
+            onClick={() => setConfirmationRevision(undefined)}
+          >
             取消测试
           </Button>
         </>
       ) : (
         <Button
-          type="button"
-          variant="outline"
+          htmlType="button"
+          theme="outline"
+          type="tertiary"
           disabled={!ready || busy || !value || hasRunning || !!unconfirmed}
           onClick={() => setConfirmationRevision(profile.revision)}
         >
@@ -306,12 +328,18 @@ export function EngineModelVerification({
         </Button>
       )}
       {(error || unconfirmed || hasRunning) && (
-        <Button type="button" variant="ghost" disabled={!ready || busy} onClick={() => void refresh()}>
+        <Button
+          htmlType="button"
+          theme="borderless"
+          type="tertiary"
+          disabled={!ready || busy}
+          onClick={() => void refresh()}
+        >
           核对测试状态
         </Button>
       )}
       {!!unconfirmed && readMissing && (
-        <Button type="button" variant="ghost" onClick={() => updatePending()}>
+        <Button htmlType="button" theme="borderless" type="tertiary" onClick={() => updatePending()}>
           结束本次未确认核对
         </Button>
       )}

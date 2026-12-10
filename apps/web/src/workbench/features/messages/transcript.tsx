@@ -3,7 +3,7 @@ import type { ReadKnowledgeReference } from "../knowledge/conversation-reference
 import { type ReadConversationImage } from "../conversation-images/view";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ConversationReading, StoredExecution, StoredSteering } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { ConversationExchange } from "./exchange";
 import { useVisibleReply } from "./reply-visibility";
 import "./transcript.css";
@@ -157,7 +157,7 @@ export function ConversationTranscript({
         <div ref={content}>
           {start > 0 && (
             <div className="conversation-history-control">
-              <Button type="button" variant="outline" size="sm" onClick={loadEarlier}>
+              <Button htmlType="button" theme="outline" type="tertiary" size="small" onClick={loadEarlier}>
                 加载更早消息
               </Button>
             </div>
@@ -181,9 +181,10 @@ export function ConversationTranscript({
       {!following && (
         <div className="conversation-latest-control">
           <Button
-            type="button"
-            variant="outline"
-            size="sm"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
+            size="small"
             onClick={() => {
               position.current = undefined;
               setFollowing(true);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { GroupMember, GroupPathReference } from "@cwb/runtime-core";
-import { Button } from "../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { usePathMention } from "./path-references/mention";
 
 export function useGroupPathPicker(
@@ -110,7 +110,14 @@ export function GroupPathPicker({
         {members
           .filter((entry) => memberName(entry).toLocaleLowerCase().includes(term))
           .map((entry) => (
-            <Button key={entry.id} type="button" size="sm" variant="outline" onClick={() => mention(entry)}>
+            <Button
+              key={entry.id}
+              htmlType="button"
+              size="small"
+              theme="outline"
+              type="tertiary"
+              onClick={() => mention(entry)}
+            >
               @ {memberName(entry)}
             </Button>
           ))}
@@ -120,9 +127,10 @@ export function GroupPathPicker({
         {members.map((entry) => (
           <Button
             key={entry.id}
-            type="button"
-            size="sm"
-            variant="ghost"
+            htmlType="button"
+            size="small"
+            theme="borderless"
+            type="tertiary"
             aria-pressed={member?.id === entry.id}
             onClick={() => picker.choose(entry)}
           >
@@ -137,7 +145,14 @@ export function GroupPathPicker({
             {state.entries
               .filter((entry) => entry.memberId === member.id && entry.conversationId === member.conversationId)
               .map((entry) => (
-                <Button key={entry.path} type="button" size="sm" variant="outline" onClick={() => reference(entry)}>
+                <Button
+                  key={entry.path}
+                  htmlType="button"
+                  size="small"
+                  theme="outline"
+                  type="tertiary"
+                  onClick={() => reference(entry)}
+                >
                   {entry.kind === "directory" ? "目录" : "文件"} · {entry.path}
                 </Button>
               ))}
@@ -145,7 +160,7 @@ export function GroupPathPicker({
           </div>
         )}
       </div>
-      <Button type="button" size="sm" variant="ghost" onClick={close}>
+      <Button htmlType="button" size="small" theme="borderless" type="tertiary" onClick={close}>
         关闭候选
       </Button>
     </div>

@@ -2,8 +2,8 @@ import { randomId } from "../random-id";
 import { useState, useSyncExternalStore } from "react";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../components/ui/label";
 import { DirectoryPicker } from "./devices/directory-picker";
 import { knownRejection, type DevicesClient } from "./devices/client";
@@ -131,10 +131,21 @@ export function GroupRemoteMember({
               </option>
             ))}
           </select>
-          <Button type="button" variant="outline" disabled={!value.hostId} onClick={() => void inspect()}>
+          <Button
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
+            disabled={!value.hostId}
+            onClick={() => void inspect()}
+          >
             读取设备状态与 Agent
           </Button>
-          <Button type="button" variant="ghost" onClick={() => onDevices(value.hostId || undefined)}>
+          <Button
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
+            onClick={() => onDevices(value.hostId || undefined)}
+          >
             到设备页连接
           </Button>
           <Label htmlFor="group-remote-agent">远端 Agent</Label>
@@ -172,17 +183,17 @@ export function GroupRemoteMember({
             id="group-remote-alias"
             value={value.alias ?? ""}
             maxLength={100}
-            onChange={(event) => onChange({ ...value, alias: event.target.value })}
+            onChange={(nextValue) => onChange({ ...value, alias: nextValue })}
           />
           <Label htmlFor="group-remote-directory">远端工作目录</Label>
           <Input id="group-remote-directory" readOnly required value={value.selection?.path ?? ""} />
-          <Button type="button" variant="outline" disabled={!usable} onClick={() => setPicker(true)}>
+          <Button htmlType="button" theme="outline" type="tertiary" disabled={!usable} onClick={() => setPicker(true)}>
             选择远端目录
           </Button>
         </fieldset>
         {archived && <p role="status">所选 Agent 已归档，请改选其他 Agent。</p>}
         <Button
-          type="submit"
+          htmlType="submit"
           disabled={
             busy ||
             !!value.unknown ||
@@ -200,7 +211,7 @@ export function GroupRemoteMember({
         <div role="status">
           <p>添加结果未确认，保留原成员身份。先显式连接原设备，再只读核对；不会再次创建。</p>
           <Button
-            type="button"
+            htmlType="button"
             disabled={busy}
             onClick={() =>
               void run(async () => {
@@ -218,7 +229,7 @@ export function GroupRemoteMember({
           >
             核对原成员绑定
           </Button>
-          <Button type="button" variant="ghost" onClick={() => onDevices(value.hostId)}>
+          <Button htmlType="button" theme="borderless" type="tertiary" onClick={() => onDevices(value.hostId)}>
             到原设备检查连接
           </Button>
         </div>

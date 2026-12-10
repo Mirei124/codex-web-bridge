@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import type { PathReference } from "./paths";
 import "./references.css";
 
@@ -104,12 +104,19 @@ export function PathMentionResults({
       {state.error && <p role="status">无法读取当前会话的路径。</p>}
       {!state.loading && !state.error && !state.entries.length && <p role="status">没有找到匹配路径。</p>}
       {state.entries.map((entry) => (
-        <Button key={entry.path} type="button" size="sm" variant="outline" onClick={() => select(entry, match)}>
+        <Button
+          key={entry.path}
+          htmlType="button"
+          size="small"
+          theme="outline"
+          type="tertiary"
+          onClick={() => select(entry, match)}
+        >
           {entry.kind === "directory" ? "目录" : "文件"} · {entry.path}
         </Button>
       ))}
       {state.partial && <p role="status">仅显示部分结果，可以输入更具体的名称。</p>}
-      <Button type="button" size="sm" variant="ghost" onClick={cancel}>
+      <Button htmlType="button" size="small" theme="borderless" type="tertiary" onClick={cancel}>
         取消路径查找
       </Button>
     </div>
@@ -132,9 +139,10 @@ export function PathReferenceBlocks({
             {kind === "directory" ? "目录" : "文件"} · {path}
           </span>
           <Button
-            type="button"
-            size="sm"
-            variant="ghost"
+            htmlType="button"
+            size="small"
+            theme="borderless"
+            type="tertiary"
             aria-label={`移除路径引用 ${path}`}
             onClick={() => remove(path)}
           >

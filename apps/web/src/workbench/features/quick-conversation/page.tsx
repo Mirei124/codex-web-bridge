@@ -7,9 +7,9 @@ import { errorMessage } from "../../client";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { WorkbenchPreferences } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { QuickDirectoryControl } from "./directory-control";
-import { Textarea } from "../../components/ui/textarea";
+import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
 import { Label } from "../../components/ui/label";
 import { QuickConversationClient, type QuickCreated } from "./client";
 export function QuickConversation({
@@ -96,8 +96,9 @@ export function QuickConversation({
         <div role="alert" className="form-error">
           {bindingError}
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!ready}
             onClick={() => setBindingRead((value) => value + 1)}
           >
@@ -154,7 +155,7 @@ export function QuickConversation({
             autoFocus
             value={draft.text}
             maxLength={1_000_000}
-            onChange={(event) => client.change(draftKey, { text: event.target.value })}
+            onChange={(nextValue) => client.change(draftKey, { text: nextValue })}
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229)
                 return;
@@ -209,7 +210,7 @@ export function QuickConversation({
         {archived && (
           <div role="status" className="connection-banner">
             {agent.name ?? agent.id} · 已归档。草稿仍可编辑，发送前请选择其他 Agent 或恢复此 Agent。
-            <Button type="button" variant="outline" onClick={() => onConfigure(agent.id)}>
+            <Button htmlType="button" theme="outline" type="tertiary" onClick={() => onConfigure(agent.id)}>
               前往 Agent 详情
             </Button>
           </div>
@@ -222,7 +223,7 @@ export function QuickConversation({
                 ? "请先为此 Agent 选择引擎配置。"
                 : "正在核对 Agent 配置。"}
             {agent && (
-              <Button type="button" variant="outline" onClick={() => onConfigure(agent.id)}>
+              <Button htmlType="button" theme="outline" type="tertiary" onClick={() => onConfigure(agent.id)}>
                 配置此 Agent
               </Button>
             )}
@@ -233,7 +234,7 @@ export function QuickConversation({
           <div role="status">
             <p>此 Agent 的引擎当前不可用。</p>
             {onRepairEngine && (
-              <Button type="button" variant="outline" onClick={onRepairEngine}>
+              <Button htmlType="button" theme="outline" type="tertiary" onClick={onRepairEngine}>
                 检查执行设备
               </Button>
             )}
@@ -247,10 +248,16 @@ export function QuickConversation({
         {draft.pending && !draft.busy && (
           <div>
             <p>原首消息待核对：{draft.pending.input}</p>
-            <Button type="button" variant="outline" disabled={!ready} onClick={() => void client.check(draftKey)}>
+            <Button
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
+              disabled={!ready}
+              onClick={() => void client.check(draftKey)}
+            >
               只读核对原首消息
             </Button>
-            <Button type="button" variant="ghost" onClick={() => client.abandon(draftKey)}>
+            <Button htmlType="button" theme="borderless" type="tertiary" onClick={() => client.abandon(draftKey)}>
               放弃此首消息并开始新草稿（不撤销原提交）
             </Button>
           </div>
@@ -258,8 +265,9 @@ export function QuickConversation({
         <div className="form-actions">
           {onCancel && (
             <Button
-              type="button"
-              variant="ghost"
+              htmlType="button"
+              theme="borderless"
+              type="tertiary"
               disabled={locked || draft.picking}
               onClick={() => {
                 if (client.close(draftKey, () => window.confirm("关闭后会丢失此新会话草稿。要继续吗？"))) onCancel();
@@ -290,7 +298,10 @@ export function QuickConversation({
               details={<p>首次发送前可选择 Agent；创建后 Agent 与引擎固定。</p>}
             />
           )}
-          <Button type="submit" disabled={!ready || locked || draft.picking || !configured || !available || archived}>
+          <Button
+            htmlType="submit"
+            disabled={!ready || locked || draft.picking || !configured || !available || archived}
+          >
             {draft.busy
               ? "正在提交…"
               : draft.images?.some((image) => image.error)
@@ -309,13 +320,19 @@ export function QuickConversation({
             </p>
             {old.error && <p role="alert">{old.error}</p>}
             {old.receipt ? (
-              <Button type="button" variant="outline" onClick={() => onCreated(old.receipt!.conversation)}>
+              <Button
+                htmlType="button"
+                theme="outline"
+                type="tertiary"
+                onClick={() => onCreated(old.receipt!.conversation)}
+              >
                 打开原会话
               </Button>
             ) : (
               <Button
-                type="button"
-                variant="outline"
+                htmlType="button"
+                theme="outline"
+                type="tertiary"
                 disabled={!ready || old.busy}
                 onClick={() => void client.check(old.key)}
               >

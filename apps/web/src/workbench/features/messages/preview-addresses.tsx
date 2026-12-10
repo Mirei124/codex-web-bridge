@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { previewAddressKind, type DesktopBridge } from "@cwb/desktop-contracts";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { copyMessage } from "../traces/message-actions";
 import "./preview-addresses.css";
 
@@ -59,9 +59,10 @@ function PreviewAddress({ address, source }: { address: string; source: PreviewA
       {canOpen &&
         (source.open ? (
           <Button
-            type="button"
-            size="sm"
-            variant="outline"
+            htmlType="button"
+            size="small"
+            theme="outline"
+            type="tertiary"
             onClick={() => {
               setStatus("");
               void source.open!({ address, ...(local && { primaryInstanceId: source.localPrimaryId }) }).catch(() =>
@@ -77,9 +78,10 @@ function PreviewAddress({ address, source }: { address: string; source: PreviewA
           </a>
         ))}
       <Button
-        type="button"
-        size="sm"
-        variant="ghost"
+        htmlType="button"
+        size="small"
+        theme="borderless"
+        type="tertiary"
         onClick={() =>
           void copyMessage(address).then(
             () => setStatus("已复制原地址"),

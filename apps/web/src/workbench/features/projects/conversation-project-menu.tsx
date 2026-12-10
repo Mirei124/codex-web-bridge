@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Conversation, ConversationProjectInput, Project } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button as MenuTriggerButton } from "../../components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,15 +72,16 @@ export function ConversationProjectMenu({
   return (
     <div>
       <DropdownMenu modal={false}>
+        {/* Radix positions the menu and restores focus through the trigger DOM node. */}
         <DropdownMenuTrigger asChild>
-          <Button
+          <MenuTriggerButton
             type="button"
             variant="ghost"
             size="sm"
             disabled={!ready || busy || needsRead || (!choices.length && !conversation.projectId)}
           >
             项目归属
-          </Button>
+          </MenuTriggerButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {choices.map((project) => (
@@ -92,7 +94,14 @@ export function ConversationProjectMenu({
       </DropdownMenu>
       {error && <p role="alert">{error}</p>}
       {needsRead && (
-        <Button type="button" variant="outline" size="sm" disabled={!ready || busy} onClick={() => void check()}>
+        <Button
+          htmlType="button"
+          theme="outline"
+          type="tertiary"
+          size="small"
+          disabled={!ready || busy}
+          onClick={() => void check()}
+        >
           核对会话项目归属
         </Button>
       )}

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { KnowledgeList, KnowledgeListInput, KnowledgePinSource } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import "./knowledge.css";
@@ -52,7 +52,14 @@ export function PinnedKnowledgePicker({ read, add }: { read: ReadPinnedKnowledge
   }, [open, read, request]);
   return (
     <div className="knowledge-pinned-picker">
-      <Button type="button" size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button
+        htmlType="button"
+        size="small"
+        theme="outline"
+        type="tertiary"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         引用已固定知识
       </Button>
       {open && (
@@ -70,9 +77,9 @@ export function PinnedKnowledgePicker({ read, add }: { read: ReadPinnedKnowledge
               type="search"
               maxLength={200}
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(nextValue) => setSearch(nextValue)}
             />
-            <Button type="submit" size="sm" variant="ghost">
+            <Button htmlType="submit" size="small" theme="borderless" type="tertiary">
               搜索
             </Button>
           </form>
@@ -103,18 +110,20 @@ export function PinnedKnowledgePicker({ read, add }: { read: ReadPinnedKnowledge
           {(request.offset > 0 || listing?.hasMore) && (
             <div className="knowledge-view-actions">
               <Button
-                type="button"
-                variant="outline"
-                size="sm"
+                htmlType="button"
+                theme="outline"
+                type="tertiary"
+                size="small"
                 disabled={loading || !request.offset}
                 onClick={() => setRequest({ ...request, offset: Math.max(0, request.offset - pageSize) })}
               >
                 上一页
               </Button>
               <Button
-                type="button"
-                variant="outline"
-                size="sm"
+                htmlType="button"
+                theme="outline"
+                type="tertiary"
+                size="small"
                 disabled={loading || !listing?.hasMore}
                 onClick={() => setRequest({ ...request, offset: request.offset + pageSize })}
               >

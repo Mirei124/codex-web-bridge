@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
-import { Button } from "../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { Label } from "../components/ui/label";
 import { errorMessage } from "../client";
 export type BindingDrafts = Map<string, string>;
@@ -108,12 +108,13 @@ export function EngineBinding({
       )}
       {loaded && saved === selected && saved && <p role="status">已绑定所选配置。</p>}
       <div className="form-actions">
-        <Button type="submit" disabled={busy || !loaded || !ready || selected === saved}>
+        <Button htmlType="submit" disabled={busy || !loaded || !ready || selected === saved}>
           {busy ? "正在保存…" : "保存连接配置"}
         </Button>
         <Button
-          type="button"
-          variant="ghost"
+          htmlType="button"
+          theme="borderless"
+          type="tertiary"
           disabled={busy || !ready}
           onClick={() => {
             setLoaded(false);
@@ -123,13 +124,14 @@ export function EngineBinding({
         >
           重新核对连接配置
         </Button>
-        <Button type="button" variant="outline" onClick={onManage}>
+        <Button htmlType="button" theme="outline" type="tertiary" onClick={onManage}>
           管理引擎配置
         </Button>
         {onEditProfile && boundProfile && (
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!ready || !loaded || busy}
             onClick={() => onEditProfile(boundProfile)}
           >

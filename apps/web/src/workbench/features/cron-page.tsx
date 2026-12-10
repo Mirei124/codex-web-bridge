@@ -8,14 +8,7 @@ import Button from "@douyinfe/semi-ui/lib/es/button";
 import { Badge } from "../components/ui/badge";
 import Input from "@douyinfe/semi-ui/lib/es/input";
 import { CronActionFields, CronRunDetails, notificationLabels } from "./cron/bash-fields";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-} from "../components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../components/ui/dialog";
 import { Label } from "../components/ui/label";
 const operationNames = {
   create: "创建计划",
@@ -580,11 +573,9 @@ export function CronPage({
             <pre className="cron-message">{String(confirmRun.action.payload.command)}</pre>
             <p>会话通知 · {notificationLabels[confirmRun.action.payload.notify as keyof typeof notificationLabels]}</p>
             <DialogFooter>
-              <DialogClose asChild>
-                <Button htmlType="button" theme="borderless" type="tertiary">
-                  取消
-                </Button>
-              </DialogClose>
+              <Button htmlType="button" theme="borderless" type="tertiary" onClick={() => setConfirmRun(undefined)}>
+                取消
+              </Button>
               <Button
                 htmlType="button"
                 disabled={!ready || locked || !!busy || !confirmedDirectory || changedConfirmation}

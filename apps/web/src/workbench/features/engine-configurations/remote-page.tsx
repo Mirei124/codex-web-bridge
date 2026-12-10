@@ -1,7 +1,7 @@
 import { errorMessage } from "../../client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { NativeConfigurationDefaults, RemoteEngineSourceKind } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { EngineConfigurations } from "../engine-configurations";
 import { RemoteEngineConfigurationsAdapter, sourceKindForFile } from "./remote";
@@ -93,12 +93,13 @@ export function RemoteEngineConfigurations({
     <>
       {active && (
         <section className="remote-engine-configurations">
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button htmlType="button" theme="borderless" type="tertiary" onClick={onClose}>
             {closeLabel}
           </Button>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!connected || state.busy}
             onClick={() =>
               void devices
@@ -118,8 +119,9 @@ export function RemoteEngineConfigurations({
                     原实例：{op.instanceId}；当前查询实例：{workspace.target.instanceId}。仅读取持久回执，不重发确认。
                   </p>
                   <Button
-                    type="button"
-                    variant="outline"
+                    htmlType="button"
+                    theme="outline"
+                    type="tertiary"
                     key={op.requestId}
                     disabled={!connected || state.busy || adapter.configurations.locked()}
                     onClick={() => adapter.configurations.restoreConfirmation(op)}

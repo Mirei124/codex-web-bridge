@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import type { DesktopBridge, WorkspaceTarget } from "@cwb/desktop-contracts";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { WorkspaceClient, type WorkspaceTab } from "./client";
 import { WorkspaceContent } from "./content";
 const tabs: Array<[WorkspaceTab, string]> = [
@@ -43,8 +43,7 @@ export function WorkspaceSidebar({
     [bridge, target.conversationId, target.remote?.hostId, target.remote?.instanceId, gate],
   );
   const state = useSyncExternalStore(client.subscribe, client.getState);
-  const prefix = useId(),
-    tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const prefix = useId();
   useEffect(() => {
     if (ready) return client.start(sequence);
     client.stop();
@@ -55,18 +54,20 @@ export function WorkspaceSidebar({
         <h2>工作区</h2>
         <div>
           <Button
-            type="button"
-            size="sm"
-            variant="ghost"
+            htmlType="button"
+            size="small"
+            theme="borderless"
+            type="tertiary"
             disabled={!ready || state.loading.has("scope")}
             onClick={() => void client.open()}
           >
             刷新工作区
           </Button>
           <Button
-            type="button"
-            size="sm"
-            variant="ghost"
+            htmlType="button"
+            size="small"
+            theme="borderless"
+            type="tertiary"
             onClick={() => {
               document.getElementById(controlId)?.focus();
               onClose();
@@ -80,17 +81,15 @@ export function WorkspaceSidebar({
         {tabs.map(([tab, label], index) => (
           <Button
             key={tab}
-            type="button"
+            htmlType="button"
             role="tab"
             id={`${prefix}-${tab}`}
             aria-selected={state.tab === tab}
             aria-controls={`${prefix}-panel`}
             tabIndex={state.tab === tab ? 0 : -1}
-            variant="ghost"
-            size="sm"
-            ref={(node) => {
-              tabRefs.current[index] = node;
-            }}
+            theme="borderless"
+            type="tertiary"
+            size="small"
             onClick={() => client.selectTab(tab)}
             onKeyDown={(event) => {
               const next =
@@ -105,7 +104,7 @@ export function WorkspaceSidebar({
                         : undefined;
               if (next !== undefined) {
                 event.preventDefault();
-                tabRefs.current[next]?.focus();
+                document.getElementById(`${prefix}-${tabs[next]![0]}`)?.focus();
               }
             }}
           >

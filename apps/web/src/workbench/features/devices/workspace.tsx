@@ -9,7 +9,7 @@ import SemiInput from "@douyinfe/semi-ui/lib/es/input";
 import { NavigationFilterDialog } from "../../navigation/filter-dialog";
 import { NavigationFilterSummary } from "../../navigation/filter-summary";
 import { errorMessage } from "../../client";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { CreateAgent } from "../create-forms";
 import { Label } from "../../components/ui/label";
 import { randomId } from "../../random-id";
@@ -255,12 +255,18 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           </select>
         </div>
         <div className="device-actions">
-          <Button type="button" variant="outline" disabled={!connected} onClick={() => setPanel("preferences")}>
+          <Button
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
+            disabled={!connected}
+            onClick={() => setPanel("preferences")}
+          >
             默认设置
           </Button>
           {!agent && (
             <Button
-              type="button"
+              htmlType="button"
               disabled={!canWrite}
               onClick={() => {
                 setQuickDraftKey("private");
@@ -279,28 +285,37 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             </Button>
           )}
 
-          <Button type="button" variant="outline" disabled={unknownForm || formBusy} onClick={() => setPanel("cron")}>
+          <Button
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
+            disabled={unknownForm || formBusy}
+            onClick={() => setPanel("cron")}
+          >
             计划任务
           </Button>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!connected || unknownForm || formBusy}
             onClick={() => setPanel("knowledge")}
           >
             知识库
           </Button>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!connected || unknownForm || formBusy}
             onClick={() => setPanel("resources")}
           >
             资源库
           </Button>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!connected || unknownForm || formBusy}
             onClick={() => {
               setProjectRequest({ nonce: ++projectNonce.current });
@@ -310,8 +325,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             项目
           </Button>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!canWrite || unknownForm || formBusy}
             onClick={() => {
               setReturnToAgentSetup(panel === "new-agent");
@@ -321,8 +337,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             引擎配置
           </Button>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!canWrite || unknownForm || formBusy}
             onClick={() => begin("new-agent")}
           >
@@ -331,15 +348,16 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           {agent && (
             <>
               <Button
-                type="button"
-                variant="outline"
+                htmlType="button"
+                theme="outline"
+                type="tertiary"
                 disabled={!canWrite || unknownForm || formBusy}
                 onClick={() => begin("agent")}
               >
                 配置 Agent
               </Button>
               <Button
-                type="button"
+                htmlType="button"
                 disabled={!canWrite || unknownForm || formBusy}
                 onClick={() => {
                   if (panel === "conversation" && conversation?.projectId) {
@@ -384,8 +402,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         <div className="connection-banner" role="alert">
           <p>此操作结果未确认。请先在设备页重新连接并核对远端记录，不会自动重发。</p>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!connected || busy || formBusy}
             onClick={() => {
               setFormBusy(true);
@@ -413,8 +432,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           </Button>
           {formReviewed && (
             <Button
-              type="button"
-              variant="outline"
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
               onClick={() => {
                 setUnknownForm(false);
                 setFormReviewed(false);
@@ -678,7 +698,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                 {workspace.profiles.find((value) => value.id === workspace.bindings[agent.id])?.name ?? "未选择配置"}
               </p>
               <Button
-                type="submit"
+                htmlType="submit"
                 disabled={
                   !canWrite ||
                   formBusy ||
@@ -709,7 +729,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             <div role="status">
               <p>{preferenceState.readError ?? "正在读取此设备的默认设置。"}</p>
               <Button
-                type="button"
+                htmlType="button"
                 disabled={!connected || preferenceState.loading}
                 onClick={() => void quickAdapter.preferences.refresh()}
               >

@@ -9,9 +9,9 @@ import "./agent-configuration.css";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { parseAgentMemorySettings, type Agent, type AgentDocumentField } from "@cwb/runtime-core";
-import { Button } from "../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { Label } from "../components/ui/label";
-import { Textarea } from "../components/ui/textarea";
+import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
 import { engineName } from "./engine-label";
 import { AgentDocumentsClient, type AgentDocumentDraft } from "./agent-documents/client";
 export function AgentConfiguration({
@@ -76,7 +76,13 @@ export function AgentConfiguration({
   const documentEditor = (
     <>
       {" "}
-      <Button type="button" variant="outline" disabled={!ready || loading} onClick={() => void client.load(agent.id)}>
+      <Button
+        htmlType="button"
+        theme="outline"
+        type="tertiary"
+        disabled={!ready || loading}
+        onClick={() => void client.load(agent.id)}
+      >
         读取最新文件
       </Button>
       <p className="muted">文件独立保存在这个 Agent 下，切换工作目录不会搬动。外部修改会在重新读取时显示。</p>
@@ -206,7 +212,7 @@ export function AgentDocumentEditor({
             placeholder={field === "prompt" ? "例如：回答时先核对项目文档。" : undefined}
             name={field}
             value={draft.draft}
-            onChange={(event) => client.edit(agentId, field, event.target.value)}
+            onChange={(nextValue) => client.edit(agentId, field, nextValue)}
             aria-describedby={`${id}-hint`}
             maxLength={1000000}
             rows={field === "prompt" ? 8 : 6}
@@ -239,8 +245,9 @@ export function AgentDocumentEditor({
         <div className="agent-file-conflict" role="status">
           <p>原提交结果未确认，草稿已保留；核对前不会重复提交。</p>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!ready || loading || draft.saving}
             onClick={() => void client.load(agentId)}
           >
@@ -253,16 +260,18 @@ export function AgentDocumentEditor({
           <p role="status">文件已变化，草稿已保留。请先比较最新内容。</p>
           <div className="agent-document-actions">
             <Button
-              type="button"
-              variant="outline"
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
               disabled={draft.saving}
               onClick={() => client.useLatest(agentId, field, false)}
             >
               使用文件内容
             </Button>
             <Button
-              type="button"
-              variant="outline"
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
               disabled={draft.saving}
               onClick={() => client.useLatest(agentId, field, true)}
             >
@@ -273,7 +282,7 @@ export function AgentDocumentEditor({
       )}
       <div className="agent-document-actions">
         <Button
-          type="submit"
+          htmlType="submit"
           disabled={
             !ready || draft.saving || !!draft.latest || !!draft.submitted || draft.draft === draft.baseline.text
           }

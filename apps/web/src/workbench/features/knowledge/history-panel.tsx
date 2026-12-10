@@ -5,10 +5,10 @@ import type {
   KnowledgeVersion,
   KnowledgeVersionInfo,
 } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../../components/ui/label";
-import { Textarea } from "../../components/ui/textarea";
+import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
 import { errorMessage } from "../../client";
 import type { KnowledgeClient } from "./client";
 
@@ -76,7 +76,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
     <section className="knowledge-history" aria-labelledby={id}>
       <header className="knowledge-view-actions">
         <h3 id={id}>{current ? "文档版本" : "回收站"}</h3>
-        <Button type="button" variant="ghost" onClick={close}>
+        <Button htmlType="button" theme="borderless" type="tertiary" onClick={close}>
           关闭
         </Button>
       </header>
@@ -98,16 +98,17 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
           <Input
             id={`${id}-move`}
             value={destination}
-            onChange={(event) => setDestination(event.target.value)}
+            onChange={(nextValue) => setDestination(nextValue)}
             placeholder={`${current.id}.md`}
           />
           <div className="knowledge-view-actions">
-            <Button type="submit" disabled={blocked || !stem(destination)}>
+            <Button htmlType="submit" disabled={blocked || !stem(destination)}>
               移动文档
             </Button>
             <Button
-              type="button"
-              variant="outline"
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
               disabled={blocked}
               onClick={() => keyInput && confirm({ action: "delete", ...keyInput })}
             >
@@ -117,7 +118,13 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
         </form>
       ) : (
         <>
-          <Button type="button" variant="outline" disabled={blocked} onClick={() => void run({ action: "trash" })}>
+          <Button
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
+            disabled={blocked}
+            onClick={() => void run({ action: "trash" })}
+          >
             {trash ? "重新读取回收站" : "读取回收站"}
           </Button>
           {trash?.length === 0 && <p>回收站为空。</p>}
@@ -126,8 +133,9 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
               {trash.map((item) => (
                 <li key={item.key}>
                   <Button
-                    type="button"
-                    variant={entry?.key === item.key ? "secondary" : "ghost"}
+                    htmlType="button"
+                    theme={entry?.key === item.key ? "light" : "borderless"}
+                    type="tertiary"
                     disabled={blocked}
                     onClick={() => {
                       setEntry(item);
@@ -159,11 +167,11 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
                 id={`${id}-trash-path`}
                 placeholder={`${entry.last.id}.md`}
                 value={destination}
-                onChange={(event) => setDestination(event.target.value)}
+                onChange={(nextValue) => setDestination(nextValue)}
               />
               <p className="field-hint">留空恢复至原路径。原路径被占用时请输入其他位置。</p>
               <Button
-                type="button"
+                htmlType="button"
                 disabled={blocked}
                 onClick={() =>
                   void run({
@@ -177,8 +185,9 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
                 恢复文档
               </Button>
               <Button
-                type="button"
-                variant="outline"
+                htmlType="button"
+                theme="outline"
+                type="tertiary"
                 disabled={blocked}
                 onClick={() => confirm({ action: "purge", ...keyInput })}
               >
@@ -190,8 +199,9 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
       )}
       {target && (
         <Button
-          type="button"
-          variant="outline"
+          htmlType="button"
+          theme="outline"
+          type="tertiary"
           disabled={blocked}
           onClick={() => void run({ action: "history", key: target.key })}
         >
@@ -220,8 +230,9 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
                   选择清理 {recognize(info)}
                 </label>
                 <Button
-                  type="button"
-                  variant="ghost"
+                  htmlType="button"
+                  theme="borderless"
+                  type="tertiary"
                   disabled={blocked}
                   onClick={() => void run({ action: "version", key: target.key, version: info.version })}
                 >
@@ -232,8 +243,9 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
           </ul>
           {!!selected.length && (
             <Button
-              type="button"
-              variant="outline"
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
               disabled={blocked}
               onClick={() => target && confirm({ action: "clear", key: target.key, versions: selected })}
             >
@@ -261,7 +273,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
             同时恢复该版本的固定范围
           </label>
           <Button
-            type="button"
+            htmlType="button"
             disabled={blocked}
             onClick={() =>
               void run({
@@ -290,11 +302,23 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
                 ? `永久清理选定的 ${confirmation.versions.length} 个快照。`
                 : "移入回收站后可恢复此文档。"}
           </p>
-          <Button type="button" variant="outline" disabled={blocked} onClick={() => void run(confirmation)}>
+          <Button
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
+            disabled={blocked}
+            onClick={() => void run(confirmation)}
+          >
             确认
             {confirmation.action === "purge" ? "永久删除" : confirmation.action === "clear" ? "清理快照" : "移入回收站"}
           </Button>
-          <Button type="button" variant="ghost" disabled={blocked} onClick={() => confirm(undefined)}>
+          <Button
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
+            disabled={blocked}
+            onClick={() => confirm(undefined)}
+          >
             取消
           </Button>
         </div>

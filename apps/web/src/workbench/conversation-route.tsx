@@ -9,7 +9,7 @@ import { ConversationExecutionOptions, useExecutionOptions } from "./features/ex
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useAgentBinding } from "./use-workbench-session";
 import { hasLocalPrimaryServer, type DesktopBridge } from "@cwb/desktop-contracts";
-import { Button } from "./components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { ConversationTools } from "./features/conversation-tools";
 import { ConversationView } from "./features/conversation";
 import { engineName } from "./features/engine-label";
@@ -102,9 +102,10 @@ export function PrimaryConversationPane({
         <div className="connection-banner" role="status">
           {agentBinding ? "此 Agent 还未选择连接配置，暂时不能发送消息。" : "正在核对 Agent 的连接配置。"}
           <Button
-            type="button"
-            size="sm"
-            variant="outline"
+            htmlType="button"
+            size="small"
+            theme="outline"
+            type="tertiary"
             onClick={() => selectedAgent && navigate({ kind: "agent-configuration", agentId: selectedAgent })}
           >
             配置 Agent
@@ -118,9 +119,10 @@ export function PrimaryConversationPane({
             {project.archived ? " · 已归档" : ""}
           </span>
           <Button
-            type="button"
-            variant="ghost"
-            size="sm"
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
+            size="small"
             onClick={() =>
               selectedProject && navigate({ kind: "project", projectId: selectedProject, agentId: selectedAgent })
             }

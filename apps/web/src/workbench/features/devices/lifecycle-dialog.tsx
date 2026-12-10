@@ -1,6 +1,6 @@
 import Modal from "@douyinfe/semi-ui/lib/es/modal";
 import type { RemoteStopPreview, RemoteStopReview } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 
 export type DeviceDecision =
   | { kind: "stop"; hostId: string; preview: RemoteStopPreview }
@@ -32,10 +32,10 @@ export function DeviceLifecycleDialog({
       closable={!busy}
       footer={
         <div className="device-actions">
-          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+          <Button htmlType="button" theme="outline" type="tertiary" disabled={busy} onClick={onClose}>
             关闭
           </Button>
-          <Button type="button" disabled={busy} onClick={onConfirm}>
+          <Button htmlType="button" disabled={busy} onClick={onConfirm}>
             {button}
           </Button>
         </div>

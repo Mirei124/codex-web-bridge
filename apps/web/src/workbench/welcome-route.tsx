@@ -3,7 +3,7 @@ import Input from "@douyinfe/semi-ui/lib/es/input";
 import Button from "@douyinfe/semi-ui/lib/es/button";
 import { useId } from "react";
 import { WorkbenchIcon } from "./components/workbench-icon";
-import { Textarea } from "./components/ui/textarea";
+import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
 import { useWorkbenchClients } from "./clients-context";
 
 import type { WorkbenchShell } from "./use-workbench-shell";

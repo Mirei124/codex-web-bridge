@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { Agent } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { Label } from "../../components/ui/label";
 import { AgentDocumentEditor } from "../agent-configuration";
 import { AgentDocumentsClient } from "../agent-documents/client";
@@ -58,8 +58,9 @@ export function AgentPromptLibrary({
             ))}
           </select>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!ready || loading || !agent}
             onClick={() => agent && void client.load(agent.id)}
           >

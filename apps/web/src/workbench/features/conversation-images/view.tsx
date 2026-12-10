@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { conversationImageByteLimit, type ConversationImageData, type StoredExecution } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { randomId } from "../../random-id";
 import { draftImageKey, imageFileData, type DraftImage } from "./draft";
 import "./images.css";
@@ -137,9 +137,10 @@ export function ComposerImages({
             {image.kind === "upload" && image.error && <p role="status">{image.error}</p>}
             <div className="conversation-image-actions">
               <Button
-                type="button"
-                size="sm"
-                variant="ghost"
+                htmlType="button"
+                size="small"
+                theme="borderless"
+                type="tertiary"
                 disabled={disabled || index === 0}
                 aria-label={`前移${label}`}
                 onClick={() => controls.move(index, -1)}
@@ -147,9 +148,10 @@ export function ComposerImages({
                 前移
               </Button>
               <Button
-                type="button"
-                size="sm"
-                variant="ghost"
+                htmlType="button"
+                size="small"
+                theme="borderless"
+                type="tertiary"
                 disabled={disabled || index === controls.values.length - 1}
                 aria-label={`后移${label}`}
                 onClick={() => controls.move(index, 1)}
@@ -157,9 +159,10 @@ export function ComposerImages({
                 后移
               </Button>
               <Button
-                type="button"
-                size="sm"
-                variant="ghost"
+                htmlType="button"
+                size="small"
+                theme="borderless"
+                type="tertiary"
                 disabled={disabled}
                 aria-label={`移除${label}`}
                 onClick={() => controls.remove(index)}
@@ -168,9 +171,10 @@ export function ComposerImages({
               </Button>
               {image.kind === "workspace" && image.reference && (
                 <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
+                  htmlType="button"
+                  size="small"
+                  theme="borderless"
+                  type="tertiary"
                   disabled={disabled}
                   onClick={() => controls.remove(index, true)}
                 >

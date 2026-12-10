@@ -8,9 +8,9 @@ import { ServerInstallPage, type WorkerInstallSettings } from "./devices/install
 import { randomId } from "../random-id";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
-import { Button } from "../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { Badge } from "../components/ui/badge";
-import { Input } from "../components/ui/input";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../components/ui/label";
 import { errorMessage } from "../client";
 import { DevicesClient, knownRejection } from "./devices/client";
@@ -363,8 +363,9 @@ export function DevicesPage({
           <p>通过 SSH 管理执行设备，应用 API 使用登记的 HTTP/HTTPS 地址直连；工作记录分别保存在各设备。</p>
         </div>
         <Button
-          type="button"
-          variant="outline"
+          htmlType="button"
+          theme="outline"
+          type="tertiary"
           disabled={!online}
           onClick={() =>
             void act(async () => {
@@ -383,12 +384,13 @@ export function DevicesPage({
       )}
       <div className="devices-layout">
         <aside className="device-list" aria-label="执行设备">
-          <Button type="button" variant="ghost" onClick={onLocal}>
+          <Button htmlType="button" theme="borderless" type="tertiary" onClick={onLocal}>
             主 Server 工作区
           </Button>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!writable || !!register}
             onClick={() => {
               if (!allowLeave()) return;
@@ -402,8 +404,9 @@ export function DevicesPage({
             连接已有 Worker
           </Button>
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!writable || !!register}
             onClick={() => {
               if (!allowLeave()) return;
@@ -419,8 +422,9 @@ export function DevicesPage({
             登记远端设备
           </Button>
           <Button
-            type="button"
-            variant={installing ? "secondary" : "ghost"}
+            htmlType="button"
+            theme={installing ? "light" : "borderless"}
+            type="tertiary"
             disabled={!writable}
             onClick={() => {
               if (!allowLeave()) return;
@@ -433,9 +437,10 @@ export function DevicesPage({
           </Button>
           {state.hosts.map((value) => (
             <Button
-              type="button"
+              htmlType="button"
               key={value.id}
-              variant={selected === value.id && !register ? "secondary" : "ghost"}
+              theme={selected === value.id && !register ? "light" : "borderless"}
+              type="tertiary"
               aria-current={selected === value.id && !register ? "page" : undefined}
               onClick={() => choose(value.id)}
             >
@@ -446,7 +451,13 @@ export function DevicesPage({
             </Button>
           ))}
           {sources.map((source) => (
-            <Button type="button" key={source.hostId} variant="ghost" onClick={() => choose(source.hostId)}>
+            <Button
+              htmlType="button"
+              key={source.hostId}
+              theme="borderless"
+              type="tertiary"
+              onClick={() => choose(source.hostId)}
+            >
               {source.name} · 已解除登记
             </Button>
           ))}
@@ -513,8 +524,9 @@ export function DevicesPage({
                   SSH · {sshPhases[remote?.sshPhase ?? (ssh ? "disconnected" : "unconfigured")]}
                 </Badge>
                 <Button
-                  type="button"
-                  variant="outline"
+                  htmlType="button"
+                  theme="outline"
+                  type="tertiary"
                   disabled={readingWorkspace}
                   onClick={() => {
                     viewGeneration.current++;
@@ -563,8 +575,9 @@ export function DevicesPage({
               )}
               {!workspaceOpen && (
                 <Button
-                  type="button"
-                  variant="outline"
+                  htmlType="button"
+                  theme="outline"
+                  type="tertiary"
                   disabled={!writable}
                   onClick={() => {
                     setInstalled(undefined);
@@ -577,8 +590,9 @@ export function DevicesPage({
               )}
               {!workspaceOpen && (
                 <Button
-                  type="button"
-                  variant="outline"
+                  htmlType="button"
+                  theme="outline"
+                  type="tertiary"
                   disabled={!writable || busy}
                   onClick={() =>
                     void act((current) => showDecision({ kind: "remove", hostId: host.id, name: host.name }, current))
@@ -652,7 +666,7 @@ export function DevicesPage({
                           ? businessDraft.address
                           : (ssh.businessOrigin ?? ssh.apiOrigin)
                       }
-                      onChange={(event) => setBusinessDraft({ hostId: host.id, address: event.target.value })}
+                      onChange={(nextValue) => setBusinessDraft({ hostId: host.id, address: nextValue })}
                     />
                     <p className="field-hint">修正后点击连接并核对，复用当前 Worker 实例。</p>
                   </div>
@@ -664,14 +678,14 @@ export function DevicesPage({
                         type="password"
                         autoComplete="off"
                         value={password}
-                        onChange={(event) => setPassword(event.target.value)}
+                        onChange={(nextValue) => setPassword(nextValue)}
                       />
                       <p className="field-hint">仅用于本次 SSH 认证，不保存到磁盘，离开设备连接页后清除。</p>
                     </div>
                   )}
                   <div className="device-actions">
                     <Button
-                      type="button"
+                      htmlType="button"
                       disabled={
                         !writable ||
                         busy ||
@@ -679,13 +693,14 @@ export function DevicesPage({
                           (value) => value.type === "start" && ["sending", "unknown"].includes(value.state),
                         )
                       }
-                      variant="outline"
+                      theme="outline"
+                      type="tertiary"
                       onClick={() => void act((current) => lifecycle(current))}
                     >
                       显式启动远端
                     </Button>
                     <Button
-                      type="button"
+                      htmlType="button"
                       disabled={!online || busy}
                       onClick={() => void act((current) => verifySsh(current))}
                     >
@@ -693,8 +708,9 @@ export function DevicesPage({
                     </Button>
                     {host.kind !== "direct" && remote?.candidateInstanceId && (
                       <Button
-                        type="button"
-                        variant="outline"
+                        htmlType="button"
+                        theme="outline"
+                        type="tertiary"
                         disabled={!online || busy}
                         onClick={() => void act((current) => verifySsh(current, remote.candidateInstanceId))}
                       >
@@ -702,8 +718,9 @@ export function DevicesPage({
                       </Button>
                     )}
                     <Button
-                      type="button"
-                      variant="outline"
+                      htmlType="button"
+                      theme="outline"
+                      type="tertiary"
                       disabled={!online || busy || remote?.phase !== "connected"}
                       onClick={() =>
                         void act(async (current) => {
@@ -717,8 +734,9 @@ export function DevicesPage({
                       仅断开连接
                     </Button>
                     <Button
-                      type="button"
-                      variant="outline"
+                      htmlType="button"
+                      theme="outline"
+                      type="tertiary"
                       disabled={!online || busy || !remote?.runtime?.instanceId}
                       onClick={() =>
                         void act(async (current) => {
@@ -759,8 +777,9 @@ export function DevicesPage({
                         {value.error && <p>{value.error}</p>}
                         {value.type === "stop" && value.instanceId && ["sending", "unknown"].includes(value.state) && (
                           <Button
-                            type="button"
-                            variant="outline"
+                            htmlType="button"
+                            theme="outline"
+                            type="tertiary"
                             onClick={() =>
                               void act((current) =>
                                 showDecision(

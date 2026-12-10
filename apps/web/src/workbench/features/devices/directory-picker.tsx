@@ -2,8 +2,8 @@ import { type RemoteSourceScope } from "./source-scope";
 import { useEffect, useRef, useState, useId } from "react";
 import type { RemoteDirectoryListing, RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import type { DevicesClient } from "./client";
@@ -100,10 +100,10 @@ export function DirectoryPicker({
           <Input
             id={`${prefix}-path`}
             value={path}
-            onChange={(event) => setPath(event.target.value)}
+            onChange={(nextValue) => setPath(nextValue)}
             placeholder="留空打开远端主目录"
           />
-          <Button type="submit" variant="outline" disabled={busy}>
+          <Button htmlType="submit" theme="outline" type="tertiary" disabled={busy}>
             打开
           </Button>
         </div>
@@ -115,12 +115,25 @@ export function DirectoryPicker({
       )}
       <div className="remote-directory-list" aria-label="远端子目录" role="region" tabIndex={0}>
         {listing?.parent && (
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => void load(listing.parent!)}>
+          <Button
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
+            disabled={busy}
+            onClick={() => void load(listing.parent!)}
+          >
             上一级目录
           </Button>
         )}
         {listing?.entries.map((entry) => (
-          <Button key={entry.path} type="button" variant="ghost" disabled={busy} onClick={() => void load(entry.path)}>
+          <Button
+            key={entry.path}
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
+            disabled={busy}
+            onClick={() => void load(entry.path)}
+          >
             {entry.name}
             {entry.symlink ? " · 链接" : ""}
           </Button>
@@ -128,8 +141,9 @@ export function DirectoryPicker({
         {listing && !listing.entries.length && <p className="muted">此目录没有可浏览的子目录。</p>}
         {listing?.cursor && (
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={busy}
             onClick={() => void load(listing.path, listing.cursor)}
           >
@@ -138,11 +152,11 @@ export function DirectoryPicker({
         )}
       </div>
       <div className="device-actions">
-        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+        <Button htmlType="button" theme="outline" type="tertiary" disabled={busy} onClick={onClose}>
           取消
         </Button>
         <Button
-          type="button"
+          htmlType="button"
           disabled={busy || !listing || path !== listing.path}
           onClick={() => {
             const current = ++ticket.current;

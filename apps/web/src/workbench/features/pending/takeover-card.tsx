@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { usePendingFocus } from "./focus";
 import type { PendingItem } from "./items";
 
@@ -65,7 +65,7 @@ function TakeoverCard({
       {item.offline ? (
         <p>设备离线。等待原浏览器宿主重连后核对。</p>
       ) : browse ? (
-        <Button type="button" onClick={() => browse(item.takeoverAgentId!)}>
+        <Button htmlType="button" onClick={() => browse(item.takeoverAgentId!)}>
           打开浏览器处理
         </Button>
       ) : (

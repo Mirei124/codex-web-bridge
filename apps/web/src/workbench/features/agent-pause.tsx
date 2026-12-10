@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button } from "../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import type { Agent } from "@cwb/runtime-core";
 import { errorMessage } from "../client";
 
@@ -9,7 +9,7 @@ export function AgentPauseNotice({ agent, onConfigure }: { agent?: Agent; onConf
     <div role="status" className="connection-banner">
       {agent.name ?? "Agent"} 已手动暂停，新任务会排队。
       {onConfigure && (
-        <Button type="button" variant="outline" size="sm" onClick={() => onConfigure(agent.id)}>
+        <Button htmlType="button" theme="outline" type="tertiary" size="small" onClick={() => onConfigure(agent.id)}>
           前往 Agent 详情
         </Button>
       )}
@@ -32,8 +32,9 @@ export function AgentPauseControl({
     <div className="device-actions">
       {agent.manuallyPaused && <p role="status">已手动暂停，新任务排队等待恢复。</p>}
       <Button
-        type="button"
-        variant="outline"
+        htmlType="button"
+        theme="outline"
+        type="tertiary"
         disabled={!ready || busy}
         onClick={async () => {
           setBusy(true);

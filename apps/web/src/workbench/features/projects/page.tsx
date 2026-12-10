@@ -5,14 +5,12 @@ import {
   recentConversations,
 } from "../../navigation/conversation-status";
 import type { BrowserTakeoverRequest, StoredExecution, StoredPendingRequest } from "@cwb/runtime-core";
-import ProjectButton from "@douyinfe/semi-ui/lib/es/button";
-import ProjectInput from "@douyinfe/semi-ui/lib/es/input";
 import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, Project } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
+import Button from "@douyinfe/semi-ui/lib/es/button";
+import Input from "@douyinfe/semi-ui/lib/es/input";
 import { Label } from "../../components/ui/label";
 import { ProjectClient } from "./client";
 
@@ -93,7 +91,7 @@ export function ProjectEditor({
         <div className="field">
           <Label htmlFor={fieldId("cwd")}>默认工作目录</Label>
           <div className="directory-field">
-            <ProjectInput
+            <Input
               id={fieldId("cwd")}
               name="project-cwd"
               value={draft.cwd}
@@ -101,7 +99,7 @@ export function ProjectEditor({
               placeholder={`选择${deviceLabel}文件夹`}
               aria-describedby={fieldId("cwd-hint")}
             />
-            <ProjectButton
+            <Button
               htmlType="button"
               theme="outline"
               autoFocus={!draft.base}
@@ -126,7 +124,7 @@ export function ProjectEditor({
               }}
             >
               选择项目目录
-            </ProjectButton>
+            </Button>
           </div>
           <p id={fieldId("cwd-hint")} className="field-hint">
             仅作为新会话的默认目录；修改不会切换已有会话。
@@ -134,7 +132,7 @@ export function ProjectEditor({
         </div>
         <div className="field">
           <Label htmlFor={fieldId("name")}>项目名称</Label>
-          <ProjectInput
+          <Input
             id={fieldId("name")}
             name="project-name"
             value={draft.name}
@@ -146,7 +144,7 @@ export function ProjectEditor({
         </div>
         <div className="field">
           <Label htmlFor={fieldId("group")}>分组（可选）</Label>
-          <ProjectInput
+          <Input
             id={fieldId("group")}
             name="project-group"
             value={draft.group}
@@ -161,22 +159,22 @@ export function ProjectEditor({
               项目已有更新。当前版本：{draft.latest.name} · {draft.latest.cwd} · 第 {draft.latest.revision} 版
             </p>
             <p>草稿已保留，请比较后选择。</p>
-            <ProjectButton
+            <Button
               htmlType="button"
               theme="outline"
               disabled={blocked}
               onClick={() => client.useLatest(draftKey, true)}
             >
               保留草稿并采用最新版本
-            </ProjectButton>
-            <ProjectButton
+            </Button>
+            <Button
               htmlType="button"
               theme="borderless"
               disabled={blocked}
               onClick={() => client.useLatest(draftKey, false)}
             >
               放弃草稿，读取最新
-            </ProjectButton>
+            </Button>
           </div>
         )}
         {(draft.error || pickerError) && (
@@ -190,27 +188,22 @@ export function ProjectEditor({
           </p>
         )}
         <div className="form-actions">
-          <ProjectButton htmlType="button" theme="borderless" onClick={onCancel}>
+          <Button htmlType="button" theme="borderless" onClick={onCancel}>
             返回
-          </ProjectButton>
+          </Button>
           {draft.pending ? (
-            <ProjectButton
-              htmlType="button"
-              theme="outline"
-              disabled={!ready || draft.busy}
-              onClick={() => void done(true)}
-            >
+            <Button htmlType="button" theme="outline" disabled={!ready || draft.busy} onClick={() => void done(true)}>
               查询原项目操作
-            </ProjectButton>
+            </Button>
           ) : (
-            <ProjectButton
+            <Button
               htmlType="submit"
               theme="outline"
               type="tertiary"
               disabled={blocked || !draft.cwd || !!draft.latest}
             >
               {draft.busy ? "正在保存…" : draft.base ? "保存项目" : "创建项目"}
-            </ProjectButton>
+            </Button>
           )}
         </div>
       </form>
@@ -277,7 +270,7 @@ export function ProjectPage({
             {project.archived ? " · 已归档" : ""}
           </p>
         </div>
-        <Button type="button" variant="outline" disabled={!ready} onClick={onEdit}>
+        <Button htmlType="button" theme="outline" type="tertiary" disabled={!ready} onClick={onEdit}>
           项目设置
         </Button>
       </header>
@@ -286,13 +279,14 @@ export function ProjectPage({
         <p className="field-hint">新会话默认使用此目录，已有会话保持各自的工作目录。</p>
         <div className="form-actions">
           {(!project.archived || canResumeDraft) && (
-            <Button type="button" disabled={!ready || !agents.length} onClick={onNewConversation}>
+            <Button htmlType="button" disabled={!ready || !agents.length} onClick={onNewConversation}>
               {project.archived ? "继续已有草稿" : "项目中新建会话"}
             </Button>
           )}
           <Button
-            type="button"
-            variant="ghost"
+            htmlType="button"
+            theme="borderless"
+            type="tertiary"
             disabled={!ready || action?.busy || !!action?.pending}
             onClick={() => void client.archive(project)}
           >
@@ -307,8 +301,9 @@ export function ProjectPage({
         )}
         {action?.pending && (
           <Button
-            type="button"
-            variant="outline"
+            htmlType="button"
+            theme="outline"
+            type="tertiary"
             disabled={!ready || action.busy}
             onClick={() => void client.check(`archive:${project.id}`)}
           >
@@ -429,7 +424,7 @@ export function ProjectConversationForm({
             value={draft.title}
             maxLength={100}
             disabled={blocked}
-            onChange={(event) => client.editConversation(project.id, { title: event.target.value })}
+            onChange={(nextValue) => client.editConversation(project.id, { title: nextValue })}
           />
         </div>
         <div className="field">
@@ -440,8 +435,9 @@ export function ProjectConversationForm({
           </p>
           <div className="form-actions">
             <Button
-              type="button"
-              variant="outline"
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
               disabled={blocked}
               onClick={() => {
                 const basis = identity.current;
@@ -467,8 +463,9 @@ export function ProjectConversationForm({
             </Button>
             {draft.cwd && (
               <Button
-                type="button"
-                variant="ghost"
+                htmlType="button"
+                theme="borderless"
+                type="tertiary"
                 disabled={blocked}
                 onClick={() => client.editConversation(project.id, { cwd: undefined })}
               >
@@ -483,15 +480,21 @@ export function ProjectConversationForm({
           </p>
         )}
         <div className="form-actions">
-          <Button type="button" variant="ghost" onClick={onCancel}>
+          <Button htmlType="button" theme="borderless" type="tertiary" onClick={onCancel}>
             返回项目
           </Button>
           {draft.pending ? (
-            <Button type="button" variant="outline" disabled={!ready || draft.busy} onClick={() => void done(true)}>
+            <Button
+              htmlType="button"
+              theme="outline"
+              type="tertiary"
+              disabled={!ready || draft.busy}
+              onClick={() => void done(true)}
+            >
               核对原会话
             </Button>
           ) : (
-            <Button type="submit" disabled={blocked || !draft.agentId}>
+            <Button htmlType="submit" disabled={blocked || !draft.agentId}>
               创建项目会话
             </Button>
           )}

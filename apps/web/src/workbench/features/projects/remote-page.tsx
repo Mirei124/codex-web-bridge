@@ -5,7 +5,7 @@ import { NavigationFilterDialog } from "../../navigation/filter-dialog";
 import { NavigationFilterSummary } from "../../navigation/filter-summary";
 import { deriveNavigationLists } from "../../navigation/filters";
 import { useNavigationFilters } from "../../navigation/use-filters";
-import { Button } from "../../components/ui/button";
+import Button from "@douyinfe/semi-ui/lib/es/button";
 import { DirectoryPicker } from "../devices/directory-picker";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { ProjectEditor, ProjectPage, ProjectConversationForm } from "./page";
@@ -159,8 +159,9 @@ export function RemoteProjects({
             </div>
             <div className="device-actions">
               <Button
-                type="button"
-                variant="outline"
+                htmlType="button"
+                theme="outline"
+                type="tertiary"
                 disabled={!ready}
                 onClick={() => {
                   setDraftKey(client.createDraft());
@@ -169,10 +170,16 @@ export function RemoteProjects({
               >
                 新建远端项目
               </Button>
-              <Button type="button" variant="ghost" disabled={!connected || busy} onClick={() => void refreshCatalog()}>
+              <Button
+                htmlType="button"
+                theme="borderless"
+                type="tertiary"
+                disabled={!connected || busy}
+                onClick={() => void refreshCatalog()}
+              >
                 刷新项目
               </Button>
-              <Button type="button" variant="ghost" onClick={onClose}>
+              <Button htmlType="button" theme="borderless" type="tertiary" onClick={onClose}>
                 返回远端会话
               </Button>
             </div>
@@ -228,8 +235,9 @@ export function RemoteProjects({
                   {group.projects.map((value) => (
                     <Button
                       key={value.id}
-                      type="button"
-                      variant={selected === value.id ? "secondary" : "ghost"}
+                      htmlType="button"
+                      theme={selected === value.id ? "light" : "borderless"}
+                      type="tertiary"
                       aria-pressed={selected === value.id}
                       onClick={() => {
                         setSelected(value.id);
