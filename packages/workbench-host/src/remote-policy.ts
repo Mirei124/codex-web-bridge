@@ -115,15 +115,28 @@ export function remotePreviewInput(
   };
 }
 export function remoteConfirmInput(value: unknown) {
-  const input = object(value, ["previewId", "fingerprint"]);
+  const input = object(value, ["previewId", "fingerprint", "password"]);
   if (typeof input.fingerprint !== "string" || !/^SHA256:[A-Za-z0-9+/]{43}$/.test(input.fingerprint))
     throw new InvalidRemoteInput("SSH 指纹格式无效。");
-  return { previewId: uuid(input.previewId), fingerprint: input.fingerprint };
+  return {
+    previewId: uuid(input.previewId),
+    fingerprint: input.fingerprint,
+    ...(input.password !== undefined ? { password: password(input.password) } : {}),
+  };
 }
 export function remoteConnectionInput(value: unknown) {
-  const input = object(value, ["hostId", "password"]);
+  const input = object(value, ["hostId", "password", "apiOrigin"]);
+  let apiOrigin: string | undefined;
+  if (input.apiOrigin !== undefined) {
+    try {
+      apiOrigin = canonicalServerOrigin(input.apiOrigin as string);
+    } catch {
+      throw new InvalidRemoteInput("业务地址必须为 HTTP 或 HTTPS origin。");
+    }
+  }
   return {
     hostId: uuid(input.hostId),
+    ...(apiOrigin ? { apiOrigin } : {}),
     ...(input.password !== undefined ? { password: password(input.password) } : {}),
   };
 }

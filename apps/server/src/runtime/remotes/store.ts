@@ -1,4 +1,4 @@
-import type { DirectRemoteHost, RemoteMutation, RemoteResultRef, RemoteReview } from "@cwb/runtime-core";
+import type { DirectRemoteHost, SshRemoteHost, RemoteMutation, RemoteResultRef, RemoteReview } from "@cwb/runtime-core";
 import { isDeepStrictEqual } from "node:util";
 import { PrivateResourceFile } from "../resources/private-file.js";
 import {
@@ -127,6 +127,17 @@ export class RemoteHostStore {
       document.hosts[index] = host;
     }
     this.file.save(document, hash);
+  }
+  saveSsh(host: SshRemoteHost) {
+    const { document, hash } = this.load();
+    const index = document.hosts.findIndex((value) => value.id === host.id);
+    const existing = document.hosts[index];
+    if (!existing || !validHost(host)) throw new RemoteError("已登记设备配置已变化。", 409);
+    const next = existing.kind === "direct" ? { ...existing, ssh: host } : host;
+    if (isDeepStrictEqual(existing, next)) return existing;
+    document.hosts[index] = next;
+    this.file.save(document, hash);
+    return next;
   }
   operations(hostId: string) {
     this.host(hostId);

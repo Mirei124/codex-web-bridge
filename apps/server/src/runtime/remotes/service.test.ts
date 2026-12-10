@@ -13,6 +13,7 @@ import { RemoteError, type RemoteHostInput } from "./types.js";
 const fp = "SHA256:" + "a".repeat(43),
   roots: string[] = [];
 afterEach(async () => {
+  vi.unstubAllGlobals();
   for (const path of roots.splice(0)) await rm(path, { recursive: true, force: true });
 });
 function deferred<T>() {
@@ -72,6 +73,19 @@ async function setup(single = false) {
       context.commands.push(args);
       context.programs.push(program);
       const op = args[single ? 1 : 2];
+      if (op === "credential-read")
+        return {
+          stdout: JSON.stringify({
+            protocolVersion: 1,
+            ok: true,
+            operation: op,
+            role: "worker",
+            instanceId: context.current,
+            token: "fixture-private-token".repeat(2),
+          }),
+          stderr: "",
+          code: 0,
+        };
       if (op === "start") {
         context.startCalls++;
         context.current = randomUUID();
@@ -423,4 +437,67 @@ it("rejects unknown nested launch fields through the actual preview route withou
     await app.close();
     await manager.sealAndStop();
   }
+});
+
+it("requires a Worker business identity despite valid SSH status, revalidates without starting, and clears stale attached SSH", async () => {
+  const { root, host, manager, context } = await setup();
+  const original = randomUUID();
+  context.current = original;
+  let role = "primary",
+    instanceId = original;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      Response.json(
+        url.endsWith("/connection/identity")
+          ? { protocolVersion: 1, role, instanceId }
+          : {
+              instanceId,
+              healthy: true,
+              closing: false,
+              sequence: 0,
+              agents: [],
+              engines: [],
+              conversations: [],
+              executions: [],
+              pending: [],
+              steering: [],
+            },
+      ),
+    ),
+  );
+  const corrected = "http://corrected.example.test";
+  await expect(manager.connect(host.id, "test-memory-secret", corrected)).rejects.toMatchObject({ statusCode: 409 });
+  expect(manager.state(host.id).phase).toBe("unknown");
+  role = "worker";
+  await expect(manager.connect(host.id, undefined, corrected)).resolves.toMatchObject({ phase: "connected" });
+  expect(manager.store.host(host.id)).toMatchObject({ apiOrigin: host.apiOrigin, businessOrigin: corrected });
+  expect(context.startCalls).toBe(0);
+  expect(await readFile(join(root, "hosts.json"), "utf8")).not.toContain("test-memory-secret");
+  await expect(new RemoteHostService(root).connect(host.id, undefined, corrected)).rejects.toMatchObject({
+    statusCode: 400,
+  });
+  const directId = randomUUID();
+  const input = { hostId: directId, apiOrigin: corrected, token: "fixture-direct-token".repeat(2) };
+  await manager.connectDirect(input);
+  const preview = await manager.preview({ ...host, id: directId });
+  instanceId = randomUUID();
+  context.current = instanceId;
+  await expect(manager.confirm(preview.previewId, fp)).rejects.toMatchObject({ statusCode: 409 });
+  expect(manager.store.host(directId)).not.toHaveProperty("ssh");
+  instanceId = original;
+  context.current = original;
+  const same = await manager.preview({ ...host, id: directId });
+  await expect(manager.confirm(same.previewId, fp)).resolves.toMatchObject({
+    id: directId,
+    instanceId: original,
+    ssh: { id: directId },
+  });
+  instanceId = randomUUID();
+  await manager.connectDirect({ ...input, confirmInstanceId: instanceId });
+  expect(manager.store.host(directId)).not.toHaveProperty("ssh");
+  await expect(
+    manager.lifecycle(directId, "stop", { operationId: randomUUID(), expectedRevision: 1, instanceId: original }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  expect(context.stopCalls).toBe(0);
 });

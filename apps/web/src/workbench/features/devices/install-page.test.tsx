@@ -15,6 +15,18 @@ it("opens installation from real devices navigation and preserves draft/original
     destination: "/new",
     source: { buildId: "a".repeat(64), bundleHash: "b".repeat(64), files: [] },
   });
+  bridge.previewRemoteBootstrap.mockResolvedValue({
+    challengeId: "00000000-0000-4000-8000-000000000004",
+    fingerprint: `SHA256:${"a".repeat(43)}`,
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  });
+  bridge.probeRemoteBootstrap.mockResolvedValue({
+    platform: "Linux",
+    architecture: "x86_64",
+    home: "/home/user",
+    supported: true,
+    programs: {},
+  });
   let rejectConfirmation!: (error: Error) => void;
   const confirmation = {
     promise: new Promise<ServerInstallReceipt>((_resolve, reject) => {
@@ -38,8 +50,17 @@ it("opens installation from real devices navigation and preserves draft/original
   fireEvent.change(screen.getByLabelText("目标 SSH 主机"), { target: { value: "host.test" } });
   fireEvent.change(screen.getByLabelText("目标 SSH 用户"), { target: { value: "user" } });
   fireEvent.change(screen.getByLabelText("目标新安装目录（绝对路径）"), { target: { value: "/new" } });
-  fireEvent.click(screen.getByRole("button", { name: "预览安装与 SSH 指纹" }));
+  const preview = screen.getByRole("button", { name: "预览安装与 SSH 指纹" });
+  expect(preview).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "获取探测 SSH 指纹" }));
+  fireEvent.click(await screen.findByLabelText("已核对该指纹，允许本次探测"));
+  fireEvent.change(screen.getByLabelText("本次探测 SSH 密码"), { target: { value: "probe-memory-only" } });
+  fireEvent.click(screen.getByRole("button", { name: "确认指纹并探测" }));
+  await waitFor(() => expect(preview).toBeEnabled());
+  fireEvent.click(preview);
   await screen.findByRole("heading", { name: "确认本次复制" });
+  expect(screen.getByText("版本构建标识")).toBeVisible();
+  expect(screen.getByText("0.0.0.0:43123")).toBeVisible();
   fireEvent.click(screen.getByLabelText("已核对指纹、来源和新目录，允许本次上传"));
   fireEvent.change(screen.getByLabelText("本次安装 SSH 密码"), { target: { value: "private-secret" } });
   fireEvent.click(screen.getByRole("button", { name: "确认上传五文件（不启动）" }));

@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { appendFile, chmod, readFile } from "node:fs/promises";
+import { appendFile, chmod, readFile, rename, rm, writeFile } from "node:fs/promises";
 
 export class HostKeyError extends Error {
   constructor(
@@ -17,7 +17,7 @@ export async function verifyHostKey(
   host: Record<string, unknown>,
   accept: boolean,
   requireConfirmation = false,
-  options: { knownHostsPath: string },
+  options: { knownHostsPath: string; reviewChanged?: boolean },
 ): Promise<{ fingerprint: string }> {
   const supplied =
     typeof host.hostKeySha256 === "string" && /^SHA256:[A-Za-z0-9+/]{43}=?$/.test(host.hostKeySha256)
@@ -57,14 +57,29 @@ export async function verifyHostKey(
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const known = existing.split("\n").find((line) => line.startsWith(`${keyName} `));
-  if (known && known !== entry)
+  if (known && known !== entry && (!options.reviewChanged || !accept || supplied !== fingerprint))
     throw new HostKeyError("HOST_KEY_CHANGED", `SSH host key changed for ${hostname}:${port}`, false, { fingerprint });
   if (!accept && (requireConfirmation || !known)) {
     throw new HostKeyError("HOST_KEY_UNKNOWN", `SSH host key requires confirmation for ${hostname}:${port}`, false, {
       fingerprint,
     });
   }
-  if (!known) {
+  if (known && known !== entry) {
+    const temporary = knownHostsPath + "." + randomUUID();
+    try {
+      await writeFile(
+        temporary,
+        existing
+          .split("\n")
+          .map((line) => (line === known ? entry : line))
+          .join("\n"),
+        { flag: "wx", mode: 0o600 },
+      );
+      await rename(temporary, knownHostsPath);
+    } finally {
+      await rm(temporary, { force: true });
+    }
+  } else if (!known) {
     await appendFile(knownHostsPath, `${entry}\n`, { mode: 0o600 });
     await chmod(knownHostsPath, 0o600);
   }

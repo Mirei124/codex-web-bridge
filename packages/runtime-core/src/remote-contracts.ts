@@ -19,13 +19,19 @@ export type RemoteHostInput = RemoteHostBase &
     | { node: string; serverEntry: string; launch?: never }
     | { launch: { kind: "single-executable"; executable: string }; node?: never; serverEntry?: never }
   );
-export type SshRemoteHost = RemoteHostInput & { kind?: never; revision: 1; hostKeySha256: string };
+export type SshRemoteHost = RemoteHostInput & {
+  kind?: never;
+  revision: 1;
+  hostKeySha256: string;
+  businessOrigin?: string;
+};
 export interface DirectRemoteHost {
   kind: "direct";
   id: string;
   name: string;
   apiOrigin: string;
   instanceId: string;
+  ssh?: SshRemoteHost;
   revision: 1;
 }
 export interface DirectRemoteConnection {

@@ -20,6 +20,7 @@ interface Options {
   assertOpen(): void;
   fingerprint(target: RemoteBootstrapTarget): Promise<string>;
   confirm(target: RemoteBootstrapTarget, fingerprint: string): Promise<void>;
+  authenticated?(target: RemoteBootstrapTarget & { hostKeySha256: string }, password?: string): void;
   ssh(target: RemoteBootstrapTarget & { hostKeySha256: string }, password?: string): SshConnection;
   run<T>(id: string, action: () => Promise<T>): Promise<T>;
 }
@@ -180,10 +181,12 @@ export class ServerInstalls {
     let task: Promise<unknown>;
     try {
       task = this.options.run(`install:${requestId}`, async () => {
-        const ssh = this.options.ssh({ ...preview.target, hostKeySha256: preview.fingerprint }, password);
+        const target = { ...preview.target, hostKeySha256: preview.fingerprint };
+        const ssh = this.options.ssh(target, password);
         let reason: ServerInstallReceipt["reason"] = "auth-or-connection";
         try {
           const platform = await bootstrapProbe(ssh);
+          this.options.authenticated?.(target, password);
           reason = "unsupported-target";
           if (!platform.supported) throw new RemoteError("只支持 Linux x64 目标。", 422);
           reason = "source-changed";

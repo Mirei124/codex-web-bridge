@@ -9,6 +9,7 @@ export interface RemoteBootstrapChallenge {
   challengeId: string;
   fingerprint: string;
   expiresAt: string;
+  changed?: boolean;
 }
 export interface RemoteBootstrapResult {
   platform: string;

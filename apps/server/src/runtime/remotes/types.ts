@@ -87,7 +87,11 @@ export function validHost(value: unknown): value is RemoteHost {
   if (!record(value) || value.revision !== 1) return false;
   if (value.kind === "direct")
     return (
-      Object.keys(value).sort().join(",") === "apiOrigin,id,instanceId,kind,name,revision" &&
+      Object.keys(value).every((key) =>
+        ["apiOrigin", "id", "instanceId", "kind", "name", "revision", "ssh"].includes(key),
+      ) &&
+      (value.ssh === undefined ||
+        (record(value.ssh) && value.ssh.kind === undefined && value.ssh.id === value.id && validHost(value.ssh))) &&
       uuid(value.id) &&
       uuid(value.instanceId) &&
       text(value.name, 200) &&
@@ -95,8 +99,8 @@ export function validHost(value: unknown): value is RemoteHost {
       directOrigin(value.apiOrigin)
     );
   if (!fingerprint(value.hostKeySha256)) return false;
-  const { revision: _revision, hostKeySha256: _fingerprint, ...input } = value;
-  return validHostInput(input);
+  const { revision: _revision, hostKeySha256: _fingerprint, businessOrigin, ...input } = value;
+  return (businessOrigin === undefined || directOrigin(businessOrigin)) && validHostInput(input);
 }
 
 export function directOrigin(value: unknown): value is string {

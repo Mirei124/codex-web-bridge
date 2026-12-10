@@ -273,9 +273,11 @@ export interface RemoteDesktopBridge {
   chooseSshIdentityFile(): Promise<string | undefined>;
   remoteHosts(): Promise<RemoteHost[]>;
   connectDirectRemoteHost(input: DirectRemoteConnection): Promise<RemoteState>;
-  previewRemoteHost(input: RemoteHostInput): Promise<{ previewId: string; fingerprint: string; expiresAt: string }>;
-  confirmRemoteHost(input: { previewId: string; fingerprint: string }): Promise<RemoteHost>;
-  connectRemoteHost(input: { hostId: string; password?: string }): Promise<RemoteState>;
+  previewRemoteHost(
+    input: RemoteHostInput,
+  ): Promise<{ previewId: string; fingerprint: string; expiresAt: string; changed?: boolean }>;
+  confirmRemoteHost(input: { previewId: string; fingerprint: string; password?: string }): Promise<RemoteHost>;
+  connectRemoteHost(input: { hostId: string; password?: string; apiOrigin?: string }): Promise<RemoteState>;
   disconnectRemoteHost(hostId: string): Promise<RemoteState>;
   remoteHostState(hostId: string): Promise<RemoteState>;
   remoteHostOperations(hostId: string): Promise<RemoteOperation[]>;

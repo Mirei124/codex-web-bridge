@@ -124,6 +124,7 @@ export function BootstrapProbe({
       </Button>
       {proof && proof.targetKey === key && (
         <div className="bootstrap-confirmation">
+          {proof.changed && <p role="alert">此 SSH 主机的指纹已变化。请先通过可信途径核对新指纹。</p>}
           <p role="status">
             请核对本次探测的 SSH 指纹：<code>{proof.fingerprint}</code>
           </p>
@@ -141,7 +142,7 @@ export function BootstrapProbe({
             <div className="field">
               <Label htmlFor={`${prefix}-password`}>本次探测 SSH 密码</Label>
               <p className="field-hint" id={`${prefix}-hint`}>
-                只用于本次连接，发出后清空，不保存或复用于设备连接。
+                客户端发送后清空。认证成功后主 Server 仅在内存保留，同一目标和指纹可复用。
               </p>
               <Input
                 id={`${prefix}-password`}

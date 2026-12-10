@@ -5,7 +5,7 @@ import { sourceKind } from "../engine-configuration/sources.js";
 import type { WorkspaceQuery } from "./workspace-replies.js";
 import type { FastifyInstance } from "fastify";
 import { RemoteHostService } from "./service.js";
-import { RemoteError, record, uuid, type OperationInput } from "./types.js";
+import { RemoteError, directOrigin, record, uuid, type OperationInput } from "./types.js";
 import {
   agentSetupBodyLimit,
   isMarkConversationRead,
@@ -153,10 +153,10 @@ export function registerRemoteApi(
   app.get("/remote-hosts", async () => remotes.list());
   app.post<{ Body: unknown }>("/remote-hosts/preview", async (request) => remotes.preview(request.body));
   app.post<{ Body: unknown }>("/remote-hosts/confirm", async (request) => {
-    const input = body(request.body, ["previewId", "fingerprint"]);
+    const input = body(request.body, ["previewId", "fingerprint", "password"]);
     if (!uuid(input.previewId) || typeof input.fingerprint !== "string")
       throw new RemoteError("请提供预览 ID 与已确认指纹。", 400);
-    return remotes.confirm(input.previewId, input.fingerprint);
+    return remotes.confirm(input.previewId, input.fingerprint, password(input.password));
   });
   app.get<{ Params: { id: string } }>("/remote-hosts/:id/state", { schema: { params } }, async (request) =>
     remotes.state(request.params.id),
@@ -171,8 +171,10 @@ export function registerRemoteApi(
     "/remote-hosts/:id/connect",
     { schema: { params } },
     async (request) => {
-      const input = body(request.body, ["password"]);
-      return remotes.connect(request.params.id, password(input.password));
+      const input = body(request.body, ["password", "apiOrigin"]);
+      if (input.apiOrigin !== undefined && !directOrigin(input.apiOrigin))
+        throw new RemoteError("业务地址必须为 HTTP 或 HTTPS origin。", 400);
+      return remotes.connect(request.params.id, password(input.password), input.apiOrigin as string | undefined);
     },
   );
   app.post<{ Params: { id: string }; Body: unknown }>(

@@ -1,7 +1,8 @@
+import type { RemoteHost, ServerInstallReceipt } from "@cwb/runtime-core";
 import type { AgentDetailLeaveRef } from "./agent-detail-leave";
 import type { ExecutionPreferencesSources } from "./execution-preferences/sources";
 import { useWorkbenchClients } from "../clients-context";
-import { ServerInstallPage } from "./devices/install-page";
+import { ServerInstallPage, type WorkerInstallSettings } from "./devices/install-page";
 import { randomId } from "../random-id";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopState } from "@cwb/desktop-contracts";
@@ -69,6 +70,10 @@ export function DevicesPage({
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [selected, setSelected] = useState<string>();
   const [installing, setInstalling] = useState(false);
+  const [installed, setInstalled] = useState<ServerInstallReceipt>();
+  const [installSettings, setInstallSettings] = useState<WorkerInstallSettings>();
+  const [attaching, setAttaching] = useState<RemoteHost>();
+  const [businessDraft, setBusinessDraft] = useState<{ hostId: string; address: string }>();
   const [register, setRegister] = useState<false | "direct" | "ssh">(false),
     [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [readingWorkspace, setReadingWorkspace] = useState(false);
@@ -78,6 +83,7 @@ export function DevicesPage({
   const [paused, setPaused] = useState(false);
   const pausePoll = useCallback((value: boolean) => setPaused(value), []);
   const host = state.hosts.find((value) => value.id === selected);
+  const ssh = host?.kind === "direct" ? host.ssh : host;
   const remote = selected ? state.states[selected] : undefined;
   const workspace = selected ? state.workspaces[selected] : undefined;
   const connected =
@@ -285,6 +291,8 @@ export function DevicesPage({
             onClick={() => {
               if (!allowLeave()) return;
               viewGeneration.current++;
+              setInstalled(undefined);
+              setAttaching(undefined);
               setRegister("ssh");
               setInstalling(false);
               setWorkspaceOpen(false);
@@ -343,6 +351,13 @@ export function DevicesPage({
               ready={writable}
               active={active}
               onClose={() => setInstalling(false)}
+              onInstalled={(receipt, settings) => {
+                setInstallSettings(settings);
+                setAttaching(undefined);
+                setInstalled(receipt);
+                setInstalling(false);
+                setRegister("ssh");
+              }}
             />
           ) : register === "direct" ? (
             <DirectWorkerForm
@@ -357,6 +372,9 @@ export function DevicesPage({
               bridge={client.bridge}
               ready={writable}
               onCreated={choose}
+              installed={installed}
+              installSettings={installed ? installSettings : undefined}
+              attaching={attaching}
               onCancel={() => setRegister(false)}
             />
           ) : host ? (
@@ -416,6 +434,20 @@ export function DevicesPage({
                   }
                 />
               )}
+              {!workspaceOpen && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!writable}
+                  onClick={() => {
+                    setInstalled(undefined);
+                    setAttaching(host);
+                    setRegister("ssh");
+                  }}
+                >
+                  {host.kind === "direct" && !host.ssh ? "配置 SSH 管理" : "重新核对 SSH 管理"}
+                </Button>
+              )}
               {!workspaceOpen && host.kind === "direct" && (
                 <DirectWorkerForm
                   key={host.id}
@@ -441,19 +473,19 @@ export function DevicesPage({
                   }}
                 />
               )}
-              {!workspaceOpen && host.kind !== "direct" ? (
+              {!workspaceOpen && ssh ? (
                 <div className="device-overview">
                   <dl>
                     <dt>API 地址</dt>
-                    <dd>{host.apiOrigin}</dd>
+                    <dd>{ssh.apiOrigin}</dd>
                     <dt>固定服务端口</dt>
-                    <dd>{host.remotePort}</dd>
+                    <dd>{ssh.remotePort}</dd>
                     <dt>SSH 主机指纹</dt>
                     <dd>
-                      <code>{host.hostKeySha256}</code>
+                      <code>{ssh.hostKeySha256}</code>
                     </dd>
                     <dt>远端数据目录</dt>
-                    <dd>{host.dataDir}</dd>
+                    <dd>{ssh.dataDir}</dd>
                     <dt>服务实例</dt>
                     <dd>{remote?.runtime?.instanceId ?? "尚未核对"}</dd>
                     <dt>远端计划任务</dt>
@@ -467,7 +499,21 @@ export function DevicesPage({
                     </div>
                   )}
                   {remote?.error && <p className="form-error">{remote.error}</p>}
-                  {host.authentication === "password" && (
+                  <div className="field">
+                    <Label htmlFor="ssh-business-address">核对业务地址</Label>
+                    <Input
+                      id="ssh-business-address"
+                      type="url"
+                      value={
+                        businessDraft?.hostId === host.id
+                          ? businessDraft.address
+                          : (ssh.businessOrigin ?? ssh.apiOrigin)
+                      }
+                      onChange={(event) => setBusinessDraft({ hostId: host.id, address: event.target.value })}
+                    />
+                    <p className="field-hint">修正后点击连接并核对，复用当前 Worker 实例。</p>
+                  </div>
+                  {ssh.authentication === "password" && (
                     <div className="field">
                       <Label htmlFor="remote-password">本次 SSH 密码</Label>
                       <Input
@@ -500,7 +546,14 @@ export function DevicesPage({
                       disabled={!online || busy}
                       onClick={() =>
                         void act(async (current) => {
-                          const result = await client.connect(host.id, password || undefined);
+                          const result = await client.connect(
+                            host.id,
+                            password || undefined,
+                            businessDraft?.hostId === host.id
+                              ? businessDraft.address
+                              : (ssh.businessOrigin ?? ssh.apiOrigin),
+                          );
+                          await client.inventory();
                           if (!current()) return;
                           setPassword("");
                           if (result.phase === "connected") setWorkspaceOpen(true);

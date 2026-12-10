@@ -1,8 +1,15 @@
+import type { WorkerInstallSettings } from "./install-page";
 import { BootstrapProbe } from "./bootstrap-probe";
 import { randomId } from "../../random-id";
 import { useRef, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { RemoteHostInput, RemoteBootstrapResult } from "@cwb/runtime-core";
+import type {
+  RemoteHostInput,
+  RemoteBootstrapResult,
+  ServerInstallReceipt,
+  RemoteHost,
+  SshRemoteHost,
+} from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -13,6 +20,12 @@ type HostDraft = Omit<RemoteHostInput, "node" | "serverEntry" | "launch"> & {
   node: string;
   serverEntry: string;
   executable: string;
+};
+const fromSsh = (host: SshRemoteHost): Partial<HostDraft> => {
+  const { hostKeySha256: _fingerprint, revision: _revision, businessOrigin: _businessOrigin, launch, ...values } = host;
+  return launch
+    ? { ...values, mode: "single-executable", executable: launch.executable, node: "", serverEntry: "" }
+    : { ...values, mode: "node-script" };
 };
 const fresh = (): HostDraft => ({
   id: randomId(),
@@ -36,19 +49,54 @@ export function HostForm({
   ready,
   onCreated,
   onCancel,
+  installed,
+  attaching,
+  installSettings,
 }: {
   client: DevicesClient;
   bridge: DesktopBridge;
   ready: boolean;
   onCreated: (id: string) => void;
   onCancel: () => void;
+  installed?: ServerInstallReceipt;
+  attaching?: RemoteHost;
+  installSettings?: WorkerInstallSettings;
 }) {
-  const [draft, setDraft] = useState(fresh);
+  const [draft, setDraft] = useState<HostDraft>(() => ({
+    ...fresh(),
+    ...(installed
+      ? {
+          ...installed.target,
+          name: installed.target.hostname,
+          mode: "single-executable" as const,
+          executable: installed.destination + "/cwb-server",
+        }
+      : {}),
+    ...(installSettings
+      ? { ...installSettings, tokenFile: installSettings.dataDir.replace(/\/$/, "") + "/runtime.token" }
+      : {}),
+    ...(attaching
+      ? attaching.kind === "direct"
+        ? {
+            id: attaching.id,
+            name: attaching.name,
+            apiOrigin: attaching.apiOrigin,
+            ...(attaching.ssh ? fromSsh(attaching.ssh) : {}),
+          }
+        : fromSsh(attaching)
+      : {}),
+  }));
+  const [password, setPassword] = useState("");
   const versions = useRef<Partial<Record<keyof HostDraft, number>>>({});
   const autoValues = useRef(new Map<keyof HostDraft, unknown>());
   const [probeBusy, setProbeBusy] = useState(false);
 
-  const [preview, setPreview] = useState<{ previewId: string; fingerprint: string; expiresAt: string }>();
+  const [preview, setPreview] = useState<{
+    previewId: string;
+    fingerprint: string;
+    expiresAt: string;
+    changed?: boolean;
+  }>();
   const [checked, setChecked] = useState(false),
     [busy, setBusy] = useState(false),
     [unknown, setUnknown] = useState(false);
@@ -81,6 +129,7 @@ export function HostForm({
       return next;
     });
     setPreview(undefined);
+    setPassword("");
     setChecked(false);
   };
   const prepareProbeApply = () => {
@@ -155,10 +204,10 @@ export function HostForm({
           .finally(() => setBusy(false));
       }}
     >
-      <h2>登记远端设备</h2>
-      <p className="muted">
-        可先仅填写 SSH 连接信息并探测路径，再补全 API 地址与服务配置。登记不会安装或启动远端服务。
-      </p>
+      <h2>
+        {attaching ? (attaching.kind === "direct" ? "为已有 Worker 配置 SSH" : "重新核对 SSH 管理") : "登记远端设备"}
+      </h2>
+      <p className="muted">核对 SSH 指纹后可探测系统与已部署程序。登记后可显式启动或连接现有 Worker。</p>
       <fieldset disabled={!ready || busy || unknown}>
         <legend>连接与服务路径</legend>
         <div className="field">
@@ -185,6 +234,7 @@ export function HostForm({
               spellCheck={false}
               aria-describedby={key === "apiOrigin" ? "host-api-origin-hint" : undefined}
               required
+              readOnly={!!attaching && key === "name"}
               value={draft[key]}
               placeholder={placeholder}
               onChange={(event) => change({ [key]: event.target.value })}
@@ -324,6 +374,7 @@ export function HostForm({
       {preview && !unknown && (
         <div className="device-fingerprint">
           <h3>确认 SSH 主机指纹</h3>
+          {preview.changed && <p role="alert">此 SSH 主机的指纹已变化。请先通过可信途径核对新指纹。</p>}
           <code>{preview.fingerprint}</code>
           <p className="field-hint">
             请与服务器管理者提供的指纹核对。有效期至 {new Date(preview.expiresAt).toLocaleTimeString()}。
@@ -337,14 +388,33 @@ export function HostForm({
             />{" "}
             我已核对该主机指纹
           </Label>
+          {attaching && draft.authentication === "password" && (
+            <div className="field">
+              <Label htmlFor="host-confirm-password">SSH 密码</Label>
+              <Input
+                id="host-confirm-password"
+                type="password"
+                autoComplete="off"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <p className="field-hint">已通过本次指纹核对且认证成功的密码仅保留在主 Server 内存。</p>
+            </div>
+          )}
           <Button
             type="button"
             disabled={!ready || busy || !checked}
             onClick={() => {
               setBusy(true);
               setError(undefined);
+              const secret = password;
+              setPassword("");
               void bridge
-                .confirmRemoteHost({ previewId: preview.previewId, fingerprint: preview.fingerprint })
+                .confirmRemoteHost({
+                  previewId: preview.previewId,
+                  fingerprint: preview.fingerprint,
+                  ...(secret ? { password: secret } : {}),
+                })
                 .then(
                   async (host) => {
                     await client.inventory();

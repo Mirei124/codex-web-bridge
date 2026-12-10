@@ -318,7 +318,7 @@ export class DevicesClient {
     await this.inventory();
     return state;
   }
-  async connect(hostId: string, password?: string) {
+  async connect(hostId: string, password?: string, apiOrigin?: string) {
     const owner = this.sources.captureOwner(),
       generation = (this.value.connections[hostId] ?? 0) + 1;
     let observed = this.sources.remoteEpoch(hostId);
@@ -332,7 +332,11 @@ export class DevicesClient {
     };
     const state = await this.run(hostId, () => {
       check(true);
-      return this.bridge.connectRemoteHost({ hostId, ...(password ? { password } : {}) });
+      return this.bridge.connectRemoteHost({
+        hostId,
+        ...(password ? { password } : {}),
+        ...(apiOrigin ? { apiOrigin } : {}),
+      });
     });
     check();
     if (state.hostId !== hostId) throw new Error("连接回执来自其他设备。");

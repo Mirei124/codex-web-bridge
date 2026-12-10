@@ -1,3 +1,5 @@
+import { BootstrapProbe } from "./bootstrap-probe";
+import type { RemoteBootstrapResult } from "@cwb/runtime-core";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { ServerInstallClient, InstallDraft } from "./install-client";
 import type { ServerInstallReceipt } from "@cwb/runtime-core";
@@ -57,21 +59,31 @@ function Receipt({ value }: { value: ServerInstallReceipt }) {
     </section>
   );
 }
+export interface WorkerInstallSettings {
+  dataDir: string;
+  apiOrigin: string;
+  remotePort: number;
+}
 export function ServerInstallPage({
   client,
   ready,
   active,
   onClose,
+  onInstalled,
 }: {
   client: ServerInstallClient;
   ready: boolean;
   active: boolean;
   onClose: () => void;
+  onInstalled?: (receipt: ServerInstallReceipt, settings?: WorkerInstallSettings) => void;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
     prefix = useId();
   const [password, setPassword] = useState(""),
     [inspectionPassword, setInspectionPassword] = useState("");
+  const [probeBusy, setProbeBusy] = useState(false);
+  const [probe, setProbe] = useState<{ key: string; result: RemoteBootstrapResult }>();
+  const [settings, setSettings] = useState<WorkerInstallSettings>({ dataDir: "", apiOrigin: "", remotePort: 43123 });
   const receipt = state.selectedId ? state.records[state.selectedId] : undefined;
   useEffect(() => {
     if (active && ready) void client.loadRecords();
@@ -99,6 +111,16 @@ export function ServerInstallPage({
   const d = state.draft,
     locked = client.locked(),
     disabled = !ready || locked || state.busy === "source";
+  const target = {
+    hostname: d.hostname,
+    port: d.port,
+    username: d.username,
+    authentication: d.authentication,
+    ...(d.identityFile ? { identityFile: d.identityFile } : {}),
+  };
+  const targetKey = JSON.stringify(target);
+  const platform = probe?.key === targetKey ? probe.result : undefined;
+  const needsProbe = !!onInstalled && platform?.supported !== true;
   const field = (key: keyof InstallDraft, label: string, type = "text") => (
     <div className="form-field">
       <Label htmlFor={`${prefix}-${key}`}>{label}</Label>
@@ -169,9 +191,62 @@ export function ServerInstallPage({
             </div>
           )}
           {field("destination", "目标新安装目录（绝对路径）")}
+          {onInstalled && (
+            <BootstrapProbe
+              bridge={client.bridge}
+              target={target}
+              ready={ready && !locked && !state.busy}
+              onBusy={setProbeBusy}
+              prepareApply={() => (result) => {
+                setProbe({ key: targetKey, result });
+                const host = d.hostname.includes(":") ? "[" + d.hostname + "]" : d.hostname;
+                setSettings((value) => ({
+                  ...value,
+                  dataDir:
+                    value.dataDir || result.home.replace(/\/$/, "") + "/.local/share/cwb_workbench/remote-runtime",
+                  apiOrigin: value.apiOrigin || `http://${host}:${value.remotePort}`,
+                }));
+              }}
+            />
+          )}
+          {onInstalled && platform?.supported && (
+            <>
+              <div className="form-field">
+                <Label htmlFor={prefix + "-data"}>Worker 数据目录</Label>
+                <Input
+                  id={prefix + "-data"}
+                  required
+                  value={settings.dataDir}
+                  onChange={(e) => setSettings({ ...settings, dataDir: e.target.value })}
+                />
+              </div>
+              <div className="form-field">
+                <Label htmlFor={prefix + "-listen"}>Worker 监听端口</Label>
+                <Input
+                  id={prefix + "-listen"}
+                  required
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={settings.remotePort}
+                  onChange={(e) => setSettings({ ...settings, remotePort: Number(e.target.value) })}
+                />
+              </div>
+              <div className="form-field">
+                <Label htmlFor={prefix + "-access"}>Worker 业务地址</Label>
+                <Input
+                  id={prefix + "-access"}
+                  required
+                  type="url"
+                  value={settings.apiOrigin}
+                  onChange={(e) => setSettings({ ...settings, apiOrigin: e.target.value })}
+                />
+              </div>
+            </>
+          )}
         </fieldset>
         <p>既有目标目录不会覆盖或复用。失败后保留目录供人工处理，不自动删除。当前只支持 Linux x64。</p>
-        <Button type="submit" disabled={!ready || locked || !!state.busy}>
+        <Button type="submit" disabled={!ready || locked || !!state.busy || probeBusy || needsProbe}>
           {state.busy === "preview" ? "正在验证包与读取指纹…" : "预览安装与 SSH 指纹"}
         </Button>
       </form>
@@ -192,6 +267,22 @@ export function ServerInstallPage({
           <p>
             SSH 指纹：<code>{state.preview.fingerprint}</code>
           </p>
+          {onInstalled && platform && (
+            <dl>
+              <dt>目标平台</dt>
+              <dd>
+                {platform.platform} / {platform.architecture}
+              </dd>
+              <dt>版本构建标识</dt>
+              <dd>{state.preview.source.buildId}</dd>
+              <dt>数据目录</dt>
+              <dd>{settings.dataDir}</dd>
+              <dt>监听</dt>
+              <dd>0.0.0.0:{settings.remotePort}</dd>
+              <dt>业务地址</dt>
+              <dd>{settings.apiOrigin}</dd>
+            </dl>
+          )}
           <details>
             <summary>包完整性与原始文件（5）</summary>
             <p>bundleHash 是完整性引用，不是发行者签名认证。</p>
@@ -220,7 +311,7 @@ export function ServerInstallPage({
                   autoComplete="current-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  required
+                  required={!onInstalled || !platform?.supported}
                 />
               </div>
             )}
@@ -229,6 +320,25 @@ export function ServerInstallPage({
             </Button>
           </fieldset>
         </form>
+      )}
+      {receipt && (receipt.state === "confirmed" || receipt.verification?.state === "matching") && onInstalled && (
+        <Button
+          type="button"
+          disabled={!ready}
+          onClick={() =>
+            onInstalled(
+              receipt,
+              receipt.target.hostname === d.hostname &&
+                receipt.target.port === d.port &&
+                receipt.target.username === d.username &&
+                receipt.destination === d.destination
+                ? settings
+                : undefined,
+            )
+          }
+        >
+          使用已安装程序配置 Worker
+        </Button>
       )}
       {state.error && (
         <p role="alert" className="form-error">
