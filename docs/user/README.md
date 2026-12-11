@@ -1,12 +1,17 @@
 # 用户手册
 
-第一次使用建议从 Linux 桌面开始。需要让任务在关闭客户端后继续运行，或从另一台电脑打开工作台时，可部署独立 Server 并通过 Dashboard 访问。
+第一次使用，请从[五分钟快速开始](quick-start.md)安装并完成一次对话。已经启动应用，请看[首次设置与界面](first-time-use.md)。
 
-| 我想做什么                                 | 阅读                                                 |
-| ------------------------------------------ | ---------------------------------------------------- |
-| 打开桌面应用，或部署浏览器版               | [启动与连接](start.md)                               |
-| 配置引擎、创建 Agent、发出第一条消息       | [首次对话](workbench.md#首次对话)                    |
-| 管理项目和目录，查看文件、Git、消息与轨迹  | [项目与会话](workbench.md#项目与会话)                |
-| 回答审批、管理提示词、Skills、MCP 和知识库 | [授权与资料](workbench.md#授权与资料)                |
-| 组织群聊、创建定时任务                     | [群聊与定时计划](operations.md#群聊与定时计划)       |
-| 使用远端设备、操作网页或排查待核对状态     | [设备、浏览器与故障处理](operations.md#设备与浏览器) |
+## 我想做什么
+
+- [组织项目和检查文件变更](features/projects.md)
+- [发送消息、查看进度和回答请求](features/chat.md)
+- [管理 Agent、模型和长期偏好](features/agents.md)
+- [保存、查找和引用文档](features/knowledge.md)
+- [让多个 Agent 在群里协作](features/groups.md)
+- [安排提醒或定时执行命令](features/schedules.md)
+- [手动浏览网页并交回 Agent](features/browser.md)
+- [连接执行设备和管理本机服务](features/devices.md)
+- [在浏览器中打开工作台](features/connect.md)
+
+遇到启动、登录、数据目录或恢复问题，请看[常见问题](faq.md)。
