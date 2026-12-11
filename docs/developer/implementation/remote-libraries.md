@@ -1,7 +1,7 @@
 # SSH 设备资源库与知识库
 
 2026-11-13 开始本批。用户已授权继续实现；本批接通已有能力的远端入口，
-不改变 [资源库](resource-library.md) 和 [知识库](knowledge-base.md) 的产品归属。
+不改变 [资源库](resource-library.md) 和 [知识库](../modules/knowledge-base.md) 的产品归属。
 
 ## 范围与检查点
 

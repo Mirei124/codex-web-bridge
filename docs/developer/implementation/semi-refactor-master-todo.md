@@ -14,17 +14,17 @@ Dashboard 空配置首屏与原生导入预览、取消、确认已实测。共�
 
 规格 24 独立窗口已通过 Linux XWayland 转移、关闭和重启恢复验收。[实施与验证](2026-12-09-detached-workbench-windows.md)
 
-规格 16 的知识库浏览、字面搜索与手动合并已验收。[实施与验证](2026-12-09-knowledge-reading-and-search.md)
+规格 16 的知识库浏览、字面搜索与手动合并已验收。[实施与验证](../archive/implementation/2026-12-09-knowledge-reading-and-search.md)
 
-规格 16 普通会话的知识库引用、启动时读取与历史查看已验收。[实施与验证](2026-12-09-knowledge-conversation-references.md)
+规格 16 普通会话的知识库引用、启动时读取与历史查看已验收。[实施与验证](../archive/implementation/2026-12-09-knowledge-conversation-references.md)
 
-规格 38 已验收，覆盖设备内多范围固定、会话候选排序去重和显式引用。[实施与验证](2026-12-09-knowledge-namespaces.md)
+规格 38 已验收，覆盖设备内多范围固定、会话候选排序去重和显式引用。[实施与验证](../archive/implementation/2026-12-09-knowledge-namespaces.md)
 
-规格 39 的 Agent 知识库搜索、按行读取和执行轨迹已通过主端及 Worker 协议回归。[实施与验证](2026-12-09-knowledge-agent-search.md)
+规格 39 的 Agent 知识库搜索、按行读取和执行轨迹已通过主端及 Worker 协议回归。[实施与验证](../archive/implementation/2026-12-09-knowledge-agent-search.md)
 
-规格 40 的用户端版本记录、移动、回收与恢复通过主端和 Worker 集成验收。[实施与验证](2026-12-09-knowledge-history-trash.md)
+规格 40 的用户端版本记录、移动、回收与恢复通过主端和 Worker 集成验收。[实施与验证](../archive/implementation/2026-12-09-knowledge-history-trash.md)
 
-规格 40 普通会话的 Agent 写入、共享正文选择及版本冲突已通过主端和 Worker 验收。[实施与验证](2026-12-09-knowledge-agent-writes.md)
+规格 40 普通会话的 Agent 写入、共享正文选择及版本冲突已通过主端和 Worker 验收。[实施与验证](../archive/implementation/2026-12-09-knowledge-agent-writes.md)
 
 G1 群成员身份与目录绑定已通过主端和 Worker HTTP 验收，群计划复制已在 Cron 工单验收。[实施与验证](2026-12-09-group-member-identity.md)
 

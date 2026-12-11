@@ -30,7 +30,7 @@ Paths below are relative to `apps/server/src/runtime`.
 | Application-owned profiles, native import and read-only receipts                      | `engine-configuration/`                                           |
 | Agent prompt and Memory files                                                         | `agent-files.ts`                                                  |
 | Skills and private MCP resources                                                      | `resources/`                                                      |
-| Knowledge Markdown and conflict handling                                              | `knowledge-files.ts`, `knowledge-service.ts`, `markdown-files.ts` |
+| [知识库：文件、固定、Agent 工具、历史、IPC 与测试](modules/knowledge-base.md)         | `knowledge-files.ts`, `knowledge-service.ts`, `markdown-files.ts` |
 | Cron timing, admission and durable manual receipts                                    | `cron/`                                                           |
 | Group coordinator, member tools and remote workers                                    | `groups/`                                                         |
 | Browser tools, ownership, continuation and reconciliation                             | `browser/`                                                        |

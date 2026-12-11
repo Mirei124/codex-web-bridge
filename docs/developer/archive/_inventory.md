@@ -213,15 +213,15 @@
 
 ### 知识库（7）
 
-| 文件                                                                                                                                | 类别     | 内容                              | 建议去向                                                                        |
-| ----------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------- | ------------------------------------------------------------------------------- |
-| [implementation/2026-12-09-knowledge-agent-search.md](../implementation/2026-12-09-knowledge-agent-search.md)                       | 交付记录 | 2026-12-09 Agent 知识库搜索与读取 | archive/implementation/2026-12-09-knowledge-agent-search.md                     |
-| [implementation/2026-12-09-knowledge-agent-writes.md](../implementation/2026-12-09-knowledge-agent-writes.md)                       | 交付记录 | 2026-12-09 Agent 知识库写工具     | archive/implementation/2026-12-09-knowledge-agent-writes.md                     |
-| [implementation/2026-12-09-knowledge-conversation-references.md](../implementation/2026-12-09-knowledge-conversation-references.md) | 交付记录 | 2026-12-09 知识库会话引用         | archive/implementation/2026-12-09-knowledge-conversation-references.md          |
-| [implementation/2026-12-09-knowledge-history-trash.md](../implementation/2026-12-09-knowledge-history-trash.md)                     | 交付记录 | 2026-12-09 知识库版本与回收站     | archive/implementation/2026-12-09-knowledge-history-trash.md                    |
-| [implementation/2026-12-09-knowledge-namespaces.md](../implementation/2026-12-09-knowledge-namespaces.md)                           | 交付记录 | 2026-12-09 知识库命名空间         | archive/implementation/2026-12-09-knowledge-namespaces.md                       |
-| [implementation/2026-12-09-knowledge-reading-and-search.md](../implementation/2026-12-09-knowledge-reading-and-search.md)           | 交付记录 | 2026-12-09 知识库阅读与搜索       | archive/implementation/2026-12-09-knowledge-reading-and-search.md               |
-| [implementation/knowledge-base.md](../implementation/knowledge-base.md)                                                             | 现行     | 执行设备全局知识库                | archive/implementation/knowledge-base.md；核实后提炼至modules/knowledge-base.md |
+| 文件                                                                                                                             | 类别     | 内容                              | 建议去向                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------- | ------------------------------------------------------------------------------- |
+| [implementation/2026-12-09-knowledge-agent-search.md](implementation/2026-12-09-knowledge-agent-search.md)                       | 交付记录 | 2026-12-09 Agent 知识库搜索与读取 | archive/implementation/2026-12-09-knowledge-agent-search.md                     |
+| [implementation/2026-12-09-knowledge-agent-writes.md](implementation/2026-12-09-knowledge-agent-writes.md)                       | 交付记录 | 2026-12-09 Agent 知识库写工具     | archive/implementation/2026-12-09-knowledge-agent-writes.md                     |
+| [implementation/2026-12-09-knowledge-conversation-references.md](implementation/2026-12-09-knowledge-conversation-references.md) | 交付记录 | 2026-12-09 知识库会话引用         | archive/implementation/2026-12-09-knowledge-conversation-references.md          |
+| [implementation/2026-12-09-knowledge-history-trash.md](implementation/2026-12-09-knowledge-history-trash.md)                     | 交付记录 | 2026-12-09 知识库版本与回收站     | archive/implementation/2026-12-09-knowledge-history-trash.md                    |
+| [implementation/2026-12-09-knowledge-namespaces.md](implementation/2026-12-09-knowledge-namespaces.md)                           | 交付记录 | 2026-12-09 知识库命名空间         | archive/implementation/2026-12-09-knowledge-namespaces.md                       |
+| [implementation/2026-12-09-knowledge-reading-and-search.md](implementation/2026-12-09-knowledge-reading-and-search.md)           | 交付记录 | 2026-12-09 知识库阅读与搜索       | archive/implementation/2026-12-09-knowledge-reading-and-search.md               |
+| [implementation/knowledge-base.md](implementation/knowledge-base.md)                                                             | 现行     | 执行设备全局知识库                | archive/implementation/knowledge-base.md；核实后提炼至modules/knowledge-base.md |
 
 ### 跨模块产品决定（9）
 

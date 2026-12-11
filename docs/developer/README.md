@@ -8,7 +8,7 @@
 | 哪些回归最容易漏掉？           | [工程约定](engineering-conventions.md)记录事件路由、生命周期、SSH、HTTP、原生视图和打包约束。                                                                                                                     |
 | 如何判断一项能力能否交付？     | [交付状态](implementation/delivery-runtime.md)、[工作台进度](implementation/semi-refactor-master-todo.md)和[Linux 实包验收](validation/desktop-actual-validation-2026-11-21.md)区分源码支持、已测环境与剩余验证。 |
 
-在 implementation/ 原位更新模块约束与剩余工作，在 validation/ 保留可复核的验收条件与限制。history/ 保存已结束的方案，涉及旧架构时先核对后续决定。面向使用者的按钮步骤与启动示例维护在[用户手册](../user/README.md)。
+知识库的行为、接口与测试统一从[现行模块说明](modules/knowledge-base.md)进入。其他主题暂在 implementation/ 原位更新模块约束与剩余工作，在 validation/ 保留可复核的验收条件与限制。history/ 保存已结束的方案，涉及旧架构时先核对后续决定。面向使用者的按钮步骤与启动示例维护在[用户手册](../user/README.md)。
 
 ## 跨模块修改时如何验证
 

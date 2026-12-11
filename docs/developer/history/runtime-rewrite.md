@@ -175,7 +175,7 @@ Web63项及全部Web入口构建通过，具体范围与独立HTTP/native能力�
 
 文件/知识库/服务45、桌面18项通过，server/desktop构建及全仓类型检查通过；主Agent独立
 HTTP涵盖幂等/分页/中英搜索/外改冲突/symlink隔离/重启验收全通过。
-具体API与边界见[知识库说明](../implementation/knowledge-base.md)，页面在下一独立检查点接入。
+具体API与边界见[知识库说明](../archive/implementation/knowledge-base.md)，页面在下一独立检查点接入。
 
 ### 检查点 13：知识库真实浏览编辑工作区
 
@@ -184,7 +184,7 @@ HTTP涵盖幂等/分页/中英搜索/外改冲突/symlink隔离/重启验收全�
 固定创建ID的丢确认核对；复用安全Markdown且不执行HTML/外部导航，不自动注入Agent。
 
 Web70项及三入口构建通过，主Agent真实Electron完成创建/检索/跨页草稿/冲突合并保存与浅深
-axe0/0验收，具体证据见[知识库说明](../implementation/knowledge-base.md)。
+axe0/0验收，具体证据见[知识库说明](../archive/implementation/knowledge-base.md)。
 
 ### 检查点 14–17：应用自有引擎配置
 

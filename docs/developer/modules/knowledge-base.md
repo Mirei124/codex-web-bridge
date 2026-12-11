@@ -1,0 +1,59 @@
+# 知识库
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/server/src/runtime/knowledge`, `apps/server/src/runtime/knowledge-service.ts`, `apps/server/src/runtime/knowledge-files.ts`, `apps/server/src/runtime/knowledge-execution.ts`, `packages/runtime-core/src/knowledge-contracts.ts`, `packages/storage/src/knowledge-history.ts`, `apps/web/src/workbench/features/knowledge`
+>
+> 历史记录：[基础实现](../archive/implementation/knowledge-base.md)、[阅读与搜索](../archive/implementation/2026-12-09-knowledge-reading-and-search.md)、[会话引用](../archive/implementation/2026-12-09-knowledge-conversation-references.md)、[命名空间](../archive/implementation/2026-12-09-knowledge-namespaces.md)、[Agent 搜索](../archive/implementation/2026-12-09-knowledge-agent-search.md)、[Agent 写入](../archive/implementation/2026-12-09-knowledge-agent-writes.md)、[历史与回收站](../archive/implementation/2026-12-09-knowledge-history-trash.md)
+
+## 文件、固定与版本
+
+每台执行设备维护自己的 Markdown 库。Server 读写设备上的文件，工作台通过选定的主服务或 Worker 访问。应用内的项目、Agent 和全局命名空间用固定关系表达。一篇文档可同时固定到多个项目、多个 Agent 和本设备全局；编辑共享正文会影响所有引用者。固定关系不复制文档，也不自动将正文发给模型。规格见[第 16、38–40 项](../product/2026-11-24-confirmed-workbench.md)。
+
+| 身份或校验值        | 何时使用                                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 设备内相对路径      | 会话引用保存带 `.md` 的路径。文件 API 的文档 ID 去掉末尾扩展名。用户新建文档的文件名主干为小写 UUIDv4，也能浏览子目录和已有的普通文件名。 |
+| 正文 hash           | 工作台手动保存须提交打开时的 `expectedHash`。磁盘已变更时保留草稿，重新读取、对照合并后再保存。                                           |
+| 固定关系 revision   | 更新项目、Agent、全局固定须提交 `expectedRevision`，独立于正文版本。                                                                      |
+| 历史 key 与 version | 快照随应用内移动保留。移动、软删、恢复等操作校验当前版本；查看旧正文须给出具体版本。历史身份不改变旧消息的路径。                          |
+
+用户可查看版本、软删、还原、清理指定快照或永久删除回收项。恢复的目标路径已被占用时返回冲突，可另选路径。扫描和读取会观察外部文件变化，应用记录观察到的版本，不能用作外部编辑器每一次写盘的完整日志。[历史服务](../../../apps/server/src/runtime/knowledge/history.ts) · [版本与回收站页面](../../../apps/web/src/workbench/features/knowledge/history-panel.tsx)
+
+## 搜索、引用与 Agent 授权
+
+- 工作台总览按标题和正文做字面关键词搜索，结果含路径和命中片段。普通会话的固定候选按项目、Agent、全局来源汇集，同一文档去重。阅读页可将路径加入同设备普通会话的草稿。[文件列表与搜索](../../../apps/server/src/runtime/knowledge-files.ts) · [引用入口](../../../apps/web/src/workbench/features/knowledge/conversation-references.tsx)
+- 入队只保存路径，实际执行前读取已保存正文。因此文件移走后引用可能缺失，原路径被复用时读取新文件。历史消息中的引用同样打开当前路径。执行时缺失的文件会以不可读提示传给 Agent，其余任务继续；正文总预算最多 128,000 个 UTF-16 单元，还受剩余输入预算限制。[执行时展开](../../../apps/server/src/runtime/knowledge-execution.ts)
+- Agent 的 `search` 支持 RE2 正则、字面量、忽略大小写、整词和文件 glob，结果按路径与行号定位；`read` 可按行读。默认范围是当前会话匹配的固定文档，显式 `scope=all` 可扩到本设备未固定文档。命名空间因此适合组织资料，不应作为保密边界。[搜索与读取工具](../../../apps/server/src/runtime/knowledge/agent-search.ts)
+- 真人明确交办后，Agent 可用 `write` 创建、更新、移动、软删、恢复或调整固定。普通创建默认固定到执行 Agent。Server 按实际执行来源校验写资格，Cron、系统来源及群投递不能借用真人消息的写资格。Agent 可用 `history` 查询历史，无永久删除或清理快照工具。[来源校验](../../../apps/server/src/runtime/knowledge/authorization.ts) · [工具注册与调度](../../../apps/server/src/runtime/knowledge/tools.ts)
+- 只要求改某个项目、却会改动共享正文时，提交带版本、专用副本路径和稳定请求 ID 的提案；真人在原会话选择更新共享原文、建立项目副本或取消。明确交办更新共享原文可直接执行。回执丢失时用原 ID 调 `write_status`；不能用另一个 ID 重放写入。[写工具契约](../../../apps/server/src/runtime/knowledge/agent-write.ts) · [提案处理](../../../apps/server/src/runtime/knowledge/proposals.ts)
+
+## 对外接口
+
+[Server HTTP 路由](../../../apps/server/src/runtime/knowledge/api.ts)与[公共数据类型](../../../packages/runtime-core/src/knowledge-contracts.ts)共同定义接口。列表支持 query、folder 或 conversationId 以及分页，folder 和 conversationId 互斥。旧根目录 UUID 可继续走单段路由，子目录 ID 由查询参数传递。
+
+| HTTP                                                                        | 输入与结果                                                                         |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| GET /knowledge/documents                                                    | 查询参数 → KnowledgeList（含目录、文档摘要、分页与诊断）                           |
+| POST /knowledge/documents                                                   | id、text → KnowledgeDocument                                                       |
+| GET 或 POST /knowledge/document?documentId=…；兼容 /knowledge/documents/:id | 读取 → KnowledgeDocument；保存需 expectedHash、text，返回保存后的文档              |
+| POST /knowledge/pins                                                        | KnowledgePinUpdate → 带 id 的 KnowledgePins                                        |
+| POST /knowledge/history                                                     | KnowledgeHistoryRequest → KnowledgeHistoryResult，按 action 返回版本、回收项或文档 |
+
+下表为 Electron renderer 经 preload 向主进程发起的异步调用。通道名统一加前缀 `workbench:`。主服务 handler 位于 [broker.ts](../../../packages/workbench-host/src/broker.ts)，Worker handler 位于 [remote-handlers.ts](../../../packages/workbench-host/src/remote-handlers.ts)。[preload 映射](../../../apps/desktop/src/preload.ts)、[本机桥类型](../../../packages/desktop-contracts/src/index.ts)和[远端桥类型](../../../packages/desktop-contracts/src/remotes.ts)给出完整签名。
+
+| 操作         | 主服务通道后缀            | Worker 通道后缀                                           | 主服务参数 → 结果                                |
+| ------------ | ------------------------- | --------------------------------------------------------- | ------------------------------------------------ |
+| 列表         | knowledge-list            | remote-knowledge-list                                     | KnowledgeListInput 可省 → KnowledgeList          |
+| 读取         | knowledge-document        | remote-knowledge-document                                 | id → KnowledgeDocument                           |
+| 创建         | create-knowledge-document | create-remote-knowledge                                   | {id,text} → KnowledgeDocument                    |
+| 保存         | save-knowledge-document   | save-remote-knowledge                                     | {id,expectedHash,text} → KnowledgeDocument       |
+| 固定         | pin-knowledge-document    | pin-remote-knowledge                                      | KnowledgePinUpdate → KnowledgePins 与 id         |
+| 版本与回收站 | knowledge-history         | remote-knowledge-history；mutate-remote-knowledge-history | KnowledgeHistoryRequest → KnowledgeHistoryResult |
+
+Worker 查询使用 RemoteTarget 加查询参数、documentId 或 command；写入使用 RemoteRequest，按接口携带 document、documentId、pins 或 command，结果包在 RemoteMutationResult 中。远端回执与业务结果需分别处理。
+
+## 改动后的验证入口
+
+- 文件、命名空间、保存冲突及执行引用：[Server 集成测试](../../../apps/server/src/runtime/knowledge.test.ts)。
+- Agent 读写范围、提案与工具：[工具测试](../../../apps/server/src/runtime/knowledge/tools.test.ts)；Worker 转发与真人答复：[远端运行时测试](../../../apps/server/src/runtime/remotes/runtime.test.ts)。
+- 主端编辑和历史交互：[工作台测试](../../../apps/web/src/workbench/features/knowledge-page.test.tsx)；设备选择和远端状态：[Worker 页面测试](../../../apps/web/src/workbench/features/knowledge/remote-page.test.tsx)。

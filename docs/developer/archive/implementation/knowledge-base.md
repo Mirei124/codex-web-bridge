@@ -74,11 +74,11 @@ raw script未执行、外链为0；草稿跨授权页返回保留；外部修改
 runtime.lock释放，临时profile/token已清理；实际知识文件仅1份且合并文本正确。
 本次桌面验收全程没有Agent/模型执行。
 
-最终构建截图：[浅色](../../../assets/desktop-knowledge-light.png)、
-[深色](../../../assets/desktop-knowledge-dark.png)。
+最终构建截图：[浅色](../../../../assets/desktop-knowledge-light.png)、
+[深色](../../../../assets/desktop-knowledge-dark.png)。
 
 ## SSH 设备入口
 
 2026-11-13 已接通设备工作区的远端知识库，沿用本文归属和编辑规则。
 固定代理、设备隔离、未知操作恢复及实际 Electron/SSH 验收见
-[远端资源库与知识库](remote-libraries.md)。
+[远端资源库与知识库](../../implementation/remote-libraries.md)。
