@@ -1,8 +1,21 @@
 # CWB Workbench
 
-CWB 是一个 Codex / Claude 工作台。你可以在项目目录中与 Agent 对话、组织群聊、查看文件与 Git 变更，也可以把任务交给远端设备或按计划运行。
+在自己的项目目录里使用 Codex 或 Claude。你可以与单个 Agent 对话、查看文件和 Git 变更，也可以让多个 Agent 在群聊中协作，或按计划执行任务。
 
-- **使用工作台**：从[用户手册](docs/user/README.md)开始。个人桌面可用 Linux x64 AppImage 或 Apple 芯片 Mac 的 DMG；要通过浏览器访问，可部署 Server 和 Dashboard。
-- **开发与维护**：见[开发者指南](docs/developer/README.md)，包括源码构建、架构决策、工程约定和实机验收范围。仓库协作规则见 [AGENTS.md](AGENTS.md)。
+[五分钟快速开始](docs/user/quick-start.md) · [用户手册](docs/user/README.md) · [开发者指南](docs/developer/README.md)
 
-Linux x64 已有 Server、Dashboard 单文件及 Electron AppImage；macOS arm64 的两种 CLI 和 DMG 已完成测试包验证。
+<!-- TODO 截图：实际工作台，左侧展示项目和会话，中间展示对话，右侧展示文件或 Git 差异。 -->
+
+## 选择使用方式
+
+| 你想怎样使用         | 从哪里开始                                                                                                       |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 在自己的电脑上使用   | 桌面版支持 Linux x64（AppImage）和 Apple 芯片 Mac（DMG），自带本机服务。[桌面快速开始](docs/user/quick-start.md) |
+| 在浏览器中使用       | 打开已有工作台的网址，或自行部署 Server 和 Dashboard。[浏览器使用指南](docs/user/features/connect.md)            |
+| 让另一台电脑执行任务 | 登记执行设备，使用那台电脑上的引擎和项目目录。[连接执行设备](docs/user/features/devices.md)                      |
+
+执行任务的设备需要安装 Codex 或 Claude，并准备对应的登录或供应商配置。当前测试版的公开下载地址待定。
+
+## 参与开发
+
+从源码运行请看[开发环境](docs/developer/development.md)。修改功能前，通过[源码路由表](docs/developer/source-map.md)找到对应的模块说明、实现和测试。协作约定见[仓库规则](AGENTS.md)，版本变化见[更新日志](CHANGELOG.md)。
