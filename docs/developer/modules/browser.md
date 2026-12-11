@@ -1,0 +1,21 @@
+# 网页操作与人工接管
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/server/src/runtime/browser/service.ts`, `apps/server/src/runtime/browser/api.ts`
+>
+> 历史记录：[embedded-browser.md](../archive/implementation/embedded-browser.md)
+
+## 职责与行为
+
+执行服务管理每个 Agent 的租约、操作和续行记录。同机 Electron 提供实际浏览器与登录状态；独立主服务通过私有本地绑定登记宿主。Dashboard 和远端客户端可看状态。
+
+## 边界与故障处理
+
+人工操作期间阻止自动网页操作，其他工作仍可运行。归还时可以附备注，按点击时的目标会话排队通知。任务取消后不恢复已取消的执行。点击或提交结果未知时先核对，避免重复提交表单。
+
+## 接口与验证
+
+主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/browser/service.ts)、[api.ts](../../../apps/server/src/runtime/browser/api.ts)。路由包括 `/browsers`、`/browsers/agents/:agentId`、`/browsers/operations/:id`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
+
+规格 19、50、57 的回归入口包括[human-handoffs.test.ts](../../../apps/server/src/runtime/browser/human-handoffs.test.ts)、[continuations.test.ts](../../../apps/server/src/runtime/browser/continuations.test.ts)。

@@ -1,0 +1,21 @@
+# 项目、文件与 Git 工作区
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
+>
+> 历史记录：[project-workspace.md](../archive/implementation/project-workspace.md)
+
+## 职责与行为
+
+项目的默认目录用于之后创建的会话，修改默认值不会迁移已有任务。归档项目只改变常用列表。文件预览、路径选择、差异与提交历史按会话实际设备和目录读取。
+
+## 边界与故障处理
+
+目录、预览地址与路径引用必须标明所属设备。只读浏览未提供工作目录快照或 Git 写操作；读取期间作用域变化会使旧请求失效。
+
+## 接口与验证
+
+主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/workspaces/service.ts)、[api.ts](../../../apps/server/src/runtime/workspaces/api.ts)。路由包括 `/workspaces/:conversationId`、`/workspaces/:conversationId/tree`、`/workspaces/:conversationId/file`、`/workspaces/:conversationId/git/history`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
+
+规格 13–16、33 的回归入口包括[api.test.ts](../../../apps/server/src/runtime/workspaces/api.test.ts)、[api.test.ts](../../../apps/server/src/runtime/projects/api.test.ts)。

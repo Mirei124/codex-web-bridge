@@ -22,7 +22,7 @@ The source checkout needs Node 24, its frozen pnpm dependencies and binutils `re
 Build native SQLite on the target baseline (Debian 12 or a compatible toolchain).
 Rebuilding it on a newer distribution can require newer glibc/GLIBCXX symbols and
 will correctly fail the release ELF gate; changing Node alone does not lower those
-requirements. See the [Node 24 migration evidence](../../docs/developer/implementation/node24-runtime.md).
+requirements. See the [Node 24 migration evidence](../../docs/developer/archive/implementation/node24-runtime.md).
 The output parent must already be a real writable directory; the destination must
 not exist, including as an empty directory, file or symlink. Build staging is private
 and under the same parent. A separate short temporary directory is used for managed

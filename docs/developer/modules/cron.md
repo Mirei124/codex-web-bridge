@@ -1,0 +1,21 @@
+# 计划与定时任务
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/server/src/runtime/cron/service.ts`, `apps/server/src/runtime/cron/api.ts`
+>
+> 历史记录：[cron-runtime.md](../archive/implementation/cron-runtime.md)
+
+## 职责与行为
+
+计划按执行设备的本地时区计算下次触发，可复用已有会话发送消息，也可执行 Bash 并按计划配置通知 Agent。一次性提醒与周期计划共用调度器。服务就绪后恢复调度，积压的触发合并，按每秒一项的门限进入普通队列，避免服务恢复时集中启动。
+
+## 边界与故障处理
+
+区分到点、放行和实际执行。暂停阻止后续放行，已经进入 Agent 队列的本轮继续。消息计划明确失败耗尽重试会暂停；Bash 计划按已保存的失败策略暂停或下次照常；回执未知时先核对，不能当作明确失败另发一次。Agent 创建的 Bash 提案需处理审批。
+
+## 接口与验证
+
+主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/cron/service.ts)、[api.ts](../../../apps/server/src/runtime/cron/api.ts)。路由包括 `/cron/snapshot`、`/cron/plans`、`/cron/plans/:id/enabled`、`/cron/plans/:id/run`、`/cron/runs/:runId`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
+
+规格 17、53–56 的回归入口包括[schedule.test.ts](../../../apps/server/src/runtime/cron/schedule.test.ts)、[service.test.ts](../../../apps/server/src/runtime/cron/service.test.ts)。

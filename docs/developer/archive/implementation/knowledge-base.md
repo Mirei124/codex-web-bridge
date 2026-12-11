@@ -81,4 +81,4 @@ runtime.lock释放，临时profile/token已清理；实际知识文件仅1份且
 
 2026-11-13 已接通设备工作区的远端知识库，沿用本文归属和编辑规则。
 固定代理、设备隔离、未知操作恢复及实际 Electron/SSH 验收见
-[远端资源库与知识库](../../implementation/remote-libraries.md)。
+[远端资源库与知识库](remote-libraries.md)。

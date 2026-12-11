@@ -1,0 +1,21 @@
+# Agent 配置与记忆
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/server/src/runtime/agent-files.ts`, `apps/server/src/runtime/agent-memory.ts`
+>
+> 历史记录：[agent-configuration.md](../archive/implementation/agent-configuration.md)
+
+## 职责与行为
+
+Agent 固定执行引擎，提示词及记忆文件保存在执行设备上，独立于项目目录。首发时冻结该会话的启动提示词。暂停控制后续执行，归档用于整理身份。配置文件外改后保存须检测冲突。
+
+## 边界与故障处理
+
+普通真人私聊可按设置读取 Agent 记忆和近期会话示例，背景按本次执行冻结。明确交办长期偏好时可使用 remember。群、系统或 Cron 来源不取得该写入资格；共享部署说明应写知识库。
+
+## 接口与验证
+
+主要实现及注册入口按调用职责分别见[agent-files.ts](../../../apps/server/src/runtime/agent-files.ts)、[agent-memory.ts](../../../apps/server/src/runtime/agent-memory.ts)。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
+
+规格 03–05、35、66 的回归入口包括[agent-setup.test.ts](../../../apps/server/src/runtime/agent-setup.test.ts)、[agent-memory.test.ts](../../../apps/server/src/runtime/agent-memory.test.ts)。

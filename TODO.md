@@ -1,12 +1,12 @@
 # TODO
 
-当前批次、负责人和验收状态见[开发进度与协作流程](docs/developer/implementation/2026-11-24-progress-and-collaboration.md)。
+当前批次、负责人和验收状态见[开发进度与协作流程](docs/developer/archive/implementation/2026-11-24-progress-and-collaboration.md)。
 
-- [x] 群协作 G1–G5 已完成成员生命周期、上下文、投递、汇总与群内交互。[分项验收](docs/developer/implementation/2026-11-24-progress-and-collaboration.md)
+- [x] 群协作 G1–G5 已完成成员生命周期、上下文、投递、汇总与群内交互。[分项验收](docs/developer/archive/implementation/2026-11-24-progress-and-collaboration.md)
 
-本轮开发范围、顺序与验收见[当前实施清单](docs/developer/implementation/2026-11-24-workbench-delivery.md)；用户确认后的[产品规格](docs/developer/product/2026-11-24-confirmed-workbench.md)作为行为依据。
+本轮开发范围、顺序与验收见[当前实施清单](docs/developer/archive/implementation/2026-11-24-workbench-delivery.md)；用户确认后的[产品规格](docs/developer/archive/product/2026-11-24-confirmed-workbench.md)作为行为依据。
 
-- [x] 首次发送后固定会话工作目录，换目录时新建独立草稿。[主端与 Worker 验收](docs/developer/implementation/2026-12-05-fixed-conversation-directory.md)
+- [x] 首次发送后固定会话工作目录，换目录时新建独立草稿。[主端与 Worker 验收](docs/developer/archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
 ## 26-11-22 用户手册与实现
 
@@ -14,11 +14,11 @@
   - Server：直接运行 `./cwb-server` 即启动独立 primary。默认数据目录为 `~/.local/share/cwb-server`；首次生成私有 token 和默认连接描述文件，重启复用数据与凭据。服务就绪后打印可用地址。
   - Dashboard：直接运行 `./cwb-dashboard` 等效于默认启动。读取同一用户的默认连接文件，校验所有者、权限和目标服务后连接，打印可打开的地址与本次临时口令。Server 未启动时给出启动提示，退出网关时保留 Server。
   - 保留现有显式启动命令和参数覆盖能力。默认连接使用实际回环地址；网络访问仍需显式 public origin。端口被占用时提示冲突端口及覆盖参数。
-  - 验收：用发布二进制和全新用户数据目录复跑手册两条命令，登录工作台；重启后数据保留、登录口令轮换。验证显式连接其他 Server、Server 未启动及端口占用。Linux x64 发布包已通过。[验收记录](docs/developer/implementation/zero-argument-startup.md)
+  - 验收：用发布二进制和全新用户数据目录复跑手册两条命令，登录工作台；重启后数据保留、登录口令轮换。验证显式连接其他 Server、Server 未启动及端口占用。Linux x64 发布包已通过。[验收记录](docs/developer/archive/implementation/zero-argument-startup.md)
 
 ## 26-11-16 已实现的产品功能
 
-以下勾选记录功能实现。页面迁移和剩余验收见 [Semi 主清单](docs/developer/implementation/semi-refactor-master-todo.md)，实现入口见[功能审计](docs/developer/implementation/semi-refactor-audit.md)。
+以下勾选记录功能实现。页面迁移和剩余验收见 [Semi 主清单](docs/developer/archive/implementation/semi-refactor-master-todo.md)，实现入口见[功能审计](docs/developer/archive/implementation/semi-refactor-audit.md)。
 
 - [x] 1. 初始化导入时填入执行设备的原生配置默认来源路径，后续由应用管理引擎配置。
 - [x] 2. 首启提示导入 Codex/Claude 配置，可设置默认 Agent 供新会话使用。

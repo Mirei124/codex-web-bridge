@@ -1,0 +1,21 @@
+# 桌面窗口与工作台
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
+>
+> 历史记录：[desktop-runtime.md](../archive/implementation/desktop-runtime.md)
+
+## 职责与行为
+
+主进程拥有窗口、浏览器视图、选择框和系统通知。会话工作台与其他页面共享 React 界面；工作区标签可以分栏和独立成窗。原生网页和工作台渲染器分别管理，呈现前必须验证窗口与来源。
+
+## 边界与故障处理
+
+关闭视图、退出 Electron 和停止独立 Server 分别处理。自有 Server 可在管理窗口停止并重启。退出前确认自有服务停止结果，连接到独立主服务的客户端退出不停止该服务。
+
+## 接口与验证
+
+主要实现及注册入口按调用职责分别见[main.ts](../../../apps/desktop/src/main.ts)、[preload.ts](../../../apps/desktop/src/preload.ts)。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
+
+规格 01、23、47 的回归入口包括[quit-controller.test.ts](../../../apps/desktop/src/quit-controller.test.ts)、[workbench-window.test.ts](../../../apps/desktop/src/workbench-window.test.ts)。

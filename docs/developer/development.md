@@ -33,7 +33,7 @@ CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm desktop:dev
 
 默认应用数据目录为系统 appData 下的 `cwb_workbench`，可用 `CWB_DESKTOP_DATA_DIR` 覆盖。
 不要把旧版数据库当作新版初始化数据；本项目不迁移旧会话或同步原生 CLI 历史。
-当前平台能力和实机证据见[桌面运行时](implementation/desktop-runtime.md)。Linux 检查
+当前平台能力和实机证据见[发布流程与记录](release/README.md)。Linux 检查
 通过不代表 macOS 或 Windows 已验收；Windows 引擎进程树确认停止目前不受支持。
 
 ## 交付构建

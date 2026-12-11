@@ -1,0 +1,21 @@
+# Skills 与 MCP 资源库
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/server/src/runtime/resources/service.ts`, `apps/server/src/runtime/resources/api.ts`
+>
+> 历史记录：[resource-library.md](../archive/implementation/resource-library.md)
+
+## 职责与行为
+
+设备级资源库登记 Skill 原目录和 MCP 配置；每个 Agent 显式选择启用项。Skill 原目录的修改在下一次新执行准备资源时生效。安全重试沿用原有快照，避免同一次执行混用两版工具。
+
+## 边界与故障处理
+
+MCP 的导入预览、确认、连接测试和为 Agent 启用是独立操作。名称冲突要求处理现有资源。调用方使用登记身份，不把私有 MCP 定义当作列表展示数据。
+
+## 接口与验证
+
+主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/resources/service.ts)、[api.ts](../../../apps/server/src/runtime/resources/api.ts)。路由包括 `/resources/skills`、`/resources/mcp`、`/resources/mcp-imports/preview`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
+
+规格 05–07 的回归入口包括[skill-stage.test.ts](../../../apps/server/src/runtime/resources/skill-stage.test.ts)、[mcp-store.test.ts](../../../apps/server/src/runtime/resources/mcp-store.test.ts)。

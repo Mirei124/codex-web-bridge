@@ -1,0 +1,21 @@
+# 浏览器工作台网关
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/dashboard/src/gateway.ts`, `apps/dashboard/src/options.ts`
+>
+> 历史记录：[zero-argument-startup.md](../archive/implementation/zero-argument-startup.md)
+
+## 职责与行为
+
+每个 Dashboard 实例连接一个主 Server。网关生成启动口令，维护浏览器会话、CSRF、固定 RPC 和事件流。工作台渲染共享客户端页面，凭据和服务连接由网关持有。
+
+## 边界与故障处理
+
+本机默认发现使用私有连接文件。开放网络访问需显式配置对外 origin；反代负责 HTTPS。浏览器里的目录选择、任务和资料属于执行设备；网页人工接管需要同机 Electron。
+
+## 接口与验证
+
+主要实现及注册入口按调用职责分别见[gateway.ts](../../../apps/dashboard/src/gateway.ts)、[options.ts](../../../apps/dashboard/src/options.ts)。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
+
+规格 01、47 的回归入口包括[gateway.test.ts](../../../apps/dashboard/src/gateway.test.ts)、[events.test.ts](../../../apps/dashboard/src/events.test.ts)。

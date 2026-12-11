@@ -1,0 +1,21 @@
+# 远端执行设备与 Worker
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
+>
+> 历史记录：[remote-runtime.md](../archive/implementation/remote-runtime.md)
+
+## 职责与行为
+
+设备登记保存业务 API 地址与实例身份。已有 Worker 可直连，SSH 用于核对主机指纹、部署、启停和读取服务凭据。业务请求走登记的 HTTP(S) origin，SSH 不承载业务端口转发。
+
+## 边界与故障处理
+
+所有写操作都要明确目标设备；收到响应前失联须保留请求身份，重连后核对。移除登记、停止远端进程、远端离线是不同事件。项目选择已登记设备上的目录。浏览器人工接管留在宿主机器。
+
+## 接口与验证
+
+主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/remotes/service.ts)、[api.ts](../../../apps/server/src/runtime/remotes/api.ts)。路由包括 `/remote-hosts`、`/remote-hosts/direct`、`/remote-hosts/:id/stop-preview`、`/remote-hosts/:id/registration`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
+
+规格 20、59 的回归入口包括[direct.test.ts](../../../apps/server/src/runtime/remotes/direct.test.ts)、[runtime.test.ts](../../../apps/server/src/runtime/remotes/runtime.test.ts)。

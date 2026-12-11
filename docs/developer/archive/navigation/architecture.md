@@ -1,0 +1,114 @@
+# Architecture
+
+## Product and current stage
+
+The product has three delivery targets: Electron for Linux/macOS, an independently deployable Server CLI,
+and a Dashboard CLI serving the browser workbench. The workbench shares service capabilities across clients;
+execution and persistent state belong to servers.
+
+Delivery scaffolding and legacy Bridge cleanup are complete. The source Dashboard now has authentication,
+fixed RPC/SSE and the shared workbench. Server, Dashboard and remote-device transport support direct
+HTTP(S) origins. Same-machine independent Servers support explicit authenticated local Electron
+browser binding; ordinary clients receive read-only browser state. Linux x64 Server/Dashboard single-executable and Electron AppImage packaging is implemented.
+macOS arm64 CLI/DMG builds and validation remain planned. See [the implementation plan](../implementation/delivery-runtime.md)
+and [the latest delivery decisions](../product/decisions-2026-11-16.md).
+
+```text
+Electron host ── existing narrow bridge ── Server runtime
+                                              │
+Browser ── Dashboard CLI          ─────────────┤
+                                              ├── engine adapters: Codex / Claude
+                                              ├── durable queues / cron / approvals
+                                              ├── projects / resources / knowledge
+                                              └── direct HTTP(S) → remote worker (SSH management)
+```
+
+A Dashboard is a client gateway, not a second scheduler or a separate execution database. Browser users
+must not receive an arbitrary service proxy, filesystem access, SSH password or engine credential merely
+because the UI runs outside Electron. The gateway owns temporary-password authentication, browser sessions, CSRF checks and a single primary
+Server connection; the browser receives neither that connection token nor an arbitrary proxy.
+
+## Code boundaries
+
+- `apps/server`: the actual runtime API, service assembly and CLI. `src/runtime` owns feature modules,
+  durable write-before-execute behavior, unknown-result reconciliation and explicit lifecycle operations.
+- `apps/desktop`: Electron windows, preload capabilities, the owned local service process, native selection,
+  browser presentation and shutdown confirmation. It does not own the execution queue.
+- `apps/dashboard`: browser gateway CLI, temporary-password sessions, fixed RPC, SSE fanout
+  and one validated in-memory workbench asset graph shared by source and embedded delivery.
+- `apps/web/src/workbench`: the shared React/shadcn workbench with separate narrow Electron and same-origin
+  Dashboard adapters. Native-only capabilities stay explicit.
+- `apps/web/reference/demo`: interaction reference only, not the production Dashboard implementation.
+- `packages/runtime-core`: execution, engine and feature contracts, queue rules and extension boundaries.
+- `packages/codex-client`, `packages/codex-runtime`, `packages/claude-runtime`: native protocol/adapters,
+  capability validation and engine-specific process control.
+- `packages/storage`: SQLite and durable feature ledgers. Data remains on its execution device.
+- `packages/remote-runtime`: SSH connection, forwarding and shell argument quoting used by server modules.
+- `packages/desktop-contracts`: current narrow client/desktop capability contracts; their name does not
+  imply a completed transport-neutral browser client.
+- `packaging`: separate delivery boundaries for desktop, server and dashboard. Server and Dashboard
+  have reviewed Linux x64 SEA profiles; Electron has a reviewed Linux AppImage build. macOS remains
+  a separate CLI/DMG target.
+- `scripts/desktop`: closed production resources, reviewed Electron/helper/AppImage inputs, ZIP/ELF
+  checks and complete original notices/source snapshots for the Linux AppImage publisher.
+- `scripts/sea`: audited Node/native inputs, fresh private production UI compilation and module/CSS
+  provenance, shared SEA construction, original dependency notices and
+  per-file publication without replacement. The manifest is the last completion marker; it does not
+  attest full runtime validation merely because a build smoke passed.
+
+See [Source Map](../../source-map.md) for file-level navigation. Historical implementation documents describe
+incremental checkpoints; later completion sections supersede earlier pending-work notes.
+
+## Execution and identity
+
+Each Agent has a fixed engine. An existing conversation keeps its Agent and working directory. Selecting another directory opens a local draft on the same execution device and keeps its project assignment. The first accepted message creates a separate conversation. Agent documents belong to the execution device, independent of cwd.
+Configuration is application-owned, with explicit native config import and no native write-back.
+
+All conversations, group work and Cron runs share the same Agent FIFO. Approvals/questions retain the
+execution slot under the current strict-serial policy. Safe retries are bounded; unknown external effects
+are reconciled rather than replayed. Persistent intent identities must survive lost acknowledgements.
+
+Cron uses the execution device timezone and existing conversations. The common admission gate allows at
+most one Cron run per second into normal queues. Managed services restore enabled scheduling after readiness;
+SSH loss does not stop remote scheduling. User-paused and failed plans remain paused.
+
+## Remote and browser boundaries
+
+Zero-argument Server and Dashboard bind HTTP on `127.0.0.1`. The foreground primary publishes
+its actual loopback address and a private discovery descriptor. The default Dashboard uses
+a per-instance Unix socket under a stable private directory for all Server HTTP requests and events.
+Explicit Server data paths, an explicit Dashboard descriptor or a public origin default to HTTP on
+`0.0.0.0`. Public access requires an explicit origin, with HTTPS supplied
+by the user's reverse proxy. The private discovery/probe address stays loopback; the Electron-owned
+Server explicitly binds loopback. Remote-device business requests use an explicitly configured API origin; SSH still verifies host keys,
+manages worker lifecycle and reads private credentials. No application TCP forward is created. Without a
+public origin Dashboard accepts only its loopback origin from a real loopback peer. HTTPS origins
+use Secure cookies, and proxy forwarding headers never select the allowed origin. SSH device management remains; internal CDP/MCP/daemon control endpoints stay private.
+Instance identities and write journals remain required. Transport loss is not proof of stop, and
+explicit stop/exit operations persist success only after actual confirmation.
+
+Browser scheduling, leases and durable operation state belong to the execution Server; the browser
+itself must be provided by a trusted Electron on that same machine. The owned parent IPC already
+supports this. An independent same-machine primary publishes a private binding descriptor and authenticates a single
+Electron provider over local IPC. Electron requires explicit connection and binding descriptors; neither
+an IP nor a loopback URL proves locality. CLI Servers with no such provider
+have no browser capability. Human takeover is restricted to that Electron's native view. Dashboard and
+remote clients have no page/input streaming or human-control write surface. Standalone Chromium hosting
+and cross-client control handoff are excluded by the latest decision.
+
+Losing the Electron provider fences browser commands and preserves unknown outcomes. It does not
+stop an independent Server's other execution or Cron. Electron-owned Server shutdown remains strict;
+unknown browser effects are not replayed, and cancelled executions do not receive continuation messages.
+The local binding transport is a Node-only server-connection subpath; its descriptor, credential and
+socket paths never enter ordinary HTTP or renderer state. Manual browser writes use that private
+channel. Normal client exit confirms browser closure and detaches without stopping the primary.
+If local browser closure succeeds but independent Server detach acknowledgement is unknown, an
+informational notice allows Electron exit while preserving Server unknown/fenced records. This never
+stops the independent primary or invents detach/stop proof. Local closure failures, native presentation
+cleanup failures and owned/explicit Server stops remain strict.
+
+## Deferred product scope
+
+Memory organization/context injection is deferred until prompt refinement after major features are largely
+complete. Subtopics are deferred from this version. Windows engine process-tree shutdown, macOS execution
+and install-package validation must not be inferred from Linux builds or scaffolding.

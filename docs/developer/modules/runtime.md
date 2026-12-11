@@ -1,0 +1,21 @@
+# 执行与持久化
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/server/src/runtime/service.ts`, `apps/server/src/runtime/execution-runner.ts`
+>
+> 历史记录：[local-runtime.md](../archive/implementation/local-runtime.md)
+
+## 职责与行为
+
+Server 负责持久化和执行，SQLite 记录会话、执行及各功能回执。引擎适配器消费调度结果；Electron、Dashboard 都不另建一套执行队列。
+
+## 边界与故障处理
+
+写入意图和原生调用跨进程，连接断开时必须能用原请求身份查回结果。不能仅根据客户端关闭或超时判定外部操作失败。需要确认停止时同时检查实例与运行状态。
+
+## 接口与验证
+
+主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/service.ts)、[execution-runner.ts](../../../apps/server/src/runtime/execution-runner.ts)。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
+
+规格 08–12、43 的回归入口包括[service.test.ts](../../../apps/server/src/runtime/service.test.ts)、[shutdown.test.ts](../../../apps/server/src/runtime/shutdown.test.ts)。

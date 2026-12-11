@@ -1,0 +1,21 @@
+# 会话、队列与审批
+
+> 状态：现行 | 最后核对：2026-12-11
+>
+> 对应代码：`apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`
+>
+> 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
+
+## 职责与行为
+
+首条消息将 Agent、工作目录和会话绑定。同一 Agent 的不同会话串行运行；审批和提问保留执行位。更换目录应建立新聊天草稿；已有原生会话不会在新目录恢复。追加输入与发送排队是两个不同的操作。
+
+## 边界与故障处理
+
+历史消息、未读、轨迹与待处理请求分别投影。通知点击后从原执行读取最新请求状态；打开卡片不会代替用户回答。处理断线或重试要区分拒绝、已接收和回执未知。
+
+## 接口与验证
+
+主要实现及注册入口按调用职责分别见[conversation-start.ts](../../../apps/server/src/runtime/conversation-start.ts)、[api.ts](../../../apps/server/src/runtime/api.ts)。路由包括 `/conversations/:id/title`、`/conversations/:id/project`、`/workbench-preferences`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
+
+规格 08–15、23 的回归入口包括[conversation-start.test.ts](../../../apps/server/src/runtime/conversation-start.test.ts)、[conversation-reading.test.ts](../../../apps/server/src/runtime/conversation-reading.test.ts)。
