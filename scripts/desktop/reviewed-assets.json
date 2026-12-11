@@ -54,9 +54,9 @@
       }
     },
     "server": {
-      "sha256": "409d8ebf655f9ac2b91e800fa55da7a4b27c221b2fb7f6c89f9bd0f5fae0e851",
-      "source": "S7 macOS arm64 release from f49f534 plus native packaging changes, reviewed Node 24.22.3, ad-hoc signed",
-      "manifestSha256": "56df2ac0b4aa1bb075dd87a8a4bfa9a456fa808fa9b908d66ea9023699bab2c3",
+      "sha256": "ab90a486f79cc52666a111bcb3ef5c8ec321afde3020447216bbaa71aa1c5cb5",
+      "source": "Darwin arm64 cwb-server built from fb283c696d9b45d4701a7ba893161636df927e9d with reviewed Node 24.22.3; authenticated primary package smoke verification, ad-hoc signed",
+      "manifestSha256": "86b060be0d19fea0431cf436d44bf0f915d51e08f4defe9f46d459c4d46d7354",
       "noticesSha256": "870527262e758eeaa2bd355d6f8154f48c687a6b72237686b994660f719efe05"
     }
   }

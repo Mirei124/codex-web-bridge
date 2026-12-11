@@ -5,8 +5,8 @@
 - [x] Linux x64 当前同源 Server、Dashboard 与 AppImage，核对正式摘要及实际运行的内嵌 Server。
 - [x] Linux 旧包创建测试 Agent、历史和计划，升级后保留。真实 Codex 分别通过独立及内嵌 Server 验证记忆。
 - [x] 在新版 Linux AppImage 普通会话验证合成图片及真实视觉回答。
-- [x] 保留旧 Linux 与 macOS 包，清理 Linux 临时认证、测试数据与进程。
-- [ ] macOS arm64 同源 DMG、CLI 签名与摘要，老包隔离升级。SSH 在认证前断开，未触达远端工作目录。
+- [x] 保留旧 Linux 与 macOS 包，清理两端临时认证、测试数据与进程。
+- [x] macOS arm64 同源 DMG、CLI 签名与摘要，同旧包隔离数据升级，并验证真实 Codex 记忆和视觉。内嵌记忆写入后的一次运行时故障及恢复见下文。
 
 ## Linux x64 正式测试产物
 
@@ -36,8 +36,24 @@ node scripts/package.mjs desktop --target linux-x64 --electron "$ELECTRON_ZIP" \
 - 视觉使用升级 AppImage 已有普通会话，经实际输入框的粘贴事件预览、发送、上传及持久执行。自动化通过 CDP 注入只含合成图片的粘贴事件，未使用系统剪贴板。只给真实本机配置模型 `gpt-6.2-astra` 发无颜色提示的四格位置问题及合成 PNG。保存一个附件，执行完成并准确回复“左上红色，右上蓝色，左下黄色，右下绿色。” 独立和内嵌测试未改用户引擎配置。
 - Linux 主机实测 AppImage `--appimage-extract-and-run` 及 headless Electron，保持 Chromium 沙箱；本轮没有实测 FUSE 或实体窗口输入。Desktop/SEA 打包回归 40 项通过、0 跳过，包括真实 AppImage 和 CLI 包；工作区构建通过。
 
-## macOS arm64 续接
+## macOS arm64 正式测试产物
 
-SSH 无法建立，观察到 `Connection timed out during banner exchange` 和 `Connection closed by 10.250.141.163 port 22`，均发生在认证前。未在 Mac 创建目录、修改设置或覆盖之前的 [arm64 包](2026-12-10-s7-macos-release.md)。本批新版 macOS 签名和升级无证据。
+SSH 恢复后，在 macOS 27.2.1 arm64 的 `/Users/connor/Documents/tmp` 独立目录继续。应用源码与 Linux 同为 `fb283c696d9b45d4701a7ba893161636df927e9d`。将 `git archive --format=tar.gz --prefix=cwb-source/ fb283c696d9b45d4701a7ba893161636df927e9d` 的归档传到 Mac，校验 SHA-256 `c47f7a9b095ee22084d9b0746c9d9f897b1d9d89f350fa1861cc75c2a73b1c1b`。逐项核对已审 Node 24.22.3、Electron 45.2.3 和 agent-browser 0.38.2。原生 pnpm 分发下载一个 arm64 依赖失败，改用官方同版本 pnpm 11.3.0 JavaScript 分发完成冻结安装和工作区构建，锁文件不变。
 
-源码归档可用 `git archive --format=tar.gz --prefix=cwb-source/ fb283c696d9b45d4701a7ba893161636df927e9d` 重建，归档 SHA-256 为 `c47f7a9b095ee22084d9b0746c9d9f897b1d9d89f350fa1861cc75c2a73b1c1b`。SSH 恢复后，在 `/Users/connor/Documents/tmp` 下新建独立目录，传归档并校验。采用原 Mac 记录的 Node、Electron 和浏览器 pin，先 frozen install、构建、打包并验证两个 CLI，同步该平台本轮独立 Server 的三个摘要后组装 DMG。从 `release/darwin-arm64-2026-12-10-f49f534/` 旧包建立隔离数据，复验同 profile 升级、记忆和真实应用运行，核对安装与签名，再取回 `release/darwin-arm64-2026-12-10-fb283c6/`。
+| 产物          | 仓库相对路径                                                                     | SHA-256                                                            |
+| ------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Server CLI    | `release/darwin-arm64-2026-12-10-fb283c6/server/cwb-server`                      | `ab90a486f79cc52666a111bcb3ef5c8ec321afde3020447216bbaa71aa1c5cb5` |
+| Dashboard CLI | `release/darwin-arm64-2026-12-10-fb283c6/dashboard/cwb-dashboard`                | `3819693a02e08d587d106c4a5f06deb64c9f6793a2a4ec8f8cf7220ae9c8bdac` |
+| Electron DMG  | `release/darwin-arm64-2026-12-10-fb283c6/desktop/CWB_Workbench-darwin-arm64.dmg` | `d1144e4be286e085459676773535880dffaf12882c9573a0afb647883c85f767` |
+
+三个目录各有五件发布文件，在 Mac 和取回后的 Linux 上都校验各自的 `SHA256SUMS`。独立包先验证已认证主端身份，再更新 `darwin-arm64.server` 的二进制摘要和 manifest 摘要 `86b060be0d19fea0431cf436d44bf0f915d51e08f4defe9f46d459c4d46d7354`。notice 摘要保持不变，本轮只改 Darwin 第一方 Server pin。DMG 中的 Server 和实际运行的内嵌 Server 都与独立二进制匹配。
+
+两个 CLI 各通过 `codesign --verify --strict`，从 DMG 安装的应用通过 `codesign --verify --deep --strict`。CLI 和应用为 ad-hoc 签名，DMG 通过 `hdiutil verify`，没有发行者签名或公证。本次只在指定目录挂载、安装和启动，没有验证带下载隔离标记的 Gatekeeper。Darwin 打包相关源码回归 12 项通过，1 项 Linux 专用用例跳过。旧 [arm64 包](2026-12-10-s7-macos-release.md) 保留。
+
+### macOS 升级、真实模型和恢复
+
+- 独立 Server 和 Dashboard 从旧 `f49f534` 两 CLI 创建隔离 Agent、工作目录、会话、真实 Codex 回复和暂停计划，再由新版同目录启动。新版 Chrome 中实际登录 Dashboard，打开旧会话并读到原回复，旧临时口令被拒。旧记忆文件保留，长期与近期背景默认关闭，真实模型没有读到合成代号。设置长期记忆后，原生工具批准一次，写入“琥珀金”，另开会话读回，原用户输入没有注入材料。
+- 旧 DMG 下载摘要和签名验证后，安装到隔离目录。旧应用通过真实 Codex CLI 加本地 Responses 夹具创建独立的 Agent、完成回复、暂停计划和记忆文件。其内嵌 Server 经管理入口停止后，用新版 DMG 安装的应用打开原 profile，保留全部记录，原 Agent 的两个记忆设置保持关闭。
+- 在新安装的 Mac 应用导入 Mac 本机刷新后的真实 Codex 配置，创建独立测试 Agent，真实界面开启长期记忆，近期背景仍关闭。“葡萄星”及原来源执行标记实际落盘。该原轮随后记录 `Codex transport closed; execution outcome requires review`，内嵌运行时报告不健康，新召回首次返回 HTTP 503，核对执行为 404。通过应用完成内嵌服务停止和重启，两个管理回执均为 `confirmed`。重启健康后，先前未入队的独立新会话召回成功；原写入没有重放。另用独立新 Agent 和新偏好“银杏舟”验证，原生工具批准一次，写入及新会话召回均完成，故障未重现。首次故障根因尚未确认。
+- 视觉通过新版应用已有普通会话的真实输入框完成合成 PNG 粘贴、预览和发送。使用 CDP 提供合成图片，不读取系统剪贴板。真实模型 `gpt-6-astra` 准确回答“左上：绿色；右上：紫色；左下：红色；右下：黄色。” 持久记录有一个附件。故障期间第一次发送没有产生执行，经只读核对后才从健康运行时提交。
+- 用户在 Mac 重新登录。测试只在 Mac 本机导入，原认证文件在其后的测试中哈希一致，未把认证文件传到 Linux。已确认停止测试 Server，关闭专用 App 与调试端口，卸载测试映像并移除整个临时目录和测试凭据。横幅和点击回跳按用户决定延期。
