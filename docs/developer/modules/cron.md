@@ -19,3 +19,5 @@
 主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/cron/service.ts)、[api.ts](../../../apps/server/src/runtime/cron/api.ts)。路由包括 `/cron/snapshot`、`/cron/plans`、`/cron/plans/:id/enabled`、`/cron/plans/:id/run`、`/cron/runs/:runId`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 17、53–56 的回归入口包括[schedule.test.ts](../../../apps/server/src/runtime/cron/schedule.test.ts)、[service.test.ts](../../../apps/server/src/runtime/cron/service.test.ts)。
+
+跨层数据使用[公共契约](../../../packages/runtime-core/src/cron-contracts.ts)中的 `CronAction`、`CronBashInput`、`CronBashAttempt`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/cron-page.tsx)进入。

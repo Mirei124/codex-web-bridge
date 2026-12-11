@@ -1,13 +1,27 @@
 # Repository Agent Instructions
 
-- Commit once after completing a coherent module or a PR-sized unit of work. Keep related implementation, fixes, tests, and documentation in that commit; do not commit every intermediate step separately.
-- Use the root Prettier configuration and the `pnpm format` and `pnpm format:check` scripts.
-- Prefix new filenames in `docs/developer/*/` with their creation date in `YYYY-MM-DD-` format.
-- Use the [progress tracker and collaboration workflow](docs/developer/implementation/2026-11-24-progress-and-collaboration.md) to identify the active assignment, ownership and acceptance status.
+CWB Workbench is a TypeScript and Node.js 24 monorepo managed with pnpm 11.3.0, with Electron 45.2.3, React 19 and Semi Design, TypeScript compilation and Vite builds, and esbuild for packaging.
 
-## Before changing behavior
+Start with the [source map](docs/developer/source-map.md), [architecture](docs/developer/architecture.md), and applicable [engineering conventions](docs/developer/engineering-conventions.md). Use the [documentation index](docs/README.md) to find product decisions and current module contracts.
 
-- Read the applicable [engineering conventions](docs/developer/engineering-conventions.md) for runtime events, lifecycle, CLI, SSH, terminal, Web requests, settings, workbench UI, packaging, and deployment.
-- Start every product implementation and acceptance review with the [current confirmed specification](docs/developer/product/2026-11-24-confirmed-workbench.md) and [delivery checklist](docs/developer/implementation/2026-11-24-workbench-delivery.md). Cite the applicable feature numbers in the work plan and acceptance summary. Update these entry points when later user decisions supersede them.
-- Check the [product decisions](docs/developer/product/README.md) for scope and interactions. Later decisions supersede conflicting earlier ones.
-- Follow the [architecture](docs/developer/architecture.md) for Server, Dashboard, and Electron responsibilities. Consult the [delivery runtime record](docs/developer/implementation/delivery-runtime.md) for packaging, lifecycle, and verified platform support.
+| Task                  | Command                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------- |
+| Install dependencies  | `pnpm install --frozen-lockfile`                                                             |
+| Develop Server        | `pnpm dev`                                                                                   |
+| Develop Electron      | `pnpm desktop:dev`                                                                           |
+| Run tests             | `pnpm test`                                                                                  |
+| Check types           | `pnpm typecheck`                                                                             |
+| Check style and docs  | `pnpm format:check` and `pnpm docs:check` (no separate ESLint script)                        |
+| Inspect package plans | `pnpm package:server --plan`, `pnpm package:dashboard --plan`, `pnpm package:desktop --plan` |
+
+Use `pnpm package:server --target "$TARGET" --node "$REVIEWED_NODE" --output-dir "$SERVER_OUT"` and `pnpm package:dashboard --target "$TARGET" --node "$REVIEWED_NODE" --output-dir "$DASHBOARD_OUT"` for the two CLIs. Run `pnpm package:desktop --target "$TARGET"` with the required inputs listed in the [Electron packaging guide](packaging/desktop/README.md). All outputs require new directories. [Supported targets and reviewed inputs](docs/developer/development.md#交付构建)
+
+## Documentation rules
+
+1. For behavior or interface changes, including HTTP and IPC, update the relevant [module document](docs/developer/modules) and its last-verified date.
+2. Treat [archived material](docs/developer/archive/README.md) as historical. Use current module contracts for present behavior.
+3. Put new delivery work records in [the archive](docs/developer/archive/README.md). Prefix new delivery record filenames with their creation date in `YYYY-MM-DD-` format.
+4. As the final delivery step, consolidate the verified conclusions into the relevant module documents.
+5. Update the [user manual](docs/user/README.md) for user-visible changes.
+
+Use the root Prettier configuration through `pnpm format` and `pnpm format:check`. Commit once per coherent module or PR-sized unit. Keep related code, checks and documentation together. Include `Co-Authored-By: <actual model name and version> <codex@openai.com>` in the commit message.

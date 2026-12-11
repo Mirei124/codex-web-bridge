@@ -19,3 +19,5 @@ MCP 的导入预览、确认、连接测试和为 Agent 启用是独立操作。
 主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/resources/service.ts)、[api.ts](../../../apps/server/src/runtime/resources/api.ts)。路由包括 `/resources/skills`、`/resources/mcp`、`/resources/mcp-imports/preview`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 05–07 的回归入口包括[skill-stage.test.ts](../../../apps/server/src/runtime/resources/skill-stage.test.ts)、[mcp-store.test.ts](../../../apps/server/src/runtime/resources/mcp-store.test.ts)。
+
+跨层数据使用[公共契约](../../../packages/runtime-core/src/resource-contracts.ts)中的 `McpResourceSummary`、`SkillResourceSummary`、`SkillSourceInspection`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/resources)进入。

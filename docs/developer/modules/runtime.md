@@ -19,3 +19,5 @@ Server 负责持久化和执行，SQLite 记录会话、执行及各功能回执
 主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/service.ts)、[execution-runner.ts](../../../apps/server/src/runtime/execution-runner.ts)。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 08–12、43 的回归入口包括[service.test.ts](../../../apps/server/src/runtime/service.test.ts)、[shutdown.test.ts](../../../apps/server/src/runtime/shutdown.test.ts)。
+
+跨层数据使用[公共契约](../../../packages/runtime-core/src/contracts.ts)中的 `EngineCapabilities`、`Agent`、`AgentDocumentField`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/traces)进入。

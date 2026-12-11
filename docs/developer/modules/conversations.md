@@ -19,3 +19,5 @@
 主要实现及注册入口按调用职责分别见[conversation-start.ts](../../../apps/server/src/runtime/conversation-start.ts)、[api.ts](../../../apps/server/src/runtime/api.ts)。路由包括 `/conversations/:id/title`、`/conversations/:id/project`、`/workbench-preferences`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 08–15、23 的回归入口包括[conversation-start.test.ts](../../../apps/server/src/runtime/conversation-start.test.ts)、[conversation-reading.test.ts](../../../apps/server/src/runtime/conversation-reading.test.ts)。
+
+跨层数据使用[公共契约](../../../packages/runtime-core/src/conversation-start.ts)中的 `ConversationStartInput`、`ConversationStartRecord`、`ConversationStartReceipt`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/conversation)进入。

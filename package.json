@@ -12,6 +12,7 @@
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "docs:check": "node scripts/check-docs.mjs",
     "dev": "pnpm --filter @cwb/server dev",
     "cwb": "node apps/server/dist/runtime/cli.js",
     "desktop:dev": "pnpm build:desktop && pnpm --filter @cwb/desktop dev",

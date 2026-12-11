@@ -1,10 +1,10 @@
 # TODO
 
-当前批次、负责人和验收状态见[开发进度与协作流程](docs/developer/archive/implementation/2026-11-24-progress-and-collaboration.md)。
+当前模块和验证入口见[源码路由表](docs/developer/source-map.md)，协作分工见[开发者入口](docs/developer/README.md)。下列各批的负责人和验收状态保留在[当时的进度记录](docs/developer/archive/implementation/2026-11-24-progress-and-collaboration.md)。
 
 - [x] 群协作 G1–G5 已完成成员生命周期、上下文、投递、汇总与群内交互。[分项验收](docs/developer/archive/implementation/2026-11-24-progress-and-collaboration.md)
 
-本轮开发范围、顺序与验收见[当前实施清单](docs/developer/archive/implementation/2026-11-24-workbench-delivery.md)；用户确认后的[产品规格](docs/developer/archive/product/2026-11-24-confirmed-workbench.md)作为行为依据。
+当时的开发范围、顺序与验收见[历史实施清单](docs/developer/archive/implementation/2026-11-24-workbench-delivery.md)；同期[产品规格](docs/developer/archive/product/2026-11-24-confirmed-workbench.md)保留供追溯。
 
 - [x] 首次发送后固定会话工作目录，换目录时新建独立草稿。[主端与 Worker 验收](docs/developer/archive/implementation/2026-12-05-fixed-conversation-directory.md)
 

@@ -19,3 +19,5 @@
 主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/browser/service.ts)、[api.ts](../../../apps/server/src/runtime/browser/api.ts)。路由包括 `/browsers`、`/browsers/agents/:agentId`、`/browsers/operations/:id`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 19、50、57 的回归入口包括[human-handoffs.test.ts](../../../apps/server/src/runtime/browser/human-handoffs.test.ts)、[continuations.test.ts](../../../apps/server/src/runtime/browser/continuations.test.ts)。
+
+跨层数据使用[公共契约](../../../packages/runtime-core/src/browser-contracts.ts)中的 `BrowserOwner`、`BrowserTakeoverRequest`、`BrowserState`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/browser)进入。

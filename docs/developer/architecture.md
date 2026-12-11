@@ -55,8 +55,7 @@ Server connection; the browser receives neither that connection token nor an arb
   per-file publication without replacement. The manifest is the last completion marker; it does not
   attest full runtime validation merely because a build smoke passed.
 
-See [Source Map](source-map.md) for file-level navigation. Historical implementation documents describe
-incremental checkpoints; later completion sections supersede earlier pending-work notes.
+See [Source Map](source-map.md) for file-level navigation. Use the linked module for current behavior and the archive for evidence about a particular delivery.
 
 ## Execution and identity
 
@@ -69,7 +68,7 @@ are reconciled rather than replayed. Persistent intent identities must survive l
 
 Cron uses the execution device timezone and existing conversations. The common admission gate allows at
 most one Cron run per second into normal queues. Managed services restore enabled scheduling after readiness;
-SSH loss does not stop remote scheduling. User-paused and failed plans remain paused.
+SSH loss does not stop remote scheduling. Manually paused plans stay paused. Bash plans can pause on exhaustion or continue at the next trigger according to their saved failure policy.
 
 ## Remote and browser boundaries
 

@@ -19,3 +19,5 @@ Agent 固定执行引擎，提示词及记忆文件保存在执行设备上，�
 主要实现及注册入口按调用职责分别见[agent-files.ts](../../../apps/server/src/runtime/agent-files.ts)、[agent-memory.ts](../../../apps/server/src/runtime/agent-memory.ts)。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 03–05、35、66 的回归入口包括[agent-setup.test.ts](../../../apps/server/src/runtime/agent-setup.test.ts)、[agent-memory.test.ts](../../../apps/server/src/runtime/agent-memory.test.ts)。
+
+跨层数据使用[公共契约](../../../packages/runtime-core/src/agent-setup.ts)中的 `AgentSetupInput`、`AgentSetupIdentity`、`AgentSetupRecord`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/agent-setup)进入。

@@ -19,3 +19,5 @@
 主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/groups/service.ts)、[api.ts](../../../apps/server/src/runtime/groups/api.ts)。路由包括 `/groups`、`/groups/:id/snapshot`、`/groups/:id/messages`、`/groups/:id/membership`、`/groups/:id/routing`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 群协作专项、18 的回归入口包括[service.test.ts](../../../apps/server/src/runtime/groups/service.test.ts)、[protocol.test.ts](../../../apps/server/src/runtime/groups/protocol.test.ts)。
+
+跨层数据使用[公共契约](../../../packages/runtime-core/src/group-contracts.ts)中的 `GroupRounds`、`Group`、`GroupMember`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/groups-page.tsx)进入。

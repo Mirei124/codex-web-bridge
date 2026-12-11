@@ -19,3 +19,5 @@ Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览
 主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/engine-configuration/service.ts)、[api.ts](../../../apps/server/src/runtime/engine-configuration/api.ts)。路由包括 `/engine-configurations`、`/agents/:id/engine-configuration`、`/engine-configurations/codex/:id/auth-import-preview`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 02、09–12、43 的回归入口包括[chatgpt-auth.test.ts](../../../apps/server/src/runtime/engine-configuration/chatgpt-auth.test.ts)、[runtime.test.ts](../../../apps/server/src/runtime/engine-configuration/runtime.test.ts)。
+
+跨层数据使用[公共契约](../../../packages/runtime-core/src/engine-configuration-contracts.ts)中的 `EngineConfigurationReference`、`AgentEngineConfiguration`、`EngineConfigurationSummary`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/engine-configurations)进入。
