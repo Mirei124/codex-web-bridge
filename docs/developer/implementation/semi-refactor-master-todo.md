@@ -2,7 +2,7 @@
 
 - [x] S6 群协作按[专项工单 G1–G5](2026-11-24-workbench-delivery.md#群协作实施与验收)逐项验收。
 
-**当前状态**：S1–S6 已验收。S7 的 Linux 系统交互已验收，Linux 实包图片理解已验；macOS 通知横幅及点击回跳按用户决定延期。
+**当前状态**：S1–S6 已验收。S7 的 Linux 系统交互已验收，Linux 实包图片理解已验；macOS 已验证横幅展示及从通知中心点击回到来源会话的审批框，直接点击瞬时横幅待验。
 
 Dashboard 空配置首屏与原生导入预览、取消、确认已实测。共享编辑与按 Agent 复制已验收。执行设备上的 CLI 检测与显式模型验证已验收；1b 主端和远端创建草稿已验收；已有 Agent 的三标签编辑与记忆冲突处理已验收；新聊天入口与首发前目录选择已验收；1c 已有会话固定工作目录已验收；1d 启动前配置冲突与原消息继续已验收；真实 Codex 首轮、自动标题、审批、离线输入与丢回执已验收；Claude 显式选择模型后的真实首轮、自动标题和审批已验收；规格 06 Skill 移除、恢复和来源目录操作已验收；规格 07 MCP 登记与批量导入已验收，脱敏详情、显式测试及移除已验收；规格 35 手动暂停与恢复已验收，真实 Bash 联动留待 Cron 工单；[规格 66 Agent 归档与恢复](2026-12-08-agent-archive.md)已验收；[规格 05 会话工具清单](2026-12-08-agent-tool-selection.md)已验收；[规格 04、41 启动提示词及固定目录回归](2026-12-08-agent-startup-prompt.md)已验收；[规格 46 设备详情诊断](2026-12-08-device-diagnostics.md)已验收；[规格 22 快速导航](2026-12-08-quick-navigation.md)主流程已验收。[Wayfire 实机验收](2026-12-08-electron-browser-return-acceptance.md)已通过；[普通会话分栏阅读](2026-12-08-conversation-reading.md)已验收；[规格 11 列表排序与共享已读](2026-12-08-conversation-unread.md)已验收；[规格 12、42 顶栏待处理](2026-12-08-pending-work.md)主流程已验收；[规格 23 客户端通知](2026-12-08-client-notifications.md)已通过 [Linux 系统横幅和通知中心点击验收](2026-12-08-linux-electron-notification-acceptance.md)，[规格 50、57 主动接管及通知](2026-12-08-browser-takeover-requests.md)主流程已验收；[浏览器归还与空闲目标](2026-12-08-browser-return.md)主流程已验收；[项目会话管理](2026-12-08-project-conversations.md)已验收；Electron 自有 Server 首启及失败重试已通过[双服务验收](2026-12-10-primary-server-switch.md)。[开发进度与协作流程](2026-11-24-progress-and-collaboration.md)
 
@@ -114,4 +114,4 @@ B5 独立验收进展：Dashboard 实际鼠标拖动功能栏 50→180→50，�
 
 S7 Linux x64 三件实包已完成隔离首启、主端和 Worker 执行与重启验收。[发布物和测试范围](2026-12-10-s7-linux-release.md)
 
-S7 macOS arm64 两个 CLI 与 DMG 已在 Mac 验证执行和恢复；默认浏览器和通知中心投递通过，通知横幅和点击回跳待验。[实施与验证](2026-12-10-s7-macos-release.md)
+S7 macOS arm64 两个 CLI 与 DMG 已在 Mac 验证执行和恢复；默认浏览器和通知中心投递通过，12 月 11 日确认横幅展示、从通知中心点击回到正确会话及待审批框，直接点击瞬时横幅待验。[实施与验证](2026-12-10-s7-macos-release.md)
