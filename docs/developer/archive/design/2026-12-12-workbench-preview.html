@@ -589,9 +589,14 @@
         flex: none;
         margin-left: 5px;
       }
-      .send:hover,
+      .send:not(:disabled):hover,
       .primary:hover {
         background: #3b657c;
+      }
+      .send:disabled {
+        background: #d9e1e4;
+        color: #61727a;
+        cursor: not-allowed;
       }
       .compose-meta {
         display: flex;
@@ -603,13 +608,28 @@
         padding: 8px 4px 0;
       }
       .files {
-        width: clamp(300px, 27vw, 390px);
+        --file-width-limit: min(720px, calc(100vw - 718px));
+        position: relative;
+        width: clamp(280px, var(--file-width, clamp(300px, 27vw, 390px)), var(--file-width-limit));
         background: #faf9f6;
         border-left: 1px solid var(--line);
         display: grid;
         grid-template-rows: 64px minmax(0, 1fr) auto;
         min-height: 0;
         min-width: 0;
+      }
+      .file-resize {
+        position: absolute;
+        z-index: 1;
+        inset: 0 auto 0 -4px;
+        width: 8px;
+        cursor: col-resize;
+        touch-action: none;
+      }
+      .file-resize:hover,
+      .file-resize:focus-visible,
+      .file-resize[data-dragging] {
+        background: #50738944;
       }
       .file-head {
         justify-content: space-between;
@@ -682,11 +702,18 @@
         color: var(--muted);
         font-size: 11px;
       }
+      .scroll:has(> .setup:not([hidden])) {
+        display: grid;
+        align-items: safe center;
+      }
       .setup,
       .configuration {
         width: min(100% - 60px, 650px);
         margin: 0 auto;
         padding: 58px 0 24px;
+      }
+      .setup {
+        padding-block: 24px;
       }
       .setup h2,
       .configuration h2 {
@@ -707,23 +734,11 @@
         height: 38px;
         margin-bottom: 7px;
       }
-      .first-draft {
-        display: block;
-        width: 100%;
-        min-height: 98px;
-        margin-top: 16px;
-        padding: 10px 12px;
-        border: 1px solid #b7c6cf;
-        border-radius: 8px;
-        background: #fff;
-        font: inherit;
-        resize: vertical;
-      }
       .setup-actions {
         display: flex;
         gap: 8px;
         flex-wrap: wrap;
-        margin: 20px 0 24px;
+        margin-top: 20px;
       }
       .primary,
       .quiet {
@@ -743,16 +758,6 @@
         color: var(--accent-dark);
         background: #fffefa;
       }
-      .setup-step {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        padding: 10px 0;
-        border-top: 1px solid var(--line);
-        max-width: 420px;
-        color: var(--muted);
-        font-size: 13px;
-      }
       .configuration {
         padding-top: 28px;
       }
@@ -761,6 +766,40 @@
         align-items: center;
         justify-content: space-between;
         gap: 15px;
+      }
+      .agent-actions {
+        position: relative;
+      }
+      .agent-options {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        z-index: 2;
+        min-width: 128px;
+        display: grid;
+        gap: 4px;
+        padding: 4px;
+        background: #fffefa;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        box-shadow: 0 5px 16px #28383224;
+      }
+      .agent-options button {
+        min-height: 32px;
+        padding: 4px 9px;
+        border-radius: 5px;
+        text-align: left;
+        white-space: nowrap;
+      }
+      .agent-options button:hover {
+        background: #ecefed;
+      }
+      .agent-options .archive {
+        color: #fff;
+        background: #a63232;
+      }
+      .agent-options .archive:hover {
+        background: #852727;
       }
       .config-tabs {
         margin-top: 10px;
@@ -796,6 +835,69 @@
         padding: 12px;
         border-radius: 7px;
         margin-top: 12px;
+      }
+      .route-back {
+        margin-bottom: 12px;
+      }
+      .create-more {
+        margin-block: 20px;
+      }
+      .create-more summary {
+        cursor: pointer;
+        color: var(--accent-dark);
+      }
+      .engine-page {
+        width: min(100% - 60px, 850px);
+      }
+      .engine-layout {
+        display: grid;
+        grid-template-columns: minmax(180px, 0.9fr) minmax(0, 1.5fr);
+        gap: 24px;
+        margin-top: 22px;
+      }
+      .engine-list {
+        border-right: 1px solid var(--line);
+        padding-right: 16px;
+      }
+      .engine-list h3 {
+        margin: 12px 0 4px;
+        font-size: 13px;
+      }
+      .engine-list .row {
+        display: grid;
+        gap: 2px;
+        text-align: left;
+        width: 100%;
+        min-width: 0;
+      }
+      .engine-list .row small {
+        white-space: normal;
+      }
+      .engine-detail h3 {
+        margin: 0 0 12px;
+        overflow-wrap: anywhere;
+      }
+      .engine-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .engine-detail .config-row {
+        grid-template-columns: minmax(70px, 1fr) minmax(0, 2fr);
+      }
+      #engine-editor {
+        margin-top: 16px;
+      }
+      @media (max-width: 740px) {
+        .engine-layout {
+          grid-template-columns: 1fr;
+          gap: 14px;
+        }
+        .engine-list {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+          padding: 0 0 12px;
+        }
       }
       .config-foot {
         border-top: 1px solid var(--line);
@@ -853,6 +955,9 @@
         display: none;
       }
       @media (max-width: 1100px) {
+        .files {
+          --file-width-limit: min(720px, calc(100vw - 470px));
+        }
         .shell:has(.files:not([hidden])) {
           grid-template-columns: 50px minmax(0, 1fr);
         }
@@ -879,6 +984,9 @@
           inset: 0 0 0 auto;
           z-index: 2;
           box-shadow: -12px 0 24px #2a3f381a;
+        }
+        .file-resize {
+          display: none;
         }
         .files:not([hidden]) ~ .scrim {
           display: block;
@@ -1028,6 +1136,8 @@
         <button type="button" data-scene="chat" aria-pressed="true">会话</button>
         <button type="button" data-scene="files" aria-pressed="false">文件对照</button>
         <button type="button" data-scene="settings" aria-pressed="false">Agent 设置</button>
+        <button type="button" data-scene="create" aria-pressed="false">创建 Agent</button>
+        <button type="button" data-scene="engines" aria-pressed="false">引擎配置</button>
       </nav>
       <span>示例数据 · 离线预览</span>
     </header>
@@ -1227,28 +1337,6 @@
                 <button class="primary" type="button" data-action="start-agent">
                   <svg><use href="#i-plus" /></svg>创建 Agent 并绑定
                 </button>
-                <button
-                  class="quiet"
-                  type="button"
-                  data-action="draft"
-                  aria-controls="first-draft"
-                  aria-expanded="false"
-                >
-                  先写草稿
-                </button>
-              </div>
-              <textarea
-                class="first-draft"
-                id="first-draft"
-                aria-label="首个会话草稿"
-                placeholder="写下第一件想让 Agent 帮忙的事"
-                hidden
-              ></textarea>
-              <div class="setup-step">
-                <svg><use href="#i-agent" /></svg>创建 Agent，选择它使用的引擎
-              </div>
-              <div class="setup-step">
-                <svg><use href="#i-folder" /></svg>绑定配置并选择会话目录
               </div>
             </section>
             <section class="configuration" id="configuration" aria-labelledby="config-title" hidden>
@@ -1260,9 +1348,23 @@
                   <h2 id="config-title">代码搭档</h2>
                   <p>管理这个 Agent 的运行配置与能力。</p>
                 </div>
-                <button type="button" class="quiet" data-action="agent-more" aria-label="Agent 更多操作">
-                  <svg><use href="#i-dots" /></svg>更多
-                </button>
+                <div class="agent-actions" id="agent-actions">
+                  <button
+                    type="button"
+                    class="quiet"
+                    id="agent-more"
+                    data-action="agent-more"
+                    aria-label="Agent 更多操作"
+                    aria-controls="agent-options"
+                    aria-expanded="false"
+                  >
+                    <svg><use href="#i-dots" /></svg>更多
+                  </button>
+                  <div class="agent-options" id="agent-options" role="group" aria-label="Agent 操作" hidden>
+                    <button type="button" data-action="pause-agent">暂停 Agent</button>
+                    <button type="button" class="archive" data-action="archive-agent">归档 Agent</button>
+                  </div>
+                </div>
               </div>
               <nav class="file-tabs config-tabs" aria-label="Agent 设置分页">
                 <button type="button" data-config="basic" aria-pressed="true">基本设置</button>
@@ -1313,6 +1415,112 @@
                 </div>
               </div>
             </section>
+            <section class="configuration" id="create-page" aria-labelledby="create-title" hidden>
+              <button class="quiet route-back" type="button" data-action="cancel-create">返回工作台</button>
+              <h2 id="create-title">创建 Agent</h2>
+              <p>选择执行引擎和配置。创建后引擎固定，可在 Agent 设置中更换同引擎配置。</p>
+              <form id="create-form">
+                <div class="config-row">
+                  <label for="create-name">名称</label>
+                  <input id="create-name" required value="代码搭档" />
+                </div>
+                <div class="config-row">
+                  <label for="create-engine">执行引擎</label>
+                  <select id="create-engine">
+                    <option>Codex</option>
+                    <option>Claude</option>
+                  </select>
+                </div>
+                <div class="config-row config-binding">
+                  <div><strong>引擎配置</strong><small id="create-config-note">选择此引擎可用的配置</small></div>
+                  <select
+                    id="create-profile"
+                    aria-label="引擎配置"
+                    aria-describedby="create-config-note"
+                    required
+                  ></select>
+                  <button
+                    class="quiet"
+                    id="empty-profile"
+                    type="button"
+                    data-action="manage-engines"
+                    aria-label="引擎配置"
+                    hidden
+                  >
+                    <span>暂无可用配置</span><svg><use href="#i-chevron" /></svg>
+                  </button>
+                </div>
+                <details class="create-more">
+                  <summary>更多设置</summary>
+                  <div class="config-row">
+                    <label for="create-prompt">启动提示词</label>
+                    <textarea id="create-prompt" placeholder="例如：先说明验证范围"></textarea>
+                  </div>
+                  <div class="config-row">
+                    <label for="create-memory">启用长期记忆</label>
+                    <input id="create-memory" type="checkbox" />
+                  </div>
+                  <div class="config-row">
+                    <strong>Skills 与 MCP</strong>
+                    <small>创建后可在 Agent 设置中绑定资源。</small>
+                  </div>
+                </details>
+                <button class="primary" id="create-submit" type="submit">创建 Agent</button>
+              </form>
+            </section>
+            <section class="configuration engine-page" id="engines-page" aria-labelledby="engines-title" hidden>
+              <button class="quiet route-back" id="return-create" type="button" data-action="return-create" hidden>
+                返回创建 Agent
+              </button>
+              <h2 id="engines-title">引擎配置</h2>
+              <p>管理本机的 Codex 与 Claude 配置。</p>
+              <div class="engine-controls">
+                <button class="primary" type="button" data-action="add-profile">新建配置</button>
+                <button class="quiet" type="button" data-action="import-profile">导入示例配置</button>
+              </div>
+              <div class="engine-layout">
+                <nav class="engine-list" aria-label="引擎配置列表" id="profile-list"></nav>
+                <div class="engine-detail">
+                  <div id="profile-detail">
+                    <h3 id="profile-title"></h3>
+                    <p id="profile-summary"></p>
+                    <div class="engine-controls">
+                      <button class="quiet" type="button" data-action="edit-profile">编辑</button>
+                      <button class="quiet" type="button" data-action="reimport-profile">重新导入</button>
+                      <button class="quiet" type="button" data-action="delete-profile">删除</button>
+                    </div>
+                  </div>
+                  <p id="profile-empty" hidden>暂无配置，请在上方新建或导入。</p>
+                  <form id="engine-editor" hidden>
+                    <h3 id="editor-title">新建配置</h3>
+                    <div class="config-row">
+                      <label for="editor-engine">执行引擎</label
+                      ><select id="editor-engine">
+                        <option>Codex</option>
+                        <option>Claude</option>
+                      </select>
+                    </div>
+                    <div class="config-row">
+                      <label for="editor-name">配置名称</label><input id="editor-name" required />
+                    </div>
+                    <div class="config-row">
+                      <label for="editor-model">模型</label><input id="editor-model" required />
+                    </div>
+                    <div class="config-row">
+                      <label for="editor-available">状态</label
+                      ><select id="editor-available">
+                        <option>可用</option>
+                        <option>不可用</option>
+                      </select>
+                    </div>
+                    <div class="engine-controls">
+                      <button class="primary" type="submit">保存配置</button>
+                      <button class="quiet" type="button" data-action="cancel-profile">取消</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </section>
           </div>
           <div class="compose-wrap" id="composer">
             <div class="compose-block">
@@ -1332,7 +1540,7 @@
                     <option>低推理</option>
                     <option>高推理</option>
                   </select>
-                  <button type="submit" class="send" aria-label="发送示意" title="发送示意">
+                  <button type="submit" class="send" id="send-preview" aria-label="发送示意" title="发送示意">
                     <svg><use href="#i-up" /></svg>
                   </button>
                 </div>
@@ -1349,6 +1557,19 @@
           </footer>
         </main>
         <aside class="files" id="files" aria-label="文件工作区" hidden>
+          <div
+            class="file-resize"
+            id="file-resize"
+            role="separator"
+            tabindex="0"
+            aria-orientation="vertical"
+            aria-controls="files"
+            aria-label="调整文件工作区宽度"
+            aria-valuemin="280"
+            aria-valuemax="720"
+            aria-valuenow="300"
+            title="拖动调整文件工作区宽度"
+          ></div>
           <header class="file-head">
             <svg><use href="#i-pane" /></svg><strong>文件工作区</strong
             ><button type="button" class="icon" data-action="close-files" aria-label="关闭文件工作区">
@@ -1408,13 +1629,33 @@
       const draft = byId("draft");
       const dialog = byId("dialog");
       let scene = "chat";
-      let onboarding = false;
-      let firstAgentBound = false;
+      let creatingFromFirst = false;
+      let returningToCreate = false;
+      let readyAgent = "";
+      let profileId = 2;
+      let selectedProfile = 1;
+      let editingProfile = null;
+      const firstProfiles = [];
+      const sampleProfiles = [
+        { id: 1, engine: "Codex", name: "团队开发", model: "GPT-6.2 Astra", available: true },
+        { id: 2, engine: "Claude", name: "文档协作", model: "Claude Sonnet", available: false },
+      ];
+      const profiles = () => (creatingFromFirst ? firstProfiles : sampleProfiles);
+      const currentProfile = () => profiles().find((profile) => profile.id === selectedProfile);
+      const defaultModel = (engine) => (engine === "Claude" ? "Claude Sonnet" : "GPT-6.2 Astra");
+      const showsComposer = () => ["first", "chat", "files"].includes(scene);
       let selectedConversation = 0;
       let pinnedFile = "routes.ts";
       let fileTab = "diff";
       let toastTimer;
       const drafts = new Map();
+      const draftKey = () => (scene === "first" ? "first" : selectedConversation);
+      const resizeHandle = byId("file-resize");
+      const narrowLayout = matchMedia("(max-width: 800px)");
+      const compactLayout = matchMedia("(max-width: 1100px)");
+      const maximumFileWidth = () => Math.min(720, innerWidth - (compactLayout.matches ? 470 : 718));
+      const agentOptions = byId("agent-options");
+      const agentMore = byId("agent-more");
       const samples = [
         ["那条被重定向的链接", "旧版帮助中心跳到了首页。帮我找出重定向在哪儿改的，先别提交。", ""],
         [
@@ -1461,34 +1702,164 @@
         if (open && scene !== "first") byId("search").focus();
         else if (drawerTrigger.offsetWidth && byId("sidebar").contains(document.activeElement)) drawerTrigger.focus();
       }
+      function updateAgentOptions(open, returnFocus = false) {
+        agentOptions.hidden = !open;
+        agentMore.setAttribute("aria-expanded", String(open));
+        if (open) agentOptions.querySelector("button").focus();
+        if (returnFocus) agentMore.focus();
+      }
+      function syncFileWidth() {
+        if (narrowLayout.matches || files.hidden) return;
+        resizeHandle.setAttribute("aria-valuemax", String(maximumFileWidth()));
+        resizeHandle.setAttribute("aria-valuenow", String(files.offsetWidth));
+      }
+      function setFileWidth(width) {
+        files.style.setProperty("--file-width", Math.min(maximumFileWidth(), Math.max(280, width)) + "px");
+        syncFileWidth();
+      }
+      let resizeStart;
+      resizeHandle.addEventListener("pointerdown", (event) => {
+        if (!event.isPrimary || event.button !== 0 || narrowLayout.matches) return;
+        event.preventDefault();
+        resizeHandle.focus();
+        resizeHandle.setPointerCapture(event.pointerId);
+        resizeStart = { x: event.clientX, width: files.offsetWidth };
+        resizeHandle.dataset.dragging = "";
+      });
+      resizeHandle.addEventListener("pointermove", (event) => {
+        if (resizeStart && resizeHandle.hasPointerCapture(event.pointerId) && !narrowLayout.matches) {
+          setFileWidth(resizeStart.width + resizeStart.x - event.clientX);
+        }
+      });
+      resizeHandle.addEventListener("lostpointercapture", () => {
+        resizeStart = undefined;
+        delete resizeHandle.dataset.dragging;
+      });
+      resizeHandle.addEventListener("keydown", (event) => {
+        const widths = {
+          ArrowLeft: files.offsetWidth + 24,
+          ArrowRight: files.offsetWidth - 24,
+          Home: 280,
+          End: maximumFileWidth(),
+        };
+        if (!Object.hasOwn(widths, event.key)) return;
+        event.preventDefault();
+        setFileWidth(widths[event.key]);
+      });
+      window.addEventListener("resize", syncFileWidth);
+      function updateBinding() {
+        const select = byId("create-profile");
+        const previous = select.value;
+        const choices = profiles().filter(
+          (profile) => profile.available && profile.engine === byId("create-engine").value,
+        );
+        select.replaceChildren(
+          new Option("请选择配置", ""),
+          ...choices.map((profile) => new Option(profile.name + " · " + profile.model, profile.id)),
+        );
+        if (choices.some((profile) => String(profile.id) === previous)) select.value = previous;
+        select.hidden = !choices.length;
+        select.disabled = select.hidden;
+        byId("empty-profile").hidden = !select.hidden;
+        byId("create-config-note").textContent = choices.length ? "选择此引擎可用的配置" : "从统一引擎配置页补充配置";
+      }
+      function paintProfiles() {
+        const list = byId("profile-list");
+        list.replaceChildren();
+        for (const engine of ["Codex", "Claude"]) {
+          const heading = document.createElement("h3");
+          heading.textContent = engine;
+          list.append(heading);
+          const group = profiles().filter((profile) => profile.engine === engine);
+          if (!group.length) {
+            const empty = document.createElement("p");
+            empty.textContent = "暂无配置";
+            list.append(empty);
+          }
+          for (const profile of group) {
+            const button = document.createElement("button");
+            const description = document.createElement("small");
+            button.type = "button";
+            button.className = "row";
+            button.dataset.profile = profile.id;
+            button.setAttribute("aria-current", String(profile.id === selectedProfile));
+            description.textContent = profile.model + " · " + (profile.available ? "可用" : "不可用");
+            button.append(profile.name, description);
+            list.append(button);
+          }
+        }
+        const selection = currentProfile();
+        byId("profile-detail").hidden = !selection || !byId("engine-editor").hidden;
+        byId("profile-empty").hidden = Boolean(selection) || !byId("engine-editor").hidden;
+        if (selection) {
+          byId("profile-title").textContent = selection.name;
+          byId("profile-summary").textContent =
+            selection.engine + " · " + selection.model + " · " + (selection.available ? "可用" : "不可用");
+        }
+      }
+      function openProfileEditor(action) {
+        const profile = ["edit-profile", "reimport-profile"].includes(action) ? currentProfile() : undefined;
+        const engine = profile?.engine || byId("create-engine").value;
+        editingProfile = profile?.id ?? null;
+        byId("editor-title").textContent = {
+          "add-profile": "新建配置",
+          "import-profile": "导入示例配置",
+          "edit-profile": "编辑配置",
+          "reimport-profile": "重新导入示例配置",
+        }[action];
+        byId("editor-engine").value = engine;
+        byId("editor-name").value = profile?.name || (action === "import-profile" ? engine + " 示例配置" : "");
+        byId("editor-model").value = profile?.model || defaultModel(engine);
+        byId("editor-available").value = profile && !profile.available ? "不可用" : "可用";
+        byId("engine-editor").hidden = false;
+        paintProfiles();
+        byId("editor-name").focus();
+      }
       function render(next, panel = next === "files", rememberDraft = true) {
-        if (rememberDraft && ["chat", "files"].includes(scene)) drafts.set(selectedConversation, draft.value);
+        if (rememberDraft && showsComposer()) drafts.set(draftKey(), draft.value);
+        updateAgentOptions(false);
         scene = next;
         all("[data-scene]").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.scene === scene)));
         byId("conversation").hidden = !["chat", "files"].includes(scene);
         byId("first").hidden = scene !== "first";
         byId("configuration").hidden = scene !== "settings";
-        const emptyAccount = scene === "first" || (scene === "settings" && onboarding);
-        byId("composer").hidden = scene !== "chat" && scene !== "files";
+        byId("create-page").hidden = scene !== "create";
+        byId("engines-page").hidden = scene !== "engines";
+        if (scene === "create") updateBinding();
+        if (scene === "engines") {
+          byId("return-create").hidden = !returningToCreate;
+          byId("engine-editor").hidden = true;
+          if (!currentProfile()) selectedProfile = profiles()[0]?.id;
+          paintProfiles();
+        }
+        const emptyAccount = scene === "first" || (creatingFromFirst && ["create", "engines"].includes(scene));
+        byId("composer").hidden = !showsComposer();
+        byId("send-preview").disabled = scene === "first" && !readyAgent;
+        byId("compose-status").textContent =
+          scene === "first" ? (readyAgent ? "本机 · " + readyAgent : "草稿 · 等待绑定 Agent") : "本机 · 代码搭档";
+        draft.placeholder = scene === "first" ? "写下第一件想让 Agent 帮忙的事" : "继续这段会话，或输入 @ 引用文件";
+        document.querySelector("#compose-form [data-action=files]").hidden = scene === "first";
         for (const id of ["lists", "sidebar-search", "sidebar-new"]) byId(id).hidden = emptyAccount;
         byId("sidebar-empty").hidden = !emptyAccount;
         const searchHasNoResults =
           byId("search").value.trim() && all("[data-conversation]").every((item) => item.hidden);
         byId("no-results").hidden = emptyAccount || !searchHasNoResults;
         byId("config-foot").hidden = scene !== "settings";
-        byId("crumbs").hidden = scene === "first" || scene === "settings";
-        byId("file-toggle").hidden = emptyAccount || scene === "settings";
+        byId("crumbs").hidden = !["chat", "files"].includes(scene);
+        byId("file-toggle").hidden = byId("crumbs").hidden;
         byId("window-title").textContent =
-          scene === "first" ? "新会话" : scene === "settings" ? "Agent 设置" : samples[selectedConversation][0];
-        draft.value = drafts.get(selectedConversation) || "";
+          { first: "新会话", settings: "Agent 设置", create: "创建 Agent", engines: "引擎配置" }[scene] ||
+          samples[selectedConversation][0];
+        draft.value = drafts.get(draftKey()) || "";
         files.hidden = !panel;
+        syncFileWidth();
         byId("file-toggle").setAttribute("aria-pressed", String(panel));
         if (!panel) byId("files").scrollTop = 0;
         drawer(false);
         byId("main-scroll").scrollTop = 0;
       }
       function selectConversation(index) {
-        if (["chat", "files"].includes(scene)) drafts.set(selectedConversation, draft.value);
+        if (showsComposer()) drafts.set(draftKey(), draft.value);
         selectedConversation = index;
         all("[data-conversation]").forEach((item) => {
           if (Number(item.dataset.conversation) === index) item.setAttribute("aria-current", "true");
@@ -1536,22 +1907,23 @@
         dialog.returnValue = "";
         dialog.showModal();
       }
-      dialog.addEventListener("close", () => {
-        if (dialog.returnValue === "create") {
-          onboarding = true;
-          document.querySelector('[data-config="basic"]').click();
-          if (!firstAgentBound) byId("binding").selectedIndex = 2;
-          render("settings");
-          byId("binding").focus();
-        } else if (dialog.returnValue === "archive" || dialog.returnValue === "pause") {
-          notify(dialog.returnValue === "archive" ? "归档操作 · 设计稿" : "暂停操作 · 设计稿");
-        }
-      });
       document.addEventListener("click", (event) => {
+        if (!agentOptions.hidden && !byId("agent-actions").contains(event.target)) updateAgentOptions(false);
         const button = event.target.closest("button");
         if (!button) return;
         const { action, file, fileTab: tab, conversation, config, message } = button.dataset;
-        if (button.dataset.scene) render(button.dataset.scene);
+        if (button.dataset.scene) {
+          if (["create", "engines"].includes(button.dataset.scene)) {
+            creatingFromFirst = false;
+            returningToCreate = false;
+          }
+          render(button.dataset.scene);
+        }
+        if (button.dataset.profile) {
+          selectedProfile = Number(button.dataset.profile);
+          byId("engine-editor").hidden = true;
+          paintProfiles();
+        }
         if (message) notify(message);
         if (conversation !== undefined) selectConversation(Number(conversation));
         if (file || tab) {
@@ -1576,50 +1948,88 @@
           if (shell.classList.contains("drawer-open")) drawer(false);
           else render("chat");
         }
-        if (action === "draft") {
-          const firstDraft = byId("first-draft");
-          firstDraft.hidden = false;
-          button.setAttribute("aria-expanded", "true");
-          firstDraft.focus();
-        }
         if (action === "project" || action === "tree") {
           const element = byId(action === "project" ? "project-sessions" : "tree-children");
           element.hidden = !element.hidden;
           button.setAttribute("aria-expanded", String(!element.hidden));
         }
-        if (action === "start-agent")
-          openDialog("创建并绑定 Agent", "进入示例设置页，先选择引擎配置，再保存。草稿保留在当前页面。", [
-            ["取消", "cancel"],
-            ["进入绑定", "create"],
-          ]);
-        if (action === "agent-more")
-          openDialog("Agent 更多操作", "暂停与归档收在这里。", [
-            ["取消", "cancel"],
-            ["暂停 Agent", "pause"],
-            ["归档 Agent", "archive"],
-          ]);
+        if (action === "start-agent") {
+          creatingFromFirst = true;
+          render("create");
+          byId("create-name").focus();
+        }
+        if (action === "cancel-create") render(creatingFromFirst ? "first" : "chat");
+        if (action === "manage-engines") {
+          returningToCreate = true;
+          render("engines");
+        }
+        if (action === "return-create") {
+          render("create");
+          (byId("create-profile").hidden ? byId("empty-profile") : byId("create-profile")).focus();
+        }
+        if (["add-profile", "import-profile", "edit-profile", "reimport-profile"].includes(action))
+          openProfileEditor(action);
+        if (action === "cancel-profile") {
+          byId("engine-editor").hidden = true;
+          paintProfiles();
+        }
+        if (action === "delete-profile") {
+          const index = profiles().findIndex((profile) => profile.id === selectedProfile);
+          if (index !== -1) profiles().splice(index, 1);
+          selectedProfile = profiles()[0]?.id;
+          paintProfiles();
+          notify("已删除示例配置");
+        }
+        if (action === "agent-more") updateAgentOptions(agentOptions.hidden);
+        if (action === "pause-agent" || action === "archive-agent") {
+          updateAgentOptions(false, true);
+          notify(action === "archive-agent" ? "归档操作 · 设计稿" : "暂停操作 · 设计稿");
+        }
         if (action === "window-more")
           openDialog("会话操作", "可以打开文件对照，或回到会话列表。", [["关闭", "cancel"]]);
         if (action === "save") {
-          if (onboarding) {
-            if (byId("binding").selectedIndex === 2) {
-              notify("请选择引擎配置");
-              byId("binding").focus();
-              return;
-            }
-            onboarding = false;
-            firstAgentBound = true;
-            byId("first-title").textContent = "你的 Agent 已就绪";
-            byId("first-copy").textContent = "示例绑定已保存，可以继续编辑草稿。";
-            render("first");
-          }
           byId("config-status").textContent = "已保存示例设置";
           notify("已保存示例设置 · 不连接 Server");
         }
       });
+      byId("create-engine").addEventListener("change", updateBinding);
+      byId("editor-engine").addEventListener("change", () => {
+        byId("editor-model").value = defaultModel(byId("editor-engine").value);
+      });
+      byId("engine-editor").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = byId("editor-name").value.trim();
+        const model = byId("editor-model").value.trim();
+        if (!name || !model) return notify("请输入配置名称和模型");
+        const fields = {
+          engine: byId("editor-engine").value,
+          name,
+          model,
+          available: byId("editor-available").value === "可用",
+        };
+        const editing = profiles().find((profile) => profile.id === editingProfile);
+        if (editing) Object.assign(editing, fields);
+        else profiles().push({ id: ++profileId, ...fields });
+        selectedProfile = editing?.id ?? profileId;
+        byId("engine-editor").hidden = true;
+        paintProfiles();
+        notify("已保存示例配置");
+      });
+      byId("create-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = byId("create-name").value.trim();
+        const selection = profiles().find((profile) => String(profile.id) === byId("create-profile").value);
+        if (!name || !selection) return notify("请填写名称并选择可用配置");
+        readyAgent = name;
+        byId("first-title").textContent = "你的 Agent 已就绪";
+        byId("first-copy").textContent = name + " 已绑定「" + selection.name + "」，可以开始会话。";
+        document.querySelector("[data-action=start-agent]").hidden = true;
+        render("first");
+        draft.focus();
+      });
       byId("compose-form").addEventListener("submit", (event) => {
         event.preventDefault();
-        notify("发送示意 · 草稿保留，未发送消息");
+        if (scene !== "first" || readyAgent) notify("发送示意 · 草稿保留，未发送消息");
       });
       byId("search").addEventListener("input", (event) => {
         const query = event.target.value.trim().toLowerCase();
@@ -1637,7 +2047,8 @@
           else byId("search").focus();
         }
         if (event.key === "Escape" && !dialog.open) {
-          if (shell.classList.contains("drawer-open")) drawer(false);
+          if (!agentOptions.hidden) updateAgentOptions(false, true);
+          else if (shell.classList.contains("drawer-open")) drawer(false);
           else if (!files.hidden) render("chat");
         }
       });
