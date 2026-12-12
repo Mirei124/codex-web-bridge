@@ -1,0 +1,1646 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CWB 工作台 · 交互设计稿</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --page: #fdfcf9;
+        --side: #f7f6f2;
+        --rail: #f0f0eb;
+        --line: #e4e4df;
+        --line-strong: #d8dcd9;
+        --ink: #232b30;
+        --muted: #626e73;
+        --accent: #365c73;
+        --accent-dark: #294c61;
+        --selected: #e5edf0;
+        --subtle: #eff0ec;
+        --green: #4c775d;
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          "PingFang SC",
+          "Microsoft YaHei",
+          sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--ink);
+        height: 100dvh;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        border: 0;
+        background: transparent;
+        padding: 0;
+        cursor: pointer;
+      }
+      button,
+      a,
+      summary,
+      select {
+        -webkit-tap-highlight-color: transparent;
+      }
+      :focus-visible {
+        outline: 2px solid #537f98;
+        outline-offset: 2px;
+      }
+      kbd,
+      code,
+      pre,
+      .mono {
+        font-family: "SFMono-Regular", Consolas, monospace;
+      }
+      svg {
+        inline-size: 17px;
+        block-size: 17px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.55;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .review {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 6px 16px;
+        border-bottom: 1px solid var(--line);
+        background: #efefeb;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .review strong {
+        color: var(--ink);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .review nav {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        min-width: 0;
+        overflow-x: auto;
+      }
+      .review nav button {
+        white-space: nowrap;
+        padding: 4px 10px;
+        border-radius: 6px;
+      }
+      .review nav button[aria-pressed="true"] {
+        color: var(--accent-dark);
+        background: #fffefa;
+        box-shadow: 0 1px 2px #182d3718;
+      }
+      .review > span {
+        margin-left: auto;
+        white-space: nowrap;
+      }
+      .shell {
+        display: grid;
+        grid-template-columns: 50px 248px minmax(0, 1fr);
+        position: relative;
+        min-height: 0;
+      }
+      .rail {
+        background: var(--rail);
+        border-right: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 13px 0 10px;
+        gap: 4px;
+        z-index: 3;
+      }
+      .rail .logo {
+        width: 31px;
+        height: 31px;
+        display: grid;
+        place-items: center;
+        border-radius: 9px;
+        background: var(--accent-dark);
+        color: #fff;
+        margin-bottom: 17px;
+      }
+      .rail .logo svg {
+        width: 19px;
+        height: 19px;
+      }
+      .rail button,
+      .icon {
+        display: inline-grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        color: var(--muted);
+        border-radius: 7px;
+      }
+      .rail button[aria-current],
+      .icon[aria-pressed="true"] {
+        background: var(--selected);
+        color: var(--accent-dark);
+      }
+      .rail button:hover,
+      .icon:hover,
+      .quiet:hover,
+      .row:hover,
+      .crumb:hover {
+        background: var(--subtle);
+      }
+      .rail button[data-action="settings"] {
+        margin-top: auto;
+      }
+      .sidebar {
+        background: var(--side);
+        border-right: 1px solid var(--line);
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .side-head {
+        height: 63px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 17px;
+      }
+      .side-head strong {
+        font-size: 17px;
+        letter-spacing: -0.02em;
+      }
+      .side-inner {
+        padding: 0 12px;
+        overflow: auto;
+        min-height: 0;
+        flex: 1;
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 8px;
+        height: 35px;
+        background: #efefeb;
+        border: 1px solid #e8e8e2;
+        border-radius: 7px;
+        color: var(--muted);
+      }
+      .search input {
+        background: none;
+        border: 0;
+        padding: 0;
+        width: 100%;
+        min-width: 0;
+        font-size: 12px;
+      }
+      .search input:focus {
+        outline: 0;
+      }
+      .search:focus-within {
+        outline: 2px solid #537f98;
+      }
+      kbd {
+        color: var(--muted);
+        font-size: 10px;
+        white-space: nowrap;
+        border: 1px solid var(--line-strong);
+        padding: 0 3px;
+        border-radius: 3px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        width: 100%;
+        padding: 7px 9px;
+        border-radius: 6px;
+        text-align: left;
+        min-height: 34px;
+      }
+      .row svg {
+        color: var(--muted);
+        width: 15px;
+        height: 15px;
+      }
+      .row > span:first-of-type {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .row small {
+        color: var(--muted);
+        margin-left: auto;
+        white-space: nowrap;
+      }
+      .row[aria-current="true"] {
+        background: var(--selected);
+        color: var(--accent-dark);
+        font-weight: 650;
+      }
+      .new {
+        margin: 9px 0 20px;
+        font-weight: 650;
+      }
+      .section-label {
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 650;
+        padding: 0 9px;
+        margin: 17px 0 6px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .section-label button {
+        width: 22px;
+        height: 22px;
+        display: grid;
+        place-items: center;
+        border-radius: 5px;
+      }
+      .section-label button:hover {
+        background: var(--subtle);
+      }
+      .child {
+        padding-left: 30px;
+        font-size: 12px;
+      }
+      .side-foot {
+        border-top: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 15px;
+        width: 100%;
+        text-align: left;
+      }
+      .device-icon {
+        border: 1px solid var(--line-strong);
+        border-radius: 7px;
+        display: grid;
+        place-items: center;
+        width: 31px;
+        height: 31px;
+        color: var(--accent);
+      }
+      .device-text {
+        flex: 1;
+        display: grid;
+        min-width: 0;
+      }
+      .device-text b {
+        font-size: 12px;
+      }
+      .device-text small {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .dot {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        background: var(--green);
+        border-radius: 50%;
+        margin-right: 5px;
+        vertical-align: 1px;
+      }
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        min-height: 0;
+        min-width: 0;
+      }
+      .main {
+        display: grid;
+        grid-template-rows: 64px minmax(0, 1fr) auto;
+        min-height: 0;
+        min-width: 0;
+      }
+      .window-head,
+      .file-head {
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        padding: 0 20px;
+        gap: 10px;
+        min-width: 0;
+      }
+      .title-block {
+        min-width: 0;
+        flex: 1;
+      }
+      .title-block h1 {
+        font-size: 15px;
+        line-height: 1.35;
+        margin: 0;
+        letter-spacing: -0.012em;
+      }
+      .crumbs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted);
+        font-size: 11px;
+        min-width: 0;
+        margin-top: 3px;
+      }
+      .crumb {
+        color: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 4px;
+        min-width: 0;
+      }
+      .crumb svg {
+        width: 12px;
+        height: 12px;
+      }
+      .crumb span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .slash {
+        color: #a0a9a9;
+        flex: none;
+      }
+      .mobile {
+        display: none;
+      }
+      .scroll {
+        overflow: auto;
+        min-height: 0;
+        scrollbar-gutter: stable;
+      }
+      .read {
+        width: min(100% - 60px, 680px);
+        margin: 0 auto;
+        padding: 36px 0 20px;
+      }
+      .date-line {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--muted);
+        font-size: 11px;
+        margin-bottom: 24px;
+      }
+      .date-line::before,
+      .date-line::after {
+        content: "";
+        height: 1px;
+        flex: 1;
+        background: var(--line);
+      }
+      .turn {
+        margin-bottom: 22px;
+      }
+      .user {
+        display: grid;
+        justify-items: end;
+        gap: 6px;
+      }
+      .user p {
+        display: inline-block;
+        max-width: 88%;
+        background: #ecefed;
+        border-radius: 13px 13px 4px 13px;
+        padding: 11px 15px;
+        margin: 0;
+        line-height: 1.7;
+      }
+      .user small,
+      .byline time {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .byline {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        margin: 4px 0 10px;
+      }
+      .avatar {
+        display: inline-grid;
+        place-items: center;
+        width: 27px;
+        height: 27px;
+        border-radius: 8px;
+        background: var(--selected);
+        color: var(--accent);
+      }
+      .avatar svg {
+        width: 16px;
+        height: 16px;
+      }
+      .answer {
+        padding-left: 35px;
+        font-size: 14px;
+        line-height: 1.8;
+      }
+      .answer p {
+        margin: 0 0 10px;
+      }
+      details.trace {
+        margin: 13px 0 14px;
+        border-block: 1px solid var(--line);
+      }
+      summary {
+        cursor: pointer;
+      }
+      details.trace summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        list-style: none;
+        padding: 8px 1px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      details.trace summary svg {
+        width: 13px;
+        height: 13px;
+      }
+      details.trace summary::-webkit-details-marker {
+        display: none;
+      }
+      details.trace[open] summary .arrow {
+        rotate: 90deg;
+      }
+      .summary-time {
+        margin-left: auto;
+      }
+      .steps {
+        color: var(--muted);
+        font-size: 12px;
+        padding-left: 25px;
+        margin: 0 0 10px;
+      }
+      code {
+        font-size: 0.87em;
+        border-radius: 4px;
+        background: #efefeb;
+        padding: 2px 4px;
+      }
+      .textlink {
+        color: var(--accent-dark);
+        font-weight: 650;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .message-tools {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--muted);
+        margin-top: 6px;
+      }
+      .message-tools .icon {
+        width: 26px;
+        height: 26px;
+      }
+      .message-tools svg {
+        width: 13px;
+        height: 13px;
+      }
+      .compose-wrap {
+        padding: 0 22px 14px;
+      }
+      .compose-block {
+        width: min(100%, 680px);
+        margin: 0 auto;
+      }
+      .compose {
+        display: grid;
+        grid-template-rows: 49px auto;
+        gap: 4px;
+        background: #fffefa;
+        border: 1px solid #d6dbd8;
+        border-radius: 16px;
+        padding: 9px 10px 8px;
+        box-shadow: 0 2px 5px #263b3a0b;
+      }
+      .compose:focus-within {
+        border-color: #7996a5;
+      }
+      textarea {
+        background: transparent;
+        border: 0;
+        resize: none;
+        padding: 6px 7px;
+        width: 100%;
+        line-height: 1.5;
+      }
+      textarea:focus {
+        outline: none;
+      }
+      .compose-actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .compose-actions .spacer {
+        flex: 1;
+      }
+      .compose-actions .icon {
+        width: 30px;
+        height: 30px;
+      }
+      select {
+        min-width: 0;
+        border: 0;
+        background: transparent;
+        border-radius: 5px;
+        padding: 4px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .send {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--accent-dark);
+        color: white;
+        display: grid;
+        place-items: center;
+        flex: none;
+        margin-left: 5px;
+      }
+      .send:hover,
+      .primary:hover {
+        background: #3b657c;
+      }
+      .compose-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        color: var(--muted);
+        font-size: 11px;
+        padding: 8px 4px 0;
+      }
+      .files {
+        width: clamp(300px, 27vw, 390px);
+        background: #faf9f6;
+        border-left: 1px solid var(--line);
+        display: grid;
+        grid-template-rows: 64px minmax(0, 1fr) auto;
+        min-height: 0;
+        min-width: 0;
+      }
+      .file-head {
+        justify-content: space-between;
+      }
+      .file-head strong {
+        flex: 1;
+      }
+      .file-body {
+        padding: 15px;
+        overflow: auto;
+      }
+      .file-tabs {
+        display: flex;
+        gap: 3px;
+        border-bottom: 1px solid var(--line);
+      }
+      .file-tabs button {
+        padding: 6px 8px;
+        border-bottom: 2px solid transparent;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .file-tabs button[aria-pressed="true"] {
+        border-color: var(--accent);
+        color: var(--accent-dark);
+      }
+      .tree {
+        padding: 9px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .diff-title {
+        margin-top: 17px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+      }
+      .diff-title h2 {
+        font-size: 13px;
+        margin: 0;
+      }
+      .diff,
+      .preview {
+        white-space: pre-wrap;
+        font-size: 11px;
+        line-height: 1.8;
+        color: var(--muted);
+        background: #fdfcf9;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 8px 0;
+        overflow: auto;
+      }
+      .diff span,
+      .preview span {
+        display: block;
+        padding: 0 9px;
+      }
+      .diff .removed {
+        background: #faeeeb;
+        color: #794f4c;
+      }
+      .diff .added {
+        background: #e9f1e8;
+        color: #405d45;
+      }
+      .file-foot {
+        border-top: 1px solid var(--line);
+        padding: 10px 16px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .setup,
+      .configuration {
+        width: min(100% - 60px, 650px);
+        margin: 0 auto;
+        padding: 58px 0 24px;
+      }
+      .setup h2,
+      .configuration h2 {
+        margin: 8px 0;
+        font-size: clamp(26px, 3vw, 33px);
+        letter-spacing: -0.045em;
+        line-height: 1.2;
+        font-weight: 680;
+      }
+      .setup p,
+      .configuration p {
+        margin: 4px 0 18px;
+        color: var(--muted);
+      }
+      .setup .avatar,
+      .configuration .avatar {
+        width: 38px;
+        height: 38px;
+        margin-bottom: 7px;
+      }
+      .first-draft {
+        display: block;
+        width: 100%;
+        min-height: 98px;
+        margin-top: 16px;
+        padding: 10px 12px;
+        border: 1px solid #b7c6cf;
+        border-radius: 8px;
+        background: #fff;
+        font: inherit;
+        resize: vertical;
+      }
+      .setup-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 20px 0 24px;
+      }
+      .primary,
+      .quiet {
+        border-radius: 7px;
+        padding: 7px 12px;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 13px;
+      }
+      .primary {
+        color: white;
+        background: var(--accent-dark);
+      }
+      .quiet {
+        border: 1px solid var(--line-strong);
+        color: var(--accent-dark);
+        background: #fffefa;
+      }
+      .setup-step {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 10px 0;
+        border-top: 1px solid var(--line);
+        max-width: 420px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .configuration {
+        padding-top: 28px;
+      }
+      .config-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+      }
+      .config-tabs {
+        margin-top: 10px;
+      }
+      .config-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(180px, 250px);
+        align-items: center;
+        gap: 12px;
+        border-bottom: 1px solid var(--line);
+        padding: 17px 0;
+      }
+      .config-row label,
+      .config-row strong {
+        font-weight: 650;
+      }
+      .config-row small {
+        display: block;
+        color: var(--muted);
+        margin-top: 3px;
+        font-weight: normal;
+      }
+      .config-row input:not([type="checkbox"]),
+      .config-row select {
+        width: 100%;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        background: #fffefa;
+        padding: 8px;
+      }
+      .config-binding {
+        background: #edf2f3;
+        padding: 12px;
+        border-radius: 7px;
+        margin-top: 12px;
+      }
+      .config-foot {
+        border-top: 1px solid var(--line);
+        padding: 12px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: var(--page);
+      }
+      .config-foot span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      dialog {
+        max-width: min(420px, calc(100vw - 30px));
+        border: 1px solid var(--line-strong);
+        border-radius: 12px;
+        padding: 20px;
+        background: #fffefa;
+        color: var(--ink);
+        box-shadow: 0 12px 40px #192a2633;
+      }
+      dialog::backdrop {
+        background: #23363838;
+      }
+      dialog h2 {
+        font-size: 19px;
+        margin: 0 0 7px;
+      }
+      dialog p {
+        color: var(--muted);
+        margin: 0 0 16px;
+      }
+      dialog form {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+      }
+      .toast {
+        position: fixed;
+        bottom: 106px;
+        left: 50%;
+        z-index: 5;
+        transform: translateX(-50%);
+        background: #263a45;
+        color: white;
+        padding: 8px 14px;
+        border-radius: 7px;
+        max-width: calc(100vw - 28px);
+        font-size: 12px;
+        text-align: center;
+      }
+      .scrim {
+        display: none;
+      }
+      @media (max-width: 1100px) {
+        .shell:has(.files:not([hidden])) {
+          grid-template-columns: 50px minmax(0, 1fr);
+        }
+        .shell:has(.files:not([hidden])) .sidebar {
+          display: none;
+        }
+        .shell:has(.files:not([hidden])) .mobile {
+          display: inline-grid;
+        }
+      }
+      @media (max-width: 800px) {
+        .shell {
+          grid-template-columns: 50px minmax(0, 1fr);
+        }
+        .shell .sidebar {
+          display: none;
+        }
+        .mobile {
+          display: inline-grid;
+        }
+        .files {
+          width: min(340px, calc(100vw - 50px));
+          position: absolute;
+          inset: 0 0 0 auto;
+          z-index: 2;
+          box-shadow: -12px 0 24px #2a3f381a;
+        }
+        .files:not([hidden]) ~ .scrim {
+          display: block;
+        }
+        .read {
+          width: min(100% - 32px, 680px);
+          padding-top: 24px;
+        }
+        .compose-wrap {
+          padding-inline: 12px;
+        }
+      }
+      @media (max-width: 1100px) {
+        .shell.drawer-open .sidebar {
+          display: flex !important;
+          position: absolute;
+          z-index: 4;
+          left: 50px;
+          inset-block: 0;
+          width: min(248px, calc(100vw - 50px));
+          box-shadow: 12px 0 24px #2a3f381a;
+        }
+        .shell.drawer-open .scrim,
+        .files:not([hidden]) ~ .scrim {
+          background: #28383236;
+          inset: 0 0 0 50px;
+          position: absolute;
+        }
+        .shell.drawer-open .scrim {
+          display: block;
+          z-index: 3;
+        }
+        .shell:not(.drawer-open) .files:not([hidden]) ~ .scrim {
+          z-index: 1;
+        }
+      }
+      @media (max-width: 520px) {
+        .review {
+          padding-inline: 8px;
+          gap: 6px;
+        }
+        .review nav button {
+          padding-inline: 6px;
+        }
+        .review > span,
+        .compose-meta > span:last-child {
+          display: none;
+        }
+        .window-head {
+          padding-inline: 9px;
+          gap: 4px;
+        }
+        .answer {
+          padding-left: 0;
+        }
+        .setup,
+        .configuration {
+          width: calc(100% - 28px);
+          padding-top: 24px;
+        }
+        .config-row {
+          grid-template-columns: 1fr;
+          gap: 6px;
+        }
+        .config-header {
+          align-items: start;
+        }
+        .compose-actions {
+          gap: 0;
+        }
+        .compose-actions select {
+          max-width: 83px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg aria-hidden="true" width="0" height="0" style="position: absolute">
+      <defs>
+        <symbol id="i-mark" viewBox="0 0 24 24"><path d="M5 6h14v12H5zM8 9l3 3-3 3m5 0h3" /></symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24">
+          <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
+          <path d="M7 9h10m-10 4h6" />
+        </symbol>
+        <symbol id="i-group" viewBox="0 0 24 24">
+          <circle cx="9" cy="8" r="3" />
+          <path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2m2-15a3 3 0 0 1 0 6m1 3a4 4 0 0 1 3 4v2" />
+        </symbol>
+        <symbol id="i-browser" viewBox="0 0 24 24">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M3 9h18M7 7h.01m3 0h.01" />
+        </symbol>
+        <symbol id="i-book" viewBox="0 0 24 24">
+          <path d="M12 6C9 4 6 4 3 5v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v13" />
+        </symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="8" />
+          <path d="M12 7v5l3 2" />
+        </symbol>
+        <symbol id="i-box" viewBox="0 0 24 24">
+          <path d="m3 8 9-4 9 4v8l-9 4-9-4V8Zm0 0 9 4 9-4m-9 4v8M7.5 6l9 4" />
+        </symbol>
+        <symbol id="i-device" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="13" rx="2" />
+          <path d="M8 21h8m-4-4v4" />
+        </symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24">
+          <path d="m9 4-1 2-2 1-2 2 1 3-1 3 2 2 2 1 1 2h6l1-2 2-1 2-2-1-3 1-3-2-2-2-1-1-2z" />
+          <circle cx="12" cy="12" r="3" />
+        </symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="5.5" />
+          <path d="m15 15 4 4" />
+        </symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24">
+          <path d="M3 7a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+        </symbol>
+        <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+        <symbol id="i-pane" viewBox="0 0 24 24">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M15 5v14" />
+        </symbol>
+        <symbol id="i-dots" viewBox="0 0 24 24">
+          <circle cx="5" cy="12" r="1" />
+          <circle cx="12" cy="12" r="1" />
+          <circle cx="19" cy="12" r="1" />
+        </symbol>
+        <symbol id="i-agent" viewBox="0 0 24 24">
+          <path d="m12 3 1.7 6.3L20 11l-6.3 1.7L12 19l-1.7-6.3L4 11l6.3-1.7L12 3Zm5 14 1 3m3-3-3 1" />
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24">
+          <rect x="8" y="8" width="12" height="12" rx="2" />
+          <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+        </symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6" /></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+        <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v5h5M8 12h8m-8 4h6" /></symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h14" /></symbol>
+      </defs>
+    </svg>
+    <header class="review">
+      <strong>设计稿</strong>
+      <nav aria-label="评审场景">
+        <button type="button" data-scene="first" aria-pressed="false">首次使用</button>
+        <button type="button" data-scene="chat" aria-pressed="true">会话</button>
+        <button type="button" data-scene="files" aria-pressed="false">文件对照</button>
+        <button type="button" data-scene="settings" aria-pressed="false">Agent 设置</button>
+      </nav>
+      <span>示例数据 · 离线预览</span>
+    </header>
+    <div class="shell" id="shell">
+      <nav class="rail" aria-label="工作台功能">
+        <div class="logo" aria-label="CWB">
+          <svg><use href="#i-mark" /></svg>
+        </div>
+        <button type="button" data-action="chat" aria-label="会话" title="会话" aria-current="page">
+          <svg><use href="#i-chat" /></svg>
+        </button>
+        <button type="button" data-message="群聊入口 · 设计稿仅预览当前场景" aria-label="群聊" title="群聊">
+          <svg><use href="#i-group" /></svg>
+        </button>
+        <button type="button" data-message="浏览器入口 · 设计稿不连接浏览器" aria-label="浏览器" title="浏览器">
+          <svg><use href="#i-browser" /></svg>
+        </button>
+        <button type="button" data-message="知识库入口 · 设计稿仅预览当前场景" aria-label="知识库" title="知识库">
+          <svg><use href="#i-book" /></svg>
+        </button>
+        <button type="button" data-message="计划入口 · 设计稿不运行计划" aria-label="计划" title="计划">
+          <svg><use href="#i-clock" /></svg>
+        </button>
+        <button type="button" data-message="资源入口 · 设计稿不读取真实资源" aria-label="资源" title="资源">
+          <svg><use href="#i-box" /></svg>
+        </button>
+        <button type="button" data-message="本机 · 已连接（示例）" aria-label="设备" title="设备">
+          <svg><use href="#i-device" /></svg>
+        </button>
+        <button type="button" data-action="settings" aria-label="设置" title="设置">
+          <svg><use href="#i-settings" /></svg>
+        </button>
+      </nav>
+      <aside class="sidebar" id="sidebar" aria-label="项目与会话">
+        <div class="side-head">
+          <strong>CWB 工作台</strong
+          ><button class="icon" type="button" data-action="settings" aria-label="Agent 设置">
+            <svg><use href="#i-agent" /></svg>
+          </button>
+        </div>
+        <div class="side-inner">
+          <label class="search" id="sidebar-search"
+            ><svg><use href="#i-search" /></svg
+            ><input id="search" type="search" placeholder="搜索项目与会话" aria-label="搜索项目与会话" /><kbd
+              >⌘ K</kbd
+            ></label
+          >
+          <button class="row new" id="sidebar-new" type="button" data-action="first">
+            <svg><use href="#i-plus" /></svg><span>新会话</span>
+          </button>
+          <div id="lists">
+            <div class="section-label">
+              项目<button type="button" data-message="新增项目 · 设计稿不读取本机目录" aria-label="新增项目">
+                <svg><use href="#i-plus" /></svg>
+              </button>
+            </div>
+            <button class="row" type="button" data-action="project" aria-expanded="true">
+              <svg><use href="#i-folder" /></svg><span>文档站改版</span>
+            </button>
+            <div id="project-sessions">
+              <button class="row child" type="button" data-conversation="0" aria-current="true">
+                <span>那条被重定向的链接</span>
+              </button>
+              <button class="row child" type="button" data-conversation="1"><span>整理首页导航文案</span></button>
+            </div>
+            <button class="row" type="button" data-conversation="2">
+              <svg><use href="#i-folder" /></svg><span>发布工具</span>
+            </button>
+            <div class="section-label">最近</div>
+            <button class="row" type="button" data-conversation="3">
+              <svg><use href="#i-chat" /></svg><span>核对发布清单</span><small>上午</small>
+            </button>
+            <button class="row" type="button" data-conversation="4">
+              <svg><use href="#i-chat" /></svg><span>测试环境初始化</span><small>昨天</small>
+            </button>
+            <button class="row" type="button" data-conversation="5">
+              <svg><use href="#i-chat" /></svg><span>会话滚动位置回归</span><small>昨天</small>
+            </button>
+          </div>
+          <p id="sidebar-empty" hidden>首次使用 · 暂无项目或会话</p>
+          <p id="no-results" hidden>没有匹配的项目或会话。</p>
+        </div>
+        <button class="side-foot" type="button" data-message="本机 · 已连接（示例）">
+          <span class="device-icon"
+            ><svg><use href="#i-device" /></svg></span
+          ><span class="device-text"
+            ><b>本机</b><small><span class="dot"></span>已连接</small></span
+          ><svg><use href="#i-chevron" /></svg>
+        </button>
+      </aside>
+      <div class="workspace">
+        <main class="main" aria-label="会话工作区">
+          <header class="window-head">
+            <button
+              class="icon mobile"
+              type="button"
+              data-action="sidebar"
+              aria-label="项目与会话"
+              aria-expanded="false"
+              aria-controls="sidebar"
+            >
+              <svg><use href="#i-menu" /></svg>
+            </button>
+            <div class="title-block">
+              <h1 id="window-title">那条被重定向的链接</h1>
+              <div class="crumbs" id="crumbs">
+                <button class="crumb" type="button" data-action="settings">
+                  <svg><use href="#i-agent" /></svg><span>代码搭档</span>
+                </button>
+                <span class="slash">/</span>
+                <button class="crumb" type="button" data-action="files">
+                  <svg><use href="#i-folder" /></svg><span>文档站改版</span>
+                </button>
+                <span class="slash">/</span>
+                <button class="crumb mono" type="button" data-action="files" title="~/work/docs-site">
+                  <span>~/work/docs-site</span>
+                </button>
+              </div>
+            </div>
+            <button
+              class="icon"
+              id="file-toggle"
+              type="button"
+              data-action="toggle-files"
+              aria-label="文件工作区"
+              aria-controls="files"
+              aria-pressed="false"
+              title="文件工作区"
+            >
+              <svg><use href="#i-pane" /></svg>
+            </button>
+            <button class="icon" type="button" data-action="window-more" aria-label="更多会话操作" title="更多会话操作">
+              <svg><use href="#i-dots" /></svg>
+            </button>
+          </header>
+          <div class="scroll" id="main-scroll">
+            <section class="read" id="conversation" aria-label="会话消息">
+              <div class="date-line">今天</div>
+              <article class="turn user">
+                <small>你 · 10:42</small>
+                <p id="user-message">旧版帮助中心跳到了首页。帮我找出重定向在哪儿改的，先别提交。</p>
+              </article>
+              <article class="turn">
+                <div class="byline">
+                  <span class="avatar"
+                    ><svg><use href="#i-agent" /></svg></span
+                  ><b>代码搭档</b><time>10:43</time>
+                </div>
+                <div class="answer" id="agent-answer">
+                  <p>找到原因了。帮助中心入口使用同一条重定向规则，缺省语言会把它带回首页。</p>
+                  <details class="trace">
+                    <summary>
+                      <svg class="arrow"><use href="#i-chevron" /></svg><svg><use href="#i-check" /></svg
+                      ><span>核对了 3 项工具步骤</span><span class="summary-time">12 秒</span>
+                    </summary>
+                    <ol class="steps">
+                      <li>搜索帮助中心入口 <code>/help</code></li>
+                      <li>读取路由规则 <code>src/routes.ts</code></li>
+                      <li>检查最近的 Git 变更</li>
+                    </ol>
+                  </details>
+                  <p>
+                    我把调整限制在
+                    <button class="textlink" type="button" data-action="files">src/routes.ts</button
+                    >。现在旧入口会进入帮助中心，并保留已有语言参数。
+                  </p>
+                  <p><code>pnpm test routes</code> 通过 3 项，未提交改动。</p>
+                  <div class="message-tools">
+                    <button
+                      class="icon"
+                      type="button"
+                      data-message="复制回复 · 交互示意"
+                      aria-label="复制回复"
+                      title="复制回复"
+                    >
+                      <svg><use href="#i-copy" /></svg></button
+                    ><button
+                      class="icon"
+                      type="button"
+                      data-action="files"
+                      aria-label="查看文件对照"
+                      title="查看文件对照"
+                    >
+                      <svg><use href="#i-file" /></svg>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            </section>
+            <section class="setup" id="first" aria-labelledby="first-title" hidden>
+              <span class="avatar"
+                ><svg><use href="#i-agent" /></svg
+              ></span>
+              <h2 id="first-title">开始你的第一段会话</h2>
+              <p id="first-copy">可以先写下想做的事。创建 Agent 并绑定引擎配置后，就能用这份草稿开始。</p>
+              <div class="setup-actions">
+                <button class="primary" type="button" data-action="start-agent">
+                  <svg><use href="#i-plus" /></svg>创建 Agent 并绑定
+                </button>
+                <button
+                  class="quiet"
+                  type="button"
+                  data-action="draft"
+                  aria-controls="first-draft"
+                  aria-expanded="false"
+                >
+                  先写草稿
+                </button>
+              </div>
+              <textarea
+                class="first-draft"
+                id="first-draft"
+                aria-label="首个会话草稿"
+                placeholder="写下第一件想让 Agent 帮忙的事"
+                hidden
+              ></textarea>
+              <div class="setup-step">
+                <svg><use href="#i-agent" /></svg>创建 Agent，选择它使用的引擎
+              </div>
+              <div class="setup-step">
+                <svg><use href="#i-folder" /></svg>绑定配置并选择会话目录
+              </div>
+            </section>
+            <section class="configuration" id="configuration" aria-labelledby="config-title" hidden>
+              <div class="config-header">
+                <div>
+                  <span class="avatar"
+                    ><svg><use href="#i-agent" /></svg
+                  ></span>
+                  <h2 id="config-title">代码搭档</h2>
+                  <p>管理这个 Agent 的运行配置与能力。</p>
+                </div>
+                <button type="button" class="quiet" data-action="agent-more" aria-label="Agent 更多操作">
+                  <svg><use href="#i-dots" /></svg>更多
+                </button>
+              </div>
+              <nav class="file-tabs config-tabs" aria-label="Agent 设置分页">
+                <button type="button" data-config="basic" aria-pressed="true">基本设置</button>
+                <button type="button" data-config="memory" aria-pressed="false">提示词与记忆</button>
+                <button type="button" data-config="tools" aria-pressed="false">Skills 与 MCP</button>
+              </nav>
+              <div id="config-basic">
+                <div class="config-row">
+                  <div><label for="agent-name">名称</label><small>显示在会话和 Agent 选择器中</small></div>
+                  <input id="agent-name" value="代码搭档" />
+                </div>
+                <div class="config-row config-binding">
+                  <div><label for="binding">引擎配置绑定</label><small>本机执行 · Codex</small></div>
+                  <select id="binding">
+                    <option>团队开发 · Codex</option>
+                    <option>本地开发 · Codex</option>
+                    <option>选择配置</option>
+                  </select>
+                </div>
+                <div class="config-row">
+                  <div><label for="default-model">默认模型</label><small>新会话先继承此配置</small></div>
+                  <select id="default-model">
+                    <option>跟随引擎配置</option>
+                    <option>GPT-6.2 Astra</option>
+                  </select>
+                </div>
+              </div>
+              <div id="config-memory" hidden>
+                <div class="config-row">
+                  <div><label for="prompt">启动提示词</label><small>保存后用于新会话</small></div>
+                  <textarea id="prompt" placeholder="例如：先说明验证范围"></textarea>
+                </div>
+                <div class="config-row">
+                  <label for="remember">启用长期记忆</label><input type="checkbox" id="remember" />
+                </div>
+                <div class="config-row">
+                  <label for="recent">使用近期会话摘录</label><input type="checkbox" id="recent" />
+                </div>
+              </div>
+              <div id="config-tools" hidden>
+                <div class="config-row">
+                  <div><strong>Skills</strong><small>当前 Agent 已启用 1 项</small></div>
+                  <button class="quiet" type="button" data-message="本机资源库 · 示例入口">从资源库选择</button>
+                </div>
+                <div class="config-row">
+                  <div><strong>MCP</strong><small>当前 Agent 已启用 1 个连接</small></div>
+                  <button class="quiet" type="button" data-message="本机 MCP 资源库 · 示例入口">管理绑定</button>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div class="compose-wrap" id="composer">
+            <div class="compose-block">
+              <form class="compose" id="compose-form">
+                <textarea id="draft" aria-label="消息草稿" placeholder="继续这段会话，或输入 @ 引用文件"></textarea>
+                <div class="compose-actions">
+                  <button class="icon" type="button" data-action="files" aria-label="添加文件引用" title="添加文件引用">
+                    <svg><use href="#i-plus" /></svg>
+                  </button>
+                  <span class="spacer"></span>
+                  <select aria-label="模型">
+                    <option>GPT-6.2 Astra</option>
+                    <option>引擎默认模型</option>
+                  </select>
+                  <select aria-label="推理等级">
+                    <option>中等推理</option>
+                    <option>低推理</option>
+                    <option>高推理</option>
+                  </select>
+                  <button type="submit" class="send" aria-label="发送示意" title="发送示意">
+                    <svg><use href="#i-up" /></svg>
+                  </button>
+                </div>
+              </form>
+              <div class="compose-meta">
+                <span><span class="dot"></span><span id="compose-status">本机 · 代码搭档</span></span
+                ><span>此设计稿不会发送消息</span>
+              </div>
+            </div>
+          </div>
+          <footer class="config-foot" id="config-foot" hidden>
+            <span id="config-status">修改仅在此设计稿中预览</span
+            ><button type="button" class="primary" data-action="save">保存更改</button>
+          </footer>
+        </main>
+        <aside class="files" id="files" aria-label="文件工作区" hidden>
+          <header class="file-head">
+            <svg><use href="#i-pane" /></svg><strong>文件工作区</strong
+            ><button type="button" class="icon" data-action="close-files" aria-label="关闭文件工作区">
+              <svg><use href="#i-close" /></svg>
+            </button>
+          </header>
+          <div class="file-body">
+            <nav class="file-tabs" aria-label="文件工作区分页">
+              <button type="button" data-file-tab="diff" aria-pressed="true">变更对照</button>
+              <button type="button" data-file-tab="preview" aria-pressed="false">文件预览</button>
+            </nav>
+            <div class="tree">
+              <button class="row" type="button" data-action="tree" aria-expanded="true">
+                <svg><use href="#i-folder" /></svg><span>src</span>
+              </button>
+              <div id="tree-children">
+                <button class="row child" type="button" data-file="routes.ts" aria-current="true">
+                  <svg><use href="#i-file" /></svg><span>routes.ts</span><small>已修改</small>
+                </button>
+                <button class="row child" type="button" data-file="labels.ts">
+                  <svg><use href="#i-file" /></svg><span>labels.ts</span>
+                </button>
+              </div>
+            </div>
+            <div class="diff-title">
+              <h2 id="file-title">src/routes.ts</h2>
+              <span class="mono" id="file-summary">+2 −1</span>
+            </div>
+            <pre
+              class="diff"
+              id="file-diff"
+            ><span>@@ 建立帮助中心路由</span><span class="removed">-  redirect("/");</span><span class="added">+  const locale = params.lang;</span><span class="added">+  redirect(withLocale("/help", locale));</span><span>   return;</span></pre>
+            <pre
+              class="preview"
+              id="file-preview"
+              hidden
+            ><span>export function openHelp(params) {</span><span>  const locale = params.lang;</span><span>  redirect(withLocale("/help", locale));</span><span>  return;</span><span>}</span></pre>
+            <p id="file-unchanged" hidden>此文件没有未提交变更。</p>
+          </div>
+          <footer class="file-foot">本机 · <span class="mono">~/work/docs-site</span></footer>
+        </aside>
+        <button type="button" class="scrim" data-action="dismiss-overlay" aria-label="关闭覆盖面板"></button>
+      </div>
+    </div>
+    <dialog id="dialog" aria-labelledby="dialog-title">
+      <h2 id="dialog-title"></h2>
+      <p id="dialog-description"></p>
+      <form method="dialog" id="dialog-actions"></form>
+    </dialog>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <script>
+      const byId = (id) => document.getElementById(id);
+      const all = (selector) => [...document.querySelectorAll(selector)];
+      const shell = byId("shell");
+      const files = byId("files");
+      const drawerTrigger = document.querySelector(".mobile");
+      const draft = byId("draft");
+      const dialog = byId("dialog");
+      let scene = "chat";
+      let onboarding = false;
+      let firstAgentBound = false;
+      let selectedConversation = 0;
+      let pinnedFile = "routes.ts";
+      let fileTab = "diff";
+      let toastTimer;
+      const drafts = new Map();
+      const samples = [
+        ["那条被重定向的链接", "旧版帮助中心跳到了首页。帮我找出重定向在哪儿改的，先别提交。", ""],
+        [
+          "整理首页导航文案",
+          "首页的导航有点长，整理成一组更好扫读的标题。",
+          "我把导航整理为「开始使用、使用指南、发布记录」三个短标题。改动保留在草稿中，等你核对。",
+        ],
+        [
+          "发布工具",
+          "先帮我看一下发布检查从哪里开始。",
+          "检查从读取版本与构建产物开始。建议先核对本次构建的版本，再查看校验清单。",
+        ],
+        [
+          "核对发布清单",
+          "把本周发布最容易漏掉的检查列出来。",
+          "先核对产物摘要、启动和升级，再记录平台范围。还有一项签名核对暂未完成。",
+        ],
+        [
+          "测试环境初始化",
+          "记录一下测试环境怎样启动。",
+          "测试环境需要先启动本机 Server，再用独立数据目录打开工作台。配置和生产环境分开使用。",
+        ],
+        [
+          "会话滚动位置回归",
+          "确认切回会话时还能回到刚才的位置。",
+          "回看历史时会保存阅读位置；收到新消息仍停在原位置，可以手动回到最新。",
+        ],
+      ];
+      const originalAnswer = byId("agent-answer").innerHTML;
+      const routePreview = byId("file-preview").innerHTML;
+
+      function notify(message) {
+        const toast = byId("toast");
+        toast.textContent = message;
+        toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.hidden = true;
+        }, 3300);
+      }
+      function drawer(open) {
+        shell.classList.toggle("drawer-open", open);
+        drawerTrigger.setAttribute("aria-expanded", String(open));
+        if (open && scene !== "first") byId("search").focus();
+        else if (drawerTrigger.offsetWidth && byId("sidebar").contains(document.activeElement)) drawerTrigger.focus();
+      }
+      function render(next, panel = next === "files", rememberDraft = true) {
+        if (rememberDraft && ["chat", "files"].includes(scene)) drafts.set(selectedConversation, draft.value);
+        scene = next;
+        all("[data-scene]").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.scene === scene)));
+        byId("conversation").hidden = !["chat", "files"].includes(scene);
+        byId("first").hidden = scene !== "first";
+        byId("configuration").hidden = scene !== "settings";
+        const emptyAccount = scene === "first" || (scene === "settings" && onboarding);
+        byId("composer").hidden = scene !== "chat" && scene !== "files";
+        for (const id of ["lists", "sidebar-search", "sidebar-new"]) byId(id).hidden = emptyAccount;
+        byId("sidebar-empty").hidden = !emptyAccount;
+        const searchHasNoResults =
+          byId("search").value.trim() && all("[data-conversation]").every((item) => item.hidden);
+        byId("no-results").hidden = emptyAccount || !searchHasNoResults;
+        byId("config-foot").hidden = scene !== "settings";
+        byId("crumbs").hidden = scene === "first" || scene === "settings";
+        byId("file-toggle").hidden = emptyAccount || scene === "settings";
+        byId("window-title").textContent =
+          scene === "first" ? "新会话" : scene === "settings" ? "Agent 设置" : samples[selectedConversation][0];
+        draft.value = drafts.get(selectedConversation) || "";
+        files.hidden = !panel;
+        byId("file-toggle").setAttribute("aria-pressed", String(panel));
+        if (!panel) byId("files").scrollTop = 0;
+        drawer(false);
+        byId("main-scroll").scrollTop = 0;
+      }
+      function selectConversation(index) {
+        if (["chat", "files"].includes(scene)) drafts.set(selectedConversation, draft.value);
+        selectedConversation = index;
+        all("[data-conversation]").forEach((item) => {
+          if (Number(item.dataset.conversation) === index) item.setAttribute("aria-current", "true");
+          else item.removeAttribute("aria-current");
+        });
+        const [, question, answer] = samples[index];
+        byId("user-message").textContent = question;
+        const answerBlock = byId("agent-answer");
+        if (index === 0) answerBlock.innerHTML = originalAnswer;
+        else {
+          const paragraph = document.createElement("p");
+          paragraph.textContent = answer;
+          answerBlock.replaceChildren(paragraph);
+        }
+        render("chat", false, false);
+      }
+      function fileView() {
+        all("[data-file-tab]").forEach((item) =>
+          item.setAttribute("aria-pressed", String(item.dataset.fileTab === fileTab)),
+        );
+        all("[data-file]").forEach((item) => {
+          if (pinnedFile === item.dataset.file) item.setAttribute("aria-current", "true");
+          else item.removeAttribute("aria-current");
+        });
+        byId("file-title").textContent = "src/" + pinnedFile;
+        byId("file-summary").textContent = pinnedFile === "routes.ts" ? "+2 −1" : "未修改";
+        byId("file-diff").hidden = fileTab !== "diff" || pinnedFile !== "routes.ts";
+        byId("file-unchanged").hidden = fileTab !== "diff" || pinnedFile === "routes.ts";
+        byId("file-preview").hidden = fileTab !== "preview";
+        if (pinnedFile === "routes.ts") byId("file-preview").innerHTML = routePreview;
+        else byId("file-preview").textContent = 'export const HELP_LABEL = "帮助中心";';
+      }
+      function openDialog(title, description, actions) {
+        byId("dialog-title").textContent = title;
+        byId("dialog-description").textContent = description;
+        const form = byId("dialog-actions");
+        form.replaceChildren();
+        for (const [label, action] of actions) {
+          const button = document.createElement("button");
+          button.className = "quiet";
+          button.textContent = label;
+          button.value = action;
+          form.append(button);
+        }
+        dialog.returnValue = "";
+        dialog.showModal();
+      }
+      dialog.addEventListener("close", () => {
+        if (dialog.returnValue === "create") {
+          onboarding = true;
+          document.querySelector('[data-config="basic"]').click();
+          if (!firstAgentBound) byId("binding").selectedIndex = 2;
+          render("settings");
+          byId("binding").focus();
+        } else if (dialog.returnValue === "archive" || dialog.returnValue === "pause") {
+          notify(dialog.returnValue === "archive" ? "归档操作 · 设计稿" : "暂停操作 · 设计稿");
+        }
+      });
+      document.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        const { action, file, fileTab: tab, conversation, config, message } = button.dataset;
+        if (button.dataset.scene) render(button.dataset.scene);
+        if (message) notify(message);
+        if (conversation !== undefined) selectConversation(Number(conversation));
+        if (file || tab) {
+          pinnedFile = file || pinnedFile;
+          fileTab = tab || (pinnedFile === "routes.ts" ? "diff" : "preview");
+          fileView();
+        }
+        if (config) {
+          for (const section of ["basic", "memory", "tools"]) byId("config-" + section).hidden = section !== config;
+          all("[data-config]").forEach((item) =>
+            item.setAttribute("aria-pressed", String(item.dataset.config === config)),
+          );
+        }
+        if (["chat", "first", "files", "settings"].includes(action)) render(action);
+        if (action === "sidebar") drawer(!shell.classList.contains("drawer-open"));
+        if (action === "toggle-files") render(files.hidden ? "files" : "chat");
+        if (action === "close-files") {
+          render("chat");
+          byId("file-toggle").focus();
+        }
+        if (action === "dismiss-overlay") {
+          if (shell.classList.contains("drawer-open")) drawer(false);
+          else render("chat");
+        }
+        if (action === "draft") {
+          const firstDraft = byId("first-draft");
+          firstDraft.hidden = false;
+          button.setAttribute("aria-expanded", "true");
+          firstDraft.focus();
+        }
+        if (action === "project" || action === "tree") {
+          const element = byId(action === "project" ? "project-sessions" : "tree-children");
+          element.hidden = !element.hidden;
+          button.setAttribute("aria-expanded", String(!element.hidden));
+        }
+        if (action === "start-agent")
+          openDialog("创建并绑定 Agent", "进入示例设置页，先选择引擎配置，再保存。草稿保留在当前页面。", [
+            ["取消", "cancel"],
+            ["进入绑定", "create"],
+          ]);
+        if (action === "agent-more")
+          openDialog("Agent 更多操作", "暂停与归档收在这里。", [
+            ["取消", "cancel"],
+            ["暂停 Agent", "pause"],
+            ["归档 Agent", "archive"],
+          ]);
+        if (action === "window-more")
+          openDialog("会话操作", "可以打开文件对照，或回到会话列表。", [["关闭", "cancel"]]);
+        if (action === "save") {
+          if (onboarding) {
+            if (byId("binding").selectedIndex === 2) {
+              notify("请选择引擎配置");
+              byId("binding").focus();
+              return;
+            }
+            onboarding = false;
+            firstAgentBound = true;
+            byId("first-title").textContent = "你的 Agent 已就绪";
+            byId("first-copy").textContent = "示例绑定已保存，可以继续编辑草稿。";
+            render("first");
+          }
+          byId("config-status").textContent = "已保存示例设置";
+          notify("已保存示例设置 · 不连接 Server");
+        }
+      });
+      byId("compose-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        notify("发送示意 · 草稿保留，未发送消息");
+      });
+      byId("search").addEventListener("input", (event) => {
+        const query = event.target.value.trim().toLowerCase();
+        const rows = all("[data-conversation]");
+        rows.forEach((item) => {
+          item.hidden = !item.textContent.toLowerCase().includes(query);
+        });
+        byId("no-results").hidden = rows.some((item) => !item.hidden);
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          if (byId("sidebar-search").hidden) return;
+          if (!byId("sidebar").offsetWidth) drawer(true);
+          else byId("search").focus();
+        }
+        if (event.key === "Escape" && !dialog.open) {
+          if (shell.classList.contains("drawer-open")) drawer(false);
+          else if (!files.hidden) render("chat");
+        }
+      });
+    </script>
+  </body>
+</html>
