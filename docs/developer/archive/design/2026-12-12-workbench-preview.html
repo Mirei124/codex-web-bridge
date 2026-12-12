@@ -1068,6 +1068,20 @@
         overflow: auto;
         padding: 10px 4px 4px;
       }
+      #library-registration {
+        margin-bottom: 14px;
+      }
+      #library-list {
+        margin-top: 8px;
+      }
+      #library-error {
+        color: #9b3535;
+      }
+      #library-json,
+      #library-args {
+        margin-top: 6px;
+        font-family: var(--mono, monospace);
+      }
       .engine-editor-foot {
         justify-content: flex-end;
         border-top: 1px solid var(--line);
@@ -1208,6 +1222,13 @@
           z-index: 1;
         }
       }
+      .shell.library-view {
+        grid-template-columns: 50px minmax(0, 1fr);
+      }
+      .shell.library-view .sidebar,
+      .shell.library-view .mobile {
+        display: none;
+      }
       @media (max-width: 520px) {
         .review {
           padding-inline: 8px;
@@ -1323,6 +1344,7 @@
         <button type="button" data-scene="settings" aria-pressed="false">Agent 设置</button>
         <button type="button" data-scene="create" aria-pressed="false">创建 Agent</button>
         <button type="button" data-scene="engines" aria-pressed="false">引擎配置</button>
+        <button type="button" data-scene="library" aria-pressed="false">资源库</button>
       </nav>
       <span>示例数据 · 离线预览</span>
     </header>
@@ -1346,7 +1368,7 @@
         <button type="button" data-message="计划入口 · 设计稿不运行计划" aria-label="计划" title="计划">
           <svg><use href="#i-clock" /></svg>
         </button>
-        <button type="button" data-message="资源入口 · 设计稿不读取真实资源" aria-label="资源" title="资源">
+        <button type="button" data-action="show-library" aria-label="资源" title="资源">
           <svg><use href="#i-box" /></svg>
         </button>
         <button type="button" data-message="本机 · 已连接（示例）" aria-label="设备" title="设备">
@@ -1687,7 +1709,7 @@
                 <div class="agent-resource-filters">
                   <input id="agent-resource-search" type="search" aria-label="搜索 Agent 资源" />
                   <label><input id="agent-resource-enabled" type="checkbox" /> 仅看已启用</label>
-                  <button class="quiet" type="button" data-message="资源库 · 登记和编辑入口示意">前往资源库</button>
+                  <button class="quiet" type="button" data-action="agent-library">前往资源库</button>
                 </div>
                 <div id="agent-resource-list"></div>
               </div>
@@ -1809,6 +1831,99 @@
                     <footer class="engine-controls engine-editor-foot">
                       <button class="quiet" type="button" data-action="cancel-profile">取消</button>
                       <button class="primary" type="submit">保存配置</button>
+                    </footer>
+                  </form>
+                </div>
+              </div>
+            </section>
+            <section class="configuration engine-page" id="library-page" aria-labelledby="library-title" hidden>
+              <button class="quiet route-back" type="button" id="library-back" data-action="library-back" hidden>
+                返回 Agent 设置
+              </button>
+              <h2 id="library-title">资源库</h2>
+              <p>本机资源 · 离线模拟</p>
+              <nav class="file-tabs" aria-label="资源库类型">
+                <button type="button" data-library-tab="skills" aria-pressed="true">Skills</button>
+                <button type="button" data-library-tab="mcp" aria-pressed="false">MCP</button>
+              </nav>
+              <div class="engine-layout">
+                <aside class="engine-list">
+                  <div class="agent-resource-filters">
+                    <input id="library-search" type="search" placeholder="搜索资源" aria-label="搜索资源库" />
+                  </div>
+                  <nav id="library-list" aria-label="已登记的资源"></nav>
+                </aside>
+                <div class="engine-detail">
+                  <div id="library-detail">
+                    <div class="engine-controls" id="library-registration">
+                      <button class="primary" type="button" data-action="register-resource" id="library-register">
+                        登记 Skill
+                      </button>
+                      <button class="quiet" type="button" data-action="batch-mcp" id="library-batch" hidden>
+                        批量导入
+                      </button>
+                    </div>
+                    <div id="library-read">
+                      <h3 id="library-resource-title"></h3>
+                      <div class="engine-controls" id="skill-actions">
+                        <button class="quiet" type="button" data-action="open-skill">打开文件夹</button>
+                        <button class="quiet" type="button" data-action="reload-skill">重新读取</button>
+                        <button class="quiet" type="button" data-action="remove-resource">移除登记</button>
+                      </div>
+                      <div class="engine-controls" id="mcp-actions" hidden>
+                        <button class="quiet" type="button" data-action="edit-mcp">编辑</button>
+                        <button class="quiet" type="button" data-action="test-mcp">测试连接</button>
+                        <button class="quiet" type="button" data-action="remove-resource">删除</button>
+                      </div>
+                      <p id="library-result" role="status" hidden></p>
+                      <dl id="library-fields" class="profile-fields"></dl>
+                      <div id="skill-markdown" class="markdown-preview"></div>
+                    </div>
+                    <p id="library-empty" hidden>暂无登记。可在此处添加资源。</p>
+                  </div>
+                  <form id="library-editor" hidden>
+                    <h3 id="library-editor-title"></h3>
+                    <div id="library-modes" class="file-tabs" aria-label="MCP 配置方式">
+                      <button type="button" data-library-mode="manual" aria-pressed="true">手动填写</button>
+                      <button type="button" data-library-mode="json" aria-pressed="false">粘贴 JSON</button>
+                    </div>
+                    <div id="library-manual">
+                      <div class="config-row"><label for="library-name">名称</label><input id="library-name" /></div>
+                      <div class="config-row">
+                        <label for="library-description">简介</label><input id="library-description" />
+                      </div>
+                      <div id="library-skill-fields" class="config-row">
+                        <label for="library-directory">目录</label
+                        ><input id="library-directory" placeholder="/示例/skills/发布检查" />
+                      </div>
+                      <div id="library-mcp-fields">
+                        <div class="config-row">
+                          <label for="library-transport">连接方式</label
+                          ><select id="library-transport">
+                            <option value="stdio">stdio</option>
+                            <option value="http">HTTP</option>
+                          </select>
+                        </div>
+                        <div class="config-row">
+                          <label for="library-endpoint" id="library-endpoint-label">命令</label
+                          ><input id="library-endpoint" />
+                        </div>
+                        <div class="config-row" id="library-args-row">
+                          <label for="library-args">参数（每行一个）</label
+                          ><textarea id="library-args" class="agent-editor"></textarea>
+                        </div>
+                      </div>
+                    </div>
+                    <div id="library-json-panel" hidden>
+                      <label for="library-json">配置 JSON</label>
+                      <p>仅使用示例内容。支持原生 mcpServers 格式。</p>
+                      <textarea id="library-json" class="agent-editor" spellcheck="false"></textarea>
+                    </div>
+                    <p id="library-error" role="alert" hidden></p>
+                    <ul id="library-import-preview" hidden></ul>
+                    <footer class="engine-controls engine-editor-foot">
+                      <button class="quiet" type="button" data-action="cancel-library-edit">取消</button>
+                      <button class="primary" type="submit" id="library-save">保存登记</button>
                     </footer>
                   </form>
                 </div>
@@ -2322,10 +2437,12 @@
         }
       }
       function previewAgentText(editor) {
-        const preview = byId(editor + "-preview");
+        renderMarkdown(byId(editor + "-preview"), byId(editor).value);
+      }
+      function renderMarkdown(preview, source) {
         preview.replaceChildren();
         let list;
-        for (const line of byId(editor).value.split("\n")) {
+        for (const line of source.split("\n")) {
           const heading = /^(#{1,6})\s+(.*)$/.exec(line);
           const item = /^\s*[-*]\s+(.*)$/.exec(line);
           if (item) {
@@ -2411,16 +2528,383 @@
         paintAgentResources();
       }
       setResourceTab("skills");
+      let libraryTab = "skills";
+      let libraryReturn = false;
+      let librarySelection;
+      let libraryEdit;
+      function setLibraryError(message = "") {
+        const error = byId("library-error");
+        error.textContent = message;
+        error.hidden = !message;
+      }
+      function setLibraryTab(tab) {
+        libraryTab = tab;
+        librarySelection = agentResources[tab][0];
+        libraryEdit = undefined;
+        byId("library-search").value = "";
+        all("[data-library-tab]").forEach((button) =>
+          button.setAttribute("aria-pressed", String(button.dataset.libraryTab === tab)),
+        );
+        paintLibrary();
+      }
+      function paintLibrary() {
+        const skills = libraryTab === "skills";
+        const list = byId("library-list");
+        list.replaceChildren();
+        const query = byId("library-search").value.trim().toLowerCase();
+        for (const [index, resource] of agentResources[libraryTab].entries()) {
+          if (!(resource.name + resource.detail).toLowerCase().includes(query)) continue;
+          const button = document.createElement("button");
+          const info = document.createElement("small");
+          button.type = "button";
+          button.className = "row";
+          button.dataset.libraryIndex = index;
+          button.setAttribute("aria-current", String(librarySelection === resource));
+          info.textContent = resource.detail + " · " + Number(resource.enabled) + " 个 Agent";
+          button.append(resource.name, info);
+          list.append(button);
+        }
+        if (!list.childNodes.length) list.textContent = "无匹配资源。";
+        byId("library-back").hidden = !libraryReturn;
+        byId("library-detail").hidden = Boolean(libraryEdit);
+        byId("library-editor").hidden = !libraryEdit;
+        byId("library-register").textContent = skills ? "登记 Skill" : "新建 MCP";
+        byId("library-batch").hidden = skills;
+        byId("library-read").hidden = !librarySelection;
+        byId("library-empty").hidden = Boolean(librarySelection);
+        if (!librarySelection) return;
+        const resource = librarySelection;
+        byId("library-resource-title").textContent = resource.name;
+        byId("skill-actions").hidden = !skills;
+        byId("mcp-actions").hidden = skills;
+        byId("library-result").textContent = resource.receipt || "";
+        byId("library-result").hidden = !resource.receipt;
+        const config =
+          resource.config ||
+          (resource.name === "文档索引"
+            ? { command: "example-doc-index", args: ["--stdio"] }
+            : { type: "http", url: "https://tasks.example.invalid/mcp" });
+        const fields = [
+          ["简介", resource.detail],
+          ...(skills
+            ? [["所在目录", resource.directory || "~/work/skills/" + resource.name]]
+            : [
+                ["连接方式", config.url ? "HTTP" : "stdio"],
+                [config.url ? "服务地址" : "命令", config.url || config.command],
+                [
+                  config.url ? "请求头" : "参数",
+                  config.url
+                    ? config.headers
+                      ? "已设定 · 值已遮蔽"
+                      : "未设定"
+                    : (config.args || []).join(" ") || "无",
+                ],
+              ]),
+          ["已启用 Agent", resource.enabled ? byId("config-title").textContent : "暂无"],
+        ];
+        const details = byId("library-fields");
+        details.replaceChildren();
+        for (const [label, value] of fields) {
+          const row = document.createElement("div");
+          row.className = "config-row";
+          const term = document.createElement("dt");
+          const description = document.createElement("dd");
+          term.textContent = label;
+          description.textContent = value;
+          row.append(term, description);
+          details.append(row);
+        }
+        byId("skill-markdown").hidden = !skills;
+        if (skills)
+          renderMarkdown(
+            byId("skill-markdown"),
+            [
+              "# " + resource.name,
+              resource.detail,
+              "## 何时使用",
+              "在准备变更说明或发起评审前使用。已有检查记录时先查看结果。",
+              "## 工作步骤",
+              "- 确认本次改动的目录与涉及的入口。",
+              "- 读取对应文件，再核对示例和现有测试。",
+              "- 汇报已验证的范围，以及仍待验证的边界。",
+              "## 输出",
+              "使用 **改动、验证、待办** 三段简述。终端命令用 \x60代码\x60标记。",
+            ].join("\n"),
+          );
+      }
+      function setMcpTransport() {
+        const http = byId("library-transport").value === "http";
+        byId("library-endpoint-label").textContent = http ? "服务地址" : "命令";
+        byId("library-args-row").hidden = http;
+      }
+      function fillLibraryFields(name, detail, config = {}) {
+        byId("library-name").value = name;
+        byId("library-description").value = detail;
+        byId("library-transport").value = config.url ? "http" : "stdio";
+        byId("library-endpoint").value = config.url || config.command || "";
+        byId("library-args").value = Array.isArray(config.args) ? config.args.join("\n") : "";
+        setMcpTransport();
+      }
+      function collectMcpFields() {
+        const name = byId("library-name").value.trim();
+        const detail = byId("library-description").value.trim();
+        const endpoint = byId("library-endpoint").value.trim();
+        const config = { ...libraryEdit.config };
+        if (byId("library-transport").value === "http") {
+          config.type = "http";
+          config.url = endpoint;
+          delete config.command;
+          delete config.args;
+        } else {
+          if (config.type) config.type = "stdio";
+          config.command = endpoint;
+          config.args = byId("library-args").value.split("\n").filter(Boolean);
+          delete config.url;
+        }
+        if (detail || Object.hasOwn(config, "description")) config.description = detail;
+        return [name, config];
+      }
+      function parseLibraryJson() {
+        let parsed;
+        try {
+          parsed = JSON.parse(byId("library-json").value);
+        } catch {
+          throw new Error("JSON 格式有误，请检查引号、逗号和括号。");
+        }
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("请输入 JSON 配置对象。");
+        const entries = Object.hasOwn(parsed, "mcpServers") ? parsed.mcpServers : parsed;
+        if (!entries || typeof entries !== "object" || Array.isArray(entries))
+          throw new Error("mcpServers 需要是对象。");
+        const named = Object.hasOwn(entries, "command") || Object.hasOwn(entries, "url");
+        const rows = named ? [[entries.name || byId("library-name").value.trim(), entries]] : Object.entries(entries);
+        if (!rows.length) throw new Error("配置清单为空。");
+        for (const [, config] of rows) {
+          if (!config || typeof config !== "object" || Array.isArray(config))
+            throw new Error("每项 MCP 配置需要是对象。");
+          if (
+            config.args !== undefined &&
+            (!Array.isArray(config.args) || config.args.some((arg) => typeof arg !== "string"))
+          )
+            throw new Error("args 需要是字符串数组。");
+        }
+        return rows;
+      }
+      function libraryEnvelope() {
+        const parsed = JSON.parse(byId("library-json").value);
+        if (!Object.hasOwn(parsed, "mcpServers")) return {};
+        const { mcpServers, ...metadata } = parsed;
+        return metadata;
+      }
+      function setLibraryMode(mode) {
+        libraryEdit.mode = mode;
+        byId("library-json-panel").hidden = mode !== "json";
+        byId("library-manual").hidden = mode === "json";
+        all("[data-library-mode]").forEach((button) =>
+          button.setAttribute("aria-pressed", String(button.dataset.libraryMode === mode)),
+        );
+      }
+      function openLibraryEditor(kind) {
+        const skill = libraryTab === "skills";
+        const resource = kind === "edit" ? librarySelection : undefined;
+        const config =
+          resource?.config ||
+          (resource?.name === "文档索引"
+            ? { command: "example-doc-index", args: ["--stdio"] }
+            : resource
+              ? { type: "http", url: "https://tasks.example.invalid/mcp" }
+              : {});
+        libraryEdit = { kind, resource, config, metadata: resource?.metadata || {} };
+        setLibraryError();
+        byId("library-editor-title").textContent = skill
+          ? "登记 Skill"
+          : { batch: "批量导入 MCP", edit: "编辑 MCP", new: "新建 MCP" }[kind];
+        byId("library-modes").hidden = skill || kind === "batch";
+        byId("library-skill-fields").hidden = !skill;
+        byId("library-mcp-fields").hidden = skill;
+        byId("library-directory").value = "";
+        byId("library-save").textContent = kind === "batch" ? "预览导入" : "保存登记";
+        byId("library-import-preview").hidden = true;
+        byId("library-json").value =
+          kind === "batch"
+            ? JSON.stringify(
+                {
+                  mcpServers: {
+                    文档索引: { command: "example-doc-index" },
+                    测试日志: { command: "example-log", args: ["--stdio"] },
+                    示例日历: { type: "http", url: "https://calendar.example.invalid/mcp" },
+                  },
+                },
+                null,
+                2,
+              )
+            : "";
+        fillLibraryFields(resource?.name || "", resource?.detail || "", config);
+        setLibraryMode(kind === "batch" ? "json" : "manual");
+        paintLibrary();
+        byId(kind === "batch" ? "library-json" : "library-name").focus();
+      }
+      function validateMcp(name, config) {
+        if (!String(name).trim()) throw new Error("请填写配置名称。");
+        if (typeof config.url === "string" && /^https?:\/\/\S+$/i.test(config.url)) return;
+        if (!config.url && typeof config.command === "string" && config.command.trim()) return;
+        throw new Error("请填写 stdio 命令或 HTTP(S) 服务地址。");
+      }
+      function saveLibraryResource(name, detail, config, previous) {
+        const existing = agentResources[libraryTab].find((item) => item.name === name);
+        if (existing && existing !== previous)
+          throw new Error("已有同名资源。请打开已有条目编辑，或为新条目使用其他名称。");
+        const resource = previous || { enabled: false };
+        Object.assign(resource, { name, detail, ...config });
+        if (!previous) agentResources[libraryTab].push(resource);
+        return resource;
+      }
+      byId("library-search").addEventListener("input", paintLibrary);
+      byId("library-transport").addEventListener("change", setMcpTransport);
+      byId("library-json").addEventListener("input", () => {
+        setLibraryError();
+        if (libraryEdit?.kind === "batch") {
+          libraryEdit.preview = undefined;
+          byId("library-import-preview").hidden = true;
+          byId("library-save").textContent = "预览导入";
+        }
+      });
+      byId("library-editor").addEventListener("submit", (event) => {
+        event.preventDefault();
+        setLibraryError();
+        try {
+          const name = byId("library-name").value.trim();
+          const detail = byId("library-description").value.trim();
+          if (libraryTab === "skills") {
+            const directory = byId("library-directory").value.trim();
+            if (!name || !directory) throw new Error("请填写名称和示例目录。");
+            librarySelection = saveLibraryResource(name, detail, { directory });
+          } else if (libraryEdit.kind === "batch") {
+            if (!libraryEdit.preview) {
+              const rows = parseLibraryJson();
+              const reserved = new Set(agentResources.mcp.map((item) => item.name));
+              const preview = byId("library-import-preview");
+              preview.replaceChildren();
+              libraryEdit.preview = rows.map(([name, config]) => {
+                name = String(name).trim();
+                validateMcp(name, config);
+                const duplicate = reserved.has(name);
+                reserved.add(name);
+                return { name, config, duplicate };
+              });
+              for (const row of libraryEdit.preview) {
+                const item = document.createElement("li");
+                item.textContent = row.name + (row.duplicate ? " · 同名跳过，请打开已有条目编辑" : " · 将登记");
+                preview.append(item);
+              }
+              preview.hidden = false;
+              byId("library-save").textContent = "确认导入";
+              return;
+            }
+            for (const row of libraryEdit.preview.filter((item) => !item.duplicate)) {
+              librarySelection = saveLibraryResource(row.name, row.config.description || "", { config: row.config });
+            }
+          } else {
+            const rows = libraryEdit.mode === "json" ? parseLibraryJson() : [collectMcpFields()];
+            if (rows.length !== 1) throw new Error("这里一次保存一项，多项请用批量导入。");
+            const [name, config] = rows[0];
+            validateMcp(name, config);
+            librarySelection = saveLibraryResource(
+              String(name).trim(),
+              config.description || "",
+              {
+                config,
+                metadata: libraryEdit.mode === "json" ? libraryEnvelope() : libraryEdit.metadata,
+                receipt: "",
+              },
+              libraryEdit.resource,
+            );
+          }
+          libraryEdit = undefined;
+          paintLibrary();
+          paintAgentResources();
+          notify("资源登记已更新 · 模拟");
+        } catch (error) {
+          setLibraryError(error.message);
+        }
+      });
+      function handleLibraryClick(button) {
+        const { action, libraryTab: tab, libraryIndex: index, libraryMode: mode } = button.dataset;
+        if (tab) setLibraryTab(tab);
+        if (index !== undefined) {
+          librarySelection = agentResources[libraryTab][Number(index)];
+          libraryEdit = undefined;
+          paintLibrary();
+        }
+        if (mode && libraryEdit.mode !== mode) {
+          setLibraryError();
+          try {
+            if (mode === "manual") {
+              const rows = parseLibraryJson();
+              if (rows.length !== 1) throw new Error("手动表单一次只展示一项配置。");
+              const [name, config] = rows[0];
+              libraryEdit.config = config;
+              libraryEdit.metadata = libraryEnvelope();
+              fillLibraryFields(name, config.description || "", config);
+            } else {
+              const [name, config] = collectMcpFields();
+              byId("library-json").value = JSON.stringify(
+                { ...libraryEdit.metadata, mcpServers: { [name]: config } },
+                null,
+                2,
+              );
+            }
+            setLibraryMode(mode);
+          } catch (error) {
+            setLibraryError(error.message);
+          }
+        }
+        if (action === "show-library" || action === "agent-library") {
+          libraryReturn = action === "agent-library";
+          setLibraryTab(libraryReturn ? resourceTab : "skills");
+          render("library");
+        }
+        if (action === "library-back") {
+          setResourceTab(libraryTab);
+          render("settings");
+        }
+        if (action === "register-resource") openLibraryEditor("new");
+        if (action === "edit-mcp") openLibraryEditor("edit");
+        if (action === "batch-mcp") openLibraryEditor("batch");
+        if (action === "cancel-library-edit") {
+          libraryEdit = undefined;
+          paintLibrary();
+        }
+        if (action === "open-skill") notify("打开源目录 · 模拟");
+        if (action === "reload-skill") notify("已重新读取示例 SKILL.md");
+        if (action === "test-mcp") {
+          librarySelection.receipt = "模拟测试通过 · 列出示例工具：查找条目、读取详情。已断开连接。";
+          paintLibrary();
+        }
+        if (action === "remove-resource") {
+          const items = agentResources[libraryTab];
+          items.splice(items.indexOf(librarySelection), 1);
+          librarySelection = items[0];
+          paintLibrary();
+          paintAgentResources();
+          notify(
+            libraryTab === "skills" ? "已移除登记和 Agent 绑定，保留源目录 · 模拟" : "已移除登记和 Agent 绑定 · 模拟",
+          );
+        }
+      }
+      setLibraryTab("skills");
       function render(next, panel = next === "files", rememberDraft = true) {
         if (rememberDraft && showsComposer()) drafts.set(draftKey(), draft.value);
         updateAgentOptions(false);
         scene = next;
+        shell.classList.toggle("library-view", scene === "library");
         all("[data-scene]").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.scene === scene)));
         byId("conversation").hidden = !["chat", "files"].includes(scene);
         byId("first").hidden = scene !== "first";
         byId("configuration").hidden = scene !== "settings";
         byId("create-page").hidden = scene !== "create";
         byId("engines-page").hidden = scene !== "engines";
+        byId("library-page").hidden = scene !== "library";
+        if (scene === "library") paintLibrary();
         if (scene === "create") updateBinding();
         if (scene === "engines") {
           byId("return-create").hidden = !returningToCreate;
@@ -2444,8 +2928,9 @@
         byId("crumbs").hidden = !["chat", "files"].includes(scene);
         byId("file-toggle").hidden = byId("crumbs").hidden;
         byId("window-title").textContent =
-          { first: "新会话", settings: "Agent 设置", create: "创建 Agent", engines: "引擎配置" }[scene] ||
-          samples[selectedConversation][0];
+          { first: "新会话", settings: "Agent 设置", create: "创建 Agent", engines: "引擎配置", library: "资源库" }[
+            scene
+          ] || samples[selectedConversation][0];
         draft.value = drafts.get(draftKey()) || "";
         files.hidden = !panel;
         syncFileWidth();
@@ -2507,6 +2992,7 @@
         if (!agentOptions.hidden && !byId("agent-actions").contains(event.target)) updateAgentOptions(false);
         const button = event.target.closest("button");
         if (!button) return;
+        handleLibraryClick(button);
         const { action, file, fileTab: tab, conversation, config, message } = button.dataset;
         if (button.dataset.scene) {
           if (["create", "engines"].includes(button.dataset.scene)) {
@@ -2694,7 +3180,7 @@
       document.addEventListener("keydown", (event) => {
         if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
-          if (byId("sidebar-search").hidden) return;
+          if (scene === "library" || byId("sidebar-search").hidden) return;
           if (!byId("sidebar").offsetWidth) drawer(true);
           else byId("search").focus();
         }
