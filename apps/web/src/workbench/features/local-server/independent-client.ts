@@ -104,7 +104,7 @@ export class IndependentServerClient {
       const selection = await this.bridge.localServerChoosePackage();
       if (selection) this.set({ selection, preview: undefined, pendingId: undefined });
     } catch (error) {
-      this.set({ error: errorMessage(error, "完整五文件包选择未确认。") });
+      this.set({ error: errorMessage(error, "完整安装包选择未确认。") });
     } finally {
       this.set({ busy: false });
     }
@@ -184,7 +184,7 @@ export class IndependentServerClient {
     try {
       const result = await this.bridge.localServerInspect(id);
       if (this.value.selectedInstall === id)
-        this.set({ fileVerification: `五文件与原包SHA一致：${result.source.bundleHash}` });
+        this.set({ fileVerification: `安装包文件与原包SHA一致：${result.source.bundleHash}` });
     } catch (error) {
       this.set({ fileVerification: undefined, error: errorMessage(error, "当前安装文件未确认一致；不会执行。") });
     } finally {

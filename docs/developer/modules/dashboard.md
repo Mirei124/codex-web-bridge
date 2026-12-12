@@ -21,3 +21,5 @@
 规格 01、47 的回归入口包括[gateway.test.ts](../../../apps/dashboard/src/gateway.test.ts)、[events.test.ts](../../../apps/dashboard/src/events.test.ts)。
 
 发行入口 `pnpm package:dashboard` 默认构建本机平台，可使用 `--platform` 明确选择构建目标。构建缓存、双平台工作流和显式输入的边界见[发布指南](../release/README.md)。
+
+默认包目录直接包含可执行程序或安装包、校验和及清单。第三方声明写入清单中的 thirdPartyNotices。

@@ -25,7 +25,7 @@ are local; no download, installer or external release is performed. The source
 input directory must contain the named required snapshots:
 `runtime-20251108-source.tar.gz`, `fuse-3.15.0.tar.xz` and
 `squashfuse-0.5.2.tar.gz` (unrelated additional files are not read). The Server
-package supplies the reviewed binary plus its original manifest and notice sidecar.
+package supplies the reviewed binary plus its original manifest with embedded notices.
 An existing output directory, file or symlink is always rejected.
 
 For a new release, build the standalone Server from the same source revision
@@ -37,8 +37,8 @@ used for the desktop build. Run its package smoke checks, confirm its own
 ```sh
 git rev-parse HEAD
 (cd "$SERVER_PACKAGE" && sha256sum -c SHA256SUMS)
-sha256sum "$SERVER_PACKAGE/cwb-server" "$SERVER_PACKAGE/manifest.json" \
-  "$SERVER_PACKAGE/THIRD_PARTY_NOTICES.txt"
+sha256sum "$SERVER_PACKAGE/cwb-server" "$SERVER_PACKAGE/manifest.json"
+node -p 'require(process.argv[1]).thirdPartyNotices.sha256' "$SERVER_PACKAGE/manifest.json"
 ```
 
 Record the three digests as `sha256`, `manifestSha256`, and `noticesSha256`, and
@@ -47,8 +47,7 @@ with that same Server directory, then compare the AppImage manifest's Server
 hash to the standalone binary. Electron, agent-browser and the AppImage tool
 and source archive pins follow their separate upstream review process.
 
-Five files are published: `CWB_Workbench-linux-x64.AppImage`, `README.txt`,
-`THIRD_PARTY_NOTICES.txt`, `SHA256SUMS` and `manifest.json`. Files appear without
+Three files are published: `CWB_Workbench-linux-x64.AppImage`, `SHA256SUMS` and `manifest.json`. Files appear without
 replacement; the manifest is the last completion marker. Failed publication rolls
 back only owned inodes, preserving foreign concurrent content. This is per-file
 no-clobber publication rather than a group-atomic rename.
@@ -60,12 +59,12 @@ relabelled MIT. Supplemental musl/zstd/zlib/mimalloc reference versions are not
 asserted as the prebuilt runtime's actual versions. Three upstream source snapshots
 are inside `licenses/sources` with hashes and URLs, without claiming a complete
 relinking kit or supplying a legal interpretation. Small declarations are preserved
-verbatim in the source tree; published combined text matches the image copy.
+verbatim in the source tree; the image carries the combined text.
 
 Run the image directly, or use `--appimage-extract-and-run` if FUSE is unavailable.
 Default Chromium sandboxing remains enabled. Exit explicitly and confirm owned
 shutdown before manually replacing the image; preserve your profile and connection
-files. See the shipped README for usage and external platform/CLI dependencies.
+files. See the [user manual](../../user/README.md) for usage and external platform/CLI dependencies.
 Automatic runtime-version/ELF/build checks do not stand in for independent full
 GUI/OS/browser validation; record that separately against the final image hash.
 
@@ -118,7 +117,7 @@ The internal `buildAppImage` function in `scripts/desktop/build-appimage.mjs` no
 accepts the reviewed official Electron ZIP, Server package directory, native helper,
 appimagetool AppImage and raw runtime. All are explicit absolute inputs; fixed hashes
 are checked before any input program executes. Server's original manifest and
-notice sidecar are checked independently, not reconstructed from the current main
+notice contents are checked independently, not reconstructed from the current main
 bundle's dependency list. There is no network/download fallback.
 
 Before extraction, a bounded classic-ZIP directory review rejects traversal,
@@ -142,7 +141,7 @@ The function returns a private technical image/report and supports a private
 bundle and image rather than a small tmpfs. Failed builds remove only their newly
 created work. This internal function does not itself publish a formal package or claim full
 OS/FUSE/browser verification. The public entry above adds complete original
-notices/source snapshots and the five-file publisher.
+notices/source snapshots and the three-file publisher.
 
 ## macOS arm64 DMG
 

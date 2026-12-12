@@ -17,6 +17,7 @@ import { join, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkedCopy, runBuild, buildEnvironment, buildTool, elfRequirements } from "../sea/build-tools.mjs";
 import { buildDesktopResources } from "./build-resources.mjs";
+import { copyServerPackageNotices } from "./server-package.mjs";
 import { fileDigest, inspectZip, auditExtractedZip } from "./archive.mjs";
 const pinned = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"))["linux-x64"];
 export const appRun =
@@ -101,9 +102,7 @@ export async function buildAppImage({
   try {
     const zip = join(work, "electron.zip"),
       tool = join(work, "appimagetool.AppImage"),
-      rawRuntime = join(work, "runtime"),
-      manifestPath = join(work, "server-manifest.json"),
-      noticesPath = join(work, "server-notices.txt");
+      rawRuntime = join(work, "runtime");
     await checkedCopy(electron, zip, {
       expectedSha256: reviewed.electron.archiveSha256,
       mode: 0o600,
@@ -119,23 +118,12 @@ export async function buildAppImage({
       mode: 0o600,
       maximum: 10_000_000,
     });
-    await checkedCopy(join(serverPackage, "manifest.json"), manifestPath, {
-      expectedSha256: reviewed.server.manifestSha256,
-      mode: 0o600,
-      maximum: 4_194_304,
-    });
-    await checkedCopy(join(serverPackage, "THIRD_PARTY_NOTICES.txt"), noticesPath, {
-      expectedSha256: reviewed.server.noticesSha256,
-      mode: 0o600,
-      maximum: 64_000_000,
-    });
-    const serverManifest = JSON.parse(await readFile(manifestPath, "utf8"));
-    if (
-      serverManifest.product !== "cwb-server" ||
-      serverManifest.target !== "linux-x64" ||
-      serverManifest.binarySha256 !== reviewed.server.sha256
-    )
-      throw Error("Server package identity does not match the reviewed release");
+    const { manifest: manifestPath, notices: noticesPath } = await copyServerPackageNotices(
+      serverPackage,
+      work,
+      "linux-x64",
+      reviewed.server,
+    );
     const resources = await buildDesktopResources({
       server: join(serverPackage, "cwb-server"),
       sameBuildServer,
@@ -161,7 +149,6 @@ export async function buildAppImage({
           work,
           appDir,
           resources: resources.report,
-          serverManifest,
           serverManifestPath: manifestPath,
           serverNoticesPath: noticesPath,
         })

@@ -155,7 +155,7 @@ export class LocalServerManager {
     this.writable();
     this.prune();
     if (!absolute(path) || !owner || this.selections.size >= 100)
-      reject("请重新通过本机专用目录选择器选择完整五文件包。", 400);
+      reject("请重新通过本机专用目录选择器选择完整安装包。", 400);
     if (context !== this.sourceContext(owner)) reject("本机来源授权已失效。", 409);
     const source = await validateServerPackage(path);
     if (this.sealed || context !== this.sourceContext(owner)) reject("本机来源授权已失效。", 409);

@@ -26,8 +26,8 @@ manifest does not claim the package command ran that full validation.
 `--plan` is read-only. Unsupported targets and invalid/mixed options fail explicitly.
 
 The output directory must not already exist, including an empty directory, file or
-symlink. Five files are published: `cwb-dashboard`, `SHA256SUMS`, `manifest.json`,
-`README.txt` and `THIRD_PARTY_NOTICES.txt`. Publication reserves a new directory,
+symlink. The directory contains `cwb-dashboard`, `SHA256SUMS` and `manifest.json`.
+The manifest embeds the original notices in `thirdPartyNotices`. Publication reserves a new directory,
 links individual files without replacement and writes the manifest last. Failures
 roll back only this attempt's inodes, preserving foreign concurrent content. This
 is per-file no-clobber publication, not a claim of group-atomic visibility.

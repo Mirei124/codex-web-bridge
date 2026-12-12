@@ -28,11 +28,12 @@ function targetPath(target: string) {
     invalid();
 }
 function filesValid(files: readonly TransferFile[]) {
+  const expected = files.length === 3 ? ["cwb-server", "SHA256SUMS", "manifest.json"] : names;
   if (
-    files.length !== 5 ||
+    files.length !== expected.length ||
     files.some(
       (file, index) =>
-        file.name !== names[index] ||
+        file.name !== expected[index] ||
         !Number.isSafeInteger(file.bytes) ||
         file.bytes <= 0 ||
         file.bytes > 250_000_000 ||
@@ -42,7 +43,7 @@ function filesValid(files: readonly TransferFile[]) {
   )
     invalid();
 }
-/** Fixed five-file transport only. No removal, replacement, command execution or retry. */
+/** Fixed package transport only. No removal, replacement, command execution or retry. */
 export class ServerPackageTransfer {
   constructor(private readonly sftp: SFTPWrapper) {}
   private operation<T>(start: (done: (error: Error | null | undefined, value: T) => void) => void): Promise<T> {
@@ -178,15 +179,15 @@ export class ServerPackageTransfer {
           if (
             typeof name !== "string" ||
             name.length > 64 ||
-            !names.includes(name as (typeof names)[number]) ||
+            !files.some((file) => file.name === name) ||
             found.has(name) ||
-            found.size >= 5
+            found.size >= files.length
           )
             invalid();
           found.add(name);
         }
       }
-      if (!eof || found.size !== 5) invalid();
+      if (!eof || found.size !== files.length) invalid();
     } finally {
       await this.operation<void>((done) => this.sftp.close(handle, (error) => done(error, undefined)));
     }

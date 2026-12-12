@@ -63,7 +63,7 @@ it("opens installation from real devices navigation and preserves draft/original
   expect(screen.getByText("0.0.0.0:43123")).toBeVisible();
   fireEvent.click(screen.getByLabelText("已核对指纹、来源和新目录，允许本次上传"));
   fireEvent.change(screen.getByLabelText("本次安装 SSH 密码"), { target: { value: "private-secret" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认上传五文件（不启动）" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认上传安装包文件（不启动）" }));
   await waitFor(() => expect(bridge.confirmServerInstall).toHaveBeenCalledTimes(1));
   const id = client.installations.getSnapshot().pendingId!;
   fireEvent.click(screen.getByRole("button", { name: "返回设备管理" }));

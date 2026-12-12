@@ -97,6 +97,14 @@ function fixture() {
   };
 }
 describe("fixed Server package SFTP", () => {
+  it("transfers the compact layout and rejects extra legacy files", async () => {
+    const f = fixture();
+    const files = f.source.files.filter((file) => !file.name.endsWith(".txt"));
+    await f.transfer.install("/owned/new", { ...f.source, files });
+    expect(f.order).toEqual(["cwb-server", "SHA256SUMS", "manifest.json"]);
+    f.bytes.set("/owned/new/README.txt", Buffer.from("abc"));
+    await expect(f.transfer.inspect("/owned/new", files)).rejects.toThrow();
+  });
   it("reserves a new directory, writes manifest last and verifies each byte", async () => {
     const f = fixture();
     await f.transfer.install("/owned/new", f.source);

@@ -6,10 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { cachedPackageInput } from "../desktop/package-inputs.mjs";
+import { copyServerPackageNotices } from "../desktop/server-package.mjs";
 import {
   matrixCommand,
   nativePackageOptions,
   sameBuildServerReview,
+  releaseDirectoryName,
   withDefaultPackageOutput,
 } from "../package-native.mjs";
 
@@ -34,7 +36,7 @@ test("plans two platforms using the literal space-separated syntax and leaves ex
     plan.jobs.map(({ command }) => command),
     ["pnpm package:desktop --platform linux-x64", "pnpm package:desktop --platform mac-arm64"],
   );
-  assert.equal(plan.jobs[0].output, "/checkout/release/linux-x64/build-<unique>/desktop");
+  assert.equal(plan.jobs[0].output, "/checkout/release/desktop-linux-x64-<local-date>-<local-time>-<unique>");
   assert.throws(
     () => nativePackageOptions("desktop", ["--platform", "mac-arm64"], "linux-x64", "/checkout", {}),
     /native runner/,
@@ -142,6 +144,11 @@ test("allocates independent default destinations for successive builds", async (
   const first = await withDefaultPackageOutput(dir, "linux-x64", "server", build);
   const second = await withDefaultPackageOutput(dir, "linux-x64", "server", build);
   assert.notEqual(first, second);
+  assert.match(first, /\/release\/server-linux-x64-\d{4}-\d{2}-\d{2}-\d{4}-[a-zA-Z0-9]{6}$/);
+  assert.match(
+    releaseDirectoryName("desktop", "darwin-arm64", new Date(2026, 11, 12, 17, 10)),
+    /^desktop-mac-arm64-2026-12-12-1710-[a-zA-Z0-9]{6}$/,
+  );
   assert.equal(await readFile(join(first, "manifest.json"), "utf8"), "completed");
   assert.equal(await readFile(join(second, "manifest.json"), "utf8"), "completed");
 });
@@ -168,14 +175,14 @@ test("binds the freshly built Server to its platform, manifest, notices and SHA2
   const binarySha256 = hash("fixture");
   const noticesSha256 = hash("legal");
   await writeFile(join(dir, "cwb-server"), "fixture");
-  await writeFile(join(dir, "THIRD_PARTY_NOTICES.txt"), "legal");
   await writeFile(
     join(dir, "manifest.json"),
     JSON.stringify({
+      formatVersion: 2,
       product: "cwb-server",
       target: "linux-x64",
       binarySha256,
-      artifacts: [{ name: "THIRD_PARTY_NOTICES.txt", sha256: noticesSha256 }],
+      thirdPartyNotices: { encoding: "utf-8", sha256: noticesSha256, text: "legal" },
     }),
   );
   await writeFile(join(dir, "SHA256SUMS"), `${binarySha256}  cwb-server\n`);
@@ -184,6 +191,42 @@ test("binds the freshly built Server to its platform, manifest, notices and SHA2
   assert.equal(review.noticesSha256, noticesSha256);
   assert.equal(review.manifestSha256, hash(await readFile(join(dir, "manifest.json"))));
   await assert.rejects(sameBuildServerReview(dir, "darwin-arm64"), /verification/);
-  await writeFile(join(dir, "THIRD_PARTY_NOTICES.txt"), "replaced");
-  await assert.rejects(sameBuildServerReview(dir, "linux-x64"), /verification/);
+  const corrupt = (await readFile(join(dir, "manifest.json"), "utf8")).replace('"text":"legal"', '"text":"replaced"');
+  await writeFile(join(dir, "manifest.json"), corrupt);
+  await assert.rejects(sameBuildServerReview(dir, "linux-x64"), /declarations/);
+});
+
+test("the Desktop builder materializes reviewed Server notices from both package formats", async (t) => {
+  const dir = await temp(t);
+  const binarySha256 = hash("server");
+  const notice = "Original notices — 原始声明\n";
+  const noticesSha256 = hash(notice);
+  const input = join(dir, "server");
+  await mkdir(input);
+  for (const formatVersion of [1, 2]) {
+    const metadata = {
+      formatVersion,
+      product: "cwb-server",
+      target: "linux-x64",
+      binarySha256,
+      ...(formatVersion === 2 ? { thirdPartyNotices: { encoding: "utf-8", sha256: noticesSha256, text: notice } } : {}),
+    };
+    const bytes = JSON.stringify(metadata);
+    const pin = { sha256: binarySha256, manifestSha256: hash(bytes), noticesSha256 };
+    await writeFile(join(input, "manifest.json"), bytes);
+    const sidecar = join(input, "THIRD_PARTY_NOTICES.txt");
+    if (formatVersion === 1) await writeFile(sidecar, notice);
+    else await rm(sidecar);
+    const work = await mkdtemp(join(dir, "desktop-"));
+    const { notices } = await copyServerPackageNotices(input, work, "linux-x64", pin);
+    assert.equal(await readFile(notices, "utf8"), notice);
+    const rejected = await mkdtemp(join(dir, "rejected-"));
+    await assert.rejects(
+      copyServerPackageNotices(input, rejected, "linux-x64", {
+        ...pin,
+        noticesSha256: hash("unreviewed"),
+      }),
+      /reviewed official binary|expected digest/,
+    );
+  }
 });

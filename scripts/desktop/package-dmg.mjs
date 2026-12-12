@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { buildTool, checkedCopy, runBuild } from "../sea/build-tools.mjs";
 import { packageDestination, publishPackage } from "../sea/publication.mjs";
 import { auditMachO } from "../sea/macho.mjs";
 import { buildDesktopResources } from "./build-resources.mjs";
 import { prepareDesktopNotices } from "./notices.mjs";
+import { copyServerPackageNotices } from "./server-package.mjs";
 
 const reviews = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"));
 const target = "darwin-arm64";
@@ -42,20 +43,13 @@ export async function packageDmg(values, sameBuildServer) {
     const archive = join(work, "electron.zip"),
       vendor = join(work, "vendor"),
       volume = join(work, "volume");
-    const serverManifestPath = join(work, "server-manifest.json");
-    const serverNoticesPath = join(work, "server-notices.txt");
     await checkedCopy(electron, archive, { expectedSha256: reviewed.electron.archiveSha256, maximum: 280_000_000 });
-    await checkedCopy(join(serverPackage, "manifest.json"), serverManifestPath, {
-      expectedSha256: reviewed.server.manifestSha256,
-      maximum: 4_194_304,
-    });
-    await checkedCopy(join(serverPackage, "THIRD_PARTY_NOTICES.txt"), serverNoticesPath, {
-      expectedSha256: reviewed.server.noticesSha256,
-      maximum: 64_000_000,
-    });
-    const server = JSON.parse(await readFile(serverManifestPath, "utf8"));
-    if (server.product !== "cwb-server" || server.target !== target || server.binarySha256 !== reviewed.server.sha256)
-      throw Error("Server package identity does not match the reviewed macOS release");
+    const { manifest: serverManifestPath, notices: serverNoticesPath } = await copyServerPackageNotices(
+      serverPackage,
+      work,
+      target,
+      reviewed.server,
+    );
     const resources = await buildDesktopResources({
       server: join(serverPackage, "cwb-server"),
       sameBuildServer,
@@ -111,16 +105,9 @@ export async function packageDmg(values, sameBuildServer) {
     );
     runBuild(hdiutil, ["verify", image], { timeout: 120_000 });
     const binary = await digest(image);
-    const README = join(work, "README.txt");
     const sums = join(work, "SHA256SUMS");
-    const thirdParty = join(work, "THIRD_PARTY_NOTICES.txt");
-    await writeFile(
-      README,
-      "CWB Workbench 0.1.0 — macOS arm64\n\nMount the disk image and copy CWB Workbench.app into Applications.\nThe locally validated .app is ad-hoc signed. The DMG is unsigned and this package has no Developer ID signature or notarization. Gatekeeper may deny a downloaded copy.\nCodex and Claude are provided separately by the user.\n",
-    );
     await writeFile(sums, `${binary.sha256}  ${imageName}\n`);
-    await copyFile(join(licenses, "THIRD_PARTY_NOTICES.txt"), thirdParty);
-    const files = [image, README, thirdParty, sums];
+    const files = [image, sums];
     const artifacts = [];
     for (const path of files) {
       await chmod(path, 0o644);
@@ -131,7 +118,7 @@ export async function packageDmg(values, sameBuildServer) {
       manifestPath,
       JSON.stringify(
         {
-          formatVersion: 1,
+          formatVersion: 2,
           product: "cwb-workbench",
           target,
           distribution: "dmg",

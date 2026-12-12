@@ -51,8 +51,8 @@ function Receipt({ value }: { value: ServerInstallReceipt }) {
           <p>
             上次只读核对（{value.verification.checkedAt}）：
             {value.verification.state === "matching"
-              ? "当时五文件的大小、SHA256 和模式一致。"
-              : "未确认目标五文件一致；这不改变原复制回执。"}
+              ? "当时安装包文件的大小、SHA256 和模式一致。"
+              : "未确认目标安装包文件一致；这不改变原复制回执。"}
           </p>
         )}
         <p>这不会启动服务。历史复制回执不证明目标现在仍未改动。</p>
@@ -142,7 +142,7 @@ export function ServerInstallPage({
       <header>
         <h2 id={`${prefix}-title`}>上传安装 Linux Server</h2>
         <p>
-          来源是主 Server 执行设备上的正式五文件包目录，不是浏览器所在电脑或下载目录。只复制到 SSH
+          来源是主 Server 执行设备上的正式包目录，不是浏览器所在电脑或下载目录。只复制到 SSH
           目标的新目录，不执行或启动程序。
         </p>
       </header>
@@ -316,7 +316,7 @@ export function ServerInstallPage({
               </div>
             )}
             <Button htmlType="submit" disabled={!state.checked}>
-              确认上传五文件（不启动）
+              确认上传安装包文件（不启动）
             </Button>
           </fieldset>
         </form>
@@ -374,7 +374,7 @@ export function ServerInstallPage({
               setInspectionPassword("");
               void client.inspect(secret);
             }}
-            aria-label="显式核对目标五文件"
+            aria-label="显式核对目标安装包文件"
           >
             {receipt?.target.authentication === "password" && (
               <div className="form-field">
@@ -401,7 +401,7 @@ export function ServerInstallPage({
                 receipt.inspection?.state === "checking"
               }
             >
-              只读核对目标五文件
+              只读核对目标安装包文件
             </Button>
           </form>
         </section>

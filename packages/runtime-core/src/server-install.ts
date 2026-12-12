@@ -49,10 +49,13 @@ export function validServerPackageSummary(value: unknown): value is ServerPackag
     !hash(value.buildId) ||
     !hash(value.bundleHash) ||
     !Array.isArray(value.files) ||
-    value.files.length !== 5
+    (value.files.length !== 5 && value.files.length !== 3)
   )
     return false;
-  const names = ["cwb-server", "README.txt", "THIRD_PARTY_NOTICES.txt", "SHA256SUMS", "manifest.json"];
+  const names =
+    value.files.length === 3
+      ? ["cwb-server", "SHA256SUMS", "manifest.json"]
+      : ["cwb-server", "README.txt", "THIRD_PARTY_NOTICES.txt", "SHA256SUMS", "manifest.json"];
   return value.files.every(
     (file, index) =>
       object(file) &&

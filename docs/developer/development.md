@@ -54,7 +54,7 @@ pnpm package:dashboard --target linux-x64 \
 Node 24.22.3 Linux x64 原始程序，先按固定 SHA256 验证，再执行私有副本；系统发行版
 同版本 Node 不会自动视为兼容。获取基底与精确校验值见 [Server 打包说明](release/server.md)。
 
-输出 `cwb-server`、`SHA256SUMS`、`manifest.json`、`README.txt` 和原始第三方声明。
+输出 `cwb-server`、`SHA256SUMS` 和 `manifest.json`，第三方声明保存在清单中。
 目标目录必须全新，不覆盖已有文件/目录。Server 内置 Node、SQLite 和服务端 SDK，
 运行时不需要源码或系统 Node；Codex/Claude 原生 CLI 与登录由用户准备，SSH 指纹
 扫描和 Git 工作区分别需要系统 ssh-keyscan、Git。manifest 区分构建自动检查与独立
@@ -66,7 +66,7 @@ pnpm package:desktop --plan
 pnpm package:dashboard --plan
 ```
 
-Dashboard 输出对应的 `cwb-dashboard` 和同样四份辅助文件，内置 Node、完整工作台
+Dashboard 输出对应的 `cwb-dashboard` 和同样两份辅助文件，内置 Node、完整工作台
 和网关，连接已有 primary Server；运行时不需要源码或系统 Node，不包含执行引擎、
 SQLite 或原生浏览器宿主。正式构建在私有目录重新编译 UI，并记录资源哈希及实际
 依赖来源。构建细节见 [Dashboard 打包说明](release/dashboard.md)。

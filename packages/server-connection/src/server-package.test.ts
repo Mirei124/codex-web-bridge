@@ -3,7 +3,12 @@ import { mkdtemp, writeFile, chmod, rm, symlink, readFile, lstat } from "node:fs
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
-import { assertServerPackageUnchanged, streamServerPackageFile, validateServerPackage } from "./server-package.js";
+import {
+  copyServerPackageToNewDirectory,
+  assertServerPackageUnchanged,
+  streamServerPackageFile,
+  validateServerPackage,
+} from "./server-package.js";
 const roots: string[] = [];
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true })));
@@ -46,7 +51,32 @@ async function fixture() {
   }
   return { root, manifest, files };
 }
-describe("five-file Server package integrity", () => {
+describe("Server package integrity", () => {
+  it("copies compact packages and rejects mismatched embedded notices", async () => {
+    const { root, manifest } = await fixture();
+    for (const name of ["README.txt", "THIRD_PARTY_NOTICES.txt"]) await rm(join(root, name));
+    await expect(validateServerPackage(root)).rejects.toThrow();
+    const text = "original notices";
+    const compact = {
+      ...manifest,
+      formatVersion: 2,
+      artifacts: manifest.artifacts.filter(({ name }) => !name.endsWith(".txt")),
+      thirdPartyNotices: { encoding: "utf-8", text, sha256: sha(text) },
+    };
+    const path = join(root, "manifest.json");
+    await writeFile(path, JSON.stringify(compact));
+    const source = await validateServerPackage(root);
+    expect(source.files.map((file) => file.name)).toEqual(["cwb-server", "SHA256SUMS", "manifest.json"]);
+    if (process.platform === "linux") {
+      const target = await mkdtemp(join(tmpdir(), "cwb-copy-"));
+      roots.push(target);
+      const copy = await copyServerPackageToNewDirectory(source, join(target, "server"));
+      expect(copy.bundleHash).toEqual(source.bundleHash);
+    }
+    compact.thirdPartyNotices.text = "changed";
+    await writeFile(path, JSON.stringify(compact));
+    await expect(validateServerPackage(root)).rejects.toThrow(/声明/);
+  });
   it("validates and streams exact original bytes without executing the binary", async () => {
     const { root, files } = await fixture();
     const source = await validateServerPackage(root);

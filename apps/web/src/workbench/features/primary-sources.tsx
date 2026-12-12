@@ -9,7 +9,7 @@ import { errorMessage } from "../client";
 import { useWorkbenchClients } from "../clients-context";
 import "./primary-sources.css";
 const titles: Record<PrimarySourcePurpose, string> = {
-  "server-package": "选择主 Server 正式五文件包目录",
+  "server-package": "选择主 Server 正式包目录",
   cwd: "选择工作目录",
   skill: "选择 Skill 原目录",
   "codex-config": "选择 Codex config.toml",

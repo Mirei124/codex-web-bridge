@@ -5,8 +5,7 @@ Server's filesystem** to a new directory on an explicitly confirmed SSH target.
 It does not build a release, execute the copied binary, start a service, or install
 Node, Codex or Claude.
 
-The source directory contains exactly `cwb-server`, `README.txt`,
-`THIRD_PARTY_NOTICES.txt`, `SHA256SUMS` and `manifest.json`. The Node-only
+The source directory contains `cwb-server`, `SHA256SUMS` and `manifest.json`. Version 2 embeds notices in the manifest. Version 1 requires both original text files. The Node-only
 `@cwb/server-connection/server-package` validator checks the opened files, bounded
 sizes, original manifest hashes, modes and Linux x64 ELF header. Its `bundleHash`
 is an integrity reference, **not** publisher signature verification. Original
@@ -15,7 +14,7 @@ notices remain byte-for-byte unchanged.
 The fixed backend flow is:
 
 1. `GET /server-package-sources` browses directories on the primary Server.
-   `POST /server-package-sources/select {path}` validates the five files and
+   `POST /server-package-sources/select {path}` validates the package files and
    returns a short-lived source selection and summary. This purpose is separate
    from cwd, Skill and engine-config selections.
 2. `POST /server-installs/preview {selectionId,target,destination}` freezes the

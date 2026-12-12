@@ -542,7 +542,7 @@ if (!app.requestSingleInstanceLock()) {
             ...(defaultPath ? { defaultPath } : {}),
             title:
               purpose === "server-package"
-                ? "选择主 Server 正式五文件包目录"
+                ? "选择主 Server 正式包目录"
                 : purpose === "cwd"
                   ? "选择工作目录"
                   : purpose === "skill"
@@ -619,7 +619,7 @@ if (!app.requestSingleInstanceLock()) {
       registerLocalServerHandlers(handle, localManager, async () => {
         browserPresenter?.invalidate();
         const result = await dialog.showOpenDialog(window!, {
-          title: "选择此 Electron 执行设备上的正式 Server 五文件包目录",
+          title: "选择此 Electron 执行设备上的正式 Server 安装包目录",
           properties: ["openDirectory"],
         });
         return result.canceled ? undefined : result.filePaths[0];

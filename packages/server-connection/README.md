@@ -53,7 +53,7 @@ own resources. Transport loss or listener disposal is never a browser stop proof
 These primitives target Unix sockets on Linux/macOS; macOS runtime validation is
 still pending. Socket byte limits are checked before publication.
 
-`@cwb/server-connection/server-package` is a Node-only five-file Server package
+`@cwb/server-connection/server-package` is a Node-only Server package
 validator and bounded streaming reader. It freezes source identities and hashes
 for deployment without executing the binary or authenticating its publisher.
 It is not exported through the browser-safe runtime-core entry point.

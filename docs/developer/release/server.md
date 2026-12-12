@@ -38,11 +38,10 @@ The completed directory contains:
 - `manifest.json`: versioned build and artifact hashes, reviewed base provenance,
   SQLite ABI/ELF audit, bundle/lock hashes, tool and dependency versions, original
   notice hashes, external dependencies and the automatic validation scope.
-- `THIRD_PARTY_NOTICES.txt`: original vendor declarations and metadata. Node's
+  Its `thirdPartyNotices` field embeds the original vendor declarations and metadata. Node's
   original LICENSE is preserved from the hash-verified official archive; Node 24
   does not provide a `--license` CLI option. Custom SDK license declarations are
   preserved, not relabeled as MIT or replaced with a new legal interpretation.
-- `README.txt`: runtime, dependency, upgrade and cache instructions.
 
 Publication reserves a new directory exclusively, links each complete staged inode
 without overwriting, and writes `manifest.json` last as the completion marker.

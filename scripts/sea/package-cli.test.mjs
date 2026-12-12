@@ -77,16 +77,14 @@ test(
       assert.equal(result.status, 0, result.stderr);
       const reply = JSON.parse(result.stdout);
       assert.equal(reply.artifactCreated, true);
-      assert.deepEqual((await readdir(output)).sort(), [
-        "README.txt",
-        "SHA256SUMS",
-        "THIRD_PARTY_NOTICES.txt",
-        "cwb-server",
-        "manifest.json",
-      ]);
+      assert.deepEqual((await readdir(output)).sort(), ["SHA256SUMS", "cwb-server", "manifest.json"]);
       const manifestBytes = await readFile(join(output, "manifest.json")),
         manifest = JSON.parse(manifestBytes);
-      assert.equal(manifest.formatVersion, 1);
+      assert.equal(manifest.formatVersion, 2);
+      assert.equal(
+        createHash("sha256").update(manifest.thirdPartyNotices.text).digest("hex"),
+        manifest.thirdPartyNotices.sha256,
+      );
       assert.equal(manifest.target, "linux-x64");
       assert.equal(manifest.base.version, "v24.22.3");
       assert.ok(
@@ -144,13 +142,7 @@ test(
       assert.equal(result.status, 0, result.stderr);
       const reply = JSON.parse(result.stdout);
       assert.equal(reply.artifactCreated, true);
-      assert.deepEqual((await readdir(output)).sort(), [
-        "README.txt",
-        "SHA256SUMS",
-        "THIRD_PARTY_NOTICES.txt",
-        "cwb-dashboard",
-        "manifest.json",
-      ]);
+      assert.deepEqual((await readdir(output)).sort(), ["SHA256SUMS", "cwb-dashboard", "manifest.json"]);
       const manifest = JSON.parse(await readFile(join(output, "manifest.json"), "utf8"));
       assert.equal(manifest.product, "cwb-dashboard");
       assert.equal(manifest.target, "linux-x64");
@@ -194,8 +186,11 @@ test(
       assert.equal(reply.sha256, manifest.binarySha256);
       assert.equal((await lstat(join(output, "cwb-dashboard"))).mode & 0o777, 0o755);
       assert.equal(await readFile(join(output, "SHA256SUMS"), "utf8"), `${manifest.binarySha256}  cwb-dashboard\n`);
-      assert.ok(
-        (await readFile(join(output, "THIRD_PARTY_NOTICES.txt"))).includes(Buffer.from("@rollup/plugin-commonjs")),
+      assert.equal(manifest.formatVersion, 2);
+      assert.match(manifest.thirdPartyNotices.text, /@rollup\/plugin-commonjs/);
+      assert.equal(
+        createHash("sha256").update(manifest.thirdPartyNotices.text).digest("hex"),
+        manifest.thirdPartyNotices.sha256,
       );
       assert.deepEqual(await readdir(directory), ["dashboard"]);
       assert.equal(

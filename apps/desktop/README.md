@@ -114,11 +114,11 @@ to a remote Server or browser localStorage. Ordinary attached disconnect continu
 to leave its independent Server and tasks running. App exit still strictly closes
 its owned Server. Independent local-primary management below stays separate; this
 owned path does not turn an HTTP address into local authority or pretend the
-embedded executable is a complete five-file installation source.
+embedded executable is a complete installation source.
 
 The main-process `LocalServerManager` is separate from the currently connected
 workbench. On Linux x64 it accepts an explicitly selected external formal Server
-**five-file directory**; it validates and copies the original files into an
+**directory**; it validates and copies the original files into an
 exclusive profile-owned installation, preserving notices and writing the manifest
 last. Copy/detection/receipt reads do not execute the selected program. A retained
 partial directory is not a successful installation; the original unknown outcome
@@ -140,4 +140,4 @@ polling records does not execute the package. A Server status read is an explici
 CLI action; a receipt or historical copy confirmation is not current service health.
 Dashboard has no such local-management RPC capability. macOS local Server
 installation remains unsupported, and the current AppImage executable alone is not
-a complete formal five-file source. No release artifact is rebuilt by this change.
+a complete formal source. No release artifact is rebuilt by this change.

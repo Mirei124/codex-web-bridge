@@ -23,3 +23,5 @@ Server 负责持久化和执行，SQLite 记录会话、执行及各功能回执
 跨层数据使用[公共契约](../../../packages/runtime-core/src/contracts.ts)中的 `EngineCapabilities`、`Agent`、`AgentDocumentField`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/traces)进入。
 
 发行入口 `pnpm package:server` 默认构建本机平台，可使用 `--platform` 明确选择构建目标。构建缓存、双平台工作流和显式输入的边界见[发布指南](../release/README.md)。
+
+Server 安装与 SSH 传输接受新版三文件目录和完整的旧版五文件目录。选择时核对格式版本、清单与逐文件摘要，复制后按原目录的文件集合复验。

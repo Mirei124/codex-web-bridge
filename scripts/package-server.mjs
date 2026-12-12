@@ -4,68 +4,11 @@ import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSea } from "./sea/build.mjs";
 import { collectNotices } from "./sea/notices.mjs";
+import { manifestNotices } from "./sea/package-notices.mjs";
 import { packageDestination, publishPackage } from "./sea/publication.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 export const serverPackageHelp =
   "Usage: pnpm package:server --target <linux-x64|darwin-arm64> --node ABSOLUTE_REVIEWED_NODE --output-dir ABSOLUTE_NEW_DIRECTORY\nUse --plan to inspect the source package boundary. No download, installer, update or external publication is performed.";
-const runtimeReadme = `CWB Server — Linux x64 single executable
-
-The executable includes its reviewed Node runtime, SQLite and server SDK dependencies.
-No system Node or repository node_modules is needed at runtime. Debian 12/glibc 2.36
-is the compatibility target; see manifest.json for exact input hashes and automatic
-checks. The package command's smoke check is not full platform or engine validation.
-
-Codex and Claude CLIs and their login are supplied by the user. Configure absolute
-CLI paths with --codex /absolute/codex and/or --claude /absolute/claude. Missing CLIs
-remain unavailable; the program does not download engines or log in for you.
-Git workspace inspection requires system Git. SSH fingerprint scanning requires
-system ssh-keyscan; SSH transport uses bundled libraries. These are feature-specific
-external tools, not a hidden system Node requirement.
-
-Run ./cwb-server for a foreground primary using ~/.local/share/cwb-server.
-After it prints the listening address, run ./cwb-dashboard under the same user.
-The automatic discovery file includes a private socketPath. For an explicit
---server-connection in Dashboard or Electron, create a separate private JSON
-file containing only origin and tokenFile.
-
-Run ./cwb-server --help for all options. For a primary managed Server, for example:
-./cwb-server service start --role primary --data-dir /absolute/private-data --token-file /absolute/private-token --port 43123 --public-origin http://server.example.test:43123
-./cwb-server service status --data-dir /absolute/private-data --role primary
-./cwb-server service stop --data-dir /absolute/private-data --role primary --instance-id UUID_FROM_STATUS
-
-Default local startup binds 127.0.0.1. Managed services, explicit data paths and a
-public origin default to 0.0.0.0. Network access requires the explicit public origin;
-without it only the real loopback probe is accepted. TLS is supplied by the user's
-reverse proxy. Preserve Host, disable SSE buffering and upstream write retries.
-Managed worker is the default role; remote devices must use explicit worker mode.
-A same-machine Electron may bind through the Server's private local descriptor.
-Public HTTP bearer access never supplies browser human-control authority.
-
-For a manual upgrade, first explicitly stop the current instance with its role and
-instance ID and verify confirmed stopped state. If stop is unconfirmed, inspect and
-retry; do not replace or kill a running instance to claim successful shutdown.
-Preserve the data directory, token, native histories and engine configuration.
-Install/copy the new executable to your chosen absolute path, check SHA256SUMS,
-then start explicitly with the intended role and the same data paths. This package
-has no automatic updater, installer or migration of user data.
-
-SQLite is extracted into a per-UID, build-hash private cache under the resolved
-system temporary directory. Directories are 0700 and assets 0600; hashes and inode
-identity are checked. Corrupt, linked or permissive cache entries are rejected, not
-silently repaired or overwritten. Inspect your own cache before retrying.
-
-manifest.json is the final completion marker. Publication is per-file no-clobber
-with owned-inode rollback, not a group-atomic rename. Existing destinations are
-never reused. No user data or CLI login is included in this distribution.
-Original third-party declarations are in THIRD_PARTY_NOTICES.txt.
-`;
-const macReadme = runtimeReadme
-  .replace("Linux x64", "macOS arm64")
-  .replace(
-    /Debian 12\/glibc 2\.36\s+is the compatibility target/,
-    "This package is ad-hoc signed for local validation. It has no Developer ID signature or notarization",
-  );
-
 export async function packageServer(args, { quiet = false } = {}) {
   if (args.length === 1 && args[0] === "--help") {
     console.info(serverPackageHelp);
@@ -145,11 +88,9 @@ export async function packageServer(args, { quiet = false } = {}) {
     const { link } = await import("node:fs/promises");
     await link(build.binary, join(build.work, "cwb-server"));
     const binary = await artifact("cwb-server", undefined, 0o755);
-    const readme = await artifact("README.txt", target === "darwin-arm64" ? macReadme : runtimeReadme);
-    const notice = await artifact("THIRD_PARTY_NOTICES.txt", notices.bytes);
     const sums = await artifact("SHA256SUMS", `${binary.sha256}  cwb-server\n`);
     const manifest = {
-      formatVersion: 1,
+      formatVersion: 2,
       product: "cwb-server",
       target,
       distribution: "single-executable",
@@ -193,7 +134,8 @@ export async function packageServer(args, { quiet = false } = {}) {
         policy: "hash/inode checked; reject symlink, corruption and permissive entries",
       },
       publication: "per-file no-clobber, manifest last; not group-atomic",
-      artifacts: [binary, readme, notice, sums],
+      thirdPartyNotices: manifestNotices(notices.bytes),
+      artifacts: [binary, sums],
     };
     const manifestSource = join(build.work, "manifest.json");
     await writeFile(manifestSource, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 0o644 });

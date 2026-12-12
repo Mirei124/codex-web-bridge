@@ -1,7 +1,9 @@
-import { mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
+import { randomInt } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileDigest } from "./desktop/archive.mjs";
 import { privateCache, realDirectory, reviewedDesktopInputs, reviewedNode } from "./desktop/package-inputs.mjs";
+import { maxServerManifestBytes, verifyManifestNotices } from "./sea/package-notices.mjs";
 import { packageDestination } from "./sea/publication.mjs";
 import { buildTool, runBuild } from "./sea/build-tools.mjs";
 
@@ -13,26 +15,26 @@ const platforms = new Map([
 
 export async function sameBuildServerReview(directory, platform) {
   const { sha256 } = await fileDigest(join(directory, "cwb-server"));
-  const { sha256: manifestSha256 } = await fileDigest(join(directory, "manifest.json"), { maximum: 4_194_304 });
-  const { sha256: noticesSha256 } = await fileDigest(join(directory, "THIRD_PARTY_NOTICES.txt"), {
-    maximum: 64_000_000,
+  const { sha256: manifestSha256 } = await fileDigest(join(directory, "manifest.json"), {
+    maximum: maxServerManifestBytes,
   });
   await fileDigest(join(directory, "SHA256SUMS"), { maximum: 128 });
   const manifest = JSON.parse(await readFile(join(directory, "manifest.json"), "utf8"));
   const sum = await readFile(join(directory, "SHA256SUMS"), "utf8");
   if (
+    manifest.formatVersion !== 2 ||
     manifest.product !== "cwb-server" ||
     manifest.target !== platform ||
     manifest.binarySha256 !== sha256 ||
-    sum !== `${sha256}  cwb-server\n` ||
-    !manifest.artifacts?.some((entry) => entry.name === "THIRD_PARTY_NOTICES.txt" && entry.sha256 === noticesSha256)
+    sum !== `${sha256}  cwb-server\n`
   ) {
     throw Error("The Server built for this Desktop package failed its manifest and checksum verification");
   }
+  verifyManifestNotices(manifest.thirdPartyNotices);
   return {
     sha256,
     manifestSha256,
-    noticesSha256,
+    noticesSha256: manifest.thirdPartyNotices.sha256,
     source: "Built in the same packaging invocation from the current workspace",
   };
 }
@@ -75,9 +77,11 @@ export function nativePackageOptions(component, args, host, root, env = process.
     customOutput: custom.has("--output-dir"),
     jobs: targets.map((platform) => ({
       platform,
-      output: custom.get("--output-dir") ?? join(root, "release", platform, "build-<unique>", component),
+      output:
+        custom.get("--output-dir") ??
+        join(root, "release", `${component}-${displayPlatform(platform)}-<local-date>-<local-time>-<unique>`),
       cache: resolve(cacheBase, platform),
-      command: `pnpm package:${component} --platform ${platform === "darwin-arm64" ? "mac-arm64" : platform}`,
+      command: `pnpm package:${component} --platform ${displayPlatform(platform)}`,
     })),
   };
 }
@@ -159,16 +163,21 @@ export async function packageNative(component, args, packagers, root) {
   );
 }
 
+const displayPlatform = (platform) => (platform === "darwin-arm64" ? "mac-arm64" : platform);
+const suffixCharacters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+export function releaseDirectoryName(component, platform, date = new Date()) {
+  const pad = (number) => String(number).padStart(2, "0");
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const time = `${pad(date.getHours())}${pad(date.getMinutes())}`;
+  const suffix = Array.from({ length: 6 }, () => suffixCharacters[randomInt(suffixCharacters.length)]).join("");
+  return `${component}-${displayPlatform(platform)}-${day}-${time}-${suffix}`;
+}
+
 export async function withDefaultPackageOutput(root, platform, component, build) {
-  const platformRoot = join(root, "release", platform);
-  await realDirectory(platformRoot, 0o755);
-  const batch = await mkdtemp(join(platformRoot, "build-"));
-  try {
-    return await build(join(batch, component));
-  } catch (error) {
-    await rmdir(batch).catch(() => {});
-    throw error;
-  }
+  const releaseRoot = join(root, "release");
+  await realDirectory(releaseRoot, 0o755);
+  return build(join(releaseRoot, releaseDirectoryName(component, platform)));
 }
 
 async function buildNative(component, platform, output, cache, packagers, root) {

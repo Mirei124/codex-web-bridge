@@ -13,6 +13,8 @@ follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Place each build directly under a timestamped release directory. Desktop bundles retain their notices internally, and CLI manifests embed the original declarations. Server installation also accepts older five-file packages.
+
 - Reworked the user manual with a quick start, first-use guidance, feature guides, and troubleshooting.
 - Reorganized the developer documentation around current module contracts and an archive of implementation records.
 

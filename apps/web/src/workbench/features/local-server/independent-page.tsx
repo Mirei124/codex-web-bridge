@@ -41,8 +41,8 @@ export function IndependentServerPanel({ client, active }: { client: Independent
         不停止此服务；安装后不会自动启动或切换工作区。
       </p>
       <p className="muted">
-        来源是此 Electron 执行设备上的外部正式五文件包，不是主 Server 目录或 AppImage 内的单个程序。仅支持 Linux
-        x64；不安装 Node、Codex、Claude 或账号登录。
+        来源是此 Electron 执行设备上的外部正式包，不是主 Server 目录或 AppImage 内的单个程序。仅支持 Linux x64；不安装
+        Node、Codex、Claude 或账号登录。
       </p>
       <Button
         htmlType="button"
@@ -57,7 +57,7 @@ export function IndependentServerPanel({ client, active }: { client: Independent
         <>
           <p role="status">
             {state.detection.platform} / {state.detection.architecture} ·{" "}
-            {state.detection.supported ? "支持五文件复制与独立服务管理" : "此平台暂不支持安装与启停"}
+            {state.detection.supported ? "支持安装包文件复制与独立服务管理" : "此平台暂不支持安装与启停"}
           </p>
           <details>
             <summary>PATH 检测结果（只检查文件，不执行）</summary>
@@ -77,7 +77,7 @@ export function IndependentServerPanel({ client, active }: { client: Independent
       <section aria-labelledby={`${prefix}-copy`}>
         <h3 id={`${prefix}-copy`}>复制正式包</h3>
         <Button htmlType="button" disabled={locked || !state.detection?.supported} onClick={() => void client.choose()}>
-          选择本机正式五文件包
+          选择本机正式包
         </Button>
         {state.selection && (
           <>
@@ -104,7 +104,7 @@ export function IndependentServerPanel({ client, active }: { client: Independent
               新目标：<code>{state.preview.directory}</code>
             </p>
             <p>
-              只复制原始五文件并保留声明，已有目标不覆盖。失败或回执未知时保留目录待核对，不会删除、自动重放或自动启动。
+              只复制原始文件并保留声明，已有目标不覆盖。失败或回执未知时保留目录待核对，不会删除、自动重放或自动启动。
             </p>
             <Button htmlType="button" disabled={locked || !!state.pendingId} onClick={() => void client.install()}>
               确认复制到新目录

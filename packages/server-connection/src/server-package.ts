@@ -11,6 +11,7 @@ export const serverPackageNames = [
   "SHA256SUMS",
   "manifest.json",
 ] as const;
+const compactNames = ["cwb-server", "SHA256SUMS", "manifest.json"] as const;
 export type ServerPackageName = (typeof serverPackageNames)[number];
 const maximum: Record<ServerPackageName, number> = {
   "cwb-server": 250_000_000,
@@ -29,7 +30,7 @@ const modes: Record<ServerPackageName, number> = {
 const digest = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
-function invalid(message = "Server 五文件包无效或读取期间已变化。", statusCode = 422): never {
+function invalid(message = "Server 安装包无效或读取期间已变化。", statusCode = 422): never {
   throw Object.assign(Error(message), { statusCode });
 }
 interface Identity {
@@ -77,9 +78,9 @@ async function directory(path: string) {
   const info = await lstat(canonical);
   if (!info.isDirectory() || info.mode & 0o022) invalid("包目录不能被组或其他用户写入。");
   const names = (await readdir(canonical)).sort();
-  if (JSON.stringify(names) !== JSON.stringify([...serverPackageNames].sort()))
-    invalid("请选择只含正式五文件的 Server 包目录。");
-  return { canonical, info: identity(info) };
+  const layout: readonly ServerPackageName[] = names.length === compactNames.length ? compactNames : serverPackageNames;
+  if (JSON.stringify(names) !== JSON.stringify([...layout].sort())) invalid("请选择完整的 Server 发行目录。");
+  return { canonical, info: identity(info), layout };
 }
 async function read(
   directory: string,
@@ -169,25 +170,40 @@ export async function validateServerPackage(path: string): Promise<ValidatedServ
       "publication",
       "artifacts",
     ];
+    const compact = source.layout === compactNames;
+    if (compact) {
+      allowed.push("thirdPartyNotices");
+      const notices = object(value) && value.thirdPartyNotices;
+      if (
+        !object(notices) ||
+        Object.keys(notices).sort().join(",") !== "encoding,sha256,text" ||
+        notices.encoding !== "utf-8" ||
+        typeof notices.text !== "string" ||
+        !notices.text ||
+        createHash("sha256").update(notices.text).digest("hex") !== notices.sha256
+      )
+        invalid("Server 包中的第三方声明校验失败。");
+    }
+    const artifactNames = source.layout.slice(0, -1);
     if (
       !object(value) ||
       Object.keys(value).some((key) => !allowed.includes(key)) ||
-      value.formatVersion !== 1 ||
+      value.formatVersion !== (compact ? 2 : 1) ||
       value.product !== "cwb-server" ||
       value.target !== "linux-x64" ||
       value.distribution !== "single-executable" ||
       !digest(value.buildId) ||
       !digest(value.binarySha256) ||
       !Array.isArray(value.artifacts) ||
-      value.artifacts.length !== 4
+      value.artifacts.length !== artifactNames.length
     )
-      invalid("只支持正式 Linux x64 Server 五文件包。");
+      invalid("只支持正式 Linux x64 Server 安装包。");
     const artifacts = new Map<ServerPackageName, { bytes: number; sha256: string }>();
     for (const item of value.artifacts) {
       if (
         !object(item) ||
         Object.keys(item).sort().join(",") !== "bytes,mode,name,sha256" ||
-        !serverPackageNames.slice(0, 4).includes(item.name as ServerPackageName) ||
+        !artifactNames.includes(item.name as ServerPackageName) ||
         artifacts.has(item.name as ServerPackageName) ||
         !Number.isSafeInteger(item.bytes) ||
         (item.bytes as number) <= 0 ||
@@ -198,7 +214,7 @@ export async function validateServerPackage(path: string): Promise<ValidatedServ
       artifacts.set(item.name as ServerPackageName, { bytes: item.bytes as number, sha256: item.sha256 });
     }
     const files: ServerPackageFile[] = [];
-    for (const name of serverPackageNames.slice(0, 4)) {
+    for (const name of artifactNames) {
       const result = await read(source.canonical, name),
         expected = artifacts.get(name);
       if (!expected || result.file.bytes !== expected.bytes || result.file.sha256 !== expected.sha256)
@@ -307,8 +323,7 @@ export async function copyServerPackageToNewDirectory(
     const reserved = await directoryHandle.stat();
     if (!reserved.isDirectory() || reserved.dev !== info.dev || reserved.ino !== info.ino)
       invalid("新安装目录身份未确认。", 503);
-    for (const name of serverPackageNames) {
-      const file = source.files.find((file) => file.name === name)!;
+    for (const file of source.files) {
       const handle = await open(
         `/proc/self/fd/${directoryHandle.fd}/${file.name}`,
         constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
@@ -342,7 +357,7 @@ export async function copyServerPackageToNewDirectory(
       final.ino !== reserved.ino ||
       result.bundleHash !== source.bundleHash
     )
-      invalid("目标五文件尚未确认一致，请保留目录并只读核对。", 503);
+      invalid("目标安装包文件尚未确认一致，请保留目录并只读核对。", 503);
     return result;
   } finally {
     await directoryHandle.close();

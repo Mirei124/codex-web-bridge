@@ -101,7 +101,7 @@ const mapping = {
   },
   enabled = Object.values(mapping).every((key) => process.env[key]);
 test(
-  "public Desktop CLI publishes exactly five consistent files with original notices/source snapshots and no private inputs",
+  "public Desktop CLI publishes exactly three consistent files with original notices/source snapshots and no private inputs",
   { skip: !enabled, timeout: 180000 },
   async () => {
     const directory = await mkdtemp(join(process.env.CWB_TEST_DESKTOP_WORK_PARENT ?? tmpdir(), "cwb-desktop-public-")),
@@ -124,9 +124,7 @@ test(
       assert.equal(reply.sha256, manifest.binarySha256);
       assert.deepEqual((await readdir(output)).sort(), [
         "CWB_Workbench-linux-x64.AppImage",
-        "README.txt",
         "SHA256SUMS",
-        "THIRD_PARTY_NOTICES.txt",
         "manifest.json",
       ]);
       for (const item of manifest.artifacts) {
@@ -143,7 +141,18 @@ test(
             (file) => file.path === "licenses/sources/" + item.name && file.sha256 === item.sha256,
           ),
         );
-      const notices = await readFile(join(output, "THIRD_PARTY_NOTICES.txt"));
+      assert.equal(manifest.formatVersion, 2);
+      const extracted = await mkdtemp(join(directory, "extract-"));
+      const extraction = spawnSync(
+        join(output, "CWB_Workbench-linux-x64.AppImage"),
+        ["--appimage-extract", manifest.notices.combinedFile],
+        { cwd: extracted, encoding: "utf8", timeout: 30_000 },
+      );
+      assert.equal(extraction.status, 0, extraction.stderr);
+      const noticeFile = join(extracted, "squashfs-root", manifest.notices.combinedFile);
+      assert.equal((await fileDigest(noticeFile)).sha256, manifest.notices.combinedSha256);
+      const notices = await readFile(noticeFile);
+      await rm(extracted, { recursive: true });
       assert.ok(notices.includes(Buffer.from("Apache License")));
       assert.ok(notices.includes(Buffer.from("GNU LESSER GENERAL PUBLIC LICENSE")));
       assert.ok(notices.includes(Buffer.from("Chromium")));

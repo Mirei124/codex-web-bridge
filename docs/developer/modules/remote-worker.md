@@ -1,6 +1,6 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-12
 >
 > 对应代码：`apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
@@ -21,3 +21,5 @@
 规格 20、59 的回归入口包括[direct.test.ts](../../../apps/server/src/runtime/remotes/direct.test.ts)、[runtime.test.ts](../../../apps/server/src/runtime/remotes/runtime.test.ts)。
 
 跨层数据使用[公共契约](../../../packages/runtime-core/src/remote-contracts.ts)中的 `RemoteHostInput`、`SshRemoteHost`、`DirectRemoteHost`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/devices)进入。
+
+Server 安装与 SSH 传输接受新版三文件目录和完整的旧版五文件目录。选择时核对格式版本、清单与逐文件摘要，复制后按原目录的文件集合复验。
