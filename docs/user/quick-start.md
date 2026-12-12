@@ -15,6 +15,8 @@ chmod +x CWB_Workbench-linux-x64.AppImage
 ./CWB_Workbench-linux-x64.AppImage
 ```
 
+Linux 版随附的 `manifest.json` 包含第三方许可声明，请与 AppImage 一起保留。
+
 > ⚠️ 待确认：本版已核对本地测试产物，但公开下载地址尚待发布者确认。请向提供测试版的人取得对应安装包及校验文件。
 
 如果 macOS 已阻止启动，而你已独立核实包来自可信提供者且通过校验，可按 Apple 的说明在“系统设置 → 隐私与安全性”中为这个应用选择“仍要打开”，再确认打开。[Apple 的 Gatekeeper 操作说明](https://support.apple.com/zh-cn/102445)

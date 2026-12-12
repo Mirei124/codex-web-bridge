@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { fileDigest } from "./archive.mjs";
+import { verifyManifestNotices } from "../sea/package-notices.mjs";
 import { buildEnvironment } from "../sea/build-tools.mjs";
 const root = fileURLToPath(new URL("../..", import.meta.url)),
   script = join(root, "scripts/package.mjs");
@@ -24,7 +25,9 @@ test("Desktop public plans are read-only; unsupported/mixed/missing inputs rejec
     assert.equal(plan.status, 0);
     assert.equal(JSON.parse(plan.stdout).artifactCreated, false);
     assert.equal(JSON.parse(plan.stdout).distributionPreference, "AppImage");
-    assert.equal(JSON.parse(plan.stdout).runtimeSources.length, 3);
+    assert.equal(JSON.parse(plan.stdout).runtimeSources, undefined);
+    assert.equal(JSON.parse(plan.stdout).runtimeSourceReferences.length, 3);
+    assert.ok(JSON.parse(plan.stdout).runtimeSourceReferences.every((entry) => entry.bundled === false));
     const macPlan = command(["--target", "darwin-arm64", "--plan"]);
     assert.equal(macPlan.status, 0);
     const mac = JSON.parse(macPlan.stdout);
@@ -97,11 +100,10 @@ const mapping = {
     "--browser": "CWB_TEST_DESKTOP_BROWSER",
     "--appimagetool": "CWB_TEST_APPIMAGETOOL",
     "--runtime": "CWB_TEST_APPIMAGE_RUNTIME",
-    "--runtime-sources": "CWB_TEST_RUNTIME_SOURCES",
   },
   enabled = Object.values(mapping).every((key) => process.env[key]);
 test(
-  "public Desktop CLI publishes exactly three consistent files with original notices/source snapshots and no private inputs",
+  "public Desktop CLI publishes exactly three consistent files with external notices, compact locales and no private inputs",
   { skip: !enabled, timeout: 180000 },
   async () => {
     const directory = await mkdtemp(join(process.env.CWB_TEST_DESKTOP_WORK_PARENT ?? tmpdir(), "cwb-desktop-public-")),
@@ -112,6 +114,8 @@ test(
         "--target",
         "linux-x64",
         ...Object.entries(mapping).flatMap(([flag, key]) => [flag, process.env[key]]),
+        "--runtime-sources",
+        join(directory, "unused-legacy-source-directory"),
         "--output-dir",
         output,
       ];
@@ -135,23 +139,25 @@ test(
         await rejectPrivateStrings(file, [canary, directory, root.slice(0, -1)]);
       }
       assert.equal(manifest.notices.sourceSnapshots.length, 3);
-      for (const item of manifest.notices.sourceSnapshots)
-        assert.ok(
-          manifest.appDirFiles.some(
-            (file) => file.path === "licenses/sources/" + item.name && file.sha256 === item.sha256,
-          ),
-        );
+      assert.ok(manifest.notices.sourceSnapshots.every((entry) => entry.bundled === false));
       assert.equal(manifest.formatVersion, 2);
+      assert.equal(manifest.notices.combinedField, "thirdPartyNotices.text");
+      assert.equal(manifest.notices.combinedFile, undefined);
+      const notices = verifyManifestNotices(manifest.thirdPartyNotices, manifest.notices.combinedSha256);
+      assert.equal(notices.length, manifest.notices.combinedBytes);
       const extracted = await mkdtemp(join(directory, "extract-"));
-      const extraction = spawnSync(
-        join(output, "CWB_Workbench-linux-x64.AppImage"),
-        ["--appimage-extract", manifest.notices.combinedFile],
-        { cwd: extracted, encoding: "utf8", timeout: 30_000 },
-      );
+      const extraction = spawnSync(join(output, "CWB_Workbench-linux-x64.AppImage"), ["--appimage-extract"], {
+        cwd: extracted,
+        encoding: "utf8",
+        timeout: 30_000,
+      });
       assert.equal(extraction.status, 0, extraction.stderr);
-      const noticeFile = join(extracted, "squashfs-root", manifest.notices.combinedFile);
-      assert.equal((await fileDigest(noticeFile)).sha256, manifest.notices.combinedSha256);
-      const notices = await readFile(noticeFile);
+      const appDir = join(extracted, "squashfs-root");
+      const entries = await readdir(appDir);
+      for (const unwanted of ["licenses", "LICENSE", "LICENSES.chromium.html", "THIRD_PARTY_NOTICES.txt"]) {
+        assert.ok(!entries.includes(unwanted), unwanted);
+      }
+      assert.deepEqual((await readdir(join(appDir, "locales"))).sort(), ["en-US.pak", "zh-CN.pak", "zh-TW.pak"]);
       await rm(extracted, { recursive: true });
       assert.ok(notices.includes(Buffer.from("Apache License")));
       assert.ok(notices.includes(Buffer.from("GNU LESSER GENERAL PUBLIC LICENSE")));

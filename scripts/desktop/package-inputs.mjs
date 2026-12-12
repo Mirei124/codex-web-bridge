@@ -6,7 +6,6 @@ import { fileDigest } from "./archive.mjs";
 
 const nodeBases = JSON.parse(await readFile(new URL("../sea/reviewed-bases.json", import.meta.url), "utf8"));
 const desktopAssets = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"));
-const { sourceSnapshots } = JSON.parse(await readFile(new URL("./notices.json", import.meta.url), "utf8"));
 
 export async function realDirectory(path, mode) {
   let info;
@@ -147,10 +146,6 @@ export async function reviewedDesktopInputs(cache, platform) {
     ),
   ];
   if (platform === "linux-x64") {
-    const sources = await privateCache(join(cache, "runtime-sources"));
-    for (const { name, url, bytes, sha256 } of sourceSnapshots) {
-      await archiveInput(sources, name, url, { expectedSha256: sha256, bytes, maximum: bytes });
-    }
     inputs.push(
       "--appimagetool",
       await archiveInput(cache, `appimagetool-${appimagetool.version}.AppImage`, appimagetool.url, {
@@ -162,8 +157,6 @@ export async function reviewedDesktopInputs(cache, platform) {
         expectedSha256: runtime.sha256,
         maximum: 10_000_000,
       }),
-      "--runtime-sources",
-      sources,
     );
   }
   return inputs;

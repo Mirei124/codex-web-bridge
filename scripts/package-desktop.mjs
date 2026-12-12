@@ -2,11 +2,11 @@ import { readFile, writeFile, chmod, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { packageDmg } from "./desktop/package-dmg.mjs";
 import { buildAppImage } from "./desktop/build-appimage.mjs";
-import { prepareDesktopNotices, validateRuntimeSources } from "./desktop/notices.mjs";
+import { runtimeSourceReferences } from "./desktop/notices.mjs";
 import { fileDigest } from "./desktop/archive.mjs";
 import { packageDestination, publishPackage } from "./sea/publication.mjs";
 export const desktopPackageHelp =
-  "Usage: pnpm package:desktop --target linux-x64 --electron ABS_OFFICIAL_ZIP --server-package ABS_REVIEWED_SERVER_DIRECTORY --browser ABS_NATIVE_HELPER --appimagetool ABS_FIXED_TOOL --runtime ABS_FIXED_RUNTIME --runtime-sources ABS_SOURCE_DIRECTORY --output-dir ABS_NEW_DIRECTORY\nUse --plan for hashes/URLs. Runtime sources directory must contain runtime-20251108-source.tar.gz, fuse-3.15.0.tar.xz and squashfuse-0.5.2.tar.gz. All inputs are local and reviewed; no download, update, installer or external publication.";
+  "Usage: pnpm package:desktop --target linux-x64 --electron ABS_OFFICIAL_ZIP --server-package ABS_REVIEWED_SERVER_DIRECTORY --browser ABS_NATIVE_HELPER --appimagetool ABS_FIXED_TOOL --runtime ABS_FIXED_RUNTIME --output-dir ABS_NEW_DIRECTORY\nUse --plan for hashes/URLs. Legacy --runtime-sources ABS_SOURCE_DIRECTORY is accepted and unused. All inputs are local and reviewed; no download, update, installer or external publication.";
 const macPackageHelp =
   "Usage: pnpm package:desktop --target darwin-arm64 --electron ABS_OFFICIAL_ZIP --server-package ABS_REVIEWED_SERVER_DIRECTORY --browser ABS_NATIVE_HELPER --output-dir ABS_NEW_DIRECTORY";
 export async function packageDesktop(args, { sameBuildServer } = {}) {
@@ -74,8 +74,7 @@ export async function packageDesktop(args, { sameBuildServer } = {}) {
           ],
           ...(target === "linux-x64"
             ? {
-                runtimeSources: JSON.parse(await readFile(new URL("./desktop/notices.json", import.meta.url), "utf8"))
-                  .sourceSnapshots,
+                runtimeSourceReferences,
               }
             : { signing: "ad-hoc .app; unsigned DMG; no notarization" }),
           publication: "exclusive new directory; per-file no-clobber; manifest last",
@@ -87,22 +86,10 @@ export async function packageDesktop(args, { sameBuildServer } = {}) {
     return;
   }
   if (target === "darwin-arm64") return packageDmg(values, sameBuildServer);
-  const required = [
-    "--electron",
-    "--server-package",
-    "--browser",
-    "--appimagetool",
-    "--runtime",
-    "--runtime-sources",
-    "--output-dir",
-  ];
-  if (
-    values.size !== 8 ||
-    required.some((key) => !isAbsolute(values.get(key) ?? "") || /[\0\r\n]/.test(values.get(key)))
-  )
+  const required = ["--electron", "--server-package", "--browser", "--appimagetool", "--runtime", "--output-dir"];
+  if (required.some((key) => !isAbsolute(values.get(key) ?? "") || /[\0\r\n]/.test(values.get(key))))
     throw Error(desktopPackageHelp);
   const { output, parent } = await packageDestination(values.get("--output-dir"));
-  await validateRuntimeSources(values.get("--runtime-sources"));
   let build;
   let result;
   try {
@@ -114,7 +101,6 @@ export async function packageDesktop(args, { sameBuildServer } = {}) {
       appimagetool: values.get("--appimagetool"),
       runtime: values.get("--runtime"),
       workParent: parent,
-      prepareNotices: (context) => prepareDesktopNotices(context, values.get("--runtime-sources")),
     });
     const files = [];
     const artifact = async (name, bytes, mode = 0o644) => {
@@ -149,6 +135,7 @@ export async function packageDesktop(args, { sameBuildServer } = {}) {
       elfAudits: build.report.elfAudits,
       buildSettings: build.report.buildSettings,
       notices: build.report.notices,
+      thirdPartyNotices: build.report.thirdPartyNotices,
       automaticChecks: {
         reviewedInputs: true,
         safeArchiveExtraction: true,
@@ -171,7 +158,10 @@ export async function packageDesktop(args, { sameBuildServer } = {}) {
       artifacts: [binary, sums],
     };
     const manifestSource = join(build.work, "manifest.json");
-    await writeFile(manifestSource, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 0o644 });
+    const manifestText = JSON.stringify(manifest, null, 2) + "\n";
+    if (Buffer.byteLength(manifestText) > 64_000_000)
+      throw Error("Linux Desktop release manifest exceeds its size limit");
+    await writeFile(manifestSource, manifestText, { flag: "wx", mode: 0o644 });
     await chmod(manifestSource, 0o644);
     files.push({ name: "manifest.json", source: manifestSource });
     await publishPackage(output, files);

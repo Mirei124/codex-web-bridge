@@ -139,5 +139,5 @@
       "sha256": "db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3"
     }
   ],
-  "sourcePolicy": "Upstream source snapshots and reference notices; not a claim of a complete relinking kit or inferred prebuilt component versions."
+  "sourcePolicy": "Upstream source snapshot references only; no source archives are bundled and reference notices do not identify prebuilt component versions."
 }

@@ -16,15 +16,13 @@ pnpm package:desktop --target linux-x64 \
   --browser /absolute/native-agent-browser-linux-x64 \
   --appimagetool /absolute/appimagetool-1.9.1-x86_64.AppImage \
   --runtime /absolute/runtime-20251108-x86_64 \
-  --runtime-sources /absolute/runtime-source-inputs \
   --output-dir /absolute/new-desktop-package
 ```
 
 `--plan` lists the fixed input hashes and upstream URLs without building. All inputs
-are local; no download, installer or external release is performed. The source
-input directory must contain the named required snapshots:
-`runtime-20251108-source.tar.gz`, `fuse-3.15.0.tar.xz` and
-`squashfuse-0.5.2.tar.gz` (unrelated additional files are not read). The Server
+are local for this explicit command. The Linux build no longer downloads, requires
+or embeds the runtime, libfuse or squashfuse source archives. Legacy scripts may
+still pass `--runtime-sources`. The directory is ignored. The Server
 package supplies the reviewed binary plus its original manifest with embedded notices.
 An existing output directory, file or symlink is always rejected.
 
@@ -52,14 +50,17 @@ replacement; the manifest is the last completion marker. Failed publication roll
 back only owned inodes, preserving foreign concurrent content. This is per-file
 no-clobber publication rather than a group-atomic rename.
 
-The image includes complete original Electron/Chromium, Server Node/SQLite/SDK,
-main/preload/UI and helper/axe declarations. Runtime MIT and its other original
-component/reference notices are retained separately; the whole runtime is not
-relabelled MIT. Supplemental musl/zstd/zlib/mimalloc reference versions are not
-asserted as the prebuilt runtime's actual versions. Three upstream source snapshots
-are inside `licenses/sources` with hashes and URLs, without claiming a complete
-relinking kit or supplying a legal interpretation. Small declarations are preserved
-verbatim in the source tree; the image carries the combined text.
+Distribute the Linux image together with its matching `manifest.json`. The manifest
+field `thirdPartyNotices.text` contains the original Electron/Chromium, Server, main/preload/UI, helper/axe and
+AppImage runtime notices. The image omits the separate license files, their
+duplicates and the source archives. Only `en-US.pak`, `zh-CN.pak` and `zh-TW.pak`
+are included in the Linux Electron locale directory.
+
+The [source metadata](../../../scripts/desktop/notices.json) records upstream URLs
+and hashes. Supplemental musl/zstd/zlib/mimalloc versions identify reference
+notices only. Before public distribution, verify the statically linked runtime's
+source and relinking requirements and arrange access to the corresponding materials.
+The metadata alone does not establish compliance.
 
 Run the image directly, or use `--appimage-extract-and-run` if FUSE is unavailable.
 Default Chromium sandboxing remains enabled. Exit explicitly and confirm owned
@@ -141,7 +142,7 @@ The function returns a private technical image/report and supports a private
 bundle and image rather than a small tmpfs. Failed builds remove only their newly
 created work. This internal function does not itself publish a formal package or claim full
 OS/FUSE/browser verification. The public entry above adds complete original
-notices/source snapshots and the three-file publisher.
+notices in the external manifest and publishes the three release files.
 
 ## macOS arm64 DMG
 

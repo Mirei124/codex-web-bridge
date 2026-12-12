@@ -17,6 +17,7 @@ import { join, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkedCopy, runBuild, buildEnvironment, buildTool, elfRequirements } from "../sea/build-tools.mjs";
 import { buildDesktopResources } from "./build-resources.mjs";
+import { prepareDesktopNotices } from "./notices.mjs";
 import { copyServerPackageNotices } from "./server-package.mjs";
 import { fileDigest, inspectZip, auditExtractedZip } from "./archive.mjs";
 const pinned = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"))["linux-x64"];
@@ -77,6 +78,20 @@ async function desktopElfAudits(appDir, files) {
   }
   return result;
 }
+const appImageLocales = new Set(["en-US.pak", "zh-CN.pak", "zh-TW.pak"]);
+
+export async function pruneAppImage(appDir) {
+  const directory = join(appDir, "locales");
+  const locales = await readdir(directory);
+  if ([...appImageLocales].some((locale) => !locales.includes(locale)))
+    throw Error("Reviewed Electron archive does not contain all required Linux locales");
+  for (const file of locales) {
+    if (!appImageLocales.has(file)) await rm(join(directory, file));
+  }
+  await rm(join(appDir, "LICENSE"));
+  await rm(join(appDir, "LICENSES.chromium.html"));
+}
+
 /** Reviewed technical AppImage assembly. Public publication is a separate caller. */
 export async function buildAppImage({
   electron,
@@ -86,7 +101,6 @@ export async function buildAppImage({
   appimagetool,
   runtime,
   workParent,
-  prepareNotices,
 } = {}) {
   const reviewed = sameBuildServer ? { ...pinned, server: sameBuildServer } : pinned;
   if (
@@ -144,15 +158,14 @@ export async function buildAppImage({
     await writeFile(join(appDir, "cwb-workbench.desktop"), desktop, { mode: 0o644, flag: "wx" });
     await writeFile(join(appDir, "cwb-workbench.svg"), icon, { mode: 0o644, flag: "wx" });
     await copyFile(join(appDir, "cwb-workbench.svg"), join(appDir, ".DirIcon"));
-    const noticeData = prepareNotices
-      ? await prepareNotices({
-          work,
-          appDir,
-          resources: resources.report,
-          serverManifestPath: manifestPath,
-          serverNoticesPath: noticesPath,
-        })
-      : undefined;
+    const { thirdPartyNotices, ...notices } = await prepareDesktopNotices({
+      work,
+      appDir,
+      resources: resources.report,
+      serverManifestPath: manifestPath,
+      serverNoticesPath: noticesPath,
+    });
+    await pruneAppImage(appDir);
     await rm(resources.work, { recursive: true, force: true });
     const files = await inventory(appDir),
       elfAudits = await desktopElfAudits(appDir, files);
@@ -233,7 +246,8 @@ export async function buildAppImage({
           explicitRuntime: true,
           defaultSandbox: true,
         },
-        ...(noticeData ? { notices: noticeData } : {}),
+        notices,
+        thirdPartyNotices,
       };
     await writeFile(join(work, "report.json"), JSON.stringify(report, null, 2), { mode: 0o600 });
     return { work, appDir, image, report };
