@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { open, lstat, readdir, chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-export async function fileDigest(path, { maximum = 600_000_000, expectedSha256 } = {}) {
+export async function fileDigest(path, { maximum = 600_000_000, expectedSha256, expectedSha512 } = {}) {
   const before = await lstat(path);
   if (!before.isFile() || before.isSymbolicLink() || before.size > maximum)
     throw Error("Invalid bounded package input");
@@ -19,6 +19,7 @@ export async function fileDigest(path, { maximum = 600_000_000, expectedSha256 }
       start.ctimeMs !== before.ctimeMs
     )
       throw Error("Package input changed");
+    const sha512 = expectedSha512 && createHash("sha512");
     const hash = createHash("sha256"),
       bytes = Buffer.alloc(1_048_576);
     let size = 0;
@@ -28,6 +29,7 @@ export async function fileDigest(path, { maximum = 600_000_000, expectedSha256 }
       size += bytesRead;
       if (size > start.size) throw Error("Package input grew");
       hash.update(bytes.subarray(0, bytesRead));
+      sha512 && sha512.update(bytes.subarray(0, bytesRead));
     }
     const end = await fd.stat(),
       current = await lstat(path);
@@ -43,6 +45,8 @@ export async function fileDigest(path, { maximum = 600_000_000, expectedSha256 }
       throw Error("Package input changed");
     const sha256 = hash.digest("hex");
     if (expectedSha256 && sha256 !== expectedSha256) throw Error("Package input does not match its reviewed hash");
+    if (sha512 && sha512.digest("base64") !== expectedSha512)
+      throw Error("Package input does not match its reviewed hash");
     return { size, sha256 };
   } finally {
     await fd.close();

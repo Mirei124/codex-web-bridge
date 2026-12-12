@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { checkedCopy, runBuild, buildEnvironment, buildTool, elfRequirements } from "../sea/build-tools.mjs";
 import { buildDesktopResources } from "./build-resources.mjs";
 import { fileDigest, inspectZip, auditExtractedZip } from "./archive.mjs";
-const reviewed = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"))["linux-x64"];
+const pinned = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"))["linux-x64"];
 export const appRun =
   '#!/bin/sh\nset -eu\ncase "$0" in */*) location=${0%/*} ;; *) location=. ;; esac\nlocation=$(CDPATH= cd -P -- "$location" && pwd -P) || exit 1\nexec "$location/cwb-workbench" "$@"\n';
 const desktop =
@@ -80,12 +80,14 @@ async function desktopElfAudits(appDir, files) {
 export async function buildAppImage({
   electron,
   serverPackage,
+  sameBuildServer,
   browser,
   appimagetool,
   runtime,
   workParent,
   prepareNotices,
 } = {}) {
+  const reviewed = sameBuildServer ? { ...pinned, server: sameBuildServer } : pinned;
   if (
     process.platform !== "linux" ||
     process.arch !== "x64" ||
@@ -136,6 +138,7 @@ export async function buildAppImage({
       throw Error("Server package identity does not match the reviewed release");
     const resources = await buildDesktopResources({
       server: join(serverPackage, "cwb-server"),
+      sameBuildServer,
       browser,
       workParent: work,
     });

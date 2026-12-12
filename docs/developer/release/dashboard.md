@@ -1,5 +1,7 @@
 # Dashboard single-executable packages
 
+Quick build on the native host: `pnpm package:dashboard --platform linux-x64` (Linux) or `pnpm package:dashboard --platform mac-arm64` (Apple silicon). See the [platform build guide](README.md) for automatic input preparation and the two-platform workflow. The explicit-input path is documented below.
+
 `package:dashboard` creates a native Linux x64 or macOS arm64 single executable containing the reviewed
 Node 24.22.3 runtime, authenticated gateway and complete shared Dashboard WebUI.
 It needs no system Node, repository, runtime node_modules or UI extraction directory.

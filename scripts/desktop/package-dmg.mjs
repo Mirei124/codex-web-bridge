@@ -22,8 +22,8 @@ async function digest(path) {
   return { bytes, sha256: hash.digest("hex") };
 }
 
-export async function packageDmg(values) {
-  const reviewed = reviews[target];
+export async function packageDmg(values, sameBuildServer) {
+  const reviewed = sameBuildServer ? { ...reviews[target], server: sameBuildServer } : reviews[target];
   const electron = values.get("--electron"),
     serverPackage = values.get("--server-package"),
     browser = values.get("--browser");
@@ -58,6 +58,7 @@ export async function packageDmg(values) {
       throw Error("Server package identity does not match the reviewed macOS release");
     const resources = await buildDesktopResources({
       server: join(serverPackage, "cwb-server"),
+      sameBuildServer,
       browser,
       workParent: work,
       target,

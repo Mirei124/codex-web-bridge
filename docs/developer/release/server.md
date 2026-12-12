@@ -1,5 +1,7 @@
 # Server single-executable packages
 
+Quick build on the native host: `pnpm package:server --platform linux-x64` (Linux) or `pnpm package:server --platform mac-arm64` (Apple silicon). See the [platform build guide](README.md) for automatic input preparation and the two-platform workflow. The explicit-input path is documented below.
+
 The formal source packaging command supports native **Linux x64** and
 **macOS arm64**. It includes the reviewed Node runtime, SQLite and server SDK
 dependencies. Codex/Claude CLIs and their login remain user-provided.

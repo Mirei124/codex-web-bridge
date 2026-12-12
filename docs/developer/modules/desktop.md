@@ -1,6 +1,6 @@
 # 桌面窗口与工作台
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-12
 >
 > 对应代码：`apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
 >
@@ -19,3 +19,5 @@
 主要实现及注册入口按调用职责分别见[main.ts](../../../apps/desktop/src/main.ts)、[preload.ts](../../../apps/desktop/src/preload.ts)。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 01、23、47 的回归入口包括[quit-controller.test.ts](../../../apps/desktop/src/quit-controller.test.ts)、[workbench-window.test.ts](../../../apps/desktop/src/workbench-window.test.ts)。
+
+发行入口 `pnpm package:desktop` 默认构建本机平台，可使用 `--platform` 明确选择构建目标。构建缓存、双平台工作流和显式输入的边界见[发布指南](../release/README.md)。

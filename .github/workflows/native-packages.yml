@@ -1,0 +1,64 @@
+name: Build native workbench packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Optional expected commit from the packaging CLI
+        required: false
+        type: string
+      component:
+        description: Package to build for both platforms
+        type: choice
+        options: [desktop, server, dashboard]
+        default: desktop
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            platform: linux-x64
+            arch: x64
+          - runner: macos-15
+            platform: mac-arm64
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      COMPONENT: ${{ inputs.component }}
+      PLATFORM: ${{ matrix.platform }}
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify selected revision
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          if [ -n "$EXPECTED_SHA" ]; then test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"; fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24.22.3"
+          architecture: ${{ matrix.arch }}
+          package-manager-cache: false
+      - name: Install dependencies
+        run: |
+          npm install --global pnpm@11.3.0
+          pnpm install --frozen-lockfile
+      - name: Build package on its native OS
+        run: pnpm "package:$COMPONENT" --platform "$PLATFORM" --output-dir "$RUNNER_TEMP/cwb-package"
+      - name: Preserve executable permissions and package sidecars
+        run: tar -czf "$RUNNER_TEMP/$COMPONENT-$PLATFORM.tar.gz" -C "$RUNNER_TEMP/cwb-package" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ inputs.component }}-${{ matrix.platform }}
+          path: ${{ runner.temp }}/${{ inputs.component }}-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error

@@ -68,7 +68,7 @@ contains the named upstream source snapshots. Supplemental runtime notices label
 reference versions, not asserted prebuilt versions; no legal interpretation or claim
 of a complete relinking kit is supplied. See manifest provenance for exact hashes.
 `;
-export async function packageDesktop(args) {
+export async function packageDesktop(args, { sameBuildServer } = {}) {
   if (args.length === 1 && args[0] === "--help") {
     console.info(desktopPackageHelp);
     return;
@@ -145,7 +145,7 @@ export async function packageDesktop(args) {
     );
     return;
   }
-  if (target === "darwin-arm64") return packageDmg(values);
+  if (target === "darwin-arm64") return packageDmg(values, sameBuildServer);
   const required = [
     "--electron",
     "--server-package",
@@ -168,6 +168,7 @@ export async function packageDesktop(args) {
     build = await buildAppImage({
       electron: values.get("--electron"),
       serverPackage: values.get("--server-package"),
+      sameBuildServer,
       browser: values.get("--browser"),
       appimagetool: values.get("--appimagetool"),
       runtime: values.get("--runtime"),

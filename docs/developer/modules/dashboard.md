@@ -1,6 +1,6 @@
 # 浏览器工作台网关
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-12
 >
 > 对应代码：`apps/dashboard/src/gateway.ts`, `apps/dashboard/src/options.ts`
 >
@@ -19,3 +19,5 @@
 主要实现及注册入口按调用职责分别见[gateway.ts](../../../apps/dashboard/src/gateway.ts)、[options.ts](../../../apps/dashboard/src/options.ts)。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 01、47 的回归入口包括[gateway.test.ts](../../../apps/dashboard/src/gateway.test.ts)、[events.test.ts](../../../apps/dashboard/src/events.test.ts)。
+
+发行入口 `pnpm package:dashboard` 默认构建本机平台，可使用 `--platform` 明确选择构建目标。构建缓存、双平台工作流和显式输入的边界见[发布指南](../release/README.md)。

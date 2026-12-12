@@ -38,6 +38,8 @@ CWB_ELECTRON_EXECUTABLE=/usr/bin/electron pnpm desktop:dev
 
 ## 交付构建
 
+日常构建使用 `pnpm package:desktop`、`pnpm package:server` 或 `pnpm package:dashboard`。可用 `--platform linux-x64` 或 `--platform mac-arm64` 明确指定本机目标；跨平台矩阵及下载缓存见[发布指南](release/README.md)。以下为显式指定输入的模式。
+
 ```sh
 pnpm package:server --target linux-x64 \
   --node /absolute/path/to/reviewed-node24 \

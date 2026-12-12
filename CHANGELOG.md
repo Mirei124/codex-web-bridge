@@ -7,6 +7,8 @@ follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Build Desktop, Server or Dashboard on Linux x64 and Apple silicon with a single platform option; dispatch both native builds from one command.
+
 - Added `pnpm docs:check` to validate internal documentation links and module metadata.
 
 ### Changed

@@ -54,3 +54,5 @@ chmod +x CWB_Workbench-linux-x64.AppImage
 ## 参与开发
 
 从源码运行、修改模块及验证改动的入口见[开发者指南](docs/developer/README.md)。版本变化见[更新日志](CHANGELOG.md)。
+
+在 Linux x64 或 Apple 芯片 Mac 从源码构建安装包，安装项目依赖后运行 `pnpm package:desktop`。独立服务和浏览器工作台分别运行 `pnpm package:server` 和 `pnpm package:dashboard`。[按平台构建](docs/developer/release/README.md#按平台构建)

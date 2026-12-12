@@ -66,7 +66,7 @@ const macReadme = runtimeReadme
     "This package is ad-hoc signed for local validation. It has no Developer ID signature or notarization",
   );
 
-export async function packageServer(args) {
+export async function packageServer(args, { quiet = false } = {}) {
   if (args.length === 1 && args[0] === "--help") {
     console.info(serverPackageHelp);
     return;
@@ -213,5 +213,5 @@ export async function packageServer(args) {
   } finally {
     if (build) await rm(build.work, { recursive: true, force: true });
   }
-  console.info(JSON.stringify(result, null, 2));
+  if (!quiet) console.info(JSON.stringify(result, null, 2));
 }

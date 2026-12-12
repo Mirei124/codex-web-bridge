@@ -1,6 +1,6 @@
 # 执行与持久化
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-12
 >
 > 对应代码：`apps/server/src/runtime/service.ts`, `apps/server/src/runtime/execution-runner.ts`
 >
@@ -21,3 +21,5 @@ Server 负责持久化和执行，SQLite 记录会话、执行及各功能回执
 规格 08–12、43 的回归入口包括[service.test.ts](../../../apps/server/src/runtime/service.test.ts)、[shutdown.test.ts](../../../apps/server/src/runtime/shutdown.test.ts)。
 
 跨层数据使用[公共契约](../../../packages/runtime-core/src/contracts.ts)中的 `EngineCapabilities`、`Agent`、`AgentDocumentField`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/traces)进入。
+
+发行入口 `pnpm package:server` 默认构建本机平台，可使用 `--platform` 明确选择构建目标。构建缓存、双平台工作流和显式输入的边界见[发布指南](../release/README.md)。

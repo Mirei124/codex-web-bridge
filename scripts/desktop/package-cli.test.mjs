@@ -33,7 +33,6 @@ test("Desktop public plans are read-only; unsupported/mixed/missing inputs rejec
     assert.match(mac.signing, /ad-hoc/);
     assert.equal(mac.runtimeSources, undefined);
     for (const args of [
-      [],
       ["--target", "darwin-arm64"],
       ["--target", "linux-x64", "--unknown", "x"],
       ["--plan", "--electron", "/missing"],

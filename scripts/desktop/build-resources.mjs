@@ -12,8 +12,15 @@ const root = fileURLToPath(new URL("../..", import.meta.url)),
   hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const reviewedAssets = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"));
 /** Private resources/app technical build. Electron/AppImage assembly belongs to a later checkpoint. */
-export async function buildDesktopResources({ server, browser, workParent, target = "linux-x64" } = {}) {
-  const reviewed = reviewedAssets[target];
+export async function buildDesktopResources({
+  server,
+  browser,
+  workParent,
+  target = "linux-x64",
+  sameBuildServer,
+} = {}) {
+  const pinned = reviewedAssets[target];
+  const reviewed = pinned && sameBuildServer ? { ...pinned, server: sameBuildServer } : pinned;
   const mac = target === "darwin-arm64";
   if (
     !reviewed ||

@@ -1,5 +1,7 @@
 # Electron delivery boundary
 
+Quick build on the native host: `pnpm package:desktop --platform linux-x64` (Linux) or `pnpm package:desktop --platform mac-arm64` (Apple silicon). See the [platform build guide](README.md) for automatic input preparation and the two-platform workflow. The explicit-input path is documented below.
+
 The Linux x64 target is AppImage for Debian 12+/Ubuntu 22.04+. macOS uses a
 native arm64 DMG. The product includes Electron 45.2.3, the reviewed standalone
 Server (Node/SQLite/server SDK) and native agent-browser 0.38.2. Codex/Claude CLIs
