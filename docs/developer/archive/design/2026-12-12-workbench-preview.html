@@ -873,6 +873,9 @@
       .engine-list .row small {
         white-space: normal;
       }
+      #profile-actions {
+        margin-bottom: 16px;
+      }
       .engine-detail h3 {
         margin: 0 0 12px;
         overflow-wrap: anywhere;
@@ -885,8 +888,59 @@
       .engine-detail .config-row {
         grid-template-columns: minmax(70px, 1fr) minmax(0, 2fr);
       }
-      #engine-editor {
-        margin-top: 16px;
+      .profile-fields {
+        margin: 12px 0;
+      }
+      .profile-heading {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .profile-heading h3,
+      .profile-heading p {
+        margin: 0 0 8px;
+      }
+      .profile-fields .config-row {
+        padding-block: 7px;
+      }
+      #editor-source,
+      #editor-address-note {
+        margin: 4px 0;
+        color: var(--muted);
+      }
+      .profile-fields dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .profile-status {
+        width: fit-content;
+        padding: 1px 6px;
+        border-radius: 4px;
+        color: #495765;
+        background: #e9edf1;
+      }
+      .profile-status[data-state="ready"] {
+        color: #236444;
+        background: #e3f1e7;
+      }
+      .profile-status[data-state="expired"] {
+        color: #805115;
+        background: #f8edd6;
+      }
+      .profile-status[data-state="invalid"] {
+        color: #9b3535;
+        background: #fae8e5;
+      }
+      .engine-editor-body {
+        max-height: clamp(150px, calc(100dvh - 345px), 600px);
+        overflow: auto;
+        padding: 10px 4px 4px;
+      }
+      .engine-editor-foot {
+        justify-content: flex-end;
+        border-top: 1px solid var(--line);
+        padding-block: 10px;
       }
       @media (max-width: 740px) {
         .engine-layout {
@@ -1473,50 +1527,66 @@
                 返回创建 Agent
               </button>
               <h2 id="engines-title">引擎配置</h2>
-              <p>管理本机的 Codex 与 Claude 配置。</p>
-              <div class="engine-controls">
-                <button class="primary" type="button" data-action="add-profile">新建配置</button>
-                <button class="quiet" type="button" data-action="import-profile">导入示例配置</button>
-              </div>
+              <p>管理本机的 Codex 与 Claude 配置。以下为离线模拟，无需文件或密钥。</p>
               <div class="engine-layout">
                 <nav class="engine-list" aria-label="引擎配置列表" id="profile-list"></nav>
                 <div class="engine-detail">
+                  <div class="engine-controls" id="profile-actions">
+                    <button class="primary" type="button" data-action="add-profile">新建配置</button>
+                    <button class="quiet" type="button" data-action="import-profile">导入示例配置</button>
+                  </div>
                   <div id="profile-detail">
-                    <h3 id="profile-title"></h3>
-                    <p id="profile-summary"></p>
+                    <div class="profile-heading">
+                      <h3 id="profile-title"></h3>
+                      <p class="profile-status" id="profile-summary"></p>
+                    </div>
                     <div class="engine-controls">
                       <button class="quiet" type="button" data-action="edit-profile">编辑</button>
                       <button class="quiet" type="button" data-action="reimport-profile">重新导入</button>
                       <button class="quiet" type="button" data-action="delete-profile">删除</button>
+                      <button class="quiet" type="button" data-action="test-profile">测试连接</button>
                     </div>
+                    <p id="profile-test-result" role="status" hidden></p>
+                    <dl id="profile-fields" class="profile-fields"></dl>
                   </div>
                   <p id="profile-empty" hidden>暂无配置，请在上方新建或导入。</p>
                   <form id="engine-editor" hidden>
-                    <h3 id="editor-title">新建配置</h3>
-                    <div class="config-row">
-                      <label for="editor-engine">执行引擎</label
-                      ><select id="editor-engine">
-                        <option>Codex</option>
-                        <option>Claude</option>
-                      </select>
+                    <div class="engine-editor-body">
+                      <h3 id="editor-title">新建配置</h3>
+                      <p id="editor-source" hidden></p>
+                      <div class="config-row">
+                        <label for="editor-engine">执行引擎</label
+                        ><select id="editor-engine">
+                          <option>Codex</option>
+                          <option>Claude</option>
+                        </select>
+                      </div>
+                      <div class="config-row">
+                        <label for="editor-name">配置名称</label><input id="editor-name" required />
+                      </div>
+                      <div class="config-row">
+                        <label for="editor-model">模型</label><input id="editor-model" required />
+                      </div>
+                      <div class="config-row" id="editor-effort-row">
+                        <label for="editor-effort">推理等级</label>
+                        <select id="editor-effort"></select>
+                      </div>
+                      <div class="config-row">
+                        <label for="editor-address">服务地址</label>
+                        <div>
+                          <input id="editor-address" aria-describedby="editor-address-note" required />
+                          <small id="editor-address-note" hidden>ChatGPT 登录使用官方固定地址。</small>
+                        </div>
+                      </div>
+                      <div class="config-row">
+                        <label for="editor-auth">认证方式</label>
+                        <select id="editor-auth"></select>
+                      </div>
                     </div>
-                    <div class="config-row">
-                      <label for="editor-name">配置名称</label><input id="editor-name" required />
-                    </div>
-                    <div class="config-row">
-                      <label for="editor-model">模型</label><input id="editor-model" required />
-                    </div>
-                    <div class="config-row">
-                      <label for="editor-available">状态</label
-                      ><select id="editor-available">
-                        <option>可用</option>
-                        <option>不可用</option>
-                      </select>
-                    </div>
-                    <div class="engine-controls">
-                      <button class="primary" type="submit">保存配置</button>
+                    <footer class="engine-controls engine-editor-foot">
                       <button class="quiet" type="button" data-action="cancel-profile">取消</button>
-                    </div>
+                      <button class="primary" type="submit">保存配置</button>
+                    </footer>
                   </form>
                 </div>
               </div>
@@ -1632,17 +1702,60 @@
       let creatingFromFirst = false;
       let returningToCreate = false;
       let readyAgent = "";
-      let profileId = 2;
+      let profileId = 4;
       let selectedProfile = 1;
       let editingProfile = null;
+      let importingProfile = false;
       const firstProfiles = [];
+      const defaultModel = (engine) => (engine === "Claude" ? "Claude Sonnet" : "GPT-6.2 Astra");
+      const codexOfficialAddress = "https://chatgpt.com/backend-api/codex";
+      const engineDefaults = {
+        Codex: {
+          effort: ["引擎模型默认", "none", "minimal", "low", "medium", "high", "xhigh"],
+          auth: ["API Key", "无认证"],
+          address: "https://codex.example.invalid/v1",
+        },
+        Claude: {
+          effort: ["不适用"],
+          auth: ["API Key", "静态 Bearer"],
+          address: "https://claude.example.invalid",
+        },
+      };
+      const profileStates = {
+        ready: "可用",
+        expired: "登录过期",
+        invalid: "配置异常",
+        unverified: "未验证",
+      };
       const sampleProfiles = [
-        { id: 1, engine: "Codex", name: "团队开发", model: "GPT-6.2 Astra", available: true },
-        { id: 2, engine: "Claude", name: "文档协作", model: "Claude Sonnet", available: false },
-      ];
+        { id: 1, engine: "Codex", name: "团队开发", state: "ready", agents: ["代码搭档"] },
+        {
+          id: 2,
+          engine: "Codex",
+          name: "个人账号",
+          state: "expired",
+          auth: "ChatGPT 登录",
+          address: codexOfficialAddress,
+        },
+        {
+          id: 3,
+          engine: "Codex",
+          name: "测试网关",
+          state: "invalid",
+          address: "https://gateway.example.invalid/v2",
+          auth: "API Key",
+        },
+        { id: 4, engine: "Claude", name: "写作试用", state: "unverified" },
+      ].map((profile) => ({
+        model: defaultModel(profile.engine),
+        effort: engineDefaults[profile.engine].effort[0],
+        address: engineDefaults[profile.engine].address,
+        auth: engineDefaults[profile.engine].auth[0],
+        agents: [],
+        ...profile,
+      }));
       const profiles = () => (creatingFromFirst ? firstProfiles : sampleProfiles);
       const currentProfile = () => profiles().find((profile) => profile.id === selectedProfile);
-      const defaultModel = (engine) => (engine === "Claude" ? "Claude Sonnet" : "GPT-6.2 Astra");
       const showsComposer = () => ["first", "chat", "files"].includes(scene);
       let selectedConversation = 0;
       let pinnedFile = "routes.ts";
@@ -1751,7 +1864,7 @@
         const select = byId("create-profile");
         const previous = select.value;
         const choices = profiles().filter(
-          (profile) => profile.available && profile.engine === byId("create-engine").value,
+          (profile) => profile.state === "ready" && profile.engine === byId("create-engine").value,
         );
         select.replaceChildren(
           new Option("请选择配置", ""),
@@ -1783,24 +1896,89 @@
             button.className = "row";
             button.dataset.profile = profile.id;
             button.setAttribute("aria-current", String(profile.id === selectedProfile));
-            description.textContent = profile.model + " · " + (profile.available ? "可用" : "不可用");
-            button.append(profile.name, description);
+            description.textContent = profile.model;
+            const status = document.createElement("small");
+            status.className = "profile-status";
+            status.dataset.state = profile.state;
+            status.textContent = profileStates[profile.state];
+            button.append(profile.name, description, status);
             list.append(button);
           }
         }
         const selection = currentProfile();
-        byId("profile-detail").hidden = !selection || !byId("engine-editor").hidden;
-        byId("profile-empty").hidden = Boolean(selection) || !byId("engine-editor").hidden;
+        const editing = !byId("engine-editor").hidden;
+        byId("profile-actions").hidden = editing;
+        byId("profile-detail").hidden = !selection || editing;
+        byId("profile-empty").hidden = Boolean(selection) || editing;
         if (selection) {
           byId("profile-title").textContent = selection.name;
-          byId("profile-summary").textContent =
-            selection.engine + " · " + selection.model + " · " + (selection.available ? "可用" : "不可用");
+          byId("profile-summary").textContent = profileStates[selection.state];
+          byId("profile-summary").dataset.state = selection.state;
+          byId("profile-test-result").textContent = selection.testResult || "";
+          byId("profile-test-result").hidden = !selection.testResult;
+          const list = byId("profile-fields");
+          list.replaceChildren();
+          for (const [label, value] of [
+            ["名称", selection.name],
+            ["执行引擎", selection.engine],
+            ["模型", selection.model],
+            ["推理等级", selection.effort],
+            ["服务地址", selection.address],
+            ["认证方式", selection.auth],
+            ["使用该配置的 Agent", selection.agents.join("、") || "暂无"],
+          ]) {
+            const row = document.createElement("div");
+            row.className = "config-row";
+            const term = document.createElement("dt");
+            const detail = document.createElement("dd");
+            term.textContent = label;
+            detail.textContent = value;
+            row.append(term, detail);
+            list.append(row);
+          }
         }
+      }
+      function updateEditorAddress() {
+        const address = byId("editor-address");
+        const usesChatGPT = byId("editor-auth").value === "ChatGPT 登录";
+        if (usesChatGPT) {
+          if (!address.readOnly) address.dataset.custom = address.value;
+          address.value = codexOfficialAddress;
+        } else if (address.readOnly) {
+          address.value = address.dataset.custom || engineDefaults.Codex.address;
+        }
+        address.readOnly = usesChatGPT;
+        byId("editor-address-note").hidden = !usesChatGPT;
+      }
+      function updateEngineFields(engine, profile) {
+        const defaults = engineDefaults[engine];
+        byId("editor-model").value = profile?.model || defaultModel(engine);
+        const address = byId("editor-address");
+        address.readOnly = false;
+        address.value = profile?.auth === "ChatGPT 登录" ? defaults.address : profile?.address || defaults.address;
+        const effort = byId("editor-effort");
+        effort.replaceChildren(...defaults.effort.map((value) => new Option(value)));
+        effort.value = profile?.effort || defaults.effort[0];
+        byId("editor-effort-row").hidden = engine === "Claude";
+        const auth = byId("editor-auth");
+        const authModes = [...defaults.auth];
+        if (engine === "Codex" && (importingProfile || profile?.auth === "ChatGPT 登录"))
+          authModes.push("ChatGPT 登录");
+        auth.replaceChildren(...authModes.map((value) => new Option(value)));
+        auth.value = profile?.auth || defaults.auth[0];
+        const source = byId("editor-source");
+        source.hidden = !importingProfile;
+        source.textContent =
+          engine === "Codex"
+            ? "模拟来源：config.toml，可选 auth.json。不会读取真实文件。"
+            : "模拟来源：settings.json。不会读取真实文件。";
+        updateEditorAddress();
       }
       function openProfileEditor(action) {
         const profile = ["edit-profile", "reimport-profile"].includes(action) ? currentProfile() : undefined;
         const engine = profile?.engine || byId("create-engine").value;
         editingProfile = profile?.id ?? null;
+        importingProfile = action === "import-profile" || action === "reimport-profile";
         byId("editor-title").textContent = {
           "add-profile": "新建配置",
           "import-profile": "导入示例配置",
@@ -1809,8 +1987,7 @@
         }[action];
         byId("editor-engine").value = engine;
         byId("editor-name").value = profile?.name || (action === "import-profile" ? engine + " 示例配置" : "");
-        byId("editor-model").value = profile?.model || defaultModel(engine);
-        byId("editor-available").value = profile && !profile.available ? "不可用" : "可用";
+        updateEngineFields(engine, profile);
         byId("engine-editor").hidden = false;
         paintProfiles();
         byId("editor-name").focus();
@@ -1973,6 +2150,16 @@
           byId("engine-editor").hidden = true;
           paintProfiles();
         }
+        if (action === "test-profile") {
+          const profile = currentProfile();
+          if (profile.state === "unverified") profile.state = "ready";
+          profile.testResult = {
+            ready: "模拟测试通过：示例引擎已响应。",
+            expired: "模拟测试失败：登录已过期，请重新导入登录配置。",
+            invalid: "模拟测试失败：示例服务地址的 API 路径有误，请检查地址。",
+          }[profile.state];
+          paintProfiles();
+        }
         if (action === "delete-profile") {
           const index = profiles().findIndex((profile) => profile.id === selectedProfile);
           if (index !== -1) profiles().splice(index, 1);
@@ -1994,22 +2181,33 @@
       });
       byId("create-engine").addEventListener("change", updateBinding);
       byId("editor-engine").addEventListener("change", () => {
-        byId("editor-model").value = defaultModel(byId("editor-engine").value);
+        const name = byId("editor-name");
+        const engine = byId("editor-engine").value;
+        if (importingProfile && ["Codex 示例配置", "Claude 示例配置"].includes(name.value)) {
+          name.value = engine + " 示例配置";
+        }
+        updateEngineFields(engine);
       });
+      byId("editor-auth").addEventListener("change", updateEditorAddress);
       byId("engine-editor").addEventListener("submit", (event) => {
         event.preventDefault();
         const name = byId("editor-name").value.trim();
         const model = byId("editor-model").value.trim();
-        if (!name || !model) return notify("请输入配置名称和模型");
+        const address = byId("editor-address").value.trim();
+        if (!name || !model || !address) return notify("请输入配置名称、模型和服务地址");
         const fields = {
           engine: byId("editor-engine").value,
           name,
           model,
-          available: byId("editor-available").value === "可用",
+          address,
+          effort: byId("editor-effort").value,
+          auth: byId("editor-auth").value,
+          state: importingProfile ? "ready" : "unverified",
+          testResult: "",
         };
         const editing = profiles().find((profile) => profile.id === editingProfile);
         if (editing) Object.assign(editing, fields);
-        else profiles().push({ id: ++profileId, ...fields });
+        else profiles().push({ id: ++profileId, agents: [], ...fields });
         selectedProfile = editing?.id ?? profileId;
         byId("engine-editor").hidden = true;
         paintProfiles();
@@ -2020,6 +2218,7 @@
         const name = byId("create-name").value.trim();
         const selection = profiles().find((profile) => String(profile.id) === byId("create-profile").value);
         if (!name || !selection) return notify("请填写名称并选择可用配置");
+        if (!selection.agents.includes(name)) selection.agents.push(name);
         readyAgent = name;
         byId("first-title").textContent = "你的 Agent 已就绪";
         byId("first-copy").textContent = name + " 已绑定「" + selection.name + "」，可以开始会话。";
