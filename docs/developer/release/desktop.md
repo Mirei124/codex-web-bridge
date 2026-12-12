@@ -30,7 +30,7 @@ For a new release, build the standalone Server from the same source revision
 used for the desktop build. Run its package smoke checks, confirm its own
 `SHA256SUMS`, and record independent runtime verification before updating the
 `linux-x64.server` entry in
-[scripts/desktop/reviewed-assets.json](../../scripts/desktop/reviewed-assets.json):
+[scripts/desktop/reviewed-assets.json](../../../scripts/desktop/reviewed-assets.json):
 
 ```sh
 git rev-parse HEAD
@@ -76,7 +76,7 @@ node scripts/desktop/build-resources.mjs --server /absolute/reviewed-cwb-server 
 
 It creates a new private workspace and reports its `app` directory; it never empties
 an existing output directory or downloads programs. Inputs must match
-[reviewed-assets.json](../../scripts/desktop/reviewed-assets.json) before execution.
+[reviewed-assets.json](../../../scripts/desktop/reviewed-assets.json) before execution.
 The helper is a native binary, not the npm/Node shim. The original helper package,
 Apache declaration and bundled axe notices are retained in formal assembly.
 

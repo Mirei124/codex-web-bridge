@@ -92,7 +92,7 @@ starts/stops an independent Server and only supplies a browser when explicitly b
 
 Formal Linux x64 AppImage assembly/publication is available through
 `pnpm package:desktop --target linux-x64` with explicit reviewed local inputs.
-See [packaging instructions](../../packaging/desktop/README.md) for all required
+See [packaging instructions](../../docs/developer/release/desktop.md) for all required
 flags, source snapshots, manual upgrade and external platform dependencies.
 The image contains the complete workbench, reviewed Server and native browser
 helper, without a system Node requirement. Codex/Claude CLIs/login remain external.

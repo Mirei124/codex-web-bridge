@@ -14,7 +14,7 @@ Start with the [source map](docs/developer/source-map.md), [architecture](docs/d
 | Check style and docs  | `pnpm format:check` and `pnpm docs:check` (no separate ESLint script)                        |
 | Inspect package plans | `pnpm package:server --plan`, `pnpm package:dashboard --plan`, `pnpm package:desktop --plan` |
 
-Use `pnpm package:server --target "$TARGET" --node "$REVIEWED_NODE" --output-dir "$SERVER_OUT"` and `pnpm package:dashboard --target "$TARGET" --node "$REVIEWED_NODE" --output-dir "$DASHBOARD_OUT"` for the two CLIs. Run `pnpm package:desktop --target "$TARGET"` with the required inputs listed in the [Electron packaging guide](packaging/desktop/README.md). All outputs require new directories. [Supported targets and reviewed inputs](docs/developer/development.md#交付构建)
+Use `pnpm package:server --target "$TARGET" --node "$REVIEWED_NODE" --output-dir "$SERVER_OUT"` and `pnpm package:dashboard --target "$TARGET" --node "$REVIEWED_NODE" --output-dir "$DASHBOARD_OUT"` for the two CLIs. Run `pnpm package:desktop --target "$TARGET"` with the required inputs listed in the [Electron packaging guide](docs/developer/release/desktop.md). All outputs require new directories. [Supported targets and reviewed inputs](docs/developer/development.md#交付构建)
 
 ## Documentation rules
 

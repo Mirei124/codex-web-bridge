@@ -8,7 +8,7 @@ A separately running primary Server owns those execution responsibilities.
 Installation utilities and automatic updates remain separate.
 
 Build workspace dependencies, then supply the official Node executable matching
-[scripts/sea/reviewed-bases.json](../../scripts/sea/reviewed-bases.json):
+[scripts/sea/reviewed-bases.json](../../../scripts/sea/reviewed-bases.json):
 
 ```sh
 pnpm build:dashboard
@@ -45,7 +45,7 @@ Source and embedded modes share strict entry/graph/byte-budget validation. The
 executable reads a fixed hash-checked index and raw in-memory assets; it does not
 look for dist files beside the program. Nonces are fresh per HTML response.
 
-Run `./cwb-dashboard --help`, or follow [the CLI instructions](../../apps/dashboard/README.md).
+Run `./cwb-dashboard --help`, or follow [the CLI instructions](../../../apps/dashboard/README.md).
 A private two-field connection descriptor selects one primary Server; that Server's
 token stays inside the gateway. The HTTP listener defaults to `0.0.0.0`, with network
 access requiring an explicit public origin. Users provide HTTPS through a reverse

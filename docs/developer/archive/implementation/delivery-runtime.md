@@ -1,10 +1,10 @@
 # 交付运行时
 
-| 交付物        | 当前实现与运行边界                                                                                                                                                                         |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Server CLI    | 独立运行，负责执行、存储和设备管理。Linux x64 和 macOS arm64 单文件随包提供 Node 和运行时依赖，Codex/Claude CLI 与登录由用户提供。[构建与升级](../../../../packaging/server/README.md)     |
-| Dashboard CLI | 每个实例连接一个主 Server，每次启动生成临时口令。Server 凭据留在网关。Linux x64 和 macOS arm64 单文件嵌入本次构建的生产工作台。[构建与资产校验](../../../../packaging/dashboard/README.md) |
-| Electron      | Linux x64 AppImage 和 macOS arm64 DMG 提供本机工作台和受信浏览器宿主。[打包与平台要求](../../../../packaging/desktop/README.md) · [进程归属与停止流程](../../../../apps/desktop/README.md) |
+| 交付物        | 当前实现与运行边界                                                                                                                                                          |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server CLI    | 独立运行，负责执行、存储和设备管理。Linux x64 和 macOS arm64 单文件随包提供 Node 和运行时依赖，Codex/Claude CLI 与登录由用户提供。[构建与升级](../../release/server.md)     |
+| Dashboard CLI | 每个实例连接一个主 Server，每次启动生成临时口令。Server 凭据留在网关。Linux x64 和 macOS arm64 单文件嵌入本次构建的生产工作台。[构建与资产校验](../../release/dashboard.md) |
+| Electron      | Linux x64 AppImage 和 macOS arm64 DMG 提供本机工作台和受信浏览器宿主。[打包与平台要求](../../release/desktop.md) · [进程归属与停止流程](../../../../apps/desktop/README.md) |
 
 业务 HTTP 使用显式 origin，HTTPS 由用户反代。SSH 用于设备管理，内部 IPC、MCP 和 CDP 保持私有。独立 Server 可通过已认证的同机 IPC 绑定 Electron，客户端退出后继续运行。自有 Server 可在管理窗口中明确停止和重启，确认退出 Electron 时必须成功停止。[架构与职责](../../architecture.md)
 

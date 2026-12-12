@@ -30,7 +30,7 @@ node scripts/package.mjs desktop --target linux-x64 --electron "$ELECTRON_ZIP" \
   --runtime "$APPIMAGE_RUNTIME" --runtime-sources "$RUNTIME_SOURCES" --output-dir "$WORK/desktop"
 ```
 
-复发版校验步骤见[桌面打包说明](../../../../packaging/desktop/README.md)。
+复发版校验步骤见[桌面打包说明](../desktop.md)。
 
 ## 实包运行
 

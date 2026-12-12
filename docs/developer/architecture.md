@@ -46,7 +46,7 @@ Server connection; the browser receives neither that connection token nor an arb
 - `packages/remote-runtime`: SSH host management and shell argument quoting.
 - `packages/desktop-contracts`: current narrow client/desktop capability contracts; their name does not
   imply a completed transport-neutral browser client.
-- `packaging`: separate delivery boundaries for desktop, server and dashboard. Server and Dashboard
+- [Release guides](release/README.md): separate delivery boundaries for desktop, server and dashboard. Server and Dashboard
   have reviewed Linux x64 SEA profiles; Electron has a reviewed Linux AppImage build. macOS has separate native arm64 CLI and DMG packaging.
 - `scripts/desktop`: closed production resources, reviewed Electron/helper/AppImage inputs, ZIP/ELF
   checks and complete original notices/source snapshots for the Linux AppImage publisher.

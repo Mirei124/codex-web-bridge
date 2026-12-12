@@ -33,4 +33,4 @@
 
 - Read-only Git inspection must avoid repository filters and implicit object downloads. Use bounded byte comparisons, isolate temporary diffs and require `--no-lazy-fetch`. Preserve partial or unverified results. [Workspace constraints](modules/workspace.md)
 - Validate lockfile key uniqueness and dependency-reference closure as well as a frozen install.
-- Verify reviewed executable hashes before use. Build Dashboard assets in a fresh private production directory. Publish to a new destination without replacing files and write the manifest last. Keep original notices and verify AppImage readability with sandboxing enabled. [Server](../../packaging/server/README.md) · [Dashboard](../../packaging/dashboard/README.md) · [Electron](../../packaging/desktop/README.md)
+- Verify reviewed executable hashes before use. Build Dashboard assets in a fresh private production directory. Publish to a new destination without replacing files and write the manifest last. Keep original notices and verify AppImage readability with sandboxing enabled. [Server](release/server.md) · [Dashboard](release/dashboard.md) · [Electron](release/desktop.md)

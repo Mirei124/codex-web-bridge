@@ -11,7 +11,7 @@ pnpm package:server --target linux-x64 \
   --output-dir /absolute/new-server-package
 ```
 
-The base must match [reviewed-bases.json](../../scripts/sea/reviewed-bases.json),
+The base must match [reviewed-bases.json](../../../scripts/sea/reviewed-bases.json),
 including the official executable SHA256. The builder copies and hashes it before
 execution; it does not accept any system Node merely because its major version
 matches. The source manifest records the official archive/checksum URL, archive
@@ -22,7 +22,7 @@ The source checkout needs Node 24, its frozen pnpm dependencies and binutils `re
 Build native SQLite on the target baseline (Debian 12 or a compatible toolchain).
 Rebuilding it on a newer distribution can require newer glibc/GLIBCXX symbols and
 will correctly fail the release ELF gate; changing Node alone does not lower those
-requirements. See the [Node 24 migration evidence](../../docs/developer/archive/implementation/node24-runtime.md).
+requirements. See the [Node 24 migration evidence](../archive/implementation/node24-runtime.md).
 The output parent must already be a real writable directory; the destination must
 not exist, including as an empty directory, file or symlink. Build staging is private
 and under the same parent. A separate short temporary directory is used for managed

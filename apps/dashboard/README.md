@@ -83,7 +83,7 @@ Run the resulting `cwb-dashboard start` with the same options above. The package
 includes Node, the gateway and complete HTML/JS/CSS, while its primary Server stays
 external. No source tree, system Node or UI extraction is needed at runtime.
 The five-file package includes hashes, provenance and original Node/UI/vendor notices.
-See [packaging details](../../packaging/dashboard/README.md) for build boundaries,
+See [packaging details](../../docs/developer/release/dashboard.md) for build boundaries,
 manual upgrade and publication safety. macOS/installer targets remain pending.
 
 Formal builds compile UI fresh in a private directory with `.env` and `VITE_*`

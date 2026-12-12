@@ -34,7 +34,7 @@ and `summary.md`. They contain allowlisted runtime/check diagnostics, never a HO
 archive, engine login, keychain identity list, source dist or release package.
 Failed checks stay nonzero; finalization preserves failure and still creates the
 summary. The report records DMG, signing and GUI as not attempted in this run.
-Complete release verification separately with the [macOS package workflow](../../packaging/desktop/README.md#macos-arm64-dmg).
+Complete release verification separately with the [macOS package workflow](../../docs/developer/release/desktop.md#macos-arm64-dmg).
 
 Local validation is `pnpm test:ci`. On Linux it exercises real
 `prepare → finalize` rejection before tools/install/build and checks that forged

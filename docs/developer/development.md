@@ -50,7 +50,7 @@ pnpm package:dashboard --target linux-x64 \
 
 构建需 Node/pnpm 开发环境和 GNU binutils（readelf）。`--node` 必须是受审的官方
 Node 24.22.3 Linux x64 原始程序，先按固定 SHA256 验证，再执行私有副本；系统发行版
-同版本 Node 不会自动视为兼容。获取基底与精确校验值见 [Server 打包说明](../../packaging/server/README.md)。
+同版本 Node 不会自动视为兼容。获取基底与精确校验值见 [Server 打包说明](release/server.md)。
 
 输出 `cwb-server`、`SHA256SUMS`、`manifest.json`、`README.txt` 和原始第三方声明。
 目标目录必须全新，不覆盖已有文件/目录。Server 内置 Node、SQLite 和服务端 SDK，
@@ -67,10 +67,10 @@ pnpm package:dashboard --plan
 Dashboard 输出对应的 `cwb-dashboard` 和同样四份辅助文件，内置 Node、完整工作台
 和网关，连接已有 primary Server；运行时不需要源码或系统 Node，不包含执行引擎、
 SQLite 或原生浏览器宿主。正式构建在私有目录重新编译 UI，并记录资源哈希及实际
-依赖来源。构建细节见 [Dashboard 打包说明](../../packaging/dashboard/README.md)。
+依赖来源。构建细节见 [Dashboard 打包说明](release/dashboard.md)。
 
 `--plan` 均不创建产物。Electron 的 Linux AppImage 正式构建已接通，完整命令与固定
-输入见 [Electron 打包说明](../../packaging/desktop/README.md)；目标目录同样必须全新。CLI 首批目标为 Linux x64/macOS arm64；
+输入见 [Electron 打包说明](release/desktop.md)；目标目录同样必须全新。CLI 首批目标为 Linux x64/macOS arm64；
 Linux Server/Dashboard 单文件及 Electron AppImage 已完成，macOS CLI/DMG 分别验收。不默认增加公共云账号、自动更新
 或远端自动重启。本机浏览器已关闭而独立 Server 解绑回执未知时，提示后允许退出
 Electron，保留 Server 待核对记录与其他任务。
