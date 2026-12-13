@@ -1804,6 +1804,37 @@
           width: 100%;
         }
       }
+      #device-detail {
+        max-width: 850px;
+      }
+      #device-detail .cron-detail-head {
+        justify-content: flex-start;
+      }
+      #device-detail .cron-detail-head h2 {
+        margin: 10px 0;
+      }
+      #device-detail-content > .engine-controls {
+        margin-block: 12px;
+      }
+      .device-danger {
+        margin-top: 18px;
+        border-top: 1px solid var(--line);
+        padding-block: 10px;
+      }
+      .device-danger button {
+        color: #9b3535;
+      }
+      #device-method {
+        margin-bottom: 12px;
+      }
+      #device-editor-error {
+        color: #9b3535;
+      }
+      #device-deploy-preview,
+      #device-fingerprint-target,
+      #device-rows td {
+        overflow-wrap: anywhere;
+      }
       .shell.library-view {
         grid-template-columns: 50px minmax(0, 1fr);
       }
@@ -1931,6 +1962,7 @@
         <button type="button" data-scene="groups" aria-pressed="false">群聊</button>
         <button type="button" data-scene="cron" aria-pressed="false">计划任务</button>
         <button type="button" data-scene="browser" aria-pressed="false">浏览器</button>
+        <button type="button" data-scene="devices" aria-pressed="false">设备</button>
       </nav>
       <span>示例数据 · 离线预览</span>
     </header>
@@ -1957,7 +1989,7 @@
         <button type="button" data-action="show-library" aria-label="资源" title="资源">
           <svg><use href="#i-box" /></svg>
         </button>
-        <button type="button" data-message="本机 · 已连接（示例）" aria-label="设备" title="设备">
+        <button type="button" data-action="devices" aria-label="设备" title="设备">
           <svg><use href="#i-device" /></svg>
         </button>
         <button type="button" data-action="settings" aria-label="设置" title="设置">
@@ -2885,6 +2917,109 @@
                 </div>
                 <p id="browser-feedback" class="browser-feedback" role="status" hidden></p>
               </div>
+            </section>
+            <section class="cron-page" id="devices-page" aria-label="设备管理" hidden>
+              <div class="cron-content">
+                <div id="device-list-view">
+                  <div class="cron-toolbar">
+                    <div class="agent-resource-filters">
+                      <input
+                        id="device-search"
+                        type="search"
+                        placeholder="搜索名称、系统或地址"
+                        aria-label="搜索设备"
+                      />
+                    </div>
+                    <button type="button" class="primary" data-action="device-add">添加设备</button>
+                  </div>
+                  <div class="cron-table-wrap">
+                    <table class="cron-table" aria-label="设备列表">
+                      <thead>
+                        <tr>
+                          <th>名称</th>
+                          <th>系统</th>
+                          <th>连接地址</th>
+                          <th>在线状态</th>
+                          <th>可用引擎</th>
+                          <th>运行任务</th>
+                        </tr>
+                      </thead>
+                      <tbody id="device-rows"></tbody>
+                    </table>
+                  </div>
+                </div>
+                <article id="device-detail" hidden>
+                  <button type="button" class="quiet" data-action="device-back">返回设备列表</button>
+                  <header class="cron-detail-head">
+                    <h2 id="device-title"></h2>
+                    <span class="profile-status" id="device-status"></span>
+                  </header>
+                  <nav class="file-tabs" aria-label="设备详情分页">
+                    <button type="button" data-device-tab="overview" aria-pressed="true">概览</button>
+                    <button type="button" data-device-tab="engines" aria-pressed="false">引擎</button>
+                    <button type="button" data-device-tab="service" aria-pressed="false">服务管理</button>
+                  </nav>
+                  <div id="device-detail-content"></div>
+                  <p id="device-feedback" role="status" hidden></p>
+                </article>
+              </div>
+              <form class="cron-editor" id="device-editor" aria-labelledby="device-editor-title" hidden>
+                <header>
+                  <strong id="device-editor-title"></strong><small>离线演示 · 请勿填写真实凭据，不会发起连接。</small>
+                </header>
+                <div class="cron-editor-fields">
+                  <div id="device-method" class="file-tabs" aria-label="添加方式">
+                    <button type="button" data-device-method="direct" aria-pressed="true">连接已有服务</button>
+                    <button type="button" data-device-method="ssh" aria-pressed="false">SSH 部署</button>
+                  </div>
+                  <p id="device-step-label"></p>
+                  <div id="device-api-fields">
+                    <label>设备名称<input id="device-input-name" placeholder="可选，默认使用地址主机名" /></label>
+                    <label
+                      >业务地址<input id="device-input-address" placeholder="https://worker.example.invalid:8443"
+                    /></label>
+                    <small>业务请求直连 HTTP(S) 地址。SSH 不转发业务端口。</small>
+                    <label id="device-token-row"
+                      >示例连接凭据<input
+                        id="device-input-token"
+                        type="password"
+                        autocomplete="off"
+                        placeholder="填写任意合成示例"
+                    /></label>
+                  </div>
+                  <div id="device-ssh-fields" hidden>
+                    <label>SSH 主机<input id="device-ssh-host" value="deploy.example.invalid" /></label>
+                    <label>SSH 用户<input id="device-ssh-user" value="demo" /></label>
+                    <label>SSH 端口<input id="device-ssh-port" type="number" min="1" max="65535" value="22" /></label>
+                    <label
+                      >示例 SSH 密码（可选）<input id="device-ssh-password" type="password" autocomplete="off"
+                    /></label>
+                  </div>
+                  <div id="device-fingerprint" hidden>
+                    <strong>核对示例主机指纹</strong>
+                    <p id="device-fingerprint-target"></p>
+                    <p class="mono">SHA256:exampleFingerprintForDesignReview</p>
+                    <label
+                      ><span
+                        ><input id="device-fingerprint-confirm" type="checkbox" /> 我已核对示例目标及指纹</span
+                      ></label
+                    >
+                  </div>
+                  <div id="device-install" hidden>
+                    <label>安装目录<input id="device-install-dir" value="/opt/cwb-worker" /></label>
+                    <label
+                      >服务端口<input id="device-service-port" type="number" min="1" max="65535" value="8443"
+                    /></label>
+                  </div>
+                  <p id="device-deploy-preview" hidden></p>
+                  <p id="device-editor-error" role="alert"></p>
+                </div>
+                <footer class="engine-controls engine-editor-foot">
+                  <button type="button" class="quiet" data-action="device-editor-cancel">取消</button>
+                  <button type="button" class="quiet" data-action="device-prev" id="device-prev" hidden>上一步</button>
+                  <button type="submit" class="primary" id="device-submit">模拟连接</button>
+                </footer>
+              </form>
             </section>
           </div>
           <div class="compose-wrap" id="composer">
@@ -4958,6 +5093,386 @@
           paintBrowser();
         }
       }
+      const deviceExamples = [
+        {
+          name: "本机",
+          system: "Linux x64",
+          address: "http://127.0.0.1:4310",
+          kind: "local",
+          state: "online",
+          engines: "Codex、Claude",
+          running: 1,
+        },
+        {
+          name: "构建设备",
+          system: "Ubuntu 24.04",
+          address: "https://build.example.invalid:8443",
+          kind: "ssh",
+          state: "online",
+          engines: "Codex",
+          running: 2,
+          host: "build.example.invalid",
+        },
+        {
+          name: "测试设备",
+          system: "macOS arm64",
+          address: "https://test.example.invalid:8443",
+          kind: "direct",
+          state: "offline",
+          engines: "Claude",
+          running: null,
+        },
+      ];
+      const deviceStates = { online: "在线", offline: "离线", stopped: "已停止" };
+      const deviceEditor = byId("device-editor");
+      let deviceSelection;
+      let deviceTab = "overview";
+      let deviceMethod = "direct";
+      let deviceStep = 0;
+      let deviceEditing = false;
+      let deviceConfirm;
+      function deviceButton(label, action, index, className = "quiet") {
+        const button = cronButton(label, action, undefined, className);
+        if (index !== undefined) button.dataset.deviceIndex = index;
+        return button;
+      }
+      function clearDeviceCredentials() {
+        byId("device-input-token").value = "";
+        byId("device-ssh-password").value = "";
+      }
+      function closeDeviceEditor() {
+        clearDeviceCredentials();
+        deviceEditor.hidden = true;
+      }
+      function paintDevices() {
+        byId("device-list-view").hidden = Boolean(deviceSelection);
+        byId("device-detail").hidden = !deviceSelection;
+        const rows = byId("device-rows");
+        rows.replaceChildren();
+        const query = byId("device-search").value.trim().toLowerCase();
+        for (const [index, device] of deviceExamples.entries()) {
+          if (
+            query &&
+            ![device.name, device.system, device.address].some((value) => value.toLowerCase().includes(query))
+          )
+            continue;
+          const row = rows.insertRow();
+          row.insertCell().append(deviceButton(device.name, "device-details", index, "textlink"));
+          for (const value of [
+            device.system,
+            device.address,
+            deviceStates[device.state],
+            device.engines,
+            device.running ?? "未知",
+          ]) {
+            row.insertCell().textContent = value;
+          }
+        }
+        if (!rows.rows.length) {
+          const cell = rows.insertRow().insertCell();
+          cell.colSpan = 6;
+          cell.textContent = "没有匹配的设备。";
+        }
+        if (!deviceSelection) return;
+        const device = deviceSelection;
+        byId("device-title").textContent = device.name;
+        byId("device-status").textContent = deviceStates[device.state];
+        byId("device-status").dataset.state = device.state === "online" ? "ready" : "unverified";
+        byId("device-feedback").textContent = device.feedback || "";
+        byId("device-feedback").hidden = !device.feedback;
+        all("[data-device-tab]").forEach((button) =>
+          button.setAttribute("aria-pressed", String(button.dataset.deviceTab === deviceTab)),
+        );
+        const content = byId("device-detail-content");
+        content.replaceChildren();
+        const list = document.createElement("dl");
+        list.className = "profile-fields";
+        const transport = { local: "本机服务", ssh: "SSH 管理 · 业务 API 直连", direct: "业务 API 直连 · 无 SSH 管理" };
+        const commands = document.createElement("div");
+        commands.className = "engine-controls";
+        const fields = [];
+        if (deviceTab === "overview") {
+          fields.push(
+            ["操作系统", device.system],
+            ["业务地址", device.address],
+            ["连接方式", transport[device.kind]],
+            ["运行任务", device.running ?? "未知（离线）"],
+          );
+          commands.append(deviceButton("测试连接", "device-test"));
+          if (device.kind !== "local")
+            commands.append(deviceButton("重连", "device-reconnect"), deviceButton("修改配置", "device-edit"));
+        }
+        if (deviceTab === "engines") {
+          for (const engine of ["Codex", "Claude"])
+            fields.push([engine, device.engines.includes(engine) ? "可用 · 已知状态" : "未配置"]);
+        }
+        if (deviceTab === "service") {
+          fields.push(["服务状态", deviceStates[device.state]], ["管理能力", transport[device.kind]]);
+          if (device.host) fields.push(["SSH 主机", device.host]);
+          if (device.kind !== "direct" && device.state !== "online")
+            commands.append(deviceButton("启动服务", "device-start"));
+          if (device.kind === "direct") {
+            const note = document.createElement("p");
+            note.textContent = "此设备直接登记，无 SSH 管理能力。请在设备上自行启停服务。";
+            content.append(note);
+          }
+        }
+        if (commands.childNodes.length) content.append(commands);
+        for (const [title, value] of fields) {
+          const row = document.createElement("div");
+          row.className = "config-row";
+          const term = document.createElement("dt");
+          const description = document.createElement("dd");
+          term.textContent = title;
+          description.textContent = value;
+          row.append(term, description);
+          list.append(row);
+        }
+        content.append(list);
+        if (deviceTab === "service" && (device.kind !== "local" || device.state !== "stopped")) {
+          const danger = document.createElement("section");
+          danger.className = "device-danger";
+          const title = document.createElement("strong");
+          title.textContent = "危险操作";
+          danger.append(title);
+          if (device.kind !== "direct" && device.state !== "stopped") {
+            const text = document.createElement("p");
+            text.textContent = "停止服务会停止设备上的 Server 进程，保留登记。";
+            danger.append(text, deviceButton("停止服务", "device-stop"));
+          }
+          if (device.kind !== "local") {
+            const text = document.createElement("p");
+            text.textContent = "移除登记只断开工作台关联，远端服务继续运行，设备中的数据保留。";
+            danger.append(text, deviceButton("移除登记", "device-remove"));
+          }
+          content.append(danger);
+        }
+      }
+      function parseDeviceAddress() {
+        const value = byId("device-input-address").value.trim();
+        try {
+          const address = new URL(value);
+          if (
+            ["http:", "https:"].includes(address.protocol) &&
+            !address.username &&
+            !address.password &&
+            !address.search &&
+            !address.hash &&
+            address.pathname === "/"
+          )
+            return address;
+        } catch {
+          // Keep validation local. This address is never used to connect.
+        }
+        throw new Error("请输入仅含主机和端口的 HTTP(S) 业务地址。");
+      }
+      function paintDeviceEditor() {
+        const ssh = deviceMethod === "ssh" && !deviceEditing;
+        byId("device-method").hidden = deviceEditing;
+        for (const button of all("[data-device-method]"))
+          button.setAttribute("aria-pressed", String(button.dataset.deviceMethod === deviceMethod));
+        byId("device-api-fields").hidden = ssh && deviceStep !== 2;
+        byId("device-token-row").hidden = ssh || deviceEditing;
+        byId("device-ssh-fields").hidden = !ssh || deviceStep !== 0;
+        byId("device-fingerprint").hidden = !ssh || deviceStep !== 1;
+        byId("device-install").hidden = !ssh || deviceStep !== 2;
+        byId("device-deploy-preview").hidden = !ssh || deviceStep !== 3;
+        byId("device-prev").hidden = !ssh || deviceStep === 0;
+        byId("device-step-label").textContent = ssh
+          ? ["1 / 4 · SSH 登录设置", "2 / 4 · 核对主机", "3 / 4 · 安装和业务地址", "4 / 4 · 部署预览"][deviceStep]
+          : deviceEditing
+            ? "修改登记，保留设备身份。"
+            : "提供已运行 Worker 的业务地址和示例凭据。";
+        byId("device-submit").textContent = ssh
+          ? ["查看示例指纹", "确认指纹", "预览部署", "确认模拟部署"][deviceStep]
+          : deviceEditing
+            ? "保存配置"
+            : "模拟连接";
+      }
+      function openDeviceEditor(editing = false) {
+        deviceEditor.reset();
+        deviceEditing = editing;
+        deviceMethod = editing && deviceSelection.kind === "ssh" ? "ssh" : "direct";
+        deviceStep = 0;
+        deviceEditor.hidden = false;
+        byId("device-editor-title").textContent = editing ? "修改设备配置" : "添加设备";
+        byId("device-input-name").value = editing ? deviceSelection.name : "";
+        byId("device-input-address").value = editing ? deviceSelection.address : "";
+        byId("device-editor-error").textContent = "";
+        paintDeviceEditor();
+        byId("device-input-address").focus();
+      }
+      function closeDeviceConfirmation() {
+        deviceConfirm = undefined;
+      }
+      byId("device-search").addEventListener("input", paintDevices);
+      byId("device-service-port").addEventListener("input", (event) => {
+        const value = event.target.value;
+        const field = byId("device-input-address");
+        if (!field.value || field.value === field.dataset.generated) {
+          field.value = "https://" + byId("device-ssh-host").value.trim() + ":" + value;
+          field.dataset.generated = field.value;
+        }
+      });
+      function demoPort(id) {
+        const value = Number(byId(id).value);
+        if (!Number.isInteger(value) || value < 1 || value > 65535) throw new Error("请输入 1–65535 之间的端口。");
+        return value;
+      }
+      deviceEditor.addEventListener("submit", (event) => {
+        event.preventDefault();
+        byId("device-editor-error").textContent = "";
+        try {
+          if (!deviceEditing && deviceMethod === "ssh") {
+            const host = byId("device-ssh-host").value.trim();
+            const user = byId("device-ssh-user").value.trim();
+            if (deviceStep === 0) {
+              const port = demoPort("device-ssh-port");
+              if (!/^[a-z0-9.-]+$/i.test(host) || !user) throw new Error("请填写示例 SSH 主机和用户。");
+              byId("device-fingerprint-target").textContent = user + "@" + host + ":" + port;
+              byId("device-fingerprint-confirm").checked = false;
+            }
+            if (deviceStep === 1) {
+              if (!byId("device-fingerprint-confirm").checked) throw new Error("请先核对示例指纹。");
+              if (!byId("device-input-address").value) {
+                const field = byId("device-input-address");
+                field.value = "https://" + host + ":" + demoPort("device-service-port");
+                field.dataset.generated = field.value;
+              }
+            }
+            if (deviceStep === 2) {
+              const directory = byId("device-install-dir").value.trim();
+              const port = demoPort("device-service-port");
+              if (!directory.startsWith("/")) throw new Error("请输入绝对安装目录。");
+              const address = parseDeviceAddress();
+              byId("device-deploy-preview").textContent =
+                "模拟安装到 " +
+                user +
+                "@" +
+                host +
+                " 的 " +
+                directory +
+                "。服务端口 " +
+                port +
+                "。业务直连 " +
+                address.origin +
+                "，不经 SSH 转发。";
+            }
+            if (deviceStep < 3) {
+              clearDeviceCredentials();
+              deviceStep++;
+              paintDeviceEditor();
+              return;
+            }
+          }
+          const address = parseDeviceAddress();
+          if (!deviceEditing && deviceMethod === "direct" && !byId("device-input-token").value.trim())
+            throw new Error("请输入任意合成示例凭据。");
+          const name = byId("device-input-name").value.trim() || address.hostname;
+          if (deviceEditing) Object.assign(deviceSelection, { name, address: address.origin });
+          else {
+            deviceExamples.push({
+              name,
+              address: address.origin,
+              kind: deviceMethod,
+              system: deviceMethod === "ssh" ? "Linux x64" : "待确认",
+              state: "online",
+              running: 0,
+              engines: "待确认",
+              host: deviceMethod === "ssh" ? byId("device-ssh-host").value.trim() : undefined,
+            });
+          }
+          closeDeviceEditor();
+          paintDevices();
+          notify("已保存示例设备，未连接真实服务");
+        } catch (error) {
+          byId("device-editor-error").textContent = error.message;
+        } finally {
+          clearDeviceCredentials();
+        }
+      });
+      dialog.addEventListener("close", () => {
+        if (!deviceConfirm) return;
+        const { device, action } = deviceConfirm;
+        closeDeviceConfirmation();
+        if (dialog.returnValue !== "confirm-device") return;
+        if (action === "device-remove") {
+          deviceExamples.splice(deviceExamples.indexOf(device), 1);
+          deviceSelection = undefined;
+          notify("仅移除示例登记，服务未停止");
+        } else {
+          device.state = "stopped";
+          device.running = 0;
+          device.feedback = "示意：服务已停止，设备仍保留登记。";
+        }
+        paintDevices();
+      });
+      function handleDeviceClick(button) {
+        const { action, deviceIndex, deviceTab: tab, deviceMethod: method } = button.dataset;
+        if (method) {
+          clearDeviceCredentials();
+          if (method !== deviceMethod) {
+            byId("device-input-address").value = "";
+            delete byId("device-input-address").dataset.generated;
+          }
+          deviceMethod = method;
+          deviceStep = 0;
+          byId("device-editor-error").textContent = "";
+          paintDeviceEditor();
+        }
+        if (tab) {
+          deviceTab = tab;
+          paintDevices();
+        }
+        if (action === "device-details" || action === "device-back") {
+          closeDeviceEditor();
+          deviceSelection = deviceExamples[Number(deviceIndex)];
+          deviceTab = "overview";
+          paintDevices();
+          byId("main-scroll").scrollTop = 0;
+        }
+        if (action === "device-add") openDeviceEditor();
+        if (action === "device-edit") openDeviceEditor(true);
+        if (action === "device-editor-cancel") closeDeviceEditor();
+        if (action === "device-prev" && deviceStep > 0) {
+          deviceStep--;
+          byId("device-editor-error").textContent = "";
+          clearDeviceCredentials();
+          paintDeviceEditor();
+        }
+        if (action === "device-test") {
+          deviceSelection.feedback =
+            "模拟测试 · " + (deviceSelection.state === "online" ? "角色与登记实例一致。" : "服务不可达，未验证实例。");
+          paintDevices();
+        }
+        if (action === "device-reconnect") {
+          if (deviceSelection.state !== "stopped") {
+            deviceSelection.state = "online";
+            deviceSelection.running ??= 0;
+            deviceSelection.feedback = "模拟重连成功 · Worker 角色与实例一致。";
+          } else deviceSelection.feedback = "服务已停止。启动服务后再重连。";
+          paintDevices();
+        }
+        if (action === "device-start") {
+          deviceSelection.state = "online";
+          deviceSelection.running = 0;
+          deviceSelection.feedback = "模拟启动成功。";
+          paintDevices();
+        }
+        if (action === "device-stop" || action === "device-remove") {
+          const remove = action === "device-remove";
+          const device = deviceSelection;
+          deviceConfirm = { device, action };
+          const running = device.running === null ? "执行状态未知。" : "已知运行 " + device.running + " 项任务。";
+          const description = remove
+            ? "仅移除「" + device.name + "」在此工作台的登记，远端服务和数据保留。"
+            : "停止「" + device.name + "」的 Server，执行、队列和计划可能受影响。设备登记保留。" + running;
+          openDialog(remove ? "移除设备登记" : "停止服务", description, [
+            ["取消", "cancel"],
+            [remove ? "确认移除" : "确认停止", "confirm-device"],
+          ]);
+        }
+      }
       function render(next, panel = next === "files", rememberDraft = true) {
         if (rememberDraft && showsComposer()) drafts.set(draftKey(), draft.value);
         updateAgentOptions(false);
@@ -4969,7 +5484,13 @@
           if (button.dataset.action === railAction) button.setAttribute("aria-current", "page");
           else button.removeAttribute("aria-current");
         }
-        shell.classList.toggle("library-view", ["library", "knowledge", "groups", "cron", "browser"].includes(scene));
+        shell.classList.toggle(
+          "library-view",
+          ["library", "knowledge", "groups", "cron", "browser", "devices"].includes(scene),
+        );
+        byId("devices-page").hidden = scene !== "devices";
+        if (scene === "devices") paintDevices();
+        else closeDeviceEditor();
         byId("browser-page").hidden = scene !== "browser";
         if (scene === "browser") paintBrowser();
         else closeBrowserHandoff();
@@ -5026,6 +5547,7 @@
             groups: "群聊",
             cron: "计划任务",
             browser: "浏览器",
+            devices: "设备管理",
           }[scene] || samples[selectedConversation][0];
         draft.value = drafts.get(draftKey()) || "";
         paintKnowledgeRefs();
@@ -5096,6 +5618,7 @@
         handleGroupClick(button);
         handleCronClick(button);
         handleBrowserClick(button);
+        handleDeviceClick(button);
         const { action, file, fileTab: tab, conversation, config, message } = button.dataset;
         if (button.dataset.scene) {
           if (["create", "engines"].includes(button.dataset.scene)) {
@@ -5124,7 +5647,9 @@
             item.setAttribute("aria-pressed", String(item.dataset.config === config)),
           );
         }
-        if (["chat", "first", "files", "settings", "knowledge", "groups", "cron", "browser"].includes(action))
+        if (
+          ["chat", "first", "files", "settings", "knowledge", "groups", "cron", "browser", "devices"].includes(action)
+        )
           render(action);
         if (action === "sidebar") drawer(!shell.classList.contains("drawer-open"));
         if (action === "toggle-files") render(files.hidden ? "files" : "chat");
@@ -5285,12 +5810,14 @@
         if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
           if (scene === "knowledge") return byId("knowledge-search").focus();
-          if (["library", "groups", "cron", "browser"].includes(scene) || byId("sidebar-search").hidden) return;
+          if (["library", "groups", "cron", "browser", "devices"].includes(scene) || byId("sidebar-search").hidden)
+            return;
           if (!byId("sidebar").offsetWidth) drawer(true);
           else byId("search").focus();
         }
         if (event.key === "Escape" && !dialog.open && !editorDialog.open) {
-          if (scene === "browser" && !browserHandoff.hidden)
+          if (scene === "devices" && !deviceEditor.hidden) closeDeviceEditor();
+          else if (scene === "browser" && !browserHandoff.hidden)
             document.querySelector("[data-action=browser-cancel]").click();
           else if (scene === "cron" && !cronEditor.hidden) document.querySelector("[data-action=cron-cancel]").click();
           else if (scene === "groups" && groupPickerOpen) {
