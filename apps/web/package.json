@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "dev:demo": "vite --mode reference-demo --open /demo.html",
     "build:demo": "tsc -b && vite build --mode reference-demo",
-    "test:demo": "vitest run reference/demo"
+    "test:demo": "vitest run reference/demo",
+    "dev:pilot": "vite --mode visual-pilot --open /visual-pilot.html",
+    "build:pilot": "tsc --noEmit && vite build --mode visual-pilot",
+    "test:pilot": "vitest run reference/visual-pilot"
   },
   "dependencies": {
     "@cwb/desktop-contracts": "workspace:*",
@@ -33,6 +36,7 @@
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
+    "@radix-ui/react-context-menu": "^2.4.4",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
@@ -40,6 +44,7 @@
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
     "jsdom": "^26.1.0",
+    "lucide-react": "^1.91.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.8.3",
     "vite": "^7.0.4",

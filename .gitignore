@@ -4,6 +4,7 @@ node_modules/
 /release/
 dist/
 dist-reference/
+dist-visual-pilot/
 *.tsbuildinfo
 
 .env

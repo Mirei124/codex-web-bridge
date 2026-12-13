@@ -2,7 +2,8 @@
 
 ## Workbench and module boundaries
 
-- Use Semi Design with the React 19 adapter loaded before the first Semi import. Keep business state in feature clients. Share theme tokens with portalled controls through `applyWorkbenchTheme`.
+- In the existing workbench, load the React 19 adapter before the first Semi import. Keep business state in feature clients. Share theme tokens with portalled controls through `applyWorkbenchTheme`.
+- The [visual pilot](development.md#视觉试点) uses React, shadcn/ui, Radix and Tailwind CSS 4. Reuse the existing UI primitives. Keep sample data and preview entry points out of the desktop and Dashboard builds. Check menus and dialogs in both themes, including controls rendered outside the page root.
 - Keep `apps/web/src/workbench/workbench.css` deletion-only. Put feature styles beside their components.
 - Keep `apps/server/src/runtime/{service.ts,remotes/service.ts,api.ts}` and `packages/workbench-host/src/api-client.ts` shrinking. Extract feature logic and register it at the existing composition boundary.
 - Before displaying an overlay above the native browser, await `BrowserClient.coverPresentation`. Releasing the cover restores presentation only. Verify occlusion and input isolation with OS-composited pixels and physical hit testing.

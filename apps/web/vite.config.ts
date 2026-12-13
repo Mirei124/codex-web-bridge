@@ -7,11 +7,15 @@ export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: {
-    manifest: mode !== "reference-demo",
-    outDir: mode === "reference-demo" ? "dist-reference" : "dist",
+    manifest: mode !== "reference-demo" && mode !== "visual-pilot",
+    outDir: mode === "visual-pilot" ? "dist-visual-pilot" : mode === "reference-demo" ? "dist-reference" : "dist",
     rollupOptions: {
       input:
-        mode === "reference-demo" ? { demo: "demo.html" } : { desktop: "desktop.html", dashboard: "dashboard.html" },
+        mode === "visual-pilot"
+          ? { pilot: "visual-pilot.html" }
+          : mode === "reference-demo"
+            ? { demo: "demo.html" }
+            : { desktop: "desktop.html", dashboard: "dashboard.html" },
     },
   },
   test: {

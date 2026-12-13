@@ -20,6 +20,6 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "reference/demo"],
+  "include": ["src", "reference/demo", "reference/visual-pilot"],
   "references": []
 }

@@ -19,6 +19,12 @@ pnpm build:dashboard
 三个 build 命令分别构建对应源码输出，**不会生成安装包**。`build:dashboard` 构建网关、
 共享宿主依赖和网页入口。浏览器宿主及平台能力见[架构](architecture.md)。
 
+## 视觉试点
+
+在仓库根目录执行 `pnpm --filter @cwb/web dev:pilot`，浏览器打开本地 Vite 服务的 `/visual-pilot.html`。用 `pnpm --filter @cwb/web build:pilot` 单独构建到 `apps/web/dist-visual-pilot/`。
+
+此入口用于评审会话、Agent 设置与轨迹。它只操作示例数据，无需启动 Server 或登录引擎。正式 Electron 和 Dashboard 仍使用原工作台。旧的十五场景交互稿及设计取舍见[评审记录](archive/design/2026-12-12-workbench-review.md)。
+
 ## 运行已有 Electron 工作台
 
 ```sh
