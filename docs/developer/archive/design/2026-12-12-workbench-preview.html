@@ -1641,6 +1641,169 @@
       #cron-error {
         color: #9b3535;
       }
+      .browser-scene {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        background: #f8f7f3;
+      }
+      .browser-context,
+      .browser-chrome,
+      .browser-navbar,
+      .browser-owner {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .browser-context {
+        justify-content: space-between;
+        padding: 8px 13px;
+        border-bottom: 1px solid var(--line);
+        color: var(--muted);
+      }
+      .browser-context label,
+      .browser-agent-label {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .browser-scene select,
+      #browser-address {
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        padding: 5px 8px;
+        background: #fffefa;
+      }
+      .browser-local {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+      }
+      .browser-chrome {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      .browser-tabs {
+        display: flex;
+        gap: 4px;
+        flex: 1 1 100px;
+        min-width: 0;
+        overflow: auto;
+      }
+      .browser-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex: none;
+        max-width: 165px;
+        padding: 2px 4px;
+        border-radius: 6px;
+      }
+      .browser-tab:has([aria-pressed="true"]) {
+        background: #e3ebf0;
+      }
+      .browser-tab button:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        padding: 3px 5px;
+      }
+      .browser-tab button:last-child {
+        color: var(--muted);
+        padding-inline: 4px;
+      }
+      .browser-owner {
+        white-space: nowrap;
+      }
+      .browser-navbar {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      #browser-address {
+        flex: 1;
+        min-width: 0;
+      }
+      .browser-scene button:disabled {
+        opacity: 0.48;
+        cursor: not-allowed;
+      }
+      .browser-handoff {
+        position: absolute;
+        z-index: 2;
+        top: 47px;
+        right: 10px;
+        width: min(340px, calc(100% - 20px));
+        padding: 12px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        background: #fffefa;
+        box-shadow: 0 6px 20px #28383225;
+      }
+      .browser-handoff h3,
+      .browser-handoff p {
+        margin: 0 0 7px;
+      }
+      .browser-handoff textarea {
+        min-height: 68px;
+        margin-top: 5px;
+      }
+      .browser-viewport {
+        flex: 1;
+        min-height: 270px;
+        background: #fffefa;
+      }
+      .browser-site {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 14px 24px 36px;
+      }
+      .browser-site nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: center;
+        border-bottom: 1px solid var(--line);
+        padding: 8px 0;
+      }
+      .browser-site nav button {
+        color: var(--accent-dark);
+      }
+      .browser-site article {
+        padding: 34px 0 12px;
+        overflow-wrap: anywhere;
+      }
+      .browser-site h2 {
+        margin: 8px 0;
+        font-size: clamp(25px, 4vw, 43px);
+      }
+      #browser-site-kicker {
+        color: var(--muted);
+      }
+      .browser-readonly {
+        width: min(100% - 28px, 850px);
+        margin: auto;
+        padding-block: 16px;
+      }
+      .browser-readonly p,
+      .browser-feedback {
+        color: var(--muted);
+      }
+      .browser-feedback {
+        margin: 0;
+        padding: 8px 14px;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 660px) {
+        .browser-chrome {
+          flex-wrap: wrap;
+        }
+        .browser-owner {
+          order: -1;
+          justify-content: space-between;
+          width: 100%;
+        }
+      }
       .shell.library-view {
         grid-template-columns: 50px minmax(0, 1fr);
       }
@@ -1767,6 +1930,7 @@
         <button type="button" data-scene="knowledge" aria-pressed="false">知识库</button>
         <button type="button" data-scene="groups" aria-pressed="false">群聊</button>
         <button type="button" data-scene="cron" aria-pressed="false">计划任务</button>
+        <button type="button" data-scene="browser" aria-pressed="false">浏览器</button>
       </nav>
       <span>示例数据 · 离线预览</span>
     </header>
@@ -1781,7 +1945,7 @@
         <button type="button" data-action="groups" aria-label="群聊" title="群聊">
           <svg><use href="#i-group" /></svg>
         </button>
-        <button type="button" data-message="浏览器入口 · 设计稿不连接浏览器" aria-label="浏览器" title="浏览器">
+        <button type="button" data-action="browser" aria-label="浏览器" title="浏览器">
           <svg><use href="#i-browser" /></svg>
         </button>
         <button type="button" data-action="knowledge" aria-label="知识库" title="知识库">
@@ -2636,6 +2800,91 @@
                   ><button type="submit" class="primary">保存计划</button>
                 </footer>
               </form>
+            </section>
+            <section class="browser-scene" id="browser-page" aria-label="浏览器" hidden>
+              <header class="browser-context">
+                <span>离线示例</span>
+                <label
+                  >评审客户端<select id="browser-client">
+                    <option value="local">本机 Electron</option>
+                    <option value="dashboard">Dashboard · 只读</option>
+                    <option value="remote">远端 Electron · 只读</option>
+                  </select></label
+                >
+              </header>
+              <section class="browser-readonly" id="browser-readonly" aria-label="各 Agent 网页状态" hidden>
+                <h2>浏览器状态</h2>
+                <p id="browser-readonly-note"></p>
+                <div id="browser-agent-states"></div>
+              </section>
+              <div class="browser-local" id="browser-local">
+                <div class="browser-chrome">
+                  <label class="browser-agent-label"
+                    >Agent
+                    <select id="browser-agent"></select
+                  ></label>
+                  <div class="browser-tabs" id="browser-tabs" role="group" aria-label="浏览器标签页"></div>
+                  <button
+                    type="button"
+                    class="icon"
+                    data-action="browser-add"
+                    aria-label="新建标签页"
+                    title="新建标签页"
+                  >
+                    <svg><use href="#i-plus" /></svg>
+                  </button>
+                  <div class="browser-owner">
+                    <span class="profile-status" id="browser-owner"></span>
+                    <button type="button" class="primary" data-action="browser-control" id="browser-control"></button>
+                  </div>
+                </div>
+                <form class="browser-navbar" id="browser-navigation">
+                  <button type="button" class="icon" data-action="browser-back" aria-label="后退" title="后退">
+                    ←
+                  </button>
+                  <button type="button" class="icon" data-action="browser-forward" aria-label="前进" title="前进">
+                    →
+                  </button>
+                  <button type="button" class="icon" data-action="browser-refresh" aria-label="刷新" title="刷新">
+                    ↻
+                  </button>
+                  <input id="browser-address" aria-label="示例地址" spellcheck="false" placeholder="输入示例地址" />
+                  <button type="submit" class="quiet">前往</button>
+                </form>
+                <form class="browser-handoff" id="browser-handoff" aria-labelledby="browser-handoff-title" hidden>
+                  <h3 id="browser-handoff-title">交给 Agent</h3>
+                  <p id="browser-handoff-target"></p>
+                  <label for="browser-note">备注（选填）</label>
+                  <textarea
+                    class="agent-editor"
+                    id="browser-note"
+                    placeholder="例如：已核对旧链接，请从当前页面继续。"
+                  ></textarea>
+                  <div class="engine-controls">
+                    <button type="button" class="quiet" data-action="browser-cancel">取消</button
+                    ><button type="submit" class="primary">确认归还</button>
+                    <button type="button" class="quiet" data-action="browser-end" id="browser-end" hidden>
+                      结束手动浏览
+                    </button>
+                  </div>
+                </form>
+                <div class="browser-viewport" id="browser-viewport" aria-label="模拟网页">
+                  <div class="browser-site">
+                    <nav aria-label="示例网页导航">
+                      <strong>文档站</strong
+                      ><button type="button" data-browser-page="https://docs.example.invalid/">首页</button
+                      ><button type="button" data-browser-page="https://docs.example.invalid/help">帮助中心</button
+                      ><button type="button" data-browser-page="https://docs.example.invalid/releases">发布记录</button>
+                    </nav>
+                    <article>
+                      <p id="browser-site-kicker">文档站 · 示例网页</p>
+                      <h2 id="browser-site-title"></h2>
+                      <p id="browser-site-content"></p>
+                    </article>
+                  </div>
+                </div>
+                <p id="browser-feedback" class="browser-feedback" role="status" hidden></p>
+              </div>
             </section>
           </div>
           <div class="compose-wrap" id="composer">
@@ -4480,6 +4729,235 @@
         }
         if (action === "cron-conversation") selectConversation(Number(cronId));
       }
+      const examplePages = new Map([
+        ["https://docs.example.invalid/", ["文档站首页", "从这里查阅导航、发布说明与帮助文档。"]],
+        [
+          "https://docs.example.invalid/help",
+          ["帮助中心", "常见问题：怎样保留已有语言参数？请在跳转前读取当前语言，并将它传给新地址。"],
+        ],
+        [
+          "https://docs.example.invalid/releases",
+          ["发布记录", "2026 年 12 月 · 修复旧帮助入口的重定向，保留语言设置。"],
+        ],
+        ["", ["新标签页", "在地址栏输入模拟地址，或选择文档站示例页面。"]],
+      ]);
+      const makeBrowserTab = (address) => ({ history: [address], index: 0 });
+      const browserAgents = [
+        {
+          name: "代码搭档",
+          device: "本机",
+          owner: "agent",
+          conversation: 0,
+          urls: ["https://docs.example.invalid/help", "https://docs.example.invalid/releases"],
+        },
+        {
+          name: "发布助手",
+          device: "本机",
+          owner: "idle",
+          conversation: 3,
+          urls: ["https://docs.example.invalid/releases"],
+        },
+        {
+          name: "测试助手",
+          device: "测试设备",
+          owner: "agent",
+          conversation: 4,
+          urls: ["https://docs.example.invalid/"],
+        },
+      ].map((agent) => ({
+        ...agent,
+        tabs: agent.urls.map(makeBrowserTab),
+        selected: 0,
+        feedback: "",
+        handoffNote: "",
+      }));
+      const ownerNames = { agent: "Agent 操作中", human: "人工控制", idle: "空闲" };
+      const browserAgentSelect = byId("browser-agent");
+      const browserMode = byId("browser-client");
+      const browserHandoff = byId("browser-handoff");
+      const activeBrowserAgent = () => browserAgents[Number(browserAgentSelect.value) || 0];
+      const activeBrowserTab = (agent) => agent.tabs[agent.selected];
+      const tabAddress = (tab) => tab.history[tab.index];
+      const tabTitle = (tab) => examplePages.get(tabAddress(tab))?.[0] || "未加载的示例地址";
+      const canBrowse = (agent) => browserMode.value === "local" && agent.device === "本机" && agent.owner !== "agent";
+      function paintBrowser() {
+        const localMode = browserMode.value === "local";
+        byId("browser-local").hidden = !localMode;
+        byId("browser-readonly").hidden = localMode;
+        if (!localMode) {
+          byId("browser-readonly-note").textContent =
+            "这里只能查看浏览器状态。要操作网页，请打开对应执行设备上的 Electron。";
+          const list = byId("browser-agent-states");
+          list.replaceChildren();
+          for (const agent of browserAgents) {
+            const row = document.createElement("div");
+            row.className = "config-row";
+            const title = document.createElement("strong");
+            title.textContent = agent.name + " · " + agent.device;
+            const details = document.createElement("span");
+            details.textContent = ownerNames[agent.owner] + " · " + tabTitle(activeBrowserTab(agent));
+            row.append(title, details);
+            list.append(row);
+          }
+          return;
+        }
+        const agent = activeBrowserAgent();
+        const tab = activeBrowserTab(agent);
+        const writable = canBrowse(agent);
+        const ownedDevice = agent.device === "本机";
+        const tabs = byId("browser-tabs");
+        tabs.replaceChildren();
+        for (const [index, item] of agent.tabs.entries()) {
+          const entry = document.createElement("div");
+          entry.className = "browser-tab";
+          const select = groupButton(tabTitle(item), "browser-select", index, "textlink");
+          select.setAttribute("aria-pressed", String(index === agent.selected));
+          const close = groupButton("×", "browser-close", index, "icon");
+          close.setAttribute("aria-label", "关闭标签页 " + tabTitle(item));
+          close.disabled = !writable;
+          entry.append(select, close);
+          tabs.append(entry);
+        }
+        const owner = byId("browser-owner");
+        owner.textContent = ownerNames[agent.owner];
+        owner.dataset.state = agent.owner === "human" ? "ready" : agent.owner === "agent" ? "expired" : "unverified";
+        const control = byId("browser-control");
+        control.disabled = !ownedDevice;
+        control.textContent =
+          agent.owner === "agent" ? "接管网页" : agent.owner === "human" ? "交给 Agent" : "开始手动浏览";
+        byId("browser-address").value = tabAddress(tab);
+        byId("browser-address").readOnly = !writable;
+        document.querySelector("[data-action=browser-add]").disabled = !writable;
+        document.querySelector("[data-action=browser-back]").disabled = !writable || tab.index === 0;
+        document.querySelector("[data-action=browser-forward]").disabled =
+          !writable || tab.index === tab.history.length - 1;
+        document.querySelector("[data-action=browser-refresh]").disabled = !writable || !tabAddress(tab);
+        document.querySelector("#browser-navigation button[type=submit]").disabled = !writable;
+        all("[data-browser-page]").forEach((button) => {
+          button.disabled = !writable;
+        });
+        const page = examplePages.get(tabAddress(tab));
+        byId("browser-site-title").textContent = page?.[0] || "此地址仅作展示";
+        byId("browser-site-content").textContent = page?.[1] || "设计稿不会加载网页。可选择上方的文档站示例页面。";
+        const feedback = byId("browser-feedback");
+        feedback.textContent = ownedDevice ? agent.feedback : "请在测试设备上的 Electron 操作网页。";
+        feedback.hidden = !feedback.textContent;
+      }
+      function closeBrowserHandoff() {
+        browserHandoff.hidden = true;
+      }
+      function browseExample(address) {
+        const agent = activeBrowserAgent();
+        if (!canBrowse(agent)) return;
+        const tab = activeBrowserTab(agent);
+        if (address !== tabAddress(tab)) {
+          tab.history.splice(tab.index + 1, tab.history.length, address);
+          tab.index++;
+        }
+        agent.feedback = "";
+        paintBrowser();
+      }
+      browserAgentSelect.replaceChildren(
+        ...browserAgents.map((agent, index) => new Option(agent.name + " · " + agent.device, index)),
+      );
+      browserAgentSelect.addEventListener("change", () => {
+        closeBrowserHandoff();
+        paintBrowser();
+      });
+      browserMode.addEventListener("change", () => {
+        closeBrowserHandoff();
+        paintBrowser();
+      });
+      byId("browser-navigation").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const address = byId("browser-address").value.trim();
+        if (address) browseExample(address);
+      });
+      byId("browser-note").addEventListener("input", (event) => {
+        activeBrowserAgent().handoffNote = event.target.value;
+      });
+      browserHandoff.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const agent = activeBrowserAgent();
+        if (!canBrowse(agent) || agent.owner !== "human" || browserHandoff.hidden) return;
+        const title = samples[agent.conversation][0];
+        const note = agent.handoffNote.trim();
+        agent.owner = agent.ownerBeforeTakeover === "agent" ? "agent" : "idle";
+        agent.feedback = "已归还 · 示例通知将送到「" + title + "」" + (note ? "，备注：" + note : "") + "。";
+        agent.handoffNote = "";
+        closeBrowserHandoff();
+        paintBrowser();
+        byId("browser-control").focus();
+      });
+      function handleBrowserClick(button) {
+        const { action, browserPage, groupValue: tabIndex } = button.dataset;
+        if (!action?.startsWith("browser-") && !browserPage) return;
+        const agent = activeBrowserAgent();
+        const tab = activeBrowserTab(agent);
+        if (action === "browser-control" && browserMode.value === "local" && agent.device === "本机") {
+          if (agent.owner === "human") {
+            byId("browser-handoff-target").textContent =
+              "目标会话 · " + samples[agent.conversation][0] + "（" + tabTitle(tab) + "）";
+            byId("browser-note").value = agent.handoffNote;
+            byId("browser-end").hidden = agent.ownerBeforeTakeover !== "idle";
+            browserHandoff.hidden = false;
+            byId("browser-note").focus();
+          } else {
+            agent.ownerBeforeTakeover = agent.owner;
+            agent.feedback =
+              agent.owner === "agent" ? "已接管示例标签，Agent 暂停网页操作。" : "现在可手动浏览示例网页。";
+            agent.owner = "human";
+            paintBrowser();
+          }
+        }
+        if (
+          action === "browser-end" &&
+          agent.owner === "human" &&
+          agent.ownerBeforeTakeover === "idle" &&
+          canBrowse(agent)
+        ) {
+          agent.owner = "idle";
+          agent.handoffNote = "";
+          agent.feedback = "已结束手动浏览，未通知 Agent。";
+          closeBrowserHandoff();
+          paintBrowser();
+          byId("browser-control").focus();
+        }
+        if (action === "browser-cancel") {
+          closeBrowserHandoff();
+          byId("browser-control").focus();
+        }
+        if (action === "browser-select") {
+          agent.selected = Number(tabIndex);
+          closeBrowserHandoff();
+          paintBrowser();
+        }
+        if (!canBrowse(agent)) return;
+        if (browserPage) browseExample(browserPage);
+        if (action === "browser-add") {
+          agent.tabs.push(makeBrowserTab(""));
+          agent.selected = agent.tabs.length - 1;
+          closeBrowserHandoff();
+          paintBrowser();
+          byId("browser-address").focus();
+        }
+        if (action === "browser-close") {
+          const index = Number(tabIndex);
+          agent.tabs.splice(index, 1);
+          if (!agent.tabs.length) agent.tabs.push(makeBrowserTab(""));
+          agent.selected = Math.min(agent.selected - Number(index < agent.selected), agent.tabs.length - 1);
+          closeBrowserHandoff();
+          paintBrowser();
+        }
+        if (action === "browser-back" || action === "browser-forward") {
+          tab.index = Math.min(tab.history.length - 1, Math.max(0, tab.index + (action === "browser-back" ? -1 : 1)));
+          paintBrowser();
+        }
+        if (action === "browser-refresh") {
+          agent.feedback = "已刷新示例 · 未访问网络。";
+          paintBrowser();
+        }
+      }
       function render(next, panel = next === "files", rememberDraft = true) {
         if (rememberDraft && showsComposer()) drafts.set(draftKey(), draft.value);
         updateAgentOptions(false);
@@ -4491,7 +4969,10 @@
           if (button.dataset.action === railAction) button.setAttribute("aria-current", "page");
           else button.removeAttribute("aria-current");
         }
-        shell.classList.toggle("library-view", ["library", "knowledge", "groups", "cron"].includes(scene));
+        shell.classList.toggle("library-view", ["library", "knowledge", "groups", "cron", "browser"].includes(scene));
+        byId("browser-page").hidden = scene !== "browser";
+        if (scene === "browser") paintBrowser();
+        else closeBrowserHandoff();
         byId("cron-page").hidden = scene !== "cron";
         if (scene === "cron") paintCron();
         else cronEditor.hidden = true;
@@ -4544,6 +5025,7 @@
             knowledge: "知识库",
             groups: "群聊",
             cron: "计划任务",
+            browser: "浏览器",
           }[scene] || samples[selectedConversation][0];
         draft.value = drafts.get(draftKey()) || "";
         paintKnowledgeRefs();
@@ -4613,6 +5095,7 @@
         handleKnowledgeClick(button);
         handleGroupClick(button);
         handleCronClick(button);
+        handleBrowserClick(button);
         const { action, file, fileTab: tab, conversation, config, message } = button.dataset;
         if (button.dataset.scene) {
           if (["create", "engines"].includes(button.dataset.scene)) {
@@ -4641,7 +5124,8 @@
             item.setAttribute("aria-pressed", String(item.dataset.config === config)),
           );
         }
-        if (["chat", "first", "files", "settings", "knowledge", "groups", "cron"].includes(action)) render(action);
+        if (["chat", "first", "files", "settings", "knowledge", "groups", "cron", "browser"].includes(action))
+          render(action);
         if (action === "sidebar") drawer(!shell.classList.contains("drawer-open"));
         if (action === "toggle-files") render(files.hidden ? "files" : "chat");
         if (action === "close-files") {
@@ -4801,12 +5285,14 @@
         if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
           if (scene === "knowledge") return byId("knowledge-search").focus();
-          if (["library", "groups", "cron"].includes(scene) || byId("sidebar-search").hidden) return;
+          if (["library", "groups", "cron", "browser"].includes(scene) || byId("sidebar-search").hidden) return;
           if (!byId("sidebar").offsetWidth) drawer(true);
           else byId("search").focus();
         }
         if (event.key === "Escape" && !dialog.open && !editorDialog.open) {
-          if (scene === "cron" && !cronEditor.hidden) document.querySelector("[data-action=cron-cancel]").click();
+          if (scene === "browser" && !browserHandoff.hidden)
+            document.querySelector("[data-action=browser-cancel]").click();
+          else if (scene === "cron" && !cronEditor.hidden) document.querySelector("[data-action=cron-cancel]").click();
           else if (scene === "groups" && groupPickerOpen) {
             setGroupPicker(false);
             groupInput.focus();
