@@ -2210,8 +2210,7 @@
         border-radius: 5px;
         white-space: nowrap;
       }
-      .conversation-tabs button[aria-pressed="true"],
-      .trace-page button[aria-current="true"] {
+      .conversation-tabs button[aria-pressed="true"] {
         background: var(--selected);
       }
       .scroll:has(> .trace-page:not([hidden])) {
@@ -2221,112 +2220,156 @@
       .trace-page {
         display: grid;
         height: 100%;
-        grid-template-rows: minmax(0, 1fr);
-        grid-template-columns: minmax(125px, 190px) minmax(0, 1fr);
-        min-height: 100%;
+        grid-template-rows: auto minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) auto;
       }
-      .trace-turns,
-      .trace-body {
+      .trace-overview {
+        grid-column: 1 / -1;
+        padding: 9px 12px 10px;
+        border-bottom: 1px solid var(--line);
+        background: var(--side);
+      }
+      .trace-overview h2 {
+        margin: 0 0 5px;
+        font-size: 15px;
+      }
+      #trace-axis {
+        display: flex;
+        justify-content: space-between;
+        gap: 6px;
+        margin-left: 60px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+      #trace-timeline {
+        max-height: 150px;
+        overflow: auto;
+      }
+      .trace-lane {
+        display: grid;
+        grid-template-columns: 60px minmax(0, 1fr);
+        align-items: center;
+        min-height: 20px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .trace-track {
+        position: relative;
+        margin-inline: 4px;
+        background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 25%);
+      }
+      .trace-marker {
+        position: absolute;
+        top: var(--top);
+        left: var(--start);
+        translate: -1px 0;
+        height: 10px;
+        width: var(--length, 8px);
+        border-radius: 3px;
+        background: var(--event-color);
+      }
+      .trace-marker[data-instant] {
+        translate: -50% 0;
+        border-radius: 50%;
+        height: 8px;
+      }
+      .trace-marker[aria-pressed="true"] {
+        outline: 2px solid var(--ink);
+        outline-offset: 1px;
+        z-index: 1;
+      }
+      [data-trace-kind="message"] {
+        --event-color: #547caa;
+      }
+      [data-trace-kind="reply"] {
+        --event-color: #3f8a64;
+      }
+      [data-trace-kind="tool"] {
+        --event-color: #926acc;
+      }
+      [data-trace-kind="interaction"] {
+        --event-color: #bc8133;
+      }
+      #trace-list-pane,
+      #trace-event-detail {
+        min-width: 0;
         min-height: 0;
         overflow: auto;
       }
-      .trace-turns {
-        padding: 12px;
-        background: var(--side);
-        border-right: 1px solid var(--line);
-      }
-      .trace-turns h2,
-      .trace-body h2 {
-        margin: 0 0 8px;
-        font-size: 17px;
-      }
-      .trace-body {
-        min-width: 0;
-        padding: 14px;
-      }
-      .trace-body p {
-        color: var(--muted);
-        margin: 4px 0 8px;
-      }
-      #trace-turn-list button,
-      #trace-step-list button {
-        display: block;
-        width: 100%;
-        height: auto;
-        margin: 2px 0;
+      .trace-event-grid {
+        display: grid;
+        grid-template-columns: minmax(64px, 0.75fr) minmax(70px, 0.7fr) minmax(105px, 2fr) minmax(58px, 0.65fr);
+        gap: 6px;
+        padding: 6px 9px;
+        min-width: 340px;
         text-align: left;
-        white-space: normal;
-      }
-      .trace-visible,
-      .trace-inspector {
-        margin-block: 8px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-      }
-      .trace-visible {
-        padding: 8px;
-      }
-      #trace-turn-data .config-row {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 4px;
-      }
-      #trace-turn-data dt {
-        font-weight: 650;
-      }
-      #trace-turn-data dd {
+        align-items: center;
         overflow-wrap: anywhere;
       }
-      #trace-turn-data dd,
-      #trace-step-data > p,
+      .trace-event-headers {
+        white-space: nowrap;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        color: var(--muted);
+        font-size: 12px;
+        background: var(--page);
+        border-bottom: 1px solid var(--line);
+      }
+      .trace-event-row {
+        width: 100%;
+        scroll-margin-top: 36px;
+        border-bottom: 1px solid var(--line);
+      }
+      .trace-event-row:hover {
+        background: var(--subtle);
+      }
+      .trace-event-row[aria-current="true"] {
+        background: var(--selected);
+      }
+      .trace-event-row small {
+        display: block;
+        color: var(--muted);
+      }
+      .trace-event-clip {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .trace-event-type {
+        white-space: nowrap;
+        border-left: 3px solid var(--event-color);
+        padding-left: 5px;
+      }
+      #trace-event-detail {
+        width: clamp(265px, 34vw, 430px);
+        border-left: 1px solid var(--line);
+        background: var(--side);
+        padding: 11px 13px;
+      }
+      #trace-event-detail .config-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 3px;
+      }
+      #trace-event-detail h3 {
+        margin: 7px 0 4px;
+      }
+      #trace-event-detail p {
+        color: var(--muted);
+      }
+      #trace-event-detail dd,
       #run-turn-input,
       #run-appended p {
         white-space: pre-wrap;
-      }
-      .trace-visible summary,
-      #trace-step-detail summary {
-        cursor: pointer;
-      }
-      .trace-timeline {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 3px;
-      }
-      .trace-timeline button {
-        min-width: 32px;
-        padding: 4px;
-        flex: var(--duration, 1) 1 0;
-        border: 1px solid var(--line-strong);
-        border-radius: 4px;
-      }
-      .trace-inspector {
-        display: grid;
-        grid-template-columns: minmax(145px, 0.55fr) minmax(0, 1fr);
-      }
-      #trace-step-list,
-      #trace-step-detail {
-        min-width: 0;
-        padding: 8px;
-      }
-      #trace-step-list {
-        border-right: 1px solid var(--line);
-      }
-      #trace-step-detail h3 {
-        margin: 0 0 6px;
-      }
-      #trace-step-detail pre {
-        white-space: pre-wrap;
         overflow-wrap: anywhere;
-        border-radius: 4px;
-        background: var(--side);
-        padding: 7px;
       }
-      @media (max-width: 740px) {
-        .trace-page {
-          grid-template-columns: minmax(105px, 25%) minmax(0, 1fr);
-        }
-        .trace-inspector {
-          grid-template-columns: 1fr;
+      #trace-unavailable {
+        padding: 14px;
+      }
+      @media (max-width: 700px) {
+        #trace-event-detail {
+          width: min(52vw, 265px);
         }
       }
       .shell.library-view {
@@ -2732,36 +2775,24 @@
               </div>
             </section>
             <section id="trace-page" class="trace-page" aria-label="当前会话轨迹" hidden>
-              <aside class="trace-turns" aria-label="执行轮次">
-                <h2>执行轮次</h2>
-                <div id="trace-turn-list"></div>
-              </aside>
-              <article class="trace-body">
-                <header id="trace-turn-heading">
-                  <h2 id="trace-turn-title"></h2>
-                  <p id="trace-turn-meta"></p>
-                </header>
-                <div id="trace-turn-content">
-                  <details class="trace-visible" open>
-                    <summary>查看该轮可见输入与最终输出</summary>
-                    <dl class="profile-fields" id="trace-turn-data"></dl>
-                  </details>
-                  <div id="trace-timeline" class="trace-timeline" role="group" aria-label="耗时概览与步骤定位"></div>
-                  <p id="trace-timeline-note"></p>
-                  <div class="trace-inspector">
-                    <div id="trace-step-list" aria-label="该轮事件"></div>
-                    <section id="trace-step-detail" aria-labelledby="trace-step-title">
-                      <h3 id="trace-step-title"></h3>
-                      <p id="trace-step-meta"></p>
-                      <div id="trace-step-data"></div>
-                      <details>
-                        <summary>查看示例结构化数据</summary>
-                        <pre id="trace-step-json"></pre>
-                      </details>
-                    </section>
-                  </div>
+              <header class="trace-overview" id="trace-overview">
+                <h2>会话时间图</h2>
+                <div id="trace-axis" aria-label="示例时间刻度"></div>
+                <div id="trace-timeline" aria-label="按时间定位事件"></div>
+              </header>
+              <div id="trace-list-pane" aria-label="会话事件">
+                <div class="trace-event-grid trace-event-headers" aria-hidden="true">
+                  <span>时间</span><span>类型</span><span>摘要</span><span>耗时/状态</span>
                 </div>
+                <div id="trace-event-list"></div>
+              </div>
+              <article id="trace-event-detail" aria-labelledby="trace-event-title" hidden>
+                <button type="button" class="quiet" data-action="trace-close-detail">关闭详情</button>
+                <h3 id="trace-event-title"></h3>
+                <p id="trace-event-context"></p>
+                <dl class="profile-fields" id="trace-event-fields"></dl>
               </article>
+              <p id="trace-unavailable" hidden>当前会话没有记录的轨迹。可打开「那条被重定向的链接」查看示例。</p>
             </section>
             <section class="setup" id="first" aria-labelledby="first-title" hidden>
               <span class="avatar"
@@ -6879,24 +6910,30 @@
       const traceTools = [
         {
           name: "搜索帮助中心入口",
-          kind: "command",
+          kind: "search",
           time: "10:43:02",
-          args: { command: "rg -n /help src/" },
-          result: { matches: ["src/routes.ts:24"] },
+          finished: "10:43:07",
+          args: { 搜索内容: "/help", 范围: "src/" },
+          result: { 匹配: "src/routes.ts:24" },
         },
         {
           name: "读取路由规则",
-          kind: "command",
+          kind: "read",
           time: "10:43:07",
-          args: { command: "sed -n '18,34p' src/routes.ts" },
+          finished: "10:43:12",
+          args: { 路径: "src/routes.ts", 行: "18–34" },
           result: { text: 'redirect(withLocale("/help", locale));' },
         },
         {
           name: "检查最近的 Git 变更",
           kind: "command",
           time: "10:43:12",
-          args: { command: "git status --short -- src/routes.ts" },
-          result: { changed: 1, staged: false },
+          finished: "10:43:14",
+          command: "git status --short -- src/routes.ts",
+          args: { 目录: "~/work/docs-site" },
+          output: " M src/routes.ts",
+          result: { stdout: " M src/routes.ts", stderr: "" },
+          exitCode: 0,
         },
       ];
       const demonstrationRun = { phase: "idle", approval: "", answer: "", turn: null, queue: [], nextId: 1 };
@@ -7029,7 +7066,7 @@
           run.turn = {
             number,
             title: "第 " + number + " 轮 · 定向测试演示",
-            started: demoTime(),
+            started: formatTraceClock(demoTime()),
             model,
             input,
             appended: [],
@@ -7081,12 +7118,18 @@
         input: "看看旧链接没有语言参数时会怎样。",
         output: "旧链接仍会打开帮助中心。\n没有语言参数时使用站点默认语言。",
       };
-      const demoTime = () => new Date().toLocaleTimeString("zh-CN", { hour12: false });
+      let traceDemoStart;
+      const formatTraceClock = (seconds) => new Date(Math.floor(seconds) * 1000).toISOString().slice(11, 19);
+      function demoTime() {
+        traceDemoStart ??= performance.now();
+        return 38760 + (performance.now() - traceDemoStart) / 1000;
+      }
       function addRunStep(title, kind, text) {
         const turn = demonstrationRun.turn;
         turn.phase = demonstrationRun.phase;
         turn.status = runLabel[turn.phase];
-        turn.steps.push({ title, kind, text, time: demoTime() });
+        const start = demoTime();
+        turn.steps.push({ title, kind, text, start, time: formatTraceClock(start), status: turn.status });
       }
       function appendExampleMessage(parent, author, content, user = false) {
         const message = document.createElement("article");
@@ -7117,18 +7160,11 @@
           output: firstExampleOutput,
           steps: [
             { title: "用户消息", time: "10:42:54", kind: "message", text: samples[0][1] },
-            { title: "模型调用", time: "10:42:58", kind: "model", elapsed: 4 },
-            ...traceTools.map((tool, index) => ({
-              title: tool.name,
-              kind: "command",
-              time: tool.time,
-              elapsed: [5, 5, 2][index],
-              args: tool.args,
-              result: tool.result,
-            })),
+            ...traceTools.map((tool) => ({ ...tool, title: tool.name })),
             {
               title: "最终回答",
-              time: "10:43:17",
+              time: "10:43:14",
+              finished: "10:43:17",
               kind: "reply",
               text: firstExampleOutput,
             },
@@ -7143,12 +7179,11 @@
           output: secondExample.output,
           steps: [
             { title: "用户消息", time: "10:45:02", kind: "message", text: secondExample.input },
-            { title: "模型调用", time: "10:45:05", kind: "model" },
             {
               title: "读取语言回退规则",
               time: "10:45:11",
-              kind: "command",
-              args: { command: "sed -n '38,61p' src/routes.ts" },
+              kind: "read",
+              args: { 路径: "src/routes.ts", 行: "38–61" },
               result: { text: "return withLocale('/help', locale ?? defaults.locale);" },
             },
             { title: "最终回答", time: "10:45:14", kind: "reply", text: secondExample.output },
@@ -7158,41 +7193,160 @@
       paintMessageSteps();
       paintExampleHistory();
       paintExecution();
-      let traceTurn = 0;
-      let traceStep = 0;
+      let selectedTraceEvent;
       let traceBack;
-      function traceItem(label, action, index, selected) {
+      const traceTypes = { message: "用户输入", reply: "模型回答", tool: "工具", interaction: "交互" };
+      const eventKind = (event) => (["command", "search", "read"].includes(event.kind) ? "tool" : event.kind);
+      const eventStart = (event) => event.start ?? traceClockSeconds(event.time);
+      const eventEnd = (event) => (event.finished ? traceClockSeconds(event.finished) : undefined);
+      function traceClockSeconds(time) {
+        return time.split(":").reduce((seconds, unit) => seconds * 60 + Number(unit), 0);
+      }
+      function traceSnapshot() {
+        return recordedTurns
+          .flatMap((turn, number) => turn.steps.map((event) => ({ ...event, number: number + 1, model: turn.model })))
+          .sort((left, right) => eventStart(left) - eventStart(right));
+      }
+      function eventDuration(event) {
+        const end = eventEnd(event);
+        return end === undefined ? undefined : end - eventStart(event);
+      }
+      function eventStatus(event) {
+        if (event.status) return event.status;
+        if (event.kind === "command")
+          return event.exitCode === 0 ? "成功" : event.exitCode === undefined ? "状态未记录" : "失败";
+        return event.kind === "search" || event.kind === "read" ? "已返回" : "已记录";
+      }
+      function eventButton(event, index, action, text) {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "row";
         button.dataset.action = action;
         button.dataset.traceIndex = index;
-        button.textContent = label;
-        button.setAttribute("aria-current", String(selected));
+        button.dataset.traceKind = eventKind(event);
+        if (text) button.textContent = text;
         return button;
       }
-      function paintTrace() {
-        const available = selectedConversation === 0;
-        const list = byId("trace-turn-list");
+      function paintTraceTimeline(events) {
+        const axis = byId("trace-axis");
+        const timeline = byId("trace-timeline");
+        axis.replaceChildren();
+        timeline.replaceChildren();
+        const first = eventStart(events[0]);
+        const last = Math.max(first + 1, ...events.map((event) => eventEnd(event) ?? eventStart(event)));
+        const span = last - first;
+        for (let tick = 0; tick <= 4; tick++) {
+          const label = document.createElement("span");
+          label.textContent = formatTraceClock(first + (span * tick) / 4);
+          axis.append(label);
+        }
+        for (const [kind, type] of Object.entries(traceTypes)) {
+          const lane = document.createElement("div");
+          lane.className = "trace-lane";
+          const label = document.createElement("span");
+          label.textContent = type;
+          const track = document.createElement("div");
+          track.className = "trace-track";
+          const sublaneEnds = [];
+          for (const [index, event] of events.entries()) {
+            if (eventKind(event) !== kind) continue;
+            const start = (eventStart(event) - first) / span;
+            const duration = eventDuration(event);
+            const length = duration > 0 ? duration / span : 0;
+            const free = sublaneEnds.findIndex((end) => end < start - 0.015);
+            const sublane = free < 0 ? sublaneEnds.length : free;
+            sublaneEnds[sublane] = start + length;
+            const button = eventButton(event, index, "trace-marker");
+            button.className = "trace-marker";
+            button.setAttribute("aria-pressed", String(index === selectedTraceEvent));
+            button.style.setProperty("--start", start * 100 + "%");
+            button.style.setProperty("--top", sublane * 13 + 3 + "px");
+            if (length) button.style.setProperty("--length", length * 100 + "%");
+            else button.dataset.instant = "";
+            const title =
+              event.time + " · " + event.title + " · " + (duration === undefined ? "耗时未记录" : duration + " 秒");
+            button.setAttribute("aria-label", title);
+            button.title = title;
+            track.append(button);
+          }
+          track.style.height = Math.max(18, sublaneEnds.length * 13 + 5) + "px";
+          lane.append(label, track);
+          timeline.append(lane);
+        }
+      }
+      function paintTraceList(events) {
+        const list = byId("trace-event-list");
         list.replaceChildren();
-        byId("trace-turn-content").hidden = !available;
-        if (!available) {
-          byId("trace-turn-title").textContent = "当前会话没有记录的轨迹";
-          byId("trace-turn-meta").textContent = "可打开「那条被重定向的链接」查看示例。";
-          return;
+        for (const [index, event] of events.entries()) {
+          const row = eventButton(event, index, "trace-event");
+          row.className = "trace-event-grid trace-event-row";
+          row.setAttribute("aria-current", String(index === selectedTraceEvent));
+          const duration = eventDuration(event);
+          const summary =
+            event.kind === "message" || event.kind === "reply"
+              ? (event.text || "内容未记录").replace(/\s+/g, " ")
+              : event.title;
+          const status = eventStatus(event);
+          const columns = [
+            event.time,
+            traceTypes[eventKind(event)],
+            summary,
+            duration === undefined ? status : duration + " 秒",
+          ];
+          for (const [column, text] of columns.entries()) {
+            const cell = document.createElement("span");
+            cell.textContent = text;
+            if (column === 1) cell.className = "trace-event-type";
+            if (column === 2) {
+              const snippet = document.createElement("span");
+              snippet.className = "trace-event-clip";
+              snippet.textContent = text;
+              snippet.title = text;
+              const round = document.createElement("small");
+              round.textContent = (event.title === "追加输入" ? "追加 · " : "") + "第 " + event.number + " 轮";
+              cell.replaceChildren(snippet, round);
+            }
+            if (column === 3 && duration !== undefined) {
+              const state = document.createElement("small");
+              state.textContent = status;
+              cell.append(state);
+            }
+            row.append(cell);
+          }
+          list.append(row);
         }
-        for (const [index, turn] of recordedTurns.entries()) {
-          list.append(traceItem(turn.title + " · " + turn.status, "trace-turn", index, index === traceTurn));
-        }
-        const turn = recordedTurns[traceTurn];
-        byId("trace-turn-title").textContent = turn.title;
-        byId("trace-turn-meta").textContent = turn.model + " · " + turn.started + " · " + turn.status + " · 离线示例";
-        const fields = byId("trace-turn-data");
+      }
+      function paintTraceDetail(event) {
+        byId("trace-event-detail").hidden = !event;
+        if (!event) return;
+        byId("trace-event-title").textContent = event.title;
+        byId("trace-event-context").textContent =
+          "第 " + event.number + " 轮 · " + traceTypes[eventKind(event)] + " · " + eventStatus(event);
+        const fields = byId("trace-event-fields");
         fields.replaceChildren();
-        for (const [label, value] of [
-          ["可见输入", [turn.input, ...(turn.appended || []).map((text) => "追加输入：\n" + text)].join("\n\n")],
-          ["最终输出", turn.output || (turn.phase === "stopped" ? "已停止，未产生最终回答。" : "尚无最终回答。")],
-        ]) {
+        const duration = eventDuration(event);
+        const rows = [
+          ["时间", event.time + (event.finished ? " – " + event.finished : "")],
+          ["耗时", duration === undefined ? "未记录" : duration + " 秒"],
+        ];
+        if (eventKind(event) === "tool") {
+          if (event.kind === "command") rows.push(["命令", event.command ?? "未记录"]);
+          const params =
+            event.parameters ||
+            (event.args &&
+              Object.entries(event.args)
+                .map(([key, val]) => key + "：" + val)
+                .join("\n"));
+          const result = event.output || (event.result && Object.values(event.result).join("\n"));
+          rows.push(["参数", params || "未记录"], ["执行结果", result || "未记录"]);
+          if (event.kind === "command") rows.push(["退出码", String(event.exitCode ?? "未记录")]);
+        } else {
+          if (event.kind === "reply") rows.push(["模型", event.model || "未记录"]);
+          rows.push([
+            event.kind === "message" ? "本条输入" : event.kind === "reply" ? "本轮回答" : "详情",
+            event.text || "未记录",
+          ]);
+        }
+        for (const [label, value] of rows) {
           const row = document.createElement("div");
           row.className = "config-row";
           const term = document.createElement("dt");
@@ -7202,40 +7356,17 @@
           row.append(term, detail);
           fields.append(row);
         }
-        const timeline = byId("trace-timeline");
-        const steps = byId("trace-step-list");
-        timeline.replaceChildren();
-        steps.replaceChildren();
-        for (const [index, item] of turn.steps.entries()) {
-          const label = item.title + " · " + (item.elapsed === undefined ? "耗时未记录" : item.elapsed + " 秒");
-          const bar = traceItem(String(index + 1), "trace-step", index, index === traceStep);
-          bar.setAttribute("aria-label", label);
-          bar.title = label;
-          if (item.elapsed !== undefined) bar.style.setProperty("--duration", item.elapsed);
-          timeline.append(bar);
-          steps.append(traceItem(item.time + " · " + item.title, "trace-step", index, index === traceStep));
+      }
+      function paintTrace() {
+        const events = selectedConversation === 0 ? traceSnapshot() : [];
+        byId("trace-overview").hidden = !events.length;
+        byId("trace-list-pane").hidden = !events.length;
+        byId("trace-unavailable").hidden = Boolean(events.length);
+        if (events.length) {
+          paintTraceTimeline(events);
+          paintTraceList(events);
         }
-        byId("trace-timeline-note").textContent = "选择编号或事件查看详情。条宽参考已记录耗时，缺失值不估算。";
-        const item = turn.steps[traceStep];
-        byId("trace-step-title").textContent = item.title;
-        byId("trace-step-meta").textContent =
-          item.time + " · " + (item.elapsed === undefined ? "耗时未记录" : "观察耗时 " + item.elapsed + " 秒");
-        const data = byId("trace-step-data");
-        data.replaceChildren();
-        if (item.kind === "model") {
-          data.textContent = "原始模型请求和响应未记录。此视图只展示对话可见输入输出。";
-        } else if (item.kind === "command") {
-          data.append(payloadBlock("参数", item.args ?? "未记录"), payloadBlock("返回", item.result ?? "未记录"));
-        } else {
-          const text = document.createElement("p");
-          text.textContent = item.text;
-          data.append(text);
-        }
-        byId("trace-step-json").textContent = JSON.stringify(
-          { ...item, model: item.kind === "model" ? turn.model : undefined },
-          null,
-          2,
-        );
+        paintTraceDetail(events[selectedTraceEvent]);
       }
       function handleTraceClick(button) {
         const { action, traceIndex, conversationView } = button.dataset;
@@ -7246,11 +7377,10 @@
             text: draft.value,
             scroll: byId("main-scroll").scrollTop,
           };
-          traceTurn = recordedTurns.length - 1;
-          traceStep = 0;
-          byId("trace-page").querySelector(".trace-visible").open = true;
+          selectedTraceEvent = undefined;
           render("trace");
-          byId("trace-page").querySelector(".trace-body").scrollTop = 0;
+          const list = byId("trace-list-pane");
+          list.scrollTop = demonstrationRun.turn ? list.scrollHeight : 0;
         }
         if (conversationView === "chat" && scene === "trace") {
           const previous = traceBack;
@@ -7262,17 +7392,14 @@
           }
           traceBack = undefined;
         }
-        if (action === "trace-turn" || action === "trace-step") {
-          if (action === "trace-turn") {
-            traceTurn = Number(traceIndex);
-            traceStep = 0;
-          } else traceStep = Number(traceIndex);
-          const parentId = button.parentElement.id;
+        if (["trace-event", "trace-marker", "trace-close-detail"].includes(action)) {
+          const index = action === "trace-close-detail" ? selectedTraceEvent : Number(traceIndex);
+          selectedTraceEvent = action === "trace-close-detail" ? undefined : index;
           paintTrace();
-          if (action === "trace-turn") byId("trace-page").querySelector(".trace-body").scrollTop = 0;
-          document
-            .querySelector("#" + parentId + ' [data-trace-index="' + traceIndex + '"]')
-            ?.focus({ preventScroll: true });
+          const row = byId("trace-event-list").querySelector('[data-trace-index="' + index + '"]');
+          if (action === "trace-marker") row?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+          byId("trace-event-detail").scrollTop = 0;
+          row?.focus({ preventScroll: true });
         }
       }
       function render(next, panel = next === "files", rememberDraft = true) {
