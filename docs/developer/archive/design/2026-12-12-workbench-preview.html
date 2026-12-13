@@ -37,6 +37,7 @@
         height: 100dvh;
         display: grid;
         grid-template-rows: auto minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr);
       }
       [hidden] {
         display: none !important;
@@ -82,6 +83,7 @@
       }
       .review {
         min-height: 44px;
+        min-width: 0;
         display: flex;
         align-items: center;
         gap: 14px;
@@ -119,6 +121,7 @@
       }
       .shell {
         display: grid;
+        min-width: 0;
         grid-template-columns: 50px 248px minmax(0, 1fr);
         position: relative;
         min-height: 0;
@@ -1835,6 +1838,53 @@
       #device-rows td {
         overflow-wrap: anywhere;
       }
+      .project-tree-row {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .project-tree-row > .row {
+        flex: 1;
+        min-width: 0;
+      }
+      .project-tree-row > .row span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .project-trigger {
+        opacity: 0;
+        min-width: 24px;
+        padding: 4px;
+      }
+      .project-tree-row:hover .project-trigger,
+      .project-tree-row:focus-within .project-trigger,
+      .project-trigger[aria-expanded="true"] {
+        opacity: 1;
+      }
+      #project-dialog {
+        width: min(550px, calc(100% - 20px));
+      }
+      #project-create-form {
+        display: block;
+      }
+      #project-create-form > .engine-controls,
+      #project-settings > .engine-controls {
+        margin-top: 10px;
+      }
+      #project-knowledge label {
+        display: block;
+        padding-block: 4px;
+      }
+      #project-conversations .row,
+      #project-archive-list .row {
+        display: flex;
+        justify-content: space-between;
+        width: 100%;
+        height: auto;
+        text-align: left;
+        white-space: normal;
+      }
       .shell.library-view {
         grid-template-columns: 50px minmax(0, 1fr);
       }
@@ -1963,6 +2013,7 @@
         <button type="button" data-scene="cron" aria-pressed="false">计划任务</button>
         <button type="button" data-scene="browser" aria-pressed="false">浏览器</button>
         <button type="button" data-scene="devices" aria-pressed="false">设备</button>
+        <button type="button" data-scene="projects" aria-pressed="false">项目设置</button>
       </nav>
       <span>示例数据 · 离线预览</span>
     </header>
@@ -2015,22 +2066,12 @@
           </button>
           <div id="lists">
             <div class="section-label">
-              项目<button type="button" data-message="新增项目 · 设计稿不读取本机目录" aria-label="新增项目">
+              项目<button type="button" data-action="project-new" aria-label="新增项目">
                 <svg><use href="#i-plus" /></svg>
               </button>
             </div>
-            <button class="row" type="button" data-action="project" aria-expanded="true">
-              <svg><use href="#i-folder" /></svg><span>文档站改版</span>
-            </button>
-            <div id="project-sessions">
-              <button class="row child" type="button" data-conversation="0" aria-current="true">
-                <span>那条被重定向的链接</span>
-              </button>
-              <button class="row child" type="button" data-conversation="1"><span>整理首页导航文案</span></button>
-            </div>
-            <button class="row" type="button" data-conversation="2">
-              <svg><use href="#i-folder" /></svg><span>发布工具</span>
-            </button>
+            <div id="project-tree"></div>
+            <button class="row child" type="button" data-action="project-archived">已归档项目</button>
             <div class="section-label">最近</div>
             <button class="row" type="button" data-conversation="3">
               <svg><use href="#i-chat" /></svg><span>核对发布清单</span><small>上午</small>
@@ -2069,15 +2110,21 @@
             <div class="title-block">
               <h1 id="window-title">那条被重定向的链接</h1>
               <div class="crumbs" id="crumbs">
-                <button class="crumb" type="button" data-action="settings">
+                <button class="crumb" id="conversation-agent" type="button" data-action="settings">
                   <svg><use href="#i-agent" /></svg><span>代码搭档</span>
                 </button>
                 <span class="slash">/</span>
-                <button class="crumb" type="button" data-action="files">
+                <button class="crumb" id="conversation-project" type="button" data-action="project-current">
                   <svg><use href="#i-folder" /></svg><span>文档站改版</span>
                 </button>
                 <span class="slash">/</span>
-                <button class="crumb mono" type="button" data-action="files" title="~/work/docs-site">
+                <button
+                  class="crumb mono"
+                  id="conversation-cwd"
+                  type="button"
+                  data-action="files"
+                  title="~/work/docs-site"
+                >
                   <span>~/work/docs-site</span>
                 </button>
               </div>
@@ -2099,6 +2146,10 @@
             </button>
           </header>
           <div class="scroll" id="main-scroll">
+            <section class="read" id="project-draft-empty" hidden>
+              <h2>新会话草稿</h2>
+              <p>发送前会使用项目的默认 Agent 和目录。</p>
+            </section>
             <section class="read" id="conversation" aria-label="会话消息">
               <div class="date-line">今天</div>
               <article class="turn user">
@@ -3021,6 +3072,44 @@
                 </footer>
               </form>
             </section>
+            <section class="configuration" id="project-page" aria-labelledby="project-title" hidden>
+              <div class="engine-controls">
+                <button type="button" class="quiet" data-action="project-return">返回会话</button
+                ><button type="button" class="quiet" data-action="project-archived">已归档项目</button>
+              </div>
+              <h2 id="project-title">项目设置</h2>
+              <div id="project-archive-list" hidden></div>
+              <form id="project-settings">
+                <div class="config-row"><label for="project-name">名称</label><input id="project-name" required /></div>
+                <div class="config-row"><strong>执行设备</strong><span id="project-device"></span></div>
+                <div class="config-row">
+                  <label for="project-dir">默认工作目录</label
+                  ><select id="project-dir"></select>
+                </div>
+                <p>新建会话使用新的默认目录，已有会话继续使用各自的原目录。</p>
+                <div class="config-row">
+                  <label for="project-agent">默认 Agent</label
+                  ><select id="project-agent"></select>
+                </div>
+                <section class="agent-section">
+                  <h3>关联知识库</h3>
+                  <p>管理固定到此项目的示例文档。</p>
+                  <div id="project-knowledge"></div>
+                </section>
+                <div class="engine-controls">
+                  <button class="primary" type="submit">保存项目设置</button
+                  ><button class="quiet" type="button" data-action="project-session">新建会话</button>
+                </div>
+              </form>
+              <section class="agent-section">
+                <h3>已有会话</h3>
+                <div id="project-conversations"></div>
+              </section>
+              <footer class="device-danger">
+                <p>归档会将项目移出常用列表。已有会话、执行和计划保留。</p>
+                <button type="button" class="quiet" data-action="project-archive">归档项目</button>
+              </footer>
+            </section>
           </div>
           <div class="compose-wrap" id="composer">
             <div class="compose-block">
@@ -3110,7 +3199,9 @@
             ><span>export function openHelp(params) {</span><span>  const locale = params.lang;</span><span>  redirect(withLocale("/help", locale));</span><span>  return;</span><span>}</span></pre>
             <p id="file-unchanged" hidden>此文件没有未提交变更。</p>
           </div>
-          <footer class="file-foot">本机 · <span class="mono">~/work/docs-site</span></footer>
+          <footer class="file-foot">
+            <span id="file-device">本机</span> · <span id="file-cwd" class="mono">~/work/docs-site</span>
+          </footer>
         </aside>
         <button type="button" class="scrim" data-action="dismiss-overlay" aria-label="关闭覆盖面板"></button>
       </div>
@@ -3124,6 +3215,33 @@
       <h2 id="agent-editor-title"></h2>
       <textarea class="agent-editor" id="agent-editor-large" aria-labelledby="agent-editor-title"></textarea>
       <form method="dialog"><button type="submit" class="quiet">返回设置</button></form>
+    </dialog>
+    <dialog id="project-dialog" aria-labelledby="project-dialog-title">
+      <h2 id="project-dialog-title">新建项目</h2>
+      <p>使用离线示例目录。</p>
+      <form id="project-create-form">
+        <div id="project-create-fields">
+          <div class="config-row">
+            <label for="project-create-device">执行设备</label
+            ><select id="project-create-device"></select>
+          </div>
+          <div class="config-row">
+            <label for="project-create-dir">浏览示例文件夹</label
+            ><select id="project-create-dir" required></select>
+          </div>
+          <div class="config-row">
+            <label for="project-create-name">项目名称</label><input id="project-create-name" required />
+          </div>
+          <div class="config-row">
+            <label for="project-create-agent">默认 Agent</label
+            ><select id="project-create-agent"></select>
+          </div>
+        </div>
+        <div class="engine-controls">
+          <button type="button" class="quiet" data-action="project-cancel">取消</button
+          ><button type="submit" class="primary" id="project-create-submit">创建项目</button>
+        </div>
+      </form>
     </dialog>
     <div class="toast" id="toast" role="status" hidden></div>
     <script>
@@ -4269,7 +4387,10 @@
         if (action === "knowledge-reference") {
           if (knowledgeSelection.isNew) return notify("先保存文档，再加入会话草稿");
           if (!showKnowledgeOptions("加入本机普通会话草稿")) return;
-          for (const [index, sample] of samples.entries()) addKnowledgeOption(sample[0], "knowledge-attach", index);
+          for (const [index, sample] of samples.entries()) {
+            if (!projectConversationContext.get(index)?.unsent)
+              addKnowledgeOption(sample[0], "knowledge-attach", index);
+          }
         }
         if (action === "knowledge-attach") {
           const index = Number(value);
@@ -4801,7 +4922,11 @@
         cronEditing = plan;
         byId("cron-editor-title").textContent = plan ? "编辑计划" : "新建计划";
         byId("cron-name").value = plan?.name || "";
-        byId("cron-conversation").replaceChildren(...samples.map(([title], index) => new Option(title, index)));
+        byId("cron-conversation").replaceChildren(
+          ...samples.flatMap(([title], index) =>
+            projectConversationContext.get(index)?.unsent ? [] : [new Option(title, index)],
+          ),
+        );
         byId("cron-conversation").value = plan?.conversation ?? 0;
         byId("cron-schedule").value = plan?.when || "cron";
         byId("cron-expression").value = plan?.expression || "0 9 * * *";
@@ -5473,6 +5598,331 @@
           ]);
         }
       }
+      const projectCatalog = [
+        {
+          id: 1,
+          name: "文档站改版",
+          dir: "~/work/docs-site",
+          device: "本机",
+          agent: "代码搭档",
+          sessions: [0, 1],
+          open: true,
+          key: "project",
+        },
+        {
+          id: 2,
+          name: "发布工具",
+          dir: "~/work/release",
+          device: "本机",
+          agent: "发布助手",
+          sessions: [2, 3],
+          open: false,
+          key: "project-2",
+        },
+      ];
+      const projectConversationContext = new Map();
+      for (const item of projectCatalog) {
+        scopeNames[item.key] = "项目 · " + item.name;
+        for (const session of item.sessions)
+          projectConversationContext.set(session, {
+            dir: item.dir,
+            device: item.device,
+            project: item,
+            agent: item.agent,
+          });
+      }
+      const projectDialog = byId("project-dialog");
+      const projectAgents = (device) =>
+        device === "本机" ? ["代码搭档", "文档助手", "发布助手", "测试助手"] : ["远端构建助手", "远端部署助手"];
+      let nextProjectId = 3;
+      let projectSelection = projectCatalog[0];
+      let projectMenu;
+      let projectRename;
+      let projectArchive;
+      let showingArchivedProjects = false;
+      const projectDevices = () =>
+        deviceExamples.filter((device) => device.state === "online").map((device) => device.name);
+      function projectDirectories(device, current) {
+        const defaults =
+          device === "本机"
+            ? ["~/work/docs-site", "~/work/docs-site-next", "~/work/release", "~/work/sandbox"]
+            : ["/srv/work/service", "/srv/work/release", "/srv/work/sandbox"];
+        return [...new Set(current ? [current, ...defaults] : defaults)];
+      }
+      function projectOptions(select, items, value) {
+        select.replaceChildren(...items.map((item) => new Option(item)));
+        if (value) select.value = value;
+      }
+      function projectButton(text, action, item, className = "quiet") {
+        const button = cronButton(text, action, undefined, className);
+        if (item) button.dataset.projectId = item.id;
+        return button;
+      }
+      function paintProjectTree() {
+        const list = byId("project-tree");
+        list.replaceChildren();
+        const query = byId("search").value.trim().toLowerCase();
+        for (const item of projectCatalog.filter((project) => !project.archived)) {
+          const matches = !query || item.name.toLowerCase().includes(query);
+          const sessions = item.sessions.filter((index) => matches || samples[index][0].toLowerCase().includes(query));
+          if (!matches && !sessions.length) continue;
+          const row = document.createElement("div");
+          row.className = "project-tree-row";
+          const show = projectButton("▸ " + item.name, "project-toggle", item, "row");
+          show.textContent = (item.open || query ? "▾ " : "▸ ") + item.name;
+          show.setAttribute("aria-expanded", String(Boolean(item.open || query)));
+          const more = projectButton("···", "project-menu", item, "project-trigger");
+          more.setAttribute("aria-label", item.name + " 更多操作");
+          more.setAttribute("aria-expanded", String(projectMenu === item));
+          row.append(show, more);
+          if (projectMenu === item) {
+            const menu = document.createElement("div");
+            menu.className = "agent-options";
+            menu.setAttribute("aria-label", item.name + " 项目操作");
+            for (const [text, action] of [
+              ["新建会话", "project-session"],
+              ["项目设置", "project-settings"],
+              ["重命名", "project-rename"],
+              ["归档", "project-archive"],
+            ])
+              menu.append(projectButton(text, action, item, action === "project-archive" ? "archive" : ""));
+            row.append(menu);
+          }
+          list.append(row);
+          if (item.open || query) {
+            for (const index of sessions) {
+              const button = projectButton(samples[index][0], undefined, null, "row child");
+              delete button.dataset.action;
+              button.dataset.conversation = index;
+              button.setAttribute("aria-current", String(index === selectedConversation));
+              list.append(button);
+            }
+          }
+        }
+      }
+      function paintProjectCrumbs() {
+        const meta = projectConversationContext.get(selectedConversation);
+        const cwd = meta?.dir || "~/work/docs-site";
+        const location = byId("conversation-cwd");
+        location.title = cwd;
+        location.querySelector("span").textContent = cwd;
+        byId("file-device").textContent = meta?.device || "本机";
+        byId("file-cwd").textContent = cwd;
+        byId("conversation-project").querySelector("span").textContent = meta?.project.name || "无项目";
+        byId("conversation-project").disabled = !meta;
+        byId("conversation-agent").querySelector("span").textContent = meta?.agent || "代码搭档";
+      }
+      function paintProjectSettings() {
+        const item = projectSelection;
+        byId("project-title").textContent = showingArchivedProjects ? "已归档项目" : item.name + " · 项目设置";
+        const archive = byId("project-archive-list");
+        archive.hidden = !showingArchivedProjects;
+        archive.replaceChildren();
+        const visible = !showingArchivedProjects;
+        byId("project-settings").hidden = !visible;
+        byId("project-conversations").parentElement.hidden = !visible;
+        byId("project-page").querySelector(".device-danger").hidden = !visible || item.archived;
+        if (!visible) {
+          for (const project of projectCatalog.filter((entry) => entry.archived)) {
+            const row = document.createElement("div");
+            row.className = "config-row";
+            row.append(project.name, projectButton("恢复", "project-restore", project));
+            archive.append(row);
+          }
+          if (!archive.childNodes.length) archive.textContent = "暂无归档项目。";
+          return;
+        }
+        byId("project-name").value = item.name;
+        byId("project-device").textContent = item.device;
+        projectOptions(byId("project-dir"), projectDirectories(item.device, item.dir), item.dir);
+        projectOptions(byId("project-agent"), projectAgents(item.device), item.agent);
+        document.querySelector('#project-settings [data-action="project-session"]').disabled = Boolean(item.archived);
+        const docs = byId("project-knowledge");
+        docs.replaceChildren();
+        for (const doc of knowledgeDocs.filter((entry) => !entry.deleted && !entry.isNew)) {
+          const wrapper = document.createElement("label");
+          const control = document.createElement("input");
+          control.type = "checkbox";
+          control.value = doc.id;
+          control.checked = doc.pins.includes(item.key);
+          wrapper.append(control, " " + doc.title);
+          docs.append(wrapper);
+        }
+        const conversations = byId("project-conversations");
+        conversations.replaceChildren();
+        for (const index of item.sessions) {
+          if (projectConversationContext.get(index).unsent) continue;
+          const button = projectButton(samples[index][0], undefined, null, "row");
+          delete button.dataset.action;
+          button.dataset.conversation = index;
+          const directory = document.createElement("small");
+          directory.textContent = projectConversationContext.get(index).dir;
+          button.append(directory);
+          conversations.append(button);
+        }
+        if (!conversations.childNodes.length) conversations.textContent = "暂无已有会话。";
+      }
+      function updateCreateProjectFolder() {
+        const value = byId("project-create-dir").value;
+        const field = byId("project-create-name");
+        if (!field.value || field.value === field.dataset.generated) {
+          field.value = value.split("/").filter(Boolean).at(-1) || "";
+          field.dataset.generated = field.value;
+        }
+      }
+      function openProjectDialog(rename) {
+        projectRename = rename;
+        byId("project-dialog-title").textContent = rename ? "重命名项目" : "新建项目";
+        byId("project-create-submit").textContent = rename ? "保存名称" : "创建项目";
+        for (const selector of ["#project-create-device", "#project-create-dir", "#project-create-agent"]) {
+          const input = document.querySelector(selector);
+          input.disabled = Boolean(rename);
+          input.closest(".config-row").hidden = Boolean(rename);
+        }
+        const field = byId("project-create-name");
+        delete field.dataset.generated;
+        field.value = rename?.name || "";
+        if (!rename) {
+          projectOptions(byId("project-create-device"), projectDevices());
+          projectOptions(byId("project-create-agent"), projectAgents(byId("project-create-device").value));
+          projectOptions(byId("project-create-dir"), projectDirectories(byId("project-create-device").value));
+          updateCreateProjectFolder();
+        }
+        projectDialog.showModal();
+        byId(rename ? "project-create-name" : "project-create-device").focus();
+      }
+      byId("project-create-device").addEventListener("change", () => {
+        const device = byId("project-create-device").value;
+        projectOptions(byId("project-create-agent"), projectAgents(device));
+        projectOptions(byId("project-create-dir"), projectDirectories(device));
+        updateCreateProjectFolder();
+      });
+      byId("project-create-dir").addEventListener("change", updateCreateProjectFolder);
+      function setProjectName(item, name) {
+        item.name = name;
+        scopeNames[item.key] = "项目 · " + name;
+      }
+      byId("project-create-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = byId("project-create-name").value.trim();
+        const device = byId("project-create-device").value;
+        if (!name || (!projectRename && !device)) return notify("请填写项目名称并选择在线设备");
+        if (projectRename) {
+          setProjectName(projectRename, name);
+          paintProjectTree();
+          paintProjectCrumbs();
+          if (scene === "projects") paintProjectSettings();
+        } else {
+          const id = nextProjectId++;
+          projectSelection = {
+            id,
+            key: "project-" + id,
+            name,
+            device,
+            dir: byId("project-create-dir").value,
+            agent: byId("project-create-agent").value,
+            open: true,
+            sessions: [],
+          };
+          setProjectName(projectSelection, name);
+          projectCatalog.push(projectSelection);
+          showingArchivedProjects = false;
+          render("projects");
+        }
+        projectDialog.close();
+      });
+      byId("project-settings").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = byId("project-name").value.trim();
+        if (!name) return notify("请输入项目名称");
+        const project = projectSelection;
+        setProjectName(project, name);
+        project.dir = byId("project-dir").value;
+        project.agent = byId("project-agent").value;
+        for (const input of byId("project-knowledge").querySelectorAll("input")) {
+          const doc = knowledgeDocs.find((entry) => entry.id === Number(input.value));
+          if (input.checked && !doc.pins.includes(project.key)) doc.pins.push(project.key);
+          if (!input.checked) doc.pins = doc.pins.filter((key) => key !== project.key);
+        }
+        paintProjectSettings();
+        paintProjectTree();
+        notify("项目设置已保存 · 只影响新会话的默认目录");
+      });
+      dialog.addEventListener("close", () => {
+        if (!projectArchive) return;
+        const item = projectArchive;
+        projectArchive = undefined;
+        if (dialog.returnValue !== "confirm-project-archive") return;
+        item.archived = true;
+        projectSelection = item;
+        showingArchivedProjects = true;
+        render("projects");
+        notify("项目已归档 · 已有会话、执行和计划保留");
+      });
+      function handleProjectClick(button) {
+        const { action, projectId } = button.dataset;
+        if (!action?.startsWith("project-")) return;
+        const item = projectId ? projectCatalog.find((entry) => entry.id === Number(projectId)) : projectSelection;
+        if (action === "project-menu") {
+          projectMenu = projectMenu === item ? undefined : item;
+          paintProjectTree();
+          const selector = projectMenu
+            ? ".project-tree-row .agent-options button"
+            : '[data-action="project-menu"][data-project-id="' + item.id + '"]';
+          document.querySelector(selector)?.focus();
+          return;
+        }
+        if (projectMenu) {
+          projectMenu = undefined;
+          paintProjectTree();
+        }
+        if (action === "project-toggle") {
+          item.open = !item.open;
+          paintProjectTree();
+          document.querySelector('[data-action="project-toggle"][data-project-id="' + item.id + '"]')?.focus();
+        }
+        if (action === "project-new") openProjectDialog();
+        if (action === "project-rename") openProjectDialog(item);
+        if (action === "project-cancel") projectDialog.close();
+        if (action === "project-settings" || action === "project-current" || action === "project-archived") {
+          projectSelection =
+            action === "project-current" ? projectConversationContext.get(selectedConversation)?.project : item;
+          if (!projectSelection) return;
+          showingArchivedProjects = action === "project-archived";
+          render("projects");
+        }
+        if (action === "project-return") return selectConversation(selectedConversation);
+        if (action === "project-session" && !item.archived) {
+          const index = samples.length;
+          samples.push(["新会话 · " + item.name, "", ""]);
+          item.sessions.push(index);
+          item.open = true;
+          projectConversationContext.set(index, {
+            dir: item.dir,
+            device: item.device,
+            agent: item.agent,
+            project: item,
+            unsent: true,
+          });
+          selectConversation(index);
+          draft.focus();
+        }
+        if (action === "project-archive") {
+          projectArchive = item;
+          openDialog("归档项目", "项目会移出常用列表。已有会话、执行和计划保留，可从已归档项目恢复。", [
+            ["取消", "cancel"],
+            ["确认归档", "confirm-project-archive"],
+          ]);
+        }
+        if (action === "project-restore") {
+          item.archived = false;
+          projectSelection = item;
+          showingArchivedProjects = false;
+          render("projects");
+          notify("项目已恢复");
+        }
+      }
+      paintProjectTree();
       function render(next, panel = next === "files", rememberDraft = true) {
         if (rememberDraft && showsComposer()) drafts.set(draftKey(), draft.value);
         updateAgentOptions(false);
@@ -5488,6 +5938,10 @@
           "library-view",
           ["library", "knowledge", "groups", "cron", "browser", "devices"].includes(scene),
         );
+        byId("project-page").hidden = scene !== "projects";
+        paintProjectTree();
+        paintProjectCrumbs();
+        if (scene === "projects") paintProjectSettings();
         byId("devices-page").hidden = scene !== "devices";
         if (scene === "devices") paintDevices();
         else closeDeviceEditor();
@@ -5507,7 +5961,10 @@
         if (scene === "knowledge") paintKnowledge();
         else toggleKnowledgeFullscreen(false);
         all("[data-scene]").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.scene === scene)));
-        byId("conversation").hidden = !["chat", "files"].includes(scene);
+        const chatScene = ["chat", "files"].includes(scene);
+        const unsentProjectDraft = projectConversationContext.get(selectedConversation)?.unsent;
+        byId("conversation").hidden = !chatScene || Boolean(unsentProjectDraft);
+        byId("project-draft-empty").hidden = !chatScene || !unsentProjectDraft;
         byId("first").hidden = scene !== "first";
         byId("configuration").hidden = scene !== "settings";
         byId("create-page").hidden = scene !== "create";
@@ -5524,8 +5981,13 @@
         const emptyAccount = scene === "first" || (creatingFromFirst && ["create", "engines"].includes(scene));
         byId("composer").hidden = !showsComposer();
         byId("send-preview").disabled = scene === "first" && !readyAgent;
+        const conversationContext = projectConversationContext.get(selectedConversation);
         byId("compose-status").textContent =
-          scene === "first" ? (readyAgent ? "本机 · " + readyAgent : "草稿 · 等待绑定 Agent") : "本机 · 代码搭档";
+          scene === "first"
+            ? readyAgent
+              ? "本机 · " + readyAgent
+              : "草稿 · 等待绑定 Agent"
+            : (conversationContext?.device || "本机") + " · " + (conversationContext?.agent || "代码搭档");
         draft.placeholder = scene === "first" ? "写下第一件想让 Agent 帮忙的事" : "继续这段会话，或输入 @ 引用文件";
         document.querySelector("#compose-form [data-action=files]").hidden = scene === "first";
         for (const id of ["lists", "sidebar-search", "sidebar-new"]) byId(id).hidden = emptyAccount;
@@ -5548,6 +6010,7 @@
             cron: "计划任务",
             browser: "浏览器",
             devices: "设备管理",
+            projects: "项目设置",
           }[scene] || samples[selectedConversation][0];
         draft.value = drafts.get(draftKey()) || "";
         paintKnowledgeRefs();
@@ -5608,6 +6071,10 @@
         dialog.showModal();
       }
       document.addEventListener("click", (event) => {
+        if (projectMenu && !event.target.closest(".project-tree-row")) {
+          projectMenu = undefined;
+          paintProjectTree();
+        }
         if (!agentOptions.hidden && !byId("agent-actions").contains(event.target)) updateAgentOptions(false);
         if (!byId("knowledge-more-menu").hidden && !byId("knowledge-more-actions").contains(event.target))
           closeKnowledgeMore();
@@ -5619,8 +6086,10 @@
         handleCronClick(button);
         handleBrowserClick(button);
         handleDeviceClick(button);
+        handleProjectClick(button);
         const { action, file, fileTab: tab, conversation, config, message } = button.dataset;
         if (button.dataset.scene) {
+          if (button.dataset.scene === "projects") showingArchivedProjects = false;
           if (["create", "engines"].includes(button.dataset.scene)) {
             creatingFromFirst = false;
             returningToCreate = false;
@@ -5661,8 +6130,8 @@
           if (shell.classList.contains("drawer-open")) drawer(false);
           else render("chat");
         }
-        if (action === "project" || action === "tree") {
-          const element = byId(action === "project" ? "project-sessions" : "tree-children");
+        if (action === "tree") {
+          const element = byId("tree-children");
           element.hidden = !element.hidden;
           button.setAttribute("aria-expanded", String(!element.hidden));
         }
@@ -5800,11 +6269,13 @@
       });
       byId("search").addEventListener("input", (event) => {
         const query = event.target.value.trim().toLowerCase();
-        const rows = all("[data-conversation]");
+        paintProjectTree();
+        const rows = all("#lists > [data-conversation]");
         rows.forEach((item) => {
           item.hidden = !item.textContent.toLowerCase().includes(query);
         });
-        byId("no-results").hidden = rows.some((item) => !item.hidden);
+        byId("no-results").hidden =
+          rows.some((item) => !item.hidden) || Boolean(byId("project-tree").childNodes.length);
       });
       document.addEventListener("keydown", (event) => {
         if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
@@ -5815,7 +6286,14 @@
           if (!byId("sidebar").offsetWidth) drawer(true);
           else byId("search").focus();
         }
-        if (event.key === "Escape" && !dialog.open && !editorDialog.open) {
+        if (event.key === "Escape" && !dialog.open && !editorDialog.open && !projectDialog.open) {
+          if (projectMenu) {
+            const id = projectMenu.id;
+            projectMenu = undefined;
+            paintProjectTree();
+            document.querySelector('[data-action="project-menu"][data-project-id="' + id + '"]')?.focus();
+            return;
+          }
           if (scene === "devices" && !deviceEditor.hidden) closeDeviceEditor();
           else if (scene === "browser" && !browserHandoff.hidden)
             document.querySelector("[data-action=browser-cancel]").click();
