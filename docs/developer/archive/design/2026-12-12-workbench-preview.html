@@ -1222,6 +1222,140 @@
           z-index: 1;
         }
       }
+      .knowledge-page {
+        display: grid;
+        grid-template-columns: minmax(180px, 226px) minmax(0, 1fr);
+        min-height: 100%;
+      }
+      .knowledge-tree {
+        background: #f8f7f3;
+        border-right: 1px solid var(--line);
+        padding: 12px;
+      }
+      .knowledge-nav-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      #knowledge-navigation {
+        padding-block: 8px;
+        border-bottom: 1px solid var(--line);
+      }
+      #knowledge-tree .row {
+        width: 100%;
+        min-width: 0;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+      #knowledge-files .row {
+        display: grid;
+        gap: 2px;
+      }
+      #knowledge-files .row small {
+        white-space: normal;
+      }
+      .knowledge-tree summary {
+        padding: 7px 6px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      .knowledge-body {
+        width: min(100%, 920px);
+        min-width: 0;
+        padding: 25px clamp(14px, 3vw, 40px);
+        margin-inline: auto;
+      }
+      .knowledge-heading h2 {
+        margin: 0;
+        font-size: 27px;
+      }
+      .knowledge-heading p {
+        margin: 5px 0 9px;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+      .knowledge-heading .engine-controls {
+        margin-top: 12px;
+      }
+      .knowledge-reading {
+        padding: 16px 0;
+        line-height: 1.65;
+        overflow-wrap: anywhere;
+      }
+      .knowledge-reading > :first-child {
+        margin-top: 0;
+      }
+      .knowledge-editor {
+        margin-top: 12px;
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+      }
+      .knowledge-editor-bar,
+      #knowledge-edit-fields {
+        margin-bottom: 10px;
+      }
+      .knowledge-editor-bar .quiet[aria-pressed="true"] {
+        background: #e3ebf0;
+        border-color: var(--accent);
+      }
+      #knowledge-edit-fields input {
+        max-width: 100%;
+        border: 1px solid var(--line-strong);
+        border-radius: 5px;
+        padding: 6px;
+      }
+      .knowledge-editor-grid {
+        display: grid;
+        gap: 12px;
+      }
+      .knowledge-editor-grid[data-mode="split"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .knowledge-editor-grid textarea {
+        min-height: 230px;
+        margin: 0;
+      }
+      #knowledge-preview {
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 12px;
+      }
+      .knowledge-editor.fullscreen {
+        position: fixed;
+        z-index: 15;
+        inset: 0;
+        margin: 0;
+        overflow: auto;
+        padding: 18px;
+        background: #fdfcf8;
+      }
+      .knowledge-editor.fullscreen textarea {
+        min-height: min(62dvh, 800px);
+      }
+      #knowledge-options label {
+        display: block;
+        padding: 4px 0;
+      }
+      #knowledge-refs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-bottom: 6px;
+      }
+      @media (max-width: 700px) {
+        .knowledge-page {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .knowledge-tree {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        .knowledge-editor-grid[data-mode="split"] {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
       .shell.library-view {
         grid-template-columns: 50px minmax(0, 1fr);
       }
@@ -1345,6 +1479,7 @@
         <button type="button" data-scene="create" aria-pressed="false">创建 Agent</button>
         <button type="button" data-scene="engines" aria-pressed="false">引擎配置</button>
         <button type="button" data-scene="library" aria-pressed="false">资源库</button>
+        <button type="button" data-scene="knowledge" aria-pressed="false">知识库</button>
       </nav>
       <span>示例数据 · 离线预览</span>
     </header>
@@ -1362,7 +1497,7 @@
         <button type="button" data-message="浏览器入口 · 设计稿不连接浏览器" aria-label="浏览器" title="浏览器">
           <svg><use href="#i-browser" /></svg>
         </button>
-        <button type="button" data-message="知识库入口 · 设计稿仅预览当前场景" aria-label="知识库" title="知识库">
+        <button type="button" data-action="knowledge" aria-label="知识库" title="知识库">
           <svg><use href="#i-book" /></svg>
         </button>
         <button type="button" data-message="计划入口 · 设计稿不运行计划" aria-label="计划" title="计划">
@@ -1929,10 +2064,110 @@
                 </div>
               </div>
             </section>
+            <section class="knowledge-page" id="knowledge-page" aria-label="知识库" hidden>
+              <aside class="knowledge-tree" aria-label="文档导航">
+                <div class="knowledge-nav-head">
+                  <strong>本机知识库</strong>
+                  <button type="button" class="quiet" data-action="knowledge-new">新建</button>
+                </div>
+                <div class="agent-resource-filters">
+                  <input id="knowledge-search" type="search" aria-label="搜索文档" placeholder="搜索标题或正文" />
+                </div>
+                <nav id="knowledge-tree" aria-label="知识库文档">
+                  <div id="knowledge-navigation">
+                    <button type="button" class="row" data-knowledge-scope="all">全部文档</button>
+                    <button type="button" class="row" data-knowledge-scope="global">全局</button>
+                    <details open>
+                      <summary>项目</summary>
+                      <button class="row child" type="button" data-knowledge-scope="project">文档站改版</button>
+                    </details>
+                    <details open>
+                      <summary>Agent</summary>
+                      <button class="row child" type="button" data-knowledge-scope="agent">代码搭档</button>
+                    </details>
+                    <button type="button" class="row" data-knowledge-scope="trash">回收站</button>
+                  </div>
+                  <div id="knowledge-files"></div>
+                </nav>
+              </aside>
+              <div class="knowledge-body">
+                <div id="knowledge-blank" hidden>当前范围暂无文档。</div>
+                <article id="knowledge-document">
+                  <header class="knowledge-heading">
+                    <h2 id="knowledge-title"></h2>
+                    <p id="knowledge-path" class="mono"></p>
+                    <p id="knowledge-pins-label"></p>
+                    <div class="engine-controls" id="knowledge-actions">
+                      <button type="button" class="primary" data-action="knowledge-edit">编辑</button>
+                      <button type="button" class="quiet" data-action="knowledge-pins">固定范围</button>
+                      <button type="button" class="quiet" data-action="knowledge-reference">引用到会话</button>
+                      <button type="button" class="quiet" data-action="knowledge-history">历史版本</button>
+                      <div class="agent-actions" id="knowledge-more-actions">
+                        <button
+                          type="button"
+                          class="quiet"
+                          id="knowledge-more"
+                          data-action="knowledge-more"
+                          aria-controls="knowledge-more-menu"
+                          aria-expanded="false"
+                        >
+                          更多
+                        </button>
+                        <div class="agent-options" id="knowledge-more-menu" hidden>
+                          <button type="button" class="archive" data-action="knowledge-delete">移到回收站</button>
+                        </div>
+                      </div>
+                    </div>
+                    <button class="primary" type="button" data-action="knowledge-restore" id="knowledge-restore" hidden>
+                      恢复文档
+                    </button>
+                    <p id="knowledge-status" role="status"></p>
+                  </header>
+                  <section id="knowledge-options" class="agent-section" aria-label="文档操作" hidden></section>
+                  <div id="knowledge-reading" class="knowledge-reading"></div>
+                  <section id="knowledge-editor" class="knowledge-editor" aria-label="编辑文档" hidden>
+                    <div class="engine-controls knowledge-editor-bar" aria-label="编辑器操作">
+                      <button type="button" class="quiet" data-knowledge-mode="edit" aria-pressed="true">编辑</button>
+                      <button type="button" class="quiet" data-knowledge-mode="preview" aria-pressed="false">
+                        实时预览
+                      </button>
+                      <button type="button" class="quiet" data-knowledge-mode="split" aria-pressed="false">
+                        左右分屏
+                      </button>
+                      <button
+                        type="button"
+                        class="quiet"
+                        id="knowledge-expand"
+                        data-action="knowledge-expand"
+                        aria-pressed="false"
+                      >
+                        全屏编辑
+                      </button>
+                      <button type="button" class="primary" data-action="knowledge-save">保存</button>
+                      <button type="button" class="quiet" data-action="knowledge-read">返回阅读</button>
+                    </div>
+                    <div id="knowledge-edit-fields">
+                      <label for="knowledge-name">文档标题</label>
+                      <input id="knowledge-name" />
+                    </div>
+                    <div class="knowledge-editor-grid" id="knowledge-editor-grid">
+                      <textarea
+                        class="agent-editor"
+                        id="knowledge-text"
+                        aria-label="文档 Markdown"
+                        spellcheck="false"
+                      ></textarea>
+                      <div id="knowledge-preview" class="knowledge-reading" aria-label="文档预览"></div>
+                    </div>
+                  </section>
+                </article>
+              </div>
+            </section>
           </div>
           <div class="compose-wrap" id="composer">
             <div class="compose-block">
               <form class="compose" id="compose-form">
+                <div id="knowledge-refs" aria-label="知识库草稿引用" hidden></div>
                 <textarea id="draft" aria-label="消息草稿" placeholder="继续这段会话，或输入 @ 引用文件"></textarea>
                 <div class="compose-actions">
                   <button class="icon" type="button" data-action="files" aria-label="添加文件引用" title="添加文件引用">
@@ -2892,11 +3127,333 @@
         }
       }
       setLibraryTab("skills");
+      const scopeNames = { global: "全局", project: "项目 · 文档站改版", agent: "Agent · 代码搭档" };
+      const knowledgeDocs = [
+        {
+          id: 1,
+          title: "发布前检查",
+          path: "发布/发布前检查.md",
+          pins: ["global", "project", "agent"],
+          text: "## 检查清单\n- 核对本次产物版本与校验值。\n- 在隔离目录验证启动、登录与升级。\n- 汇总阻塞项后再决定是否发布。",
+        },
+        {
+          id: 2,
+          title: "导航文案约定",
+          path: "手册/导航文案约定.md",
+          pins: ["project"],
+          text: "## 术语\n优先使用简短的导航名称。统一使用 **帮助中心**，并保留旧入口重定向。",
+        },
+        {
+          id: 3,
+          title: "自测记录模板",
+          path: "协作/自测记录模板.md",
+          pins: ["agent"],
+          text: "## 验证记录\n- 记录真实入口和测试对象。\n- 列明未覆盖的场景。",
+        },
+        {
+          id: 4,
+          title: "旧版发布流程",
+          path: "归档/旧版发布流程.md",
+          pins: [],
+          deleted: true,
+          text: "## 旧版流程\n历史示例，恢复后可在全部文档中查看。",
+        },
+        { id: 5, title: "待整理事项", path: "待整理事项.md", pins: [], text: "## 待整理\n- 汇总下一轮评审的文档。" },
+      ];
+      for (const item of knowledgeDocs) item.versions = [item.text];
+      knowledgeDocs[0].versions.unshift("## 检查清单\n- 核对版本。\n- 验证启动。");
+      const knowledgeDrafts = new Map();
+      const knowledgeRefs = new Map();
+      let knowledgeScope = "all";
+      let knowledgeSelection = knowledgeDocs[0];
+      let knowledgeMode = "edit";
+      let knowledgeEditing = false;
+      let knowledgeNextId = 6;
+      const knowledgeOptions = byId("knowledge-options");
+      const knowledgeEditor = byId("knowledge-editor");
+      function knowledgeVisibleDocs() {
+        const query = byId("knowledge-search").value.trim().toLowerCase();
+        return knowledgeDocs.filter(
+          (item) =>
+            Boolean(item.deleted) === (knowledgeScope === "trash") &&
+            (["all", "trash"].includes(knowledgeScope) || item.pins.includes(knowledgeScope)) &&
+            (!query || [item.title, item.path, item.text].some((value) => value.toLowerCase().includes(query))),
+        );
+      }
+      function paintKnowledgeTree() {
+        const list = byId("knowledge-files");
+        list.replaceChildren();
+        for (const item of knowledgeVisibleDocs()) {
+          const button = document.createElement("button");
+          const path = document.createElement("small");
+          button.type = "button";
+          button.className = "row";
+          button.dataset.knowledgeDoc = item.id;
+          button.setAttribute("aria-current", String(knowledgeSelection === item));
+          path.textContent = item.path;
+          button.append(item.title, path);
+          list.append(button);
+        }
+        if (!list.childNodes.length) list.textContent = "无匹配文档。";
+        for (const button of all("[data-knowledge-scope]")) {
+          button.setAttribute("aria-current", String(button.dataset.knowledgeScope === knowledgeScope));
+        }
+      }
+      function closeKnowledgeMore(open = false, focus = false) {
+        byId("knowledge-more-menu").hidden = !open;
+        byId("knowledge-more").setAttribute("aria-expanded", String(open));
+        if (open) byId("knowledge-more-menu").querySelector("button").focus();
+        if (focus) byId("knowledge-more").focus();
+      }
+      function paintKnowledgeStatus() {
+        if (!knowledgeSelection) return;
+        const draft = knowledgeDrafts.get(knowledgeSelection.id);
+        byId("knowledge-status").textContent = draft
+          ? "有未保存的修改"
+          : knowledgeSelection.deleted
+            ? "已移入回收站"
+            : "已保存";
+      }
+      function paintKnowledgeMode() {
+        byId("knowledge-editor-grid").dataset.mode = knowledgeMode;
+        byId("knowledge-text").hidden = knowledgeMode === "preview";
+        byId("knowledge-preview").hidden = knowledgeMode === "edit";
+        for (const button of all("[data-knowledge-mode]")) {
+          button.setAttribute("aria-pressed", String(button.dataset.knowledgeMode === knowledgeMode));
+        }
+        if (knowledgeMode !== "edit") renderMarkdown(byId("knowledge-preview"), byId("knowledge-text").value);
+      }
+      function toggleKnowledgeFullscreen(open) {
+        knowledgeEditor.classList.toggle("fullscreen", open);
+        byId("knowledge-expand").textContent = open ? "退出全屏" : "全屏编辑";
+        byId("knowledge-expand").setAttribute("aria-pressed", String(open));
+      }
+      function paintKnowledge() {
+        paintKnowledgeTree();
+        closeKnowledgeMore();
+        knowledgeOptions.hidden = true;
+        const item = knowledgeSelection;
+        byId("knowledge-blank").hidden = Boolean(item);
+        byId("knowledge-document").hidden = !item;
+        if (!item) return;
+        const draft = knowledgeDrafts.get(item.id);
+        byId("knowledge-title").textContent = item.title;
+        byId("knowledge-path").textContent = item.path;
+        const pins = item.pins.map((pin) => scopeNames[pin]);
+        byId("knowledge-pins-label").textContent = pins.length ? "已固定 · " + pins.join(" / ") : "未固定";
+        byId("knowledge-actions").hidden = Boolean(item.deleted) || knowledgeEditing;
+        byId("knowledge-restore").hidden = !item.deleted;
+        knowledgeEditor.hidden = !knowledgeEditing;
+        byId("knowledge-reading").hidden = knowledgeEditing;
+        byId("knowledge-name").value = draft?.title ?? item.title;
+        byId("knowledge-text").value = draft?.text ?? item.text;
+        renderMarkdown(byId("knowledge-reading"), item.text);
+        paintKnowledgeStatus();
+        paintKnowledgeMode();
+      }
+      function selectKnowledge(item) {
+        knowledgeSelection = item;
+        knowledgeEditing = false;
+        toggleKnowledgeFullscreen(false);
+        paintKnowledge();
+      }
+      function showKnowledgeOptions(heading) {
+        if (!knowledgeOptions.hidden && knowledgeOptions.dataset.heading === heading) {
+          knowledgeOptions.hidden = true;
+          return false;
+        }
+        knowledgeOptions.dataset.heading = heading;
+        const title = document.createElement("h3");
+        title.textContent = heading;
+        knowledgeOptions.replaceChildren(title);
+        knowledgeOptions.hidden = false;
+        return true;
+      }
+      function addKnowledgeOption(label, action, value) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "quiet";
+        button.textContent = label;
+        button.dataset.action = action;
+        if (value !== undefined) button.dataset.knowledgeValue = value;
+        knowledgeOptions.append(button);
+      }
+      function showKnowledgePins() {
+        if (!showKnowledgeOptions("固定范围")) return;
+        for (const [scope, label] of Object.entries(scopeNames)) {
+          const wrapper = document.createElement("label");
+          const control = document.createElement("input");
+          control.type = "checkbox";
+          control.value = scope;
+          control.checked = knowledgeSelection.pins.includes(scope);
+          wrapper.append(control, " " + label);
+          knowledgeOptions.append(wrapper);
+        }
+        addKnowledgeOption("保存固定范围", "knowledge-save-pins");
+      }
+      function paintKnowledgeRefs() {
+        const list = byId("knowledge-refs");
+        list.replaceChildren();
+        for (const item of knowledgeRefs.get(draftKey()) || []) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "quiet";
+          button.dataset.action = "knowledge-unreference";
+          button.dataset.knowledgeValue = item.id;
+          button.textContent = item.title + " ×";
+          button.setAttribute("aria-label", "移除知识库引用 " + item.title);
+          list.append(button);
+        }
+        list.hidden = !list.childNodes.length;
+      }
+      for (const id of ["knowledge-name", "knowledge-text"]) {
+        byId(id).addEventListener("input", () => {
+          if (!knowledgeSelection) return;
+          const draft = { title: byId("knowledge-name").value, text: byId("knowledge-text").value };
+          if (
+            draft.title === knowledgeSelection.title &&
+            draft.text === knowledgeSelection.text &&
+            !knowledgeSelection.isNew
+          )
+            knowledgeDrafts.delete(knowledgeSelection.id);
+          else knowledgeDrafts.set(knowledgeSelection.id, draft);
+          paintKnowledgeMode();
+          paintKnowledgeStatus();
+        });
+      }
+      byId("knowledge-search").addEventListener("input", paintKnowledgeTree);
+      function handleKnowledgeClick(button) {
+        const {
+          action,
+          knowledgeScope: scope,
+          knowledgeDoc: id,
+          knowledgeMode: mode,
+          knowledgeValue: value,
+        } = button.dataset;
+        if (scope) {
+          knowledgeScope = scope;
+          selectKnowledge(knowledgeVisibleDocs()[0]);
+        }
+        if (id) selectKnowledge(knowledgeDocs.find((item) => item.id === Number(id)));
+        if (mode) {
+          knowledgeMode = mode;
+          paintKnowledgeMode();
+        }
+        if (action === "knowledge-new") {
+          const id = knowledgeNextId++;
+          const item = {
+            id,
+            title: "未命名文档",
+            path: "新建/文档-" + id + ".md",
+            text: "",
+            pins: [],
+            versions: [],
+            isNew: true,
+          };
+          knowledgeDocs.push(item);
+          knowledgeDrafts.set(id, { title: item.title, text: item.text });
+          knowledgeScope = "all";
+          byId("knowledge-search").value = "";
+          knowledgeSelection = item;
+          knowledgeEditing = true;
+          knowledgeMode = "edit";
+          paintKnowledge();
+          byId("knowledge-name").select();
+        }
+        if (action === "knowledge-edit") {
+          knowledgeEditing = true;
+          knowledgeMode = "edit";
+          paintKnowledge();
+          byId("knowledge-text").focus();
+        }
+        if (action === "knowledge-read") selectKnowledge(knowledgeSelection);
+        if (action === "knowledge-expand") {
+          const open = !knowledgeEditor.classList.contains("fullscreen");
+          toggleKnowledgeFullscreen(open);
+          (open && knowledgeMode !== "preview" ? byId("knowledge-text") : byId("knowledge-expand")).focus();
+        }
+        if (action === "knowledge-save") {
+          const title = byId("knowledge-name").value.trim();
+          if (!title) return notify("请输入文档标题");
+          const text = byId("knowledge-text").value;
+          if (knowledgeSelection.isNew || title !== knowledgeSelection.title || text !== knowledgeSelection.text) {
+            knowledgeSelection.versions.push(text);
+            Object.assign(knowledgeSelection, { title, text, isNew: false });
+          }
+          knowledgeDrafts.delete(knowledgeSelection.id);
+          paintKnowledge();
+          notify("已保存示例文档");
+        }
+        if (action === "knowledge-pins") showKnowledgePins();
+        if (action === "knowledge-save-pins") {
+          knowledgeSelection.pins = [...knowledgeOptions.querySelectorAll("input:checked")].map((item) => item.value);
+          paintKnowledge();
+          notify("已保存固定范围");
+        }
+        if (action === "knowledge-history") {
+          if (!showKnowledgeOptions("历史版本")) return;
+          if (!knowledgeSelection.versions.length) knowledgeOptions.append("保存后可查看版本。");
+          knowledgeSelection.versions.forEach((_, index, versions) => {
+            addKnowledgeOption(
+              "版本 " + (index + 1) + (index === versions.length - 1 ? " · 当前" : ""),
+              "knowledge-version",
+              index,
+            );
+          });
+        }
+        if (action === "knowledge-version") {
+          knowledgeOptions.querySelector(".markdown-preview")?.remove();
+          const preview = document.createElement("div");
+          preview.className = "markdown-preview";
+          renderMarkdown(preview, knowledgeSelection.versions[Number(value)]);
+          knowledgeOptions.append(preview);
+        }
+        if (action === "knowledge-reference") {
+          if (knowledgeSelection.isNew) return notify("先保存文档，再加入会话草稿");
+          if (!showKnowledgeOptions("加入本机普通会话草稿")) return;
+          for (const [index, sample] of samples.entries()) addKnowledgeOption(sample[0], "knowledge-attach", index);
+        }
+        if (action === "knowledge-attach") {
+          const index = Number(value);
+          const refs = knowledgeRefs.get(index) || [];
+          if (!refs.some((item) => item.id === knowledgeSelection.id)) {
+            refs.push({ id: knowledgeSelection.id, title: knowledgeSelection.title, path: knowledgeSelection.path });
+            knowledgeRefs.set(index, refs);
+          }
+          selectConversation(index);
+          draft.focus();
+          notify("已加入草稿 · 未发送");
+        }
+        if (action === "knowledge-unreference") {
+          knowledgeRefs.set(
+            draftKey(),
+            knowledgeRefs.get(draftKey()).filter((item) => item.id !== Number(value)),
+          );
+          paintKnowledgeRefs();
+          draft.focus();
+        }
+        if (action === "knowledge-more") closeKnowledgeMore(byId("knowledge-more-menu").hidden);
+        if (action === "knowledge-delete") {
+          knowledgeSelection.deleted = true;
+          selectKnowledge(knowledgeVisibleDocs()[0]);
+          notify("已将示例文档移到回收站");
+        }
+        if (action === "knowledge-restore") {
+          knowledgeSelection.deleted = false;
+          knowledgeScope = "all";
+          byId("knowledge-search").value = "";
+          selectKnowledge(knowledgeSelection);
+          notify("已恢复文档及原固定范围");
+        }
+      }
       function render(next, panel = next === "files", rememberDraft = true) {
         if (rememberDraft && showsComposer()) drafts.set(draftKey(), draft.value);
         updateAgentOptions(false);
         scene = next;
-        shell.classList.toggle("library-view", scene === "library");
+        shell.classList.toggle("library-view", ["library", "knowledge"].includes(scene));
+        byId("knowledge-page").hidden = scene !== "knowledge";
+        if (scene === "knowledge") paintKnowledge();
+        else toggleKnowledgeFullscreen(false);
         all("[data-scene]").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.scene === scene)));
         byId("conversation").hidden = !["chat", "files"].includes(scene);
         byId("first").hidden = scene !== "first";
@@ -2928,10 +3485,16 @@
         byId("crumbs").hidden = !["chat", "files"].includes(scene);
         byId("file-toggle").hidden = byId("crumbs").hidden;
         byId("window-title").textContent =
-          { first: "新会话", settings: "Agent 设置", create: "创建 Agent", engines: "引擎配置", library: "资源库" }[
-            scene
-          ] || samples[selectedConversation][0];
+          {
+            first: "新会话",
+            settings: "Agent 设置",
+            create: "创建 Agent",
+            engines: "引擎配置",
+            library: "资源库",
+            knowledge: "知识库",
+          }[scene] || samples[selectedConversation][0];
         draft.value = drafts.get(draftKey()) || "";
+        paintKnowledgeRefs();
         files.hidden = !panel;
         syncFileWidth();
         byId("file-toggle").setAttribute("aria-pressed", String(panel));
@@ -2990,9 +3553,12 @@
       }
       document.addEventListener("click", (event) => {
         if (!agentOptions.hidden && !byId("agent-actions").contains(event.target)) updateAgentOptions(false);
+        if (!byId("knowledge-more-menu").hidden && !byId("knowledge-more-actions").contains(event.target))
+          closeKnowledgeMore();
         const button = event.target.closest("button");
         if (!button) return;
         handleLibraryClick(button);
+        handleKnowledgeClick(button);
         const { action, file, fileTab: tab, conversation, config, message } = button.dataset;
         if (button.dataset.scene) {
           if (["create", "engines"].includes(button.dataset.scene)) {
@@ -3021,7 +3587,7 @@
             item.setAttribute("aria-pressed", String(item.dataset.config === config)),
           );
         }
-        if (["chat", "first", "files", "settings"].includes(action)) render(action);
+        if (["chat", "first", "files", "settings", "knowledge"].includes(action)) render(action);
         if (action === "sidebar") drawer(!shell.classList.contains("drawer-open"));
         if (action === "toggle-files") render(files.hidden ? "files" : "chat");
         if (action === "close-files") {
@@ -3180,12 +3746,17 @@
       document.addEventListener("keydown", (event) => {
         if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
+          if (scene === "knowledge") return byId("knowledge-search").focus();
           if (scene === "library" || byId("sidebar-search").hidden) return;
           if (!byId("sidebar").offsetWidth) drawer(true);
           else byId("search").focus();
         }
         if (event.key === "Escape" && !dialog.open && !editorDialog.open) {
-          if (!agentOptions.hidden) updateAgentOptions(false, true);
+          if (knowledgeEditor.classList.contains("fullscreen")) {
+            toggleKnowledgeFullscreen(false);
+            byId("knowledge-expand").focus();
+          } else if (!byId("knowledge-more-menu").hidden) closeKnowledgeMore(false, true);
+          else if (!agentOptions.hidden) updateAgentOptions(false, true);
           else if (shell.classList.contains("drawer-open")) drawer(false);
           else if (!files.hidden) render("chat");
         }
