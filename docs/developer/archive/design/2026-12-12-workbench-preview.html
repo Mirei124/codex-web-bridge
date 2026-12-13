@@ -1539,6 +1539,108 @@
           padding-inline: 6px;
         }
       }
+      .cron-page {
+        position: relative;
+        min-height: 100%;
+      }
+      .cron-content {
+        padding: 16px clamp(12px, 3vw, 30px);
+      }
+      .cron-toolbar,
+      .cron-detail-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 9px;
+        margin-bottom: 14px;
+      }
+      .cron-toolbar .agent-resource-filters {
+        flex: 1 1 200px;
+      }
+      .cron-toolbar select,
+      .cron-editor input,
+      .cron-editor select {
+        min-width: 0;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        padding: 5px 8px;
+      }
+      .cron-table-wrap {
+        overflow-x: auto;
+      }
+      .cron-table {
+        width: 100%;
+        min-width: 690px;
+        border-collapse: collapse;
+        text-align: left;
+      }
+      .cron-table th,
+      .cron-table td {
+        padding: 9px 7px;
+        border-bottom: 1px solid var(--line);
+      }
+      .cron-table th {
+        font-weight: 600;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .cron-table .config-row {
+        display: table-cell;
+      }
+      #cron-detail {
+        max-width: 850px;
+      }
+      #cron-history details {
+        padding: 9px;
+        border-bottom: 1px solid var(--line);
+      }
+      #cron-history summary {
+        cursor: pointer;
+      }
+      #cron-history pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .cron-editor {
+        position: fixed;
+        z-index: 6;
+        inset: 0 0 0 auto;
+        width: min(100%, 390px);
+        background: #fffefa;
+        border-left: 1px solid var(--line);
+        box-shadow: -8px 0 24px #28383226;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+      }
+      .cron-editor header,
+      .cron-editor footer {
+        padding: 11px 14px;
+      }
+      .cron-editor header {
+        border-bottom: 1px solid var(--line);
+      }
+      .cron-editor header small {
+        display: block;
+        color: var(--muted);
+      }
+      .cron-editor-fields {
+        overflow: auto;
+        padding: 10px 14px;
+      }
+      .cron-editor-fields label {
+        display: grid;
+        gap: 3px;
+        margin-bottom: 8px;
+      }
+      .cron-editor-fields p {
+        margin: 5px 0 10px;
+        color: var(--muted);
+        white-space: pre-line;
+      }
+      #cron-error {
+        color: #9b3535;
+      }
       .shell.library-view {
         grid-template-columns: 50px minmax(0, 1fr);
       }
@@ -1664,6 +1766,7 @@
         <button type="button" data-scene="library" aria-pressed="false">资源库</button>
         <button type="button" data-scene="knowledge" aria-pressed="false">知识库</button>
         <button type="button" data-scene="groups" aria-pressed="false">群聊</button>
+        <button type="button" data-scene="cron" aria-pressed="false">计划任务</button>
       </nav>
       <span>示例数据 · 离线预览</span>
     </header>
@@ -1684,7 +1787,7 @@
         <button type="button" data-action="knowledge" aria-label="知识库" title="知识库">
           <svg><use href="#i-book" /></svg>
         </button>
-        <button type="button" data-message="计划入口 · 设计稿不运行计划" aria-label="计划" title="计划">
+        <button type="button" data-action="cron" aria-label="计划" title="计划">
           <svg><use href="#i-clock" /></svg>
         </button>
         <button type="button" data-action="show-library" aria-label="资源" title="资源">
@@ -2435,6 +2538,104 @@
                   <small>暂停期间，已入队任务继续执行。</small>
                 </div>
               </aside>
+            </section>
+            <section class="cron-page" id="cron-page" aria-label="计划任务" hidden>
+              <div class="cron-content">
+                <div id="cron-list-view">
+                  <div class="cron-toolbar">
+                    <div class="agent-resource-filters">
+                      <input id="cron-search" type="search" placeholder="搜索计划" aria-label="搜索计划" />
+                    </div>
+                    <select id="cron-filter" aria-label="计划状态">
+                      <option value="all">全部状态</option>
+                      <option value="enabled">已启用</option>
+                      <option value="paused">已暂停</option>
+                    </select>
+                    <button type="button" class="primary" data-action="cron-new">新建计划</button>
+                  </div>
+                  <div class="cron-table-wrap">
+                    <table class="cron-table" aria-label="本机计划">
+                      <thead>
+                        <tr>
+                          <th>计划名称</th>
+                          <th>Agent</th>
+                          <th>绑定会话</th>
+                          <th>周期</th>
+                          <th>下次执行</th>
+                          <th>最近结果</th>
+                          <th>启用</th>
+                        </tr>
+                      </thead>
+                      <tbody id="cron-rows"></tbody>
+                    </table>
+                  </div>
+                </div>
+                <article id="cron-detail" hidden>
+                  <button type="button" class="quiet" data-action="cron-back">返回计划列表</button>
+                  <header class="cron-detail-head">
+                    <h2 id="cron-title"></h2>
+                    <button type="button" class="quiet" data-action="cron-edit">编辑计划</button>
+                  </header>
+                  <dl id="cron-summary" class="profile-fields"></dl>
+                  <h3>运行历史</h3>
+                  <div id="cron-history"></div>
+                </article>
+              </div>
+              <form class="cron-editor" id="cron-editor" aria-labelledby="cron-editor-title" hidden>
+                <header>
+                  <strong id="cron-editor-title"></strong><small>本机 · Asia/Hong_Kong (UTC+08:00)</small>
+                </header>
+                <div class="cron-editor-fields">
+                  <label>名称<input id="cron-name" required /></label>
+                  <label>绑定已有会话<select id="cron-conversation"></select></label>
+                  <label
+                    >触发方式<select id="cron-schedule">
+                      <option value="cron">周期 · Cron</option>
+                      <option value="once">一次性提醒</option>
+                    </select></label
+                  >
+                  <label id="cron-expression-row"
+                    >Cron 表达式<input id="cron-expression" placeholder="0 9 * * *" list="cron-presets"
+                  /></label>
+                  <datalist id="cron-presets">
+                    <option value="0 9 * * *">每天 09:00</option>
+                    <option value="30 17 * * 5">周五 17:30</option>
+                  </datalist>
+                  <label id="cron-once-row" hidden>本地日期和时间<input id="cron-once" type="datetime-local" /></label>
+                  <p id="cron-preview" role="status"></p>
+                  <label
+                    >动作<select id="cron-action">
+                      <option value="message">发送消息</option>
+                      <option value="bash">Bash 命令</option>
+                    </select></label
+                  >
+                  <label
+                    ><span id="cron-payload-label">消息正文</span
+                    ><textarea id="cron-payload" class="agent-editor" required></textarea>
+                  </label>
+                  <div id="cron-bash-settings" hidden>
+                    <label
+                      >结果通知 Agent<select id="cron-notice">
+                        <option>始终通知</option>
+                        <option>仅失败时通知</option>
+                        <option>不通知</option>
+                      </select></label
+                    >
+                    <label
+                      >明确失败后的策略<select id="cron-failure">
+                        <option>下次照常</option>
+                        <option>暂停计划</option>
+                      </select></label
+                    >
+                  </div>
+                  <p id="cron-message-policy">明确失败重试耗尽后暂停。回执未知时先核对。</p>
+                  <p id="cron-error" role="alert"></p>
+                </div>
+                <footer class="engine-controls engine-editor-foot">
+                  <button type="button" class="quiet" data-action="cron-cancel">取消</button
+                  ><button type="submit" class="primary">保存计划</button>
+                </footer>
+              </form>
             </section>
           </div>
           <div class="compose-wrap" id="composer">
@@ -4007,11 +4208,293 @@
           paintGroup();
         }
       }
+      const cronSchedules = {
+        "0 9 * * *": { label: "每天 09:00", times: ["12-14 09:00", "12-15 09:00", "12-16 09:00"] },
+        "30 17 * * 5": { label: "周五 17:30", times: ["12-18 17:30", "12-25 17:30", "2027-01-01 17:30"] },
+      };
+      const cronPlans = [
+        {
+          id: 1,
+          name: "每天核对发布清单",
+          conversation: 3,
+          when: "cron",
+          expression: "0 9 * * *",
+          action: "message",
+          payload: "提醒我核对发布版本和回归记录。",
+          enabled: true,
+          runs: [
+            {
+              time: "2026-12-13 09:00",
+              outcome: "已投递",
+              duration: "1 秒",
+              payload: "提醒我核对发布版本和回归记录。",
+              result: "运行已进入绑定会话队列。",
+            },
+            {
+              time: "2026-12-12 09:00",
+              outcome: "已投递",
+              duration: "2 秒",
+              payload: "提醒我核对发布版本和回归记录。",
+              result: "运行已进入绑定会话队列。",
+            },
+          ],
+        },
+        {
+          id: 2,
+          name: "每周归档构建摘要",
+          conversation: 3,
+          when: "cron",
+          expression: "30 17 * * 5",
+          action: "bash",
+          payload: "printf 'build-summary\\n'",
+          enabled: false,
+          notice: "仅失败时通知",
+          failure: "暂停计划",
+          runs: [
+            {
+              time: "2026-12-11 17:30",
+              outcome: "失败",
+              duration: "1 秒",
+              payload: "cat ./build/summary.txt",
+              result: "退出码 1 · 已通知 Agent",
+              error: "找不到 ./build/summary.txt",
+            },
+            {
+              time: "2026-12-04 17:30",
+              outcome: "成功",
+              duration: "1 秒",
+              payload: "cat ./build/summary.txt",
+              result: "退出码 0 · build-summary",
+            },
+          ],
+        },
+        {
+          id: 3,
+          name: "提醒检查导航文案",
+          conversation: 1,
+          when: "once",
+          date: "2026-12-15T14:00",
+          action: "message",
+          payload: "回看帮助中心入口的导航文案。",
+          enabled: true,
+          runs: [],
+        },
+      ];
+      for (const plan of cronPlans) {
+        for (const run of plan.runs) Object.assign(run, { action: plan.action, conversation: plan.conversation });
+      }
+      let nextCronId = 4;
+      let cronSelection;
+      let cronEditing;
+      const cronEditor = byId("cron-editor");
+      const cronDate = (value) => value?.replace("T", " ") || "—";
+      const cronPeriod = (plan) =>
+        plan.when === "once" ? "一次性" : cronSchedules[plan.expression]?.label || plan.expression;
+      const cronNext = (plan) =>
+        !plan.enabled
+          ? "—"
+          : plan.when === "once"
+            ? cronDate(plan.date)
+            : cronSchedules[plan.expression]?.times[0] || "无示例";
+      function cronButton(label, action, id, className = "quiet") {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = className;
+        button.dataset.action = action;
+        if (id !== undefined) button.dataset.cronId = id;
+        button.textContent = label;
+        return button;
+      }
+      function paintCron() {
+        byId("cron-list-view").hidden = Boolean(cronSelection);
+        byId("cron-detail").hidden = !cronSelection;
+        if (cronSelection) {
+          const plan = cronSelection;
+          byId("cron-title").textContent = plan.name;
+          const summary = byId("cron-summary");
+          summary.replaceChildren();
+          const fields = [
+            ["Agent", "代码搭档"],
+            ["绑定会话", samples[plan.conversation][0]],
+            ["周期", cronPeriod(plan)],
+            ["下次执行（示例）", cronNext(plan)],
+            ["执行设备", "本机 · Asia/Hong_Kong (UTC+08:00)"],
+            ["动作", plan.action === "bash" ? "Bash · " + plan.payload : "发送消息 · " + plan.payload],
+            ["失败策略", plan.action === "bash" ? plan.failure : "明确失败重试耗尽后暂停"],
+          ];
+          if (plan.action === "bash") fields.push(["结果通知", plan.notice]);
+          for (const [label, value] of fields) {
+            const row = document.createElement("div");
+            row.className = "config-row";
+            const term = document.createElement("dt");
+            const desc = document.createElement("dd");
+            term.textContent = label;
+            desc.textContent = value;
+            row.append(term, desc);
+            summary.append(row);
+          }
+          const history = byId("cron-history");
+          history.replaceChildren();
+          for (const run of [...plan.runs].sort((a, b) => b.time.localeCompare(a.time))) {
+            const detail = document.createElement("details");
+            const label = document.createElement("summary");
+            label.textContent = run.time + " · " + run.outcome;
+            detail.append(label);
+            for (const [key, value] of [
+              [run.action === "bash" ? "命令" : "消息", run.payload],
+              ["结果", run.result],
+              ["耗时", run.duration],
+              ["错误", run.error || "无"],
+            ]) {
+              const line = document.createElement(key === "命令" || key === "消息" ? "pre" : "p");
+              line.textContent = key + " · " + value;
+              detail.append(line);
+            }
+            detail.append(cronButton("打开对应会话", "cron-conversation", run.conversation));
+            history.append(detail);
+          }
+          if (!history.childNodes.length) history.textContent = "暂无运行记录。";
+          return;
+        }
+        const table = byId("cron-rows");
+        const filter = byId("cron-filter").value;
+        const query = byId("cron-search").value.trim().toLowerCase();
+        table.replaceChildren();
+        for (const plan of cronPlans) {
+          if (!plan.name.toLowerCase().includes(query) || (filter !== "all" && plan.enabled !== (filter === "enabled")))
+            continue;
+          const row = table.insertRow();
+          row.insertCell().append(cronButton(plan.name, "cron-detail", plan.id, "textlink"));
+          for (const value of [
+            "代码搭档",
+            samples[plan.conversation][0],
+            cronPeriod(plan),
+            cronNext(plan),
+            plan.runs[0]?.outcome || "暂无",
+          ]) {
+            row.insertCell().textContent = value;
+          }
+          const toggle = document.createElement("input");
+          toggle.type = "checkbox";
+          toggle.setAttribute("role", "switch");
+          toggle.setAttribute("aria-label", "启用 " + plan.name);
+          toggle.checked = plan.enabled;
+          toggle.addEventListener("change", () => {
+            plan.enabled = toggle.checked;
+            const index = row.sectionRowIndex;
+            paintCron();
+            if (filter === "all") byId("cron-rows").querySelectorAll('input[role="switch"]')[index]?.focus();
+            else byId("cron-filter").focus();
+          });
+          const cell = row.insertCell();
+          cell.className = "config-row";
+          cell.append(toggle);
+        }
+        if (!table.rows.length) {
+          const cell = table.insertRow().insertCell();
+          cell.colSpan = 7;
+          cell.textContent = "没有匹配的计划。";
+        }
+      }
+      function updateCronEditor() {
+        const once = byId("cron-schedule").value === "once";
+        const bash = byId("cron-action").value === "bash";
+        byId("cron-expression-row").hidden = once;
+        byId("cron-once-row").hidden = !once;
+        byId("cron-bash-settings").hidden = !bash;
+        byId("cron-message-policy").textContent = bash
+          ? "回执未知时先核对。"
+          : "明确失败重试耗尽后暂停。回执未知时先核对。";
+        byId("cron-payload-label").textContent = bash ? "Bash 命令 · 仅演示" : "消息正文";
+        const dates = cronSchedules[byId("cron-expression").value.trim()]?.times;
+        byId("cron-preview").textContent = once
+          ? "仅执行一次 · " + cronDate(byId("cron-once").value) + "（设备本地时间示例）"
+          : dates
+            ? "未来三次 · 固定示例（以 2026-12-13 为基准）\n" + dates.join("　")
+            : "此原型只预览两个预设表达式，当前表达式未计算。";
+      }
+      function openCronEditor(plan) {
+        cronEditing = plan;
+        byId("cron-editor-title").textContent = plan ? "编辑计划" : "新建计划";
+        byId("cron-name").value = plan?.name || "";
+        byId("cron-conversation").replaceChildren(...samples.map(([title], index) => new Option(title, index)));
+        byId("cron-conversation").value = plan?.conversation ?? 0;
+        byId("cron-schedule").value = plan?.when || "cron";
+        byId("cron-expression").value = plan?.expression || "0 9 * * *";
+        byId("cron-once").value = plan?.date || "2026-12-15T14:00";
+        byId("cron-action").value = plan?.action || "message";
+        byId("cron-payload").value = plan?.payload || "";
+        byId("cron-notice").value = plan?.notice || "仅失败时通知";
+        byId("cron-failure").value = plan?.failure || "下次照常";
+        byId("cron-error").textContent = "";
+        updateCronEditor();
+        cronEditor.hidden = false;
+        byId("cron-name").focus();
+      }
+      byId("cron-search").addEventListener("input", paintCron);
+      byId("cron-filter").addEventListener("change", paintCron);
+      for (const id of ["cron-schedule", "cron-expression", "cron-once", "cron-action"]) {
+        byId(id).addEventListener("input", updateCronEditor);
+        byId(id).addEventListener("change", updateCronEditor);
+      }
+      cronEditor.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = byId("cron-name").value.trim();
+        const when = byId("cron-schedule").value;
+        const expression = byId("cron-expression").value.trim();
+        const date = byId("cron-once").value;
+        const payload = byId("cron-payload").value.trim();
+        if (!name || !payload || !(when === "once" ? date : expression)) {
+          byId("cron-error").textContent = "请填写名称、触发时间与动作内容。";
+          return;
+        }
+        const plan = cronEditing || { id: nextCronId++, enabled: true, runs: [] };
+        Object.assign(plan, {
+          name,
+          when,
+          expression,
+          date,
+          payload,
+          conversation: Number(byId("cron-conversation").value),
+          action: byId("cron-action").value,
+          notice: byId("cron-notice").value,
+          failure: byId("cron-failure").value,
+        });
+        if (!cronEditing) cronPlans.push(plan);
+        cronEditor.hidden = true;
+        paintCron();
+        notify("示例计划已保存 · 不会执行");
+      });
+      function handleCronClick(button) {
+        const { action, cronId } = button.dataset;
+        if (action === "cron-new") openCronEditor();
+        if (action === "cron-edit") openCronEditor(cronSelection);
+        if (action === "cron-cancel") {
+          cronEditor.hidden = true;
+          document.querySelector(cronSelection ? "[data-action=cron-edit]" : "[data-action=cron-new]").focus();
+        }
+        if (action === "cron-detail" || action === "cron-back") {
+          cronSelection = cronPlans.find((plan) => plan.id === Number(cronId));
+          paintCron();
+          byId("main-scroll").scrollTop = 0;
+        }
+        if (action === "cron-conversation") selectConversation(Number(cronId));
+      }
       function render(next, panel = next === "files", rememberDraft = true) {
         if (rememberDraft && showsComposer()) drafts.set(draftKey(), draft.value);
         updateAgentOptions(false);
         scene = next;
-        shell.classList.toggle("library-view", ["library", "knowledge", "groups"].includes(scene));
+        const railAction =
+          { first: "chat", files: "chat", create: "settings", engines: "settings", library: "show-library" }[scene] ||
+          scene;
+        for (const button of all(".rail button")) {
+          if (button.dataset.action === railAction) button.setAttribute("aria-current", "page");
+          else button.removeAttribute("aria-current");
+        }
+        shell.classList.toggle("library-view", ["library", "knowledge", "groups", "cron"].includes(scene));
+        byId("cron-page").hidden = scene !== "cron";
+        if (scene === "cron") paintCron();
+        else cronEditor.hidden = true;
         byId("groups-page").hidden = scene !== "groups";
         if (scene === "groups") paintGroup();
         else {
@@ -4060,6 +4543,7 @@
             library: "资源库",
             knowledge: "知识库",
             groups: "群聊",
+            cron: "计划任务",
           }[scene] || samples[selectedConversation][0];
         draft.value = drafts.get(draftKey()) || "";
         paintKnowledgeRefs();
@@ -4128,6 +4612,7 @@
         handleLibraryClick(button);
         handleKnowledgeClick(button);
         handleGroupClick(button);
+        handleCronClick(button);
         const { action, file, fileTab: tab, conversation, config, message } = button.dataset;
         if (button.dataset.scene) {
           if (["create", "engines"].includes(button.dataset.scene)) {
@@ -4156,7 +4641,7 @@
             item.setAttribute("aria-pressed", String(item.dataset.config === config)),
           );
         }
-        if (["chat", "first", "files", "settings", "knowledge", "groups"].includes(action)) render(action);
+        if (["chat", "first", "files", "settings", "knowledge", "groups", "cron"].includes(action)) render(action);
         if (action === "sidebar") drawer(!shell.classList.contains("drawer-open"));
         if (action === "toggle-files") render(files.hidden ? "files" : "chat");
         if (action === "close-files") {
@@ -4316,12 +4801,13 @@
         if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
           if (scene === "knowledge") return byId("knowledge-search").focus();
-          if (["library", "groups"].includes(scene) || byId("sidebar-search").hidden) return;
+          if (["library", "groups", "cron"].includes(scene) || byId("sidebar-search").hidden) return;
           if (!byId("sidebar").offsetWidth) drawer(true);
           else byId("search").focus();
         }
         if (event.key === "Escape" && !dialog.open && !editorDialog.open) {
-          if (scene === "groups" && groupPickerOpen) {
+          if (scene === "cron" && !cronEditor.hidden) document.querySelector("[data-action=cron-cancel]").click();
+          else if (scene === "groups" && groupPickerOpen) {
             setGroupPicker(false);
             groupInput.focus();
           } else if (scene === "groups" && !groupSetting.hidden) {
