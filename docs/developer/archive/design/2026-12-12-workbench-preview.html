@@ -34,7 +34,7 @@
         margin: 0;
         background: var(--page);
         color: var(--ink);
-        height: 100dvh;
+        height: calc(100dvh / var(--interface-scale, 1));
         display: grid;
         grid-template-rows: auto minmax(0, 1fr);
         grid-template-columns: minmax(0, 1fr);
@@ -1071,8 +1071,67 @@
         overflow: auto;
         padding: 10px 4px 4px;
       }
-      #library-registration {
-        margin-bottom: 14px;
+      .split-nav-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+        margin: 12px 0 8px;
+        white-space: nowrap;
+      }
+      #library-registration button {
+        padding: 4px 6px;
+      }
+      #library-page,
+      #engines-page,
+      #configuration {
+        display: grid;
+        grid-template-rows: minmax(min-content, 1fr);
+        width: 100%;
+        min-height: 100%;
+        padding: 0;
+      }
+      .split-scene-layout {
+        min-height: 100%;
+        margin: 0;
+        grid-template-columns: minmax(180px, 248px) minmax(0, 1fr);
+        gap: 0;
+      }
+      .split-scene-layout > .engine-list {
+        background: #f8f7f3;
+        padding: 12px;
+      }
+      .split-scene-layout > .engine-detail {
+        padding: 14px clamp(12px, 3vw, 34px);
+        min-width: 0;
+      }
+      @media (min-width: 741px) {
+        .scroll:has(> :is(#configuration, #engines-page, #library-page, #global-settings-page):not([hidden])) {
+          overflow: hidden;
+          scrollbar-gutter: auto;
+        }
+        :is(#configuration, #engines-page, #library-page, #global-settings-page) {
+          height: 100%;
+          grid-template-rows: minmax(0, 1fr);
+        }
+        .split-scene-layout {
+          grid-template-rows: minmax(0, 1fr);
+        }
+        .split-scene-layout > :is(.engine-list, .engine-detail) {
+          overflow: auto;
+          min-height: 0;
+        }
+      }
+      .split-scene-layout .engine-list h2 {
+        font-size: 18px;
+      }
+      @media (max-width: 740px) {
+        .split-scene-layout {
+          grid-template-columns: 1fr;
+        }
+      }
+      #library-batch {
+        margin-bottom: 6px;
       }
       #library-list {
         margin-top: 8px;
@@ -1102,13 +1161,10 @@
         }
       }
       .config-foot {
-        border-top: 1px solid var(--line);
-        padding: 12px 20px;
+        padding-block: 16px;
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        background: var(--page);
+        gap: 10px;
       }
       .config-foot span {
         color: var(--muted);
@@ -1227,7 +1283,7 @@
       }
       .knowledge-page {
         display: grid;
-        grid-template-columns: minmax(180px, 226px) minmax(0, 1fr);
+        grid-template-columns: minmax(180px, 248px) minmax(0, 1fr);
         min-height: 100%;
       }
       .knowledge-tree {
@@ -1365,7 +1421,7 @@
       .groups-page {
         height: 100%;
         display: grid;
-        grid-template-columns: minmax(155px, 206px) minmax(0, 1fr) auto;
+        grid-template-columns: minmax(155px, 248px) minmax(0, 1fr) auto;
         position: relative;
       }
       .group-list,
@@ -1592,7 +1648,15 @@
         display: table-cell;
       }
       #cron-detail {
-        max-width: 850px;
+        position: fixed;
+        z-index: 5;
+        inset: 0 0 0 auto;
+        width: min(100%, 410px);
+        padding: 14px;
+        overflow: auto;
+        background: #fffefa;
+        border-left: 1px solid var(--line);
+        box-shadow: -8px 0 24px #28383226;
       }
       #cron-history details {
         padding: 9px;
@@ -1885,6 +1949,98 @@
         text-align: left;
         white-space: normal;
       }
+      .global-navigation .row {
+        width: 100%;
+        text-align: left;
+      }
+      .global-navigation .row[aria-current="page"],
+      .global-navigation .row[aria-pressed="true"],
+      .project-tree-row > .row[aria-current="true"] {
+        background: var(--selected);
+      }
+      .shell.project-view :is(#sidebar-new, #recent-heading, #lists > [data-conversation]) {
+        display: none;
+      }
+      #global-settings-page > .engine-detail {
+        max-width: 770px;
+      }
+      .global-detail h2 {
+        margin: 0;
+      }
+      .global-detail p {
+        color: var(--muted);
+      }
+      .global-sample {
+        margin-top: 14px;
+        padding: 10px 14px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+      }
+      .turn {
+        font-size: var(--chat-font-size, 14px);
+      }
+      #global-log-preview {
+        margin-top: 12px;
+        white-space: pre-wrap;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --page: #1f272c;
+        --side: #263137;
+        --rail: #242d32;
+        --line: #405058;
+        --line-strong: #566771;
+        --ink: #ebf1f3;
+        --muted: #afc1ca;
+        --accent: #9dc3da;
+        --accent-dark: #aaccdf;
+        --selected: #384e5c;
+        --subtle: #2c3a41;
+      }
+      :root[data-theme="dark"]
+        :is(.review, .engine-list, .knowledge-tree, .group-list, .group-settings, .browser-scene, .files) {
+        background: var(--side);
+      }
+      :root[data-theme="dark"]
+        :is(
+          .compose,
+          .quiet,
+          .agent-editor,
+          .agent-options,
+          .cron-editor,
+          #cron-detail,
+          dialog,
+          .browser-handoff,
+          .browser-viewport,
+          .browser-scene select,
+          #browser-address,
+          .search,
+          .knowledge-editor.fullscreen
+        ) {
+        background: var(--page);
+      }
+      :root[data-theme="dark"]
+        :is(
+          .user p,
+          .review button[aria-pressed="true"],
+          .profile-status:not([data-state]),
+          .browser-tab:has([aria-pressed="true"])
+        ) {
+        background: var(--selected);
+      }
+      :root[data-theme="dark"]
+        :is(select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="file"])) {
+        color: var(--ink);
+        background: var(--side);
+        border-color: var(--line-strong);
+      }
+      :root[data-theme="dark"] :is(textarea, input)::placeholder {
+        color: var(--muted);
+      }
+      :root[data-theme="dark"] :is(.primary, .send:not(:disabled)) {
+        color: #20292e;
+        background: var(--accent-dark);
+      }
       .shell.library-view {
         grid-template-columns: 50px minmax(0, 1fr);
       }
@@ -2014,6 +2170,7 @@
         <button type="button" data-scene="browser" aria-pressed="false">浏览器</button>
         <button type="button" data-scene="devices" aria-pressed="false">设备</button>
         <button type="button" data-scene="projects" aria-pressed="false">项目设置</button>
+        <button type="button" data-scene="global-settings" aria-pressed="false">全局设置</button>
       </nav>
       <span>示例数据 · 离线预览</span>
     </header>
@@ -2043,7 +2200,7 @@
         <button type="button" data-action="devices" aria-label="设备" title="设备">
           <svg><use href="#i-device" /></svg>
         </button>
-        <button type="button" data-action="settings" aria-label="设置" title="设置">
+        <button type="button" data-action="global-settings" aria-label="全局设置" title="全局设置">
           <svg><use href="#i-settings" /></svg>
         </button>
       </nav>
@@ -2072,7 +2229,7 @@
             </div>
             <div id="project-tree"></div>
             <button class="row child" type="button" data-action="project-archived">已归档项目</button>
-            <div class="section-label">最近</div>
+            <div class="section-label" id="recent-heading">最近</div>
             <button class="row" type="button" data-conversation="3">
               <svg><use href="#i-chat" /></svg><span>核对发布清单</span><small>上午</small>
             </button>
@@ -2216,171 +2373,181 @@
               </div>
             </section>
             <section class="configuration" id="configuration" aria-labelledby="config-title" hidden>
-              <div class="config-header">
-                <div>
-                  <span class="avatar" id="agent-avatar" aria-hidden="true">代</span>
-                  <h2 id="config-title">代码搭档</h2>
-                  <p>管理这个 Agent 的运行配置与能力。</p>
-                </div>
-                <div class="agent-actions" id="agent-actions">
-                  <button
-                    type="button"
-                    class="quiet"
-                    id="agent-more"
-                    data-action="agent-more"
-                    aria-label="Agent 更多操作"
-                    aria-controls="agent-options"
-                    aria-expanded="false"
-                  >
-                    <svg><use href="#i-dots" /></svg>更多
-                  </button>
-                  <div class="agent-options" id="agent-options" role="group" aria-label="Agent 操作" hidden>
-                    <button type="button" data-action="pause-agent">暂停 Agent</button>
-                    <button type="button" class="archive" data-action="archive-agent">归档 Agent</button>
-                  </div>
-                </div>
-              </div>
-              <nav class="file-tabs config-tabs" aria-label="Agent 设置分页">
-                <button type="button" data-config="basic" aria-pressed="true">基本设置</button>
-                <button type="button" data-config="memory" aria-pressed="false">提示词与记忆</button>
-                <button type="button" data-config="tools" aria-pressed="false">Skills 与 MCP</button>
-              </nav>
-              <div id="config-basic">
-                <div class="config-row">
-                  <div><label for="agent-name">名称</label><small>显示在会话和 Agent 选择器中</small></div>
-                  <input id="agent-name" value="代码搭档" />
-                </div>
-                <div class="config-row">
-                  <div><strong>头像</strong><small>默认显示名称首字，或选择本地图片和内置头像。</small></div>
-                  <div>
-                    <div class="engine-controls">
-                      <button class="quiet" type="button" data-action="upload-avatar">上传本地图片</button>
-                      <button class="quiet" type="button" data-action="reset-avatar">使用名称首字</button>
+              <div class="engine-layout split-scene-layout">
+                <aside class="engine-list">
+                  <nav class="global-navigation" aria-label="Agent 设置分页">
+                    <button type="button" class="row" data-config="basic" aria-pressed="true">基本设置</button>
+                    <button type="button" class="row" data-config="memory" aria-pressed="false">提示词与记忆</button>
+                    <button type="button" class="row" data-config="tools" aria-pressed="false">Skills 与 MCP</button>
+                  </nav>
+                </aside>
+                <div class="engine-detail">
+                  <div class="config-header">
+                    <div>
+                      <span class="avatar" id="agent-avatar" aria-hidden="true">代</span>
+                      <h2 id="config-title">代码搭档</h2>
+                      <p>管理这个 Agent 的运行配置与能力。</p>
                     </div>
-                    <input
-                      id="avatar-upload"
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      aria-label="上传本地头像图片"
-                      hidden
-                    />
-                    <small>图片仅用于当前页面预览。</small>
-                    <div class="avatar-choices" id="avatar-choices" aria-label="内置动物头像"></div>
-                    <small
-                      >内置头像由
-                      <a href="https://openmoji.org/" target="_blank" rel="noopener noreferrer">OpenMoji</a> 提供 ·
-                      <a
-                        href="https://creativecommons.org/licenses/by-sa/4.0/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        >CC BY-SA 4.0</a
-                      ></small
-                    >
+                    <div class="agent-actions" id="agent-actions">
+                      <button
+                        type="button"
+                        class="quiet"
+                        id="agent-more"
+                        data-action="agent-more"
+                        aria-label="Agent 更多操作"
+                        aria-controls="agent-options"
+                        aria-expanded="false"
+                      >
+                        <svg><use href="#i-dots" /></svg>更多
+                      </button>
+                      <div class="agent-options" id="agent-options" role="group" aria-label="Agent 操作" hidden>
+                        <button type="button" data-action="pause-agent">暂停 Agent</button>
+                        <button type="button" class="archive" data-action="archive-agent">归档 Agent</button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div class="config-row"><strong>执行引擎</strong><span>Codex · 创建后固定</span></div>
-                <div class="config-row config-binding">
-                  <div><label for="binding">引擎配置绑定</label><small>本机执行 · Codex</small></div>
-                  <select id="binding">
-                    <option>团队开发 · Codex</option>
-                    <option>本地开发 · Codex</option>
-                    <option>选择配置</option>
-                  </select>
-                </div>
-                <div class="config-row">
-                  <div><label for="default-model">默认模型</label><small>新会话先继承此配置</small></div>
-                  <select id="default-model">
-                    <option>跟随引擎配置</option>
-                    <option>GPT-6.2 Astra</option>
-                  </select>
-                </div>
-                <div class="config-row">
-                  <label for="default-effort">默认推理等级</label>
-                  <select id="default-effort">
-                    <option>跟随引擎配置</option>
-                    <option>低</option>
-                    <option>中等</option>
-                    <option>高</option>
-                  </select>
-                </div>
-              </div>
-              <div id="config-memory" hidden>
-                <section class="agent-section" aria-labelledby="prompt-title">
-                  <h3 id="prompt-title">启动提示词</h3>
-                  <p>以 Markdown 保存，下次新建会话时使用。</p>
-                  <textarea class="agent-editor" id="prompt" aria-labelledby="prompt-title">
+                  <div id="config-basic">
+                    <div class="config-row">
+                      <div><label for="agent-name">名称</label><small>显示在会话和 Agent 选择器中</small></div>
+                      <input id="agent-name" value="代码搭档" />
+                    </div>
+                    <div class="config-row">
+                      <div><strong>头像</strong><small>默认显示名称首字，或选择本地图片和内置头像。</small></div>
+                      <div>
+                        <div class="engine-controls">
+                          <button class="quiet" type="button" data-action="upload-avatar">上传本地图片</button>
+                          <button class="quiet" type="button" data-action="reset-avatar">使用名称首字</button>
+                        </div>
+                        <input
+                          id="avatar-upload"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          aria-label="上传本地头像图片"
+                          hidden
+                        />
+                        <small>图片仅用于当前页面预览。</small>
+                        <div class="avatar-choices" id="avatar-choices" aria-label="内置动物头像"></div>
+                        <small
+                          >内置头像由
+                          <a href="https://openmoji.org/" target="_blank" rel="noopener noreferrer">OpenMoji</a> 提供 ·
+                          <a
+                            href="https://creativecommons.org/licenses/by-sa/4.0/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            >CC BY-SA 4.0</a
+                          ></small
+                        >
+                      </div>
+                    </div>
+                    <div class="config-row"><strong>执行引擎</strong><span>Codex · 创建后固定</span></div>
+                    <div class="config-row config-binding">
+                      <div><label for="binding">引擎配置绑定</label><small>本机执行 · Codex</small></div>
+                      <select id="binding">
+                        <option>团队开发 · Codex</option>
+                        <option>本地开发 · Codex</option>
+                        <option>选择配置</option>
+                      </select>
+                    </div>
+                    <div class="config-row">
+                      <div><label for="default-model">默认模型</label><small>新会话先继承此配置</small></div>
+                      <select id="default-model">
+                        <option>跟随引擎配置</option>
+                        <option>GPT-6.2 Astra</option>
+                      </select>
+                    </div>
+                    <div class="config-row">
+                      <label for="default-effort">默认推理等级</label>
+                      <select id="default-effort">
+                        <option>跟随引擎配置</option>
+                        <option>低</option>
+                        <option>中等</option>
+                        <option>高</option>
+                      </select>
+                    </div>
+                    <footer class="config-foot" id="config-foot" hidden>
+                      <button type="button" class="primary" data-action="save">保存更改</button
+                      ><span id="config-status" role="status"></span>
+                    </footer>
+                  </div>
+                  <div id="config-memory" hidden>
+                    <section class="agent-section" aria-labelledby="prompt-title">
+                      <h3 id="prompt-title">启动提示词</h3>
+                      <p>以 Markdown 保存，下次新建会话时使用。</p>
+                      <textarea class="agent-editor" id="prompt" aria-labelledby="prompt-title">
 # 协作方式
 - 开始前说明验证范围。
 - 提交前列出已跑的检查。</textarea>
-                  <div id="prompt-preview" class="markdown-preview" aria-label="启动提示词预览" hidden></div>
-                  <div class="engine-controls">
-                    <button
-                      class="quiet"
-                      type="button"
-                      data-editor="prompt"
-                      data-action="preview-agent-text"
-                      aria-pressed="false"
-                    >
-                      预览
-                    </button>
-                    <button class="quiet" type="button" data-editor="prompt" data-action="expand-agent-text">
-                      放大编辑
-                    </button>
-                    <button class="primary" type="button" data-editor="prompt" data-action="save-agent-text">
-                      保存提示词
-                    </button>
-                  </div>
-                  <p id="prompt-status" role="status"></p>
-                </section>
-                <section class="agent-section" aria-labelledby="memory-title">
-                  <h3 id="memory-title">记忆</h3>
-                  <div class="config-row">
-                    <label for="remember">启用长期记忆</label><input type="checkbox" role="switch" id="remember" />
-                  </div>
-                  <div class="config-row">
-                    <div>
-                      <label for="recent">使用近期私聊摘录</label
-                      ><small>限本 Agent 在同一设备、同一项目及相同目录的普通私聊。</small>
-                    </div>
-                    <input type="checkbox" role="switch" id="recent" />
-                  </div>
-                  <p>以 Markdown 保存 Agent 的长期记忆。</p>
-                  <textarea class="agent-editor" id="memory" aria-labelledby="memory-title">
+                      <div id="prompt-preview" class="markdown-preview" aria-label="启动提示词预览" hidden></div>
+                      <div class="engine-controls">
+                        <button
+                          class="quiet"
+                          type="button"
+                          data-editor="prompt"
+                          data-action="preview-agent-text"
+                          aria-pressed="false"
+                        >
+                          预览
+                        </button>
+                        <button class="quiet" type="button" data-editor="prompt" data-action="expand-agent-text">
+                          放大编辑
+                        </button>
+                        <button class="primary" type="button" data-editor="prompt" data-action="save-agent-text">
+                          保存提示词
+                        </button>
+                      </div>
+                      <p id="prompt-status" role="status"></p>
+                    </section>
+                    <section class="agent-section" aria-labelledby="memory-title">
+                      <h3 id="memory-title">记忆</h3>
+                      <div class="config-row">
+                        <label for="remember">启用长期记忆</label><input type="checkbox" role="switch" id="remember" />
+                      </div>
+                      <div class="config-row">
+                        <div>
+                          <label for="recent">使用近期私聊摘录</label
+                          ><small>限本 Agent 在同一设备、同一项目及相同目录的普通私聊。</small>
+                        </div>
+                        <input type="checkbox" role="switch" id="recent" />
+                      </div>
+                      <p>以 Markdown 保存 Agent 的长期记忆。</p>
+                      <textarea class="agent-editor" id="memory" aria-labelledby="memory-title">
 # 测试偏好
 - 修改路由后运行定向测试。</textarea>
-                  <div id="memory-preview" class="markdown-preview" aria-label="记忆预览" hidden></div>
-                  <div class="engine-controls">
-                    <button
-                      class="quiet"
-                      type="button"
-                      data-editor="memory"
-                      data-action="preview-agent-text"
-                      aria-pressed="false"
-                    >
-                      预览
-                    </button>
-                    <button class="quiet" type="button" data-editor="memory" data-action="expand-agent-text">
-                      放大编辑
-                    </button>
-                    <button class="primary" type="button" data-editor="memory" data-action="save-agent-text">
-                      保存记忆
-                    </button>
+                      <div id="memory-preview" class="markdown-preview" aria-label="记忆预览" hidden></div>
+                      <div class="engine-controls">
+                        <button
+                          class="quiet"
+                          type="button"
+                          data-editor="memory"
+                          data-action="preview-agent-text"
+                          aria-pressed="false"
+                        >
+                          预览
+                        </button>
+                        <button class="quiet" type="button" data-editor="memory" data-action="expand-agent-text">
+                          放大编辑
+                        </button>
+                        <button class="primary" type="button" data-editor="memory" data-action="save-agent-text">
+                          保存记忆
+                        </button>
+                      </div>
+                      <p id="memory-status" role="status"></p>
+                    </section>
                   </div>
-                  <p id="memory-status" role="status"></p>
-                </section>
-              </div>
-              <div id="config-tools" hidden>
-                <nav class="file-tabs" aria-label="Agent 资源种类">
-                  <button type="button" data-resource-tab="skills" aria-pressed="true">Skills</button>
-                  <button type="button" data-resource-tab="mcp" aria-pressed="false">MCP</button>
-                </nav>
-                <p>选择此 Agent 可用的本机资源，后续执行按选择加载。登记和编辑请前往资源库。</p>
-                <div class="agent-resource-filters">
-                  <input id="agent-resource-search" type="search" aria-label="搜索 Agent 资源" />
-                  <label><input id="agent-resource-enabled" type="checkbox" /> 仅看已启用</label>
-                  <button class="quiet" type="button" data-action="agent-library">前往资源库</button>
+                  <div id="config-tools" hidden>
+                    <nav class="file-tabs" aria-label="Agent 资源种类">
+                      <button type="button" data-resource-tab="skills" aria-pressed="true">Skills</button>
+                      <button type="button" data-resource-tab="mcp" aria-pressed="false">MCP</button>
+                    </nav>
+                    <p>选择此 Agent 可用的本机资源，后续执行按选择加载。登记和编辑请前往资源库。</p>
+                    <div class="agent-resource-filters">
+                      <input id="agent-resource-search" type="search" aria-label="搜索 Agent 资源" />
+                      <label><input id="agent-resource-enabled" type="checkbox" /> 仅看已启用</label>
+                      <button class="quiet" type="button" data-action="agent-library">前往资源库</button>
+                    </div>
+                    <div id="agent-resource-list"></div>
+                  </div>
                 </div>
-                <div id="agent-resource-list"></div>
               </div>
             </section>
             <section class="configuration" id="create-page" aria-labelledby="create-title" hidden>
@@ -2437,14 +2604,25 @@
               </form>
             </section>
             <section class="configuration engine-page" id="engines-page" aria-labelledby="engines-title" hidden>
-              <button class="quiet route-back" id="return-create" type="button" data-action="return-create" hidden>
-                返回创建 Agent
-              </button>
-              <h2 id="engines-title">引擎配置</h2>
-              <p>管理本机的 Codex 与 Claude 配置。以下为离线模拟，无需文件或密钥。</p>
-              <div class="engine-layout">
-                <nav class="engine-list" aria-label="引擎配置列表" id="profile-list"></nav>
+              <div class="engine-layout split-scene-layout">
+                <aside class="engine-list">
+                  <button class="quiet route-back" id="return-create" type="button" data-action="return-create" hidden>
+                    返回创建 Agent
+                  </button>
+                  <button
+                    class="quiet route-back"
+                    id="return-global-settings"
+                    type="button"
+                    data-action="global-settings"
+                    hidden
+                  >
+                    返回全局设置
+                  </button>
+                  <h2 id="engines-title" class="group-sr-only">引擎配置</h2>
+                  <nav aria-label="引擎配置列表" id="profile-list"></nav>
+                </aside>
                 <div class="engine-detail">
+                  <p>管理本机的 Codex 与 Claude 配置。以下为离线模拟。</p>
                   <div class="engine-controls" id="profile-actions">
                     <button class="primary" type="button" data-action="add-profile">新建配置</button>
                     <button class="quiet" type="button" data-action="import-profile">导入示例配置</button>
@@ -2496,6 +2674,18 @@
                         <label for="editor-auth">认证方式</label>
                         <select id="editor-auth"></select>
                       </div>
+                      <div class="config-row" id="editor-key-row" hidden>
+                        <label for="editor-key">设置或替换 API Key</label>
+                        <div>
+                          <input
+                            type="password"
+                            id="editor-key"
+                            autocomplete="off"
+                            aria-describedby="editor-key-note"
+                          />
+                          <small id="editor-key-note">仅离线示例。请勿输入真实密钥，此值不会保存或回显。</small>
+                        </div>
+                      </div>
                     </div>
                     <footer class="engine-controls engine-editor-foot">
                       <button class="quiet" type="button" data-action="cancel-profile">取消</button>
@@ -2506,17 +2696,27 @@
               </div>
             </section>
             <section class="configuration engine-page" id="library-page" aria-labelledby="library-title" hidden>
-              <button class="quiet route-back" type="button" id="library-back" data-action="library-back" hidden>
-                返回 Agent 设置
-              </button>
-              <h2 id="library-title">资源库</h2>
-              <p>本机资源 · 离线模拟</p>
-              <nav class="file-tabs" aria-label="资源库类型">
-                <button type="button" data-library-tab="skills" aria-pressed="true">Skills</button>
-                <button type="button" data-library-tab="mcp" aria-pressed="false">MCP</button>
-              </nav>
-              <div class="engine-layout">
+              <div class="engine-layout split-scene-layout">
                 <aside class="engine-list">
+                  <button class="quiet route-back" type="button" id="library-back" data-action="library-back" hidden>
+                    返回 Agent 设置
+                  </button>
+                  <h2 id="library-title" class="group-sr-only">资源库</h2>
+                  <nav class="file-tabs" aria-label="资源库类型">
+                    <button type="button" data-library-tab="skills" aria-pressed="true">Skills</button>
+                    <button type="button" data-library-tab="mcp" aria-pressed="false">MCP</button>
+                  </nav>
+                  <div class="split-nav-heading">
+                    <strong id="library-list-title">已登记的 Skill</strong>
+                    <div class="engine-controls" id="library-registration">
+                      <button class="primary" type="button" data-action="register-resource" id="library-register">
+                        登记 Skill
+                      </button>
+                    </div>
+                  </div>
+                  <button class="quiet" type="button" data-action="batch-mcp" id="library-batch" hidden>
+                    批量导入
+                  </button>
                   <div class="agent-resource-filters">
                     <input id="library-search" type="search" placeholder="搜索资源" aria-label="搜索资源库" />
                   </div>
@@ -2524,14 +2724,6 @@
                 </aside>
                 <div class="engine-detail">
                   <div id="library-detail">
-                    <div class="engine-controls" id="library-registration">
-                      <button class="primary" type="button" data-action="register-resource" id="library-register">
-                        登记 Skill
-                      </button>
-                      <button class="quiet" type="button" data-action="batch-mcp" id="library-batch" hidden>
-                        批量导入
-                      </button>
-                    </div>
                     <div id="library-read">
                       <h3 id="library-resource-title"></h3>
                       <div class="engine-controls" id="skill-actions">
@@ -2817,8 +3009,8 @@
                     </table>
                   </div>
                 </div>
-                <article id="cron-detail" hidden>
-                  <button type="button" class="quiet" data-action="cron-back">返回计划列表</button>
+                <article id="cron-detail" aria-labelledby="cron-title" hidden>
+                  <button type="button" class="quiet" data-action="cron-back">关闭详情</button>
                   <header class="cron-detail-head">
                     <h2 id="cron-title"></h2>
                     <button type="button" class="quiet" data-action="cron-edit">编辑计划</button>
@@ -3110,6 +3302,146 @@
                 <button type="button" class="quiet" data-action="project-archive">归档项目</button>
               </footer>
             </section>
+            <section id="global-settings-page" class="engine-layout split-scene-layout" aria-label="全局设置" hidden>
+              <aside class="engine-list">
+                <nav class="global-navigation" aria-label="设置分类">
+                  <button class="row" type="button" data-global-tab="general" aria-current="page">通用设置</button>
+                  <button class="row" type="button" data-global-tab="appearance">外观</button>
+                  <button class="row" type="button" data-action="global-engines">引擎配置</button>
+                  <button class="row" type="button" data-global-tab="service">本机服务</button>
+                  <button class="row" type="button" data-global-tab="about">关于</button>
+                </nav>
+              </aside>
+              <div class="engine-detail global-detail">
+                <section id="global-general" aria-labelledby="global-general-title">
+                  <h2 id="global-general-title">通用设置</h2>
+                  <p>设置仅在当前设计稿内有效。</p>
+                  <div class="config-row">
+                    <label for="global-default-agent">默认 Agent</label
+                    ><select id="global-default-agent">
+                      <option>代码搭档</option>
+                      <option>文档助手</option>
+                      <option>发布助手</option>
+                    </select>
+                  </div>
+                  <div class="config-row">
+                    <label for="global-default-dir">默认工作目录</label
+                    ><select id="global-default-dir">
+                      <option>~/work</option>
+                      <option>~/work/docs-site</option>
+                      <option>~/work/release</option>
+                    </select>
+                  </div>
+                  <div class="config-row">
+                    <label for="global-startup">开机启动</label
+                    ><input id="global-startup" type="checkbox" role="switch" />
+                  </div>
+                  <div class="config-row">
+                    <label for="global-close">关闭窗口时</label
+                    ><select id="global-close">
+                      <option>关闭窗口，服务继续运行</option>
+                      <option>退出应用</option>
+                    </select>
+                  </div>
+                  <div class="config-row">
+                    <label for="global-notifications">桌面通知</label
+                    ><input id="global-notifications" type="checkbox" role="switch" checked />
+                  </div>
+                </section>
+                <section id="global-appearance" aria-labelledby="global-appearance-title" hidden>
+                  <h2 id="global-appearance-title">外观</h2>
+                  <div class="config-row">
+                    <label for="global-theme">主题</label
+                    ><select id="global-theme">
+                      <option value="system">跟随系统</option>
+                      <option value="light">浅色</option>
+                      <option value="dark">深色</option>
+                    </select>
+                  </div>
+                  <div class="config-row">
+                    <label for="global-zoom">界面缩放</label
+                    ><select id="global-zoom">
+                      <option value="90">90%</option>
+                      <option value="100" selected>100%</option>
+                      <option value="110">110%</option>
+                      <option value="125">125%</option>
+                    </select>
+                  </div>
+                  <div class="config-row">
+                    <label for="global-chat-size">聊天字体</label
+                    ><select id="global-chat-size">
+                      <option value="13">小</option>
+                      <option value="14" selected>标准</option>
+                      <option value="17">大</option>
+                      <option value="20">特大</option>
+                    </select>
+                  </div>
+                  <div class="global-sample" aria-label="聊天外观实时预览">
+                    <h3>聊天预览</h3>
+                    <article class="turn user"><p>帮我核对帮助中心的入口。</p></article>
+                    <article class="turn"><p>已经核对旧链接。切换语言后，链接会保留当前语言。</p></article>
+                  </div>
+                </section>
+                <section id="global-service" aria-labelledby="global-service-title" hidden>
+                  <h2 id="global-service-title">本机服务</h2>
+                  <p>以下操作仅用于演示，不影响本机进程和文件。</p>
+                  <dl class="profile-fields">
+                    <div class="config-row">
+                      <dt>状态</dt>
+                      <dd id="global-service-state" role="status"></dd>
+                    </div>
+                    <div class="config-row">
+                      <dt>监听地址</dt>
+                      <dd class="mono">http://127.0.0.1:4310</dd>
+                    </div>
+                    <div class="config-row">
+                      <dt>数据目录</dt>
+                      <dd class="mono">~/.config/cwb_workbench</dd>
+                    </div>
+                    <div class="config-row">
+                      <dt>版本</dt>
+                      <dd>1.0.0-alpha.1 · 示例</dd>
+                    </div>
+                  </dl>
+                  <div class="engine-controls">
+                    <button class="quiet" type="button" data-action="global-service-toggle" id="global-service-toggle">
+                      停止服务
+                    </button>
+                    <button
+                      class="quiet"
+                      type="button"
+                      data-action="global-service-restart"
+                      id="global-service-restart"
+                    >
+                      重启服务
+                    </button>
+                    <button
+                      class="quiet"
+                      type="button"
+                      data-message="示例数据目录 ~/.config/cwb_workbench · 不打开本地文件"
+                    >
+                      打开数据目录
+                    </button>
+                    <button class="quiet" type="button" data-action="global-logs">查看日志</button>
+                  </div>
+                  <pre id="global-log-preview" class="markdown-preview" hidden>
+10:22:00 [示例] 本机服务开始监听 127.0.0.1:4310
+10:22:01 [示例] 工作台连接可用</pre>
+                </section>
+                <section id="global-about" aria-labelledby="global-about-title" hidden>
+                  <h2 id="global-about-title">关于 CWB 工作台</h2>
+                  <p>桌面工作台 · 1.0.0-alpha.1（离线设计稿）</p>
+                  <div class="engine-controls">
+                    <button class="quiet" type="button" data-message="检查更新 · 离线设计稿未联网">检查更新</button>
+                    <button class="quiet" type="button" data-message="GitHub 仓库入口 · 离线设计稿未打开网站">
+                      GitHub
+                    </button>
+                    <button class="quiet" type="button" data-action="global-license">开源许可</button>
+                  </div>
+                  <p id="global-license-text" hidden>原型动物头像来自 OpenMoji，采用 CC BY-SA 4.0。</p>
+                </section>
+              </div>
+            </section>
           </div>
           <div class="compose-wrap" id="composer">
             <div class="compose-block">
@@ -3141,10 +3473,6 @@
               </div>
             </div>
           </div>
-          <footer class="config-foot" id="config-foot" hidden>
-            <span id="config-status">修改仅在此设计稿中预览</span
-            ><button type="button" class="primary" data-action="save">保存更改</button>
-          </footer>
         </main>
         <aside class="files" id="files" aria-label="文件工作区" hidden>
           <div
@@ -3525,7 +3853,10 @@
             ["模型", selection.model],
             ["推理等级", selection.effort],
             ["服务地址", selection.address],
-            ["认证方式", selection.auth],
+            [
+              "认证方式",
+              selection.auth === "API Key" && selection.keyConfigured ? "API Key · 已设置（模拟）" : selection.auth,
+            ],
             ["使用该配置的 Agent", selection.agents.join("、") || "暂无"],
           ]) {
             const row = document.createElement("div");
@@ -3541,7 +3872,10 @@
       }
       function updateEditorAddress() {
         const address = byId("editor-address");
-        const usesChatGPT = byId("editor-auth").value === "ChatGPT 登录";
+        const auth = byId("editor-auth").value;
+        const usesChatGPT = auth === "ChatGPT 登录";
+        byId("editor-key-row").hidden = auth !== "API Key";
+        if (auth !== "API Key") byId("editor-key").value = "";
         if (usesChatGPT) {
           if (!address.readOnly) address.dataset.custom = address.value;
           address.value = codexOfficialAddress;
@@ -3552,6 +3886,7 @@
         byId("editor-address-note").hidden = !usesChatGPT;
       }
       function updateEngineFields(engine, profile) {
+        byId("editor-key").value = "";
         const defaults = engineDefaults[engine];
         byId("editor-model").value = profile?.model || defaultModel(engine);
         const address = byId("editor-address");
@@ -3579,6 +3914,7 @@
         const profile = ["edit-profile", "reimport-profile"].includes(action) ? currentProfile() : undefined;
         const engine = profile?.engine || byId("create-engine").value;
         editingProfile = profile?.id ?? null;
+        byId("editor-key").value = "";
         importingProfile = action === "import-profile" || action === "reimport-profile";
         byId("editor-title").textContent = {
           "add-profile": "新建配置",
@@ -3779,7 +4115,8 @@
         byId("library-back").hidden = !libraryReturn;
         byId("library-detail").hidden = Boolean(libraryEdit);
         byId("library-editor").hidden = !libraryEdit;
-        byId("library-register").textContent = skills ? "登记 Skill" : "新建 MCP";
+        byId("library-list-title").textContent = skills ? "已登记的 Skill" : "已登记的 MCP";
+        byId("library-register").textContent = skills ? "登记 Skill" : "登记 MCP";
         byId("library-batch").hidden = skills;
         byId("library-read").hidden = !librarySelection;
         byId("library-empty").hidden = Boolean(librarySelection);
@@ -4811,8 +5148,7 @@
         return button;
       }
       function paintCron() {
-        byId("cron-list-view").hidden = Boolean(cronSelection);
-        byId("cron-detail").hidden = !cronSelection;
+        byId("cron-detail").hidden = !cronSelection || !cronEditor.hidden;
         if (cronSelection) {
           const plan = cronSelection;
           byId("cron-title").textContent = plan.name;
@@ -4859,7 +5195,6 @@
             history.append(detail);
           }
           if (!history.childNodes.length) history.textContent = "暂无运行记录。";
-          return;
         }
         const table = byId("cron-rows");
         const filter = byId("cron-filter").value;
@@ -4938,6 +5273,7 @@
         byId("cron-error").textContent = "";
         updateCronEditor();
         cronEditor.hidden = false;
+        byId("cron-detail").hidden = true;
         byId("cron-name").focus();
       }
       byId("cron-search").addEventListener("input", paintCron);
@@ -4980,12 +5316,14 @@
         if (action === "cron-edit") openCronEditor(cronSelection);
         if (action === "cron-cancel") {
           cronEditor.hidden = true;
+          byId("cron-detail").hidden = !cronSelection;
           document.querySelector(cronSelection ? "[data-action=cron-edit]" : "[data-action=cron-new]").focus();
         }
         if (action === "cron-detail" || action === "cron-back") {
           cronSelection = cronPlans.find((plan) => plan.id === Number(cronId));
           paintCron();
-          byId("main-scroll").scrollTop = 0;
+          const selector = action === "cron-detail" ? "[data-action=cron-back]" : "[data-action=cron-detail]";
+          document.querySelector(selector)?.focus({ preventScroll: true });
         }
         if (action === "cron-conversation") selectConversation(Number(cronId));
       }
@@ -5671,6 +6009,8 @@
           const show = projectButton("▸ " + item.name, "project-toggle", item, "row");
           show.textContent = (item.open || query ? "▾ " : "▸ ") + item.name;
           show.setAttribute("aria-expanded", String(Boolean(item.open || query)));
+          if (scene === "projects" && !showingArchivedProjects && item === projectSelection)
+            show.setAttribute("aria-current", "true");
           const more = projectButton("···", "project-menu", item, "project-trigger");
           more.setAttribute("aria-label", item.name + " 更多操作");
           more.setAttribute("aria-expanded", String(projectMenu === item));
@@ -5878,6 +6218,11 @@
         }
         if (action === "project-toggle") {
           item.open = !item.open;
+          if (scene === "projects") {
+            projectSelection = item;
+            showingArchivedProjects = false;
+            paintProjectSettings();
+          }
           paintProjectTree();
           document.querySelector('[data-action="project-toggle"][data-project-id="' + item.id + '"]')?.focus();
         }
@@ -5923,21 +6268,100 @@
         }
       }
       paintProjectTree();
+      let globalTab = "general";
+      let enginesFromGlobal = false;
+      let globalServiceRunning = true;
+      const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+      function paintGlobalAppearance() {
+        const theme = byId("global-theme").value;
+        document.documentElement.dataset.theme = theme === "system" ? (systemTheme.matches ? "dark" : "light") : theme;
+        const scale = Number(byId("global-zoom").value) / 100;
+        document.body.style.zoom = scale;
+        document.documentElement.style.setProperty("--interface-scale", scale);
+        document.documentElement.style.setProperty("--chat-font-size", byId("global-chat-size").value + "px");
+      }
+      for (const id of ["global-theme", "global-zoom", "global-chat-size"]) {
+        byId(id).addEventListener("change", paintGlobalAppearance);
+      }
+      systemTheme.addEventListener?.("change", paintGlobalAppearance);
+      paintGlobalAppearance();
+      function paintGlobalSettings() {
+        for (const tab of ["general", "appearance", "service", "about"]) {
+          byId("global-" + tab).hidden = globalTab !== tab;
+          const nav = document.querySelector('[data-global-tab="' + tab + '"]');
+          if (globalTab === tab) nav.setAttribute("aria-current", "page");
+          else nav.removeAttribute("aria-current");
+        }
+        const service = byId("global-service-state");
+        service.textContent = globalServiceRunning ? "运行中 · 示例" : "已停止 · 示例";
+        byId("global-service-toggle").textContent = globalServiceRunning ? "停止服务" : "启动服务";
+        byId("global-service-restart").disabled = !globalServiceRunning;
+      }
+      function handleGlobalClick(button) {
+        const { action, globalTab: tab } = button.dataset;
+        if (tab) {
+          globalTab = tab;
+          paintGlobalSettings();
+          byId("main-scroll").scrollTop = 0;
+        }
+        if (action === "global-engines") {
+          enginesFromGlobal = true;
+          creatingFromFirst = false;
+          returningToCreate = false;
+          render("engines");
+        }
+        if (action === "global-service-toggle" || action === "global-service-restart") {
+          if (action === "global-service-toggle") globalServiceRunning = !globalServiceRunning;
+          else globalServiceRunning = true;
+          paintGlobalSettings();
+          notify(
+            action === "global-service-restart"
+              ? "已重启示例服务"
+              : globalServiceRunning
+                ? "已启动示例服务"
+                : "已停止示例服务",
+          );
+        }
+        if (action === "global-logs") byId("global-log-preview").hidden = !byId("global-log-preview").hidden;
+        if (action === "global-license") byId("global-license-text").hidden = !byId("global-license-text").hidden;
+      }
       function render(next, panel = next === "files", rememberDraft = true) {
         if (rememberDraft && showsComposer()) drafts.set(draftKey(), draft.value);
         updateAgentOptions(false);
         scene = next;
+        if (scene !== "engines") enginesFromGlobal = false;
+        byId("global-settings-page").hidden = scene !== "global-settings";
+        if (scene === "global-settings") paintGlobalSettings();
+        byId("editor-key").value = "";
         const railAction =
-          { first: "chat", files: "chat", create: "settings", engines: "settings", library: "show-library" }[scene] ||
-          scene;
+          {
+            first: "chat",
+            files: "chat",
+            create: "global-settings",
+            engines: "global-settings",
+            settings: "global-settings",
+            library: "show-library",
+          }[scene] || scene;
         for (const button of all(".rail button")) {
           if (button.dataset.action === railAction) button.setAttribute("aria-current", "page");
           else button.removeAttribute("aria-current");
         }
         shell.classList.toggle(
           "library-view",
-          ["library", "knowledge", "groups", "cron", "browser", "devices"].includes(scene),
+          [
+            "library",
+            "knowledge",
+            "groups",
+            "cron",
+            "browser",
+            "devices",
+            "engines",
+            "settings",
+            "create",
+            "global-settings",
+          ].includes(scene),
         );
+        shell.classList.toggle("project-view", scene === "projects");
         byId("project-page").hidden = scene !== "projects";
         paintProjectTree();
         paintProjectCrumbs();
@@ -5974,6 +6398,7 @@
         if (scene === "create") updateBinding();
         if (scene === "engines") {
           byId("return-create").hidden = !returningToCreate;
+          byId("return-global-settings").hidden = !enginesFromGlobal;
           byId("engine-editor").hidden = true;
           if (!currentProfile()) selectedProfile = profiles()[0]?.id;
           paintProfiles();
@@ -6011,6 +6436,7 @@
             browser: "浏览器",
             devices: "设备管理",
             projects: "项目设置",
+            "global-settings": "全局设置",
           }[scene] || samples[selectedConversation][0];
         draft.value = drafts.get(draftKey()) || "";
         paintKnowledgeRefs();
@@ -6086,6 +6512,7 @@
         handleCronClick(button);
         handleBrowserClick(button);
         handleDeviceClick(button);
+        handleGlobalClick(button);
         handleProjectClick(button);
         const { action, file, fileTab: tab, conversation, config, message } = button.dataset;
         if (button.dataset.scene) {
@@ -6093,10 +6520,12 @@
           if (["create", "engines"].includes(button.dataset.scene)) {
             creatingFromFirst = false;
             returningToCreate = false;
+            enginesFromGlobal = false;
           }
           render(button.dataset.scene);
         }
         if (button.dataset.profile) {
+          byId("editor-key").value = "";
           selectedProfile = Number(button.dataset.profile);
           byId("engine-editor").hidden = true;
           paintProfiles();
@@ -6117,7 +6546,18 @@
           );
         }
         if (
-          ["chat", "first", "files", "settings", "knowledge", "groups", "cron", "browser", "devices"].includes(action)
+          [
+            "chat",
+            "first",
+            "files",
+            "settings",
+            "knowledge",
+            "groups",
+            "cron",
+            "browser",
+            "devices",
+            "global-settings",
+          ].includes(action)
         )
           render(action);
         if (action === "sidebar") drawer(!shell.classList.contains("drawer-open"));
@@ -6142,6 +6582,7 @@
         }
         if (action === "cancel-create") render(creatingFromFirst ? "first" : "chat");
         if (action === "manage-engines") {
+          enginesFromGlobal = false;
           returningToCreate = true;
           render("engines");
         }
@@ -6152,6 +6593,7 @@
         if (["add-profile", "import-profile", "edit-profile", "reimport-profile"].includes(action))
           openProfileEditor(action);
         if (action === "cancel-profile") {
+          byId("editor-key").value = "";
           byId("engine-editor").hidden = true;
           paintProfiles();
         }
@@ -6228,6 +6670,8 @@
       byId("editor-auth").addEventListener("change", updateEditorAddress);
       byId("engine-editor").addEventListener("submit", (event) => {
         event.preventDefault();
+        const keyEntered = Boolean(byId("editor-key").value.trim());
+        byId("editor-key").value = "";
         const name = byId("editor-name").value.trim();
         const model = byId("editor-model").value.trim();
         const address = byId("editor-address").value.trim();
@@ -6239,6 +6683,9 @@
           address,
           effort: byId("editor-effort").value,
           auth: byId("editor-auth").value,
+          keyConfigured:
+            byId("editor-auth").value === "API Key" &&
+            (keyEntered || Boolean(profiles().find((profile) => profile.id === editingProfile)?.keyConfigured)),
           state: importingProfile ? "ready" : "unverified",
           testResult: "",
         };
@@ -6281,7 +6728,21 @@
         if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
           if (scene === "knowledge") return byId("knowledge-search").focus();
-          if (["library", "groups", "cron", "browser", "devices"].includes(scene) || byId("sidebar-search").hidden)
+          if (
+            [
+              "library",
+              "groups",
+              "cron",
+              "browser",
+              "devices",
+              "engines",
+              "settings",
+              "create",
+              "projects",
+              "global-settings",
+            ].includes(scene) ||
+            byId("sidebar-search").hidden
+          )
             return;
           if (!byId("sidebar").offsetWidth) drawer(true);
           else byId("search").focus();
