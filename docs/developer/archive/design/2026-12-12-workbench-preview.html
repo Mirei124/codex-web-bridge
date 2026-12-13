@@ -2119,6 +2119,216 @@
       .main:has(> #dashboard-offline-banner:not([hidden])) {
         grid-template-rows: auto auto minmax(0, 1fr) auto;
       }
+      .run-controls,
+      .inline-interaction {
+        padding: 9px 11px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--side);
+      }
+      .run-controls {
+        margin-bottom: 6px;
+      }
+      .run-controls summary,
+      .inline-interaction summary {
+        cursor: pointer;
+      }
+      .run-controls .engine-controls {
+        margin-top: 5px;
+      }
+      .run-controls .quiet {
+        padding: 3px 6px;
+      }
+      .run-controls .danger {
+        color: #a33737;
+      }
+      .run-queue {
+        max-height: min(135px, 22vh);
+        overflow: auto;
+        margin: 5px 0;
+        padding: 0;
+        list-style: none;
+      }
+      .run-queue li {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 3px 0;
+        overflow-wrap: anywhere;
+      }
+      .run-queue li > span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .run-queue li > button {
+        flex: none;
+        align-self: start;
+        white-space: nowrap;
+      }
+      .inline-interaction {
+        margin: 10px 0;
+      }
+      .inline-interaction:focus {
+        outline: 2px solid var(--accent);
+      }
+      .inline-interaction p {
+        margin: 5px 0;
+      }
+      .inline-interaction input {
+        padding: 5px;
+        min-width: 0;
+      }
+      .tool-steps > details {
+        padding: 5px 0;
+      }
+      .tool-steps pre,
+      .example-code pre {
+        overflow: auto;
+        white-space: pre-wrap;
+      }
+      .example-code {
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+      }
+      .example-code figcaption {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      #conversation-pending {
+        margin-top: 6px;
+      }
+      .conversation-tabs {
+        display: flex;
+        gap: 2px;
+        align-self: center;
+        margin-left: auto;
+      }
+      .conversation-tabs button {
+        padding: 4px 7px;
+        border-radius: 5px;
+        white-space: nowrap;
+      }
+      .conversation-tabs button[aria-pressed="true"],
+      .trace-page button[aria-current="true"] {
+        background: var(--selected);
+      }
+      .scroll:has(> .trace-page:not([hidden])) {
+        overflow: hidden;
+        scrollbar-gutter: auto;
+      }
+      .trace-page {
+        display: grid;
+        height: 100%;
+        grid-template-rows: minmax(0, 1fr);
+        grid-template-columns: minmax(125px, 190px) minmax(0, 1fr);
+        min-height: 100%;
+      }
+      .trace-turns,
+      .trace-body {
+        min-height: 0;
+        overflow: auto;
+      }
+      .trace-turns {
+        padding: 12px;
+        background: var(--side);
+        border-right: 1px solid var(--line);
+      }
+      .trace-turns h2,
+      .trace-body h2 {
+        margin: 0 0 8px;
+        font-size: 17px;
+      }
+      .trace-body {
+        min-width: 0;
+        padding: 14px;
+      }
+      .trace-body p {
+        color: var(--muted);
+        margin: 4px 0 8px;
+      }
+      #trace-turn-list button,
+      #trace-step-list button {
+        display: block;
+        width: 100%;
+        height: auto;
+        margin: 2px 0;
+        text-align: left;
+        white-space: normal;
+      }
+      .trace-visible,
+      .trace-inspector {
+        margin-block: 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .trace-visible {
+        padding: 8px;
+      }
+      #trace-turn-data .config-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+      }
+      #trace-turn-data dt {
+        font-weight: 650;
+      }
+      #trace-turn-data dd {
+        overflow-wrap: anywhere;
+      }
+      #trace-turn-data dd,
+      #trace-step-data > p,
+      #run-turn-input,
+      #run-appended p {
+        white-space: pre-wrap;
+      }
+      .trace-visible summary,
+      #trace-step-detail summary {
+        cursor: pointer;
+      }
+      .trace-timeline {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 3px;
+      }
+      .trace-timeline button {
+        min-width: 32px;
+        padding: 4px;
+        flex: var(--duration, 1) 1 0;
+        border: 1px solid var(--line-strong);
+        border-radius: 4px;
+      }
+      .trace-inspector {
+        display: grid;
+        grid-template-columns: minmax(145px, 0.55fr) minmax(0, 1fr);
+      }
+      #trace-step-list,
+      #trace-step-detail {
+        min-width: 0;
+        padding: 8px;
+      }
+      #trace-step-list {
+        border-right: 1px solid var(--line);
+      }
+      #trace-step-detail h3 {
+        margin: 0 0 6px;
+      }
+      #trace-step-detail pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        border-radius: 4px;
+        background: var(--side);
+        padding: 7px;
+      }
+      @media (max-width: 740px) {
+        .trace-page {
+          grid-template-columns: minmax(105px, 25%) minmax(0, 1fr);
+        }
+        .trace-inspector {
+          grid-template-columns: 1fr;
+        }
+      }
       .shell.library-view {
         grid-template-columns: 50px minmax(0, 1fr);
       }
@@ -2342,6 +2552,9 @@
               </button>
             </div>
             <div id="project-tree"></div>
+            <button class="row child" type="button" id="conversation-pending" data-action="run-pending" hidden>
+              待处理 · 那条被重定向的链接
+            </button>
             <button class="row child" type="button" data-action="project-archived">已归档项目</button>
             <div class="section-label" id="recent-heading">最近</div>
             <button class="row" type="button" data-conversation="3">
@@ -2401,6 +2614,10 @@
                 </button>
               </div>
             </div>
+            <nav id="conversation-tabs" class="conversation-tabs" aria-label="会话页面">
+              <button type="button" data-conversation-view="chat" aria-pressed="true">会话</button>
+              <button type="button" data-conversation-view="trace" aria-pressed="false">轨迹</button>
+            </nav>
             <button
               class="icon"
               id="file-toggle"
@@ -2439,24 +2656,28 @@
                   ><b>代码搭档</b><time>10:43</time>
                 </div>
                 <div class="answer" id="agent-answer">
-                  <p>找到原因了。帮助中心入口使用同一条重定向规则，缺省语言会把它带回首页。</p>
+                  <p data-turn-output>找到原因了。帮助中心入口使用同一条重定向规则，缺省语言会把它带回首页。</p>
                   <details class="trace">
                     <summary>
                       <svg class="arrow"><use href="#i-chevron" /></svg><svg><use href="#i-check" /></svg
                       ><span>核对了 3 项工具步骤</span><span class="summary-time">12 秒</span>
                     </summary>
-                    <ol class="steps">
-                      <li>搜索帮助中心入口 <code>/help</code></li>
-                      <li>读取路由规则 <code>src/routes.ts</code></li>
-                      <li>检查最近的 Git 变更</li>
-                    </ol>
+                    <div class="steps tool-steps" id="message-tool-steps"></div>
                   </details>
-                  <p>
+                  <p data-turn-output>
                     我把调整限制在
                     <button class="textlink" type="button" data-action="files">src/routes.ts</button
                     >。现在旧入口会进入帮助中心，并保留已有语言参数。
                   </p>
-                  <p><code>pnpm test routes</code> 通过 3 项，未提交改动。</p>
+                  <p data-turn-output><code>pnpm test routes</code> 通过 3 项，未提交改动。</p>
+                  <p data-turn-output><strong>检查结果</strong>：旧入口会重定向到帮助中心。</p>
+                  <figure class="example-code">
+                    <figcaption>
+                      <small>TypeScript · 示例</small
+                      ><button class="quiet" type="button" data-action="copy-sample-code">复制代码</button>
+                    </figcaption>
+                    <pre><code id="sample-code" data-turn-output>redirect(withLocale("/help", locale));</code></pre>
+                  </figure>
                   <div class="message-tools">
                     <button
                       class="icon"
@@ -2475,6 +2696,69 @@
                     >
                       <svg><use href="#i-file" /></svg>
                     </button>
+                  </div>
+                </div>
+              </article>
+              <div id="conversation-history-example"></div>
+              <div id="conversation-interactions" hidden>
+                <div class="date-line" id="run-turn-label">新一轮 · 执行演示</div>
+                <article class="turn user">
+                  <small>你 · 发起执行演示</small>
+                  <p id="run-turn-input"></p>
+                </article>
+                <div id="run-appended" hidden></div>
+                <details class="inline-interaction" id="approval-card" tabindex="-1" open>
+                  <summary id="approval-summary">需要审批 · 运行定向测试</summary>
+                  <p>代码搭档 · ~/work/docs-site</p>
+                  <p><code>pnpm test routes</code></p>
+                  <div class="engine-controls" id="approval-options">
+                    <button class="quiet" type="button" data-action="run-approve">仅本次允许</button
+                    ><button class="quiet" type="button" data-action="run-deny">拒绝</button>
+                  </div>
+                  <p id="approval-result" hidden></p>
+                </details>
+                <details class="inline-interaction" id="question-card" tabindex="-1" open hidden>
+                  <summary id="question-summary">Agent 提问 · 覆盖范围</summary>
+                  <p>验证旧链接时，也需要校验默认语言吗？</p>
+                  <div class="engine-controls" id="question-options">
+                    <button class="quiet" type="button" data-action="run-answer" data-answer="包含默认语言">
+                      包含默认语言</button
+                    ><button class="quiet" type="button" data-action="run-answer" data-answer="只验证旧链接">
+                      只验证旧链接
+                    </button>
+                  </div>
+                  <p id="question-result" hidden></p>
+                </details>
+              </div>
+            </section>
+            <section id="trace-page" class="trace-page" aria-label="当前会话轨迹" hidden>
+              <aside class="trace-turns" aria-label="执行轮次">
+                <h2>执行轮次</h2>
+                <div id="trace-turn-list"></div>
+              </aside>
+              <article class="trace-body">
+                <header id="trace-turn-heading">
+                  <h2 id="trace-turn-title"></h2>
+                  <p id="trace-turn-meta"></p>
+                </header>
+                <div id="trace-turn-content">
+                  <details class="trace-visible" open>
+                    <summary>查看该轮可见输入与最终输出</summary>
+                    <dl class="profile-fields" id="trace-turn-data"></dl>
+                  </details>
+                  <div id="trace-timeline" class="trace-timeline" role="group" aria-label="耗时概览与步骤定位"></div>
+                  <p id="trace-timeline-note"></p>
+                  <div class="trace-inspector">
+                    <div id="trace-step-list" aria-label="该轮事件"></div>
+                    <section id="trace-step-detail" aria-labelledby="trace-step-title">
+                      <h3 id="trace-step-title"></h3>
+                      <p id="trace-step-meta"></p>
+                      <div id="trace-step-data"></div>
+                      <details>
+                        <summary>查看示例结构化数据</summary>
+                        <pre id="trace-step-json"></pre>
+                      </details>
+                    </section>
                   </div>
                 </div>
               </article>
@@ -3569,6 +3853,17 @@
           </div>
           <div class="compose-wrap" id="composer">
             <div class="compose-block">
+              <div class="run-controls" id="run-controls" hidden>
+                <div class="engine-controls">
+                  <strong id="run-status" role="status"></strong
+                  ><button type="button" class="quiet" data-action="run-demo" id="run-demo">演示执行</button
+                  ><button type="button" class="quiet danger" data-action="run-stop" id="run-stop" hidden>停止</button>
+                </div>
+                <details id="run-queue-panel" hidden>
+                  <summary id="run-queue-summary">队列</summary>
+                  <ul id="run-queue" class="run-queue"></ul>
+                </details>
+              </div>
               <form class="compose" id="compose-form">
                 <div id="knowledge-refs" aria-label="知识库草稿引用" hidden></div>
                 <textarea id="draft" aria-label="消息草稿" placeholder="继续这段会话，或输入 @ 引用文件"></textarea>
@@ -3586,6 +3881,10 @@
                     <option>低推理</option>
                     <option>高推理</option>
                   </select>
+                  <button class="quiet" id="run-append" type="button" data-action="run-append" hidden>
+                    追加到当前任务
+                  </button>
+                  <button class="quiet" id="run-enqueue" type="submit" hidden>排队发送</button>
                   <button type="submit" class="send" id="send-preview" aria-label="发送示意" title="发送示意">
                     <svg><use href="#i-up" /></svg>
                   </button>
@@ -6508,6 +6807,7 @@
         byId("side-foot").toggleAttribute("data-offline", dashboardOffline());
         byId("send-preview").disabled = dashboardOffline() || (scene === "first" && !readyAgent);
         document.querySelector("#group-compose button[type=submit]").disabled = dashboardOffline();
+        paintExecution();
       }
       function openDashboardLogin(message) {
         dashboardState = "login";
@@ -6576,6 +6876,405 @@
           render("chat", false, false);
         }
       }
+      const traceTools = [
+        {
+          name: "搜索帮助中心入口",
+          kind: "command",
+          time: "10:43:02",
+          args: { command: "rg -n /help src/" },
+          result: { matches: ["src/routes.ts:24"] },
+        },
+        {
+          name: "读取路由规则",
+          kind: "command",
+          time: "10:43:07",
+          args: { command: "sed -n '18,34p' src/routes.ts" },
+          result: { text: 'redirect(withLocale("/help", locale));' },
+        },
+        {
+          name: "检查最近的 Git 变更",
+          kind: "command",
+          time: "10:43:12",
+          args: { command: "git status --short -- src/routes.ts" },
+          result: { changed: 1, staged: false },
+        },
+      ];
+      const demonstrationRun = { phase: "idle", approval: "", answer: "", turn: null, queue: [], nextId: 1 };
+      const runLabel = {
+        idle: "执行演示",
+        approval: "等待审批",
+        question: "等待回答",
+        running: "执行中",
+        stopped: "已停止",
+      };
+      const runActive = () => ["approval", "question", "running"].includes(demonstrationRun.phase);
+      const inRunConversation = () => selectedConversation === 0 && (scene === "chat" || scene === "files");
+      function payloadBlock(title, data) {
+        const block = document.createElement("div");
+        const label = document.createElement("strong");
+        const code = document.createElement("pre");
+        label.textContent = title;
+        code.textContent = JSON.stringify(data, null, 2);
+        block.append(label, code);
+        return block;
+      }
+      function paintMessageSteps() {
+        const list = byId("message-tool-steps");
+        if (!list) return;
+        list.replaceChildren();
+        for (const tool of traceTools) {
+          const detail = document.createElement("details");
+          const heading = document.createElement("summary");
+          heading.textContent = tool.name;
+          detail.append(heading, payloadBlock("参数", tool.args), payloadBlock("返回", tool.result));
+          list.append(detail);
+        }
+      }
+      function paintExecution() {
+        const run = demonstrationRun;
+        const shown = inRunConversation();
+        byId("run-controls").hidden = !shown;
+        byId("run-demo").hidden = !shown || runActive();
+        byId("run-demo").disabled = dashboardOffline();
+        byId("run-stop").hidden = !shown || !runActive();
+        byId("run-stop").disabled = dashboardOffline();
+        byId("run-append").hidden = !shown || !runActive();
+        byId("run-append").disabled = dashboardOffline();
+        byId("run-enqueue").hidden = !shown || !runActive();
+        byId("run-enqueue").disabled = dashboardOffline();
+        byId("send-preview").hidden = shown && runActive();
+        byId("run-status").textContent = run.turn
+          ? "第 " + run.turn.number + " 轮 · " + runLabel[run.phase]
+          : runLabel[run.phase];
+        if (run.turn) {
+          byId("run-turn-label").textContent = "第 " + run.turn.number + " 轮 · 执行演示";
+          byId("run-turn-input").textContent = run.turn.input;
+          const appended = byId("run-appended");
+          appended.replaceChildren();
+          for (const text of run.turn.appended) appendExampleMessage(appended, "你 · 追加到当前执行", text, true);
+          appended.hidden = !appended.childNodes.length;
+        }
+        byId("conversation-pending").hidden = !["approval", "question"].includes(run.phase);
+        byId("conversation-interactions").hidden = !shown || run.phase === "idle";
+        byId("approval-summary").textContent = run.approval ? "已处理审批 · 运行定向测试" : "需要审批 · 运行定向测试";
+        byId("approval-options").hidden = Boolean(run.approval);
+        byId("approval-result").textContent = run.approval;
+        byId("approval-result").hidden = !run.approval;
+        byId("question-card").hidden = run.phase !== "question" && !run.answer;
+        byId("question-summary").textContent = run.answer ? "已处理提问 · 覆盖范围" : "Agent 提问 · 覆盖范围";
+        byId("question-options").hidden = Boolean(run.answer);
+        byId("question-result").textContent = run.answer;
+        byId("question-result").hidden = !run.answer;
+        for (const button of all("#approval-options button, #question-options button"))
+          button.disabled = dashboardOffline();
+        byId("run-queue-panel").hidden = !run.queue.length;
+        byId("run-queue-summary").textContent = "排队 " + run.queue.length + " 条";
+        const queue = byId("run-queue");
+        queue.replaceChildren();
+        for (const item of run.queue) {
+          const row = document.createElement("li");
+          const message = document.createElement("span");
+          message.textContent = item.text;
+          const cancel = document.createElement("button");
+          cancel.type = "button";
+          cancel.className = "quiet";
+          cancel.textContent = "取消排队";
+          cancel.dataset.action = "run-cancel-queue";
+          cancel.dataset.runId = item.id;
+          cancel.disabled = dashboardOffline();
+          row.append(message, cancel);
+          queue.append(row);
+        }
+      }
+      function focusPendingRun() {
+        const card = byId(demonstrationRun.phase === "question" ? "question-card" : "approval-card");
+        card.open = true;
+        card.focus();
+        card.scrollIntoView?.({ block: "center" });
+      }
+      function simulateRunInput(append) {
+        if (!inRunConversation() || !runActive() || dashboardOffline()) return;
+        const text = draft.value.trim();
+        if (!text) return draft.focus();
+        if (append) {
+          demonstrationRun.turn.appended.push(text);
+          addRunStep("追加输入", "message", text);
+        } else demonstrationRun.queue.push({ id: demonstrationRun.nextId++, text });
+        draft.value = "";
+        storeCurrentDraft();
+        paintExecution();
+        if (!append) byId("run-queue-panel").open = true;
+        notify(append ? "已加入当前执行 · 模拟" : "已加入队列 · 模拟");
+      }
+      function handleExecutionClick(button) {
+        const run = demonstrationRun;
+        const action = button.dataset.action;
+        if (action === "copy-sample-code") {
+          const code = byId("sample-code").textContent;
+          navigator.clipboard?.writeText(code).then(
+            () => notify("已复制代码"),
+            () => notify("浏览器无法写入剪贴板，可选中文本复制"),
+          );
+          if (!navigator.clipboard) notify("可选中示例代码后复制");
+        }
+        if (action === "run-pending" && ["approval", "question"].includes(run.phase)) {
+          selectConversation(0);
+          focusPendingRun();
+        }
+        if (dashboardOffline() || !action?.startsWith("run-") || action === "run-pending") return;
+        if (action === "run-demo") {
+          const number = recordedTurns.length + 1;
+          const input = "请继续验证旧版帮助入口的跳转。\n运行定向测试前请先向我确认。";
+          const model = "Codex · GPT-6.2 Astra";
+          run.turn = {
+            number,
+            title: "第 " + number + " 轮 · 定向测试演示",
+            started: demoTime(),
+            model,
+            input,
+            appended: [],
+            steps: [],
+          };
+          recordedTurns.push(run.turn);
+          Object.assign(run, { phase: "approval", approval: "", answer: "" });
+          addRunStep("用户消息", "message", input);
+          addRunStep("等待审批 · 运行定向测试", "interaction", "请求允许执行 pnpm test routes");
+          paintExecution();
+          focusPendingRun();
+        }
+        if (action === "run-approve" || action === "run-deny") {
+          run.approval = action === "run-approve" ? "仅本次允许 · 模拟" : "已拒绝 · 模拟";
+          run.phase = action === "run-approve" ? "question" : "running";
+          addRunStep("审批结果", "interaction", run.approval);
+          if (run.phase === "question") addRunStep("Agent 提问", "interaction", "验证旧链接时，也需要校验默认语言吗？");
+          byId("approval-card").open = false;
+          paintExecution();
+          if (run.phase === "question") focusPendingRun();
+        }
+        if (action === "run-answer") {
+          run.answer = button.dataset.answer;
+          run.phase = "running";
+          addRunStep("提问结果", "interaction", run.answer);
+          byId("question-card").open = false;
+          paintExecution();
+          draft.focus();
+        }
+        if (action === "run-stop") {
+          if (run.phase === "approval") run.approval = "执行已停止";
+          if (run.phase === "question") run.answer = "执行已停止";
+          run.phase = "stopped";
+          addRunStep("停止执行", "interaction", "用户停止了此轮，未产生最终回答。");
+          byId("approval-card").open = false;
+          byId("question-card").open = false;
+          paintExecution();
+        }
+        if (action === "run-append") simulateRunInput(true);
+        if (action === "run-cancel-queue") {
+          run.queue = run.queue.filter((item) => item.id !== Number(button.dataset.runId));
+          paintExecution();
+        }
+      }
+      const firstExampleOutput = all("#agent-answer [data-turn-output]")
+        .map((item) => item.textContent.trim().replace(/\s+/g, " "))
+        .join("\n\n");
+      const secondExample = {
+        input: "看看旧链接没有语言参数时会怎样。",
+        output: "旧链接仍会打开帮助中心。\n没有语言参数时使用站点默认语言。",
+      };
+      const demoTime = () => new Date().toLocaleTimeString("zh-CN", { hour12: false });
+      function addRunStep(title, kind, text) {
+        const turn = demonstrationRun.turn;
+        turn.phase = demonstrationRun.phase;
+        turn.status = runLabel[turn.phase];
+        turn.steps.push({ title, kind, text, time: demoTime() });
+      }
+      function appendExampleMessage(parent, author, content, user = false) {
+        const message = document.createElement("article");
+        message.className = user ? "turn user" : "turn answer";
+        const who = document.createElement("small");
+        const text = document.createElement("p");
+        who.textContent = author;
+        text.textContent = content;
+        text.style.whiteSpace = "pre-wrap";
+        message.append(who, text);
+        parent.append(message);
+      }
+      function paintExampleHistory() {
+        const container = byId("conversation-history-example");
+        container.hidden = selectedConversation !== 0;
+        if (!container.childNodes.length) {
+          appendExampleMessage(container, "你 · 10:45", secondExample.input, true);
+          appendExampleMessage(container, "代码搭档 · 10:45", secondExample.output);
+        }
+      }
+      const recordedTurns = [
+        {
+          title: "第 1 轮 · 核对重定向",
+          started: "10:42:54",
+          model: "Codex · GPT-6.2 Astra",
+          status: "已完成",
+          input: samples[0][1],
+          output: firstExampleOutput,
+          steps: [
+            { title: "用户消息", time: "10:42:54", kind: "message", text: samples[0][1] },
+            { title: "模型调用", time: "10:42:58", kind: "model", elapsed: 4 },
+            ...traceTools.map((tool, index) => ({
+              title: tool.name,
+              kind: "command",
+              time: tool.time,
+              elapsed: [5, 5, 2][index],
+              args: tool.args,
+              result: tool.result,
+            })),
+            {
+              title: "最终回答",
+              time: "10:43:17",
+              kind: "reply",
+              text: firstExampleOutput,
+            },
+          ],
+        },
+        {
+          title: "第 2 轮 · 补看语言参数",
+          started: "10:45:02",
+          model: "Codex · GPT-6.2 Astra",
+          status: "已完成",
+          input: secondExample.input,
+          output: secondExample.output,
+          steps: [
+            { title: "用户消息", time: "10:45:02", kind: "message", text: secondExample.input },
+            { title: "模型调用", time: "10:45:05", kind: "model" },
+            {
+              title: "读取语言回退规则",
+              time: "10:45:11",
+              kind: "command",
+              args: { command: "sed -n '38,61p' src/routes.ts" },
+              result: { text: "return withLocale('/help', locale ?? defaults.locale);" },
+            },
+            { title: "最终回答", time: "10:45:14", kind: "reply", text: secondExample.output },
+          ],
+        },
+      ];
+      paintMessageSteps();
+      paintExampleHistory();
+      paintExecution();
+      let traceTurn = 0;
+      let traceStep = 0;
+      let traceBack;
+      function traceItem(label, action, index, selected) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "row";
+        button.dataset.action = action;
+        button.dataset.traceIndex = index;
+        button.textContent = label;
+        button.setAttribute("aria-current", String(selected));
+        return button;
+      }
+      function paintTrace() {
+        const available = selectedConversation === 0;
+        const list = byId("trace-turn-list");
+        list.replaceChildren();
+        byId("trace-turn-content").hidden = !available;
+        if (!available) {
+          byId("trace-turn-title").textContent = "当前会话没有记录的轨迹";
+          byId("trace-turn-meta").textContent = "可打开「那条被重定向的链接」查看示例。";
+          return;
+        }
+        for (const [index, turn] of recordedTurns.entries()) {
+          list.append(traceItem(turn.title + " · " + turn.status, "trace-turn", index, index === traceTurn));
+        }
+        const turn = recordedTurns[traceTurn];
+        byId("trace-turn-title").textContent = turn.title;
+        byId("trace-turn-meta").textContent = turn.model + " · " + turn.started + " · " + turn.status + " · 离线示例";
+        const fields = byId("trace-turn-data");
+        fields.replaceChildren();
+        for (const [label, value] of [
+          ["可见输入", [turn.input, ...(turn.appended || []).map((text) => "追加输入：\n" + text)].join("\n\n")],
+          ["最终输出", turn.output || (turn.phase === "stopped" ? "已停止，未产生最终回答。" : "尚无最终回答。")],
+        ]) {
+          const row = document.createElement("div");
+          row.className = "config-row";
+          const term = document.createElement("dt");
+          const detail = document.createElement("dd");
+          term.textContent = label;
+          detail.textContent = value;
+          row.append(term, detail);
+          fields.append(row);
+        }
+        const timeline = byId("trace-timeline");
+        const steps = byId("trace-step-list");
+        timeline.replaceChildren();
+        steps.replaceChildren();
+        for (const [index, item] of turn.steps.entries()) {
+          const label = item.title + " · " + (item.elapsed === undefined ? "耗时未记录" : item.elapsed + " 秒");
+          const bar = traceItem(String(index + 1), "trace-step", index, index === traceStep);
+          bar.setAttribute("aria-label", label);
+          bar.title = label;
+          if (item.elapsed !== undefined) bar.style.setProperty("--duration", item.elapsed);
+          timeline.append(bar);
+          steps.append(traceItem(item.time + " · " + item.title, "trace-step", index, index === traceStep));
+        }
+        byId("trace-timeline-note").textContent = "选择编号或事件查看详情。条宽参考已记录耗时，缺失值不估算。";
+        const item = turn.steps[traceStep];
+        byId("trace-step-title").textContent = item.title;
+        byId("trace-step-meta").textContent =
+          item.time + " · " + (item.elapsed === undefined ? "耗时未记录" : "观察耗时 " + item.elapsed + " 秒");
+        const data = byId("trace-step-data");
+        data.replaceChildren();
+        if (item.kind === "model") {
+          data.textContent = "原始模型请求和响应未记录。此视图只展示对话可见输入输出。";
+        } else if (item.kind === "command") {
+          data.append(payloadBlock("参数", item.args ?? "未记录"), payloadBlock("返回", item.result ?? "未记录"));
+        } else {
+          const text = document.createElement("p");
+          text.textContent = item.text;
+          data.append(text);
+        }
+        byId("trace-step-json").textContent = JSON.stringify(
+          { ...item, model: item.kind === "model" ? turn.model : undefined },
+          null,
+          2,
+        );
+      }
+      function handleTraceClick(button) {
+        const { action, traceIndex, conversationView } = button.dataset;
+        if (conversationView === "trace" && scene !== "trace") {
+          traceBack = {
+            scene,
+            conversation: selectedConversation,
+            text: draft.value,
+            scroll: byId("main-scroll").scrollTop,
+          };
+          traceTurn = recordedTurns.length - 1;
+          traceStep = 0;
+          byId("trace-page").querySelector(".trace-visible").open = true;
+          render("trace");
+          byId("trace-page").querySelector(".trace-body").scrollTop = 0;
+        }
+        if (conversationView === "chat" && scene === "trace") {
+          const previous = traceBack;
+          const sameConversation = previous?.conversation === selectedConversation;
+          render(sameConversation ? previous.scene : "chat");
+          if (sameConversation) {
+            draft.value = previous.text;
+            byId("main-scroll").scrollTop = previous.scroll;
+          }
+          traceBack = undefined;
+        }
+        if (action === "trace-turn" || action === "trace-step") {
+          if (action === "trace-turn") {
+            traceTurn = Number(traceIndex);
+            traceStep = 0;
+          } else traceStep = Number(traceIndex);
+          const parentId = button.parentElement.id;
+          paintTrace();
+          if (action === "trace-turn") byId("trace-page").querySelector(".trace-body").scrollTop = 0;
+          document
+            .querySelector("#" + parentId + ' [data-trace-index="' + traceIndex + '"]')
+            ?.focus({ preventScroll: true });
+        }
+      }
       function render(next, panel = next === "files", rememberDraft = true) {
         if (rememberDraft) storeCurrentDraft();
         updateAgentOptions(false);
@@ -6588,6 +7287,7 @@
           {
             first: "chat",
             files: "chat",
+            trace: "chat",
             create: "global-settings",
             engines: "global-settings",
             settings: "global-settings",
@@ -6638,6 +7338,15 @@
         else toggleKnowledgeFullscreen(false);
         all("[data-scene]").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.scene === scene)));
         const chatScene = ["chat", "files"].includes(scene);
+        byId("trace-page").hidden = scene !== "trace";
+        byId("conversation-tabs").hidden = !chatScene && scene !== "trace";
+        for (const tab of all("[data-conversation-view]")) {
+          tab.setAttribute(
+            "aria-pressed",
+            String(tab.dataset.conversationView === (scene === "trace" ? "trace" : "chat")),
+          );
+        }
+        if (scene === "trace") paintTrace();
         const unsentProjectDraft = projectConversationContext.get(selectedConversation)?.unsent;
         byId("conversation").hidden = !chatScene || Boolean(unsentProjectDraft);
         byId("project-draft-empty").hidden = !chatScene || !unsentProjectDraft;
@@ -6673,8 +7382,8 @@
           byId("search").value.trim() && all("[data-conversation]").every((item) => item.hidden);
         byId("no-results").hidden = emptyAccount || !searchHasNoResults;
         byId("config-foot").hidden = scene !== "settings" || activeConfig !== "basic";
-        byId("crumbs").hidden = !["chat", "files"].includes(scene);
-        byId("file-toggle").hidden = byId("crumbs").hidden;
+        byId("crumbs").hidden = !chatScene && scene !== "trace";
+        byId("file-toggle").hidden = !chatScene;
         byId("window-title").textContent =
           {
             first: "新会话",
@@ -6709,12 +7418,15 @@
         const [, question, answer] = samples[index];
         byId("user-message").textContent = question;
         const answerBlock = byId("agent-answer");
-        if (index === 0) answerBlock.innerHTML = originalAnswer;
-        else {
+        if (index === 0) {
+          answerBlock.innerHTML = originalAnswer;
+          paintMessageSteps();
+        } else {
           const paragraph = document.createElement("p");
           paragraph.textContent = answer;
           answerBlock.replaceChildren(paragraph);
         }
+        paintExampleHistory();
         render("chat", false, false);
       }
       function fileView() {
@@ -6762,6 +7474,8 @@
         if (dashboardState === "login") return;
         handleLibraryClick(button);
         handleKnowledgeClick(button);
+        handleExecutionClick(button);
+        handleTraceClick(button);
         handleGroupClick(button);
         handleCronClick(button);
         handleBrowserClick(button);
@@ -6966,6 +7680,7 @@
       });
       byId("compose-form").addEventListener("submit", (event) => {
         event.preventDefault();
+        if (inRunConversation() && runActive()) return simulateRunInput(false);
         if (!dashboardOffline() && (scene !== "first" || readyAgent)) notify("发送示意 · 草稿保留，未发送消息");
       });
       byId("search").addEventListener("input", (event) => {
