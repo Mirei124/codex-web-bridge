@@ -136,7 +136,7 @@
         gap: 4px;
         z-index: 3;
       }
-      .rail .logo {
+      :is(.rail, #dashboard-login) .logo {
         width: 31px;
         height: 31px;
         display: grid;
@@ -146,7 +146,7 @@
         color: #fff;
         margin-bottom: 17px;
       }
-      .rail .logo svg {
+      :is(.rail, #dashboard-login) .logo svg {
         width: 19px;
         height: 19px;
       }
@@ -314,6 +314,9 @@
       }
       .device-text b {
         font-size: 12px;
+      }
+      #side-foot[data-offline] .dot {
+        background: var(--muted);
       }
       .device-text small {
         color: var(--muted);
@@ -1598,12 +1601,25 @@
           padding-inline: 6px;
         }
       }
+      .scroll:has(> .cron-page:not([hidden])) {
+        overflow: hidden;
+        scrollbar-gutter: auto;
+      }
       .cron-page {
-        position: relative;
-        min-height: 100%;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: minmax(0, 1fr);
+        height: 100%;
       }
       .cron-content {
-        padding: 16px clamp(12px, 3vw, 30px);
+        min-width: 0;
+        overflow: auto;
+        padding: 16px clamp(8px, 2vw, 24px);
+      }
+      .knowledge-list-title {
+        margin: 14px 6px 8px;
+        font-size: 12px;
+        color: var(--muted);
       }
       .cron-toolbar,
       .cron-detail-head {
@@ -1639,6 +1655,9 @@
         padding: 9px 7px;
         border-bottom: 1px solid var(--line);
       }
+      .cron-table tr[data-selected] {
+        background: var(--selected);
+      }
       .cron-table th {
         font-weight: 600;
         color: var(--muted);
@@ -1647,16 +1666,30 @@
       .cron-table .config-row {
         display: table-cell;
       }
-      #cron-detail {
-        position: fixed;
-        z-index: 5;
-        inset: 0 0 0 auto;
-        width: min(100%, 410px);
-        padding: 14px;
-        overflow: auto;
+      .management-detail,
+      .cron-editor {
+        grid-column: 2;
+        grid-row: 1;
+        width: clamp(280px, 36vw, 420px);
+        min-width: 0;
         background: #fffefa;
         border-left: 1px solid var(--line);
-        box-shadow: -8px 0 24px #28383226;
+      }
+      .management-detail {
+        padding: 14px;
+        overflow: auto;
+      }
+      .management-detail .config-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+      }
+      @media (max-width: 620px) {
+        .management-detail,
+        .cron-editor {
+          width: min(57vw, 280px);
+        }
+        .management-detail .config-row {
+          grid-template-columns: minmax(0, 1fr);
+        }
       }
       #cron-history details {
         padding: 9px;
@@ -1670,13 +1703,6 @@
         overflow-wrap: anywhere;
       }
       .cron-editor {
-        position: fixed;
-        z-index: 6;
-        inset: 0 0 0 auto;
-        width: min(100%, 390px);
-        background: #fffefa;
-        border-left: 1px solid var(--line);
-        box-shadow: -8px 0 24px #28383226;
         display: grid;
         grid-template-rows: auto minmax(0, 1fr) auto;
       }
@@ -1871,9 +1897,6 @@
           width: 100%;
         }
       }
-      #device-detail {
-        max-width: 850px;
-      }
       #device-detail .cron-detail-head {
         justify-content: flex-start;
       }
@@ -2008,7 +2031,7 @@
           .agent-editor,
           .agent-options,
           .cron-editor,
-          #cron-detail,
+          .management-detail,
           dialog,
           .browser-handoff,
           .browser-viewport,
@@ -2040,6 +2063,61 @@
       :root[data-theme="dark"] :is(.primary, .send:not(:disabled)) {
         color: #20292e;
         background: var(--accent-dark);
+      }
+      #dashboard-login-page {
+        display: grid;
+        align-items: safe center;
+        justify-items: center;
+        overflow: auto;
+        padding: 20px;
+      }
+      #dashboard-login {
+        width: min(100%, 390px);
+      }
+      #dashboard-login .logo {
+        margin: 0;
+      }
+      #dashboard-login h1 {
+        margin-bottom: 4px;
+      }
+      #dashboard-login p {
+        color: var(--muted);
+      }
+      #dashboard-login-error {
+        color: #9b3535 !important;
+      }
+      .dashboard-secret {
+        display: flex;
+        align-items: stretch;
+        gap: 6px;
+        margin-block: 5px;
+      }
+      .dashboard-secret input {
+        flex: 1;
+        min-width: 0;
+        padding: 6px 9px;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+      }
+      .dashboard-session-actions {
+        margin-top: 25px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+      }
+      body[data-client="dashboard"] [data-desktop-only] {
+        display: none !important;
+      }
+      #dashboard-offline-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 12px;
+        padding: 7px 14px;
+        background: var(--selected);
+        border-bottom: 1px solid var(--line);
+      }
+      .main:has(> #dashboard-offline-banner:not([hidden])) {
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
       }
       .shell.library-view {
         grid-template-columns: 50px minmax(0, 1fr);
@@ -2171,9 +2249,45 @@
         <button type="button" data-scene="devices" aria-pressed="false">设备</button>
         <button type="button" data-scene="projects" aria-pressed="false">项目设置</button>
         <button type="button" data-scene="global-settings" aria-pressed="false">全局设置</button>
+        <button type="button" id="review-dashboard" data-action="dashboard-preview">Dashboard</button>
+        <button type="button" id="review-disconnect" data-action="dashboard-disconnect" hidden>模拟断线</button>
+        <button type="button" id="review-reconnect" data-action="dashboard-reconnect" hidden>模拟重连</button>
+        <button type="button" id="review-expire" data-action="dashboard-expire" hidden>模拟登录过期</button>
+        <button type="button" id="review-desktop" data-action="dashboard-desktop" hidden>回桌面版</button>
       </nav>
       <span>示例数据 · 离线预览</span>
     </header>
+    <section id="dashboard-login-page" aria-labelledby="dashboard-login-title" hidden>
+      <form id="dashboard-login">
+        <span class="logo" aria-hidden="true"
+          ><svg><use href="#i-mark" /></svg
+        ></span>
+        <h1 id="dashboard-login-title">CWB 工作台</h1>
+        <p>正式使用时，请从 Dashboard 启动终端获取临时口令。工作记录和任务由主 Server 管理。</p>
+        <label for="dashboard-password">临时口令</label>
+        <div class="dashboard-secret">
+          <input
+            id="dashboard-password"
+            type="password"
+            autocomplete="off"
+            aria-describedby="dashboard-demo"
+            required
+          />
+          <button
+            class="quiet"
+            type="button"
+            id="dashboard-visibility"
+            data-action="dashboard-password"
+            aria-pressed="false"
+          >
+            显示
+          </button>
+        </div>
+        <p id="dashboard-demo">离线演示口令 <code>cwb-demo</code>。请勿输入真实口令。</p>
+        <p id="dashboard-login-error" role="alert" hidden></p>
+        <button class="primary" type="submit">登录</button>
+      </form>
+    </section>
     <div class="shell" id="shell">
       <nav class="rail" aria-label="工作台功能">
         <div class="logo" aria-label="CWB">
@@ -2243,11 +2357,12 @@
           <p id="sidebar-empty" hidden>首次使用 · 暂无项目或会话</p>
           <p id="no-results" hidden>没有匹配的项目或会话。</p>
         </div>
-        <button class="side-foot" type="button" data-message="本机 · 已连接（示例）">
+        <button class="side-foot" id="side-foot" type="button" data-message="本机 · 已连接（示例）">
           <span class="device-icon"
             ><svg><use href="#i-device" /></svg></span
           ><span class="device-text"
-            ><b>本机</b><small><span class="dot"></span>已连接</small></span
+            ><b id="side-foot-name">本机</b
+            ><small><span class="dot"></span><span id="side-foot-status">已连接</span></small></span
           ><svg><use href="#i-chevron" /></svg>
         </button>
       </aside>
@@ -2302,6 +2417,10 @@
               <svg><use href="#i-dots" /></svg>
             </button>
           </header>
+          <div id="dashboard-offline-banner" role="status" hidden>
+            <span>连接已断开。可在本页编辑草稿，断线时无法发送或保存。</span>
+            <button type="button" class="quiet" data-action="dashboard-reconnect">重新连接</button>
+          </div>
           <div class="scroll" id="main-scroll">
             <section class="read" id="project-draft-empty" hidden>
               <h2>新会话草稿</h2>
@@ -2813,6 +2932,7 @@
                     </details>
                     <button type="button" class="row" data-knowledge-scope="trash">回收站</button>
                   </div>
+                  <h3 class="knowledge-list-title">文档列表</h3>
                   <div id="knowledge-files"></div>
                 </nav>
               </aside>
@@ -3009,17 +3129,17 @@
                     </table>
                   </div>
                 </div>
-                <article id="cron-detail" aria-labelledby="cron-title" hidden>
-                  <button type="button" class="quiet" data-action="cron-back">关闭详情</button>
-                  <header class="cron-detail-head">
-                    <h2 id="cron-title"></h2>
-                    <button type="button" class="quiet" data-action="cron-edit">编辑计划</button>
-                  </header>
-                  <dl id="cron-summary" class="profile-fields"></dl>
-                  <h3>运行历史</h3>
-                  <div id="cron-history"></div>
-                </article>
               </div>
+              <article class="management-detail" id="cron-detail" aria-labelledby="cron-title" hidden>
+                <button type="button" class="quiet" data-action="cron-back">关闭详情</button>
+                <header class="cron-detail-head">
+                  <h2 id="cron-title"></h2>
+                  <button type="button" class="quiet" data-action="cron-edit">编辑计划</button>
+                </header>
+                <dl id="cron-summary" class="profile-fields"></dl>
+                <h3>运行历史</h3>
+                <div id="cron-history"></div>
+              </article>
               <form class="cron-editor" id="cron-editor" aria-labelledby="cron-editor-title" hidden>
                 <header>
                   <strong id="cron-editor-title"></strong><small>本机 · Asia/Hong_Kong (UTC+08:00)</small>
@@ -3079,7 +3199,7 @@
             <section class="browser-scene" id="browser-page" aria-label="浏览器" hidden>
               <header class="browser-context">
                 <span>离线示例</span>
-                <label
+                <label data-desktop-only
                   >评审客户端<select id="browser-client">
                     <option value="local">本机 Electron</option>
                     <option value="dashboard">Dashboard · 只读</option>
@@ -3191,21 +3311,21 @@
                     </table>
                   </div>
                 </div>
-                <article id="device-detail" hidden>
-                  <button type="button" class="quiet" data-action="device-back">返回设备列表</button>
-                  <header class="cron-detail-head">
-                    <h2 id="device-title"></h2>
-                    <span class="profile-status" id="device-status"></span>
-                  </header>
-                  <nav class="file-tabs" aria-label="设备详情分页">
-                    <button type="button" data-device-tab="overview" aria-pressed="true">概览</button>
-                    <button type="button" data-device-tab="engines" aria-pressed="false">引擎</button>
-                    <button type="button" data-device-tab="service" aria-pressed="false">服务管理</button>
-                  </nav>
-                  <div id="device-detail-content"></div>
-                  <p id="device-feedback" role="status" hidden></p>
-                </article>
               </div>
+              <article class="management-detail" id="device-detail" hidden>
+                <button type="button" class="quiet" data-action="device-back">关闭详情</button>
+                <header class="cron-detail-head">
+                  <h2 id="device-title"></h2>
+                  <span class="profile-status" id="device-status"></span>
+                </header>
+                <nav class="file-tabs" aria-label="设备详情分页">
+                  <button type="button" data-device-tab="overview" aria-pressed="true">概览</button>
+                  <button type="button" data-device-tab="engines" aria-pressed="false">引擎</button>
+                  <button type="button" data-device-tab="service" aria-pressed="false">服务管理</button>
+                </nav>
+                <div id="device-detail-content"></div>
+                <p id="device-feedback" role="status" hidden></p>
+              </article>
               <form class="cron-editor" id="device-editor" aria-labelledby="device-editor-title" hidden>
                 <header>
                   <strong id="device-editor-title"></strong><small>离线演示 · 请勿填写真实凭据，不会发起连接。</small>
@@ -3308,7 +3428,7 @@
                   <button class="row" type="button" data-global-tab="general" aria-current="page">通用设置</button>
                   <button class="row" type="button" data-global-tab="appearance">外观</button>
                   <button class="row" type="button" data-action="global-engines">引擎配置</button>
-                  <button class="row" type="button" data-global-tab="service">本机服务</button>
+                  <button class="row" type="button" data-global-tab="service" data-desktop-only>本机服务</button>
                   <button class="row" type="button" data-global-tab="about">关于</button>
                 </nav>
               </aside>
@@ -3332,11 +3452,11 @@
                       <option>~/work/release</option>
                     </select>
                   </div>
-                  <div class="config-row">
+                  <div class="config-row" data-desktop-only>
                     <label for="global-startup">开机启动</label
                     ><input id="global-startup" type="checkbox" role="switch" />
                   </div>
-                  <div class="config-row">
+                  <div class="config-row" data-desktop-only>
                     <label for="global-close">关闭窗口时</label
                     ><select id="global-close">
                       <option>关闭窗口，服务继续运行</option>
@@ -3382,7 +3502,7 @@
                     <article class="turn"><p>已经核对旧链接。切换语言后，链接会保留当前语言。</p></article>
                   </div>
                 </section>
-                <section id="global-service" aria-labelledby="global-service-title" hidden>
+                <section data-desktop-only id="global-service" aria-labelledby="global-service-title" hidden>
                   <h2 id="global-service-title">本机服务</h2>
                   <p>以下操作仅用于演示，不影响本机进程和文件。</p>
                   <dl class="profile-fields">
@@ -3440,6 +3560,10 @@
                   </div>
                   <p id="global-license-text" hidden>原型动物头像来自 OpenMoji，采用 CC BY-SA 4.0。</p>
                 </section>
+                <footer class="dashboard-session-actions" id="dashboard-session-actions" hidden>
+                  <p>退出只会结束当前 Dashboard 会话，主 Server 上的任务和计划会继续。</p>
+                  <button class="quiet" type="button" data-action="dashboard-logout">退出登录</button>
+                </footer>
               </div>
             </section>
           </div>
@@ -3690,7 +3814,7 @@
       let pinnedFile = "routes.ts";
       let fileTab = "diff";
       let toastTimer;
-      const drafts = new Map();
+      let drafts = new Map();
       const draftKey = () => (scene === "first" ? "first" : selectedConversation);
       const resizeHandle = byId("file-resize");
       const narrowLayout = matchMedia("(max-width: 800px)");
@@ -4808,10 +4932,13 @@
       const groupInput = byId("group-input");
       const groupMentionToken = /(?<![A-Za-z0-9._%+\-])@([^\s@]*)$/;
       const groupSetting = byId("group-settings");
+      let offlineGroupSelection;
+      const selectedGroupMembers = () =>
+        dashboardOffline() ? (offlineGroupSelection ??= new Set(group.selected)) : group.selected;
       const groupTargets = () =>
         group.members.filter((member) =>
-          group.selected.size
-            ? group.selected.has(member.id)
+          selectedGroupMembers().size
+            ? selectedGroupMembers().has(member.id)
             : group.routing === "assistant" && member.id === group.assistant,
         );
       function groupHint() {
@@ -4821,7 +4948,7 @@
         byId("group-routing-hint").textContent = group.paused
           ? "已暂停后续分派，已入队任务继续。"
           : names
-            ? (group.selected.size ? "将触发 " : "未选 @ 成员，将交给群助理 ") + names
+            ? (selectedGroupMembers().size ? "将触发 " : "未选 @ 成员，将交给群助理 ") + names
             : "仅 @ 模式。未选成员时只发布消息，不唤醒成员。";
       }
       function groupButton(label, action, value, className = "quiet") {
@@ -4836,7 +4963,7 @@
       function paintGroupMentions() {
         const list = byId("group-mentions");
         list.replaceChildren();
-        for (const member of group.members.filter((member) => group.selected.has(member.id))) {
+        for (const member of group.members.filter((member) => selectedGroupMembers().has(member.id))) {
           const button = groupButton("@" + member.name + " ×", "group-unmention", member.id);
           button.setAttribute("aria-label", "移除提及 " + member.name);
           list.append(button);
@@ -4851,7 +4978,7 @@
         if (open) {
           const query = groupInput.value.slice(0, groupInput.selectionStart).match(groupMentionToken)?.[1] || "";
           for (const member of group.members.filter(
-            (item) => !group.selected.has(item.id) && item.name.includes(query),
+            (item) => !selectedGroupMembers().has(item.id) && item.name.includes(query),
           )) {
             picker.append(groupButton("@" + member.name, "group-mention", member.id, "row"));
           }
@@ -4941,13 +5068,13 @@
         byId("group-round-info").textContent = "已用 " + group.round + " / 50 回合";
         byId("group-pause").textContent = group.paused ? "继续分派" : "暂停后续分派";
       }
-      function paintGroup() {
+      function paintGroup(resetDraft = false) {
         byId("group-title").textContent = group.name;
         byId("group-summary").textContent =
           group.members.length +
           " 位成员 · " +
           (group.paused ? "已暂停" : group.routing === "mentions" ? "仅 @" : "助理分派");
-        groupInput.value = group.draft;
+        if (resetDraft) groupInput.value = group.draft;
         paintGroupList();
         paintGroupMessages();
         paintGroupSettings();
@@ -4958,7 +5085,7 @@
         document.querySelector('.group-head [data-action="group-settings"]').setAttribute("aria-expanded", "false");
       }
       groupInput.addEventListener("input", () => {
-        group.draft = groupInput.value;
+        if (!dashboardOffline()) group.draft = groupInput.value;
         setGroupPicker(groupMentionToken.test(groupInput.value.slice(0, groupInput.selectionStart)));
       });
       byId("group-name").addEventListener("change", (event) => {
@@ -4975,10 +5102,11 @@
       });
       byId("group-compose").addEventListener("submit", (event) => {
         event.preventDefault();
+        if (dashboardOffline()) return;
         const text = groupInput.value.trim();
         if (!text) return;
         const selected = group.members
-          .filter((member) => group.selected.has(member.id))
+          .filter((member) => selectedGroupMembers().has(member.id))
           .map((member) => "@" + member.name);
         const targets = groupTargets();
         const receipt = group.paused
@@ -4989,7 +5117,8 @@
         group.messages.push(["你", [...selected, text].join(" "), receipt]);
         group.time = "刚刚";
         group.draft = "";
-        group.selected.clear();
+        groupInput.value = "";
+        selectedGroupMembers().clear();
         setGroupPicker(false);
         paintGroup();
         groupInput.focus();
@@ -4998,9 +5127,10 @@
         const { action, groupValue: value } = button.dataset;
         if (action === "select-group") {
           group = groups[Number(value)];
+          offlineGroupSelection = undefined;
           group.unread = 0;
           setGroupPicker(false);
-          paintGroup();
+          paintGroup(true);
         }
         if (action === "group-settings") {
           if (groupSetting.hidden) {
@@ -5017,17 +5147,17 @@
           if (groupPickerOpen) byId("group-picker").querySelector("button")?.focus();
         }
         if (action === "group-mention") {
-          group.selected.add(value);
+          selectedGroupMembers().add(value);
           const before = groupInput.value.slice(0, groupInput.selectionStart);
           const after = groupInput.value.slice(groupInput.selectionStart);
-          group.draft = before.replace(groupMentionToken, "") + after;
-          groupInput.value = group.draft;
+          groupInput.value = before.replace(groupMentionToken, "") + after;
+          if (!dashboardOffline()) group.draft = groupInput.value;
           setGroupPicker(false);
           paintGroupMentions();
           groupInput.focus();
         }
         if (action === "group-unmention") {
-          group.selected.delete(value);
+          selectedGroupMembers().delete(value);
           paintGroupMentions();
           groupInput.focus();
         }
@@ -5042,6 +5172,7 @@
         if (action === "group-remove" && group.members.length > 1) {
           group.members = group.members.filter((member) => member.id !== value);
           group.selected.delete(value);
+          offlineGroupSelection?.delete(value);
           if (group.assistant === value) group.assistant = group.members[0].id;
           paintGroup();
         }
@@ -5204,7 +5335,12 @@
           if (!plan.name.toLowerCase().includes(query) || (filter !== "all" && plan.enabled !== (filter === "enabled")))
             continue;
           const row = table.insertRow();
-          row.insertCell().append(cronButton(plan.name, "cron-detail", plan.id, "textlink"));
+          const entry = cronButton(plan.name, "cron-detail", plan.id, "textlink");
+          if (plan === cronSelection) {
+            row.dataset.selected = "";
+            entry.setAttribute("aria-current", "true");
+          }
+          row.insertCell().append(entry);
           for (const value of [
             "代码搭档",
             samples[plan.conversation][0],
@@ -5320,8 +5456,10 @@
           document.querySelector(cronSelection ? "[data-action=cron-edit]" : "[data-action=cron-new]").focus();
         }
         if (action === "cron-detail" || action === "cron-back") {
+          cronEditor.hidden = true;
           cronSelection = cronPlans.find((plan) => plan.id === Number(cronId));
           paintCron();
+          byId("cron-detail").scrollTop = 0;
           const selector = action === "cron-detail" ? "[data-action=cron-back]" : "[data-action=cron-detail]";
           document.querySelector(selector)?.focus({ preventScroll: true });
         }
@@ -5377,9 +5515,10 @@
       const activeBrowserTab = (agent) => agent.tabs[agent.selected];
       const tabAddress = (tab) => tab.history[tab.index];
       const tabTitle = (tab) => examplePages.get(tabAddress(tab))?.[0] || "未加载的示例地址";
-      const canBrowse = (agent) => browserMode.value === "local" && agent.device === "本机" && agent.owner !== "agent";
+      const canBrowse = (agent) =>
+        !inDashboard() && browserMode.value === "local" && agent.device === "本机" && agent.owner !== "agent";
       function paintBrowser() {
-        const localMode = browserMode.value === "local";
+        const localMode = !inDashboard() && browserMode.value === "local";
         byId("browser-local").hidden = !localMode;
         byId("browser-readonly").hidden = localMode;
         if (!localMode) {
@@ -5492,7 +5631,12 @@
         if (!action?.startsWith("browser-") && !browserPage) return;
         const agent = activeBrowserAgent();
         const tab = activeBrowserTab(agent);
-        if (action === "browser-control" && browserMode.value === "local" && agent.device === "本机") {
+        if (
+          action === "browser-control" &&
+          !inDashboard() &&
+          browserMode.value === "local" &&
+          agent.device === "本机"
+        ) {
           if (agent.owner === "human") {
             byId("browser-handoff-target").textContent =
               "目标会话 · " + samples[agent.conversation][0] + "（" + tabTitle(tab) + "）";
@@ -5606,10 +5750,10 @@
       function closeDeviceEditor() {
         clearDeviceCredentials();
         deviceEditor.hidden = true;
+        byId("device-detail").hidden = !deviceSelection;
       }
       function paintDevices() {
-        byId("device-list-view").hidden = Boolean(deviceSelection);
-        byId("device-detail").hidden = !deviceSelection;
+        byId("device-detail").hidden = !deviceSelection || !deviceEditor.hidden;
         const rows = byId("device-rows");
         rows.replaceChildren();
         const query = byId("device-search").value.trim().toLowerCase();
@@ -5620,7 +5764,12 @@
           )
             continue;
           const row = rows.insertRow();
-          row.insertCell().append(deviceButton(device.name, "device-details", index, "textlink"));
+          const entry = deviceButton(device.name, "device-details", index, "textlink");
+          if (device === deviceSelection) {
+            row.dataset.selected = "";
+            entry.setAttribute("aria-current", "true");
+          }
+          row.insertCell().append(entry);
           for (const value of [
             device.system,
             device.address,
@@ -5672,7 +5821,7 @@
         if (deviceTab === "service") {
           fields.push(["服务状态", deviceStates[device.state]], ["管理能力", transport[device.kind]]);
           if (device.host) fields.push(["SSH 主机", device.host]);
-          if (device.kind !== "direct" && device.state !== "online")
+          if ((device.kind === "ssh" || (device.kind === "local" && !inDashboard())) && device.state !== "online")
             commands.append(deviceButton("启动服务", "device-start"));
           if (device.kind === "direct") {
             const note = document.createElement("p");
@@ -5692,7 +5841,7 @@
           list.append(row);
         }
         content.append(list);
-        if (deviceTab === "service" && (device.kind !== "local" || device.state !== "stopped")) {
+        if (deviceTab === "service" && (device.kind !== "local" || (!inDashboard() && device.state !== "stopped"))) {
           const danger = document.createElement("section");
           danger.className = "device-danger";
           const title = document.createElement("strong");
@@ -5758,6 +5907,7 @@
         deviceMethod = editing && deviceSelection.kind === "ssh" ? "ssh" : "direct";
         deviceStep = 0;
         deviceEditor.hidden = false;
+        byId("device-detail").hidden = true;
         byId("device-editor-title").textContent = editing ? "修改设备配置" : "添加设备";
         byId("device-input-name").value = editing ? deviceSelection.name : "";
         byId("device-input-address").value = editing ? deviceSelection.address : "";
@@ -5892,7 +6042,9 @@
           deviceSelection = deviceExamples[Number(deviceIndex)];
           deviceTab = "overview";
           paintDevices();
-          byId("main-scroll").scrollTop = 0;
+          byId("device-detail").scrollTop = 0;
+          const selector = action === "device-details" ? "[data-action=device-back]" : "[data-action=device-details]";
+          document.querySelector(selector)?.focus({ preventScroll: true });
         }
         if (action === "device-add") openDeviceEditor();
         if (action === "device-edit") openDeviceEditor(true);
@@ -5916,13 +6068,16 @@
           } else deviceSelection.feedback = "服务已停止。启动服务后再重连。";
           paintDevices();
         }
-        if (action === "device-start") {
+        if (action === "device-start" && (!inDashboard() || deviceSelection.kind !== "local")) {
           deviceSelection.state = "online";
           deviceSelection.running = 0;
           deviceSelection.feedback = "模拟启动成功。";
           paintDevices();
         }
-        if (action === "device-stop" || action === "device-remove") {
+        if (
+          (action === "device-stop" || action === "device-remove") &&
+          (!inDashboard() || deviceSelection.kind !== "local")
+        ) {
           const remove = action === "device-remove";
           const device = deviceSelection;
           deviceConfirm = { device, action };
@@ -6286,6 +6441,7 @@
       systemTheme.addEventListener?.("change", paintGlobalAppearance);
       paintGlobalAppearance();
       function paintGlobalSettings() {
+        if (inDashboard() && globalTab === "service") globalTab = "general";
         for (const tab of ["general", "appearance", "service", "about"]) {
           byId("global-" + tab).hidden = globalTab !== tab;
           const nav = document.querySelector('[data-global-tab="' + tab + '"]');
@@ -6299,7 +6455,7 @@
       }
       function handleGlobalClick(button) {
         const { action, globalTab: tab } = button.dataset;
-        if (tab) {
+        if (tab && !(tab === "service" && inDashboard())) {
           globalTab = tab;
           paintGlobalSettings();
           byId("main-scroll").scrollTop = 0;
@@ -6325,8 +6481,103 @@
         if (action === "global-logs") byId("global-log-preview").hidden = !byId("global-log-preview").hidden;
         if (action === "global-license") byId("global-license-text").hidden = !byId("global-license-text").hidden;
       }
+      let dashboardState = "desktop";
+      const desktopDrafts = drafts;
+      const dashboardDrafts = new Map();
+      const inDashboard = () => dashboardState !== "desktop";
+      const dashboardOffline = () => dashboardState === "offline";
+      function storeCurrentDraft() {
+        if (showsComposer() && !dashboardOffline() && dashboardState !== "login") drafts.set(draftKey(), draft.value);
+      }
+      function syncDashboard() {
+        const login = dashboardState === "login";
+        document.body.dataset.client = inDashboard() ? "dashboard" : "desktop";
+        byId("dashboard-login-page").hidden = !login;
+        shell.hidden = login;
+        byId("review-disconnect").hidden = dashboardState !== "online";
+        byId("review-reconnect").hidden = !dashboardOffline();
+        byId("review-expire").hidden = login || !inDashboard();
+        byId("review-desktop").hidden = !inDashboard();
+        byId("dashboard-session-actions").hidden = !inDashboard();
+        byId("dashboard-offline-banner").hidden = !dashboardOffline();
+        const name = inDashboard() ? "主服务" : "本机";
+        const status = dashboardOffline() ? "已断开" : "已连接";
+        byId("side-foot-name").textContent = name;
+        byId("side-foot-status").textContent = status;
+        byId("side-foot").dataset.message = name + " · " + status + "（示例）";
+        byId("side-foot").toggleAttribute("data-offline", dashboardOffline());
+        byId("send-preview").disabled = dashboardOffline() || (scene === "first" && !readyAgent);
+        document.querySelector("#group-compose button[type=submit]").disabled = dashboardOffline();
+      }
+      function openDashboardLogin(message) {
+        dashboardState = "login";
+        offlineGroupSelection = undefined;
+        dashboardDrafts.clear();
+        byId("dashboard-login").reset();
+        byId("dashboard-password").type = "password";
+        byId("dashboard-visibility").textContent = "显示";
+        byId("dashboard-visibility").setAttribute("aria-pressed", "false");
+        const notice = byId("dashboard-login-error");
+        notice.textContent = message || "";
+        notice.hidden = !message;
+        syncDashboard();
+        byId("dashboard-password").focus();
+      }
+      byId("dashboard-login").addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (dashboardState !== "login") return;
+        const field = byId("dashboard-password");
+        const valid = field.value === "cwb-demo";
+        field.value = "";
+        if (!valid) {
+          const notice = byId("dashboard-login-error");
+          notice.textContent = "请输入演示口令 cwb-demo。";
+          notice.hidden = false;
+          return;
+        }
+        dashboardState = "online";
+        render("chat", false, false);
+        draft.focus();
+      });
+      function handleDashboardClick(button) {
+        const action = button.dataset.action;
+        if (action === "dashboard-preview" && !inDashboard()) {
+          storeCurrentDraft();
+          drafts = dashboardDrafts;
+          openDashboardLogin();
+        }
+        if (action === "dashboard-password") {
+          const field = byId("dashboard-password");
+          const visible = field.type === "password";
+          field.type = visible ? "text" : "password";
+          button.textContent = visible ? "隐藏" : "显示";
+          button.setAttribute("aria-pressed", String(visible));
+        }
+        if (action === "dashboard-disconnect" && dashboardState === "online") {
+          dashboardState = "offline";
+          syncDashboard();
+        }
+        if (action === "dashboard-reconnect" && dashboardOffline()) {
+          if (scene === "groups") {
+            if (offlineGroupSelection) group.selected = offlineGroupSelection;
+            group.draft = groupInput.value;
+          }
+          offlineGroupSelection = undefined;
+          dashboardState = "online";
+          syncDashboard();
+          notify("已恢复示例连接。草稿仍可编辑，请手动发送。");
+        }
+        if (action === "dashboard-expire") openDashboardLogin("登录已过期，请重新输入演示口令。");
+        if (action === "dashboard-logout") openDashboardLogin("已退出登录。主 Server 上的任务和计划会继续。");
+        if (action === "dashboard-desktop") {
+          byId("dashboard-password").value = "";
+          dashboardState = "desktop";
+          drafts = desktopDrafts;
+          render("chat", false, false);
+        }
+      }
       function render(next, panel = next === "files", rememberDraft = true) {
-        if (rememberDraft && showsComposer()) drafts.set(draftKey(), draft.value);
+        if (rememberDraft) storeCurrentDraft();
         updateAgentOptions(false);
         scene = next;
         if (scene !== "engines") enginesFromGlobal = false;
@@ -6376,8 +6627,9 @@
         if (scene === "cron") paintCron();
         else cronEditor.hidden = true;
         byId("groups-page").hidden = scene !== "groups";
-        if (scene === "groups") paintGroup();
+        if (scene === "groups") paintGroup(true);
         else {
+          offlineGroupSelection = undefined;
           setGroupPicker(false);
           closeGroupSetting();
         }
@@ -6405,7 +6657,7 @@
         }
         const emptyAccount = scene === "first" || (creatingFromFirst && ["create", "engines"].includes(scene));
         byId("composer").hidden = !showsComposer();
-        byId("send-preview").disabled = scene === "first" && !readyAgent;
+        syncDashboard();
         const conversationContext = projectConversationContext.get(selectedConversation);
         byId("compose-status").textContent =
           scene === "first"
@@ -6448,7 +6700,7 @@
         byId("main-scroll").scrollTop = 0;
       }
       function selectConversation(index) {
-        if (showsComposer()) drafts.set(draftKey(), draft.value);
+        storeCurrentDraft();
         selectedConversation = index;
         all("[data-conversation]").forEach((item) => {
           if (Number(item.dataset.conversation) === index) item.setAttribute("aria-current", "true");
@@ -6506,6 +6758,8 @@
           closeKnowledgeMore();
         const button = event.target.closest("button");
         if (!button) return;
+        handleDashboardClick(button);
+        if (dashboardState === "login") return;
         handleLibraryClick(button);
         handleKnowledgeClick(button);
         handleGroupClick(button);
@@ -6712,7 +6966,7 @@
       });
       byId("compose-form").addEventListener("submit", (event) => {
         event.preventDefault();
-        if (scene !== "first" || readyAgent) notify("发送示意 · 草稿保留，未发送消息");
+        if (!dashboardOffline() && (scene !== "first" || readyAgent)) notify("发送示意 · 草稿保留，未发送消息");
       });
       byId("search").addEventListener("input", (event) => {
         const query = event.target.value.trim().toLowerCase();
@@ -6725,6 +6979,7 @@
           rows.some((item) => !item.hidden) || Boolean(byId("project-tree").childNodes.length);
       });
       document.addEventListener("keydown", (event) => {
+        if (dashboardState === "login") return;
         if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
           if (scene === "knowledge") return byId("knowledge-search").focus();
