@@ -2372,6 +2372,117 @@
           width: min(52vw, 265px);
         }
       }
+      #conversation-earlier {
+        display: flex;
+        justify-content: center;
+        padding-bottom: 10px;
+      }
+      .back-to-latest {
+        display: flex;
+        justify-content: flex-end;
+        margin-bottom: 5px;
+      }
+      .message-menu {
+        position: fixed;
+        z-index: 12;
+        width: 158px;
+        display: grid;
+        gap: 3px;
+        padding: 4px;
+        border: 1px solid var(--line-strong);
+        border-radius: 7px;
+        background: var(--page);
+        box-shadow: 0 4px 16px #182d3730;
+      }
+      .message-menu button {
+        text-align: left;
+        padding: 6px 8px;
+        border-radius: 5px;
+      }
+      .message-menu button:hover,
+      .message-menu button:focus-visible {
+        background: var(--selected);
+      }
+      .message-menu button:disabled {
+        opacity: 0.5;
+      }
+      #message-menu-error {
+        margin: 4px;
+        color: var(--muted);
+      }
+      #message-images {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 3px 4px;
+        grid-column: 1;
+      }
+      #message-images figure {
+        margin: 0;
+        position: relative;
+      }
+      #message-images img {
+        display: block;
+        width: 66px;
+        height: 52px;
+        object-fit: contain;
+        border-radius: 5px;
+        background: var(--side);
+      }
+      #message-images button {
+        position: absolute;
+        top: 0;
+        right: 0;
+        background: var(--page);
+        border-radius: 5px;
+      }
+      .compose:has(> #message-images:not([hidden])) {
+        grid-template-rows: auto 49px auto;
+      }
+      #workbench-search {
+        width: min(600px, calc(100% - 24px));
+        max-height: 80dvh;
+        background: var(--page);
+      }
+      #workbench-search-input {
+        display: block;
+        width: 100%;
+        padding: 8px;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+      }
+      #workbench-search-results {
+        max-height: 54dvh;
+        overflow: auto;
+      }
+      #workbench-search-results h3 {
+        margin: 10px 0 3px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      #workbench-search-results button {
+        display: block;
+        width: 100%;
+        text-align: left;
+      }
+      #workbench-search-results button[aria-selected="true"] {
+        background: var(--selected);
+      }
+      #review-notification {
+        position: fixed;
+        z-index: 11;
+        top: 122px;
+        right: 12px;
+        width: min(310px, calc(100% - 24px));
+        padding: 9px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--line-strong);
+        background: var(--page);
+        box-shadow: 0 4px 16px #182d3730;
+      }
+      #review-notification p {
+        margin: 3px 0 6px;
+      }
       .shell.library-view {
         grid-template-columns: 50px minmax(0, 1fr);
       }
@@ -2687,12 +2798,16 @@
               <p>发送前会使用项目的默认 Agent 和目录。</p>
             </section>
             <section class="read" id="conversation" aria-label="会话消息">
+              <div id="conversation-earlier">
+                <button class="quiet" type="button" data-action="message-earlier">加载更早消息</button>
+              </div>
+              <div id="conversation-older"></div>
               <div class="date-line">今天</div>
-              <article class="turn user">
+              <article class="turn user" data-message-turn="1" data-message-kind="message" tabindex="0">
                 <small>你 · 10:42</small>
                 <p id="user-message">旧版帮助中心跳到了首页。帮我找出重定向在哪儿改的，先别提交。</p>
               </article>
-              <article class="turn">
+              <article class="turn" data-message-turn="1" data-message-kind="reply" tabindex="0">
                 <div class="byline">
                   <span class="avatar"
                     ><svg><use href="#i-agent" /></svg></span
@@ -2721,25 +2836,6 @@
                     </figcaption>
                     <pre><code id="sample-code" data-turn-output>redirect(withLocale("/help", locale));</code></pre>
                   </figure>
-                  <div class="message-tools">
-                    <button
-                      class="icon"
-                      type="button"
-                      data-message="复制回复 · 交互示意"
-                      aria-label="复制回复"
-                      title="复制回复"
-                    >
-                      <svg><use href="#i-copy" /></svg></button
-                    ><button
-                      class="icon"
-                      type="button"
-                      data-action="files"
-                      aria-label="查看文件对照"
-                      title="查看文件对照"
-                    >
-                      <svg><use href="#i-file" /></svg>
-                    </button>
-                  </div>
                 </div>
               </article>
               <div id="conversation-history-example"></div>
@@ -2772,6 +2868,7 @@
                   </div>
                   <p id="question-result" hidden></p>
                 </details>
+                <p id="run-error" class="inline-interaction" role="alert" hidden></p>
               </div>
             </section>
             <section id="trace-page" class="trace-page" aria-label="当前会话轨迹" hidden>
@@ -3884,11 +3981,15 @@
           </div>
           <div class="compose-wrap" id="composer">
             <div class="compose-block">
+              <div class="back-to-latest" id="message-latest" hidden>
+                <button class="quiet" type="button" data-action="message-latest">回到最新</button>
+              </div>
               <div class="run-controls" id="run-controls" hidden>
                 <div class="engine-controls">
                   <strong id="run-status" role="status"></strong
-                  ><button type="button" class="quiet" data-action="run-demo" id="run-demo">演示执行</button
-                  ><button type="button" class="quiet danger" data-action="run-stop" id="run-stop" hidden>停止</button>
+                  ><button type="button" class="quiet" data-action="run-demo" id="run-demo">演示执行</button>
+                  <button type="button" class="quiet" data-action="run-fail" id="run-fail" hidden>模拟失败</button>
+                  <button type="button" class="quiet danger" data-action="run-stop" id="run-stop" hidden>停止</button>
                 </div>
                 <details id="run-queue-panel" hidden>
                   <summary id="run-queue-summary">队列</summary>
@@ -3896,6 +3997,7 @@
                 </details>
               </div>
               <form class="compose" id="compose-form">
+                <div id="message-images" aria-label="待发送图片" hidden></div>
                 <div id="knowledge-refs" aria-label="知识库草稿引用" hidden></div>
                 <textarea id="draft" aria-label="消息草稿" placeholder="继续这段会话，或输入 @ 引用文件"></textarea>
                 <div class="compose-actions">
@@ -4025,6 +4127,34 @@
         </div>
       </form>
     </dialog>
+    <dialog id="workbench-search" aria-labelledby="workbench-search-title">
+      <h2 id="workbench-search-title">全局搜索</h2>
+      <input
+        id="workbench-search-input"
+        type="search"
+        role="combobox"
+        aria-label="全局搜索"
+        aria-controls="workbench-search-results"
+        aria-expanded="true"
+        autocomplete="off"
+        placeholder="搜索项目、会话、Agent、知识库和功能页"
+      />
+      <div id="workbench-search-results" role="listbox" aria-label="搜索结果"></div>
+    </dialog>
+    <section id="review-notification" aria-label="系统通知模拟" hidden>
+      <small>系统通知 · 模拟</small>
+      <p id="review-notification-text" role="status"></p>
+      <div class="engine-controls">
+        <button class="primary" type="button" data-action="review-notification-open">查看待处理</button
+        ><button class="quiet" type="button" data-action="review-notification-dismiss">关闭</button>
+      </div>
+    </section>
+    <div id="message-menu" class="message-menu" role="menu" aria-label="消息操作" hidden>
+      <button type="button" role="menuitem" data-action="message-copy">复制</button>
+      <button type="button" role="menuitem" data-action="message-quote">引用</button>
+      <button type="button" role="menuitem" data-action="message-trace">定位到轨迹</button>
+      <p id="message-menu-error" role="status" hidden></p>
+    </div>
     <div class="toast" id="toast" role="status" hidden></div>
     <script>
       const byId = (id) => document.getElementById(id);
@@ -6842,6 +6972,7 @@
       }
       function openDashboardLogin(message) {
         dashboardState = "login";
+        pendingNotification.hidden = true;
         offlineGroupSelection = undefined;
         dashboardDrafts.clear();
         byId("dashboard-login").reset();
@@ -6885,16 +7016,26 @@
           button.setAttribute("aria-pressed", String(visible));
         }
         if (action === "dashboard-disconnect" && dashboardState === "online") {
+          offlinePictures = ordinaryChat() ? [...getPictures()] : [];
           dashboardState = "offline";
+          paintPictures();
           syncDashboard();
         }
         if (action === "dashboard-reconnect" && dashboardOffline()) {
+          const images = offlinePictures;
+          offlinePictures = [];
           if (scene === "groups") {
             if (offlineGroupSelection) group.selected = offlineGroupSelection;
             group.draft = groupInput.value;
           }
           offlineGroupSelection = undefined;
           dashboardState = "online";
+          if (ordinaryChat()) {
+            const pictures = getPictures();
+            for (const item of pictures) if (!images.includes(item)) URL.revokeObjectURL(item.url);
+            pictures.splice(0, pictures.length, ...images.map((item) => ({ ...item, temporary: false })));
+          }
+          paintPictures();
           syncDashboard();
           notify("已恢复示例连接。草稿仍可编辑，请手动发送。");
         }
@@ -6943,6 +7084,7 @@
         question: "等待回答",
         running: "执行中",
         stopped: "已停止",
+        failed: "执行失败",
       };
       const runActive = () => ["approval", "question", "running"].includes(demonstrationRun.phase);
       const inRunConversation = () => selectedConversation === 0 && (scene === "chat" || scene === "files");
@@ -6973,6 +7115,11 @@
         byId("run-controls").hidden = !shown;
         byId("run-demo").hidden = !shown || runActive();
         byId("run-demo").disabled = dashboardOffline();
+        byId("run-fail").hidden = !shown || run.phase !== "running";
+        byId("run-fail").disabled = dashboardOffline();
+        byId("run-error").hidden = run.phase !== "failed";
+        byId("run-error").textContent =
+          run.phase === "failed" ? "示例执行失败：测试进程退出码为 1。本轮未产生最终回答。" : "";
         byId("run-stop").hidden = !shown || !runActive();
         byId("run-stop").disabled = dashboardOffline();
         byId("run-append").hidden = !shown || !runActive();
@@ -6985,10 +7132,20 @@
           : runLabel[run.phase];
         if (run.turn) {
           byId("run-turn-label").textContent = "第 " + run.turn.number + " 轮 · 执行演示";
-          byId("run-turn-input").textContent = run.turn.input;
+          const input = byId("run-turn-input");
+          input.textContent = run.turn.input;
+          Object.assign(input.closest("article").dataset, {
+            messageTurn: run.turn.number,
+            messageKind: "message",
+            messageStep: 0,
+          });
+          input.closest("article").tabIndex = 0;
           const appended = byId("run-appended");
           appended.replaceChildren();
-          for (const text of run.turn.appended) appendExampleMessage(appended, "你 · 追加到当前执行", text, true);
+          for (const item of run.turn.appended) {
+            const message = appendExampleMessage(appended, "你 · 追加到当前执行", item.text, true, run.turn.number);
+            message.dataset.messageStep = item.step;
+          }
           appended.hidden = !appended.childNodes.length;
         }
         byId("conversation-pending").hidden = !["approval", "question"].includes(run.phase);
@@ -7034,8 +7191,8 @@
         const text = draft.value.trim();
         if (!text) return draft.focus();
         if (append) {
-          demonstrationRun.turn.appended.push(text);
-          addRunStep("追加输入", "message", text);
+          const step = addRunStep("追加输入", "message", text);
+          demonstrationRun.turn.appended.push({ text, step });
         } else demonstrationRun.queue.push({ id: demonstrationRun.nextId++, text });
         draft.value = "";
         storeCurrentDraft();
@@ -7077,6 +7234,7 @@
           addRunStep("用户消息", "message", input);
           addRunStep("等待审批 · 运行定向测试", "interaction", "请求允许执行 pnpm test routes");
           paintExecution();
+          showPendingNotification();
           focusPendingRun();
         }
         if (action === "run-approve" || action === "run-deny") {
@@ -7086,9 +7244,14 @@
           if (run.phase === "question") addRunStep("Agent 提问", "interaction", "验证旧链接时，也需要校验默认语言吗？");
           byId("approval-card").open = false;
           paintExecution();
-          if (run.phase === "question") focusPendingRun();
+          pendingNotification.hidden = true;
+          if (run.phase === "question") {
+            showPendingNotification();
+            focusPendingRun();
+          }
         }
         if (action === "run-answer") {
+          pendingNotification.hidden = true;
           run.answer = button.dataset.answer;
           run.phase = "running";
           addRunStep("提问结果", "interaction", run.answer);
@@ -7096,7 +7259,15 @@
           paintExecution();
           draft.focus();
         }
+        if (action === "run-fail" && run.phase === "running") {
+          pendingNotification.hidden = true;
+          run.phase = "failed";
+          addRunStep("执行失败", "interaction", "示例测试进程退出码为 1。本轮未产生最终回答。");
+          paintExecution();
+          byId("run-error").scrollIntoView?.({ block: "nearest" });
+        }
         if (action === "run-stop") {
+          pendingNotification.hidden = true;
           if (run.phase === "approval") run.approval = "执行已停止";
           if (run.phase === "question") run.answer = "执行已停止";
           run.phase = "stopped";
@@ -7129,11 +7300,18 @@
         turn.phase = demonstrationRun.phase;
         turn.status = runLabel[turn.phase];
         const start = demoTime();
-        turn.steps.push({ title, kind, text, start, time: formatTraceClock(start), status: turn.status });
+        const step = turn.steps.length;
+        turn.steps.push({ title, kind, text, start, step, time: formatTraceClock(start), status: turn.status });
+        return step;
       }
-      function appendExampleMessage(parent, author, content, user = false) {
+      function appendExampleMessage(parent, author, content, user = false, traceRound) {
         const message = document.createElement("article");
         message.className = user ? "turn user" : "turn answer";
+        message.tabIndex = 0;
+        if (traceRound) {
+          message.dataset.messageTurn = traceRound;
+          message.dataset.messageKind = user ? "message" : "reply";
+        }
         const who = document.createElement("small");
         const text = document.createElement("p");
         who.textContent = author;
@@ -7141,13 +7319,14 @@
         text.style.whiteSpace = "pre-wrap";
         message.append(who, text);
         parent.append(message);
+        return message;
       }
       function paintExampleHistory() {
         const container = byId("conversation-history-example");
         container.hidden = selectedConversation !== 0;
         if (!container.childNodes.length) {
-          appendExampleMessage(container, "你 · 10:45", secondExample.input, true);
-          appendExampleMessage(container, "代码搭档 · 10:45", secondExample.output);
+          appendExampleMessage(container, "你 · 10:45", secondExample.input, true, 2);
+          appendExampleMessage(container, "代码搭档 · 10:45", secondExample.output, false, 2);
         }
       }
       const recordedTurns = [
@@ -7402,8 +7581,387 @@
           row?.focus({ preventScroll: true });
         }
       }
+      const messagePane = byId("main-scroll");
+      const messageMenu = byId("message-menu");
+      const readingPositions = new Map();
+      const earlierLoaded = new Set();
+      const imageDrafts = new WeakMap();
+      const imageTypes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+      let selectedMessage;
+      let selectedMessageText;
+      let offlinePictures = [];
+      let nextPicture = 1;
+      const ordinaryChat = () => ["chat", "files"].includes(scene);
+      function saveReadingPosition() {
+        if (ordinaryChat()) readingPositions.set(selectedConversation, messagePane.scrollTop);
+      }
+      function updateLatestButton() {
+        byId("message-latest").hidden =
+          !ordinaryChat() || messagePane.scrollHeight - messagePane.clientHeight - messagePane.scrollTop <= 65;
+      }
+      messagePane.addEventListener("scroll", updateLatestButton);
+      function paintEarlier() {
+        const history = byId("conversation-older");
+        history.replaceChildren();
+        byId("conversation-earlier").hidden = earlierLoaded.has(selectedConversation);
+        if (earlierLoaded.has(selectedConversation)) {
+          appendExampleMessage(history, "你 · 昨天", "先保留当前方案，等下一次检查再一起讨论。", true);
+          appendExampleMessage(history, "Agent · 昨天", "好，我会以当前记录作为下一次核对的起点。");
+        }
+      }
+      function loadEarlierMessages() {
+        const anchor = byId("conversation").querySelector("article");
+        const before = anchor.getBoundingClientRect().top;
+        earlierLoaded.add(selectedConversation);
+        paintEarlier();
+        messagePane.scrollTop += anchor.getBoundingClientRect().top - before;
+        updateLatestButton();
+      }
+      function getPictures() {
+        if (dashboardOffline()) return offlinePictures;
+        if (!imageDrafts.has(drafts)) imageDrafts.set(drafts, new Map());
+        const perClient = imageDrafts.get(drafts);
+        if (!perClient.has(draftKey())) perClient.set(draftKey(), []);
+        return perClient.get(draftKey());
+      }
+      function clearOfflinePictures() {
+        for (const item of offlinePictures) if (item.temporary) URL.revokeObjectURL(item.url);
+        offlinePictures = [];
+      }
+      function paintPictures() {
+        const list = byId("message-images");
+        list.replaceChildren();
+        if (ordinaryChat())
+          for (const item of getPictures()) {
+            const figure = document.createElement("figure");
+            const image = document.createElement("img");
+            image.src = item.url;
+            image.alt = item.name;
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "×";
+            button.dataset.action = "message-remove-image";
+            button.dataset.pictureId = item.id;
+            button.setAttribute("aria-label", "移除图片 " + item.name);
+            figure.append(image, button);
+            list.append(figure);
+          }
+        list.hidden = !list.childNodes.length;
+      }
+      function addPictures(files) {
+        if (!ordinaryChat()) return;
+        for (const file of files) {
+          if (!imageTypes.has(file.type)) continue;
+          getPictures().push({
+            id: nextPicture++,
+            name: file.name || "剪贴板图片",
+            url: URL.createObjectURL(file),
+            temporary: dashboardOffline(),
+          });
+        }
+        paintPictures();
+      }
+      const composerForm = byId("compose-form");
+      draft.addEventListener("paste", (event) => {
+        const files = [...(event.clipboardData?.files || [])];
+        if (ordinaryChat() && files.some((file) => imageTypes.has(file.type))) {
+          event.preventDefault();
+          addPictures(files);
+        }
+      });
+      composerForm.addEventListener("dragover", (event) => {
+        if (ordinaryChat() && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+      });
+      composerForm.addEventListener("drop", (event) => {
+        if (!ordinaryChat() || !event.dataTransfer?.files.length) return;
+        event.preventDefault();
+        addPictures(event.dataTransfer.files);
+      });
+      function messageText(message) {
+        const paragraphs = [...message.querySelectorAll("[data-turn-output]")];
+        if (paragraphs.length)
+          return paragraphs.map((node) => node.textContent.trim().replace(/\s+/g, " ")).join("\n\n");
+        return [...message.querySelectorAll("p")].map((node) => node.textContent.trim()).join("\n\n");
+      }
+      function associatedTrace(message) {
+        if (selectedConversation !== 0) return -1;
+        return traceSnapshot().findIndex(
+          (event) =>
+            event.number === Number(message.dataset.messageTurn) &&
+            event.kind === message.dataset.messageKind &&
+            (message.dataset.messageStep !== undefined
+              ? event.step === Number(message.dataset.messageStep)
+              : event.kind !== "message" || event.text === messageText(message)),
+        );
+      }
+      function closeMessageMenu(restoreFocus = false) {
+        messageMenu.hidden = true;
+        if (restoreFocus) selectedMessage?.focus({ preventScroll: true });
+      }
+      function openMessageMenu(message, x, y) {
+        selectedMessage = message;
+        const selection = window.getSelection();
+        selectedMessageText =
+          selection && message.contains(selection.anchorNode) && message.contains(selection.focusNode)
+            ? selection.toString().trim()
+            : "";
+        byId("message-menu-error").hidden = true;
+        messageMenu.querySelector('[data-action="message-trace"]').disabled = associatedTrace(message) === -1;
+        messageMenu.hidden = false;
+        const zoom = Number(document.body.style.zoom) || 1;
+        messageMenu.style.left =
+          Math.max(0, Math.min(x / zoom, innerWidth / zoom - messageMenu.offsetWidth - 6)) + "px";
+        messageMenu.style.top =
+          Math.max(0, Math.min(y / zoom, innerHeight / zoom - messageMenu.offsetHeight - 6)) + "px";
+        messageMenu.querySelector("button").focus({ preventScroll: true });
+      }
+      byId("conversation").addEventListener("contextmenu", (event) => {
+        const message = event.target.closest(".turn");
+        if (!message || messageText(message) === "") return;
+        event.preventDefault();
+        openMessageMenu(message, event.clientX, event.clientY);
+      });
+      function handleMessageKeys(event) {
+        if (ordinaryChat() && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+          const message = event.target.closest?.("#conversation .turn");
+          if (!message) return false;
+          const position = message.getBoundingClientRect();
+          event.preventDefault();
+          openMessageMenu(message, position.left + 10, position.top + 10);
+          return true;
+        }
+        if (messageMenu.hidden) return false;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeMessageMenu(true);
+          return true;
+        }
+        if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+          event.preventDefault();
+          const buttons = [...messageMenu.querySelectorAll("button:not(:disabled)")];
+          const current = buttons.indexOf(document.activeElement);
+          const next =
+            event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? buttons.length - 1
+                : (current + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+          buttons[next]?.focus();
+          return true;
+        }
+        return false;
+      }
+      function handleMessageClick(button) {
+        const action = button.dataset.action;
+        if (action === "message-earlier") loadEarlierMessages();
+        if (action === "message-latest") {
+          messagePane.scrollTop = messagePane.scrollHeight;
+          updateLatestButton();
+        }
+        if (action === "message-remove-image") {
+          const pictures = getPictures();
+          const index = pictures.findIndex((picture) => picture.id === Number(button.dataset.pictureId));
+          if (index !== -1) {
+            const [item] = pictures.splice(index, 1);
+            if (item.temporary || !dashboardOffline()) URL.revokeObjectURL(item.url);
+            paintPictures();
+          }
+        }
+        if (action === "message-copy") {
+          const fail = () => {
+            const status = byId("message-menu-error");
+            status.textContent = "无法访问剪贴板，可选中文本手动复制。";
+            status.hidden = false;
+          };
+          if (!navigator.clipboard) return fail();
+          navigator.clipboard.writeText(selectedMessageText || messageText(selectedMessage)).then(() => {
+            closeMessageMenu(true);
+            notify("已复制");
+          }, fail);
+        }
+        if (action === "message-quote") {
+          const quote = (selectedMessageText || messageText(selectedMessage))
+            .split("\n")
+            .map((line) => "> " + line)
+            .join("\n");
+          draft.value = (draft.value ? draft.value + "\n\n" : "") + quote + "\n\n";
+          closeMessageMenu();
+          draft.focus();
+        }
+        if (action === "message-trace") {
+          const index = associatedTrace(selectedMessage);
+          closeMessageMenu();
+          if (index < 0) return;
+          document.querySelector('[data-conversation-view="trace"]').click();
+          byId("trace-timeline")
+            .querySelector('[data-trace-index="' + index + '"]')
+            ?.click();
+        }
+      }
+      const quickSearch = byId("workbench-search");
+      const quickSearchInput = byId("workbench-search-input");
+      const quickSearchResults = byId("workbench-search-results");
+      let searchFocusBefore;
+      let quickItems = [];
+      let quickSelected = 0;
+      function searchItems() {
+        const pages = [
+          ["会话", "chat"],
+          ["群聊", "groups"],
+          ["浏览器", "browser"],
+          ["知识库", "knowledge"],
+          ["计划任务", "cron"],
+          ["资源库", "library"],
+          ["设备", "devices"],
+          ["全局设置", "global-settings"],
+          ["引擎配置", "engines"],
+        ];
+        return [
+          [
+            "项目",
+            projectCatalog
+              .filter((item) => !item.archived)
+              .map((item) => ({
+                label: item.name,
+                run: () => {
+                  projectSelection = item;
+                  showingArchivedProjects = false;
+                  render("projects");
+                },
+              })),
+          ],
+          ["会话", samples.map(([label], index) => ({ label, run: () => selectConversation(index) }))],
+          ["Agent", [{ label: byId("config-title").textContent, run: () => render("settings") }]],
+          [
+            "知识库",
+            knowledgeDocs
+              .filter((item) => !item.deleted && !item.isNew)
+              .map((item) => ({
+                label: item.title,
+                run: () => {
+                  knowledgeScope = "all";
+                  byId("knowledge-search").value = "";
+                  render("knowledge");
+                  selectKnowledge(item);
+                },
+              })),
+          ],
+          ["功能页", pages.map(([label, target]) => ({ label, run: () => render(target) }))],
+        ];
+      }
+      function highlightQuickSearch(scroll = true) {
+        for (const button of quickSearchResults.querySelectorAll("[role=option]")) {
+          const selected = Number(button.dataset.searchIndex) === quickSelected;
+          button.setAttribute("aria-selected", String(selected));
+          if (selected) {
+            quickSearchInput.setAttribute("aria-activedescendant", button.id);
+            if (scroll) button.scrollIntoView?.({ block: "nearest" });
+          }
+        }
+      }
+      function paintQuickSearch() {
+        const query = quickSearchInput.value.trim().toLowerCase();
+        quickItems = [];
+        quickSearchResults.replaceChildren();
+        quickSearchInput.removeAttribute("aria-activedescendant");
+        for (const [title, items] of searchItems()) {
+          const matching = items.filter((item) => item.label.toLowerCase().includes(query));
+          if (!matching.length) continue;
+          const group = document.createElement("div");
+          group.setAttribute("role", "group");
+          group.setAttribute("aria-label", title);
+          const heading = document.createElement("h3");
+          heading.textContent = title;
+          group.append(heading);
+          for (const item of matching) {
+            const index = quickItems.push(item) - 1;
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "row";
+            button.id = "workbench-result-" + index;
+            button.dataset.action = "workbench-search-select";
+            button.dataset.searchIndex = index;
+            button.setAttribute("role", "option");
+            button.textContent = item.label;
+            group.append(button);
+          }
+          quickSearchResults.append(group);
+        }
+        if (!quickItems.length) quickSearchResults.textContent = "没有匹配结果。";
+        quickSelected = 0;
+        highlightQuickSearch(false);
+      }
+      function openQuickSearch() {
+        if (quickSearch.open || dashboardState === "login") return;
+        searchFocusBefore = document.activeElement;
+        quickSearchInput.value = "";
+        paintQuickSearch();
+        quickSearch.showModal();
+        quickSearchInput.focus();
+      }
+      function selectQuickResult(index) {
+        if (!quickItems[index]) return;
+        const item = quickItems[index];
+        searchFocusBefore = undefined;
+        quickSearch.close();
+        item.run();
+        byId("window-title").tabIndex = -1;
+        byId("window-title").focus({ preventScroll: true });
+      }
+      quickSearch.addEventListener("close", () => searchFocusBefore?.focus({ preventScroll: true }));
+      quickSearchInput.addEventListener("input", paintQuickSearch);
+      quickSearch.addEventListener("keydown", (event) => {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          quickSearch.close();
+        } else if (event.key === "Enter" && event.target === quickSearchInput) {
+          event.preventDefault();
+          selectQuickResult(quickSelected);
+        } else if (["ArrowDown", "ArrowUp"].includes(event.key) && quickItems.length) {
+          event.preventDefault();
+          quickSelected =
+            (quickSelected + (event.key === "ArrowDown" ? 1 : -1) + quickItems.length) % quickItems.length;
+          quickSearchInput.focus();
+          highlightQuickSearch();
+        }
+      });
+      byId("search").addEventListener("click", openQuickSearch);
+      const pendingNotification = byId("review-notification");
+      let notificationTimer;
+      function showPendingNotification() {
+        if (!byId("global-notifications").checked || dashboardOffline()) return;
+        const phase = demonstrationRun.phase;
+        if (!["approval", "question"].includes(phase)) return;
+        byId("review-notification-text").textContent = "代码搭档 · " + (phase === "approval" ? "需要审批" : "需要回答");
+        pendingNotification.hidden = false;
+        clearTimeout(notificationTimer);
+        notificationTimer = setTimeout(() => {
+          pendingNotification.hidden = true;
+        }, 7000);
+      }
+      byId("global-notifications").addEventListener("change", (event) => {
+        if (!event.target.checked) pendingNotification.hidden = true;
+      });
+      function handleSearchNotificationClick(button) {
+        const action = button.dataset.action;
+        if (action === "workbench-search-select") selectQuickResult(Number(button.dataset.searchIndex));
+        if (action === "review-notification-open") {
+          pendingNotification.hidden = true;
+          if (["approval", "question"].includes(demonstrationRun.phase)) {
+            selectConversation(0);
+            focusPendingRun();
+          }
+        }
+        if (action === "review-notification-dismiss") pendingNotification.hidden = true;
+      }
       function render(next, panel = next === "files", rememberDraft = true) {
-        if (rememberDraft) storeCurrentDraft();
+        if (rememberDraft) {
+          storeCurrentDraft();
+          saveReadingPosition();
+        }
+        closeMessageMenu();
+        if (next !== scene) clearOfflinePictures();
         updateAgentOptions(false);
         scene = next;
         if (scene !== "engines") enginesFromGlobal = false;
@@ -7533,16 +8091,28 @@
         byId("file-toggle").setAttribute("aria-pressed", String(panel));
         if (!panel) byId("files").scrollTop = 0;
         drawer(false);
-        byId("main-scroll").scrollTop = 0;
+        if (ordinaryChat()) paintEarlier();
+        paintPictures();
+        messagePane.scrollTop = ordinaryChat() ? readingPositions.get(selectedConversation) || 0 : 0;
+        updateLatestButton();
       }
       function selectConversation(index) {
         storeCurrentDraft();
+        saveReadingPosition();
+        if (selectedConversation !== index) clearOfflinePictures();
         selectedConversation = index;
         all("[data-conversation]").forEach((item) => {
           if (Number(item.dataset.conversation) === index) item.setAttribute("aria-current", "true");
           else item.removeAttribute("aria-current");
         });
         const [, question, answer] = samples[index];
+        if (index === 0) {
+          byId("user-message").closest("article").dataset.messageTurn = 1;
+          byId("agent-answer").closest("article").dataset.messageTurn = 1;
+        } else {
+          delete byId("user-message").closest("article").dataset.messageTurn;
+          delete byId("agent-answer").closest("article").dataset.messageTurn;
+        }
         byId("user-message").textContent = question;
         const answerBlock = byId("agent-answer");
         if (index === 0) {
@@ -7588,6 +8158,7 @@
         dialog.showModal();
       }
       document.addEventListener("click", (event) => {
+        if (!messageMenu.hidden && !messageMenu.contains(event.target)) closeMessageMenu();
         if (projectMenu && !event.target.closest(".project-tree-row")) {
           projectMenu = undefined;
           paintProjectTree();
@@ -7602,6 +8173,8 @@
         handleLibraryClick(button);
         handleKnowledgeClick(button);
         handleExecutionClick(button);
+        handleMessageClick(button);
+        handleSearchNotificationClick(button);
         handleTraceClick(button);
         handleGroupClick(button);
         handleCronClick(button);
@@ -7821,28 +8394,11 @@
           rows.some((item) => !item.hidden) || Boolean(byId("project-tree").childNodes.length);
       });
       document.addEventListener("keydown", (event) => {
-        if (dashboardState === "login") return;
+        if (dashboardState === "login" || event.isComposing || event.keyCode === 229 || handleMessageKeys(event))
+          return;
         if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
-          if (scene === "knowledge") return byId("knowledge-search").focus();
-          if (
-            [
-              "library",
-              "groups",
-              "cron",
-              "browser",
-              "devices",
-              "engines",
-              "settings",
-              "create",
-              "projects",
-              "global-settings",
-            ].includes(scene) ||
-            byId("sidebar-search").hidden
-          )
-            return;
-          if (!byId("sidebar").offsetWidth) drawer(true);
-          else byId("search").focus();
+          openQuickSearch();
         }
         if (event.key === "Escape" && !dialog.open && !editorDialog.open && !projectDialog.open) {
           if (projectMenu) {
