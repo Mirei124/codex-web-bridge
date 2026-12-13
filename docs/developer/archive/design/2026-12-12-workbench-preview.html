@@ -1356,6 +1356,189 @@
           grid-template-columns: minmax(0, 1fr);
         }
       }
+      .scroll:has(> .groups-page:not([hidden])) {
+        overflow: hidden;
+      }
+      .groups-page {
+        height: 100%;
+        display: grid;
+        grid-template-columns: minmax(155px, 206px) minmax(0, 1fr) auto;
+        position: relative;
+      }
+      .group-list,
+      .group-settings {
+        min-height: 0;
+        overflow: auto;
+        background: #f8f7f3;
+      }
+      .group-list {
+        border-right: 1px solid var(--line);
+      }
+      .group-list-head,
+      .group-nav-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding: 13px;
+        border-bottom: 1px solid var(--line);
+      }
+      .group-list-head small,
+      .group-setting small {
+        color: var(--muted);
+      }
+      .group-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 5px 7px;
+        width: 100%;
+        height: auto;
+        min-height: 57px;
+        padding: 9px 12px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+      }
+      .group-row small,
+      .group-row span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .group-row .unread {
+        background: #e3ebf0;
+        border-radius: 9px;
+        padding: 0 5px;
+      }
+      .group-main {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        min-height: 0;
+        min-width: 0;
+      }
+      .group-head {
+        min-height: 54px;
+        justify-content: space-between;
+        padding: 8px 16px;
+      }
+      .group-head h2,
+      .group-head p {
+        margin: 0;
+      }
+      .group-head h2 {
+        font-size: 16px;
+      }
+      .group-head p {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .group-messages .read {
+        padding-top: 20px;
+      }
+      .group-main .compose-meta {
+        padding-inline: 0;
+      }
+      #group-compose {
+        position: relative;
+      }
+      #group-mentions {
+        padding: 5px 4px 0;
+      }
+      #group-mentions .quiet {
+        padding: 3px 7px;
+        background: #e7eff3;
+      }
+      .group-picker {
+        position: absolute;
+        z-index: 2;
+        left: 10px;
+        bottom: calc(100% + 5px);
+        display: grid;
+        width: min(255px, calc(100% - 20px));
+        padding: 3px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        background: #fffefa;
+        box-shadow: 0 4px 14px #28383225;
+      }
+      .group-picker .row {
+        text-align: left;
+      }
+      .group-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .group-settings {
+        width: clamp(244px, 27vw, 305px);
+        border-left: 1px solid var(--line);
+      }
+      .group-setting {
+        display: grid;
+        gap: 7px;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .group-setting label {
+        display: grid;
+        gap: 4px;
+      }
+      .group-setting input,
+      .group-setting select {
+        min-width: 0;
+        max-width: 100%;
+        border: 1px solid var(--line-strong);
+        padding: 5px;
+        border-radius: 5px;
+      }
+      .group-member {
+        display: grid;
+        gap: 5px;
+        padding-block: 6px;
+      }
+      .group-member header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .group-member header .avatar {
+        width: 25px;
+        height: 25px;
+      }
+      .group-member header button {
+        margin-left: auto;
+        padding: 2px 5px;
+      }
+      @media (max-width: 860px) {
+        .group-settings {
+          position: absolute;
+          z-index: 4;
+          inset: 0 0 0 auto;
+          max-width: 100%;
+          box-shadow: -6px 0 14px #28383225;
+        }
+      }
+      @media (max-width: 640px) {
+        .groups-page {
+          grid-template-columns: minmax(80px, 27%) minmax(0, 1fr);
+        }
+        .group-list-head small,
+        .group-row > small {
+          display: none;
+        }
+        .group-list-head,
+        .group-row {
+          padding-inline: 6px;
+        }
+        .group-row {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .group-main .compose-wrap {
+          padding-inline: 6px;
+        }
+      }
       .shell.library-view {
         grid-template-columns: 50px minmax(0, 1fr);
       }
@@ -1480,6 +1663,7 @@
         <button type="button" data-scene="engines" aria-pressed="false">引擎配置</button>
         <button type="button" data-scene="library" aria-pressed="false">资源库</button>
         <button type="button" data-scene="knowledge" aria-pressed="false">知识库</button>
+        <button type="button" data-scene="groups" aria-pressed="false">群聊</button>
       </nav>
       <span>示例数据 · 离线预览</span>
     </header>
@@ -1491,7 +1675,7 @@
         <button type="button" data-action="chat" aria-label="会话" title="会话" aria-current="page">
           <svg><use href="#i-chat" /></svg>
         </button>
-        <button type="button" data-message="群聊入口 · 设计稿仅预览当前场景" aria-label="群聊" title="群聊">
+        <button type="button" data-action="groups" aria-label="群聊" title="群聊">
           <svg><use href="#i-group" /></svg>
         </button>
         <button type="button" data-message="浏览器入口 · 设计稿不连接浏览器" aria-label="浏览器" title="浏览器">
@@ -2162,6 +2346,95 @@
                   </section>
                 </article>
               </div>
+            </section>
+            <section id="groups-page" class="groups-page" aria-label="群聊" hidden>
+              <aside class="group-list" aria-label="群列表">
+                <div class="group-list-head"><strong>群聊</strong><small>本机 · 离线示例</small></div>
+                <nav id="group-list" aria-label="选择群聊"></nav>
+              </aside>
+              <section class="group-main" aria-labelledby="group-title">
+                <header class="group-head window-head">
+                  <div class="title-block">
+                    <h2 id="group-title"></h2>
+                    <p id="group-summary"></p>
+                  </div>
+                  <button
+                    class="quiet"
+                    type="button"
+                    data-action="group-settings"
+                    aria-controls="group-settings"
+                    aria-expanded="false"
+                  >
+                    群设置
+                  </button>
+                </header>
+                <div class="group-messages scroll" id="group-messages" aria-label="群消息" aria-live="polite"></div>
+                <div class="compose-wrap">
+                  <form class="compose compose-block" id="group-compose">
+                    <div id="group-mentions" class="engine-controls" aria-label="已选成员" hidden></div>
+                    <label class="group-sr-only" for="group-input">群消息草稿</label>
+                    <textarea id="group-input" placeholder="发消息，或输入 @ 选择成员"></textarea>
+                    <div id="group-picker" class="group-picker" role="group" aria-label="选择要提及的成员" hidden></div>
+                    <div class="compose-actions">
+                      <button
+                        type="button"
+                        class="quiet"
+                        data-action="group-at"
+                        aria-controls="group-picker"
+                        aria-expanded="false"
+                      >
+                        @ 成员
+                      </button>
+                      <span class="spacer"></span>
+                      <button type="submit" class="send" aria-label="模拟发送">
+                        <svg><use href="#i-up" /></svg>
+                      </button>
+                    </div>
+                  </form>
+                  <div class="compose-meta compose-block">
+                    <span id="group-routing-hint" role="status"></span><span>离线演示</span>
+                  </div>
+                </div>
+              </section>
+              <aside id="group-settings" class="group-settings" aria-label="群设置" hidden>
+                <header class="group-nav-row">
+                  <strong>群设置</strong
+                  ><button type="button" class="icon" data-action="group-settings" aria-label="关闭群设置">
+                    <svg><use href="#i-close" /></svg>
+                  </button>
+                </header>
+                <div class="group-setting"><label for="group-name">群名</label><input id="group-name" /></div>
+                <div class="group-setting">
+                  <strong>成员</strong>
+                  <div id="group-members"></div>
+                  <div class="engine-controls">
+                    <select id="group-add-select" aria-label="待添加的 Agent"></select>
+                    <select id="group-add-cwd" aria-label="新成员的工作目录">
+                      <option value="">使用 Agent 默认目录</option>
+                      <option value="~/work/docs-site">~/work/docs-site</option>
+                      <option value="~/work/release">~/work/release</option>
+                      <option value="~/work/tests">~/work/tests</option>
+                    </select>
+                    <button type="button" class="quiet" data-action="group-add">添加成员</button>
+                  </div>
+                </div>
+                <div class="group-setting">
+                  <label for="group-routing">分派方式</label>
+                  <select id="group-routing">
+                    <option value="mentions">仅 @</option>
+                    <option value="assistant">助理分派</option>
+                  </select>
+                  <label id="group-assistant-row" for="group-assistant" hidden
+                    >群助理
+                    <select id="group-assistant"></select
+                  ></label>
+                  <small id="group-round-info"></small>
+                </div>
+                <div class="group-setting">
+                  <button class="quiet" type="button" data-action="group-pause" id="group-pause">暂停后续分派</button>
+                  <small>暂停期间，已入队任务继续执行。</small>
+                </div>
+              </aside>
             </section>
           </div>
           <div class="compose-wrap" id="composer">
@@ -3446,11 +3719,305 @@
           notify("已恢复文档及原固定范围");
         }
       }
+      const groupPeople = [
+        { id: "docs", name: "文档助手", avatar: "fox", status: "执行中", cwd: "~/work/docs-site" },
+        { id: "review", name: "代码搭档", avatar: "panda", status: "空闲", cwd: "~/work/docs-site" },
+        { id: "release", name: "发布助手", avatar: "penguin", status: "已排队", cwd: "~/work/release" },
+        { id: "qa", name: "测试助手", avatar: "dog", status: "空闲", cwd: "~/work/tests" },
+      ];
+      const groups = [
+        {
+          name: "文档站协作",
+          time: "10:46",
+          unread: 0,
+          routing: "mentions",
+          assistant: "docs",
+          round: 2,
+          people: ["docs", "review", "release"],
+          messages: [
+            ["你", "帮我把帮助中心重定向的检查分成文档和发布两块。"],
+            ["文档助手", "已确认旧链接能打开帮助中心。我把回归记录放进了发布清单。"],
+            ["发布助手", "待本轮生成预览后，我会核对链接和语言参数。"],
+          ],
+        },
+        {
+          name: "发版复查",
+          time: "昨天",
+          unread: 1,
+          routing: "assistant",
+          assistant: "release",
+          round: 1,
+          people: ["release", "qa"],
+          messages: [
+            ["发布助手", "已开始核对产物摘要。"],
+            ["测试助手", "安装验证可以使用独立数据目录。"],
+          ],
+        },
+      ].map((group) => ({
+        ...group,
+        members: group.people.map((id) => ({ ...groupPeople.find((person) => person.id === id) })),
+        selected: new Set(),
+        draft: "",
+        paused: false,
+      }));
+      let group = groups[0];
+      let groupPickerOpen = false;
+      const groupInput = byId("group-input");
+      const groupMentionToken = /(?<![A-Za-z0-9._%+\-])@([^\s@]*)$/;
+      const groupSetting = byId("group-settings");
+      const groupTargets = () =>
+        group.members.filter((member) =>
+          group.selected.size
+            ? group.selected.has(member.id)
+            : group.routing === "assistant" && member.id === group.assistant,
+        );
+      function groupHint() {
+        const names = groupTargets()
+          .map((member) => "@" + member.name)
+          .join("、");
+        byId("group-routing-hint").textContent = group.paused
+          ? "已暂停后续分派，已入队任务继续。"
+          : names
+            ? (group.selected.size ? "将触发 " : "未选 @ 成员，将交给群助理 ") + names
+            : "仅 @ 模式。未选成员时只发布消息，不唤醒成员。";
+      }
+      function groupButton(label, action, value, className = "quiet") {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = className;
+        button.textContent = label;
+        button.dataset.action = action;
+        button.dataset.groupValue = value;
+        return button;
+      }
+      function paintGroupMentions() {
+        const list = byId("group-mentions");
+        list.replaceChildren();
+        for (const member of group.members.filter((member) => group.selected.has(member.id))) {
+          const button = groupButton("@" + member.name + " ×", "group-unmention", member.id);
+          button.setAttribute("aria-label", "移除提及 " + member.name);
+          list.append(button);
+        }
+        list.hidden = !list.childNodes.length;
+        groupHint();
+      }
+      function setGroupPicker(open) {
+        groupPickerOpen = open;
+        const picker = byId("group-picker");
+        picker.replaceChildren();
+        if (open) {
+          const query = groupInput.value.slice(0, groupInput.selectionStart).match(groupMentionToken)?.[1] || "";
+          for (const member of group.members.filter(
+            (item) => !group.selected.has(item.id) && item.name.includes(query),
+          )) {
+            picker.append(groupButton("@" + member.name, "group-mention", member.id, "row"));
+          }
+          if (!picker.childNodes.length) picker.textContent = "没有可选成员。";
+        }
+        picker.hidden = !open;
+        document.querySelector('[data-action="group-at"]').setAttribute("aria-expanded", String(open));
+      }
+      function paintGroupList() {
+        const list = byId("group-list");
+        list.replaceChildren();
+        for (const [index, item] of groups.entries()) {
+          const button = groupButton(item.name, "select-group", index, "row group-row");
+          button.setAttribute("aria-current", String(item === group));
+          const time = document.createElement("small");
+          const summary = document.createElement("span");
+          time.textContent = item.time;
+          summary.textContent = item.messages.at(-1)?.[1] || "";
+          button.append(time, summary);
+          if (item.unread) {
+            const unread = document.createElement("span");
+            unread.className = "unread";
+            unread.textContent = String(item.unread);
+            unread.setAttribute("aria-label", item.unread + " 条未读");
+            button.append(unread);
+          }
+          list.append(button);
+        }
+      }
+      function paintGroupMessages() {
+        const messages = byId("group-messages");
+        messages.replaceChildren();
+        const read = document.createElement("div");
+        read.className = "read";
+        for (const [author, text, status] of group.messages) {
+          const message = document.createElement("article");
+          message.className = author === "你" ? "turn user" : "turn";
+          const who = document.createElement("small");
+          const content = document.createElement("p");
+          who.textContent = author;
+          content.textContent = text;
+          message.append(who, content);
+          if (status) {
+            const receipt = document.createElement("small");
+            receipt.textContent = status;
+            message.append(receipt);
+          }
+          read.append(message);
+        }
+        messages.append(read);
+        messages.scrollTop = messages.scrollHeight;
+      }
+      function paintGroupSettings() {
+        const members = byId("group-members");
+        members.replaceChildren();
+        for (const member of group.members) {
+          const row = document.createElement("div");
+          row.className = "group-member";
+          const header = document.createElement("header");
+          const avatar = document.createElement("span");
+          avatar.className = "avatar";
+          const img = document.createElement("img");
+          img.alt = "";
+          img.src = avatarSource(member.avatar);
+          avatar.append(img);
+          const name = document.createElement("strong");
+          name.textContent = member.name;
+          const status = document.createElement("small");
+          status.textContent = member.status;
+          const remove = groupButton("移除", "group-remove", member.id, "quiet");
+          remove.setAttribute("aria-label", "移除 " + member.name);
+          remove.disabled = group.members.length === 1;
+          header.append(avatar, name, status, remove);
+          const directory = document.createElement("small");
+          directory.textContent = "工作目录 · " + member.cwd;
+          row.append(header, directory);
+          members.append(row);
+        }
+        const available = groupPeople.filter((item) => !group.members.some((member) => member.id === item.id));
+        byId("group-add-select").replaceChildren(...available.map((item) => new Option(item.name, item.id)));
+        document.querySelector('[data-action="group-add"]').disabled = !available.length;
+        byId("group-assistant").replaceChildren(...group.members.map((member) => new Option(member.name, member.id)));
+        byId("group-assistant").value = group.assistant;
+        byId("group-assistant-row").hidden = group.routing !== "assistant";
+        byId("group-routing").value = group.routing;
+        byId("group-name").value = group.name;
+        byId("group-round-info").textContent = "已用 " + group.round + " / 50 回合";
+        byId("group-pause").textContent = group.paused ? "继续分派" : "暂停后续分派";
+      }
+      function paintGroup() {
+        byId("group-title").textContent = group.name;
+        byId("group-summary").textContent =
+          group.members.length +
+          " 位成员 · " +
+          (group.paused ? "已暂停" : group.routing === "mentions" ? "仅 @" : "助理分派");
+        groupInput.value = group.draft;
+        paintGroupList();
+        paintGroupMessages();
+        paintGroupSettings();
+        paintGroupMentions();
+      }
+      function closeGroupSetting() {
+        groupSetting.hidden = true;
+        document.querySelector('.group-head [data-action="group-settings"]').setAttribute("aria-expanded", "false");
+      }
+      groupInput.addEventListener("input", () => {
+        group.draft = groupInput.value;
+        setGroupPicker(groupMentionToken.test(groupInput.value.slice(0, groupInput.selectionStart)));
+      });
+      byId("group-name").addEventListener("change", (event) => {
+        group.name = event.target.value.trim() || group.name;
+        paintGroup();
+      });
+      byId("group-routing").addEventListener("change", (event) => {
+        group.routing = event.target.value;
+        paintGroup();
+      });
+      byId("group-assistant").addEventListener("change", (event) => {
+        group.assistant = event.target.value;
+        groupHint();
+      });
+      byId("group-compose").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const text = groupInput.value.trim();
+        if (!text) return;
+        const selected = group.members
+          .filter((member) => group.selected.has(member.id))
+          .map((member) => "@" + member.name);
+        const targets = groupTargets();
+        const receipt = group.paused
+          ? "已发布示意 · 分派已暂停"
+          : targets.length
+            ? "分派示意 · " + targets.map((member) => member.name).join("、")
+            : "仅发布示意 · 无成员触发";
+        group.messages.push(["你", [...selected, text].join(" "), receipt]);
+        group.time = "刚刚";
+        group.draft = "";
+        group.selected.clear();
+        setGroupPicker(false);
+        paintGroup();
+        groupInput.focus();
+      });
+      function handleGroupClick(button) {
+        const { action, groupValue: value } = button.dataset;
+        if (action === "select-group") {
+          group = groups[Number(value)];
+          group.unread = 0;
+          setGroupPicker(false);
+          paintGroup();
+        }
+        if (action === "group-settings") {
+          if (groupSetting.hidden) {
+            groupSetting.hidden = false;
+            button.setAttribute("aria-expanded", "true");
+            byId("group-name").focus();
+          } else {
+            closeGroupSetting();
+            document.querySelector('.group-head [data-action="group-settings"]').focus();
+          }
+        }
+        if (action === "group-at") {
+          setGroupPicker(!groupPickerOpen);
+          if (groupPickerOpen) byId("group-picker").querySelector("button")?.focus();
+        }
+        if (action === "group-mention") {
+          group.selected.add(value);
+          const before = groupInput.value.slice(0, groupInput.selectionStart);
+          const after = groupInput.value.slice(groupInput.selectionStart);
+          group.draft = before.replace(groupMentionToken, "") + after;
+          groupInput.value = group.draft;
+          setGroupPicker(false);
+          paintGroupMentions();
+          groupInput.focus();
+        }
+        if (action === "group-unmention") {
+          group.selected.delete(value);
+          paintGroupMentions();
+          groupInput.focus();
+        }
+        if (action === "group-add") {
+          const member = groupPeople.find((item) => item.id === byId("group-add-select").value);
+          if (member) {
+            group.members.push({ ...member, cwd: byId("group-add-cwd").value || member.cwd });
+            byId("group-add-cwd").value = "";
+          }
+          paintGroup();
+        }
+        if (action === "group-remove" && group.members.length > 1) {
+          group.members = group.members.filter((member) => member.id !== value);
+          group.selected.delete(value);
+          if (group.assistant === value) group.assistant = group.members[0].id;
+          paintGroup();
+        }
+        if (action === "group-pause") {
+          group.paused = !group.paused;
+          paintGroup();
+        }
+      }
       function render(next, panel = next === "files", rememberDraft = true) {
         if (rememberDraft && showsComposer()) drafts.set(draftKey(), draft.value);
         updateAgentOptions(false);
         scene = next;
-        shell.classList.toggle("library-view", ["library", "knowledge"].includes(scene));
+        shell.classList.toggle("library-view", ["library", "knowledge", "groups"].includes(scene));
+        byId("groups-page").hidden = scene !== "groups";
+        if (scene === "groups") paintGroup();
+        else {
+          setGroupPicker(false);
+          closeGroupSetting();
+        }
         byId("knowledge-page").hidden = scene !== "knowledge";
         if (scene === "knowledge") paintKnowledge();
         else toggleKnowledgeFullscreen(false);
@@ -3492,6 +4059,7 @@
             engines: "引擎配置",
             library: "资源库",
             knowledge: "知识库",
+            groups: "群聊",
           }[scene] || samples[selectedConversation][0];
         draft.value = drafts.get(draftKey()) || "";
         paintKnowledgeRefs();
@@ -3559,6 +4127,7 @@
         if (!button) return;
         handleLibraryClick(button);
         handleKnowledgeClick(button);
+        handleGroupClick(button);
         const { action, file, fileTab: tab, conversation, config, message } = button.dataset;
         if (button.dataset.scene) {
           if (["create", "engines"].includes(button.dataset.scene)) {
@@ -3587,7 +4156,7 @@
             item.setAttribute("aria-pressed", String(item.dataset.config === config)),
           );
         }
-        if (["chat", "first", "files", "settings", "knowledge"].includes(action)) render(action);
+        if (["chat", "first", "files", "settings", "knowledge", "groups"].includes(action)) render(action);
         if (action === "sidebar") drawer(!shell.classList.contains("drawer-open"));
         if (action === "toggle-files") render(files.hidden ? "files" : "chat");
         if (action === "close-files") {
@@ -3747,12 +4316,18 @@
         if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
           if (scene === "knowledge") return byId("knowledge-search").focus();
-          if (scene === "library" || byId("sidebar-search").hidden) return;
+          if (["library", "groups"].includes(scene) || byId("sidebar-search").hidden) return;
           if (!byId("sidebar").offsetWidth) drawer(true);
           else byId("search").focus();
         }
         if (event.key === "Escape" && !dialog.open && !editorDialog.open) {
-          if (knowledgeEditor.classList.contains("fullscreen")) {
+          if (scene === "groups" && groupPickerOpen) {
+            setGroupPicker(false);
+            groupInput.focus();
+          } else if (scene === "groups" && !groupSetting.hidden) {
+            closeGroupSetting();
+            document.querySelector('.group-head [data-action="group-settings"]').focus();
+          } else if (knowledgeEditor.classList.contains("fullscreen")) {
             toggleKnowledgeFullscreen(false);
             byId("knowledge-expand").focus();
           } else if (!byId("knowledge-more-menu").hidden) closeKnowledgeMore(false, true);
