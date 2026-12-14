@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       input:
         mode === "visual-pilot"
-          ? { pilot: "visual-pilot.html" }
+          ? { pilot: "visual-pilot.html", pilotWindow: "pilot-window.html" }
           : mode === "reference-demo"
             ? { demo: "demo.html" }
             : { desktop: "desktop.html", dashboard: "dashboard.html" },

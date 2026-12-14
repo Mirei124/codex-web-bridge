@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/workbench/components/ui/button";
+import { OpenInTab } from "./dock";
 import { SidePanel } from "./shared";
 
 const members = ["文档助手", "发布助手", "测试助手"];
-const startingGroups = [
+export const startingGroups = [
   {
     id: "web",
     name: "文档站协作",
@@ -28,9 +29,24 @@ const startingGroups = [
 type GroupDraft = { text: string; mentions: string[]; paths: string[] };
 const emptyDraft: GroupDraft = { text: "", mentions: [], paths: [] };
 
-export function Groups({ offline = false, visible = true }: { offline?: boolean; visible?: boolean }) {
-  const [groups, setGroups] = useState(startingGroups);
-  const [selected, select] = useState(groups[0].id);
+export function Groups({
+  offline,
+  visible,
+  groups,
+  setGroups,
+  entity,
+  openTab,
+  onFocus,
+}: {
+  offline: boolean;
+  visible: boolean;
+  groups: typeof startingGroups;
+  setGroups: React.Dispatch<React.SetStateAction<typeof startingGroups>>;
+  entity: string;
+  openTab: (id: string, title: string) => void;
+  onFocus: (id: string) => void;
+}) {
+  const [selected, select] = useState(entity || groups[0].id);
   const [drafts, updateDrafts] = useState<Record<string, GroupDraft>>({});
   const [temporary, setTemporary] = useState<GroupDraft>();
   const [settings, setSettings] = useState(false);
@@ -65,26 +81,29 @@ export function Groups({ offline = false, visible = true }: { offline?: boolean;
     <section className="pilot-feature-split">
       <nav className="pilot-feature-nav" aria-label="群列表">
         {groups.map((item) => (
-          <button
-            className="pilot-nav-item pilot-nav-record"
-            type="button"
-            aria-current={item.id === selected}
-            key={item.id}
-            onClick={() => {
-              setGroups((previous) =>
-                previous.map((group) => (group.id === item.id ? { ...group, unread: 0 } : group)),
-              );
-              if (item.id !== selected) setTemporary(undefined);
-              select(item.id);
-              showMentions(false);
-              setShowPath(false);
-            }}
-          >
-            <strong>
-              {item.name} {item.unread ? "· " + item.unread + " 未读" : ""}
-            </strong>
-            <small>{item.messages.at(-1)?.text || "暂无消息"}</small>
-          </button>
+          <OpenInTab key={item.id} open={() => openTab(item.id, item.name)}>
+            <button
+              className="pilot-nav-item pilot-nav-record"
+              type="button"
+              aria-current={item.id === selected}
+              key={item.id}
+              onClick={() => {
+                setGroups((previous) =>
+                  previous.map((group) => (group.id === item.id ? { ...group, unread: 0 } : group)),
+                );
+                if (item.id !== selected) setTemporary(undefined);
+                select(item.id);
+                onFocus(item.id);
+                showMentions(false);
+                setShowPath(false);
+              }}
+            >
+              <strong>
+                {item.name} {item.unread ? "· " + item.unread + " 未读" : ""}
+              </strong>
+              <small>{item.messages.at(-1)?.text || "暂无消息"}</small>
+            </button>
+          </OpenInTab>
         ))}
       </nav>
       <div className="pilot-content-split">

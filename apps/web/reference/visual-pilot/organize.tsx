@@ -1,3 +1,4 @@
+import { OpenInTab } from "./dock";
 import { useState } from "react";
 import { Button } from "@/workbench/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/workbench/components/ui/dialog";
@@ -214,7 +215,7 @@ export function ProjectCreate({
 }
 
 type Doc = { id: string; title: string; text: string; pins: string[]; versions: string[]; deleted?: boolean };
-const initialDocs: Doc[] = [
+export const initialDocs: Doc[] = [
   {
     id: "release",
     title: "发布前检查",
@@ -236,14 +237,23 @@ export function Knowledge({
   chats,
   attach,
   toast,
+  docs,
+  setDocs,
+  entity,
+  openTab,
+  onFocus,
 }: {
+  docs: Doc[];
+  setDocs: React.Dispatch<React.SetStateAction<Doc[]>>;
+  entity: string;
+  openTab: (id: string, title: string) => void;
+  onFocus: (id: string) => void;
   chats: Chat[];
   attach: (chatId: string, title: string) => void;
   toast: (text: string) => void;
 }) {
-  const [docs, setDocs] = useState(initialDocs);
-  const [selected, select] = useState("release");
-  const [scope, setScope] = useState("全部");
+  const [selected, select] = useState(entity || "release");
+  const [scope, setScope] = useState(docs.find((doc) => doc.id === entity)?.deleted ? "回收站" : "全部");
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState("阅读");
   const [drafts, setDrafts] = useState<Record<string, { title: string; text: string }>>({});
@@ -259,7 +269,7 @@ export function Knowledge({
   const current = matches.find((doc) => doc.id === selected) ?? matches[0];
   const draft = current && (drafts[current.id] ?? current);
   const change = (part: Partial<Doc>) =>
-    current && setDocs(docs.map((doc) => (doc.id === current.id ? { ...doc, ...part } : doc)));
+    current && setDocs((latest) => latest.map((doc) => (doc.id === current.id ? { ...doc, ...part } : doc)));
   const edit = (part: Partial<Pick<Doc, "title" | "text">>) =>
     current && draft && setDrafts({ ...drafts, [current.id]: { title: draft.title, text: draft.text, ...part } });
   const resetView = () => {
@@ -307,17 +317,20 @@ export function Knowledge({
         ))}
         <h3 className="pilot-nav-label pilot-section-divider">文档列表</h3>
         {matches.map((doc) => (
-          <button
-            className="pilot-nav-item"
-            aria-current={current?.id === doc.id}
-            key={doc.id}
-            onClick={() => {
-              select(doc.id);
-              resetView();
-            }}
-          >
-            {doc.title}
-          </button>
+          <OpenInTab key={doc.id} open={() => openTab(doc.id, doc.title)}>
+            <button
+              className="pilot-nav-item"
+              aria-current={current?.id === doc.id}
+              key={doc.id}
+              onClick={() => {
+                select(doc.id);
+                onFocus(doc.id);
+                resetView();
+              }}
+            >
+              {doc.title}
+            </button>
+          </OpenInTab>
         ))}
         {!matches.length && <p className="pilot-nav-empty">暂无匹配文档。</p>}
       </nav>

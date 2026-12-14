@@ -16,6 +16,7 @@ export interface Run {
 
 interface ConversationProps {
   chat: Chat;
+  paneId: string;
   agent: string;
   draft: string;
   offline?: boolean;
@@ -113,6 +114,7 @@ function Workspace({
 
 export function Conversation({
   chat,
+  paneId,
   agent,
   draft,
   offline = false,
@@ -149,17 +151,28 @@ export function Conversation({
   }, []);
   const input = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<HTMLDivElement>(null);
+  const [menuContainer, setMenuContainer] = useState<HTMLElement>();
   const selection = useRef("");
   const [showLatest, setShowLatest] = useState(false);
-  const [showEarlier, setShowEarlier] = useState(earlier.has(chat.id));
-  const [files, setFiles] = useState(pictures.get(chat.id) ?? []);
+  const [showEarlier, setShowEarlier] = useState(earlier.has(paneId));
+  const [files, setFiles] = useState(pictures.get(paneId) ?? []);
   const [model, setModel] = useState("GPT-6.2 Astra");
   const [effort, setEffort] = useState("中等推理");
   const active = run && !["failed", "stopped"].includes(run.phase);
 
   useLayoutEffect(() => {
-    if (readingPane.current) readingPane.current.scrollTop = reading.get(chat.id) ?? 0;
-  }, [chat.id]);
+    const element = readingPane.current;
+    if (!element) return;
+    const position = reading.get(paneId) ?? 0;
+    element.scrollTop = position;
+    const view = element.ownerDocument.defaultView;
+    const frame = view?.requestAnimationFrame(() => {
+      if (element.isConnected) element.scrollTop = position;
+    });
+    return () => {
+      if (frame !== undefined) view?.cancelAnimationFrame(frame);
+    };
+  }, [paneId]);
   useLayoutEffect(() => {
     if (focusPending) pending.current?.scrollIntoView?.({ block: "center" });
   }, [focusPending]);
@@ -168,7 +181,7 @@ export function Conversation({
     if (pane) pane.scrollTop = pane.scrollHeight;
   };
   const updateFiles = (next: typeof files) => {
-    pictures.set(chat.id, next);
+    pictures.set(paneId, next);
     setFiles(next);
   };
   const addFiles = (incoming: FileList) => {
@@ -217,7 +230,7 @@ export function Conversation({
           className="pilot-reading"
           onScroll={(event) => {
             const pane = event.currentTarget;
-            reading.set(chat.id, pane.scrollTop);
+            reading.set(paneId, pane.scrollTop);
             setShowLatest(pane.scrollHeight - pane.clientHeight - pane.scrollTop > 72);
           }}
         >
@@ -229,7 +242,7 @@ export function Conversation({
                 onClick={() => {
                   const pane = readingPane.current;
                   const height = pane?.scrollHeight ?? 0;
-                  earlier.add(chat.id);
+                  earlier.add(paneId);
                   setShowEarlier(true);
                   requestAnimationFrame(() => {
                     if (pane) pane.scrollTop += pane.scrollHeight - height;
@@ -281,8 +294,9 @@ export function Conversation({
                     <ContextMenu.Trigger
                       asChild
                       onContextMenuCapture={(menuEvent) => {
-                        const current = window.getSelection();
                         const target = menuEvent.currentTarget;
+                        const current = target.ownerDocument.getSelection();
+                        setMenuContainer(target.ownerDocument.body);
                         selection.current =
                           current && target.contains(current.anchorNode) && target.contains(current.focusNode)
                             ? current.toString().trim()
@@ -319,7 +333,7 @@ export function Conversation({
                         )}
                       </article>
                     </ContextMenu.Trigger>
-                    <ContextMenu.Portal>
+                    <ContextMenu.Portal container={menuContainer}>
                       <ContextMenu.Content className="pilot-message-menu">
                         <ContextMenu.Item
                           className="pilot-message-menu-item"

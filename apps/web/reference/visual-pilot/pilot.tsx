@@ -1,3 +1,5 @@
+import { Actions, TabNode, TabSetNode } from "flexlayout-react";
+import { createPilotDock, openPilotTab, PilotDock, OpenInTab, type PilotTab } from "./dock";
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -42,8 +44,8 @@ import { CreateAgent, EngineManager, FirstUse, type CreateDraft } from "./setup"
 import { Library } from "./library";
 import { engines, exampleProfiles, resourcesFixture, type Profile, type ResourceKind } from "./catalog";
 
-import { Knowledge, Plans, ProjectCreate, ProjectEditor, projectFixture, type Project } from "./organize";
-import { Groups } from "./groups";
+import { initialDocs, Knowledge, Plans, ProjectCreate, ProjectEditor, projectFixture, type Project } from "./organize";
+import { Groups, startingGroups } from "./groups";
 import {
   BrowserPreview,
   DashboardLogin,
@@ -52,6 +54,19 @@ import {
   globalSections,
   type GlobalSection,
 } from "./environment";
+
+type Pane = { trace?: boolean; event?: Event; workspace?: boolean; pending?: number };
+const featureTabs: Record<"groups" | "knowledge" | "browser", PilotTab> = {
+  groups: { kind: "groups", entity: "", title: "群聊" },
+  knowledge: { kind: "knowledge", entity: "", title: "知识库" },
+  browser: { kind: "browser", entity: "", title: "浏览器" },
+};
+const chatTab = (chat: Chat): PilotTab => ({ kind: "chat", entity: chat.id, title: chat.title });
+
+function isSelected(node: TabNode) {
+  const parent = node.getParent();
+  return parent instanceof TabSetNode && parent.getSelectedNode() === node;
+}
 
 type Page =
   | "chat"
@@ -88,6 +103,10 @@ const pageLabels: Record<Page, string> = {
 };
 
 export function Pilot() {
+  const [dock] = useState(() => createPilotDock(chatTab(chats[0])));
+  const [panes, setPanes] = useState<Record<string, Pane>>({});
+  const [groups, setGroups] = useState(startingGroups);
+  const [docs, setDocs] = useState(initialDocs);
   const [sessions, setSessions] = useState(chats);
   const [activeId, setActiveId] = useState(defaultChatId);
   const [page, setPage] = useState<Page>("chat");
@@ -115,13 +134,13 @@ export function Pilot() {
   const [enabledResources, setEnabledResources] = useState(["route", "docs"]);
   const activeProfiles = engineFromCreate ? firstProfiles : profiles;
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [unread, setUnread] = useState(() => new Set(["test"]));
   const [runs, setRuns] = useState<Record<string, Run>>({});
   const [projects, setProjects] = useState<Project[]>([projectFixture]);
   const [projectSelected, setProjectSelected] = useState(projectFixture.id);
   const [projectCreate, setProjectCreate] = useState(false);
   const [renameProject, setRenameProject] = useState<Project>();
   const currentProject = projects.find((item) => item.id === projectSelected);
-  const [workspace, setWorkspace] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [theme, setTheme] = useState("浅色");
   const [systemDark, setSystemDark] = useState(false);
@@ -135,10 +154,27 @@ export function Pilot() {
   const webClient = dashboard !== "desktop";
   const hasWorkbench = dashboard === "desktop" || dashboard === "online" || dashboard === "offline";
   const offline = dashboard === "offline";
-  const [offlineDraft, setOfflineDraft] = useState<string>();
+  const [offlineDrafts, setOfflineDrafts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!offline) return;
+    const prune = () =>
+      setOfflineDrafts((current) => {
+        const next = Object.fromEntries(
+          Object.entries(current).filter(([id]) => {
+            const node = dock.getNodeById(id);
+            return node instanceof TabNode && isSelected(node);
+          }),
+        );
+        return Object.keys(next).length === Object.keys(current).length ? current : next;
+      });
+    dock.addChangeListener(prune);
+    return () => dock.removeChangeListener(prune);
+  }, [dock, offline]);
   const [offlineFirstDraft, setOfflineFirstDraft] = useState<string>();
   const draftKey = (id: string) => (webClient ? "web:" : "desktop:") + id;
-  const [selectedTrace, setSelectedTrace] = useState<Event>();
+  function paneDraftKey(id: string, paneId: string) {
+    return paneId === "chat:" + id ? draftKey(id) : draftKey(id) + "@" + paneId;
+  }
   const [pendingPulse, setPendingPulse] = useState(0);
   const [notice, setNotice] = useState("");
   const timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -147,9 +183,8 @@ export function Pilot() {
   const [searchIndex, setSearchIndex] = useState(0);
   const nextId = useRef(0);
   const chat = sessions.find((item) => item.id === activeId) ?? sessions[0];
-  const run = runs[chat.id];
-  const conversationAgent = chat.agent || agent.name;
   const conversationView = page === "chat" || page === "trace";
+  const dockVisible = conversationView || page === "groups" || page === "knowledge" || page === "browser";
   const widePage = ["knowledge", "groups", "plans", "devices", "browser"].includes(page);
   const searchRows = [
     ...projects
@@ -219,12 +254,17 @@ export function Pilot() {
   }
   function navigate(view: Page) {
     if (offline && view !== page) {
-      setOfflineDraft(undefined);
+      setOfflineDrafts({});
       setOfflineFirstDraft(undefined);
     }
     setPage(view);
     setNavOpen(false);
-    if (view !== "trace") setSelectedTrace(undefined);
+    if (view === "chat" || view === "trace") {
+      const current = dock.getActiveTabset()?.getSelectedNode();
+      if (current?.getConfig().kind !== "chat") openPilotTab(dock, chatTab(chat));
+      const opened = dock.getActiveTabset()?.getSelectedNode();
+      if (opened?.getConfig().kind === "chat") patchPane(opened.getId(), { trace: view === "trace" });
+    } else if (view === "groups" || view === "knowledge" || view === "browser") openPilotTab(dock, featureTabs[view]);
   }
   function openPage(view: Page) {
     if (view === "dashboard") {
@@ -240,10 +280,23 @@ export function Pilot() {
     if (view === "library") setLibraryFromAgent(false);
     navigate(view);
   }
-  function chooseChat(id: string) {
-    if (id !== activeId) setOfflineDraft(undefined);
+  function chooseChat(id: string, extra = false, newItem?: Chat) {
+    if (id !== activeId) setOfflineDrafts({});
     setActiveId(id);
-    navigate("chat");
+    const target = newItem ?? sessions.find((item) => item.id === id);
+    if (target) openPilotTab(dock, chatTab(target), undefined, extra, !extra);
+    setPage("chat");
+    setNavOpen(false);
+  }
+  function currentDockPage() {
+    const current = dock.getActiveTabset()?.getSelectedNode();
+    const kind: PilotTab["kind"] | undefined = current?.getConfig().kind;
+    if (kind === "chat" && current instanceof TabNode) {
+      const id: string = current.getConfig().entity;
+      setActiveId(id);
+      setUnread((previous) => (previous.has(id) ? new Set([...previous].filter((item) => item !== id)) : previous));
+    }
+    if (kind) setPage((prior) => (["chat", "trace", "groups", "knowledge", "browser"].includes(prior) ? kind : prior));
   }
   function openProject(id: string) {
     setProjectSelected(id);
@@ -270,18 +323,17 @@ export function Pilot() {
       events: [],
     };
     setSessions((previous) => [...previous, item]);
-    chooseChat(id);
+    chooseChat(id, false, item);
   }
-  function setDraft(value: string) {
+  function setDraft(target: string, paneId: string, value: string) {
     if (offline) {
-      setOfflineDraft(value);
+      setOfflineDrafts((previous) => ({ ...previous, [paneId]: value }));
       return;
     }
-    setDrafts((previous) => ({ ...previous, [draftKey(chat.id)]: value }));
+    setDrafts((previous) => ({ ...previous, [paneDraftKey(target, paneId)]: value }));
   }
-  function record(kind: Event["kind"], text: string, nextTurn = false, autoReply = false) {
+  function record(target: string, kind: Event["kind"], text: string, nextTurn = false, autoReply = false) {
     const id = "event-" + ++nextId.current;
-    const target = chat.id;
     setSessions((previous) =>
       previous.map((item) => {
         if (item.id !== target) return item;
@@ -304,12 +356,135 @@ export function Pilot() {
       }),
     );
   }
-  function startRun() {
-    setRuns((previous) => ({ ...previous, [chat.id]: { phase: "approval", queue: run?.queue || [] } }));
-    record("user", "请继续验证帮助中心入口。运行定向测试前请先确认。", true);
-    record("interaction", "审批请求：pnpm test routes");
-    navigate("chat");
-    setPendingPulse((value) => value + 1);
+  function patchPane(id: string, values: Pane) {
+    setPanes((previous) => ({ ...previous, [id]: { ...previous[id], ...values } }));
+  }
+  function renderDockTab(tab: PilotTab, node: TabNode) {
+    function rename(title: string) {
+      dock.doAction(Actions.renameTab(node.getId(), title));
+    }
+    if (tab.kind === "groups")
+      return (
+        <Groups
+          offline={offline}
+          visible={dockVisible && isSelected(node)}
+          groups={groups}
+          setGroups={setGroups}
+          entity={tab.entity}
+          onFocus={(id) => rename(groups.find((item) => item.id === id)?.name ?? tab.title)}
+          openTab={(entity, title) => openPilotTab(dock, { kind: "groups", entity, title }, node.getLayoutId(), true)}
+        />
+      );
+    if (tab.kind === "browser") return <BrowserPreview dashboard={webClient} toast={toast} />;
+    if (tab.kind === "knowledge")
+      return (
+        <Knowledge
+          chats={sessions}
+          toast={toast}
+          docs={docs}
+          setDocs={setDocs}
+          entity={tab.entity}
+          onFocus={(id) => rename(docs.find((item) => item.id === id)?.title ?? tab.title)}
+          openTab={(entity, title) =>
+            openPilotTab(dock, { kind: "knowledge", entity, title }, node.getLayoutId(), true)
+          }
+          attach={(id, title) => {
+            setDrafts((current) => ({
+              ...current,
+              [draftKey(id)]: [current[draftKey(id)], "［知识库：" + title + "］"].filter(Boolean).join("\n\n"),
+            }));
+            chooseChat(id);
+            toast("已加入会话草稿");
+          }}
+        />
+      );
+    const item = sessions.find((entry) => entry.id === tab.entity);
+    if (!item) return null;
+    const pane = panes[node.getId()] ?? {};
+    const run = runs[item.id];
+    const name = item.agent || agent.name;
+    const setRun = (value: Run) => setRuns((previous) => ({ ...previous, [item.id]: value }));
+    return (
+      <section className="pilot-docked-chat" aria-label={item.title}>
+        <header className="pilot-window-head">
+          {node.getLayoutId() === dock.getRootRow()?.getLayoutId() && (
+            <IconButton
+              className="pilot-mobile-menu"
+              icon={Menu}
+              label={navOpen ? "关闭导航" : "打开导航"}
+              aria-expanded={navOpen}
+              onClick={() => setNavOpen(!navOpen)}
+            />
+          )}
+          <div className="pilot-heading">
+            <div className="pilot-breadcrumb">{item.group ?? "工作台 / 会话"}</div>
+            <h1>{item.title}</h1>
+            <div className="pilot-subheading">
+              {name === agent.name ? <button onClick={() => navigate("agent")}>{name}</button> : <span>{name}</span>}
+              <span>·</span>
+              <span title={item.cwd}>{item.cwd}</span>
+            </div>
+          </div>
+          <div className="pilot-window-actions">
+            <nav className="pilot-segment" aria-label="会话视图">
+              <button aria-pressed={!pane.trace} onClick={() => patchPane(node.getId(), { trace: false })}>
+                会话
+              </button>
+              <button aria-pressed={!!pane.trace} onClick={() => patchPane(node.getId(), { trace: true })}>
+                轨迹
+              </button>
+            </nav>
+            {!pane.trace && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={offline || (run && ["running", "question", "approval"].includes(run.phase))}
+                  onClick={() => {
+                    setRun({ phase: "approval", queue: run?.queue ?? [] });
+                    record(item.id, "user", "请继续验证帮助中心入口。运行定向测试前请先确认。", true);
+                    record(item.id, "interaction", "审批请求：pnpm test routes");
+                    patchPane(node.getId(), { pending: (pane.pending ?? 0) + 1 });
+                  }}
+                >
+                  演示执行
+                </Button>
+                <IconButton
+                  icon={FileDiff}
+                  label={pane.workspace ? "关闭文件工作区" : "打开文件工作区"}
+                  aria-pressed={!!pane.workspace}
+                  onClick={() => patchPane(node.getId(), { workspace: !pane.workspace })}
+                />
+              </>
+            )}
+          </div>
+        </header>
+        <div className="pilot-page" hidden={pane.trace}>
+          <Conversation
+            paneId={node.getId()}
+            chat={item}
+            agent={name}
+            draft={
+              (offline ? offlineDrafts[node.getId()] : undefined) ?? (drafts[paneDraftKey(item.id, node.getId())] || "")
+            }
+            offline={offline}
+            setDraft={(value) => setDraft(item.id, node.getId(), value)}
+            run={run}
+            setRun={setRun}
+            record={(kind, text) => record(item.id, kind, text)}
+            send={(value) => record(item.id, "user", value, true, true)}
+            inspect={(event) => patchPane(node.getId(), { trace: true, event })}
+            toast={toast}
+            workspace={!!pane.workspace}
+            closeWorkspace={() => patchPane(node.getId(), { workspace: false })}
+            focusPending={(pane.pending ?? 0) + (item.id === activeId ? pendingPulse : 0)}
+          />
+        </div>
+        <div className="pilot-page" hidden={!pane.trace}>
+          <Trace events={item.events} selected={pane.event} onSelect={(event) => patchPane(node.getId(), { event })} />
+        </div>
+      </section>
+    );
   }
   const pickSearch = (index: number) => {
     searchRows[index]?.open();
@@ -320,15 +495,17 @@ export function Pilot() {
       const phase = runs[item.id]?.phase;
       return (
         <div className="pilot-nav-chat" key={item.id}>
-          <button
-            type="button"
-            className="pilot-nav-item"
-            aria-current={item.id === chat.id && page !== "agent"}
-            onClick={() => chooseChat(item.id)}
-          >
-            <MessageSquare size={15} />
-            <span>{item.title}</span>
-          </button>
+          <OpenInTab open={() => chooseChat(item.id, true)}>
+            <button
+              type="button"
+              className="pilot-nav-item"
+              aria-current={item.id === chat.id && page !== "agent"}
+              onClick={() => chooseChat(item.id)}
+            >
+              <MessageSquare size={15} />
+              <span>{item.title}</span>
+            </button>
+          </OpenInTab>
           {(phase === "approval" || phase === "question") && (
             <button
               className="pilot-pending-dot"
@@ -694,63 +871,23 @@ export function Pilot() {
         </div>
       </aside>
       <main className="pilot-main">
-        <header className="pilot-window-head">
-          <IconButton
-            className="pilot-mobile-menu"
-            hidden={widePage}
-            icon={Menu}
-            label={navOpen ? "关闭导航" : "打开导航"}
-            aria-expanded={navOpen}
-            onClick={() => setNavOpen(!navOpen)}
-          />
-          <div className="pilot-heading">
-            <div className="pilot-breadcrumb">{conversationView ? (chat.group ?? "工作台 / 会话") : "工作台"}</div>
-            <h1>{conversationView ? chat.title : pageLabels[page]}</h1>
-            {conversationView && (
-              <div className="pilot-subheading">
-                {conversationAgent === agent.name ? (
-                  <button type="button" onClick={() => navigate("agent")}>
-                    {conversationAgent}
-                  </button>
-                ) : (
-                  <span>{conversationAgent}</span>
-                )}
-                <span>·</span>
-                <span title={chat.cwd}>{chat.cwd}</span>
+        {!dockVisible && (
+          <header className="pilot-window-head">
+            <IconButton
+              className="pilot-mobile-menu"
+              icon={Menu}
+              label={navOpen ? "关闭导航" : "打开导航"}
+              aria-expanded={navOpen}
+              onClick={() => setNavOpen(!navOpen)}
+            />
+            {!dockVisible && (
+              <div className="pilot-heading">
+                <div className="pilot-breadcrumb">工作台</div>
+                <h1>{pageLabels[page]}</h1>
               </div>
             )}
-          </div>
-          {conversationView && (
-            <div className="pilot-window-actions">
-              <nav className="pilot-segment" aria-label="会话视图">
-                <button type="button" aria-pressed={page === "chat"} onClick={() => navigate("chat")}>
-                  会话
-                </button>
-                <button type="button" aria-pressed={page === "trace"} onClick={() => navigate("trace")}>
-                  轨迹
-                </button>
-              </nav>
-              {page === "chat" && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={startRun}
-                    disabled={offline || (run && ["running", "question", "approval"].includes(run.phase))}
-                  >
-                    演示执行
-                  </Button>
-                  <IconButton
-                    icon={FileDiff}
-                    label={workspace ? "关闭文件工作区" : "打开文件工作区"}
-                    aria-pressed={workspace}
-                    onClick={() => setWorkspace(!workspace)}
-                  />
-                </>
-              )}
-            </div>
-          )}
-        </header>
+          </header>
+        )}
         {webClient && (
           <div className="pilot-dashboard-bar" aria-label="Dashboard 连接状态">
             <span>{offline ? "连接已断开。可编辑当前草稿，断线时不保存或发送。" : "Dashboard · 离线预览"}</span>
@@ -761,9 +898,19 @@ export function Pilot() {
                 onClick={() => {
                   if (offline && offlineFirstDraft !== undefined && page === "first") setFirstDraft(offlineFirstDraft);
                   setOfflineFirstDraft(undefined);
-                  if (offline && offlineDraft !== undefined && conversationView)
-                    setDrafts((current) => ({ ...current, [draftKey(chat.id)]: offlineDraft }));
-                  setOfflineDraft(undefined);
+                  if (offline && dockVisible)
+                    setDrafts((current) => {
+                      const next = { ...current };
+                      for (const [id, value] of Object.entries(offlineDrafts)) {
+                        const node = dock.getNodeById(id);
+                        if (node instanceof TabNode && isSelected(node)) {
+                          const tab: PilotTab = node.getConfig();
+                          if (tab.kind === "chat") next[paneDraftKey(tab.entity, id)] = value;
+                        }
+                      }
+                      return next;
+                    });
+                  setOfflineDrafts({});
                   setDashboard(offline ? "online" : "offline");
                 }}
               >
@@ -787,32 +934,29 @@ export function Pilot() {
             </div>
           </div>
         )}
-        <div className="pilot-page" hidden={page !== "chat"}>
-          <Conversation
-            key={chat.id}
-            chat={chat}
-            agent={conversationAgent}
-            draft={(offline ? offlineDraft : undefined) ?? (drafts[draftKey(chat.id)] || "")}
-            offline={offline}
-            setDraft={setDraft}
-            run={run}
-            setRun={(value) => setRuns((previous) => ({ ...previous, [chat.id]: value }))}
-            record={record}
-            send={(text) => {
-              record("user", text, true, true);
+        <div className="pilot-page pilot-dock-page" hidden={!dockVisible}>
+          <PilotDock
+            model={dock}
+            factory={renderDockTab}
+            onChange={currentDockPage}
+            newChat={() => newChat()}
+            items={[
+              ...sessions.map(chatTab),
+              ...Object.values(featureTabs),
+              ...groups.map((item): PilotTab => ({ kind: "groups", entity: item.id, title: item.name })),
+              ...docs
+                .filter((item) => !item.deleted)
+                .map((item): PilotTab => ({ kind: "knowledge", entity: item.id, title: item.title })),
+            ]}
+            dark={dark}
+            status={(tab) => {
+              if (tab.kind === "groups" && groups.some((item) => item.id === tab.entity && item.unread)) return "未读";
+              const phase = runs[tab.entity]?.phase;
+              if (phase === "approval" || phase === "question") return "待处理";
+              if (phase === "running") return "运行中";
+              if (tab.kind === "chat" && unread.has(tab.entity)) return "未读";
             }}
-            inspect={(event) => {
-              setSelectedTrace(event);
-              navigate("trace");
-            }}
-            toast={toast}
-            workspace={workspace}
-            closeWorkspace={() => setWorkspace(false)}
-            focusPending={pendingPulse}
           />
-        </div>
-        <div className="pilot-page" hidden={page !== "trace"}>
-          <Trace events={chat.events} selected={selectedTrace} onSelect={setSelectedTrace} />
         </div>
         <div className="pilot-page pilot-agent-page" hidden={page !== "agent"}>
           <Agent
@@ -848,20 +992,18 @@ export function Pilot() {
                 if (offline) return;
                 const id = "new-" + ++nextId.current;
                 const text = firstDraft.trim();
-                setSessions((current) => [
-                  ...current,
-                  {
-                    id,
-                    title: text.slice(0, 22),
-                    cwd: createDraft.directory,
-                    events: [
-                      { id: id + "-user", kind: "user", turn: 1, at: 38760, text },
-                      { id: id + "-reply", kind: "reply", turn: 1, at: 38763, text: "已收到第一条示例消息。" },
-                    ],
-                  },
-                ]);
+                const item: Chat = {
+                  id,
+                  title: text.slice(0, 22),
+                  cwd: createDraft.directory,
+                  events: [
+                    { id: id + "-user", kind: "user", turn: 1, at: 38760, text },
+                    { id: id + "-reply", kind: "reply", turn: 1, at: 38763, text: "已收到第一条示例消息。" },
+                  ],
+                };
+                setSessions((current) => [...current, item]);
                 setFirstDraft("");
-                chooseChat(id);
+                chooseChat(id, false, item);
               }}
             />
           </div>
@@ -946,38 +1088,16 @@ export function Pilot() {
             projects={projects}
             open={openProject}
             chats={sessions}
-            selectChat={chooseChat}
+            selectChat={(id) => chooseChat(id)}
             newChat={() => newChat(currentProject)}
             toast={toast}
           />
         </div>
-        <div className="pilot-page" hidden={page !== "knowledge"}>
-          <Knowledge
-            chats={sessions}
-            attach={(chatId, title) => {
-              setDrafts((current) => ({
-                ...current,
-                [draftKey(chatId)]: [current[draftKey(chatId)], "［知识库：" + title + "］"]
-                  .filter(Boolean)
-                  .join("\n\n"),
-              }));
-              chooseChat(chatId);
-              toast("已加入会话草稿");
-            }}
-            toast={toast}
-          />
-        </div>
-        <div className="pilot-page" hidden={page !== "groups"}>
-          <Groups offline={offline} visible={page === "groups"} />
-        </div>
         <div className="pilot-page" hidden={page !== "plans"}>
-          <Plans chats={sessions} jump={chooseChat} toast={toast} />
+          <Plans chats={sessions} jump={(id) => chooseChat(id)} toast={toast} />
         </div>
         <div className="pilot-page" hidden={page !== "devices"}>
           <Devices dashboard={webClient} toast={toast} />
-        </div>
-        <div className="pilot-page" hidden={page !== "browser"}>
-          <BrowserPreview dashboard={webClient} toast={toast} />
         </div>
         <div className="pilot-page" hidden={page !== "settings"}>
           <GlobalSettings
