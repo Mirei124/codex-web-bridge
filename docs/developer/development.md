@@ -23,7 +23,13 @@ pnpm build:dashboard
 
 在仓库根目录执行 `pnpm --filter @cwb/web dev:pilot`，浏览器打开本地 Vite 服务的 `/visual-pilot.html`。用 `pnpm --filter @cwb/web build:pilot` 单独构建到 `apps/web/dist-visual-pilot/`。
 
-此入口用于评审会话、Agent 设置与轨迹。它只操作示例数据，无需启动 Server 或登录引擎。正式 Electron 和 Dashboard 仍使用原工作台。旧的十五场景交互稿及设计取舍见[评审记录](archive/design/2026-12-12-workbench-review.md)。
+这是使用模拟数据的交互预览。无需运行 Server 或登录引擎，请勿输入真实口令、密钥或私有资料。正式 Electron 和 Dashboard 仍使用原工作台。用 `pnpm --filter @cwb/web test:pilot` 运行试点测试。
+
+- 从「首次使用」写下草稿，再创建 Agent。前往引擎配置，导入示例或新建并测试配置，返回创建页完成绑定。
+- 从左侧功能栏打开群聊、知识库、计划任务、资源库、浏览器或设备管理。项目设置在会话项目行的更多菜单中。按 Ctrl+K 或 ⌘K 可搜索页面。
+- 从「全局设置」打开「Dashboard 预览」，演示口令为 `cwb-demo`。登录后可模拟断线、重新连接和登录过期，也可返回桌面试点。
+
+试点覆盖范围、截图和原十五场景交互稿见[评审记录](archive/design/2026-12-12-workbench-review.md)。
 
 ## 运行已有 Electron 工作台
 

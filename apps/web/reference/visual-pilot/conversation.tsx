@@ -18,6 +18,7 @@ interface ConversationProps {
   chat: Chat;
   agent: string;
   draft: string;
+  offline?: boolean;
   setDraft: (value: string) => void;
   run: Run | undefined;
   setRun: (value: Run) => void;
@@ -114,6 +115,7 @@ export function Conversation({
   chat,
   agent,
   draft,
+  offline = false,
   setDraft,
   run,
   setRun,
@@ -181,6 +183,7 @@ export function Conversation({
     return true;
   };
   const submit = (append: boolean) => {
+    if (offline) return;
     const text = draft.trim();
     if (!text && !files.length) return;
     const body = [text, ...files.map((file) => `[图片：${file.name}]`)].filter(Boolean).join("\n");
@@ -544,7 +547,7 @@ export function Conversation({
                 <option>低推理</option>
               </select>
               {active && (
-                <Button type="button" size="sm" variant="outline" onClick={() => submit(true)}>
+                <Button type="button" size="sm" variant="outline" disabled={offline} onClick={() => submit(true)}>
                   追加到当前任务
                 </Button>
               )}
@@ -552,7 +555,7 @@ export function Conversation({
                 type="submit"
                 size={active ? "sm" : "icon"}
                 aria-label={active ? "排队发送" : "发送"}
-                disabled={!draft.trim() && !files.length}
+                disabled={offline || (!draft.trim() && !files.length)}
               >
                 {active ? "排队发送" : <CornerDownLeft />}
               </Button>

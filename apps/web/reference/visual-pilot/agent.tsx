@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/workbench/components/ui/dropdown-menu";
 import { Ellipsis } from "lucide-react";
+import type { Engine, Profile, Resource, ResourceKind } from "./catalog";
 
 export const agentSections = ["基本设置", "提示词与记忆", "Skills 与 MCP"] as const;
 export type AgentSection = (typeof agentSections)[number];
@@ -16,6 +17,7 @@ export interface AgentProfile {
   name: string;
   avatar: string;
   profile: string;
+  engine?: Engine;
   model: string;
   effort: string;
 }
@@ -81,12 +83,23 @@ function TextEditor({
   );
 }
 
-function ResourceOptions() {
-  const [kind, setKind] = useState<"Skills" | "MCP">("Skills");
+function ResourceOptions({
+  resources,
+  enabled,
+  setEnabled,
+  setLibrary,
+}: {
+  resources: Resource[];
+  enabled: string[];
+  setEnabled: (value: string[]) => void;
+  setLibrary: (kind: ResourceKind) => void;
+}) {
+  const [kind, setKind] = useState<ResourceKind>("Skills");
   const [queries, setQueries] = useState({ Skills: "", MCP: "" });
   const [only, setOnly] = useState({ Skills: false, MCP: false });
-  const [enabled, setEnabled] = useState(["路由检查", "文档索引"]);
-  const options = kind === "Skills" ? ["路由检查", "发布核对", "文案审阅"] : ["文档索引", "任务面板"];
+  const options = resources.filter(
+    (item) => item.kind === kind && item.name.includes(queries[kind]) && (!only[kind] || enabled.includes(item.id)),
+  );
   return (
     <section className="pilot-settings-section">
       <h3>Skills 与 MCP</h3>
@@ -114,21 +127,25 @@ function ResourceOptions() {
           仅看已启用
         </label>
       </div>
-      {options
-        .filter((item) => item.includes(queries[kind]) && (!only[kind] || enabled.includes(item)))
-        .map((item) => (
-          <label className="pilot-field" key={item}>
-            {item}
-            <input
-              type="checkbox"
-              role="switch"
-              checked={enabled.includes(item)}
-              onChange={(event) =>
-                setEnabled(event.target.checked ? [...enabled, item] : enabled.filter((name) => name !== item))
-              }
-            />
-          </label>
-        ))}
+      {!options.length && <p>没有符合条件的条目。</p>}
+      {options.map((item) => (
+        <label className="pilot-field" key={item.id}>
+          {item.name}
+          <input
+            type="checkbox"
+            role="switch"
+            checked={enabled.includes(item.id)}
+            onChange={(event) =>
+              setEnabled(event.target.checked ? [...enabled, item.id] : enabled.filter((id) => id !== item.id))
+            }
+          />
+        </label>
+      ))}
+      <div className="pilot-save">
+        <Button variant="outline" onClick={() => setLibrary(kind)}>
+          前往资源库
+        </Button>
+      </div>
     </section>
   );
 }
@@ -136,15 +153,26 @@ function ResourceOptions() {
 export function Agent({
   section,
   profile,
+  resources,
+  enabled,
+  profiles,
+  setEnabled,
+  setLibrary,
   onSave,
   toast,
 }: {
   section: AgentSection;
   profile: AgentProfile;
+  resources: Resource[];
+  profiles: Profile[];
+  enabled: string[];
+  setEnabled: (value: string[]) => void;
+  setLibrary: (kind: ResourceKind) => void;
   onSave: (profile: AgentProfile) => void;
   toast: (message: string) => void;
 }) {
   const [current, setCurrent] = useState(profile);
+  const engine = profile.engine || "Codex";
   const [paused, setPaused] = useState(false);
   const [archived, setArchived] = useState(false);
   const patch = <K extends keyof AgentProfile>(key: K, value: AgentProfile[K]) =>
@@ -161,7 +189,7 @@ export function Agent({
         </div>
         <div>
           <h2>{profile.name}</h2>
-          <p>{archived ? "已归档" : paused ? "已暂停" : "本机 · Codex"}</p>
+          <p>{archived ? "已归档" : paused ? "已暂停" : "本机 · " + engine}</p>
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -226,14 +254,20 @@ export function Agent({
         <div className="pilot-field">
           <span>执行引擎</span>
           <span>
-            Codex <small>创建后固定</small>
+            {engine} <small>创建后固定</small>
           </span>
         </div>
         <label className="pilot-field">
           引擎配置
           <select value={current.profile} onChange={(event) => patch("profile", event.target.value)}>
-            <option>团队开发</option>
-            <option>本地开发</option>
+            {[
+              ...new Set([
+                current.profile,
+                ...profiles.filter((item) => item.engine === engine).map((item) => item.name),
+              ]),
+            ].map((name) => (
+              <option key={name}>{name}</option>
+            ))}
           </select>
         </label>
         <label className="pilot-field">
@@ -279,7 +313,7 @@ export function Agent({
         />
       </div>
       <div hidden={section !== "Skills 与 MCP"}>
-        <ResourceOptions />
+        <ResourceOptions resources={resources} enabled={enabled} setEnabled={setEnabled} setLibrary={setLibrary} />
       </div>
     </div>
   );

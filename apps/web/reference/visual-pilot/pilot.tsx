@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
+  Globe2,
+  Monitor,
+  Settings,
+  Ellipsis,
+  BookOpen,
+  CalendarClock,
+  Users,
+  Cpu,
+  Library as LibraryIcon,
+  Compass,
   ArrowUpRight,
   Bot,
   ChevronRight,
@@ -15,26 +25,119 @@ import {
   Sun,
 } from "lucide-react";
 import { Button } from "@/workbench/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/workbench/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/workbench/components/ui/dialog";
-import { Agent, agentSections, initialAgent, type AgentSection } from "./agent";
+import { Agent, agentSections, initialAgent, type AgentProfile, type AgentSection } from "./agent";
 import { Conversation, type Run } from "./conversation";
 import { chats, defaultChatId, type Chat, type Event } from "./model";
 import { IconButton } from "./shared";
 import { Trace } from "./trace";
 
-type Page = "chat" | "trace" | "agent";
+import { CreateAgent, EngineManager, FirstUse, type CreateDraft } from "./setup";
+import { Library } from "./library";
+import { engines, exampleProfiles, resourcesFixture, type Profile, type ResourceKind } from "./catalog";
+
+import { Knowledge, Plans, ProjectCreate, ProjectEditor, projectFixture, type Project } from "./organize";
+import { Groups } from "./groups";
+import {
+  BrowserPreview,
+  DashboardLogin,
+  Devices,
+  GlobalSettings,
+  globalSections,
+  type GlobalSection,
+} from "./environment";
+
+type Page =
+  | "chat"
+  | "trace"
+  | "agent"
+  | "first"
+  | "create"
+  | "engines"
+  | "library"
+  | "projects"
+  | "knowledge"
+  | "groups"
+  | "plans"
+  | "devices"
+  | "browser"
+  | "settings"
+  | "dashboard";
+const pageLabels: Record<Page, string> = {
+  chat: "会话",
+  trace: "轨迹",
+  agent: "Agent 设置",
+  first: "首次使用",
+  create: "创建 Agent",
+  engines: "引擎配置",
+  library: "资源库",
+  projects: "项目管理",
+  knowledge: "知识库",
+  groups: "群聊",
+  plans: "计划任务",
+  devices: "设备管理",
+  browser: "浏览器",
+  settings: "全局设置",
+  dashboard: "Dashboard",
+};
 
 export function Pilot() {
   const [sessions, setSessions] = useState(chats);
   const [activeId, setActiveId] = useState(defaultChatId);
   const [page, setPage] = useState<Page>("chat");
   const [agentSection, setAgentSection] = useState<AgentSection>("基本设置");
-  const [agent, setAgent] = useState(initialAgent);
+  const [agent, setAgent] = useState<AgentProfile>(initialAgent);
+  const [agentIdentity, setAgentIdentity] = useState(0);
+  const [firstDraft, setFirstDraft] = useState("");
+  const [firstReady, setFirstReady] = useState(false);
+  const [createDraft, setCreateDraft] = useState<CreateDraft>({
+    name: "代码搭档",
+    engine: "Codex",
+    profileId: "",
+    directory: "~/work/docs-site",
+  });
+  const [profiles, setProfiles] = useState(exampleProfiles);
+  const [firstProfiles, setFirstProfiles] = useState<Profile[]>([]);
+  const [engineFromCreate, setEngineFromCreate] = useState(false);
+  const [engineSelected, setEngineSelected] = useState("");
+  const [resources, setResources] = useState(resourcesFixture);
+  const [resourceKind, setResourceKind] = useState<ResourceKind>("Skills");
+  const [resourceSelected, setResourceSelected] = useState("");
+  const [resourceSearch, setResourceSearch] = useState("");
+  const [libraryCreate, setLibraryCreate] = useState(false);
+  const [libraryFromAgent, setLibraryFromAgent] = useState(false);
+  const [enabledResources, setEnabledResources] = useState(["route", "docs"]);
+  const activeProfiles = engineFromCreate ? firstProfiles : profiles;
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [runs, setRuns] = useState<Record<string, Run>>({});
+  const [projects, setProjects] = useState<Project[]>([projectFixture]);
+  const [projectSelected, setProjectSelected] = useState(projectFixture.id);
+  const [projectCreate, setProjectCreate] = useState(false);
+  const [renameProject, setRenameProject] = useState<Project>();
+  const currentProject = projects.find((item) => item.id === projectSelected);
   const [workspace, setWorkspace] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
-  const [dark, setDark] = useState(false);
+  const [theme, setTheme] = useState("浅色");
+  const [systemDark, setSystemDark] = useState(false);
+  const dark = theme === "深色" || (theme === "跟随系统" && systemDark);
+  const [settingsSection, setSettingsSection] = useState<GlobalSection>("通用设置");
+  const [defaultAgent, setDefaultAgent] = useState("");
+  const [interfaceScale, setInterfaceScale] = useState("100");
+  const [defaultDirectory, setDefaultDirectory] = useState("~/work/docs-site");
+  const [engineFromSettings, setEngineFromSettings] = useState(false);
+  const [dashboard, setDashboard] = useState<"desktop" | "login" | "online" | "offline" | "expired">("desktop");
+  const webClient = dashboard !== "desktop";
+  const hasWorkbench = dashboard === "desktop" || dashboard === "online" || dashboard === "offline";
+  const offline = dashboard === "offline";
+  const [offlineDraft, setOfflineDraft] = useState<string>();
+  const [offlineFirstDraft, setOfflineFirstDraft] = useState<string>();
+  const draftKey = (id: string) => (webClient ? "web:" : "desktop:") + id;
   const [selectedTrace, setSelectedTrace] = useState<Event>();
   const [pendingPulse, setPendingPulse] = useState(0);
   const [notice, setNotice] = useState("");
@@ -45,10 +148,36 @@ export function Pilot() {
   const nextId = useRef(0);
   const chat = sessions.find((item) => item.id === activeId) ?? sessions[0];
   const run = runs[chat.id];
+  const conversationAgent = chat.agent || agent.name;
+  const conversationView = page === "chat" || page === "trace";
+  const widePage = ["knowledge", "groups", "plans", "devices", "browser"].includes(page);
   const searchRows = [
+    ...projects
+      .filter((item) => !item.archived)
+      .map((item) => ({ title: item.name, type: "项目", open: () => openProject(item.id) })),
     ...sessions.map((item) => ({ title: item.title, type: item.group || "会话", open: () => chooseChat(item.id) })),
     { title: agent.name, type: "Agent 设置", open: () => navigate("agent") },
-    { title: "轨迹", type: "功能页", open: () => navigate("trace") },
+    ...(
+      [
+        "trace",
+        "first",
+        "create",
+        "engines",
+        "library",
+        "projects",
+        "knowledge",
+        "groups",
+        "plans",
+        "devices",
+        "browser",
+        "settings",
+        "dashboard",
+      ] as const
+    ).map((view) => ({
+      title: pageLabels[view],
+      type: "功能页",
+      open: () => openPage(view),
+    })),
   ].filter((item) => (item.title + item.type).toLowerCase().includes(query.trim().toLowerCase()));
 
   useEffect(() => {
@@ -57,7 +186,7 @@ export function Pilot() {
   }, [dark]);
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
-      if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      if (hasWorkbench && !event.isComposing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setQuery("");
         setSearchIndex(0);
@@ -66,7 +195,21 @@ export function Pilot() {
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
+  }, [hasWorkbench]);
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => setSystemDark(media.matches);
+    sync();
+    media.addEventListener?.("change", sync);
+    return () => media.removeEventListener?.("change", sync);
   }, []);
+  useEffect(() => {
+    document.documentElement.style.setProperty("--pilot-scale", String(Number(interfaceScale) / 100));
+    return () => {
+      document.documentElement.style.removeProperty("--pilot-scale");
+    };
+  }, [interfaceScale]);
   useEffect(() => () => clearTimeout(timeout.current), []);
 
   function toast(message: string) {
@@ -75,22 +218,66 @@ export function Pilot() {
     timeout.current = setTimeout(() => setNotice(""), 2500);
   }
   function navigate(view: Page) {
+    if (offline && view !== page) {
+      setOfflineDraft(undefined);
+      setOfflineFirstDraft(undefined);
+    }
     setPage(view);
     setNavOpen(false);
     if (view !== "trace") setSelectedTrace(undefined);
   }
+  function openPage(view: Page) {
+    if (view === "dashboard") {
+      setDashboard("login");
+      setSearch(false);
+      return;
+    }
+    if (view === "engines") {
+      setEngineFromSettings(false);
+      setEngineFromCreate(false);
+      setEngineSelected("");
+    }
+    if (view === "library") setLibraryFromAgent(false);
+    navigate(view);
+  }
   function chooseChat(id: string) {
+    if (id !== activeId) setOfflineDraft(undefined);
     setActiveId(id);
     navigate("chat");
   }
-  function newChat() {
+  function openProject(id: string) {
+    setProjectSelected(id);
+    navigate("projects");
+  }
+  function changeProject(item: Project) {
+    const prior = projects.find((project) => project.id === item.id);
+    setProjects((current) =>
+      prior ? current.map((project) => (project.id === item.id ? item : project)) : [...current, item],
+    );
+    if (prior && prior.name !== item.name)
+      setSessions((current) =>
+        current.map((chat) => (chat.group === prior.name ? { ...chat, group: item.name } : chat)),
+      );
+  }
+  function newChat(project?: Project) {
     const id = "new-" + ++nextId.current;
-    const item: Chat = { id, title: "新会话", cwd: "~/work/docs-site", events: [] };
+    const item: Chat = {
+      id,
+      title: "新会话",
+      cwd: project?.cwd || defaultDirectory,
+      group: project?.name,
+      agent: project?.agent || defaultAgent || undefined,
+      events: [],
+    };
     setSessions((previous) => [...previous, item]);
     chooseChat(id);
   }
   function setDraft(value: string) {
-    setDrafts((previous) => ({ ...previous, [chat.id]: value }));
+    if (offline) {
+      setOfflineDraft(value);
+      return;
+    }
+    setDrafts((previous) => ({ ...previous, [draftKey(chat.id)]: value }));
   }
   function record(kind: Event["kind"], text: string, nextTurn = false, autoReply = false) {
     const id = "event-" + ++nextId.current;
@@ -157,8 +344,24 @@ export function Pilot() {
       );
     });
 
+  if (!hasWorkbench)
+    return (
+      <DashboardLogin
+        key={dashboard}
+        expired={dashboard === "expired"}
+        login={() => {
+          setDashboard("online");
+          setSettingsSection("通用设置");
+          navigate("chat");
+        }}
+        desktop={() => {
+          setDashboard("desktop");
+          navigate("chat");
+        }}
+      />
+    );
   return (
-    <div className="pilot-frame">
+    <div className="pilot-frame" data-wide={widePage || undefined}>
       <nav className="pilot-rail" aria-label="工作台功能">
         <div className="pilot-mark" aria-label="CWB">
           <Sparkles size={17} />
@@ -181,11 +384,65 @@ export function Pilot() {
           aria-current={page === "agent" ? "page" : undefined}
           onClick={() => navigate("agent")}
         />
+        <IconButton
+          icon={Compass}
+          label="首次使用"
+          aria-current={page === "first" || page === "create" ? "page" : undefined}
+          onClick={() => navigate("first")}
+        />
+        <IconButton
+          icon={Cpu}
+          label="引擎配置"
+          aria-current={page === "engines" ? "page" : undefined}
+          onClick={() => openPage("engines")}
+        />
+        <IconButton
+          icon={LibraryIcon}
+          label="资源库"
+          aria-current={page === "library" ? "page" : undefined}
+          onClick={() => openPage("library")}
+        />
+        <IconButton
+          icon={Users}
+          label="群聊"
+          aria-current={page === "groups" ? "page" : undefined}
+          onClick={() => navigate("groups")}
+        />
+        <IconButton
+          icon={BookOpen}
+          label="知识库"
+          aria-current={page === "knowledge" ? "page" : undefined}
+          onClick={() => navigate("knowledge")}
+        />
+        <IconButton
+          icon={CalendarClock}
+          label="计划任务"
+          aria-current={page === "plans" ? "page" : undefined}
+          onClick={() => navigate("plans")}
+        />
+        <IconButton
+          icon={Globe2}
+          label="浏览器"
+          aria-current={page === "browser" ? "page" : undefined}
+          onClick={() => navigate("browser")}
+        />
+        <IconButton
+          icon={Monitor}
+          label="设备管理"
+          aria-current={page === "devices" ? "page" : undefined}
+          onClick={() => navigate("devices")}
+        />
         <span className="pilot-fill" />
+        <IconButton
+          icon={Settings}
+          label="全局设置"
+          aria-current={page === "settings" ? "page" : undefined}
+          onClick={() => navigate("settings")}
+        />
         <IconButton
           icon={dark ? Sun : Moon}
           label={dark ? "切换浅色主题" : "切换深色主题"}
-          onClick={() => setDark(!dark)}
+          onClick={() => setTheme(dark ? "浅色" : "深色")}
         />
       </nav>
       <aside
@@ -208,7 +465,143 @@ export function Pilot() {
             }}
           />
         </div>
-        {page === "agent" ? (
+        {page === "settings" ? (
+          <div className="pilot-nav-scroll">
+            {globalSections
+              .filter((item) => !webClient || item !== "本机服务")
+              .map((item) => (
+                <button
+                  type="button"
+                  className="pilot-nav-item"
+                  key={item}
+                  aria-current={settingsSection === item}
+                  onClick={() => {
+                    setSettingsSection(item);
+                    setNavOpen(false);
+                  }}
+                >
+                  {item}
+                </button>
+              ))}
+            <button
+              className="pilot-nav-item"
+              onClick={() => {
+                setEngineFromSettings(true);
+                setEngineFromCreate(false);
+                setEngineSelected("");
+                navigate("engines");
+              }}
+            >
+              引擎配置
+            </button>
+            {!webClient && (
+              <button className="pilot-nav-item" onClick={() => openPage("dashboard")}>
+                Dashboard 预览
+              </button>
+            )}
+          </div>
+        ) : page === "engines" ? (
+          <div className="pilot-nav-scroll" aria-label="引擎配置列表">
+            {engines.map((engine) => (
+              <section key={engine}>
+                <div className="pilot-nav-label">{engine}</div>
+                {!activeProfiles.some((profile) => profile.engine === engine) && (
+                  <p className="pilot-nav-empty">暂无配置</p>
+                )}
+                {activeProfiles
+                  .filter((profile) => profile.engine === engine)
+                  .map((profile) => (
+                    <button
+                      type="button"
+                      className="pilot-nav-item pilot-nav-record"
+                      key={profile.id}
+                      aria-current={(engineSelected || activeProfiles[0]?.id) === profile.id}
+                      onClick={() => {
+                        setEngineSelected(profile.id);
+                        setNavOpen(false);
+                      }}
+                    >
+                      <strong>{profile.name}</strong>
+                      <small>
+                        {profile.model} · {profile.status}
+                      </small>
+                    </button>
+                  ))}
+              </section>
+            ))}
+          </div>
+        ) : page === "library" ? (
+          <div className="pilot-nav-scroll">
+            <div className="pilot-segment">
+              {(["Skills", "MCP"] as const).map((kind) => (
+                <button
+                  key={kind}
+                  aria-pressed={kind === resourceKind}
+                  onClick={() => {
+                    setResourceKind(kind);
+                    setResourceSearch("");
+                    setResourceSelected("");
+                  }}
+                >
+                  {kind}
+                </button>
+              ))}
+            </div>
+            <div className="pilot-library-heading">
+              <strong>{resourceKind === "Skills" ? "已登记的 Skill" : "已登记的 MCP"}</strong>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setLibraryCreate(true);
+                  setNavOpen(false);
+                }}
+              >
+                {resourceKind === "Skills" ? "登记 Skill" : "登记 MCP"}
+              </Button>
+            </div>
+            <input
+              aria-label="搜索资源"
+              className="pilot-nav-input"
+              value={resourceSearch}
+              onChange={(event) => setResourceSearch(event.target.value)}
+              placeholder="搜索资源"
+            />
+            {resources
+              .filter((resource) => resource.kind === resourceKind && resource.name.includes(resourceSearch))
+              .map((resource) => (
+                <button
+                  key={resource.id}
+                  type="button"
+                  className="pilot-nav-item pilot-nav-record"
+                  aria-current={
+                    (resourceSelected || resources.find((item) => item.kind === resourceKind)?.id) === resource.id
+                  }
+                  onClick={() => {
+                    setResourceSelected(resource.id);
+                    setNavOpen(false);
+                  }}
+                >
+                  <strong>{resource.name}</strong>
+                  <small>
+                    {resource.detail} · {enabledResources.includes(resource.id) ? 1 : 0} 个 Agent
+                  </small>
+                </button>
+              ))}
+            {!resources.some(
+              (resource) => resource.kind === resourceKind && resource.name.includes(resourceSearch),
+            ) && <p className="pilot-nav-empty">暂无匹配资源。</p>}
+          </div>
+        ) : page === "first" || page === "create" ? (
+          <div className="pilot-nav-scroll">
+            <button className="pilot-nav-item" onClick={() => navigate("first")}>
+              首次使用
+            </button>
+            <button className="pilot-nav-item" onClick={() => navigate("chat")}>
+              返回示例会话
+            </button>
+          </div>
+        ) : page === "agent" ? (
           <div className="pilot-nav-scroll">
             <div className="pilot-nav-label">Agent 设置</div>
             {agentSections.map((section) => (
@@ -242,21 +635,46 @@ export function Pilot() {
                 <Search size={15} />
                 快速搜索<kbd>⌘ K</kbd>
               </button>
-              <Button variant="outline" onClick={newChat}>
+              <Button variant="outline" onClick={() => newChat()}>
                 <Plus />
                 新会话
               </Button>
             </div>
             <div className="pilot-nav-scroll">
-              <div className="pilot-nav-label">项目</div>
-              <details open className="pilot-project">
-                <summary>
-                  <Folder size={16} />
-                  文档站改版
-                  <ChevronRight size={14} />
-                </summary>
-                {navRows(sessions.filter((item) => item.group))}
-              </details>
+              <div className="pilot-nav-label pilot-title-row">
+                <span>项目</span>
+                <IconButton icon={Plus} label="新建项目" onClick={() => setProjectCreate(true)} />
+              </div>
+              {projects
+                .filter((item) => !item.archived)
+                .map((item) => (
+                  <details key={item.id} open className="pilot-project">
+                    <summary>
+                      <Folder size={16} />
+                      {item.name}
+                      <ChevronRight size={14} />
+                    </summary>
+                    {navRows(sessions.filter((session) => session.group === item.name))}
+                    <div className="pilot-project-menu">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconButton icon={Ellipsis} label={item.name + " 更多操作"} />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent>
+                          <DropdownMenuItem onSelect={() => newChat(item)}>新建会话</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => openProject(item.id)}>项目设置</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setRenameProject({ ...item })}>重命名</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => changeProject({ ...item, archived: true })}>
+                            归档项目
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </details>
+                ))}
+              <button className="pilot-nav-item" onClick={() => openProject("")}>
+                已归档项目
+              </button>
               <div className="pilot-nav-label">最近</div>
               {navRows(sessions.filter((item) => !item.group))}
             </div>
@@ -267,10 +685,10 @@ export function Pilot() {
             <Bot size={15} />
           </span>
           <div>
-            <strong>本机</strong>
-            <small>
+            <strong>{webClient ? "主服务" : "本机"}</strong>
+            <small data-offline={offline || undefined}>
               <i />
-              已连接
+              {offline ? "已断线" : "已连接"}
             </small>
           </div>
         </div>
@@ -279,27 +697,30 @@ export function Pilot() {
         <header className="pilot-window-head">
           <IconButton
             className="pilot-mobile-menu"
+            hidden={widePage}
             icon={Menu}
             label={navOpen ? "关闭导航" : "打开导航"}
             aria-expanded={navOpen}
             onClick={() => setNavOpen(!navOpen)}
           />
           <div className="pilot-heading">
-            <div className="pilot-breadcrumb">
-              {page === "agent" ? "工作台 / Agent" : (chat.group ?? "工作台 / 会话")}
-            </div>
-            <h1>{page === "agent" ? "Agent 设置" : chat.title}</h1>
-            {page !== "agent" && (
+            <div className="pilot-breadcrumb">{conversationView ? (chat.group ?? "工作台 / 会话") : "工作台"}</div>
+            <h1>{conversationView ? chat.title : pageLabels[page]}</h1>
+            {conversationView && (
               <div className="pilot-subheading">
-                <button type="button" onClick={() => navigate("agent")}>
-                  {agent.name}
-                </button>
+                {conversationAgent === agent.name ? (
+                  <button type="button" onClick={() => navigate("agent")}>
+                    {conversationAgent}
+                  </button>
+                ) : (
+                  <span>{conversationAgent}</span>
+                )}
                 <span>·</span>
                 <span title={chat.cwd}>{chat.cwd}</span>
               </div>
             )}
           </div>
-          {page !== "agent" && (
+          {conversationView && (
             <div className="pilot-window-actions">
               <nav className="pilot-segment" aria-label="会话视图">
                 <button type="button" aria-pressed={page === "chat"} onClick={() => navigate("chat")}>
@@ -315,7 +736,7 @@ export function Pilot() {
                     size="sm"
                     variant="outline"
                     onClick={startRun}
-                    disabled={run && ["running", "question", "approval"].includes(run.phase)}
+                    disabled={offline || (run && ["running", "question", "approval"].includes(run.phase))}
                   >
                     演示执行
                   </Button>
@@ -330,12 +751,49 @@ export function Pilot() {
             </div>
           )}
         </header>
+        {webClient && (
+          <div className="pilot-dashboard-bar" aria-label="Dashboard 连接状态">
+            <span>{offline ? "连接已断开。可编辑当前草稿，断线时不保存或发送。" : "Dashboard · 离线预览"}</span>
+            <div className="pilot-actions">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (offline && offlineFirstDraft !== undefined && page === "first") setFirstDraft(offlineFirstDraft);
+                  setOfflineFirstDraft(undefined);
+                  if (offline && offlineDraft !== undefined && conversationView)
+                    setDrafts((current) => ({ ...current, [draftKey(chat.id)]: offlineDraft }));
+                  setOfflineDraft(undefined);
+                  setDashboard(offline ? "online" : "offline");
+                }}
+              >
+                {offline ? "重新连接" : "模拟断线"}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setDrafts((current) =>
+                    Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith("web:"))),
+                  );
+                  setDashboard("expired");
+                }}
+              >
+                模拟过期
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setDashboard("desktop")}>
+                返回桌面
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="pilot-page" hidden={page !== "chat"}>
           <Conversation
             key={chat.id}
             chat={chat}
-            agent={agent.name}
-            draft={drafts[chat.id] || ""}
+            agent={conversationAgent}
+            draft={(offline ? offlineDraft : undefined) ?? (drafts[draftKey(chat.id)] || "")}
+            offline={offline}
             setDraft={setDraft}
             run={run}
             setRun={(value) => setRuns((previous) => ({ ...previous, [chat.id]: value }))}
@@ -357,7 +815,192 @@ export function Pilot() {
           <Trace events={chat.events} selected={selectedTrace} onSelect={setSelectedTrace} />
         </div>
         <div className="pilot-page pilot-agent-page" hidden={page !== "agent"}>
-          <Agent section={agentSection} profile={agent} onSave={setAgent} toast={toast} />
+          <Agent
+            key={agentIdentity}
+            section={agentSection}
+            profile={agent}
+            profiles={profiles}
+            enabled={enabledResources}
+            setEnabled={setEnabledResources}
+            resources={resources}
+            setLibrary={(kind) => {
+              setResourceKind(kind);
+              setResourceSelected("");
+              setResourceSearch("");
+              setLibraryFromAgent(true);
+              navigate("library");
+            }}
+            onSave={setAgent}
+            toast={toast}
+          />
+        </div>
+        {page === "first" && (
+          <div className="pilot-page">
+            <FirstUse
+              ready={firstReady}
+              offline={offline}
+              name={agent.name}
+              directory={createDraft.directory}
+              draft={(offline ? offlineFirstDraft : undefined) ?? firstDraft}
+              setDraft={offline ? setOfflineFirstDraft : setFirstDraft}
+              create={() => navigate("create")}
+              send={() => {
+                if (offline) return;
+                const id = "new-" + ++nextId.current;
+                const text = firstDraft.trim();
+                setSessions((current) => [
+                  ...current,
+                  {
+                    id,
+                    title: text.slice(0, 22),
+                    cwd: createDraft.directory,
+                    events: [
+                      { id: id + "-user", kind: "user", turn: 1, at: 38760, text },
+                      { id: id + "-reply", kind: "reply", turn: 1, at: 38763, text: "已收到第一条示例消息。" },
+                    ],
+                  },
+                ]);
+                setFirstDraft("");
+                chooseChat(id);
+              }}
+            />
+          </div>
+        )}
+        {page === "create" && (
+          <div className="pilot-page pilot-agent-page">
+            <CreateAgent
+              draft={createDraft}
+              setDraft={setCreateDraft}
+              profiles={firstProfiles}
+              back={() => navigate("first")}
+              enginesPage={() => {
+                setEngineFromCreate(true);
+                setEngineFromSettings(false);
+                setEngineSelected(createDraft.profileId);
+                navigate("engines");
+              }}
+              submit={() => {
+                const profile = firstProfiles.find((item) => item.id === createDraft.profileId);
+                if (!profile) return;
+                setAgent({
+                  ...initialAgent,
+                  name: createDraft.name.trim(),
+                  engine: createDraft.engine,
+                  profile: profile.name,
+                  model: profile.model,
+                });
+                setAgentIdentity((value) => value + 1);
+                setProfiles((current) => [...current.filter((item) => item.id !== profile.id), profile]);
+                setFirstReady(true);
+                navigate("first");
+              }}
+            />
+          </div>
+        )}
+        {page === "engines" && (
+          <div className="pilot-page">
+            <EngineManager
+              key={engineSelected}
+              profiles={activeProfiles}
+              setProfiles={engineFromCreate ? setFirstProfiles : setProfiles}
+              selectedId={engineSelected}
+              select={setEngineSelected}
+              agent={agent}
+              back={
+                engineFromCreate
+                  ? () => navigate("create")
+                  : engineFromSettings
+                    ? () => navigate("settings")
+                    : undefined
+              }
+              backLabel={engineFromSettings && !engineFromCreate ? "返回全局设置" : undefined}
+            />
+          </div>
+        )}
+        {page === "library" && (
+          <div className="pilot-page">
+            <Library
+              key={resourceKind + resourceSelected}
+              kind={resourceKind}
+              createRequested={libraryCreate}
+              consumeRequest={() => setLibraryCreate(false)}
+              resources={resources}
+              update={(items) => {
+                setResources(items);
+                setEnabledResources((current) => current.filter((id) => items.some((item) => item.id === id)));
+              }}
+              selected={resourceSelected}
+              select={setResourceSelected}
+              enabled={enabledResources}
+              agent={agent.name}
+              back={libraryFromAgent ? () => navigate("agent") : undefined}
+              toast={toast}
+            />
+          </div>
+        )}
+        <div className="pilot-page" hidden={page !== "projects"}>
+          <ProjectEditor
+            key={projectSelected}
+            selected={currentProject}
+            update={changeProject}
+            projects={projects}
+            open={openProject}
+            chats={sessions}
+            selectChat={chooseChat}
+            newChat={() => newChat(currentProject)}
+            toast={toast}
+          />
+        </div>
+        <div className="pilot-page" hidden={page !== "knowledge"}>
+          <Knowledge
+            chats={sessions}
+            attach={(chatId, title) => {
+              setDrafts((current) => ({
+                ...current,
+                [draftKey(chatId)]: [current[draftKey(chatId)], "［知识库：" + title + "］"]
+                  .filter(Boolean)
+                  .join("\n\n"),
+              }));
+              chooseChat(chatId);
+              toast("已加入会话草稿");
+            }}
+            toast={toast}
+          />
+        </div>
+        <div className="pilot-page" hidden={page !== "groups"}>
+          <Groups offline={offline} visible={page === "groups"} />
+        </div>
+        <div className="pilot-page" hidden={page !== "plans"}>
+          <Plans chats={sessions} jump={chooseChat} toast={toast} />
+        </div>
+        <div className="pilot-page" hidden={page !== "devices"}>
+          <Devices dashboard={webClient} toast={toast} />
+        </div>
+        <div className="pilot-page" hidden={page !== "browser"}>
+          <BrowserPreview dashboard={webClient} toast={toast} />
+        </div>
+        <div className="pilot-page" hidden={page !== "settings"}>
+          <GlobalSettings
+            key={String(webClient)}
+            section={settingsSection}
+            dashboard={webClient}
+            directory={defaultDirectory}
+            setDirectory={setDefaultDirectory}
+            defaultAgent={defaultAgent}
+            setDefaultAgent={setDefaultAgent}
+            activeAgent={agent.name}
+            scale={interfaceScale}
+            setScale={setInterfaceScale}
+            theme={theme}
+            setTheme={setTheme}
+            logout={() => {
+              setDrafts((current) =>
+                Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith("web:"))),
+              );
+              setDashboard("login");
+            }}
+            toast={toast}
+          />
         </div>
       </main>
       {notice && (
@@ -365,6 +1008,44 @@ export function Pilot() {
           {notice}
         </div>
       )}
+      <Dialog
+        open={Boolean(renameProject)}
+        onOpenChange={(open) => {
+          if (!open) setRenameProject(undefined);
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>重命名项目</DialogTitle>
+          <DialogDescription>已有会话仍保留原工作目录。</DialogDescription>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (renameProject?.name.trim()) {
+                changeProject({ ...renameProject, name: renameProject.name.trim() });
+                setRenameProject(undefined);
+              }
+            }}
+          >
+            <label className="pilot-field">
+              新名称
+              <input
+                required
+                value={renameProject?.name || ""}
+                onChange={(event) => renameProject && setRenameProject({ ...renameProject, name: event.target.value })}
+              />
+            </label>
+            <Button>保存名称</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <ProjectCreate
+        open={projectCreate}
+        setOpen={setProjectCreate}
+        create={(item) => {
+          changeProject(item);
+          openProject(item.id);
+        }}
+      />
       <Dialog open={search} onOpenChange={setSearch}>
         <DialogContent>
           <DialogTitle>全局搜索</DialogTitle>

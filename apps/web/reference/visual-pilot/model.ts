@@ -16,6 +16,7 @@ export interface Chat {
   id: string;
   title: string;
   group?: string;
+  agent?: string;
   cwd: string;
   events: Event[];
 }
