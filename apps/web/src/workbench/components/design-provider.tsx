@@ -26,6 +26,10 @@ export function PopoutDesignProvider({
 }) {
   const appearance = useWorkbenchAppearance();
   useLayoutEffect(() => {
+    target.documentElement.classList.add("workbench-popout");
+    return () => target.documentElement.classList.remove("workbench-popout");
+  }, [target]);
+  useLayoutEffect(() => {
     target.documentElement.classList.toggle("dark", dark);
     applyAppearance(target, appearance);
   }, [target, dark, appearance]);

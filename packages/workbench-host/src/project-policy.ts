@@ -24,22 +24,32 @@ function directory(value: unknown, selected: ReadonlySet<string>): string {
   return value;
 }
 export function createProjectInput(value: unknown, selected: ReadonlySet<string>): CreateProjectInput {
-  const input = object(value, ["requestId", "id", "name", "cwd", "group"]);
+  const input = object(value, ["requestId", "id", "name", "cwd", "group", "defaultAgentId"]);
   return {
     id: executionId(input.id),
     requestId: executionId(input.requestId),
     name: name(input.name),
     cwd: directory(input.cwd, selected),
     ...(input.group === undefined ? {} : { group: name(input.group) }),
+    ...(input.defaultAgentId === undefined ? {} : { defaultAgentId: executionId(input.defaultAgentId) }),
   };
 }
 export function updateProjectInput(value: unknown, selected: ReadonlySet<string>): UpdateProjectInput & { id: string } {
-  const input = object(value, ["requestId", "id", "expectedRevision", "name", "cwd", "group", "archived"]);
+  const input = object(value, [
+    "requestId",
+    "id",
+    "expectedRevision",
+    "name",
+    "cwd",
+    "group",
+    "archived",
+    "defaultAgentId",
+  ]);
   if (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 1)
     throw new InvalidProjectInput("项目版本无效。");
   if (input.archived !== undefined && typeof input.archived !== "boolean")
     throw new InvalidProjectInput("项目归档状态无效。");
-  if (![input.name, input.cwd, input.group, input.archived].some((value) => value !== undefined))
+  if (![input.name, input.cwd, input.group, input.archived, input.defaultAgentId].some((value) => value !== undefined))
     throw new InvalidProjectInput("请提供要更新的项目内容。");
   return {
     id: executionId(input.id),
@@ -49,5 +59,8 @@ export function updateProjectInput(value: unknown, selected: ReadonlySet<string>
     ...(input.cwd === undefined ? {} : { cwd: directory(input.cwd, selected) }),
     ...(input.group === undefined ? {} : { group: input.group === null ? null : name(input.group) }),
     ...(input.archived === undefined ? {} : { archived: input.archived as boolean }),
+    ...(input.defaultAgentId === undefined
+      ? {}
+      : { defaultAgentId: input.defaultAgentId === null ? null : executionId(input.defaultAgentId) }),
   };
 }

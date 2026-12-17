@@ -28,6 +28,8 @@ export function registerKnowledgeApi(app: FastifyInstance, service: RuntimeServi
           {
             query: { type: "string", maxLength: 200 },
             folder: { type: "string", maxLength: knowledgePathLimit },
+            scope: { type: "string", enum: ["global", "project", "agent"] },
+            scopeId: { type: "string", pattern: "^[A-Za-z0-9_-]{1,100}$" },
             conversationId: { type: "string", maxLength: 100 },
             offset: { type: "integer", minimum: 0 },
             limit: { type: "integer", minimum: 1, maximum: 100 },
@@ -43,6 +45,8 @@ export function registerKnowledgeApi(app: FastifyInstance, service: RuntimeServi
         request.query.limit ?? 50,
         request.query.folder,
         request.query.conversationId,
+        request.query.scope,
+        request.query.scopeId,
       ),
   );
   app.post("/knowledge/pins", async (request) => service.knowledge.pin(request.body));

@@ -34,6 +34,7 @@ export const projectCreateRequestHash = (input: CreateProjectInput) =>
     label(input.name, "项目名称"),
     input.cwd,
     input.group === undefined ? undefined : label(input.group, "项目分组"),
+    ...(input.defaultAgentId === undefined ? [] : [input.defaultAgentId]),
   ]);
 export const projectUpdateRequestHash = (id: string, input: UpdateProjectInput) =>
   hash([
@@ -44,6 +45,7 @@ export const projectUpdateRequestHash = (id: string, input: UpdateProjectInput) 
     input.cwd,
     input.group === undefined ? ["keep"] : input.group === null ? null : label(input.group, "项目分组"),
     input.archived,
+    ...(input.defaultAgentId === undefined ? [] : [input.defaultAgentId]),
   ]);
 
 /** Device-local organization only: archiving and default changes never dispatch lifecycle operations. */
@@ -77,8 +79,13 @@ export class ProjectService {
       throw new RuntimeServiceError("原请求 ID 已用于不同项目操作，不能更改内容。", 409);
     return prior;
   }
+  private validateAgent(value: unknown) {
+    if (!validId(value)) throw new RuntimeServiceError("默认 Agent ID 无效。", 400);
+    if (!this.options.store.agents().some((agent) => agent.id === value && !agent.archived))
+      throw new RuntimeServiceError("默认 Agent 在此设备不可用，请重新选择。", 409);
+  }
   async create(input: CreateProjectInput): Promise<ProjectMutation> {
-    fields(input, ["requestId", "id", "name", "cwd", "group"]);
+    fields(input, ["requestId", "id", "name", "cwd", "group", "defaultAgentId"]);
     const name = label(input.name, "项目名称"),
       group = input.group === undefined ? undefined : label(input.group, "项目分组");
     const requestHash = projectCreateRequestHash(input);
@@ -90,7 +97,16 @@ export class ProjectService {
     const raced = this.previous(input.requestId, input.id, "create", requestHash);
     if (raced) return raced;
     if (this.options.store.projects.get(input.id)) throw new RuntimeServiceError("项目 ID 已存在。", 409);
-    const project: Project = { id: input.id, name, cwd, ...(group ? { group } : {}), archived: false, revision: 1 };
+    if (input.defaultAgentId !== undefined) this.validateAgent(input.defaultAgentId);
+    const project: Project = {
+      id: input.id,
+      name,
+      cwd,
+      ...(group ? { group } : {}),
+      ...(input.defaultAgentId ? { defaultAgentId: input.defaultAgentId } : {}),
+      archived: false,
+      revision: 1,
+    };
     const result: ProjectMutation = {
       requestId: input.requestId,
       projectId: input.id,
@@ -103,10 +119,12 @@ export class ProjectService {
     return result;
   }
   async update(id: string, input: UpdateProjectInput): Promise<ProjectMutation> {
-    fields(input, ["requestId", "expectedRevision", "name", "cwd", "group", "archived"]);
+    fields(input, ["requestId", "expectedRevision", "name", "cwd", "group", "archived", "defaultAgentId"]);
     if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 1)
       throw new RuntimeServiceError("项目版本无效。", 400);
-    if (![input.name, input.cwd, input.group, input.archived].some((value) => value !== undefined))
+    if (
+      ![input.name, input.cwd, input.group, input.archived, input.defaultAgentId].some((value) => value !== undefined)
+    )
       throw new RuntimeServiceError("请提供要修改的项目内容。", 400);
     const name = input.name === undefined ? undefined : label(input.name, "项目名称");
     const group = input.group === undefined || input.group === null ? input.group : label(input.group, "项目分组");
@@ -124,11 +142,14 @@ export class ProjectService {
     const previous = this.read(id);
     if (previous.revision !== input.expectedRevision)
       throw new RuntimeServiceError("项目已变化，请重新读取比较后保存。", 409);
-    const { group: previousGroup, ...rest } = previous;
+    if (input.defaultAgentId !== undefined && input.defaultAgentId !== null) this.validateAgent(input.defaultAgentId);
+    const { group: previousGroup, defaultAgentId: previousAgent, ...rest } = previous;
     const chosenGroup = group === undefined ? previousGroup : group;
+    const defaultAgentId = input.defaultAgentId === undefined ? previousAgent : input.defaultAgentId;
     const project: Project = {
       ...rest,
       ...(chosenGroup ? { group: chosenGroup } : {}),
+      ...(defaultAgentId ? { defaultAgentId } : {}),
       ...(name === undefined ? {} : { name }),
       ...(cwd === undefined ? {} : { cwd }),
       ...(input.archived === undefined ? {} : { archived: input.archived }),

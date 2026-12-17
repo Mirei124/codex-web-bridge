@@ -47,12 +47,14 @@ export function QuickConversation({
   const [bindingError, setBindingError] = useState<string>();
   const [bindingRead, setBindingRead] = useState(0);
   const bridge = client.bridge;
+  const targetAgent = snapshot?.agents.find(({ id }) => id === draft?.agentId);
+  const targetAgentId = targetAgent?.id;
   useEffect(() => {
     let current = true;
     setBinding(undefined);
     setBindingError(undefined);
-    if (ready && draft?.agentId)
-      void bridge.agentEngineConfiguration(draft.agentId).then(
+    if (ready && targetAgentId)
+      void bridge.agentEngineConfiguration(targetAgentId).then(
         (value) => {
           if (current) setBinding(value);
         },
@@ -63,12 +65,12 @@ export function QuickConversation({
     return () => {
       current = false;
     };
-  }, [bridge, ready, draft?.agentId, bindingRead]);
+  }, [bridge, ready, targetAgentId, bindingRead]);
   useEffect(() => {
     if (active && draft?.receipt) onCreated(draft.receipt.conversation);
   }, [active, draft?.receipt]);
   if (!draft) return null;
-  const agent = snapshot?.agents.find((value) => value.id === draft.agentId),
+  const agent = targetAgent,
     configured = binding?.agentId === agent?.id && !!binding?.configurationId;
   const available = snapshot?.engines.some((engine) => engine.id === agent?.engine && engine.available);
   const archived = agent?.archived === true;
@@ -191,6 +193,11 @@ export function QuickConversation({
                 onChange={(event) => client.change(draftKey, { agentId: event.target.value }, archived)}
               >
                 <option value="">选择 Agent</option>
+                {!agent && draft.agentId && (
+                  <option value={draft.agentId} disabled>
+                    原 Agent 不可用
+                  </option>
+                )}
                 {archived && (
                   <option value={agent.id} disabled>
                     {agent.name ?? agent.id} · 已归档
@@ -215,7 +222,8 @@ export function QuickConversation({
             </Button>
           </div>
         )}
-        {!archived && !configured && (
+        {!agent && draft.agentId && <p role="status">原 Agent 在此设备不可用，请重新选择。</p>}
+        {agent && !archived && !configured && (
           <p role="status">
             {bindingError
               ? "Agent 配置核对失败，暂时不能发送。"

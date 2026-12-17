@@ -212,10 +212,17 @@ export function knowledgeDocumentId(value: unknown): string {
   return value;
 }
 export function knowledgeListInput(value: unknown) {
-  const input = record(value ?? {}, ["query", "offset", "limit", "folder", "conversationId"]);
+  const input = record(value ?? {}, ["query", "offset", "limit", "folder", "conversationId", "scope", "scopeId"]);
   if (input.conversationId !== undefined) {
     identifier(input.conversationId);
     if (input.folder !== undefined) throw new DesktopValidationError("Knowledge conversation and folder conflict");
+  }
+  if (input.scope !== undefined || input.scopeId !== undefined) {
+    if (input.folder !== undefined || input.conversationId !== undefined)
+      throw new DesktopValidationError("Conflicting knowledge scope");
+    if (input.scope === "agent" || input.scope === "project") identifier(input.scopeId);
+    else if (input.scope !== "global" || input.scopeId !== undefined)
+      throw new DesktopValidationError("Invalid knowledge scope");
   }
   if (input.folder !== undefined && !isKnowledgeFolder(input.folder))
     throw new DesktopValidationError("Invalid knowledge folder");

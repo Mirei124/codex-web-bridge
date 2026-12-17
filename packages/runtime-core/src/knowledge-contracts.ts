@@ -124,6 +124,8 @@ export const emptyKnowledgePins: KnowledgePins = Object.freeze({
   global: false,
 });
 export interface KnowledgeListInput {
+  scope?: KnowledgePinSource;
+  scopeId?: string;
   query?: string;
   offset?: number;
   limit?: number;

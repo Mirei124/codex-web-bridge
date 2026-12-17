@@ -56,7 +56,7 @@ const extras: Record<Names, string[]> = {
   setRemoteAgentPaused: ["agentId", "paused"],
   updateRemoteAgentProfile: ["agentId", "profile"],
   setRemoteAgentArchived: ["agentId", "archived"],
-  remoteKnowledgeList: ["query", "offset", "limit", "folder", "conversationId"],
+  remoteKnowledgeList: ["query", "offset", "limit", "folder", "conversationId", "scope", "scopeId"],
   remoteKnowledgeHistory: ["command"],
   mutateRemoteKnowledgeHistory: ["command"],
   remoteKnowledgeDocument: ["documentId"],

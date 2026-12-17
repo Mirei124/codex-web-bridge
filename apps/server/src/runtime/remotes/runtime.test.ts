@@ -749,16 +749,29 @@ it("journals device-owned Project CAS and default directories, preserving existi
     f.instanceId,
     updateId,
     "updateProject",
-    { patch: { expectedRevision: 1, selectionId: selection.selectionId, archived: true } },
+    { patch: { expectedRevision: 1, selectionId: selection.selectionId, archived: true, defaultAgentId: "a" } },
     projectId,
   );
-  expect(update.result).toMatchObject({ project: { cwd: other, archived: true, revision: 2 } });
+  expect(update.result).toMatchObject({ project: { cwd: other, archived: true, revision: 2, defaultAgentId: "a" } });
   const next = await f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), "createConversation", {
     conversation: { id: "next", agentId: "a", projectId },
   });
   expect(next.result).toMatchObject({ projectId, cwd: other });
   expect(f.store.conversations().find((c) => c.id === "old")?.cwd).toBe(f.directory);
   expect((await f.manager.runtimeProject(f.hostId, f.instanceId, projectId)).revision).toBe(2);
+  const document = randomUUID();
+  f.service.knowledge.create(document, "# Scoped worker notes");
+  f.service.knowledge.pin({
+    id: document,
+    expectedRevision: 0,
+    projectIds: [projectId],
+    agentIds: ["a"],
+    global: false,
+  });
+  expect(
+    (await f.manager.runtimeKnowledgeList(f.hostId, f.instanceId, { scope: "project", scopeId: projectId })).documents,
+  ).toMatchObject([{ id: document, sources: ["project"] }]);
+  expect((await f.manager.runtimeKnowledgeList(f.hostId, f.instanceId, { scope: "global" })).documents).toEqual([]);
   const conflict = await f.manager.mutateRuntime(
     f.hostId,
     f.instanceId,

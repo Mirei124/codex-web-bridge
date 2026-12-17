@@ -1428,6 +1428,8 @@ export class RemoteHostService {
         const listing = knowledgeReply(value);
         if (query.conversationId && listing.documents.some((document) => !document.sources?.length))
           throw new RemoteError("Worker 未返回会话知识库范围，请检查设备版本。", 502);
+        if (query.scope && listing.documents.some(({ sources }) => sources?.length !== 1 || sources[0] !== query.scope))
+          throw new RemoteError("Worker 未返回所选知识库固定范围，请检查设备版本。", 502);
         return listing;
       },
       "GET",

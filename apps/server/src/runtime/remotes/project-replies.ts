@@ -13,6 +13,7 @@ export function projectReply(value: unknown): value is Project {
     value.cwd.length <= 4096 &&
     isAbsolute(value.cwd) &&
     (value.group === undefined || name(value.group)) &&
+    (value.defaultAgentId === undefined || id(value.defaultAgentId)) &&
     typeof value.archived === "boolean" &&
     Number.isSafeInteger(value.revision) &&
     (value.revision as number) > 0

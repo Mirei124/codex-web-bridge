@@ -208,7 +208,7 @@ export function WorkbenchContent({
       />
     );
   }
-  function renderProject(target: NonNullable<typeof project>) {
+  function renderProject(target: NonNullable<typeof project>, active = true) {
     return (
       <ProjectPage
         key={target.id}
@@ -220,6 +220,14 @@ export function WorkbenchContent({
         conversations={snapshot?.conversations.filter((value) => !value.purpose && value.projectId === target.id) ?? []}
         agents={snapshot?.agents ?? []}
         ready={ready}
+        knowledge={
+          active
+            ? {
+                read: (offset) => bridge.knowledgeList({ scope: "project", scopeId: target.id, offset, limit: 20 }),
+                open: (documentId) => navigate({ kind: "knowledge", documentId }),
+              }
+            : undefined
+        }
         onEdit={() => {
           setProjectDraftKey(projectClient.editDraft(target));
           navigate({ kind: "project-editor", ...context, projectId: target.id });
@@ -238,7 +246,7 @@ export function WorkbenchContent({
   ) {
     if (surface.kind === "project") {
       const target = snapshot?.projects?.find(({ id }) => id === surface.entity);
-      return target ? renderProject(target) : <p role="status">此项目当前不可用。</p>;
+      return target ? renderProject(target, active) : <p role="status">此项目当前不可用。</p>;
     }
     if (surface.kind === "groups")
       return (
@@ -430,6 +438,7 @@ export function WorkbenchContent({
       ) : mode === "project-editor" && projectDraftKey ? (
         <ProjectEditor
           draftKey={projectDraftKey}
+          agents={snapshot?.agents}
           bridge={bridge}
           ready={ready}
           onCancel={() =>

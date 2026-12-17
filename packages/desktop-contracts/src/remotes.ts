@@ -260,7 +260,9 @@ export interface RemoteDesktopBridge {
   remoteProject(input: RemoteTarget & { projectId: string }): Promise<Project>;
   remoteProjectOperation(input: RemoteTarget & { requestId: string }): Promise<ProjectMutation>;
   createRemoteProject(
-    input: RemoteRequest & { project: { id: string; name: string; selectionId: string; group?: string } },
+    input: RemoteRequest & {
+      project: { id: string; name: string; selectionId: string; group?: string; defaultAgentId?: string };
+    },
   ): Promise<RemoteMutationResult<ProjectMutation>>;
   updateRemoteProject(
     input: RemoteRequest & {
@@ -270,6 +272,7 @@ export interface RemoteDesktopBridge {
         name?: string;
         selectionId?: string;
         group?: string | null;
+        defaultAgentId?: string | null;
         archived?: boolean;
       };
     },

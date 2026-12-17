@@ -546,6 +546,8 @@ export function registerRemoteApi(
             ...instanceQuery.properties,
             query: { type: "string", maxLength: 200 },
             folder: { type: "string", maxLength: knowledgePathLimit },
+            scope: { type: "string", enum: ["global", "project", "agent"] },
+            scopeId: { type: "string", pattern: "^[A-Za-z0-9_-]{1,100}$" },
             conversationId: resourceId,
             offset: { type: "integer", minimum: 0 },
             limit: { type: "integer", minimum: 1, maximum: 100 },

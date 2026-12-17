@@ -87,3 +87,52 @@
 .knowledge-history-list button {
   margin-inline-start: 0.5rem;
 }
+
+.knowledge-scope-filter {
+  display: grid;
+  gap: 3px;
+  border-block-end: 1px solid var(--border);
+  margin-block: 10px 16px;
+  padding-block-end: 12px;
+  justify-items: start;
+}
+
+.knowledge-scope-filter summary {
+  cursor: pointer;
+  padding-inline: 10px;
+}
+
+.knowledge-scope-filter ul {
+  margin: 2px 0 4px 10px;
+}
+
+.knowledge-editor-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.knowledge-editor-split > .knowledge-preview {
+  border-inline-start: 1px solid var(--border);
+  border-radius: 0;
+  padding-inline: 12px;
+  max-height: 65dvh;
+  overflow: auto;
+}
+
+.knowledge-page-expanded > .workspace-header,
+.knowledge-page-expanded .knowledge-library {
+  display: none;
+}
+
+.knowledge-page-expanded .knowledge-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.knowledge-page-expanded .knowledge-document-pane {
+  min-width: 0;
+}
+
+.knowledge-page-expanded .knowledge-editor {
+  max-width: none;
+}

@@ -42,6 +42,7 @@ function ScopedRemoteWorkspace(props: Parameters<typeof useRemoteWorkspaceModel>
 }
 
 function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWorkspaceModel> }) {
+  const [knowledgeDocumentId, setKnowledgeDocumentId] = useState<string>();
   const [returnToAgentSetup, setReturnToAgentSetup] = useState(false);
   const [focusedCronRun, setFocusedCronRun] = useState<string>();
   const {
@@ -479,6 +480,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           const draft = quickState.drafts.get(`project:${projectId}`);
           return !!draft && !draft.receipt;
         }}
+        onOpenKnowledge={(id) => {
+          setKnowledgeDocumentId(id);
+          setPanel("knowledge");
+        }}
         onStartConversation={(project) => {
           const key = `project:${project.id}`;
           if (project.archived) {
@@ -496,6 +501,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             return;
           }
           const initial =
+            project.defaultAgentId ??
             snapshot.agents.find((item) => item.id === agentId && !item.archived)?.id ??
             snapshot.agents.find((item) => item.id === defaults.defaultAgentId && !item.archived)?.id ??
             "";
@@ -550,6 +556,8 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         }}
       />
       <RemoteKnowledge
+        key={target.instanceId}
+        documentId={knowledgeDocumentId}
         devices={client}
         workspace={workspace}
         connected={connected}
@@ -557,7 +565,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         active={visible && panel === "knowledge"}
         ready={canWrite && !busy}
         deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
-        onClose={() => setPanel("conversation")}
+        onClose={() => {
+          setKnowledgeDocumentId(undefined);
+          setPanel("conversation");
+        }}
         referenceTargets={
           canWrite && !busy
             ? {

@@ -321,3 +321,31 @@ it("restores the selected version from the real primary knowledge entry with bod
   );
   expect(await within(screen.getByRole("region", { name: "文档预览" })).findByText("Older note")).toBeVisible();
 });
+
+it("filters by device scope and keeps a single editable draft in live split and fullscreen", async () => {
+  const fixture = makeBridge({
+    ...emptySnapshot(),
+    projects: [{ id: "p", name: "文档项目", cwd: "/workspace", revision: 1, archived: false }],
+  });
+  render(<Workbench bridge={fixture.bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "知识库" }));
+  fireEvent.click(await screen.findByRole("button", { name: "文档项目" }));
+  await waitFor(() =>
+    expect(fixture.bridge.knowledgeList).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: "project", scopeId: "p" }),
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "新建文档" }));
+  fireEvent.click(screen.getByRole("button", { name: "左右分屏" }));
+  const markdown = screen.getByLabelText("Markdown 内容");
+  fireEvent.change(markdown, { target: { value: "# 同一草稿" } });
+  expect(within(screen.getByRole("region", { name: "文档预览" })).getByText("同一草稿")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "全屏编辑" }));
+  expect(screen.queryByRole("complementary", { name: "知识库文档列表" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "新建文档" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "左右分屏" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(markdown, { key: "Escape" });
+  expect(screen.getByRole("button", { name: "全屏编辑" })).toBeVisible();
+  expect(screen.getByLabelText("Markdown 内容")).toHaveValue("# 同一草稿");
+  expect(fixture.bridge.createKnowledgeDocument).not.toHaveBeenCalled();
+});

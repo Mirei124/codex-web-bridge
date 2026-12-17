@@ -35,11 +35,13 @@ export function RemoteProjects({
   onClose,
   onPicking,
   onStartConversation,
+  onOpenKnowledge,
   canResumeDraft,
   preparePresentation,
 }: {
   preparePresentation?: () => Promise<() => void>;
   canResumeDraft?: (projectId: string) => boolean;
+  onOpenKnowledge?(id: string): void;
   onStartConversation?: (project: import("@cwb/runtime-core").Project) => void;
   devices: DevicesClient;
   workspace: DeviceWorkspace;
@@ -130,7 +132,7 @@ export function RemoteProjects({
         onStartConversation(project);
         return;
       }
-      client.startConversation(project, agentId ?? workspace.snapshot.agents[0]?.id ?? "");
+      client.startConversation(project, project.defaultAgentId ?? agentId ?? workspace.snapshot.agents[0]?.id ?? "");
       setMode("conversation");
     } else setMode(requested.projectId ? "page" : "list");
   }, [active, requested, state.projects, client, agentId, workspace.snapshot.agents]);
@@ -255,6 +257,7 @@ export function RemoteProjects({
             <ProjectEditor
               client={client}
               draftKey={draftKey}
+              agents={workspace.snapshot.agents}
               bridge={pickerBridge}
               ready={ready}
               deviceLabel={deviceLabel}
@@ -283,6 +286,21 @@ export function RemoteProjects({
               client={client}
               project={project}
               agents={workspace.snapshot.agents}
+              knowledge={
+                onOpenKnowledge
+                  ? {
+                      read: (offset) =>
+                        devices.bridge.remoteKnowledgeList({
+                          ...workspace.target,
+                          scope: "project",
+                          scopeId: project.id,
+                          offset,
+                          limit: 20,
+                        }),
+                      open: onOpenKnowledge,
+                    }
+                  : undefined
+              }
               pending={workspace.snapshot.pending}
               executions={workspace.snapshot.executions}
               takeovers={workspace.snapshot.browserTakeoverRequests}
@@ -302,7 +320,10 @@ export function RemoteProjects({
                   onStartConversation(project);
                   return;
                 }
-                client.startConversation(project, agentId ?? workspace.snapshot.agents[0]?.id ?? "");
+                client.startConversation(
+                  project,
+                  project.defaultAgentId ?? agentId ?? workspace.snapshot.agents[0]?.id ?? "",
+                );
                 setMode("conversation");
               }}
               onConversation={onConversation}

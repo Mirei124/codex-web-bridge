@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/web/src/workbench/layout`, `apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
+> 对应代码：`apps/web/src/workbench/features/projects`, `apps/server/src/runtime/projects`, `packages/runtime-core/src/project-contracts.ts`, `apps/web/src/workbench/layout`, `apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
 >
 > 历史记录：[project-workspace.md](../archive/implementation/project-workspace.md)
 
@@ -11,6 +11,8 @@
 项目的默认目录用于之后创建的会话，修改默认值不会迁移已有任务。归档项目只改变常用列表。文件预览、路径选择、差异与提交历史按会话实际设备和目录读取。
 
 项目行菜单以点击的项目为目标。创建会话使用该项目的目录，即使当前选中的是其他项目。重命名复用项目编辑表单。
+
+项目可预选同设备的 Agent。创建或更新项目时，`defaultAgentId` 只接受本设备未归档的 Agent。更新时省略表示保留，传 `null` 清除默认值。旧项目不需要迁移，未传此字段的请求沿用原来的回执校验方式。新会话仍提交明确的 `agentId`，修改项目不会重新绑定已有会话。项目关联文档按[知识库固定范围](knowledge-base.md)查询，不按目录猜测。
 
 会话布局由 [conversation-dock.ts](../../../apps/web/src/workbench/layout/conversation-dock.ts) 管理。文件、Git、历史和活动优先复用同一窗口的工作区分栏，首次打开时在会话右侧创建分栏。拖动分隔线只改变显示宽度。
 

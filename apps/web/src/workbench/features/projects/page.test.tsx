@@ -333,3 +333,53 @@ it("opens an archived project via an old create link without creating a new draf
   expect(screen.queryByRole("textbox", { name: "第一条消息" })).not.toBeInTheDocument();
   expect(bridge.startConversation).not.toHaveBeenCalled();
 });
+
+it("uses the project default for new drafts and keeps the explicit choice when returning", async () => {
+  const configured = { ...p, defaultAgentId: "b" };
+  const f = makeBridge({ ...emptySnapshot(), projects: [configured], agents: [a, b] });
+  render(<Workbench bridge={f.bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: p.name }));
+  fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
+  const agentPicker = await screen.findByText("Agent · Beta Agent");
+  fireEvent.click(agentPicker);
+  const field = screen.getByRole("combobox", { name: "Agent" });
+  expect(field).toHaveValue("b");
+  fireEvent.change(field, { target: { value: "a" } });
+  expect(field).toHaveValue("a");
+  expect(f.bridge.startConversation).not.toHaveBeenCalled();
+});
+
+it("keeps an unavailable project default visible and waits for explicit Agent choice", async () => {
+  const configured = { ...p, defaultAgentId: "foreign" };
+  const f = makeBridge({ ...emptySnapshot(), projects: [configured], agents: [a] });
+  render(<Workbench bridge={f.bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: p.name }));
+  fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
+  expect(await screen.findByText("原 Agent 在此设备不可用，请重新选择。")).toBeVisible();
+  expect(f.bridge.agentEngineConfiguration).not.toHaveBeenCalledWith("foreign");
+  expect(f.bridge.startConversation).not.toHaveBeenCalled();
+});
+
+it("opens a project’s fixed document through the actual Dashboard project tab", async () => {
+  const f = makeBridge({ ...emptySnapshot(), projects: [p], agents: [a] });
+  const doc = { id: "project-doc", title: "项目配置说明", path: "/knowledge/project-doc.md", hash: "a".repeat(64) };
+  f.bridge.knowledgeList.mockImplementation(async (input) => ({
+    root: "/knowledge",
+    query: "",
+    total: 1,
+    matched: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+    diagnostics: [],
+    documents: input?.scope === "project" && input.scopeId === p.id ? [{ ...doc, excerpt: "项目正文" }] : [],
+  }));
+  f.bridge.knowledgeDocument.mockResolvedValue({ ...doc, text: "# 项目配置说明\n\n项目正文" });
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: p.name }));
+  fireEvent.click(await screen.findByText("关联知识库"));
+  fireEvent.click(await screen.findByRole("button", { name: doc.title }));
+  await waitFor(() => expect(f.bridge.knowledgeDocument).toHaveBeenCalledWith(doc.id));
+  expect(await screen.findByRole("tab", { name: doc.title })).toBeInTheDocument();
+  expect(window.location.hash).toContain("documentId=project-doc");
+});

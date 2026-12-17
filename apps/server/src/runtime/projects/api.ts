@@ -38,15 +38,30 @@ export function registerProjectApi(app: FastifyInstance, service: ProjectService
   app.post<{ Body: CreateProjectInput }>(
     "/projects",
     {
-      preValidation: rejectExtraFields(["requestId", "id", "name", "cwd", "group"]),
-      schema: { body: object({ requestId: id, id, name, cwd, group: name }, ["requestId", "id", "name", "cwd"]) },
+      preValidation: rejectExtraFields(["requestId", "id", "name", "cwd", "group", "defaultAgentId"]),
+      schema: {
+        body: object({ requestId: id, id, name, cwd, group: name, defaultAgentId: id }, [
+          "requestId",
+          "id",
+          "name",
+          "cwd",
+        ]),
+      },
     },
     async (request, reply) => reply.code(201).send(await service.create(request.body)),
   );
   app.post<{ Params: { id: string }; Body: UpdateProjectInput }>(
     "/projects/:id",
     {
-      preValidation: rejectExtraFields(["requestId", "expectedRevision", "name", "cwd", "group", "archived"]),
+      preValidation: rejectExtraFields([
+        "requestId",
+        "expectedRevision",
+        "name",
+        "cwd",
+        "group",
+        "archived",
+        "defaultAgentId",
+      ]),
       schema: {
         params: object({ id }, ["id"]),
         body: object(
@@ -55,6 +70,7 @@ export function registerProjectApi(app: FastifyInstance, service: ProjectService
             expectedRevision: { type: "integer", minimum: 1 },
             name,
             cwd,
+            defaultAgentId: { anyOf: [id, { type: "null" }] },
             group: { anyOf: [name, { type: "null" }] },
             archived: { type: "boolean" },
           },

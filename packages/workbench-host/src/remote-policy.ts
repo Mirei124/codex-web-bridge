@@ -363,16 +363,24 @@ export function remoteProjectMutationInput<K extends keyof ProjectMutationInputs
     return result;
   };
   if (kind === "create") {
-    const project = object(input.project, ["id", "name", "group", "selectionId"]);
+    const project = object(input.project, ["id", "name", "group", "selectionId", "defaultAgentId"]);
     result.project = {
       id: executionId(project.id),
       name: label(project.name),
       selectionId: uuid(project.selectionId),
       ...(project.group === undefined ? {} : { group: label(project.group) }),
+      ...(project.defaultAgentId === undefined ? {} : { defaultAgentId: executionId(project.defaultAgentId) }),
     };
   } else {
     result.projectId = executionId(input.projectId);
-    const patch = object(input.patch, ["expectedRevision", "name", "group", "archived", "selectionId"]);
+    const patch = object(input.patch, [
+      "expectedRevision",
+      "name",
+      "group",
+      "archived",
+      "selectionId",
+      "defaultAgentId",
+    ]);
     if (
       !Number.isSafeInteger(patch.expectedRevision) ||
       (patch.expectedRevision as number) < 1 ||
@@ -386,6 +394,9 @@ export function remoteProjectMutationInput<K extends keyof ProjectMutationInputs
       ...(patch.group === undefined ? {} : { group: patch.group === null ? null : label(patch.group) }),
       ...(patch.selectionId === undefined ? {} : { selectionId: uuid(patch.selectionId) }),
       ...(patch.archived === undefined ? {} : { archived: patch.archived }),
+      ...(patch.defaultAgentId === undefined
+        ? {}
+        : { defaultAgentId: patch.defaultAgentId === null ? null : executionId(patch.defaultAgentId) }),
     };
   }
   return result as unknown as ProjectMutationInputs[K];

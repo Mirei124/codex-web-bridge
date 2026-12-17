@@ -22,6 +22,7 @@ export interface ProjectDraft {
   nameEdited?: boolean;
   group: string;
   cwd: string;
+  defaultAgentId?: string;
   base?: Project;
   latest?: Project;
   pending?: Mutation;
@@ -144,7 +145,8 @@ export class ProjectClient {
         old.base.revision < project.revision &&
         old.name === old.base.name &&
         old.cwd === old.base.cwd &&
-        old.group === (old.base.group ?? ""))
+        old.group === (old.base.group ?? "") &&
+        old.defaultAgentId === old.base.defaultAgentId)
     )
       this.put(this.fromProject(project));
     return key;
@@ -156,11 +158,12 @@ export class ProjectClient {
       name: project.name,
       group: project.group ?? "",
       cwd: project.cwd,
+      defaultAgentId: project.defaultAgentId,
       base: project,
       busy: false,
     };
   }
-  edit(key: string, patch: Partial<Pick<ProjectDraft, "name" | "group" | "cwd">>) {
+  edit(key: string, patch: Partial<Pick<ProjectDraft, "name" | "group" | "cwd" | "defaultAgentId">>) {
     const draft = this.state.drafts.get(key);
     if (!draft || draft.busy || draft.pending) return;
     const defaultName =
@@ -217,6 +220,9 @@ export class ProjectClient {
             name: draft.name.trim(),
             group: draft.group.trim() || null,
             ...(draft.cwd !== draft.base.cwd ? { cwd: draft.cwd } : {}),
+            ...(draft.defaultAgentId !== draft.base.defaultAgentId
+              ? { defaultAgentId: draft.defaultAgentId ?? null }
+              : {}),
           },
         }
       : {
@@ -227,6 +233,7 @@ export class ProjectClient {
             name: draft.name.trim(),
             cwd: draft.cwd,
             ...(draft.group.trim() ? { group: draft.group.trim() } : {}),
+            ...(draft.defaultAgentId ? { defaultAgentId: draft.defaultAgentId } : {}),
           },
         };
     this.put({ ...draft, pending: mutation, busy: true, error: undefined, notice: undefined });

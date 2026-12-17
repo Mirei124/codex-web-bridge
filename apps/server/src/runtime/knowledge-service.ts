@@ -37,7 +37,15 @@ export class KnowledgeService {
     );
     this.recover();
   }
-  async list(query = "", offset = 0, limit = 50, folder?: string, conversationId?: string): Promise<KnowledgeList> {
+  async list(
+    query = "",
+    offset = 0,
+    limit = 50,
+    folder?: string,
+    conversationId?: string,
+    scope?: KnowledgePinSource,
+    scopeId?: string,
+  ): Promise<KnowledgeList> {
     if (
       query.length > 200 ||
       (conversationId !== undefined && (folder !== undefined || !/^[A-Za-z0-9_-]{1,100}$/.test(conversationId))) ||
@@ -49,6 +57,32 @@ export class KnowledgeService {
       limit > 100
     )
       throw new RuntimeServiceError("Invalid knowledge search bounds", 400);
+    if (scope !== undefined || scopeId !== undefined) {
+      if (folder !== undefined || conversationId !== undefined)
+        throw new RuntimeServiceError("固定范围不可与文件夹或会话同时筛选。", 400);
+      const store = this.options.store;
+      if (
+        !(scope === "global" && scopeId === undefined) &&
+        !(scope === "project" && scopeId && store.projects.get(scopeId)) &&
+        !(scope === "agent" && scopeId && store.agents().some(({ id }) => id === scopeId))
+      )
+        throw new RuntimeServiceError("所选固定范围不属于此设备。", 400);
+      const matching = new Map<string, KnowledgePinSource[]>();
+      for (const [id, pins] of store.knowledgePins()) {
+        if (
+          (scope === "global" && pins.global) ||
+          (scope === "project" && pins.projectIds.includes(scopeId!)) ||
+          (scope === "agent" && pins.agentIds.includes(scopeId!))
+        )
+          matching.set(id, [scope!]);
+      }
+      this.recover();
+      try {
+        return await this.files.listPinned(query, offset, limit, matching);
+      } catch (error) {
+        throw this.fileError(error);
+      }
+    }
     this.recover();
     this.history.scanKnown();
     if (conversationId !== undefined) return this.conversationDocuments(conversationId, query, offset, limit);

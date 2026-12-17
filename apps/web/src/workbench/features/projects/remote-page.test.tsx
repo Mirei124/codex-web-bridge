@@ -231,3 +231,41 @@ it("does not call an unresolved or failed project catalog empty", async () => {
   await screen.findByText("此设备尚无项目。");
   expect(screen.queryByText("尚未读取此设备项目。")).not.toBeInTheDocument();
 });
+
+it("reads fixed documents from the selected Worker and opens that device's document target", async () => {
+  const f = fixture();
+  const open = vi.fn();
+  const doc = {
+    id: "worker-note",
+    title: "远端项目文档",
+    hash: "a".repeat(64),
+    path: "/knowledge/worker-note.md",
+    excerpt: "正文",
+  };
+  f.bridge.remoteKnowledgeList.mockResolvedValue({
+    root: "/knowledge",
+    query: "",
+    total: 1,
+    matched: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+    documents: [doc],
+    diagnostics: [],
+  });
+  render(<RemoteProjects {...f.props} onOpenKnowledge={open} />);
+  await fillProject();
+  fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
+  await screen.findByRole("heading", { name: "远端开发" });
+  fireEvent.click(screen.getByText("关联知识库"));
+  fireEvent.click(await screen.findByRole("button", { name: doc.title }));
+  expect(open).toHaveBeenCalledWith(doc.id);
+  expect(f.bridge.remoteKnowledgeList).toHaveBeenCalledWith({
+    ...target,
+    scope: "project",
+    scopeId: f.bridge.createRemoteProject.mock.calls[0]![0].project.id,
+    offset: 0,
+    limit: 20,
+  });
+  expect(f.bridge.knowledgeList).not.toHaveBeenCalled();
+});

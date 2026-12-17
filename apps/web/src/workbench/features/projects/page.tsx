@@ -8,7 +8,7 @@ import type { BrowserTakeoverRequest, StoredExecution, StoredPendingRequest } fr
 import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { Agent, Conversation, Project } from "@cwb/runtime-core";
+import type { Agent, Conversation, KnowledgeList, Project } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -24,6 +24,7 @@ export function ProjectEditor({
   deviceLabel = "主 Server ",
   headingLevel = 1,
   idPrefix = "project",
+  agents = [],
 }: {
   client: ProjectClient;
   draftKey: string;
@@ -34,6 +35,7 @@ export function ProjectEditor({
   deviceLabel?: string;
   headingLevel?: 1 | 2;
   idPrefix?: string;
+  agents?: readonly Agent[];
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     draft = state.drafts.get(draftKey);
@@ -70,7 +72,8 @@ export function ProjectEditor({
       !current.busy &&
       current.name === project.name &&
       current.cwd === project.cwd &&
-      current.group === (project.group ?? "")
+      current.group === (project.group ?? "") &&
+      current.defaultAgentId === project.defaultAgentId
     )
       onSaved(project);
   };
@@ -142,6 +145,28 @@ export function ProjectEditor({
             onChange={(event) => client.edit(draftKey, { name: event.target.value })}
           />
         </div>
+        <label className="field">
+          默认 Agent（可选）
+          <select
+            disabled={fieldsBlocked}
+            value={draft.defaultAgentId ?? ""}
+            onChange={(event) => client.edit(draftKey, { defaultAgentId: event.currentTarget.value || undefined })}
+          >
+            <option value="">不指定</option>
+            {draft.defaultAgentId && !agents.some((agent) => agent.id === draft.defaultAgentId && !agent.archived) && (
+              <option value={draft.defaultAgentId} disabled>
+                原默认 Agent 不可用，请重新选择
+              </option>
+            )}
+            {agents
+              .filter((agent) => !agent.archived)
+              .map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.name ?? agent.id}
+                </option>
+              ))}
+          </select>
+        </label>
         <div className="field">
           <Label htmlFor={fieldId("group")}>分组（可选）</Label>
           <Input
@@ -222,6 +247,7 @@ export function ProjectPage({
   takeovers = [],
   onConversation,
   deviceLabel = "本机",
+  knowledge,
   headingLevel = 1,
 }: {
   client: ProjectClient;
@@ -237,6 +263,7 @@ export function ProjectPage({
   takeovers?: readonly BrowserTakeoverRequest[];
   onConversation: (conversation: Conversation) => void;
   deviceLabel?: string;
+  knowledge?: { read(offset: number): Promise<KnowledgeList>; open(id: string): void };
   headingLevel?: 1 | 2;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
@@ -266,6 +293,15 @@ export function ProjectPage({
       </header>
       <div className="project-overview">
         <p className="project-directory">{project.cwd}</p>
+        <p>
+          默认 Agent：
+          {project.defaultAgentId
+            ? (agents.find((agent) => agent.id === project.defaultAgentId && !agent.archived)?.name ??
+              agents.find((agent) => agent.id === project.defaultAgentId && !agent.archived)?.id ??
+              "不可用，请重新选择")
+            : "未指定"}
+        </p>
+        {knowledge && ready && <ProjectKnowledge key={project.id} {...knowledge} />}
         <p className="field-hint">新会话默认使用此目录，已有会话保持各自的工作目录。</p>
         <div className="form-actions">
           {(!project.archived || canResumeDraft) && (
@@ -495,6 +531,73 @@ export function ProjectConversationForm({
 }
 
 /** Production entry; the underlying view remains independently testable. */
+function ProjectKnowledge({ read, open }: { read(offset: number): Promise<KnowledgeList>; open(id: string): void }) {
+  const [listing, setListing] = useState<KnowledgeList>();
+  const [openList, setOpenList] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [error, setError] = useState(false);
+  const reader = useRef(read);
+  reader.current = read;
+  useEffect(() => {
+    if (!openList) return;
+    let current = true;
+    setError(false);
+    setListing(undefined);
+    void reader.current(offset).then(
+      (value) => {
+        if (current) setListing(value);
+      },
+      () => {
+        if (current) setError(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [openList, offset]);
+  return (
+    <details onToggle={(event) => setOpenList(event.currentTarget.open)}>
+      <summary>关联知识库</summary>
+      {error ? (
+        <p role="alert">无法读取项目固定的文档。</p>
+      ) : !listing ? (
+        <p role="status">正在读取关联文档…</p>
+      ) : !listing.documents.length ? (
+        <p>此项目暂无固定文档。</p>
+      ) : (
+        <ul>
+          {listing.documents.map((doc) => (
+            <li key={doc.id}>
+              <Button type="button" variant="ghost" onClick={() => open(doc.id)}>
+                {doc.title}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(offset > 0 || listing?.hasMore) && (
+        <div className="form-actions">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={offset === 0}
+            onClick={() => setOffset((value) => value - 20)}
+          >
+            上一页
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!listing?.hasMore}
+            onClick={() => setOffset((value) => value + 20)}
+          >
+            下一页
+          </Button>
+        </div>
+      )}
+    </details>
+  );
+}
 export function ConnectedProjectEditor(props: Omit<import("react").ComponentProps<typeof ProjectEditor>, "client">) {
   const { projectClient } = useWorkbenchClients();
   return <ProjectEditor {...props} client={projectClient} />;

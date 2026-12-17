@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
+> 对应代码：`apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
 >
 > 历史记录：[desktop-runtime.md](../archive/implementation/desktop-runtime.md)
 
@@ -17,7 +17,7 @@
 
 主题通过客户端本地的 `cwb-workbench-theme` 保存，支持 `light`、`dark` 和 `system`。跟随系统时监听颜色偏好变化。独立窗口使用自己的文档根元素及弹层容器。
 
-`cwb-workbench-appearance` 在客户端保存界面缩放和聊天字号。外观随窗口上下文更新，不能通过修改这些值给原生视图授予输入权限。主窗口关闭动作在桌面数据目录的 `window-close-v1` 保存，默认最小化，也可进入正常退出流程。登录启动开关只在已打包的 macOS 发行版提供。
+`cwb-workbench-appearance` 在客户端保存界面缩放和聊天字号。FlexLayout 按视口像素计算分栏，主窗口在测量层抵消外层缩放，标签和正文再按客户端偏好缩放一次。独立窗口直接缩放内容和控件。外观随窗口上下文更新，不能通过修改这些值给原生视图授予输入权限。主窗口关闭动作在桌面数据目录的 `window-close-v1` 保存，默认最小化，也可进入正常退出流程。登录启动开关只在已打包的 macOS 发行版提供。
 
 读取与修改桌面设置的 IPC 仅供 Electron，Dashboard 不得转发。打开目录使用本机应用数据目录，打开项目主页使用主进程固定的地址，渲染层不能指定任意路径或链接。
 

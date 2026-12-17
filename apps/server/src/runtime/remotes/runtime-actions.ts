@@ -114,14 +114,14 @@ export function nativeAction(
     }
     case "createProject": {
       const outer = object(input, ["project"]),
-        value = object(outer.project, ["id", "name", "group", "selectionId"]);
+        value = object(outer.project, ["id", "name", "group", "selectionId", "defaultAgentId"]);
       if (!uuid(value.selectionId)) throw new RemoteError("请先选择远端项目目录。", 400);
       const { selectionId, ...rest } = value;
       return { path: "/projects", body: { ...rest, cwd: selectedPath?.(selectionId) }, target: needId(value.id) };
     }
     case "updateProject": {
       const outer = object(input, ["patch"]),
-        value = object(outer.patch, ["expectedRevision", "name", "group", "archived", "selectionId"]);
+        value = object(outer.patch, ["expectedRevision", "name", "group", "archived", "selectionId", "defaultAgentId"]);
       if (!Number.isSafeInteger(value.expectedRevision) || (value.expectedRevision as number) < 1)
         throw new RemoteError("项目版本无效。", 400);
       if (value.selectionId !== undefined && !uuid(value.selectionId))

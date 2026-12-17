@@ -4,6 +4,7 @@ export interface Project {
   readonly name: string;
   readonly cwd: string;
   readonly group?: string;
+  readonly defaultAgentId?: string;
   readonly archived: boolean;
   readonly revision: number;
 }
@@ -13,6 +14,7 @@ export interface CreateProjectInput {
   readonly name: string;
   readonly cwd: string;
   readonly group?: string;
+  readonly defaultAgentId?: string;
 }
 export interface UpdateProjectInput {
   readonly requestId: string;
@@ -20,6 +22,7 @@ export interface UpdateProjectInput {
   readonly name?: string;
   readonly cwd?: string;
   readonly group?: string | null;
+  readonly defaultAgentId?: string | null;
   readonly archived?: boolean;
 }
 /** An applied receipt is a historical result, not the latest project revision. */

@@ -103,7 +103,7 @@
 
 .flexlayout__floating_window_content .conversation-dock {
   position: absolute;
-  inset: 32px 0 0;
+  inset: calc(36px * var(--workbench-scale, 1)) 0 0;
 }
 
 .conversation-dock {
@@ -184,4 +184,21 @@
 }
 .dock-popout-navigation summary {
   cursor: pointer;
+}
+
+/* FlexLayout positions its panes using viewport pixels. Cancel the main shell's
+   inherited zoom at each measured layout, then scale the controls and contents. */
+.workbench .workspace-dock-grid .flexlayout__layout {
+  zoom: calc(1 / var(--workbench-scale, 1));
+}
+.workbench .workspace-dock-grid .flexlayout__tab_button,
+.workbench .workspace-dock-grid .flexlayout__tab_toolbar,
+.workbench .workspace-dock-grid .flexlayout__tab_moveable,
+.workbench-popout .dock-popout-header,
+.workbench-popout .flexlayout__tab_button,
+.workbench-popout .flexlayout__tab_toolbar,
+.workbench-popout .flexlayout__tab_moveable,
+.workbench-popout body > [role="dialog"],
+.workbench-popout body > [data-radix-popper-content-wrapper] > * {
+  zoom: var(--workbench-scale, 1);
 }

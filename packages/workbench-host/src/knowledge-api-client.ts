@@ -7,7 +7,7 @@ export abstract class KnowledgeApiClient extends ConversationOptionsApiClient {
     input: Parameters<DesktopBridge["remoteKnowledgeList"]>[0],
   ): ReturnType<DesktopBridge["remoteKnowledgeList"]> {
     const query = new URLSearchParams({ instanceId: input.instanceId });
-    for (const key of ["query", "offset", "limit", "folder", "conversationId"] as const)
+    for (const key of ["query", "offset", "limit", "folder", "conversationId", "scope", "scopeId"] as const)
       if (input[key] !== undefined) query.set(key, String(input[key]));
     return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/knowledge/documents?${query}`);
   }
@@ -56,6 +56,8 @@ export abstract class KnowledgeApiClient extends ConversationOptionsApiClient {
   }
   knowledgeList(input: Parameters<DesktopBridge["knowledgeList"]>[0] = {}): ReturnType<DesktopBridge["knowledgeList"]> {
     const query = new URLSearchParams();
+    if (input?.scope !== undefined) query.set("scope", input.scope);
+    if (input?.scopeId !== undefined) query.set("scopeId", input.scopeId);
     if (input?.folder !== undefined) query.set("folder", input.folder);
     if (input?.conversationId !== undefined) query.set("conversationId", input.conversationId);
     if (input?.query !== undefined) query.set("query", input.query);

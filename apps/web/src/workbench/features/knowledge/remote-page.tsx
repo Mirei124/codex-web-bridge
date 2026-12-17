@@ -1,9 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Button } from "../../components/ui/button";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { KnowledgePage, type KnowledgeReferenceTargets } from "../knowledge-page";
 import { RemoteKnowledgeAdapter } from "./remote";
 export function RemoteKnowledge({
+  documentId,
   devices,
   workspace,
   connected,
@@ -14,6 +15,7 @@ export function RemoteKnowledge({
   onClose,
   referenceTargets,
 }: {
+  documentId?: string;
   devices: DevicesClient;
   workspace: DeviceWorkspace;
   connected: boolean;
@@ -29,6 +31,10 @@ export function RemoteKnowledge({
     [devices, workspace.target.hostId, workspace.target.instanceId],
   );
   adapter.connection(connected, generation);
+  useEffect(() => {
+    if (active && ready && documentId && adapter.knowledge.getState().selectedId !== documentId)
+      adapter.knowledge.select(documentId);
+  }, [active, documentId, ready, adapter]);
   return active ? (
     <section className="remote-library-panel" aria-label={`${deviceLabel}的知识库`}>
       <Button type="button" variant="ghost" onClick={onClose}>

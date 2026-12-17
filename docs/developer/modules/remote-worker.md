@@ -16,6 +16,8 @@
 
 所有写操作都要明确目标设备；收到响应前失联须保留请求身份，重连后核对。移除登记、停止远端进程、远端离线是不同事件。项目选择已登记设备上的目录。浏览器人工接管留在宿主机器。
 
+项目的默认 Agent 和知识库的固定范围都以 Worker 的设备内标识为准。项目创建和更新仍使用远端目录选择结果。主服务检查按范围返回的文档来源，发现不匹配时报告设备版本问题，不把未筛选的结果当作项目文档。
+
 ## 接口与验证
 
 主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/remotes/service.ts)、[api.ts](../../../apps/server/src/runtime/remotes/api.ts)。路由包括 `/remote-hosts`、`/remote-hosts/direct`、`/remote-hosts/:id/stop-preview`、`/remote-hosts/:id/registration`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。

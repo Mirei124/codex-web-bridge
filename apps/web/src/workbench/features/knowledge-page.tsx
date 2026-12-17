@@ -42,7 +42,9 @@ export function KnowledgePage({
     Subheading = headingLevel === 1 ? "h2" : "h3";
   const queryId = useId();
   const [trash, showTrash] = useState(false);
+  const [expandedDocument, expandDocument] = useState<string>();
   const state = useSyncExternalStore(client.subscribe, client.getState);
+  const expanded = expandedDocument !== undefined && expandedDocument === state.selectedId;
   useEffect(() => {
     if (!ready) return;
     const stop = client.start();
@@ -66,13 +68,14 @@ export function KnowledgePage({
   const pendingDrafts = [...state.drafts.values()].filter(
     (item) =>
       !state.query &&
+      !state.scope &&
       knowledgeFolder(item.id) === state.folder &&
       !item.base &&
       !state.listing?.documents.some((document) => document.id === item.id),
   );
   return (
-    <section className="knowledge-page">
-      <header className="workspace-header">
+    <section className={`knowledge-page${expanded ? " knowledge-page-expanded" : ""}`}>
+      <header className="workspace-header" hidden={expanded}>
         <div>
           <Heading>{deviceLabel ? `${deviceLabel}的知识库` : "知识库"}</Heading>
           <p>{deviceLabel ? "此设备独立保存的Markdown文档，不自动同步。" : "当前执行设备的全局知识库"}</p>
@@ -93,9 +96,9 @@ export function KnowledgePage({
           </Button>
         </div>
       </header>
-      {trash && <KnowledgeHistoryPanel client={client} ready={ready} close={() => showTrash(false)} />}
+      {trash && !expanded && <KnowledgeHistoryPanel client={client} ready={ready} close={() => showTrash(false)} />}
       <div className="knowledge-layout">
-        <aside className="knowledge-library" aria-label="知识库文档列表">
+        <aside className="knowledge-library" aria-label="知识库文档列表" hidden={expanded}>
           <search>
             <form
               className="knowledge-search"
@@ -133,7 +136,47 @@ export function KnowledgePage({
             </form>
           </search>
           <p className="field-hint">字面匹配标题和正文，忽略英文大小写。</p>
-          {!state.query && (
+          <nav className="knowledge-scope-filter" aria-label="知识库固定范围">
+            <Button
+              type="button"
+              size="sm"
+              variant={!state.scope ? "secondary" : "ghost"}
+              onClick={() => client.openScope()}
+            >
+              全部文档
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={state.scope?.scope === "global" ? "secondary" : "ghost"}
+              onClick={() => client.openScope({ scope: "global" })}
+            >
+              全局
+            </Button>
+            {pinTargets &&
+              (["project", "agent"] as const).map((scope) => (
+                <details key={scope}>
+                  <summary>{scope === "project" ? "项目" : "Agent"}</summary>
+                  <ul>
+                    {(scope === "project" ? pinTargets.projects : pinTargets.agents).map((value) => (
+                      <li key={value.id}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={
+                            state.scope?.scope === scope && state.scope.scopeId === value.id ? "secondary" : "ghost"
+                          }
+                          onClick={() => client.openScope({ scope, scopeId: value.id })}
+                        >
+                          {value.name ?? value.id}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ))}
+          </nav>
+          {!state.query && !state.scope && (
             <KnowledgeFolders
               folders={state.listing?.folders ?? []}
               folder={state.folder}
@@ -264,6 +307,8 @@ export function KnowledgePage({
               client={client}
               pinTargets={pinTargets}
               draft={draft}
+              expanded={expanded}
+              onExpand={(value) => expandDocument(value ? draft.id : undefined)}
               ready={ready}
               headingLevel={headingLevel === 1 ? 2 : 3}
               loading={state.loadingDocument}
@@ -323,6 +368,8 @@ function KnowledgeFolders({
 function KnowledgeEditor({
   client,
   draft,
+  expanded,
+  onExpand,
   ready,
   loading,
   match,
@@ -334,6 +381,8 @@ function KnowledgeEditor({
   client: KnowledgeClient;
   headingLevel?: 2 | 3;
   draft: KnowledgeDraft;
+  expanded: boolean;
+  onExpand(value: boolean): void;
   ready: boolean;
   loading: boolean;
   match?: { query: string };
@@ -348,6 +397,7 @@ function KnowledgeEditor({
   const latestId = useId();
   const [choosingReference, chooseReference] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const editing = draft.mode === "edit" || draft.mode === "split";
   const known = draft.latest ?? draft.base;
   const preview = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -363,7 +413,15 @@ function KnowledgeEditor({
     target?.scrollIntoView?.({ block: "center" });
   }, [match, loading, draft.mode, draft.base?.title, draft.latest?.title, selectedLine]);
   return (
-    <section className="knowledge-editor">
+    <section
+      className="knowledge-editor"
+      onKeyDown={(event) => {
+        if (expanded && event.key === "Escape" && !event.defaultPrevented) {
+          event.preventDefault();
+          onExpand(false);
+        }
+      }}
+    >
       <header className="knowledge-editor-header">
         <div>
           <Heading tabIndex={-1} ref={heading}>
@@ -398,6 +456,19 @@ function KnowledgeEditor({
           >
             编辑
           </Button>
+          <Button
+            type="button"
+            variant={draft.mode === "split" ? "secondary" : "ghost"}
+            aria-pressed={draft.mode === "split"}
+            onClick={() => client.mode("split")}
+          >
+            左右分屏
+          </Button>
+          {(draft.mode !== "read" || expanded) && (
+            <Button type="button" variant="ghost" aria-pressed={expanded} onClick={() => onExpand(!expanded)}>
+              {expanded ? "退出全屏" : "全屏编辑"}
+            </Button>
+          )}
         </div>
       </header>
       {known?.historyKey && known.version && (
@@ -490,7 +561,7 @@ function KnowledgeEditor({
           </Button>
         </div>
       )}
-      {draft.latest && draft.mode !== "edit" && (
+      {draft.latest && !editing && (
         <div className="knowledge-conflict">
           <p role="status">文件已变化，草稿已保留。请比较后选择保存基线。</p>
           <Label htmlFor={latestId}>文件中的最新内容</Label>
@@ -505,7 +576,7 @@ function KnowledgeEditor({
           </div>
         </div>
       )}
-      {draft.mode !== "edit" ? (
+      {!editing ? (
         <div ref={preview} className="knowledge-preview" role="region" aria-label="文档预览">
           <MarkdownContent text={text} headingOffset={headingLevel - 1} links={false} selectedLine={selectedLine} />
         </div>
@@ -519,7 +590,11 @@ function KnowledgeEditor({
           }}
         >
           {draft.latest && <p role="status">文件已变化。可以核对磁盘内容并编辑左侧草稿。</p>}
-          <div className={draft.latest ? "knowledge-compare" : undefined}>
+          <div
+            className={
+              draft.latest ? "knowledge-compare" : draft.mode === "split" ? "knowledge-editor-split" : undefined
+            }
+          >
             <div>
               <Label htmlFor={markdownId}>Markdown 内容</Label>
               <Textarea
@@ -532,6 +607,11 @@ function KnowledgeEditor({
                 aria-describedby={`${markdownId}-hint`}
               />
             </div>
+            {!draft.latest && draft.mode === "split" && (
+              <div className="knowledge-preview" role="region" aria-label="文档预览">
+                <MarkdownContent text={draft.text} headingOffset={headingLevel - 1} links={false} />
+              </div>
+            )}
             {draft.latest && (
               <div>
                 <Label htmlFor={latestId}>文件中的最新内容</Label>

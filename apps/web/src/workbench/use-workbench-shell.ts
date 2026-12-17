@@ -104,7 +104,11 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     ("agentId" in route ? route.agentId : undefined) ??
     defaultAgent?.id ??
     snapshot?.agents[0]?.id;
-  const { agentBinding, configurationChanged } = useAgentBinding(bridge, ready, selectedAgent);
+  const { agentBinding, configurationChanged } = useAgentBinding(
+    bridge,
+    ready,
+    snapshot?.agents.find(({ id }) => id === selectedAgent)?.id,
+  );
   const selectedProject =
     conversation?.projectId ?? directoryDraft?.projectId ?? ("projectId" in route ? route.projectId : undefined);
   const selectedGroup = route.kind === "groups" ? route.groupId : undefined;
@@ -220,9 +224,10 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
       return;
     }
     const retained = !currentProject && agent?.archived ? quickState.drafts.get(`private:${agent.id}`) : undefined;
-    const candidate = (
-      agent && (!agent.archived || (retained && !retained.receipt)) ? agent : (defaultAgent ?? firstAvailableAgent)
-    )?.id;
+    const candidate =
+      currentProject?.defaultAgentId ??
+      (agent && (!agent.archived || (retained && !retained.receipt)) ? agent : (defaultAgent ?? firstAvailableAgent))
+        ?.id;
     const key = currentProject ? `project:${currentProject.id}` : `private:${candidate ?? ""}`;
     quickClient.begin(key, candidate ?? "", defaults, currentProject);
     if (currentProject) navigate({ kind: "project-conversation", projectId: currentProject.id, agentId: candidate });
@@ -252,7 +257,11 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     if (quickDraftKey && primaryPreferences)
       quickClient.begin(
         quickDraftKey,
-        route.kind === "create-conversation" || route.kind === "project-conversation" ? (route.agentId ?? "") : "",
+        route.kind === "project-conversation"
+          ? (route.agentId ?? project?.defaultAgentId ?? "")
+          : route.kind === "create-conversation"
+            ? (route.agentId ?? "")
+            : "",
         primaryPreferences,
         route.kind === "project-conversation" ? project : undefined,
       );

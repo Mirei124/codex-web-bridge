@@ -28,6 +28,7 @@ const knownRejection = (error: unknown) =>
   typeof error.statusCode === "number" &&
   error.statusCode >= 400 &&
   error.statusCode < 500;
+export type KnowledgeScope = { scope: "global" } | { scope: "project" | "agent"; scopeId: string };
 export interface KnowledgeDraft {
   submitted?: { text: string; expectedHash?: string };
   id: string;
@@ -35,7 +36,7 @@ export interface KnowledgeDraft {
   pins?: KnowledgePins;
   text: string;
   latest?: KnowledgeDocument;
-  mode: "read" | "edit" | "preview";
+  mode: "read" | "edit" | "preview" | "split";
   saving: boolean;
   error?: string;
   notice?: string;
@@ -46,6 +47,7 @@ export interface KnowledgeState {
   searchDraft: string;
   offset: number;
   folder: string;
+  scope?: KnowledgeScope;
   match?: { id: string; query: string };
   selectedId?: string;
   drafts: ReadonlyMap<string, KnowledgeDraft>;
@@ -125,9 +127,15 @@ export class KnowledgeClient {
     this.set({ searchDraft: "" });
     this.search();
   }
+  openScope(scope?: KnowledgeScope) {
+    this.beforeSearch = undefined;
+    this.set({ scope, folder: "", query: "", searchDraft: "", offset: 0, match: undefined, listing: undefined });
+    this.selectFolderDocument(undefined);
+    void this.refreshList();
+  }
   openFolder(folder: string) {
     this.beforeSearch = undefined;
-    this.set({ folder, query: "", searchDraft: "", offset: 0, match: undefined, listing: undefined });
+    this.set({ folder, scope: undefined, query: "", searchDraft: "", offset: 0, match: undefined, listing: undefined });
     this.selectFolderDocument(
       knowledgeFolder(this.state.selectedId ?? "") === folder ? this.state.selectedId : undefined,
     );
@@ -319,10 +327,15 @@ export class KnowledgeClient {
   private async refreshList() {
     if (!this.active) return;
     const generation = ++this.listGeneration;
-    const { query, offset, folder } = this.state;
+    const { query, offset, folder, scope } = this.state;
     this.set({ loadingList: true });
     try {
-      const listing = await this.bridge.knowledgeList({ query, offset, limit: 20, ...(!query ? { folder } : {}) });
+      const listing = await this.bridge.knowledgeList({
+        query,
+        offset,
+        limit: 20,
+        ...(scope ?? (!query ? { folder } : {})),
+      });
       if (!this.active || generation !== this.listGeneration) return;
       this.set({ listing, loadingList: false, error: undefined });
       if (!query && !this.state.selectedId && listing.documents[0]) this.select(listing.documents[0].id);

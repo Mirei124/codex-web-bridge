@@ -331,3 +331,43 @@ it("moves only ordinary conversation membership through HTTP and keeps the runni
   });
   expect((await move({ expectedRevision: 0, projectId: null }, "group-only")).statusCode).toBe(409);
 });
+
+it("saves and clears device-local default Agents without rewriting historical receipts or conversations", async () => {
+  const f = await setup();
+  const post = (url: string, payload: object) => f.app.inject({ method: "POST", url, headers, payload });
+  const create = {
+    requestId: "default-create",
+    id: "default-project",
+    name: "Scoped",
+    cwd: f.cwd,
+    defaultAgentId: "a",
+  };
+  const result = await post("/projects", create);
+  expect(result.statusCode).toBe(201);
+  expect(result.json<ProjectMutation>().project.defaultAgentId).toBe("a");
+  f.service.createAgent({ id: "b", engine: "codex" });
+  f.service.createConversation({ id: "earlier", agentId: "a", cwd: f.cwd, projectId: create.id });
+  const patch = { requestId: "default-edit", expectedRevision: 1, defaultAgentId: "b" };
+  expect((await post("/projects/default-project", patch)).json<ProjectMutation>().project.defaultAgentId).toBe("b");
+  expect(f.store.conversations().find(({ id }) => id === "earlier")?.agentId).toBe("a");
+  expect(
+    (
+      await post("/projects/default-project", {
+        ...patch,
+        requestId: "foreign",
+        expectedRevision: 2,
+        defaultAgentId: "other-device",
+      })
+    ).statusCode,
+  ).toBe(409);
+  const cleared = await post("/projects/default-project", {
+    ...patch,
+    requestId: "clear",
+    expectedRevision: 2,
+    defaultAgentId: null,
+  });
+  expect(cleared.statusCode).toBe(200);
+  expect(cleared.json<ProjectMutation>().project).not.toHaveProperty("defaultAgentId");
+  expect((await post("/projects", create)).json()).toEqual(result.json());
+  expect((await post("/projects", { ...create, defaultAgentId: "b" })).statusCode).toBe(409);
+});
