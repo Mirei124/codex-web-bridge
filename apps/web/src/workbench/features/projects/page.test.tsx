@@ -299,7 +299,7 @@ it("moves a regular conversation through its own menu and shows independent stat
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "对话" }));
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(title) }));
-  fireEvent.keyDown(await screen.findByRole("button", { name: "项目归属" }), { key: "Enter" });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "会话更多操作" }), { key: "Enter" });
   expect(screen.queryByRole("menuitem", { name: /Other Project/ })).not.toBeInTheDocument();
   fireEvent.click(await screen.findByRole("menuitem", { name: "移入项目 · One Project" }));
   await waitFor(() =>
@@ -317,7 +317,7 @@ it("moves a regular conversation through its own menu and shows independent stat
   expect(row).toHaveTextContent("未读");
   expect(row).toHaveTextContent("待处理");
   fireEvent.click(row);
-  fireEvent.keyDown(await screen.findByRole("button", { name: "项目归属" }), { key: "Enter" });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "会话更多操作" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: "移出项目" }));
   await waitFor(() =>
     expect(f.bridge.moveConversationProject).toHaveBeenLastCalledWith({

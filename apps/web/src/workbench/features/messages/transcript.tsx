@@ -49,11 +49,11 @@ export function ConversationTranscript({
   agent?: Agent;
   shown: boolean;
   label: string;
-  tabId: string;
+  tabId?: string;
   executions: readonly StoredExecution[];
   traceItems?: readonly { item: RuntimeTraceItem }[];
   steering: readonly StoredSteering[];
-  quote(text: string): void;
+  quote?(text: string): void;
   onTrace?(key: string): void;
   readImage?: ReadConversationImage;
   previewAddresses?: PreviewAddressSource;
@@ -150,7 +150,7 @@ export function ConversationTranscript({
 
   if (!shown) return null;
   return (
-    <div className="conversation-message-panel" role="tabpanel" aria-labelledby={tabId}>
+    <div className="conversation-message-panel" role={tabId ? "tabpanel" : undefined} aria-labelledby={tabId}>
       <div
         className="message-scroll conversation-transcript"
         role="region"
@@ -187,7 +187,7 @@ export function ConversationTranscript({
               tools={toolRows.get(execution.id)}
               round={start + index}
               steering={steering}
-              quote={quote}
+              quote={quote ?? (() => {})}
               onTrace={onTrace}
               readImage={active ? readImage : undefined}
               previewAddresses={previewAddresses}

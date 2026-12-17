@@ -82,7 +82,7 @@ function PrimaryDockSession({ shell, bridge, instanceId, renderSurface }: Primar
       onCloseConversation={(conversationId, detached) => {
         if (detached || shell.desktop.status === "failed") quickClient.clearSourceMessage(instanceId, conversationId);
       }}
-      renderPanel={(panel, active, controls, open) =>
+      renderPanel={(panel, active, open) =>
         panel.kind === "conversation" ? (
           <PrimaryConversationPane
             shell={shell}
@@ -90,7 +90,6 @@ function PrimaryDockSession({ shell, bridge, instanceId, renderSurface }: Primar
             instanceId={instanceId}
             conversationId={panel.conversationId}
             active={active}
-            workspaceControl={controls}
           />
         ) : (
           <PrimaryWorkspacePane shell={shell} bridge={bridge} instanceId={instanceId} panel={panel} open={open} />

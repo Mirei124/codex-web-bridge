@@ -50,23 +50,12 @@
   border-radius: 6px;
   background: var(--nav);
 }
-.welcome .welcome-composer {
-  width: min(100%, 690px);
-  flex: none;
-  align-self: center;
-  margin: 0 0 6px;
-  padding: 7px;
-  border: 1px solid var(--input);
-  border-radius: 12px;
-  background: var(--background);
+.welcome .conversation-transcript {
+  display: flex;
+  align-items: safe center;
+  padding-block: 8px;
 }
-.welcome .welcome-composer textarea {
-  border: 0;
-  border-radius: 6px;
-  padding: 5px 7px;
-  min-height: 51px;
-}
-.welcome-composer .composer-footer {
+.welcome .composer-footer {
   justify-content: space-between;
 }
 .welcome .welcome-footer {

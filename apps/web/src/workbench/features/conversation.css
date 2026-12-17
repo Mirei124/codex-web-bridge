@@ -95,13 +95,6 @@
 .conversation-view .composer[hidden] {
   display: none;
 }
-.conversation-header-actions .dock-workspace-controls {
-  gap: 2px;
-}
-.conversation-header-actions .dock-workspace-button {
-  height: 28px;
-  padding-inline: 5px;
-}
 .conversation-header > .panel-heading {
   flex: 1 1 130px;
 }
@@ -152,4 +145,29 @@
 }
 .conversation-queue li > button {
   flex-shrink: 0;
+}
+
+.quick-conversation {
+  min-height: 0;
+  width: 100%;
+  flex: 1 1 auto;
+  overflow: auto;
+}
+.quick-conversation-settings {
+  flex: 0 0 auto;
+  max-height: 42%;
+  overflow: auto;
+  padding: 0 13px 8px;
+}
+.quick-conversation > .conversation-message-panel {
+  min-height: 36px;
+}
+.conversation-empty {
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.quick-conversation .conversation-transcript {
+  display: flex;
+  align-items: safe center;
 }

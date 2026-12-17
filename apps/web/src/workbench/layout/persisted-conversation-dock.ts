@@ -11,7 +11,13 @@ import {
 import { isKnowledgeDocumentId, type Conversation } from "@cwb/runtime-core";
 import { randomId } from "../random-id";
 import { dockGroups } from "./dock-model";
-import type { ConversationDockModel, DockPanel, WorkbenchSurface } from "./conversation-dock";
+import {
+  isWorkspaceTool,
+  type AutomaticWorkspace,
+  type ConversationDockModel,
+  type DockPanel,
+  type WorkbenchSurface,
+} from "./conversation-dock";
 
 type SavedSurface = { surface: WorkbenchSurface["kind"]; entity?: string };
 type SavedPanel =
@@ -33,7 +39,12 @@ function readSurface(value: Record<string, unknown>): WorkbenchSurface | undefin
 }
 type SavedGroup = { panels: SavedPanel[]; weight: number; selected: number };
 type SavedTree = number | { weight: number; children: SavedTree[] };
-type SavedWindow = { groups: SavedGroup[]; tree?: SavedTree; rect?: IJsonRect };
+type SavedWindow = {
+  groups: SavedGroup[];
+  tree?: SavedTree;
+  rect?: IJsonRect;
+  parkedTools?: (AutomaticWorkspace & { conversationId: string; agentId: string })[];
+};
 
 function saveTree(node: Node, groupIds: readonly string[]): SavedTree | undefined {
   if (node instanceof TabSetNode) {
@@ -155,7 +166,14 @@ export function saveConversationDock(
             : [];
         }),
       })),
-      ...(id === Model.MAIN_LAYOUT_ID ? {} : { rect: rectangle(json.subLayouts?.[id]?.rect) }),
+      ...(id === Model.MAIN_LAYOUT_ID
+        ? {
+            parkedTools: [...dock.parkedTools].slice(-64).flatMap(([conversationId, tools]) => {
+              const agentId = agents.get(conversationId);
+              return agentId ? [{ conversationId, agentId, ...tools }] : [];
+            }),
+          }
+        : { rect: rectangle(json.subLayouts?.[id]?.rect) }),
     };
   });
   try {
@@ -217,8 +235,7 @@ export function restoreConversationDock(
           kind: value.kind as DockPanel["kind"],
           conversationId: conversation.id,
           filePath: value.filePath as string | undefined,
-          ...((value.kind === "file" || value.kind === "files" || value.kind === "git" || value.kind === "history") &&
-          value.automatic === true
+          ...((value.kind === "file" || isWorkspaceTool(value.kind)) && value.automatic === true
             ? { automatic: true }
             : {}),
         };
@@ -253,6 +270,36 @@ export function restoreConversationDock(
         children: panels.map(({ node }) => node),
       };
     });
+    if (index === 0 && Array.isArray(window.parkedTools)) {
+      for (const entry of window.parkedTools.slice(0, 64)) {
+        if (
+          !record(entry) ||
+          typeof entry.conversationId !== "string" ||
+          allowed.get(entry.conversationId)?.agentId !== entry.agentId ||
+          typeof entry.agentId !== "string" ||
+          !Array.isArray(entry.tools)
+        )
+          continue;
+        const tools = [...new Set(entry.tools.slice(0, 4).filter(isWorkspaceTool))];
+        if (!tools.length) continue;
+        const selected = isWorkspaceTool(entry.selected) && tools.includes(entry.selected) ? entry.selected : undefined;
+        const width = typeof entry.width === "number" && entry.width > 0 && entry.width < 1 ? entry.width : undefined;
+        const vertical =
+          record(entry.vertical) &&
+          isWorkspaceTool(entry.vertical.beside) &&
+          (entry.vertical.direction === "above" || entry.vertical.direction === "below") &&
+          typeof entry.vertical.share === "number" &&
+          entry.vertical.share > 0 &&
+          entry.vertical.share < 1
+            ? ({
+                beside: entry.vertical.beside,
+                direction: entry.vertical.direction,
+                share: entry.vertical.share,
+              } as const)
+            : undefined;
+        dock.parkedTools.set(entry.conversationId, { tools, selected, width, vertical });
+      }
+    }
     const layout = restoreTree(window.tree, groups);
     return [{ layout, index, rect: rectangle(window.rect) }];
   });

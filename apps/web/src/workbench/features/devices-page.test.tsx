@@ -386,7 +386,7 @@ it("opens the requested connected worker in a read-only group execution area wit
   await waitFor(() => expect(area).toHaveFocus());
   expect(screen.queryByRole("option", { name: "worker-only" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "发送" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "在其他目录新建会话" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "会话更多操作" })).not.toBeInTheDocument();
   expect(bridge.remoteSnapshot).toHaveBeenCalledWith(target);
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
   expect(bridge.startRemoteHost).not.toHaveBeenCalled();

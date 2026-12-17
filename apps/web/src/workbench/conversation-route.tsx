@@ -23,14 +23,12 @@ export function PrimaryConversationPane({
   instanceId,
   conversationId,
   active,
-  workspaceControl,
 }: {
   shell: WorkbenchShell;
   bridge: DesktopBridge;
   instanceId: string;
   conversationId: string;
   active: boolean;
-  workspaceControl: import("react").ReactNode;
 }) {
   const { quickClient, conversationPanes, executionPreferencesSources, browserClient } = useWorkbenchClients();
   useSyncExternalStore(quickClient.subscribe, quickClient.getSnapshot);
@@ -193,27 +191,37 @@ export function PrimaryConversationPane({
               );
             },
           }}
-          workspaceControl={
-            <>
-              <RenameConversation conversation={conversation} ready={ready} />
-              <ConversationProjectMenu
-                conversation={conversation}
-                projects={snapshot?.projects ?? []}
-                ready={active && ready}
-                read={async () =>
-                  (await shell.readLatest(instanceId))?.conversations.find(({ id }) => id === conversation.id)
-                }
-                move={async (input) => {
-                  const value = await conversationPanes.runPrimary(instanceId, () =>
-                    bridge.moveConversationProject(input),
-                  );
-                  await shell.refresh();
-                  return value;
-                }}
-              />
-              {workspaceControl}
-            </>
-          }
+          renderTitleMenu={(directoryItem) => (
+            <ConversationProjectMenu
+              conversation={conversation}
+              projects={snapshot?.projects ?? []}
+              ready={active && ready}
+              read={async () =>
+                (await shell.readLatest(instanceId))?.conversations.find(({ id }) => id === conversation.id)
+              }
+              move={async (input) => {
+                const value = await conversationPanes.runPrimary(instanceId, () =>
+                  bridge.moveConversationProject(input),
+                );
+                await shell.refresh();
+                return value;
+              }}
+            >
+              {(projectItems) => (
+                <RenameConversation
+                  conversation={conversation}
+                  ready={ready}
+                  menuItems={
+                    <>
+                      {directoryItem}
+                      {projectItems}
+                    </>
+                  }
+                />
+              )}
+            </ConversationProjectMenu>
+          )}
+
           bridge={paneBridge}
           agent={agent}
           conversation={conversation}

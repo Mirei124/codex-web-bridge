@@ -1,4 +1,9 @@
-import { acceptClientImages, ComposerImages } from "../conversation-images/view";
+import { ComposerField, MessageComposer } from "../../components/message-composer";
+import { ConversationTranscript } from "../messages/transcript";
+import { PanelHeader } from "../../components/panel";
+import { ArrowUp } from "lucide-react";
+import "../conversation.css";
+import { acceptClientImages, ComposerImageButton, ComposerImages } from "../conversation-images/view";
 import { AgentPauseNotice } from "../agent-pause";
 import { ExecutionOptionsPopover } from "../execution-preferences/popover";
 import { sameInitialExecutionPreferences } from "@cwb/runtime-core";
@@ -9,7 +14,6 @@ import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { WorkbenchPreferences } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { QuickDirectoryControl } from "./directory-control";
-import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
 import { QuickConversationClient, type QuickCreated } from "./client";
 export function QuickConversation({
@@ -80,54 +84,32 @@ export function QuickConversation({
   };
   const project = snapshot?.projects?.find((value) => value.id === draft.projectId);
   return (
-    <section className="creation-pane">
-      <h1>新会话</h1>
-      {draft.sourceConversationId && (
-        <p>
-          沿用 {agent?.name ?? draft.agentId} · {project?.name ?? (draft.projectId || "未归项目")}
-          {project?.archived ? " · 已归档" : ""}
-        </p>
-      )}
-      {!draft.sourceConversationId && project?.archived && <p>{project.name} · 已归档</p>}
-      {configured && available && !archived && (
-        <p className="muted">
-          直接发送第一条消息。Agent 创建会话后固定，工作目录已准备好；首轮回复后会独立总结名称，手动修改后不再覆盖。
-        </p>
-      )}
-      {bindingError && (
-        <div role="alert" className="form-error">
-          {bindingError}
-          <Button
-            type="button"
-            variant="outline"
+    <section className="conversation-view quick-conversation">
+      <PanelHeader>
+        <h1>新会话</h1>
+      </PanelHeader>
+      <div className="quick-conversation-settings">
+        {draft.sourceConversationId && (
+          <p>
+            沿用 {agent?.name ?? draft.agentId} · {project?.name ?? (draft.projectId || "未归项目")}
+            {project?.archived ? " · 已归档" : ""}
+          </p>
+        )}
+        {!draft.sourceConversationId && project?.archived && <p>{project.name} · 已归档</p>}
+        {bindingError && (
+          <div role="alert" className="form-error">
+            {bindingError}
+            <Button
+              type="button"
+              variant="outline"
 
-            disabled={!ready}
-            onClick={() => setBindingRead((value) => value + 1)}
-          >
-            重新核对 Agent 配置
-          </Button>
-        </div>
-      )}
-      <form
-        aria-label="开始新会话"
-        onDragOver={(event) => {
-          if (event.dataTransfer.types.includes("Files")) event.preventDefault();
-        }}
-        onDrop={(event) => {
-          if (!event.dataTransfer.files.length) return;
-          event.preventDefault();
-          addImages(event.dataTransfer.files);
-        }}
-        onPaste={(event) => {
-          if (!event.clipboardData.files.length) return;
-          if (!event.clipboardData.getData("text/plain")) event.preventDefault();
-          addImages(event.clipboardData.files);
-        }}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (ready && configured && available && !locked && !archived) void client.submit(draftKey, agent?.engine);
-        }}
-      >
+              disabled={!ready}
+              onClick={() => setBindingRead((value) => value + 1)}
+            >
+              重新核对 Agent 配置
+            </Button>
+          </div>
+        )}
         <QuickDirectoryControl
           path={draft.cwd ?? draft.defaultCwd}
           deviceLabel={executionDeviceLabel}
@@ -148,34 +130,6 @@ export function QuickConversation({
                   }
           }
         />
-        <div className="field">
-          <Label htmlFor={`${prefix}-message`}>第一条消息</Label>
-          <Textarea
-            id={`${prefix}-message`}
-            name="message"
-            required={!draft.images?.length}
-            autoFocus
-            value={draft.text}
-            maxLength={1_000_000}
-            onChange={(event) => client.change(draftKey, { text: event.target.value })}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229)
-                return;
-              event.preventDefault();
-              if (ready && configured && available && !locked && !archived) void client.submit(draftKey, agent?.engine);
-            }}
-          />
-        </div>
-        <ComposerImages
-          controls={{
-            values: draft.images ?? [],
-            add: (images) => client.addFirstImages(draftKey, images),
-            remove: (index) => client.removeFirstImage(draftKey, index),
-            move: (index, direction) => client.moveFirstImage(draftKey, index, direction),
-          }}
-          disabled={locked}
-        />
-        {imageError && <p role="alert">{imageError}</p>}
         {(!draft.sourceConversationId || archived || draft.archiveReselection) && (
           <details>
             <summary>
@@ -270,51 +224,103 @@ export function QuickConversation({
             </Button>
           </div>
         )}
-        <div className="form-actions">
-          {onCancel && (
-            <Button
-              type="button"
-              variant="ghost"
+      </div>
+      <ConversationTranscript active={active} agent={agent} shown label="聊天记录" executions={[]} steering={[]}>
+        <p className="conversation-empty">发送消息开始会话</p>
+      </ConversationTranscript>
+      <MessageComposer
+        aria-label="开始新会话"
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.files.length) return;
+          event.preventDefault();
+          addImages(event.dataTransfer.files);
+        }}
+        onPaste={(event) => {
+          if (!event.clipboardData.files.length) return;
+          if (!event.clipboardData.getData("text/plain")) event.preventDefault();
+          addImages(event.clipboardData.files);
+        }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (ready && configured && available && !locked && !archived && !draft.picking)
+            void client.submit(draftKey, agent?.engine);
+        }}
+      >
+        <ComposerField
+          id={`${prefix}-message`}
+          label="第一条消息"
+          required={!draft.images?.length}
+          autoFocus
+          value={draft.text}
+          onChange={(event) => client.change(draftKey, { text: event.target.value })}
+        />
+        <ComposerImages
+          controls={{
+            values: draft.images ?? [],
+            add: (images) => client.addFirstImages(draftKey, images),
+            remove: (index) => client.removeFirstImage(draftKey, index),
+            move: (index, direction) => client.moveFirstImage(draftKey, index, direction),
+          }}
+          disabled={locked}
+        />
+        {imageError && <p role="alert">{imageError}</p>}
+        <div className="composer-footer">
+          <div className="conversation-composer-tools">
+            <ComposerImageButton add={addImages} disabled={locked} />
+            {preparePresentation && agent && (
+              <ExecutionOptionsPopover
+                active={active}
+                engine={agent.engine}
+                candidate={
+                  draft.candidateExecutionPreferences ??
+                  draft.initialExecutionPreferences ?? { model: null, reasoningEffort: null }
+                }
+                status={
+                  sameInitialExecutionPreferences(
+                    draft.candidateExecutionPreferences,
+                    draft.initialExecutionPreferences,
+                  )
+                    ? "首发设置已准备；发送时一并创建。"
+                    : "候选尚未应用于首发。"
+                }
+                disabled={locked || !ready}
+                canApply={!locked && ready}
+                error={draft.error}
+                preparePresentation={preparePresentation}
+                onChange={(patch) => client.changeInitialCandidate(draftKey, patch)}
+                onApply={() => client.applyInitial(draftKey, agent.engine)}
+                details={<p>首次发送前可选择 Agent 和工作目录。创建后两者固定，首轮成功回复后自动生成名称。</p>}
+              />
+            )}
+          </div>
+          <div className="conversation-composer-actions">
+            {onCancel && (
+              <Button
+                type="button"
+                variant="ghost"
 
-              disabled={locked || draft.picking}
-              onClick={() => {
-                if (client.close(draftKey, () => window.confirm("关闭后会丢失此新会话草稿。要继续吗？"))) onCancel();
-              }}
-            >
-              关闭草稿
+                disabled={locked || draft.picking}
+                onClick={() => {
+                  if (client.close(draftKey, () => window.confirm("关闭后会丢失此新会话草稿。要继续吗？"))) onCancel();
+                }}
+              >
+                关闭草稿
+              </Button>
+            )}
+            <Button type="submit" disabled={!ready || locked || draft.picking || !configured || !available || archived}>
+              {draft.busy
+                ? "正在提交…"
+                : draft.images?.some((image) => image.error)
+                  ? "重试图片并开始会话"
+                  : "发送并开始会话"}
+              <ArrowUp aria-hidden />
             </Button>
-          )}
-          {preparePresentation && agent && (
-            <ExecutionOptionsPopover
-              active={active}
-              engine={agent.engine}
-              candidate={
-                draft.candidateExecutionPreferences ??
-                draft.initialExecutionPreferences ?? { model: null, reasoningEffort: null }
-              }
-              status={
-                sameInitialExecutionPreferences(draft.candidateExecutionPreferences, draft.initialExecutionPreferences)
-                  ? "首发设置已准备；发送时一并创建。"
-                  : "候选尚未应用于首发。"
-              }
-              disabled={locked || !ready}
-              canApply={!locked && ready}
-              error={draft.error}
-              preparePresentation={preparePresentation}
-              onChange={(patch) => client.changeInitialCandidate(draftKey, patch)}
-              onApply={() => client.applyInitial(draftKey, agent.engine)}
-              details={<p>首次发送前可选择 Agent；创建后 Agent 与引擎固定。</p>}
-            />
-          )}
-          <Button type="submit" disabled={!ready || locked || draft.picking || !configured || !available || archived}>
-            {draft.busy
-              ? "正在提交…"
-              : draft.images?.some((image) => image.error)
-                ? "重试图片并开始会话"
-                : "发送并开始会话"}
-          </Button>
+          </div>
         </div>
-      </form>
+      </MessageComposer>
       {[...state.drafts.values()]
         .filter((value) => value.originKey === draftKey)
         .map((old) => (

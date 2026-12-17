@@ -1,7 +1,16 @@
 import { randomId } from "../random-id";
-import { Actions, DockLocation, Model, TabNode, type Action, type IJsonModel } from "flexlayout-react";
+import {
+  Actions,
+  DockLocation,
+  Model,
+  Orientation,
+  TabNode,
+  TabSetNode,
+  type Action,
+  type IJsonModel,
+} from "flexlayout-react";
 import { dockGroups, allowWorkspaceDockAction } from "./dock-model";
-import type { WorkspacePanelKind } from "./panel-identity";
+import { workspacePanelKinds, type WorkspacePanelKind } from "./panel-identity";
 export type DockPanelKind = "conversation" | "file" | WorkspacePanelKind;
 export type OpenDockPanel = (kind: Exclude<DockPanelKind, "file">, filePath?: string) => void;
 export interface DockPanel {
@@ -16,6 +25,15 @@ export type WorkbenchSurface = {
   entity?: string;
   title: string;
 };
+export type AutomaticWorkspace = {
+  tools: WorkspacePanelKind[];
+  selected?: WorkspacePanelKind;
+  width?: number;
+  vertical?: { beside: WorkspacePanelKind; direction: "above" | "below"; share: number };
+};
+export function isWorkspaceTool(kind: unknown): kind is WorkspacePanelKind {
+  return workspacePanelKinds.some((entry) => entry === kind);
+}
 const labels = { conversation: "会话", files: "文件", git: "Git", history: "历史", activity: "活动" };
 /** Bridge-instance-owned tabs. Relative file paths stay in the private registry. */
 export class ConversationDockModel {
@@ -23,6 +41,7 @@ export class ConversationDockModel {
   readonly nativeWindows = Boolean(globalThis.window?.cwbDockWindows);
   readonly panels = new Map<string, DockPanel>();
   readonly surfaces = new Map<string, WorkbenchSurface>();
+  readonly parkedTools = new Map<string, AutomaticWorkspace>();
   private ids = new Map<string, string>();
   panelId(conversationId: string, kind: DockPanelKind, filePath?: string) {
     const key = JSON.stringify([kind, conversationId, filePath]);
@@ -96,7 +115,99 @@ export class ConversationDockModel {
       this.model.doAction(Actions.deleteTab(selected.getId()));
     }
   }
-  open(conversationId: string, kind: DockPanelKind, title?: string, filePath?: string) {
+  updateAutomaticWorkspace(conversationId: string | undefined, title?: string) {
+    let changed = false;
+    const parked = new Map<string, AutomaticWorkspace>();
+    const remove: string[] = [];
+    for (const panel of this.panels.values()) {
+      if (!panel.automatic || panel.conversationId === conversationId || !isWorkspaceTool(panel.kind)) continue;
+      const node = this.model.getNodeById(panel.id);
+      if (!(node instanceof TabNode) || node.getLayoutId() !== Model.MAIN_LAYOUT_ID) continue;
+      const group = node.getParent();
+      const prior = parked.get(panel.conversationId) ?? { tools: [] };
+      prior.tools.push(panel.kind);
+      if (group instanceof TabSetNode && group.getSelectedNode() === node) {
+        prior.selected = panel.kind;
+        const chat = this.model.getNodeById(this.panelId(panel.conversationId, "conversation"))?.getParent();
+        if (chat instanceof TabSetNode && chat.getParent() === group.getParent())
+          prior.width = group.getWeight() / (chat.getWeight() + group.getWeight());
+      }
+      const row = group?.getParent();
+      if (group instanceof TabSetNode && row?.getOrientation() === Orientation.VERT && !prior.vertical) {
+        const siblings = row.getChildren();
+        const index = siblings.indexOf(group);
+        for (const sibling of [siblings[index + 1], siblings[index - 1]]) {
+          if (!(sibling instanceof TabSetNode)) continue;
+          const other = sibling
+            .getTabNodes()
+            .map((tab) => this.panels.get(tab.getId()))
+            .find(
+              (candidate) =>
+                candidate?.conversationId === panel.conversationId &&
+                !candidate.automatic &&
+                isWorkspaceTool(candidate.kind),
+            );
+          if (!other || !isWorkspaceTool(other.kind)) continue;
+          prior.vertical = {
+            beside: other.kind,
+            direction: siblings.indexOf(sibling) > index ? "above" : "below",
+            share: group.getWeight() / (group.getWeight() + sibling.getWeight()),
+          };
+          break;
+        }
+      }
+      parked.set(panel.conversationId, prior);
+      remove.push(panel.id);
+    }
+    for (const [id, workspace] of parked) this.parkedTools.set(id, workspace);
+    for (const id of remove) {
+      this.model.doAction(Actions.deleteTab(id));
+      this.panels.delete(id);
+      changed = true;
+    }
+    if (!conversationId) return changed;
+    const previous = this.parkedTools.get(conversationId);
+    const chat = this.model.getNodeById(this.panelId(conversationId, "conversation"));
+    if (!previous || !(chat instanceof TabNode) || chat.getLayoutId() !== Model.MAIN_LAYOUT_ID) return changed;
+    this.parkedTools.delete(conversationId);
+    const sibling = previous.vertical
+      ? this.model.getNodeById(this.panelId(conversationId, previous.vertical.beside))?.getParent()
+      : undefined;
+    const placement =
+      previous.vertical && sibling instanceof TabSetNode && sibling.getLayoutId() === Model.MAIN_LAYOUT_ID
+        ? {
+            sibling,
+            direction: previous.vertical.direction === "above" ? DockLocation.TOP : DockLocation.BOTTOM,
+            share: previous.vertical.share,
+          }
+        : undefined;
+    previous.tools.forEach((kind, index) =>
+      this.open(conversationId, kind, title, undefined, index === 0 ? placement : undefined),
+    );
+    if (previous.selected) this.model.doAction(Actions.selectTab(this.panelId(conversationId, previous.selected)));
+    if (previous.width) {
+      const group = this.model.getNodeById(this.panelId(conversationId, previous.tools[0]!))?.getParent();
+      const chatGroup = chat.getParent();
+      if (
+        group instanceof TabSetNode &&
+        chatGroup instanceof TabSetNode &&
+        group.getParent() === chatGroup.getParent()
+      ) {
+        const weight = group.getWeight() + chatGroup.getWeight();
+        this.model.doAction(Actions.updateNodeAttributes(group.getId(), { weight: weight * previous.width }));
+        this.model.doAction(Actions.updateNodeAttributes(chatGroup.getId(), { weight: weight * (1 - previous.width) }));
+      }
+    }
+    this.model.doAction(Actions.selectTab(chat.getId()));
+    return true;
+  }
+  open(
+    conversationId: string,
+    kind: DockPanelKind,
+    title?: string,
+    filePath?: string,
+    placement?: { sibling: TabSetNode; direction: DockLocation; share: number },
+  ) {
     if (!this.model.getRootRow()?.getChildren().length && !this.nativeWindows) {
       // A fully closed workspace has no library tabset; restore only an empty
       // presentation slot before the explicit open, never any closed tab.
@@ -111,7 +222,7 @@ export class ConversationDockModel {
       if (existing.getLayoutId() !== Model.MAIN_LAYOUT_ID) window.cwbDockWindows?.focus(existing.getLayoutId());
       return;
     }
-    const automatic = kind === "files" || kind === "git" || kind === "history";
+    const automatic = kind !== "conversation" && kind !== "file";
     this.panels.set(id, { id, conversationId, kind, filePath, ...(automatic ? { automatic } : {}) });
     const conversation = this.model.getNodeById(this.panelId(conversationId, "conversation"));
     const workspaceLayout = kind === "conversation" ? undefined : conversation?.getLayoutId();
@@ -119,15 +230,8 @@ export class ConversationDockModel {
       ? dockGroups(this.model, workspaceLayout).find((group) => {
           const existing = group.getTabNodes().map((node) => this.panels.get(node.getId()));
           return (
-            existing.length > 0 &&
-            existing.every((panel) =>
-              kind === "activity"
-                ? panel?.kind === "activity" && panel.conversationId === conversationId
-                : panel &&
-                  panel.kind !== "conversation" &&
-                  panel.kind !== "activity" &&
-                  panel.conversationId === conversationId,
-            )
+            existing.some((panel) => panel?.automatic || panel?.kind === "file") &&
+            existing.every((panel) => panel && panel.kind !== "conversation" && panel.conversationId === conversationId)
           );
         })
       : undefined;
@@ -141,8 +245,8 @@ export class ConversationDockModel {
             group.getTabNodes().some((node) => this.panels.get(node.getId())?.kind === "conversation"),
           )
         : undefined;
-    const group = workspace ?? anchor ?? chatGroup ?? active ?? this.model.getFirstTabSet();
-    const location = anchor && !workspace ? DockLocation.RIGHT : DockLocation.CENTER;
+    const group = placement?.sibling ?? workspace ?? anchor ?? chatGroup ?? active ?? this.model.getFirstTabSet();
+    const location = placement?.direction ?? (anchor && !workspace ? DockLocation.RIGHT : DockLocation.CENTER);
     const opened = this.model.doAction(
       Actions.addTab(
         {
@@ -161,12 +265,23 @@ export class ConversationDockModel {
         true,
       ),
     );
+    if (placement && opened instanceof TabNode) {
+      const current = opened.getParent();
+      if (current instanceof TabSetNode && current.getParent() === placement.sibling.getParent()) {
+        const weight = current.getWeight() + placement.sibling.getWeight();
+        this.model.doAction(Actions.updateNodeAttributes(current.getId(), { weight: weight * placement.share }));
+        this.model.doAction(
+          Actions.updateNodeAttributes(placement.sibling.getId(), { weight: weight * (1 - placement.share) }),
+        );
+      }
+    }
     if (location === DockLocation.RIGHT && opened instanceof TabNode && anchor) {
       const toolGroup = opened.getParent();
       const row = toolGroup?.getParent();
-      if (row && toolGroup && anchor.getParent() === row) {
-        this.model.doAction(Actions.updateNodeAttributes(anchor.getId(), { weight: 68 }));
-        this.model.doAction(Actions.updateNodeAttributes(toolGroup.getId(), { weight: 32 }));
+      if (row && toolGroup instanceof TabSetNode && anchor instanceof TabSetNode && anchor.getParent() === row) {
+        const weight = anchor.getWeight() + toolGroup.getWeight();
+        this.model.doAction(Actions.updateNodeAttributes(anchor.getId(), { weight: weight * 0.68 }));
+        this.model.doAction(Actions.updateNodeAttributes(toolGroup.getId(), { weight: weight * 0.32 }));
       }
     }
   }

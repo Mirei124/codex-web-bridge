@@ -1,3 +1,5 @@
+import { Paperclip } from "lucide-react";
+import { IconButton } from "../../components/ui/icon-button";
 import { useEffect, useRef, useState } from "react";
 import { conversationImageByteLimit, type ConversationImageData, type StoredExecution } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
@@ -13,6 +15,33 @@ export interface ComposerImageControls {
   move(index: number, direction: -1 | 1): void;
   read?: ReadConversationImage;
   recover?(execution: StoredExecution): Promise<void>;
+}
+
+export function ComposerImageButton({ add, disabled }: { add(files: Iterable<File>): void; disabled?: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        multiple
+        hidden
+        disabled={disabled}
+        onChange={(event) => {
+          if (event.currentTarget.files) add(event.currentTarget.files);
+          event.currentTarget.value = "";
+        }}
+      />
+      <IconButton
+        className="composer-icon"
+        icon={<Paperclip />}
+        label="添加图片"
+        disabled={disabled}
+        onClick={() => input.current?.click()}
+      />
+    </>
+  );
 }
 
 export function acceptClientImages(files: Iterable<File>, add: ComposerImageControls["add"]): string | undefined {

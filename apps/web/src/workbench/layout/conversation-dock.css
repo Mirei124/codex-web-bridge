@@ -46,21 +46,20 @@
 .conversation-dock .conversation-tabs {
   flex-shrink: 0;
 }
-.dock-workspace-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
 .conversation-dock .workspace-header {
   padding: 10px 12px;
   gap: 8px;
   flex-wrap: wrap;
 }
-.conversation-dock.is-split {
+.dock-grid-scroll {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   overflow-x: auto;
 }
-.conversation-dock.is-split > .workspace-dock-grid {
-  min-width: 720px;
+.conversation-dock.is-split .dock-grid-scroll > .workspace-dock-grid {
+  min-width: min(520px, 100%);
 }
 
 .source-conversation-pane {
@@ -92,16 +91,27 @@
   padding: 4px 8px;
 }
 
-.dock-popout-header {
+.dock-popout-shell {
   position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  z-index: 2;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
 }
-
-.flexlayout__floating_window_content .conversation-dock {
+.dock-popout-header {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 6px;
+  background: var(--nav);
+}
+.dock-popout-shell .dock-popout-with-rail {
+  position: relative;
+}
+.dock-popout-with-rail .conversation-dock {
   position: absolute;
-  inset: calc(36px * var(--workbench-scale, 1)) 0 0;
+  inset: 0;
 }
 
 .conversation-dock {
@@ -192,6 +202,7 @@
 .workbench .workspace-dock-grid .flexlayout__tab_toolbar,
 .workbench .workspace-dock-grid .flexlayout__tab_moveable,
 .workbench-popout .dock-popout-header,
+.workbench-popout .dock-workspace-rail,
 .workbench-popout .flexlayout__tab_button,
 .workbench-popout .flexlayout__tab_toolbar,
 .workbench-popout .flexlayout__tab_moveable,
@@ -205,11 +216,6 @@
 }
 
 .dock-pane-presentation[hidden],
-.flexlayout__tab:has(> .flexlayout__tab_moveable > [data-cwb-hidden-auto-pane]),
-.flexlayout__tabset_container:has([data-cwb-hidden-auto]):not(:has([data-cwb-tab]:not([data-cwb-hidden-auto]))),
-.flexlayout__splitter:has(
-  + .flexlayout__tabset_container:has([data-cwb-hidden-auto]):not(:has([data-cwb-tab]:not([data-cwb-hidden-auto])))
-),
 .flexlayout__tab_button:has([data-cwb-hidden-auto]) {
   display: none !important;
 }
@@ -262,4 +268,26 @@
 .approval-disclosure .command-preview {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.dock-with-rail,
+.dock-popout-with-rail {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.dock-workspace-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 3px;
+  overflow-y: auto;
+  border-inline-start: 1px solid var(--border);
+  background: var(--nav);
+}
+.dock-workspace-rail > button[aria-pressed="true"] {
+  background: var(--background);
 }

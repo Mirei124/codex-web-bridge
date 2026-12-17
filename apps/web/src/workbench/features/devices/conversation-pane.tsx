@@ -8,7 +8,7 @@ import { workerPendingSource } from "../pending/target";
 import { respondToRemoteRequest } from "../pending/remote-response";
 import { AgentPauseNotice } from "../agent-pause";
 import { assertRemoteSnapshot, beforeRemoteDispatch } from "./source-scope";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/ui/button";
 import { ConversationView } from "../conversation";
 import { ConversationExecutionOptions, useExecutionOptions } from "../execution-preferences/control";
@@ -19,12 +19,10 @@ export function RemoteConversationPane({
   source,
   conversationId,
   active,
-  controls,
 }: {
   source: RemotePaneSource;
   conversationId: string;
   active: boolean;
-  controls: ReactNode;
 }) {
   const { client, registry, origin, workspace } = source;
   const liveSource = useRef(source);
@@ -263,42 +261,48 @@ export function RemoteConversationPane({
             (value) => value.agentId === agent.id && value.status === "unknown",
           )}
           onStartInOtherDirectory={() => source.chooseDirectory(conversation.id)}
-          workspaceControl={
-            <>
-              <RenameConversation
-                client={adapter.titles}
-                conversation={conversation}
-                ready={active && availability.writable}
-              />
-              <ConversationProjectMenu
-                conversation={conversation}
-                projects={workspace.snapshot.projects ?? []}
-                ready={active && availability.writable}
-                read={async () => {
-                  if (client.sources.owner !== origin.primaryInstanceId) return;
-                  const scope = client.sources.capture(target);
-                  const result = await client.refreshPendingSnapshot(target, true);
-                  client.sources.assert(scope);
-                  return result?.conversations.find(({ id }) => id === conversation.id);
-                }}
-                move={async (input) => {
-                  if (client.sources.owner !== origin.primaryInstanceId)
-                    throw beforeRemoteDispatch("原会话属于其他主 Server。");
-                  const scope = client.sources.capture(target, true);
-                  const requestId = randomId();
-                  const value = await client.mutation(
-                    target,
-                    () => client.bridge.moveRemoteConversationProject({ ...target, ...input, requestId }),
-                    { requestId, action: "moveConversationProject" },
-                    scope,
-                  );
-                  if (!value) throw Error("原项目归属回执缺失，请只读核对。");
-                  return value;
-                }}
-              />
-              {controls}
-            </>
-          }
+          renderTitleMenu={(directoryItem) => (
+            <ConversationProjectMenu
+              conversation={conversation}
+              projects={workspace.snapshot.projects ?? []}
+              ready={active && availability.writable}
+              read={async () => {
+                if (client.sources.owner !== origin.primaryInstanceId) return;
+                const scope = client.sources.capture(target);
+                const result = await client.refreshPendingSnapshot(target, true);
+                client.sources.assert(scope);
+                return result?.conversations.find(({ id }) => id === conversation.id);
+              }}
+              move={async (input) => {
+                if (client.sources.owner !== origin.primaryInstanceId)
+                  throw beforeRemoteDispatch("原会话属于其他主 Server。");
+                const scope = client.sources.capture(target, true);
+                const requestId = randomId();
+                const value = await client.mutation(
+                  target,
+                  () => client.bridge.moveRemoteConversationProject({ ...target, ...input, requestId }),
+                  { requestId, action: "moveConversationProject" },
+                  scope,
+                );
+                if (!value) throw Error("原项目归属回执缺失，请只读核对。");
+                return value;
+              }}
+            >
+              {(projectItems) => (
+                <RenameConversation
+                  client={adapter.titles}
+                  conversation={conversation}
+                  ready={active && availability.writable}
+                  menuItems={
+                    <>
+                      {directoryItem}
+                      {projectItems}
+                    </>
+                  }
+                />
+              )}
+            </ConversationProjectMenu>
+          )}
         />
       </div>
     </div>

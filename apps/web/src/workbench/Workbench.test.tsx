@@ -160,11 +160,14 @@ describe("conversation directory switch", () => {
     bridge.chooseDirectory.mockResolvedValueOnce(undefined);
     render(<Workbench bridge={bridge} />);
     fireEvent.click(await screen.findByRole("button", { name: conversation.title }));
-    const entry = await screen.findByRole("button", { name: "在其他目录新建会话" });
-    fireEvent.click(entry);
-    await waitFor(() => expect(entry).toBeEnabled());
+    const openDirectory = async () => {
+      fireEvent.keyDown(await screen.findByRole("button", { name: "会话更多操作" }), { key: "Enter" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "在其他目录新建会话" }));
+    };
+    await openDirectory();
+    await waitFor(() => expect(bridge.chooseDirectory).toHaveBeenCalledOnce());
     expect(screen.queryByLabelText("第一条消息")).not.toBeInTheDocument();
-    fireEvent.click(entry);
+    await openDirectory();
     const draft = await screen.findByLabelText("第一条消息");
     expect(draft).toHaveValue("");
     expect(screen.getByText(/沿用.*未归项目/)).toBeVisible();

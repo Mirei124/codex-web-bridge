@@ -251,8 +251,8 @@ it("opens global configuration without Agents and gates an unconfigured conversa
   await screen.findByText("此 Agent 还未选择连接配置，暂时不能发送消息。");
   expect(screen.getByLabelText("消息")).toBeDisabled();
   expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "在其他目录新建会话" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "在其他目录新建会话" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: "会话更多操作" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "在其他目录新建会话" }));
   await screen.findByRole("button", { name: "配置此 Agent" });
   expect(bridge.changeDirectory).not.toHaveBeenCalled();
   expect(bridge.sendMessage).not.toHaveBeenCalled();

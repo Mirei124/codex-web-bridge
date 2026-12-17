@@ -1,6 +1,14 @@
+import { Ellipsis } from "lucide-react";
+import { IconButton } from "../../components/ui/icon-button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu";
 import { useWorkbenchClients } from "../../clients-context";
 import { WorkbenchIcon } from "../../components/workbench-icon";
-import { useId, useSyncExternalStore } from "react";
+import { useId, useSyncExternalStore, type ReactNode } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Conversation, ConversationTitleInput } from "@cwb/runtime-core";
 import { knownRejection } from "../engine-configurations/client";
@@ -134,14 +142,30 @@ export function RenameConversation({
   client,
   conversation,
   ready,
+  menuItems,
 }: {
   client: ConversationTitlesClient;
   conversation: Conversation;
   ready: boolean;
+  menuItems?: ReactNode;
 }) {
   const drafts = useSyncExternalStore(client.subscribe, client.getState),
     d = drafts.get(conversation.id),
     prefix = useId();
+  if (!d && menuItems)
+    return (
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <IconButton label="会话更多操作" icon={<Ellipsis />} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem disabled={!ready} onSelect={() => client.open(conversation)}>
+            修改名称
+          </DropdownMenuItem>
+          {menuItems}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
   if (!d)
     return (
       <Button
@@ -170,6 +194,7 @@ export function RenameConversation({
       <Input
         id={`${prefix}-name`}
         name="title"
+        autoFocus
         value={d.text}
         maxLength={120}
         required

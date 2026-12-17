@@ -72,7 +72,8 @@ it("worker actual controls load device defaults, submit atomically, retain delay
   fireEvent.change(screen.getByLabelText("远端 Agent"), { target: { value: "a" } });
   await screen.findByRole("option", { name: "First" });
   fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: conversation.id } });
-  expect(await screen.findByRole("button", { name: "修改名称" })).toBeEnabled();
+  fireEvent.keyDown(await screen.findByRole("button", { name: "会话更多操作" }), { key: "Enter" });
+  expect(await screen.findByRole("menuitem", { name: "修改名称" })).not.toHaveAttribute("aria-disabled", "true");
   expect(screen.getByRole("textbox", { name: /消息/ })).toHaveValue("later draft");
   expect(bridge.createRemoteConversation).not.toHaveBeenCalled();
   expect(bridge.sendRemoteMessage).not.toHaveBeenCalled();
@@ -223,7 +224,7 @@ it("moves a Worker conversation only on its own device through the normal conver
     />,
   );
   fireEvent.change(await screen.findByLabelText("远端会话"), { target: { value: conversation.id } });
-  fireEvent.keyDown(await screen.findByRole("button", { name: "项目归属" }), { key: "Enter" });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "会话更多操作" }), { key: "Enter" });
   expect(screen.queryByRole("menuitem", { name: /Archived Worker project/ })).not.toBeInTheDocument();
   fireEvent.click(await screen.findByRole("menuitem", { name: "移入项目 · Worker destination" }));
   await waitFor(() =>

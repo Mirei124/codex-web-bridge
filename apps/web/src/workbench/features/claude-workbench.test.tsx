@@ -207,7 +207,10 @@ it("keeps missing-engine configuration editable while disabling native operation
   render(<Workbench bridge={bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: "Claude 会话" }));
   expect(await screen.findByLabelText("消息")).toBeDisabled();
-  expect(screen.getByRole("button", { name: "在其他目录新建会话" })).toBeEnabled();
+  fireEvent.keyDown(screen.getByRole("button", { name: "会话更多操作" }), { key: "Enter" });
+  const directory = await screen.findByRole("menuitem", { name: "在其他目录新建会话" });
+  expect(directory).not.toHaveAttribute("aria-disabled", "true");
+  fireEvent.keyDown(directory, { key: "Escape" });
   expect(screen.queryByRole("button", { name: "追加到当前回合" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "核对状态" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "活动与审批" }));

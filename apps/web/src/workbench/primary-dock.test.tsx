@@ -79,7 +79,7 @@ it("two explicit panes retain independent drafts and bindings; closing a submitt
   );
   expect(screen.getByRole("region", { name: "会话消息 · Alpha · a" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "会话消息 · Beta · b" })).toBeInTheDocument();
-  expect(screen.getAllByRole("group", { name: "打开此会话工作区" })).toHaveLength(2);
+  expect(screen.getByRole("group", { name: "打开此会话工作区" })).toBeVisible();
   const alphaPane = screen.getByRole("heading", { name: "Alpha" }).closest(".conversation-view")! as HTMLElement;
   expect(within(alphaPane).getByLabelText("消息")).toHaveValue("Alpha newer draft");
   expect(within(alphaPane).getByRole("button", { name: "正在提交…" })).toBeDisabled();

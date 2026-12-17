@@ -1,8 +1,10 @@
+import { Activity, FolderTree, GitBranch, History } from "lucide-react";
+import { IconButton } from "../components/ui/icon-button";
 import { PortalContainer } from "../components/ui/portal-container";
 import { PopoutDesignProvider } from "../components/design-provider";
 import { restoreConversationDock, saveConversationDock } from "./persisted-conversation-dock";
 import { DockWindowContext, reportDockDrafts, windowTabs } from "./electron-dock";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Actions,
   DockLocation,
@@ -45,7 +47,7 @@ interface Props {
   onEmpty?(): void;
   onCloseConversation(conversationId: string, detached?: boolean): void;
   draftCount?: { total(): number; has(id: string): boolean; subscribe(callback: () => void): () => void };
-  renderPanel(panel: DockPanel, active: boolean, controls: ReactNode, open: OpenDockPanel): ReactNode;
+  renderPanel(panel: DockPanel, active: boolean, open: OpenDockPanel): ReactNode;
 }
 interface Presentation {
   visible: boolean;
@@ -55,7 +57,12 @@ interface Presentation {
   identifySurface(node: TabNode, surface: WorkbenchSurface, title: string, entity?: string): void;
 }
 const PresentationContext = createContext<Presentation | undefined>(undefined);
-const kinds = ["files", "git", "history", "activity"] as const;
+const tools = [
+  { kind: "files", icon: FolderTree },
+  { kind: "git", icon: GitBranch },
+  { kind: "history", icon: History },
+  { kind: "activity", icon: Activity },
+] as const;
 const labels = { conversation: "会话", files: "文件", git: "Git", history: "历史", activity: "活动与审批" };
 /** Source-independent library presentation. Business clients and route ownership stay with callers. */
 export function ConversationDockView(props: Props) {
@@ -141,6 +148,23 @@ export function ConversationDockView(props: Props) {
     internalNavigation.current = undefined;
     open(requestedConversationId, "conversation");
   }, [navigationToken, requestedConversationId, conversations, props.requestedSurface]);
+  useLayoutEffect(() => {
+    // Route navigation opens the selected chat in the same model before tool restoration.
+    programmatic.current = true;
+    let changed: boolean;
+    try {
+      const conversation = props.requestedSurface
+        ? undefined
+        : conversations.find(({ id }) => id === selectedConversationId);
+      changed = dock.updateAutomaticWorkspace(conversation?.id, conversation?.title);
+    } finally {
+      programmatic.current = false;
+    }
+    if (!changed) return;
+    if (dock.nativeWindows && live.current.layoutOwner)
+      saveConversationDock(live.current.layoutOwner, dock, live.current.conversations);
+    setRevision((value) => value + 1);
+  }, [dock, selectedConversationId, props.requestedSurface?.kind, revision]);
   const activeSurface = props.requestedSurface;
   useEffect(() => {
     if (!activeSurface?.entity || (activeSurface.kind !== "groups" && activeSurface.kind !== "project")) return;
@@ -238,22 +262,31 @@ export function ConversationDockView(props: Props) {
     if (surface) live.current.onSelectSurface?.(surface);
     window.cwbDockWindows?.focus(null);
   };
-  const controls = (conversationId: string) => (
-    <div className="dock-workspace-controls" role="group" aria-label="打开此会话工作区">
-      {kinds.map((kind) => (
-        <Button
-          key={kind}
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="dock-workspace-button"
-          onClick={() => open(conversationId, kind)}
-        >
-          {labels[kind]}
-        </Button>
-      ))}
-    </div>
-  );
+  const workspaceRail = (layoutId: string) => {
+    const active = dock.model.getActiveTabset(layoutId)?.getSelectedNode();
+    const panel = active && dock.panels.get(active.getId());
+    if (!panel) return;
+    return (
+      <div className="dock-workspace-rail" role="group" aria-label="打开此会话工作区">
+        {tools.map(({ kind, icon: Icon }) => {
+          const selected = panel.kind === kind;
+          return (
+            <IconButton
+              key={kind}
+              label={labels[kind]}
+              icon={<Icon />}
+              aria-pressed={selected}
+              onClick={() => {
+                if (selected && panel.automatic) dock.model.doAction(Actions.deleteTab(panel.id));
+                else open(panel.conversationId, kind);
+              }}
+            />
+          );
+        })}
+      </div>
+    );
+  };
+  const mainRail = workspaceRail(Model.MAIN_LAYOUT_ID);
   return (
     <section
       hidden={!visible}
@@ -321,217 +354,226 @@ export function ConversationDockView(props: Props) {
             if (node.getName() !== title) dock.model.doAction(Actions.renameTab(node.getId(), title));
           },
           render: (panel, active) =>
-            props.renderPanel(panel, active, controls(panel.conversationId), (kind, filePath) =>
-              open(panel.conversationId, kind, filePath),
-            ),
+            props.renderPanel(panel, active, (kind, filePath) => open(panel.conversationId, kind, filePath)),
         }}
       >
-        <div className="workspace-dock-grid">
-          <Layout
-            model={dock.model}
-            supportsPopout={dock.nativeWindows}
-            popoutURL="cwb://workbench/dock-window.html"
-            popoutWindowName="CWB Workbench"
-            popoutClassName="conversation-dock workspace-dock"
-            renderPopoutContent={
-              dock.nativeWindows
-                ? ({ children, popoutDocument, layout }) => (
-                    <PopoutDesignProvider target={popoutDocument} dark={dark}>
-                      <div className="dock-popout-header">
-                        <details className="dock-popout-navigation">
-                          <summary>标签导航</summary>
-                          <nav aria-label="独立窗口标签">
-                            {windowTabs(layout).map((tab) => (
+        <div className="dock-with-rail">
+          <div className="dock-grid-scroll">
+            <div className="workspace-dock-grid">
+              <Layout
+                model={dock.model}
+                supportsPopout={dock.nativeWindows}
+                popoutURL="cwb://workbench/dock-window.html"
+                popoutWindowName="CWB Workbench"
+                popoutClassName="conversation-dock workspace-dock"
+                renderPopoutContent={
+                  dock.nativeWindows
+                    ? ({ children, popoutDocument, layout }) => (
+                        <PopoutDesignProvider target={popoutDocument} dark={dark}>
+                          <div className="dock-popout-shell">
+                            <div className="dock-popout-header">
+                              <details className="dock-popout-navigation">
+                                <summary>标签导航</summary>
+                                <nav aria-label="独立窗口标签">
+                                  {windowTabs(layout).map((tab) => (
+                                    <Button
+                                      key={tab.getId()}
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={(event) => {
+                                        dock.model.doAction(Actions.selectTab(tab.getId()));
+                                        event.currentTarget.closest("details")?.removeAttribute("open");
+                                      }}
+                                    >
+                                      {tab.getName()}
+                                    </Button>
+                                  ))}
+                                </nav>
+                              </details>
                               <Button
-                                key={tab.getId()}
                                 type="button"
-                                size="sm"
                                 variant="ghost"
-                                onClick={(event) => {
-                                  dock.model.doAction(Actions.selectTab(tab.getId()));
-                                  event.currentTarget.closest("details")?.removeAttribute("open");
-                                }}
-                              >
-                                {tab.getName()}
-                              </Button>
-                            ))}
-                          </nav>
-                        </details>
-                        <Button
-                          type="button"
-                          variant="ghost"
 
-                          onClick={() => window.cwbDockWindows?.close(layout.getLayoutId())}
-                        >
-                          关闭独立窗口
-                        </Button>
-                      </div>
-                      {children}
-                    </PopoutDesignProvider>
-                  )
-                : undefined
-            }
-            onRenderTab={(node, values) => {
-              const panel = dock.panels.get(node.getId());
-              const conversation =
-                panel?.kind === "conversation"
-                  ? conversations.find(({ id }) => id === panel.conversationId)
-                  : undefined;
-              values.content = (
-                <span
-                  className="dock-tab-label"
-                  data-cwb-tab={node.getId()}
-                  data-cwb-hidden-auto={followsConversation(node) || undefined}
-                >
-                  <span>{values.content}</span>
-                  {conversation && (
-                    <ConversationStatusLabels
-                      {...conversationStatus(conversation, props.pendingConversationIds ?? new Set())}
-                    />
-                  )}
-                </span>
-              );
-              if (dock.nativeWindows)
-                values.buttons.push(
-                  <button
-                    type="button"
-                    key="detach"
-                    className="dock-window-action"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      transfer(node);
-                    }}
-                    aria-label={transferLabel(node)}
-                  >
-                    {node.getLayoutId() === Model.MAIN_LAYOUT_ID ? "↗" : "↙"}
-                  </button>,
-                );
-            }}
-            onContextMenu={(node, event) => {
-              if (!(node instanceof TabNode)) return;
-              event.preventDefault();
-              const anchor = event.currentTarget as HTMLElement;
-              const ownGroup = node.getParent();
-              if (!(ownGroup instanceof TabSetNode)) return;
-              const groups = dockGroups(dock.model, node.getLayoutId()).filter(
-                (group) => group !== ownGroup && !group.getTabNodes().every(followsConversation),
-              );
-              const moves = groups.map((group, index) => {
-                const operation = Actions.moveNode(node.getId(), group.getId(), DockLocation.CENTER, -1, true);
-                return {
-                  key: group.getId(),
-                  label: `移到分栏 · ${group.getSelectedNode()?.getName() ?? index + 1}`,
-                  onSelect: () => dock.model.doAction(operation),
-                };
-              });
-              const splits = [
-                [DockLocation.TOP, "上方"],
-                [DockLocation.BOTTOM, "下方"],
-                [DockLocation.LEFT, "左侧"],
-                [DockLocation.RIGHT, "右侧"],
-              ] as const;
-              const target = ownGroup.getTabNodes().length > 1 ? ownGroup : groups[0];
-              const splitActions = target
-                ? splits.flatMap(([direction, label]) => {
-                    const action = Actions.moveNode(node.getId(), target.getId(), direction, -1, true);
-                    return dock.allow(action)
-                      ? [{ key: label, label: `拆分到${label}`, onSelect: () => dock.model.doAction(action) }]
-                      : [];
-                  })
-                : [];
-              const windowItems = dock.nativeWindows
-                ? [{ key: "transfer-window", label: transferLabel(node), onSelect: () => transfer(node) }]
-                : [];
-              if (!moves.length && !splitActions.length && !windowItems.length) return;
-              showPopupMenu({
-                anchor: { x: event.clientX, y: event.clientY },
-                container: node.getLayoutRef() ?? anchor.ownerDocument.body,
-                returnFocusTo: anchor,
-                items: [...windowItems, ...moves, ...splitActions],
-                onClose: () => {},
-              });
-            }}
-            onPopoutOpen={
-              dock.nativeWindows
-                ? (layout, popout, document) => {
-                    const selected = dock.model.getActiveTabset(layout.getLayoutId())?.getSelectedNode();
-                    document.title = selected?.getName() || "CWB Workbench";
-                    popout.addEventListener("resize", () => {
-                      const owner = live.current.layoutOwner;
-                      if (owner) saveConversationDock(owner, dock, live.current.conversations);
+                                onClick={() => window.cwbDockWindows?.close(layout.getLayoutId())}
+                              >
+                                关闭独立窗口
+                              </Button>
+                            </div>
+                            <div className="dock-popout-with-rail">
+                              <div className="workspace-dock-grid">{children}</div>
+                              {workspaceRail(layout.getLayoutId())}
+                            </div>
+                          </div>
+                        </PopoutDesignProvider>
+                      )
+                    : undefined
+                }
+                onRenderTab={(node, values) => {
+                  const panel = dock.panels.get(node.getId());
+                  const conversation =
+                    panel?.kind === "conversation"
+                      ? conversations.find(({ id }) => id === panel.conversationId)
+                      : undefined;
+                  values.content = (
+                    <span
+                      className="dock-tab-label"
+                      data-cwb-tab={node.getId()}
+                      data-cwb-hidden-auto={followsConversation(node) || undefined}
+                    >
+                      <span>{values.content}</span>
+                      {conversation && (
+                        <ConversationStatusLabels
+                          {...conversationStatus(conversation, props.pendingConversationIds ?? new Set())}
+                        />
+                      )}
+                    </span>
+                  );
+                  if (dock.nativeWindows)
+                    values.buttons.push(
+                      <button
+                        type="button"
+                        key="detach"
+                        className="dock-window-action"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          transfer(node);
+                        }}
+                        aria-label={transferLabel(node)}
+                      >
+                        {node.getLayoutId() === Model.MAIN_LAYOUT_ID ? "↗" : "↙"}
+                      </button>,
+                    );
+                }}
+                onContextMenu={(node, event) => {
+                  if (!(node instanceof TabNode)) return;
+                  event.preventDefault();
+                  const anchor = event.currentTarget as HTMLElement;
+                  const ownGroup = node.getParent();
+                  if (!(ownGroup instanceof TabSetNode)) return;
+                  const groups = dockGroups(dock.model, node.getLayoutId()).filter(
+                    (group) => group !== ownGroup && !group.getTabNodes().every(followsConversation),
+                  );
+                  const moves = groups.map((group, index) => {
+                    const operation = Actions.moveNode(node.getId(), group.getId(), DockLocation.CENTER, -1, true);
+                    return {
+                      key: group.getId(),
+                      label: `移到分栏 · ${group.getSelectedNode()?.getName() ?? index + 1}`,
+                      onSelect: () => dock.model.doAction(operation),
+                    };
+                  });
+                  const splits = [
+                    [DockLocation.TOP, "上方"],
+                    [DockLocation.BOTTOM, "下方"],
+                    [DockLocation.LEFT, "左侧"],
+                    [DockLocation.RIGHT, "右侧"],
+                  ] as const;
+                  const target = ownGroup.getTabNodes().length > 1 ? ownGroup : groups[0];
+                  const splitActions = target
+                    ? splits.flatMap(([direction, label]) => {
+                        const action = Actions.moveNode(node.getId(), target.getId(), direction, -1, true);
+                        return dock.allow(action)
+                          ? [{ key: label, label: `拆分到${label}`, onSelect: () => dock.model.doAction(action) }]
+                          : [];
+                      })
+                    : [];
+                  const windowItems = dock.nativeWindows
+                    ? [{ key: "transfer-window", label: transferLabel(node), onSelect: () => transfer(node) }]
+                    : [];
+                  if (!moves.length && !splitActions.length && !windowItems.length) return;
+                  showPopupMenu({
+                    anchor: { x: event.clientX, y: event.clientY },
+                    container: node.getLayoutRef() ?? anchor.ownerDocument.body,
+                    returnFocusTo: anchor,
+                    items: [...windowItems, ...moves, ...splitActions],
+                    onClose: () => {},
+                  });
+                }}
+                onPopoutOpen={
+                  dock.nativeWindows
+                    ? (layout, popout, document) => {
+                        const selected = dock.model.getActiveTabset(layout.getLayoutId())?.getSelectedNode();
+                        document.title = selected?.getName() || "CWB Workbench";
+                        popout.addEventListener("resize", () => {
+                          const owner = live.current.layoutOwner;
+                          if (owner) saveConversationDock(owner, dock, live.current.conversations);
+                        });
+                      }
+                    : undefined
+                }
+                onPopoutClose={
+                  dock.nativeWindows
+                    ? (layout) => {
+                        for (const node of windowTabs(layout)) {
+                          const panel = dock.panels.get(node.getId());
+                          if (panel?.kind === "conversation")
+                            live.current.onCloseConversation(panel.conversationId, true);
+                          dock.panels.delete(node.getId());
+                          dock.surfaces.delete(node.getId());
+                          dock.model.doAction(Actions.deleteTab(node.getId()));
+                        }
+                      }
+                    : undefined
+                }
+                i18nTranslator={(key) =>
+                  key === "flexlayout.ui.menu.popout" || key === "flexlayout.ui.popout.tab"
+                    ? "移出到独立窗口"
+                    : workspaceDockTranslation(key)
+                }
+                onAction={(action) => {
+                  if (dock.nativeWindows && action.type === Actions.CLOSE_POPOUT) {
+                    // If Electron declined to open the window, return its still-live tabs to the main dock.
+                    const orphaned: TabNode[] = [];
+                    dock.model.visitNodes((node) => {
+                      if (node instanceof TabNode && node.getLayoutId() === action.data.layoutId) orphaned.push(node);
                     });
+                    if (orphaned.length)
+                      queueMicrotask(() => {
+                        const target = dock.model.getActiveTabset() ?? dock.model.getRootRow();
+                        if (!target) return;
+                        for (const node of orphaned)
+                          if (dock.model.getNodeById(node.getId()) === node)
+                            dock.model.doAction(
+                              Actions.moveNode(node.getId(), target.getId(), DockLocation.CENTER, -1, true),
+                            );
+                      });
+                    return;
                   }
-                : undefined
-            }
-            onPopoutClose={
-              dock.nativeWindows
-                ? (layout) => {
-                    for (const node of windowTabs(layout)) {
-                      const panel = dock.panels.get(node.getId());
-                      if (panel?.kind === "conversation") live.current.onCloseConversation(panel.conversationId, true);
-                      dock.panels.delete(node.getId());
-                      dock.surfaces.delete(node.getId());
-                      dock.model.doAction(Actions.deleteTab(node.getId()));
+                  if (!dock.allow(action)) return;
+                  if (dock.nativeWindows && action.type === Actions.DELETE_TAB) {
+                    const node = dock.model.getNodeById(action.data.node);
+                    const panel = dock.panels.get(action.data.node);
+                    if (
+                      node instanceof TabNode &&
+                      node.getLayoutId() !== Model.MAIN_LAYOUT_ID &&
+                      panel?.kind === "conversation"
+                    ) {
+                      if (
+                        live.current.draftCount?.has(panel.conversationId) &&
+                        !node.getWindow()?.confirm("关闭此标签将丢弃 1 份未发送草稿。已提交任务继续运行。")
+                      )
+                        return;
+                      closingDetached.current.add(panel.id);
                     }
                   }
-                : undefined
-            }
-            i18nTranslator={(key) =>
-              key === "flexlayout.ui.menu.popout" || key === "flexlayout.ui.popout.tab"
-                ? "移出到独立窗口"
-                : workspaceDockTranslation(key)
-            }
-            onAction={(action) => {
-              if (dock.nativeWindows && action.type === Actions.CLOSE_POPOUT) {
-                // If Electron declined to open the window, return its still-live tabs to the main dock.
-                const orphaned: TabNode[] = [];
-                dock.model.visitNodes((node) => {
-                  if (node instanceof TabNode && node.getLayoutId() === action.data.layoutId) orphaned.push(node);
-                });
-                if (orphaned.length)
-                  queueMicrotask(() => {
-                    const target = dock.model.getActiveTabset() ?? dock.model.getRootRow();
-                    if (!target) return;
-                    for (const node of orphaned)
-                      if (dock.model.getNodeById(node.getId()) === node)
-                        dock.model.doAction(
-                          Actions.moveNode(node.getId(), target.getId(), DockLocation.CENTER, -1, true),
-                        );
-                  });
-                return;
-              }
-              if (!dock.allow(action)) return;
-              if (dock.nativeWindows && action.type === Actions.DELETE_TAB) {
-                const node = dock.model.getNodeById(action.data.node);
-                const panel = dock.panels.get(action.data.node);
-                if (
-                  node instanceof TabNode &&
-                  node.getLayoutId() !== Model.MAIN_LAYOUT_ID &&
-                  panel?.kind === "conversation"
-                ) {
-                  if (
-                    live.current.draftCount?.has(panel.conversationId) &&
-                    !node.getWindow()?.confirm("关闭此标签将丢弃 1 份未发送草稿。已提交任务继续运行。")
-                  )
-                    return;
-                  closingDetached.current.add(panel.id);
-                }
-              }
-              return action;
-            }}
-            onModelChange={changed}
-            factory={(node) => {
-              const panel = dock.panels.get(node.getId());
-              const surface = dock.surfaces.get(node.getId());
-              if (surface) return <SurfacePane node={node} surface={surface} />;
-              return panel ? (
-                <DockPane node={node} panel={panel} hiddenAuto={!!followsConversation(node)} />
-              ) : (
-                <p>标签目标不可用。</p>
-              );
-            }}
-          />
+                  return action;
+                }}
+                onModelChange={changed}
+                factory={(node) => {
+                  const panel = dock.panels.get(node.getId());
+                  const surface = dock.surfaces.get(node.getId());
+                  if (surface) return <SurfacePane node={node} surface={surface} />;
+                  return panel ? (
+                    <DockPane node={node} panel={panel} hiddenAuto={!!followsConversation(node)} />
+                  ) : (
+                    <p>标签目标不可用。</p>
+                  );
+                }}
+              />
+            </div>
+          </div>
+          {mainRail}
         </div>
       </PresentationContext.Provider>
     </section>

@@ -122,3 +122,74 @@ it("restores selected authenticated presentation targets alongside existing conv
     { kind: "knowledge", entity: "发布/本周 计划.md", title: "知识库" },
   ]);
 });
+
+it("parks automatic tools without leaving an empty split and restores their width while retaining manual splits", () => {
+  const dock = new ConversationDockModel();
+  dock.open("a", "conversation", "A");
+  dock.open("a", "files", "A");
+  dock.open("a", "git", "A");
+  dock.open("a", "history", "A");
+  const files = dock.panelId("a", "files");
+  const git = dock.panelId("a", "git");
+  const history = dock.panelId("a", "history");
+  const tools = dock.model.getNodeById(files)!.getParent()!;
+  dock.model.doAction(Actions.updateNodeAttributes(tools.getId(), { weight: 41 }));
+  dock.model.doAction(Actions.moveNode(history, tools.getId(), DockLocation.BOTTOM, -1, true));
+  dock.panels.get(history)!.automatic = false;
+  dock.model.doAction(Actions.selectTab(git));
+  dock.open("b", "conversation", "B");
+  expect(dock.updateAutomaticWorkspace("b", "B")).toBe(true);
+  expect(dock.model.getNodeById(files)).toBeUndefined();
+  expect(dock.model.getNodeById(git)).toBeUndefined();
+  expect(dock.model.getNodeById(history)).toBeInstanceOf(TabNode);
+  expect(dockGroups(dock.model)).toHaveLength(2);
+  expect(dock.parkedTools.get("a")?.tools).toEqual(["files", "git"]);
+  saveConversationDock("parked-tools", dock, conversations);
+
+  const restored = new ConversationDockModel();
+  restoreConversationDock("parked-tools", restored, conversations);
+  expect(restored.model.getNodeById(restored.panelId("a", "history"))).toBeInstanceOf(TabNode);
+  expect(restored.model.getNodeById(restored.panelId("a", "files"))).toBeUndefined();
+  expect(restored.parkedTools.get("a")?.selected).toBe("git");
+  restored.open("a", "conversation", "A");
+  expect(restored.updateAutomaticWorkspace("a", "A")).toBe(true);
+  expect(dockGroups(restored.model)).toHaveLength(3);
+  expect(restored.model.getNodeById(restored.panelId("a", "git"))).toBeInstanceOf(TabNode);
+  const restoredGit = restored.model.getNodeById(restored.panelId("a", "git"))!.getParent()!;
+  const restoredHistory = restored.model.getNodeById(restored.panelId("a", "history"))!.getParent()!;
+  expect(restoredGit.getParent()?.getId()).toBe(restoredHistory.getParent()?.getId());
+  expect(
+    restoredGit
+      .getParent()
+      ?.getChildren()
+      .map((node) => node.getId()),
+  ).toEqual([restoredGit.getId(), restoredHistory.getId()]);
+  expect(restored.parkedTools.has("a")).toBe(false);
+  const scoped = new ConversationDockModel();
+  restoreConversationDock(
+    "parked-tools",
+    scoped,
+    conversations.map((value) => ({ ...value, agentId: "other" })),
+  );
+  expect(scoped.parkedTools.size).toBe(0);
+});
+
+it("restores the automatic workspace split proportion from the persisted conversation layout", () => {
+  const dock = new ConversationDockModel();
+  dock.open("a", "conversation", "A");
+  dock.open("a", "files", "A");
+  const [chat, files] = dockGroups(dock.model);
+  dock.model.doAction(Actions.updateNodeAttributes(chat!.getId(), { weight: 55 }));
+  dock.model.doAction(Actions.updateNodeAttributes(files!.getId(), { weight: 45 }));
+  dock.open("b", "conversation", "B");
+  dock.updateAutomaticWorkspace("b", "B");
+  expect(dockGroups(dock.model)).toHaveLength(1);
+  saveConversationDock("tool-width", dock, conversations);
+
+  const restored = new ConversationDockModel();
+  restoreConversationDock("tool-width", restored, conversations);
+  restored.open("a", "conversation", "A");
+  restored.updateAutomaticWorkspace("a", "A");
+  const [restoredChat, restoredFiles] = dockGroups(restored.model);
+  expect(restoredFiles!.getWeight() / (restoredChat!.getWeight() + restoredFiles!.getWeight())).toBeCloseTo(0.45);
+});

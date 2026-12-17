@@ -1,10 +1,16 @@
-import "../components/message-composer.css";
-import { ArrowUp, FolderPlus, Paperclip, Square } from "lucide-react";
+import { DropdownMenuItem } from "../components/ui/dropdown-menu";
+import { ComposerField, MessageComposer } from "../components/message-composer";
+import { ArrowUp, FolderPlus, Square } from "lucide-react";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/panel";
 import "./conversation.css";
 import type { PreviewAddressSource } from "./messages/preview-addresses";
-import { acceptClientImages, ComposerImages, type ComposerImageControls } from "./conversation-images/view";
+import {
+  acceptClientImages,
+  ComposerImageButton,
+  ComposerImages,
+  type ComposerImageControls,
+} from "./conversation-images/view";
 import { PathMentionResults, PathReferenceBlocks, usePathMention, type PathSearch } from "./path-references/mention";
 import { PinnedKnowledgePicker, type ReadPinnedKnowledge } from "./knowledge/pinned-picker";
 import type { ReadKnowledgeReference } from "./knowledge/conversation-references";
@@ -24,8 +30,6 @@ import { useEffect, useRef, useState, useId, type Dispatch, type SetStateAction,
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, StoredExecution, StoredSteering, StoredPendingRequest } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
-import { Textarea as NativeTextarea } from "../components/ui/textarea";
-import { Label } from "../components/ui/label";
 import { useAction } from "../use-workbench";
 
 const noSubmission = () => undefined;
@@ -66,7 +70,7 @@ export function ConversationView({
   headingLevel = 1,
   steeringDraft,
   sendErrorResetKey,
-  workspaceControl,
+  renderTitleMenu,
   traceSource,
   traceReady = true,
   pending = [],
@@ -101,7 +105,7 @@ export function ConversationView({
   onCancelExecution?(execution: StoredExecution): Promise<unknown>;
   onStartInOtherDirectory?: () => Promise<void>;
   headingLevel?: 1 | 2;
-  workspaceControl?: ReactNode;
+  renderTitleMenu?: (directoryItem: ReactNode) => ReactNode;
   traceSource?: TraceSource;
   traceReady?: boolean;
   pending?: StoredPendingRequest[];
@@ -129,7 +133,6 @@ export function ConversationView({
   const [traceFocus, setTraceFocus] = useState<string>();
   const [tab, setTab] = useState<"messages" | "traces">("messages");
   const composer = useRef<HTMLTextAreaElement>(null);
-  const imageInput = useRef<HTMLInputElement>(null);
   const { state: traceState, client: traceClient } = useConversationTraces(traceSource, conversation.id, traceReady);
   const quote = (text: string) => {
     setMessage(
@@ -228,13 +231,15 @@ export function ConversationView({
         actions={
           <div className="conversation-header-actions">
             {viewTabs}
-            <IconButton
-              label="在其他目录新建会话"
-              icon={<FolderPlus />}
-              disabled={!canStartInOtherDirectory || !onStartInOtherDirectory || directoryAction.busy}
-              onClick={() => onStartInOtherDirectory && void directoryAction.run(onStartInOtherDirectory)}
-            />
-            {workspaceControl}
+            {renderTitleMenu?.(
+              <DropdownMenuItem
+                disabled={!canStartInOtherDirectory || !onStartInOtherDirectory || directoryAction.busy}
+                onSelect={() => onStartInOtherDirectory && void directoryAction.run(onStartInOtherDirectory)}
+              >
+                <FolderPlus aria-hidden />
+                在其他目录新建会话
+              </DropdownMenuItem>,
+            )}
           </div>
         }
       >
@@ -436,8 +441,7 @@ export function ConversationView({
           )}
         </section>
       )}
-      <form
-        className="composer message-composer-card"
+      <MessageComposer
         hidden={tab !== "messages"}
         aria-label={accessibleName ? `发送消息 · ${accessibleName}` : "发送消息"}
         onDragOver={(event) => {
@@ -468,27 +472,19 @@ export function ConversationView({
           });
         }}
       >
-        <Label className="composer-label" htmlFor={`${fieldId}-message`}>
-          消息
-        </Label>
-        <NativeTextarea
+        <ComposerField
           ref={composer}
           id={`${fieldId}-message`}
-          name="message"
-          rows={2}
           value={message}
           onChange={(event) => {
             setMessage(event.target.value);
             pathPicker.update(event.target.value, event.target.selectionStart);
           }}
-          placeholder="描述你想完成的工作…"
-          maxLength={1_000_000}
           required={!pathReferences?.values.length && !hasImages && !hasKnowledge}
           aria-controls={pathPicker.match ? `${fieldId}-path-results` : undefined}
           aria-describedby={`${fieldId}-hint`}
           disabled={!offline && (!canSend || blocked)}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
             if (pathPicker.match && event.key === "Escape") {
               event.preventDefault();
               pathPicker.close();
@@ -498,10 +494,6 @@ export function ConversationView({
               event.preventDefault();
               pathPicker.focusFirst();
               return;
-            }
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
             }
           }}
         />
@@ -561,27 +553,7 @@ export function ConversationView({
         )}
         <div className="composer-footer">
           <div className="conversation-composer-tools">
-            {images && (
-              <>
-                <input
-                  ref={imageInput}
-                  type="file"
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  multiple
-                  hidden
-                  onChange={(event) => {
-                    if (event.currentTarget.files) addImages(event.currentTarget.files);
-                    event.currentTarget.value = "";
-                  }}
-                />
-                <IconButton
-                  className="composer-icon"
-                  icon={<Paperclip />}
-                  label="添加图片"
-                  onClick={() => imageInput.current?.click()}
-                />
-              </>
-            )}
+            {images && <ComposerImageButton add={addImages} />}
             {knowledgeReferences?.pinned && knowledgeReferences.addPinned && (
               <PinnedKnowledgePicker
                 key={JSON.stringify([conversation.id, conversation.projectId, agent.id])}
@@ -701,7 +673,7 @@ export function ConversationView({
                 ? "Enter 发送，Shift+Enter 换行，@ 查找路径"
                 : "Enter 发送，Shift+Enter 换行"}
         </span>
-      </form>
+      </MessageComposer>
     </section>
   );
 }

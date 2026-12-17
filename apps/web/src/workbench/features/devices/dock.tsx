@@ -55,14 +55,9 @@ export function RemoteConversationDock({
           if (!detached && remotePaneAvailability(source).ready) return;
           quick.clearSourceMessage(draftInstanceId, conversationId);
         }}
-        renderPanel={(panel, active, controls, open) =>
+        renderPanel={(panel, active, open) =>
           panel.kind === "conversation" ? (
-            <RemoteConversationPane
-              source={source}
-              conversationId={panel.conversationId}
-              active={active}
-              controls={controls}
-            />
+            <RemoteConversationPane source={source} conversationId={panel.conversationId} active={active} />
           ) : (
             <RemoteWorkspacePane source={source} panel={panel} active={active} open={open} />
           )

@@ -1,14 +1,7 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Conversation, ConversationProjectInput, Project } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
-import { FolderInput } from "lucide-react";
-import { IconButton } from "../../components/ui/icon-button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../../components/ui/dropdown-menu";
+import { DropdownMenuItem } from "../../components/ui/dropdown-menu";
 import { errorMessage } from "../../client";
 import { knownIntentRejection } from "../../store/intent-store";
 
@@ -18,12 +11,14 @@ export function ConversationProjectMenu({
   ready,
   move,
   read,
+  children,
 }: {
   conversation: Conversation;
   projects: readonly Project[];
   ready: boolean;
   move(input: ConversationProjectInput): Promise<Conversation>;
   read(): Promise<Conversation | undefined>;
+  children(items: ReactNode): ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const [needsRead, setNeedsRead] = useState(false);
@@ -72,27 +67,24 @@ export function ConversationProjectMenu({
   };
   return (
     <div>
-      <DropdownMenu modal={false}>
-        {/* Radix positions the menu and restores focus through the trigger DOM node. */}
-        <DropdownMenuTrigger asChild>
-          <IconButton
-            label="项目归属"
-            icon={<FolderInput />}
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={!ready || busy || needsRead || (!choices.length && !conversation.projectId)}
-          />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+      {children(
+        <>
           {choices.map((project) => (
-            <DropdownMenuItem key={project.id} onSelect={() => void submit(project.id)}>
+            <DropdownMenuItem
+              key={project.id}
+              disabled={!ready || busy || needsRead}
+              onSelect={() => void submit(project.id)}
+            >
               移入项目 · {project.name}
             </DropdownMenuItem>
           ))}
-          {conversation.projectId && <DropdownMenuItem onSelect={() => void submit(null)}>移出项目</DropdownMenuItem>}
-        </DropdownMenuContent>
-      </DropdownMenu>
+          {conversation.projectId && (
+            <DropdownMenuItem disabled={!ready || busy || needsRead} onSelect={() => void submit(null)}>
+              移出项目
+            </DropdownMenuItem>
+          )}
+        </>,
+      )}
       {error && <p role="alert">{error}</p>}
       {needsRead && (
         <Button
