@@ -520,7 +520,8 @@ function KnowledgeEditor({
         ))}
       {draft.base && (
         <p className="knowledge-source">
-          来源：<span>{draft.base.path}</span>
+          <span className="knowledge-source-label">来源：</span>
+          <span>{draft.base.path}</span>
         </p>
       )}
       {loading && (

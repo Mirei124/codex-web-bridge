@@ -146,8 +146,9 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
                       confirm(undefined);
                     }}
                   >
-                    {item.last.id}.md
+                    {item.last.title || `${item.last.id}.md`}
                   </Button>
+                  {item.last.title && <span className="muted">{item.last.id}.md</span>}
                   <span>
                     {new Date(item.deletedAt).toLocaleString()} ·{" "}
                     {item.deletedBy === "external"
@@ -162,6 +163,14 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
           )}
           {entry && keyInput && (
             <div className="knowledge-history-restore">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={blocked}
+                onClick={() => void run({ action: "version", key: entry.key, version: entry.last.version })}
+              >
+                预览删除前的文档
+              </Button>
               <Label htmlFor={`${id}-trash-path`}>恢复位置</Label>
               <Input
                 id={`${id}-trash-path`}

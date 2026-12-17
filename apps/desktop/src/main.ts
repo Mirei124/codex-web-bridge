@@ -17,6 +17,7 @@ import {
   app,
   type BaseWindow,
   type MessageBoxOptions,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -509,6 +510,11 @@ if (!app.requestSingleInstanceLock()) {
       };
       surface.onRendererLost(clearNotifications);
       window.once("closed", clearNotifications);
+      handle("workbench:copy-text", (value) => {
+        if (typeof value !== "string" || Buffer.byteLength(value, "utf8") > 4_000_000)
+          throw operationError("待复制文本无效或过长。", 400);
+        clipboard.writeText(value);
+      });
       handle("workbench:client-notification", (value) => {
         const input = value as Partial<ClientNotification> | null;
         if (

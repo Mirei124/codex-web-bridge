@@ -110,3 +110,24 @@ it("opens project and conversation row actions as distinct tabs and restores the
   await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("会话草稿"));
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
 });
+
+it("returns from a newly configured first Agent to workspace navigation instead of reopening setup", async () => {
+  const snapshot = emptySnapshot();
+  const f = makeBridge(snapshot);
+  f.bridge.setupAgent.mockImplementation(async (intent) => {
+    const agent = { id: intent.agentId, engine: intent.engine, name: intent.name };
+    snapshot.agents.push(agent);
+    return { state: "accepted", intent, agent, configurationId: intent.configurationId };
+  });
+  render(<Workbench bridge={f.bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "创建第一个 Agent" }));
+  fireEvent.change(await screen.findByLabelText("名称"), { target: { value: "首次助理" } });
+  const create = screen.getByRole("button", { name: "创建 Agent" });
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
+  await waitFor(() => expect(window.location.hash).toContain("agent-configuration"));
+  fireEvent.click(screen.getByRole("button", { name: "会话" }));
+  await screen.findByRole("button", { name: "新建项目" });
+  expect(window.location.hash).toBe("#/welcome");
+  expect(f.bridge.setupAgent).toHaveBeenCalledOnce();
+});

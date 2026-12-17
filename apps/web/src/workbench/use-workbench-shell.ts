@@ -87,7 +87,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   }
   // Record only committed workspace routes for the current primary source.
   useEffect(() => {
-    if (workspaceMode && route !== blockedWorkspaceRoute.current)
+    if (workspaceMode && route.kind !== "create-agent" && route !== blockedWorkspaceRoute.current)
       workspaceMemory.current = { instanceId: desktop.instanceId, route };
   }, [workspaceMode, route, desktop.instanceId]);
   useLayoutEffect(

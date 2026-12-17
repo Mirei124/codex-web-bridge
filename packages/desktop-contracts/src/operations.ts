@@ -267,6 +267,7 @@ export const workbenchOperations = {
     | "onQuickNavigation"
     | "onClientNotificationClick"
     | "showClientNotification"
+    | "copyWorkbenchText"
     | "desktopClientSettings"
     | "changeDesktopClientSettings"
   >,

@@ -308,6 +308,7 @@ export interface DesktopBridge
     input: import("@cwb/runtime-core").MarkConversationRead & { target?: RemoteTarget },
   ): Promise<void>;
   onState(listener: (state: DesktopState) => void): () => void;
+  copyWorkbenchText?(text: string): Promise<void>;
   showClientNotification?(notification: ClientNotification): Promise<void>;
   onClientNotificationClick?(listener: (id: string) => void): () => void;
   onQuickNavigation?(listener: () => void): () => void;

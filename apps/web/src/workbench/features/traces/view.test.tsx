@@ -166,7 +166,7 @@ it("quotes original text into the existing draft without sending and reports cli
   fireEvent.contextMenu(screen.getByLabelText("第1轮用户消息", { selector: ".conversation-message-text" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "复制第1轮用户消息" }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith("用户原文"));
-  expect(await screen.findByText("denied")).toBeInTheDocument();
+  expect(await screen.findByText(/剪贴板写入被拒绝/)).toBeInTheDocument();
   fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: ".conversation-message-text" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "定位到轨迹" }));
   expect(screen.getByRole("button", { name: "第 1 轮 助手回复" })).toHaveAttribute("aria-pressed", "true");
@@ -247,4 +247,10 @@ it("does not offer message actions for the browser continuation placeholder", ()
     />,
   );
   expect(screen.queryByRole("button", { name: "引用第1轮用户消息" })).not.toBeInTheDocument();
+});
+
+it("uses the dedicated desktop clipboard without attempting browser permission", async () => {
+  const native = vi.fn(async () => {});
+  await copyMessage("合成文本", document, native);
+  expect(native).toHaveBeenCalledExactlyOnceWith("合成文本");
 });

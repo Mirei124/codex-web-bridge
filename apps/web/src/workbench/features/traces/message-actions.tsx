@@ -2,11 +2,20 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { usePortalContainer } from "../../components/ui/portal-container";
 import "./message-actions.css";
-export async function copyMessage(text: string, document = globalThis.document) {
+export async function copyMessage(
+  text: string,
+  document = globalThis.document,
+  native?: (text: string) => Promise<void>,
+) {
+  if (native) return native(text);
   const window = document.defaultView;
   const clipboard = window?.navigator.clipboard;
   if (clipboard?.writeText) {
-    await clipboard.writeText(text);
+    try {
+      await clipboard.writeText(text);
+    } catch {
+      throw Error("剪贴板写入被拒绝。请选中文字后使用系统复制快捷键，或检查浏览器的站点权限。");
+    }
     return;
   }
   // Explicit HTTP support: keep this fallback synchronous within the user's click activation.
@@ -105,7 +114,15 @@ export function MessageActions({
           <ContextMenu.Item
             aria-label={`复制${label}`}
             onSelect={() => {
-              void copyMessage(copied.current, trigger.current?.ownerDocument)
+              const native = globalThis.window.workbench?.copyWorkbenchText;
+              void copyMessage(
+                copied.current,
+                trigger.current?.ownerDocument,
+                native &&
+                  (async (text) => {
+                    if (!(await native(text)).ok) throw Error("复制失败，请选中文字后使用系统复制快捷键。");
+                  }),
+              )
                 .then(() => report("已复制"))
                 .catch((error: unknown) => report(error instanceof Error ? error.message : "复制失败，请手动复制。"));
             }}

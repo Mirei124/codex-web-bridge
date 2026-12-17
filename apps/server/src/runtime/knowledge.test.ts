@@ -437,7 +437,11 @@ it("tracks only observed external versions and creates a new document identity a
   await rename(join(root, "old.md"), join(root, "new.md"));
   await get("/knowledge/documents");
   expect((await post("/knowledge/history", { action: "trash" })).json().trash).toMatchObject([
-    { key: original.historyKey, deletedBy: "external", last: { version: latest.version, id: "old" } },
+    {
+      key: original.historyKey,
+      deletedBy: "external",
+      last: { version: latest.version, id: "old", title: "Latest observation" },
+    },
   ]);
   expect(
     (await post("/knowledge/history", { action: "history", key: original.historyKey })).json().history,

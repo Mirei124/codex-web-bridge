@@ -171,6 +171,7 @@ export function knowledgeHistoryReply(value: unknown, request: KnowledgeHistoryR
     const agentId = actorAgent(v.actor, v.agentId);
     return {
       version: v.version,
+      ...(typeof v.title === "string" && v.title.length <= 160 && v.title.trim() ? { title: v.title } : {}),
       pins: v.pins,
       id: documentPath(v.id),
       hash: hash(v.hash),

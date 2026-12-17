@@ -11,7 +11,7 @@ import {
   type KnowledgeVersion,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
-import type { KnowledgeFiles } from "../knowledge-files.js";
+import { knowledgeTitle, type KnowledgeFiles } from "../knowledge-files.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { MarkdownConflict } from "../markdown-files.js";
 
@@ -133,6 +133,7 @@ export class KnowledgeHistory {
       id: document.id,
       hash: document.hash,
       text: document.text,
+      title: knowledgeTitle(document.text),
       pins,
       ...writer,
       at: Date.now(),
@@ -208,9 +209,9 @@ export class KnowledgeHistory {
     if (input.action === "trash") {
       this.scanKnown();
       return {
-        trash: this.ledger.trash().map(({ key, last, deleted }) => ({
+        trash: this.ledger.trash().map(({ key, last, deleted, legacyHeadingPrefix }) => ({
           key,
-          last,
+          last: legacyHeadingPrefix === undefined ? last : { ...last, title: knowledgeTitle(legacyHeadingPrefix) },
           deletedAt: deleted!.at,
           deletedBy: deleted!.by,
           ...(deleted!.agentId ? { deletedByAgentId: deleted!.agentId } : {}),

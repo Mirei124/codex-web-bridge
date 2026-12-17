@@ -165,6 +165,7 @@ export function sameKnowledgePins(left: KnowledgePinSelection, right: KnowledgeP
 }
 
 export interface KnowledgeVersionInfo extends KnowledgeActor {
+  readonly title?: string;
   readonly version: string;
   readonly id: string;
   readonly hash: string;

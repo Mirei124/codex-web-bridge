@@ -136,3 +136,7 @@
 .knowledge-page-expanded .knowledge-editor {
   max-width: none;
 }
+
+.knowledge-source-label {
+  white-space: nowrap;
+}

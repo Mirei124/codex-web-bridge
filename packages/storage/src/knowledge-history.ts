@@ -113,13 +113,19 @@ export class KnowledgeHistoryLedger {
     return rows.map((row) => row.active_path);
   }
 
-  trash(): (Omit<KnowledgeHead, "last"> & { last: KnowledgeVersionInfo })[] {
+  trash(): (Omit<KnowledgeHead, "last"> & { last: KnowledgeVersionInfo; legacyHeadingPrefix?: string })[] {
     const rows = this.db
       .prepare(
-        "SELECT json_remove(payload, '$.last.text') AS payload FROM runtime_knowledge_heads WHERE active_path IS NULL ORDER BY rowid DESC",
+        `SELECT json_remove(payload, '$.last.text') AS payload,
+          CASE WHEN json_extract(payload, '$.last.title') IS NULL
+            THEN substr(json_extract(payload, '$.last.text'), 1, 4096) END AS legacyHeadingPrefix
+         FROM runtime_knowledge_heads WHERE active_path IS NULL ORDER BY rowid DESC`,
       )
-      .all() as { payload: string }[];
-    return rows.map((row) => JSON.parse(row.payload));
+      .all() as { payload: string; legacyHeadingPrefix: string | null }[];
+    return rows.map(({ payload, legacyHeadingPrefix }) => ({
+      ...JSON.parse(payload),
+      ...(legacyHeadingPrefix === null ? {} : { legacyHeadingPrefix }),
+    }));
   }
 
   save(head: KnowledgeHead, snapshot: boolean) {

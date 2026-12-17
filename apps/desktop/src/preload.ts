@@ -288,6 +288,7 @@ const bridge: DesktopBridgeWire = {
       ipcRenderer.removeListener("workbench:state-event", handler);
     };
   },
+  copyWorkbenchText: (text) => invoke("workbench:copy-text", text),
   showClientNotification: (value) => invoke("workbench:client-notification", value),
   onClientNotificationClick: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, id: string) => listener(id);
