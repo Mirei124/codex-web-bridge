@@ -43,7 +43,7 @@ function ScopedRemoteWorkspace(props: Parameters<typeof useRemoteWorkspaceModel>
 
 function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWorkspaceModel> }) {
   const [knowledgeDocumentId, setKnowledgeDocumentId] = useState<string>();
-  const [returnToAgentSetup, setReturnToAgentSetup] = useState(false);
+  const [engineBack, setEngineBack] = useState<"new-agent" | "agent" | "preferences" | "conversation">("conversation");
   const [focusedCronRun, setFocusedCronRun] = useState<string>();
   const {
     origin,
@@ -330,8 +330,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
 
             disabled={!canWrite || unknownForm || formBusy}
             onClick={() => {
-              setReturnToAgentSetup(panel === "new-agent");
-              setPanel("engine-configurations");
+              if (panel !== "engine-configurations" && setPanel("engine-configurations"))
+                setEngineBack(
+                  panel === "new-agent" || panel === "agent" || panel === "preferences" ? panel : "conversation",
+                );
             }}
           >
             引擎配置
@@ -523,11 +525,15 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         active={visible && panel === "engine-configurations"}
         ready={canWrite && !busy}
         deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
-        closeLabel={returnToAgentSetup ? "返回创建 Agent" : undefined}
-        onClose={() => {
-          setPanel(returnToAgentSetup ? "new-agent" : "conversation");
-          setReturnToAgentSetup(false);
-        }}
+        closeLabel={
+          {
+            "new-agent": "返回新建 Agent",
+            agent: "返回 Agent 详情",
+            preferences: "返回远端设置",
+            conversation: "返回远端会话",
+          }[engineBack]
+        }
+        onClose={() => setPanel(engineBack)}
         onPicking={setEnginePicking}
       />
       <RemoteCron
@@ -609,10 +615,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           firstAgent={snapshot.agents.length === 0}
           writable={canWrite && !busy}
           deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
+          backLabel="返回远端会话"
           onCancel={() => setPanel("conversation")}
           onConfigure={() => {
-            setReturnToAgentSetup(true);
-            setPanel("engine-configurations");
+            if (setPanel("engine-configurations")) setEngineBack("new-agent");
           }}
           onCreated={(created) => {
             setAgentId(created.id);
@@ -627,6 +633,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         <AgentConfiguration
           key={agent.id}
           client={agentDocumentsAdapter.documents}
+          back={{
+            label: "返回远端会话",
+            onBack: () => setPanel("conversation"),
+          }}
           agent={agent}
           ready={canWrite && !busy}
           headingLevel={2}
@@ -739,8 +749,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           ready={canWrite && !busy}
           deviceLabel="当前远端设备"
           onConfigure={() => {
-            setReturnToAgentSetup(false);
-            setPanel("engine-configurations");
+            if (setPanel("engine-configurations")) setEngineBack("preferences");
           }}
         />
       ) : panel === "new-conversation" ? (

@@ -2116,6 +2116,7 @@ it("routes a complete Agent creation and its read-only receipt through the selec
     agentId: "routed-agent",
     engine: "codex",
     name: "Remote draft",
+    avatar: "🐧",
     configurationId: null,
     setDefault: false,
     initialPrompt: "Worker-only prompt fixture",
@@ -2128,8 +2129,11 @@ it("routes a complete Agent creation and its read-only receipt through the selec
   expect(result.json()).toMatchObject({
     state: "accepted",
     preferences: { defaultAgentId: intent.agentId },
+    intent: { avatar: intent.avatar },
+    agent: { avatar: intent.avatar },
   });
   expect(result.body).not.toContain(intent.initialPrompt);
+  expect(f.store.agents()[0]?.avatar).toBe(intent.avatar);
   const proof = await app.inject({ url: `${url}/${intent.id}?instanceId=${f.instanceId}` });
   expect(proof.json()).toEqual(result.json());
   expect((await submit(f.instanceId)).statusCode).toBe(409);

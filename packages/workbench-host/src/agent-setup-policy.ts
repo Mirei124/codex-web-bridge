@@ -17,6 +17,7 @@ export function agentSetupInput(value: unknown) {
     "agentId",
     "engine",
     "name",
+    "avatar",
     "configurationId",
     "setDefault",
     "expectedPreferencesRevision",

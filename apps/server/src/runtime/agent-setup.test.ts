@@ -169,6 +169,7 @@ it("saves initial documents and resources and defaults the first Agent inside th
     agentId: "draft-agent",
     engine: "codex",
     name: "Draft",
+    avatar: "🐱",
     configurationId: null,
     setDefault: false,
     initialPrompt: "Private prompt fixture",
@@ -184,12 +185,14 @@ it("saves initial documents and resources and defaults the first Agent inside th
   expect(result.json()).toMatchObject({
     state: "accepted",
     preferences: { defaultAgentId: input.agentId },
-    intent: { resourceIds: [resource.id] },
+    intent: { avatar: input.avatar, resourceIds: [resource.id] },
+    agent: { avatar: input.avatar },
   });
   expect(result.body).not.toContain("Private");
   const directory = join(f.root, "agents", input.agentId);
   expect(await readFile(join(directory, "prompt.md"), "utf8")).toBe(input.initialPrompt);
   expect(await readFile(join(directory, "memory.md"), "utf8")).toBe(input.initialMemory);
+  expect(f.store.agents()[0]?.avatar).toBe(input.avatar);
   expect(f.store.agentResources(input.agentId).resourceIds).toEqual([resource.id]);
   expect((await submit(input)).statusCode).toBe(409);
   expect(f.store.agents()).toHaveLength(1);

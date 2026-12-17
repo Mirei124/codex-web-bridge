@@ -140,3 +140,20 @@
 .engine-profile-summary > dd.muted {
   grid-column: 2;
 }
+
+.engine-settings-actions {
+  margin-bottom: 12px;
+}
+
+.engine-import-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.engine-import-file > input {
+  flex: 1 1 180px;
+  min-width: 0;
+}

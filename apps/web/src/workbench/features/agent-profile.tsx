@@ -1,10 +1,11 @@
-import { useEffect, useId, useState } from "react";
+import "./agent-profile.css";
+import { useEffect, useId, useRef, useState } from "react";
 import { agentAvatarAnimals, isAgentAvatar, type Agent, type AgentProfileUpdate } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { errorMessage } from "../client";
 
-export function AgentAvatar({ agent }: { agent: Agent }) {
+export function AgentAvatar({ agent }: { agent: Pick<Agent, "name" | "avatar"> }) {
   const avatar = isAgentAvatar(agent.avatar) ? agent.avatar : undefined;
   return (
     <span className="agent-avatar" aria-hidden>
@@ -35,6 +36,81 @@ async function resizeAvatar(file: File) {
   } finally {
     image.close();
   }
+}
+
+export function AgentAvatarPicker({
+  name,
+  avatar,
+  disabled,
+  onBusy,
+  onChange,
+}: {
+  name: string;
+  avatar?: string | null;
+  disabled?: boolean;
+  onBusy: (busy: boolean) => void;
+  onChange: (avatar: string | null) => void;
+}) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  return (
+    <fieldset disabled={disabled || busy} className="agent-profile-avatar management-field">
+      <legend className="sr-only">头像</legend>
+      <span aria-hidden>头像</span>
+      <div className="agent-avatar-fields">
+        <AgentAvatar agent={{ name, avatar: avatar ?? undefined }} />
+        <div className="agent-avatar-options">
+          {agentAvatarAnimals.map((animal) => (
+            <Button
+              type="button"
+              size="icon"
+              key={animal}
+              variant={avatar === animal ? "secondary" : "ghost"}
+              aria-label={"选择头像 " + animal}
+              aria-pressed={avatar === animal}
+              onClick={() => onChange(animal)}
+            >
+              {animal}
+            </Button>
+          ))}
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
+          上传本地图片
+        </Button>
+        <input
+          ref={fileInput}
+          type="file"
+          hidden
+          aria-label="选择头像图片"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            setBusy(true);
+            onBusy(true);
+            setError(undefined);
+            void resizeAvatar(file)
+              .then(onChange)
+              .catch((failure) => setError(errorMessage(failure, "无法读取图片。")))
+              .finally(() => {
+                setBusy(false);
+                onBusy(false);
+              });
+          }}
+        />
+        <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)}>
+          恢复名称首字
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
 }
 
 export function AgentProfileForm({
@@ -100,51 +176,13 @@ export function AgentProfileForm({
           onChange={(event) => setDraft({ ...draft, name: event.target.value })}
         />
       </div>
-      <fieldset disabled={!ready || busy} className="agent-profile-avatar management-field">
-        <legend className="sr-only">头像</legend>
-        <span aria-hidden>头像</span>
-        <div className="agent-avatar-fields">
-          <AgentAvatar agent={{ ...agent, name: draft.name, avatar: draft.avatar ?? undefined }} />
-          <div className="agent-avatar-options">
-            {agentAvatarAnimals.map((animal) => (
-              <Button
-                type="button"
-                size="icon"
-                key={animal}
-                variant={draft.avatar === animal ? "secondary" : "ghost"}
-                aria-label={"选择头像 " + animal}
-                aria-pressed={draft.avatar === animal}
-                onClick={() => setDraft({ ...draft, avatar: animal })}
-              >
-                {animal}
-              </Button>
-            ))}
-          </div>
-          <label className="agent-avatar-upload" htmlFor={id + "-photo"}>
-            上传本地图片
-          </label>
-          <input
-            id={id + "-photo"}
-            type="file"
-            className="agent-avatar-file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (!file) return;
-              setBusy(true);
-              setError(undefined);
-              void resizeAvatar(file)
-                .then((avatar) => setDraft((current) => ({ ...current, avatar })))
-                .catch((failure) => setError(errorMessage(failure, "无法读取图片。")))
-                .finally(() => setBusy(false));
-            }}
-          />
-          <Button type="button" variant="ghost" size="sm" onClick={() => setDraft({ ...draft, avatar: null })}>
-            恢复名称首字
-          </Button>
-        </div>
-      </fieldset>
+      <AgentAvatarPicker
+        name={draft.name}
+        avatar={draft.avatar}
+        disabled={!ready || busy}
+        onBusy={setBusy}
+        onChange={(avatar) => setDraft((current) => ({ ...current, avatar }))}
+      />
       {conflict && (
         <div role="status">
           Agent 资料已更新。当前草稿仍保留。

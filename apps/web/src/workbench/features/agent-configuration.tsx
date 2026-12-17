@@ -1,3 +1,4 @@
+import { BackButton, type BackAction } from "../components/back-button";
 import { AgentAvatar, AgentProfileForm } from "./agent-profile";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
 import type { ResourceClient } from "./resources/client";
@@ -37,6 +38,7 @@ export function AgentConfiguration({
   ready = true,
   deviceLabel,
   headingLevel = 1,
+  back,
 }: {
   client: AgentDocumentsClient;
   agent: Agent;
@@ -51,6 +53,7 @@ export function AgentConfiguration({
   ready?: boolean;
   deviceLabel?: string;
   headingLevel?: 1 | 2;
+  back?: BackAction;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     documents = state.documents.get(agent.id),
@@ -131,6 +134,7 @@ export function AgentConfiguration({
   );
   const identity = (
     <>
+      {back && <BackButton {...back} />}
       <PanelHeader
         actions={
           (onSetArchived || onSetPaused) && (

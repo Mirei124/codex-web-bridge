@@ -79,10 +79,13 @@ it("setup draft survives an import detour and unknown result remains locked afte
   const page = render(<CreateAgent {...props} />);
   await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: "保留名字" } });
+  expect(screen.queryByRole("combobox", { name: "引擎配置" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "选择头像 🐱" }));
   fireEvent.click(screen.getByRole("button", { name: "导入或新建引擎配置" }));
   expect(configure).toHaveBeenCalledOnce();
   page.unmount();
   const next = render(<CreateAgent {...props} />);
+  expect(screen.getByRole("button", { name: "选择头像 🐱" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByLabelText("名称")).toHaveValue("保留名字");
   await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
   bridge.setupAgent.mockRejectedValueOnce(Error("lost"));
@@ -115,6 +118,7 @@ it("submits the shared creation draft once with documents and the selected devic
   await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
   expect(screen.getByLabelText("名称")).toHaveValue("Codex 助理");
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: "产品助理" } });
+  fireEvent.click(screen.getByRole("button", { name: "选择头像 🐼" }));
   fireEvent.click(screen.getByRole("button", { name: "更多设置" }));
   expect(screen.getByLabelText("名称")).toHaveValue("产品助理");
   fireEvent.click(screen.getByRole("button", { name: "提示词与记忆" }));
@@ -134,6 +138,7 @@ it("submits the shared creation draft once with documents and the selected devic
   expect(bridge.setupAgent).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       name: "产品助理",
+      avatar: "🐼",
       engine: "codex",
       configurationId: "p",
       setDefault: true,
@@ -142,4 +147,25 @@ it("submits the shared creation draft once with documents and the selected devic
       resourceIds: ["fixture"],
     }),
   );
+});
+
+it("returns from engine management to its current source without losing the creation draft", async () => {
+  const { bridge } = makeBridge(emptySnapshot());
+  render(<Workbench bridge={bridge} />);
+  const first = await screen.findByRole("button", { name: "创建第一个 Agent" });
+  await waitFor(() => expect(first).toBeEnabled());
+  fireEvent.click(first);
+  fireEvent.change(await screen.findByLabelText("名称"), { target: { value: "原创建草稿" } });
+  fireEvent.click(screen.getByRole("button", { name: "导入或新建引擎配置" }));
+  const back = await screen.findByRole("button", { name: "返回新建 Agent" });
+  expect(back.nextElementSibling).toHaveTextContent("新建配置");
+  fireEvent.click(back);
+  expect(await screen.findByLabelText("名称")).toHaveValue("原创建草稿");
+  fireEvent.click(screen.getByRole("button", { name: "导入或新建引擎配置" }));
+  await screen.findByRole("button", { name: "返回新建 Agent" });
+  fireEvent.click(screen.getByRole("button", { name: "Agent 设置" }));
+  const fromSettings = await screen.findByRole("button", { name: "引擎配置" });
+  fireEvent.click(fromSettings);
+  expect(await screen.findByRole("button", { name: "返回 Agent 设置" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "返回新建 Agent" })).not.toBeInTheDocument();
 });

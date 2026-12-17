@@ -93,9 +93,6 @@ export function RemoteEngineConfigurations({
     <>
       {active && (
         <section className="remote-engine-configurations">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            {closeLabel}
-          </Button>
           <Button
             type="button"
             variant="outline"
@@ -134,6 +131,7 @@ export function RemoteEngineConfigurations({
           )}
           <EngineConfigurations
             client={adapter.configurations}
+            back={{ label: closeLabel, onBack: onClose }}
             nativeDefaults={nativeDefaults}
             authorizeSource={(input) => adapter.authorizeSource(input)}
             onImportSourceChange={() => adapter.clearSourceGrants()}

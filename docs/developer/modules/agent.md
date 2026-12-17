@@ -8,6 +8,8 @@
 
 ## 职责与行为
 
+创建 Agent 时，`AgentSetupInput.avatar` 可选，与详情编辑共用 `isAgentAvatar` 校验。主服务和 Worker 在创建时保存头像。未选头像时保留名称首字显示。
+
 Agent 设置、引擎配置和资源库共用 `ManagementLayout`、`ManagementNavigation` 与 `ManagementContent`。分栏内按容器宽度排列导航及表单，名称头像、引擎连接和文档仍分别保存。
 
 Agent 固定执行引擎，提示词及记忆文件保存在执行设备上，独立于项目目录。首发时冻结该会话的启动提示词。暂停控制后续执行，归档用于整理身份。配置文件外改后保存须检测冲突。

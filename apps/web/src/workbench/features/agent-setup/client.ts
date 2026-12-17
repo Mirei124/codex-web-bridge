@@ -25,6 +25,7 @@ interface State {
   nameEdited: boolean;
   initialPrompt: string;
   initialMemory: string;
+  avatar?: string;
   resourceIds: string[];
   resources?: (SkillResourceSummary | McpResourceSummary)[];
   resourcesLoading?: boolean;
@@ -154,7 +155,14 @@ export class AgentSetupClient {
     patch: Partial<
       Pick<
         State,
-        "name" | "engine" | "configurationId" | "setDefault" | "initialPrompt" | "initialMemory" | "resourceIds"
+        | "name"
+        | "avatar"
+        | "engine"
+        | "configurationId"
+        | "setDefault"
+        | "initialPrompt"
+        | "initialMemory"
+        | "resourceIds"
       >
     >,
   ) {
@@ -202,6 +210,7 @@ export class AgentSetupClient {
       "agentId",
       "engine",
       "name",
+      "avatar",
       "configurationId",
       "setDefault",
       "expectedPreferencesRevision",
@@ -254,6 +263,7 @@ export class AgentSetupClient {
       id: this.state.id,
       agentId: this.state.agentId,
       name: this.state.name.trim(),
+      ...(this.state.avatar ? { avatar: this.state.avatar } : {}),
       engine: this.state.engine,
       configurationId: this.state.configurationId ?? null,
       setDefault,

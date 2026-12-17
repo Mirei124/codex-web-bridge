@@ -1,5 +1,5 @@
+import { BackButton } from "../../components/back-button";
 import { useEffect, useMemo } from "react";
-import { Button } from "../../components/ui/button";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { KnowledgePage, type KnowledgeReferenceTargets } from "../knowledge-page";
 import { RemoteKnowledgeAdapter } from "./remote";
@@ -37,9 +37,7 @@ export function RemoteKnowledge({
   }, [active, documentId, ready, adapter]);
   return active ? (
     <section className="remote-library-panel" aria-label={`${deviceLabel}的知识库`}>
-      <Button type="button" variant="ghost" onClick={onClose}>
-        返回远端会话
-      </Button>
+      <BackButton label="返回远端会话" onBack={onClose} />
       <KnowledgePage
         client={adapter.knowledge}
         ready={ready}

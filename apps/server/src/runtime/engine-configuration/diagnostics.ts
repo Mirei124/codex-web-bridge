@@ -177,7 +177,10 @@ export class EngineDiagnosticService {
       throw new EngineConfigurationError("请确认程序和当前配置的认证可用后测试。", 409);
     const version = this.programs[summary.engine].version;
     if (summary.engine === "codex" && version && !supportsCodexTitleMode(`cwb-title/${version}`))
-      throw new EngineConfigurationError("此 Codex CLI 版本尚未通过无工具隔离验证，未发起模型测试。", 422);
+      throw new EngineConfigurationError(
+        `检测到 Codex CLI ${version}，此版本尚未通过无工具隔离验证，未发起模型测试。`,
+        422,
+      );
     const profile = this.configs.store.resolve(summary.id, summary.revision);
     const row = {
       requestId: input.requestId,

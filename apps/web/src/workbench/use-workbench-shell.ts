@@ -20,8 +20,9 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     useWorkbenchClients();
   const session = useWorkbenchSession(bridge);
   const { desktop, snapshot: observedSnapshot, ready } = session;
-  const [returnToAgentSetup, setReturnToAgentSetup] = useState(false);
-  const beginAgentSetup = () => {
+  const [agentSetupFromSettings, setAgentSetupFromSettings] = useState(false);
+  const beginAgentSetup = (fromSettings = false) => {
+    setAgentSetupFromSettings(fromSettings);
     agentSetupClient.newDraft();
     page("create-agent");
   };
@@ -280,9 +281,8 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   return {
     ...session,
     snapshot,
-    returnToAgentSetup,
-    setReturnToAgentSetup,
     beginAgentSetup,
+    agentSetupFromSettings,
     quickState,
     directoryDraft,
     beginDirectoryConversation,

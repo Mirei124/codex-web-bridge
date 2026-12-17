@@ -1,13 +1,15 @@
+import { isAgentAvatar, maxAgentAvatarLength } from "./agent-profile.js";
 import type { Agent } from "./contracts.js";
 import type { WorkbenchPreferences } from "./workbench-preferences.js";
 // Two 1 MB UTF-8 documents may each expand sixfold when JSON escaped.
-export const agentSetupBodyLimit = 12_100_000;
+export const agentSetupBodyLimit = 12_100_000 + maxAgentAvatarLength;
 
 export interface AgentSetupInput {
   id: string;
   agentId: string;
   engine: "codex" | "claude";
   name: string;
+  avatar?: string;
   configurationId: string | null;
   setDefault: boolean;
   expectedPreferencesRevision?: number;
@@ -37,6 +39,7 @@ export function validAgentSetupInput(value: unknown): value is AgentSetupInput {
         "agentId",
         "engine",
         "name",
+        "avatar",
         "configurationId",
         "setDefault",
         "expectedPreferencesRevision",
@@ -57,6 +60,7 @@ export function validAgentSetupInput(value: unknown): value is AgentSetupInput {
     (v.setDefault
       ? Number.isSafeInteger(v.expectedPreferencesRevision) && (v.expectedPreferencesRevision as number) >= 0
       : v.expectedPreferencesRevision === undefined) &&
+    (v.avatar === undefined || isAgentAvatar(v.avatar)) &&
     text(v.initialPrompt) &&
     text(v.initialMemory) &&
     (v.resourceIds === undefined ||

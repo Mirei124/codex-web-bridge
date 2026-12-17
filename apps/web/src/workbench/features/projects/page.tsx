@@ -1,3 +1,4 @@
+import { BackButton } from "../../components/back-button";
 import {
   ConversationStatusLabels,
   conversationStatus,
@@ -81,6 +82,7 @@ export function ProjectEditor({
   };
   return (
     <section className="creation-pane project-editor">
+      <BackButton label="返回" onBack={onCancel} />
       <Heading id={fieldId("form-title")}>{draft.base ? "项目设置" : "新建项目"}</Heading>
       <p className="muted">
         {deviceLabel}项目
@@ -205,9 +207,6 @@ export function ProjectEditor({
           </p>
         )}
         <div className="form-actions">
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            返回
-          </Button>
           {draft.pending ? (
             <Button type="button" variant="outline" disabled={!ready || draft.busy} onClick={() => void done(true)}>
               查询原项目操作
@@ -422,6 +421,7 @@ export function ProjectConversationForm({
   };
   return (
     <section className="creation-pane">
+      <BackButton label="返回项目" onBack={onCancel} />
       <Heading id={fieldId("title")}>新建项目会话</Heading>
       <p className="muted">{project.name} · 创建后固定使用所选 Agent。</p>
       <form
@@ -514,9 +514,6 @@ export function ProjectConversationForm({
           </p>
         )}
         <div className="form-actions">
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            返回项目
-          </Button>
           {draft.pending ? (
             <Button
               type="button"

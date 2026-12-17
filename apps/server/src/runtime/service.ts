@@ -1284,7 +1284,12 @@ export class RuntimeService {
     if (current && input.setDefault && current.revision !== input.expectedPreferencesRevision)
       throw new RuntimeServiceError("默认设置已改变，请读取并比较后创建", 409);
     if (input.resourceIds?.length) this.resources.validateSelection(input.resourceIds);
-    const agent = { id: input.agentId, engine: input.engine, name: input.name.trim() };
+    const agent = {
+      id: input.agentId,
+      engine: input.engine,
+      name: input.name.trim(),
+      ...(input.avatar ? { avatar: input.avatar } : {}),
+    };
     const preferences = current ? { ...current, revision: current.revision + 1, defaultAgentId: agent.id } : undefined;
     const { initialPrompt, initialMemory, ...intent } = input;
     if (initialPrompt !== undefined || initialMemory !== undefined) {

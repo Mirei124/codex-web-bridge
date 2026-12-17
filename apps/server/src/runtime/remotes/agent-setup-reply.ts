@@ -17,6 +17,7 @@ export function agentSetupReply(value: unknown, id: string): AgentSetupReceipt {
     agent.id !== intent.agentId ||
     agent.engine !== intent.engine ||
     agent.name !== intent.name.trim() ||
+    agent.avatar !== intent.avatar ||
     configurationId !== intent.configurationId ||
     (preferences !== undefined && !preferencesReply(preferences))
   )
@@ -25,7 +26,12 @@ export function agentSetupReply(value: unknown, id: string): AgentSetupReceipt {
   return {
     state: "accepted",
     intent: identity,
-    agent: { id: intent.agentId, engine: intent.engine, name: intent.name.trim() },
+    agent: {
+      id: intent.agentId,
+      engine: intent.engine,
+      name: intent.name.trim(),
+      ...(intent.avatar ? { avatar: intent.avatar } : {}),
+    },
     configurationId: intent.configurationId,
     ...(preferences === undefined ? {} : { preferences: preferences as unknown as WorkbenchPreferences }),
   };

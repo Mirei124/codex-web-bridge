@@ -1,3 +1,4 @@
+import type { BackAction } from "./components/back-button";
 import { AgentSettingsDirectory } from "./features/agent-settings-directory";
 import type { useAppearanceSettings } from "./components/appearance";
 import { ConnectedKnowledgePage as KnowledgePage } from "./features/knowledge-page";
@@ -136,8 +137,6 @@ export function WorkbenchContent({
   setAppearance: ReturnType<typeof useAppearanceSettings>["setAppearance"];
 }) {
   const {
-    returnToAgentSetup,
-    setReturnToAgentSetup,
     quickDraftKey,
     directoryDraft,
     preferencesState,
@@ -173,6 +172,17 @@ export function WorkbenchContent({
     refresh,
     ready,
   } = shell;
+  const [engineBack, setEngineBack] = useState<BackAction>();
+  useEffect(() => {
+    if (mode !== "engine-configurations") setEngineBack(undefined);
+  }, [mode]);
+  const openEngineSettings = async (back: BackAction) => {
+    if (await page("engine-configurations")) setEngineBack(back);
+  };
+  const returnToAgentDetails = (agentId: string) => ({
+    label: "返回 Agent 详情",
+    onBack: () => void navigate({ kind: "agent-configuration", agentId }),
+  });
   const pendingCenter = usePendingCenter();
   const [focusedCronRun, setFocusedCronRun] = useState<string>();
   const homeDraftKey = homeAgent && `private:${homeAgent.id}`;
@@ -373,7 +383,7 @@ export function WorkbenchContent({
           quitting={shell.quitting}
           onQuit={shell.requestQuit}
           desktopBridge={clientKind === "electron" ? bridge : undefined}
-          onConfigure={() => page("engine-configurations")}
+          onConfigure={() => void openEngineSettings({ label: "返回设置", onBack: () => void page("preferences") })}
           openLocalServer={clientKind === "electron" ? () => page("local-server") : undefined}
         />
       )}
@@ -382,12 +392,16 @@ export function WorkbenchContent({
           agents={snapshot?.agents}
           ready={ready}
           selectedAgent={shell.selectedAgent}
-          onCreate={shell.beginAgentSetup}
+          onCreate={() => shell.beginAgentSetup(true)}
           onAgent={(agentId) => navigate({ kind: "agent-configuration", agentId })}
-          onEngines={() => page("engine-configurations")}
+          onEngines={() =>
+            void openEngineSettings({ label: "返回 Agent 设置", onBack: () => void page("agent-settings") })
+          }
         />
       )}
-      {clientKind === "electron" && mode === "local-server" && <LocalServerPage desktop={desktop} active />}
+      {clientKind === "electron" && mode === "local-server" && (
+        <LocalServerPage desktop={desktop} active onBack={() => page("preferences")} />
+      )}
       <DevicesPage
         dark={shell.dark}
         requested={deviceRequest}
@@ -403,23 +417,8 @@ export function WorkbenchContent({
         onProgramsChanged={() => void refresh()}
         onLocal={() => page("welcome")}
       />
-      {mode === "engine-configurations" && returnToAgentSetup && (
-        <div className="project-context-bar">
-          <Button
-            type="button"
-            variant="outline"
-
-            onClick={() => {
-              setReturnToAgentSetup(false);
-              page("create-agent");
-            }}
-          >
-            返回新建 Agent
-          </Button>
-          <span>创建草稿已保留，导入后可直接选择此配置。</span>
-        </div>
-      )}
       <EngineConfigurations
+        back={engineBack}
         active={mode === "engine-configurations"}
         ready={ready}
         onChanged={configurationChanged}
@@ -503,6 +502,7 @@ export function WorkbenchContent({
       ) : mode === "agent-configuration" && agent ? (
         <AgentConfiguration
           key={agent.id}
+          back={{ label: "返回 Agent 设置", onBack: () => page("agent-settings") }}
           agent={agent}
           ready={ready}
           leaveRegistration={agentDetailLeave}
@@ -530,13 +530,13 @@ export function WorkbenchContent({
               engine={agent.engine}
               ready={ready}
               drafts={bindingDrafts.current}
-              onManage={() => page("engine-configurations")}
+              onManage={() => void openEngineSettings(returnToAgentDetails(agent.id))}
               onEditProfile={(profile) => {
                 if (!engineConfigurationsClient.locked()) {
                   engineConfigurationsClient.select(profile, agent.id);
                   engineConfigurationsClient.patch("tab", "manual");
                 }
-                page("engine-configurations");
+                void openEngineSettings(returnToAgentDetails(agent.id));
               }}
               onBound={configurationChanged}
             />
@@ -547,15 +547,14 @@ export function WorkbenchContent({
           bridge={bridge}
           engines={snapshot?.engines ?? []}
           firstAgent={snapshot ? snapshot.agents.length === 0 : undefined}
-          onCancel={() => page("welcome")}
+          backLabel={shell.agentSetupFromSettings ? "返回 Agent 设置" : "返回工作台"}
+          onCancel={() => page(shell.agentSetupFromSettings ? "agent-settings" : "welcome")}
           onConfigure={() => {
-            setReturnToAgentSetup(true);
             engineConfigurationsClient.patch("tab", "import");
-            page("engine-configurations");
+            void openEngineSettings({ label: "返回新建 Agent", onBack: () => void page("create-agent") });
           }}
           onCreated={(value, receipt) => {
             if (!currentNavigation()) return;
-            setReturnToAgentSetup(false);
             const current = capture();
             void (async () => {
               await Promise.all([refresh(), preferencesClient.refresh()]);

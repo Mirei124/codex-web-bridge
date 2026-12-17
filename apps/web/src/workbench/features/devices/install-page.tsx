@@ -1,3 +1,4 @@
+import { BackButton } from "../../components/back-button";
 import { BootstrapProbe } from "./bootstrap-probe";
 import type { RemoteBootstrapResult } from "@cwb/runtime-core";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
@@ -138,6 +139,7 @@ export function ServerInstallPage({
   );
   return (
     <section className="agent-configuration server-install-page" aria-labelledby={`${prefix}-title`}>
+      <BackButton label="返回设备管理" onBack={onClose} />
       <header>
         <h2 id={`${prefix}-title`}>上传安装 Linux Server</h2>
         <p>
@@ -454,9 +456,6 @@ export function ServerInstallPage({
           </Button>
         )}
       </details>
-      <Button type="button" variant="ghost" onClick={onClose}>
-        返回设备管理
-      </Button>
     </section>
   );
 }

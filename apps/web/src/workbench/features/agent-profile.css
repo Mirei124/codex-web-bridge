@@ -1,0 +1,24 @@
+.agent-avatar-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.agent-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.agent-avatar-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.agent-avatar-options > button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+}

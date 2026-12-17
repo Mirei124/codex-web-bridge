@@ -198,3 +198,39 @@ it("uses an explicitly configured executable for a normal native attempt without
   await vi.waitFor(() => expect(store.execution("e")?.status).toBe("failed"));
   expect(service.engineDiagnostics.read().modelChecks).toEqual([]);
 });
+
+it("reports the detected unsupported Codex version without starting a model request", async () => {
+  const { store, configs, makeCli } = await fixture();
+  const executable = await makeCli("unverified-codex", "0.174.1");
+  const id = randomUUID();
+  configs.create({
+    id,
+    name: "unverified fixture",
+    model: "fixture-model",
+    baseUrl: "https://provider.example/v1",
+    authentication: { kind: "api-key", key: "fixture-never-public" },
+  });
+  const model = vi.fn();
+  const service = new EngineDiagnosticService(
+    store,
+    configs,
+    { codex: executable },
+    [],
+    () => {},
+    () => {},
+    model,
+  );
+  close.push(() => service.close());
+  await service.inspectStartup();
+  await expect(
+    service.run({
+      kind: "model",
+      requestId: randomUUID(),
+      configurationId: id,
+      expectedRevision: 1,
+      confirmPaid: true,
+    }),
+  ).rejects.toMatchObject({ statusCode: 422, message: expect.stringContaining("0.174.1") });
+  expect(model).not.toHaveBeenCalled();
+  expect(service.read().modelChecks).toEqual([]);
+});

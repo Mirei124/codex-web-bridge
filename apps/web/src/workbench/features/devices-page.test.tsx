@@ -245,7 +245,7 @@ describe("remote device workbench", () => {
     expect(screen.getByLabelText("名称")).toHaveValue("Codex 助理");
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "被拒绝的名称" } });
     fireEvent.click(screen.getByRole("button", { name: "导入或新建引擎配置" }));
-    fireEvent.click(await screen.findByRole("button", { name: "返回创建 Agent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "返回新建 Agent" }));
     expect(screen.getByLabelText("名称")).toHaveValue("被拒绝的名称");
     await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
     fireEvent.change(screen.getByLabelText("执行引擎"), { target: { value: "claude" } });

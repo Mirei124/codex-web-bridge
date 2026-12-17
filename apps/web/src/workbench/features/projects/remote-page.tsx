@@ -1,3 +1,4 @@
+import { BackButton } from "../../components/back-button";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Conversation, RemoteDirectorySelection } from "@cwb/runtime-core";
 import { Input } from "../../components/ui/input";
@@ -154,6 +155,7 @@ export function RemoteProjects({
     <section className="remote-projects" hidden={!active} aria-label="远端项目">
       {active && (
         <>
+          <BackButton label="返回远端会话" onBack={onClose} />
           <header className="remote-projects-heading">
             <div>
               <h2>{deviceLabel}的项目</h2>
@@ -180,9 +182,6 @@ export function RemoteProjects({
                 onClick={() => void refreshCatalog()}
               >
                 刷新项目
-              </Button>
-              <Button type="button" variant="ghost" onClick={onClose}>
-                返回远端会话
               </Button>
             </div>
           </header>

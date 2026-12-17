@@ -1,3 +1,5 @@
+import { BackButton } from "../components/back-button";
+import { AgentAvatarPicker } from "./agent-profile";
 import "../components/management.css";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useMemo, useId, useState, useSyncExternalStore } from "react";
@@ -12,6 +14,7 @@ export function CreateAgent({
   client: providedClient,
   onCreated,
   onCancel,
+  backLabel = "返回",
   onConfigure,
   engines,
   firstAgent,
@@ -26,11 +29,13 @@ export function CreateAgent({
   engines: readonly EngineAvailability[];
   onCreated: (agent: Agent, receipt: Extract<AgentSetupReceipt, { state: "accepted" }>) => void;
   onCancel: () => void;
+  backLabel?: string;
   onConfigure?: () => void;
 }) {
   const client = useMemo(() => providedClient ?? new AgentSetupClient(bridge), [providedClient, bridge]);
   const state = useSyncExternalStore(client.subscribe, client.getState),
     prefix = useId();
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [more, setMore] = useState(false);
   const [tab, setTab] = useState<"basic" | "documents" | "resources">("basic");
   const resources = state.resources;
@@ -49,6 +54,7 @@ export function CreateAgent({
     selected = profiles.find((value) => value.id === state.configurationId);
   return (
     <section className="creation-pane management-body agent-creation">
+      <BackButton label={more ? "返回简表" : backLabel} onBack={more ? () => setMore(false) : onCancel} />
       <h1 id={`${prefix}-title`}>{deviceLabel ? "创建远端 Agent" : "新建 Agent"}</h1>
       {deviceLabel && <p>执行设备 {deviceLabel}</p>}
       <p className="muted">选择引擎配置后即可开始聊天。Agent 的引擎创建后固定。</p>
@@ -56,7 +62,7 @@ export function CreateAgent({
         aria-labelledby={`${prefix}-title`}
         onSubmit={(event) => {
           event.preventDefault();
-          if (available && writable && !state.resourcesLoading) void client.submit();
+          if (available && writable && !avatarBusy && !state.resourcesLoading) void client.submit();
         }}
       >
         {more && (
@@ -126,35 +132,40 @@ export function CreateAgent({
               ))}
             </select>
           </div>
+          <AgentAvatarPicker
+            name={state.name}
+            avatar={state.avatar}
+            disabled={locked}
+            onBusy={setAvatarBusy}
+            onChange={(avatar) => {
+              if (client.getState().agentId === state.agentId) client.change({ avatar: avatar ?? undefined });
+            }}
+          />
           <div className="field management-field">
-            <Label htmlFor={`${prefix}-configuration`}>引擎配置</Label>
-            <select
-              id={`${prefix}-configuration`}
-              name="configuration"
-              value={state.configurationId ?? ""}
-              disabled={locked || state.loading}
-              onChange={(event) => client.change({ configurationId: event.target.value || null })}
-            >
-              <option value="">稍后配置（暂不能发送消息）</option>
-              {state.configurationId && !selected && (
-                <option value={state.configurationId}>原配置不可用，请重新选择</option>
-              )}
-              {profiles.map((profile) => (
-                <option key={profile.id} value={profile.id}>
-                  {profile.name} · {profile.model}
-                </option>
-              ))}
-            </select>
-            {!selected && (
-              <p className="field-hint">
-                可以先创建 Agent；导入或创建连接配置后才能发送消息。
-                {onConfigure && (
-                  <Button type="button" variant="outline" disabled={locked} onClick={onConfigure}>
-                    导入或新建引擎配置
-                  </Button>
+            {profiles.length > 0 ? <Label htmlFor={`${prefix}-configuration`}>引擎配置</Label> : <span>引擎配置</span>}
+            {profiles.length > 0 ? (
+              <select
+                id={`${prefix}-configuration`}
+                name="configuration"
+                value={state.configurationId ?? ""}
+                disabled={locked || state.loading}
+                onChange={(event) => client.change({ configurationId: event.target.value || null })}
+              >
+                <option value="">稍后配置（暂不能发送消息）</option>
+                {state.configurationId && !selected && (
+                  <option value={state.configurationId}>原配置不可用，请重新选择</option>
                 )}
-              </p>
-            )}
+                {profiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.name} · {profile.model}
+                  </option>
+                ))}
+              </select>
+            ) : onConfigure ? (
+              <Button type="button" variant="outline" disabled={locked} onClick={onConfigure}>
+                导入或新建引擎配置
+              </Button>
+            ) : null}
           </div>
           <div className="field management-field">
             <label htmlFor={`${prefix}-default`}>
@@ -263,9 +274,6 @@ export function CreateAgent({
           </div>
         )}
         <div className="form-actions">
-          <Button type="button" variant="ghost" onClick={more ? () => setMore(false) : onCancel}>
-            {more ? "返回简表" : "返回"}
-          </Button>
           {!more && (
             <Button type="button" variant="outline" onClick={() => setMore(true)}>
               更多设置
@@ -286,6 +294,7 @@ export function CreateAgent({
               locked ||
               state.loading ||
               state.resourcesLoading ||
+              avatarBusy ||
               !available ||
               !state.preferences ||
               !state.name.trim()

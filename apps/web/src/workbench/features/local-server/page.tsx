@@ -1,3 +1,4 @@
+import { BackButton } from "../../components/back-button";
 import { useWorkbenchClients } from "../../clients-context";
 import { IndependentServerPanel } from "./independent-page";
 import { useEffect, useId, useSyncExternalStore } from "react";
@@ -79,11 +80,13 @@ export function LocalServerPage({
   client,
   desktop,
   active,
+  onBack,
   selectPrimaryServer,
 }: {
   client: OwnedServerClient;
   desktop: DesktopState;
   active: boolean;
+  onBack?: () => void;
   selectPrimaryServer?: (action: SelectPrimaryServerAction) => Promise<void>;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
@@ -104,6 +107,7 @@ export function LocalServerPage({
     status?.status === "stopping";
   return (
     <section className="agent-configuration" aria-labelledby={`${prefix}-title`}>
+      {onBack && <BackButton label="返回设置" onBack={onBack} />}
       <header className="workspace-header">
         <div>
           <h1 id={`${prefix}-title`}>本机 Server 管理</h1>

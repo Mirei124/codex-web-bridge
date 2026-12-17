@@ -1,3 +1,4 @@
+import { BackButton, type BackAction } from "../components/back-button";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/management";
 import { PanelHeader } from "../components/panel";
 import { IconButton } from "../components/ui/icon-button";
@@ -14,11 +15,20 @@ import { edit, type Engine } from "./engine-configurations/client";
 import { EngineModelVerification } from "./engine-configurations/diagnostics";
 const engineLabel = (engine: Engine) => (engine === "claude" ? "Claude" : "Codex");
 
-export function EngineConfigurations(props: Parameters<typeof useEngineConfigurationsModel>[0]) {
-  return <EngineConfigurationsView model={useEngineConfigurationsModel(props)} />;
+export function EngineConfigurations({
+  back,
+  ...props
+}: Parameters<typeof useEngineConfigurationsModel>[0] & { back?: BackAction }) {
+  return <EngineConfigurationsView model={useEngineConfigurationsModel(props)} back={back} />;
 }
 
-function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngineConfigurationsModel> }) {
+function EngineConfigurationsView({
+  model,
+  back,
+}: {
+  model: ReturnType<typeof useEngineConfigurationsModel>;
+  back?: BackAction;
+}) {
   const {
     active,
     ready,
@@ -151,28 +161,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
           >
             <Heading>{deviceLabel ? `${deviceLabel}的引擎配置` : "引擎配置"}</Heading>
           </PanelHeader>
-          <Button
-            type="button"
-            variant="outline"
 
-            disabled={locked || importUnknown}
-            onClick={() => {
-              setDetailId(null);
-              select();
-              setTab("manual");
-            }}
-          >
-            新建配置
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-
-            disabled={locked || importUnknown}
-            onClick={() => setTab("import")}
-          >
-            从原生配置导入
-          </Button>
           {profiles.length === 0 && <p className="muted">还没有连接配置。可以手动创建，或一次性导入。</p>}
           {(["codex", "claude"] as const).map((engine) => {
             const group = profiles.filter((profile) => profile.engine === engine);
@@ -218,6 +207,31 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
           })}
         </ManagementNavigation>
         <ManagementContent className="engine-settings-content">
+          <div className="engine-settings-actions form-actions">
+            {back && <BackButton {...back} />}
+            <Button
+              type="button"
+              variant="outline"
+
+              disabled={locked || importUnknown}
+              onClick={() => {
+                setDetailId(null);
+                select();
+                setTab("manual");
+              }}
+            >
+              新建配置
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+
+              disabled={locked || importUnknown}
+              onClick={() => setTab("import")}
+            >
+              从原生配置导入
+            </Button>
+          </div>
           {originInstanceId && (
             <p role="status">原未确认操作所属实例：{originInstanceId}。仅核对原记录，不会在当前实例重发。</p>
           )}
@@ -781,77 +795,81 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 <Label htmlFor={`${prefix}-native-config-path`}>
                   {importEngine === "claude" ? "Claude settings.json" : "Codex config.toml"}
                 </Label>
-                <Input
-                  id={`${prefix}-native-config-path`}
-                  value={configPath ?? ""}
-                  placeholder={importEngine === "claude" ? nativeDefaults?.claudeConfig : nativeDefaults?.codexConfig}
-                  disabled={busy || importUnknown || !ready}
-                  onChange={(event) => setConfigPath(event.target.value)}
-                />
+                <div className="engine-import-file">
+                  <Input
+                    id={`${prefix}-native-config-path`}
+                    value={configPath ?? ""}
+                    placeholder={importEngine === "claude" ? nativeDefaults?.claudeConfig : nativeDefaults?.codexConfig}
+                    disabled={busy || importUnknown || !ready}
+                    onChange={(event) => setConfigPath(event.target.value)}
+                  />
 
-                <Button
-                  type="button"
-                  variant="outline"
+                  <Button
+                    type="button"
+                    variant="outline"
 
-                  disabled={busy || importUnknown || !ready}
-                  onClick={() =>
-                    void operation(async () => {
-                      const path = await bridge.chooseNativeEngineFile(
-                        importEngine === "claude" ? "claude-config" : "config",
-                      );
-                      if (path) {
-                        setConfigPath(path);
-                        setPreview(undefined);
-                      }
-                    })
-                  }
-                >
-                  选择配置文件
-                </Button>
+                    disabled={busy || importUnknown || !ready}
+                    onClick={() =>
+                      void operation(async () => {
+                        const path = await bridge.chooseNativeEngineFile(
+                          importEngine === "claude" ? "claude-config" : "config",
+                        );
+                        if (path) {
+                          setConfigPath(path);
+                          setPreview(undefined);
+                        }
+                      })
+                    }
+                  >
+                    选择配置文件
+                  </Button>
+                </div>
               </div>
               {importEngine === "codex" && (
                 <div className="field management-field">
                   <Label htmlFor={`${prefix}-native-auth-path`}>auth.json（可选）</Label>
-                  <Input
-                    id={`${prefix}-native-auth-path`}
-                    value={authPath ?? ""}
-                    placeholder={nativeDefaults?.codexAuth}
-                    disabled={busy || importUnknown || !ready}
-                    onChange={(event) => setAuthPath(event.target.value)}
-                  />
-
-                  <div className="form-actions">
-                    <Button
-                      type="button"
-                      variant="outline"
-
+                  <div className="engine-import-file">
+                    <Input
+                      id={`${prefix}-native-auth-path`}
+                      value={authPath ?? ""}
+                      placeholder={nativeDefaults?.codexAuth}
                       disabled={busy || importUnknown || !ready}
-                      onClick={() =>
-                        void operation(async () => {
-                          const path = await bridge.chooseNativeEngineFile("auth");
-                          if (path) {
-                            setAuthPath(path);
-                            setPreview(undefined);
-                          }
-                        })
-                      }
-                    >
-                      选择认证文件
-                    </Button>
-                    {authPath && (
+                      onChange={(event) => setAuthPath(event.target.value)}
+                    />
+
+                    <div className="form-actions">
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="outline"
 
-                        disabled={busy || importUnknown}
-                        onClick={() => {
-                          setAuthPath(undefined);
-                          setPreview(undefined);
-                        }}
+                        disabled={busy || importUnknown || !ready}
+                        onClick={() =>
+                          void operation(async () => {
+                            const path = await bridge.chooseNativeEngineFile("auth");
+                            if (path) {
+                              setAuthPath(path);
+                              setPreview(undefined);
+                            }
+                          })
+                        }
                       >
-                        不使用认证文件
+                        选择认证文件
                       </Button>
-                    )}
+                      {authPath && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+
+                          disabled={busy || importUnknown}
+                          onClick={() => {
+                            setAuthPath(undefined);
+                            setPreview(undefined);
+                          }}
+                        >
+                          不使用认证文件
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
