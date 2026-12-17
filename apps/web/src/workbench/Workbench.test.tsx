@@ -584,8 +584,8 @@ it("shares a conversation's tool draft across the Agent, filters resources and d
   render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
   await screen.findByRole("button", { name: conversation.title });
   const openTools = async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Agent" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Agent 配置" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Agent 设置" }));
+    fireEvent.click(await screen.findByRole("button", { name: /研究助理/ }));
     fireEvent.mouseDown(await screen.findByRole("tab", { name: "Skills 与 MCP" }), { button: 0 });
   };
   await openTools();

@@ -174,3 +174,36 @@ it("keeps the automatic workspace split, hiding it outside the owning conversati
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
   await waitFor(() => expect(label).not.toHaveAttribute("data-cwb-hidden-auto"));
 });
+
+it("opens the separate Agent settings directory without a configuration button in conversation navigation", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const f = makeBridge({ ...emptySnapshot(), agents: [{ id: "guide", name: "导航助理", engine: "codex" }] });
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
+  expect(screen.queryByRole("button", { name: "Agent 配置" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /导航助理/ })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "退出工作台" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Agent 设置" }));
+  expect(await screen.findByRole("heading", { name: "Agent 设置" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "新会话" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "引擎配置" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /导航助理/ }));
+  expect(await screen.findByRole("heading", { name: "导航助理 的配置" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Agent 设置" })).toHaveAttribute("aria-current", "page");
+});
+
+it("keeps theme and confirmed desktop quit in the rail footer", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const { bridge } = makeBridge();
+  render(<Workbench bridge={bridge} clientKind="electron" />);
+  const theme = await screen.findByRole("button", { name: /切换到[深浅]色/ });
+  const current = theme.getAttribute("aria-label");
+  fireEvent.click(theme);
+  expect(theme.getAttribute("aria-label")).not.toBe(current);
+  const quit = screen.getByRole("button", { name: "退出工作台" });
+  expect(quit.parentElement).toBe(theme.parentElement);
+  expect(quit.parentElement).toBe(screen.getByRole("button", { name: "收起导航" }).parentElement);
+  fireEvent.click(quit);
+  await waitFor(() => expect(bridge.requestQuit).toHaveBeenCalledOnce());
+});

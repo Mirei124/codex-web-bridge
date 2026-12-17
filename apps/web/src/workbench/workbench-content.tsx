@@ -1,3 +1,4 @@
+import { AgentSettingsDirectory } from "./features/agent-settings-directory";
 import type { useAppearanceSettings } from "./components/appearance";
 import { ConnectedKnowledgePage as KnowledgePage } from "./features/knowledge-page";
 import { ConnectedGroupsPage as GroupsPage } from "./features/groups-page";
@@ -370,17 +371,20 @@ export function WorkbenchContent({
           setTheme={shell.setTheme}
           setAppearance={setAppearance}
           quitting={shell.quitting}
-          onQuit={() => {
-            if (shell.agentDetailLeave.current?.("exit") === false) return;
-            shell.setQuitting(true);
-            void bridge
-              .requestQuit()
-              .catch((failure) => setNavigationError(errorMessage(failure, "退出未确认，请重试。")))
-              .finally(() => shell.setQuitting(false));
-          }}
+          onQuit={shell.requestQuit}
           desktopBridge={clientKind === "electron" ? bridge : undefined}
           onConfigure={() => page("engine-configurations")}
           openLocalServer={clientKind === "electron" ? () => page("local-server") : undefined}
+        />
+      )}
+      {mode === "agent-settings" && (
+        <AgentSettingsDirectory
+          agents={snapshot?.agents}
+          ready={ready}
+          selectedAgent={shell.selectedAgent}
+          onCreate={shell.beginAgentSetup}
+          onAgent={(agentId) => navigate({ kind: "agent-configuration", agentId })}
+          onEngines={() => page("engine-configurations")}
         />
       )}
       {clientKind === "electron" && mode === "local-server" && <LocalServerPage desktop={desktop} active />}
@@ -435,6 +439,7 @@ export function WorkbenchContent({
         }}
       />
       {mode === "preferences" ||
+      mode === "agent-settings" ||
       mode === "groups" ||
       mode === "local-server" ||
       mode === "devices" ||

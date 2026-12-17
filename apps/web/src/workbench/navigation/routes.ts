@@ -4,6 +4,7 @@ export type NavigationContext = { agentId?: string; projectId?: string };
 export const plainKinds = [
   "welcome",
   "preferences",
+  "agent-settings",
   "local-server",
   "create-agent",
   "resources",

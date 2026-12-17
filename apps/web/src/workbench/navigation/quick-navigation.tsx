@@ -18,6 +18,7 @@ export const workbenchPages = [
   ["groups", "群聊"],
   ["knowledge", "知识库"],
   ["resources", "资源库"],
+  ["agent-settings", "Agent 设置"],
   ["engine-configurations", "引擎配置"],
   ["devices", "设备"],
   ["preferences", "默认设置"],

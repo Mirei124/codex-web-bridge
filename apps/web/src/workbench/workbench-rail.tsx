@@ -3,7 +3,7 @@ import { useWorkbenchClients } from "./clients-context";
 import { ChromeLayoutControls } from "./layout/resizable-navigation";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { IconButton } from "./components/ui/icon-button";
-import { MessageSquare, PanelLeft, Sparkles } from "lucide-react";
+import { LogOut, MessageSquare, Moon, PanelLeft, Settings2, Sparkles, Sun } from "lucide-react";
 import "./layout/shell.css";
 import { WorkbenchIcon } from "./components/workbench-icon";
 import { QuickNavigation, workbenchPages } from "./navigation/quick-navigation";
@@ -51,8 +51,12 @@ export function WorkbenchRail({
               <IconButton
                 key={target}
                 label={label}
-                icon={<WorkbenchIcon name={target} />}
-                aria-current={mode === target ? "page" : undefined}
+                icon={target === "agent-settings" ? <Settings2 /> : <WorkbenchIcon name={target} />}
+                aria-current={
+                  mode === target || (target === "agent-settings" && mode === "agent-configuration")
+                    ? "page"
+                    : undefined
+                }
                 disabled={target === "browser" && !ready}
                 onClick={() => {
                   page(target);
@@ -67,8 +71,20 @@ export function WorkbenchRail({
           browserMode={mode === "browser" && shell.desktop.browserControl === "native"}
         />
       </div>
-      {shell.workspaceMode && (
-        <div className="rail-footer">
+      <div className="rail-footer">
+        <IconButton
+          icon={shell.dark ? <Sun /> : <Moon />}
+          label={shell.dark ? "切换到浅色" : "切换到深色"}
+          onClick={() => shell.setDark(!shell.dark)}
+        >
+          <span className="rail-label">{shell.dark ? "浅色" : "深色"}</span>
+        </IconButton>
+        {clientKind === "electron" && (
+          <IconButton icon={<LogOut />} label="退出工作台" onClick={shell.requestQuit} disabled={shell.quitting}>
+            <span className="rail-label">退出</span>
+          </IconButton>
+        )}
+        {shell.workspaceMode && (
           <IconButton
             icon={<PanelLeft />}
             label={sidebarCollapsed ? "展开导航" : "收起导航"}
@@ -78,8 +94,8 @@ export function WorkbenchRail({
           >
             <span className="rail-label">{sidebarCollapsed ? "展开导航" : "收起导航"}</span>
           </IconButton>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

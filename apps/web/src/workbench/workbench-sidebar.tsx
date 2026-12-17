@@ -20,7 +20,6 @@ import type { WorkbenchShell } from "./use-workbench-shell";
 
 export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const {
-    beginAgentSetup,
     projectState,
     sidebarCollapsed,
     setProjectDraftKey,
@@ -30,7 +29,6 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
     selectedConversation,
     selectedAgent,
     selectedProject,
-    context,
     agent,
     project,
     search,
@@ -75,10 +73,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   return (
     <div id="workbench-navigation" className="workspace-nav" hidden={sidebarCollapsed || !shell.workspaceMode}>
       <header className="brand">
-        <div>
-          <strong>CWB 工作台</strong>
-          <span>{scopeLabel}工作区</span>
-        </div>
+        <strong>CWB 工作台</strong>
       </header>
       <div className="navigation-search">
         <div className="workbench-search-controls">
@@ -286,16 +281,6 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
         <div className="navigation-section" hidden={section !== "agents"}>
           <div className="navigation-heading">
             <h2>Agent</h2>
-            <Button
-              variant="ghost"
-
-              size="sm"
-              type="button"
-              disabled={!ready}
-              onClick={beginAgentSetup}
-            >
-              新建
-            </Button>
           </div>
           {snapshot?.agents.length ? (
             <div className="agent-list">
@@ -337,19 +322,6 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             </div>
           ) : (
             <p className="nav-empty">{snapshot ? "还没有 Agent" : "尚未读取 Agent"}</p>
-          )}
-          {agent && (
-            <Button
-              type="button"
-              variant="ghost"
-
-              disabled={!ready}
-              onClick={() =>
-                selectedAgent && navigate({ kind: "agent-configuration", ...context, agentId: selectedAgent })
-              }
-            >
-              Agent 配置
-            </Button>
           )}
         </div>
         <div className="navigation-section conversation-navigation" hidden={section !== "conversations"}>

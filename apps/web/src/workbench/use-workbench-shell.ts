@@ -1,3 +1,4 @@
+import { errorMessage } from "./client";
 import { useConfirmedQuickStarts } from "./features/quick-conversation/confirmed-snapshot";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Conversation } from "@cwb/runtime-core";
@@ -71,6 +72,14 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     },
   });
   const currentNavigation = capture();
+  const requestQuit = () => {
+    if (quitting || agentDetailLeave.current?.("exit") === false) return;
+    setQuitting(true);
+    void bridge
+      .requestQuit()
+      .catch((failure) => setNavigationError(errorMessage(failure, "退出未确认，请重试。")))
+      .finally(() => setQuitting(false));
+  };
   const mode = route.kind;
   const primaryPreferences = preferencesState.instanceId === desktop.instanceId ? preferencesState.value : undefined;
   const defaultAgent = snapshot?.agents.find(
@@ -303,7 +312,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     agentBinding,
     configurationChanged,
     quitting,
-    setQuitting,
+    requestQuit,
     route,
     navigate,
     navigationError,

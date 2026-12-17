@@ -110,7 +110,7 @@ export function ChromeLayoutControls({ client, browserMode }: { client: ChromeLa
         </Button>
       ) : (
         <>
-          <p role="status" className="rail-label">
+          <p role="status" className="sr-only">
             {state.phase === "error"
               ? "布局尚未确认。"
               : busy

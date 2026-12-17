@@ -167,8 +167,8 @@ it("starts an Agent-scoped edit from the saved binding", async () => {
   bridge.engineConfigurations.mockResolvedValue([{ ...summary, boundAgents: [{ id: agent.id, name: agent.name }] }]);
   bridge.agentEngineConfiguration.mockResolvedValue({ agentId: agent.id, configurationId: summary.id });
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Agent 配置" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Agent 设置" }));
+  fireEvent.click(await screen.findByRole("button", { name: /已绑定助理/ }));
   fireEvent.click(await screen.findByRole("button", { name: "编辑已绑定配置" }));
   expect(await screen.findByLabelText("副本仅绑定到")).toHaveValue(agent.id);
   expect(screen.getByRole("button", { name: "复制并仅绑定此 Agent" })).toBeEnabled();

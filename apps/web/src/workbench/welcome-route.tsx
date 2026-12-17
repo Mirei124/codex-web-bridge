@@ -84,7 +84,6 @@ export function WelcomeRoute({
               [
                 ["knowledge", "知识库", "浏览工作资料"],
                 ["resources", "资源库", "管理 Skills 与 MCP"],
-                ["engine-configurations", "引擎配置", "管理应用引擎"],
                 ["browser", "浏览器状态", "查看执行设备能力"],
               ] as const
             ).map(([target, label, description]) => (
