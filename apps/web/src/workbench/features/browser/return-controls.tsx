@@ -18,6 +18,7 @@ export function BrowserReturnControls({
   finish(note: string, target?: BrowserReturnTarget, previousTarget?: boolean): void;
 }) {
   const [note, setNote] = useState("");
+  const [showNote, setShowNote] = useState(false);
   const [basis, setBasis] = useState<BrowserReturnTarget>();
   const [choosing, setChoosing] = useState(false);
   const changed = manual && !!note.trim() && basis?.conversationId !== target?.conversationId;
@@ -28,21 +29,6 @@ export function BrowserReturnControls({
   };
   return (
     <div className="browser-return-controls">
-      {(!manual || target || note) && (
-        <label>
-          归还备注（可选）
-          <Textarea
-            rows={2}
-            maxLength={1000}
-            disabled={disabled || ask}
-            value={note}
-            onChange={(event) => {
-              if (!note.trim()) setBasis(target);
-              setNote(event.target.value);
-            }}
-          />
-        </label>
-      )}
       <div className="browser-actions">
         <span>
           归还目标 · {target?.label ?? (manual ? "仅释放浏览器" : "原任务")}
@@ -71,6 +57,26 @@ export function BrowserReturnControls({
           </Button>
         )}
       </div>
+      {(!manual || target || note) && (
+        <Button type="button" size="sm" variant="ghost" aria-expanded={showNote} onClick={() => setShowNote(!showNote)}>
+          {showNote ? "收起备注" : note.trim() ? "编辑归还备注" : "添加归还备注"}
+        </Button>
+      )}
+      {showNote && (!manual || target || note) && (
+        <label>
+          归还备注（可选）
+          <Textarea
+            rows={2}
+            maxLength={1000}
+            disabled={disabled || ask}
+            value={note}
+            onChange={(event) => {
+              if (!note.trim()) setBasis(target);
+              setNote(event.target.value);
+            }}
+          />
+        </label>
+      )}
       {ask && (
         <fieldset>
           <legend>备注写入后，归还目标已变化</legend>

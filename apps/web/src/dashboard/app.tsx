@@ -1,8 +1,9 @@
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Sparkles } from "lucide-react";
 import "./login.css";
 import { useEffect, useRef, useState } from "react";
 import { Workbench } from "../workbench/Workbench";
 import { connectDesktopBridge } from "../workbench/desktop-bridge";
+import { IconButton } from "../workbench/components/ui/icon-button";
 import { Button } from "../workbench/components/ui/button";
 import { Input } from "../workbench/components/ui/input";
 import { DashboardTransport } from "./bridge";
@@ -56,8 +57,8 @@ export function DashboardApp() {
   return (
     <main className="dashboard-login">
       <section className="dashboard-login-card">
-        <div className="brand-mark" aria-hidden="true">
-          CWB
+        <div className="dashboard-login-mark" aria-hidden="true">
+          <Sparkles size={18} />
         </div>
         <h1>登录工作台</h1>
         <p className="muted">输入 Dashboard 启动终端显示的临时口令。工作记录和执行由主 Server 管理。</p>
@@ -106,16 +107,12 @@ export function DashboardApp() {
               aria-invalid={!!error || undefined}
               aria-describedby={error ? "dashboard-error" : undefined}
             />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
+            <IconButton
+              label={showPassword ? "隐藏临时口令" : "显示临时口令"}
+              icon={showPassword ? <EyeOff /> : <Eye />}
               onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? "隐藏临时口令" : "显示临时口令"}
               aria-pressed={showPassword}
-            >
-              {showPassword ? <EyeOff /> : <Eye />}
-            </Button>
+            />
           </div>
           {error && (
             <p id="dashboard-error" role="alert" className="form-error">

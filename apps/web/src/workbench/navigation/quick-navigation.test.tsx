@@ -131,7 +131,7 @@ it("loads connected Worker records in all-device search and opens exact cached e
   state = { hostId: host.id, phase: "disconnected" };
   fireEvent.click(screen.getByRole("button", { name: "设备连接与记录" }));
   fireEvent.click(screen.getByRole("button", { name: /测试设备/ }));
-  await screen.findByRole("button", { name: /测试设备.*未连接/ });
+  await screen.findByRole("row", { name: /测试设备.*未连接/ });
   const remoteReads = bridge.remoteSnapshot.mock.calls.length;
   dialog = await palette();
   search(dialog, "alpha");

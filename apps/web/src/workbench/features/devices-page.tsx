@@ -1,3 +1,7 @@
+import { DetailPane, DetailSplit } from "../components/detail-split";
+import { PanelHeader } from "../components/panel";
+import { IconButton } from "../components/ui/icon-button";
+import { RefreshCw, X } from "lucide-react";
 import "./devices/layout.css";
 import { DeviceHistory } from "./devices/device-history";
 import { DeviceLifecycleDialog, type DeviceDecision } from "./devices/lifecycle-dialog";
@@ -93,6 +97,7 @@ export function DevicesPage({
   };
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [selected, setSelected] = useState<string>();
+  const [detailClosed, setDetailClosed] = useState(false);
   const [deviceSearch, setDeviceSearch] = useState("");
   const [installing, setInstalling] = useState(false);
   const [installed, setInstalled] = useState<ServerInstallReceipt>();
@@ -127,6 +132,7 @@ export function DevicesPage({
   useEffect(() => {
     if (active && (online || desktop.instanceId) && requested) {
       setSelected(requested.hostId);
+      setDetailClosed(false);
       setRegister(false);
       setInstalling(false);
       if (requested.instanceId) {
@@ -249,6 +255,7 @@ export function DevicesPage({
     viewGeneration.current++;
     closeDecision();
     setSelected(id);
+    setDetailClosed(false);
     onSelectHost?.(id);
     setRegister(false);
     setInstalling(false);
@@ -357,89 +364,92 @@ export function DevicesPage({
       }
     }).finally(() => setDecisionBusy(false));
   };
+  const needle = deviceSearch.trim().toLocaleLowerCase();
+  const visibleHosts = state.hosts.filter((value) =>
+    `${value.name} ${value.apiOrigin} ${value.kind === "direct" ? "" : value.hostname}`
+      .toLocaleLowerCase()
+      .includes(needle),
+  );
   return (
     <section className="devices-page" hidden={!active} aria-labelledby="devices-heading">
-      <header className="workspace-header">
-        <div>
-          <h1 id="devices-heading">设备</h1>
-          <p>通过 SSH 管理执行设备，应用 API 使用登记的 HTTP/HTTPS 地址直连；工作记录分别保存在各设备。</p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-
-          disabled={!online}
-          onClick={() =>
-            void act(async () => {
-              await client.inventory();
-              if (selected) await client.inspect(selected);
-            })
-          }
-        >
-          刷新设备状态
-        </Button>
-      </header>
+      <PanelHeader
+        actions={
+          <IconButton
+            icon={<RefreshCw />}
+            label="刷新设备状态"
+            disabled={!online}
+            onClick={() =>
+              void act(async () => {
+                await client.inventory();
+                if (selected) await client.inspect(selected);
+              })
+            }
+          />
+        }
+      >
+        <h1 id="devices-heading">设备</h1>
+        <p className="field-hint">工作记录保存在各执行设备，业务地址直接连接。</p>
+      </PanelHeader>
       {desktop.remoteRecoveryOnly && (
         <div role="alert" className="connection-banner">
           本机执行已停止，仍需核对远端。可重新连接或明确停止已管理的远端；新工作暂不可用。再次退出可选择仅断开并保留待核对记录。
         </div>
       )}
-      <div
-        className="devices-layout"
-        data-detail={!!(host || archived || register || installing || workspaceOpen) || undefined}
-      >
+      <DetailSplit className="devices-layout">
         <aside className="device-list" aria-label="执行设备">
-          <Button type="button" variant="ghost" onClick={onLocal}>
-            主 Server 工作区
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
+          <div className="device-list-actions">
+            <Button
+              type="button"
+              variant="outline"
 
-            disabled={!writable || !!register}
-            onClick={() => {
-              if (!allowLeave()) return;
-              viewGeneration.current++;
-              setRegister("direct");
-              setInstalling(false);
-              setWorkspaceOpen(false);
-              setPassword("");
-            }}
-          >
-            连接已有 Worker
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
+              disabled={!writable || !!register}
+              onClick={() => {
+                if (!allowLeave()) return;
+                viewGeneration.current++;
+                setDetailClosed(false);
+                setRegister("direct");
+                setInstalling(false);
+                setWorkspaceOpen(false);
+                setPassword("");
+              }}
+            >
+              连接已有 Worker
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
 
-            disabled={!writable || !!register}
-            onClick={() => {
-              if (!allowLeave()) return;
-              viewGeneration.current++;
-              setInstalled(undefined);
-              setAttaching(undefined);
-              setRegister("ssh");
-              setInstalling(false);
-              setWorkspaceOpen(false);
-              setPassword("");
-            }}
-          >
-            登记远端设备
-          </Button>
-          <Button
-            type="button"
-            variant={installing ? "secondary" : "ghost"}
+              disabled={!writable || !!register}
+              onClick={() => {
+                if (!allowLeave()) return;
+                viewGeneration.current++;
+                setInstalled(undefined);
+                setAttaching(undefined);
+                setDetailClosed(false);
+                setRegister("ssh");
+                setInstalling(false);
+                setWorkspaceOpen(false);
+                setPassword("");
+              }}
+            >
+              登记远端设备
+            </Button>
+            <Button
+              type="button"
+              variant={installing ? "secondary" : "ghost"}
 
-            disabled={!writable}
-            onClick={() => {
-              if (!allowLeave()) return;
-              setInstalling(true);
-              setRegister(false);
-              setWorkspaceOpen(false);
-            }}
-          >
-            上传安装 Server
-          </Button>
+              disabled={!writable}
+              onClick={() => {
+                if (!allowLeave()) return;
+                setDetailClosed(false);
+                setInstalling(true);
+                setRegister(false);
+                setWorkspaceOpen(false);
+              }}
+            >
+              上传安装 Server
+            </Button>
+          </div>
           <Input
             type="search"
             aria-label="搜索执行设备"
@@ -447,35 +457,82 @@ export function DevicesPage({
             value={deviceSearch}
             onChange={(event) => setDeviceSearch(event.target.value)}
           />
-          <div className="device-records">
-            {state.hosts.flatMap((value) => {
-              const address = value.kind === "direct" ? value.apiOrigin : value.hostname;
-              const filter = deviceSearch.trim().toLowerCase();
-              if (filter && !(value.name + " " + address).toLowerCase().includes(filter)) return [];
-              const cached = state.workspaces[value.id];
-              const engines = cached?.snapshot.engines
-                .filter((engine) => engine.available)
-                .map((engine) => engine.id)
-                .join("、");
-              return [
-                <Button
-                  type="button"
-                  key={value.id}
-                  className="device-record"
-                  variant={selected === value.id && !register ? "secondary" : "ghost"}
-                  aria-current={selected === value.id && !register ? "page" : undefined}
-                  onClick={() => choose(value.id)}
-                >
-                  <span>
-                    <strong>{value.name}</strong>
-                    <small>{phases[state.states[value.id]?.phase ?? "disconnected"]}</small>
-                  </span>
-                  <span className="device-record-address">{address}</span>
-                  {engines && <span className="device-record-engines">{engines}</span>}
-                </Button>,
-              ];
-            })}
+          <div className="device-table-scroll">
+            <table className="device-table" aria-label="设备列表">
+              <thead>
+                <tr>
+                  <th>名称</th>
+                  <th>业务地址</th>
+                  <th>连接状态</th>
+                  <th>可用引擎</th>
+                  <th>运行任务</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-selected={(!selected && !detailClosed && !register && !installing) || undefined}>
+                  <td>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        if (!allowLeave()) return;
+                        viewGeneration.current++;
+                        setSelected(undefined);
+                        setWorkspaceOpen(false);
+                        setRegister(false);
+                        setInstalling(false);
+                        setPassword("");
+                        setDetailClosed(false);
+                      }}
+                    >
+                      {desktop.ownership === "owned" ? "本机" : "主 Server"}
+                    </Button>
+                  </td>
+                  <td>—</td>
+                  <td>{online ? "已连接" : desktop.status === "starting" ? "正在连接" : "未连接"}</td>
+                  <td>—</td>
+                  <td>—</td>
+                </tr>
+                {visibleHosts.map((value) => {
+                  const address = value.apiOrigin;
+                  const cached = state.workspaces[value.id];
+                  const engines = cached?.snapshot.engines
+                    .filter((engine) => engine.available)
+                    .map((engine) => engine.id)
+                    .join("、");
+                  const running =
+                    cached &&
+                    state.states[value.id]?.phase === "connected" &&
+                    cached.target.instanceId === state.states[value.id]?.runtime?.instanceId
+                      ? cached.snapshot.executions.filter((execution) => execution.status === "running").length
+                      : undefined;
+                  const chosen = selected === value.id && !register && !detailClosed;
+                  return (
+                    <tr key={value.id} data-selected={chosen || undefined}>
+                      <td>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="device-record"
+                          aria-current={chosen ? "page" : undefined}
+                          onClick={() => choose(value.id)}
+                        >
+                          {value.name}
+                        </Button>
+                      </td>
+                      <td>{address}</td>
+                      <td>{phases[state.states[value.id]?.phase ?? "disconnected"]}</td>
+                      <td>{engines || "—"}</td>
+                      <td>{running ?? "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
+          {!!needle && !visibleHosts.length && <p className="field-hint">没有匹配的远端设备。</p>}
           {sources.map((source) => (
             <Button
               type="button"
@@ -488,7 +545,15 @@ export function DevicesPage({
             </Button>
           ))}
         </aside>
-        <div className="device-detail">
+        <DetailPane className="device-detail" aria-label="设备详情" hidden={detailClosed}>
+          {!workspaceOpen && !register && !installing && (
+            <PanelHeader
+              className="device-detail-header"
+              actions={<IconButton icon={<X />} label="关闭设备详情" onClick={() => setDetailClosed(true)} />}
+            >
+              <span>{host || archived ? "设备详情" : "主 Server"}</span>
+            </PanelHeader>
+          )}
           {state.error && (
             <p role="alert" className="form-error">
               {state.error}
@@ -865,6 +930,9 @@ export function DevicesPage({
             </>
           ) : (
             <div className="remote-empty">
+              <Button type="button" size="sm" variant="outline" onClick={onLocal}>
+                主 Server 工作区
+              </Button>
               <EnginePrograms
                 key={desktop.instanceId}
                 bridge={client.bridge}
@@ -911,8 +979,8 @@ export function DevicesPage({
                 />
               </div>
             ))}
-        </div>
-      </div>
+        </DetailPane>
+      </DetailSplit>
       {decision && (
         <DeviceLifecycleDialog
           decision={decision}

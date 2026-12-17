@@ -60,6 +60,34 @@ function fillProfile() {
   fireEvent.change(screen.getByLabelText("API 地址"), { target: { value: "http://127.0.0.1:1234/v1" } });
   fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "write-only-key" } });
 }
+it("filters by the business address and restores detail without changing the table query", async () => {
+  const { bridge, client } = fixture();
+  render(
+    <DevicesPage
+      client={client}
+      desktop={{ status: "ready", ownership: "owned", instanceId: "test-runtime" }}
+      active
+      onLocal={() => {}}
+    />,
+  );
+  const table = screen.getByRole("table", { name: "设备列表" });
+  const row = await within(table).findByRole("button", { name: "工作设备" });
+  expect(within(table).getByText("https://api.example.test")).toBeVisible();
+  const search = screen.getByRole("searchbox", { name: "搜索执行设备" });
+  fireEvent.change(search, { target: { value: "missing" } });
+  expect(within(table).queryByRole("button", { name: "工作设备" })).not.toBeInTheDocument();
+  expect(within(table).getByRole("button", { name: "本机" })).toBeVisible();
+  fireEvent.change(search, { target: { value: "api.example.test" } });
+  fireEvent.click(within(table).getByRole("button", { name: row.textContent! }));
+  expect(
+    within(screen.getByRole("complementary", { name: "设备详情" })).getByRole("heading", { name: host.name }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "关闭设备详情" }));
+  expect(screen.queryByRole("complementary", { name: "设备详情" })).not.toBeInTheDocument();
+  expect(search).toHaveValue("api.example.test");
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+});
+
 describe("remote device workbench", () => {
   it("opens from an empty local Agent list, keeps registration drafts across pages and never connects implicitly", async () => {
     const { bridge, client } = fixture();

@@ -487,6 +487,7 @@ it("offers idle manual browsing and an accurate independent end action without a
   await waitFor(() => expect(screen.getByText("手动浏览中")).toBeInTheDocument());
   expect(screen.getByText("可直接操作网页；结束手动浏览后释放浏览器。")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "完成接管" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "添加归还备注" }));
   const note = screen.getByRole("textbox", { name: /归还备注/ });
   fireEvent.change(note, { target: { value: "页面检查完成" } });
   f.setPage({ ...f.page(), humanReturnTarget: { conversationId: "recent", label: "新会话" } });

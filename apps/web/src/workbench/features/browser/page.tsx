@@ -1,3 +1,5 @@
+import "./layout.css";
+import { PanelHeader } from "../../components/panel";
 import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { browserPanelInsets, type CanonicalBrowserChrome, type RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -200,43 +202,87 @@ function NativeBrowserPage({
       style={{ "--browser-minimum-top": `${chrome?.effective.top ?? minimumTop}px` } as CSSProperties}
     >
       <header ref={header} className="browser-header">
-        {layoutNotice && (
-          <p className="muted" role={layoutError ? "alert" : "status"}>
-            {layoutNotice}
-          </p>
-        )}
-        <div className="browser-heading">
-          <div>
+        <PanelHeader
+          className="browser-heading"
+          actions={
+            <div className="browser-primary-actions">
+              <Badge variant="outline">本机</Badge>
+              {manual?.phase === "human" || canFinish ? (
+                <BrowserReturnControls
+                  key={manual?.id ?? page?.state.takeoverId}
+                  manual={!!manual}
+                  cancelled={sourceCancelled || page?.takeoverRequest?.state === "cancelled"}
+                  target={
+                    manual
+                      ? page?.humanReturnTarget
+                      : sourceId
+                        ? { conversationId: sourceId, label: sourceLabel }
+                        : undefined
+                  }
+                  disabled={blocked || (!!manual && !page?.available)}
+                  finish={(note, target, previousTarget) => {
+                    if (!manual) void client.finish(agentId, note);
+                    else if (!target) void client.manual(agentId, "close");
+                    else
+                      void client.manual(agentId, "handoff", {
+                        targetConversationId: target.conversationId,
+                        ...(previousTarget ? { previousTarget: true } : {}),
+                        ...(note.trim() ? { details: { note: note.trim() } } : {}),
+                      });
+                  }}
+                />
+              ) : (
+                <>
+                  {!manual && page?.state.phase === "idle" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={blocked || !page.available}
+                      onClick={() => void client.manual(agentId, "open")}
+                    >
+                      手动浏览
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={blocked || !canTakeOver}
+                    onClick={() => void client.takeOver(agentId)}
+                  >
+                    接管网页
+                  </Button>
+                </>
+              )}
+            </div>
+          }
+        >
+          <div className="browser-top-context">
             <h1>浏览器</h1>
-            <p className="muted" title={metadata?.title}>
-              {metadata?.title || "每个 Agent 共用网页与登录状态"}
-            </p>
-          </div>
-          <Badge variant="outline">本机</Badge>
-        </div>
-        <div className="browser-context">
-          <Button
-            type="button"
-            variant="outline"
+            <div className="browser-context">
+              <Button
+                type="button"
+                variant="outline"
 
-            size="sm"
-            onClick={() => void leave(() => setChoosing(!choosing))}
-            aria-expanded={choosing}
-            aria-controls={choosing ? "browser-agent-choices" : undefined}
-          >
-            {agent?.name ?? agent?.id ?? "选择 Agent"} <span aria-hidden="true">⌄</span>
-          </Button>
-          <Badge variant="secondary">
-            {page
-              ? manual
-                ? manualLabels[manual.phase]
-                : page.state.phase === "idle" && metadata?.hasPage
-                  ? "空闲"
-                  : phaseLabels[page.state.phase]
-              : "正在读取"}
-          </Badge>
-          <span className="browser-source">{manual ? "独立手动浏览" : sourceLabel}</span>
-        </div>
+                size="sm"
+                onClick={() => void leave(() => setChoosing(!choosing))}
+                aria-expanded={choosing}
+                aria-controls={choosing ? "browser-agent-choices" : undefined}
+              >
+                {agent?.name ?? agent?.id ?? "选择 Agent"} <span aria-hidden="true">⌄</span>
+              </Button>
+              <Badge variant="secondary">
+                {page
+                  ? manual
+                    ? manualLabels[manual.phase]
+                    : page.state.phase === "idle" && metadata?.hasPage
+                      ? "空闲"
+                      : phaseLabels[page.state.phase]
+                  : "正在读取"}
+              </Badge>
+              <span className="browser-source">{manual ? "独立手动浏览" : sourceLabel}</span>
+            </div>
+          </div>
+        </PanelHeader>
         {choosing && (
           <div id="browser-agent-choices" className="browser-agent-choices" role="group" aria-label="选择浏览器 Agent">
             {snapshot?.agents.length ? (
@@ -408,25 +454,12 @@ function NativeBrowserPage({
             </Button>
           </form>
         </div>
+        {layoutNotice && (
+          <p className="muted" role={layoutError ? "alert" : "status"}>
+            {layoutNotice}
+          </p>
+        )}
         <div className="browser-actions" role="group" aria-label="浏览器操作">
-          {!manual && page?.state.phase === "idle" && (
-            <Button
-              type="button"
-              size="sm"
-              disabled={blocked || !page.available}
-              onClick={() => void client.manual(agentId, "open")}
-            >
-              手动浏览
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            disabled={blocked || !canTakeOver}
-            onClick={() => void client.takeOver(agentId)}
-          >
-            接管网页
-          </Button>
           {sourceResumable && (
             <Button
               type="button"
@@ -500,27 +533,6 @@ function NativeBrowserPage({
             </Button>
           )}
         </div>
-        {(manual?.phase === "human" || canFinish) && (
-          <BrowserReturnControls
-            key={manual?.id ?? page?.state.takeoverId}
-            manual={!!manual}
-            cancelled={sourceCancelled || page?.takeoverRequest?.state === "cancelled"}
-            target={
-              manual ? page?.humanReturnTarget : sourceId ? { conversationId: sourceId, label: sourceLabel } : undefined
-            }
-            disabled={blocked || (!!manual && !page?.available)}
-            finish={(note, target, previousTarget) => {
-              if (!manual) void client.finish(agentId, note);
-              else if (!target) void client.manual(agentId, "close");
-              else
-                void client.manual(agentId, "handoff", {
-                  targetConversationId: target.conversationId,
-                  ...(previousTarget ? { previousTarget: true } : {}),
-                  ...(note.trim() ? { details: { note: note.trim() } } : {}),
-                });
-            }}
-          />
-        )}
         <p className="browser-feedback" role="status">
           {requestedTakeover && (
             <span>
@@ -715,10 +727,9 @@ function ReadonlyBrowserPage({
   const review = page?.review;
   return (
     <section className="browser-readonly" aria-label="浏览器状态">
-      <div className="browser-heading">
+      <PanelHeader className="browser-heading" actions={<Badge variant="outline">只读状态</Badge>}>
         <h1>浏览器</h1>
-        <Badge variant="outline">只读状态</Badge>
-      </div>
+      </PanelHeader>
       <p className="muted">
         网页显示与人工接管仅在提供浏览器的本机 Electron 中可用。此客户端只读取状态，不接管或继续任务。
       </p>
