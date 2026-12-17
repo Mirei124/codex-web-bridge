@@ -147,3 +147,93 @@
 .execution-trace-round-toggle .execution-trace-state {
   margin-inline-start: auto;
 }
+
+.conversation-trace-panel .execution-trace-list {
+  container-type: inline-size;
+  padding: 8px 12px;
+}
+.execution-trace-heading.panel-header {
+  margin-block-end: 8px;
+}
+.trace-waterfall-overview {
+  background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--border) calc(25% - 1px) 25%);
+  background-clip: content-box;
+}
+.trace-waterfall-track {
+  background: transparent;
+}
+.trace-waterfall-list > button,
+.trace-waterfall-labels {
+  grid-template-columns: minmax(52px, 0.5fr) minmax(0, 1fr) 44px;
+  font-size: 12px;
+}
+.trace-waterfall-labels {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  background: var(--background);
+  border-block-end: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.trace-waterfall-list > button {
+  scroll-margin-block-start: 29px;
+}
+.trace-waterfall-list > button > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trace-waterfall-detail .panel-header {
+  padding: 3px 0;
+}
+.trace-waterfall-detail .panel-header button {
+  width: 28px;
+  height: 28px;
+}
+@container (max-width: 520px) {
+  .trace-waterfall-columns[data-detail] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trace-waterfall-detail {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+  }
+}
+
+.trace-waterfall-list > button,
+.trace-waterfall-labels {
+  grid-template-columns: 74px minmax(55px, 0.5fr) minmax(0, 1fr) 44px;
+}
+.trace-row-clock {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+}
+.trace-row-kind {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trace-waterfall-list [data-kind="tool"] .trace-row-kind,
+.trace-waterfall-list [data-kind="reasoning"] .trace-row-kind {
+  color: light-dark(#67449f, #bf9cee);
+}
+.trace-waterfall-list [data-kind="reply"] .trace-row-kind {
+  color: light-dark(#166b63, #68cbbc);
+}
+.trace-waterfall-list [data-kind="interaction"] .trace-row-kind {
+  color: light-dark(#98521d, #ff9d60);
+}
+@container (max-width: 380px) {
+  .trace-waterfall-list > button,
+  .trace-waterfall-labels {
+    grid-template-columns: minmax(45px, 0.6fr) minmax(0, 1fr) 34px;
+  }
+  .trace-row-clock {
+    display: none;
+  }
+}

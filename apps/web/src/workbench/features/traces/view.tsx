@@ -7,6 +7,7 @@ import type {
   StoredSteering,
 } from "@cwb/runtime-core";
 import { TraceClient, type TraceSource, type TraceState } from "./client";
+import { PanelHeader } from "../../components/panel";
 import { Button } from "../../components/ui/button";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { executionLabels } from "../execution-labels";
@@ -57,19 +58,16 @@ export function TraceTimeline({
   const outstanding = pending.filter((request) => request.state !== "resolved").length;
   return (
     <section className="execution-trace-list" aria-label={label}>
-      <div className="execution-trace-heading">
+      <PanelHeader
+        className="execution-trace-heading"
+        actions={
+          <Button type="button" variant="outline" size="sm" disabled={state.loading} onClick={refresh}>
+            只读刷新
+          </Button>
+        }
+      >
         <h2>调用轨迹</h2>
-        <Button
-          type="button"
-
-          variant="outline"
-          size="sm"
-          disabled={state.loading}
-          onClick={refresh}
-        >
-          只读刷新
-        </Button>
-      </div>
+      </PanelHeader>
       {state.error && (
         <p role="alert" className="execution-trace-error">
           {state.error}

@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { RuntimeTraceItem, StoredExecution, StoredPendingRequest, StoredSteering } from "@cwb/runtime-core";
-import { Button } from "../../components/ui/button";
+import { X } from "lucide-react";
+import { IconButton } from "../../components/ui/icon-button";
+import { PanelHeader } from "../../components/panel";
 import { TraceDetails, traceDuration } from "./details";
 import { traceExecutionInput } from "./execution-details";
 
@@ -11,7 +13,7 @@ function span(item: RuntimeTraceItem) {
 }
 
 type TimedRow = { key: string; round: number; label: string; item: RuntimeTraceItem; start: number; end: number };
-type TextRow = { key: string; round: number; label: string; body: string };
+type TextRow = { key: string; round: number; label: string; body: string; kind: "user" | "reply" | "interaction" };
 function timelineRows(
   items: RuntimeTraceItem[],
   executions: StoredExecution[],
@@ -30,6 +32,7 @@ function timelineRows(
       round: index + 1,
       label: execution.origin || execution.cronSource ? "系统通知" : "用户输入",
       body: traceExecutionInput(execution),
+      kind: "user" as const,
     },
     ...(byExecution.get(execution.id) ?? [])
       .map((item) => ({ item, ...span(item) }))
@@ -49,6 +52,7 @@ function timelineRows(
         round: index + 1,
         label: "追加输入",
         body: item.input,
+        kind: "user" as const,
       })),
     ...pending
       .filter((item) => item.executionId === execution.id)
@@ -56,6 +60,7 @@ function timelineRows(
         key: JSON.stringify([execution.id, "request", item.requestId]),
         round: index + 1,
         label: item.kind === "input" ? "提问" : "授权请求",
+        kind: "interaction" as const,
         body: item.responseAccepted
           ? "回复已被接收"
           : item.state === "resolved"
@@ -64,7 +69,15 @@ function timelineRows(
       })),
     ...(execution.output === undefined
       ? []
-      : [{ key: execution.id + ":output", round: index + 1, label: "助手回复", body: execution.output }]),
+      : [
+          {
+            key: execution.id + ":output",
+            round: index + 1,
+            label: "助手回复",
+            body: execution.output,
+            kind: "reply" as const,
+          },
+        ]),
   ]);
 }
 
@@ -132,30 +145,48 @@ export function TraceWaterfall({
       )}
       <div className="trace-waterfall-columns" data-detail={!!current || undefined}>
         <div className="trace-waterfall-list" ref={list}>
+          <div className="trace-waterfall-labels" aria-hidden>
+            <span className="trace-row-clock">时间</span>
+            <span>类型</span>
+            <span>摘要</span>
+            <span>耗时</span>
+          </div>
           {rows.map((row) => (
             <button
               type="button"
               id={instance + row.key}
               key={row.key}
+              data-kind={"item" in row ? row.item.kind : row.kind}
               aria-label={`第 ${row.round} 轮 ${row.label}`}
               aria-pressed={selected === row.key}
               onClick={() => select(row.key)}
             >
-              <span>{row.label}</span>
+              {"start" in row && Number.isFinite(row.start) ? (
+                <time className="trace-row-clock" dateTime={new Date(row.start).toISOString()}>
+                  {new Date(row.start).toLocaleTimeString()}
+                </time>
+              ) : (
+                <span className="trace-row-clock" title="时间未记录">
+                  —
+                </span>
+              )}
+              <span className="trace-row-kind">{row.label}</span>
               <span className="trace-row-summary">
                 {"body" in row
                   ? row.body.replace(/\s+/g, " ").slice(0, 100)
                   : `第 ${row.round} 轮 · 尝试 ${row.item.attempt}`}
               </span>
-              <span>{"item" in row ? traceDuration(row.item.timing?.durationMs) : "时间未记录"}</span>
+              <span title={!("item" in row) ? "耗时未记录" : undefined}>
+                {"item" in row ? traceDuration(row.item.timing?.durationMs) : "—"}
+              </span>
             </button>
           ))}
         </div>
         {current && (
           <aside className="trace-waterfall-detail" aria-label="事件详情">
-            <Button type="button" size="sm" variant="ghost" onClick={() => select(undefined)}>
-              关闭详情
-            </Button>
+            <PanelHeader actions={<IconButton label="关闭详情" icon={<X />} onClick={() => select(undefined)} />}>
+              <h3>事件详情</h3>
+            </PanelHeader>
             {"item" in current ? (
               <TraceDetails items={[current.item]} />
             ) : (

@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { KnowledgeList, KnowledgeListInput, KnowledgePinSource } from "@cwb/runtime-core";
+import { BookOpen } from "lucide-react";
+import { IconButton } from "../../components/ui/icon-button";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -52,25 +54,16 @@ export function PinnedKnowledgePicker({ read, add }: { read: ReadPinnedKnowledge
   }, [open, read, request]);
   return (
     <div className="knowledge-pinned-picker">
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-
+      <IconButton
+        className="composer-icon"
+        label="引用已固定知识"
+        icon={<BookOpen />}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-      >
-        引用已固定知识
-      </Button>
+      />
       {open && (
         <section aria-label="此会话可引用的固定知识">
-          <form
-            aria-label="搜索固定知识"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setRequest({ query: search.trim(), offset: 0 });
-            }}
-          >
+          <div role="search" aria-label="搜索固定知识">
             <Label htmlFor={searchId}>搜索固定知识</Label>
             <Input
               id={searchId}
@@ -78,11 +71,21 @@ export function PinnedKnowledgePicker({ read, add }: { read: ReadPinnedKnowledge
               maxLength={200}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                setRequest({ query: search.trim(), offset: 0 });
+              }}
             />
-            <Button type="submit" size="sm" variant="ghost">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setRequest({ query: search.trim(), offset: 0 })}
+            >
               搜索
             </Button>
-          </form>
+          </div>
           {loading && <p role="status">正在读取固定文档…</p>}
           {error && <p role="alert">{error}</p>}
           {listing?.documents.length === 0 && <p role="status">此会话没有匹配的固定文档。</p>}

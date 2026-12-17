@@ -179,6 +179,7 @@ export function RemoteConversationPane({
           requestSource={workerPendingSource(origin.primaryInstanceId, origin.hostId, origin.instanceId)}
           responseOwner={client}
           requestReady={availability.writable}
+          onCancelExecution={(execution) => registry.actions.run(origin, source.label, execution, "cancelExecution")}
           respondRequest={(response) =>
             respondToRemoteRequest(registry, origin, source.label, workspace.snapshot, conversation.id, response)
           }

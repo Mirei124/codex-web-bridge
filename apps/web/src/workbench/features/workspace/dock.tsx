@@ -7,7 +7,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
+import { IconButton } from "../../components/ui/icon-button";
+import { PanelHeader } from "../../components/panel";
 import type { DesktopBridge, WorkspaceTarget } from "@cwb/desktop-contracts";
 import { randomId } from "../../random-id";
 import {
@@ -122,35 +124,35 @@ function DockSession(props: WorkspaceDockProps) {
       aria-label="会话工作区"
       data-layout-revision={revision}
     >
-      <header className="file-workspace-heading">
+      <PanelHeader
+        actions={
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton label="打开工作区标签" icon={<Plus />} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                {workspacePanelKinds.map((kind) => (
+                  <DropdownMenuItem key={kind} onSelect={() => open(kind)}>
+                    {labels[kind]}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <IconButton
+              icon={<X />}
+              label="关闭工作区"
+              onClick={(event) => {
+                event.currentTarget.ownerDocument.getElementById(controlId)?.focus();
+                onClose();
+              }}
+            />
+          </>
+        }
+      >
         <h2>工作区{pendingCount > 0 ? ` · 待处理 ${pendingCount}` : ""}</h2>
-        <div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" size="icon" aria-label="打开工作区标签">
-                <Plus />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {workspacePanelKinds.map((kind) => (
-                <DropdownMenuItem key={kind} onSelect={() => open(kind)}>
-                  {labels[kind]}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              document.getElementById(controlId)?.focus();
-              onClose();
-            }}
-          >
-            关闭工作区
-          </Button>
-        </div>
-      </header>
+      </PanelHeader>
       {error && (
         <p role="alert" className="form-error">
           {error}

@@ -1986,14 +1986,6 @@ p {
   gap: 8px;
   align-items: flex-start;
 }
-.conversation-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
-  flex-shrink: 0;
-  max-width: 52%;
-}
 .file-workspace {
   display: flex;
   flex-direction: column;
@@ -2337,35 +2329,6 @@ p {
   overflow-wrap: anywhere;
 }
 
-.conversation-tabs {
-  display: flex;
-  flex: none;
-  gap: 20px;
-  padding: 0 28px;
-  border-bottom: 1px solid var(--border);
-}
-.conversation-tabs [role="tab"] {
-  position: relative;
-  min-height: 38px;
-  padding: 8px 2px;
-  color: var(--muted-foreground);
-  background: none;
-  cursor: pointer;
-  font-size: 12px;
-}
-.conversation-tabs [role="tab"][aria-selected="true"] {
-  color: var(--foreground);
-}
-.conversation-tabs [role="tab"][aria-selected="true"]::after {
-  position: absolute;
-  content: "";
-  inset: auto 0 0;
-  border-bottom: 2px solid currentColor;
-}
-.conversation-tabs [role="tab"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .conversation-message-panel {
   display: flex;
   flex-direction: column;

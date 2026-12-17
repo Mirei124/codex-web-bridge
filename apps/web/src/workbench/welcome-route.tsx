@@ -2,6 +2,7 @@ import "./layout/welcome.css";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { useId } from "react";
+import { ArrowUp, Sparkles } from "lucide-react";
 import { WorkbenchIcon } from "./components/workbench-icon";
 import { Textarea } from "./components/ui/textarea";
 import { useWorkbenchClients } from "./clients-context";
@@ -51,7 +52,9 @@ export function WelcomeRoute({
         </Button>
       </div>
       <div className="welcome-content">
-        <WorkbenchIcon name="resources" className="welcome-symbol" />
+        <div className="welcome-brand" aria-hidden>
+          <Sparkles size={19} />
+        </div>
         <h1>新会话</h1>
         {!ready || !primaryPreferences ? (
           <p role={readError ? "alert" : "status"}>
@@ -75,31 +78,33 @@ export function WelcomeRoute({
             )}
           </>
         )}
-        <nav className="welcome-shortcuts" aria-label="快捷入口">
-          {(
-            [
-              ["knowledge", "知识库", "浏览工作资料"],
-              ["resources", "资源库", "管理 Skills 与 MCP"],
-              ["engine-configurations", "引擎配置", "管理应用引擎"],
-              ["browser", "浏览器状态", "查看执行设备能力"],
-            ] as const
-          ).map(([target, label, description]) => (
-            <Button
-              key={target}
-              type="button"
-              variant="ghost"
+        {agent && (
+          <nav className="welcome-shortcuts" aria-label="快捷入口">
+            {(
+              [
+                ["knowledge", "知识库", "浏览工作资料"],
+                ["resources", "资源库", "管理 Skills 与 MCP"],
+                ["engine-configurations", "引擎配置", "管理应用引擎"],
+                ["browser", "浏览器状态", "查看执行设备能力"],
+              ] as const
+            ).map(([target, label, description]) => (
+              <Button
+                key={target}
+                type="button"
+                variant="ghost"
 
-              disabled={!ready}
-              onClick={() => {
-                page(target);
-              }}
-            >
-              <WorkbenchIcon name={target} />
-              <strong>{label}</strong>
-              <span>{description}</span>
-            </Button>
-          ))}
-        </nav>
+                disabled={!ready}
+                onClick={() => {
+                  page(target);
+                }}
+              >
+                <WorkbenchIcon name={target} />
+                <strong>{label}</strong>
+                <span className="sr-only">{description}</span>
+              </Button>
+            ))}
+          </nav>
+        )}
       </div>
       {ready && primaryPreferences && (
         <div className="composer welcome-composer">
@@ -116,7 +121,7 @@ export function WelcomeRoute({
           <div className="composer-footer">
             <span id={`${messageId}-hint`}>完成设置后可发送此草稿。</span>
             <Button type="button" disabled>
-              发送
+              发送 <ArrowUp aria-hidden />
             </Button>
           </div>
         </div>

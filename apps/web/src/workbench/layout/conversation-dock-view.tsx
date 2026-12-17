@@ -245,7 +245,8 @@ export function ConversationDockView(props: Props) {
           key={kind}
           type="button"
           variant="ghost"
-
+          size="sm"
+          className="dock-workspace-button"
           onClick={() => open(conversationId, kind)}
         >
           {labels[kind]}

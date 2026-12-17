@@ -1,8 +1,8 @@
 import type { PreviewAddressSource } from "./preview-addresses";
 import type { ReadKnowledgeReference } from "../knowledge/conversation-references";
 import { type ReadConversationImage } from "../conversation-images/view";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { ConversationReading, StoredExecution, StoredSteering } from "@cwb/runtime-core";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Agent, ConversationReading, RuntimeTraceItem, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { ConversationExchange } from "./exchange";
 import { useVisibleReply } from "./reply-visibility";
@@ -28,10 +28,12 @@ function recordPosition(scroller: HTMLElement): ReadingPosition {
 
 export function ConversationTranscript({
   active,
+  agent,
   shown,
   label,
   tabId,
   executions,
+  traceItems,
   steering,
   quote,
   onTrace,
@@ -44,10 +46,12 @@ export function ConversationTranscript({
   markRead,
 }: {
   active: boolean;
+  agent?: Agent;
   shown: boolean;
   label: string;
   tabId: string;
   executions: readonly StoredExecution[];
+  traceItems?: readonly { item: RuntimeTraceItem }[];
   steering: readonly StoredSteering[];
   quote(text: string): void;
   onTrace?(key: string): void;
@@ -59,6 +63,16 @@ export function ConversationTranscript({
   reading?: ConversationReading;
   markRead?(through: number): Promise<void>;
 }) {
+  const toolRows = useMemo(() => {
+    const byExecution = new Map<string, RuntimeTraceItem[]>();
+    for (const { item } of traceItems ?? []) {
+      if (item.kind !== "tool") continue;
+      const list = byExecution.get(item.executionId);
+      if (list) list.push(item);
+      else byExecution.set(item.executionId, [item]);
+    }
+    return byExecution;
+  }, [traceItems]);
   const [startId, setStartId] = useState<string>();
   const initialRead = useRef(reading?.firstUnreadExecutionId);
   const positioned = useRef(false);
@@ -156,7 +170,7 @@ export function ConversationTranscript({
           setFollowing(atBottom);
         }}
       >
-        <div ref={content}>
+        <div className="conversation-reading" ref={content}>
           {start > 0 && (
             <div className="conversation-history-control">
               <Button type="button" variant="outline" size="sm" onClick={loadEarlier}>
@@ -169,6 +183,8 @@ export function ConversationTranscript({
             <ConversationExchange
               key={execution.id}
               execution={execution}
+              agent={agent}
+              tools={toolRows.get(execution.id)}
               round={start + index}
               steering={steering}
               quote={quote}

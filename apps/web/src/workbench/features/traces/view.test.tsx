@@ -84,19 +84,23 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   );
   expect(screen.queryByText("推理等级：high")).not.toBeInTheDocument();
   expect(screen.queryByText("推理与工具 · 2 项")).not.toBeInTheDocument();
+  const draft = screen.getByRole("textbox", { name: "消息" });
+  fireEvent.change(draft, { target: { value: "切换轨迹保留的草稿" } });
+  expect(screen.getByText("1 项工具操作")).toBeVisible();
   const messages = screen.getByRole("tab", { name: "对话" });
   messages.focus();
   fireEvent.keyDown(messages, { key: "ArrowRight" });
   expect(screen.getByRole("tab", { name: "轨迹" })).toHaveFocus();
   expect(screen.getByRole("tab", { name: "轨迹" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("heading", { name: "调用轨迹" })).toBeInTheDocument();
+  expect(draft).not.toBeVisible();
   const waterfall = within(screen.getByRole("region", { name: "公开事件时间线" }));
   const userEvent = waterfall.getByRole("button", { name: "第 1 轮 用户输入" });
   const commandEvent = waterfall.getByRole("button", { name: "第 1 轮 Command" });
   const outputEvent = waterfall.getByRole("button", { name: "第 1 轮 助手回复" });
   expect(userEvent.compareDocumentPosition(commandEvent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(commandEvent.compareDocumentPosition(outputEvent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(outputEvent).toHaveTextContent("时间未记录");
+  expect(within(outputEvent).getByTitle("时间未记录")).toHaveTextContent("—");
   fireEvent.click(waterfall.getByRole("button", { name: "定位第 1 轮 Command" }));
   expect(commandEvent).toHaveFocus();
   expect(
@@ -112,6 +116,8 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   expect(screen.getByText("主回合总耗时未记录")).toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("tab", { name: "轨迹" }), { key: "Home" });
   expect(screen.getByRole("tab", { name: "对话" })).toHaveFocus();
+  expect(draft).toBeVisible();
+  expect(draft).toHaveValue("切换轨迹保留的草稿");
 });
 it("names the original pending message, navigation archive, and expanded trace separately", async () => {
   const snapshot = emptySnapshot();

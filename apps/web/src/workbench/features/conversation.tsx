@@ -1,3 +1,7 @@
+import { ArrowUp, FolderPlus, Paperclip, Square } from "lucide-react";
+import { IconButton } from "../components/ui/icon-button";
+import { PanelHeader } from "../components/panel";
+import "./conversation.css";
 import type { PreviewAddressSource } from "./messages/preview-addresses";
 import { acceptClientImages, ComposerImages, type ComposerImageControls } from "./conversation-images/view";
 import { PathMentionResults, PathReferenceBlocks, usePathMention, type PathSearch } from "./path-references/mention";
@@ -8,7 +12,6 @@ import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { useSyncExternalStore } from "react";
 import type { ConversationPaneClient } from "./conversation/pane-client";
 import { ConversationIntentStatus } from "./conversation/intent-status";
-import { WorkbenchIcon } from "../components/workbench-icon";
 import { ConversationTranscript } from "./messages/transcript";
 import { PendingRequest } from "./requests";
 import { requestKey } from "./pending/target";
@@ -54,6 +57,7 @@ export function ConversationView({
   steering = [],
   onStartInOtherDirectory,
   onContinueConfiguration,
+  onCancelExecution,
   draft,
   pathReferences,
   knowledgeReferences,
@@ -93,6 +97,7 @@ export function ConversationView({
   steering?: StoredSteering[];
   sendErrorResetKey?: number;
   onContinueConfiguration?: (id: string) => Promise<void>;
+  onCancelExecution?(execution: StoredExecution): Promise<unknown>;
   onStartInOtherDirectory?: () => Promise<void>;
   headingLevel?: 1 | 2;
   workspaceControl?: ReactNode;
@@ -123,6 +128,7 @@ export function ConversationView({
   const [traceFocus, setTraceFocus] = useState<string>();
   const [tab, setTab] = useState<"messages" | "traces">("messages");
   const composer = useRef<HTMLTextAreaElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
   const { state: traceState, client: traceClient } = useConversationTraces(traceSource, conversation.id, traceReady);
   const quote = (text: string) => {
     setMessage(
@@ -166,63 +172,104 @@ export function ConversationView({
   const blocked = agentBlocked;
   const directoryAction = useAction();
   const steerAction = useAction();
+  const cancelAction = useAction();
   const [localSteer, setLocalSteer] = useState<{ id: string; input: string }>();
   const unconfirmedSteer = steeringDraft ? steeringDraft.value : localSteer;
   const setUnconfirmedSteer = steeringDraft?.set ?? setLocalSteer;
   const namingOwnsSlot = !!conversation.titleGeneration && !conversation.titleGeneration.stopConfirmed;
   const target = namingOwnsSlot ? undefined : executions.find((item) => item.status === "running" && item.nativeTurnId);
+  const running = namingOwnsSlot ? undefined : executions.find((item) => item.status === "running");
+  const queue = executions.filter((item) => item.status === "queued");
+  const canCancel = !!onCancelExecution && readingActive && requestReady && !offline && !cancelAction.busy;
+  const cancel = (execution: StoredExecution) =>
+    void cancelAction.run(async () => {
+      await onCancelExecution?.(execution);
+    });
+  const viewTabs = (
+    <div className="segmented-control" role="tablist" aria-label="会话视图">
+      {(["messages", "traces"] as const).map((value) => (
+        <button
+          type="button"
+          role="tab"
+          key={value}
+          id={`${fieldId}-${value}-tab`}
+          aria-selected={tab === value}
+          tabIndex={tab === value ? 0 : -1}
+          onClick={() => {
+            setTraceFocus(undefined);
+            setTab(value);
+          }}
+          onKeyDown={(event) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const next =
+              event.key === "Home"
+                ? "messages"
+                : event.key === "End"
+                  ? "traces"
+                  : value === "messages"
+                    ? "traces"
+                    : "messages";
+            setTraceFocus(undefined);
+            setTab(next);
+            event.currentTarget.ownerDocument.getElementById(`${fieldId}-${next}-tab`)?.focus();
+          }}
+        >
+          {value === "messages" ? "对话" : "轨迹"}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <section className="conversation-view">
-      <header className="workspace-header conversation-header">
-        <div>
-          <Heading>{conversation.title ?? "会话"}</Heading>
-          <div className="conversation-identity">
-            {projectLabel && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="项目概览"
-                title={projectLabel.name}
-                onClick={projectLabel.open}
-              >
-                {projectLabel.name}
-                {projectLabel.archived ? " · 已归档" : ""}
-              </Button>
-            )}
-            <span title={conversation.cwd}>
-              工作目录 · {conversation.cwd.split("/").filter(Boolean).slice(-2).join("/") || conversation.cwd}
-            </span>
+      <PanelHeader
+        className="conversation-header"
+        actions={
+          <div className="conversation-header-actions">
+            {viewTabs}
+            <IconButton
+              label="在其他目录新建会话"
+              icon={<FolderPlus />}
+              disabled={!canStartInOtherDirectory || !onStartInOtherDirectory || directoryAction.busy}
+              onClick={() => onStartInOtherDirectory && void directoryAction.run(onStartInOtherDirectory)}
+            />
+            {workspaceControl}
           </div>
-          {conversation.titleGeneration?.state === "running" && <p role="status">正在整理名称（独立辅助调用）</p>}
-          {conversation.titleGeneration?.state === "unknown" && !conversation.titleGeneration.stopConfirmed && (
-            <p role="status">名称辅助进程收尾待核对</p>
+        }
+      >
+        <Heading>{conversation.title ?? "会话"}</Heading>
+        <div className="conversation-identity">
+          {projectLabel && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="项目概览"
+              title={projectLabel.name}
+              onClick={projectLabel.open}
+            >
+              {projectLabel.name}
+              {projectLabel.archived ? " · 已归档" : ""}
+            </Button>
           )}
-          {conversation.titleGeneration?.stopConfirmed &&
-            ["failed", "unknown", "cancelled"].includes(conversation.titleGeneration.state) && (
-              <p className="muted">
-                {conversation.titleGeneration.state === "failed" && conversation.titleSource === "automatic"
-                  ? "已按首条成功回复对应的请求生成简短名称。"
-                  : "自动名称未更新，可手动改名。"}
-                {conversation.titleGeneration.error && ` ${conversation.titleGeneration.error}`}
-              </p>
-            )}
+          <span title={conversation.cwd}>
+            工作目录 · {conversation.cwd.split("/").filter(Boolean).slice(-2).join("/") || conversation.cwd}
+          </span>
         </div>
-        <div className="conversation-header-actions">
-          <Button
-            type="button"
-            variant="ghost"
-
-            aria-label="在其他目录新建会话"
-            disabled={!canStartInOtherDirectory || !onStartInOtherDirectory || directoryAction.busy}
-            onClick={() => onStartInOtherDirectory && void directoryAction.run(onStartInOtherDirectory)}
-          >
-            <WorkbenchIcon name="folder" />
-            <span className="rail-label">{directoryAction.busy ? "选择目录中…" : "在其他目录新建会话"}</span>
-          </Button>
-          {workspaceControl}
-        </div>
-      </header>
+        {conversation.titleGeneration?.state === "running" && <p role="status">正在整理名称（独立辅助调用）</p>}
+        {conversation.titleGeneration?.state === "unknown" && !conversation.titleGeneration.stopConfirmed && (
+          <p role="status">名称辅助进程收尾待核对</p>
+        )}
+        {conversation.titleGeneration?.stopConfirmed &&
+          ["failed", "unknown", "cancelled"].includes(conversation.titleGeneration.state) && (
+            <p className="muted">
+              {conversation.titleGeneration.state === "failed" && conversation.titleSource === "automatic"
+                ? "已按首条成功回复对应的请求生成简短名称。"
+                : "自动名称未更新，可手动改名。"}
+              {conversation.titleGeneration.error && ` ${conversation.titleGeneration.error}`}
+            </p>
+          )}
+      </PanelHeader>
       <BrowserTakeoverCards source={requestSource} active={readingActive} conversationId={conversation.id} />
       {executions
         .filter((item) => item.status === "configuration-blocked")
@@ -290,41 +337,13 @@ export function ConversationView({
           {directoryAction.error}
         </p>
       )}
-      <div className="conversation-tabs" role="tablist" aria-label="会话视图">
-        {(["messages", "traces"] as const).map((value) => (
-          <button
-            type="button"
-            role="tab"
-            key={value}
-            id={`${fieldId}-${value}-tab`}
-            aria-selected={tab === value}
-            tabIndex={tab === value ? 0 : -1}
-            onClick={() => {
-              setTraceFocus(undefined);
-              setTab(value);
-            }}
-            onKeyDown={(event) => {
-              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-              event.preventDefault();
-              const next =
-                event.key === "Home"
-                  ? "messages"
-                  : event.key === "End"
-                    ? "traces"
-                    : value === "messages"
-                      ? "traces"
-                      : "messages";
-              setTraceFocus(undefined);
-              setTab(next);
-              document.getElementById(`${fieldId}-${next}-tab`)?.focus();
-            }}
-          >
-            {value === "messages" ? "对话" : "轨迹"}
-          </button>
-        ))}
-      </div>
       {tab === "traces" && (
-        <div className="message-scroll" role="tabpanel" tabIndex={0} aria-labelledby={`${fieldId}-traces-tab`}>
+        <div
+          className="conversation-trace-panel"
+          role="tabpanel"
+          tabIndex={0}
+          aria-labelledby={`${fieldId}-traces-tab`}
+        >
           <TraceTimeline
             executions={executions}
             agent={agent}
@@ -341,12 +360,14 @@ export function ConversationView({
       )}
       <ConversationTranscript
         active={readingActive}
+        agent={agent}
         reading={conversation.reading}
         markRead={markRead}
         shown={tab === "messages"}
         label={accessibleName ? `会话消息 · ${accessibleName}` : "会话消息"}
         tabId={`${fieldId}-messages-tab`}
         executions={executions}
+        traceItems={traceState.items}
         steering={steering}
         readImage={images?.read}
         previewAddresses={previewAddresses}
@@ -376,15 +397,47 @@ export function ConversationView({
           </div>
         )}
       </ConversationTranscript>
-      {knowledgeReferences?.pinned && knowledgeReferences.addPinned && (
-        <PinnedKnowledgePicker
-          key={JSON.stringify([conversation.id, conversation.projectId, agent.id])}
-          read={knowledgeReferences.pinned}
-          add={knowledgeReferences.addPinned}
-        />
+      {tab === "messages" && (running || queue.length > 0) && (
+        <section className="conversation-queue" aria-label="当前执行与排队">
+          {running && (
+            <div className="conversation-running">
+              <span role="status">
+                <i className="connection-dot connected" aria-hidden /> 执行中
+              </span>
+              <IconButton
+                icon={<Square />}
+                label="停止当前执行"
+                disabled={!canCancel}
+                onClick={() => cancel(running)}
+              />
+            </div>
+          )}
+          {queue.length > 0 && (
+            <details>
+              <summary>{queue.length} 条消息排队中</summary>
+              <p className="field-hint">取消时若任务已经开始，也会停止该任务。</p>
+              <ul>
+                {queue.map((item) => (
+                  <li key={item.id}>
+                    <span>{item.input}</span>
+                    <Button type="button" size="sm" variant="ghost" disabled={!canCancel} onClick={() => cancel(item)}>
+                      取消任务
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {cancelAction.error && (
+            <p className="form-error" role="alert">
+              {cancelAction.error}
+            </p>
+          )}
+        </section>
       )}
       <form
         className="composer"
+        hidden={tab !== "messages"}
         aria-label={accessibleName ? `发送消息 · ${accessibleName}` : "发送消息"}
         onDragOver={(event) => {
           if (images && event.dataTransfer.types.includes("Files")) event.preventDefault();
@@ -506,113 +559,147 @@ export function ConversationView({
           <p className="field-hint">Claude 暂不支持在运行回合中追加消息。普通消息仍按顺序执行。</p>
         )}
         <div className="composer-footer">
-          <span id={`${fieldId}-hint`}>
-            {blocked
-              ? namingOwnsSlot
-                ? conversation.titleGeneration?.canRetryStop
-                  ? "名称辅助调用收尾未确认，请打开活动与审批重试停止。"
-                  : "名称辅助调用缺少停止证明，Agent 保持待核对。"
-                : canReconcile
-                  ? "先打开活动与审批，核对未确认的执行，再继续工作。"
-                  : "当前引擎暂不能核对未知执行，Agent 仍保持暂停。"
-              : offline
-                ? "设备离线，草稿仅保留在当前工作台。重连后请手动发送。"
-                : pathReferences?.search
-                  ? "Enter 发送，Shift+Enter 换行，@ 查找路径"
-                  : "Enter 发送，Shift+Enter 换行"}
-          </span>
-          {target && canSteer && (
-            <Button
-              type="button"
-              variant="outline"
+          <div className="conversation-composer-tools">
+            {images && (
+              <>
+                <input
+                  ref={imageInput}
+                  type="file"
+                  accept="image/png,image/jpeg,image/gif,image/webp"
+                  multiple
+                  hidden
+                  onChange={(event) => {
+                    if (event.currentTarget.files) addImages(event.currentTarget.files);
+                    event.currentTarget.value = "";
+                  }}
+                />
+                <IconButton
+                  className="composer-icon"
+                  icon={<Paperclip />}
+                  label="添加图片"
+                  onClick={() => imageInput.current?.click()}
+                />
+              </>
+            )}
+            {knowledgeReferences?.pinned && knowledgeReferences.addPinned && (
+              <PinnedKnowledgePicker
+                key={JSON.stringify([conversation.id, conversation.projectId, agent.id])}
+                read={knowledgeReferences.pinned}
+                add={knowledgeReferences.addPinned}
+              />
+            )}
+            {executionOptionsControl}
+          </div>
+          <div className="conversation-composer-actions">
+            {target && canSteer && (
+              <Button
+                type="button"
+                variant="outline"
 
-              disabled={
-                submissionBlocked ||
-                !!unconfirmedSteer ||
-                steerAction.busy ||
-                busy ||
-                !canSend ||
-                blocked ||
-                executionOptionsBlocked ||
-                !hasMessage ||
-                hasImages ||
-                hasKnowledge
-              }
-              onClick={() => {
-                if (intentClient) {
-                  void intentClient.submit("steer", {
-                    executionId: target.id,
-                    attempt: target.attempts,
-                    nativeTurnId: target.nativeTurnId!,
-                  });
-                  return;
+                disabled={
+                  submissionBlocked ||
+                  !!unconfirmedSteer ||
+                  steerAction.busy ||
+                  busy ||
+                  !canSend ||
+                  blocked ||
+                  executionOptionsBlocked ||
+                  !hasMessage ||
+                  hasImages ||
+                  hasKnowledge
                 }
-                void steerAction.run(async () => {
-                  const text = message;
-                  const id = randomId();
-                  let result: StoredSteering | undefined;
-                  let uncertainFailure: unknown;
-                  try {
-                    result = await bridge.steerMessage({
-                      id,
-                      conversationId: conversation.id,
+                onClick={() => {
+                  if (intentClient) {
+                    void intentClient.submit("steer", {
                       executionId: target.id,
                       attempt: target.attempts,
                       nativeTurnId: target.nativeTurnId!,
-                      input: text,
                     });
-                  } catch (failure) {
-                    const status =
-                      failure && typeof failure === "object" && "statusCode" in failure
-                        ? failure.statusCode
-                        : undefined;
-                    if (typeof status === "number" && status >= 400 && status < 500) throw failure;
-                    uncertainFailure = failure;
-                    setUnconfirmedSteer({ id, input: text });
+                    return;
+                  }
+                  void steerAction.run(async () => {
+                    const text = message;
+                    const id = randomId();
+                    let result: StoredSteering | undefined;
+                    let uncertainFailure: unknown;
                     try {
-                      result = (await bridge.snapshot()).steering.find((item) => item.id === id);
-                    } catch {
-                      /* Keep this precise intent blocked until its recorded result can be inspected. */
+                      result = await bridge.steerMessage({
+                        id,
+                        conversationId: conversation.id,
+                        executionId: target.id,
+                        attempt: target.attempts,
+                        nativeTurnId: target.nativeTurnId!,
+                        input: text,
+                      });
+                    } catch (failure) {
+                      const status =
+                        failure && typeof failure === "object" && "statusCode" in failure
+                          ? failure.statusCode
+                          : undefined;
+                      if (typeof status === "number" && status >= 400 && status < 500) throw failure;
+                      uncertainFailure = failure;
+                      setUnconfirmedSteer({ id, input: text });
+                      try {
+                        result = (await bridge.snapshot()).steering.find((item) => item.id === id);
+                      } catch {
+                        /* Keep this precise intent blocked until its recorded result can be inspected. */
+                      }
                     }
-                  }
-                  if (result?.state === "accepted") {
-                    setUnconfirmedSteer(undefined);
-                    setMessage((current) => (current === text ? "" : current));
-                  } else if (result?.state === "rejected") {
-                    setUnconfirmedSteer(undefined);
-                    throw new Error(result.error ?? "引擎未接受追加，请修改后再试。");
-                  } else {
-                    setUnconfirmedSteer({ id, input: text });
-                    throw (
-                      uncertainFailure ?? new Error(result?.error ?? "追加结果尚未确认，请先核对记录，不要重复发送。")
-                    );
-                  }
-                });
-              }}
+                    if (result?.state === "accepted") {
+                      setUnconfirmedSteer(undefined);
+                      setMessage((current) => (current === text ? "" : current));
+                    } else if (result?.state === "rejected") {
+                      setUnconfirmedSteer(undefined);
+                      throw new Error(result.error ?? "引擎未接受追加，请修改后再试。");
+                    } else {
+                      setUnconfirmedSteer({ id, input: text });
+                      throw (
+                        uncertainFailure ?? new Error(result?.error ?? "追加结果尚未确认，请先核对记录，不要重复发送。")
+                      );
+                    }
+                  });
+                }}
+              >
+                追加到当前回合
+              </Button>
+            )}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={
+                submissionBlocked ||
+                !!unconfirmedSteer ||
+                busy ||
+                steerAction.busy ||
+                !canSend ||
+                blocked ||
+                executionOptionsBlocked
+              }
             >
-              追加到当前回合
+              {busy
+                ? "正在提交…"
+                : images?.values.some((image) => image.kind === "upload" && image.error)
+                  ? "重试图片并发送"
+                  : "发送"}
+              <ArrowUp aria-hidden />
             </Button>
-          )}
-          {executionOptionsControl}
-          <Button
-            type="submit"
-            disabled={
-              submissionBlocked ||
-              !!unconfirmedSteer ||
-              busy ||
-              steerAction.busy ||
-              !canSend ||
-              blocked ||
-              executionOptionsBlocked
-            }
-          >
-            {busy
-              ? "正在提交…"
-              : images?.values.some((image) => image.kind === "upload" && image.error)
-                ? "重试图片并发送"
-                : "发送"}
-          </Button>
+          </div>
         </div>
+        <span id={`${fieldId}-hint`}>
+          {blocked
+            ? namingOwnsSlot
+              ? conversation.titleGeneration?.canRetryStop
+                ? "名称辅助调用收尾未确认，请打开活动与审批重试停止。"
+                : "名称辅助调用缺少停止证明，Agent 保持待核对。"
+              : canReconcile
+                ? "先打开活动与审批，核对未确认的执行，再继续工作。"
+                : "当前引擎暂不能核对未知执行，Agent 仍保持暂停。"
+            : offline
+              ? "设备离线，草稿仅保留在当前工作台。重连后请手动发送。"
+              : pathReferences?.search
+                ? "Enter 发送，Shift+Enter 换行，@ 查找路径"
+                : "Enter 发送，Shift+Enter 换行"}
+        </span>
       </form>
     </section>
   );

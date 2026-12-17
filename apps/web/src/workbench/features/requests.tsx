@@ -692,7 +692,7 @@ export function ActivityPanel({
                     >
                       {execution.status === "queued" &&
                       agents.some((agent) => agent.id === execution.agentId && agent.manuallyPaused)
-                        ? "撤回排队任务"
+                        ? "取消任务"
                         : "取消执行"}
                     </Button>
                   )}

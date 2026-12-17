@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { ConversationExchange } from "./exchange";
 afterEach(cleanup);
@@ -24,7 +24,11 @@ it("keeps precise multiline text and offers quoting from the message context men
     [assistant, execution.output!],
   ] as const) {
     const body = group.querySelector(".conversation-message-text")!;
-    expect(body.textContent).toBe(text);
+    if (group === user) expect(body.textContent).toBe(text);
+    else {
+      expect(body.querySelector("br")).toBeInTheDocument();
+      for (const line of text.split("\n")) expect(body.textContent).toContain(line);
+    }
     expect(body).toHaveAttribute("tabindex", "0");
   }
   expect(screen.queryByText("historical/model")).toBeNull();
@@ -47,9 +51,8 @@ it.each(["queued", "running", "retrying", "failed", "unknown", "paused", "cancel
     );
     expect(view.container.querySelector(`.execution-${status}`)).toBeVisible();
     expect(screen.getByText("Visible recorded error")).toBeVisible();
-    expect(
-      view.container.querySelector(".conversation-assistant-message .conversation-message-text")?.textContent,
-    ).toBe(execution.output);
+    const body = view.container.querySelector(".conversation-assistant-message .conversation-message-text");
+    for (const line of execution.output!.split("\n")) expect(body).toHaveTextContent(line);
   },
 );
 it("keeps unknown steering input and error visible without exposing routine model metadata", () => {
@@ -69,4 +72,28 @@ it("keeps unknown steering input and error visible without exposing routine mode
   expect(screen.getByRole("group", { name: "第1轮追加消息" })).toHaveClass("conversation-user-message");
   expect(screen.getByText("追加结果未知，请勿自动重发")).toBeVisible();
   expect(screen.getByText("Original steering error")).toBeVisible();
+});
+
+it("renders safe Markdown and retains the original source for quoting", async () => {
+  const output = "**重点**\n\n```ts\nconst page = 1;\n```\n\n<em>标签</em>";
+  const quote = vi.fn();
+  render(
+    <ConversationExchange
+      execution={{ ...execution, output }}
+      agent={{ id: "a", name: "代码助理", engine: "codex" }}
+      round={0}
+      steering={[]}
+      quote={quote}
+    />,
+  );
+  const group = screen.getByRole("group", { name: "第1轮助手消息" });
+  expect(within(group).getByText("代码助理")).toBeVisible();
+  expect(group.querySelector("strong:last-child")?.textContent).toBe("代码助理");
+  expect(within(group).getByText("重点").tagName).toBe("STRONG");
+  expect(group.querySelector("pre > code")).toHaveTextContent("const page = 1;");
+  expect(group.querySelector("em")).toBeNull();
+  expect(within(group).getByText("<em>标签</em>")).toBeVisible();
+  fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: ".conversation-message-text" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "引用第1轮助手消息" }));
+  expect(quote).toHaveBeenCalledWith(output);
 });

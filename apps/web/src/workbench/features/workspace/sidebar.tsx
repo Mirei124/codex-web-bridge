@@ -1,3 +1,7 @@
+import { RefreshCw, X } from "lucide-react";
+import { IconButton } from "../../components/ui/icon-button";
+import { PanelHeader } from "../../components/panel";
+import "./dock.css";
 import { useEffect, useId, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import type { DesktopBridge, WorkspaceTarget } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
@@ -50,34 +54,29 @@ export function WorkspaceSidebar({
   }, [client, ready, cwd, generation]);
   return (
     <aside className="file-workspace" id={id} aria-label="会话工作区">
-      <header className="file-workspace-heading">
+      <PanelHeader
+        actions={
+          <>
+            <IconButton
+              icon={<RefreshCw />}
+              label="刷新工作区"
+              disabled={!ready || state.loading.has("scope")}
+              onClick={() => void client.open()}
+            />
+            <IconButton
+              icon={<X />}
+              label="关闭工作区"
+              onClick={(event) => {
+                event.currentTarget.ownerDocument.getElementById(controlId)?.focus();
+                onClose();
+              }}
+            />
+          </>
+        }
+      >
         <h2>工作区</h2>
-        <div>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-
-            disabled={!ready || state.loading.has("scope")}
-            onClick={() => void client.open()}
-          >
-            刷新工作区
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-
-            onClick={() => {
-              document.getElementById(controlId)?.focus();
-              onClose();
-            }}
-          >
-            关闭工作区
-          </Button>
-        </div>
-      </header>
-      <div role="tablist" aria-label="工作区内容" className="file-workspace-tabs">
+      </PanelHeader>
+      <div role="tablist" aria-label="工作区内容" className="file-workspace-tabs segmented-control">
         {tabs.map(([tab, label], index) => (
           <Button
             key={tab}
@@ -104,7 +103,7 @@ export function WorkspaceSidebar({
                         : undefined;
               if (next !== undefined) {
                 event.preventDefault();
-                document.getElementById(`${prefix}-${tabs[next]![0]}`)?.focus();
+                event.currentTarget.ownerDocument.getElementById(`${prefix}-${tabs[next]![0]}`)?.focus();
               }
             }}
           >

@@ -56,13 +56,6 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.conversation-dock .composer {
-  padding: 10px 12px;
-}
-.conversation-dock .composer-footer {
-  flex-wrap: wrap;
-}
-
 .conversation-dock.is-split {
   overflow-x: auto;
 }
@@ -156,24 +149,6 @@
   padding: 24px 16px;
   color: var(--muted-foreground);
 }
-.conversation-dock .composer {
-  width: min(calc(100% - 24px), var(--conversation-reading-width));
-  margin: 6px auto 14px;
-  border: 1px solid var(--border);
-  border-radius: 17px;
-  background: var(--background);
-  box-shadow: 0 2px 8px var(--shadow-card);
-}
-.conversation-dock .composer textarea {
-  border-color: transparent;
-}
-.conversation-dock .composer-footer {
-  gap: 8px;
-}
-.conversation-dock .composer-footer > span:first-child {
-  margin-inline-end: auto;
-}
-
 .conversation-dock .conversation-pane-content {
   container: conversation-pane / size;
 }
@@ -263,11 +238,6 @@
 .conversation-header h2 {
   line-height: 1.3;
   font-size: 18px;
-}
-.conversation-dock .composer textarea {
-  min-height: 58px;
-  max-height: 30vh;
-  line-height: 1.5;
 }
 .conversation-message-text {
   line-height: 1.55;

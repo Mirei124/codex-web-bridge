@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import type { Conversation, ConversationProjectInput, Project } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
-import { Button as MenuTriggerButton } from "../../components/ui/button";
+import { FolderInput } from "lucide-react";
+import { IconButton } from "../../components/ui/icon-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -74,14 +75,14 @@ export function ConversationProjectMenu({
       <DropdownMenu modal={false}>
         {/* Radix positions the menu and restores focus through the trigger DOM node. */}
         <DropdownMenuTrigger asChild>
-          <MenuTriggerButton
+          <IconButton
+            label="项目归属"
+            icon={<FolderInput />}
             type="button"
             variant="ghost"
             size="sm"
             disabled={!ready || busy || needsRead || (!choices.length && !conversation.projectId)}
-          >
-            项目归属
-          </MenuTriggerButton>
+          />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {choices.map((project) => (

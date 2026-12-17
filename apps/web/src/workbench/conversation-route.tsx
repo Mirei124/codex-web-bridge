@@ -130,6 +130,9 @@ export function PrimaryConversationPane({
           requestSource={primaryPendingSource(instanceId)}
           responseOwner={bridge}
           requestReady={ready}
+          onCancelExecution={(execution) =>
+            conversationPanes.runPrimary(instanceId, () => bridge.cancelExecution(execution.id))
+          }
           respondRequest={(response) => conversationPanes.runPrimary(instanceId, () => bridge.respond(response))}
           markRead={
             ready

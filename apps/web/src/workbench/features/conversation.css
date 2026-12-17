@@ -1,0 +1,170 @@
+.conversation-view {
+  container-type: inline-size;
+}
+.conversation-view > .panel-header {
+  padding: 10px 13px;
+}
+.conversation-header .panel-heading h1,
+.conversation-header .panel-heading h2 {
+  font-size: 17px;
+}
+.conversation-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.conversation-transcript {
+  padding: 18px 12px;
+}
+.conversation-reading {
+  width: min(100%, var(--conversation-reading-width));
+  margin-inline: auto;
+}
+.conversation-trace-panel {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow: auto;
+}
+.conversation-view .composer {
+  width: min(calc(100% - 24px), var(--conversation-reading-width));
+  margin: 4px auto 10px;
+  padding: 7px;
+  gap: 4px;
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  background: var(--background);
+  box-shadow: 0 2px 3px var(--shadow-card);
+}
+.conversation-view .composer textarea {
+  min-height: 51px;
+  max-height: 125px;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+.conversation-view .composer-footer {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.conversation-composer-tools,
+.conversation-composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+}
+.conversation-composer-actions {
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
+.conversation-composer-tools > button,
+.conversation-composer-tools .knowledge-pinned-picker > button {
+  height: 28px;
+}
+.conversation-composer-tools .composer-icon {
+  width: 28px;
+}
+.conversation-view .composer > [id$="-hint"] {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.conversation-view .composer .knowledge-pinned-picker {
+  margin: 0;
+  padding: 0;
+}
+.conversation-view .composer .knowledge-pinned-picker:has(section) {
+  flex-basis: 100%;
+}
+.conversation-view .composer .knowledge-pinned-picker section {
+  max-height: min(26vh, 196px);
+  overflow: auto;
+}
+.conversation-view .composer .knowledge-pinned-picker [role="search"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.conversation-view .composer .knowledge-pinned-picker input {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+@container (max-width: 400px) {
+  .conversation-view .conversation-header {
+    align-items: flex-start;
+  }
+  .conversation-view .composer {
+    width: calc(100% - 12px);
+    margin-bottom: 6px;
+  }
+  .conversation-view .composer textarea {
+    min-height: 44px;
+  }
+  .conversation-view .conversation-transcript {
+    padding-inline: 8px;
+  }
+}
+.conversation-view .composer[hidden] {
+  display: none;
+}
+.conversation-header-actions .dock-workspace-controls {
+  gap: 2px;
+}
+.conversation-header-actions .dock-workspace-button {
+  height: 28px;
+  padding-inline: 5px;
+}
+.conversation-header > .panel-heading {
+  flex: 1 1 130px;
+}
+.conversation-header > .panel-actions {
+  flex: 0 1 auto;
+}
+@container (max-width: 560px) {
+  .conversation-view > .conversation-header {
+    flex-wrap: wrap;
+  }
+  .conversation-header > .panel-actions {
+    justify-content: flex-start;
+  }
+  .conversation-header .conversation-header-actions {
+    justify-content: flex-start;
+  }
+}
+
+.conversation-queue {
+  flex: none;
+  width: min(calc(100% - 24px), var(--conversation-reading-width));
+  margin-inline: auto;
+  padding: 4px 7px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.conversation-running,
+.conversation-queue li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.conversation-running button {
+  width: 28px;
+  height: 28px;
+}
+.conversation-queue summary {
+  cursor: pointer;
+}
+.conversation-queue ul {
+  max-height: min(100px, 20vh);
+  overflow-y: auto;
+}
+.conversation-queue li > span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.conversation-queue li > button {
+  flex-shrink: 0;
+}

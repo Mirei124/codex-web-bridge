@@ -1,3 +1,6 @@
+import { RefreshCw } from "lucide-react";
+import { PanelHeader } from "../../components/panel";
+import { IconButton } from "../../components/ui/icon-button";
 import type { DraftImage } from "../conversation-images/draft";
 import { absoluteReference, type PathReference } from "../path-references/paths";
 import { GroupTreeReferenceChoice, type GroupReferenceWorkspace } from "../path-references/group-tree-choice";
@@ -131,18 +134,24 @@ export function WorkspaceContent({
               {state.error}
             </p>
           )}
+          {showRefresh && (
+            <PanelHeader
+              className="workspace-content-header"
+              actions={
+                <IconButton
+                  icon={<RefreshCw />}
+                  label="刷新工作区"
+                  disabled={!ready || state.loading.has("scope")}
+                  onClick={() => void client.open()}
+                />
+              }
+            >
+              <h2>
+                {fixedPath ? "文件预览" : tab === "files" ? "文件工作区" : tab === "git" ? "Git 变更" : "提交历史"}
+              </h2>
+            </PanelHeader>
+          )}
           <div className="workspace-reading-controls">
-            {showRefresh && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!ready || state.loading.has("scope")}
-                onClick={() => void client.open()}
-              >
-                刷新工作区
-              </Button>
-            )}
             {state.loading.size > 0 && (
               <span className="muted" role="status">
                 正在读取…

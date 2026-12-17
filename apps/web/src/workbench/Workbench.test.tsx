@@ -327,6 +327,38 @@ describe("native steering composer", () => {
   });
 });
 
+it("stops the original execution and withdraws a distinct queued message without sending the composer draft", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const active: StoredExecution = {
+    id: "running",
+    conversationId: "c",
+    agentId: "a",
+    status: "running",
+    attempts: 1,
+    input: "已执行",
+  };
+  const queued: StoredExecution = { ...active, id: "queued", status: "queued", attempts: 0, input: "排队消息" };
+  const { bridge } = makeBridge({
+    ...emptySnapshot(),
+    agents: [agent],
+    conversations: [conversation],
+    executions: [active, queued],
+  });
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
+  const composer = await screen.findByRole("textbox", { name: "消息" });
+  fireEvent.change(composer, { target: { value: "正在编辑的草稿" } });
+  fireEvent.click(await screen.findByRole("button", { name: "停止当前执行" }));
+  await waitFor(() => expect(bridge.cancelExecution).toHaveBeenCalledWith("running"));
+  screen.getByText("1 条消息排队中").closest("details")!.open = true;
+  const withdraw = screen.getByRole("button", { name: "取消任务" });
+  await waitFor(() => expect(withdraw).toBeEnabled());
+  fireEvent.click(withdraw);
+  await waitFor(() => expect(bridge.cancelExecution).toHaveBeenLastCalledWith("queued"));
+  expect(composer).toHaveValue("正在编辑的草稿");
+  expect(bridge.sendMessage).not.toHaveBeenCalled();
+});
+
 describe("persisted pending response state", () => {
   it("keeps submitted responses disabled on a new view and blocks session directory grants", () => {
     const { bridge } = makeBridge();

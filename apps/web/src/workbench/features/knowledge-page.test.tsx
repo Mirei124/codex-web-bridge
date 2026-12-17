@@ -217,7 +217,9 @@ describe("device knowledge workbench", () => {
     fireEvent.click(await screen.findByRole("button", { name: "项目甲" }));
     fireEvent.click(screen.getByRole("button", { name: "对话" }));
     fireEvent.click(await screen.findByRole("button", { name: "目标会话" }));
-    fireEvent.click(await screen.findByRole("button", { name: "引用已固定知识" }));
+    const cite = await screen.findByRole("button", { name: "引用已固定知识" });
+    expect(cite.closest("form")).toBe(screen.getByRole("textbox", { name: "消息" }).closest("form"));
+    fireEvent.click(cite);
     const choices = await screen.findByRole("region", { name: "此会话可引用的固定知识" });
     const option = await within(choices).findByRole("button", { name: /使用说明/ });
     expect(within(choices).getAllByText("使用说明")).toHaveLength(1);

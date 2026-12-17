@@ -1,9 +1,13 @@
 import { ReplyPreviewAddresses, type PreviewAddressSource } from "./preview-addresses";
 import { HistoricalKnowledgeReferences, type ReadKnowledgeReference } from "../knowledge/conversation-references";
+import { MarkdownContent } from "../../components/markdown-content";
 import { Button } from "../../components/ui/button";
 import { HistoricalImages, type ReadConversationImage } from "../conversation-images/view";
-import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
+import type { Agent, RuntimeTraceItem, StoredExecution, StoredSteering } from "@cwb/runtime-core";
+import { AgentAvatar } from "../agent-profile";
 import { executionLabels } from "../execution-labels";
+import { TraceDetails } from "../traces/details";
+import { Terminal } from "lucide-react";
 import { MessageActions } from "../traces/message-actions";
 import { useCronSourceNavigation } from "../cron/source";
 import "./exchange.css";
@@ -18,6 +22,8 @@ const steeringLabels: Record<StoredSteering["state"], string> = {
 /** Message content and actions only; historical configuration belongs to the trace view. */
 export function ConversationExchange({
   execution,
+  agent,
+  tools,
   round,
   steering,
   quote,
@@ -28,6 +34,8 @@ export function ConversationExchange({
   recoverImage,
 }: {
   execution: StoredExecution;
+  agent?: Agent;
+  tools?: RuntimeTraceItem[];
   round: number;
   steering: readonly StoredSteering[];
   quote(text: string): void;
@@ -99,12 +107,26 @@ export function ConversationExchange({
             </Button>
           )}
       </div>
+      {!!tools?.length && (
+        <details className="conversation-tool-summary">
+          <summary>
+            <Terminal size={14} aria-hidden /> {tools.length} 项工具操作
+          </summary>
+          <TraceDetails items={tools} />
+        </details>
+      )}
       {showAssistant && (
         <div
           className="conversation-message conversation-assistant-message"
           role="group"
           aria-label={`${label}助手消息`}
         >
+          {agent && (
+            <div className="conversation-message-byline">
+              <AgentAvatar agent={agent} />
+              <strong>{agent.name ?? "Agent"}</strong>
+            </div>
+          )}
           {execution.output && (
             <MessageActions
               text={execution.output}
@@ -112,7 +134,7 @@ export function ConversationExchange({
               quote={quote}
               trace={onTrace ? () => onTrace(execution.id + ":output") : undefined}
             >
-              {execution.output}
+              <MarkdownContent text={execution.output} headingOffset={2} links={false} />
               <span className="conversation-reply-end" aria-hidden />
             </MessageActions>
           )}

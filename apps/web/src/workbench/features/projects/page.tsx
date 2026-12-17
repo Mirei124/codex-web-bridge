@@ -9,6 +9,8 @@ import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, KnowledgeList, Project } from "@cwb/runtime-core";
+import { PanelHeader } from "../../components/panel";
+import "./project-page.css";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -278,19 +280,21 @@ export function ProjectPage({
   const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
     <section className="project-page">
-      <header className="workspace-header">
-        <div>
-          <Heading>{project.name}</Heading>
-          <p>
-            {project.group ? `${project.group} · ` : ""}
-            {deviceLabel}
-            {project.archived ? " · 已归档" : ""}
-          </p>
-        </div>
-        <Button type="button" variant="outline" disabled={!ready} onClick={onEdit}>
-          项目设置
-        </Button>
-      </header>
+      <PanelHeader
+        className="project-panel-header"
+        actions={
+          <Button type="button" size="sm" variant="outline" disabled={!ready} onClick={onEdit}>
+            项目设置
+          </Button>
+        }
+      >
+        <Heading>{project.name}</Heading>
+        <p className="muted">
+          {project.group ? `${project.group} · ` : ""}
+          {deviceLabel}
+          {project.archived ? " · 已归档" : ""}
+        </p>
+      </PanelHeader>
       <div className="project-overview">
         <p className="project-directory">{project.cwd}</p>
         <p>
@@ -336,30 +340,34 @@ export function ProjectPage({
             查询原归档操作
           </Button>
         )}
-        <h2>项目会话</h2>
-        {conversations.length ? (
-          <ul className="project-conversations">
-            {recentConversations(conversations).map((conversation) => (
-              <li key={conversation.id}>
-                <button type="button" onClick={() => onConversation(conversation)}>
-                  <strong>
-                    {conversation.title ?? "会话"}
-                    {executionLabels.has(conversation.id) && (
-                      <span className="conversation-status-labels">{executionLabels.get(conversation.id)?.label}</span>
-                    )}
-                    <ConversationStatusLabels {...conversationStatus(conversation, pendingIds)} />
-                  </strong>
-                  <span>
-                    {agents.find((x) => x.id === conversation.agentId)?.name ?? conversation.agentId} ·{" "}
-                    {conversation.cwd}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">还没有会话。选择一个 Agent，开始这个项目的工作。</p>
-        )}
+        <section className="project-conversation-section" aria-label="项目会话">
+          <h2>项目会话</h2>
+          {conversations.length ? (
+            <ul className="project-conversations">
+              {recentConversations(conversations).map((conversation) => (
+                <li key={conversation.id}>
+                  <button type="button" onClick={() => onConversation(conversation)}>
+                    <strong>
+                      {conversation.title ?? "会话"}
+                      {executionLabels.has(conversation.id) && (
+                        <span className="conversation-status-labels">
+                          {executionLabels.get(conversation.id)?.label}
+                        </span>
+                      )}
+                      <ConversationStatusLabels {...conversationStatus(conversation, pendingIds)} />
+                    </strong>
+                    <span>
+                      {agents.find((x) => x.id === conversation.agentId)?.name ?? conversation.agentId} ·{" "}
+                      {conversation.cwd}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">还没有会话。选择一个 Agent，开始这个项目的工作。</p>
+          )}
+        </section>
       </div>
     </section>
   );

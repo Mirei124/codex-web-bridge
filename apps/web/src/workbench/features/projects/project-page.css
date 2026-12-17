@@ -1,0 +1,58 @@
+.project-page .project-panel-header p {
+  font-size: 11px;
+}
+.project-page .project-overview {
+  box-sizing: border-box;
+  width: min(100%, 720px);
+  margin-inline: auto;
+  padding: 16px;
+}
+.project-directory {
+  overflow-wrap: anywhere;
+}
+.project-conversation-section {
+  min-width: 0;
+  margin-block-start: 12px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--border);
+}
+.project-conversation-section .project-conversations li {
+  border: 0;
+  border-radius: 6px;
+}
+.project-conversation-section .project-conversations button {
+  display: grid;
+  padding: 7px 8px;
+  width: 100%;
+  text-align: start;
+  justify-content: stretch;
+  overflow-wrap: anywhere;
+}
+.project-conversation-section .project-conversations button:hover {
+  background: var(--nav);
+}
+
+.creation-pane.project-editor {
+  width: min(100%, 760px);
+  padding: 20px clamp(12px, 4vw, 28px);
+  container-type: inline-size;
+}
+.project-editor > form .directory-field {
+  min-width: 0;
+}
+@container (min-width: 520px) {
+  .project-editor form > .field {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 6px 14px;
+  }
+  .project-editor form > .field > .field-hint {
+    grid-column: 2;
+  }
+}
+@container (max-width: 360px) {
+  .project-editor .directory-field {
+    flex-wrap: wrap;
+  }
+}
