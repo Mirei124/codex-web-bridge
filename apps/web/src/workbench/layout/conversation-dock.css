@@ -112,6 +112,9 @@
 }
 
 .conversation-dock {
+  --flexlayout-color-background: var(--nav);
+  --flexlayout-color-base: var(--background);
+  --flexlayout-color-text: var(--foreground);
   --flexlayout-color-tabset-background: var(--nav);
   --flexlayout-color-tabset-divider-line: var(--border);
   --flexlayout-color-tab-selected-background: var(--background);
@@ -122,13 +125,27 @@
   --flexlayout-color-splitter: var(--border);
   --flexlayout-color-splitter-hover: var(--ring);
   --flexlayout-splitter-size: 4px;
+  --flexlayout-splitter-active-size: 8px;
+  font-size: 12px;
 }
 .conversation-dock .flexlayout__tab_button {
+  min-width: 0;
+  padding: 4px 7px;
   border-radius: 6px 6px 0 0;
 }
 .conversation-dock .flexlayout__tab_button--selected {
   background: var(--background);
   box-shadow: inset 0 0 0 1px var(--border);
+}
+
+@media (hover: hover) {
+  .conversation-dock .flexlayout__tab_button:not(.flexlayout__tab_button--selected) .flexlayout__tab_button_trailing {
+    opacity: 0;
+  }
+  .conversation-dock .flexlayout__tab_button:hover .flexlayout__tab_button_trailing,
+  .conversation-dock .flexlayout__tab_button:focus-within .flexlayout__tab_button_trailing {
+    opacity: 1;
+  }
 }
 
 .conversation-dock-empty {

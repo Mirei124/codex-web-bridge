@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { useWorkbenchClients } from "./clients-context";
 import { ChromeLayoutControls } from "./layout/resizable-navigation";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import { Button } from "./components/ui/button";
+import { IconButton } from "./components/ui/icon-button";
 import { MessageSquare, PanelLeft, Sparkles } from "lucide-react";
 import "./layout/shell.css";
 import { WorkbenchIcon } from "./components/workbench-icon";
@@ -28,19 +28,15 @@ export function WorkbenchRail({
         <div className="workbench-mark" aria-hidden="true">
           <Sparkles size={17} />
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
+        <IconButton
           className="rail-home"
-          title="会话"
+          label="会话"
+          icon={<MessageSquare />}
           onClick={shell.restoreWorkspace}
-          aria-label="会话"
           aria-current={shell.workspaceMode ? "page" : undefined}
         >
-          <MessageSquare />
           <span className="rail-label">会话</span>
-        </Button>
+        </IconButton>
         <QuickNavigation
           key={shell.desktop.instanceId}
           bridge={bridge}
@@ -52,21 +48,18 @@ export function WorkbenchRail({
           {workbenchPages
             .filter(([target]) => target !== "engine-configurations")
             .map(([target, label]) => (
-              <Button
+              <IconButton
                 key={target}
-                type="button"
-                variant="ghost"
-                size="icon"
-                title={label}
+                label={label}
+                icon={<WorkbenchIcon name={target} />}
                 aria-current={mode === target ? "page" : undefined}
                 disabled={target === "browser" && !ready}
                 onClick={() => {
                   page(target);
                 }}
               >
-                <WorkbenchIcon name={target} />
                 <span className="rail-label">{label}</span>
-              </Button>
+              </IconButton>
             ))}
         </nav>
         <ChromeLayoutControls
@@ -76,19 +69,15 @@ export function WorkbenchRail({
       </div>
       {shell.workspaceMode && (
         <div className="rail-footer">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={sidebarCollapsed ? "展开导航" : "收起导航"}
-            title="切换导航"
+          <IconButton
+            icon={<PanelLeft />}
+            label={sidebarCollapsed ? "展开导航" : "收起导航"}
             aria-expanded={!sidebarCollapsed}
             aria-controls="workbench-navigation"
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
           >
-            <PanelLeft />
             <span className="rail-label">{sidebarCollapsed ? "展开导航" : "收起导航"}</span>
-          </Button>
+          </IconButton>
         </div>
       )}
     </div>

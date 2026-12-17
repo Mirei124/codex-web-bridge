@@ -33,7 +33,7 @@
   --design-card: #f3f4f6;
   --design-divider: #e5e7eb;
   --workbench-rail-width: 50px;
-  --workbench-sidebar-width: 260px;
+  --workbench-sidebar-width: 228px;
   /* Matches BROWSER_WORKSPACE_NAV_WIDTH; this is not the ordinary sidebar width. */
   --native-browser-boundary: 246px;
   --conversation-reading-width: 760px;
@@ -45,31 +45,35 @@
   --attention-surface: color-mix(in srgb, var(--status-waiting) 18%, var(--background));
   --status-running: #4a8b69;
   --background: #fff;
-  --foreground: #202124;
+  --workbench-surround: #e9e9eb;
+  --workbench-mark-background: #e56c25;
+  --workbench-mark-shadow: #b84a2740;
+  --foreground: #202024;
   --primary: #18181b;
   --primary-foreground: #fff;
   --secondary: #ededf0;
-  --muted-foreground: #60646c;
+  --muted-foreground: #686970;
   --border: #e6e6e8;
   --input: #dadade;
   --ring: #2459c4;
   --destructive: #ad3b41;
-  --nav: #f7f8fa;
-  --rail: #ecedef;
+  --nav: #f6f6f7;
+  --rail: #f3f3f4;
   --subtle: #f8f8f9;
 }
 :root.dark {
-  --background: #292b30;
-  --foreground: var(--design-divider);
+  --background: #222225;
+  --workbench-surround: #18181c;
+  --foreground: #efeff0;
   --primary: #f1f1f2;
   --primary-foreground: #18181b;
   --secondary: #343438;
-  --muted-foreground: #b4bac4;
+  --muted-foreground: #b2b2ba;
   --border: #3c3c43;
   --input: #55555c;
   --ring: #91b5ff;
   --destructive: #ec999e;
-  --nav: #232529;
+  --nav: #29292d;
   --rail: #252528;
   --subtle: #2e2e32;
 }

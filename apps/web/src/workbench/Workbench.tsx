@@ -52,6 +52,9 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
     <WorkbenchAppearance.Provider value={appearance}>
       <div
         className={`workbench chrome-resizable ${shell.mode === "browser" ? "browser-workbench" : ""} ${shell.sidebarCollapsed ? "navigation-collapsed" : ""}`}
+        data-native-browser-layout={
+          (shell.mode === "browser" && shell.desktop.browserControl === "native") || undefined
+        }
         data-rail-expanded={effective.railWidth >= 160}
         data-navigation-only={effective.workspaceHidden}
         style={

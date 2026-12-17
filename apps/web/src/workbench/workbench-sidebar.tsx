@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
 import { NavigationFilterSummary } from "./navigation/filter-summary";
-import { Ellipsis, Layers, MessageSquare, Search } from "lucide-react";
+import { Ellipsis, MessageSquare, Search } from "lucide-react";
 import { AgentAvatar } from "./features/agent-profile";
 import { engineName } from "./features/engine-label";
 import { NavigationFilterDialog } from "./navigation/filter-dialog";
@@ -75,11 +75,8 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   return (
     <div id="workbench-navigation" className="workspace-nav" hidden={sidebarCollapsed || !shell.workspaceMode}>
       <header className="brand">
-        <div className="brand-mark" aria-hidden>
-          <Layers />
-        </div>
         <div>
-          <strong>工作台</strong>
+          <strong>CWB 工作台</strong>
           <span>{scopeLabel}工作区</span>
         </div>
       </header>

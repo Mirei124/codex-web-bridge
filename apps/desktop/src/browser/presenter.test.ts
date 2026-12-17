@@ -95,7 +95,7 @@ it("clips actual native geometry to shared navigation/header reservations and sh
   const f = fixture(),
     ticket = await f.select();
   expect(f.layout(ticket)).toBe(true);
-  expect(f.page.setBounds).toHaveBeenLastCalledWith({ x: 310, y: 304, width: 690, height: 496 });
+  expect(f.page.setBounds).toHaveBeenLastCalledWith({ x: 278, y: 304, width: 722, height: 496 });
   expect(f.layer.present).toHaveBeenLastCalledWith(f.page.presentation.view, f.shield.view);
   f.human();
   expect(f.layout(ticket, 2)).toBe(true);
@@ -132,7 +132,7 @@ it("rejects malformed, stale, zoom-mismatched geometry and underlays before erro
   f.size([720, 560]);
   ticket = await f.select();
   f.layout(ticket);
-  expect(f.page.setBounds).toHaveBeenLastCalledWith({ x: 310, y: 304, width: 410, height: 256 });
+  expect(f.page.setBounds).toHaveBeenLastCalledWith({ x: 278, y: 304, width: 442, height: 256 });
   f.size([300, 310]);
   ticket = await f.select();
   expect(f.layout(ticket)).toBe(false);
@@ -411,7 +411,7 @@ it("uses canonical generations for bounds and never demotes a human page for unc
   expect(next.chromeGeneration).toBe(ack.layout.generation);
   f.layout(next);
   const expected = f.page.setBounds.mock.lastCall![0];
-  expect(expected.x).toBe(440);
+  expect(expected.x).toBe(408);
   expect(f.shield.view.setBounds).toHaveBeenLastCalledWith(expected);
   const hideCall = f.layer.present.mock.calls.findIndex((args) => args.length === 0);
   expect(hideCall).toBeGreaterThanOrEqual(0);

@@ -204,11 +204,11 @@ it("changes sidebar presentation without overwriting user collapsed or width pre
   f.client.setSidebarVisible(false);
   await flush();
   expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(0);
-  expect(f.client.getSnapshot().confirmed.sidebarWidth).toBe(260);
+  expect(f.client.getSnapshot().confirmed.sidebarWidth).toBe(228);
   expect(f.client.getSnapshot().confirmed.sidebarCollapsed).toBe(false);
   f.client.setSidebarVisible(true);
   await flush();
-  expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(260);
+  expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(228);
   expect(f.client.getSnapshot().phase).toBe("idle");
 });
 it("coalesces a fast return while the previous mode CAS committed but its ACK is delayed", async () => {
@@ -233,7 +233,7 @@ it("coalesces a fast return while the previous mode CAS committed but its ACK is
     sidebarVisible: true,
   });
   expect(f.client.getSnapshot().phase).toBe("idle");
-  expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(260);
+  expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(228);
 });
 it("keeps an editing draft through function mode and confirms it only on explicit finish", async () => {
   const f = fixture();
@@ -245,7 +245,7 @@ it("keeps an editing draft through function mode and confirms it only on explici
   expect(f.client.getSnapshot()).toMatchObject({
     phase: "editing",
     draft: { railWidth: 180, sidebarWidth: 400 },
-    confirmed: { railWidth: 50, sidebarWidth: 260 },
+    confirmed: { railWidth: 50, sidebarWidth: 228 },
   });
   expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(0);
   await f.client.finish();

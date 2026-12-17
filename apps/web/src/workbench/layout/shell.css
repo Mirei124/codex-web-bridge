@@ -1,21 +1,20 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  line-height: 1.55;
+}
+
 .workbench-mark {
   display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
   flex: 0 0 auto;
-  margin-block-end: 7px;
+  margin-block-end: 14px;
   border-radius: 9px;
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--workbench-mark-background);
+  color: #fff;
+  box-shadow: 0 2px 6px var(--workbench-mark-shadow);
 }
-.workbench-tools > button[aria-current="page"] {
-  outline-color: transparent;
-}
-.workbench:not(.browser-workbench) > .workspace-body {
-  border-radius: 15px;
-}
-
 .project-nav-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 30px;
@@ -71,10 +70,21 @@
   flex: 1;
   min-width: 0;
   justify-content: flex-start;
+  gap: 6px;
+  padding-inline: 8px;
+  border-color: var(--border);
+  border-radius: 7px;
+  color: var(--muted-foreground);
 }
 .workbench-search-trigger kbd {
   margin-inline-start: auto;
   color: var(--muted-foreground);
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding-inline: 3px;
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .workbench-rail-content {
@@ -99,4 +109,91 @@
   display: flex;
   justify-content: center;
   width: 100%;
+}
+
+.workbench {
+  display: flex;
+  min-height: 0;
+  overflow: clip;
+}
+:root:has(.workbench:not([data-native-browser-layout])) {
+  background: var(--workbench-surround);
+}
+#root:has(.workbench) {
+  display: flow-root;
+}
+.workbench.chrome-resizable:not([data-native-browser-layout]) {
+  height: calc(100dvh / var(--workbench-scale, 1) - 24px);
+  margin: 12px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 21px;
+  background: var(--nav);
+  box-shadow: 0 10px 34px #15151a13;
+}
+.workbench:not([data-native-browser-layout]) > .workspace-body {
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--background);
+}
+.workbench-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  padding-block: 10px;
+  gap: 5px;
+  border-right: 1px solid var(--border);
+}
+[data-native-browser-layout] .workbench-rail {
+  background: var(--rail);
+}
+.workbench-rail button {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 8px;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+.workbench-rail button[aria-current="page"] {
+  color: var(--foreground);
+  background: var(--secondary);
+}
+.workbench-rail .workbench-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+}
+.workspace-nav > .brand {
+  flex-shrink: 0;
+  padding: 11px 15px 12px;
+}
+.brand strong,
+.brand span {
+  display: block;
+}
+.brand strong {
+  font-weight: 650;
+}
+.brand span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.navigation-search {
+  padding: 0 9px 8px;
+}
+@media (max-width: 760px) {
+  .workbench.chrome-resizable:not([data-native-browser-layout]) {
+    height: calc(100dvh / var(--workbench-scale, 1) - 8px);
+    margin: 4px;
+    padding: 2px;
+    border-radius: 15px;
+  }
+  .workbench:not([data-native-browser-layout]) > .workspace-body {
+    border-radius: 12px;
+  }
 }

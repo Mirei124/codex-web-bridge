@@ -36,7 +36,7 @@ export const browserChromePolicy = {
 } as const;
 export const defaultBrowserChrome: BrowserChromePreferences = {
   railWidth: 50,
-  sidebarWidth: 260,
+  sidebarWidth: 228,
   sidebarCollapsed: false,
 };
 const invalid = (): never => {
