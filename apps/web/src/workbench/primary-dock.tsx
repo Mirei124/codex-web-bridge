@@ -39,9 +39,11 @@ function PrimaryDockSession({ shell, bridge, instanceId, renderSurface }: Primar
             entity: "documentId" in route ? route.documentId : undefined,
             title: "documentId" in route ? (route.documentId?.split("/").at(-1) ?? "知识库") : "知识库",
           }
-        : route.kind === "browser"
-          ? { kind: "browser", title: "浏览器" }
-          : undefined;
+        : route.kind === "project"
+          ? { kind: "project", entity: route.projectId, title: shell.project?.name ?? "项目" }
+          : route.kind === "browser"
+            ? { kind: "browser", title: "浏览器" }
+            : undefined;
   return (
     <ConversationDockView
       dock={dock}
@@ -55,6 +57,8 @@ function PrimaryDockSession({ shell, bridge, instanceId, renderSurface }: Primar
       onSelectSurface={(next) => {
         if (next.kind === "groups") void shell.navigate({ kind: "groups", groupId: next.entity });
         else if (next.kind === "knowledge") void shell.navigate({ kind: "knowledge", documentId: next.entity });
+        else if (next.kind === "project" && next.entity)
+          void shell.navigate({ kind: "project", projectId: next.entity });
         else void shell.navigate({ kind: "browser" });
       }}
       renderSurface={renderSurface}

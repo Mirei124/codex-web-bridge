@@ -89,3 +89,24 @@ it("returns to the adjacent conversation after closing the selected knowledge ta
   await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("保留草稿"));
   expect(window.location.hash).toContain("conversationId=c");
 });
+
+it("opens project and conversation row actions as distinct tabs and restores the original draft", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const f = makeBridge({
+    ...emptySnapshot(),
+    agents: [{ id: "a", name: "Agent", engine: "codex" }],
+    conversations: [{ id: "c", agentId: "a", cwd: "/fixture", title: "Conversation tab" }],
+    projects: [{ id: "p", cwd: "/fixture", name: "Project tab", archived: false, revision: 1 }],
+  });
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  const chat = await screen.findByRole("button", { name: "Conversation tab" });
+  fireEvent(chat, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "消息" }), { target: { value: "会话草稿" } });
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Project tab" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "在新标签中打开" }));
+  await screen.findByRole("heading", { name: "Project tab" });
+  expect(screen.getAllByRole("tab", { name: "Project tab" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("tab", { name: "Conversation tab" }));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("会话草稿"));
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+});

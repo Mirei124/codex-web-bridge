@@ -68,7 +68,7 @@ async function setup() {
     store.close();
     await rm(directory, { recursive: true, force: true });
   });
-  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload, headers });
+  const post = (url: string, payload?: object) => app.inject({ method: "POST", url, payload, headers });
   const createProfile = async (key: string) => {
     const id = randomUUID(),
       response = await post("/engine-configurations/codex", {
@@ -379,8 +379,10 @@ it("exposes safe ChatGPT auth import/update over HTTP and rejects expired auth b
   const clock = vi.spyOn(Date, "now").mockReturnValue((expiry + 1) * 1000);
   try {
     await f.post("/executions", { id: "expired-auth", conversationId: "conversation-login", input: "must not launch" });
-    await vi.waitFor(() => expect(f.store.execution("expired-auth")?.status).toBe("failed"));
+    await vi.waitFor(() => expect(f.store.execution("expired-auth")?.status).toBe("configuration-blocked"));
     expect(f.starts).toHaveLength(0);
+    expect(f.store.execution("expired-auth")?.attempts).toBe(0);
+    expect(f.store.nativeThreadId("conversation-login")).toBe("unchanged-native-thread");
     expect(f.store.execution("expired-auth")?.error).toContain("重新登录");
     expect(f.service.engineConfigurations.list()[0].needsReimport).toBe(true);
   } finally {
@@ -410,11 +412,16 @@ it("exposes safe ChatGPT auth import/update over HTTP and rejects expired auth b
       })
     ).statusCode,
   ).toBe(400);
-  await f.post("/executions", { id: "new-auth", conversationId: "conversation-login", input: "new input" });
+  expect((await f.post("/executions/expired-auth/continue-configuration")).statusCode).toBe(200);
   await vi.waitFor(() => expect(f.starts).toHaveLength(1));
   expect(f.starts[0].launch.chatgptAuth?.accountId).toBe("test-account");
-  expect(f.store.execution("new-auth")?.configuration).toEqual({ id, revision: 2 });
+  expect(f.store.execution("expired-auth")).toMatchObject({
+    attempts: 1,
+    configuration: { id, revision: 2 },
+    input: "must not launch",
+  });
   f.starts[0].resolve({ output: "logged in" });
+  await vi.waitFor(() => expect(f.store.execution("expired-auth")?.status).toBe("completed"));
 });
 it("keeps same-Agent conversations serial with independent latest queued options and freezes started retry choices", async () => {
   const f = await setup(),

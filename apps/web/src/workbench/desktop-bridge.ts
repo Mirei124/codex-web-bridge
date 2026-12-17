@@ -62,6 +62,14 @@ export function connectDesktopBridge(
 
     chooseSkillDirectory: (...args) => unwrap(wire.chooseSkillDirectory(...args)),
     skillResources: (...args) => unwrap(wire.skillResources(...args)),
+    ...(client === "electron" && wire.desktopClientSettings && wire.changeDesktopClientSettings
+      ? {
+          desktopClientSettings: () => unwrap(wire.desktopClientSettings!()),
+          changeDesktopClientSettings: (
+            input: Parameters<NonNullable<DesktopBridge["changeDesktopClientSettings"]>>[0],
+          ) => unwrap(wire.changeDesktopClientSettings!(input)),
+        }
+      : {}),
     ...(client === "electron" && wire.openPreviewAddress
       ? {
           openPreviewAddress: (...args: Parameters<NonNullable<DesktopBridge["openPreviewAddress"]>>) =>

@@ -12,3 +12,9 @@
   background: var(--nav);
   padding: 12px;
 }
+
+.resource-kind-nav {
+  display: flex;
+  gap: 6px;
+  margin-block-end: 12px;
+}

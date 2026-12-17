@@ -8,9 +8,6 @@
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "dev:demo": "vite --mode reference-demo --open /demo.html",
-    "build:demo": "tsc -b && vite build --mode reference-demo",
-    "test:demo": "vitest run reference/demo",
     "dev:pilot": "vite --mode visual-pilot --open /visual-pilot.html",
     "build:pilot": "tsc --noEmit && vite build --mode visual-pilot",
     "test:pilot": "vitest run reference/visual-pilot"

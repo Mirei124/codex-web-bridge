@@ -1,3 +1,4 @@
+import { OpenTabMenu } from "../components/open-tab-menu";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { firstKnowledgeMatch, knowledgeFolder, type Conversation } from "@cwb/runtime-core";
@@ -172,7 +173,7 @@ export function KnowledgePage({
                 <Button
                   type="button"
                   variant={state.selectedId === item.id ? "secondary" : "ghost"}
-                  onClick={() => (onOpenDocument ? onOpenDocument(item.id) : client.select(item.id))}
+                  onClick={() => client.select(item.id)}
                 >
                   {item.text.trim().split("\n")[0].replace(/^#\s+/, "").slice(0, 60) || "新文档"} · 未创建
                 </Button>
@@ -181,30 +182,27 @@ export function KnowledgePage({
             {state.listing?.documents.map((document) => {
               const cached = state.drafts.get(document.id),
                 dirty = cached?.base && cached.text !== cached.base.text;
+              const row = (
+                <button
+                  type="button"
+                  className={`knowledge-document-link ${state.selectedId === document.id ? "selected" : ""}`}
+                  onClick={() => {
+                    client.select(document.id, state.query || undefined);
+                  }}
+                >
+                  <strong>{document.title}</strong>
+                  {dirty && <span className="knowledge-unsaved">未保存</span>}
+                  {state.query && (
+                    <span className="knowledge-result-path" title={`${document.id}.md`}>
+                      {document.id}.md
+                    </span>
+                  )}
+                  <span>{document.excerpt || "空白文档"}</span>
+                </button>
+              );
               return (
                 <li key={document.id}>
-                  <button
-                    type="button"
-                    className={`knowledge-document-link ${state.selectedId === document.id ? "selected" : ""}`}
-                    onClick={() => {
-                      client.select(document.id, state.query || undefined);
-                    }}
-                    onAuxClick={(event) => {
-                      if (event.button === 1 && onOpenDocument) {
-                        event.preventDefault();
-                        onOpenDocument(document.id);
-                      }
-                    }}
-                  >
-                    <strong>{document.title}</strong>
-                    {dirty && <span className="knowledge-unsaved">未保存</span>}
-                    {state.query && (
-                      <span className="knowledge-result-path" title={`${document.id}.md`}>
-                        {document.id}.md
-                      </span>
-                    )}
-                    <span>{document.excerpt || "空白文档"}</span>
-                  </button>
+                  {onOpenDocument ? <OpenTabMenu open={() => onOpenDocument(document.id)}>{row}</OpenTabMenu> : row}
                 </li>
               );
             })}

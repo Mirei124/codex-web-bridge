@@ -159,3 +159,15 @@
   border: 0;
   border-radius: 0;
 }
+
+.engine-profile-group {
+  display: grid;
+  gap: 4px;
+  margin-block: 6px 12px;
+}
+.engine-profile-group h3 {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  margin: 4px 0;
+}

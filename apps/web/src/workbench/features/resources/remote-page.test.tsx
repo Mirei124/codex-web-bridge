@@ -134,6 +134,7 @@ it.each(["claude", "json"] as const)("imports MCP from %s through the real remot
       onPicking={vi.fn()}
     />,
   );
+  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
   fireEvent.click(screen.getByText("批量导入 MCP"));
   const json = '{"Remote imported":{"command":"worker-command"}}';
   if (source === "claude") {

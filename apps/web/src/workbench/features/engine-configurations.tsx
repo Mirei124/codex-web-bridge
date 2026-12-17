@@ -167,40 +167,49 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
               从原生配置导入
             </Button>
             {profiles.length === 0 && <p className="muted">还没有连接配置。可以手动创建，或一次性导入。</p>}
-            {profiles.map((value) => (
-              <button
-                type="button"
-                key={value.id}
-                className={`engine-profile ${tab === "manual" && draft.id === value.id ? "selected" : ""}`}
-                disabled={locked || importUnknown}
-                onClick={() => {
-                  select(value);
-                  setDetailId(value.id);
-                  setTab("manual");
-                }}
-              >
-                <strong>{value.name}</strong>
-                <span>{value.model}</span>
-                <small>{value.endpointOrigin}</small>
-                <small>
-                  {engineLabel(value.engine)} ·{" "}
-                  {value.authentication === "none"
-                    ? "无认证"
-                    : value.authentication === "chatgpt"
-                      ? "ChatGPT 登录"
-                      : value.authentication === "bearer"
-                        ? "静态 Bearer"
-                        : "API Key"}
-                  {value.engine === "codex" ? ` · ${value.reasoningEffort ?? "引擎模型默认"}` : ""}
-                </small>
-                {value.authentication === "chatgpt" && (
-                  <small>
-                    {value.needsReimport ? "登录失效或已到期，需重新导入" : "登录凭据已导入"}
-                    {value.expiresAt ? ` · 到期 ${new Date(value.expiresAt).toLocaleString()}` : ""}
-                  </small>
-                )}
-              </button>
-            ))}
+            {(["codex", "claude"] as const).map((engine) => {
+              const group = profiles.filter((profile) => profile.engine === engine);
+              return (
+                <section className="engine-profile-group" key={engine} aria-label={`${engineLabel(engine)} 配置`}>
+                  <h3>{engineLabel(engine)}</h3>
+                  {!group.length && <p className="muted">暂无配置</p>}
+                  {group.map((value) => (
+                    <button
+                      type="button"
+                      key={value.id}
+                      className={`engine-profile ${tab === "manual" && draft.id === value.id ? "selected" : ""}`}
+                      disabled={locked || importUnknown}
+                      onClick={() => {
+                        select(value);
+                        setDetailId(value.id);
+                        setTab("manual");
+                      }}
+                    >
+                      <strong>{value.name}</strong>
+                      <span>{value.model}</span>
+                      <small>{value.endpointOrigin}</small>
+                      <small>
+                        {engineLabel(value.engine)} ·{" "}
+                        {value.authentication === "none"
+                          ? "无认证"
+                          : value.authentication === "chatgpt"
+                            ? "ChatGPT 登录"
+                            : value.authentication === "bearer"
+                              ? "静态 Bearer"
+                              : "API Key"}
+                        {value.engine === "codex" ? ` · ${value.reasoningEffort ?? "引擎模型默认"}` : ""}
+                      </small>
+                      {value.authentication === "chatgpt" && (
+                        <small>
+                          {value.needsReimport ? "登录失效或已到期，需重新导入" : "登录凭据已导入"}
+                          {value.expiresAt ? ` · 到期 ${new Date(value.expiresAt).toLocaleString()}` : ""}
+                        </small>
+                      )}
+                    </button>
+                  ))}
+                </section>
+              );
+            })}
           </aside>
           {summary ? (
             <section className="engine-profile-form" aria-label="引擎配置详情">

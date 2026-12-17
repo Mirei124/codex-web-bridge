@@ -1,12 +1,24 @@
 import { useWorkbenchClients } from "../../clients-context";
-import { useId, useState, useSyncExternalStore } from "react";
-import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import type {
+  DesktopBridge,
+  DesktopClientSettings,
+  DesktopClientSettingsChange,
+  RuntimeSnapshot,
+} from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { ClientNotificationSettings } from "../notifications/preferences";
 import { PreferencesClient } from "./client";
 import type { WorkbenchTheme } from "../../components/design-provider";
+import {
+  conversationFontSizes,
+  useAppearanceSettings,
+  useWorkbenchAppearance,
+  workbenchScales,
+} from "../../components/appearance";
+import { version as dashboardVersion } from "../../../../../dashboard/package.json";
 import "./layout.css";
 export function PreferencesPage({
   client,
@@ -185,14 +197,48 @@ export function PreferencesPage({
 export function ConnectedPreferencesPage({
   theme,
   setTheme,
+  setAppearance,
+  desktopBridge,
   openLocalServer,
   ...props
 }: Omit<import("react").ComponentProps<typeof PreferencesPage>, "client"> & {
   theme: WorkbenchTheme;
   setTheme(value: WorkbenchTheme): void;
   openLocalServer?: () => void;
+  desktopBridge?: DesktopBridge;
+  setAppearance: ReturnType<typeof useAppearanceSettings>["setAppearance"];
 }) {
   const { preferencesClient } = useWorkbenchClients();
+  const appearance = useWorkbenchAppearance();
+  const [native, setNative] = useState<DesktopClientSettings>();
+  const [nativeError, setNativeError] = useState("");
+  const [nativeBusy, setNativeBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void desktopBridge?.desktopClientSettings?.().then(
+      (value) => {
+        if (active) setNative(value);
+      },
+      () => {
+        if (active) setNativeError("无法读取本机客户端设置。");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [desktopBridge]);
+  const changeNative = async (input: DesktopClientSettingsChange) => {
+    if (!desktopBridge?.changeDesktopClientSettings || nativeBusy) return;
+    setNativeBusy(true);
+    setNativeError("");
+    try {
+      setNative(await desktopBridge.changeDesktopClientSettings(input));
+    } catch (error) {
+      setNativeError(error instanceof Error ? error.message : "客户端设置操作失败。");
+    } finally {
+      setNativeBusy(false);
+    }
+  };
   const [section, setSection] = useState<"general" | "appearance" | "about">("general");
   return (
     <div className="workbench-settings-layout">
@@ -231,10 +277,48 @@ export function ConnectedPreferencesPage({
         </Button>
       </nav>
       <div className="workbench-settings-content">
+        {nativeError && (
+          <p className="form-error" role="alert">
+            {nativeError}
+          </p>
+        )}
         <section hidden={section !== "general"}>
           <PreferencesPage {...props} client={preferencesClient} />
           <div className="creation-pane">
             <ClientNotificationSettings />
+            {native && (
+              <div className="form-stack">
+                {native.openAtLogin !== undefined && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={native.openAtLogin}
+                      disabled={nativeBusy}
+                      onChange={(event) =>
+                        void changeNative({ kind: "open-at-login", value: event.currentTarget.checked })
+                      }
+                    />
+                    登录时启动工作台
+                  </label>
+                )}
+                <label className="field">
+                  关闭主窗口时
+                  <select
+                    disabled={nativeBusy}
+                    value={native.closeBehavior}
+                    onChange={(event) =>
+                      void changeNative({
+                        kind: "close-behavior",
+                        value: event.currentTarget.value === "quit" ? "quit" : "minimize",
+                      })
+                    }
+                  >
+                    <option value="minimize">最小化，保持任务运行</option>
+                    <option value="quit">确认后退出工作台</option>
+                  </select>
+                </label>
+              </div>
+            )}
           </div>
         </section>
         {section === "appearance" && (
@@ -248,12 +332,81 @@ export function ConnectedPreferencesPage({
                 <option value="dark">深色</option>
               </select>
             </label>
+            <label className="field">
+              界面缩放
+              <select
+                value={appearance.scale}
+                onChange={(event) => {
+                  const scale = workbenchScales.find((size) => size === Number(event.currentTarget.value));
+                  if (scale) setAppearance((value) => ({ ...value, scale }));
+                }}
+              >
+                {workbenchScales.map((size) => (
+                  <option value={size} key={size}>
+                    {size}%
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              聊天字号
+              <select
+                value={appearance.font}
+                onChange={(event) => {
+                  const font = conversationFontSizes.find((size) => size === Number(event.currentTarget.value));
+                  if (font) setAppearance((value) => ({ ...value, font }));
+                }}
+              >
+                {conversationFontSizes.map((size) => (
+                  <option value={size} key={size}>
+                    {size} px
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="conversation-message-text" aria-label="聊天字号预览">
+              这是一条示例会话消息。
+            </p>
           </section>
         )}
         {section === "about" && (
           <section className="creation-pane">
             <h1>CWB 工作台</h1>
-            <p>{openLocalServer ? "Electron 桌面客户端" : "Dashboard 网页客户端"}</p>
+            <p>{desktopBridge ? "Electron 桌面客户端" : "Dashboard 网页客户端"}</p>
+            {native ? (
+              <>
+                <p>
+                  版本 {native.version} · Electron {native.electronVersion} · {native.platform}
+                </p>
+                <p>
+                  应用数据目录 <code>{native.dataDirectory}</code>
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={nativeBusy}
+                  onClick={() => void changeNative({ kind: "open-data-directory" })}
+                >
+                  打开应用数据目录
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={nativeBusy}
+                  onClick={() => void changeNative({ kind: "open-project-site" })}
+                >
+                  GitHub 项目
+                </Button>
+              </>
+            ) : !desktopBridge ? (
+              <>
+                <p>版本 {dashboardVersion}</p>
+                <a href="https://github.com/Mirei124/codex-web-bridge" target="_blank" rel="noreferrer">
+                  GitHub 项目
+                </a>
+              </>
+            ) : null}
+            <p>CWB Workbench 源代码采用 MIT 许可。</p>
           </section>
         )}
       </div>

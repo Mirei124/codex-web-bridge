@@ -36,8 +36,13 @@ export function ResourcesPage({
 }) {
   const Heading = headingLevel === 1 ? "h1" : "h2",
     Subheading = headingLevel === 1 ? "h2" : "h3";
+  const [kind, setKind] = useState<"skill" | "mcp">(() => {
+    const initial = client.getState();
+    return initial.selected && initial.drafts.get(initial.selected)?.kind === "mcp" ? "mcp" : "skill";
+  });
   const state = useSyncExternalStore(client.subscribe, client.getState),
-    draft = state.selected ? state.drafts.get(state.selected) : undefined,
+    selectedDraft = state.selected ? state.drafts.get(state.selected) : undefined,
+    draft = selectedDraft?.kind === kind ? selectedDraft : undefined,
     summary = client.summaries().find((item) => item.id === state.selected);
   useEffect(() => {
     const reload = () => {
@@ -132,13 +137,15 @@ export function ResourcesPage({
           </ul>
         </details>
       )}
-      <McpImportSection
-        client={client.imports}
-        ready={ready}
-        originals={mcpOriginals}
-        instanceId={instanceId}
-        headingLevel={headingLevel === 1 ? 2 : 3}
-      />
+      <div hidden={kind !== "mcp"}>
+        <McpImportSection
+          client={client.imports}
+          ready={ready}
+          originals={mcpOriginals}
+          instanceId={instanceId}
+          headingLevel={headingLevel === 1 ? 2 : 3}
+        />
+      </div>
       {documents && (
         <AgentPromptLibrary
           client={documents}
@@ -149,41 +156,55 @@ export function ResourcesPage({
       )}
       <div className="resources-layout">
         <aside className="resource-catalog" aria-label="登记资源">
-          {(["skill", "mcp"] as const).map((kind) => (
-            <section key={kind}>
-              <div className="resource-catalog-heading">
-                <Subheading>{kind === "skill" ? "已登记的 Skill" : "已登记的 MCP"}</Subheading>
-                <Button type="button" size="sm" variant="outline" disabled={!ready} onClick={() => client.create(kind)}>
-                  {kind === "skill" ? "登记 Skill" : "登记 MCP"}
-                </Button>
-              </div>
-              <ul>
-                {(kind === "skill" ? state.skills : state.mcp).map((item) => (
-                  <li key={item.id}>
-                    <Button
-                      type="button"
-                      variant={state.selected === item.id ? "secondary" : "ghost"}
-                      aria-current={state.selected === item.id ? "true" : undefined}
-                      onClick={() => client.open(item)}
-                    >
-                      <span>{item.name}</span>
-                      <small>
-                        {item.kind === "skill" ? "目录引用" : item.transport === "stdio" ? "stdio" : "HTTP"}
-                      </small>
-                    </Button>
-                    {item.kind === "mcp" && item.description && <p className="muted">{item.description}</p>}
-                  </li>
-                ))}
-              </ul>
-              {!(kind === "skill" ? state.skills : state.mcp).length && <p className="muted">尚无登记</p>}
-            </section>
-          ))}
-          {[...state.drafts.values()].some((item) => !item.revision) && (
+          <nav aria-label="资源类型" className="resource-kind-nav">
+            <Button
+              type="button"
+              variant={kind === "skill" ? "secondary" : "ghost"}
+              aria-current={kind === "skill" ? "page" : undefined}
+              onClick={() => setKind("skill")}
+            >
+              Skills
+            </Button>
+            <Button
+              type="button"
+              variant={kind === "mcp" ? "secondary" : "ghost"}
+              aria-current={kind === "mcp" ? "page" : undefined}
+              onClick={() => setKind("mcp")}
+            >
+              MCP
+            </Button>
+          </nav>
+          <section>
+            <div className="resource-catalog-heading">
+              <Subheading>{kind === "skill" ? "已登记的 Skill" : "已登记的 MCP"}</Subheading>
+              <Button type="button" size="sm" variant="outline" disabled={!ready} onClick={() => client.create(kind)}>
+                {kind === "skill" ? "登记 Skill" : "登记 MCP"}
+              </Button>
+            </div>
+            <ul>
+              {(kind === "skill" ? state.skills : state.mcp).map((item) => (
+                <li key={item.id}>
+                  <Button
+                    type="button"
+                    variant={state.selected === item.id ? "secondary" : "ghost"}
+                    aria-current={state.selected === item.id ? "true" : undefined}
+                    onClick={() => client.open(item)}
+                  >
+                    <span>{item.name}</span>
+                    <small>{item.kind === "skill" ? "目录引用" : item.transport === "stdio" ? "stdio" : "HTTP"}</small>
+                  </Button>
+                  {item.kind === "mcp" && item.description && <p className="muted">{item.description}</p>}
+                </li>
+              ))}
+            </ul>
+            {!(kind === "skill" ? state.skills : state.mcp).length && <p className="muted">尚无登记</p>}
+          </section>
+          {[...state.drafts.values()].some((item) => item.kind === kind && !item.revision) && (
             <section>
               <Subheading>未完成草稿</Subheading>
               <ul>
                 {[...state.drafts.values()]
-                  .filter((item) => !item.revision)
+                  .filter((item) => item.kind === kind && !item.revision)
                   .map((item) => (
                     <li key={item.id}>
                       <Button

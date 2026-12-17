@@ -1,3 +1,5 @@
+import type { ClientSettingsBridge } from "./client-settings.js";
+export type { DesktopClientSettings, DesktopClientSettingsChange, DesktopCloseBehavior } from "./client-settings.js";
 import type { KnowledgeHistoryRequest, KnowledgeHistoryResult } from "@cwb/runtime-core";
 import type { PreviewAddressInput } from "./preview-address.js";
 export * from "./preview-address.js";
@@ -118,7 +120,8 @@ export interface DesktopBridge
     BrowserDesktopBridge,
     ProjectDesktopBridge,
     WorkspaceDesktopBridge,
-    ConversationImageBridge {
+    ConversationImageBridge,
+    ClientSettingsBridge {
   workbenchPreferences(): Promise<{
     preferences: import("@cwb/runtime-core").WorkbenchPreferences;
     nativeDefaults: import("@cwb/runtime-core").NativeConfigurationDefaults;

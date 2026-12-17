@@ -23,6 +23,7 @@ describe("real resource management forms", () => {
     await screen.findByText(/来源不存在/);
     const details = screen.getByText("原生资源发现与首次登记").closest("details")!;
     expect(details.open).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "MCP" }));
     fireEvent.click(screen.getByRole("button", { name: "登记 MCP" }));
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "Keep draft" } });
     fireEvent.click(screen.getByRole("button", { name: "重新读取资源库" }));
@@ -37,6 +38,7 @@ describe("real resource management forms", () => {
     fireEvent.click(screen.getByRole("button", { name: "登记 Skill" }));
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "保留的 Skill" } });
     const kept = client.getState().selected!;
+    fireEvent.click(screen.getByRole("button", { name: "MCP" }));
     fireEvent.click(screen.getByRole("button", { name: "登记 MCP" }));
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "丢弃的 MCP" } });
     fireEvent.click(screen.getByRole("button", { name: "丢弃草稿" }));
@@ -44,6 +46,7 @@ describe("real resource management forms", () => {
     expect(client.getState().drafts.get(kept)?.name).toBe("保留的 Skill");
     expect(bridge.deleteMcpResource).not.toHaveBeenCalled();
     expect(bridge.deleteSkillResource).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Skills" }));
     fireEvent.click(screen.getByRole("button", { name: "保留的 Skill" }));
     bridge.chooseSkillDirectory.mockResolvedValue("/selected/skill");
     fireEvent.click(screen.getByRole("button", { name: "选择 Skill 目录" }));
@@ -61,6 +64,7 @@ describe("real resource management forms", () => {
     const { bridge } = makeBridge(),
       client = new ResourceClient(bridge);
     render(<ResourcesPage client={client} ready />);
+    fireEvent.click(screen.getByRole("button", { name: "MCP" }));
     fireEvent.click(screen.getByRole("button", { name: "登记 MCP" }));
     fireEvent.click(screen.getByRole("radio", { name: "HTTP 服务" }));
     expect(client.getState().drafts.size).toBe(1);
@@ -184,7 +188,9 @@ it("runs MCP connection tests only on click and differentiates an incomplete too
     incomplete: true,
   });
   render(<ResourcesPage client={client} ready />);
+  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
   expect(await screen.findByText("Fixture introduction")).toBeVisible();
+  await screen.findByRole("button", { name: /MCP fixture/ });
   fireEvent.click(screen.getByRole("button", { name: /MCP fixture/ }));
   expect(await screen.findByText("连接成功，服务未提供工具。")).toBeVisible();
   expect(screen.getByText(/适用于先前登记版本/)).toBeVisible();

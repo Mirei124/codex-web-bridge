@@ -36,6 +36,7 @@ import { BrowserHostController, browserExecutable } from "./browser/host-control
 import { RuntimeHost, LocalBrowserDetachError, isRemoteOnlyShutdownError } from "./runtime-host.js";
 import { desktopRuntimeDirectory, applicationUrl, trustedFrame } from "./bridge-policy.js";
 import { operationError, operationStatus } from "./operation-errors.js";
+import { ClientSettings } from "./client-settings.js";
 import { QuitController } from "./quit-controller.js";
 
 declare const __CWB_DESKTOP_DISTRIBUTION__: boolean;
@@ -179,6 +180,22 @@ if (!app.requestSingleInstanceLock()) {
       window = surface.window;
       const contents = surface.contents;
       localManager = new LocalServerManager(dataDirectory);
+      const clientSettings = new ClientSettings(
+        join(dataDirectory, "window-close-v1"),
+        {
+          version: app.getVersion(),
+          electronVersion: process.versions.electron,
+          platform: process.platform,
+          dataDirectory,
+        },
+        () => shell.openPath(dataDirectory),
+        process.platform === "darwin" && distribution
+          ? {
+              read: () => app.getLoginItemSettings().openAtLogin,
+              set: (openAtLogin) => app.setLoginItemSettings({ openAtLogin }),
+            }
+          : undefined,
+      );
       contents.on("did-start-navigation", () => localManager?.revokeAllSources());
       const dockWindows = attachDockWindows(contents, window, () => mayExit || closingDockWindows);
       contents.on("will-navigate", (event) => event.preventDefault());
@@ -188,7 +205,8 @@ if (!app.requestSingleInstanceLock()) {
       window.on("close", (event) => {
         if (!mayExit) {
           event.preventDefault();
-          window?.minimize();
+          if (clientSettings.closeBehavior === "quit") void quit.request();
+          else window?.minimize();
         }
       });
       const selectionPath = join(dataDirectory, "primary-selection-v1.json");
@@ -578,6 +596,17 @@ if (!app.requestSingleInstanceLock()) {
         },
       });
       for (const [channel, action] of broker.actions) handle(channel, action);
+      handle("workbench:desktop-client-settings", (value) => {
+        if (value !== undefined) throw operationError("读取客户端设置无需参数。", 400);
+        return clientSettings.read();
+      });
+      handle("workbench:change-desktop-client-settings", async (value) => {
+        if (value && typeof value === "object" && "kind" in value && value.kind === "open-project-site") {
+          await shell.openExternal("https://github.com/Mirei124/codex-web-bridge");
+          return clientSettings.read();
+        }
+        return clientSettings.update(value);
+      });
       handle("workbench:local-owned-server-state", (value) => {
         if (value !== undefined) throw Object.assign(Error("本机状态不接受参数。"), { statusCode: 400 });
         return runtimeSession.ownedState();

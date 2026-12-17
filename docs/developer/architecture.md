@@ -38,7 +38,7 @@ Server connection; the browser receives neither that connection token nor an arb
   and one validated in-memory workbench asset graph shared by source and embedded delivery.
 - `apps/web/src/workbench`: the shared React workbench with separate narrow Electron and same-origin
   Dashboard adapters. Native-only capabilities stay explicit.
-- `apps/web/reference/demo`: interaction reference only, not the production Dashboard implementation.
+- `apps/web/reference/visual-pilot`: isolated design reference with sample data. Production builds use the desktop and Dashboard entry points.
 - `packages/runtime-core`: execution, engine and feature contracts, queue rules and extension boundaries.
 - `packages/codex-client`, `packages/codex-runtime`, `packages/claude-runtime`: native protocol/adapters,
   capability validation and engine-specific process control.

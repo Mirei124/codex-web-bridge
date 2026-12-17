@@ -1,4 +1,5 @@
 import { useLayoutEffect, type ReactNode } from "react";
+import { applyAppearance, useWorkbenchAppearance } from "./appearance";
 import { PortalContainer } from "./ui/portal-container";
 
 export type WorkbenchTheme = "light" | "dark" | "system";
@@ -23,9 +24,11 @@ export function PopoutDesignProvider({
   dark: boolean;
   children: ReactNode;
 }) {
+  const appearance = useWorkbenchAppearance();
   useLayoutEffect(() => {
     target.documentElement.classList.toggle("dark", dark);
-  }, [target, dark]);
+    applyAppearance(target, appearance);
+  }, [target, dark, appearance]);
   return <PortalContainer.Provider value={target.body}>{children}</PortalContainer.Provider>;
 }
 

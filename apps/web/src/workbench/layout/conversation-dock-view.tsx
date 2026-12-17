@@ -142,9 +142,9 @@ export function ConversationDockView(props: Props) {
   }, [navigationToken, requestedConversationId, conversations, props.requestedSurface]);
   const activeSurface = props.requestedSurface;
   useEffect(() => {
-    if (!activeSurface || !activeSurface.entity || activeSurface.kind !== "groups") return;
+    if (!activeSurface?.entity || (activeSurface.kind !== "groups" && activeSurface.kind !== "project")) return;
     const matches = [...dock.surfaces].filter(
-      ([, surface]) => surface.kind === "groups" && surface.entity === activeSurface.entity,
+      ([, surface]) => surface.kind === activeSurface.kind && surface.entity === activeSurface.entity,
     );
     for (const [id] of matches) {
       const node = dock.model.getNodeById(id);

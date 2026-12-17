@@ -11,7 +11,7 @@ export interface DockPanel {
   filePath?: string;
 }
 export type WorkbenchSurface = {
-  kind: "groups" | "knowledge" | "browser";
+  kind: "groups" | "knowledge" | "browser" | "project";
   entity?: string;
   title: string;
 };

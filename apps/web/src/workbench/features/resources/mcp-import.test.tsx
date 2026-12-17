@@ -32,6 +32,7 @@ it("selects, previews and confirms through the actual shared resource page witho
     return { state: "confirmed", previewId: id, source: "claude", resources: [resource], unavailableResourceIds: [] };
   });
   render(<ResourcesPage client={client} ready />);
+  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
   fireEvent.click(screen.getByText("批量导入 MCP"));
   fireEvent.click(screen.getByRole("radio", { name: "Claude" }));
   fireEvent.click(screen.getByRole("button", { name: "选择 MCP 来源文件" }));
@@ -56,6 +57,7 @@ it("keeps unknown confirmation across page unmount, never unlocks on not_found, 
   });
   bridge.confirmNativeMcpImport.mockRejectedValue(Error("lost"));
   let view = render(<ResourcesPage client={client} ready />);
+  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
   fireEvent.click(screen.getByText("批量导入 MCP"));
   fireEvent.click(screen.getByRole("button", { name: "选择 MCP 来源文件" }));
   await waitFor(() => expect(client.imports.getState().path).not.toBe(""));
@@ -65,6 +67,7 @@ it("keeps unknown confirmation across page unmount, never unlocks on not_found, 
   await screen.findByText("原确认待核对");
   view.unmount();
   view = render(<ResourcesPage client={client} ready />);
+  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
   fireEvent.click(screen.getByText("批量导入 MCP"));
   expect(screen.getByRole("button", { name: "选择 MCP 来源文件" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "只读核对原确认" }));
@@ -78,6 +81,7 @@ it("keeps unknown confirmation across page unmount, never unlocks on not_found, 
   ]);
   const recovered = new ResourceClient(bridge);
   render(<ResourcesPage client={recovered} ready />);
+  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
   fireEvent.click(screen.getByText("批量导入 MCP"));
   await waitFor(() => expect(recovered.imports.getState().records).toHaveLength(1));
   fireEvent.click(screen.getByText("原 MCP 导入确认记录（1）"));
@@ -107,6 +111,7 @@ it("previews pasted JSON, displays skipped names and clears pasted secrets after
     skippedNameConflicts: 1,
   });
   render(<ResourcesPage client={client} ready />);
+  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
   fireEvent.click(screen.getByText("批量导入 MCP"));
   fireEvent.click(screen.getByRole("radio", { name: "粘贴 JSON" }));
   const input = screen.getByRole("textbox", { name: "MCP JSON" });

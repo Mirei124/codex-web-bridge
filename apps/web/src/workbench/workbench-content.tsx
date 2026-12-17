@@ -1,3 +1,4 @@
+import type { useAppearanceSettings } from "./components/appearance";
 import { ConnectedKnowledgePage as KnowledgePage } from "./features/knowledge-page";
 import { ConnectedGroupsPage as GroupsPage } from "./features/groups-page";
 import { ConnectedBrowserPage as BrowserPage } from "./features/browser/page";
@@ -74,15 +75,7 @@ const PreferencesPage = routePage(async () => {
   const module = await import("./features/preferences/page");
   return { default: module.ConnectedPreferencesPage };
 });
-const loadProjectRoutes = () => import("./features/projects/page");
-const ProjectEditor = routePage(async () => {
-  const module = await loadProjectRoutes();
-  return { default: module.ConnectedProjectEditor };
-});
-const ProjectPage = routePage(async () => {
-  const module = await loadProjectRoutes();
-  return { default: module.ConnectedProjectPage };
-});
+import { ConnectedProjectEditor as ProjectEditor, ConnectedProjectPage as ProjectPage } from "./features/projects/page";
 const QuickConversation = routePage(async () => {
   const module = await import("./features/quick-conversation/page");
   return { default: module.ConnectedQuickConversation };
@@ -134,10 +127,12 @@ export function WorkbenchContent({
   shell,
   bridge,
   clientKind,
+  setAppearance,
 }: {
   shell: WorkbenchShell;
   bridge: DesktopBridge;
   clientKind: "electron" | "dashboard";
+  setAppearance: ReturnType<typeof useAppearanceSettings>["setAppearance"];
 }) {
   const {
     returnToAgentSetup,
@@ -213,6 +208,27 @@ export function WorkbenchContent({
       />
     );
   }
+  function renderProject(target: NonNullable<typeof project>) {
+    return (
+      <ProjectPage
+        key={target.id}
+        project={target}
+        pending={snapshot?.pending}
+        executions={snapshot?.executions}
+        takeovers={snapshot?.browserTakeoverRequests}
+        canResumeDraft={canResumeProjectDraft && project?.id === target.id}
+        conversations={snapshot?.conversations.filter((value) => !value.purpose && value.projectId === target.id) ?? []}
+        agents={snapshot?.agents ?? []}
+        ready={ready}
+        onEdit={() => {
+          setProjectDraftKey(projectClient.editDraft(target));
+          navigate({ kind: "project-editor", ...context, projectId: target.id });
+        }}
+        onNewConversation={() => beginProjectConversation(target)}
+        onConversation={openConversation}
+      />
+    );
+  }
   function renderSurface(
     surface: WorkbenchSurface,
     active: boolean,
@@ -220,6 +236,10 @@ export function WorkbenchContent({
     rename: (title: string, entity?: string) => void,
     tabId: string,
   ) {
+    if (surface.kind === "project") {
+      const target = snapshot?.projects?.find(({ id }) => id === surface.entity);
+      return target ? renderProject(target) : <p role="status">此项目当前不可用。</p>;
+    }
     if (surface.kind === "groups")
       return (
         <GroupsPage
@@ -229,6 +249,7 @@ export function WorkbenchContent({
           ready={ready}
           selected={surface.entity}
           onSelect={(groupId) => navigate({ kind: "groups", ...context, groupId })}
+          onOpenGroup={(groupId) => navigate({ kind: "groups", ...context, groupId })}
           onCronRun={(runId, hostId) => {
             if (hostId) navigate({ kind: "devices", ...context, hostId, remoteCronRunId: runId });
             else {
@@ -339,6 +360,8 @@ export function WorkbenchContent({
           ready={ready}
           theme={shell.theme}
           setTheme={shell.setTheme}
+          setAppearance={setAppearance}
+          desktopBridge={clientKind === "electron" ? bridge : undefined}
           onConfigure={() => page("engine-configurations")}
           openLocalServer={clientKind === "electron" ? () => page("local-server") : undefined}
         />
@@ -440,26 +463,10 @@ export function WorkbenchContent({
           }}
           onReloadDefaults={() => preferencesClient.readDefaults()}
         />
-      ) : (mode === "project" || (mode === "project-conversation" && !quickDraftKey)) && project ? (
-        <ProjectPage
-          key={project.id}
-          project={project}
-          pending={snapshot?.pending}
-          executions={snapshot?.executions}
-          takeovers={snapshot?.browserTakeoverRequests}
-          canResumeDraft={canResumeProjectDraft}
-          conversations={
-            snapshot?.conversations.filter((value) => !value.purpose && value.projectId === project.id) ?? []
-          }
-          agents={snapshot?.agents ?? []}
-          ready={ready}
-          onEdit={() => {
-            setProjectDraftKey(projectClient.editDraft(project));
-            navigate({ kind: "project-editor", ...context });
-          }}
-          onNewConversation={beginProjectConversation}
-          onConversation={openConversation}
-        />
+      ) : mode === "project" && desktop.instanceId ? null : (mode === "project" ||
+          (mode === "project-conversation" && !quickDraftKey)) &&
+        project ? (
+        renderProject(project)
       ) : mode === "resources" ? (
         <ResourcesPage
           ready={ready}

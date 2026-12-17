@@ -124,14 +124,12 @@ test(
           );
         assert.ok(sources.every((source) => !source.package?.name.startsWith("@douyinfe/")));
         assert.ok(sources.every((source) => !source.path || !source.path.includes("src/desktop/")));
-        assert.ok(
-          sources.every(
-            (source) => source.kind === "css-watch-input" || !source.path || !source.path.includes("reference/demo/"),
-          ),
-        );
+        assert.ok(sources.every((source) => !source.path || !/reference\/(?:demo|visual-pilot)\//.test(source.path)));
         const names = await readdir(join(directory, "dashboard-ui"));
         assert.ok(!names.includes("desktop.html"));
         assert.ok(!names.includes("demo.html"));
+        assert.ok(!names.includes("visual-pilot.html"));
+        assert.ok(!names.includes("pilot-window.html"));
         const manifest = JSON.parse(await readFile(join(directory, "dashboard-ui/.vite/manifest.json"), "utf8"));
         assert.ok(Object.values(manifest).some((entry) => entry.dynamicImports?.length));
         assert.ok(

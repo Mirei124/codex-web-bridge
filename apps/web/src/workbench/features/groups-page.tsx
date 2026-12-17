@@ -1,3 +1,4 @@
+import { OpenTabMenu } from "../components/open-tab-menu";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { type StoredPendingRequest } from "@cwb/runtime-core";
 import { primaryPendingSource, requestKey } from "./pending/target";
@@ -52,17 +53,20 @@ const deliveryLabels = {
 type OpenGroupCronRun = (runId: string, hostId?: string) => void;
 export function GroupsPage({
   onCronRun,
+  onOpenGroup,
   ...props
-}: Parameters<typeof useGroupsModel>[0] & { onCronRun?: OpenGroupCronRun }) {
-  return <GroupsPageView model={useGroupsModel(props)} onCronRun={onCronRun} />;
+}: Parameters<typeof useGroupsModel>[0] & { onCronRun?: OpenGroupCronRun; onOpenGroup?(id: string): void }) {
+  return <GroupsPageView model={useGroupsModel(props)} onCronRun={onCronRun} onOpenGroup={onOpenGroup} />;
 }
 
 function GroupsPageView({
   model,
   onCronRun,
+  onOpenGroup,
 }: {
   model: ReturnType<typeof useGroupsModel>;
   onCronRun?: OpenGroupCronRun;
+  onOpenGroup?(id: string): void;
 }) {
   const {
     client,
@@ -236,8 +240,8 @@ function GroupsPageView({
         <aside className="group-directory" aria-label="群列表">
           {state.groups.length === 0 && <p className="muted">还没有群聊。可先建空群，再添加远端成员。</p>}
           <ul>
-            {state.groups.map((value) => (
-              <li key={value.id}>
+            {state.groups.map((value) => {
+              const row = (
                 <Button
                   type="button"
                   variant={selected === value.id ? "secondary" : "ghost"}
@@ -252,8 +256,13 @@ function GroupsPageView({
                   {value.name}
                   {value.paused ? " · 已暂停" : ""}
                 </Button>
-              </li>
-            ))}
+              );
+              return (
+                <li key={value.id}>
+                  {onOpenGroup && !busy ? <OpenTabMenu open={() => onOpenGroup(value.id)}>{row}</OpenTabMenu> : row}
+                </li>
+              );
+            })}
           </ul>
         </aside>
         {creating ? (

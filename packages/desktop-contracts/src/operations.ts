@@ -262,7 +262,13 @@ export const workbenchOperations = {
 } as const satisfies Record<
   Exclude<
     keyof DesktopBridge,
-    "onRuntimeEvent" | "onState" | "onQuickNavigation" | "onClientNotificationClick" | "showClientNotification"
+    | "onRuntimeEvent"
+    | "onState"
+    | "onQuickNavigation"
+    | "onClientNotificationClick"
+    | "showClientNotification"
+    | "desktopClientSettings"
+    | "changeDesktopClientSettings"
   >,
   string
 >;

@@ -1,14 +1,16 @@
 # Skills 与 MCP 资源库
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/server/src/runtime/resources/service.ts`, `apps/server/src/runtime/resources/api.ts`
+> 对应代码：`apps/web/src/workbench/features/resources-page.tsx`, `apps/server/src/runtime/resources/service.ts`, `apps/server/src/runtime/resources/api.ts`
 >
 > 历史记录：[resource-library.md](../archive/implementation/resource-library.md)
 
 ## 职责与行为
 
 设备级资源库登记 Skill 原目录和 MCP 配置；每个 Agent 显式选择启用项。Skill 原目录的修改在下一次新执行准备资源时生效。安全重试沿用原有快照，避免同一次执行混用两版工具。
+
+资源库按 Skills 和 MCP 分类显示列表和登记入口，切换类型不改变 Agent 的启用项。MCP 导入操作只在 MCP 分类中显示。
 
 ## 边界与故障处理
 

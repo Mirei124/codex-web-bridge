@@ -195,5 +195,6 @@ it("uses an explicitly configured executable for a normal native attempt without
   expect((await post("/conversations", { id: "c", agentId: "a", cwd: root })).statusCode).toBe(201);
   expect((await post("/executions", { id: "e", conversationId: "c", input: "fixed fixture" })).statusCode).toBe(202);
   await vi.waitFor(async () => expect(await readFile(marker, "utf8")).toBe("native-attempt"));
+  await vi.waitFor(() => expect(store.execution("e")?.status).toBe("failed"));
   expect(service.engineDiagnostics.read().modelChecks).toEqual([]);
 });

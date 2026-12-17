@@ -1,3 +1,4 @@
+import { OpenTabMenu } from "./components/open-tab-menu";
 import { ConversationStatusLabels, conversationStatus, pendingConversationIds } from "./navigation/conversation-status";
 import { ConversationIntentArchives } from "./features/conversation/intent-status";
 import { useId, useSyncExternalStore } from "react";
@@ -176,17 +177,21 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                 <ul>
                   {group.projects.map((value) => (
                     <li key={value.id} className="project-nav-row">
-                      <Button
-                        type="button"
-
-                        variant="ghost"
-                        className={`project-nav-item ${selectedProject === value.id ? "selected" : ""}`}
-                        aria-current={selectedProject === value.id ? "page" : undefined}
-                        onClick={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
+                      <OpenTabMenu
+                        open={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
                       >
-                        {value.name}
-                        {value.archived && <small>已归档</small>}
-                      </Button>
+                        <Button
+                          type="button"
+
+                          variant="ghost"
+                          className={`project-nav-item ${selectedProject === value.id ? "selected" : ""}`}
+                          aria-current={selectedProject === value.id ? "page" : undefined}
+                          onClick={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
+                        >
+                          {value.name}
+                          {value.archived && <small>已归档</small>}
+                        </Button>
+                      </OpenTabMenu>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
@@ -350,29 +355,30 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           {conversations.map((value) => {
             const description = `${prefix}-conversation-${value.id}`;
             return (
-              <Button
-                type="button"
-                variant="ghost"
+              <OpenTabMenu key={value.id} open={() => openConversation(value)}>
+                <Button
+                  type="button"
+                  variant="ghost"
 
-                aria-label={value.title ?? "会话"}
-                aria-describedby={description}
-                aria-current={selectedConversation === value.id && mode === "conversation" ? "page" : undefined}
-                className={`conversation-nav-item ${selectedConversation === value.id && mode === "conversation" ? "selected" : ""}`}
-                key={value.id}
-                onClick={() => openConversation(value)}
-              >
-                <MessageSquare aria-hidden />
-                <span>
-                  {value.title ?? "会话"}
-                  <small id={description} className="project-conversation-agent">
-                    {snapshot?.agents.find((item) => item.id === value.agentId)?.name ?? value.agentId} ·{" "}
-                    {value.projectId
-                      ? (navigationSourceProjects.find((item) => item.id === value.projectId)?.name ?? "项目未读取")
-                      : "无项目"}
-                    <ConversationStatusLabels {...conversationStatus(value, pendingIds)} />
-                  </small>
-                </span>
-              </Button>
+                  aria-label={value.title ?? "会话"}
+                  aria-describedby={description}
+                  aria-current={selectedConversation === value.id && mode === "conversation" ? "page" : undefined}
+                  className={`conversation-nav-item ${selectedConversation === value.id && mode === "conversation" ? "selected" : ""}`}
+                  onClick={() => openConversation(value)}
+                >
+                  <MessageSquare aria-hidden />
+                  <span>
+                    {value.title ?? "会话"}
+                    <small id={description} className="project-conversation-agent">
+                      {snapshot?.agents.find((item) => item.id === value.agentId)?.name ?? value.agentId} ·{" "}
+                      {value.projectId
+                        ? (navigationSourceProjects.find((item) => item.id === value.projectId)?.name ?? "项目未读取")
+                        : "无项目"}
+                      <ConversationStatusLabels {...conversationStatus(value, pendingIds)} />
+                    </small>
+                  </span>
+                </Button>
+              </OpenTabMenu>
             );
           })}
           {!conversations.length && navigationAvailability === "ready" && (

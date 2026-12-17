@@ -313,3 +313,64 @@ it("discards an in-flight primary preview when its instance changes after author
   expect(client.getState().preview).toBeUndefined();
   expect(bridge.confirmCodexImport).not.toHaveBeenCalled();
 });
+
+it("stores Dashboard appearance locally and applies font and scale on the real Workbench", async () => {
+  localStorage.removeItem("cwb-workbench-appearance");
+  const { bridge } = makeBridge();
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "默认设置" }));
+  fireEvent.click(screen.getByRole("button", { name: "外观" }));
+  fireEvent.change(screen.getByLabelText("界面缩放"), { target: { value: "125" } });
+  fireEvent.change(screen.getByLabelText("聊天字号"), { target: { value: "19" } });
+  expect(document.documentElement.style.getPropertyValue("--workbench-scale")).toBe("1.25");
+  expect(document.documentElement.style.getPropertyValue("--conversation-font-size")).toBe("19px");
+  expect(JSON.parse(localStorage.getItem("cwb-workbench-appearance")!)).toEqual({ scale: 125, font: 19 });
+  fireEvent.click(screen.getByRole("button", { name: "通用设置" }));
+  expect(screen.queryByText("关闭主窗口时")).not.toBeInTheDocument();
+  expect(screen.queryByText("登录时启动工作台")).not.toBeInTheDocument();
+  localStorage.removeItem("cwb-workbench-appearance");
+  document.documentElement.style.removeProperty("--workbench-scale");
+  document.documentElement.style.removeProperty("--conversation-font-size");
+});
+
+it("uses desktop client capabilities and keeps the local system notification toggle usable", async () => {
+  const notificationKey = "cwb-client-notifications-electron";
+  localStorage.removeItem(notificationKey);
+  const f = makeBridge();
+  const settings = {
+    version: "9.8.7",
+    electronVersion: "45.2.3",
+    platform: "linux",
+    dataDirectory: "/isolated/data",
+    closeBehavior: "minimize" as const,
+  };
+  const changes: unknown[] = [];
+  render(
+    <Workbench
+      bridge={{
+        ...f.bridge,
+        desktopClientSettings: async () => settings,
+        changeDesktopClientSettings: async (input) => {
+          changes.push(input);
+          return { ...settings, closeBehavior: "quit" };
+        },
+      }}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "默认设置" }));
+  const close = await screen.findByLabelText("关闭主窗口时");
+  fireEvent.change(close, { target: { value: "quit" } });
+  await waitFor(() => expect(close).toHaveValue("quit"));
+  expect(changes).toEqual([{ kind: "close-behavior", value: "quit" }]);
+  expect(screen.queryByText("登录时启动工作台")).not.toBeInTheDocument();
+  const notifications = screen.getByRole("checkbox", { name: "系统通知" });
+  expect(notifications).toBeChecked();
+  fireEvent.click(notifications);
+  expect(notifications).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "执行完成时也提醒" })).toBeDisabled();
+  expect(JSON.parse(localStorage.getItem(notificationKey)!)).toEqual({ enabled: false, completed: false });
+  fireEvent.click(screen.getByRole("button", { name: "关于" }));
+  expect(screen.getByText("版本 9.8.7 · Electron 45.2.3 · linux")).toBeVisible();
+  expect(screen.getByText("/isolated/data")).toBeVisible();
+  localStorage.removeItem(notificationKey);
+});

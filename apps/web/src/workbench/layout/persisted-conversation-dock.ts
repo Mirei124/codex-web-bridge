@@ -15,18 +15,19 @@ import type { ConversationDockModel, DockPanel, WorkbenchSurface } from "./conve
 
 type SavedSurface = { surface: WorkbenchSurface["kind"]; entity?: string };
 type SavedPanel = (Pick<DockPanel, "kind" | "conversationId" | "filePath"> & { agentId: string }) | SavedSurface;
-const surfaceTitles = { groups: "群聊", knowledge: "知识库", browser: "浏览器" };
+const surfaceTitles = { groups: "群聊", knowledge: "知识库", browser: "浏览器", project: "项目" };
 function readSurface(value: Record<string, unknown>): WorkbenchSurface | undefined {
   const { surface: kind, entity } = value;
-  if (kind !== "groups" && kind !== "knowledge" && kind !== "browser") return;
+  if (kind !== "groups" && kind !== "knowledge" && kind !== "browser" && kind !== "project") return;
   if (
     entity !== undefined &&
     (typeof entity !== "string" ||
-      (kind === "groups"
+      (kind === "groups" || kind === "project"
         ? !/^[A-Za-z0-9_-]{1,100}$/.test(entity)
         : kind !== "knowledge" || !isKnowledgeDocumentId(entity)))
   )
     return;
+  if (kind === "project" && !entity) return;
   return { kind, entity, title: surfaceTitles[kind] };
 }
 type SavedGroup = { panels: SavedPanel[]; weight: number; selected: number };

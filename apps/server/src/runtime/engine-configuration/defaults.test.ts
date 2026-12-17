@@ -87,8 +87,19 @@ it("persists the engine's model default before any thread/turn and freezes it ac
 it("requires manual reasoning selection for an uncatalogued model without creating a native thread or turn", async () => {
   const { service, store } = await setup("unknown-model");
   service.submit({ id: "unknown", conversationId: "c", input: "hello" });
-  await vi.waitFor(() => expect(store.execution("unknown")?.status).toBe("failed"));
+  await vi.waitFor(() => expect(store.execution("unknown")?.status).toBe("configuration-blocked"));
   expect(store.execution("unknown")?.error).toContain("手动选择推理档位");
   expect(store.execution("unknown")?.resolvedReasoningEffort).toBeUndefined();
   expect(store.nativeThreadId("c")).toBeUndefined();
+  expect(store.execution("unknown")?.attempts).toBe(0);
+  service.executionPreferences.save({
+    id: "explicit-effort",
+    conversationId: "c",
+    expectedRevision: 0,
+    model: null,
+    reasoningEffort: "low",
+  });
+  service.continueConfigurationConflict("unknown");
+  await vi.waitFor(() => expect(store.execution("unknown")?.status).toBe("completed"));
+  expect(store.execution("unknown")).toMatchObject({ attempts: 1, input: "hello", resolvedReasoningEffort: "low" });
 });
