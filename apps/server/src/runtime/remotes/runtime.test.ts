@@ -1043,6 +1043,19 @@ it("saves Worker-only knowledge pins and validates its scoped listing", async ()
   expect(result.json().operation.state).toBe("accepted");
   const scoped = await proxy.inject({ url: `${url}/documents?instanceId=${f.instanceId}&conversationId=chat` });
   expect(scoped.json().documents).toEqual([expect.objectContaining({ id: "已有 说明", sources: ["agent", "global"] })]);
+  const legacy = await proxy.inject({ url: `${url}/documents?instanceId=${f.instanceId}&scope=agent&scopeId=a` });
+  expect(legacy.statusCode, legacy.body).toBe(200);
+  expect(legacy.json().documents).toEqual([expect.objectContaining({ id: "已有 说明", sources: ["agent"] })]);
+  const selected = await proxy.inject({
+    url: `${url}/documents?instanceId=${f.instanceId}&pinAgents=a&pinGlobal=yes&limit=1`,
+  });
+  expect(selected.statusCode, selected.body).toBe(200);
+  expect(selected.json()).toMatchObject({
+    pinFilters: { pinAgents: "a", pinGlobal: "yes" },
+    documents: [expect.objectContaining({ id: "已有 说明", sources: ["agent", "global"] })],
+  });
+  const foreign = await proxy.inject({ url: `${url}/documents?instanceId=${f.instanceId}&pinAgents=foreign` });
+  expect(foreign.statusCode, foreign.body).toBe(400);
   await expect(
     f.manager.runtimeKnowledgeList(f.hostId, f.instanceId, { conversationId: "foreign" }),
   ).rejects.toMatchObject({ statusCode: 404 });

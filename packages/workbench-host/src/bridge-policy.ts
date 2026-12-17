@@ -9,6 +9,8 @@ import { isKnowledgeHistoryRequest } from "@cwb/runtime-core";
 import { conversationMessageFields, validConversationImages, validKnowledgeReferences } from "@cwb/runtime-core";
 import {
   isKnowledgeDocumentId,
+  knowledgePinFilterKeys,
+  validKnowledgePinFilters,
   isKnowledgeFolder,
   isKnowledgePinUpdate,
   type KnowledgeListInput,
@@ -212,7 +214,22 @@ export function knowledgeDocumentId(value: unknown): string {
   return value;
 }
 export function knowledgeListInput(value: unknown) {
-  const input = record(value ?? {}, ["query", "offset", "limit", "folder", "conversationId", "scope", "scopeId"]);
+  const input = record(value ?? {}, [
+    "query",
+    "offset",
+    "limit",
+    "folder",
+    "conversationId",
+    "scope",
+    "scopeId",
+    ...knowledgePinFilterKeys,
+  ]);
+  if (!validKnowledgePinFilters(input)) throw new DesktopValidationError("Invalid knowledge pin filters");
+  if (
+    knowledgePinFilterKeys.some((key) => input[key] !== undefined) &&
+    ["folder", "scope", "scopeId", "conversationId"].some((key) => input[key] !== undefined)
+  )
+    throw new DesktopValidationError("Conflicting knowledge filters");
   if (input.conversationId !== undefined) {
     identifier(input.conversationId);
     if (input.folder !== undefined) throw new DesktopValidationError("Knowledge conversation and folder conflict");

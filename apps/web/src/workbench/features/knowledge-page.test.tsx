@@ -346,16 +346,52 @@ it("restores the selected version from the real primary knowledge entry with bod
 it("filters by device scope and keeps a single editable draft in live split and fullscreen", async () => {
   const fixture = makeBridge({
     ...emptySnapshot(),
-    projects: [{ id: "p", name: "文档项目", cwd: "/workspace", revision: 1, archived: false }],
+    agents: [{ id: "a", name: "资料助手", engine: "codex" }],
+    projects: [
+      { id: "p", name: "文档项目", cwd: "/workspace", revision: 1, archived: false },
+      { id: "q", name: "测试项目", cwd: "/other", revision: 1, archived: false },
+    ],
   });
+  const unfiltered = await fixture.bridge.knowledgeList();
+  fixture.bridge.knowledgeList.mockImplementation(async (query) => ({
+    ...unfiltered,
+    hasMore: !!query?.pinAgents && query.offset === 0,
+    offset: query?.offset ?? 0,
+    ...(query?.pinProjects ? { pinFilters: { pinProjects: query.pinProjects, pinAgents: query.pinAgents } } : {}),
+  }));
   render(<Workbench bridge={fixture.bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: "知识库" }));
-  fireEvent.click(await screen.findByRole("button", { name: "文档项目" }));
+  fireEvent.click(await screen.findByRole("button", { name: "筛选知识库" }));
+  const projectFilter = within(await screen.findByRole("group", { name: "筛选知识库" })).getByRole("button", {
+    name: "项目",
+  });
+  fireEvent.keyDown(projectFilter, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "文档项目" }));
+  const another = screen.getByRole("menuitemcheckbox", { name: "测试项目" });
+  fireEvent.click(another);
+  expect(screen.getByRole("menuitemcheckbox", { name: "文档项目" })).toHaveAttribute("aria-checked", "true");
+  fireEvent.keyDown(another, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menuitemcheckbox", { name: "测试项目" })).not.toBeInTheDocument());
+  fireEvent.keyDown(within(screen.getByRole("group", { name: "筛选知识库" })).getByRole("button", { name: "Agent" }), {
+    key: "Enter",
+  });
+  const agent = await screen.findByRole("menuitemcheckbox", { name: "资料助手" });
+  agent.focus();
+  fireEvent.keyDown(agent, { key: " " });
+  expect(agent).toHaveAttribute("aria-checked", "true");
+  fireEvent.keyDown(agent, { key: "Escape" });
   await waitFor(() =>
     expect(fixture.bridge.knowledgeList).toHaveBeenCalledWith(
-      expect.objectContaining({ scope: "project", scopeId: "p" }),
+      expect.objectContaining({ pinProjects: "p,q", pinAgents: "a", offset: 0 }),
     ),
   );
+  fireEvent.click(await screen.findByRole("button", { name: "下一页" }));
+  await waitFor(() =>
+    expect(fixture.bridge.knowledgeList).toHaveBeenCalledWith(
+      expect.objectContaining({ pinProjects: "p,q", pinAgents: "a", offset: 20 }),
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "筛选知识库" }));
   fireEvent.click(screen.getByRole("button", { name: "新建文档" }));
   fireEvent.click(screen.getByRole("button", { name: "左右分屏" }));
   const markdown = screen.getByLabelText("Markdown 内容");

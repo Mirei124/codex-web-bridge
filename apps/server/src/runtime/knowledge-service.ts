@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   isKnowledgeDocumentId,
+  validKnowledgePinFilters,
+  type KnowledgePinFilters,
   knowledgeFolder,
   isKnowledgeFolder,
   isNewKnowledgeDocumentId,
@@ -45,6 +47,7 @@ export class KnowledgeService {
     conversationId?: string,
     scope?: KnowledgePinSource,
     scopeId?: string,
+    selection: KnowledgePinFilters = {},
   ): Promise<KnowledgeList> {
     if (
       query.length > 200 ||
@@ -57,6 +60,36 @@ export class KnowledgeService {
       limit > 100
     )
       throw new RuntimeServiceError("Invalid knowledge search bounds", 400);
+    const { pinProjects, pinAgents, pinGlobal } = selection;
+    if (!validKnowledgePinFilters({ pinProjects, pinAgents, pinGlobal }))
+      throw new RuntimeServiceError("知识库筛选值无效。", 400);
+    if (pinProjects || pinAgents || pinGlobal) {
+      if (scope !== undefined || scopeId !== undefined || folder !== undefined || conversationId !== undefined)
+        throw new RuntimeServiceError("多选固定范围不可与文件夹、会话或单一固定范围同时筛选。", 400);
+      this.recover();
+      const store = this.options.store;
+      const projectIds = pinProjects?.split(",") ?? [];
+      const agentIds = pinAgents?.split(",") ?? [];
+      const localAgents = new Set(store.agents().map(({ id }) => id));
+      if (projectIds.some((id) => !store.projects.get(id)) || agentIds.some((id) => !localAgents.has(id)))
+        throw new RuntimeServiceError("所选固定范围不属于此设备。", 400);
+      const matching = new Map<string, KnowledgePinSource[]>();
+      for (const [id, pins] of store.knowledgePins()) {
+        if (projectIds.length && !projectIds.some((project) => pins.projectIds.includes(project))) continue;
+        if (agentIds.length && !agentIds.some((agent) => pins.agentIds.includes(agent))) continue;
+        if (pinGlobal && !pins.global) continue;
+        matching.set(id, [
+          ...(projectIds.length ? ["project" as const] : []),
+          ...(agentIds.length ? ["agent" as const] : []),
+          ...(pinGlobal ? ["global" as const] : []),
+        ]);
+      }
+      try {
+        return { ...(await this.files.listPinned(query, offset, limit, matching)), pinFilters: selection };
+      } catch (error) {
+        throw this.fileError(error);
+      }
+    }
     if (scope !== undefined || scopeId !== undefined) {
       if (folder !== undefined || conversationId !== undefined)
         throw new RuntimeServiceError("固定范围不可与文件夹或会话同时筛选。", 400);

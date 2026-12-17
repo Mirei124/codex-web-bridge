@@ -14,7 +14,7 @@ import { NavigationFilterSummary } from "./navigation/filter-summary";
 import { Ellipsis, MessageSquare, Search } from "lucide-react";
 import { AgentAvatar } from "./features/agent-profile";
 import { engineName } from "./features/engine-label";
-import { NavigationFilterDialog } from "./navigation/filter-dialog";
+import { NavigationFilterBar } from "./navigation/filter-bar";
 import { useWorkbenchClients } from "./clients-context";
 import type { WorkbenchShell } from "./use-workbench-shell";
 
@@ -68,7 +68,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
               : desktop.ownership === "attached"
                 ? "独立 Server 已连接"
                 : "本机服务已连接";
-  const conversationFiltered = !!search || filters.agentId !== null || filters.project.kind !== "all";
+  const conversationFiltered = !!search || filters.agentIds.length > 0 || filters.projectIds.length > 0;
   const scopeLabel = desktop.ownership === "attached" ? "主 Server" : "本机";
   return (
     <div id="workbench-navigation" className="workspace-nav" hidden={sidebarCollapsed || !shell.workspaceMode}>
@@ -76,7 +76,18 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
         <strong>CWB 工作台</strong>
       </header>
       <div className="navigation-search">
-        <div className="workbench-search-controls">
+        <NavigationFilterBar
+          compact
+          key={JSON.stringify([navigationScope, section])}
+          active={shell.workspaceMode && !sidebarCollapsed && section !== "agents"}
+          scope={section === "projects" ? "projects" : "conversations"}
+          filters={filters}
+          updateFilters={updateFilters}
+          resetFilters={resetFilters}
+          agents={snapshot?.agents ?? []}
+          projects={navigationSourceProjects}
+          preparePresentation={() => browserClient.coverPresentation()}
+        >
           <Button
             type="button"
             variant="outline"
@@ -90,27 +101,18 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             <span>搜索工作区</span>
             <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}</kbd>
           </Button>
-          <NavigationFilterDialog
-            compact
-            key={navigationScope}
-            active={shell.workspaceMode && !sidebarCollapsed}
-            id={prefix}
+        </NavigationFilterBar>
+        {section !== "agents" && (
+          <NavigationFilterSummary
             filters={filters}
             updateFilters={updateFilters}
             resetFilters={resetFilters}
             agents={snapshot?.agents ?? []}
             projects={navigationSourceProjects}
-            preparePresentation={() => browserClient.coverPresentation()}
+            scopeLabel={scopeLabel}
+            scope={section === "projects" ? "projects" : "conversations"}
           />
-        </div>
-        <NavigationFilterSummary
-          filters={filters}
-          updateFilters={updateFilters}
-          resetFilters={resetFilters}
-          agents={snapshot?.agents ?? []}
-          projects={navigationSourceProjects}
-          scopeLabel={scopeLabel}
-        />
+        )}
       </div>
       <nav className="workspace-nav-segments" aria-label="会话导航分类">
         {(
@@ -272,7 +274,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             <p className="nav-empty">
               {!snapshot
                 ? "尚未读取项目"
-                : search || filters.projectGroup.kind !== "all" || filters.projectStatus !== "active"
+                : search || filters.projectGroups.length > 0 || filters.projectStatuses.join(",") !== "active"
                   ? "没有匹配的项目"
                   : "暂无未归档项目"}
             </p>

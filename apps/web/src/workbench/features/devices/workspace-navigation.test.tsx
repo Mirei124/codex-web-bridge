@@ -57,13 +57,13 @@ it("keeps ordinary lists independent of navigation Agent and preserves drafts/un
   expect(proof).toBeDefined();
   act(() => {
     quick.quick.setSourceMessage(quick.draftInstanceId, "beta", "resident draft");
-    view.result.current.navigation.updateFilters({ agentId: "a", search: "Alpha" });
+    view.result.current.navigation.updateFilters({ agentIds: ["a"], search: "Alpha" });
   });
   expect(view.result.current.navigationLists.conversations.map((c) => c.id)).toEqual(["same"]);
   expect(view.result.current.conversation?.id).toBe("beta");
   act(() => f.props.client.setState({ hostId: f.props.workspace.target.hostId, phase: "disconnected" }));
   view.rerender({ ...f.props, connected: false, connectionGeneration: 2 });
-  expect(view.result.current.navigation.filters.agentId).toBeNull();
+  expect(view.result.current.navigation.filters.agentIds).toEqual([]);
   expect(view.result.current.navigationLists.availability).toBe("offline");
   expect(quick.quick.messageDraft(quick.draftInstanceId, "beta").text).toBe("resident draft");
   expect(pane.getSnapshot().pending).toBe(proof);

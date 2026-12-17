@@ -3,6 +3,8 @@ import type { DesktopBridge } from "@cwb/desktop-contracts";
 import {
   knowledgeFolder,
   isKnowledgePins,
+  knowledgePinFilterKeys,
+  type KnowledgePinFilters,
   sameKnowledgePins,
   isKnowledgeHistoryRead,
   type KnowledgeHistoryRequest,
@@ -28,7 +30,6 @@ const knownRejection = (error: unknown) =>
   typeof error.statusCode === "number" &&
   error.statusCode >= 400 &&
   error.statusCode < 500;
-export type KnowledgeScope = { scope: "global" } | { scope: "project" | "agent"; scopeId: string };
 export interface KnowledgeDraft {
   submitted?: { text: string; expectedHash?: string };
   id: string;
@@ -47,7 +48,7 @@ export interface KnowledgeState {
   searchDraft: string;
   offset: number;
   folder: string;
-  scope?: KnowledgeScope;
+  pinFilters?: KnowledgePinFilters;
   match?: { id: string; query: string };
   selectedId?: string;
   drafts: ReadonlyMap<string, KnowledgeDraft>;
@@ -127,15 +128,23 @@ export class KnowledgeClient {
     this.set({ searchDraft: "" });
     this.search();
   }
-  openScope(scope?: KnowledgeScope) {
-    this.beforeSearch = undefined;
-    this.set({ scope, folder: "", query: "", searchDraft: "", offset: 0, match: undefined, listing: undefined });
-    this.selectFolderDocument(undefined);
+  filterPins(pinFilters?: KnowledgePinFilters) {
+    if (this.beforeSearch) this.beforeSearch = { ...this.beforeSearch, offset: 0 };
+    const filtered = pinFilters && knowledgePinFilterKeys.some((key) => pinFilters[key] !== undefined);
+    this.set({ pinFilters: filtered ? pinFilters : undefined, offset: 0, match: undefined, listing: undefined });
     void this.refreshList();
   }
   openFolder(folder: string) {
     this.beforeSearch = undefined;
-    this.set({ folder, scope: undefined, query: "", searchDraft: "", offset: 0, match: undefined, listing: undefined });
+    this.set({
+      folder,
+      pinFilters: undefined,
+      query: "",
+      searchDraft: "",
+      offset: 0,
+      match: undefined,
+      listing: undefined,
+    });
     this.selectFolderDocument(
       knowledgeFolder(this.state.selectedId ?? "") === folder ? this.state.selectedId : undefined,
     );
@@ -326,16 +335,18 @@ export class KnowledgeClient {
   private async refreshList() {
     if (!this.active) return;
     const generation = ++this.listGeneration;
-    const { query, offset, folder, scope } = this.state;
+    const { query, offset, folder, pinFilters } = this.state;
     this.set({ loadingList: true });
     try {
       const listing = await this.bridge.knowledgeList({
         query,
         offset,
         limit: 20,
-        ...(scope ?? (!query ? { folder } : {})),
+        ...(pinFilters ?? (!query ? { folder } : {})),
       });
       if (!this.active || generation !== this.listGeneration) return;
+      if (pinFilters && knowledgePinFilterKeys.some((key) => pinFilters[key] !== listing.pinFilters?.[key]))
+        throw Error("执行设备未确认知识库筛选，请检查服务版本。");
       this.set({ listing, loadingList: false, error: undefined });
       if (!query && !this.state.selectedId && listing.documents[0]) this.select(listing.documents[0].id);
     } catch (error) {

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { Conversation, Project } from "@cwb/runtime-core";
-import { deriveNavigationLists, initialNavigationFilters, projectGroupKey } from "./filters";
+import { deriveNavigationLists, initialNavigationFilters, projectFilterKey, projectGroupKey } from "./filters";
 import { useNavigationFilters } from "./use-filters";
 const projects: Project[] = [
   { id: "p", name: "Project A", cwd: "/a", archived: false, revision: 1 },
@@ -34,20 +34,22 @@ it("defaults to all accessible ordinary conversations across Agents/projects whi
 });
 it("applies only explicit conversation Agent/project/search choices and retains ordinary-only isolation", () => {
   const filters = initialNavigationFilters();
-  expect(deriveNavigationLists(source, { ...filters, agentId: "b" }).conversations.map((x) => x.id)).toEqual([
+  expect(deriveNavigationLists(source, { ...filters, agentIds: ["b"] }).conversations.map((x) => x.id)).toEqual([
     "two",
     "three",
   ]);
   expect(
-    deriveNavigationLists(source, { ...filters, project: { kind: "project", id: "p" } }).conversations.map((x) => x.id),
+    deriveNavigationLists(source, { ...filters, projectIds: [projectFilterKey("p")] }).conversations.map((x) => x.id),
   ).toEqual(["one"]);
   expect(
-    deriveNavigationLists(source, { ...filters, project: { kind: "none" } }).conversations.map((x) => x.id),
+    deriveNavigationLists(source, { ...filters, projectIds: [projectFilterKey(undefined)] }).conversations.map(
+      (x) => x.id,
+    ),
   ).toEqual(["three"]);
   expect(deriveNavigationLists(source, { ...filters, search: " SECOND " }).conversations.map((x) => x.id)).toEqual([
     "two",
   ]);
-  expect(deriveNavigationLists(source, { ...filters, agentId: "missing" }).conversations).toEqual([]);
+  expect(deriveNavigationLists(source, { ...filters, agentIds: ["missing"] }).conversations).toEqual([]);
   expect(source.snapshot.conversations).toHaveLength(5);
 });
 it("distinguishes missing groups from a literal 未分组 and explicitly filters archive status", () => {
@@ -56,17 +58,19 @@ it("distinguishes missing groups from a literal 未分组 and explicitly filters
   expect(view.projectGroups).toHaveLength(2);
   expect(projectGroupKey(undefined)).not.toBe(projectGroupKey("未分组"));
   expect(
-    deriveNavigationLists(source, { ...filters, projectGroup: { kind: "none" } }).projects.map((x) => x.id),
-  ).toEqual(["p"]);
-  expect(
-    deriveNavigationLists(source, { ...filters, projectGroup: { kind: "group", name: "未分组" } }).projects.map(
+    deriveNavigationLists(source, { ...filters, projectGroups: [projectGroupKey(undefined)] }).projects.map(
       (x) => x.id,
     ),
+  ).toEqual(["p"]);
+  expect(
+    deriveNavigationLists(source, { ...filters, projectGroups: [projectGroupKey("未分组")] }).projects.map((x) => x.id),
   ).toEqual(["q"]);
-  expect(deriveNavigationLists(source, { ...filters, projectStatus: "archived" }).projects.map((x) => x.id)).toEqual([
-    "r",
-  ]);
-  expect(deriveNavigationLists(source, { ...filters, projectStatus: "all" }).projects).toHaveLength(3);
+  expect(
+    deriveNavigationLists(source, { ...filters, projectStatuses: ["archived"] }).projects.map((x) => x.id),
+  ).toEqual(["r"]);
+  expect(deriveNavigationLists(source, { ...filters, projectStatuses: ["active", "archived"] }).projects).toHaveLength(
+    3,
+  );
 });
 it("does not invent empty or cross-device snapshots when a remote device has not loaded", () => {
   const filters = initialNavigationFilters();
@@ -91,12 +95,12 @@ it("keeps presentation choices across route-only rerenders and isolates another 
     },
     { initialProps: { scope: "primary:one", route: "welcome" } },
   );
-  act(() => hook.result.current.updateFilters({ agentId: "b", project: { kind: "none" } }));
+  act(() => hook.result.current.updateFilters({ agentIds: ["b"], projectIds: [projectFilterKey(undefined)] }));
   hook.rerender({ scope: "primary:one", route: "conversation:one" });
-  expect(hook.result.current.filters.agentId).toBe("b");
-  expect(hook.result.current.filters.project).toEqual({ kind: "none" });
+  expect(hook.result.current.filters.agentIds).toEqual(["b"]);
+  expect(hook.result.current.filters.projectIds).toEqual([projectFilterKey(undefined)]);
   hook.rerender({ scope: "remote:one", route: "devices" });
   expect(hook.result.current.filters).toEqual(initialNavigationFilters());
   act(() => hook.result.current.updateFilters({ search: "Remote" }));
-  expect(hook.result.current.filters.agentId).toBeNull();
+  expect(hook.result.current.filters.agentIds).toEqual([]);
 });

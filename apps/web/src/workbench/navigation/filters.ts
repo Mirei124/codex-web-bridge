@@ -2,22 +2,22 @@ import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { Project } from "@cwb/runtime-core";
 import { recentConversations } from "./conversation-status";
 
-export type ProjectFilter = { kind: "all" } | { kind: "none" } | { kind: "project"; id: string };
-export type ProjectGroupFilter = { kind: "all" } | { kind: "none" } | { kind: "group"; name: string };
 export interface NavigationFilters {
   search: string;
-  agentId: string | null;
-  project: ProjectFilter;
-  projectGroup: ProjectGroupFilter;
-  projectStatus: "active" | "archived" | "all";
+  agentIds: string[];
+  projectIds: string[];
+  projectGroups: string[];
+  projectStatuses: string[];
 }
 export const initialNavigationFilters = (): NavigationFilters => ({
   search: "",
-  agentId: null,
-  project: { kind: "all" },
-  projectGroup: { kind: "all" },
-  projectStatus: "active",
+  agentIds: [],
+  projectIds: [],
+  projectGroups: [],
+  projectStatuses: ["active"],
 });
+export const projectFilterKey = (id: string | undefined) =>
+  JSON.stringify(id === undefined ? ["none"] : ["project", id]);
 /** The tuple tags keep a missing group distinct from every real user-supplied group name. */
 export const projectGroupKey = (name: string | undefined) =>
   JSON.stringify(name === undefined ? ["none"] : ["group", name]);
@@ -46,22 +46,15 @@ export function deriveNavigationLists(
   const projects = source.projects.filter(
     (project) =>
       matches(project.name) &&
-      (filters.projectStatus === "all" ||
-        (filters.projectStatus === "archived" ? project.archived : !project.archived)) &&
-      (filters.projectGroup.kind === "all" ||
-        (filters.projectGroup.kind === "none"
-          ? project.group === undefined
-          : project.group === filters.projectGroup.name)),
+      (!filters.projectStatuses.length || filters.projectStatuses.includes(project.archived ? "archived" : "active")) &&
+      (!filters.projectGroups.length || filters.projectGroups.includes(projectGroupKey(project.group))),
   );
   const conversations = (source.snapshot?.conversations ?? []).filter(
     (conversation) =>
       !conversation.purpose &&
       matches(conversation.title ?? "会话") &&
-      (filters.agentId === null || conversation.agentId === filters.agentId) &&
-      (filters.project.kind === "all" ||
-        (filters.project.kind === "none"
-          ? conversation.projectId === undefined
-          : conversation.projectId === filters.project.id)),
+      (!filters.agentIds.length || filters.agentIds.includes(conversation.agentId)) &&
+      (!filters.projectIds.length || filters.projectIds.includes(projectFilterKey(conversation.projectId))),
   );
   const availability = !source.connected
     ? "offline"

@@ -72,6 +72,7 @@ export interface KnowledgeList {
   readonly offset: number;
   readonly limit: number;
   readonly hasMore: boolean;
+  readonly pinFilters?: KnowledgePinFilters;
 }
 export interface KnowledgeActor {
   readonly actor: "user" | "external" | "agent";
@@ -123,7 +124,21 @@ export const emptyKnowledgePins: KnowledgePins = Object.freeze({
   agentIds: Object.freeze([]),
   global: false,
 });
-export interface KnowledgeListInput {
+export const knowledgePinFilterKeys = ["pinProjects", "pinAgents", "pinGlobal"] as const;
+export interface KnowledgePinFilters {
+  pinProjects?: string;
+  pinAgents?: string;
+  pinGlobal?: "yes";
+}
+export function validKnowledgePinFilters(value: Record<string, unknown>): boolean {
+  const validIds = (ids: unknown) => ids === undefined || (typeof ids === "string" && scopeIds(ids.split(",")));
+  return (
+    validIds(value.pinProjects) &&
+    validIds(value.pinAgents) &&
+    (value.pinGlobal === undefined || value.pinGlobal === "yes")
+  );
+}
+export interface KnowledgeListInput extends KnowledgePinFilters {
   scope?: KnowledgePinSource;
   scopeId?: string;
   query?: string;

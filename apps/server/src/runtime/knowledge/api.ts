@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { knowledgePathLimit, type KnowledgeListInput } from "@cwb/runtime-core";
+import { knowledgePinFilterKeys, knowledgePathLimit, type KnowledgeListInput } from "@cwb/runtime-core";
 import { KnowledgePathOccupied } from "../knowledge-files.js";
 import type { RuntimeService } from "../service.js";
 
@@ -29,6 +29,9 @@ export function registerKnowledgeApi(app: FastifyInstance, service: RuntimeServi
             query: { type: "string", maxLength: 200 },
             folder: { type: "string", maxLength: knowledgePathLimit },
             scope: { type: "string", enum: ["global", "project", "agent"] },
+            pinProjects: { type: "string" },
+            pinAgents: { type: "string" },
+            pinGlobal: { type: "string", const: "yes" },
             scopeId: { type: "string", pattern: "^[A-Za-z0-9_-]{1,100}$" },
             conversationId: { type: "string", maxLength: 100 },
             offset: { type: "integer", minimum: 0 },
@@ -47,6 +50,11 @@ export function registerKnowledgeApi(app: FastifyInstance, service: RuntimeServi
         request.query.conversationId,
         request.query.scope,
         request.query.scopeId,
+        Object.fromEntries(
+          knowledgePinFilterKeys.flatMap((key) =>
+            request.query[key] !== undefined ? [[key, request.query[key]]] : [],
+          ),
+        ),
       ),
   );
   app.post("/knowledge/pins", async (request) => service.knowledge.pin(request.body));

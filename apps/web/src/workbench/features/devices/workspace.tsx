@@ -6,7 +6,7 @@ import { RemoteConversationDock } from "./dock";
 import type { RemotePaneSource } from "./pane-source";
 import { useId, useMemo, useState } from "react";
 import { Input } from "../../components/ui/input";
-import { NavigationFilterDialog } from "../../navigation/filter-dialog";
+import { NavigationFilterBar } from "../../navigation/filter-bar";
 import { NavigationFilterSummary } from "../../navigation/filter-summary";
 import { errorMessage } from "../../client";
 import { Button } from "../../components/ui/button";
@@ -190,11 +190,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           value={navigation.filters.search}
           onChange={(event) => navigation.updateFilters({ search: event.target.value })}
         />
-        <NavigationFilterDialog
+        <NavigationFilterBar
           key={navigationScope}
           active={visible}
           scope="conversations"
-          id={workspaceId}
           {...navigation}
           agents={snapshot.agents}
           projects={snapshot.projects ?? []}
@@ -562,6 +561,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         }}
       />
       <RemoteKnowledge
+        preparePresentation={preparePresentation}
         key={target.instanceId}
         documentId={knowledgeDocumentId}
         devices={client}

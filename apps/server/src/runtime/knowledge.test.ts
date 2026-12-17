@@ -107,6 +107,49 @@ describe("device-global knowledge", () => {
     expect((await post("/knowledge/documents", { id: first.toUpperCase(), text: "bad case" })).statusCode).toBe(400);
     expect((await get("/knowledge/documents?limit=101")).statusCode).toBe(400);
   });
+  it("applies pin unions and cross-dimension intersections before search pagination", async () => {
+    const { post, get, root, service, directory } = await setup();
+    for (const id of ["p1", "p2"])
+      await service.projects.create({ id, requestId: `new-${id}`, name: id, cwd: directory });
+    for (const id of ["a", "b", "c"]) service.createAgent({ id, engine: "codex" });
+    await mkdir(root, { recursive: true });
+    const tag = async (id: string, projectIds: string[], agentIds: string[], global: boolean) => {
+      await writeFile(
+        join(root, `${id}.md`),
+        `# ${id}
+Synthetic Needle
+`,
+      );
+      const response = await post("/knowledge/pins", { id, projectIds, agentIds, global, expectedRevision: 0 });
+      expect(response.statusCode, response.body).toBe(200);
+    };
+    for (let n = 0; n < 22; n++)
+      await tag(`doc-${String(n).padStart(2, "0")}`, n % 2 ? ["p1"] : ["p2"], n % 2 ? ["a"] : ["b"], true);
+    await tag("excluded-by-agent", ["p1"], ["c"], true);
+    await tag("excluded-by-global", ["p2"], ["b"], false);
+    await tag("excluded-by-project", [], ["b"], true);
+    const filter = new URLSearchParams({
+      pinProjects: "p1,p2",
+      pinAgents: "a,b",
+      pinGlobal: "yes",
+      query: "NEEDLE",
+      limit: "20",
+    });
+    const first = await get(`/knowledge/documents?${filter}`);
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.json()).toMatchObject({
+      matched: 22,
+      hasMore: true,
+      pinFilters: { pinProjects: "p1,p2", pinAgents: "a,b", pinGlobal: "yes" },
+    });
+    filter.set("offset", "20");
+    const next = (await get(`/knowledge/documents?${filter}`)).json();
+    expect(next).toMatchObject({ matched: 22, hasMore: false });
+    expect(next.documents.map(({ id }: { id: string }) => id)).toEqual(["doc-20", "doc-21"]);
+    expect((await get("/knowledge/documents?pinAgents=other")).statusCode).toBe(400);
+    expect((await get("/knowledge/documents?pinProjects=p1,p1")).statusCode).toBe(400);
+    expect((await get("/knowledge/documents?pinGlobal=yes&scope=agent&scopeId=a")).statusCode).toBe(400);
+  });
   it("lists every real folder independently of pagination and opens Unicode paths without following links", async () => {
     const { post, get, root, directory } = await setup();
     const folder = "运行 手册/版本.二";

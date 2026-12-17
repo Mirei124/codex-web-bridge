@@ -14,6 +14,7 @@ export function RemoteKnowledge({
   deviceLabel,
   onClose,
   referenceTargets,
+  preparePresentation,
 }: {
   documentId?: string;
   devices: DevicesClient;
@@ -25,6 +26,7 @@ export function RemoteKnowledge({
   deviceLabel: string;
   onClose(): void;
   referenceTargets?: KnowledgeReferenceTargets;
+  preparePresentation?: () => Promise<() => void>;
 }) {
   const adapter = useMemo(
     () => new RemoteKnowledgeAdapter(devices, workspace.target),
@@ -43,6 +45,7 @@ export function RemoteKnowledge({
         ready={ready}
         headingLevel={2}
         referenceTargets={referenceTargets}
+        preparePresentation={preparePresentation}
         deviceLabel={deviceLabel}
         pinTargets={{ projects: workspace.snapshot.projects ?? [], agents: workspace.snapshot.agents }}
         onServiceCheck={() => {}}

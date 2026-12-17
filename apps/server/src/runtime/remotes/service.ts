@@ -34,6 +34,7 @@ import {
   isMcpResourceDetails,
   isKnowledgeDocumentId,
   knowledgeDocumentRoute,
+  knowledgePinFilterKeys,
   type KnowledgeListInput,
 } from "@cwb/runtime-core";
 import { cronActions, cronActionResult, remoteCronReaders } from "./cron-actions.js";
@@ -1426,6 +1427,8 @@ export class RemoteHostService {
       `/knowledge/documents?${params}`,
       (value) => {
         const listing = knowledgeReply(value);
+        if (knowledgePinFilterKeys.some((key) => query[key] !== listing.pinFilters?.[key]))
+          throw new RemoteError("Worker 未确认知识库多选筛选，请检查设备版本。", 502);
         if (query.conversationId && listing.documents.some((document) => !document.sources?.length))
           throw new RemoteError("Worker 未返回会话知识库范围，请检查设备版本。", 502);
         if (query.scope && listing.documents.some(({ sources }) => sources?.length !== 1 || sources[0] !== query.scope))

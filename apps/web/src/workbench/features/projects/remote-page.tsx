@@ -2,7 +2,7 @@ import { BackButton } from "../../components/back-button";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Conversation, RemoteDirectorySelection } from "@cwb/runtime-core";
 import { Input } from "../../components/ui/input";
-import { NavigationFilterDialog } from "../../navigation/filter-dialog";
+import { NavigationFilterBar } from "../../navigation/filter-bar";
 import { NavigationFilterSummary } from "../../navigation/filter-summary";
 import { deriveNavigationLists } from "../../navigation/filters";
 import { useNavigationFilters } from "../../navigation/use-filters";
@@ -198,11 +198,10 @@ export function RemoteProjects({
               value={navigation.filters.search}
               onChange={(event) => navigation.updateFilters({ search: event.target.value })}
             />
-            <NavigationFilterDialog
+            <NavigationFilterBar
               key={navigationScope}
               active={active}
               scope="projects"
-              id={`${prefix}-projects`}
               {...navigation}
               agents={[]}
               projects={state.projects}

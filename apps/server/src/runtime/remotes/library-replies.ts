@@ -1,3 +1,4 @@
+import { knowledgePinFilterKeys, validKnowledgePinFilters, type KnowledgePinFilters } from "@cwb/runtime-core";
 import type { KnowledgeHistoryRequest, KnowledgeHistoryResult, KnowledgeVersionInfo } from "@cwb/runtime-core";
 import { createHash } from "node:crypto";
 import type {
@@ -120,9 +121,17 @@ export function documentReply(value: unknown, documentId: string): KnowledgeDocu
 }
 export function knowledgeReply(value: unknown): KnowledgeList {
   const v = obj(value);
+  const filters = v.pinFilters === undefined ? undefined : obj(v.pinFilters);
+  if (
+    filters &&
+    (Object.keys(filters).some((key) => !knowledgePinFilterKeys.some((known) => known === key)) ||
+      !validKnowledgePinFilters(filters))
+  )
+    fail();
   if (typeof v.hasMore !== "boolean" || num(v.limit, 1) > 100 || num(v.matched) > num(v.total)) fail();
   return {
     root: text(v.root),
+    ...(filters ? { pinFilters: filters as KnowledgePinFilters } : {}),
     ...(v.folders === undefined
       ? {}
       : { folders: list(v.folders, (folder) => (isKnowledgeFolder(folder) && folder ? folder : fail())) }),

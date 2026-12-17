@@ -10,6 +10,7 @@ import {
   agentSetupBodyLimit,
   isMarkConversationRead,
   knowledgePathLimit,
+  knowledgePinFilterKeys,
   type KnowledgeListInput,
   validAgentSetupInput,
   validEngineDiagnosticCommand,
@@ -533,7 +534,18 @@ export function registerRemoteApi(
       preValidation: async (request) => {
         if (
           Object.keys(request.query).some(
-            (k) => !["instanceId", "query", "offset", "limit", "folder", "conversationId"].includes(k),
+            (k) =>
+              ![
+                "instanceId",
+                "query",
+                "offset",
+                "limit",
+                "folder",
+                "conversationId",
+                "scope",
+                "scopeId",
+                ...knowledgePinFilterKeys,
+              ].includes(k),
           )
         )
           throw new RemoteError("不支持的查询字段。", 400);
@@ -547,6 +559,9 @@ export function registerRemoteApi(
             query: { type: "string", maxLength: 200 },
             folder: { type: "string", maxLength: knowledgePathLimit },
             scope: { type: "string", enum: ["global", "project", "agent"] },
+            pinProjects: { type: "string" },
+            pinAgents: { type: "string" },
+            pinGlobal: { type: "string", const: "yes" },
             scopeId: { type: "string", pattern: "^[A-Za-z0-9_-]{1,100}$" },
             conversationId: resourceId,
             offset: { type: "integer", minimum: 0 },

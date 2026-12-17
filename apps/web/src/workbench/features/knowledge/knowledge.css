@@ -88,24 +88,6 @@
   margin-inline-start: 0.5rem;
 }
 
-.knowledge-scope-filter {
-  display: grid;
-  gap: 3px;
-  border-block-end: 1px solid var(--border);
-  margin-block: 10px 16px;
-  padding-block-end: 12px;
-  justify-items: start;
-}
-
-.knowledge-scope-filter summary {
-  cursor: pointer;
-  padding-inline: 10px;
-}
-
-.knowledge-scope-filter ul {
-  margin: 2px 0 4px 10px;
-}
-
 .knowledge-editor-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -156,11 +138,73 @@
 .knowledge-library .panel-header {
   padding: 2px 0 6px;
 }
-.knowledge-library-actions {
+@container management (min-width: 621px) {
+  .knowledge-layout {
+    grid-template-columns: minmax(155px, 230px) minmax(0, 1fr);
+  }
+}
+.knowledge-layout .knowledge-library {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  overflow: hidden;
+  padding-block: 0;
+}
+.knowledge-layout .knowledge-library[hidden] {
+  display: none;
+}
+.knowledge-library-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 8px;
+}
+.knowledge-filter-section {
+  border-block-end: 1px solid var(--border);
+  margin: 6px 0 12px;
+  padding-block-end: 8px;
+}
+.knowledge-trash-footer {
+  border-block-start: 1px solid var(--border);
+  padding-block: 5px;
+}
+.knowledge-root-row,
+.knowledge-folder-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 3px;
+}
+.knowledge-root-row {
+  justify-content: space-between;
+}
+.knowledge-root-row > button:first-child,
+.knowledge-folder-row > button:not(.knowledge-folder-toggle) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.knowledge-folders ul {
+  margin-inline-start: 7px;
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 7px;
+}
+.knowledge-folder-toggle {
+  flex: none;
+  width: 20px;
+  height: 22px;
+}
+.knowledge-document-link strong > svg,
+.knowledge-folder-row > button svg,
+.knowledge-root-row > button svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.knowledge-document-link strong {
+  display: flex;
+  align-items: center;
   gap: 5px;
-  padding-block: 7px;
 }
 .knowledge-document-pane > .management-body {
   padding-block: 8px;

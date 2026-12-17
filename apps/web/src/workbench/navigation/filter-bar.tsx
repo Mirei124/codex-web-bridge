@@ -1,0 +1,85 @@
+import type { Agent, Project } from "@cwb/runtime-core";
+import { MultiFilterBar, type FilterDimension } from "../components/multi-filter-bar";
+import { groupNavigationProjects, projectFilterKey, projectGroupKey, type NavigationFilters } from "./filters";
+
+export function NavigationFilterBar({
+  active = true,
+  compact,
+  scope = "all",
+  filters,
+  updateFilters,
+  resetFilters,
+  agents,
+  projects,
+  preparePresentation,
+  children,
+}: {
+  active?: boolean;
+  compact?: boolean;
+  scope?: "all" | "conversations" | "projects";
+  filters: NavigationFilters;
+  updateFilters(patch: Partial<NavigationFilters>): void;
+  resetFilters(): void;
+  agents: readonly Agent[];
+  projects: readonly Project[];
+  preparePresentation(): Promise<() => void>;
+  children?: React.ReactNode;
+}) {
+  if (!active) return children ?? null;
+  const dimensions: FilterDimension[] = [];
+  if (scope !== "projects") {
+    dimensions.push(
+      {
+        label: "会话 Agent",
+        shortLabel: "Agent",
+        selected: filters.agentIds,
+        options: agents.map(({ id, name }) => ({ value: id, label: name ?? id })),
+        onChange: (agentIds) => updateFilters({ agentIds }),
+      },
+      {
+        label: "会话所属项目",
+        shortLabel: "项目",
+        selected: filters.projectIds,
+        options: [
+          { value: projectFilterKey(undefined), label: "无项目" },
+          ...projects.map(({ id, name }) => ({ value: projectFilterKey(id), label: name })),
+        ],
+        onChange: (projectIds) => updateFilters({ projectIds }),
+      },
+    );
+  }
+  if (scope !== "conversations") {
+    dimensions.push(
+      {
+        label: "项目分组",
+        shortLabel: "分组",
+        selected: filters.projectGroups,
+        options: groupNavigationProjects(projects).map(({ name }) => ({
+          value: projectGroupKey(name),
+          label: name ?? "无分组标签",
+        })),
+        onChange: (projectGroups) => updateFilters({ projectGroups }),
+      },
+      {
+        label: "项目状态",
+        shortLabel: "状态",
+        selected: filters.projectStatuses,
+        options: [
+          { value: "active", label: "未归档项目" },
+          { value: "archived", label: "已归档项目" },
+        ],
+        onChange: (projectStatuses) => updateFilters({ projectStatuses }),
+      },
+    );
+  }
+  return (
+    <MultiFilterBar
+      dimensions={dimensions}
+      clear={resetFilters}
+      compact={compact}
+      preparePresentation={preparePresentation}
+    >
+      {children}
+    </MultiFilterBar>
+  );
+}

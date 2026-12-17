@@ -1,4 +1,4 @@
-import { knowledgeDocumentRoute } from "@cwb/runtime-core";
+import { knowledgeDocumentRoute, knowledgePinFilterKeys } from "@cwb/runtime-core";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { ConversationOptionsApiClient } from "./conversation-options-api-client.js";
 
@@ -7,7 +7,16 @@ export abstract class KnowledgeApiClient extends ConversationOptionsApiClient {
     input: Parameters<DesktopBridge["remoteKnowledgeList"]>[0],
   ): ReturnType<DesktopBridge["remoteKnowledgeList"]> {
     const query = new URLSearchParams({ instanceId: input.instanceId });
-    for (const key of ["query", "offset", "limit", "folder", "conversationId", "scope", "scopeId"] as const)
+    for (const key of [
+      "query",
+      "offset",
+      "limit",
+      "folder",
+      "conversationId",
+      "scope",
+      "scopeId",
+      ...knowledgePinFilterKeys,
+    ] as const)
       if (input[key] !== undefined) query.set(key, String(input[key]));
     return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/knowledge/documents?${query}`);
   }
@@ -56,6 +65,7 @@ export abstract class KnowledgeApiClient extends ConversationOptionsApiClient {
   }
   knowledgeList(input: Parameters<DesktopBridge["knowledgeList"]>[0] = {}): ReturnType<DesktopBridge["knowledgeList"]> {
     const query = new URLSearchParams();
+    for (const key of knowledgePinFilterKeys) if (input?.[key] !== undefined) query.set(key, input[key]);
     if (input?.scope !== undefined) query.set("scope", input.scope);
     if (input?.scopeId !== undefined) query.set("scopeId", input.scopeId);
     if (input?.folder !== undefined) query.set("folder", input.folder);

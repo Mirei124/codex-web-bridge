@@ -61,10 +61,8 @@
   display: none;
 }
 
-.workbench-search-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.navigation-search:has(.multi-filter-fields:not([hidden])) .navigation-filter-summary {
+  display: none;
 }
 .workbench-search-trigger {
   flex: 1;

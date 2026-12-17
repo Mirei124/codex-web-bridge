@@ -153,10 +153,11 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
   fireEvent.click(screen.getByRole("button", { name: "归档项目" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "恢复项目" })).toBeInTheDocument());
   expect(screen.queryByRole("button", { name: p.name })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
-  fireEvent.change(await screen.findByLabelText("项目状态"), { target: { value: "all" } });
-  fireEvent.click(screen.getByRole("button", { name: "完成" }));
   fireEvent.click(screen.getByRole("button", { name: "项目" }));
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  fireEvent.keyDown(await screen.findByRole("button", { name: "项目状态" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "已归档项目" }));
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
   await waitFor(() => expect(screen.getByRole("button", { name: /One Project.*已归档/ })).toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "恢复项目" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "归档项目" })).toBeInTheDocument());

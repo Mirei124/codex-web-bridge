@@ -1,3 +1,6 @@
+import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Plus, Trash2 } from "lucide-react";
+import { MultiFilterBar, type FilterDimension } from "../components/multi-filter-bar";
+import { IconButton } from "../components/ui/icon-button";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/management";
 import { PanelHeader } from "../components/panel";
 import { OpenTabMenu } from "../components/open-tab-menu";
@@ -29,12 +32,14 @@ export function KnowledgePage({
   referenceTargets,
   onOpenDocument,
   onDocumentTitle,
+  preparePresentation,
 }: {
   deviceLabel?: string;
   pinTargets?: KnowledgePinTargets;
   referenceTargets?: KnowledgeReferenceTargets;
   onOpenDocument?(id: string): void;
   onDocumentTitle?(title: string, entity?: string): void;
+  preparePresentation?: () => Promise<() => void>;
   headingLevel?: 1 | 2;
   client: KnowledgeClient;
   ready: boolean;
@@ -70,239 +75,238 @@ export function KnowledgePage({
   const pendingDrafts = [...state.drafts.values()].filter(
     (item) =>
       !state.query &&
-      !state.scope &&
+      !state.pinFilters &&
       knowledgeFolder(item.id) === state.folder &&
       !item.base &&
       !state.listing?.documents.some((document) => document.id === item.id),
   );
+  const dimensions: FilterDimension[] = [
+    {
+      label: "全局固定",
+      shortLabel: "全局",
+      options: [{ value: "yes", label: "已固定到全局" }],
+      selected: state.pinFilters?.pinGlobal ? ["yes"] : [],
+      onChange: (values) => client.filterPins({ ...state.pinFilters, pinGlobal: values.length ? "yes" : undefined }),
+    },
+    ...(pinTargets
+      ? (["projects", "agents"] as const).map((type): FilterDimension => {
+          const key = type === "projects" ? "pinProjects" : "pinAgents";
+          return {
+            label: type === "projects" ? "项目" : "Agent",
+            options: pinTargets[type].map(({ id, name }) => ({ value: id, label: name ?? id })),
+            selected: state.pinFilters?.[key]?.split(",") ?? [],
+            onChange: (values) =>
+              client.filterPins({ ...state.pinFilters, [key]: values.length ? values.join(",") : undefined }),
+          };
+        })
+      : []),
+  ];
   return (
     <section className={`knowledge-page management-container${expanded ? " knowledge-page-expanded" : ""}`}>
       <ManagementLayout className="knowledge-layout">
         <ManagementNavigation className="knowledge-library" aria-label="知识库文档列表" hidden={expanded}>
-          <PanelHeader>
-            <Heading>{deviceLabel ? `${deviceLabel}的知识库` : "知识库"}</Heading>
-            <p className="field-hint">{deviceLabel ? "此设备独立保存" : "当前执行设备的全局知识库"}</p>
-          </PanelHeader>
-          <div className="knowledge-library-actions">
+          <div className="knowledge-library-scroll">
+            <PanelHeader>
+              <Heading>{deviceLabel ? `${deviceLabel}的知识库` : "知识库"}</Heading>
+              <p className="field-hint">{deviceLabel ? "此设备独立保存" : "当前执行设备的全局知识库"}</p>
+            </PanelHeader>
+            <div role="search" aria-label="搜索知识库">
+              <form
+                className="knowledge-search"
+                aria-label="搜索知识库"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  client.search();
+                }}
+              >
+                <Label htmlFor={queryId}>关键词</Label>
+                <Input
+                  type="search"
+                  id={queryId}
+                  name="query"
+                  maxLength={200}
+                  value={state.searchDraft}
+                  onChange={(event) => client.setSearchDraft(event.target.value)}
+                  placeholder="搜索标题和正文"
+                />
+                <Button type="submit" variant="outline" size="sm" disabled={!ready}>
+                  搜索
+                </Button>
+                {state.query && (
+                  <Button
+                    type="button"
+                    className="knowledge-clear-search"
+                    variant="ghost"
+
+                    size="sm"
+                    onClick={() => client.clearSearch()}
+                  >
+                    清除搜索
+                  </Button>
+                )}
+              </form>
+            </div>
+            <div className="knowledge-filter-section">
+              <MultiFilterBar
+                label="筛选知识库"
+                clearInHeader
+                dimensions={dimensions}
+                clear={state.pinFilters ? () => client.filterPins() : undefined}
+                preparePresentation={preparePresentation}
+              />
+            </div>
+            <KnowledgeFolders
+              folders={!state.query && !state.pinFilters ? (state.listing?.folders ?? []) : []}
+              folder={state.query || state.pinFilters ? undefined : state.folder}
+              select={(folder) => {
+                showTrash(false);
+                client.openFolder(folder);
+              }}
+              onCreate={() => {
+                showTrash(false);
+                client.createDraft();
+              }}
+              ready={ready}
+            />
+            <div className="knowledge-list-heading">
+              <h2>
+                {state.query
+                  ? "搜索结果"
+                  : state.pinFilters
+                    ? "筛选结果"
+                    : state.folder
+                      ? state.folder.split("/").at(-1)
+                      : "文档"}
+              </h2>
+              <Button
+                type="button"
+                variant="ghost"
+
+                size="sm"
+                disabled={!ready}
+                onClick={() => void client.refresh()}
+              >
+                重新读取
+              </Button>
+            </div>
+            <p role="status" className="field-hint">
+              {state.loadingList
+                ? "正在读取文档…"
+                : state.listing
+                  ? `${state.listing.matched} 篇匹配，共 ${state.listing.total} 篇可读文档`
+                  : ready
+                    ? "准备读取知识库"
+                    : "连接服务后可读取知识库"}
+            </p>
+            {state.error && (
+              <p role="alert" className="form-error">
+                {state.error}
+              </p>
+            )}
+            <ul className="knowledge-documents">
+              {pendingDrafts.map((item) => (
+                <li key={item.id}>
+                  <Button
+                    type="button"
+                    variant={state.selectedId === item.id ? "secondary" : "ghost"}
+                    onClick={() => {
+                      showTrash(false);
+                      client.select(item.id);
+                    }}
+                  >
+                    {item.text.trim().split("\n")[0].replace(/^#\s+/, "").slice(0, 60) || "新文档"} · 未创建
+                  </Button>
+                </li>
+              ))}
+              {state.listing?.documents.map((document) => {
+                const cached = state.drafts.get(document.id),
+                  dirty = cached?.base && cached.text !== cached.base.text;
+                const row = (
+                  <button
+                    type="button"
+                    className={`knowledge-document-link ${state.selectedId === document.id ? "selected" : ""}`}
+                    onClick={() => {
+                      showTrash(false);
+                      client.select(document.id, state.query || undefined);
+                    }}
+                  >
+                    <strong>
+                      <FileText aria-hidden />
+                      {document.title}
+                    </strong>
+                    {dirty && <span className="knowledge-unsaved">未保存</span>}
+                    {(state.query || (state.pinFilters && knowledgeFolder(document.id))) && (
+                      <span className="knowledge-result-path" title={`${document.id}.md`}>
+                        {state.query ? `${document.id}.md` : knowledgeFolder(document.id)}
+                      </span>
+                    )}
+                    <span>{document.excerpt || "空白文档"}</span>
+                  </button>
+                );
+                return (
+                  <li key={document.id}>
+                    {onOpenDocument ? <OpenTabMenu open={() => onOpenDocument(document.id)}>{row}</OpenTabMenu> : row}
+                  </li>
+                );
+              })}
+            </ul>
+            {state.listing?.matched === 0 && !state.loadingList && (
+              <p className="field-hint">
+                {state.query || state.pinFilters ? "没有匹配的文档。" : "还没有可读文档，可以新建一篇。"}
+              </p>
+            )}
+            {state.listing && (state.offset > 0 || state.listing.hasMore) && (
+              <div className="knowledge-pagination">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+
+                  disabled={!ready || state.offset === 0 || state.loadingList}
+                  onClick={() => client.page(state.offset - 20)}
+                >
+                  上一页
+                </Button>
+                <span>{Math.floor(state.offset / 20) + 1}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+
+                  disabled={!ready || !state.listing.hasMore || state.loadingList}
+                  onClick={() => client.page(state.offset + 20)}
+                >
+                  下一页
+                </Button>
+              </div>
+            )}
+            {!!state.listing?.diagnostics.length && (
+              <details className="knowledge-diagnostics">
+                <summary>{state.listing.diagnostics.length} 项文件诊断</summary>
+                <p className="field-hint">不可读文档不参与搜索，其他文档仍可使用。</p>
+                <ul>
+                  {state.listing.diagnostics.map((item, index) => (
+                    <li key={`${item.name}-${index}`}>
+                      <strong>{item.name}</strong>
+                      <p>{item.error}</p>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+          <div className="knowledge-trash-footer">
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="ghost"
               disabled={!ready}
               onClick={() => showTrash(!trash)}
               aria-expanded={trash}
             >
-              回收站
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={!ready}
-              onClick={() => {
-                showTrash(false);
-                client.createDraft();
-              }}
-            >
-              新建文档
+              <Trash2 aria-hidden /> 回收站
             </Button>
           </div>
-          <div role="search" aria-label="搜索知识库">
-            <form
-              className="knowledge-search"
-              aria-label="搜索知识库"
-              onSubmit={(event) => {
-                event.preventDefault();
-                client.search();
-              }}
-            >
-              <Label htmlFor={queryId}>关键词</Label>
-              <Input
-                type="search"
-                id={queryId}
-                name="query"
-                maxLength={200}
-                value={state.searchDraft}
-                onChange={(event) => client.setSearchDraft(event.target.value)}
-                placeholder="搜索标题和正文"
-              />
-              <Button type="submit" variant="outline" size="sm" disabled={!ready}>
-                搜索
-              </Button>
-              {state.query && (
-                <Button
-                  type="button"
-                  className="knowledge-clear-search"
-                  variant="ghost"
-
-                  size="sm"
-                  onClick={() => client.clearSearch()}
-                >
-                  清除搜索
-                </Button>
-              )}
-            </form>
-          </div>
-          <p className="field-hint">字面匹配标题和正文，忽略英文大小写。</p>
-          <nav className="knowledge-scope-filter" aria-label="知识库固定范围">
-            <Button
-              type="button"
-              size="sm"
-              variant={!state.scope ? "secondary" : "ghost"}
-              onClick={() => client.openScope()}
-            >
-              全部文档
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={state.scope?.scope === "global" ? "secondary" : "ghost"}
-              onClick={() => client.openScope({ scope: "global" })}
-            >
-              全局
-            </Button>
-            {pinTargets &&
-              (["project", "agent"] as const).map((scope) => (
-                <details key={scope}>
-                  <summary>{scope === "project" ? "项目" : "Agent"}</summary>
-                  <ul>
-                    {(scope === "project" ? pinTargets.projects : pinTargets.agents).map((value) => (
-                      <li key={value.id}>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={
-                            state.scope?.scope === scope && state.scope.scopeId === value.id ? "secondary" : "ghost"
-                          }
-                          onClick={() => client.openScope({ scope, scopeId: value.id })}
-                        >
-                          {value.name ?? value.id}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
-          </nav>
-          {!state.query && !state.scope && (
-            <KnowledgeFolders
-              folders={state.listing?.folders ?? []}
-              folder={state.folder}
-              select={(folder) => client.openFolder(folder)}
-            />
-          )}
-          <div className="knowledge-list-heading">
-            <h2>{state.query ? "搜索结果" : state.folder ? state.folder.split("/").at(-1) : "文档"}</h2>
-            <Button
-              type="button"
-              variant="ghost"
-
-              size="sm"
-              disabled={!ready}
-              onClick={() => void client.refresh()}
-            >
-              重新读取
-            </Button>
-          </div>
-          <p role="status" className="field-hint">
-            {state.loadingList
-              ? "正在读取文档…"
-              : state.listing
-                ? `${state.listing.matched} 篇匹配，共 ${state.listing.total} 篇可读文档`
-                : ready
-                  ? "准备读取知识库"
-                  : "连接服务后可读取知识库"}
-          </p>
-          {state.error && (
-            <p role="alert" className="form-error">
-              {state.error}
-            </p>
-          )}
-          <ul className="knowledge-documents">
-            {pendingDrafts.map((item) => (
-              <li key={item.id}>
-                <Button
-                  type="button"
-                  variant={state.selectedId === item.id ? "secondary" : "ghost"}
-                  onClick={() => {
-                    showTrash(false);
-                    client.select(item.id);
-                  }}
-                >
-                  {item.text.trim().split("\n")[0].replace(/^#\s+/, "").slice(0, 60) || "新文档"} · 未创建
-                </Button>
-              </li>
-            ))}
-            {state.listing?.documents.map((document) => {
-              const cached = state.drafts.get(document.id),
-                dirty = cached?.base && cached.text !== cached.base.text;
-              const row = (
-                <button
-                  type="button"
-                  className={`knowledge-document-link ${state.selectedId === document.id ? "selected" : ""}`}
-                  onClick={() => {
-                    showTrash(false);
-                    client.select(document.id, state.query || undefined);
-                  }}
-                >
-                  <strong>{document.title}</strong>
-                  {dirty && <span className="knowledge-unsaved">未保存</span>}
-                  {state.query && (
-                    <span className="knowledge-result-path" title={`${document.id}.md`}>
-                      {document.id}.md
-                    </span>
-                  )}
-                  <span>{document.excerpt || "空白文档"}</span>
-                </button>
-              );
-              return (
-                <li key={document.id}>
-                  {onOpenDocument ? <OpenTabMenu open={() => onOpenDocument(document.id)}>{row}</OpenTabMenu> : row}
-                </li>
-              );
-            })}
-          </ul>
-          {state.listing?.matched === 0 && !state.loadingList && (
-            <p className="field-hint">{state.query ? "没有匹配的文档。" : "还没有可读文档，可以新建一篇。"}</p>
-          )}
-          {state.listing && (state.offset > 0 || state.listing.hasMore) && (
-            <div className="knowledge-pagination">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-
-                disabled={!ready || state.offset === 0 || state.loadingList}
-                onClick={() => client.page(state.offset - 20)}
-              >
-                上一页
-              </Button>
-              <span>{Math.floor(state.offset / 20) + 1}</span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-
-                disabled={!ready || !state.listing.hasMore || state.loadingList}
-                onClick={() => client.page(state.offset + 20)}
-              >
-                下一页
-              </Button>
-            </div>
-          )}
-          {!!state.listing?.diagnostics.length && (
-            <details className="knowledge-diagnostics">
-              <summary>{state.listing.diagnostics.length} 项文件诊断</summary>
-              <p className="field-hint">不可读文档不参与搜索，其他文档仍可使用。</p>
-              <ul>
-                {state.listing.diagnostics.map((item, index) => (
-                  <li key={`${item.name}-${index}`}>
-                    <strong>{item.name}</strong>
-                    <p>{item.error}</p>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
         </ManagementNavigation>
         <ManagementContent className="knowledge-document-pane">
           {trash && !expanded && <KnowledgeHistoryPanel client={client} ready={ready} close={() => showTrash(false)} />}
@@ -346,11 +350,16 @@ function KnowledgeFolders({
   folders,
   folder,
   select,
+  onCreate,
+  ready,
 }: {
   folders: readonly string[];
-  folder: string;
+  folder?: string;
   select(folder: string): void;
+  onCreate(): void;
+  ready: boolean;
 }) {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const children = new Map<string, string[]>();
   for (const path of folders) {
     const parent = knowledgeFolder(path);
@@ -360,21 +369,52 @@ function KnowledgeFolders({
   }
   const tree = (parent: string) => (
     <ul>
-      {(children.get(parent) ?? []).map((path) => (
-        <li key={path}>
-          <button type="button" aria-current={path === folder ? "location" : undefined} onClick={() => select(path)}>
-            {path.split("/").at(-1)}
-          </button>
-          {children.has(path) && tree(path)}
-        </li>
-      ))}
+      {(children.get(parent) ?? []).map((path) => {
+        const name = path.split("/").at(-1);
+        const expanded = !collapsed.has(path);
+        return (
+          <li key={path}>
+            <div className="knowledge-folder-row">
+              {children.has(path) && (
+                <IconButton
+                  size="sm"
+                  className="knowledge-folder-toggle"
+                  icon={expanded ? <ChevronDown /> : <ChevronRight />}
+                  label={`${expanded ? "收起" : "展开"} ${name}`}
+                  aria-expanded={expanded}
+                  onClick={() =>
+                    setCollapsed((current) => {
+                      const next = new Set(current);
+                      if (next.has(path)) next.delete(path);
+                      else next.add(path);
+                      return next;
+                    })
+                  }
+                />
+              )}
+              <button
+                type="button"
+                aria-current={path === folder ? "location" : undefined}
+                onClick={() => select(path)}
+              >
+                {path === folder ? <FolderOpen aria-hidden /> : <Folder aria-hidden />}
+                {name}
+              </button>
+            </div>
+            {expanded && children.has(path) && tree(path)}
+          </li>
+        );
+      })}
     </ul>
   );
   return (
     <nav className="knowledge-folders" aria-label="知识库文件夹">
-      <button type="button" aria-current={!folder ? "location" : undefined} onClick={() => select("")}>
-        知识库根目录
-      </button>
+      <div className="knowledge-root-row">
+        <button type="button" aria-current={folder === "" ? "location" : undefined} onClick={() => select("")}>
+          <Folder aria-hidden /> 知识库根目录
+        </button>
+        <IconButton size="sm" icon={<Plus />} label="新建文档" disabled={!ready} onClick={onCreate} />
+      </div>
       {tree("")}
     </nav>
   );
@@ -702,5 +742,12 @@ export function ConnectedKnowledgePage({
   useEffect(() => {
     if (props.ready && documentId && client.getState().selectedId !== documentId) client.select(documentId);
   }, [client, documentId, props.ready]);
-  return <KnowledgePage key={JSON.stringify([instanceId, tabId])} {...props} client={client} />;
+  return (
+    <KnowledgePage
+      key={JSON.stringify([instanceId, tabId])}
+      preparePresentation={() => clients.browserClient.coverPresentation()}
+      {...props}
+      client={client}
+    />
+  );
 }

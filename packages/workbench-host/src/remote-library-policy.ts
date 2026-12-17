@@ -1,4 +1,4 @@
-import { isAgentProfileUpdate } from "@cwb/runtime-core";
+import { isAgentProfileUpdate, knowledgePinFilterKeys } from "@cwb/runtime-core";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 import {
   engineConfigurationId,
@@ -56,7 +56,16 @@ const extras: Record<Names, string[]> = {
   setRemoteAgentPaused: ["agentId", "paused"],
   updateRemoteAgentProfile: ["agentId", "profile"],
   setRemoteAgentArchived: ["agentId", "archived"],
-  remoteKnowledgeList: ["query", "offset", "limit", "folder", "conversationId", "scope", "scopeId"],
+  remoteKnowledgeList: [
+    "query",
+    "offset",
+    "limit",
+    "folder",
+    "conversationId",
+    "scope",
+    "scopeId",
+    ...knowledgePinFilterKeys,
+  ],
   remoteKnowledgeHistory: ["command"],
   mutateRemoteKnowledgeHistory: ["command"],
   remoteKnowledgeDocument: ["documentId"],
