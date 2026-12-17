@@ -1,3 +1,4 @@
+import "../components/message-composer.css";
 import { ArrowUp, FolderPlus, Paperclip, Square } from "lucide-react";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/panel";
@@ -436,7 +437,7 @@ export function ConversationView({
         </section>
       )}
       <form
-        className="composer"
+        className="composer message-composer-card"
         hidden={tab !== "messages"}
         aria-label={accessibleName ? `发送消息 · ${accessibleName}` : "发送消息"}
         onDragOver={(event) => {

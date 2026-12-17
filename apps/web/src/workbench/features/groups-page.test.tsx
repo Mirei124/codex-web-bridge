@@ -130,6 +130,7 @@ it("groups @ candidates by source and retains ordered paths without silently sel
   expect(within(refs).getAllByRole("listitem")).toHaveLength(2);
   fireEvent.click(screen.getByRole("checkbox", { name: "助手一 · 本机" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /remote-agent/ }));
+  expect(screen.getByText(/发送给 助手一/)).toBeVisible();
   fireEvent.change(screen.getByRole("textbox", { name: "群消息" }), { target: { value: "compare the references" } });
   f.bridge.postGroupMessage.mockRejectedValueOnce(new Error("lost receipt"));
   fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));

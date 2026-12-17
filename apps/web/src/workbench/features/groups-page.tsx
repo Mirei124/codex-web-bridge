@@ -1,3 +1,8 @@
+import "../components/message-composer.css";
+import { ManagementLayout, ManagementNavigation } from "../components/management";
+import { PanelHeader } from "../components/panel";
+import { IconButton } from "../components/ui/icon-button";
+import { RefreshCw, Users } from "lucide-react";
 import { PendingFocusContext } from "./pending/focus";
 import { OpenTabMenu } from "../components/open-tab-menu";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
@@ -7,7 +12,6 @@ import { AgentPauseNotice } from "./agent-pause";
 import { plainGroupMessage, type Group, type GroupMessage } from "@cwb/runtime-core";
 import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
-import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -213,35 +217,7 @@ function GroupsPageView({
     lastSeen.current[selected] = lastMessage;
   }, [active, selected, lastMessage]);
   return (
-    <section className="groups-page" hidden={!active} aria-label="群聊工作区">
-      <header className="workspace-header">
-        <div>
-          <h1>群聊</h1>
-          <p>主 Server 统一协调 · 成员独立会话 · 显式@或助理分派</p>
-        </div>
-        <div className="form-actions">
-          <Button
-            type="button"
-            variant="outline"
-
-            disabled={busy || !ready}
-            onClick={() => void act(reload)}
-          >
-            读取群聊状态
-          </Button>
-          <Button
-            type="button"
-            disabled={locked}
-            onClick={() => {
-              setCreating(true);
-              onSelect(undefined);
-              clearError();
-            }}
-          >
-            新建群聊
-          </Button>
-        </div>
-      </header>
+    <section className="groups-page management-container" hidden={!active} aria-label="群聊工作区">
       {(error || state.error) && (
         <p role="alert" className="form-error">
           {error ?? state.error}
@@ -252,8 +228,33 @@ function GroupsPageView({
           {notice}
         </p>
       )}
-      <div className="groups-layout">
-        <aside className="group-directory" aria-label="群列表">
+      <ManagementLayout className="groups-layout">
+        <ManagementNavigation className="group-directory" aria-label="群列表">
+          <PanelHeader
+            actions={
+              <IconButton
+                icon={<RefreshCw />}
+                label="读取群聊状态"
+                disabled={busy || !ready}
+                onClick={() => void act(reload)}
+              />
+            }
+          >
+            <h1>群聊</h1>
+          </PanelHeader>
+          <Button
+            className="group-create-action"
+            size="sm"
+            type="button"
+            disabled={locked}
+            onClick={() => {
+              setCreating(true);
+              onSelect(undefined);
+              clearError();
+            }}
+          >
+            新建群聊
+          </Button>
           {state.groups.length === 0 && <p className="muted">还没有群聊。可先建空群，再添加远端成员。</p>}
           <ul>
             {state.groups.map((value) => {
@@ -280,7 +281,7 @@ function GroupsPageView({
               );
             })}
           </ul>
-        </aside>
+        </ManagementNavigation>
         {creating ? (
           <form
             className="group-create"
@@ -423,21 +424,22 @@ function GroupsPageView({
         ) : group && current && messageDraft ? (
           <div className="group-workspace" data-management-open={managingGroup === group.id || undefined}>
             <section className="group-thread" aria-labelledby="group-title">
-              <header className="group-thread-header">
+              <PanelHeader
+                className="group-thread-header"
+                actions={
+                  <IconButton
+                    icon={<Users />}
+                    label="群成员与设置"
+                    aria-expanded={managingGroup === group.id}
+                    onClick={() => setManagingGroup(managingGroup === group.id ? undefined : group.id)}
+                  />
+                }
+              >
                 <h2 id="group-title">{group.name}</h2>
-                <Badge variant="outline">
-                  {members.length}位成员 · {group.mode === "assistant" ? "助理分派" : "仅@"}
-                </Badge>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-expanded={managingGroup === group.id}
-                  onClick={() => setManagingGroup(managingGroup === group.id ? undefined : group.id)}
-                >
-                  群成员与设置
-                </Button>
-              </header>
+                <span className="group-thread-meta">
+                  {members.length} 位成员 · {group.mode === "assistant" ? "助理分派" : "仅@"}
+                </span>
+              </PanelHeader>
               <ol
                 ref={list}
                 className="group-messages"
@@ -467,7 +469,7 @@ function GroupsPageView({
                   const cronHost =
                     cronDelivery && roster.find((member) => member.id === cronDelivery.memberId)?.remote?.hostId;
                   return (
-                    <li key={message.id} id={`group-message-${message.id}`} tabIndex={-1}>
+                    <li key={message.id} id={`group-message-${message.id}`} tabIndex={-1} data-author={message.author}>
                       <header>
                         <div>
                           {message.author === "user" ? (
@@ -709,7 +711,7 @@ function GroupsPageView({
                 </Button>
               )}
               <form
-                className="group-composer"
+                className="group-composer message-composer-card"
                 aria-label="发送群消息"
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -883,11 +885,19 @@ function GroupsPageView({
                 </fieldset>
                 <p id="group-send-hint" className="muted">
                   勾选或选择成员才是显式@。选择路径不改变收件人。
-                  {group.mode === "assistant"
-                    ? members.some((member) => member.id === group.assistantMemberId)
-                      ? `未勾选时交给群助理 ${memberName(members.find((member) => member.id === group.assistantMemberId))}；普通成员回复不会再次唤醒助理。`
-                      : "未勾选且没有可用群助理时，仅保存消息。"
-                    : "未勾选时只保存消息，不执行成员。"}{" "}
+                  {staleMentions.length > 0
+                    ? "请先移除已不可用的成员，再发送。"
+                    : messageDraft.mentions.length > 0
+                      ? "发送给 " +
+                        messageDraft.mentions
+                          .map((id) => memberName(members.find((member) => member.id === id)))
+                          .join("、") +
+                        "。"
+                      : group.mode === "assistant"
+                        ? members.some((member) => member.id === group.assistantMemberId)
+                          ? `未勾选时交给群助理 ${memberName(members.find((member) => member.id === group.assistantMemberId))}；普通成员回复不会再次唤醒助理。`
+                          : "未勾选且没有可用群助理时，仅保存消息。"
+                        : "未勾选时只保存消息，不执行成员。"}{" "}
                   Enter发送，Shift+Enter换行。
                   {group.rounds?.manualPaused ? "当前手动暂停，消息仍可保存，已入队继续。" : ""}
                 </p>
@@ -1273,7 +1283,7 @@ function GroupsPageView({
             <p>群由本机服务协调，每个成员保留独立上下文，和私聊共用原Agent队列。</p>
           </section>
         )}
-      </div>
+      </ManagementLayout>
     </section>
   );
 }

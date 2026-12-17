@@ -152,3 +152,29 @@
 .knowledge-document-info[open] > summary {
   margin-block-end: 8px;
 }
+
+.knowledge-library .panel-header {
+  padding: 2px 0 6px;
+}
+.knowledge-library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-block: 7px;
+}
+.knowledge-document-pane > .management-body {
+  padding-block: 8px;
+}
+.knowledge-document-pane .knowledge-editor {
+  padding: 8px 0 22px;
+}
+.knowledge-editor-header.panel-header {
+  padding-inline: 0;
+  gap: 5px 9px;
+}
+.knowledge-page-expanded .knowledge-document-pane > .management-body {
+  width: 100%;
+}
+.knowledge-page-expanded .knowledge-layout {
+  grid-template-rows: minmax(0, 1fr);
+}

@@ -25,6 +25,7 @@ it("preserves a device draft across panels and typing during its own save, with 
   };
   const view = render(<RemoteCron {...props} />);
   await screen.findByText("UTC");
+  fireEvent.click(screen.getByRole("button", { name: "新建计划" }));
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: "submitted" } });
   fireEvent.submit(screen.getByRole("form", { name: "新建计划" }));
   await waitFor(() => expect(bridge.createRemoteCronPlan).toHaveBeenCalledOnce());

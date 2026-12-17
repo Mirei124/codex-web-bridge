@@ -1,3 +1,5 @@
+import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/management";
+import { PanelHeader } from "../components/panel";
 import { OpenTabMenu } from "../components/open-tab-menu";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -74,31 +76,36 @@ export function KnowledgePage({
       !state.listing?.documents.some((document) => document.id === item.id),
   );
   return (
-    <section className={`knowledge-page${expanded ? " knowledge-page-expanded" : ""}`}>
-      <header className="workspace-header" hidden={expanded}>
-        <div>
-          <Heading>{deviceLabel ? `${deviceLabel}的知识库` : "知识库"}</Heading>
-          <p>{deviceLabel ? "此设备独立保存的Markdown文档，不自动同步。" : "当前执行设备的全局知识库"}</p>
-        </div>
-        <div className="knowledge-view-actions">
-          <Button
-            type="button"
-            variant="outline"
-
-            disabled={!ready}
-            onClick={() => showTrash(!trash)}
-            aria-expanded={trash}
-          >
-            回收站
-          </Button>
-          <Button type="button" disabled={!ready} onClick={() => client.createDraft()}>
-            新建文档
-          </Button>
-        </div>
-      </header>
-      {trash && !expanded && <KnowledgeHistoryPanel client={client} ready={ready} close={() => showTrash(false)} />}
-      <div className="knowledge-layout">
-        <aside className="knowledge-library" aria-label="知识库文档列表" hidden={expanded}>
+    <section className={`knowledge-page management-container${expanded ? " knowledge-page-expanded" : ""}`}>
+      <ManagementLayout className="knowledge-layout">
+        <ManagementNavigation className="knowledge-library" aria-label="知识库文档列表" hidden={expanded}>
+          <PanelHeader>
+            <Heading>{deviceLabel ? `${deviceLabel}的知识库` : "知识库"}</Heading>
+            <p className="field-hint">{deviceLabel ? "此设备独立保存" : "当前执行设备的全局知识库"}</p>
+          </PanelHeader>
+          <div className="knowledge-library-actions">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!ready}
+              onClick={() => showTrash(!trash)}
+              aria-expanded={trash}
+            >
+              回收站
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!ready}
+              onClick={() => {
+                showTrash(false);
+                client.createDraft();
+              }}
+            >
+              新建文档
+            </Button>
+          </div>
           <div role="search" aria-label="搜索知识库">
             <form
               className="knowledge-search"
@@ -216,7 +223,10 @@ export function KnowledgePage({
                 <Button
                   type="button"
                   variant={state.selectedId === item.id ? "secondary" : "ghost"}
-                  onClick={() => client.select(item.id)}
+                  onClick={() => {
+                    showTrash(false);
+                    client.select(item.id);
+                  }}
                 >
                   {item.text.trim().split("\n")[0].replace(/^#\s+/, "").slice(0, 60) || "新文档"} · 未创建
                 </Button>
@@ -230,6 +240,7 @@ export function KnowledgePage({
                   type="button"
                   className={`knowledge-document-link ${state.selectedId === document.id ? "selected" : ""}`}
                   onClick={() => {
+                    showTrash(false);
                     client.select(document.id, state.query || undefined);
                   }}
                 >
@@ -292,39 +303,42 @@ export function KnowledgePage({
               </ul>
             </details>
           )}
-        </aside>
-        <div className="knowledge-document-pane">
-          {state.documentError && (
-            <p role="alert" className="form-error">
-              {state.documentError}
-            </p>
-          )}
-          {state.loadingDocument && !draft ? (
-            <p role="status">正在读取内容…</p>
-          ) : draft ? (
-            <KnowledgeEditor
-              key={draft.id}
-              client={client}
-              pinTargets={pinTargets}
-              draft={draft}
-              expanded={expanded}
-              onExpand={(value) => expandDocument(value ? draft.id : undefined)}
-              ready={ready}
-              headingLevel={headingLevel === 1 ? 2 : 3}
-              loading={state.loadingDocument}
-              match={state.match?.id === draft.id ? state.match : undefined}
-              referenceTargets={ready ? referenceTargets : undefined}
-              onServiceCheck={onServiceCheck}
-            />
-          ) : (
-            <div className="knowledge-empty">
-              <Subheading>选择一篇文档</Subheading>
-              <p>选择文档浏览，或新建 Markdown 文档开始记录。</p>
-              <p className="muted">不自动加入 Agent 上下文，也不自动同步。</p>
-            </div>
-          )}
-        </div>
-      </div>
+        </ManagementNavigation>
+        <ManagementContent className="knowledge-document-pane">
+          {trash && !expanded && <KnowledgeHistoryPanel client={client} ready={ready} close={() => showTrash(false)} />}
+          <div hidden={trash && !expanded}>
+            {state.documentError && (
+              <p role="alert" className="form-error">
+                {state.documentError}
+              </p>
+            )}
+            {state.loadingDocument && !draft ? (
+              <p role="status">正在读取内容…</p>
+            ) : draft ? (
+              <KnowledgeEditor
+                key={draft.id}
+                client={client}
+                pinTargets={pinTargets}
+                draft={draft}
+                expanded={expanded}
+                onExpand={(value) => expandDocument(value ? draft.id : undefined)}
+                ready={ready}
+                headingLevel={headingLevel === 1 ? 2 : 3}
+                loading={state.loadingDocument}
+                match={state.match?.id === draft.id ? state.match : undefined}
+                referenceTargets={ready ? referenceTargets : undefined}
+                onServiceCheck={onServiceCheck}
+              />
+            ) : (
+              <div className="knowledge-empty">
+                <Subheading>选择一篇文档</Subheading>
+                <p>选择文档浏览，或新建 Markdown 文档开始记录。</p>
+                <p className="muted">不自动加入 Agent 上下文，也不自动同步。</p>
+              </div>
+            )}
+          </div>
+        </ManagementContent>
+      </ManagementLayout>
     </section>
   );
 }
@@ -402,6 +416,11 @@ function KnowledgeEditor({
   const preview = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const text = draft.mode === "read" ? (draft.latest?.text ?? draft.base?.text ?? draft.text) : draft.text;
+  const title = draft.base?.title;
+  const firstHeading = /^#[ \t]+([^\r\n]+)/.exec(text);
+  // Retain the newline so search highlights and source line numbers keep their original offsets.
+  const readingText =
+    draft.mode === "read" && title && firstHeading?.[1]?.trim() === title ? text.slice(firstHeading[0].length) : text;
   const offset = draft.mode === "read" && match ? firstKnowledgeMatch(text, match.query) : -1;
   const selectedLine = offset >= 0 ? text.slice(0, offset).split(/\r\n?|\n/).length - 1 : undefined;
   useEffect(() => {
@@ -422,55 +441,59 @@ function KnowledgeEditor({
         }
       }}
     >
-      <header className="knowledge-editor-header">
+      <PanelHeader
+        className="knowledge-editor-header"
+        actions={
+          <div className="segmented-control">
+            <Button
+              type="button"
+              variant={draft.mode === "read" ? "secondary" : "ghost"}
+              aria-pressed={draft.mode === "read"}
+              onClick={() => client.mode("read")}
+            >
+              浏览
+            </Button>
+            <Button
+              type="button"
+              variant={draft.mode === "preview" ? "secondary" : "ghost"}
+              aria-pressed={draft.mode === "preview"}
+              onClick={() => client.mode("preview")}
+            >
+              预览草稿
+            </Button>
+            <Button
+              type="button"
+              variant={draft.mode === "edit" ? "secondary" : "ghost"}
+              aria-pressed={draft.mode === "edit"}
+              onClick={() => client.mode("edit")}
+            >
+              编辑
+            </Button>
+            <Button
+              type="button"
+              variant={draft.mode === "split" ? "secondary" : "ghost"}
+              aria-pressed={draft.mode === "split"}
+              onClick={() => client.mode("split")}
+            >
+              左右分屏
+            </Button>
+            {(draft.mode !== "read" || expanded) && (
+              <Button type="button" variant="ghost" aria-pressed={expanded} onClick={() => onExpand(!expanded)}>
+                {expanded ? "退出全屏" : "全屏编辑"}
+              </Button>
+            )}
+          </div>
+        }
+      >
         <div>
           <Heading tabIndex={-1} ref={heading}>
-            {draft.base?.title ?? "新文档"}
+            {title ?? "新文档"}
           </Heading>
           <span className="field-hint">
             {draft.saving ? "正在保存…" : dirty ? (draft.base ? "有未保存的修改" : "尚未创建") : "已保存到当前设备"}
           </span>
         </div>
-        <div className="knowledge-view-actions">
-          <Button
-            type="button"
-            variant={draft.mode === "read" ? "secondary" : "ghost"}
-            aria-pressed={draft.mode === "read"}
-            onClick={() => client.mode("read")}
-          >
-            浏览
-          </Button>
-          <Button
-            type="button"
-            variant={draft.mode === "preview" ? "secondary" : "ghost"}
-            aria-pressed={draft.mode === "preview"}
-            onClick={() => client.mode("preview")}
-          >
-            预览草稿
-          </Button>
-          <Button
-            type="button"
-            variant={draft.mode === "edit" ? "secondary" : "ghost"}
-            aria-pressed={draft.mode === "edit"}
-            onClick={() => client.mode("edit")}
-          >
-            编辑
-          </Button>
-          <Button
-            type="button"
-            variant={draft.mode === "split" ? "secondary" : "ghost"}
-            aria-pressed={draft.mode === "split"}
-            onClick={() => client.mode("split")}
-          >
-            左右分屏
-          </Button>
-          {(draft.mode !== "read" || expanded) && (
-            <Button type="button" variant="ghost" aria-pressed={expanded} onClick={() => onExpand(!expanded)}>
-              {expanded ? "退出全屏" : "全屏编辑"}
-            </Button>
-          )}
-        </div>
-      </header>
+      </PanelHeader>
       {(draft.base || (pins && pinTargets)) && (
         <details className="knowledge-document-info">
           <summary>文档信息</summary>
@@ -590,7 +613,12 @@ function KnowledgeEditor({
       )}
       {!editing ? (
         <div ref={preview} className="knowledge-preview" role="region" aria-label="文档预览">
-          <MarkdownContent text={text} headingOffset={headingLevel - 1} links={false} selectedLine={selectedLine} />
+          <MarkdownContent
+            text={readingText}
+            headingOffset={headingLevel - 1}
+            links={false}
+            selectedLine={selectedLine}
+          />
         </div>
       ) : (
         <form

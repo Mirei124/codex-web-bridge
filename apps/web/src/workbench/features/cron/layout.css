@@ -1,35 +1,88 @@
-.cron-page .cron-layout {
-  grid-template-columns: minmax(200px, 1fr) minmax(290px, 460px);
-  gap: 14px;
-}
-.cron-plan-list {
-  display: grid;
-  gap: 3px;
-}
-.cron-plan-list button {
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(110px, 1fr) minmax(100px, 1fr);
-  gap: 4px 10px;
-  padding: 9px 10px;
-  text-align: start;
-  border: 1px solid transparent;
-  border-radius: 7px;
-}
-.cron-plan-list button:hover,
-.cron-plan-list button[aria-current="true"] {
-  background: var(--nav);
-  border-color: var(--border);
-}
-.cron-page .cron-editor {
+.cron-page {
+  height: 100%;
   min-width: 0;
-  padding: 12px;
+  overflow: auto;
+  container-type: inline-size;
 }
-.cron-page .cron-editor > .cron-plan {
-  margin-bottom: 14px;
+.cron-page > :is(p, .cron-confirm) {
+  margin: 7px 12px;
 }
-@media (max-width: 760px) {
-  .cron-page .cron-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.cron-layout {
+  border-block-start: 1px solid var(--border);
+}
+.cron-plans {
+  min-width: 0;
+}
+.cron-filter {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cron-filter input {
+  flex: 1 1 130px;
+  max-width: 260px;
+}
+.cron-filter select {
+  min-height: 34px;
+  max-width: 100%;
+  padding-inline: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+}
+.cron-table-scroll {
+  overflow: auto;
+}
+.cron-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: 12px;
+}
+.cron-table :is(th, td) {
+  padding: 6px 7px;
+  text-align: start;
+  border-block-end: 1px solid var(--border);
+  white-space: nowrap;
+}
+.cron-table th {
+  color: var(--muted-foreground);
+  font-weight: 550;
+  background: var(--nav);
+}
+.cron-table td:first-child {
+  min-width: 100px;
+}
+.cron-table td:first-child button {
+  text-align: start;
+  font-weight: 600;
+  white-space: normal;
+}
+.cron-table td:first-child button:hover {
+  text-decoration: underline;
+}
+.cron-table tr[data-selected] {
+  background: var(--subtle);
+}
+.cron-list-empty,
+.cron-plans > .empty-state,
+.cron-plans > .cron-plan {
+  padding: 10px 12px;
+}
+.cron-editor > :is(form, article) {
+  padding: 9px 12px;
+}
+.cron-editor > form .field {
+  margin-block: 10px;
+}
+.cron-editor > form .field > :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.cron-editor > .panel-header span {
+  color: var(--muted-foreground);
+  font-size: 12px;
 }

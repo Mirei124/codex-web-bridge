@@ -9,6 +9,12 @@ afterEach(cleanup);
 describe("device knowledge workbench", () => {
   it("opens without an Agent, creates a real document through the bridge and safely previews Markdown", async () => {
     const { bridge } = makeBridge();
+    bridge.createKnowledgeDocument.mockImplementation(async (input) => ({
+      ...input,
+      title: "新知识",
+      hash: "a".repeat(64),
+      path: `/data/knowledge/${input.id}.md`,
+    }));
     render(<Workbench bridge={bridge} />);
     fireEvent.click(await screen.findByRole("button", { name: "知识库" }));
     await screen.findByText("还没有可读文档，可以新建一篇。");
@@ -22,7 +28,8 @@ describe("device knowledge workbench", () => {
     await screen.findByText(/来源：/);
     fireEvent.click(screen.getByRole("button", { name: "浏览" }));
     const preview = screen.getByRole("region", { name: "文档预览" });
-    expect(within(preview).getByRole("heading", { level: 2, name: "新知识" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "新知识" })).toBeVisible();
+    expect(within(preview).queryByRole("heading", { name: "新知识" })).not.toBeInTheDocument();
     expect(preview.querySelector("script")).toBeNull();
     expect(preview.querySelector("a")).toBeNull();
     expect(screen.getByText("当前执行设备的全局知识库")).toBeVisible();
@@ -64,6 +71,11 @@ describe("device knowledge workbench", () => {
     fireEvent.click(screen.getByRole("button", { name: "搜索" }));
     fireEvent.click(await screen.findByText(`${id}.md`));
     await waitFor(() => expect(document.activeElement).toHaveTextContent("第一处 .* 命中"));
+    fireEvent.change(screen.getByLabelText("关键词"), { target: { value: "配置" } });
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+    await waitFor(() => expect(bridge.knowledgeList).toHaveBeenLastCalledWith({ query: "配置", offset: 0, limit: 20 }));
+    fireEvent.click(await screen.findByText(`${id}.md`));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "配置" })).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
     expect(await screen.findByRole("button", { name: "版本.二" })).toHaveAttribute("aria-current", "location");
     await waitFor(() =>
@@ -327,7 +339,8 @@ it("restores the selected version from the real primary knowledge entry with bod
       pins: false,
     }),
   );
-  expect(await within(screen.getByRole("region", { name: "文档预览" })).findByText("Older note")).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Older note" })).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "文档预览" })).queryByText("Older note")).not.toBeInTheDocument();
 });
 
 it("filters by device scope and keeps a single editable draft in live split and fullscreen", async () => {

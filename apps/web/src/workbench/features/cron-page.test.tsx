@@ -22,6 +22,8 @@ it("opens without an Agent and retains create fields across rejected submission"
     client = new CronClient(bridge);
   const view = render(<CronPage client={client} snapshot={emptySnapshot()} active ready onConversation={() => {}} />);
   await screen.findByText("Asia/Shanghai");
+  expect(screen.queryByRole("form", { name: "新建计划" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "新建计划" }));
   expect(screen.getByText("请先创建 Agent 和会话，再创建计划。")).toBeVisible();
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: "中文任务" } });
   fireEvent.change(screen.getByLabelText("发送消息"), { target: { value: "中文内容" } });
@@ -117,6 +119,7 @@ it("excludes all dedicated member/worker conversations from new cron targets", a
     };
   render(<CronPage client={client} snapshot={snapshot} active ready onConversation={() => {}} />);
   await screen.findByText("Asia/Shanghai");
+  fireEvent.click(screen.getByRole("button", { name: "新建计划" }));
   expect(screen.getByRole("option", { name: /普通私聊/ })).toBeInTheDocument();
   expect(screen.queryByRole("option", { name: /群专用/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("option", { name: /worker专用/ })).not.toBeInTheDocument();
@@ -135,6 +138,7 @@ it("associates every label and heading within its own mounted page, even for equ
     </>,
   );
   await waitFor(() => expect(screen.getAllByRole("heading", { name: plan.name })).toHaveLength(2));
+  for (const button of screen.getAllByRole("button", { name: "新建计划" })) fireEvent.click(button);
   const inputs = screen.getAllByLabelText("名称");
   expect(inputs[0]?.id).not.toBe(inputs[1]?.id);
   const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
@@ -170,6 +174,7 @@ it("submits a one-time reminder with device wall time and can manually run it wh
     />,
   );
   await screen.findByRole("heading", { name: paused.name });
+  fireEvent.click(screen.getByRole("button", { name: "新建计划" }));
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: once.name } });
   fireEvent.change(screen.getByLabelText("绑定会话"), { target: { value: "conversation" } });
   fireEvent.change(screen.getByLabelText("计划类型"), { target: { value: "once" } });
@@ -186,6 +191,7 @@ it("submits a one-time reminder with device wall time and can manually run it wh
     conversationId: "conversation",
     input: "检查进度",
   });
+  fireEvent.click(screen.getByRole("button", { name: paused.name }));
   const run = screen.getByRole("button", { name: "立即触发" });
   expect(run).toBeEnabled();
   fireEvent.click(run);
@@ -292,6 +298,7 @@ it("encodes common weekly schedules and keeps the raw expression available in ad
   const { bridge } = makeBridge();
   const client = new CronClient(bridge);
   render(<CronPage client={client} snapshot={emptySnapshot()} active ready onConversation={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "新建计划" }));
   expect(screen.getByLabelText("计划类型")).toHaveValue("daily");
   fireEvent.change(screen.getByLabelText("计划类型"), { target: { value: "advanced" } });
   expect(screen.getByLabelText("Cron 表达式")).toHaveValue("0 9 * * *");
@@ -308,4 +315,35 @@ it("encodes common weekly schedules and keeps the raw expression available in ad
   expect(client.draft.expression).toBe("35 8 * * 4");
   fireEvent.change(screen.getByLabelText("计划类型"), { target: { value: "advanced" } });
   expect(screen.getByLabelText("Cron 表达式")).toHaveValue("15 */2 9-17 * * MON-FRI");
+});
+
+it("filters the plan table and keeps the list state while opening and closing a detail", async () => {
+  const { bridge } = makeBridge();
+  const client = new CronClient(bridge);
+  const paused = { ...plan, id: "paused-plan", name: "周报提醒", enabled: false };
+  bridge.cronSnapshot.mockResolvedValue({
+    timezone: "Asia/Shanghai",
+    ready: true,
+    plans: [plan, paused],
+    runs: [],
+  });
+  render(<CronPage client={client} snapshot={emptySnapshot()} active ready onConversation={() => {}} />);
+  await screen.findByRole("table", { name: "计划列表" });
+  const query = screen.getByRole("searchbox", { name: "搜索计划" });
+  fireEvent.change(query, { target: { value: "提醒" } });
+  expect(screen.queryByRole("button", { name: "每日检查" })).not.toBeInTheDocument();
+  const status = screen.getByRole("combobox", { name: "计划状态" });
+  fireEvent.change(status, { target: { value: "enabled" } });
+  expect(screen.getByText("没有匹配的计划。")).toBeVisible();
+  fireEvent.change(status, { target: { value: "paused" } });
+  const row = screen.getByRole("button", { name: paused.name });
+  fireEvent.click(row);
+  expect(screen.getByRole("heading", { name: paused.name })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "关闭计划详情" }));
+  expect(screen.queryByRole("heading", { name: paused.name })).not.toBeInTheDocument();
+  expect(query).toHaveValue("提醒");
+  expect(status).toHaveValue("paused");
+  fireEvent.click(row);
+  expect(screen.getByRole("heading", { name: paused.name })).toBeVisible();
+  expect(bridge.editCronPlan).not.toHaveBeenCalled();
 });
