@@ -55,6 +55,7 @@ it("retains the editable draft on known rejection, preserves private URL/key on 
   bridge.updateEngineConfiguration.mockRejectedValueOnce(Object.assign(new Error("版本冲突"), { statusCode: 409 }));
   render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: /工作连接 model-a/ }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
   fireEvent.change(screen.getByLabelText("模型"), { target: { value: "model-b" } });
   fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
   await screen.findByText("版本冲突");
@@ -99,6 +100,7 @@ it("shows shared impact and independently edits a private copy for the selected 
   });
   render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: /工作连接 model-a/ }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
   expect(screen.getByRole("region", { name: "配置修改范围" })).toHaveTextContent("助理甲（a）");
   expect(screen.getByRole("region", { name: "配置修改范围" })).toHaveTextContent("助理乙（b）");
   expect(screen.getByRole("button", { name: "更新共享配置" })).toBeEnabled();
@@ -281,6 +283,7 @@ it("reimports ChatGPT auth using the picker, retries only the same confirmation 
   });
   render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: /工作连接/ }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
   expect(screen.getByLabelText("Responses 接口地址")).toHaveAttribute("readonly");
   expect(screen.getByLabelText("认证方式")).toBeDisabled();
   expect(screen.getByLabelText("认证方式")).toHaveValue("keep");
@@ -322,6 +325,7 @@ it("keeps ChatGPT auth when editing metadata and retains a stale draft while a n
   bridge.updateEngineConfiguration.mockResolvedValue({ ...profile, revision: 2, name: "edited" });
   render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: /工作连接/ }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
   fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "edited" } });
   fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
   await waitFor(() => expect(bridge.updateEngineConfiguration).toHaveBeenCalledOnce());

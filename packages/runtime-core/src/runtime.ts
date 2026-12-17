@@ -93,6 +93,15 @@ export class Runtime {
     return value;
   }
 
+  updateAgentProfile(agent: Agent): void {
+    const existing = this.agents.get(agent.id);
+    if (!existing) throw new Error("Unknown Agent");
+    this.agents.set(
+      agent.id,
+      Object.freeze({ ...existing, name: agent.name, avatar: agent.avatar, profileRevision: agent.profileRevision }),
+    );
+  }
+
   setAgentPaused(agentId: string, paused: boolean): void {
     const agent = this.agents.get(agentId);
     if (!agent) throw new Error("Unknown Agent");

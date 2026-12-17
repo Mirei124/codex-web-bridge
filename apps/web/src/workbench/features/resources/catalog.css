@@ -7,3 +7,8 @@
 .resource-catalog-heading > button {
   flex-shrink: 0;
 }
+
+.resources-layout .resource-catalog {
+  background: var(--nav);
+  padding: 12px;
+}

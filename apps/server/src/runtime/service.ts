@@ -1307,6 +1307,23 @@ export class RuntimeService {
     });
     return this.agentSetupReceipt(input.id);
   }
+  updateAgentProfile(id: string, profile: import("@cwb/runtime-core").AgentProfileUpdate): Agent {
+    this.assertWritable();
+    const existing = this.store.agents().find((agent) => agent.id === id);
+    if (!existing) throw new RuntimeServiceError("Agent 不存在。", 404);
+    if (existing.name === profile.name && (existing.avatar ?? null) === profile.avatar) return existing;
+    if ((existing.profileRevision ?? 0) !== profile.expectedRevision)
+      throw new RuntimeServiceError("Agent 资料已更新，请刷新后核对。", 409);
+    const next: Agent = {
+      ...existing,
+      name: profile.name,
+      avatar: profile.avatar ?? undefined,
+      profileRevision: profile.expectedRevision + 1,
+    };
+    this.commit(() => this.store.updateAgentProfile(next));
+    this.runtime.updateAgentProfile(next);
+    return next;
+  }
   setAgentPaused(id: string, paused: boolean): Agent {
     this.assertWritable();
     const existing = this.store.agents().find((agent) => agent.id === id);

@@ -6,6 +6,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useCallback,
   useState,
   useSyncExternalStore,
   type ComponentProps,
@@ -106,19 +107,25 @@ const WelcomeRoute = routePage(async () => {
 function HomeConversation({
   defaults,
   agentId,
+  consumeSetupDraft,
   ...props
-}: ComponentProps<typeof QuickConversation> & { defaults: WorkbenchPreferences; agentId: string }) {
+}: ComponentProps<typeof QuickConversation> & {
+  defaults: WorkbenchPreferences;
+  agentId: string;
+  consumeSetupDraft(key: string): void;
+}) {
   const { quickClient } = useWorkbenchClients();
   const [prepared, setPrepared] = useState(false);
   const { draftKey, ready } = props;
   useEffect(() => {
     if (!ready) return;
     quickClient.begin(draftKey, agentId, defaults);
+    consumeSetupDraft(draftKey);
     if (!prepared) setPrepared(true);
     const draft = quickClient.getState().drafts.get(draftKey);
     if (draft && draft.preferencesRevision !== defaults.revision && !draft.text && !draft.cwd)
       void quickClient.reloadDefaults(draftKey, async () => defaults);
-  }, [quickClient, draftKey, agentId, defaults, prepared, ready]);
+  }, [quickClient, draftKey, agentId, defaults, prepared, ready, consumeSetupDraft]);
   return prepared ? (
     <QuickConversation
       {...props}
@@ -183,6 +190,18 @@ export function WorkbenchContent({
   const [focusedCronRun, setFocusedCronRun] = useState<string>();
   const homeDraftKey = homeAgent && `private:${homeAgent.id}`;
   const { quickClient, preferencesClient, projectClient, engineConfigurationsClient } = useWorkbenchClients();
+  const [setupDraft, setSetupDraft] = useState<{ owner?: string; text: string }>();
+  const setupText = setupDraft?.owner === desktop.instanceId ? (setupDraft?.text ?? "") : "";
+  const consumeSetupDraft = useCallback(
+    (key: string) => {
+      if (!setupText) return;
+      const draft = quickClient.getState().drafts.get(key);
+      if (!draft || draft.text || draft.pending || draft.busy || draft.receipt) return;
+      quickClient.change(key, { text: setupText });
+      setSetupDraft(undefined);
+    },
+    [quickClient, setupText],
+  );
   return (
     <main className="workspace-body">
       {pendingCenter.count > 0 && (
@@ -221,7 +240,14 @@ export function WorkbenchContent({
         </div>
       )}
       {mode === "preferences" && (
-        <PreferencesPage snapshot={snapshot} ready={ready} onConfigure={() => page("engine-configurations")} />
+        <PreferencesPage
+          snapshot={snapshot}
+          ready={ready}
+          theme={shell.theme}
+          setTheme={shell.setTheme}
+          onConfigure={() => page("engine-configurations")}
+          openLocalServer={clientKind === "electron" ? () => page("local-server") : undefined}
+        />
       )}
       {clientKind === "electron" && mode === "local-server" && <LocalServerPage desktop={desktop} active />}
       <DevicesPage
@@ -418,6 +444,13 @@ export function WorkbenchContent({
           ready={ready}
           leaveRegistration={agentDetailLeave}
           bindingDirty={() => bindingDrafts.current.has(agent.id)}
+          onSaveProfile={async (profile) => {
+            try {
+              return await bridge.updateAgentProfile({ agentId: agent.id, profile });
+            } finally {
+              await refresh().catch(() => {});
+            }
+          }}
           onSetArchived={async (archived) => {
             await bridge.setAgentArchived({ agentId: agent.id, archived });
             await Promise.all([refresh(), preferencesClient.refresh()]);
@@ -466,7 +499,8 @@ export function WorkbenchContent({
               if (!current()) return;
               const defaults = preferencesClient.getState().value;
               if (receipt.configurationId && defaults) {
-                quickClient.begin(`private:${value.id}`, value.id, defaults);
+                const key = quickClient.begin(`private:${value.id}`, value.id, defaults);
+                consumeSetupDraft(key);
                 navigate({ kind: "create-conversation", agentId: value.id });
               } else navigate({ kind: "agent-configuration", agentId: value.id });
             })().catch((failure) => {
@@ -504,6 +538,7 @@ export function WorkbenchContent({
         <HomeConversation
           key={`${desktop.instanceId}:${homeDraftKey}`}
           defaults={primaryPreferences}
+          consumeSetupDraft={consumeSetupDraft}
           agentId={homeAgent.id}
           draftKey={homeDraftKey}
           snapshot={snapshot}
@@ -518,7 +553,11 @@ export function WorkbenchContent({
           onReloadDefaults={() => preferencesClient.readDefaults()}
         />
       ) : (
-        <WelcomeRoute shell={shell} />
+        <WelcomeRoute
+          shell={shell}
+          draft={setupText}
+          setDraft={(text) => setSetupDraft({ owner: desktop.instanceId, text })}
+        />
       )}
     </main>
   );

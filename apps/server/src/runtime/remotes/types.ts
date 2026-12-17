@@ -197,6 +197,7 @@ export const remoteActions = [
   "knowledgeHistory",
   "createProject",
   "updateProject",
+  "updateAgentProfile",
   "setAgentArchived",
   "setAgentPaused",
   "createAgent",

@@ -1,3 +1,4 @@
+import { isAgentAvatar, isAgentProfileUpdate } from "@cwb/runtime-core";
 import { createHash } from "node:crypto";
 const requireHash = (text: string) => createHash("sha256").update(text).digest("hex");
 import { agentDocumentReply } from "./agent-document-replies.js";
@@ -26,6 +27,7 @@ const needId = (v: unknown): string => {
 };
 export const libraryActions = new Set<RemoteAction>([
   "confirmMcpImport",
+  "updateAgentProfile",
   "setAgentArchived",
   "setAgentPaused",
   "saveAgentDocument",
@@ -64,6 +66,11 @@ export function libraryAction(
     const value = object(input, ["paused"]);
     if (typeof value.paused !== "boolean") throw new RemoteError("Agent 暂停请求无效。", 400);
     return { path: `/agents/${encodeURIComponent(target())}/pause`, target: target(), body: { paused: value.paused } };
+  }
+  if (action === "updateAgentProfile") {
+    const { profile } = object(input, ["profile"]);
+    if (!isAgentProfileUpdate(profile)) throw new RemoteError("Agent 资料请求无效。", 400);
+    return { path: `/agents/${encodeURIComponent(target())}/profile`, target: target(), body: { ...profile } };
   }
   if (action === "setAgentArchived") {
     const value = object(input, ["archived"]);
@@ -252,18 +259,25 @@ export function libraryResult(action: RemoteAction, target: string, value: unkno
     return { restored: true as const };
   if (action === "testMcp" && isMcpResourceTestResult(value)) return structuredClone(value);
   if (
-    (action === "setAgentPaused" || action === "setAgentArchived") &&
+    (action === "updateAgentProfile" || action === "setAgentPaused" || action === "setAgentArchived") &&
     record(value) &&
     value.id === target &&
     ["codex", "claude"].includes(value.engine as string) &&
     (value.name === undefined || (typeof value.name === "string" && value.name.length <= 100)) &&
     (value.manuallyPaused === undefined || typeof value.manuallyPaused === "boolean") &&
+    (value.avatar === undefined || isAgentAvatar(value.avatar)) &&
+    (value.profileRevision === undefined ||
+      (typeof value.profileRevision === "number" &&
+        Number.isSafeInteger(value.profileRevision) &&
+        value.profileRevision >= 0)) &&
     (value.archived === undefined || typeof value.archived === "boolean")
   )
     return {
       id: target,
       engine: value.engine as string,
       name: value.name as string | undefined,
+      avatar: value.avatar as string | undefined,
+      profileRevision: value.profileRevision as number | undefined,
       manuallyPaused: value.manuallyPaused === true,
       archived: value.archived === true,
     };

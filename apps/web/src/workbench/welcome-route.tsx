@@ -1,3 +1,4 @@
+import "./layout/welcome.css";
 import { Badge } from "./components/ui/badge";
 import { Input } from "./components/ui/input";
 import { Button } from "./components/ui/button";
@@ -8,7 +9,15 @@ import { useWorkbenchClients } from "./clients-context";
 
 import type { WorkbenchShell } from "./use-workbench-shell";
 
-export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
+export function WelcomeRoute({
+  shell,
+  draft,
+  setDraft,
+}: {
+  shell: WorkbenchShell;
+  draft: string;
+  setDraft(value: string): void;
+}) {
   const {
     beginAgentSetup,
     navigationSearch,
@@ -59,26 +68,15 @@ export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
           </p>
         ) : (
           <>
-            <div className="field">
-              <label htmlFor={messageId}>第一条消息</label>
-              <Textarea id={messageId} disabled aria-describedby={`${messageId}-hint`} />
-              <span id={`${messageId}-hint`} className="field-hint">
-                {agent
-                  ? "设置默认 Agent 和默认工作目录后，可以直接在这里输入。"
-                  : "创建第一个 Agent 后，可以在这里输入。"}
-              </span>
+            <div className="welcome-setup">
+              <p>{agent ? "选择默认 Agent 和目录，即可开始会话。" : "创建并绑定第一个 Agent，即可开始会话。"}</p>
               {primaryPreferences.defaultCwd && (
-                <span className="field-hint">默认工作目录 · {primaryPreferences.defaultCwd}</span>
+                <p className="field-hint">默认工作目录 · {primaryPreferences.defaultCwd}</p>
               )}
+              <Button type="button" onClick={() => (agent ? page("preferences") : beginAgentSetup())}>
+                {agent ? "设置会话默认值" : "创建第一个 Agent"}
+              </Button>
             </div>
-            <Button
-              type="button"
-
-              variant="outline"
-              onClick={() => (agent ? page("preferences") : beginAgentSetup())}
-            >
-              {agent ? "设置会话默认值" : "创建第一个 Agent"}
-            </Button>
             {agent && (
               <Button type="button" variant="ghost" onClick={() => beginConversation()}>
                 新建会话
@@ -153,6 +151,26 @@ export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
           ))}
         </nav>
       </div>
+      {ready && primaryPreferences && (
+        <div className="composer welcome-composer">
+          <label htmlFor={messageId} className="composer-label">
+            第一条消息
+          </label>
+          <Textarea
+            id={messageId}
+            placeholder="描述你想完成的工作…"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            aria-describedby={`${messageId}-hint`}
+          />
+          <div className="composer-footer">
+            <span id={`${messageId}-hint`}>完成设置后可发送此草稿。</span>
+            <Button type="button" disabled>
+              发送
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="welcome-footer">
         <span>{desktop.ownership === "attached" ? "工作记录保存在主 Server" : "工作记录保存在本机"}</span>
         <span>{snapshot?.agents.length ?? 0} 个 Agent</span>

@@ -1,11 +1,13 @@
 import { useWorkbenchClients } from "../../clients-context";
-import { useId, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { ClientNotificationSettings } from "../notifications/preferences";
 import { PreferencesClient } from "./client";
+import type { WorkbenchTheme } from "../../components/design-provider";
+import "./layout.css";
 export function PreferencesPage({
   client,
   snapshot,
@@ -180,16 +182,81 @@ export function PreferencesPage({
 }
 
 /** Production entry; the underlying view remains independently testable. */
-export function ConnectedPreferencesPage(
-  props: Omit<import("react").ComponentProps<typeof PreferencesPage>, "client">,
-) {
+export function ConnectedPreferencesPage({
+  theme,
+  setTheme,
+  openLocalServer,
+  ...props
+}: Omit<import("react").ComponentProps<typeof PreferencesPage>, "client"> & {
+  theme: WorkbenchTheme;
+  setTheme(value: WorkbenchTheme): void;
+  openLocalServer?: () => void;
+}) {
   const { preferencesClient } = useWorkbenchClients();
+  const [section, setSection] = useState<"general" | "appearance" | "about">("general");
   return (
-    <>
-      <PreferencesPage {...props} client={preferencesClient} />
-      <section className="creation-pane">
-        <ClientNotificationSettings />
-      </section>
-    </>
+    <div className="workbench-settings-layout">
+      <nav className="workbench-settings-nav" aria-label="设置分类">
+        <Button
+          type="button"
+          variant="ghost"
+          aria-current={section === "general" ? "page" : undefined}
+          onClick={() => setSection("general")}
+        >
+          通用设置
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          aria-current={section === "appearance" ? "page" : undefined}
+          onClick={() => setSection("appearance")}
+        >
+          外观
+        </Button>
+        <Button type="button" variant="ghost" onClick={props.onConfigure}>
+          引擎配置
+        </Button>
+        {openLocalServer && (
+          <Button type="button" variant="ghost" onClick={openLocalServer}>
+            本机服务
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          aria-current={section === "about" ? "page" : undefined}
+          onClick={() => setSection("about")}
+        >
+          关于
+        </Button>
+      </nav>
+      <div className="workbench-settings-content">
+        <section hidden={section !== "general"}>
+          <PreferencesPage {...props} client={preferencesClient} />
+          <div className="creation-pane">
+            <ClientNotificationSettings />
+          </div>
+        </section>
+        {section === "appearance" && (
+          <section className="creation-pane">
+            <h1>外观</h1>
+            <label className="field">
+              工作台主题
+              <select value={theme} onChange={(event) => setTheme(event.target.value as WorkbenchTheme)}>
+                <option value="system">跟随系统</option>
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+              </select>
+            </label>
+          </section>
+        )}
+        {section === "about" && (
+          <section className="creation-pane">
+            <h1>CWB 工作台</h1>
+            <p>{openLocalServer ? "Electron 桌面客户端" : "Dashboard 网页客户端"}</p>
+          </section>
+        )}
+      </div>
+    </div>
   );
 }

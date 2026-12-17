@@ -1,3 +1,4 @@
+import { isAgentProfileUpdate } from "@cwb/runtime-core";
 import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
 import {
   engineConfigurationId,
@@ -26,6 +27,7 @@ type Names =
   | "remoteSkillSource"
   | "remoteAgentResources"
   | "setRemoteAgentPaused"
+  | "updateRemoteAgentProfile"
   | "setRemoteAgentArchived"
   | "remoteKnowledgeList"
   | "remoteKnowledgeDocument"
@@ -52,6 +54,7 @@ const extras: Record<Names, string[]> = {
   remoteSkillSource: ["resourceId"],
   remoteAgentResources: ["agentId"],
   setRemoteAgentPaused: ["agentId", "paused"],
+  updateRemoteAgentProfile: ["agentId", "profile"],
   setRemoteAgentArchived: ["agentId", "archived"],
   remoteKnowledgeList: ["query", "offset", "limit", "folder", "conversationId"],
   remoteKnowledgeHistory: ["command"],
@@ -87,6 +90,10 @@ export function remoteLibraryInput<K extends Names>(value: unknown, kind: K): Pa
   if (kind === "setRemoteAgentPaused") {
     if (typeof v.paused !== "boolean") return bad();
     result.paused = v.paused;
+  }
+  if (kind === "updateRemoteAgentProfile") {
+    if (!isAgentProfileUpdate(v.profile)) return bad();
+    result.profile = v.profile;
   }
   if (kind === "setRemoteAgentArchived") {
     if (typeof v.archived !== "boolean") return bad();

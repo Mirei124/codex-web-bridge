@@ -626,6 +626,16 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             unknownForm ||
             (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") !== (workspace.bindings[agent.id] ?? "")
           }
+          onSaveProfile={async (profile) => {
+            const requestId = randomId();
+            const response = await client.mutation(
+              target,
+              () => client.bridge.updateRemoteAgentProfile({ ...target, requestId, agentId: agent.id, profile }),
+              { requestId, action: "updateAgentProfile" },
+            );
+            if (!response) throw Error("Worker 未返回 Agent 资料，请刷新核对。");
+            return response;
+          }}
           onSetArchived={async (archived) => {
             const requestId = randomId();
             await client.mutation(

@@ -19,6 +19,8 @@ export interface Agent {
   readonly id: string;
   readonly engine: string;
   readonly name?: string;
+  readonly avatar?: string;
+  readonly profileRevision?: number;
   readonly manuallyPaused?: boolean;
   readonly archived?: boolean;
 }

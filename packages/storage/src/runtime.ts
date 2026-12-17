@@ -677,6 +677,12 @@ export class RuntimeStorage {
       return this.event({ type: "agent.created", agent });
     });
   }
+  updateAgentProfile(agent: Agent): RuntimeEventEnvelope {
+    return this.transaction(() => {
+      this.storage.db.prepare("UPDATE runtime_agents SET payload=? WHERE id=?").run(JSON.stringify(agent), agent.id);
+      return this.event({ type: "agent.updated", agent });
+    });
+  }
   setAgentPaused(id: string, paused: boolean): RuntimeEventEnvelope | undefined {
     return this.transaction(() => {
       const previous = this.payload<Agent>("SELECT payload FROM runtime_agents WHERE id=?", id);

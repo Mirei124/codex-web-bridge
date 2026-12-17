@@ -22,7 +22,7 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
 import type { Socket } from "node:net";
-import { canonicalServerOrigin, type RuntimeEventEnvelope } from "@cwb/runtime-core";
+import { isAgentProfileUpdate, canonicalServerOrigin, type RuntimeEventEnvelope } from "@cwb/runtime-core";
 import { sameToken } from "./auth.js";
 import { RuntimeService, RuntimeServiceError } from "./service.js";
 
@@ -356,6 +356,10 @@ export function buildRuntimeApi({
     },
     async ({ params, body }) => service.setAgentArchived(params.id, body.archived),
   );
+  app.post<{ Params: { id: string } }>("/agents/:id/profile", { bodyLimit: 25_000 }, async ({ params, body }) => {
+    if (!isAgentProfileUpdate(body)) throw new RuntimeServiceError("Agent 资料请求无效。", 400);
+    return service.updateAgentProfile(params.id, body);
+  });
   app.get<{ Params: { id: string } }>("/agents/:id/documents", async (request) =>
     service.agentDocuments(request.params.id),
   );

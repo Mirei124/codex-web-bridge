@@ -1,5 +1,5 @@
 import "./engine-configurations/styles.css";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -71,6 +71,8 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
     locked,
     originInstanceId,
   } = model;
+  const [detailId, setDetailId] = useState<string>();
+  const summary = tab === "manual" && current?.id === detailId && !locked ? current : undefined;
   const importSource = previewSource?.previewId === preview?.id ? previewSource : undefined;
   const boundAgents = draft.revision === undefined ? undefined : current?.boundAgents;
   const copyTarget = boundAgents?.find((agent) => agent.id === copyAgentId);
@@ -148,6 +150,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
 
               disabled={locked || importUnknown}
               onClick={() => {
+                setDetailId(undefined);
                 select();
                 setTab("manual");
               }}
@@ -172,6 +175,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 disabled={locked || importUnknown}
                 onClick={() => {
                   select(value);
+                  setDetailId(value.id);
                   setTab("manual");
                 }}
               >
@@ -198,7 +202,76 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
               </button>
             ))}
           </aside>
-          {tab === "manual" ? (
+          {summary ? (
+            <section className="engine-profile-form" aria-label="引擎配置详情">
+              <div className="engine-profile-summary-header">
+                <Subheading>{summary.name}</Subheading>
+                <div className="form-actions">
+                  <Button type="button" variant="outline" disabled={!ready} onClick={() => setDetailId(undefined)}>
+                    编辑配置
+                  </Button>
+                  {summary.authentication === "chatgpt" && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={!ready}
+                      onClick={() => {
+                        setDetailId(undefined);
+                        setAuthImport({ id: summary.id, revision: summary.revision, path: nativeDefaults?.codexAuth });
+                      }}
+                    >
+                      重新导入登录文件
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={!ready || !summary.boundAgents || !!summary.boundAgents.length}
+                    onClick={() => {
+                      setDetailId(undefined);
+                      setConfirmDelete(true);
+                    }}
+                  >
+                    删除配置
+                  </Button>
+                </div>
+              </div>
+              <dl className="engine-profile-summary">
+                <dt>引擎</dt>
+                <dd>{engineLabel(summary.engine)}</dd>
+                <dt>模型</dt>
+                <dd>{summary.model}</dd>
+                <dt>推理等级</dt>
+                <dd>{summary.engine === "claude" ? "不适用" : (summary.reasoningEffort ?? "引擎默认")}</dd>
+                <dt>服务地址</dt>
+                <dd>{summary.authentication === "chatgpt" ? "ChatGPT 官方服务" : summary.endpointOrigin}</dd>
+                <dt>认证</dt>
+                <dd>
+                  {
+                    {
+                      "api-key": "API Key · 已设置",
+                      bearer: "静态 Bearer · 已设置",
+                      none: "无认证",
+                      chatgpt: summary.needsReimport ? "ChatGPT 登录已过期" : "ChatGPT 登录",
+                    }[summary.authentication]
+                  }
+                </dd>
+                <dt>使用此配置的 Agent</dt>
+                <dd>
+                  {summary.boundAgents
+                    ? summary.boundAgents.map((agent) => agent.name ?? agent.id).join("、") || "暂无"
+                    : "尚未读取"}
+                </dd>
+              </dl>
+              <EngineModelVerification
+                key={client.modelRequestKey(summary.id)}
+                bridge={bridge}
+                ready={ready}
+                profile={summary}
+                client={client}
+              />
+            </section>
+          ) : tab === "manual" ? (
             <form
               className="engine-profile-form"
               aria-label={draft.revision === undefined ? "新建引擎配置" : "编辑引擎配置"}
@@ -214,7 +287,22 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   );
               }}
             >
-              <Subheading>{draft.revision === undefined ? "新建配置" : (current?.name ?? "编辑配置")}</Subheading>
+              <div className="engine-profile-summary-header">
+                <Subheading>{draft.revision === undefined ? "新建配置" : (current?.name ?? "编辑配置")}</Subheading>
+                {current && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={locked || !!authImport}
+                    onClick={() => {
+                      select(current);
+                      setDetailId(current.id);
+                    }}
+                  >
+                    返回详情
+                  </Button>
+                )}
+              </div>
               {current && (
                 <EngineModelVerification
                   key={client.modelRequestKey(current.id)}

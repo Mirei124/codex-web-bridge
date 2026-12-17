@@ -526,8 +526,9 @@ it("opens a paused Agent from its conversation, accepts a message into queue and
     ),
   );
   fireEvent.click(screen.getByRole("button", { name: "前往 Agent 详情" }));
-  fireEvent.click(await screen.findByRole("button", { name: "恢复 Agent" }));
-  await screen.findByRole("button", { name: "暂停 Agent" });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Agent 更多操作" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "恢复 Agent" }));
+  await waitFor(() => expect(screen.queryByText("已手动暂停，新任务排队等待恢复。")).not.toBeInTheDocument());
   expect(f.bridge.setAgentPaused).toHaveBeenCalledExactlyOnceWith({ agentId: agent.id, paused: false });
 });
 

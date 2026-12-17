@@ -1,0 +1,19 @@
+.welcome-content .welcome-setup {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.welcome .welcome-composer {
+  width: min(calc(100% - 32px), var(--conversation-reading-width));
+  align-self: center;
+  margin-block: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  background: var(--background);
+}
+.welcome-composer textarea {
+  border-color: transparent;
+}
+.welcome-composer .composer-footer {
+  justify-content: space-between;
+}

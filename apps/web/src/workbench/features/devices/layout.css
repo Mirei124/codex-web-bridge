@@ -1,0 +1,32 @@
+.devices-layout:not(:has(.remote-workspace-shell:not([hidden]))) {
+  grid-template-columns: minmax(250px, 1fr) minmax(280px, 420px);
+}
+.devices-layout:not(:has(.remote-workspace-shell:not([hidden])))[data-detail] {
+  grid-template-columns: minmax(230px, 1fr) minmax(330px, 53%);
+}
+.device-records {
+  display: grid;
+  gap: 4px;
+}
+.device-list .device-record {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(92px, 1fr) minmax(72px, 1fr) auto;
+  padding-inline: 9px;
+  gap: 8px;
+  border: 1px solid transparent;
+}
+.device-list .device-record[aria-current="page"] {
+  border-color: var(--border);
+}
+.device-record-address,
+.device-record-engines {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .devices-layout:not(:has(.remote-workspace-shell:not([hidden]))),
+  .devices-layout:not(:has(.remote-workspace-shell:not([hidden])))[data-detail] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

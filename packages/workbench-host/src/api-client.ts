@@ -502,6 +502,16 @@ export abstract class WorkbenchApiClient extends CronApiClient {
       body,
     );
   }
+  updateRemoteAgentProfile(
+    input: Parameters<DesktopBridge["updateRemoteAgentProfile"]>[0],
+  ): ReturnType<DesktopBridge["updateRemoteAgentProfile"]> {
+    const { hostId, agentId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/agents/${encodeURIComponent(agentId)}/profile`,
+      body,
+    );
+  }
   setRemoteAgentArchived(
     input: Parameters<DesktopBridge["setRemoteAgentArchived"]>[0],
   ): ReturnType<DesktopBridge["setRemoteAgentArchived"]> {
@@ -847,6 +857,11 @@ export abstract class WorkbenchApiClient extends CronApiClient {
   }
   setAgentPaused(input: Parameters<DesktopBridge["setAgentPaused"]>[0]): ReturnType<DesktopBridge["setAgentPaused"]> {
     return this.call("POST", `/agents/${encodeURIComponent(input.agentId)}/pause`, { paused: input.paused });
+  }
+  updateAgentProfile(
+    input: Parameters<DesktopBridge["updateAgentProfile"]>[0],
+  ): ReturnType<DesktopBridge["updateAgentProfile"]> {
+    return this.call("POST", `/agents/${encodeURIComponent(input.agentId)}/profile`, input.profile);
   }
   setAgentArchived(
     input: Parameters<DesktopBridge["setAgentArchived"]>[0],

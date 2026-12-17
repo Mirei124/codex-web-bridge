@@ -790,11 +790,6 @@ p {
   height: 100%;
   overflow: auto;
 }
-.agent-configuration-content {
-  max-width: 58rem;
-  padding: 1.5rem 2rem;
-  margin-inline: auto;
-}
 .agent-document-editor {
   display: grid;
   gap: 0.75rem;

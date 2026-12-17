@@ -203,6 +203,39 @@ it("clears and does not reclaim the Worker default when archiving and restoring"
   expect(restored.result).toMatchObject({ id: target, archived: false });
   expect(service.workbenchPreferences().defaultAgentId).toBeNull();
 });
+it("updates only the selected Worker Agent profile and reuses the original receipt", async () => {
+  const { instanceId, service, manager, hostId } = await setup();
+  service.createAgent({ id: "worker-agent", engine: "codex", name: "Original" });
+  const requestId = randomUUID();
+  const profile = { name: "Worker profile", avatar: "🐼", expectedRevision: 0 };
+  const update = () =>
+    manager.mutateRuntime(hostId, instanceId, requestId, "updateAgentProfile", { profile }, "worker-agent");
+  const applied = await update();
+  expect(applied.operation.state).toBe("accepted");
+  expect(applied.result).toMatchObject({
+    id: "worker-agent",
+    name: profile.name,
+    avatar: profile.avatar,
+    profileRevision: 1,
+  });
+  const duplicate = await update();
+  expect(duplicate.operation).toEqual(applied.operation);
+  expect(duplicate.result).toBeUndefined();
+  const agents = (await manager.runtimeSnapshot(hostId, instanceId)).snapshot.agents;
+  expect(Array.isArray(agents)).toBe(true);
+  if (!Array.isArray(agents)) throw Error("Worker snapshot did not include Agents");
+  const [agent] = agents;
+  expect(agent).toMatchObject({
+    id: "worker-agent",
+    engine: "codex",
+    name: profile.name,
+    avatar: profile.avatar,
+    profileRevision: 1,
+  });
+  expect(agent?.manuallyPaused).not.toBe(true);
+  expect(agent?.archived).not.toBe(true);
+});
+
 it("preserves Worker Agent pause in operation receipts and runtime snapshots", async () => {
   const { instanceId, service, manager, hostId } = await setup();
   service.createAgent({ id: "worker-agent", engine: "codex" });

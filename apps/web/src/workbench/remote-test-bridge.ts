@@ -279,6 +279,9 @@ export function remoteTestBridge() {
     setRemoteAgentPaused: vi.fn<RemoteDesktopBridge["setRemoteAgentPaused"]>(async () => {
       throw Error("Fixture not configured");
     }),
+    updateRemoteAgentProfile: vi.fn<RemoteDesktopBridge["updateRemoteAgentProfile"]>(async () => {
+      throw Error("not implemented");
+    }),
     setRemoteAgentArchived: vi.fn<RemoteDesktopBridge["setRemoteAgentArchived"]>(async () => {
       throw Error("Fixture not configured");
     }),

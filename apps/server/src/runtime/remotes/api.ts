@@ -728,6 +728,7 @@ export function registerRemoteApi(
     ["/projects", "createProject", ["project"]],
     ["/projects/:projectId", "updateProject", ["patch"], "projectId"],
     ["/agents/:agentId/pause", "setAgentPaused", ["paused"], "agentId"],
+    ["/agents/:agentId/profile", "updateAgentProfile", ["profile"], "agentId"],
     ["/agents/:agentId/archive", "setAgentArchived", ["archived"], "agentId"],
     ["/agents", "createAgent", ["agent"]],
     ["/engine-configurations", "createEngineConfiguration", ["configuration"]],

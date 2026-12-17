@@ -1,3 +1,4 @@
+import { isAgentProfileUpdate } from "@cwb/runtime-core";
 import {
   cronLocalTimePattern,
   validCronBashInput,
@@ -55,6 +56,12 @@ export function agentPauseInput(value: unknown) {
   const input = record(value, ["agentId", "paused"]);
   if (typeof input.paused !== "boolean") throw Object.assign(Error("Agent 暂停请求无效。"), { statusCode: 400 });
   return { agentId: executionId(input.agentId), paused: input.paused };
+}
+
+export function agentProfileInput(value: unknown) {
+  const input = record(value, ["agentId", "profile"]);
+  if (!isAgentProfileUpdate(input.profile)) throw new DesktopValidationError("Agent 资料请求无效。");
+  return { agentId: executionId(input.agentId), profile: input.profile };
 }
 
 export function agentArchiveInput(value: unknown) {

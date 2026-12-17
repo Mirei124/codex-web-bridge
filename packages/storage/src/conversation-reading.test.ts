@@ -55,6 +55,7 @@ it("backfills previous message activity as read and leaves later replies unread 
       expect(migrated.reading.read("c")).toEqual({
         activitySequence: delivered,
         readSequence: earlierReply,
+        firstUnreadExecutionId: "later",
         reply: { sequence: delivered, executionId: "later" },
       });
     } finally {

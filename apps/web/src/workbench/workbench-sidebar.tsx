@@ -4,6 +4,7 @@ import { useId, useSyncExternalStore } from "react";
 import { Button } from "./components/ui/button";
 import { NavigationFilterSummary } from "./navigation/filter-summary";
 import { Layers, MessageSquare, Search } from "lucide-react";
+import { AgentAvatar } from "./features/agent-profile";
 import { engineName } from "./features/engine-label";
 import { NavigationFilterDialog } from "./navigation/filter-dialog";
 import { useWorkbenchClients } from "./clients-context";
@@ -244,9 +245,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                     );
                   }}
                 >
-                  <span className="agent-avatar" aria-hidden>
-                    {(value.name ?? "A").slice(0, 1)}
-                  </span>
+                  <AgentAvatar agent={value} />
                   <span>
                     <strong>{value.name ?? value.id}</strong>
                     <small>{engineName(value.engine)}</small>

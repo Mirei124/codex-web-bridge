@@ -6,22 +6,23 @@
   overflow: auto;
 }
 .engine-settings-content {
-  padding: 24px 32px;
-  max-width: 1120px;
-  margin: 0 auto;
+  padding: 0;
 }
 .engine-settings-layout {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
-  gap: 32px;
-  margin-top: 24px;
-  align-items: start;
+  gap: 0;
+  margin-top: 12px;
+  align-items: stretch;
 }
 .engine-profile-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  padding: 12px;
+  border-inline-end: 1px solid var(--border);
+  background: var(--nav);
 }
 .engine-profile {
   display: grid;
@@ -129,4 +130,32 @@
   .engine-profile-form {
     padding: 18px;
   }
+}
+
+.engine-profile-summary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.engine-profile-summary {
+  display: grid;
+  grid-template-columns: minmax(90px, auto) minmax(0, 1fr);
+  gap: 8px 12px;
+  margin-block: 12px;
+}
+.engine-profile-summary dt {
+  color: var(--muted-foreground);
+}
+.engine-profile-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.engine-settings-content > p {
+  margin: 10px 16px;
+}
+.engine-settings-layout > .engine-profile-form {
+  border: 0;
+  border-radius: 0;
 }

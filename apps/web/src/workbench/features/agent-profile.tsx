@@ -1,0 +1,170 @@
+import { useEffect, useId, useState } from "react";
+import { agentAvatarAnimals, isAgentAvatar, type Agent, type AgentProfileUpdate } from "@cwb/runtime-core";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { errorMessage } from "../client";
+
+export function AgentAvatar({ agent }: { agent: Agent }) {
+  const avatar = isAgentAvatar(agent.avatar) ? agent.avatar : undefined;
+  return (
+    <span className="agent-avatar" aria-hidden>
+      {avatar?.startsWith("data:image/png;") ? (
+        <img src={avatar} alt="" />
+      ) : (
+        (avatar ?? (agent.name ?? "A").slice(0, 1))
+      )}
+    </span>
+  );
+}
+
+async function resizeAvatar(file: File) {
+  if (file.size > 8_000_000 || !["image/png", "image/jpeg", "image/webp"].includes(file.type))
+    throw Error("请选择不超过 8 MB 的 PNG、JPEG 或 WebP 图片。");
+  const image = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const context = canvas.getContext("2d");
+    if (!context) throw Error("无法调整图片大小。");
+    const side = Math.min(image.width, image.height);
+    context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 64, 64);
+    const png = canvas.toDataURL("image/png");
+    if (!isAgentAvatar(png)) throw Error("无法保存这张头像。");
+    return png;
+  } finally {
+    image.close();
+  }
+}
+
+export function AgentProfileForm({
+  agent,
+  ready,
+  save,
+  onDirty,
+}: {
+  agent: Agent;
+  ready: boolean;
+  save(profile: AgentProfileUpdate): Promise<Agent>;
+  onDirty(value: boolean): void;
+}) {
+  const id = useId();
+  const fromAgent = (value: Agent): AgentProfileUpdate => ({
+    name: value.name ?? value.id,
+    avatar: value.avatar ?? null,
+    expectedRevision: value.profileRevision ?? 0,
+  });
+  const [draft, setDraft] = useState(() => fromAgent(agent));
+  const [baseline, setBaseline] = useState(draft);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const changed = draft.name.trim() !== baseline.name || draft.avatar !== baseline.avatar;
+  const latest = agent.profileRevision ?? 0;
+  const conflict = latest > draft.expectedRevision;
+  useEffect(() => {
+    onDirty(changed || busy);
+  }, [changed, busy, onDirty]);
+  useEffect(() => {
+    if (!changed && conflict && !busy) {
+      const value = fromAgent(agent);
+      setBaseline(value);
+      setDraft(value);
+    }
+  }, [agent, busy, changed, conflict]);
+  return (
+    <form
+      className="agent-profile-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy || !ready || conflict || !changed || !draft.name.trim()) return;
+        setBusy(true);
+        setError(undefined);
+        void save({ ...draft, name: draft.name.trim() })
+          .then((saved) => {
+            const value = fromAgent(saved);
+            setBaseline(value);
+            setDraft(value);
+          })
+          .catch((failure) => setError(errorMessage(failure, "无法确认 Agent 资料保存结果。")))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <div className="field">
+        <label htmlFor={id + "-name"}>Agent 名称</label>
+        <Input
+          id={id + "-name"}
+          value={draft.name}
+          maxLength={100}
+          required
+          disabled={!ready || busy}
+          onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+        />
+      </div>
+      <fieldset disabled={!ready || busy}>
+        <legend>头像</legend>
+        <AgentAvatar agent={{ ...agent, name: draft.name, avatar: draft.avatar ?? undefined }} />
+        <div className="agent-avatar-options">
+          {agentAvatarAnimals.map((animal) => (
+            <Button
+              type="button"
+              size="icon"
+              key={animal}
+              variant={draft.avatar === animal ? "secondary" : "ghost"}
+              aria-label={"选择头像 " + animal}
+              aria-pressed={draft.avatar === animal}
+              onClick={() => setDraft({ ...draft, avatar: animal })}
+            >
+              {animal}
+            </Button>
+          ))}
+        </div>
+        <label htmlFor={id + "-photo"}>上传本地图片</label>
+        <input
+          id={id + "-photo"}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            setBusy(true);
+            setError(undefined);
+            void resizeAvatar(file)
+              .then((avatar) => setDraft((current) => ({ ...current, avatar })))
+              .catch((failure) => setError(errorMessage(failure, "无法读取图片。")))
+              .finally(() => setBusy(false));
+          }}
+        />
+        <Button type="button" variant="ghost" size="sm" onClick={() => setDraft({ ...draft, avatar: null })}>
+          恢复名称首字
+        </Button>
+      </fieldset>
+      {conflict && (
+        <div role="status">
+          Agent 资料已更新。当前草稿仍保留。
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const value = fromAgent(agent);
+              setDraft(value);
+              setBaseline(value);
+              setError(undefined);
+            }}
+          >
+            采用最新资料
+          </Button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+      <Button type="submit" disabled={!ready || busy || conflict || !changed || !draft.name.trim()}>
+        保存资料
+      </Button>
+    </form>
+  );
+}

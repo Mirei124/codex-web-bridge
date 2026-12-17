@@ -39,6 +39,7 @@ import {
   agentInput,
   agentPauseInput,
   agentArchiveInput,
+  agentProfileInput,
   engineConfigurationId,
   engineConfigurationInput,
   engineDiagnosticInput,
@@ -472,6 +473,7 @@ export function createWorkbenchBroker(options: {
   handle("workbench:agent-documents", (value) => host.agentDocuments(executionId(value)));
   handle("workbench:save-agent-document", (value) => host.saveAgentDocument(agentDocumentInput(value)));
   handle("workbench:set-agent-paused", (value) => host.setAgentPaused(agentPauseInput(value)));
+  handle("workbench:update-agent-profile", (value) => host.updateAgentProfile(agentProfileInput(value)));
   handle("workbench:set-agent-archived", (value) => host.setAgentArchived(agentArchiveInput(value)));
   handle("workbench:create-agent", (value) => host.createAgent(agentInput(value)));
   handle("workbench:workspace-events", (value) => host.workspaceEvents(workspaceInput("workspaceEvents", value)));

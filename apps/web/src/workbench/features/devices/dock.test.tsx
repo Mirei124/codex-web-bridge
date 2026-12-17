@@ -395,7 +395,8 @@ it("opens the selected Worker Agent from a device route and resumes through that
     result: agent,
   }));
   f.view.rerender(<RemoteWorkspace {...f.props} workspace={workspace} requestedGroup={{ agentId: "a", nonce: 1 }} />);
-  fireEvent.click(await screen.findByRole("button", { name: "恢复 Agent" }));
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Agent 更多操作" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "恢复 Agent" }));
   await waitFor(() =>
     expect(f.bridge.setRemoteAgentPaused).toHaveBeenCalledWith(
       expect.objectContaining({ ...target, agentId: "a", paused: false }),

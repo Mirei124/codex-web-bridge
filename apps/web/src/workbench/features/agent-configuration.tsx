@@ -1,10 +1,18 @@
+import { AgentProfileForm } from "./agent-profile";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
 import type { ResourceClient } from "./resources/client";
 import { AgentResources } from "./agent-resources";
-import { AgentArchiveControl } from "./agent-archive";
-import { AgentPauseControl } from "./agent-pause";
+import { Ellipsis } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
+import { useAction } from "../use-workbench";
 import { useAgentDetailLeave, type AgentDetailLeaveRef } from "./agent-detail-leave";
 import "./agent-configuration.css";
+import "./preferences/layout.css";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { parseAgentMemorySettings, type Agent, type AgentDocumentField } from "@cwb/runtime-core";
@@ -18,6 +26,7 @@ export function AgentConfiguration({
   agent,
   connection,
   onSetPaused,
+  onSaveProfile,
   onSetArchived,
   resources,
   onManageResources,
@@ -32,6 +41,7 @@ export function AgentConfiguration({
   connection?: React.ReactNode;
   onSetArchived?: (archived: boolean) => Promise<unknown>;
   onSetPaused?: (paused: boolean) => Promise<unknown>;
+  onSaveProfile?: (profile: import("@cwb/runtime-core").AgentProfileUpdate) => Promise<Agent>;
   resources?: ResourceClient;
   onManageResources?: () => void;
   leaveRegistration?: AgentDetailLeaveRef;
@@ -47,12 +57,21 @@ export function AgentConfiguration({
     prefix = useId(),
     Heading = headingLevel === 1 ? "h1" : "h2";
   const [tab, setTab] = useState("basic");
+  const lifecycle = useAction();
+  const [profileDirty, setProfileDirty] = useState(false);
+  const basic = (
+    <>
+      {onSaveProfile && <AgentProfileForm agent={agent} ready={ready} save={onSaveProfile} onDirty={setProfileDirty} />}
+      {connection}
+    </>
+  );
   const selection = () => resources?.getState().agents.get(agent.id);
   useAgentDetailLeave(
     leaveRegistration,
     deviceLabel ? "device-resources" : "local-resources",
     () =>
       !!(
+        profileDirty ||
         bindingDirty?.() ||
         selection()?.dirty ||
         selection()?.busy ||
@@ -118,28 +137,56 @@ export function AgentConfiguration({
             {engineName(agent.engine)} · 引擎固定
           </p>
         </div>
+        {(onSetArchived || onSetPaused) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="ghost" size="icon" aria-label="Agent 更多操作">
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {onSetPaused && (
+                <DropdownMenuItem
+                  disabled={!ready || lifecycle.busy}
+                  onSelect={() =>
+                    void lifecycle.run(async () => {
+                      await onSetPaused(!agent.manuallyPaused);
+                    })
+                  }
+                >
+                  {agent.manuallyPaused ? "恢复 Agent" : "暂停 Agent"}
+                </DropdownMenuItem>
+              )}
+              {onSetArchived && (
+                <DropdownMenuItem
+                  className={agent.archived ? undefined : "agent-archive-action"}
+                  disabled={!ready || lifecycle.busy}
+                  onSelect={() =>
+                    void lifecycle.run(async () => {
+                      await onSetArchived(!agent.archived);
+                    })
+                  }
+                >
+                  {agent.archived ? "恢复归档 Agent" : "归档 Agent"}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </header>
       <div className="agent-configuration-content">
-        {onSetArchived && (
-          <AgentArchiveControl
-            key={agent.id + ":archive"}
-            archived={!!agent.archived}
-            ready={ready}
-            change={onSetArchived}
-          />
-        )}
-        {onSetPaused && (
-          <AgentPauseControl key={agent.id + ":pause"} agent={agent} ready={ready} onChange={onSetPaused} />
-        )}
+        {agent.archived && <p role="status">此 Agent 已归档。</p>}
+        {agent.manuallyPaused && <p role="status">已手动暂停，新任务排队等待恢复。</p>}
+        {lifecycle.error && <p role="alert">{lifecycle.error}</p>}
         {resources && onManageResources ? (
-          <Tabs value={tab} onValueChange={setTab}>
-            <TabsList aria-label="Agent 设置">
+          <Tabs orientation="vertical" className="agent-settings-layout" value={tab} onValueChange={setTab}>
+            <TabsList className="agent-settings-nav" aria-label="Agent 设置">
               <TabsTrigger value="basic">基本设置</TabsTrigger>
               <TabsTrigger value="documents">提示词与记忆</TabsTrigger>
               <TabsTrigger value="resources">Skills 与 MCP</TabsTrigger>
             </TabsList>
             <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
-              {connection}
+              {basic}
             </TabsContent>
             <TabsContent value="documents" forceMount hidden={tab !== "documents"}>
               {documentEditor}
@@ -150,7 +197,7 @@ export function AgentConfiguration({
           </Tabs>
         ) : (
           <>
-            {connection}
+            {basic}
             {documentEditor}
           </>
         )}

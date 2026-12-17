@@ -1,14 +1,16 @@
 # Agent 配置与记忆
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/server/src/runtime/agent-files.ts`, `apps/server/src/runtime/agent-memory.ts`
+> 对应代码：`packages/runtime-core/src/agent-profile.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/agent-files.ts`, `apps/server/src/runtime/agent-memory.ts`
 >
 > 历史记录：[agent-configuration.md](../archive/implementation/agent-configuration.md)
 
 ## 职责与行为
 
 Agent 固定执行引擎，提示词及记忆文件保存在执行设备上，独立于项目目录。首发时冻结该会话的启动提示词。暂停控制后续执行，归档用于整理身份。配置文件外改后保存须检测冲突。
+
+资料更新走 `POST /agents/:id/profile`。客户端提交 `expectedRevision`、名称和头像。头像可以是内置动物、最大 64×64 的 PNG 数据或空值，空值恢复名称首字。遇到其他客户端已提交的不同版本，服务返回 409。改名不更换 Agent ID、引擎、会话归属或记忆目录。
 
 ## 边界与故障处理
 

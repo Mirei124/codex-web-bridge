@@ -1,3 +1,4 @@
+import "./devices/layout.css";
 import { DeviceHistory } from "./devices/device-history";
 import { DeviceLifecycleDialog, type DeviceDecision } from "./devices/lifecycle-dialog";
 import type { RemoteHost, ServerInstallReceipt } from "@cwb/runtime-core";
@@ -92,6 +93,7 @@ export function DevicesPage({
   };
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [selected, setSelected] = useState<string>();
+  const [deviceSearch, setDeviceSearch] = useState("");
   const [installing, setInstalling] = useState(false);
   const [installed, setInstalled] = useState<ServerInstallReceipt>();
   const [installSettings, setInstallSettings] = useState<WorkerInstallSettings>();
@@ -382,7 +384,10 @@ export function DevicesPage({
           本机执行已停止，仍需核对远端。可重新连接或明确停止已管理的远端；新工作暂不可用。再次退出可选择仅断开并保留待核对记录。
         </div>
       )}
-      <div className="devices-layout">
+      <div
+        className="devices-layout"
+        data-detail={!!(host || archived || register || installing || workspaceOpen) || undefined}
+      >
         <aside className="device-list" aria-label="执行设备">
           <Button type="button" variant="ghost" onClick={onLocal}>
             主 Server 工作区
@@ -435,21 +440,42 @@ export function DevicesPage({
           >
             上传安装 Server
           </Button>
-          {state.hosts.map((value) => (
-            <Button
-              type="button"
-              key={value.id}
-              variant={selected === value.id && !register ? "secondary" : "ghost"}
-
-              aria-current={selected === value.id && !register ? "page" : undefined}
-              onClick={() => choose(value.id)}
-            >
-              <span>
-                <strong>{value.name}</strong>
-                <small>{phases[state.states[value.id]?.phase ?? "disconnected"]}</small>
-              </span>
-            </Button>
-          ))}
+          <Input
+            type="search"
+            aria-label="搜索执行设备"
+            placeholder="搜索名称或地址"
+            value={deviceSearch}
+            onChange={(event) => setDeviceSearch(event.target.value)}
+          />
+          <div className="device-records">
+            {state.hosts.flatMap((value) => {
+              const address = value.kind === "direct" ? value.apiOrigin : value.hostname;
+              const filter = deviceSearch.trim().toLowerCase();
+              if (filter && !(value.name + " " + address).toLowerCase().includes(filter)) return [];
+              const cached = state.workspaces[value.id];
+              const engines = cached?.snapshot.engines
+                .filter((engine) => engine.available)
+                .map((engine) => engine.id)
+                .join("、");
+              return [
+                <Button
+                  type="button"
+                  key={value.id}
+                  className="device-record"
+                  variant={selected === value.id && !register ? "secondary" : "ghost"}
+                  aria-current={selected === value.id && !register ? "page" : undefined}
+                  onClick={() => choose(value.id)}
+                >
+                  <span>
+                    <strong>{value.name}</strong>
+                    <small>{phases[state.states[value.id]?.phase ?? "disconnected"]}</small>
+                  </span>
+                  <span className="device-record-address">{address}</span>
+                  {engines && <span className="device-record-engines">{engines}</span>}
+                </Button>,
+              ];
+            })}
+          </div>
           {sources.map((source) => (
             <Button
               type="button"

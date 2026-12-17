@@ -103,6 +103,7 @@ export type RemoteAction =
   | "deliverGroup"
   | "createProject"
   | "updateProject"
+  | "updateAgentProfile"
   | "setAgentArchived"
   | "setAgentPaused"
   | "createAgent"

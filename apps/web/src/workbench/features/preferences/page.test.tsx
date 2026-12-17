@@ -23,7 +23,8 @@ it.each(["electron", "dashboard"] as const)(
         nativeDefaults: { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" },
       }),
     );
-    expect(await screen.findByLabelText("第一条消息")).toBeDisabled();
+    expect(await screen.findByLabelText("第一条消息")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
     expect(screen.getByText("默认工作目录 · /server/empty")).toBeVisible();
     expect(screen.getByRole("button", { name: "创建第一个 Agent" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "知识库" }));
@@ -40,7 +41,8 @@ it("a saved Agent without a default can set defaults, or create an ordinary draf
     agents: [{ id: "existing", engine: "codex", name: "已有助理" }],
   });
   render(<Workbench bridge={bridge} />);
-  expect(await screen.findByLabelText("第一条消息")).toBeDisabled();
+  expect(await screen.findByLabelText("第一条消息")).toBeEnabled();
+  expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "创建第一个 Agent" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "新建会话" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "设置会话默认值" }));
@@ -82,6 +84,7 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
   const { bridge, emit, states } = makeBridge();
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   await screen.findByRole("button", { name: "创建第一个 Agent" });
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "待完成设置的草稿" } });
   const agent = { id: "shared", engine: "codex", name: "共享助理" } as const;
   const nativeDefaults = { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" };
   bridge.workbenchPreferences.mockResolvedValue({
@@ -91,6 +94,8 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
   bridge.agentEngineConfiguration.mockImplementation(async (agentId) => ({ agentId, configurationId: "profile" }));
   act(() => emit({ sequence: 12, event: { type: "agent.created", agent } }));
   expect(await screen.findByRole("button", { name: "选择工作目录" })).toHaveTextContent("/shared");
+  expect(screen.getByLabelText("第一条消息")).toHaveValue("待完成设置的草稿");
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   bridge.workbenchPreferences.mockResolvedValue({
     preferences: { revision: 2, defaultAgentId: agent.id, defaultCwd: "/shared/new", onboardingHandled: false },
@@ -114,7 +119,8 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
     }),
   );
   expect(await screen.findByLabelText("第一条消息")).toHaveValue("");
-  expect(screen.getByLabelText("第一条消息")).toBeDisabled();
+  expect(screen.getByLabelText("第一条消息")).toBeEnabled();
+  expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
   expect(screen.getByText("默认工作目录 · /other")).toBeVisible();
   expect(bridge.startConversation).not.toHaveBeenCalled();
 });

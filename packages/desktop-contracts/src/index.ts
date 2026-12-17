@@ -272,6 +272,10 @@ export interface DesktopBridge
     text: string;
   }): Promise<AgentDocument>;
   setAgentPaused(input: { agentId: string; paused: boolean }): Promise<Agent>;
+  updateAgentProfile(input: {
+    agentId: string;
+    profile: import("@cwb/runtime-core").AgentProfileUpdate;
+  }): Promise<Agent>;
   setAgentArchived(input: { agentId: string; archived: boolean }): Promise<Agent>;
   createAgent(input: { id: string; engine: "codex" | "claude"; name?: string }): Promise<Agent>;
   createConversation(input: {

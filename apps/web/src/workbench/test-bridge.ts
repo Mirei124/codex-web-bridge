@@ -506,6 +506,13 @@ export function makeBridge(snapshot = emptySnapshot()) {
       engine: "codex",
       manuallyPaused: paused,
     })),
+    updateAgentProfile: vi.fn<DesktopBridge["updateAgentProfile"]>(async ({ agentId, profile }) => ({
+      id: agentId,
+      engine: "codex",
+      name: profile.name,
+      avatar: profile.avatar ?? undefined,
+      profileRevision: profile.expectedRevision + 1,
+    })),
     setAgentArchived: vi.fn<DesktopBridge["setAgentArchived"]>(async ({ agentId, archived }) => ({
       id: agentId,
       engine: "codex",
