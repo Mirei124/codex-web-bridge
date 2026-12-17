@@ -31,6 +31,22 @@ const states: Record<CronRun["state"], string> = {
   failed: "失败",
   cancelled: "已取消",
 };
+const weeklyDays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+function commonSchedule(expression: string) {
+  const match = /^(\d{1,2}) (\d{1,2}) \* \* (\*|[0-6])$/.exec(expression);
+  if (!match || Number(match[1]) > 59 || Number(match[2]) > 23) return undefined;
+  return { time: `${match[2].padStart(2, "0")}:${match[1].padStart(2, "0")}`, day: match[3] };
+}
+function scheduleLabel(plan: CronPlan) {
+  if (plan.once) return `一次性 · ${plan.once.localAt.replace("T", " ")}`;
+  const parsed = commonSchedule(plan.expression);
+  if (!parsed) return plan.expression;
+  return parsed.day === "*" ? `每天 ${parsed.time}` : `每周 · ${weeklyDays[Number(parsed.day)]} ${parsed.time}`;
+}
+function scheduleExpression(time: string, day: string) {
+  const [hours, minutes] = time.split(":");
+  return hours && minutes ? `${Number(minutes)} ${Number(hours)} * * ${day}` : "";
+}
 type ScheduleFieldsValue = Pick<CronClient["draft"], "mode" | "localAt" | "expression">;
 
 function ScheduleFields({
@@ -46,17 +62,39 @@ function ScheduleFields({
   expressionLabel: string;
   onChange: (change: Partial<ScheduleFieldsValue>) => void;
 }) {
+  const parsed = commonSchedule(value.expression);
+  const [selectedMode, setSelectedMode] = useState<string>();
+  const [advanced, setAdvanced] = useState(() => (parsed ? undefined : value.expression));
+  const mode =
+    value.mode === "once"
+      ? "once"
+      : (selectedMode ?? (parsed ? (parsed.day === "*" ? "daily" : "weekly") : "advanced"));
+  const time = parsed?.time ?? (value.expression ? "09:00" : "");
+  const day = parsed?.day && parsed.day !== "*" ? parsed.day : "1";
   return (
     <>
       <div className="field">
         <Label htmlFor={id + "-mode"}>计划类型</Label>
         <select
           id={id + "-mode"}
-          value={value.mode}
-          onChange={(event) => onChange({ mode: event.target.value === "once" ? "once" : "periodic" })}
+          value={mode}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            if (mode === "advanced") setAdvanced(parsed ? undefined : value.expression);
+            if (next !== "once") setSelectedMode(next);
+            if (next === "once") onChange({ mode: "once" });
+            else if (next === "advanced") onChange({ mode: "periodic", expression: advanced ?? value.expression });
+            else
+              onChange({
+                mode: "periodic",
+                expression: scheduleExpression(time || "09:00", next === "daily" ? "*" : day),
+              });
+          }}
         >
-          <option value="periodic">周期计划</option>
+          <option value="daily">每天</option>
+          <option value="weekly">每周</option>
           <option value="once">一次性提醒</option>
+          <option value="advanced">高级 Cron</option>
         </select>
       </div>
       {value.mode === "once" ? (
@@ -74,6 +112,38 @@ function ScheduleFields({
           <span className="muted" id={id + "-timezone"}>
             执行设备时区 · {timezone ?? "正在读取"}
           </span>
+        </div>
+      ) : mode !== "advanced" ? (
+        <div className="field">
+          {mode === "weekly" && (
+            <label className="field">
+              星期
+              <select
+                value={day}
+                onChange={(event) =>
+                  onChange({ expression: scheduleExpression(time || "09:00", event.currentTarget.value) })
+                }
+              >
+                {weeklyDays.map((label, index) => (
+                  <option key={label} value={index}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="field">
+            执行时间
+            <Input
+              type="time"
+              required
+              value={time}
+              onChange={(event) =>
+                onChange({ expression: scheduleExpression(event.currentTarget.value, mode === "daily" ? "*" : day) })
+              }
+            />
+          </label>
+          <span className="muted">执行设备时区 · {timezone ?? "正在读取"}</span>
         </div>
       ) : (
         <div className="field">
@@ -139,11 +209,17 @@ export function CronPage({
     if (active && focused)
       document.getElementById(prefix + "-run-" + focused.id)?.scrollIntoView?.({ block: "nearest" });
   }, [active, focused?.id, prefix]);
-  const [confirmRun, setConfirmRun] = useState<CronPlan>();
+  const [runPreview, setRunPreview] = useState<{ plan: CronPlan; openedAt: string }>();
+  const confirmRun = runPreview?.plan;
+  const setConfirmRun = (plan?: CronPlan) =>
+    setRunPreview(plan ? { plan, openedAt: new Date().toISOString() } : undefined);
   const [selectedPlanId, setSelectedPlanId] = useState<string>();
   const selectedPlan = data?.plans.find((plan) => plan.id === (focused?.planId ?? selectedPlanId)) ?? data?.plans[0];
   const [visibleRuns, setVisibleRuns] = useState<Record<string, number>>({});
   const planDirectory = (id: unknown) => snapshot?.conversations.find((item) => item.id === id)?.cwd;
+  const confirmedConversation = snapshot?.conversations.find(
+    (item) => item.id === confirmRun?.action.payload.conversationId,
+  );
   const confirmedDirectory = planDirectory(confirmRun?.action.payload.conversationId);
   const currentRunPlan = data?.plans.find((plan) => plan.id === confirmRun?.id);
   const changedConfirmation =
@@ -175,7 +251,6 @@ export function CronPage({
         <Button
           type="button"
           variant="outline"
-
           disabled={!ready || state.loading}
           onClick={() => void client.refresh()}
         >
@@ -227,7 +302,6 @@ export function CronPage({
           <Button
             type="button"
             variant="outline"
-
             disabled={!ready || !!busy}
             onClick={() => void client.checkUnknown()}
           >
@@ -236,7 +310,6 @@ export function CronPage({
           <Button
             type="button"
             variant="ghost"
-
             disabled={!state.pending.observed || !!busy}
             onClick={() => client.finishUnknown()}
           >
@@ -281,7 +354,7 @@ export function CronPage({
                         {agent?.name ?? conversation?.agentId} · {conversation?.title ?? conversation?.id}
                       </span>
                       <span>
-                        {plan.once ? "一次性" : plan.expression} · {plan.enabled ? "已启用" : "已暂停"}
+                        {scheduleLabel(plan)} · {plan.enabled ? "已启用" : "已暂停"}
                       </span>
                       <span>{recent ? states[recent.state] : "暂无运行"}</span>
                     </button>
@@ -328,12 +401,17 @@ export function CronPage({
                   <p>
                     {plan.once ? (
                       <>
-                        一次性提醒 · {format(plan.nextDue)}
-                        {plan.once.triggeredAt ? " · 无后续自动运行" : ""}
+                        一次性提醒 ·{" "}
+                        {plan.once.triggeredAt
+                          ? `已触发 ${format(plan.once.triggeredAt)} · 无后续自动运行`
+                          : plan.enabled
+                            ? `计划于 ${format(plan.nextDue)}`
+                            : "已暂停，启用后核对执行时间"}
                       </>
                     ) : (
                       <>
-                        <code>{plan.expression}</code> · 下次：{plan.enabled ? format(plan.nextDue) : "启用后计算"}
+                        <code>{plan.expression}</code> ·{" "}
+                        {plan.enabled ? `下次：${format(plan.nextDue)}` : "已暂停，启用后核对执行时间"}
                       </>
                     )}
                   </p>
@@ -358,8 +436,6 @@ export function CronPage({
                     <Button
                       type="button"
                       size="sm"
-                      variant="outline"
-
                       disabled={!ready || locked || !!busy}
                       onClick={() => void act(() => client.enable(plan.id, !plan.enabled))}
                     >
@@ -369,26 +445,18 @@ export function CronPage({
                       type="button"
                       size="sm"
                       disabled={!ready || locked || !!busy}
-                      onClick={() =>
-                        plan.action.type === "bash" ? setConfirmRun(plan) : void act(() => client.run(plan.id))
-                      }
+                      variant="outline"
+                      onClick={() => setConfirmRun(plan)}
                     >
                       立即触发
                     </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-
-                      onClick={() => onConversation(conversationId)}
-                    >
+                    <Button type="button" size="sm" variant="ghost" onClick={() => onConversation(conversationId)}>
                       打开会话
                     </Button>
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
-
                       disabled={!ready || locked || !!busy || blocked}
                       onClick={() => client.beginEdit(plan)}
                     >
@@ -398,7 +466,6 @@ export function CronPage({
                       type="button"
                       size="sm"
                       variant="ghost"
-
                       disabled={!ready || locked || !!busy || blocked}
                       onClick={() => client.setDelete(plan.id)}
                     >
@@ -413,7 +480,6 @@ export function CronPage({
                         <Button
                           type="button"
                           variant="outline"
-
                           size="sm"
                           disabled={!ready || locked || !!busy}
                           onClick={() => void act(() => client.stop(plan.id, run.id))}
@@ -427,7 +493,6 @@ export function CronPage({
                     <Button
                       type="button"
                       variant="outline"
-
                       size="sm"
                       disabled={!ready || locked || !!busy}
                       onClick={() => void act(() => client.cancel(plan.id, pending.id))}
@@ -446,13 +511,7 @@ export function CronPage({
                       >
                         确认删除
                       </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-
-                        onClick={() => client.setDelete(undefined)}
-                      >
+                      <Button type="button" size="sm" variant="ghost" onClick={() => client.setDelete(undefined)}>
                         保留计划
                       </Button>
                     </div>
@@ -483,7 +542,6 @@ export function CronPage({
                     <Button
                       type="button"
                       variant="ghost"
-
                       size="sm"
                       onClick={() => setVisibleRuns((previous) => ({ ...previous, [plan.id]: limit + 5 }))}
                     >
@@ -537,6 +595,7 @@ export function CronPage({
               <p className="muted">请先创建 Agent 和会话，再创建计划。</p>
             )}
             <ScheduleFields
+              key={draft.id}
               id={prefix + "-cron"}
               value={draft}
               timezone={data?.timezone}
@@ -577,6 +636,7 @@ export function CronPage({
                 />
               </div>
               <ScheduleFields
+                key={editing.plan.id}
                 id={prefix + "-cron-edit"}
                 value={editing}
                 timezone={data?.timezone}
@@ -603,21 +663,48 @@ export function CronPage({
       <Dialog open={!!confirmRun && active} onOpenChange={(open) => !open && setConfirmRun(undefined)}>
         {confirmRun && (
           <DialogContent>
-            <DialogTitle>确认运行一次 Bash</DialogTitle>
+            <DialogTitle>{confirmRun.action.type === "bash" ? "确认运行一次 Bash" : "确认立即运行一次"}</DialogTitle>
             <DialogDescription>
               {confirmRun.name} · {deviceLabel}
             </DialogDescription>
+            <p>
+              目标会话 ·{" "}
+              {confirmedConversation?.title ??
+                confirmedConversation?.id ??
+                String(confirmRun.action.payload.conversationId ?? "正在读取")}
+            </p>
             <p>执行目录 · {confirmedDirectory ?? "正在读取"}</p>
+            <p>
+              确认后立即提交 · 核对时间 {runPreview ? format(runPreview.openedAt) : "—"} · {data?.timezone}
+            </p>
             {changedConfirmation && <p role="status">计划已更改，请关闭后重新核对。</p>}
-            <pre className="cron-message">{String(confirmRun.action.payload.command)}</pre>
-            <p>会话通知 · {notificationLabels[confirmRun.action.payload.notify as keyof typeof notificationLabels]}</p>
+            {confirmRun.action.type === "bash" ? (
+              <>
+                <p>动作 · 运行 Bash</p>
+                <pre className="cron-message">{String(confirmRun.action.payload.command)}</pre>
+                <p>
+                  会话通知 · {notificationLabels[confirmRun.action.payload.notify as keyof typeof notificationLabels]}
+                </p>
+              </>
+            ) : (
+              <>
+                <p>动作 · 向绑定会话发送消息</p>
+                <pre className="cron-message">{String(confirmRun.action.payload.input ?? "")}</pre>
+              </>
+            )}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setConfirmRun(undefined)}>
                 取消
               </Button>
               <Button
                 type="button"
-                disabled={!ready || locked || !!busy || !confirmedDirectory || changedConfirmation}
+                disabled={
+                  !ready ||
+                  locked ||
+                  !!busy ||
+                  (confirmRun.action.type === "bash" && !confirmedDirectory) ||
+                  changedConfirmation
+                }
                 onClick={() => {
                   setConfirmRun(undefined);
                   void act(() => client.run(confirmRun.id, confirmRun.revision));

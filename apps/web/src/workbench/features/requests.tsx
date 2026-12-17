@@ -197,6 +197,7 @@ export function PendingRequest({
             <Button
               type="button"
               size="sm"
+              variant="outline"
               disabled={
                 busy ||
                 submitted ||

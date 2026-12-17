@@ -123,6 +123,15 @@ export class ConversationTitles {
     )
       return;
     const baseRevision = conversation.titleRevision ?? 0;
+    const fallbackTitle = () => {
+      const safe = redact(execution.input, profile, secrets)
+        .replace(/[\x00-\x1f\x7f]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .split(/[。！？!?]/u)[0];
+      const characters = Array.from(safe);
+      return characters.length > 18 ? characters.slice(0, 18).join("") + "…" : safe || "新会话";
+    };
     let release!: (handle: EngineExecution) => void;
     const job: Job = {
       executionId: execution.id,
@@ -133,6 +142,14 @@ export class ConversationTitles {
       }),
     };
     this.jobs.set(execution.id, job);
+    const failTitle = (reason: string) => {
+      const latest = this.options.store.conversations().find(({ id }) => id === job.conversationId);
+      const canUseFallback =
+        profile.engine === "codex" &&
+        latest?.titleSource === "provisional" &&
+        (latest.titleRevision ?? 0) === baseRevision;
+      this.update(job, "failed", true, reason, canUseFallback ? fallbackTitle() : undefined);
+    };
     let handle: EngineExecution;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const lifecycleError = () => {
@@ -191,30 +208,19 @@ export class ConversationTitles {
       } catch (error) {
         const unsupported =
           error instanceof Error && error.message === "当前 Codex 版本尚未验证无工具标题模式，保留临时名称。";
-        this.update(
-          job,
-          error instanceof EngineOutcomeUnknown ? "unknown" : "failed",
-          true,
-          unsupported
-            ? error.message
-            : error instanceof EngineOutcomeUnknown
-              ? "标题请求结果未知，但原生进程已停止；不会重试。"
-              : "标题辅助调用失败，原生进程已停止，保留临时名称。",
-        );
+        if (error instanceof EngineOutcomeUnknown)
+          this.update(job, "unknown", true, "标题请求结果未知，但原生进程已停止，未重试。");
+        else failTitle(unsupported ? "当前 Codex 版本尚未验证无工具标题模式。" : "标题辅助调用失败，原生进程已停止。");
         return;
       }
       if (job.reason || result.cancelled) {
-        this.update(
-          job,
-          job.reason === "timeout" ? "failed" : "cancelled",
-          true,
-          job.reason === "timeout" ? "标题辅助调用超时，原生进程已停止，保留临时名称。" : undefined,
-        );
+        if (job.reason === "timeout") failTitle("标题辅助调用超时，原生进程已停止。");
+        else this.update(job, "cancelled", true);
         return;
       }
       const text = redact(result.output ?? "", profile, secrets).trim();
       if (!text || /[\x00-\x1f\x7f]/.test(text) || Array.from(text).length > 120) {
-        this.update(job, "failed", true, "标题返回不是有效的短文本，保留临时名称。");
+        failTitle("标题返回不是有效的短文本。");
         return;
       }
       const current = this.options.store.conversations().find((value) => value.id === conversation.id);

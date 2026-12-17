@@ -26,6 +26,9 @@ export function ConfigurationConflictCard({
     <section className="connection-banner pending-configuration" ref={card} tabIndex={-1} data-pending-target={key}>
       <p role="status">消息尚未开始，等待修正配置。{execution.error}</p>
       <p>{execution.input}</p>
+      {!offline && execution.error?.includes("推理档位") && (
+        <p>请打开本会话的「模型与推理设置」，选择提供方支持的档位，再继续这条原消息。</p>
+      )}
       {offline && <p>执行设备离线，保留原消息待核对。</p>}
       <Button
         type="button"

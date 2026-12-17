@@ -171,7 +171,7 @@ export function ConversationView({
   const target = namingOwnsSlot ? undefined : executions.find((item) => item.status === "running" && item.nativeTurnId);
   return (
     <section className="conversation-view">
-      <header className="workspace-header">
+      <header className="workspace-header conversation-header">
         <div>
           <Heading>{conversation.title ?? "会话"}</Heading>
           <p title={conversation.cwd}>工作目录 · {conversation.cwd}</p>
@@ -181,7 +181,12 @@ export function ConversationView({
           )}
           {conversation.titleGeneration?.stopConfirmed &&
             ["failed", "unknown", "cancelled"].includes(conversation.titleGeneration.state) && (
-              <p className="muted">自动名称未更新，可手动改名。</p>
+              <p className="muted">
+                {conversation.titleGeneration.state === "failed" && conversation.titleSource === "automatic"
+                  ? "已按首条成功回复对应的请求生成简短名称。"
+                  : "自动名称未更新，可手动改名。"}
+                {conversation.titleGeneration.error && ` ${conversation.titleGeneration.error}`}
+              </p>
             )}
         </div>
         <div className="conversation-header-actions">

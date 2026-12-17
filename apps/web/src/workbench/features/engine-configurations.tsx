@@ -252,6 +252,11 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 <dd>{summary.model}</dd>
                 <dt>推理等级</dt>
                 <dd>{summary.engine === "claude" ? "不适用" : (summary.reasoningEffort ?? "引擎默认")}</dd>
+                {summary.engine === "codex" && !summary.reasoningEffort && (
+                  <dd className="muted">
+                    使用模型目录中的默认档位。自定义模型未出现在目录中时，请编辑配置并明确选择档位。
+                  </dd>
+                )}
                 <dt>服务地址</dt>
                 <dd>{summary.authentication === "chatgpt" ? "ChatGPT 官方服务" : summary.endpointOrigin}</dd>
                 <dt>认证</dt>
@@ -558,7 +563,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                         </option>
                       ))}
                     </select>
-                    <p className="muted">使用引擎返回的模型默认档位；模型不在目录中时，需要手动选择。</p>
+                    <p className="muted">
+                      使用模型目录中的默认档位。若提供方未在目录中公布此模型，请明确选择该提供方支持的档位。已有待处理消息可在原会话调整档位后继续执行。
+                    </p>
                   </div>
                 )}
                 <div className="field">

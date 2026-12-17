@@ -221,3 +221,11 @@
 .flexlayout__tab_button:has([data-cwb-hidden-auto]) {
   display: none !important;
 }
+
+.conversation-dock .conversation-header {
+  padding-block: 8px;
+}
+.conversation-header > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -78,6 +78,11 @@ it("shows device timezone, fixed conversation and unknown state without allowing
   expect(open).toHaveBeenCalledWith("conversation");
   expect(screen.getByText(/下次：2026年11月11日 09:00/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "立即触发" }));
+  const confirmation = await screen.findByRole("dialog", { name: "确认立即运行一次" });
+  expect(confirmation).toHaveTextContent("目标会话 · 项目");
+  expect(confirmation).toHaveTextContent("Asia/Shanghai");
+  expect(bridge.runCronPlan).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认运行" }));
   await waitFor(() => expect(bridge.runCronPlan).toHaveBeenCalledTimes(1));
   const check = await screen.findByRole("button", { name: "只读核对原操作" });
   expect(check).toBeEnabled();
@@ -184,8 +189,13 @@ it("submits a one-time reminder with device wall time and can manually run it wh
   const run = screen.getByRole("button", { name: "立即触发" });
   expect(run).toBeEnabled();
   fireEvent.click(run);
+  fireEvent.click(await screen.findByRole("button", { name: "确认运行" }));
   await waitFor(() =>
-    expect(bridge.runCronPlan).toHaveBeenCalledWith({ id: paused.id, requestId: expect.any(String) }),
+    expect(bridge.runCronPlan).toHaveBeenCalledWith({
+      id: paused.id,
+      requestId: expect.any(String),
+      expectedRevision: paused.revision,
+    }),
   );
 });
 
@@ -276,4 +286,26 @@ it("loads the selected Bash run output only when opening its history", async () 
   expect(bridge.cronRunDetails).toHaveBeenCalledWith({ runId: "history-run" });
   fireEvent.click(screen.getByRole("button", { name: "打开该次运行的会话" }));
   expect(props.onConversation).toHaveBeenCalledWith("conversation");
+});
+
+it("encodes common weekly schedules and keeps the raw expression available in advanced mode", async () => {
+  const { bridge } = makeBridge();
+  const client = new CronClient(bridge);
+  render(<CronPage client={client} snapshot={emptySnapshot()} active ready onConversation={() => {}} />);
+  expect(screen.getByLabelText("计划类型")).toHaveValue("daily");
+  fireEvent.change(screen.getByLabelText("计划类型"), { target: { value: "advanced" } });
+  expect(screen.getByLabelText("Cron 表达式")).toHaveValue("0 9 * * *");
+  fireEvent.change(screen.getByLabelText("计划类型"), { target: { value: "weekly" } });
+  fireEvent.change(screen.getByLabelText("星期"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("执行时间"), { target: { value: "09:15" } });
+  fireEvent.change(screen.getByLabelText("计划类型"), { target: { value: "advanced" } });
+  expect(screen.getByLabelText("Cron 表达式")).toHaveValue("15 9 * * 3");
+
+  fireEvent.change(screen.getByLabelText("Cron 表达式"), { target: { value: "15 */2 9-17 * * MON-FRI" } });
+  fireEvent.change(screen.getByLabelText("计划类型"), { target: { value: "weekly" } });
+  fireEvent.change(screen.getByLabelText("星期"), { target: { value: "4" } });
+  fireEvent.change(screen.getByLabelText("执行时间"), { target: { value: "08:35" } });
+  expect(client.draft.expression).toBe("35 8 * * 4");
+  fireEvent.change(screen.getByLabelText("计划类型"), { target: { value: "advanced" } });
+  expect(screen.getByLabelText("Cron 表达式")).toHaveValue("15 */2 9-17 * * MON-FRI");
 });

@@ -154,11 +154,18 @@ it.each([new EngineFailure("failure", false), new EngineOutcomeUnknown("unknown 
     f.titles[0].done.reject(error);
     await vi.waitFor(() => expect(f.store.execution("e")?.status).toBe("completed"));
     expect(f.store.execution("e")?.output).toBe("first reply");
-    expect(f.store.conversations()[0].titleSource).toBe("provisional");
+    expect(f.store.conversations()[0].titleSource).toBe(
+      error instanceof EngineOutcomeUnknown ? "provisional" : "automatic",
+    );
     expect(f.store.conversations()[0].titleGeneration).toMatchObject({
       state: error instanceof EngineOutcomeUnknown ? "unknown" : "failed",
       stopConfirmed: true,
     });
+    if (!(error instanceof EngineOutcomeUnknown)) {
+      const { title } = f.store.conversations()[0];
+      expect(Array.from(title ?? "").length).toBeLessThanOrEqual(19);
+      expect(title).not.toContain("title-private-key");
+    }
     f.service.submit({ id: "next", conversationId: "c", input: "next" });
     await vi.waitFor(() => expect(f.store.execution("next")?.status).toBe("completed"));
     expect(f.titles).toHaveLength(1);
