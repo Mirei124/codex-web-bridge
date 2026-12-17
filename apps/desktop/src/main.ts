@@ -39,6 +39,7 @@ import { desktopRuntimeDirectory, applicationUrl, trustedFrame } from "./bridge-
 import { operationError, operationStatus } from "./operation-errors.js";
 import { ClientSettings } from "./client-settings.js";
 import { QuitController } from "./quit-controller.js";
+import { enrichDesktopLaunchPath } from "./launch-path.js";
 
 declare const __CWB_DESKTOP_DISTRIBUTION__: boolean;
 declare const __CWB_DESKTOP_ASSET_INDEX_SHA256__: string;
@@ -136,6 +137,7 @@ if (!app.requestSingleInstanceLock()) {
           dialog.showErrorBox("未能确认资源已关闭", error instanceof Error ? error.message : "请重试退出。");
         },
       });
+      await enrichDesktopLaunchPath();
       let closingDockWindows = false;
       protocol.handle("cwb", async (request) => {
         const url = new URL(request.url);

@@ -332,3 +332,21 @@ it("drains outstanding status children even when outcome persistence fails and c
   expect(() => manager.resumeAfterCancelledQuit()).not.toThrow();
   await expect(manager.selectPackage(f.source, "new-frame")).resolves.toHaveProperty("selectionId");
 });
+
+it("reports executable symlinks for Node and the engines without treating them as Server binaries", async () => {
+  const path = await mkdtemp(join(tmpdir(), "cwb-lm-programs-"));
+  roots.push(path);
+  const program = join(path, "program");
+  await writeFile(program, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+  try {
+    for (const name of ["node", "codex", "cwb-server"]) await symlink(program, join(path, name));
+    await symlink(join(path, "missing"), join(path, "claude"));
+    vi.stubEnv("PATH", path);
+    const manager = new LocalServerManager(join(path, "data"), { platform: "darwin" });
+    expect((await manager.detect()).programs).toEqual({ node: join(path, "node"), codex: join(path, "codex") });
+    const linux = new LocalServerManager(join(path, "data"), { platform: "linux" });
+    expect((await linux.detect()).programs).toEqual({});
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

@@ -76,3 +76,27 @@
   margin-inline-start: auto;
   color: var(--muted-foreground);
 }
+
+.workbench-rail-content {
+  display: flex;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.workbench-rail-content > * {
+  flex-shrink: 0;
+}
+.chrome-resizable[data-rail-expanded="true"] .workbench-rail-content {
+  align-items: stretch;
+}
+.rail-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}

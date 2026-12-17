@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { access, lstat } from "node:fs/promises";
+import { access, lstat, stat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import {
@@ -373,8 +373,9 @@ export class LocalServerManager {
       for (const directory of directories) {
         const path = join(directory, name);
         try {
-          const info = await lstat(path);
-          if (!info.isFile() || info.isSymbolicLink()) continue;
+          // macOS engine and Node metadata can point at executable shims or symlinks.
+          const info = await (this.platform === "darwin" && key !== "server" ? stat(path) : lstat(path));
+          if (!info.isFile()) continue;
           await access(path, constants.X_OK);
           programs[key] = path;
           break;

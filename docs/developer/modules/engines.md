@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/web/src/workbench/features/engine-configurations.tsx`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
+> 对应代码：`apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
 > 历史记录：[engine-configuration.md](../archive/implementation/engine-configuration.md)
 
@@ -11,6 +11,12 @@
 Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览、确认导入，之后由应用管理。Codex 的 ChatGPT 登录失效后重新通过原生客户端登录并显式导入；Claude 直连供应商，环境变量优先于 settings.json 的相应设置。
 
 从左侧选择已有配置时先显示只读详情，点「编辑配置」后才能修改。引擎配置页可以直接设置 API Key。编辑现有配置时保留或显式替换凭据，保存后不回显密钥。Agent 绑定的是同一引擎下的配置，选择与写入凭据分开进行。
+
+## macOS 桌面程序查找
+
+从 Finder 启动时，桌面应用可能缺少终端中的 pnpm 和 Node 目录。主进程初始化本机服务前保留原 PATH 中的绝对目录顺序，追加登录 shell 返回的绝对目录和常用安装目录，去重后供本机检测与自有 Server 继承。只读取 PATH，探测失败或超时仍可启动。独立启动的 Server 继续使用自身环境。
+
+本机程序列表只检查文件与执行权限，Node、Codex 和 Claude 可经符号链接指向可执行文件。引擎的「执行程序检测」还会调用 `--version`，所以手动指定 pnpm 启动脚本的绝对路径后仍需能找到 Node。
 
 ## 边界与故障处理
 

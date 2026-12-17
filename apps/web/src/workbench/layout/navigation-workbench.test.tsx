@@ -51,6 +51,29 @@ it("function tabs hide workspace navigation and restore the last conversation an
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
   expect(f.bridge.cancelExecution).not.toHaveBeenCalled();
 });
+it("keeps the navigation toggle in the same rail footer outside the scrollable tools", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const { bridge } = makeBridge();
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+
+  const toggle = await screen.findByRole("button", { name: "收起导航" });
+  const rail = toggle.closest("#workbench-functions")!;
+  const footer = toggle.parentElement!;
+  const tools = screen.getByRole("navigation", { name: "工作台功能" });
+  expect(footer).toBe(rail.lastElementChild);
+  expect(footer).not.toContainElement(tools);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+  fireEvent.click(toggle);
+  expect(screen.getByRole("button", { name: "展开导航" })).toBe(toggle);
+  expect(toggle.parentElement).toBe(footer);
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+  fireEvent.click(toggle);
+  expect(screen.getByRole("button", { name: "收起导航" })).toBe(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+});
+
 it("does not remember an old primary route as the new primary workspace even with identical IDs", async () => {
   window.history.replaceState(null, "", "#/welcome");
   const f = makeBridge({

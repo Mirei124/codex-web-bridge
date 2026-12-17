@@ -104,9 +104,6 @@ p {
   gap: 6px;
   padding: 8px 0;
   width: 100%;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .workbench-tools > button[aria-current="page"] {
   color: var(--foreground);
@@ -124,14 +121,6 @@ p {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-.rail-footer {
-  margin-block-start: auto;
-}
-.rail-footer > div {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
 .navigation-search {
   padding: 0 16px 18px;

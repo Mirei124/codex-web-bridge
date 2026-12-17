@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
+> 对应代码：`apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
 >
 > 历史记录：[desktop-runtime.md](../archive/implementation/desktop-runtime.md)
 
@@ -12,7 +12,7 @@
 
 侧栏「搜索工作区」与 ⌘K（其他平台 Ctrl+K）打开同一个快速导航。列表筛选独立保留，未设置条件时隐藏筛选摘要。
 
-会话导航按项目、对话和 Agent 三种视图切换。管理类入口集中到默认设置。普通页面直接拖动分隔线，呈现原生网页时仍需先进入调整模式。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
+工作台导航开关固定在最左侧图标栏底部，收起后仍在原位。上方功能列表独立滚动。会话导航按项目、对话和 Agent 三种视图切换。管理类入口集中到默认设置。普通页面直接拖动分隔线，呈现原生网页时仍需先进入调整模式。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
 
 首次创建 Agent 的向导不作为「会话」的返回位置。返回时恢复同一服务的工作台，未保存的修改仍经过离开检查。
 
