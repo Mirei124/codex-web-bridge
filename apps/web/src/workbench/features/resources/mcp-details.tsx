@@ -52,9 +52,9 @@ export function McpDetails({
   }, [client, id, revision, ready, reload]);
 
   return (
-    <section>
+    <section className="management-section mcp-resource-details">
       <Heading>MCP 登记详情</Heading>
-      <dl>
+      <dl className="resource-readonly-fields">
         <dt>连接方式</dt>
         <dd>{summary.transport === "stdio" ? "执行设备进程（stdio）" : (summary.endpointOrigin ?? "HTTP")}</dd>
         {summary.transport === "stdio" && (

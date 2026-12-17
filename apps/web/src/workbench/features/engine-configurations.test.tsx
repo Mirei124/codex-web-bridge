@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
 import { EngineConfigurations } from "./engine-configurations";
 import { EngineBinding } from "./engine-binding";
@@ -30,6 +30,25 @@ function fill() {
   });
   fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "private-test-key" } });
 }
+it("opens an existing profile as a read-only detail and edits only after an explicit action", async () => {
+  const bridge = setup();
+  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  const detail = await screen.findByRole("region", { name: "引擎配置详情" });
+  expect(within(detail).getByRole("heading", { name: summary.name })).toBeVisible();
+  expect(within(detail).getByText(summary.model)).toBeVisible();
+  expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+  expect(bridge.updateEngineConfiguration).not.toHaveBeenCalled();
+
+  fireEvent.click(within(detail).getByRole("button", { name: "编辑配置" }));
+  expect(screen.getByLabelText("配置名称")).toHaveValue(summary.name);
+  fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "未保存的名称" } });
+  fireEvent.click(screen.getByRole("button", { name: "返回详情" }));
+  expect(await screen.findByRole("heading", { name: summary.name })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
+  expect(screen.getByLabelText("配置名称")).toHaveValue("未保存的名称");
+  expect(bridge.updateEngineConfiguration).not.toHaveBeenCalled();
+});
+
 it("locks an unknown private save and reads public state without replaying the original write", async () => {
   const bridge = setup();
   bridge.createEngineConfiguration.mockRejectedValueOnce(Error("连接中断"));

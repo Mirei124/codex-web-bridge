@@ -149,6 +149,8 @@ it("shows original Skill metadata and Agent removal impact before submitting", a
   render(<ResourcesPage client={client} ready agents={[{ id: "a", name: "受影响助理", engine: "codex" }]} />);
   fireEvent.click(await screen.findByRole("button", { name: /登记标签/ }));
   expect(await screen.findByText("原始简介")).toBeVisible();
+  expect(screen.queryByLabelText("名称")).not.toBeInTheDocument();
+  expect(await screen.findByText("已启用 · 受影响助理")).toBeVisible();
   expect(screen.getByRole("button", { name: "复制设备路径" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "删除登记" }));
   expect(await screen.findByText("受影响助理")).toBeVisible();
@@ -190,8 +192,17 @@ it("runs MCP connection tests only on click and differentiates an incomplete too
   render(<ResourcesPage client={client} ready />);
   fireEvent.click(screen.getByRole("button", { name: "MCP" }));
   expect(await screen.findByText("Fixture introduction")).toBeVisible();
-  await screen.findByRole("button", { name: /MCP fixture/ });
-  fireEvent.click(screen.getByRole("button", { name: /MCP fixture/ }));
+  const filter = screen.getByRole("searchbox", { name: "筛选登记资源" });
+  fireEvent.change(filter, { target: { value: "does not match" } });
+  expect(screen.queryByRole("button", { name: /MCP fixture/ })).not.toBeInTheDocument();
+  fireEvent.change(filter, { target: { value: "introduction" } });
+  fireEvent.click(await screen.findByRole("button", { name: /MCP fixture/ }));
+  expect(screen.queryByLabelText("名称")).not.toBeInTheDocument();
+  expect(screen.getByText("路径已遮蔽")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "编辑登记" }));
+  expect(screen.getByLabelText("名称")).toHaveValue("MCP fixture");
+  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
+  expect(screen.queryByLabelText("名称")).not.toBeInTheDocument();
   expect(await screen.findByText("连接成功，服务未提供工具。")).toBeVisible();
   expect(screen.getByText(/适用于先前登记版本/)).toBeVisible();
   expect(bridge.testMcp).not.toHaveBeenCalled();

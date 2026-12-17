@@ -89,7 +89,7 @@ export function AgentProfileForm({
           .finally(() => setBusy(false));
       }}
     >
-      <div className="field">
+      <div className="field management-field">
         <label htmlFor={id + "-name"}>Agent 名称</label>
         <Input
           id={id + "-name"}
@@ -100,44 +100,50 @@ export function AgentProfileForm({
           onChange={(event) => setDraft({ ...draft, name: event.target.value })}
         />
       </div>
-      <fieldset disabled={!ready || busy}>
-        <legend>头像</legend>
-        <AgentAvatar agent={{ ...agent, name: draft.name, avatar: draft.avatar ?? undefined }} />
-        <div className="agent-avatar-options">
-          {agentAvatarAnimals.map((animal) => (
-            <Button
-              type="button"
-              size="icon"
-              key={animal}
-              variant={draft.avatar === animal ? "secondary" : "ghost"}
-              aria-label={"选择头像 " + animal}
-              aria-pressed={draft.avatar === animal}
-              onClick={() => setDraft({ ...draft, avatar: animal })}
-            >
-              {animal}
-            </Button>
-          ))}
+      <fieldset disabled={!ready || busy} className="agent-profile-avatar management-field">
+        <legend className="sr-only">头像</legend>
+        <span aria-hidden>头像</span>
+        <div className="agent-avatar-fields">
+          <AgentAvatar agent={{ ...agent, name: draft.name, avatar: draft.avatar ?? undefined }} />
+          <div className="agent-avatar-options">
+            {agentAvatarAnimals.map((animal) => (
+              <Button
+                type="button"
+                size="icon"
+                key={animal}
+                variant={draft.avatar === animal ? "secondary" : "ghost"}
+                aria-label={"选择头像 " + animal}
+                aria-pressed={draft.avatar === animal}
+                onClick={() => setDraft({ ...draft, avatar: animal })}
+              >
+                {animal}
+              </Button>
+            ))}
+          </div>
+          <label className="agent-avatar-upload" htmlFor={id + "-photo"}>
+            上传本地图片
+          </label>
+          <input
+            id={id + "-photo"}
+            type="file"
+            className="agent-avatar-file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              setBusy(true);
+              setError(undefined);
+              void resizeAvatar(file)
+                .then((avatar) => setDraft((current) => ({ ...current, avatar })))
+                .catch((failure) => setError(errorMessage(failure, "无法读取图片。")))
+                .finally(() => setBusy(false));
+            }}
+          />
+          <Button type="button" variant="ghost" size="sm" onClick={() => setDraft({ ...draft, avatar: null })}>
+            恢复名称首字
+          </Button>
         </div>
-        <label htmlFor={id + "-photo"}>上传本地图片</label>
-        <input
-          id={id + "-photo"}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (!file) return;
-            setBusy(true);
-            setError(undefined);
-            void resizeAvatar(file)
-              .then((avatar) => setDraft((current) => ({ ...current, avatar })))
-              .catch((failure) => setError(errorMessage(failure, "无法读取图片。")))
-              .finally(() => setBusy(false));
-          }}
-        />
-        <Button type="button" variant="ghost" size="sm" onClick={() => setDraft({ ...draft, avatar: null })}>
-          恢复名称首字
-        </Button>
       </fieldset>
       {conflict && (
         <div role="status">

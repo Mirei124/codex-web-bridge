@@ -20,12 +20,8 @@
 
 .agent-profile-form {
   display: grid;
-  justify-items: start;
   gap: 9px;
   margin-block: 12px;
-}
-.agent-profile-form .field {
-  width: min(100%, 400px);
 }
 .agent-avatar-options {
   display: flex;
@@ -52,16 +48,102 @@
   display: flex;
   flex-direction: column;
 }
-.agent-configuration-content {
+.agent-settings-layout .agent-settings-nav {
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  flex: 1;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
+  height: auto;
+  border-radius: 0;
 }
-.agent-settings-layout > [role="tabpanel"] {
-  overflow: auto;
+.agent-settings-nav [role="tab"] {
+  justify-content: flex-start;
 }
-.agent-configuration-content > [role="status"],
-.agent-configuration-content > [role="alert"] {
-  padding: 7px 12px;
+.agent-settings-main .management-body {
+  max-width: 700px;
+}
+.agent-settings-main [role="tabpanel"] {
+  min-width: 0;
+}
+.agent-settings-main [role="tabpanel"][hidden] {
+  display: none;
+}
+.agent-identity-byline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.agent-identity-byline .agent-avatar {
+  width: 43px;
+  height: 43px;
+  border: 0;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--workbench-mark-background) 17%, var(--background));
+  color: var(--workbench-mark-background);
+}
+.agent-identity-byline p {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.agent-profile-form > button {
+  justify-self: start;
+}
+.agent-avatar-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.agent-avatar-options > button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+}
+.agent-avatar-file {
+  max-width: 100%;
+}
+.agent-avatar-upload {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.agent-configuration .agent-document-editor {
+  margin-block: 10px;
+  padding-block: 10px;
+  border-block-end: 1px solid var(--border);
+}
+.agent-configuration .agent-document-actions {
+  justify-content: flex-start;
+}
+.agent-configuration .agent-document-actions > span {
+  margin-inline-end: 0;
+}
+.creation-pane.agent-creation {
+  width: min(100%, 700px);
+  padding: 18px clamp(10px, 3vw, 20px);
+}
+.creation-pane.agent-creation > .muted {
+  margin-block-end: 12px;
+}
+.agent-creation .form-actions {
+  margin-block-start: 12px;
+}
+@container management (max-width: 620px) {
+  .agent-settings-layout .agent-settings-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+.agent-binding-form > h2 {
+  font-size: 14px;
+  font-weight: 650;
+}
+.agent-binding-form .management-field > select {
+  width: 100%;
+}
+.agent-binding-form .form-actions > button {
+  max-width: 100%;
+  white-space: normal;
 }

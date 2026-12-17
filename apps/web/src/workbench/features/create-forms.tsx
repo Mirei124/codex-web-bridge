@@ -1,3 +1,4 @@
+import "../components/management.css";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useMemo, useId, useState, useSyncExternalStore } from "react";
 import type { Agent, AgentSetupReceipt, EngineAvailability } from "@cwb/runtime-core";
@@ -47,7 +48,7 @@ export function CreateAgent({
   const profiles = state.profiles.filter((value) => value.engine === state.engine),
     selected = profiles.find((value) => value.id === state.configurationId);
   return (
-    <section className="creation-pane">
+    <section className="creation-pane management-body agent-creation">
       <h1 id={`${prefix}-title`}>{deviceLabel ? "创建远端 Agent" : "新建 Agent"}</h1>
       {deviceLabel && <p>执行设备 {deviceLabel}</p>}
       <p className="muted">选择引擎配置后即可开始聊天。Agent 的引擎创建后固定。</p>
@@ -59,20 +60,38 @@ export function CreateAgent({
         }}
       >
         {more && (
-          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="创建设置">
-            <Button type="button" aria-pressed={tab === "basic"} onClick={() => setTab("basic")}>
+          <div className="segmented-control mb-3" role="group" aria-label="创建设置">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-pressed={tab === "basic"}
+              onClick={() => setTab("basic")}
+            >
               基本设置
             </Button>
-            <Button type="button" aria-pressed={tab === "documents"} onClick={() => setTab("documents")}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-pressed={tab === "documents"}
+              onClick={() => setTab("documents")}
+            >
               提示词与记忆
             </Button>
-            <Button type="button" aria-pressed={tab === "resources"} onClick={() => setTab("resources")}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-pressed={tab === "resources"}
+              onClick={() => setTab("resources")}
+            >
               Skills / MCP
             </Button>
           </div>
         )}
         <div hidden={more && tab !== "basic"}>
-          <div className="field">
+          <div className="field management-field">
             <Label htmlFor={`${prefix}-name`}>名称</Label>
             <Input
               id={`${prefix}-name`}
@@ -85,7 +104,7 @@ export function CreateAgent({
               onChange={(event) => client.change({ name: event.target.value })}
             />
           </div>
-          <div className="field">
+          <div className="field management-field">
             <Label htmlFor={`${prefix}-engine`}>执行引擎</Label>
             <select
               id={`${prefix}-engine`}
@@ -107,7 +126,7 @@ export function CreateAgent({
               ))}
             </select>
           </div>
-          <div className="field">
+          <div className="field management-field">
             <Label htmlFor={`${prefix}-configuration`}>引擎配置</Label>
             <select
               id={`${prefix}-configuration`}
@@ -137,7 +156,7 @@ export function CreateAgent({
               </p>
             )}
           </div>
-          <div className="field">
+          <div className="field management-field">
             <label htmlFor={`${prefix}-default`}>
               <input
                 id={`${prefix}-default`}

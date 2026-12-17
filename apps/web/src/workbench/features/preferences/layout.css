@@ -1,13 +1,11 @@
-.workbench-settings-layout,
-.agent-settings-layout {
+.workbench-settings-layout {
   display: grid;
   grid-template-columns: minmax(125px, 220px) minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
   flex: 1;
 }
-.workbench-settings-nav,
-.agent-settings-layout .agent-settings-nav {
+.workbench-settings-nav {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -20,8 +18,7 @@
   border-inline-end: 1px solid var(--border);
   background: var(--nav);
 }
-.workbench-settings-nav button,
-.agent-settings-nav button {
+.workbench-settings-nav button {
   justify-content: flex-start;
 }
 .workbench-settings-nav button[aria-current="page"] {
@@ -31,9 +28,4 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-}
-.agent-settings-layout > [role="tabpanel"] {
-  min-width: 0;
-  margin: 0;
-  padding-inline: 16px;
 }

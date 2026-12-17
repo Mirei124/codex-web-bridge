@@ -1,8 +1,13 @@
+import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/management";
+import { PanelHeader } from "../components/panel";
+import { IconButton } from "../components/ui/icon-button";
+import { RefreshCw } from "lucide-react";
 import "./resources/catalog.css";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { MarkdownContent } from "../components/markdown-content";
 import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
 import { ResourceClient } from "./resources/client";
 import { McpDetails } from "./resources/mcp-details";
@@ -13,6 +18,7 @@ import type { Agent } from "@cwb/runtime-core";
 import type { AgentDocumentsClient } from "./agent-documents/client";
 import { copyMessage } from "./traces/message-actions";
 import { AgentPromptLibrary } from "./resources/agent-prompts";
+const noAgents: readonly Agent[] = [];
 export function ResourcesPage({
   client,
   ready,
@@ -44,6 +50,13 @@ export function ResourcesPage({
     selectedDraft = state.selected ? state.drafts.get(state.selected) : undefined,
     draft = selectedDraft?.kind === kind ? selectedDraft : undefined,
     summary = client.summaries().find((item) => item.id === state.selected);
+  const [queries, setQueries] = useState({ skill: "", mcp: "" });
+  const registered = kind === "skill" ? state.skills : state.mcp;
+  const keyword = queries[kind].trim().toLocaleLowerCase();
+  const matching = registered.filter((item) => {
+    const description = item.kind === "mcp" ? item.description : state.sources.get(item.id)?.description;
+    return item.name.toLocaleLowerCase().includes(keyword) || !!description?.toLocaleLowerCase().includes(keyword);
+  });
   useEffect(() => {
     const reload = () => {
       if (!ready) return;
@@ -57,110 +70,27 @@ export function ResourcesPage({
     return () => window.removeEventListener("focus", reload);
   }, [client, ready]);
   return (
-    <section className="resources-page">
-      <header className="workspace-header">
-        <div>
-          <Heading>{deviceLabel ? `${deviceLabel}的资源库` : "资源库"}</Heading>
-          <p>当前执行设备的全局 Skills 与 MCP，供各 Agent 显式选择。</p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-
-          disabled={!ready || state.loading}
-          onClick={() => void client.refresh()}
-        >
-          重新读取资源库
-        </Button>
-      </header>
-      {!ready && (
-        <p role="status" className="connection-banner">
-          {deviceLabel ? "此设备当前不可写，仅查看已读取的内容。" : "本机服务尚未就绪，当前仅查看已读取的内容。"}
-        </p>
-      )}
-      {state.error && (
-        <p role="alert" className="form-error resource-page-error">
-          {state.error}
-        </p>
-      )}
-      {state.discovery && (
-        <details className="resource-discovery">
-          <summary>原生资源发现与首次登记</summary>
-          <p>
-            Skill 持续发现并引用执行用户 ~/.agents/skills 原目录。MCP 仅首次复制支持的配置，后续由本应用管理；不会启动
-            MCP，也不会自动为 Agent 启用资源。
-          </p>
-          {!state.discovery.initialized && <p>此执行设备尚未完成原生资源初始化。</p>}
-          <ul>
-            {state.discovery.sources.map((item) => (
-              <li key={item.source}>
-                {{ skills: "~/.agents/skills", codex: "Codex MCP", claude: "Claude MCP" }[item.source]}：
-                {
-                  {
-                    available: "已读取",
-                    missing: "来源不存在",
-                    unreadable: "来源无法安全读取或解析",
-                    limit: "达到本轮发现上限",
-                  }[item.state]
-                }
-              </li>
-            ))}
-          </ul>
-          <ul>
-            {state.discovery.items.map((item) => (
-              <li key={item.id}>
-                {{ skills: "Skill", codex: "Codex MCP", claude: "Claude MCP" }[item.source]} #{item.ordinal}：
-                {
-                  {
-                    registered: "已登记（初次结果）",
-                    existing: "保留已有登记",
-                    unsupported: "包含尚不支持的设置，未导入",
-                    invalid: "定义无效，未导入",
-                    "missing-variable": "缺少环境变量，未导入",
-                    disabled: "原生配置已停用，未导入",
-                    ignored: "已忽略此发现来源",
-                  }[item.outcome]
-                }
-                {item.source === "skills" && item.outcome === "ignored" && (
-                  <Button
-                    type="button"
-                    variant="outline"
-
-                    disabled={!ready}
-                    onClick={() => void client.restoreDiscoveredSkill(item.id)}
-                  >
-                    恢复发现
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      <div hidden={kind !== "mcp"}>
-        <McpImportSection
-          client={client.imports}
-          ready={ready}
-          originals={mcpOriginals}
-          instanceId={instanceId}
-          headingLevel={headingLevel === 1 ? 2 : 3}
-        />
-      </div>
-      {documents && (
-        <AgentPromptLibrary
-          client={documents}
-          agents={agents ?? []}
-          ready={ready}
-          headingLevel={headingLevel === 1 ? 2 : 3}
-        />
-      )}
-      <div className="resources-layout">
-        <aside className="resource-catalog" aria-label="登记资源">
-          <nav aria-label="资源类型" className="resource-kind-nav">
+    <section className="resources-page management-container">
+      <ManagementLayout className="resources-layout">
+        <ManagementNavigation className="resource-catalog" aria-label="登记资源">
+          <PanelHeader
+            actions={
+              <IconButton
+                icon={<RefreshCw />}
+                label="重新读取资源库"
+                disabled={!ready || state.loading}
+                onClick={() => void client.refresh()}
+              />
+            }
+          >
+            <Heading>{deviceLabel ? `${deviceLabel}的资源库` : "资源库"}</Heading>
+          </PanelHeader>
+          <nav aria-label="资源类型" className="resource-kind-nav segmented-control">
             <Button
               type="button"
               variant={kind === "skill" ? "secondary" : "ghost"}
               aria-current={kind === "skill" ? "page" : undefined}
+              aria-pressed={kind === "skill"}
               onClick={() => setKind("skill")}
             >
               Skills
@@ -169,6 +99,7 @@ export function ResourcesPage({
               type="button"
               variant={kind === "mcp" ? "secondary" : "ghost"}
               aria-current={kind === "mcp" ? "page" : undefined}
+              aria-pressed={kind === "mcp"}
               onClick={() => setKind("mcp")}
             >
               MCP
@@ -181,8 +112,15 @@ export function ResourcesPage({
                 {kind === "skill" ? "登记 Skill" : "登记 MCP"}
               </Button>
             </div>
+            <Input
+              type="search"
+              aria-label="筛选登记资源"
+              placeholder="查找名称或简介"
+              value={queries[kind]}
+              onChange={(event) => setQueries({ ...queries, [kind]: event.target.value })}
+            />
             <ul>
-              {(kind === "skill" ? state.skills : state.mcp).map((item) => (
+              {matching.map((item) => (
                 <li key={item.id}>
                   <Button
                     type="button"
@@ -197,7 +135,7 @@ export function ResourcesPage({
                 </li>
               ))}
             </ul>
-            {!(kind === "skill" ? state.skills : state.mcp).length && <p className="muted">尚无登记</p>}
+            {!matching.length && <p className="muted">{registered.length ? "没有匹配的登记" : "尚无登记"}</p>}
           </section>
           {[...state.drafts.values()].some((item) => item.kind === kind && !item.revision) && (
             <section>
@@ -221,8 +159,89 @@ export function ResourcesPage({
               </ul>
             </section>
           )}
-        </aside>
-        <div className="resource-detail">
+        </ManagementNavigation>
+        <ManagementContent className="resource-detail">
+          {!ready && (
+            <p role="status" className="connection-banner">
+              {deviceLabel ? "此设备当前不可写，仅查看已读取的内容。" : "本机服务尚未就绪，当前仅查看已读取的内容。"}
+            </p>
+          )}
+          {state.error && (
+            <p role="alert" className="form-error resource-page-error">
+              {state.error}
+            </p>
+          )}
+          {state.discovery && (
+            <details className="resource-discovery">
+              <summary>原生资源发现与首次登记</summary>
+              <p>
+                Skill 持续发现并引用执行用户 ~/.agents/skills 原目录。MCP
+                仅首次复制支持的配置，后续由本应用管理；不会启动 MCP，也不会自动为 Agent 启用资源。
+              </p>
+              {!state.discovery.initialized && <p>此执行设备尚未完成原生资源初始化。</p>}
+              <ul>
+                {state.discovery.sources.map((item) => (
+                  <li key={item.source}>
+                    {{ skills: "~/.agents/skills", codex: "Codex MCP", claude: "Claude MCP" }[item.source]}：
+                    {
+                      {
+                        available: "已读取",
+                        missing: "来源不存在",
+                        unreadable: "来源无法安全读取或解析",
+                        limit: "达到本轮发现上限",
+                      }[item.state]
+                    }
+                  </li>
+                ))}
+              </ul>
+              <ul>
+                {state.discovery.items.map((item) => (
+                  <li key={item.id}>
+                    {{ skills: "Skill", codex: "Codex MCP", claude: "Claude MCP" }[item.source]} #{item.ordinal}：
+                    {
+                      {
+                        registered: "已登记（初次结果）",
+                        existing: "保留已有登记",
+                        unsupported: "包含尚不支持的设置，未导入",
+                        invalid: "定义无效，未导入",
+                        "missing-variable": "缺少环境变量，未导入",
+                        disabled: "原生配置已停用，未导入",
+                        ignored: "已忽略此发现来源",
+                      }[item.outcome]
+                    }
+                    {item.source === "skills" && item.outcome === "ignored" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+
+                        disabled={!ready}
+                        onClick={() => void client.restoreDiscoveredSkill(item.id)}
+                      >
+                        恢复发现
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <div hidden={kind !== "mcp"}>
+            <McpImportSection
+              client={client.imports}
+              ready={ready}
+              originals={mcpOriginals}
+              instanceId={instanceId}
+              headingLevel={headingLevel === 1 ? 2 : 3}
+            />
+          </div>
+          {documents && (
+            <AgentPromptLibrary
+              client={documents}
+              agents={agents ?? noAgents}
+              ready={ready}
+              headingLevel={headingLevel === 1 ? 2 : 3}
+            />
+          )}
           {draft ? (
             <>
               <ResourceEditor
@@ -230,7 +249,7 @@ export function ResourcesPage({
                 client={client}
                 draft={draft}
                 summary={summary}
-                agents={agents ?? []}
+                agents={agents ?? noAgents}
                 ready={ready}
                 headingLevel={headingLevel === 1 ? 2 : 3}
               />
@@ -319,8 +338,8 @@ export function ResourcesPage({
               <p className="muted">资源不会自动加入所有 Agent，也不会创建项目或会话级覆盖。</p>
             </div>
           )}
-        </div>
-      </div>
+        </ManagementContent>
+      </ManagementLayout>
     </section>
   );
 }

@@ -1,7 +1,10 @@
-import { AgentProfileForm } from "./agent-profile";
+import { AgentAvatar, AgentProfileForm } from "./agent-profile";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
 import type { ResourceClient } from "./resources/client";
 import { AgentResources } from "./agent-resources";
+import { IconButton } from "../components/ui/icon-button";
+import { PanelHeader } from "../components/panel";
+import { ManagementContent, ManagementNavigation } from "../components/management";
 import { Ellipsis } from "lucide-react";
 import {
   DropdownMenu,
@@ -12,7 +15,6 @@ import {
 import { useAction } from "../use-workbench";
 import { useAgentDetailLeave, type AgentDetailLeaveRef } from "./agent-detail-leave";
 import "./agent-configuration.css";
-import "./preferences/layout.css";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { parseAgentMemorySettings, type Agent, type AgentDocumentField } from "@cwb/runtime-core";
@@ -127,64 +129,81 @@ export function AgentConfiguration({
         })}
     </>
   );
-  return (
-    <section className="agent-configuration">
-      <header className="workspace-header">
-        <div>
-          <Heading>{agent.name ?? "Agent"} 的配置</Heading>
-          <p>
-            {deviceLabel ? `${deviceLabel} · ` : ""}
-            {engineName(agent.engine)} · 引擎固定
-          </p>
+  const identity = (
+    <>
+      <PanelHeader
+        actions={
+          (onSetArchived || onSetPaused) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton label="Agent 更多操作" icon={<Ellipsis />} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {onSetPaused && (
+                  <DropdownMenuItem
+                    disabled={!ready || lifecycle.busy}
+                    onSelect={() =>
+                      void lifecycle.run(async () => {
+                        await onSetPaused(!agent.manuallyPaused);
+                      })
+                    }
+                  >
+                    {agent.manuallyPaused ? "恢复 Agent" : "暂停 Agent"}
+                  </DropdownMenuItem>
+                )}
+                {onSetArchived && (
+                  <DropdownMenuItem
+                    className={agent.archived ? undefined : "agent-archive-action"}
+                    disabled={!ready || lifecycle.busy}
+                    onSelect={() =>
+                      void lifecycle.run(async () => {
+                        await onSetArchived(!agent.archived);
+                      })
+                    }
+                  >
+                    {agent.archived ? "恢复归档 Agent" : "归档 Agent"}
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        }
+      >
+        <div className="agent-identity-byline">
+          <AgentAvatar agent={agent} />
+          <div>
+            <Heading>{agent.name ?? "Agent"} 的配置</Heading>
+            <p>
+              {deviceLabel ? `${deviceLabel} · ` : ""}
+              {engineName(agent.engine)} · 引擎固定
+            </p>
+          </div>
         </div>
-        {(onSetArchived || onSetPaused) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" size="icon" aria-label="Agent 更多操作">
-                <Ellipsis />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {onSetPaused && (
-                <DropdownMenuItem
-                  disabled={!ready || lifecycle.busy}
-                  onSelect={() =>
-                    void lifecycle.run(async () => {
-                      await onSetPaused(!agent.manuallyPaused);
-                    })
-                  }
-                >
-                  {agent.manuallyPaused ? "恢复 Agent" : "暂停 Agent"}
-                </DropdownMenuItem>
-              )}
-              {onSetArchived && (
-                <DropdownMenuItem
-                  className={agent.archived ? undefined : "agent-archive-action"}
-                  disabled={!ready || lifecycle.busy}
-                  onSelect={() =>
-                    void lifecycle.run(async () => {
-                      await onSetArchived(!agent.archived);
-                    })
-                  }
-                >
-                  {agent.archived ? "恢复归档 Agent" : "归档 Agent"}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </header>
-      <div className="agent-configuration-content">
-        {agent.archived && <p role="status">此 Agent 已归档。</p>}
-        {agent.manuallyPaused && <p role="status">已手动暂停，新任务排队等待恢复。</p>}
-        {lifecycle.error && <p role="alert">{lifecycle.error}</p>}
-        {resources && onManageResources ? (
-          <Tabs orientation="vertical" className="agent-settings-layout" value={tab} onValueChange={setTab}>
+      </PanelHeader>
+
+      {agent.archived && <p role="status">此 Agent 已归档。</p>}
+      {agent.manuallyPaused && <p role="status">已手动暂停，新任务排队等待恢复。</p>}
+      {lifecycle.error && <p role="alert">{lifecycle.error}</p>}
+    </>
+  );
+  return (
+    <section className="agent-configuration management-container">
+      {resources && onManageResources ? (
+        <Tabs
+          orientation="vertical"
+          className="agent-settings-layout management-layout"
+          value={tab}
+          onValueChange={setTab}
+        >
+          <ManagementNavigation asChild>
             <TabsList className="agent-settings-nav" aria-label="Agent 设置">
               <TabsTrigger value="basic">基本设置</TabsTrigger>
               <TabsTrigger value="documents">提示词与记忆</TabsTrigger>
               <TabsTrigger value="resources">Skills 与 MCP</TabsTrigger>
             </TabsList>
+          </ManagementNavigation>
+          <ManagementContent className="agent-settings-main">
+            {identity}
             <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
               {basic}
             </TabsContent>
@@ -194,14 +213,15 @@ export function AgentConfiguration({
             <TabsContent value="resources" forceMount hidden={tab !== "resources"}>
               <AgentResources client={resources} agentId={agent.id} ready={ready} onManage={onManageResources} />
             </TabsContent>
-          </Tabs>
-        ) : (
-          <>
-            {basic}
-            {documentEditor}
-          </>
-        )}
-      </div>
+          </ManagementContent>
+        </Tabs>
+      ) : (
+        <div className="management-body">
+          {identity}
+          {basic}
+          {documentEditor}
+        </div>
+      )}
     </section>
   );
 }

@@ -54,7 +54,7 @@ export function EngineBinding({
   }, [bridge, agentId, engine, reloadToken]);
   return (
     <form
-      className="agent-document-editor"
+      className="agent-document-editor agent-binding-form"
       aria-label="Agent 连接配置"
       onSubmit={(event) => {
         event.preventDefault();
@@ -82,24 +82,26 @@ export function EngineBinding({
       }}
     >
       <h2>连接配置</h2>
-      <Label htmlFor="agent-engine-profile">此 Agent 使用的配置</Label>
-      <select
-        id="agent-engine-profile"
-        disabled={busy || !loaded || !ready}
-        value={selected}
-        onChange={(event) => {
-          setSelected(event.target.value);
-          if (event.target.value === saved) drafts.delete(agentId);
-          else drafts.set(agentId, event.target.value);
-        }}
-      >
-        <option value="">未选择</option>
-        {profiles.map((value) => (
-          <option key={value.id} value={value.id}>
-            {value.name} · {value.model}
-          </option>
-        ))}
-      </select>
+      <div className="management-field">
+        <Label htmlFor="agent-engine-profile">此 Agent 使用的配置</Label>
+        <select
+          id="agent-engine-profile"
+          disabled={busy || !loaded || !ready}
+          value={selected}
+          onChange={(event) => {
+            setSelected(event.target.value);
+            if (event.target.value === saved) drafts.delete(agentId);
+            else drafts.set(agentId, event.target.value);
+          }}
+        >
+          <option value="">未选择</option>
+          {profiles.map((value) => (
+            <option key={value.id} value={value.id}>
+              {value.name} · {value.model}
+            </option>
+          ))}
+        </select>
+      </div>
       <p className="muted">需要显式选择配置后才能执行。变更在下一轮生效；正在执行的任务使用原配置。</p>
       {error && (
         <p role="alert" className="form-error">

@@ -22,6 +22,9 @@ export function ResourceEditor({
   headingLevel?: 2 | 3;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
+  const [editOpen, setEditOpen] = useState(false);
+  const [usage, setUsage] = useState<Awaited<ReturnType<ResourceClient["resourceRemovalImpact"]>>>();
+  const [usageFailed, setUsageFailed] = useState(false);
   const [deleting, setDeleting] = useState(false),
     errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -42,6 +45,24 @@ export function ResourceEditor({
       if (read === impactRead.current) setImpactError(true);
     }
   };
+  const editing = editOpen || !summary || !draft.revision || draft.dirty || !!draft.latest || !!draft.unknown;
+  const summaryId = summary?.id;
+  useEffect(() => {
+    if (!ready || !summaryId || editing) return;
+    let active = true;
+    setUsageFailed(false);
+    void client.resourceRemovalImpact(summaryId, agents).then(
+      (items) => {
+        if (active) setUsage(items);
+      },
+      () => {
+        if (active) setUsageFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [client, ready, summaryId, summary?.revision, editing, agents]);
   const locked = !ready || draft.busy || !!draft.unknown || !!draft.picking;
   const patch = (value: Partial<ResourceDraft>) => client.patch(draft.id, value);
   return (
@@ -50,7 +71,7 @@ export function ResourceEditor({
         aria-labelledby="resource-editor-title"
         onSubmit={(event) => {
           event.preventDefault();
-          void client.save(draft.id);
+          if (editing) void client.save(draft.id);
         }}
       >
         <header className="resource-editor-heading">
@@ -59,197 +80,242 @@ export function ResourceEditor({
               {draft.kind === "skill" ? "Skill" : draft.transport === "stdio" ? "MCP · stdio" : "MCP · HTTP"}
             </Badge>
             <Heading id="resource-editor-title">
-              {draft.revision ? "编辑登记" : "登记"}
-              {draft.kind === "skill" ? " Skill" : " MCP"}
+              {editing
+                ? `${draft.revision ? "编辑登记" : "登记"} ${draft.kind === "skill" ? "Skill" : "MCP"}`
+                : summary?.name}
             </Heading>
           </div>
           {draft.revision && (
-            <Button
-              type="button"
-              variant="ghost"
+            <div className="form-actions resource-editor-actions">
+              {summary && !editing && (
+                <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setEditOpen(true)}>
+                  编辑登记
+                </Button>
+              )}
+              {summary && editOpen && !draft.dirty && !draft.latest && !draft.unknown && (
+                <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => setEditOpen(false)}>
+                  查看详情
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
 
-              disabled={locked}
-              onClick={() => void openRemoval()}
-            >
-              删除登记
-            </Button>
-          )}
-        </header>
-        <fieldset disabled={locked} className="resource-fields">
-          {draft.kind === "mcp" && (
-            <div className="resource-field">
-              <Label htmlFor="mcp-description">简介</Label>
-              <Input
-                id="mcp-description"
-                value={draft.description ?? ""}
-                maxLength={1024}
-                onChange={(event) => patch({ description: event.target.value })}
-              />
+                disabled={locked}
+                onClick={() => void openRemoval()}
+              >
+                删除登记
+              </Button>
             </div>
           )}
-          <legend className="sr-only">资源配置</legend>
-          <div className="field">
-            <Label htmlFor="resource-name">名称</Label>
-            <Input
-              id="resource-name"
-              name="name"
-              required
-              maxLength={200}
-              value={draft.name}
-              onChange={(event) => patch({ name: event.target.value })}
-            />
-          </div>
-          {draft.kind === "skill" ? (
-            <>
-              <div className="field">
-                <Label htmlFor="skill-source-path">来源目录</Label>
-                <p id="skill-source-help" className="muted">
-                  引用原目录；外部修改在下一轮读取。原目录不会被工作台改写。
-                </p>
+        </header>
+        {!editing && summary && (
+          <dl className="resource-readonly-fields">
+            {summary.kind === "mcp" && (
+              <>
+                <dt>简介</dt>
+                <dd>{summary.description || "暂无简介"}</dd>
+              </>
+            )}
+            {summary.kind === "skill" && (
+              <>
+                <dt>来源目录</dt>
+                <dd>{summary.sourceRoot}</dd>
+              </>
+            )}
+            <dt>启用此资源的 Agent</dt>
+            <dd>
+              {usageFailed
+                ? "暂时无法读取"
+                : usage
+                  ? usage.length
+                    ? `已启用 · ${usage.map((agent) => agent.name ?? agent.id).join("、")}`
+                    : "暂无"
+                  : ready
+                    ? "正在读取…"
+                    : "未读取"}
+            </dd>
+          </dl>
+        )}
+        {editing && (
+          <fieldset disabled={locked} className="resource-fields">
+            {draft.kind === "mcp" && (
+              <div className="resource-field">
+                <Label htmlFor="mcp-description">简介</Label>
                 <Input
-                  id="skill-source-path"
-                  name="sourceRoot"
-                  readOnly
-                  aria-describedby="skill-source-help"
-                  value={draft.sourceRoot || (summary?.kind === "skill" ? summary.sourceRoot : "")}
-                  placeholder="使用下方目录选择器"
+                  id="mcp-description"
+                  value={draft.description ?? ""}
+                  maxLength={1024}
+                  onChange={(event) => patch({ description: event.target.value })}
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-
-                  onClick={() => void client.chooseSource(draft.id)}
-                >
-                  {draft.picking ? "正在选择…" : draft.revision ? "更换来源目录" : "选择 Skill 目录"}
-                </Button>
               </div>
-            </>
-          ) : (
-            <>
-              {!draft.revision && (
-                <fieldset className="resource-transport">
-                  <legend>传输方式</legend>
-                  <div role="radiogroup" aria-label="传输方式" className="flex flex-wrap gap-3">
-                    {(["stdio", "http"] as const).map((transport) => (
-                      <label key={transport} className="inline-flex items-center gap-2">
-                        <input
-                          type="radio"
-                          name="mcp-transport"
-                          checked={draft.transport === transport}
-                          onChange={() => client.create("mcp", transport)}
-                        />
-                        {transport === "stdio" ? "执行设备进程（stdio）" : "HTTP 服务"}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-              {draft.transport === "stdio" ? (
-                <>
-                  <div className="field">
-                    <Label htmlFor="mcp-command">命令{draft.revision ? "（留空保留）" : ""}</Label>
-                    <Input
-                      id="mcp-command"
-                      name="command"
-                      required={!draft.revision}
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={draft.command}
-                      placeholder="node / npx / 绝对路径"
-                      onChange={(event) => patch({ command: event.target.value })}
-                    />
-                  </div>
-                  <fieldset className="resource-arguments">
-                    <legend>参数</legend>
-                    {draft.revision && (
-                      <label className="inline-flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={draft.replaceArgs}
-                          onChange={(event) => patch({ replaceArgs: event.target.checked })}
-                        />
-                        替换全部已保存参数
-                      </label>
-                    )}
-                    <p className="muted">
-                      每项是一个独立参数，支持多行脚本。
-                      {draft.revision ? "不选择替换时保留原参数；选择后可保存空列表。" : ""}
-                    </p>
-                    {draft.replaceArgs && (
-                      <>
-                        {draft.args.map((item, index) => (
-                          <div className="resource-argument-row" key={item.id}>
-                            <div className="field">
-                              <Label htmlFor={"argument-" + item.id}>参数 {index + 1}</Label>
-                              <Textarea
-                                id={"argument-" + item.id}
-                                name={"argument-" + index}
-                                rows={2}
-                                value={item.value}
-                                spellCheck={false}
-                                onChange={(event) =>
-                                  patch({
-                                    args: draft.args.map((row) =>
-                                      row.id === item.id ? { ...row, value: event.target.value } : row,
-                                    ),
-                                  })
-                                }
-                              />
-                            </div>
-                            <Button
-                              type="button"
-                              variant="ghost"
+            )}
+            <legend className="sr-only">资源配置</legend>
+            <div className="field">
+              <Label htmlFor="resource-name">名称</Label>
+              <Input
+                id="resource-name"
+                name="name"
+                required
+                maxLength={200}
+                value={draft.name}
+                onChange={(event) => patch({ name: event.target.value })}
+              />
+            </div>
+            {draft.kind === "skill" ? (
+              <>
+                <div className="field">
+                  <Label htmlFor="skill-source-path">来源目录</Label>
+                  <p id="skill-source-help" className="muted">
+                    引用原目录；外部修改在下一轮读取。原目录不会被工作台改写。
+                  </p>
+                  <Input
+                    id="skill-source-path"
+                    name="sourceRoot"
+                    readOnly
+                    aria-describedby="skill-source-help"
+                    value={draft.sourceRoot || (summary?.kind === "skill" ? summary.sourceRoot : "")}
+                    placeholder="使用下方目录选择器"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
 
-                              aria-label={`删除参数 ${index + 1}`}
-                              onClick={() => patch({ args: draft.args.filter((row) => row.id !== item.id) })}
-                            >
-                              删除
-                            </Button>
-                          </div>
-                        ))}
-                        <Button
-                          type="button"
-                          variant="outline"
-
-                          onClick={() => patch({ args: [...draft.args, { id: randomId(), value: "" }] })}
-                        >
-                          添加参数
-                        </Button>
-                      </>
-                    )}
+                    onClick={() => void client.chooseSource(draft.id)}
+                  >
+                    {draft.picking ? "正在选择…" : draft.revision ? "更换来源目录" : "选择 Skill 目录"}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                {!draft.revision && (
+                  <fieldset className="resource-transport">
+                    <legend>传输方式</legend>
+                    <div role="radiogroup" aria-label="传输方式" className="flex flex-wrap gap-3">
+                      {(["stdio", "http"] as const).map((transport) => (
+                        <label key={transport} className="inline-flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name="mcp-transport"
+                            checked={draft.transport === transport}
+                            onChange={() => client.create("mcp", transport)}
+                          />
+                          {transport === "stdio" ? "执行设备进程（stdio）" : "HTTP 服务"}
+                        </label>
+                      ))}
+                    </div>
                   </fieldset>
-                  <PrivateMap client={client} draft={draft} field="env" rows={draft.env} />
-                </>
-              ) : (
-                <>
-                  <div className="field">
-                    <Label htmlFor="mcp-url">HTTP 地址{draft.revision ? "（留空保留）" : ""}</Label>
-                    <p id="mcp-url-help" className="muted">
-                      Streamable HTTP；认证放在私密请求头中，地址不含账号或查询参数。
-                      {summary?.kind === "mcp" && summary.endpointOrigin ? ` 当前站点：${summary.endpointOrigin}` : ""}
-                    </p>
-                    <Input
-                      id="mcp-url"
-                      name="url"
-                      type="url"
-                      required={!draft.revision}
-                      spellCheck={false}
-                      autoComplete="off"
-                      aria-describedby="mcp-url-help"
-                      value={draft.url}
-                      placeholder="http://127.0.0.1:3000/mcp"
-                      onChange={(event) => patch({ url: event.target.value })}
-                    />
-                  </div>
-                  <PrivateMap client={client} draft={draft} field="headers" rows={draft.headers} />
-                </>
-              )}
-              <p className="muted">
-                登记和编辑不会启动 MCP。Agent 启用后，在实际执行时连接。已保存的运行参数与私密值不回显。
-              </p>
-            </>
-          )}
-        </fieldset>
+                )}
+                {draft.transport === "stdio" ? (
+                  <>
+                    <div className="field">
+                      <Label htmlFor="mcp-command">命令{draft.revision ? "（留空保留）" : ""}</Label>
+                      <Input
+                        id="mcp-command"
+                        name="command"
+                        required={!draft.revision}
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={draft.command}
+                        placeholder="node / npx / 绝对路径"
+                        onChange={(event) => patch({ command: event.target.value })}
+                      />
+                    </div>
+                    <fieldset className="resource-arguments">
+                      <legend>参数</legend>
+                      {draft.revision && (
+                        <label className="inline-flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={draft.replaceArgs}
+                            onChange={(event) => patch({ replaceArgs: event.target.checked })}
+                          />
+                          替换全部已保存参数
+                        </label>
+                      )}
+                      <p className="muted">
+                        每项是一个独立参数，支持多行脚本。
+                        {draft.revision ? "不选择替换时保留原参数；选择后可保存空列表。" : ""}
+                      </p>
+                      {draft.replaceArgs && (
+                        <>
+                          {draft.args.map((item, index) => (
+                            <div className="resource-argument-row" key={item.id}>
+                              <div className="field">
+                                <Label htmlFor={"argument-" + item.id}>参数 {index + 1}</Label>
+                                <Textarea
+                                  id={"argument-" + item.id}
+                                  name={"argument-" + index}
+                                  rows={2}
+                                  value={item.value}
+                                  spellCheck={false}
+                                  onChange={(event) =>
+                                    patch({
+                                      args: draft.args.map((row) =>
+                                        row.id === item.id ? { ...row, value: event.target.value } : row,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </div>
+                              <Button
+                                type="button"
+                                variant="ghost"
+
+                                aria-label={`删除参数 ${index + 1}`}
+                                onClick={() => patch({ args: draft.args.filter((row) => row.id !== item.id) })}
+                              >
+                                删除
+                              </Button>
+                            </div>
+                          ))}
+                          <Button
+                            type="button"
+                            variant="outline"
+
+                            onClick={() => patch({ args: [...draft.args, { id: randomId(), value: "" }] })}
+                          >
+                            添加参数
+                          </Button>
+                        </>
+                      )}
+                    </fieldset>
+                    <PrivateMap client={client} draft={draft} field="env" rows={draft.env} />
+                  </>
+                ) : (
+                  <>
+                    <div className="field">
+                      <Label htmlFor="mcp-url">HTTP 地址{draft.revision ? "（留空保留）" : ""}</Label>
+                      <p id="mcp-url-help" className="muted">
+                        Streamable HTTP；认证放在私密请求头中，地址不含账号或查询参数。
+                        {summary?.kind === "mcp" && summary.endpointOrigin
+                          ? ` 当前站点：${summary.endpointOrigin}`
+                          : ""}
+                      </p>
+                      <Input
+                        id="mcp-url"
+                        name="url"
+                        type="url"
+                        required={!draft.revision}
+                        spellCheck={false}
+                        autoComplete="off"
+                        aria-describedby="mcp-url-help"
+                        value={draft.url}
+                        placeholder="http://127.0.0.1:3000/mcp"
+                        onChange={(event) => patch({ url: event.target.value })}
+                      />
+                    </div>
+                    <PrivateMap client={client} draft={draft} field="headers" rows={draft.headers} />
+                  </>
+                )}
+                <p className="muted">
+                  登记和编辑不会启动 MCP。Agent 启用后，在实际执行时连接。已保存的运行参数与私密值不回显。
+                </p>
+              </>
+            )}
+          </fieldset>
+        )}
         {draft.error && (
           <p ref={errorRef} tabIndex={-1} role="alert" className="form-error">
             {draft.error}
@@ -292,7 +358,7 @@ export function ResourceEditor({
               </Button>
             </div>
           </div>
-        ) : (
+        ) : editing ? (
           <div className="form-actions">
             <Button type="submit" disabled={locked || !!draft.latest}>
               {draft.busy ? "正在保存…" : draft.revision ? "保存登记" : "完成登记"}
@@ -309,7 +375,7 @@ export function ResourceEditor({
               </Button>
             )}
           </div>
-        )}
+        ) : null}
         {draft.notice && (
           <p role="status" className="muted">
             {draft.notice}

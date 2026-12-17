@@ -1,7 +1,10 @@
+import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/management";
+import { PanelHeader } from "../components/panel";
+import { IconButton } from "../components/ui/icon-button";
+import { RefreshCw } from "lucide-react";
 import "./engine-configurations/styles.css";
 import { useId, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
-import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -71,8 +74,29 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
     locked,
     originInstanceId,
   } = model;
-  const [detailId, setDetailId] = useState<string>();
-  const summary = tab === "manual" && current?.id === detailId && !locked ? current : undefined;
+  const [detailId, setDetailId] = useState<string | null>();
+  const unusedDraft =
+    draft.revision === undefined &&
+    !draft.name &&
+    !draft.model &&
+    !draft.baseUrl &&
+    !draft.effort &&
+    !draft.key &&
+    draft.auth === "api-key";
+  const summary =
+    tab === "manual" && !locked && !importUnknown && !copyAgentId
+      ? detailId === undefined
+        ? unusedDraft
+          ? profiles[0]
+          : undefined
+        : current?.id === detailId
+          ? current
+          : undefined
+      : undefined;
+  const editSummary = (profile: (typeof profiles)[number]) => {
+    select(profile);
+    setDetailId(null);
+  };
   const importSource = previewSource?.previewId === preview?.id ? previewSource : undefined;
   const boundAgents = draft.revision === undefined ? undefined : current?.boundAgents;
   const copyTarget = boundAgents?.find((agent) => agent.id === copyAgentId);
@@ -108,115 +132,107 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
   };
   if (!active) return null;
   return (
-    <section className="engine-configurations" hidden={!active} aria-label="引擎配置">
-      <header className="workspace-header">
-        <div>
-          <Heading>{deviceLabel ? `${deviceLabel}的引擎配置` : "引擎配置"}</Heading>
-          <p>当前执行设备的连接配置 · Codex 与 Claude</p>
-        </div>
-        <div className="form-actions">
-          <Badge variant="outline">{deviceLabel ? "执行设备保存" : "主 Server 保存"}</Badge>
+    <section className="engine-configurations management-container" hidden={!active} aria-label="引擎配置">
+      <ManagementLayout className="engine-settings-layout">
+        <ManagementNavigation className="engine-profile-list" aria-label="已保存的引擎配置">
+          <PanelHeader
+            actions={
+              <IconButton
+                icon={<RefreshCw />}
+                label="重新读取配置"
+                disabled={busy || !ready}
+                onClick={() =>
+                  void operation(async () => {
+                    await refresh();
+                  })
+                }
+              />
+            }
+          >
+            <Heading>{deviceLabel ? `${deviceLabel}的引擎配置` : "引擎配置"}</Heading>
+          </PanelHeader>
           <Button
             type="button"
             variant="outline"
 
-            disabled={busy || !ready}
-            onClick={() =>
-              void operation(async () => {
-                await refresh();
-              })
-            }
+            disabled={locked || importUnknown}
+            onClick={() => {
+              setDetailId(null);
+              select();
+              setTab("manual");
+            }}
           >
-            重新读取配置
+            新建配置
           </Button>
-        </div>
-      </header>
-      {originInstanceId && (
-        <p role="status">原未确认操作所属实例：{originInstanceId}。仅核对原记录，不会在当前实例重发。</p>
-      )}
-      <div className="engine-settings-content">
-        <p className="muted">配置由应用独立管理。模型与供应商的更改在下一轮执行生效，不影响正在运行的任务。</p>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        {notice && <p role="status">{notice}</p>}
-        <div className="engine-settings-layout">
-          <aside className="engine-profile-list" aria-label="已保存的引擎配置">
-            <Button
-              type="button"
-              variant="outline"
+          <Button
+            type="button"
+            variant="ghost"
 
-              disabled={locked || importUnknown}
-              onClick={() => {
-                setDetailId(undefined);
-                select();
-                setTab("manual");
-              }}
-            >
-              新建配置
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-
-              disabled={locked || importUnknown}
-              onClick={() => setTab("import")}
-            >
-              从原生配置导入
-            </Button>
-            {profiles.length === 0 && <p className="muted">还没有连接配置。可以手动创建，或一次性导入。</p>}
-            {(["codex", "claude"] as const).map((engine) => {
-              const group = profiles.filter((profile) => profile.engine === engine);
-              return (
-                <section className="engine-profile-group" key={engine} aria-label={`${engineLabel(engine)} 配置`}>
-                  <h3>{engineLabel(engine)}</h3>
-                  {!group.length && <p className="muted">暂无配置</p>}
-                  {group.map((value) => (
-                    <button
-                      type="button"
-                      key={value.id}
-                      className={`engine-profile ${tab === "manual" && draft.id === value.id ? "selected" : ""}`}
-                      disabled={locked || importUnknown}
-                      onClick={() => {
-                        select(value);
-                        setDetailId(value.id);
-                        setTab("manual");
-                      }}
-                    >
-                      <strong>{value.name}</strong>
-                      <span>{value.model}</span>
-                      <small>{value.endpointOrigin}</small>
+            disabled={locked || importUnknown}
+            onClick={() => setTab("import")}
+          >
+            从原生配置导入
+          </Button>
+          {profiles.length === 0 && <p className="muted">还没有连接配置。可以手动创建，或一次性导入。</p>}
+          {(["codex", "claude"] as const).map((engine) => {
+            const group = profiles.filter((profile) => profile.engine === engine);
+            return (
+              <section className="engine-profile-group" key={engine} aria-label={`${engineLabel(engine)} 配置`}>
+                <h3>{engineLabel(engine)}</h3>
+                {!group.length && <p className="muted">暂无配置</p>}
+                {group.map((value) => (
+                  <button
+                    type="button"
+                    key={value.id}
+                    className={`engine-profile ${tab === "manual" && (summary?.id ?? draft.id) === value.id ? "selected" : ""}`}
+                    disabled={locked || importUnknown}
+                    onClick={() => {
+                      select(value);
+                      setDetailId(value.id);
+                      setTab("manual");
+                    }}
+                  >
+                    <strong>{value.name}</strong>
+                    <span>{value.model}</span>
+                    <small>
+                      {engineLabel(value.engine)} ·{" "}
+                      {value.authentication === "none"
+                        ? "无认证"
+                        : value.authentication === "chatgpt"
+                          ? "ChatGPT 登录"
+                          : value.authentication === "bearer"
+                            ? "静态 Bearer"
+                            : "API Key"}
+                      {value.engine === "codex" ? ` · ${value.reasoningEffort ?? "引擎模型默认"}` : ""}
+                    </small>
+                    {value.authentication === "chatgpt" && (
                       <small>
-                        {engineLabel(value.engine)} ·{" "}
-                        {value.authentication === "none"
-                          ? "无认证"
-                          : value.authentication === "chatgpt"
-                            ? "ChatGPT 登录"
-                            : value.authentication === "bearer"
-                              ? "静态 Bearer"
-                              : "API Key"}
-                        {value.engine === "codex" ? ` · ${value.reasoningEffort ?? "引擎模型默认"}` : ""}
+                        {value.needsReimport ? "登录失效或已到期，需重新导入" : "登录凭据已导入"}
+                        {value.expiresAt ? ` · 到期 ${new Date(value.expiresAt).toLocaleString()}` : ""}
                       </small>
-                      {value.authentication === "chatgpt" && (
-                        <small>
-                          {value.needsReimport ? "登录失效或已到期，需重新导入" : "登录凭据已导入"}
-                          {value.expiresAt ? ` · 到期 ${new Date(value.expiresAt).toLocaleString()}` : ""}
-                        </small>
-                      )}
-                    </button>
-                  ))}
-                </section>
-              );
-            })}
-          </aside>
+                    )}
+                  </button>
+                ))}
+              </section>
+            );
+          })}
+        </ManagementNavigation>
+        <ManagementContent className="engine-settings-content">
+          {originInstanceId && (
+            <p role="status">原未确认操作所属实例：{originInstanceId}。仅核对原记录，不会在当前实例重发。</p>
+          )}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          {notice && <p role="status">{notice}</p>}
           {summary ? (
             <section className="engine-profile-form" aria-label="引擎配置详情">
               <div className="engine-profile-summary-header">
                 <Subheading>{summary.name}</Subheading>
                 <div className="form-actions">
-                  <Button type="button" variant="outline" disabled={!ready} onClick={() => setDetailId(undefined)}>
+                  <Button type="button" variant="outline" disabled={!ready} onClick={() => editSummary(summary)}>
                     编辑配置
                   </Button>
                   {summary.authentication === "chatgpt" && (
@@ -225,8 +241,12 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                       variant="ghost"
                       disabled={!ready}
                       onClick={() => {
-                        setDetailId(undefined);
-                        setAuthImport({ id: summary.id, revision: summary.revision, path: nativeDefaults?.codexAuth });
+                        editSummary(summary);
+                        setAuthImport({
+                          id: summary.id,
+                          revision: summary.revision,
+                          path: nativeDefaults?.codexAuth,
+                        });
                       }}
                     >
                       重新导入登录文件
@@ -237,7 +257,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     variant="ghost"
                     disabled={!ready || !summary.boundAgents || !!summary.boundAgents.length}
                     onClick={() => {
-                      setDetailId(undefined);
+                      editSummary(summary);
                       setConfirmDelete(true);
                     }}
                   >
@@ -483,7 +503,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 </div>
               )}
               <fieldset disabled={client.locked() || (!ready && !busy)}>
-                <div className="field">
+                <div className="field management-field">
                   <Label htmlFor={`${prefix}-profile-engine`}>配置引擎</Label>
                   <select
                     id={`${prefix}-profile-engine`}
@@ -496,7 +516,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   </select>
                   <p className="muted">保存后引擎固定，Agent 只能选择相同引擎的配置。</p>
                 </div>
-                <div className="field">
+                <div className="field management-field">
                   <Label htmlFor={`${prefix}-engine-name`}>配置名称</Label>
                   <Input
                     id={`${prefix}-engine-name`}
@@ -506,7 +526,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     onChange={(event) => change("name", event.target.value)}
                   />
                 </div>
-                <div className="field">
+                <div className="field management-field">
                   <Label htmlFor={`${prefix}-engine-model`}>模型</Label>
                   <Input
                     id={`${prefix}-engine-model`}
@@ -518,7 +538,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     onChange={(event) => change("model", event.target.value)}
                   />
                 </div>
-                <div className="field">
+                <div className="field management-field">
                   <Label htmlFor={`${prefix}-engine-url`}>
                     {draft.engine === "claude" ? "Messages 服务地址" : "Responses 接口地址"}
                   </Label>
@@ -549,7 +569,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   </p>
                 </div>
                 {draft.engine === "codex" && (
-                  <div className="field">
+                  <div className="field management-field">
                     <Label htmlFor={`${prefix}-engine-effort`}>推理档位</Label>
                     <select
                       id={`${prefix}-engine-effort`}
@@ -568,7 +588,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     </p>
                   </div>
                 )}
-                <div className="field">
+                <div className="field management-field">
                   <Label htmlFor={`${prefix}-engine-auth`}>认证方式</Label>
                   <select
                     id={`${prefix}-engine-auth`}
@@ -590,7 +610,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   </p>
                 )}
                 {!chatgpt && (draft.auth === "api-key" || draft.auth === "bearer") && (
-                  <div className="field">
+                  <div className="field management-field">
                     <Label htmlFor={`${prefix}-engine-key`}>
                       {draft.auth === "bearer" ? "Bearer Token" : "API Key"}
                     </Label>
@@ -651,7 +671,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     <p>当前没有 Agent 绑定此配置。</p>
                   )}
                   {boundAgents.length > 0 && (
-                    <div className="field">
+                    <div className="field management-field">
                       <Label htmlFor={`${prefix}-copy-agent`}>副本仅绑定到</Label>
                       <select
                         id={`${prefix}-copy-agent`}
@@ -741,7 +761,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 Key或auth.json中的ChatGPT登录；登录失效后需在原生Codex重新登录，再显式导入。Claude 只读导入
                 settings.json 中明确的模型、服务地址与 API Key 或静态 Bearer，不读取登录认证文件。
               </p>
-              <div className="field">
+              <div className="field management-field">
                 <Label htmlFor={`${prefix}-import-engine`}>导入引擎</Label>
                 <select
                   id={`${prefix}-import-engine`}
@@ -757,7 +777,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   <option value="claude">Claude</option>
                 </select>
               </div>
-              <div className="field">
+              <div className="field management-field">
                 <Label htmlFor={`${prefix}-native-config-path`}>
                   {importEngine === "claude" ? "Claude settings.json" : "Codex config.toml"}
                 </Label>
@@ -790,7 +810,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 </Button>
               </div>
               {importEngine === "codex" && (
-                <div className="field">
+                <div className="field management-field">
                   <Label htmlFor={`${prefix}-native-auth-path`}>auth.json（可选）</Label>
                   <Input
                     id={`${prefix}-native-auth-path`}
@@ -977,8 +997,8 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
               )}
             </div>
           )}
-        </div>
-      </div>
+        </ManagementContent>
+      </ManagementLayout>
     </section>
   );
 }
