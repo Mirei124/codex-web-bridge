@@ -6,8 +6,8 @@ import { plainGroupMessage, type Group, type GroupMessage } from "@cwb/runtime-c
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Badge } from "../components/ui/badge";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { randomId } from "../random-id";
 import { executionLabels } from "./conversation";
@@ -201,16 +201,16 @@ function GroupsPageView({
         </div>
         <div className="form-actions">
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={busy || !ready}
             onClick={() => void act(reload)}
           >
             读取群聊状态
           </Button>
           <Button
-            htmlType="button"
+            type="button"
             disabled={locked}
             onClick={() => {
               setCreating(true);
@@ -239,9 +239,9 @@ function GroupsPageView({
             {state.groups.map((value) => (
               <li key={value.id}>
                 <Button
-                  htmlType="button"
-                  theme={selected === value.id ? "light" : "borderless"}
-                  type="tertiary"
+                  type="button"
+                  variant={selected === value.id ? "secondary" : "ghost"}
+
                   disabled={busy}
                   onClick={() => {
                     onSelect(value.id);
@@ -291,7 +291,7 @@ function GroupsPageView({
                 required
                 maxLength={200}
                 value={create.name}
-                onChange={(value) => setCreate({ ...create, name: value })}
+                onChange={(event) => setCreate({ ...create, name: event.target.value })}
               />
               <p className="muted">可先创建群，再添加本机或远端成员。</p>
               {snapshot?.agents
@@ -333,14 +333,14 @@ function GroupsPageView({
                             id={`${checkboxId}-alias`}
                             value={member.alias ?? ""}
                             maxLength={100}
-                            onChange={(value) =>
+                            onChange={(event) =>
                               setCreate((existing) => ({
                                 ...existing,
                                 members: {
                                   ...existing.members,
                                   [agent.id]: {
                                     ...existing.members[agent.id]!,
-                                    alias: value || undefined,
+                                    alias: event.target.value || undefined,
                                   },
                                 },
                               }))
@@ -349,9 +349,9 @@ function GroupsPageView({
                           <Label htmlFor={`${checkboxId}-cwd`}>成员工作目录 · {agent.name ?? agent.id}</Label>
                           <Input id={`${checkboxId}-cwd`} required readOnly value={member.cwd} />
                           <Button
-                            htmlType="button"
-                            theme="outline"
-                            type="tertiary"
+                            type="button"
+                            variant="outline"
+
                             onClick={() =>
                               void act(async () => {
                                 const cwd = await bridge.chooseDirectory();
@@ -375,7 +375,7 @@ function GroupsPageView({
                 })}
             </fieldset>
             <Button
-              htmlType="submit"
+              type="submit"
               disabled={
                 locked ||
                 !!create.unknown ||
@@ -389,11 +389,7 @@ function GroupsPageView({
             {create.unknown && (
               <div role="status">
                 <p>创建结果未确认，草稿和所有身份保持不变，不会再次创建。</p>
-                <Button
-                  htmlType="button"
-                  disabled={locked}
-                  onClick={() => void act(() => proveCreate(create.unknown!))}
-                >
+                <Button type="button" disabled={locked} onClick={() => void act(() => proveCreate(create.unknown!))}>
                   核对原群创建结果
                 </Button>
               </div>
@@ -486,10 +482,10 @@ function GroupsPageView({
                       <div className="group-message-text">{original?.text ?? message.text}</div>
                       {message.cronSource && onCronRun && (
                         <Button
-                          htmlType="button"
-                          theme="borderless"
-                          type="tertiary"
-                          size="small"
+                          type="button"
+                          variant="ghost"
+
+                          size="sm"
                           onClick={() => onCronRun(message.cronSource!.runId, cronHost)}
                         >
                           查看该次计划运行
@@ -498,10 +494,10 @@ function GroupsPageView({
                       {message.author !== "system" && (
                         <div className="group-message-actions">
                           <Button
-                            htmlType="button"
-                            theme="borderless"
-                            type="tertiary"
-                            size="small"
+                            type="button"
+                            variant="ghost"
+
+                            size="sm"
                             disabled={settingsLocked || !!messageDraft.unknown}
                             aria-label={`回复消息 #${message.sequence}`}
                             onClick={() => quote(message, true)}
@@ -509,10 +505,10 @@ function GroupsPageView({
                             回复
                           </Button>
                           <Button
-                            htmlType="button"
-                            theme="borderless"
-                            type="tertiary"
-                            size="small"
+                            type="button"
+                            variant="ghost"
+
+                            size="sm"
                             disabled={settingsLocked || !!messageDraft.unknown}
                             aria-label={`引用消息 #${message.sequence}`}
                             onClick={() => quote(message, false)}
@@ -579,10 +575,10 @@ function GroupsPageView({
                                 {delivery.requests?.pendingApproval && <span> · 待审批</span>}
                                 {localRequest && (
                                   <Button
-                                    htmlType="button"
-                                    size="small"
-                                    theme="borderless"
-                                    type="tertiary"
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+
                                     onClick={() => jumpToRequest(localRequest)}
                                   >
                                     打开本轮待办
@@ -590,10 +586,10 @@ function GroupsPageView({
                                 )}
                                 {replyId && (
                                   <Button
-                                    htmlType="button"
-                                    size="small"
-                                    theme="borderless"
-                                    type="tertiary"
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+
                                     onClick={() => jumpToReply(replyId)}
                                   >
                                     查看回复
@@ -613,10 +609,10 @@ function GroupsPageView({
                                 />
                                 {member?.remote && ["active", "unknown", "dispatching"].includes(delivery.state) && (
                                   <Button
-                                    htmlType="button"
-                                    size="small"
-                                    theme="borderless"
-                                    type="tertiary"
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+
                                     onClick={() =>
                                       onDevices(
                                         member.remote!.hostId,
@@ -642,10 +638,10 @@ function GroupsPageView({
                           </span>
                           {summary.replyMessageId && (
                             <Button
-                              htmlType="button"
-                              size="small"
-                              theme="borderless"
-                              type="tertiary"
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+
                               onClick={() => jumpToReply(summary.replyMessageId!)}
                             >
                               查看汇总
@@ -662,9 +658,9 @@ function GroupsPageView({
               )}
               {newMessages && (
                 <Button
-                  htmlType="button"
-                  theme="outline"
-                  type="tertiary"
+                  type="button"
+                  variant="outline"
+
                   className="group-new-messages"
                   onClick={() => {
                     if (list.current) {
@@ -712,9 +708,9 @@ function GroupsPageView({
                     <div key={id} role="status">
                       原收件人已离群 · {memberName(roster.find((member) => member.id === id))}
                       <Button
-                        htmlType="button"
-                        theme="borderless"
-                        type="tertiary"
+                        type="button"
+                        variant="ghost"
+
                         onClick={() =>
                           updateMessage({
                             ...messageDraft,
@@ -742,10 +738,10 @@ function GroupsPageView({
                         <strong>原引用待核对</strong>
                       )}
                       <Button
-                        htmlType="button"
-                        theme="borderless"
-                        type="tertiary"
-                        size="small"
+                        type="button"
+                        variant="ghost"
+
+                        size="sm"
                         onClick={() =>
                           updateMessage({
                             ...messageDraft,
@@ -829,10 +825,10 @@ function GroupsPageView({
                               {target ? memberName(target) : "原成员会话已变化"}
                             </span>
                             <Button
-                              htmlType="button"
-                              size="small"
-                              theme="borderless"
-                              type="tertiary"
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+
                               aria-label={`移除路径引用 ${entry.path}`}
                               onClick={() =>
                                 updateMessage({
@@ -862,13 +858,13 @@ function GroupsPageView({
                 {messageDraft.unknown ? (
                   <div role="status">
                     <p>发送结果未确认，保留原消息身份；核对只读取，不会重发。</p>
-                    <Button htmlType="button" disabled={locked} onClick={checkMessage}>
+                    <Button type="button" disabled={locked} onClick={checkMessage}>
                       核对原消息
                     </Button>
                   </div>
                 ) : (
                   <Button
-                    htmlType="submit"
+                    type="submit"
                     disabled={
                       settingsLocked ||
                       staleMentions.length > 0 ||
@@ -930,10 +926,10 @@ function GroupsPageView({
                         )}
                         {!member.remote && onBrowser && (
                           <Button
-                            htmlType="button"
-                            size="small"
-                            theme="borderless"
-                            type="tertiary"
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+
                             onClick={() => onBrowser(member.agentId)}
                           >
                             查看浏览器
@@ -942,10 +938,10 @@ function GroupsPageView({
                         {member.remote && (
                           <>
                             <Button
-                              htmlType="button"
-                              size="small"
-                              theme="borderless"
-                              type="tertiary"
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+
                               onClick={() =>
                                 onDevices(member.remote!.hostId, member.conversationId, group.name, group.id)
                               }
@@ -953,10 +949,10 @@ function GroupsPageView({
                               到设备处理执行/授权
                             </Button>
                             <Button
-                              htmlType="button"
-                              size="small"
-                              theme="outline"
-                              type="tertiary"
+                              type="button"
+                              size="sm"
+                              variant="outline"
+
                               disabled={locked}
                               onClick={() =>
                                 void act(async () => {
@@ -969,10 +965,10 @@ function GroupsPageView({
                             </Button>
                             {member.remote.state === "rejected" && (
                               <Button
-                                htmlType="button"
-                                size="small"
-                                theme="borderless"
-                                type="tertiary"
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+
                                 disabled={locked}
                                 onClick={() =>
                                   setRemoteDrafts((existing) => ({
@@ -1008,9 +1004,9 @@ function GroupsPageView({
                   </p>
                   <p className="muted">真人新消息重置自动额度并解除上限暂停，保留手动暂停；真人显式@不扣额度。</p>
                   <Button
-                    htmlType="button"
-                    theme="outline"
-                    type="tertiary"
+                    type="button"
+                    variant="outline"
+
                     disabled={settingsLocked}
                     onClick={() => control("pause")}
                   >
@@ -1019,7 +1015,7 @@ function GroupsPageView({
                   {group.rounds?.limitPaused && (
                     <>
                       <Button
-                        htmlType="button"
+                        type="button"
                         disabled={settingsLocked || !!group.rounds.manualPaused}
                         onClick={() => control("continue")}
                       >
@@ -1081,7 +1077,7 @@ function GroupsPageView({
                       )}
                     </fieldset>
                     <Button
-                      htmlType="submit"
+                      type="submit"
                       disabled={
                         settingsLocked ||
                         !!comparisons[group.id] ||
@@ -1095,7 +1091,7 @@ function GroupsPageView({
                     <div role="status">
                       <p>设置结果未确认，先读取并比较当前设置，不会重发设置请求。</p>
                       <Button
-                        htmlType="button"
+                        type="button"
                         disabled={locked}
                         onClick={() =>
                           void act(async () => {
@@ -1116,7 +1112,7 @@ function GroupsPageView({
                         {comparisons[group.id].rounds?.manualPaused ? "手动暂停" : "未手动暂停"}。当前设置草稿已保留。
                       </p>
                       <Button
-                        htmlType="button"
+                        type="button"
                         disabled={locked}
                         onClick={() => {
                           setRoutingDrafts((existing) => ({
@@ -1134,9 +1130,9 @@ function GroupsPageView({
                         已比较，保留模式草稿
                       </Button>
                       <Button
-                        htmlType="button"
-                        theme="borderless"
-                        type="tertiary"
+                        type="button"
+                        variant="ghost"
+
                         disabled={locked}
                         onClick={() => {
                           setRoutingDrafts((existing) => ({ ...existing, [group.id]: routing(comparisons[group.id]) }));

@@ -2,8 +2,8 @@ import "./engine-configurations/styles.css";
 import { useId } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Badge } from "../components/ui/badge";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 
 import { useEngineConfigurationsModel } from "./engine-configurations-model";
@@ -115,9 +115,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
         <div className="form-actions">
           <Badge variant="outline">{deviceLabel ? "执行设备保存" : "主 Server 保存"}</Badge>
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={busy || !ready}
             onClick={() =>
               void operation(async () => {
@@ -143,9 +143,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
         <div className="engine-settings-layout">
           <aside className="engine-profile-list" aria-label="已保存的引擎配置">
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={locked || importUnknown}
               onClick={() => {
                 select();
@@ -155,9 +155,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
               新建配置
             </Button>
             <Button
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
+              type="button"
+              variant="ghost"
+
               disabled={locked || importUnknown}
               onClick={() => setTab("import")}
             >
@@ -240,9 +240,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     auth.json。应用不会自动登录或刷新。后续新执行使用新凭据；待核对的执行请先在会话核对状态，不会自动重放。
                   </p>
                   <Button
-                    htmlType="button"
-                    theme="outline"
-                    type="tertiary"
+                    type="button"
+                    variant="outline"
+
                     disabled={
                       locked || !ready || !!latest || !current || !chatgpt || draft.revision !== current.revision
                     }
@@ -263,7 +263,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                         value={authImport.path ?? ""}
                         placeholder={nativeDefaults?.codexAuth}
                         disabled={locked || !ready}
-                        onChange={(path) => setAuthImport({ ...authImport, path, preview: undefined })}
+                        onChange={(event) =>
+                          setAuthImport({ ...authImport, path: event.target.value, preview: undefined })
+                        }
                       />
                       <Button
                         disabled={locked || !ready || !authImport.path}
@@ -273,9 +275,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                       </Button>
 
                       <Button
-                        htmlType="button"
-                        theme="outline"
-                        type="tertiary"
+                        type="button"
+                        variant="outline"
+
                         disabled={busy || !!authImport.unknown || !ready}
                         onClick={() =>
                           void operation(async () => {
@@ -316,9 +318,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                             <>
                               <p role="status">登录更新结果尚未确认。仅通过只读回执核对；不能改选文件或切换配置。</p>
                               <Button
-                                htmlType="button"
-                                theme="borderless"
-                                type="tertiary"
+                                type="button"
+                                variant="ghost"
+
                                 disabled={busy}
                                 onClick={() => client.abandonConfirmation()}
                               >
@@ -327,7 +329,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                             </>
                           )}
                           <Button
-                            htmlType="button"
+                            type="button"
                             disabled={busy || !ready || !authImport.preview.supported}
                             onClick={() => void client.confirmImport(true)}
                           >
@@ -336,9 +338,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                         </section>
                       )}
                       <Button
-                        htmlType="button"
-                        theme="borderless"
-                        type="tertiary"
+                        type="button"
+                        variant="ghost"
+
                         disabled={busy || !!authImport.unknown}
                         onClick={() => setAuthImport(undefined)}
                       >
@@ -358,9 +360,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   </p>
                   {unknownDelete && (
                     <Button
-                      htmlType="button"
-                      theme="outline"
-                      type="tertiary"
+                      type="button"
+                      variant="outline"
+
                       disabled={busy || !ready}
                       onClick={() => void client.checkUnknown()}
                     >
@@ -368,9 +370,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     </Button>
                   )}
                   <Button
-                    htmlType="button"
-                    theme="borderless"
-                    type="tertiary"
+                    type="button"
+                    variant="ghost"
+
                     disabled={busy || !unknownChecked}
                     onClick={() => client.finishUnknown()}
                   >
@@ -399,7 +401,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     required
                     maxLength={120}
                     value={draft.name}
-                    onChange={(nextValue) => change("name", nextValue)}
+                    onChange={(event) => change("name", event.target.value)}
                   />
                 </div>
                 <div className="field">
@@ -411,7 +413,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     autoCorrect="off"
                     spellCheck={false}
                     value={draft.model}
-                    onChange={(nextValue) => change("model", nextValue)}
+                    onChange={(event) => change("model", event.target.value)}
                   />
                 </div>
                 <div className="field">
@@ -433,7 +435,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     }
                     value={chatgpt ? "https://chatgpt.com/backend-api/codex" : draft.baseUrl}
                     readOnly={chatgpt}
-                    onChange={(nextValue) => change("baseUrl", nextValue)}
+                    onChange={(event) => change("baseUrl", event.target.value)}
                     aria-describedby={`${prefix}-engine-url-hint`}
                   />
                   <p id={`${prefix}-engine-url-hint`} className="muted">
@@ -494,7 +496,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                       required
                       autoComplete="new-password"
                       value={draft.key}
-                      onChange={(nextValue) => change("key", nextValue)}
+                      onChange={(event) => change("key", event.target.value)}
                     />
                     <p className="muted">密钥仅写入，不会从服务回传或在配置列表中显示。</p>
                   </div>
@@ -507,9 +509,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     。当前草稿未丢弃。
                   </p>
                   <Button
-                    htmlType="button"
-                    theme="outline"
-                    type="tertiary"
+                    type="button"
+                    variant="outline"
+
                     onClick={() => {
                       setDraft((value) => ({ ...value, revision: latest.revision }));
                       setLatest(undefined);
@@ -519,9 +521,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     已比较，保留草稿
                   </Button>
                   <Button
-                    htmlType="button"
-                    theme="borderless"
-                    type="tertiary"
+                    type="button"
+                    variant="ghost"
+
                     onClick={() => {
                       setDraft(edit(latest));
                       setLatest(undefined);
@@ -569,7 +571,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
               )}
               <div className="form-actions">
                 <Button
-                  htmlType="submit"
+                  type="submit"
                   disabled={
                     busy ||
                     !!authImport?.unknown ||
@@ -588,10 +590,10 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 </Button>
                 {!!boundAgents?.length && (
                   <Button
-                    htmlType="submit"
+                    type="submit"
                     value="copy"
-                    theme="outline"
-                    type="tertiary"
+                    variant="outline"
+
                     disabled={locked || !ready || !!latest || !copyTarget}
                   >
                     复制并仅绑定此 Agent
@@ -599,9 +601,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 )}
                 {draft.revision !== undefined && (
                   <Button
-                    htmlType="button"
-                    theme="borderless"
-                    type="tertiary"
+                    type="button"
+                    variant="ghost"
+
                     disabled={locked || !ready || !!latest}
                     onClick={() => setConfirmDelete(!confirmDelete)}
                   >
@@ -613,15 +615,15 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                 <div className="engine-conflict">
                   <p>确认删除这份连接配置？已绑定 Agent 或有未结束执行时，服务会拒绝删除。</p>
                   <Button
-                    htmlType="button"
-                    theme="outline"
-                    type="tertiary"
+                    type="button"
+                    variant="outline"
+
                     disabled={busy}
                     onClick={() => void client.remove()}
                   >
                     确认删除
                   </Button>
-                  <Button htmlType="button" theme="borderless" type="tertiary" onClick={() => setConfirmDelete(false)}>
+                  <Button type="button" variant="ghost" onClick={() => setConfirmDelete(false)}>
                     保留配置
                   </Button>
                 </div>
@@ -660,13 +662,13 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   value={configPath ?? ""}
                   placeholder={importEngine === "claude" ? nativeDefaults?.claudeConfig : nativeDefaults?.codexConfig}
                   disabled={busy || importUnknown || !ready}
-                  onChange={setConfigPath}
+                  onChange={(event) => setConfigPath(event.target.value)}
                 />
 
                 <Button
-                  htmlType="button"
-                  theme="outline"
-                  type="tertiary"
+                  type="button"
+                  variant="outline"
+
                   disabled={busy || importUnknown || !ready}
                   onClick={() =>
                     void operation(async () => {
@@ -691,14 +693,14 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     value={authPath ?? ""}
                     placeholder={nativeDefaults?.codexAuth}
                     disabled={busy || importUnknown || !ready}
-                    onChange={setAuthPath}
+                    onChange={(event) => setAuthPath(event.target.value)}
                   />
 
                   <div className="form-actions">
                     <Button
-                      htmlType="button"
-                      theme="outline"
-                      type="tertiary"
+                      type="button"
+                      variant="outline"
+
                       disabled={busy || importUnknown || !ready}
                       onClick={() =>
                         void operation(async () => {
@@ -714,9 +716,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     </Button>
                     {authPath && (
                       <Button
-                        htmlType="button"
-                        theme="borderless"
-                        type="tertiary"
+                        type="button"
+                        variant="ghost"
+
                         disabled={busy || importUnknown}
                         onClick={() => {
                           setAuthPath(undefined);
@@ -731,9 +733,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
               )}
               <Button
                 id={previewTriggerId}
-                htmlType="button"
-                theme="outline"
-                type="tertiary"
+                type="button"
+                variant="outline"
+
                 disabled={!configPath || busy || importUnknown || !ready}
                 onClick={() =>
                   void operation(async () => {
@@ -834,9 +836,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                     <>
                       <p role="status">导入结果未确认，仅通过只读回执核对，不会重复提交确认。</p>
                       <Button
-                        htmlType="button"
-                        theme="borderless"
-                        type="tertiary"
+                        type="button"
+                        variant="ghost"
+
                         disabled={busy}
                         onClick={() => client.abandonConfirmation()}
                       >
@@ -847,9 +849,9 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                   <div className="form-actions">
                     {!importUnknown && (
                       <Button
-                        htmlType="button"
-                        theme="borderless"
-                        type="tertiary"
+                        type="button"
+                        variant="ghost"
+
                         disabled={busy}
                         onClick={() => {
                           cancelNativePreview();
@@ -860,7 +862,7 @@ function EngineConfigurationsView({ model }: { model: ReturnType<typeof useEngin
                       </Button>
                     )}
                     <Button
-                      htmlType="button"
+                      type="button"
                       disabled={!preview.supported || busy || !ready}
                       onClick={() => void client.confirmImport()}
                     >

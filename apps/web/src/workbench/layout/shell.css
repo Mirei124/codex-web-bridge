@@ -1,0 +1,41 @@
+.workbench-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  margin-block-end: 7px;
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.workbench-tools > button[aria-current="page"] {
+  outline-color: transparent;
+}
+.workbench:not(.browser-workbench) > .workspace-body {
+  border-radius: 15px;
+}
+
+.workbench-search-input {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--muted-foreground);
+  background: var(--background);
+}
+.workbench-search-input:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.workbench-search-input input {
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  color: var(--foreground);
+  background: transparent;
+}

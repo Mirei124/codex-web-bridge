@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { NativeMcpSource } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { DirectoryPicker } from "../devices/directory-picker";
 import { ResourcesPage } from "../resources-page";
@@ -109,7 +109,7 @@ export function RemoteResources({
     <>
       {mode === "library" && (
         <section className="remote-library-panel" aria-label={`${deviceLabel}的资源库`}>
-          <Button htmlType="button" theme="borderless" type="tertiary" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={onClose}>
             返回远端会话
           </Button>
           <ResourcesPage

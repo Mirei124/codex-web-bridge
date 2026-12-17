@@ -1,5 +1,5 @@
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Tag from "@douyinfe/semi-ui/lib/es/tag";
+import { Button } from "../components/ui/button";
+import { X } from "lucide-react";
 import type { Agent, Project } from "@cwb/runtime-core";
 import type { NavigationFilters } from "./filters";
 export function NavigationFilterSummary({
@@ -33,29 +33,42 @@ export function NavigationFilterSummary({
         {scope === "projects" ? "项目列表" : conversationFiltered ? "会话已筛选" : "全部会话"} · {scopeLabel}
       </p>
       {scope !== "projects" && filters.agentId !== null && (
-        <Tag closable onClose={() => updateFilters({ agentId: null })}>
+        <Button type="button" size="sm" variant="secondary" onClick={() => updateFilters({ agentId: null })}>
           会话 Agent：{agents.find((value) => value.id === filters.agentId)?.name ?? filters.agentId}
-        </Tag>
+          <X aria-hidden />
+          <span className="sr-only">移除筛选</span>
+        </Button>
       )}
       {scope !== "projects" && filters.project.kind !== "all" && (
-        <Tag closable onClose={() => updateFilters({ project: { kind: "all" } })}>
+        <Button type="button" size="sm" variant="secondary" onClick={() => updateFilters({ project: { kind: "all" } })}>
           会话项目：
           {filters.project.kind === "none"
             ? "无项目"
             : (navigationSourceProjects.find(
                 (value) => filters.project.kind === "project" && value.id === filters.project.id,
               )?.name ?? "项目已不可用")}
-        </Tag>
+          <X aria-hidden />
+          <span className="sr-only">移除筛选</span>
+        </Button>
       )}
       {search && (
-        <Tag closable onClose={() => setNavigationSearch("")}>
+        <Button type="button" size="sm" variant="secondary" onClick={() => setNavigationSearch("")}>
           标题：{navigationSearch}
-        </Tag>
+          <X aria-hidden />
+          <span className="sr-only">移除筛选</span>
+        </Button>
       )}
       {scope !== "conversations" && filters.projectGroup.kind !== "all" && (
-        <Tag closable onClose={() => updateFilters({ projectGroup: { kind: "all" } })}>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() => updateFilters({ projectGroup: { kind: "all" } })}
+        >
           项目分组：{filters.projectGroup.kind === "none" ? "无分组标签" : filters.projectGroup.name}
-        </Tag>
+          <X aria-hidden />
+          <span className="sr-only">移除筛选</span>
+        </Button>
       )}
       {scope !== "conversations" && (
         <p>
@@ -64,10 +77,10 @@ export function NavigationFilterSummary({
         </p>
       )}
       <Button
-        htmlType="button"
-        type="tertiary"
-        theme="borderless"
-        size="small"
+        type="button"
+
+        variant="ghost"
+        size="sm"
         disabled={!filtered}
         onClick={resetFilters}
       >

@@ -35,8 +35,8 @@ function setup() {
 }
 async function candidate() {
   fireEvent.click(await screen.findByRole("button", { name: "模型与推理设置" }));
-  fireEvent.click(await screen.findByLabelText("模型来源"));
-  fireEvent.click(await screen.findByText("手动输入模型 ID"));
+  fireEvent.keyDown(await screen.findByLabelText("模型来源"), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "手动输入模型 ID" }));
   fireEvent.change(await screen.findByLabelText("模型 ID"), { target: { value: "custom/model" } });
 }
 it("production Apply saves without sending; unknown disables send and steer but retains editable message, then reads original proof", async () => {

@@ -1,8 +1,8 @@
 import { randomId } from "../../random-id";
 import { useState } from "react";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import { knownRejection, type DevicesClient } from "./client";
@@ -103,12 +103,12 @@ export function RemoteProfileForm({
             required
             maxLength={200}
             value={name}
-            onChange={(nextValue) => setName(nextValue)}
+            onChange={(event) => setName(event.target.value)}
           />
         </div>
         <div className="field">
           <Label htmlFor="remote-profile-model">模型</Label>
-          <Input id="remote-profile-model" required value={model} onChange={(nextValue) => setModel(nextValue)} />
+          <Input id="remote-profile-model" required value={model} onChange={(event) => setModel(event.target.value)} />
         </div>
         <div className="field">
           <Label htmlFor="remote-profile-url">API 地址</Label>
@@ -118,7 +118,7 @@ export function RemoteProfileForm({
             required
             value={url}
             placeholder={engine === "codex" ? "https://api.openai.com/v1" : "https://api.anthropic.com"}
-            onChange={(nextValue) => setUrl(nextValue)}
+            onChange={(event) => setUrl(event.target.value)}
           />
         </div>
         {engine === "codex" && (
@@ -156,7 +156,7 @@ export function RemoteProfileForm({
               autoComplete="off"
               required
               value={key}
-              onChange={(nextValue) => setKey(nextValue)}
+              onChange={(event) => setKey(event.target.value)}
             />
           </div>
         )}
@@ -170,9 +170,9 @@ export function RemoteProfileForm({
         <div role="alert">
           <p>保存结果未确认，请先重新连接并核对同一配置，不要重复创建。</p>
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={busy || disabled}
             onClick={() => {
               setBusy(true);
@@ -199,9 +199,9 @@ export function RemoteProfileForm({
           </Button>
           {reviewed && (
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               onClick={() => {
                 setKey("");
                 onLock?.(false);
@@ -214,10 +214,10 @@ export function RemoteProfileForm({
         </div>
       )}
       <div className="device-actions">
-        <Button htmlType="button" theme="outline" type="tertiary" disabled={busy || unknown} onClick={onDone}>
+        <Button type="button" variant="outline" disabled={busy || unknown} onClick={onDone}>
           取消
         </Button>
-        <Button htmlType="submit" disabled={disabled || busy || unknown}>
+        <Button type="submit" disabled={disabled || busy || unknown}>
           {busy ? "正在保存…" : "创建远端配置"}
         </Button>
       </div>

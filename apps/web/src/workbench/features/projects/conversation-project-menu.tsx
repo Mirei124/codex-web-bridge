@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Conversation, ConversationProjectInput, Project } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import { Button as MenuTriggerButton } from "../../components/ui/button";
 import {
   DropdownMenu,
@@ -95,10 +95,10 @@ export function ConversationProjectMenu({
       {error && <p role="alert">{error}</p>}
       {needsRead && (
         <Button
-          htmlType="button"
-          theme="outline"
-          type="tertiary"
-          size="small"
+          type="button"
+          variant="outline"
+
+          size="sm"
           disabled={!ready || busy}
           onClick={() => void check()}
         >

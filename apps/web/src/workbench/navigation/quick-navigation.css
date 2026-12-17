@@ -18,14 +18,14 @@
   overscroll-behavior: contain;
 }
 
-.quick-navigation-results .semi-button {
+.quick-navigation-results button {
   width: 100%;
   min-height: 2.75rem;
   justify-content: flex-start;
   padding: 6px 8px;
 }
 
-.quick-navigation-results .semi-button-content {
+.quick-navigation-results button {
   display: grid;
   justify-items: start;
   gap: 2px;
@@ -35,5 +35,5 @@
 }
 
 .quick-navigation-results small {
-  color: var(--semi-color-text-2);
+  color: var(--muted-foreground);
 }

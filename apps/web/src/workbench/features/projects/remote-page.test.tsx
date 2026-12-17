@@ -200,8 +200,7 @@ it("keeps project groups distinct, filters status explicitly and retains the ope
   fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
   const dialog = await screen.findByRole("dialog", { name: "筛选当前设备的列表" });
   expect(within(dialog).queryByText("会话 Agent")).not.toBeInTheDocument();
-  fireEvent.click(within(dialog).getByLabelText("项目状态"));
-  fireEvent.click(await screen.findByText("已归档项目", { exact: true }));
+  fireEvent.change(within(dialog).getByLabelText("项目状态"), { target: { value: "archived" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
   await screen.findByRole("button", { name: /Archived project/ });
   expect(screen.getByRole("heading", { name: "Plain project" })).toBeInTheDocument();

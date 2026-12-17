@@ -77,3 +77,29 @@ it("rejects unknown chats, state bodies and traversal from the presentation rest
   );
   expect(restoreConversationDock("owned", new ConversationDockModel(), conversations)).toBeUndefined();
 });
+
+it("restores three panes with the same horizontal and vertical nesting", () => {
+  const source = new ConversationDockModel();
+  source.open("a", "conversation", "A");
+  source.open("b", "conversation", "B");
+  source.open("b", "git", "B");
+  const first = dockGroups(source.model)[0]!;
+  const secondId = source.panelId("b", "conversation");
+  const thirdId = source.panelId("b", "git");
+  const right = Actions.moveNode(secondId, first.getId(), DockLocation.RIGHT, -1, true);
+  expect(source.allow(right)).toBe(true);
+  source.model.doAction(right);
+  const second = source.model.getNodeById(secondId)!.getParent()!;
+  const down = Actions.moveNode(thirdId, second.getId(), DockLocation.BOTTOM, -1, true);
+  expect(source.allow(down)).toBe(true);
+  source.model.doAction(down);
+  saveConversationDock("owned", source, conversations);
+
+  const restored = new ConversationDockModel();
+  restoreConversationDock("owned", restored, conversations);
+  expect(dockGroups(restored.model)).toHaveLength(3);
+  const [left, stack] = restored.model.toJson().layout.children!;
+  expect(left?.type).toBe("tabset");
+  expect(stack?.type).toBe("row");
+  expect(stack?.children).toHaveLength(2);
+});

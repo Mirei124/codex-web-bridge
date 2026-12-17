@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { GroupDelivery, GroupMember, GroupSteering, GroupSteeringInput } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../components/ui/button";
 import { randomId } from "../random-id";
 import { useAction } from "../use-workbench";
 import { type DevicesClient, knownRejection } from "./devices/client";
@@ -146,10 +146,10 @@ export function GroupDeliveryDetails({
     <>
       {delivery.state === "pending" && (
         <Button
-          htmlType="button"
-          theme="borderless"
-          type="tertiary"
-          size="small"
+          type="button"
+          variant="ghost"
+
+          size="sm"
           disabled={!ready || busy}
           onClick={() =>
             void run(async () => {
@@ -163,10 +163,10 @@ export function GroupDeliveryDetails({
       )}
       {delivery.state !== "pending" && (
         <Button
-          htmlType="button"
-          size="small"
-          theme="borderless"
-          type="tertiary"
+          type="button"
+          size="sm"
+          variant="ghost"
+
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
@@ -195,8 +195,8 @@ export function GroupDeliveryDetails({
           {traces.state.error && <p role="alert">{traces.state.error}</p>}
           {traces.state.hasMore && (
             <Button
-              htmlType="button"
-              size="small"
+              type="button"
+              size="sm"
               disabled={traces.state.loading}
               onClick={() => void traces.client?.loadMore()}
             >
@@ -204,7 +204,7 @@ export function GroupDeliveryDetails({
             </Button>
           )}
           {canStop && !stopUnresolved && (
-            <Button htmlType="button" size="small" disabled={busy} onClick={stop}>
+            <Button type="button" size="sm" disabled={busy} onClick={stop}>
               停止本轮执行
             </Button>
           )}
@@ -214,8 +214,8 @@ export function GroupDeliveryDetails({
           {proven?.state === "rejected" && <p role="status">{proven.error ?? "原执行未接受插话。"}</p>}
           {(unresolved || stopUnresolved) && (
             <Button
-              htmlType="button"
-              size="small"
+              type="button"
+              size="sm"
               disabled={busy || !ready}
               onClick={() =>
                 void run(async () => {
@@ -247,7 +247,7 @@ export function GroupDeliveryDetails({
                 }}
               />
               <p className="field-hint">只送入本轮原生执行，确认后公开显示。</p>
-              <Button htmlType="submit" size="small" disabled={busy || !input.trim() || proven?.state === "accepted"}>
+              <Button type="submit" size="sm" disabled={busy || !input.trim() || proven?.state === "accepted"}>
                 插话到本轮
               </Button>
             </form>

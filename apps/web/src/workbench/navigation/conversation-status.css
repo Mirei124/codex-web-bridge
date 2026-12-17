@@ -7,12 +7,12 @@
 }
 
 .conversation-status-unread {
-  color: var(--semi-color-primary);
+  color: var(--primary);
 }
 
 .conversation-status-pending {
-  color: var(--semi-color-text-0);
-  border: 1px solid var(--semi-color-border);
+  color: var(--foreground);
+  border: 1px solid var(--border);
   border-radius: 4px;
   padding-inline: 3px;
 }

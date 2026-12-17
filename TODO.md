@@ -18,7 +18,7 @@
 
 ## 26-11-16 已实现的产品功能
 
-以下勾选记录功能实现。页面迁移和剩余验收见 [Semi 主清单](docs/developer/archive/implementation/semi-refactor-master-todo.md)，实现入口见[功能审计](docs/developer/archive/implementation/semi-refactor-audit.md)。
+以下勾选记录功能实现。当前界面接入见[工作台接入记录](docs/developer/archive/implementation/2026-12-17-workbench-integration.md)。早期迁移见 [Semi 主清单](docs/developer/archive/implementation/semi-refactor-master-todo.md)，实现入口见[功能审计](docs/developer/archive/implementation/semi-refactor-audit.md)。
 
 - [x] 1. 初始化导入时填入执行设备的原生配置默认来源路径，后续由应用管理引擎配置。
 - [x] 2. 首启提示导入 Codex/Claude 配置，可设置默认 Agent 供新会话使用。

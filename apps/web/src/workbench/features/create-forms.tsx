@@ -1,9 +1,9 @@
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useMemo, useId, useState, useSyncExternalStore } from "react";
 import type { Agent, AgentSetupReceipt, EngineAvailability } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
-import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Textarea } from "../components/ui/textarea";
 import { Label } from "../components/ui/label";
 import { AgentSetupClient } from "./agent-setup/client";
 export function CreateAgent({
@@ -60,13 +60,13 @@ export function CreateAgent({
       >
         {more && (
           <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="创建设置">
-            <Button htmlType="button" aria-pressed={tab === "basic"} onClick={() => setTab("basic")}>
+            <Button type="button" aria-pressed={tab === "basic"} onClick={() => setTab("basic")}>
               基本设置
             </Button>
-            <Button htmlType="button" aria-pressed={tab === "documents"} onClick={() => setTab("documents")}>
+            <Button type="button" aria-pressed={tab === "documents"} onClick={() => setTab("documents")}>
               提示词与记忆
             </Button>
-            <Button htmlType="button" aria-pressed={tab === "resources"} onClick={() => setTab("resources")}>
+            <Button type="button" aria-pressed={tab === "resources"} onClick={() => setTab("resources")}>
               Skills / MCP
             </Button>
           </div>
@@ -82,7 +82,7 @@ export function CreateAgent({
               autoFocus
               autoComplete="off"
               disabled={locked}
-              onChange={(nextValue) => client.change({ name: nextValue })}
+              onChange={(event) => client.change({ name: event.target.value })}
             />
           </div>
           <div className="field">
@@ -130,7 +130,7 @@ export function CreateAgent({
               <p className="field-hint">
                 可以先创建 Agent；导入或创建连接配置后才能发送消息。
                 {onConfigure && (
-                  <Button htmlType="button" theme="outline" type="tertiary" disabled={locked} onClick={onConfigure}>
+                  <Button type="button" variant="outline" disabled={locked} onClick={onConfigure}>
                     导入或新建引擎配置
                   </Button>
                 )}
@@ -159,7 +159,7 @@ export function CreateAgent({
                 id={`${prefix}-prompt`}
                 value={state.initialPrompt}
                 disabled={locked}
-                onChange={(nextValue) => client.change({ initialPrompt: nextValue })}
+                onChange={(event) => client.change({ initialPrompt: event.target.value })}
               />
             </div>
             <div className="field">
@@ -168,7 +168,7 @@ export function CreateAgent({
                 id={`${prefix}-memory`}
                 value={state.initialMemory}
                 disabled={locked}
-                onChange={(nextValue) => client.change({ initialMemory: nextValue })}
+                onChange={(event) => client.change({ initialMemory: event.target.value })}
               />
             </div>
           </>
@@ -179,7 +179,7 @@ export function CreateAgent({
             {state.resourcesError ? (
               <p role="alert">
                 无法读取设备资源。{" "}
-                <Button htmlType="button" onClick={() => void client.loadResources()}>
+                <Button type="button" onClick={() => void client.loadResources()}>
                   重试
                 </Button>
               </p>
@@ -212,9 +212,9 @@ export function CreateAgent({
                   <p key={id}>
                     选中的资源已不可用。
                     <Button
-                      htmlType="button"
-                      theme="borderless"
-                      type="tertiary"
+                      type="button"
+                      variant="ghost"
+
                       onClick={() =>
                         client.change({ resourceIds: state.resourceIds.filter((current) => current !== id) })
                       }
@@ -235,34 +235,34 @@ export function CreateAgent({
             <p>
               原创建待核对：{state.pending.name}（{state.pending.engine}）。不会重复创建。
             </p>
-            <Button htmlType="button" theme="outline" type="tertiary" onClick={() => void client.check()}>
+            <Button type="button" variant="outline" onClick={() => void client.check()}>
               只读核对原 Agent 创建
             </Button>
-            <Button htmlType="button" theme="borderless" type="tertiary" onClick={() => client.abandon()}>
+            <Button type="button" variant="ghost" onClick={() => client.abandon()}>
               放弃此次创建并开始新草稿（不撤销原提交）
             </Button>
           </div>
         )}
         <div className="form-actions">
-          <Button htmlType="button" theme="borderless" type="tertiary" onClick={more ? () => setMore(false) : onCancel}>
+          <Button type="button" variant="ghost" onClick={more ? () => setMore(false) : onCancel}>
             {more ? "返回简表" : "返回"}
           </Button>
           {!more && (
-            <Button htmlType="button" theme="outline" type="tertiary" onClick={() => setMore(true)}>
+            <Button type="button" variant="outline" onClick={() => setMore(true)}>
               更多设置
             </Button>
           )}
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={state.loading || locked}
             onClick={() => void client.load()}
           >
             重新读取配置与默认设置
           </Button>
           <Button
-            htmlType="submit"
+            type="submit"
             disabled={
               locked ||
               state.loading ||
@@ -285,18 +285,18 @@ export function CreateAgent({
           {old.error && <p role="alert">{old.error}</p>}
           {old.receipt ? (
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               onClick={() => onCreated(old.receipt!.agent, old.receipt!)}
             >
               打开原 Agent
             </Button>
           ) : (
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={old.busy}
               onClick={() => void client.check(old.intent.id)}
             >

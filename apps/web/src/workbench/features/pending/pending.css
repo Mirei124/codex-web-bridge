@@ -7,14 +7,14 @@
   overscroll-behavior: contain;
 }
 
-.pending-center-items .semi-button {
+.pending-center-items button {
   width: 100%;
   min-height: 3rem;
   padding: 6px 8px;
   justify-content: flex-start;
 }
 
-.pending-center-items .semi-button-content {
+.pending-center-items button {
   display: grid;
   justify-items: start;
   gap: 3px;
@@ -33,7 +33,7 @@
 
 .request-block:focus-visible,
 .pending-configuration:focus-visible {
-  outline: 2px solid var(--semi-color-primary);
+  outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 .workbench-pending-toolbar {
@@ -41,7 +41,7 @@
   flex: 0 0 auto;
   justify-content: flex-end;
   padding: 2px 12px;
-  border-block-end: 1px solid var(--semi-color-border);
+  border-block-end: 1px solid var(--border);
 }
 
 .pending-center-trigger {

@@ -36,7 +36,7 @@ Server connection; the browser receives neither that connection token nor an arb
   browser presentation and shutdown confirmation. It does not own the execution queue.
 - `apps/dashboard`: browser gateway CLI, temporary-password sessions, fixed RPC, SSE fanout
   and one validated in-memory workbench asset graph shared by source and embedded delivery.
-- `apps/web/src/workbench`: the shared React/Semi Design workbench with separate narrow Electron and same-origin
+- `apps/web/src/workbench`: the shared React workbench with separate narrow Electron and same-origin
   Dashboard adapters. Native-only capabilities stay explicit.
 - `apps/web/reference/demo`: interaction reference only, not the production Dashboard implementation.
 - `packages/runtime-core`: execution, engine and feature contracts, queue rules and extension boundaries.
@@ -107,7 +107,7 @@ cleanup failures and owned/explicit Server stops remain strict.
 
 ## 窗口、安全与数据
 
-[main](../../apps/desktop/src/main.ts) 配置隔离的工作台页面（contextIsolation、sandbox，禁用 nodeIntegration）。受信入口通过 [preload](../../apps/desktop/src/preload.ts) 暴露固定的类型化方法。主进程验证发送 frame，分发给本机宿主或 Server；页面不能自行指定任意 IPC 通道。渲染层与 Dashboard 复用 React/Semi 工作台。详见 [IPC 清单](modules/ipc.md)。
+[main](../../apps/desktop/src/main.ts) 配置隔离的工作台页面（contextIsolation、sandbox，禁用 nodeIntegration）。受信入口通过 [preload](../../apps/desktop/src/preload.ts) 暴露固定的类型化方法。主进程验证发送 frame，分发给本机宿主或 Server；页面不能自行指定任意 IPC 通道。渲染层与 Dashboard 复用 React 工作台与 shadcn/ui 基础组件。详见 [IPC 清单](modules/ipc.md)。
 
 Electron 在系统 appData 下的 cwb_workbench 保存桌面配置，可通过 CWB_DESKTOP_DATA_DIR 指定独立配置目录。独立 Server 默认使用 ~/.local/share/cwb-server；SQLite 保存事务状态，Agent 文档、知识正文和私有凭据按设备分开保存。原生浏览器状态由 Electron 宿主维护。关闭视图与确认退出主进程有不同生命周期，自有服务和独立服务的停止责任见[桌面模块](modules/desktop.md)。
 

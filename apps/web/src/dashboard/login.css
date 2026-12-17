@@ -1,0 +1,12 @@
+.dashboard-password-field {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.dashboard-password-field > input {
+  padding-inline-end: 42px;
+}
+.dashboard-password-field > button {
+  position: absolute;
+  inset-inline-end: 0;
+}

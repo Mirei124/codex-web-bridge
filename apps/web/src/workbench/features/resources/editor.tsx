@@ -1,11 +1,9 @@
-import Radio from "@douyinfe/semi-ui/lib/es/radio";
-import Checkbox from "@douyinfe/semi-ui/lib/es/checkbox";
 import { randomId } from "../../random-id";
 import { useEffect, useRef, useState } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
-import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
+import { Textarea } from "../../components/ui/textarea";
 import { Badge } from "../../components/ui/badge";
 import type { PrivateRow, ResourceClient, ResourceDraft, ResourceSummary } from "./client";
 export function ResourceEditor({
@@ -67,9 +65,9 @@ export function ResourceEditor({
           </div>
           {draft.revision && (
             <Button
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
+              type="button"
+              variant="ghost"
+
               disabled={locked}
               onClick={() => void openRemoval()}
             >
@@ -85,7 +83,7 @@ export function ResourceEditor({
                 id="mcp-description"
                 value={draft.description ?? ""}
                 maxLength={1024}
-                onChange={(value) => patch({ description: value })}
+                onChange={(event) => patch({ description: event.target.value })}
               />
             </div>
           )}
@@ -98,7 +96,7 @@ export function ResourceEditor({
               required
               maxLength={200}
               value={draft.name}
-              onChange={(value) => patch({ name: value })}
+              onChange={(event) => patch({ name: event.target.value })}
             />
           </div>
           {draft.kind === "skill" ? (
@@ -117,9 +115,9 @@ export function ResourceEditor({
                   placeholder="使用下方目录选择器"
                 />
                 <Button
-                  htmlType="button"
-                  theme="outline"
-                  type="tertiary"
+                  type="button"
+                  variant="outline"
+
                   onClick={() => void client.chooseSource(draft.id)}
                 >
                   {draft.picking ? "正在选择…" : draft.revision ? "更换来源目录" : "选择 Skill 目录"}
@@ -131,18 +129,19 @@ export function ResourceEditor({
               {!draft.revision && (
                 <fieldset className="resource-transport">
                   <legend>传输方式</legend>
-                  <Radio.Group
-                    name="mcp-transport"
-                    aria-label="传输方式"
-                    value={draft.transport}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      if (value === "stdio" || value === "http") client.create("mcp", value);
-                    }}
-                  >
-                    <Radio value="stdio">执行设备进程（stdio）</Radio>
-                    <Radio value="http">HTTP 服务</Radio>
-                  </Radio.Group>
+                  <div role="radiogroup" aria-label="传输方式" className="flex flex-wrap gap-3">
+                    {(["stdio", "http"] as const).map((transport) => (
+                      <label key={transport} className="inline-flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="mcp-transport"
+                          checked={draft.transport === transport}
+                          onChange={() => client.create("mcp", transport)}
+                        />
+                        {transport === "stdio" ? "执行设备进程（stdio）" : "HTTP 服务"}
+                      </label>
+                    ))}
+                  </div>
                 </fieldset>
               )}
               {draft.transport === "stdio" ? (
@@ -157,18 +156,20 @@ export function ResourceEditor({
                       spellCheck={false}
                       value={draft.command}
                       placeholder="node / npx / 绝对路径"
-                      onChange={(value) => patch({ command: value })}
+                      onChange={(event) => patch({ command: event.target.value })}
                     />
                   </div>
                   <fieldset className="resource-arguments">
                     <legend>参数</legend>
                     {draft.revision && (
-                      <Checkbox
-                        checked={draft.replaceArgs}
-                        onChange={(event) => patch({ replaceArgs: event.target.checked })}
-                      >
+                      <label className="inline-flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={draft.replaceArgs}
+                          onChange={(event) => patch({ replaceArgs: event.target.checked })}
+                        />
                         替换全部已保存参数
-                      </Checkbox>
+                      </label>
                     )}
                     <p className="muted">
                       每项是一个独立参数，支持多行脚本。
@@ -186,19 +187,19 @@ export function ResourceEditor({
                                 rows={2}
                                 value={item.value}
                                 spellCheck={false}
-                                onChange={(value) =>
+                                onChange={(event) =>
                                   patch({
                                     args: draft.args.map((row) =>
-                                      row.id === item.id ? { ...row, value: value } : row,
+                                      row.id === item.id ? { ...row, value: event.target.value } : row,
                                     ),
                                   })
                                 }
                               />
                             </div>
                             <Button
-                              htmlType="button"
-                              theme="borderless"
-                              type="tertiary"
+                              type="button"
+                              variant="ghost"
+
                               aria-label={`删除参数 ${index + 1}`}
                               onClick={() => patch({ args: draft.args.filter((row) => row.id !== item.id) })}
                             >
@@ -207,9 +208,9 @@ export function ResourceEditor({
                           </div>
                         ))}
                         <Button
-                          htmlType="button"
-                          theme="outline"
-                          type="tertiary"
+                          type="button"
+                          variant="outline"
+
                           onClick={() => patch({ args: [...draft.args, { id: randomId(), value: "" }] })}
                         >
                           添加参数
@@ -237,7 +238,7 @@ export function ResourceEditor({
                       aria-describedby="mcp-url-help"
                       value={draft.url}
                       placeholder="http://127.0.0.1:3000/mcp"
-                      onChange={(value) => patch({ url: value })}
+                      onChange={(event) => patch({ url: event.target.value })}
                     />
                   </div>
                   <PrivateMap client={client} draft={draft} field="headers" rows={draft.headers} />
@@ -262,9 +263,9 @@ export function ResourceEditor({
               。草稿已保留。私密字段不回显，未修改项会保留服务端值。
             </p>
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={locked}
               onClick={() => client.rebase(draft.id)}
             >
@@ -277,13 +278,13 @@ export function ResourceEditor({
             <strong>操作结果未确认</strong>
             <p>先重新读取当前登记，确认后再继续编辑。</p>
             <div className="form-actions">
-              <Button htmlType="button" theme="outline" type="tertiary" onClick={() => void client.reconcile(draft.id)}>
+              <Button type="button" variant="outline" onClick={() => void client.reconcile(draft.id)}>
                 重新读取核对
               </Button>
               <Button
-                htmlType="button"
-                theme="borderless"
-                type="tertiary"
+                type="button"
+                variant="ghost"
+
                 disabled={!draft.checked}
                 onClick={() => client.abandon(draft.id)}
               >
@@ -293,14 +294,14 @@ export function ResourceEditor({
           </div>
         ) : (
           <div className="form-actions">
-            <Button htmlType="submit" disabled={locked || !!draft.latest}>
+            <Button type="submit" disabled={locked || !!draft.latest}>
               {draft.busy ? "正在保存…" : draft.revision ? "保存登记" : "完成登记"}
             </Button>
             {!draft.revision && (
               <Button
-                htmlType="button"
-                theme="borderless"
-                type="tertiary"
+                type="button"
+                variant="ghost"
+
                 disabled={locked}
                 onClick={() => client.discard(draft.id)}
               >
@@ -338,9 +339,8 @@ export function ResourceEditor({
             <p>没有已关联的 Agent。</p>
           )}
           <Button
-            htmlType="button"
-            theme="solid"
-            type="danger"
+            type="button"
+            variant="destructive"
             disabled={locked || !impact}
             onClick={() =>
               void client.remove(
@@ -352,9 +352,9 @@ export function ResourceEditor({
             确认删除登记
           </Button>
           <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+
             disabled={draft.busy}
             onClick={() => {
               impactRead.current++;
@@ -400,7 +400,7 @@ function PrivateMap({
               readOnly={row.existing}
               autoComplete="off"
               spellCheck={false}
-              onChange={(value) => update(row.id, { key: value })}
+              onChange={(event) => update(row.id, { key: event.target.value })}
             />
           </div>
           {row.intent === "remove" ? (
@@ -420,23 +420,25 @@ function PrivateMap({
                 disabled={row.intent === "keep"}
                 value={row.value}
                 placeholder={row.intent === "keep" ? "已保存，无法读回" : "输入要写入的值"}
-                onChange={(value) => update(row.id, { value: value })}
+                onChange={(event) => update(row.id, { value: event.target.value })}
               />
             </div>
           )}
           <div className="resource-map-actions">
             {row.existing && row.intent !== "remove" && (
-              <Checkbox
-                checked={row.intent === "set"}
-                onChange={(event) => update(row.id, { intent: event.target.checked ? "set" : "keep", value: "" })}
-              >
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={row.intent === "set"}
+                  onChange={(event) => update(row.id, { intent: event.target.checked ? "set" : "keep", value: "" })}
+                />
                 替换值
-              </Checkbox>
+              </label>
             )}
             <Button
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
+              type="button"
+              variant="ghost"
+
               aria-label={row.intent === "remove" ? `撤销移除 ${row.key}` : `移除${label} ${row.key || index + 1}`}
               onClick={() =>
                 row.existing
@@ -449,7 +451,7 @@ function PrivateMap({
           </div>
         </div>
       ))}
-      <Button htmlType="button" theme="outline" type="tertiary" onClick={() => client.addPrivate(draft.id, field)}>
+      <Button type="button" variant="outline" onClick={() => client.addPrivate(draft.id, field)}>
         添加{label}
       </Button>
     </fieldset>

@@ -1,6 +1,6 @@
 import { useEffect, useId, useSyncExternalStore } from "react";
 import type { IndependentServerClient } from "./independent-client";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 const operationLabels = { install: "复制安装", start: "启动", stop: "停止" };
 export function IndependentServerPanel({ client, active }: { client: IndependentServerClient; active: boolean }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
@@ -45,9 +45,9 @@ export function IndependentServerPanel({ client, active }: { client: Independent
         Node、Codex、Claude 或账号登录。
       </p>
       <Button
-        htmlType="button"
-        theme="outline"
-        type="tertiary"
+        type="button"
+        variant="outline"
+
         disabled={state.reading}
         onClick={() => void client.refresh()}
       >
@@ -76,7 +76,7 @@ export function IndependentServerPanel({ client, active }: { client: Independent
       )}
       <section aria-labelledby={`${prefix}-copy`}>
         <h3 id={`${prefix}-copy`}>复制正式包</h3>
-        <Button htmlType="button" disabled={locked || !state.detection?.supported} onClick={() => void client.choose()}>
+        <Button type="button" disabled={locked || !state.detection?.supported} onClick={() => void client.choose()}>
           选择本机正式包
         </Button>
         {state.selection && (
@@ -88,9 +88,9 @@ export function IndependentServerPanel({ client, active }: { client: Independent
               包内容摘要：<code>{state.selection.source.bundleHash}</code>（完整性核对，不是发行者签名）
             </p>
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={locked || !!state.pendingId}
               onClick={() => void client.preview()}
             >
@@ -106,16 +106,16 @@ export function IndependentServerPanel({ client, active }: { client: Independent
             <p>
               只复制原始文件并保留声明，已有目标不覆盖。失败或回执未知时保留目录待核对，不会删除、自动重放或自动启动。
             </p>
-            <Button htmlType="button" disabled={locked || !!state.pendingId} onClick={() => void client.install()}>
+            <Button type="button" disabled={locked || !!state.pendingId} onClick={() => void client.install()}>
               确认复制到新目录
             </Button>
           </div>
         )}
         {(state.selection || state.preview) && (
           <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+
             disabled={state.busy}
             onClick={() => client.finishEditing()}
           >
@@ -133,9 +133,9 @@ export function IndependentServerPanel({ client, active }: { client: Independent
               {item.state === "confirmed" ? "原复制已确认" : item.state === "sending" ? "复制处理中" : "原复制待核对"}
             </p>
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={state.busy}
               onClick={() => client.selectInstall(item.installId)}
             >
@@ -149,18 +149,18 @@ export function IndependentServerPanel({ client, active }: { client: Independent
               当前选择：<code>{state.selectedInstall}</code>
             </p>
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={locked}
               onClick={() => void client.inspectFiles()}
             >
               只读核对安装文件
             </Button>
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={locked}
               onClick={() => void client.status()}
             >
@@ -197,16 +197,16 @@ export function IndependentServerPanel({ client, active }: { client: Independent
               Server。启停前请读取当前状态，回执未知请只读核对。
             </p>
             <Button
-              htmlType="button"
+              type="button"
               disabled={locked || !state.observed || state.status?.phase !== "stopped"}
               onClick={() => void client.command("start")}
             >
               启动独立本机 Server
             </Button>
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={locked || !state.observed || !state.status?.instanceId || state.status.phase === "stopped"}
               onClick={() => void client.command("stop")}
             >
@@ -238,9 +238,9 @@ export function IndependentServerPanel({ client, active }: { client: Independent
                 </p>
               )}
               <Button
-                htmlType="button"
-                theme="borderless"
-                type="tertiary"
+                type="button"
+                variant="ghost"
+
                 onClick={() => void client.receipt(item.requestId)}
               >
                 核对原操作 {item.requestId.slice(0, 8)}
@@ -250,9 +250,9 @@ export function IndependentServerPanel({ client, active }: { client: Independent
       </details>
       {(state.detection?.next || state.serviceNext) && (
         <Button
-          htmlType="button"
-          theme="outline"
-          type="tertiary"
+          type="button"
+          variant="outline"
+
           disabled={state.reading}
           onClick={() => void client.more()}
         >

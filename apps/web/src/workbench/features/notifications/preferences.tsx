@@ -1,4 +1,3 @@
-import Checkbox from "@douyinfe/semi-ui/lib/es/checkbox";
 import { createContext, useContext, useEffect, useState } from "react";
 import { browserNotificationSupport } from "./browser";
 
@@ -83,24 +82,28 @@ export function ClientNotificationSettings() {
   return (
     <section aria-label="客户端通知">
       <h2>客户端通知</h2>
-      <Checkbox
-        checked={settings.value.enabled}
-        disabled={settings.requesting || (!settings.value.enabled && (!!settings.unsupported || denied))}
-        onChange={(event) => void settings.enable(event.target.checked === true)}
-      >
+      <label className="inline-flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={settings.value.enabled}
+          disabled={settings.requesting || (!settings.value.enabled && (!!settings.unsupported || denied))}
+          onChange={(event) => void settings.enable(event.target.checked === true)}
+        />
         系统通知
-      </Checkbox>
+      </label>
       <p className="muted">
         {settings.unsupported ??
           (denied ? "浏览器已禁止通知，请到站点权限中允许。" : "收到审批或提问时提醒。偏好只保存在当前客户端。")}
       </p>
-      <Checkbox
-        checked={settings.value.completed}
-        disabled={!settings.active}
-        onChange={(event) => settings.complete(event.target.checked === true)}
-      >
+      <label className="inline-flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={settings.value.completed}
+          disabled={!settings.active}
+          onChange={(event) => settings.complete(event.target.checked === true)}
+        />
         执行完成时也提醒
-      </Checkbox>
+      </label>
     </section>
   );
 }

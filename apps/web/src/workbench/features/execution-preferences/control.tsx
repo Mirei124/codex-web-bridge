@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import type { ConversationExecutionPreferences } from "@cwb/runtime-core";
 import type { ExecutionPreferencesClient } from "./client";
 import { ExecutionOptionsPopover } from "./popover";
@@ -84,9 +84,8 @@ export function ConversationExecutionOptions({
             <>
               <p>原请求：{draft.pending.id}</p>
               <Button
-                type="tertiary"
-                theme="outline"
-                htmlType="button"
+                variant="outline"
+                type="button"
                 disabled={!state.connected || draft.busy}
                 onClick={() => {
                   void client.check(conversationId);

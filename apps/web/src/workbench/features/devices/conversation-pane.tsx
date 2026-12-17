@@ -9,7 +9,7 @@ import { respondToRemoteRequest } from "../pending/remote-response";
 import { AgentPauseNotice } from "../agent-pause";
 import { assertRemoteSnapshot, beforeRemoteDispatch } from "./source-scope";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import { ConversationTools } from "../conversation-tools";
 import { ConversationView } from "../conversation";
 import { ConversationExecutionOptions, useExecutionOptions } from "../execution-preferences/control";
@@ -148,9 +148,9 @@ export function RemoteConversationPane({
         <div role="status" className="connection-banner">
           {bindingError ?? (!bindingRead ? "正在核对当前Agent的配置绑定。" : "此Agent尚未选择连接配置。")}
           <Button
-            htmlType="button"
-            type="tertiary"
-            theme="outline"
+            type="button"
+
+            variant="outline"
             disabled={!availability.ready}
             onClick={() => source.configure(agent.id)}
           >
@@ -169,9 +169,9 @@ export function RemoteConversationPane({
             {workspace.snapshot.projects?.find((value) => value.id === conversation.projectId)?.name ?? "项目会话"}
           </span>
           <Button
-            htmlType="button"
-            type="tertiary"
-            theme="borderless"
+            type="button"
+
+            variant="ghost"
             onClick={() => source.project(conversation.projectId!)}
           >
             项目概览

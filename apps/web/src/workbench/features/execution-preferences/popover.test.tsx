@@ -86,26 +86,22 @@ it("closes Select options before closing the settings dialog on Escape", async (
   render(<ExecutionOptionsPopover {...f.props} />);
   fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
   const select = await screen.findByLabelText("推理等级");
-  fireEvent.click(select);
-  await screen.findByText("xhigh");
-  fireEvent.keyDown(select, { key: "Escape", keyCode: 27 });
+  fireEvent.keyDown(select, { key: "Enter" });
+  const option = await screen.findByRole("option", { name: "xhigh" });
+  fireEvent.keyDown(option, { key: "Escape", keyCode: 27 });
   await waitFor(() => expect(document.querySelector('[role="listbox"]')).toBeNull());
   expect(screen.getByText("模型来源")).toBeInTheDocument();
   expect(f.release).not.toHaveBeenCalled();
 });
-it("removes only closed Select active-option metadata and keeps library metadata while options are open", async () => {
+it("supports choosing a reasoning option with the keyboard", async () => {
   const f = fixture();
   render(<ExecutionOptionsPopover {...f.props} />);
   fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
   const select = await screen.findByLabelText("推理等级");
-  await waitFor(() => expect(select).not.toHaveAttribute("aria-activedescendant"));
-  fireEvent.click(select);
-  await screen.findByText("xhigh");
-  fireEvent.keyDown(select, { key: "ArrowDown", keyCode: 40 });
-  const activeId = select.getAttribute("aria-activedescendant");
-  expect(activeId).toBeTruthy();
-  expect(document.getElementById(activeId!)).not.toBeNull();
-  fireEvent.click(screen.getByText("xhigh"));
-  await waitFor(() => expect(select).not.toHaveAttribute("aria-activedescendant"));
-  expect(screen.queryByRole("img")).toBeNull();
+  expect(select).toHaveAttribute("aria-expanded", "false");
+  fireEvent.keyDown(select, { key: "Enter" });
+  const option = await screen.findByRole("option", { name: "xhigh" });
+  fireEvent.keyDown(option, { key: "Enter" });
+  expect(f.props.onChange).toHaveBeenCalledWith({ reasoningEffort: "xhigh" });
+  await waitFor(() => expect(select).toHaveAttribute("aria-expanded", "false"));
 });

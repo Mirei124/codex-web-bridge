@@ -1,10 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge, PrimarySourceListing, PrimarySourcePurpose } from "@cwb/desktop-contracts";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
-import Modal from "@douyinfe/semi-ui/lib/es/modal";
-import Space from "@douyinfe/semi-ui/lib/es/space";
-import { IconFile, IconFolder, IconArrowUp } from "@douyinfe/semi-icons";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Dialog, DialogContent, DialogTitle, DialogFooter } from "../components/ui/dialog";
+import { File, Folder, ArrowUp } from "lucide-react";
 import { errorMessage } from "../client";
 import { useWorkbenchClients } from "../clients-context";
 import "./primary-sources.css";
@@ -207,90 +206,89 @@ function Picker({
     }
   };
   return (
-    <Modal
-      visible
-      title={titles[purpose]}
-      onCancel={close}
-      footer={null}
-      maskClosable={false}
-      motion={false}
-      width="min(680px, calc(100vw - 32px))"
-      className="primary-source-picker"
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
     >
-      <p className="muted">
-        浏览主 Server 执行设备，文件内容不会下载到当前工作台。
-        {purpose === "skill" ? "持续引用原目录，外部修改在下一轮读取。" : ""}
-      </p>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void load(path);
-        }}
+      <DialogContent
+        className="primary-source-picker max-w-[680px]"
+        aria-describedby={undefined}
+        onInteractOutside={(event) => event.preventDefault()}
       >
-        <label htmlFor={`${prefix}-path`}>主 Server 来源目录</label>
-        <Input id={`${prefix}-path`} value={path} disabled={busy} onChange={setPath} />
-        <Button htmlType="submit" theme="borderless" disabled={busy || !path}>
-          打开目录
-        </Button>
-      </form>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
+        <DialogTitle>{titles[purpose]}</DialogTitle>
+        <p className="muted">
+          浏览主 Server 执行设备，文件内容不会下载到当前工作台。
+          {purpose === "skill" ? "持续引用原目录，外部修改在下一轮读取。" : ""}
         </p>
-      )}
-      <div
-        className="primary-source-picker-list"
-        role="region"
-        aria-label="主 Server 目录与文件"
-        aria-busy={busy}
-        tabIndex={0}
-      >
-        {listing?.parent && (
-          <Button
-            icon={<IconArrowUp aria-hidden />}
-            theme="borderless"
-            disabled={busy}
-            onClick={() => void load(listing.parent!)}
-          >
-            上一级目录
-          </Button>
-        )}
-        {listing?.entries.map((entry) => (
-          <Button
-            key={entry.path}
-            icon={entry.kind === "directory" ? <IconFolder aria-hidden /> : <IconFile aria-hidden />}
-            theme={selected === entry.path ? "light" : "borderless"}
-            disabled={busy}
-            aria-pressed={entry.kind === "file" ? selected === entry.path : undefined}
-            onClick={() => (entry.kind === "directory" ? void load(entry.path) : setSelected(entry.path))}
-          >
-            {entry.name} · {entry.kind === "directory" ? "目录" : "文件"}
-          </Button>
-        ))}
-        {listing?.cursor && (
-          <Button theme="borderless" disabled={busy} onClick={() => void load(listing.path, listing.cursor)}>
-            下一页
-          </Button>
-        )}
-      </div>
-      {!directory && (
-        <>
-          <label htmlFor={`${prefix}-selected`}>已选文件</label>
-          <Input id={`${prefix}-selected`} readOnly value={selected ?? ""} />
-        </>
-      )}
-      <Space className="primary-source-picker-actions">
-        <Button theme="borderless" onClick={close}>
-          取消
-        </Button>
-        <Button
-          theme="solid"
-          disabled={busy || !listing || path !== listing.path || (!directory && !selected)}
-          onClick={() => void select()}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void load(path);
+          }}
         >
-          {busy ? "正在读取…" : directory ? "选择此目录" : "选择此文件"}
-        </Button>
-      </Space>
-    </Modal>
+          <label htmlFor={`${prefix}-path`}>主 Server 来源目录</label>
+          <Input id={`${prefix}-path`} value={path} disabled={busy} onChange={(event) => setPath(event.target.value)} />
+          <Button type="submit" variant="ghost" disabled={busy || !path}>
+            打开目录
+          </Button>
+        </form>
+        {error && (
+          <p role="alert" className="form-error">
+            {error}
+          </p>
+        )}
+        <div
+          className="primary-source-picker-list"
+          role="region"
+          aria-label="主 Server 目录与文件"
+          aria-busy={busy}
+          tabIndex={0}
+        >
+          {listing?.parent && (
+            <Button variant="ghost" disabled={busy} onClick={() => void load(listing.parent!)}>
+              <ArrowUp aria-hidden />
+              上一级目录
+            </Button>
+          )}
+          {listing?.entries.map((entry) => (
+            <Button
+              key={entry.path}
+              variant={selected === entry.path ? "secondary" : "ghost"}
+              disabled={busy}
+              aria-pressed={entry.kind === "file" ? selected === entry.path : undefined}
+              onClick={() => (entry.kind === "directory" ? void load(entry.path) : setSelected(entry.path))}
+            >
+              {entry.kind === "directory" ? <Folder aria-hidden /> : <File aria-hidden />}
+              {entry.name} · {entry.kind === "directory" ? "目录" : "文件"}
+            </Button>
+          ))}
+          {listing?.cursor && (
+            <Button variant="ghost" disabled={busy} onClick={() => void load(listing.path, listing.cursor)}>
+              下一页
+            </Button>
+          )}
+        </div>
+        {!directory && (
+          <>
+            <label htmlFor={`${prefix}-selected`}>已选文件</label>
+            <Input id={`${prefix}-selected`} readOnly value={selected ?? ""} />
+          </>
+        )}
+        <DialogFooter className="primary-source-picker-actions">
+          <Button variant="ghost" onClick={close}>
+            取消
+          </Button>
+          <Button
+            variant="default"
+            disabled={busy || !listing || path !== listing.path || (!directory && !selected)}
+            onClick={() => void select()}
+          >
+            {busy ? "正在读取…" : directory ? "选择此目录" : "选择此文件"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,4 +1,13 @@
-import { Model, TabNode, type IJsonModel, type IJsonRect, type IJsonRowNode } from "flexlayout-react";
+import {
+  Model,
+  RowNode,
+  TabNode,
+  TabSetNode,
+  type Node,
+  type IJsonModel,
+  type IJsonRect,
+  type IJsonRowNode,
+} from "flexlayout-react";
 import type { Conversation } from "@cwb/runtime-core";
 import { randomId } from "../random-id";
 import { dockGroups } from "./dock-model";
@@ -6,7 +15,52 @@ import type { ConversationDockModel, DockPanel } from "./conversation-dock";
 
 type SavedPanel = Pick<DockPanel, "kind" | "conversationId" | "filePath"> & { agentId: string };
 type SavedGroup = { panels: SavedPanel[]; weight: number; selected: number };
-type SavedWindow = { groups: SavedGroup[]; rect?: IJsonRect };
+type SavedTree = number | { weight: number; children: SavedTree[] };
+type SavedWindow = { groups: SavedGroup[]; tree?: SavedTree; rect?: IJsonRect };
+
+function saveTree(node: Node, groupIds: readonly string[]): SavedTree | undefined {
+  if (node instanceof TabSetNode) {
+    const index = groupIds.indexOf(node.getId());
+    return index >= 0 ? index : undefined;
+  }
+  if (!(node instanceof RowNode)) return;
+  return {
+    weight: node.getWeight(),
+    children: node.getChildren().flatMap((child) => {
+      const branch = saveTree(child, groupIds);
+      return branch === undefined ? [] : [branch];
+    }),
+  };
+}
+
+function restoreTree(
+  value: unknown,
+  groups: (NonNullable<IJsonRowNode["children"]>[number] | undefined)[],
+): IJsonRowNode {
+  let remaining = 256;
+  const used = new Set<number>();
+  function visit(node: unknown, depth: number): NonNullable<IJsonRowNode["children"]>[number] | undefined {
+    if (--remaining < 0 || depth > 64) return;
+    if (typeof node === "number" && Number.isInteger(node) && groups[node] && !used.has(node)) {
+      used.add(node);
+      return groups[node];
+    }
+    if (!record(node) || !Array.isArray(node.children) || node.children.length > 64) return;
+    const children = node.children.flatMap((child) => {
+      const result = visit(child, depth + 1);
+      return result ? [result] : [];
+    });
+    if (!children.length) return;
+    const weight =
+      typeof node.weight === "number" && Number.isFinite(node.weight) && node.weight > 0
+        ? Math.min(node.weight, 100)
+        : 50;
+    return { type: "row", id: randomId(), weight, children };
+  }
+  const root = visit(value, 0);
+  if (root?.type === "row" && groups.every((group, index) => !group || used.has(index))) return root;
+  return { type: "row", id: randomId(), children: groups.flatMap((group) => (group ? [group] : [])) };
+}
 const supportedKinds = new Set(["conversation", "files", "file", "git", "history", "activity"]);
 const key = (owner: string) => `cwb-formal-dock-v1:${owner}`;
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -49,10 +103,19 @@ export function saveConversationDock(
     if (node instanceof TabNode) ids.add(node.getLayoutId());
   });
   const json = dock.model.toJson();
-  const result: SavedWindow[] = [...ids].slice(0, 13).map((id) => ({
-    groups: dockGroups(dock.model, id)
-      .slice(0, 2)
-      .map((group) => ({
+  const result: SavedWindow[] = [...ids].slice(0, 13).map((id) => {
+    const groups = dockGroups(dock.model, id).slice(0, 64);
+    const root = dock.model.getRootRow(id);
+    return {
+      ...(root
+        ? {
+            tree: saveTree(
+              root,
+              groups.map((group) => group.getId()),
+            ),
+          }
+        : {}),
+      groups: groups.map((group) => ({
         weight: group.getWeight(),
         selected: group.getSelected(),
         panels: group.getTabNodes().flatMap((node) => {
@@ -63,8 +126,9 @@ export function saveConversationDock(
           return agentId ? [{ kind, conversationId, agentId, ...(filePath ? { filePath } : {}) }] : [];
         }),
       })),
-    ...(id === Model.MAIN_LAYOUT_ID ? {} : { rect: rectangle(json.subLayouts?.[id]?.rect) }),
-  }));
+      ...(id === Model.MAIN_LAYOUT_ID ? {} : { rect: rectangle(json.subLayouts?.[id]?.rect) }),
+    };
+  });
   try {
     localStorage.setItem(key(owner), JSON.stringify(result));
   } catch {
@@ -94,9 +158,9 @@ export function restoreConversationDock(
   const seen = new Set<string>();
   let count = 0;
   const parsed = stored.flatMap((window, index) => {
-    if (!record(window) || !Array.isArray(window.groups) || window.groups.length > 2) return [];
-    const groups = window.groups.flatMap((group) => {
-      if (!record(group) || !Array.isArray(group.panels)) return [];
+    if (!record(window) || !Array.isArray(window.groups) || window.groups.length > 64) return [];
+    const groups = window.groups.map((group) => {
+      if (!record(group) || !Array.isArray(group.panels)) return undefined;
       const candidates = group.panels.slice(0, 64);
       const panels = candidates.flatMap((value, position) => {
         if (
@@ -132,23 +196,21 @@ export function restoreConversationDock(
           },
         ];
       });
-      if (!panels.length) return [];
+      if (!panels.length) return undefined;
       const weight =
         typeof group.weight === "number" && Number.isFinite(group.weight) && group.weight > 0 ? group.weight : 50;
-      return [
-        {
-          type: "tabset",
-          id: randomId(),
-          weight: Math.min(weight, 100),
-          selected: Math.max(
-            0,
-            panels.findIndex(({ position }) => position === group.selected),
-          ),
-          children: panels.map(({ node }) => node),
-        },
-      ];
+      return {
+        type: "tabset" as const,
+        id: randomId(),
+        weight: Math.min(weight, 100),
+        selected: Math.max(
+          0,
+          panels.findIndex(({ position }) => position === group.selected),
+        ),
+        children: panels.map(({ node }) => node),
+      };
     });
-    const layout: IJsonRowNode = { type: "row", id: randomId(), children: groups };
+    const layout = restoreTree(window.tree, groups);
     return [{ layout, index, rect: rectangle(window.rect) }];
   });
   if (!count) return;

@@ -13,7 +13,7 @@ import {
   showPopupMenu,
 } from "flexlayout-react";
 import type { Conversation } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../components/ui/button";
 import { dockGroups } from "./dock-model";
 import type { ConversationDockModel, DockPanel, OpenDockPanel } from "./conversation-dock";
 import { workspaceDockTranslation } from "../features/workspace/dock";
@@ -171,9 +171,9 @@ export function ConversationDockView(props: Props) {
       {kinds.map((kind) => (
         <Button
           key={kind}
-          htmlType="button"
-          theme="borderless"
-          type="tertiary"
+          type="button"
+          variant="ghost"
+
           onClick={() => open(conversationId, kind)}
         >
           {labels[kind]}
@@ -195,8 +195,8 @@ export function ConversationDockView(props: Props) {
       }}
       onDragEndCapture={() => setDragTab(undefined)}
     >
-      <div className="conversation-dock-toolbar">
-        {dragTab && (
+      {dragTab && (
+        <div className="conversation-dock-toolbar">
           <span
             className="dock-detach-target"
             onDragOver={(event) => {
@@ -214,21 +214,17 @@ export function ConversationDockView(props: Props) {
           >
             拖到此处打开独立窗口
           </span>
-        )}
-        <span>拖动标签可左右分栏；关闭标签不会停止任务。</span>
-        {selectedConversationId && (
-          <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
-            onClick={() => open(selectedConversationId, "conversation")}
-          >
-            重新打开当前会话
-          </Button>
-        )}
-      </div>
+        </div>
+      )}
       {dockGroups(dock.model).every((group) => group.getChildren().length === 0) && (
-        <p role="status">没有打开的标签。可从导航或上方按钮重新打开；任务继续运行。</p>
+        <div className="conversation-dock-empty">
+          <p role="status">没有打开的标签。从导航选择会话，或重新打开当前会话。</p>
+          {selectedConversationId && (
+            <Button type="button" variant="outline" onClick={() => open(selectedConversationId, "conversation")}>
+              重新打开当前会话
+            </Button>
+          )}
+        </div>
       )}
       <PresentationContext.Provider
         value={{
@@ -253,9 +249,9 @@ export function ConversationDockView(props: Props) {
                     <PopoutDesignProvider target={popoutDocument} dark={dark}>
                       <div className="dock-popout-header">
                         <Button
-                          htmlType="button"
-                          theme="borderless"
-                          type="tertiary"
+                          type="button"
+                          variant="ghost"
+
                           onClick={() => window.cwbDockWindows?.close(layout.getLayoutId())}
                         >
                           关闭独立窗口

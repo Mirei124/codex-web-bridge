@@ -1,14 +1,16 @@
 # 项目、文件与 Git 工作区
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
+> 对应代码：`apps/web/src/workbench/layout`, `apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
 >
 > 历史记录：[project-workspace.md](../archive/implementation/project-workspace.md)
 
 ## 职责与行为
 
 项目的默认目录用于之后创建的会话，修改默认值不会迁移已有任务。归档项目只改变常用列表。文件预览、路径选择、差异与提交历史按会话实际设备和目录读取。
+
+会话布局由 [conversation-dock.ts](../../../apps/web/src/workbench/layout/conversation-dock.ts) 管理。文件、Git、历史和活动优先复用同一窗口的工作区分栏，首次打开时在会话右侧创建分栏。拖动分隔线只改变显示宽度。
 
 ## 边界与故障处理
 

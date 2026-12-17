@@ -29,7 +29,7 @@
   --spacing-conversation-reading: var(--conversation-reading-width);
 }
 :root {
-  /* Design-reference palette; existing semantic surfaces retain their rendered values. */
+  /* Shared production and visual-pilot surfaces. */
   --design-card: #f3f4f6;
   --design-divider: #e5e7eb;
   --workbench-rail-width: 50px;
@@ -42,33 +42,34 @@
   --shadow-control: #0000000d;
   --agent-avatar: #bd8750;
   --status-waiting: #b48a43;
+  --attention-surface: color-mix(in srgb, var(--status-waiting) 18%, var(--background));
   --status-running: #4a8b69;
   --background: #fff;
   --foreground: #242529;
-  --primary: #354f85;
+  --primary: #18181b;
   --primary-foreground: #fff;
-  --secondary: #eef0f3;
+  --secondary: #ededf0;
   --muted-foreground: #646872;
-  --border: #e3e5e9;
-  --input: #a4a8b1;
-  --ring: #5274b8;
+  --border: #e6e6e8;
+  --input: #dadade;
+  --ring: #7d7294;
   --destructive: #ad3b41;
-  --nav: #faf9f6;
-  --rail: #f1f2f4;
-  --subtle: #fafafb;
+  --nav: #f6f6f7;
+  --rail: #f3f3f4;
+  --subtle: #f8f8f9;
 }
 :root.dark {
-  --background: #202226;
+  --background: #222225;
   --foreground: var(--design-divider);
-  --primary: #b4c8ee;
-  --primary-foreground: #1a2d4a;
-  --secondary: #30333a;
+  --primary: #f1f1f2;
+  --primary-foreground: #18181b;
+  --secondary: #343438;
   --muted-foreground: #a9aeb8;
-  --border: #3b3f47;
-  --input: #707782;
-  --ring: #a5bce7;
+  --border: #3c3c43;
+  --input: #55555c;
+  --ring: #c0a3f0;
   --destructive: #ec999e;
-  --nav: #27292e;
-  --rail: #202226;
-  --subtle: #25272c;
+  --nav: #29292d;
+  --rail: #252528;
+  --subtle: #2e2e32;
 }

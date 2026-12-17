@@ -1,10 +1,9 @@
-import Radio from "@douyinfe/semi-ui/lib/es/radio";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { McpImportClient, type McpImportIntent } from "./mcp-import-client";
-import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
+import { Textarea } from "../../components/ui/textarea";
 import { maxPastedMcpLength } from "@cwb/runtime-core";
 const sourceNames = { codex: "Codex", claude: "Claude", json: "粘贴 JSON" };
 const reasons = {
@@ -59,24 +58,22 @@ export function McpImportSection({
         <Heading id={`${prefix}-title`}>MCP 来源预览</Heading>
         <fieldset disabled={!ready || !!state.busy || locked}>
           <legend>导入来源</legend>
-          <Radio.Group
-            name={`${prefix}-source`}
-            aria-label="导入来源"
-            value={state.source}
-            onChange={(event) => {
-              const source = event.target.value;
-              if (source === "codex" || source === "claude" || source === "json") {
-                setJson("");
-                client.selectSource(source);
-              }
-            }}
-          >
+          <div role="radiogroup" aria-label="导入来源" className="flex flex-wrap gap-3">
             {(["codex", "claude", "json"] as const).map((source) => (
-              <Radio key={source} value={source}>
+              <label key={source} className="inline-flex items-center gap-2">
+                <input
+                  type="radio"
+                  name={`${prefix}-source`}
+                  checked={state.source === source}
+                  onChange={() => {
+                    setJson("");
+                    client.selectSource(source);
+                  }}
+                />
                 {sourceNames[source]}
-              </Radio>
+              </label>
             ))}
-          </Radio.Group>
+          </div>
         </fieldset>
         {state.source === "json" ? (
           <>
@@ -84,8 +81,8 @@ export function McpImportSection({
             <Textarea
               id={`${prefix}-json-text`}
               value={json}
-              onChange={(nextValue) => {
-                setJson(nextValue);
+              onChange={(event) => {
+                setJson(event.target.value);
                 if (state.preview) client.clearPreview();
               }}
               maxLength={maxPastedMcpLength}
@@ -106,9 +103,9 @@ export function McpImportSection({
               placeholder="通过专用文件选择器授权来源"
             />
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={!ready || locked || (!!state.busy && state.busy !== "choose")}
               onClick={() => void client.choose()}
             >
@@ -118,7 +115,7 @@ export function McpImportSection({
         )}
         <div className="device-actions">
           <Button
-            htmlType="submit"
+            type="submit"
             disabled={!ready || locked || !!state.busy || !(state.source === "json" ? json.trim() : state.path)}
           >
             {state.busy === "preview" ? "正在预览…" : "预览 MCP 导入"}
@@ -143,18 +140,18 @@ export function McpImportSection({
             </p>
           )}
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={!ready || !!state.busy}
             onClick={() => void client.verify()}
           >
             {state.busy === "verify" ? "正在只读核对…" : "只读核对原确认"}
           </Button>
           <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+
             disabled={!!state.busy || !state.checked}
             onClick={() => client.endUnknown()}
           >
@@ -177,16 +174,16 @@ export function McpImportSection({
             </ul>
             {!state.preview.items.length && <p>此来源没有可预览的 MCP 定义。</p>}
             <Button
-              htmlType="button"
+              type="button"
               disabled={!ready || !!state.busy || !state.preview.items.some((item) => item.supported)}
               onClick={() => void client.confirm()}
             >
               {state.busy === "confirm" ? "正在确认…" : "确认创建 MCP 副本"}
             </Button>
             <Button
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
+              type="button"
+              variant="ghost"
+
               disabled={!!state.busy}
               onClick={() => client.clearPreview()}
             >
@@ -204,9 +201,9 @@ export function McpImportSection({
         <summary>原 MCP 导入确认记录（{history.size}）</summary>
         <p className="muted">只枚举已开始或完成的确认。未查到成功回执不代表原请求未执行，核对不会重新发送确认。</p>
         <Button
-          htmlType="button"
-          theme="outline"
-          type="tertiary"
+          type="button"
+          variant="outline"
+
           disabled={!ready || state.loadingRecords}
           onClick={() => void client.refreshRecords()}
         >
@@ -216,9 +213,9 @@ export function McpImportSection({
           {[...history.values()].map((item) => (
             <li key={item.previewId}>
               <Button
-                htmlType="button"
-                theme="borderless"
-                type="tertiary"
+                type="button"
+                variant="ghost"
+
                 disabled={!ready || !!state.busy || locked}
                 onClick={() => client.inspect(item)}
               >

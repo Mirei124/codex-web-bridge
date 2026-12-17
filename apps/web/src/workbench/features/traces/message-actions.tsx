@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import { IconCopy, IconQuote } from "@douyinfe/semi-icons";
+import { Button } from "../../components/ui/button";
+import { Copy, Quote } from "lucide-react";
 import "./message-actions.css";
 export async function copyMessage(text: string) {
   if (navigator.clipboard?.writeText) {
@@ -48,10 +48,10 @@ export function MessageActions({ text, label, quote }: { text: string; label: st
   return (
     <div className="message-actions" role="group" aria-label={`${label}操作`}>
       <Button
-        htmlType="button"
-        size="small"
-        theme="borderless"
-        type="tertiary"
+        type="button"
+        size="sm"
+        variant="ghost"
+
         aria-label={`复制${label}`}
         title="复制原文"
         onClick={() =>
@@ -59,21 +59,23 @@ export function MessageActions({ text, label, quote }: { text: string; label: st
             .then(() => report("已复制"))
             .catch((error: unknown) => report(error instanceof Error ? error.message : "复制失败，请手动复制。"))
         }
-        icon={<IconCopy aria-hidden />}
-      />
+      >
+        <Copy aria-hidden />
+      </Button>
       <Button
-        htmlType="button"
-        size="small"
-        theme="borderless"
-        type="tertiary"
+        type="button"
+        size="sm"
+        variant="ghost"
+
         aria-label={`引用${label}`}
         title="引用到输入框"
         onClick={() => {
           quote(text);
           report("已引用到草稿，尚未发送");
         }}
-        icon={<IconQuote aria-hidden />}
-      />
+      >
+        <Quote aria-hidden />
+      </Button>
       <span role="status" className="message-action-feedback">
         {feedback}
       </span>

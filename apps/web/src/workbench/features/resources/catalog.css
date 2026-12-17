@@ -1,0 +1,9 @@
+.resource-catalog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.resource-catalog-heading > button {
+  flex-shrink: 0;
+}

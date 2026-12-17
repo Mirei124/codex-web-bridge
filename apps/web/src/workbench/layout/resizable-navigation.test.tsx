@@ -67,7 +67,7 @@ it("800px explicit navigation occupying the center has no incompatible sidebar r
   expect(screen.queryByRole("separator")).not.toBeInTheDocument();
   expect(document.querySelector(".chrome-sidebar")).toHaveStyle({ width: "600px" });
 });
-it("the actual Semi start callback blocks mutation before hide and never reports a failed hide as hidden", async () => {
+it("the actual pointer start handler blocks mutation before hide and never reports a failed hide as hidden", async () => {
   const f = fixture();
   f.client.connect({ status: "ready", instanceId: "native", browserControl: "native" });
   await flush();
@@ -81,8 +81,11 @@ it("the actual Semi start callback blocks mutation before hide and never reports
   );
   const hide = deferred<() => void>();
   f.browser.coverPresentation.mockReturnValueOnce(hide.promise);
-  fireEvent.mouseDown(screen.getByRole("separator", { name: "功能栏宽度" }), { clientX: 50, clientY: 30 });
-  fireEvent.mouseMove(window, { clientX: 190, clientY: 30 });
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  const separator = screen.getByRole("separator", { name: "功能栏宽度" });
+  fireEvent.pointerDown(separator, { button: 0, clientX: 50, clientY: 30 });
+  fireEvent.pointerMove(separator, { clientX: 190, clientY: 30 });
+  vi.unstubAllGlobals();
   expect(f.client.getSnapshot().display.effective.railWidth).toBe(50);
   expect(f.client.getSnapshot().phase).toBe("preparing");
   hide.resolve(() => {});

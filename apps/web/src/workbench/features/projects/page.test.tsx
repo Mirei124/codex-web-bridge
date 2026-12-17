@@ -152,8 +152,7 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
   await waitFor(() => expect(screen.getByRole("button", { name: "恢复项目" })).toBeInTheDocument());
   expect(screen.queryByRole("button", { name: p.name })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
-  fireEvent.click(await screen.findByLabelText("项目状态"));
-  fireEvent.click(await screen.findByText("全部项目", { selector: ".semi-select-option-text" }));
+  fireEvent.change(await screen.findByLabelText("项目状态"), { target: { value: "all" } });
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(screen.getByRole("button", { name: /One Project.*已归档/ })).toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "恢复项目" }));

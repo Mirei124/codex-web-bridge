@@ -105,3 +105,62 @@
   position: absolute;
   inset: 32px 0 0;
 }
+
+.conversation-dock {
+  --flexlayout-color-tabset-background: var(--nav);
+  --flexlayout-color-tabset-divider-line: var(--border);
+  --flexlayout-color-tab-selected-background: var(--background);
+  --flexlayout-color-tab-selected: var(--foreground);
+  --flexlayout-color-tab-unselected: var(--muted-foreground);
+  --flexlayout-color-tab-unselected-background: var(--nav);
+  --flexlayout-color-tab-unselected-hover-background: var(--secondary);
+  --flexlayout-color-splitter: var(--border);
+  --flexlayout-color-splitter-hover: var(--ring);
+  --flexlayout-splitter-size: 4px;
+}
+.conversation-dock .flexlayout__tab_button {
+  border-radius: 6px 6px 0 0;
+}
+.conversation-dock .flexlayout__tab_button--selected {
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.conversation-dock-empty {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  color: var(--muted-foreground);
+}
+.conversation-dock .composer {
+  width: min(calc(100% - 24px), var(--conversation-reading-width));
+  margin: 6px auto 14px;
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  background: var(--background);
+  box-shadow: 0 2px 8px var(--shadow-card);
+}
+.conversation-dock .composer textarea {
+  border-color: transparent;
+}
+.conversation-dock .composer-footer {
+  gap: 8px;
+}
+.conversation-dock .composer-footer > span:first-child {
+  margin-inline-end: auto;
+}
+
+.conversation-dock .conversation-pane-content {
+  container: conversation-pane / size;
+}
+@container conversation-pane (max-height: 450px) {
+  .conversation-dock .conversation-pane-content > .conversation-view {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .conversation-dock .message-scroll {
+    min-height: 110px;
+  }
+}

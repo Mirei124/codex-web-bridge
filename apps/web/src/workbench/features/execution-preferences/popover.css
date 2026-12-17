@@ -4,7 +4,7 @@
   overflow-y: auto;
   padding: 16px;
   box-sizing: border-box;
-  color: var(--semi-color-text-0);
+  color: var(--foreground);
 }
 .execution-options form {
   display: grid;
@@ -17,7 +17,7 @@
   overflow-wrap: anywhere;
 }
 .execution-options p {
-  color: var(--semi-color-text-1);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 .execution-options-actions {

@@ -68,8 +68,8 @@ it("remote production menu saves only to the captured target and disappears when
   };
   const view = render(<RemoteWorkspace {...props} />);
   fireEvent.click(await screen.findByRole("button", { name: "模型与推理设置" }));
-  fireEvent.click(await screen.findByLabelText("模型来源"));
-  fireEvent.click(await screen.findByText("手动输入模型 ID"));
+  fireEvent.keyDown(await screen.findByLabelText("模型来源"), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "手动输入模型 ID" }));
   fireEvent.change(screen.getByLabelText("模型 ID"), { target: { value: "remote/custom" } });
   fireEvent.click(screen.getByRole("button", { name: "应用于会话" }));
   await waitFor(() => expect(bridge.saveRemoteConversationExecutionPreferences).toHaveBeenCalledOnce());

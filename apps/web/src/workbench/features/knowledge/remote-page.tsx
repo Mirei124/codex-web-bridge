@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { KnowledgePage, type KnowledgeReferenceTargets } from "../knowledge-page";
 import { RemoteKnowledgeAdapter } from "./remote";
@@ -31,7 +31,7 @@ export function RemoteKnowledge({
   adapter.connection(connected, generation);
   return active ? (
     <section className="remote-library-panel" aria-label={`${deviceLabel}的知识库`}>
-      <Button htmlType="button" theme="borderless" type="tertiary" onClick={onClose}>
+      <Button type="button" variant="ghost" onClick={onClose}>
         返回远端会话
       </Button>
       <KnowledgePage

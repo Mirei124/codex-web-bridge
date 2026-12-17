@@ -54,15 +54,19 @@ export function createWorkspaceDockModel(input: SafeDockLayout, previous?: Model
   );
   return { model, panels };
 }
-export function allowWorkspaceDockAction(model: Model, action: Action): boolean {
+export function allowWorkspaceDockAction(
+  model: Model,
+  action: Action,
+  split: "horizontal" | "four-way" = "horizontal",
+): boolean {
   if (action.type === Actions.MOVE_NODE) {
     const { fromNode, toNode, location } = action.data;
     const target = model.getNodeById(toNode);
     if (!(model.getNodeById(fromNode) instanceof TabNode) || !target) return false;
-    return (
-      location === "center" ||
-      (dockGroups(model, target.getLayoutId()).length < 2 && (location === "left" || location === "right"))
-    );
+    if (location === "center") return true;
+    return split === "four-way"
+      ? dockGroups(model, target.getLayoutId()).length < 64 && ["top", "bottom", "left", "right"].includes(location)
+      : dockGroups(model, target.getLayoutId()).length < 2 && (location === "left" || location === "right");
   }
   return [Actions.SELECT_TAB, Actions.DELETE_TAB, Actions.SET_ACTIVE_TABSET, Actions.ADJUST_WEIGHTS].includes(
     action.type,

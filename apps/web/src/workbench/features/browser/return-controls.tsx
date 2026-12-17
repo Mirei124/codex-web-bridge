@@ -1,7 +1,7 @@
-import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
+import { Textarea } from "../../components/ui/textarea";
 import { useState } from "react";
 import type { BrowserReturnTarget } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import "./return-controls.css";
 
 export function BrowserReturnControls({
@@ -36,9 +36,9 @@ export function BrowserReturnControls({
             maxLength={1000}
             disabled={disabled || ask}
             value={note}
-            onChange={(text) => {
+            onChange={(event) => {
               if (!note.trim()) setBasis(target);
-              setNote(text);
+              setNote(event.target.value);
             }}
           />
         </label>
@@ -49,10 +49,10 @@ export function BrowserReturnControls({
           {cancelled ? " · 不再续行" : ""}
         </span>
         <Button
-          htmlType="button"
-          size="small"
-          theme="outline"
-          type="tertiary"
+          type="button"
+          size="sm"
+          variant="outline"
+
           disabled={disabled || ask}
           onClick={submit}
         >
@@ -60,10 +60,10 @@ export function BrowserReturnControls({
         </Button>
         {manual && target && !note.trim() && (
           <Button
-            htmlType="button"
-            size="small"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="ghost"
+
             disabled={disabled}
             onClick={() => finish("")}
           >
@@ -75,10 +75,10 @@ export function BrowserReturnControls({
         <fieldset>
           <legend>备注写入后，归还目标已变化</legend>
           <Button
-            htmlType="button"
-            size="small"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="outline"
+
             disabled={disabled || !basis}
             onClick={() => {
               setChoosing(false);
@@ -88,10 +88,10 @@ export function BrowserReturnControls({
             原目标 · {basis?.label}
           </Button>
           <Button
-            htmlType="button"
-            size="small"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="outline"
+
             disabled={disabled}
             onClick={() => {
               setChoosing(false);
@@ -100,7 +100,7 @@ export function BrowserReturnControls({
           >
             新目标 · {target?.label ?? "仅释放浏览器"}
           </Button>
-          <Button htmlType="button" size="small" theme="borderless" type="tertiary" onClick={() => setChoosing(false)}>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setChoosing(false)}>
             返回
           </Button>
         </fieldset>

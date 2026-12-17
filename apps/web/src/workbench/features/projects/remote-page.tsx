@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Conversation, RemoteDirectorySelection } from "@cwb/runtime-core";
-import SemiInput from "@douyinfe/semi-ui/lib/es/input";
+import { Input } from "../../components/ui/input";
 import { NavigationFilterDialog } from "../../navigation/filter-dialog";
 import { NavigationFilterSummary } from "../../navigation/filter-summary";
 import { deriveNavigationLists } from "../../navigation/filters";
 import { useNavigationFilters } from "../../navigation/use-filters";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import { DirectoryPicker } from "../devices/directory-picker";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { ProjectEditor, ProjectPage, ProjectConversationForm } from "./page";
@@ -159,9 +159,9 @@ export function RemoteProjects({
             </div>
             <div className="device-actions">
               <Button
-                htmlType="button"
-                theme="outline"
-                type="tertiary"
+                type="button"
+                variant="outline"
+
                 disabled={!ready}
                 onClick={() => {
                   setDraftKey(client.createDraft());
@@ -171,15 +171,15 @@ export function RemoteProjects({
                 新建远端项目
               </Button>
               <Button
-                htmlType="button"
-                theme="borderless"
-                type="tertiary"
+                type="button"
+                variant="ghost"
+
                 disabled={!connected || busy}
                 onClick={() => void refreshCatalog()}
               >
                 刷新项目
               </Button>
-              <Button htmlType="button" theme="borderless" type="tertiary" onClick={onClose}>
+              <Button type="button" variant="ghost" onClick={onClose}>
                 返回远端会话
               </Button>
             </div>
@@ -191,12 +191,11 @@ export function RemoteProjects({
           )}
           <nav aria-label="此设备项目" className="remote-project-navigation">
             <label htmlFor={`${prefix}-project-search`}>查找此设备的项目</label>
-            <SemiInput
+            <Input
               id={`${prefix}-project-search`}
               type="search"
-              showClear
               value={navigation.filters.search}
-              onChange={(search) => navigation.updateFilters({ search })}
+              onChange={(event) => navigation.updateFilters({ search: event.target.value })}
             />
             <NavigationFilterDialog
               key={navigationScope}
@@ -235,9 +234,9 @@ export function RemoteProjects({
                   {group.projects.map((value) => (
                     <Button
                       key={value.id}
-                      htmlType="button"
-                      theme={selected === value.id ? "light" : "borderless"}
-                      type="tertiary"
+                      type="button"
+                      variant={selected === value.id ? "secondary" : "ghost"}
+
                       aria-pressed={selected === value.id}
                       onClick={() => {
                         setSelected(value.id);

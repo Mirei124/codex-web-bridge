@@ -1,14 +1,16 @@
 # 引擎配置与原生执行
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
+> 对应代码：`apps/web/src/workbench/features/engine-configurations.tsx`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
 > 历史记录：[engine-configuration.md](../archive/implementation/engine-configuration.md)
 
 ## 职责与行为
 
 Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览、确认导入，之后由应用管理。Codex 的 ChatGPT 登录失效后重新通过原生客户端登录并显式导入；Claude 直连供应商，环境变量优先于 settings.json 的相应设置。
+
+引擎配置页可以直接设置 API Key。编辑现有配置时保留或显式替换凭据，保存后不回显密钥。Agent 绑定的是同一引擎下的配置，选择与写入凭据分开进行。
 
 ## 边界与故障处理
 

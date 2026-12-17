@@ -1,5 +1,5 @@
 import { useAction } from "../use-workbench";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../components/ui/button";
 
 export function AgentArchiveControl({
   archived,
@@ -15,9 +15,9 @@ export function AgentArchiveControl({
     <div className="device-actions">
       {archived && <p role="status">此 Agent 已归档。</p>}
       <Button
-        htmlType="button"
-        theme="outline"
-        type="tertiary"
+        type="button"
+        variant="outline"
+
         disabled={!ready || busy}
         onClick={() =>
           void run(async () => {

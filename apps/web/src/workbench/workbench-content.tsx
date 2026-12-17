@@ -14,7 +14,7 @@ import {
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { WorkbenchPreferences } from "@cwb/runtime-core";
 import { errorMessage } from "./client";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "./components/ui/button";
 
 import { useWorkbenchClients } from "./clients-context";
 import type { WorkbenchShell } from "./use-workbench-shell";
@@ -208,10 +208,10 @@ export function WorkbenchContent({
         <div role="alert" className="connection-banner">
           {desktop.message ?? error ?? "本机服务需要检查，暂时不能开始新的执行。请重新启动后核对状态。"}
           <Button
-            htmlType="button"
-            size="small"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="outline"
+
             onClick={() => {
               void refresh();
             }}
@@ -275,9 +275,9 @@ export function WorkbenchContent({
       {mode === "engine-configurations" && returnToAgentSetup && (
         <div className="project-context-bar">
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             onClick={() => {
               setReturnToAgentSetup(false);
               page("create-agent");

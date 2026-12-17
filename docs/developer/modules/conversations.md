@@ -1,14 +1,16 @@
 # 会话、队列与审批
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`
+> 对应代码：`apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
 ## 职责与行为
 
 首条消息将 Agent、工作目录和会话绑定。同一 Agent 的不同会话串行运行；审批和提问保留执行位。更换目录应建立新聊天草稿；已有原生会话不会在新目录恢复。追加输入与发送排队是两个不同的操作。
+
+轨迹视图按已载入的公开事件绘制时间线，优先使用工具开始时间，缺失时使用首次观察时间。会话输入与输出来自执行记录，缺少独立时间时显示「时间未记录」。点击行在侧栏查看当前事件或消息。展示层不采集额外请求内容。
 
 ## 边界与故障处理
 

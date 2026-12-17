@@ -8,8 +8,8 @@ import {
   type StoredPendingRequest,
   type Conversation,
 } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { useAction } from "../use-workbench";
 import { requestKind } from "./request-kind";
@@ -195,8 +195,8 @@ export function PendingRequest({
         <div className="approval-actions">
           {supported.includes("accept") && (
             <Button
-              htmlType="button"
-              size="small"
+              type="button"
+              size="sm"
               disabled={
                 busy ||
                 submitted ||
@@ -222,10 +222,10 @@ export function PendingRequest({
 
           {supported.includes("decline") && (
             <Button
-              htmlType="button"
-              size="small"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="outline"
+
               disabled={busy || submitted || disabled}
               onClick={() => {
                 void run(() =>
@@ -244,10 +244,10 @@ export function PendingRequest({
           )}
           {supported.includes("cancel") && (
             <Button
-              htmlType="button"
-              size="small"
-              theme="borderless"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="ghost"
+
               disabled={busy || submitted || disabled}
               onClick={() => {
                 void run(() =>
@@ -287,16 +287,16 @@ export function PendingRequest({
             maxLength={2000}
             value={other.cronReason ?? ""}
             disabled={busy || submitted || disabled}
-            onChange={(value) => setOther({ cronReason: value })}
+            onChange={(event) => setOther({ cronReason: event.target.value })}
           />
-          <Button htmlType="submit" size="small" disabled={busy || submitted || disabled}>
+          <Button type="submit" size="sm" disabled={busy || submitted || disabled}>
             批准 Bash 计划
           </Button>
           <Button
-            htmlType="button"
-            size="small"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="outline"
+
             disabled={busy || submitted || disabled}
             onClick={() =>
               void run(() =>
@@ -354,7 +354,7 @@ export function PendingRequest({
               onOther={(value) => setOther((current) => ({ ...current, [question.id]: value }))}
             />
           ))}
-          <Button htmlType="submit" size="small" disabled={busy || submitted || disabled}>
+          <Button type="submit" size="sm" disabled={busy || submitted || disabled}>
             {busy ? "正在提交…" : "提交回答"}
           </Button>
         </form>
@@ -473,7 +473,7 @@ function QuestionFields({
               required
               disabled={disabled}
               autoComplete={question.isSecret ? "off" : undefined}
-              onChange={(value) => onValues([value])}
+              onChange={(event) => onValues([event.target.value])}
             />
           )}
         </>
@@ -488,7 +488,7 @@ function QuestionFields({
             required
             disabled={disabled}
             type={question.isSecret ? "password" : "text"}
-            onChange={(value) => onOther(value)}
+            onChange={(event) => onOther(event.target.value)}
           />
         </>
       )}
@@ -612,10 +612,10 @@ export function ActivityPanel({
                       {conversations.find((conversation) => conversation.id === execution.conversationId)
                         ?.titleGeneration?.canRetryStop ? (
                         <Button
-                          htmlType="button"
-                          theme="outline"
-                          type="tertiary"
-                          size="small"
+                          type="button"
+                          variant="outline"
+
+                          size="sm"
                           disabled={busy || disabled}
                           onClick={() =>
                             void run(async () => {
@@ -642,10 +642,10 @@ export function ActivityPanel({
                     <p className="field-hint">当前引擎暂不支持原生历史核对。未知执行保持暂停，不会自动重试。</p>
                   ) : execution.status === "unknown" ? (
                     <Button
-                      htmlType="button"
-                      theme="outline"
-                      type="tertiary"
-                      size="small"
+                      type="button"
+                      variant="outline"
+
+                      size="sm"
                       disabled={busy || disabled}
                       onClick={() => {
                         void run(async () => {
@@ -662,10 +662,10 @@ export function ActivityPanel({
                     </Button>
                   ) : (
                     <Button
-                      htmlType="button"
-                      theme="borderless"
-                      type="tertiary"
-                      size="small"
+                      type="button"
+                      variant="ghost"
+
+                      size="sm"
                       disabled={busy || disabled}
                       onClick={() => {
                         void run(async () => {

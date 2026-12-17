@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Modal from "@douyinfe/semi-ui/lib/es/modal";
-import Select from "@douyinfe/semi-ui/lib/es/select";
-import { IconFilter } from "@douyinfe/semi-icons";
+import { Button } from "../components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/ui/dialog";
+import { Filter } from "lucide-react";
 import type { Agent, Project } from "@cwb/runtime-core";
 import { errorMessage } from "../client";
 import { projectGroupKey, type NavigationFilters, type ProjectFilter, type ProjectGroupFilter } from "./filters";
@@ -35,8 +34,7 @@ function ActiveNavigationFilterDialog(props: NavigationFilterDialogProps) {
     [error, setError] = useState<string>();
   const alive = useRef(true),
     sequence = useRef(0),
-    release = useRef<(() => void) | undefined>(undefined),
-    container = useRef<HTMLDivElement>(null);
+    release = useRef<(() => void) | undefined>(undefined);
   const releasePresentation = () => {
     const current = release.current;
     release.current = undefined;
@@ -108,128 +106,146 @@ function ActiveNavigationFilterDialog(props: NavigationFilterDialogProps) {
       : filters.projectGroup.kind === "none"
         ? none
         : projectGroupKey(filters.projectGroup.name);
-  const popupContainer = () => container.current ?? document.body;
   return (
     <>
       <Button
         id={`${id}-open-filters`}
-        icon={<IconFilter aria-hidden />}
-        type="tertiary"
-        theme="outline"
-        size="small"
-        loading={pending}
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-busy={pending}
         disabled={pending || closing}
         onClick={() => void open()}
         aria-label="筛选列表"
       >
+        <Filter aria-hidden />
         筛选列表
       </Button>
       {error && <p role="alert">{error}</p>}
       {prepared && (
-        <Modal
-          visible={visible}
-          title="筛选当前设备的列表"
-          motion={false}
-          keepDOM={false}
-          width="min(560px, calc(100vw - 32px))"
-          maskClosable={false}
-          onCancel={close}
-          afterClose={() => {
-            releasePresentation();
-            if (alive.current) {
-              setPrepared(false);
-              setClosing(false);
-              const ticket = sequence.current;
-              requestAnimationFrame(() => {
-                if (!alive.current || ticket !== sequence.current) return;
-                if (document.activeElement === document.body || document.activeElement === document.documentElement)
-                  document.getElementById(`${id}-open-filters`)?.focus();
-              });
-            }
+        <Dialog
+          open={visible}
+          onOpenChange={(open) => {
+            if (!open) close();
           }}
-          footer={
-            <>
-              <Button type="tertiary" theme="borderless" onClick={resetFilters}>
+        >
+          <DialogContent
+            className="max-w-[560px]"
+            aria-describedby={undefined}
+            onInteractOutside={(event) => event.preventDefault()}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              releasePresentation();
+              if (alive.current) {
+                setPrepared(false);
+                setClosing(false);
+                const ticket = sequence.current;
+                requestAnimationFrame(() => {
+                  if (!alive.current || ticket !== sequence.current) return;
+                  if (document.activeElement === document.body || document.activeElement === document.documentElement)
+                    document.getElementById(`${id}-open-filters`)?.focus();
+                });
+              }
+            }}
+          >
+            <DialogTitle>筛选当前设备的列表</DialogTitle>
+            <div className="navigation-filter-fields">
+              {props.scope !== "projects" && (
+                <>
+                  <h3>会话筛选</h3>
+                  <p>仅整理列表，不切换当前会话或停止任务。</p>
+                  <label id={`${id}-agent-label`}>会话 Agent</label>
+                  <select
+                    id={`${id}-agent`}
+                    aria-labelledby={`${id}-agent-label`}
+                    value={filters.agentId === null ? all : JSON.stringify(["agent", filters.agentId])}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (typeof value !== "string") return;
+                      const agent = agents.find((item) => JSON.stringify(["agent", item.id]) === value);
+                      if (value === all || agent) updateFilters({ agentId: agent?.id ?? null });
+                    }}
+                  >
+                    {agentOptions.map(({ value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <label id={`${id}-project-label`}>会话所属项目</label>
+                  <select
+                    id={`${id}-project`}
+                    aria-labelledby={`${id}-project-label`}
+                    value={projectValue}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      const option = projectOptions.find((item) => item.value === value);
+                      if (option) updateFilters({ project: option.filter });
+                    }}
+                  >
+                    {projectOptions.map(({ value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+              {props.scope !== "conversations" && (
+                <>
+                  <h3>项目列表筛选</h3>
+                  <p>归档只整理项目列表，不删除会话。</p>
+                  <label id={`${id}-group-label`}>项目分组</label>
+                  <select
+                    id={`${id}-group`}
+                    aria-labelledby={`${id}-group-label`}
+                    value={groupValue}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      const option = groupOptions.find((item) => item.value === value);
+                      if (option) updateFilters({ projectGroup: option.filter });
+                    }}
+                  >
+                    {groupOptions.map(({ value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <label id={`${id}-status-label`}>项目状态</label>
+                  <select
+                    id={`${id}-status`}
+                    aria-labelledby={`${id}-status-label`}
+                    value={filters.projectStatus}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (value === "active" || value === "archived" || value === "all")
+                        updateFilters({ projectStatus: value });
+                    }}
+                  >
+                    {[
+                      { value: "active", label: "未归档项目" },
+                      { value: "archived", label: "已归档项目" },
+                      { value: "all", label: "全部项目" },
+                    ].map(({ value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={resetFilters}>
                 重置筛选
               </Button>
-              <Button type="tertiary" theme="outline" onClick={close}>
+              <Button type="button" variant="outline" onClick={close}>
                 完成
               </Button>
-            </>
-          }
-        >
-          <div className="navigation-filter-fields" ref={container}>
-            {props.scope !== "projects" && (
-              <>
-                <h3>会话筛选</h3>
-                <p>仅整理列表，不切换当前会话或停止任务。</p>
-                <label id={`${id}-agent-label`}>会话 Agent</label>
-                <Select
-                  motion={false}
-                  id={`${id}-agent`}
-                  aria-labelledby={`${id}-agent-label`}
-                  value={filters.agentId === null ? all : JSON.stringify(["agent", filters.agentId])}
-                  optionList={agentOptions}
-                  getPopupContainer={popupContainer}
-                  onChange={(value) => {
-                    if (typeof value !== "string") return;
-                    const agent = agents.find((item) => JSON.stringify(["agent", item.id]) === value);
-                    if (value === all || agent) updateFilters({ agentId: agent?.id ?? null });
-                  }}
-                />
-                <label id={`${id}-project-label`}>会话所属项目</label>
-                <Select
-                  motion={false}
-                  id={`${id}-project`}
-                  aria-labelledby={`${id}-project-label`}
-                  value={projectValue}
-                  optionList={projectOptions}
-                  getPopupContainer={popupContainer}
-                  onChange={(value) => {
-                    const option = projectOptions.find((item) => item.value === value);
-                    if (option) updateFilters({ project: option.filter });
-                  }}
-                />
-              </>
-            )}
-            {props.scope !== "conversations" && (
-              <>
-                <h3>项目列表筛选</h3>
-                <p>归档只整理项目列表，不删除会话。</p>
-                <label id={`${id}-group-label`}>项目分组</label>
-                <Select
-                  motion={false}
-                  id={`${id}-group`}
-                  aria-labelledby={`${id}-group-label`}
-                  value={groupValue}
-                  optionList={groupOptions}
-                  getPopupContainer={popupContainer}
-                  onChange={(value) => {
-                    const option = groupOptions.find((item) => item.value === value);
-                    if (option) updateFilters({ projectGroup: option.filter });
-                  }}
-                />
-                <label id={`${id}-status-label`}>项目状态</label>
-                <Select
-                  motion={false}
-                  id={`${id}-status`}
-                  aria-labelledby={`${id}-status-label`}
-                  value={filters.projectStatus}
-                  optionList={[
-                    { value: "active", label: "未归档项目" },
-                    { value: "archived", label: "已归档项目" },
-                    { value: "all", label: "全部项目" },
-                  ]}
-                  getPopupContainer={popupContainer}
-                  onChange={(value) => {
-                    if (value === "active" || value === "archived" || value === "all")
-                      updateFilters({ projectStatus: value });
-                  }}
-                />
-              </>
-            )}
-          </div>
-        </Modal>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </>
   );

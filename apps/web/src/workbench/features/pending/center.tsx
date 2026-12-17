@@ -8,9 +8,9 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Modal from "@douyinfe/semi-ui/lib/es/modal";
-import { IconShield } from "@douyinfe/semi-icons";
+import { Button } from "../../components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "../../components/ui/dialog";
+import { Shield } from "lucide-react";
 import { useWorkbenchClients } from "../../clients-context";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import {
@@ -241,51 +241,52 @@ export function PendingCenter({
           )}
           {error && <p role="alert">{error}</p>}
           {prepared && (
-            <Modal
-              title="待处理"
-              className="pending-center-trigger"
-              visible={visible}
-              footer={null}
-              motion={false}
-              keepDOM={false}
-              width="min(560px, calc(100vw - 32px))"
-              onCancel={() => {
-                if (!choosing) setVisible(false);
-              }}
-              afterClose={() => {
-                activation.current = undefined;
-                cover.current?.();
-                cover.current = undefined;
-                setPrepared(false);
-                if (selected.current) {
-                  setFocus({ ...selected.current });
-                  selected.current = undefined;
-                }
+            <Dialog
+              open={visible}
+              onOpenChange={(open) => {
+                if (!open && !choosing) setVisible(false);
               }}
             >
-              {shell.navigationError && <p role="alert">{shell.navigationError}</p>}
-              <ul className="pending-center-items">
-                {items.map((item) => (
-                  <li key={JSON.stringify([item.source, item.key])}>
-                    <Button
-                      htmlType="button"
-                      theme="borderless"
-                      type="tertiary"
-                      disabled={choosing}
-                      onClick={() => void choose(item)}
-                    >
-                      <strong>
-                        {item.title} · {item.agent}
-                      </strong>
-                      <span>
-                        {item.device} · {item.conversation} · {item.offline ? "离线 · 待核对" : item.state}
-                      </span>
-                      <small>{item.detail.length > 100 ? `${item.detail.slice(0, 100)}…` : item.detail}</small>
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </Modal>
+              <DialogContent
+                className="pending-center-trigger max-w-[560px]"
+                aria-describedby={undefined}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  activation.current = undefined;
+                  cover.current?.();
+                  cover.current = undefined;
+                  setPrepared(false);
+                  if (selected.current) {
+                    setFocus({ ...selected.current });
+                    selected.current = undefined;
+                  }
+                }}
+              >
+                <DialogTitle>待处理</DialogTitle>
+                {shell.navigationError && <p role="alert">{shell.navigationError}</p>}
+                <ul className="pending-center-items">
+                  {items.map((item) => (
+                    <li key={JSON.stringify([item.source, item.key])}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+
+                        disabled={choosing}
+                        onClick={() => void choose(item)}
+                      >
+                        <strong>
+                          {item.title} · {item.agent}
+                        </strong>
+                        <span>
+                          {item.device} · {item.conversation} · {item.offline ? "离线 · 待核对" : item.state}
+                        </span>
+                        <small>{item.detail.length > 100 ? `${item.detail.slice(0, 100)}…` : item.detail}</small>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </DialogContent>
+            </Dialog>
           )}
         </PendingFocusContext.Provider>
       </PendingCenterContext.Provider>
@@ -297,14 +298,14 @@ export function PendingCenterButton() {
   const { open, count } = usePendingCenter();
   return count ? (
     <Button
-      htmlType="button"
-      theme="borderless"
-      type="tertiary"
+      type="button"
+      variant="ghost"
+
       aria-label={`待处理 ${count} 项`}
       title="待处理"
       onClick={open}
     >
-      <IconShield aria-hidden />
+      <Shield aria-hidden />
       <span>待处理</span>
       <span className="pending-center-count">{count}</span>
     </Button>

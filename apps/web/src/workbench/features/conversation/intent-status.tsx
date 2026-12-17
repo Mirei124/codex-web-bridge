@@ -1,6 +1,6 @@
 import { RemoteActionStatus } from "./remote-action-status";
 import { useSyncExternalStore } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import type { ConversationPaneClient } from "./pane-client";
 import { useWorkbenchClients } from "../../clients-context";
 import "./intent-status.css";
@@ -29,10 +29,10 @@ export function ConversationIntentStatus({
           <pre>{pending.request.input}</pre>
           {state.error && <p role="alert">{state.error}</p>}
           <Button
-            htmlType="button"
-            size="small"
-            type="tertiary"
-            theme="outline"
+            type="button"
+            size="sm"
+
+            variant="outline"
             disabled={!state.connected || state.busy}
             onClick={() => {
               void client.check();
@@ -41,10 +41,10 @@ export function ConversationIntentStatus({
             只读核对原{pending.kind === "send" ? "发送" : "追加"}
           </Button>
           <Button
-            htmlType="button"
-            size="small"
-            type="tertiary"
-            theme="borderless"
+            type="button"
+            size="sm"
+
+            variant="ghost"
             disabled={state.busy}
             onClick={() => client.continueWithoutReplay()}
           >

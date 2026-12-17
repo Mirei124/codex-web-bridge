@@ -103,7 +103,7 @@ it("shows an empty workspace after the last close and reopens only the requested
   }
   expect(await screen.findByText("没有打开的工作区标签")).toBeInTheDocument();
   expect(sessionDockLayouts(f.bridge).read("one", workspaceTargetKey(stable))!.groups[0]!.panels).toEqual([]);
-  fireEvent.click(screen.getByRole("button", { name: "打开工作区标签" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: "打开工作区标签" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: "活动" }));
   expect(await screen.findByText("原任务仍在执行")).toBeInTheDocument();
   expect(screen.getAllByRole("tab")).toHaveLength(1);

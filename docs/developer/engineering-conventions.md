@@ -2,7 +2,7 @@
 
 ## Workbench and module boundaries
 
-- In the existing workbench, load the React 19 adapter before the first Semi import. Keep business state in feature clients. Share theme tokens with portalled controls through `applyWorkbenchTheme`.
+- Use the shared shadcn/ui components under `apps/web/src/workbench/components/ui` and theme tokens in `tokens.css`. Keep business state in feature clients. Apply the theme to each window document and mount Radix portals in the owning document through `PopoutDesignProvider`.
 - The [visual pilot](development.md#视觉试点) uses React, shadcn/ui, Radix and Tailwind CSS 4. Reuse the existing UI primitives. Keep sample data and preview entry points out of the desktop and Dashboard builds. Check menus and dialogs in both themes, including controls rendered outside the page root.
 - Keep `apps/web/src/workbench/workbench.css` deletion-only. Put feature styles beside their components.
 - Keep `apps/server/src/runtime/{service.ts,remotes/service.ts,api.ts}` and `packages/workbench-host/src/api-client.ts` shrinking. Extract feature logic and register it at the existing composition boundary.

@@ -9,8 +9,8 @@ import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, Project } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { ProjectClient } from "./client";
 
@@ -100,8 +100,8 @@ export function ProjectEditor({
               aria-describedby={fieldId("cwd-hint")}
             />
             <Button
-              htmlType="button"
-              theme="outline"
+              type="button"
+              variant="outline"
               autoFocus={!draft.base}
               disabled={blocked}
               onClick={() => {
@@ -139,7 +139,7 @@ export function ProjectEditor({
             maxLength={100}
             required
             disabled={fieldsBlocked}
-            onChange={(name) => client.edit(draftKey, { name })}
+            onChange={(event) => client.edit(draftKey, { name: event.target.value })}
           />
         </div>
         <div className="field">
@@ -150,7 +150,7 @@ export function ProjectEditor({
             value={draft.group}
             maxLength={100}
             disabled={fieldsBlocked}
-            onChange={(group) => client.edit(draftKey, { group })}
+            onChange={(event) => client.edit(draftKey, { group: event.target.value })}
           />
         </div>
         {draft.latest && (
@@ -159,20 +159,10 @@ export function ProjectEditor({
               项目已有更新。当前版本：{draft.latest.name} · {draft.latest.cwd} · 第 {draft.latest.revision} 版
             </p>
             <p>草稿已保留，请比较后选择。</p>
-            <Button
-              htmlType="button"
-              theme="outline"
-              disabled={blocked}
-              onClick={() => client.useLatest(draftKey, true)}
-            >
+            <Button type="button" variant="outline" disabled={blocked} onClick={() => client.useLatest(draftKey, true)}>
               保留草稿并采用最新版本
             </Button>
-            <Button
-              htmlType="button"
-              theme="borderless"
-              disabled={blocked}
-              onClick={() => client.useLatest(draftKey, false)}
-            >
+            <Button type="button" variant="ghost" disabled={blocked} onClick={() => client.useLatest(draftKey, false)}>
               放弃草稿，读取最新
             </Button>
           </div>
@@ -188,18 +178,18 @@ export function ProjectEditor({
           </p>
         )}
         <div className="form-actions">
-          <Button htmlType="button" theme="borderless" onClick={onCancel}>
+          <Button type="button" variant="ghost" onClick={onCancel}>
             返回
           </Button>
           {draft.pending ? (
-            <Button htmlType="button" theme="outline" disabled={!ready || draft.busy} onClick={() => void done(true)}>
+            <Button type="button" variant="outline" disabled={!ready || draft.busy} onClick={() => void done(true)}>
               查询原项目操作
             </Button>
           ) : (
             <Button
-              htmlType="submit"
-              theme="outline"
-              type="tertiary"
+              type="submit"
+              variant="outline"
+
               disabled={blocked || !draft.cwd || !!draft.latest}
             >
               {draft.busy ? "正在保存…" : draft.base ? "保存项目" : "创建项目"}
@@ -270,7 +260,7 @@ export function ProjectPage({
             {project.archived ? " · 已归档" : ""}
           </p>
         </div>
-        <Button htmlType="button" theme="outline" type="tertiary" disabled={!ready} onClick={onEdit}>
+        <Button type="button" variant="outline" disabled={!ready} onClick={onEdit}>
           项目设置
         </Button>
       </header>
@@ -279,14 +269,14 @@ export function ProjectPage({
         <p className="field-hint">新会话默认使用此目录，已有会话保持各自的工作目录。</p>
         <div className="form-actions">
           {(!project.archived || canResumeDraft) && (
-            <Button htmlType="button" disabled={!ready || !agents.length} onClick={onNewConversation}>
+            <Button type="button" disabled={!ready || !agents.length} onClick={onNewConversation}>
               {project.archived ? "继续已有草稿" : "项目中新建会话"}
             </Button>
           )}
           <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+
             disabled={!ready || action?.busy || !!action?.pending}
             onClick={() => void client.archive(project)}
           >
@@ -301,9 +291,9 @@ export function ProjectPage({
         )}
         {action?.pending && (
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={!ready || action.busy}
             onClick={() => void client.check(`archive:${project.id}`)}
           >
@@ -424,7 +414,7 @@ export function ProjectConversationForm({
             value={draft.title}
             maxLength={100}
             disabled={blocked}
-            onChange={(nextValue) => client.editConversation(project.id, { title: nextValue })}
+            onChange={(event) => client.editConversation(project.id, { title: event.target.value })}
           />
         </div>
         <div className="field">
@@ -435,9 +425,9 @@ export function ProjectConversationForm({
           </p>
           <div className="form-actions">
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={blocked}
               onClick={() => {
                 const basis = identity.current;
@@ -463,9 +453,9 @@ export function ProjectConversationForm({
             </Button>
             {draft.cwd && (
               <Button
-                htmlType="button"
-                theme="borderless"
-                type="tertiary"
+                type="button"
+                variant="ghost"
+
                 disabled={blocked}
                 onClick={() => client.editConversation(project.id, { cwd: undefined })}
               >
@@ -480,21 +470,21 @@ export function ProjectConversationForm({
           </p>
         )}
         <div className="form-actions">
-          <Button htmlType="button" theme="borderless" type="tertiary" onClick={onCancel}>
+          <Button type="button" variant="ghost" onClick={onCancel}>
             返回项目
           </Button>
           {draft.pending ? (
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={!ready || draft.busy}
               onClick={() => void done(true)}
             >
               核对原会话
             </Button>
           ) : (
-            <Button htmlType="submit" disabled={blocked || !draft.agentId}>
+            <Button type="submit" disabled={blocked || !draft.agentId}>
               创建项目会话
             </Button>
           )}

@@ -4,7 +4,7 @@
   min-width: 0;
 }
 .quick-directory-label {
-  color: var(--semi-color-text-1);
+  color: var(--muted-foreground);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -20,17 +20,17 @@
   min-width: 0;
   flex: 1 1 220px;
 }
-.quick-directory-control .quick-directory-select.semi-button .semi-button-content {
+.quick-directory-control .quick-directory-select {
   width: 100%;
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
   justify-content: flex-start;
 }
-.quick-directory-select .semi-button-content > .semi-icon {
+.quick-directory-select > svg {
   flex: 0 0 auto;
 }
-.quick-directory-select .semi-button-content-right {
+.quick-directory-select > span {
   display: block;
   min-width: 0;
   flex: 1 1 auto;

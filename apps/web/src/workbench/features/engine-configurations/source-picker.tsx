@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import type { RemoteEngineSourceKind, RemoteEngineSourceListing, RemoteEngineSourceSelection } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import type { DevicesClient } from "../devices/client";
@@ -89,10 +89,10 @@ export function EngineSourcePicker({
           id={`${prefix}-path`}
           name="directory"
           value={path}
-          onChange={(nextValue) => setPath(nextValue)}
+          onChange={(event) => setPath(event.target.value)}
           disabled={busy}
         />
-        <Button htmlType="submit" theme="outline" type="tertiary" disabled={busy || !path}>
+        <Button type="submit" variant="outline" disabled={busy || !path}>
           打开目录
         </Button>
       </form>
@@ -104,9 +104,9 @@ export function EngineSourcePicker({
       <div className="remote-directory-list" role="region" aria-label="原生来源文件与目录" tabIndex={0}>
         {listing?.parent && (
           <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+
             disabled={busy}
             onClick={() => void load(listing.parent!)}
           >
@@ -116,9 +116,9 @@ export function EngineSourcePicker({
         {listing?.entries.map((entry) => (
           <Button
             className="remote-source-entry"
-            htmlType="button"
-            theme={selected === entry.path ? "light" : "borderless"}
-            type="tertiary"
+            type="button"
+            variant={selected === entry.path ? "secondary" : "ghost"}
+
             key={entry.path}
             disabled={busy}
             aria-pressed={entry.kind === "file" ? selected === entry.path : undefined}
@@ -130,9 +130,9 @@ export function EngineSourcePicker({
         {listing && !listing.entries.length && <p className="muted">此目录没有可选的常规文件或子目录。</p>}
         {listing?.cursor && (
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={busy}
             onClick={() => void load(listing.path, listing.cursor)}
           >
@@ -143,11 +143,11 @@ export function EngineSourcePicker({
       <Label htmlFor={`${prefix}-selected`}>已选来源文件</Label>
       <Input id={`${prefix}-selected`} readOnly value={selected ?? ""} />
       <div className="device-actions">
-        <Button htmlType="button" theme="outline" type="tertiary" onClick={close}>
+        <Button type="button" variant="outline" onClick={close}>
           取消
         </Button>
         <Button
-          htmlType="button"
+          type="button"
           disabled={busy || !selected || !listing || path !== listing.path}
           onClick={() => {
             const current = ++ticket.current;

@@ -1,6 +1,6 @@
 import { useId } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import { IconFolder } from "@douyinfe/semi-icons";
+import { Button } from "../../components/ui/button";
+import { Folder } from "lucide-react";
 import "./directory-control.css";
 
 export function QuickDirectoryControl({
@@ -26,28 +26,29 @@ export function QuickDirectoryControl({
       </span>
       <div className="quick-directory-row">
         <Button
-          htmlType="button"
+          type="button"
           className="quick-directory-select"
-          type="tertiary"
-          theme="outline"
-          icon={<IconFolder aria-hidden />}
+
+          variant="outline"
+
           aria-label="选择工作目录"
           aria-describedby={`${id}-label ${id}-path`}
           title={path}
           disabled={disabled || picking}
-          loading={picking}
+          aria-busy={picking}
           onClick={choose}
         >
+          <Folder aria-hidden />
           <span id={`${id}-path`} className="quick-directory-path">
             {path || "尚未选择目录"}
           </span>
         </Button>
         {useDefaults && (
           <Button
-            htmlType="button"
-            size="small"
-            type="tertiary"
-            theme="borderless"
+            type="button"
+            size="sm"
+
+            variant="ghost"
             disabled={disabled || picking}
             onClick={useDefaults}
           >

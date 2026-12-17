@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { KnowledgeDocument } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import "./knowledge.css";
 import { MarkdownContent } from "../../components/markdown-content";
 
@@ -26,10 +26,10 @@ export function HistoricalKnowledgeReferences({
         {paths.map((path) => (
           <li key={path}>
             <Button
-              htmlType="button"
-              size="small"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="outline"
+
               disabled={!read}
               onClick={() => {
                 const id = ++request.current;
@@ -52,7 +52,7 @@ export function HistoricalKnowledgeReferences({
       </ul>
       {current && read && (
         <section aria-label={`知识库引用 · ${current.path}`}>
-          <Button htmlType="button" size="small" theme="borderless" type="tertiary" onClick={close}>
+          <Button type="button" size="sm" variant="ghost" onClick={close}>
             关闭知识库引用
           </Button>
           {current.document ? (

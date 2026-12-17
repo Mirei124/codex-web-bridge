@@ -1,0 +1,35 @@
+.cron-page .cron-layout {
+  grid-template-columns: minmax(200px, 1fr) minmax(290px, 460px);
+  gap: 14px;
+}
+.cron-plan-list {
+  display: grid;
+  gap: 3px;
+}
+.cron-plan-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(100px, 1fr);
+  gap: 4px 10px;
+  padding: 9px 10px;
+  text-align: start;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.cron-plan-list button:hover,
+.cron-plan-list button[aria-current="true"] {
+  background: var(--nav);
+  border-color: var(--border);
+}
+.cron-page .cron-editor {
+  min-width: 0;
+  padding: 12px;
+}
+.cron-page .cron-editor > .cron-plan {
+  margin-bottom: 14px;
+}
+@media (max-width: 760px) {
+  .cron-page .cron-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

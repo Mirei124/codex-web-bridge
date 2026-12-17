@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../components/ui/button";
 import { ResourceClient } from "./resources/client";
 export function AgentResources({
   client,
@@ -47,9 +47,9 @@ export function AgentResources({
       <header>
         <Heading id={`${prefix}-title`}>启用资源</Heading>
         <Button
-          htmlType="button"
-          theme="borderless"
-          type="tertiary"
+          type="button"
+          variant="ghost"
+
           disabled={draft?.busy || draft?.unknown}
           onClick={() => {
             if (discardDraftOnManage && client.getState().agents.get(agentId)?.dirty) {
@@ -150,9 +150,9 @@ export function AgentResources({
           </p>
           {!draft.unknown && (
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={draft.busy}
               onClick={() => client.rebaseAgent(agentId, true)}
             >
@@ -160,9 +160,9 @@ export function AgentResources({
             </Button>
           )}
           <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+
             disabled={draft.busy}
             onClick={() => client.rebaseAgent(agentId, false)}
           >
@@ -171,13 +171,13 @@ export function AgentResources({
         </div>
       )}
       <div className="form-actions">
-        <Button htmlType="submit" disabled={locked || !!draft?.latest}>
+        <Button type="submit" disabled={locked || !!draft?.latest}>
           {draft?.busy ? "正在保存…" : "保存启用清单"}
         </Button>
         <Button
-          htmlType="button"
-          theme="outline"
-          type="tertiary"
+          type="button"
+          variant="outline"
+
           disabled={!ready || draft?.busy}
           onClick={() => void client.loadAgent(agentId)}
         >

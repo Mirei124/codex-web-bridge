@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import type { DesktopBridge, WorkspaceTarget } from "@cwb/desktop-contracts";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import { WorkspaceClient, type WorkspaceTab } from "./client";
 import { WorkspaceContent } from "./content";
 const tabs: Array<[WorkspaceTab, string]> = [
@@ -54,20 +54,20 @@ export function WorkspaceSidebar({
         <h2>工作区</h2>
         <div>
           <Button
-            htmlType="button"
-            size="small"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="ghost"
+
             disabled={!ready || state.loading.has("scope")}
             onClick={() => void client.open()}
           >
             刷新工作区
           </Button>
           <Button
-            htmlType="button"
-            size="small"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="ghost"
+
             onClick={() => {
               document.getElementById(controlId)?.focus();
               onClose();
@@ -81,15 +81,15 @@ export function WorkspaceSidebar({
         {tabs.map(([tab, label], index) => (
           <Button
             key={tab}
-            htmlType="button"
+            type="button"
             role="tab"
             id={`${prefix}-${tab}`}
             aria-selected={state.tab === tab}
             aria-controls={`${prefix}-panel`}
             tabIndex={state.tab === tab ? 0 : -1}
-            theme="borderless"
-            type="tertiary"
-            size="small"
+            variant="ghost"
+
+            size="sm"
             onClick={() => client.selectTab(tab)}
             onKeyDown={(event) => {
               const next =

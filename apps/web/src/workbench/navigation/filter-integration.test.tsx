@@ -51,8 +51,8 @@ it("keeps all ordinary conversations independent of navigation and preserves an 
   await screen.findByRole("heading", { name: "Conversation A", level: 1 });
   const route = window.location.hash;
   fireEvent.click(sidebar.getByRole("button", { name: "筛选列表" }));
-  fireEvent.click(await screen.findByLabelText("会话 Agent"));
-  fireEvent.click(await screen.findByText("Beta", { selector: ".semi-select-option-text" }));
+  const beta = await screen.findByRole<HTMLOptionElement>("option", { name: "Beta" });
+  fireEvent.change(await screen.findByLabelText("会话 Agent"), { target: { value: beta.value } });
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(sidebar.queryByRole("button", { name: "Conversation A" })).not.toBeInTheDocument());
   expect(screen.getByRole("heading", { name: "Conversation A", level: 1 })).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import type { RemoteConversationPanes, RemotePaneOrigin } from "./remote-panes";
 export function RemoteActionStatus({
   registry,
@@ -37,9 +37,9 @@ export function RemoteActionStatus({
           </p>
           {proof.error && <p role="alert">{proof.error}</p>}
           <Button
-            htmlType="button"
-            type="tertiary"
-            theme="outline"
+            type="button"
+
+            variant="outline"
             disabled={
               proof.busy ||
               registry.devices.sources.owner !== proof.origin.primaryInstanceId ||

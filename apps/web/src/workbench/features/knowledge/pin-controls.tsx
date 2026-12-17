@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { sameKnowledgePins, type KnowledgePins, type KnowledgePinSelection } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import { errorMessage } from "../../client";
 import type { KnowledgeClient } from "./client";
 
@@ -106,18 +106,18 @@ export function KnowledgePinControls({
         </label>
         <div className="knowledge-view-actions">
           <Button
-            htmlType="submit"
-            size="small"
+            type="submit"
+            size="sm"
             disabled={!ready || busy || review || outdated || sameKnowledgePins(selection, pins)}
           >
             保存固定范围
           </Button>
           {(review || outdated) && (
             <Button
-              htmlType="button"
-              size="small"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="outline"
+
               disabled={!ready || busy}
               onClick={async () => {
                 setBusy(true);

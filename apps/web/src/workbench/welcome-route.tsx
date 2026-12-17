@@ -1,9 +1,9 @@
-import Tag from "@douyinfe/semi-ui/lib/es/tag";
-import Input from "@douyinfe/semi-ui/lib/es/input";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Badge } from "./components/ui/badge";
+import { Input } from "./components/ui/input";
+import { Button } from "./components/ui/button";
 import { useId } from "react";
 import { WorkbenchIcon } from "./components/workbench-icon";
-import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
+import { Textarea } from "./components/ui/textarea";
 import { useWorkbenchClients } from "./clients-context";
 
 import type { WorkbenchShell } from "./use-workbench-shell";
@@ -35,12 +35,12 @@ export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
   return (
     <section className="welcome">
       <div className="welcome-top">
-        <Tag type="ghost">{desktop.ownership === "attached" ? "主 Server" : "本机"}</Tag>
+        <Badge variant="outline">{desktop.ownership === "attached" ? "主 Server" : "本机"}</Badge>
         <Button
-          htmlType="button"
-          theme="borderless"
-          type="tertiary"
-          size="small"
+          type="button"
+          variant="ghost"
+
+          size="sm"
           onClick={() => {
             void refresh();
             void preferencesClient.refresh();
@@ -72,15 +72,15 @@ export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
               )}
             </div>
             <Button
-              htmlType="button"
-              type="tertiary"
-              theme="outline"
+              type="button"
+
+              variant="outline"
               onClick={() => (agent ? page("preferences") : beginAgentSetup())}
             >
               {agent ? "设置会话默认值" : "创建第一个 Agent"}
             </Button>
             {agent && (
-              <Button htmlType="button" type="tertiary" theme="borderless" onClick={() => beginConversation()}>
+              <Button type="button" variant="ghost" onClick={() => beginConversation()}>
                 新建会话
               </Button>
             )}
@@ -93,16 +93,16 @@ export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
             type="search"
             placeholder="搜索项目与会话标题…"
             value={navigationSearch}
-            onChange={setNavigationSearch}
+            onChange={(event) => setNavigationSearch(event.target.value)}
           />
           {search && (
             <div className="welcome-search-results" aria-label="标题搜索结果" role="region">
               {navigationProjects.map((value) => (
                 <Button
                   key={value.id}
-                  htmlType="button"
-                  theme="borderless"
-                  type="tertiary"
+                  type="button"
+                  variant="ghost"
+
                   onClick={() => {
                     navigate({ kind: "project", projectId: value.id, agentId: selectedAgent });
                   }}
@@ -114,9 +114,9 @@ export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
               {conversations.map((value) => (
                 <Button
                   key={value.id}
-                  htmlType="button"
-                  theme="borderless"
-                  type="tertiary"
+                  type="button"
+                  variant="ghost"
+
                   onClick={() => openConversation(value)}
                 >
                   {value.title ?? "会话"}
@@ -138,9 +138,9 @@ export function WelcomeRoute({ shell }: { shell: WorkbenchShell }) {
           ).map(([target, label, description]) => (
             <Button
               key={target}
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
+              type="button"
+              variant="ghost"
+
               disabled={!ready}
               onClick={() => {
                 page(target);

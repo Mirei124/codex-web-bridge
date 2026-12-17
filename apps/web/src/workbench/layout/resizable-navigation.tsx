@@ -1,7 +1,6 @@
-import { useEffect, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
-import { Resizable } from "@douyinfe/semi-ui/lib/es/resizable";
-import { IconExpand, IconTick, IconUndo, IconRefresh } from "@douyinfe/semi-icons";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { Maximize2, Check, Undo2, RefreshCw } from "lucide-react";
+import { Button } from "../components/ui/button";
 import { browserChromePolicy } from "@cwb/desktop-contracts";
 import type { ChromeLayoutClient } from "./chrome-client";
 import "./resizable-navigation.css";
@@ -27,6 +26,12 @@ export function ResizableNavigation({
     viewportWidth >= (kind === "rail" ? 400 : 486) &&
     !(kind === "sidebar" && effective.workspaceHidden) &&
     !["preparing", "saving"].includes(state.phase);
+  const drag = useRef<{ id: number; x: number; width: number }>(undefined);
+  const finishDrag = () => {
+    if (!drag.current) return;
+    drag.current = undefined;
+    if (!browserMode) void client.finish();
+  };
   const keyboard = (event: KeyboardEvent) => {
     if (!enabled || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -48,58 +53,41 @@ export function ResizableNavigation({
       hidden={kind === "sidebar" && effective.sidebarCollapsed}
       style={{ width, flex: `0 0 ${width}px` }}
     >
-      <Resizable
-        className={`chrome-${kind}`}
-        size={{ width, height: "100%" }}
-        minWidth={Math.min(min, width)}
-        maxWidth={Math.max(width, Math.min(max, viewportWidth))}
-        enable={
-          enabled
-            ? {
-                right: true,
-                top: false,
-                bottom: false,
-                left: false,
-                topLeft: false,
-                topRight: false,
-                bottomLeft: false,
-                bottomRight: false,
-              }
-            : false
-        }
-        handleStyle={{ right: { width: 8, right: 0, zIndex: 2 } }}
-        handleClass={{ right: "chrome-resize-handle" }}
-        handleNode={{
-          right: (
-            <div
-              role="separator"
-              tabIndex={enabled ? 0 : -1}
-              aria-label={name}
-              aria-orientation="vertical"
-              aria-valuemin={min}
-              aria-valuemax={max}
-              aria-valuenow={width}
-              aria-controls={kind === "rail" ? "workbench-functions" : "workbench-navigation"}
-              onKeyDown={keyboard}
-            />
-          ),
-        }}
-        onResizeStart={() => client.startDrag()}
-        onChange={(size) => {
-          if (enabled && typeof size.width === "number")
-            client.change({ [kind === "rail" ? "railWidth" : "sidebarWidth"]: Math.round(size.width) });
-        }}
-        onResizeEnd={() => {
-          if (!browserMode) void client.finish();
-        }}
-        style={{
-          display: kind === "sidebar" && effective.sidebarCollapsed ? "none" : "flex",
-          flex: "0 0 auto",
-          minHeight: 0,
-        }}
-      >
+      <div className={`chrome-${kind}`} style={{ display: "flex", height: "100%", width }}>
         {children}
-      </Resizable>
+        <div
+          className="chrome-resize-handle"
+          role="separator"
+          hidden={!enabled}
+          tabIndex={enabled ? 0 : -1}
+          aria-label={name}
+          aria-orientation="vertical"
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={width}
+          aria-controls={kind === "rail" ? "workbench-functions" : "workbench-navigation"}
+          onKeyDown={keyboard}
+          onPointerDown={(event) => {
+            if (!enabled || event.button !== 0 || !client.startDrag()) return;
+            drag.current = { id: event.pointerId, x: event.clientX, width };
+            event.currentTarget.setPointerCapture(event.pointerId);
+            event.preventDefault();
+          }}
+          onPointerMove={(event) => {
+            if (!drag.current || drag.current.id !== event.pointerId) return;
+            const next = drag.current.width + event.clientX - drag.current.x;
+            client.change({
+              [kind === "rail" ? "railWidth" : "sidebarWidth"]: Math.max(
+                Math.min(min, width),
+                Math.min(Math.max(width, Math.min(max, viewportWidth)), Math.round(next)),
+              ),
+            });
+          }}
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
+          onLostPointerCapture={finishDrag}
+        />
+      </div>
     </aside>
   );
 }
@@ -110,13 +98,13 @@ export function ChromeLayoutControls({ client, browserMode }: { client: ChromeLa
     <div className="chrome-layout-controls">
       {state.phase === "idle" ? (
         <Button
-          htmlType="button"
-          type="tertiary"
-          theme="borderless"
+          type="button"
+
+          variant="ghost"
           aria-label="调整布局"
           onClick={() => void client.begin()}
         >
-          <IconExpand aria-hidden />
+          <Maximize2 aria-hidden />
           <span className="rail-label">调整布局</span>
         </Button>
       ) : (
@@ -131,39 +119,39 @@ export function ChromeLayoutControls({ client, browserMode }: { client: ChromeLa
                   : "调整导航宽度"}
           </p>
           <Button
-            htmlType="button"
-            type="tertiary"
-            theme="outline"
+            type="button"
+
+            variant="outline"
             disabled={busy}
             aria-label="完成布局调整"
             title="完成布局调整"
             onClick={() => void client.finish()}
           >
-            <IconTick aria-hidden />
+            <Check aria-hidden />
             <span className="rail-label">完成</span>
           </Button>
           <Button
-            htmlType="button"
-            type="tertiary"
-            theme="borderless"
+            type="button"
+
+            variant="ghost"
             disabled={busy}
             aria-label="恢复原布局"
             title="恢复原布局"
             onClick={() => void client.finish(true)}
           >
-            <IconUndo aria-hidden />
+            <Undo2 aria-hidden />
             <span className="rail-label">恢复</span>
           </Button>
           {state.phase === "error" && (
             <Button
-              htmlType="button"
-              type="tertiary"
-              theme="borderless"
+              type="button"
+
+              variant="ghost"
               aria-label="读取当前布局"
               title="读取当前布局"
               onClick={() => void client.refresh()}
             >
-              <IconRefresh aria-hidden />
+              <RefreshCw aria-hidden />
               <span className="rail-label">读取布局</span>
             </Button>
           )}

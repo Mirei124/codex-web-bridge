@@ -8,8 +8,8 @@ import type {
   RemoteDirectorySelection,
 } from "@cwb/runtime-core";
 import type { DesktopBridge, RemoteTarget } from "@cwb/desktop-contracts";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { randomId } from "../random-id";
 import { DirectoryPicker } from "./devices/directory-picker";
@@ -94,12 +94,12 @@ export function AddLocalGroupMember({
         maxLength={100}
         value={alias}
         disabled={busy || unknown}
-        onChange={(nextValue) => setAlias(nextValue)}
+        onChange={(event) => setAlias(event.target.value)}
       />
       <Button
-        htmlType="button"
-        theme="outline"
-        type="tertiary"
+        type="button"
+        variant="outline"
+
         disabled={busy || unknown}
         onClick={() =>
           void run(async () => {
@@ -111,14 +111,14 @@ export function AddLocalGroupMember({
         选择成员目录
       </Button>
       {(cwd || defaultCwd) && <p>{cwd || defaultCwd}</p>}
-      <Button htmlType="submit" disabled={busy || unknown || !agent || !(cwd || defaultCwd)}>
+      <Button type="submit" disabled={busy || unknown || !agent || !(cwd || defaultCwd)}>
         确认添加本机成员
       </Button>
       {unknown && (
         <Button
-          htmlType="button"
-          theme="outline"
-          type="tertiary"
+          type="button"
+          variant="outline"
+
           onClick={() =>
             void run(async () => {
               await reload();
@@ -217,7 +217,7 @@ export function ManageGroupMember({
           maxLength={100}
           value={alias}
           disabled={locked}
-          onChange={(nextValue) => setAlias(nextValue)}
+          onChange={(event) => setAlias(event.target.value)}
         />
         <Label htmlFor={`${id}-duty`}>群内职责</Label>
         <Input
@@ -225,7 +225,7 @@ export function ManageGroupMember({
           maxLength={400}
           value={duty}
           disabled={locked}
-          onChange={(nextValue) => setDuty(nextValue)}
+          onChange={(event) => setDuty(event.target.value)}
         />
         <label>
           <input
@@ -236,16 +236,16 @@ export function ManageGroupMember({
           />{" "}
           暂停成员接收本群分派
         </label>
-        <Button htmlType="submit" size="small" disabled={locked}>
+        <Button type="submit" size="sm" disabled={locked}>
           保存成员资料
         </Button>
         {baseline !== group.revision && (
           <p role="status">
             群成员设置有变化，当前名称为 {member.alias ?? displayName}。
             <Button
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
+              type="button"
+              variant="ghost"
+
               disabled={locked}
               onClick={() => setBaseline(group.revision)}
             >
@@ -256,10 +256,10 @@ export function ManageGroupMember({
       </form>
       <p>{member.cwd ?? member.remote?.cwd}</p>
       <Button
-        htmlType="button"
-        size="small"
-        theme="outline"
-        type="tertiary"
+        type="button"
+        size="sm"
+        variant="outline"
+
         disabled={locked || (!!member.remote && !target)}
         onClick={() => {
           setConfirmationRevision(group.revision);
@@ -277,10 +277,10 @@ export function ManageGroupMember({
         更换成员目录
       </Button>
       <Button
-        htmlType="button"
-        size="small"
-        theme="outline"
-        type="tertiary"
+        type="button"
+        size="sm"
+        variant="outline"
+
         disabled={locked}
         onClick={() => {
           setConfirmationRevision(group.revision);
@@ -320,9 +320,9 @@ export function ManageGroupMember({
             </ul>
           )}
           <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+
             disabled={busy || (!!member.remote && !target)}
             onClick={inspectPlans}
           >
@@ -339,7 +339,7 @@ export function ManageGroupMember({
               <p>原会话没有计划。</p>
             ))}
           <Button
-            htmlType="button"
+            type="button"
             disabled={locked}
             onClick={() => {
               if (confirm === "remove") send({ action: "remove", ...base, expectedRevision: confirmationRevision });
@@ -355,16 +355,16 @@ export function ManageGroupMember({
           >
             {confirm === "move" ? "确认更换目录" : "确认移出群"}
           </Button>
-          <Button htmlType="button" theme="borderless" type="tertiary" onClick={() => setConfirm(undefined)}>
+          <Button type="button" variant="ghost" onClick={() => setConfirm(undefined)}>
             取消
           </Button>
         </section>
       )}
       {(unknown || member.pendingMove) && (
         <Button
-          htmlType="button"
-          theme="outline"
-          type="tertiary"
+          type="button"
+          variant="outline"
+
           disabled={busy}
           onClick={() =>
             void run(async () => {

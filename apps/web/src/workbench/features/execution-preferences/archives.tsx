@@ -1,6 +1,6 @@
 import "./popover.css";
 import { useSyncExternalStore } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import { useWorkbenchClients } from "../../clients-context";
 import type { QuickConversationClient } from "../quick-conversation/client";
 
@@ -29,7 +29,7 @@ function QuickOriginProofs({
           </p>
           <p>{draft.error ?? "首发结果待核对，不会重新发送。"}</p>
           <Button
-            htmlType="button"
+            type="button"
             disabled={!canCheck || draft.busy}
             onClick={() => {
               void client.check(draft.key);
@@ -81,7 +81,7 @@ export function ExecutionOptionsArchives() {
               {draft.error && <p role="status">{draft.error}</p>}
               {!client.getState().connected && <p>原来源未连接。请回到原执行实例核对，不会重新提交。</p>}
               <Button
-                htmlType="button"
+                type="button"
                 disabled={!client.getState().connected || draft.busy}
                 onClick={() => {
                   void client.check(draft.conversationId);

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import type { CronClient } from "./client";
 import type { CronBashAttempt, CronRun } from "@cwb/runtime-core";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
-import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
+import { Textarea } from "../../components/ui/textarea";
 import type { CronDraft } from "./client";
 
 type ActionFieldsValue = Pick<CronDraft, "action" | "input" | "bash">;
@@ -61,7 +61,7 @@ export function CronActionFields({
             maxLength={1_000_000}
             rows={4}
             value={value.input}
-            onChange={(nextValue) => onChange({ input: nextValue })}
+            onChange={(event) => onChange({ input: event.target.value })}
           />
         </div>
       ) : (
@@ -77,7 +77,7 @@ export function CronActionFields({
               spellCheck={false}
               rows={4}
               value={value.bash.command}
-              onChange={(nextValue) => onChange({ bash: { ...value.bash, command: nextValue } })}
+              onChange={(event) => onChange({ bash: { ...value.bash, command: event.target.value } })}
             />
           </div>
           <div className="field">
@@ -90,9 +90,7 @@ export function CronActionFields({
               max={86400}
               required
               value={Number.isFinite(value.bash.timeoutSeconds) ? value.bash.timeoutSeconds : ""}
-              onChange={(_value, event) =>
-                onChange({ bash: { ...value.bash, timeoutSeconds: event.target.valueAsNumber } })
-              }
+              onChange={(event) => onChange({ bash: { ...value.bash, timeoutSeconds: event.target.valueAsNumber } })}
             />
           </div>
           <div className="field">
@@ -105,7 +103,7 @@ export function CronActionFields({
               max={3}
               required
               value={Number.isFinite(value.bash.retries) ? value.bash.retries : ""}
-              onChange={(_value, event) => onChange({ bash: { ...value.bash, retries: event.target.valueAsNumber } })}
+              onChange={(event) => onChange({ bash: { ...value.bash, retries: event.target.valueAsNumber } })}
             />
           </div>
           <div className="field">
@@ -242,10 +240,10 @@ export function CronRunDetails({
         <p role="alert">
           {error}{" "}
           <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
-            size="small"
+            type="button"
+            variant="ghost"
+
+            size="sm"
             onClick={() => setRetry((value) => value + 1)}
           >
             重新读取
@@ -253,10 +251,10 @@ export function CronRunDetails({
         </p>
       )}
       <Button
-        htmlType="button"
-        size="small"
-        theme="borderless"
-        type="tertiary"
+        type="button"
+        size="sm"
+        variant="ghost"
+
         onClick={() => onConversation(String(run.action.payload.conversationId))}
       >
         打开该次运行的会话

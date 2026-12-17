@@ -1,14 +1,16 @@
 # 计划与定时任务
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/server/src/runtime/cron/service.ts`, `apps/server/src/runtime/cron/api.ts`
+> 对应代码：`apps/web/src/workbench/features/cron-page.tsx`, `apps/server/src/runtime/cron/service.ts`, `apps/server/src/runtime/cron/api.ts`
 >
 > 历史记录：[cron-runtime.md](../archive/implementation/cron-runtime.md)
 
 ## 职责与行为
 
 计划按执行设备的本地时区计算下次触发，可复用已有会话发送消息，也可执行 Bash 并按计划配置通知 Agent。一次性提醒与周期计划共用调度器。服务就绪后恢复调度，积压的触发合并，按每秒一项的门限进入普通队列，避免服务恢复时集中启动。
+
+计划列表与所选计划的详情、运行记录和编辑操作共享页面。宽屏时详情占用右侧空间，窄屏时排列在列表下方。选择计划不触发调度。
 
 ## 边界与故障处理
 

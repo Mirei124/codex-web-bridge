@@ -1,6 +1,6 @@
 # Repository Agent Instructions
 
-CWB Workbench is a TypeScript and Node.js 24 monorepo managed with pnpm 11.3.0, with Electron 45.2.3, React 19 and Semi Design, TypeScript compilation and Vite builds, and esbuild for packaging.
+CWB Workbench is a TypeScript and Node.js 24 monorepo managed with pnpm 11.3.0, with Electron 45.2.3, React 19 with shadcn/ui, Radix and Tailwind CSS 4, TypeScript compilation and Vite builds, and esbuild for packaging.
 
 Start with the [source map](docs/developer/source-map.md), [architecture](docs/developer/architecture.md), and applicable [engineering conventions](docs/developer/engineering-conventions.md). Use the [documentation index](docs/README.md) to find product decisions and current module contracts.
 

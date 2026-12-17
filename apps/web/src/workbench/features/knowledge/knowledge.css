@@ -13,14 +13,14 @@
 }
 .knowledge-folders [aria-current] {
   font-weight: 650;
-  background: var(--semi-color-fill-1);
+  background: var(--secondary);
 }
 .knowledge-result-path {
   overflow-wrap: anywhere;
 }
 .knowledge-preview [data-markdown-target] {
-  background: var(--semi-color-warning-light-default);
-  outline: 2px solid var(--semi-color-warning);
+  background: var(--attention-surface);
+  outline: 2px solid var(--status-waiting);
   scroll-margin-block: 1rem;
 }
 
@@ -77,7 +77,7 @@
 }
 .knowledge-history {
   padding-block: 0.75rem;
-  border-block: 1px solid var(--semi-color-border);
+  border-block: 1px solid var(--border);
 }
 .knowledge-history-list {
   display: grid;

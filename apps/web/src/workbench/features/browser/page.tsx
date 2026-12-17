@@ -1,9 +1,8 @@
-import Checkbox from "@douyinfe/semi-ui/lib/es/checkbox";
 import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { browserPanelInsets, type CanonicalBrowserChrome, type RuntimeSnapshot } from "@cwb/desktop-contracts";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Badge } from "../../components/ui/badge";
 import { BrowserClient } from "./client";
 import { BrowserReturnControls } from "./return-controls";
@@ -217,10 +216,10 @@ function NativeBrowserPage({
         </div>
         <div className="browser-context">
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
-            size="small"
+            type="button"
+            variant="outline"
+
+            size="sm"
             onClick={() => void leave(() => setChoosing(!choosing))}
             aria-expanded={choosing}
             aria-controls={choosing ? "browser-agent-choices" : undefined}
@@ -243,10 +242,10 @@ function NativeBrowserPage({
             {snapshot?.agents.length ? (
               snapshot.agents.map((value) => (
                 <Button
-                  htmlType="button"
+                  type="button"
                   key={value.id}
-                  theme={value.id === agentId ? "light" : "borderless"}
-                  type="tertiary"
+                  variant={value.id === agentId ? "secondary" : "ghost"}
+
                   onClick={() => {
                     if (onSelectAgent) onSelectAgent(value.id);
                     else setAgentId(value.id);
@@ -265,10 +264,10 @@ function NativeBrowserPage({
           {metadata?.tabs?.map((tab) => (
             <div key={tab.id} className="browser-tab">
               <Button
-                htmlType="button"
-                size="small"
-                theme={tab.selected ? "light" : "borderless"}
-                type="tertiary"
+                type="button"
+                size="sm"
+                variant={tab.selected ? "secondary" : "ghost"}
+
                 aria-pressed={tab.selected}
                 title={tab.url || tab.title}
                 disabled={!canNavigate}
@@ -282,10 +281,10 @@ function NativeBrowserPage({
                 {tab.selected && <span aria-hidden="true"> ✓</span>}
               </Button>
               <Button
-                htmlType="button"
-                size="small"
-                theme="borderless"
-                type="tertiary"
+                type="button"
+                size="sm"
+                variant="ghost"
+
                 aria-label={`关闭标签：${tab.title || tab.url || "空白页"}`}
                 disabled={!canNavigate}
                 onClick={() => {
@@ -299,10 +298,10 @@ function NativeBrowserPage({
             </div>
           ))}
           <Button
-            htmlType="button"
-            size="small"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="outline"
+
             disabled={!canNavigate}
             onClick={() => {
               setDirty(false);
@@ -319,10 +318,10 @@ function NativeBrowserPage({
         <div className="browser-address-row">
           <div className="browser-history" role="group" aria-label="网页历史">
             <Button
-              size="small"
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
+              size="sm"
+              type="button"
+              variant="ghost"
+
               aria-label="后退"
               title="后退"
               disabled={!canNavigate || !metadata?.canGoBack}
@@ -331,10 +330,10 @@ function NativeBrowserPage({
               ←
             </Button>
             <Button
-              size="small"
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
+              size="sm"
+              type="button"
+              variant="ghost"
+
               aria-label="前进"
               title="前进"
               disabled={!canNavigate || !metadata?.canGoForward}
@@ -343,10 +342,10 @@ function NativeBrowserPage({
               →
             </Button>
             <Button
-              size="small"
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
+              size="sm"
+              type="button"
+              variant="ghost"
+
               aria-label="刷新网页"
               title="刷新网页"
               disabled={!canNavigate}
@@ -392,17 +391,17 @@ function NativeBrowserPage({
                 editing.current = false;
                 if (!dirty && !composing.current) setDraft(metadata?.url ?? "");
               }}
-              onChange={(nextValue) => {
+              onChange={(event) => {
                 if (!dirty) setBinding(currentBinding());
                 setDirty(true);
-                setDraft(nextValue);
+                setDraft(event.target.value);
               }}
             />
             <Button
-              htmlType="submit"
-              size="small"
-              theme="outline"
-              type="tertiary"
+              type="submit"
+              size="sm"
+              variant="outline"
+
               disabled={!canNavigate || !draft.trim()}
             >
               前往
@@ -412,8 +411,8 @@ function NativeBrowserPage({
         <div className="browser-actions" role="group" aria-label="浏览器操作">
           {!manual && page?.state.phase === "idle" && (
             <Button
-              htmlType="button"
-              size="small"
+              type="button"
+              size="sm"
               disabled={blocked || !page.available}
               onClick={() => void client.manual(agentId, "open")}
             >
@@ -421,8 +420,8 @@ function NativeBrowserPage({
             </Button>
           )}
           <Button
-            htmlType="button"
-            size="small"
+            type="button"
+            size="sm"
             disabled={blocked || !canTakeOver}
             onClick={() => void client.takeOver(agentId)}
           >
@@ -430,10 +429,10 @@ function NativeBrowserPage({
           </Button>
           {sourceResumable && (
             <Button
-              htmlType="button"
-              size="small"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="outline"
+
               disabled={blocked || !page?.available}
               onClick={() => void client.withdrawTakeover(agentId)}
             >
@@ -442,10 +441,10 @@ function NativeBrowserPage({
           )}
           {requestedTakeover && (
             <Button
-              htmlType="button"
-              size="small"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="outline"
+
               disabled={
                 blocked ||
                 !page?.available ||
@@ -459,20 +458,20 @@ function NativeBrowserPage({
           )}
 
           <Button
-            htmlType="button"
-            size="small"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="ghost"
+
             disabled={state.busy || !agentId || !ready}
             onClick={() => void client.check(agentId)}
           >
             核对状态
           </Button>
           <Button
-            htmlType="button"
-            size="small"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="ghost"
+
             disabled={!sourceId}
             onClick={() => {
               if (sourceId) void leave(() => onSource(sourceId));
@@ -481,16 +480,16 @@ function NativeBrowserPage({
             回原任务
           </Button>
           {onPending && (
-            <Button htmlType="button" size="small" theme="borderless" type="tertiary" onClick={onPending}>
+            <Button type="button" size="sm" variant="ghost" onClick={onPending}>
               查看待处理
             </Button>
           )}
           {dirty && (
             <Button
-              htmlType="button"
-              size="small"
-              theme="borderless"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="ghost"
+
               onClick={() => {
                 setDirty(false);
                 setBinding(undefined);
@@ -586,19 +585,21 @@ function NativeBrowserPage({
                 <p className="field-hint">
                   原网页已关闭或不可连接。请自行核对相关网站和操作记录后确认；应用不会自动检查，也不会将原操作标记为成功或继续旧任务。
                 </p>
-                <Checkbox
-                  className="field-hint"
-                  checked={reviewDraft?.checked ?? false}
-                  disabled={blocked || !!reviewDraft?.request || !!reviewDraft?.compare}
-                  onChange={(event) => client.setReviewChecked(agentId, event.target.checked === true)}
-                >
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="field-hint"
+                    checked={reviewDraft?.checked ?? false}
+                    disabled={blocked || !!reviewDraft?.request || !!reviewDraft?.compare}
+                    onChange={(event) => client.setReviewChecked(agentId, event.target.checked === true)}
+                  />
                   我已人工核对这些操作记录
-                </Checkbox>
+                </label>
                 <Button
-                  htmlType="button"
-                  size="small"
-                  theme="outline"
-                  type="tertiary"
+                  type="button"
+                  size="sm"
+                  variant="outline"
+
                   disabled={blocked || !reviewDraft?.checked || !!reviewDraft.request || !!reviewDraft.compare}
                   onClick={() => void client.confirmReview(agentId)}
                 >
@@ -612,10 +613,10 @@ function NativeBrowserPage({
             )}
             {reviewDraft?.compare && (
               <Button
-                htmlType="button"
-                size="small"
-                theme="outline"
-                type="tertiary"
+                type="button"
+                size="sm"
+                variant="outline"
+
                 disabled={blocked}
                 onClick={() => void client.rereadReview(agentId)}
               >
@@ -624,10 +625,10 @@ function NativeBrowserPage({
             )}
             {reviewDraft?.request && (
               <Button
-                htmlType="button"
-                size="small"
-                theme="outline"
-                type="tertiary"
+                type="button"
+                size="sm"
+                variant="outline"
+
                 disabled={blocked}
                 onClick={() => void client.checkReviewReceipt(agentId)}
               >
@@ -725,10 +726,10 @@ function ReadonlyBrowserPage({
         {snapshot?.agents.map((agent) => (
           <Button
             key={agent.id}
-            htmlType="button"
-            size="small"
-            theme={agent.id === agentId ? "light" : "borderless"}
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant={agent.id === agentId ? "secondary" : "ghost"}
+
             onClick={() => (onSelectAgent ? onSelectAgent(agent.id) : setAgentId(agent.id))}
           >
             {agent.name ?? agent.id}
@@ -767,20 +768,20 @@ function ReadonlyBrowserPage({
           )}
           <div className="browser-actions">
             <Button
-              htmlType="button"
-              size="small"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="outline"
+
               disabled={!ready}
               onClick={() => void client.refreshReadonly()}
             >
               刷新状态
             </Button>
             <Button
-              htmlType="button"
-              size="small"
-              theme="borderless"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="ghost"
+
               disabled={!owner}
               onClick={() => {
                 if (owner) onSource(owner.conversationId);
@@ -789,7 +790,7 @@ function ReadonlyBrowserPage({
               回原任务
             </Button>
             {onPending && (
-              <Button htmlType="button" size="small" theme="borderless" type="tertiary" onClick={onPending}>
+              <Button type="button" size="sm" variant="ghost" onClick={onPending}>
                 查看待处理
               </Button>
             )}

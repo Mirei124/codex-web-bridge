@@ -1,5 +1,5 @@
 import type { StoredExecution } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import { useAction } from "../../use-workbench";
 import { usePendingFocus } from "./focus";
 import { conflictKey } from "./target";
@@ -28,14 +28,14 @@ export function ConfigurationConflictCard({
       <p>{execution.input}</p>
       {offline && <p>执行设备离线，保留原消息待核对。</p>}
       <Button
-        htmlType="button"
+        type="button"
         disabled={!onContinue || action.busy}
         onClick={() => onContinue && void action.run(() => onContinue(execution.id))}
       >
         修正后继续原消息
       </Button>
       {onEditImages && (
-        <Button htmlType="button" disabled={action.busy} onClick={() => void action.run(onEditImages)}>
+        <Button type="button" disabled={action.busy} onClick={() => void action.run(onEditImages)}>
           取回图片消息以编辑
         </Button>
       )}

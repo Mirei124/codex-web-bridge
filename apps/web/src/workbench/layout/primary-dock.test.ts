@@ -3,20 +3,20 @@ import { Actions, DockLocation, TabNode } from "flexlayout-react";
 import { PrimaryDock, primaryDock } from "./primary-dock";
 import { dockGroups } from "./dock-model";
 describe("primary unified dock", () => {
-  it("uses explicit conversation targets and retains two split groups", () => {
+  it("uses explicit conversation targets and retains three split groups", () => {
     const dock = new PrimaryDock();
     dock.open("a", "conversation", "Alpha");
     dock.open("b", "conversation", "Beta");
     dock.open("a", "files", "Alpha");
     const [a, b, file] = [...dock.panels.values()];
     dock.model.doAction(Actions.moveNode(b!.id, dockGroups(dock.model)[0]!.getId(), DockLocation.RIGHT, -1));
-    expect(dockGroups(dock.model)).toHaveLength(2);
-    expect(dock.allow(Actions.moveNode(file!.id, dockGroups(dock.model)[1]!.getId(), DockLocation.RIGHT, -1))).toBe(
-      false,
+    expect(dockGroups(dock.model)).toHaveLength(3);
+    expect(dock.allow(Actions.moveNode(file!.id, dockGroups(dock.model)[1]!.getId(), DockLocation.BOTTOM, -1))).toBe(
+      true,
     );
     expect(dock.panels.get(a!.id)?.conversationId).toBe("a");
     expect(dock.panels.get(b!.id)?.conversationId).toBe("b");
-    const right = dockGroups(dock.model)[1]!.getId();
+    const right = dock.model.getNodeById(b!.id)!.getParent()!.getId();
     for (const panel of [a!, file!]) dock.model.doAction(Actions.moveNode(panel.id, right, DockLocation.CENTER, -1));
     expect(dockGroups(dock.model)).toHaveLength(1);
     dock.model.doAction(Actions.moveNode(file!.id, right, DockLocation.LEFT, -1));

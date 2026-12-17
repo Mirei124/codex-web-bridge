@@ -1,6 +1,6 @@
-import "@douyinfe/semi-ui/react19-adapter";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, vi } from "vitest";
+if (!HTMLElement.prototype.scrollIntoView) HTMLElement.prototype.scrollIntoView = function () {};
 // jsdom has no layout observer. Component geometry tests supply explicit rectangles;
 // real resize and drag behavior is checked separately in the browser.
 if (typeof ResizeObserver === "undefined") {

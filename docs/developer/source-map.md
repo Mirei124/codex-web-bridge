@@ -2,6 +2,8 @@
 
 先按行为找到模块，再从代码进入正常调用路径，最后用同行的回归检查边界。窗口权限与启动顺序见[架构](architecture.md)。
 
+共享界面从[基础组件](../../apps/web/src/workbench/components/ui)、[主题](../../apps/web/src/workbench/tokens.css)和[布局](../../apps/web/src/workbench/layout)进入。分栏恢复检查见[布局回归](../../apps/web/src/workbench/layout/persisted-conversation-dock.test.ts)，登录检查见[Dashboard 回归](../../apps/web/src/dashboard/app.test.tsx)。
+
 | 现行说明                                          | 实现 / 契约                                                                                                                                              | 对应测试                                                                                                                                                                               |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [计划与定时任务](modules/cron.md)                 | [service.ts](../../apps/server/src/runtime/cron/service.ts)、[api.ts](../../apps/server/src/runtime/cron/api.ts)                                         | [schedule.test.ts](../../apps/server/src/runtime/cron/schedule.test.ts)、[service.test.ts](../../apps/server/src/runtime/cron/service.test.ts)                                         |

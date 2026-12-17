@@ -1,6 +1,6 @@
 import { ReplyPreviewAddresses, type PreviewAddressSource } from "./preview-addresses";
 import { HistoricalKnowledgeReferences, type ReadKnowledgeReference } from "../knowledge/conversation-references";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import { HistoricalImages, type ReadConversationImage } from "../conversation-images/view";
 import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { executionLabels } from "../execution-labels";
@@ -57,10 +57,10 @@ export function ConversationExchange({
         )}
         {cron && openCron && (
           <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
-            size="small"
+            type="button"
+            variant="ghost"
+
+            size="sm"
             onClick={() => openCron(cron.runId)}
           >
             查看该次计划运行
@@ -76,10 +76,10 @@ export function ConversationExchange({
           execution.attempts === 0 &&
           execution.configurationConflict === "unsupported-images" && (
             <Button
-              htmlType="button"
-              size="small"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="outline"
+
               onClick={() => recoverImage(execution)}
             >
               从历史取回图片消息

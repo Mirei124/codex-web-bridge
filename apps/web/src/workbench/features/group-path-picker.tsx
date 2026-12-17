@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { GroupMember, GroupPathReference } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../components/ui/button";
 import { usePathMention } from "./path-references/mention";
 
 export function useGroupPathPicker(
@@ -112,10 +112,10 @@ export function GroupPathPicker({
           .map((entry) => (
             <Button
               key={entry.id}
-              htmlType="button"
-              size="small"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              size="sm"
+              variant="outline"
+
               onClick={() => mention(entry)}
             >
               @ {memberName(entry)}
@@ -127,10 +127,10 @@ export function GroupPathPicker({
         {members.map((entry) => (
           <Button
             key={entry.id}
-            htmlType="button"
-            size="small"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="ghost"
+
             aria-pressed={member?.id === entry.id}
             onClick={() => picker.choose(entry)}
           >
@@ -147,10 +147,10 @@ export function GroupPathPicker({
               .map((entry) => (
                 <Button
                   key={entry.path}
-                  htmlType="button"
-                  size="small"
-                  theme="outline"
-                  type="tertiary"
+                  type="button"
+                  size="sm"
+                  variant="outline"
+
                   onClick={() => reference(entry)}
                 >
                   {entry.kind === "directory" ? "目录" : "文件"} · {entry.path}
@@ -160,7 +160,7 @@ export function GroupPathPicker({
           </div>
         )}
       </div>
-      <Button htmlType="button" size="small" theme="borderless" type="tertiary" onClick={close}>
+      <Button type="button" size="sm" variant="ghost" onClick={close}>
         关闭候选
       </Button>
     </div>

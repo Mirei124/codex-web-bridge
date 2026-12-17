@@ -68,7 +68,7 @@
   min-width: 0;
   padding-bottom: 12px;
 }
-.remote-navigation-filters > .semi-button {
+.remote-navigation-filters > button {
   justify-self: start;
 }
 

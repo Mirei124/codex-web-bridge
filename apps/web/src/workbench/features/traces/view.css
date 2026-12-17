@@ -1,6 +1,6 @@
 .execution-trace-list {
   min-width: 0;
-  color: var(--semi-color-text-0);
+  color: var(--foreground);
 }
 .execution-trace-heading {
   display: flex;
@@ -13,26 +13,10 @@
   margin: 0;
   font-size: 18px;
 }
-.execution-trace-entry .semi-collapse-header {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 4px 8px;
-  align-items: start;
-}
-.execution-trace-entry .semi-collapse-header > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.execution-trace-entry .semi-collapse-header .semi-collapse-header-icon {
-  margin: 2px 0 0;
-}
-.execution-trace-entry .semi-collapse-header-right {
-  grid-column: 2;
-}
 .execution-trace-state {
   font-size: 12px;
   white-space: normal;
-  color: var(--semi-color-text-1);
+  color: var(--muted-foreground);
 }
 .execution-trace-details {
   min-width: 0;
@@ -57,19 +41,99 @@
   overflow: auto;
   margin-block: 6px;
   padding: 12px;
-  border: 1px solid var(--semi-color-border);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--semi-color-fill-0);
+  background: var(--subtle);
   font-size: 12px;
 }
 .execution-trace-metadata {
-  color: var(--semi-color-text-1);
+  color: var(--muted-foreground);
 }
 .trace-public-item {
-  border-block-start: 1px solid var(--semi-color-border);
+  border-block-start: 1px solid var(--border);
   padding-block: 8px;
 }
 .execution-trace-error {
-  color: var(--semi-color-danger);
+  color: var(--destructive);
   overflow-wrap: anywhere;
+}
+
+.trace-waterfall {
+  margin-block: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.trace-waterfall-axis {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.trace-waterfall-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.trace-waterfall-columns[data-detail] {
+  grid-template-columns: minmax(165px, 1fr) minmax(160px, 0.75fr);
+}
+.trace-waterfall-list,
+.trace-waterfall-detail {
+  overflow: auto;
+  max-height: 340px;
+}
+.trace-waterfall-list > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(32px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  text-align: start;
+  padding: 5px 9px;
+}
+.trace-waterfall-list > button:hover,
+.trace-waterfall-list > button[aria-pressed="true"] {
+  background: var(--nav);
+}
+.trace-waterfall-track {
+  position: relative;
+  height: 10px;
+  margin-inline-end: 4px;
+  border-radius: 3px;
+  background: var(--secondary);
+}
+.trace-waterfall-track > i {
+  position: absolute;
+  top: 2px;
+  height: 6px;
+  min-width: 4px;
+  border-radius: 3px;
+  background: #168378;
+}
+.trace-waterfall-track > i[data-kind="reasoning"] {
+  background: #7952b6;
+}
+.trace-waterfall-detail {
+  border-inline-start: 1px solid var(--border);
+  padding: 6px 10px;
+}
+.trace-row-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trace-waterfall-detail pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.execution-trace-round-toggle {
+  width: 100%;
+  justify-content: flex-start;
+}
+.execution-trace-round-toggle > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.execution-trace-round-toggle .execution-trace-state {
+  margin-inline-start: auto;
 }

@@ -1,14 +1,16 @@
 # 浏览器工作台网关
 
-> 状态：现行 | 最后核对：2026-12-12
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/dashboard/src/gateway.ts`, `apps/dashboard/src/options.ts`
+> 对应代码：`apps/web/src/dashboard/app.tsx`, `apps/dashboard/src/gateway.ts`, `apps/dashboard/src/options.ts`
 >
 > 历史记录：[zero-argument-startup.md](../archive/implementation/zero-argument-startup.md)
 
 ## 职责与行为
 
 每个 Dashboard 实例连接一个主 Server。网关生成启动口令，维护浏览器会话、CSRF、固定 RPC 和事件流。工作台渲染共享客户端页面，凭据和服务连接由网关持有。
+
+登录页通过「显示临时口令」和「隐藏临时口令」切换输入框可见性，登录仍经 Dashboard 网关处理。
 
 ## 边界与故障处理
 

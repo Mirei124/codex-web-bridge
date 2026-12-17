@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import type { Conversation } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import type { PathReference } from "./paths";
 
 export interface PathReferenceTargets {
@@ -73,8 +73,8 @@ export function ConversationReferenceChoice({
       )}
       {failed && <p role="alert">未能添加引用，请核对目标会话和草稿可用空间。</p>}
       <Button
-        htmlType="button"
-        size="small"
+        type="button"
+        size="sm"
         disabled={!chosen}
         onClick={() => {
           if (chosen && add(chosen.id)) added(chosen);
@@ -83,7 +83,7 @@ export function ConversationReferenceChoice({
       >
         {label}
       </Button>
-      <Button htmlType="button" size="small" theme="borderless" type="tertiary" onClick={close}>
+      <Button type="button" size="sm" variant="ghost" onClick={close}>
         取消
       </Button>
     </div>

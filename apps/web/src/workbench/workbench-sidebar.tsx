@@ -1,10 +1,9 @@
 import { ConversationStatusLabels, conversationStatus, pendingConversationIds } from "./navigation/conversation-status";
 import { ConversationIntentArchives } from "./features/conversation/intent-status";
 import { useId, useSyncExternalStore } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "./components/ui/button";
 import { NavigationFilterSummary } from "./navigation/filter-summary";
-import { IconApps, IconComment, IconSearch } from "@douyinfe/semi-icons";
+import { Layers, MessageSquare, Search } from "lucide-react";
 import { engineName } from "./features/engine-label";
 import { NavigationFilterDialog } from "./navigation/filter-dialog";
 import { useWorkbenchClients } from "./clients-context";
@@ -67,7 +66,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
     <div id="workbench-navigation" className="workspace-nav" hidden={sidebarCollapsed || !shell.workspaceMode}>
       <header className="brand">
         <div className="brand-mark" aria-hidden>
-          <IconApps />
+          <Layers />
         </div>
         <div>
           <strong>工作台</strong>
@@ -76,15 +75,16 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
       </header>
       <form role="search" className="navigation-search" onSubmit={(event) => event.preventDefault()}>
         <label htmlFor="navigation-search">查找项目与会话</label>
-        <Input
-          id="navigation-search"
-          type="search"
-          prefix={<IconSearch aria-hidden />}
-          showClear
-          placeholder="搜索标题…"
-          value={navigationSearch}
-          onChange={setNavigationSearch}
-        />
+        <div className="workbench-search-input">
+          <Search size={15} aria-hidden />
+          <input
+            id="navigation-search"
+            type="search"
+            placeholder="搜索标题…"
+            value={navigationSearch}
+            onChange={(event) => setNavigationSearch(event.target.value)}
+          />
+        </div>
         <NavigationFilterDialog
           key={navigationScope}
           active={shell.workspaceMode && !sidebarCollapsed}
@@ -110,10 +110,10 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           <div className="navigation-heading">
             <h2>项目</h2>
             <Button
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
-              size="small"
+              type="button"
+              variant="ghost"
+
+              size="sm"
               disabled={!ready}
               onClick={() => {
                 setProjectDraftKey(projectClient.createDraft());
@@ -123,10 +123,10 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
               新建项目
             </Button>
             <Button
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
-              size="small"
+              type="button"
+              variant="ghost"
+
+              size="sm"
               disabled={!ready || projectState.loading}
               onClick={() => void Promise.all([projectClient.refresh(), shell.refresh()])}
             >
@@ -152,9 +152,9 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             </select>
           </div>
           <Button
-            htmlType="button"
-            type="tertiary"
-            theme="borderless"
+            type="button"
+
+            variant="ghost"
             className={`project-nav-item ${!selectedProject ? "selected" : ""}`}
             aria-current={!selectedProject ? "page" : undefined}
             onClick={() => navigate({ kind: "welcome", agentId: selectedAgent })}
@@ -169,9 +169,9 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                   {group.projects.map((value) => (
                     <li key={value.id}>
                       <Button
-                        htmlType="button"
-                        type="tertiary"
-                        theme="borderless"
+                        type="button"
+
+                        variant="ghost"
                         className={`project-nav-item ${selectedProject === value.id ? "selected" : ""}`}
                         aria-current={selectedProject === value.id ? "page" : undefined}
                         onClick={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
@@ -205,10 +205,10 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           <div className="navigation-heading">
             <h2>Agent</h2>
             <Button
-              theme="borderless"
-              type="tertiary"
-              size="small"
-              htmlType="button"
+              variant="ghost"
+
+              size="sm"
+              type="button"
               disabled={!ready}
               onClick={beginAgentSetup}
             >
@@ -219,9 +219,9 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             <div className="agent-list">
               {snapshot.agents.map((value) => (
                 <Button
-                  htmlType="button"
-                  theme="borderless"
-                  type="tertiary"
+                  type="button"
+                  variant="ghost"
+
                   aria-pressed={selectedAgent === value.id}
                   className={`agent-nav-item ${selectedAgent === value.id ? "selected" : ""}`}
                   key={value.id}
@@ -261,9 +261,9 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
         </div>
         {agent && (
           <Button
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+
             disabled={!ready}
             onClick={() =>
               selectedAgent && navigate({ kind: "agent-configuration", ...context, agentId: selectedAgent })
@@ -276,10 +276,10 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           <div className="navigation-heading">
             <h2>会话</h2>
             <Button
-              htmlType="button"
-              theme="borderless"
-              type="tertiary"
-              size="small"
+              type="button"
+              variant="ghost"
+
+              size="sm"
               disabled={!ready || !agent}
               onClick={() => beginConversation(!!project)}
             >
@@ -299,9 +299,9 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             const description = `${prefix}-conversation-${value.id}`;
             return (
               <Button
-                htmlType="button"
-                theme="borderless"
-                type="tertiary"
+                type="button"
+                variant="ghost"
+
                 aria-label={value.title ?? "会话"}
                 aria-describedby={description}
                 aria-current={selectedConversation === value.id && mode === "conversation" ? "page" : undefined}
@@ -309,7 +309,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                 key={value.id}
                 onClick={() => openConversation(value)}
               >
-                <IconComment aria-hidden />
+                <MessageSquare aria-hidden />
                 <span>
                   {value.title ?? "会话"}
                   <small id={description} className="project-conversation-agent">

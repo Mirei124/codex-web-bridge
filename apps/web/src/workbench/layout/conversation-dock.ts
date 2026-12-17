@@ -48,15 +48,13 @@ export class ConversationDockModel {
   private configure() {
     this.model.setOnAllowDrop(
       (_drag, drop) =>
-        drop.location === DockLocation.CENTER ||
-        (dockGroups(this.model, drop.node.getLayoutId()).length < 2 &&
-          (drop.location === DockLocation.LEFT || drop.location === DockLocation.RIGHT)),
+        drop.location === DockLocation.CENTER || dockGroups(this.model, drop.node.getLayoutId()).length < 64,
     );
   }
   allow(action: Action) {
     return (
       (this.nativeWindows && action.type === Actions.POPOUT_TAB && action.data.type === "window") ||
-      allowWorkspaceDockAction(this.model, action)
+      allowWorkspaceDockAction(this.model, action, "four-way")
     );
   }
   open(conversationId: string, kind: DockPanelKind, title?: string, filePath?: string) {
@@ -75,8 +73,27 @@ export class ConversationDockModel {
       return;
     }
     this.panels.set(id, { id, conversationId, kind, filePath });
-    const group = this.model.getActiveTabset() ?? this.model.getFirstTabSet();
-    this.model.doAction(
+    const conversation = this.model.getNodeById(this.panelId(conversationId, "conversation"));
+    const workspaceLayout = kind === "conversation" ? undefined : conversation?.getLayoutId();
+    const workspace = workspaceLayout
+      ? dockGroups(this.model, workspaceLayout).find((group) => {
+          const existing = group.getTabNodes().map((node) => this.panels.get(node.getId()));
+          return existing.length > 0 && existing.every((panel) => panel && panel.kind !== "conversation");
+        })
+      : undefined;
+    const anchor = workspaceLayout ? conversation?.getParent() : undefined;
+    const active = this.model.getActiveTabset();
+    const browsingTools =
+      active?.getTabNodes().some((node) => this.panels.get(node.getId())?.kind === "conversation") === false;
+    const chatGroup =
+      kind === "conversation" && browsingTools
+        ? dockGroups(this.model).find((group) =>
+            group.getTabNodes().some((node) => this.panels.get(node.getId())?.kind === "conversation"),
+          )
+        : undefined;
+    const group = workspace ?? anchor ?? chatGroup ?? active ?? this.model.getFirstTabSet();
+    const location = anchor && !workspace ? DockLocation.RIGHT : DockLocation.CENTER;
+    const opened = this.model.doAction(
       Actions.addTab(
         {
           id,
@@ -89,11 +106,19 @@ export class ConversationDockModel {
           component: kind,
         },
         group?.getId() ?? this.model.getRootRow()!.getId(),
-        DockLocation.CENTER,
+        location,
         -1,
         true,
       ),
     );
+    if (location === DockLocation.RIGHT && opened instanceof TabNode && anchor) {
+      const toolGroup = opened.getParent();
+      const row = toolGroup?.getParent();
+      if (row && toolGroup && anchor.getParent() === row) {
+        this.model.doAction(Actions.updateNodeAttributes(anchor.getId(), { weight: 68 }));
+        this.model.doAction(Actions.updateNodeAttributes(toolGroup.getId(), { weight: 32 }));
+      }
+    }
   }
 }
 const sessions = new WeakMap<object, Map<string, ConversationDockModel>>();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type {
   Agent,
   ConversationTitleGeneration,
@@ -7,11 +7,11 @@ import type {
   StoredSteering,
 } from "@cwb/runtime-core";
 import { TraceClient, type TraceSource, type TraceState } from "./client";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Collapse from "@douyinfe/semi-ui/lib/es/collapse";
-import { IconChevronDown, IconChevronRight } from "@douyinfe/semi-icons";
+import { Button } from "../../components/ui/button";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { executionLabels } from "../execution-labels";
 import { ExecutionTraceDetails, traceMessageSummary } from "./execution-details";
+import { TraceWaterfall } from "./waterfall";
 import "./view.css";
 export { TraceDetails } from "./details";
 const empty: TraceState = { items: [], loading: false, hasMore: false, limited: false, availability: "unavailable" };
@@ -51,16 +51,17 @@ export function TraceTimeline({
   refresh(): void;
   more(): void;
 }) {
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const outstanding = pending.filter((request) => request.state !== "resolved").length;
   return (
     <section className="execution-trace-list" aria-label={label}>
       <div className="execution-trace-heading">
         <h2>调用轨迹</h2>
         <Button
-          htmlType="button"
-          type="tertiary"
-          theme="outline"
-          size="small"
+          type="button"
+
+          variant="outline"
+          size="sm"
           disabled={state.loading}
           onClick={refresh}
         >
@@ -76,14 +77,8 @@ export function TraceTimeline({
       {state.availability === "unavailable" && <p>公开轨迹暂不可用。</p>}
       {outstanding > 0 && <p role="status">有 {outstanding} 个授权或提问待处理，可在会话工作区查看。</p>}
       {!executions.length && <p>发送第一条消息后，这里展示各轮公开轨迹。</p>}
-      <Collapse
-        expandIconPosition="left"
-        motion={false}
-        lazyRender
-        keepDOM={false}
-        expandIcon={<IconChevronRight aria-hidden />}
-        collapseIcon={<IconChevronDown aria-hidden />}
-      >
+      <TraceWaterfall executions={executions} items={state.items.map(({ item }) => item)} />
+      <div>
         {executions.map((execution) => {
           const items = state.items
             .filter((row) => row.item.executionId === execution.id)
@@ -94,33 +89,51 @@ export function TraceTimeline({
           );
           const auxiliary = title?.executionId === execution.id && !title.stopConfirmed;
           return (
-            <Collapse.Panel
-              key={execution.id}
-              itemKey={execution.id}
-              className="execution-trace-entry"
-              header={traceMessageSummary(execution)}
-              extra={
+            <section key={execution.id} className="execution-trace-entry">
+              <Button
+                type="button"
+                variant="ghost"
+                className="execution-trace-round-toggle"
+                aria-expanded={expanded.has(execution.id)}
+                onClick={() =>
+                  setExpanded((prior) => {
+                    const next = new Set(prior);
+                    if (next.has(execution.id)) next.delete(execution.id);
+                    else next.add(execution.id);
+                    return next;
+                  })
+                }
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    event.currentTarget.click();
+                  }
+                }}
+              >
+                {expanded.has(execution.id) ? <ChevronDown /> : <ChevronRight />}
+                <span>{traceMessageSummary(execution)}</span>
                 <span className="execution-trace-state">
                   {executionLabels[execution.status]}
                   {requests.length ? ` · 请求 ${requests.length}` : ""}
                   {auxiliary ? " · 名称辅助收尾待确认" : ""}
                 </span>
-              }
-            >
-              <ExecutionTraceDetails
-                execution={execution}
-                items={items}
-                steering={steering}
-                pending={pending}
-                title={title}
-              />
-            </Collapse.Panel>
+              </Button>
+              {expanded.has(execution.id) && (
+                <ExecutionTraceDetails
+                  execution={execution}
+                  items={items}
+                  steering={steering}
+                  pending={pending}
+                  title={title}
+                />
+              )}
+            </section>
           );
         })}
-      </Collapse>
+      </div>
       {state.loading && <p role="status">正在读取轨迹…</p>}
       {state.hasMore && (
-        <Button htmlType="button" type="tertiary" theme="outline" disabled={state.loading} onClick={more}>
+        <Button type="button" variant="outline" disabled={state.loading} onClick={more}>
           继续读取历史轨迹
         </Button>
       )}

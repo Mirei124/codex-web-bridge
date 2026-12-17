@@ -1,5 +1,4 @@
-import Checkbox from "@douyinfe/semi-ui/lib/es/checkbox";
-import Tabs from "@douyinfe/semi-ui/lib/es/tabs";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
 import type { ResourceClient } from "./resources/client";
 import { AgentResources } from "./agent-resources";
 import { AgentArchiveControl } from "./agent-archive";
@@ -9,9 +8,9 @@ import "./agent-configuration.css";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { parseAgentMemorySettings, type Agent, type AgentDocumentField } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
-import Textarea from "@douyinfe/semi-ui/lib/es/input/textarea";
+import { Textarea } from "../components/ui/textarea";
 import { engineName } from "./engine-label";
 import { AgentDocumentsClient, type AgentDocumentDraft } from "./agent-documents/client";
 export function AgentConfiguration({
@@ -76,13 +75,7 @@ export function AgentConfiguration({
   const documentEditor = (
     <>
       {" "}
-      <Button
-        htmlType="button"
-        theme="outline"
-        type="tertiary"
-        disabled={!ready || loading}
-        onClick={() => void client.load(agent.id)}
-      >
+      <Button type="button" variant="outline" disabled={!ready || loading} onClick={() => void client.load(agent.id)}>
         读取最新文件
       </Button>
       <p className="muted">文件独立保存在这个 Agent 下，切换工作目录不会搬动。外部修改会在重新读取时显示。</p>
@@ -139,16 +132,21 @@ export function AgentConfiguration({
           <AgentPauseControl key={agent.id + ":pause"} agent={agent} ready={ready} onChange={onSetPaused} />
         )}
         {resources && onManageResources ? (
-          <Tabs activeKey={tab} onChange={setTab} keepDOM>
-            <Tabs.TabPane itemKey="basic" tab="基本设置">
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList aria-label="Agent 设置">
+              <TabsTrigger value="basic">基本设置</TabsTrigger>
+              <TabsTrigger value="documents">提示词与记忆</TabsTrigger>
+              <TabsTrigger value="resources">Skills 与 MCP</TabsTrigger>
+            </TabsList>
+            <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
               {connection}
-            </Tabs.TabPane>
-            <Tabs.TabPane itemKey="documents" tab="提示词与记忆">
+            </TabsContent>
+            <TabsContent value="documents" forceMount hidden={tab !== "documents"}>
               {documentEditor}
-            </Tabs.TabPane>
-            <Tabs.TabPane itemKey="resources" tab="Skills 与 MCP">
+            </TabsContent>
+            <TabsContent value="resources" forceMount hidden={tab !== "resources"}>
               <AgentResources client={resources} agentId={agent.id} ready={ready} onManage={onManageResources} />
-            </Tabs.TabPane>
+            </TabsContent>
           </Tabs>
         ) : (
           <>
@@ -212,7 +210,7 @@ export function AgentDocumentEditor({
             placeholder={field === "prompt" ? "例如：回答时先核对项目文档。" : undefined}
             name={field}
             value={draft.draft}
-            onChange={(nextValue) => client.edit(agentId, field, nextValue)}
+            onChange={(event) => client.edit(agentId, field, event.target.value)}
             aria-describedby={`${id}-hint`}
             maxLength={1000000}
             rows={field === "prompt" ? 8 : 6}
@@ -245,9 +243,8 @@ export function AgentDocumentEditor({
         <div className="agent-file-conflict" role="status">
           <p>原提交结果未确认，草稿已保留；核对前不会重复提交。</p>
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
             disabled={!ready || loading || draft.saving}
             onClick={() => void client.load(agentId)}
           >
@@ -260,18 +257,16 @@ export function AgentDocumentEditor({
           <p role="status">文件已变化，草稿已保留。请先比较最新内容。</p>
           <div className="agent-document-actions">
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
               disabled={draft.saving}
               onClick={() => client.useLatest(agentId, field, false)}
             >
               使用文件内容
             </Button>
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
               disabled={draft.saving}
               onClick={() => client.useLatest(agentId, field, true)}
             >
@@ -282,7 +277,7 @@ export function AgentDocumentEditor({
       )}
       <div className="agent-document-actions">
         <Button
-          htmlType="submit"
+          type="submit"
           disabled={
             !ready || draft.saving || !!draft.latest || !!draft.submitted || draft.draft === draft.baseline.text
           }
@@ -306,20 +301,24 @@ function MemoryOptions({
   const settings = parseAgentMemorySettings(text);
   return (
     <div>
-      <Checkbox
-        checked={settings.memory}
-        disabled={disabled}
-        onChange={(event) => onChange?.(JSON.stringify({ memory: event.target.checked, recent: settings.recent }))}
-      >
+      <label className="agent-memory-option">
+        <input
+          type="checkbox"
+          checked={settings.memory}
+          disabled={disabled}
+          onChange={(event) => onChange?.(JSON.stringify({ memory: event.target.checked, recent: settings.recent }))}
+        />
         启用长期记忆，允许按明确交办记住结论
-      </Checkbox>
-      <Checkbox
-        checked={settings.recent}
-        disabled={disabled}
-        onChange={(event) => onChange?.(JSON.stringify({ memory: settings.memory, recent: event.target.checked }))}
-      >
+      </label>
+      <label className="agent-memory-option">
+        <input
+          type="checkbox"
+          checked={settings.recent}
+          disabled={disabled}
+          onChange={(event) => onChange?.(JSON.stringify({ memory: settings.memory, recent: event.target.checked }))}
+        />
         使用同项目、同目录的近期私聊摘录
-      </Checkbox>
+      </label>
     </div>
   );
 }

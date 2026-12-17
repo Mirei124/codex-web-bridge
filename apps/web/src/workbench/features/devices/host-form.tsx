@@ -1,4 +1,3 @@
-import Checkbox from "@douyinfe/semi-ui/lib/es/checkbox";
 import type { WorkerInstallSettings } from "./install-page";
 import { BootstrapProbe } from "./bootstrap-probe";
 import { randomId } from "../../random-id";
@@ -11,8 +10,8 @@ import type {
   RemoteHost,
   SshRemoteHost,
 } from "@cwb/runtime-core";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import { knownRejection, type DevicesClient } from "./client";
@@ -238,7 +237,7 @@ export function HostForm({
               readOnly={!!attaching && key === "name"}
               value={draft[key]}
               placeholder={placeholder}
-              onChange={(nextValue) => change({ [key]: nextValue })}
+              onChange={(event) => change({ [key]: event.target.value })}
             />
             {key === "apiOrigin" && (
               <p id="host-api-origin-hint" className="field-hint">
@@ -256,7 +255,7 @@ export function HostForm({
             min={1}
             max={65535}
             value={draft.port}
-            onChange={(nextValue) => change({ port: Number(nextValue) })}
+            onChange={(event) => change({ port: Number(event.target.value) })}
           />
         </div>
         <div className="field">
@@ -281,9 +280,9 @@ export function HostForm({
             <Label htmlFor="host-identity">SSH 私钥（执行设备）</Label>
             <Input id="host-identity" readOnly required value={draft.identityFile ?? ""} />
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               onClick={() => {
                 setBusy(true);
                 void bridge
@@ -323,7 +322,7 @@ export function HostForm({
             max={65535}
             required
             value={draft.remotePort}
-            onChange={(nextValue) => change({ remotePort: Number(nextValue) })}
+            onChange={(event) => change({ remotePort: Number(event.target.value) })}
           />
           <p className="field-hint">远端 HTTP 监听端口（1–65535）；启动服务时使用此固定端口。</p>
         </div>
@@ -335,7 +334,7 @@ export function HostForm({
               <Input
                 id={`host-${key}`}
                 value={draft[key] ?? ""}
-                onChange={(nextValue) => change({ [key]: nextValue || undefined })}
+                onChange={(event) => change({ [key]: event.target.value || undefined })}
               />
             </div>
           ))}
@@ -350,9 +349,9 @@ export function HostForm({
         <div role="alert">
           <p>登记结果未确认。请先只读核对，不会自动重新登记。</p>
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={busy}
             onClick={() => {
               setBusy(true);
@@ -382,9 +381,15 @@ export function HostForm({
           <p className="field-hint">
             请与服务器管理者提供的指纹核对。有效期至 {new Date(preview.expiresAt).toLocaleTimeString()}。
           </p>
-          <Checkbox checked={checked} disabled={busy} onChange={(event) => setChecked(event.target.checked === true)}>
+          <label className="inline-flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={busy}
+              onChange={(event) => setChecked(event.target.checked === true)}
+            />
             我已核对该主机指纹
-          </Checkbox>
+          </label>
           {attaching && draft.authentication === "password" && (
             <div className="field">
               <Label htmlFor="host-confirm-password">SSH 密码</Label>
@@ -393,13 +398,13 @@ export function HostForm({
                 type="password"
                 autoComplete="off"
                 value={password}
-                onChange={(nextValue) => setPassword(nextValue)}
+                onChange={(event) => setPassword(event.target.value)}
               />
               <p className="field-hint">已通过本次指纹核对且认证成功的密码仅保留在主 Server 内存。</p>
             </div>
           )}
           <Button
-            htmlType="button"
+            type="button"
             disabled={!ready || busy || !checked}
             onClick={() => {
               setBusy(true);
@@ -430,10 +435,10 @@ export function HostForm({
         </div>
       )}
       <div className="device-actions">
-        <Button htmlType="button" theme="outline" type="tertiary" disabled={busy || unknown} onClick={onCancel}>
+        <Button type="button" variant="outline" disabled={busy || unknown} onClick={onCancel}>
           取消
         </Button>
-        <Button htmlType="submit" disabled={!ready || busy || unknown || probeBusy}>
+        <Button type="submit" disabled={!ready || busy || unknown || probeBusy}>
           {busy ? "正在核对…" : "预览主机指纹"}
         </Button>
       </div>

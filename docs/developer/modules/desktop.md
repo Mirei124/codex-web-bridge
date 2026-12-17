@@ -1,14 +1,17 @@
 # 桌面窗口与工作台
 
-> 状态：现行 | 最后核对：2026-12-12
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
+> 对应代码：`apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
 >
 > 历史记录：[desktop-runtime.md](../archive/implementation/desktop-runtime.md)
 
 ## 职责与行为
 
 主进程拥有窗口、浏览器视图、选择框和系统通知。会话工作台与其他页面共享 React 界面；工作区标签可以分栏和独立成窗。原生网页和工作台渲染器分别管理，呈现前必须验证窗口与来源。
+
+主窗口和独立窗口使用 FlexLayout。Electron 按主服务和执行设备隔离保存布局。
+`cwb-formal-dock-v1:` 下的布局用分组索引树保留分栏方向和比例，仍可读取没有树的旧布局。恢复前检查会话和 Agent 是否匹配，并验证文件相对路径。Dashboard 不读取桌面布局。
 
 ## 边界与故障处理
 

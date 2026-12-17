@@ -3,7 +3,9 @@ import { useWorkbenchClients } from "./clients-context";
 import { ChromeLayoutControls } from "./layout/resizable-navigation";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { errorMessage } from "./client";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "./components/ui/button";
+import { LogOut, MessageSquare, Moon, PanelLeft, Sparkles, Sun } from "lucide-react";
+import "./layout/shell.css";
 import { WorkbenchIcon } from "./components/workbench-icon";
 import { QuickNavigation, workbenchPages } from "./navigation/quick-navigation";
 
@@ -34,17 +36,20 @@ export function WorkbenchRail({
   } = shell;
   return (
     <div id="workbench-functions" className="workbench-rail">
+      <div className="workbench-mark" aria-hidden="true">
+        <Sparkles size={17} />
+      </div>
       <Button
-        htmlType="button"
-        theme="borderless"
-        type="tertiary"
+        type="button"
+        variant="ghost"
+        size="icon"
         className="rail-home"
         title="会话"
         onClick={shell.restoreWorkspace}
         aria-label="会话"
         aria-current={shell.workspaceMode ? "page" : undefined}
       >
-        <WorkbenchIcon name="conversation" />
+        <MessageSquare />
         <span className="rail-label">会话</span>
       </Button>
       <QuickNavigation
@@ -56,16 +61,16 @@ export function WorkbenchRail({
       />
       {shell.workspaceMode && (
         <Button
-          htmlType="button"
-          theme="borderless"
-          type="tertiary"
+          type="button"
+          variant="ghost"
+          size="icon"
           aria-label={sidebarCollapsed ? "展开导航" : "收起导航"}
           title="切换导航"
           aria-expanded={!sidebarCollapsed}
           aria-controls="workbench-navigation"
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
         >
-          <WorkbenchIcon name="panel" />
+          <PanelLeft />
           <span className="rail-label">{sidebarCollapsed ? "展开导航" : "收起导航"}</span>
         </Button>
       )}
@@ -75,9 +80,9 @@ export function WorkbenchRail({
         ).map(([target, label]) => (
           <Button
             key={target}
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+            size="icon"
             title={label}
             aria-current={mode === target ? "page" : undefined}
             disabled={target === "browser" && !ready}
@@ -95,21 +100,19 @@ export function WorkbenchRail({
         {" "}
         <div>
           <Button
-            htmlType="button"
-            size="small"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+            size="icon"
             title={dark ? "浅色外观" : "深色外观"}
             onClick={() => setDark(!dark)}
           >
-            <WorkbenchIcon name={dark ? "sun" : "theme"} />
+            {dark ? <Sun /> : <Moon />}
             <span className="rail-label">{dark ? "浅色外观" : "深色外观"}</span>
           </Button>
           <Button
-            htmlType="button"
-            size="small"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            variant="ghost"
+            size="icon"
             title={clientKind === "dashboard" ? "退出登录" : "退出"}
             disabled={quitting}
             onClick={() => {
@@ -121,7 +124,7 @@ export function WorkbenchRail({
                 .finally(() => setQuitting(false));
             }}
           >
-            <WorkbenchIcon name="logout" />
+            <LogOut />
             <span className="rail-label">{clientKind === "dashboard" ? "退出登录" : "退出"}</span>
           </Button>
         </div>

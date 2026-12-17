@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Actions, I18nLabelDefaults, Layout } from "flexlayout-react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Dropdown from "@douyinfe/semi-ui/lib/es/dropdown";
-import Empty from "@douyinfe/semi-ui/lib/es/empty";
-import Banner from "@douyinfe/semi-ui/lib/es/banner";
-import { IconPlus } from "@douyinfe/semi-icons";
+import { Button } from "../../components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu";
+import { Plus } from "lucide-react";
 import type { DesktopBridge, WorkspaceTarget } from "@cwb/desktop-contracts";
 import { randomId } from "../../random-id";
 import {
@@ -122,20 +125,23 @@ function DockSession(props: WorkspaceDockProps) {
       <header className="file-workspace-heading">
         <h2>工作区{pendingCount > 0 ? ` · 待处理 ${pendingCount}` : ""}</h2>
         <div>
-          <Dropdown
-            trigger="click"
-            motion={false}
-            menu={workspacePanelKinds.map((kind) => ({
-              node: "item" as const,
-              name: labels[kind],
-              onClick: () => open(kind),
-            }))}
-          >
-            <Button icon={<IconPlus aria-hidden />} theme="borderless" size="small" aria-label="打开工作区标签" />
-          </Dropdown>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="ghost" size="icon" aria-label="打开工作区标签">
+                <Plus />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {workspacePanelKinds.map((kind) => (
+                <DropdownMenuItem key={kind} onSelect={() => open(kind)}>
+                  {labels[kind]}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
-            theme="borderless"
-            size="small"
+            variant="ghost"
+            size="sm"
             onClick={() => {
               document.getElementById(controlId)?.focus();
               onClose();
@@ -145,14 +151,17 @@ function DockSession(props: WorkspaceDockProps) {
           </Button>
         </div>
       </header>
-      {error && <Banner type="danger" description={error} closeIcon={null} />}
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
       <div className="workspace-dock-grid">
         {empty ? (
-          <Empty
-            className="workspace-dock-empty"
-            title="没有打开的工作区标签"
-            description="关闭标签不会停止任务。可从上方菜单重新打开。"
-          />
+          <div className="workspace-dock-empty">
+            <p>没有打开的工作区标签</p>
+            <p>从上方菜单重新打开。关闭标签后任务继续运行。</p>
+          </div>
         ) : (
           <Layout
             model={dock.model}
@@ -162,9 +171,9 @@ function DockSession(props: WorkspaceDockProps) {
             i18nTranslator={workspaceDockTranslation}
             factory={(node) => {
               const panel = dock.panels.get(node.getId());
-              if (!panel) return <Empty description="标签身份已失效。" />;
+              if (!panel) return <p role="status">标签身份已失效。</p>;
               if (workspaceTargetKey(panel.target) !== scope)
-                return <Empty description="此标签不属于当前工作区，请重新打开。" />;
+                return <p role="status">此标签不属于当前工作区，请重新打开。</p>;
               return (
                 <WorkspaceDockPane
                   key={panel.id}

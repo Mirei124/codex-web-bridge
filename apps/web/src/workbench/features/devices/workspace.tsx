@@ -5,11 +5,11 @@ import { conversationStatus, pendingConversationIds } from "../../navigation/con
 import { RemoteConversationDock } from "./dock";
 import type { RemotePaneSource } from "./pane-source";
 import { useId, useMemo, useState } from "react";
-import SemiInput from "@douyinfe/semi-ui/lib/es/input";
+import { Input } from "../../components/ui/input";
 import { NavigationFilterDialog } from "../../navigation/filter-dialog";
 import { NavigationFilterSummary } from "../../navigation/filter-summary";
 import { errorMessage } from "../../client";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import { CreateAgent } from "../create-forms";
 import { Label } from "../../components/ui/label";
 import { randomId } from "../../random-id";
@@ -183,12 +183,11 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           {!connected && workspace.observedAt && ` · 更新于 ${new Date(workspace.observedAt).toLocaleString()}`}
         </p>
         <label htmlFor={`${workspaceId}-search`}>查找此设备的会话</label>
-        <SemiInput
+        <Input
           id={`${workspaceId}-search`}
           type="search"
-          showClear
           value={navigation.filters.search}
-          onChange={(search) => navigation.updateFilters({ search })}
+          onChange={(event) => navigation.updateFilters({ search: event.target.value })}
         />
         <NavigationFilterDialog
           key={navigationScope}
@@ -256,9 +255,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         </div>
         <div className="device-actions">
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={!connected}
             onClick={() => setPanel("preferences")}
           >
@@ -266,7 +265,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           </Button>
           {!agent && (
             <Button
-              htmlType="button"
+              type="button"
               disabled={!canWrite}
               onClick={() => {
                 setQuickDraftKey("private");
@@ -286,36 +285,36 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           )}
 
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={unknownForm || formBusy}
             onClick={() => setPanel("cron")}
           >
             计划任务
           </Button>
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={!connected || unknownForm || formBusy}
             onClick={() => setPanel("knowledge")}
           >
             知识库
           </Button>
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={!connected || unknownForm || formBusy}
             onClick={() => setPanel("resources")}
           >
             资源库
           </Button>
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={!connected || unknownForm || formBusy}
             onClick={() => {
               setProjectRequest({ nonce: ++projectNonce.current });
@@ -325,9 +324,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             项目
           </Button>
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={!canWrite || unknownForm || formBusy}
             onClick={() => {
               setReturnToAgentSetup(panel === "new-agent");
@@ -337,9 +336,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             引擎配置
           </Button>
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={!canWrite || unknownForm || formBusy}
             onClick={() => begin("new-agent")}
           >
@@ -348,16 +347,16 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           {agent && (
             <>
               <Button
-                htmlType="button"
-                theme="outline"
-                type="tertiary"
+                type="button"
+                variant="outline"
+
                 disabled={!canWrite || unknownForm || formBusy}
                 onClick={() => begin("agent")}
               >
                 配置 Agent
               </Button>
               <Button
-                htmlType="button"
+                type="button"
                 disabled={!canWrite || unknownForm || formBusy}
                 onClick={() => {
                   if (panel === "conversation" && conversation?.projectId) {
@@ -402,9 +401,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         <div className="connection-banner" role="alert">
           <p>此操作结果未确认。请先在设备页重新连接并核对远端记录，不会自动重发。</p>
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={!connected || busy || formBusy}
             onClick={() => {
               setFormBusy(true);
@@ -432,9 +431,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           </Button>
           {formReviewed && (
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               onClick={() => {
                 setUnknownForm(false);
                 setFormReviewed(false);
@@ -698,7 +697,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                 {workspace.profiles.find((value) => value.id === workspace.bindings[agent.id])?.name ?? "未选择配置"}
               </p>
               <Button
-                htmlType="submit"
+                type="submit"
                 disabled={
                   !canWrite ||
                   formBusy ||
@@ -729,7 +728,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             <div role="status">
               <p>{preferenceState.readError ?? "正在读取此设备的默认设置。"}</p>
               <Button
-                htmlType="button"
+                type="button"
                 disabled={!connected || preferenceState.loading}
                 onClick={() => void quickAdapter.preferences.refresh()}
               >

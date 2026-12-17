@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Popover from "@douyinfe/semi-ui/lib/es/popover";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../../components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
+import { Input } from "../../components/ui/input";
 import { ExecutionOptionsSelect as Select } from "./select";
-import { IconSetting } from "@douyinfe/semi-icons";
+import { Settings } from "lucide-react";
 import { validConversationModelId, type ExecutionPreferences } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 import "./popover.css";
@@ -41,14 +41,14 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
   const alive = useRef(true);
   const sequence = useRef(0);
   const release = useRef<(() => void) | undefined>(undefined);
-  const container = useRef<HTMLDivElement | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const composing = useRef(false);
   const [modelError, setModelError] = useState<string>();
   const apply = (rebase: boolean) => {
     if (composing.current || !props.canApply || props.disabled) return;
     if (props.candidate.model !== null && !validConversationModelId(props.engine, props.candidate.model)) {
       setModelError("请输入有效的模型 ID。Claude 模型 ID 须符合引擎格式。");
-      document.getElementById(`${id}-model`)?.focus();
+      trigger.current?.ownerDocument.getElementById(`${id}-model`)?.focus();
       return;
     }
     setModelError(undefined);
@@ -94,14 +94,7 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
     setVisible(false);
   };
   const content = (
-    <div
-      className="execution-options"
-      ref={(node) => {
-        container.current = node;
-        // Semi owns the dialog and focus trap; label its generated portal root.
-        node?.closest('[role="dialog"]')?.setAttribute("aria-labelledby", `${id}-title`);
-      }}
-    >
+    <div className="execution-options">
       <form
         aria-labelledby={`${id}-title`}
         onCompositionStart={() => {
@@ -122,17 +115,17 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
           if (!props.conflict) apply(false);
         }}
       >
-        <h3 id={`${id}-title`}>模型与推理设置</h3>
+        <DialogTitle id={`${id}-title`}>模型与推理设置</DialogTitle>
         <p role="status">{props.status}</p>
         <label id={`${id}-model-mode-label`}>模型来源</label>
         <Select
-          aria-labelledby={`${id}-model-mode-label`}
+          labelledBy={`${id}-model-mode-label`}
           value={props.candidate.model === null ? "inherit" : "custom"}
           disabled={props.disabled}
-          motion={false}
-          onDropdownVisibleChange={setSelectOpen}
-          getPopupContainer={() => container.current ?? document.body}
-          optionList={[
+
+          onOpenChange={setSelectOpen}
+
+          choices={[
             { value: "inherit", label: "继承 Agent 模型" },
             { value: "custom", label: "手动输入模型 ID" },
           ]}
@@ -154,9 +147,9 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              onChange={(model) => {
+              onChange={(event) => {
                 setModelError(undefined);
-                props.onChange({ model });
+                props.onChange({ model: event.target.value });
               }}
             />
           </>
@@ -171,13 +164,13 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
           <>
             <label id={`${id}-effort-label`}>推理等级</label>
             <Select
-              aria-labelledby={`${id}-effort-label`}
+              labelledBy={`${id}-effort-label`}
               value={props.candidate.reasoningEffort ?? "inherit"}
               disabled={props.disabled}
-              motion={false}
-              onDropdownVisibleChange={setSelectOpen}
-              getPopupContainer={() => container.current ?? document.body}
-              optionList={[
+
+              onOpenChange={setSelectOpen}
+
+              choices={[
                 { value: "inherit", label: "继承 Agent 推理设置" },
                 { value: "engine-default", label: "引擎默认（启动前解析）" },
                 ...["none", "minimal", "low", "medium", "high", "xhigh"].map((value) => ({ value, label: value })),
@@ -192,11 +185,7 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
           <>
             <p>Claude 暂不支持在此选择推理等级。</p>
             {props.candidate.reasoningEffort !== null && (
-              <Button
-                htmlType="button"
-                disabled={props.disabled}
-                onClick={() => props.onChange({ reasoningEffort: null })}
-              >
+              <Button type="button" disabled={props.disabled} onClick={() => props.onChange({ reasoningEffort: null })}>
                 清除推理等级候选
               </Button>
             )}
@@ -206,32 +195,26 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
         {(props.error || error) && <p role="alert">{props.error || error}</p>}
         <div className="execution-options-actions">
           {props.onUseCurrent && (
-            <Button
-              type="tertiary"
-              theme="outline"
-              htmlType="button"
-              disabled={props.disabled}
-              onClick={props.onUseCurrent}
-            >
+            <Button variant="outline" type="button" disabled={props.disabled} onClick={props.onUseCurrent}>
               采用当前值
             </Button>
           )}
           {props.conflict ? (
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={!props.canApply || props.disabled}
               onClick={() => apply(true)}
             >
               重新应用我的选择
             </Button>
           ) : (
-            <Button htmlType="submit" theme="outline" type="tertiary" disabled={!props.canApply || props.disabled}>
+            <Button type="submit" variant="outline" disabled={!props.canApply || props.disabled}>
               应用于会话
             </Button>
           )}
-          <Button htmlType="button" theme="borderless" type="tertiary" onClick={close}>
+          <Button type="button" variant="ghost" onClick={close}>
             关闭
           </Button>
         </div>
@@ -240,47 +223,52 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
   );
   return (
     <span className="execution-options-trigger">
-      <Popover
-        trigger="custom"
-        style={{ backgroundColor: "var(--semi-color-bg-0)" }}
-        visible={prepared && visible}
-        content={prepared ? content : null}
-        guardFocus
-        returnFocusOnClose
-        closeOnEsc={!selectOpen}
-        keepDOM={false}
-        motion={false}
-        position="topRight"
-        onEscKeyDown={() => {
-          if (!selectOpen) close();
-        }}
-        onClickOutSide={close}
-        afterClose={() => {
-          releaseCover();
-          if (alive.current) {
-            setPrepared(false);
-            setClosing(false);
-            const ticket = sequence.current;
-            requestAnimationFrame(() => {
-              if (!alive.current || ticket !== sequence.current) return;
-              if (document.activeElement === document.body || document.activeElement === document.documentElement)
-                document.getElementById(`${id}-open`)?.focus();
-            });
-          }
+      <Dialog
+        open={visible}
+        modal={false}
+        onOpenChange={(open) => {
+          if (!open) close();
         }}
       >
-        <Button
-          htmlType="button"
-          id={`${id}-open`}
-          aria-label="模型与推理设置"
-          icon={<IconSetting aria-hidden />}
-          theme="borderless"
-          type="tertiary"
-          loading={pending}
-          disabled={pending || closing}
-          onClick={() => void open()}
-        />
-      </Popover>
+        <DialogTrigger asChild>
+          <Button
+            ref={trigger}
+            type="button"
+            id={`${id}-open`}
+            aria-label="模型与推理设置"
+            variant="ghost"
+            size="icon"
+            aria-busy={pending}
+            disabled={pending || closing}
+            onClick={() => void open()}
+          >
+            <Settings aria-hidden />
+          </Button>
+        </DialogTrigger>
+        {prepared && (
+          <DialogContent
+            aria-describedby={undefined}
+            hideClose
+            onEscapeKeyDown={(event) => {
+              if (selectOpen) event.preventDefault();
+            }}
+            onCloseAutoFocus={() => {
+              releaseCover();
+              if (alive.current) {
+                setPrepared(false);
+                setClosing(false);
+                const button = trigger.current;
+                const owner = button?.ownerDocument;
+                owner?.defaultView?.requestAnimationFrame(() => {
+                  if (alive.current && button?.isConnected && owner.activeElement === owner.body) button.focus();
+                });
+              }
+            }}
+          >
+            {content}
+          </DialogContent>
+        )}
+      </Dialog>
       {!visible && error && <span role="alert">{error}</span>}
     </span>
   );

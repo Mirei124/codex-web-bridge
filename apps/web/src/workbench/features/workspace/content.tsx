@@ -3,8 +3,8 @@ import { absoluteReference, type PathReference } from "../path-references/paths"
 import { GroupTreeReferenceChoice, type GroupReferenceWorkspace } from "../path-references/group-tree-choice";
 import { TreeReferenceChoice, type PathReferenceTargets } from "../path-references/tree-choice";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import type { WorkspaceGitChangeKind } from "@cwb/runtime-core";
 import type { WorkspaceClient, WorkspaceTab } from "./client";
 const gitGroups = [
@@ -94,8 +94,8 @@ export function WorkspaceContent({
             type="search"
             placeholder="按文件名查找…"
             value={fileFilter}
-            onChange={(value) => {
-              setFileFilter(value);
+            onChange={(event) => {
+              setFileFilter(event.target.value);
               if (tab !== "files") onSelectTab("files");
             }}
             aria-describedby={`${prefix}-file-filter-hint`}
@@ -103,16 +103,16 @@ export function WorkspaceContent({
           <small id={`${prefix}-file-filter-hint`}>仅筛选当前目录已加载的条目</small>
           {tab === "activity" && (
             <div className="workspace-quick-actions">
-              <Button htmlType="button" theme="borderless" disabled={!live} onClick={() => onSelectTab("files")}>
+              <Button type="button" variant="ghost" disabled={!live} onClick={() => onSelectTab("files")}>
                 文件<small>浏览当前目录</small>
               </Button>
-              <Button htmlType="button" theme="borderless" disabled={!live} onClick={() => onSelectTab("git")}>
+              <Button type="button" variant="ghost" disabled={!live} onClick={() => onSelectTab("git")}>
                 Git<small>查看工作区变更</small>
               </Button>
-              <Button htmlType="button" theme="borderless" disabled={!live} onClick={() => onSelectTab("history")}>
+              <Button type="button" variant="ghost" disabled={!live} onClick={() => onSelectTab("history")}>
                 历史<small>查看提交记录</small>
               </Button>
-              <Button htmlType="button" theme="borderless" disabled={!ready} onClick={() => void client.open()}>
+              <Button type="button" variant="ghost" disabled={!ready} onClick={() => void client.open()}>
                 刷新工作区<small>重新读取状态</small>
               </Button>
             </div>
@@ -134,9 +134,9 @@ export function WorkspaceContent({
           <div className="workspace-reading-controls">
             {showRefresh && (
               <Button
-                htmlType="button"
-                size="small"
-                theme="outline"
+                type="button"
+                size="sm"
+                variant="outline"
                 disabled={!ready || state.loading.has("scope")}
                 onClick={() => void client.open()}
               >
@@ -185,9 +185,9 @@ export function WorkspaceContent({
                     <span>{state.directory || "根目录"}</span>
                     {state.tree?.parent !== null && state.tree?.parent !== undefined && (
                       <Button
-                        htmlType="button"
-                        size="small"
-                        theme="outline"
+                        type="button"
+                        size="sm"
+                        variant="outline"
                         onClick={() => void client.directory(state.tree!.parent!)}
                       >
                         上级目录
@@ -209,10 +209,10 @@ export function WorkspaceContent({
                             <li key={entry.path}>
                               <div className="workspace-reference-row">
                                 <Button
-                                  htmlType="button"
-                                  type="tertiary"
-                                  theme="borderless"
-                                  size="small"
+                                  type="button"
+
+                                  variant="ghost"
+                                  size="sm"
                                   onClick={() =>
                                     void (entry.kind === "directory"
                                       ? client.directory(entry.path)
@@ -236,9 +236,9 @@ export function WorkspaceContent({
                                 </Button>
                                 {reference && (
                                   <Button
-                                    htmlType="button"
-                                    size="small"
-                                    theme="borderless"
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
                                     aria-label={`引用路径 ${entry.name}`}
                                     aria-expanded={expanded}
                                     onClick={() => {
@@ -292,9 +292,9 @@ export function WorkspaceContent({
                       )}
                       {state.tree.cursor && (
                         <Button
-                          htmlType="button"
-                          size="small"
-                          theme="outline"
+                          type="button"
+                          size="sm"
+                          variant="outline"
                           disabled={state.loading.has("tree")}
                           onClick={() => void client.directory(state.directory, true)}
                         >
@@ -309,12 +309,7 @@ export function WorkspaceContent({
                 <div className="workspace-preview-heading">
                   <h3 className="workspace-preview-title">{fixedPath ?? state.preview?.path}</h3>
                   {!fixedPath && onPinFile && state.preview && (
-                    <Button
-                      htmlType="button"
-                      size="small"
-                      theme="outline"
-                      onClick={() => onPinFile(state.preview!.path)}
-                    >
+                    <Button type="button" size="sm" variant="outline" onClick={() => onPinFile(state.preview!.path)}>
                       固定文件
                     </Button>
                   )}
@@ -341,9 +336,9 @@ export function WorkspaceContent({
                   <img src={`data:${state.file.mimeType};base64,${state.file.data}`} alt={`${state.file.path} 预览`} />
                   {attachImage && (
                     <Button
-                      htmlType="button"
-                      size="small"
-                      theme="outline"
+                      type="button"
+                      size="sm"
+                      variant="outline"
                       onClick={() => {
                         const file = state.file;
                         if (file?.kind !== "image") return;
@@ -405,9 +400,9 @@ export function WorkspaceContent({
                               {changes.map((change) => (
                                 <li key={change.path}>
                                   <Button
-                                    htmlType="button"
-                                    size="small"
-                                    theme="outline"
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
                                     onClick={() => void client.diff(change.path, kind)}
                                   >
                                     <span>{change.path}</span>
@@ -436,9 +431,9 @@ export function WorkspaceContent({
                     {state.history.commits.map((commit) => (
                       <li key={commit.id}>
                         <Button
-                          htmlType="button"
-                          theme="borderless"
-                          type="tertiary"
+                          type="button"
+                          variant="ghost"
+
                           onClick={() => void client.commit(commit.id)}
                           aria-pressed={state.commit?.commit === commit.id}
                         >
@@ -456,9 +451,9 @@ export function WorkspaceContent({
                   )}
                   {state.history.hasMore && (
                     <Button
-                      htmlType="button"
-                      size="small"
-                      theme="outline"
+                      type="button"
+                      size="sm"
+                      variant="outline"
                       disabled={state.loading.has("history")}
                       onClick={() => void client.history(true)}
                     >
@@ -474,9 +469,9 @@ export function WorkspaceContent({
                     {state.commit.changes.map((change) => (
                       <li key={change.path}>
                         <Button
-                          htmlType="button"
-                          size="small"
-                          theme="borderless"
+                          type="button"
+                          size="sm"
+                          variant="ghost"
                           onClick={() => void client.diff(change.path, "commit", state.commit!.commit)}
                         >
                           <span>{change.path}</span>

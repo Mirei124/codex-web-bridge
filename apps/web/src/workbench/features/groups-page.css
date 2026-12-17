@@ -354,7 +354,7 @@
 }
 
 .group-quote {
-  border-inline-start: 2px solid var(--semi-color-border);
+  border-inline-start: 2px solid var(--border);
   margin-inline: 0;
   padding-inline-start: 0.625rem;
   overflow-wrap: anywhere;

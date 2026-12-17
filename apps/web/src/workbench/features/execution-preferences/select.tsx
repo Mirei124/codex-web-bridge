@@ -1,33 +1,32 @@
-import { useEffect, useRef } from "react";
-import Select from "@douyinfe/semi-ui/lib/es/select";
-import type { SelectProps } from "@douyinfe/semi-ui/lib/es/select";
-import { IconChevronDown } from "@douyinfe/semi-icons";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 
-/** Semi 2.105 retains a dangling active option ID after its closed portal is removed.
- * Scope the metadata correction to this feature; open-list keyboard ownership stays in Semi.
- */
-export function ExecutionOptionsSelect(props: SelectProps) {
-  const host = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = host.current;
-    if (!node) return;
-    const correctClosedMetadata = () => {
-      const combo = node.querySelector('[role="combobox"]');
-      if (combo?.getAttribute("aria-expanded") === "false") combo.removeAttribute("aria-activedescendant");
-    };
-    const observer = new MutationObserver(correctClosedMetadata);
-    observer.observe(node, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ["aria-expanded", "aria-activedescendant"],
-    });
-    correctClosedMetadata();
-    return () => observer.disconnect();
-  }, []);
+export function ExecutionOptionsSelect({
+  labelledBy,
+  value,
+  disabled,
+  choices,
+  onChange,
+  onOpenChange,
+}: {
+  labelledBy: string;
+  value: string;
+  disabled?: boolean;
+  choices: readonly { value: string; label: string }[];
+  onChange(value: string): void;
+  onOpenChange(open: boolean): void;
+}) {
   return (
-    <div ref={host}>
-      <Select {...props} defaultActiveFirstOption={false} arrowIcon={<IconChevronDown aria-hidden />} />
-    </div>
+    <Select value={value} disabled={disabled} onOpenChange={onOpenChange} onValueChange={onChange}>
+      <SelectTrigger aria-labelledby={labelledBy}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {choices.map((choice) => (
+          <SelectItem key={choice.value} value={choice.value}>
+            {choice.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

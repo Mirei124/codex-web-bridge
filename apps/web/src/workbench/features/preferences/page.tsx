@@ -1,8 +1,8 @@
 import { useWorkbenchClients } from "../../clients-context";
 import { useId, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { ClientNotificationSettings } from "../notifications/preferences";
 import { PreferencesClient } from "./client";
@@ -87,9 +87,9 @@ export function PreferencesPage({
             <Label htmlFor={`${prefix}-cwd`}>默认工作目录</Label>
             <Input id={`${prefix}-cwd`} name="defaultCwd" readOnly value={draft.defaultCwd} />
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={locked || state.busy}
               onClick={() => void client.chooseDirectory()}
             >
@@ -98,13 +98,13 @@ export function PreferencesPage({
           </div>
           {dirty && <p role="status">有未保存的修改</p>}
           <div className="form-actions">
-            <Button htmlType="submit" disabled={locked || state.busy}>
+            <Button type="submit" disabled={locked || state.busy}>
               {state.busy ? "正在保存…" : "保存默认设置"}
             </Button>
             <Button
-              htmlType="button"
-              theme="outline"
-              type="tertiary"
+              type="button"
+              variant="outline"
+
               disabled={!ready || state.loading}
               onClick={() => void client.refresh()}
             >
@@ -112,9 +112,9 @@ export function PreferencesPage({
             </Button>
             {state.value && (
               <Button
-                htmlType="button"
-                theme="borderless"
-                type="tertiary"
+                type="button"
+                variant="ghost"
+
                 disabled={state.busy || state.unknown}
                 onClick={() => client.useLatest()}
               >
@@ -158,9 +158,9 @@ export function PreferencesPage({
             </dl>
           )}
           <Button
-            htmlType="button"
-            theme="outline"
-            type="tertiary"
+            type="button"
+            variant="outline"
+
             disabled={!state.checked || state.loading}
             onClick={() => client.finishUnknown()}
           >
@@ -171,7 +171,7 @@ export function PreferencesPage({
       <details>
         <summary>原生配置导入</summary>
         <p>仅在你明确预览并确认后导入，后续不连续同步原生配置。</p>
-        <Button htmlType="button" theme="outline" type="tertiary" onClick={onConfigure}>
+        <Button type="button" variant="outline" onClick={onConfigure}>
           打开引擎配置
         </Button>
       </details>

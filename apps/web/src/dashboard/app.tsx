@@ -1,8 +1,10 @@
+import { Eye, EyeOff } from "lucide-react";
+import "./login.css";
 import { useEffect, useRef, useState } from "react";
 import { Workbench } from "../workbench/Workbench";
 import { connectDesktopBridge } from "../workbench/desktop-bridge";
-import Button from "@douyinfe/semi-ui/lib/es/button";
-import Input from "@douyinfe/semi-ui/lib/es/input";
+import { Button } from "../workbench/components/ui/button";
+import { Input } from "../workbench/components/ui/input";
 import { DashboardTransport } from "./bridge";
 type Session = { csrfToken: string; expiresAt: number };
 const session = (value: unknown): Session => {
@@ -17,6 +19,7 @@ export function DashboardApp() {
   const [current, setCurrent] = useState<Session>(),
     [checking, setChecking] = useState(true),
     [password, setPassword] = useState(""),
+    [showPassword, setShowPassword] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string>();
   useEffect(() => {
@@ -45,6 +48,7 @@ export function DashboardApp() {
         expired={() => {
           setCurrent(undefined);
           setPassword("");
+          setShowPassword(false);
           setError("当前会话已退出或过期，请输入启动终端中的临时口令。");
         }}
       />
@@ -78,34 +82,47 @@ export function DashboardApp() {
                   throw Error(response.status === 429 ? "登录尝试过多，请稍后重试。" : "临时口令不正确或服务不可用。");
                 setCurrent(session(await response.json()));
                 setPassword("");
+                setShowPassword(false);
               })
               .catch((failure) => setError(failure instanceof Error ? failure.message : "登录未完成，请重试。"))
               .finally(() => setBusy(false));
           }}
         >
           <label htmlFor="dashboard-password">临时口令</label>
-          <Input
-            key={checking ? "checking" : "ready"}
-            autoFocus
-            ref={passwordInput}
-            id="dashboard-password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            maxLength={200}
-            value={password}
-            disabled={busy || checking}
-            onChange={setPassword}
-            validateStatus={error ? "error" : "default"}
-            aria-describedby={error ? "dashboard-error" : undefined}
-          />
+          <div className="dashboard-password-field">
+            <Input
+              key={checking ? "checking" : "ready"}
+              autoFocus
+              ref={passwordInput}
+              id="dashboard-password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              required
+              maxLength={200}
+              value={password}
+              disabled={busy || checking}
+              onChange={(event) => setPassword(event.target.value)}
+              aria-invalid={!!error || undefined}
+              aria-describedby={error ? "dashboard-error" : undefined}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? "隐藏临时口令" : "显示临时口令"}
+              aria-pressed={showPassword}
+            >
+              {showPassword ? <EyeOff /> : <Eye />}
+            </Button>
+          </div>
           {error && (
             <p id="dashboard-error" role="alert" className="form-error">
               {error}
             </p>
           )}
-          <Button htmlType="submit" type="primary" theme="solid" disabled={busy || checking}>
+          <Button type="submit" variant="default" disabled={busy || checking}>
             {checking ? "正在检查登录…" : busy ? "正在登录…" : "登录"}
           </Button>
         </form>

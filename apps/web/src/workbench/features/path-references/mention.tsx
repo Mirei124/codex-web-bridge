@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import type { PathReference } from "./paths";
 import "./references.css";
 
@@ -106,17 +106,17 @@ export function PathMentionResults({
       {state.entries.map((entry) => (
         <Button
           key={entry.path}
-          htmlType="button"
-          size="small"
-          theme="outline"
-          type="tertiary"
+          type="button"
+          size="sm"
+          variant="outline"
+
           onClick={() => select(entry, match)}
         >
           {entry.kind === "directory" ? "目录" : "文件"} · {entry.path}
         </Button>
       ))}
       {state.partial && <p role="status">仅显示部分结果，可以输入更具体的名称。</p>}
-      <Button htmlType="button" size="small" theme="borderless" type="tertiary" onClick={cancel}>
+      <Button type="button" size="sm" variant="ghost" onClick={cancel}>
         取消路径查找
       </Button>
     </div>
@@ -139,10 +139,10 @@ export function PathReferenceBlocks({
             {kind === "directory" ? "目录" : "文件"} · {path}
           </span>
           <Button
-            htmlType="button"
-            size="small"
-            theme="borderless"
-            type="tertiary"
+            type="button"
+            size="sm"
+            variant="ghost"
+
             aria-label={`移除路径引用 ${path}`}
             onClick={() => remove(path)}
           >

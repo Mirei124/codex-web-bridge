@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { CronPage } from "../cron-page";
-import Button from "@douyinfe/semi-ui/lib/es/button";
+import { Button } from "../../components/ui/button";
 import { RemoteCronAdapter, isCronOperation } from "./remote";
 export function RemoteCron({
   devices,
@@ -40,7 +40,7 @@ export function RemoteCron({
   return active ? (
     <section className="remote-cron">
       <div className="device-actions">
-        <Button htmlType="button" theme="borderless" type="tertiary" onClick={onClose}>
+        <Button type="button" variant="ghost" onClick={onClose}>
           返回远端会话
         </Button>
       </div>
@@ -55,9 +55,9 @@ export function RemoteCron({
                 原实例：{op.instanceId}；当前查询实例：{workspace.target.instanceId}
               </p>
               <Button
-                htmlType="button"
-                theme="outline"
-                type="tertiary"
+                type="button"
+                variant="outline"
+
                 disabled={!connected || !!state.busy || adapter.cron.locked()}
                 onClick={() => adapter.restore(op)}
               >

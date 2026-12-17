@@ -6,7 +6,7 @@
   margin-block: 5px;
 }
 .message-action-feedback {
-  color: var(--semi-color-text-1);
+  color: var(--muted-foreground);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
