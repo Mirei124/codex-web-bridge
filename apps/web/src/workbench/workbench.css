@@ -2671,40 +2671,6 @@ p {
   }
 }
 
-.welcome-search {
-  width: min(620px, 100%);
-  margin-top: 32px;
-  text-align: start;
-}
-.welcome-search label {
-  display: block;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  margin-bottom: 8px;
-}
-.welcome-search-results {
-  max-height: 180px;
-  overflow-y: auto;
-  margin-top: 12px;
-}
-.welcome-search-results > button {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  text-align: start;
-  white-space: normal;
-  height: auto;
-  min-height: 36px;
-}
-.welcome-search-results small {
-  color: var(--muted-foreground);
-  margin-inline-start: 10px;
-}
-.welcome-search-results p {
-  padding: 10px;
-  font-size: 12px;
-}
-
 .conversation-header-actions > button {
   min-width: 30px;
   height: 30px;

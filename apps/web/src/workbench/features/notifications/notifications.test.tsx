@@ -165,8 +165,10 @@ it("two tabs atomically dedupe and a visible exact source in one tab suppresses 
 it("foreground card suppression requires the device, request, and real viewport intersection", () => {
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
-  const card = document.createElement("section");
-  document.body.append(card);
+  const approval = document.createElement("details");
+  const card = document.createElement("summary");
+  approval.append(card);
+  document.body.append(approval);
   card.dataset.pendingTarget = "request";
   card.dataset.pendingSource = "source";
   card.dataset.pendingConversation = "conversation";
@@ -178,7 +180,10 @@ it("foreground card suppression requires the device, request, and real viewport 
   expect(notificationCardVisible({ ...target, source: "worker" })).toBe(false);
   vi.spyOn(card, "getBoundingClientRect").mockReturnValue(new DOMRect(10, -100, 10, 10));
   expect(notificationCardVisible(target)).toBe(false);
-  card.remove();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  vi.spyOn(card, "getBoundingClientRect").mockReturnValue(bounds);
+  expect(notificationCardVisible(target)).toBe(false);
+  approval.remove();
 });
 
 it("discovers a fresh Worker request while the workbench is hidden and opens the exact Worker", async () => {

@@ -32,6 +32,7 @@ export function ConversationView({
   bridge,
   agent,
   conversation,
+  projectLabel,
   executions,
   canSend,
   offline = false,
@@ -70,6 +71,7 @@ export function ConversationView({
   };
   agent: Agent;
   conversation: Conversation;
+  projectLabel?: { name: string; archived?: boolean; open(): void };
   executions: StoredExecution[];
   canSend: boolean;
   offline?: boolean;
@@ -174,7 +176,24 @@ export function ConversationView({
       <header className="workspace-header conversation-header">
         <div>
           <Heading>{conversation.title ?? "会话"}</Heading>
-          <p title={conversation.cwd}>工作目录 · {conversation.cwd}</p>
+          <div className="conversation-identity">
+            {projectLabel && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="项目概览"
+                title={projectLabel.name}
+                onClick={projectLabel.open}
+              >
+                {projectLabel.name}
+                {projectLabel.archived ? " · 已归档" : ""}
+              </Button>
+            )}
+            <span title={conversation.cwd}>
+              工作目录 · {conversation.cwd.split("/").filter(Boolean).slice(-2).join("/") || conversation.cwd}
+            </span>
+          </div>
           {conversation.titleGeneration?.state === "running" && <p role="status">正在整理名称（独立辅助调用）</p>}
           {conversation.titleGeneration?.state === "unknown" && !conversation.titleGeneration.stopConfirmed && (
             <p role="status">名称辅助进程收尾待核对</p>

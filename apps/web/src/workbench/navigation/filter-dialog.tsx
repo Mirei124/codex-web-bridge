@@ -11,6 +11,7 @@ const all = JSON.stringify(["all"]),
 export interface NavigationFilterDialogProps {
   /** Hidden resident workspaces must not retain body portals or a native cover. */
   active?: boolean;
+  compact?: boolean;
   scope?: "all" | "conversations" | "projects";
   filters: NavigationFilters;
   updateFilters(patch: Partial<NavigationFilters>): void;
@@ -119,7 +120,7 @@ function ActiveNavigationFilterDialog(props: NavigationFilterDialogProps) {
         aria-label="筛选列表"
       >
         <Filter aria-hidden />
-        筛选列表
+        {!props.compact && "筛选列表"}
       </Button>
       {error && <p role="alert">{error}</p>}
       {prepared && (

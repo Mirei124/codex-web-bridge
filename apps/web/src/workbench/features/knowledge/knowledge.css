@@ -140,3 +140,15 @@
 .knowledge-source-label {
   white-space: nowrap;
 }
+
+.knowledge-document-info {
+  padding: 6px 8px;
+  border-block-end: 1px solid var(--border);
+}
+.knowledge-document-info > summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+.knowledge-document-info[open] > summary {
+  margin-block-end: 8px;
+}

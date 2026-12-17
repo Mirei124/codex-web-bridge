@@ -1,6 +1,5 @@
 import "./layout/welcome.css";
 import { Badge } from "./components/ui/badge";
-import { Input } from "./components/ui/input";
 import { Button } from "./components/ui/button";
 import { useId } from "react";
 import { WorkbenchIcon } from "./components/workbench-icon";
@@ -20,16 +19,8 @@ export function WelcomeRoute({
 }) {
   const {
     beginAgentSetup,
-    navigationSearch,
-    setNavigationSearch,
-    navigate,
-    selectedAgent,
     page,
     agent,
-    search,
-    navigationProjects,
-    conversations,
-    openConversation,
     beginConversation,
     desktop,
     snapshot,
@@ -84,47 +75,6 @@ export function WelcomeRoute({
             )}
           </>
         )}
-        <div className="welcome-search">
-          <label htmlFor="welcome-search">查找工作</label>
-          <Input
-            id="welcome-search"
-            type="search"
-            placeholder="搜索项目与会话标题…"
-            value={navigationSearch}
-            onChange={(event) => setNavigationSearch(event.target.value)}
-          />
-          {search && (
-            <div className="welcome-search-results" aria-label="标题搜索结果" role="region">
-              {navigationProjects.map((value) => (
-                <Button
-                  key={value.id}
-                  type="button"
-                  variant="ghost"
-
-                  onClick={() => {
-                    navigate({ kind: "project", projectId: value.id, agentId: selectedAgent });
-                  }}
-                >
-                  {value.name}
-                  <small>项目</small>
-                </Button>
-              ))}
-              {conversations.map((value) => (
-                <Button
-                  key={value.id}
-                  type="button"
-                  variant="ghost"
-
-                  onClick={() => openConversation(value)}
-                >
-                  {value.title ?? "会话"}
-                  <small>会话</small>
-                </Button>
-              ))}
-              {!navigationProjects.length && !conversations.length && <p>没有匹配的项目或会话</p>}
-            </div>
-          )}
-        </div>
         <nav className="welcome-shortcuts" aria-label="快捷入口">
           {(
             [

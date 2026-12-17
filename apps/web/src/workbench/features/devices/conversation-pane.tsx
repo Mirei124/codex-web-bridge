@@ -162,24 +162,19 @@ export function RemoteConversationPane({
           此执行设备上的引擎未安装或不可用。
         </p>
       )}
-      {conversation.projectId && (
-        <div className="project-context-bar">
-          <span>
-            {workspace.snapshot.projects?.find((value) => value.id === conversation.projectId)?.name ?? "项目会话"}
-          </span>
-          <Button
-            type="button"
-
-            variant="ghost"
-            onClick={() => source.project(conversation.projectId!)}
-          >
-            项目概览
-          </Button>
-        </div>
-      )}
       <div className="conversation-pane-content">
         <ConversationView
           readingActive={active}
+          projectLabel={
+            conversation.projectId
+              ? {
+                  name:
+                    workspace.snapshot.projects?.find((value) => value.id === conversation.projectId)?.name ??
+                    "项目会话",
+                  open: () => source.project(conversation.projectId!),
+                }
+              : undefined
+          }
           previewAddresses={{ label: source.label, open: client.bridge.openPreviewAddress }}
           requestSource={workerPendingSource(origin.primaryInstanceId, origin.hostId, origin.instanceId)}
           responseOwner={client}

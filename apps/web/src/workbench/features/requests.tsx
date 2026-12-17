@@ -113,7 +113,7 @@ export function PendingRequest({
           : request.method === "mcpServer/elicitation/request"
             ? "MCP 调用"
             : undefined;
-  return (
+  const detail = (
     <section
       className="request-block"
       ref={card}
@@ -373,6 +373,20 @@ export function PendingRequest({
         </p>
       )}
     </section>
+  );
+  if (!isApproval && !cronApproval) return detail;
+  return (
+    <details className="approval-disclosure">
+      <summary
+        data-pending-target={key}
+        data-pending-source={focusRequest !== false && !offline ? source : undefined}
+        data-pending-conversation={request.conversationId}
+      >
+        <span>待处理 · {cronApproval ? "Bash 计划" : (operation ?? "授权请求")}</span>
+        <span>{agent?.name ?? agent?.id ?? "Agent"} · 查看原请求</span>
+      </summary>
+      {detail}
+    </details>
   );
 }
 function QuestionFields({

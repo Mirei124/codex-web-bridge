@@ -147,7 +147,7 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
     .find((x) => x.classList.contains("conversation-nav-item"))!;
   fireEvent.click(beta);
   expect(await screen.findByRole("heading", { name: "Beta session", level: 1 })).toBeInTheDocument();
-  expect(document.querySelector(".project-context-bar")).toHaveTextContent(p.name);
+  expect(screen.getByRole("button", { name: "项目概览" })).toHaveTextContent(p.name);
   expect(document.querySelector(".agent-nav-item.selected")).toHaveTextContent("Beta Agent");
   fireEvent.click(screen.getByRole("button", { name: "项目概览" }));
   fireEvent.click(screen.getByRole("button", { name: "归档项目" }));

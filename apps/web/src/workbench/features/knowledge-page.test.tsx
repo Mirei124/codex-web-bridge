@@ -18,6 +18,7 @@ describe("device knowledge workbench", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "创建文档" }));
     await waitFor(() => expect(bridge.createKnowledgeDocument).toHaveBeenCalledOnce());
+    fireEvent.click(await screen.findByText("文档信息"));
     await screen.findByText(/来源：/);
     fireEvent.click(screen.getByRole("button", { name: "浏览" }));
     const preview = screen.getByRole("region", { name: "文档预览" });
@@ -305,10 +306,13 @@ it("restores the selected version from the real primary knowledge entry with bod
   });
   render(<Workbench bridge={bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: "知识库" }));
+  fireEvent.click(await screen.findByText("文档信息"));
+  bridge.knowledgeDocument.mockClear();
   fireEvent.click(await screen.findByRole("button", { name: "版本与管理" }));
-  fireEvent.click(screen.getByRole("button", { name: "读取版本" }));
   fireEvent.click(await screen.findByRole("button", { name: "查看版本" }));
   expect(await screen.findByDisplayValue("# Older note")).toBeVisible();
+  expect(bridge.knowledgeHistory.mock.calls.filter(([input]) => input.action === "history")).toHaveLength(1);
+  expect(bridge.knowledgeDocument).not.toHaveBeenCalled();
   expect(screen.getByRole("checkbox", { name: "同时恢复该版本的路径" })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "同时恢复该版本的固定范围" })).not.toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "恢复此版本" }));

@@ -127,7 +127,7 @@ describe("pending work center", () => {
     const list = await openPending(3);
     expect(window.location.hash).toBe("#/welcome");
     fireEvent.click(list.getByRole("button", { name: /原生审批.*开发助理.*待核对/ }));
-    expect(await screen.findByText("请求需要重新核对")).toBeVisible();
+    await waitFor(() => expect(screen.getByText("请求需要重新核对")).toBeVisible());
     fireEvent.click(screen.getByRole("button", { name: "活动与审批" }));
     fireEvent.click(await screen.findByRole("button", { name: "核对状态" }));
     await waitFor(() => expect(bridge.reconcileExecution).toHaveBeenCalledExactlyOnceWith("other"));

@@ -208,8 +208,7 @@ export class KnowledgeClient {
         );
       throw error;
     }
-    if (input.action === "history") {
-      this.unknownHistory.delete(input.key);
+    if (input.action === "history" && this.unknownHistory.delete(input.key)) {
       const selected = this.selected();
       if (selected?.base?.historyKey === input.key) await this.load(selected.id);
     }

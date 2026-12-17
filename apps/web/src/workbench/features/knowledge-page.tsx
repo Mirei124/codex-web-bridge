@@ -99,7 +99,7 @@ export function KnowledgePage({
       {trash && !expanded && <KnowledgeHistoryPanel client={client} ready={ready} close={() => showTrash(false)} />}
       <div className="knowledge-layout">
         <aside className="knowledge-library" aria-label="知识库文档列表" hidden={expanded}>
-          <search>
+          <div role="search" aria-label="搜索知识库">
             <form
               className="knowledge-search"
               aria-label="搜索知识库"
@@ -134,7 +134,7 @@ export function KnowledgePage({
                 </Button>
               )}
             </form>
-          </search>
+          </div>
           <p className="field-hint">字面匹配标题和正文，忽略英文大小写。</p>
           <nav className="knowledge-scope-filter" aria-label="知识库固定范围">
             <Button
@@ -471,32 +471,49 @@ function KnowledgeEditor({
           )}
         </div>
       </header>
-      {known?.historyKey && known.version && (
-        <>
-          <Button
-            type="button"
-            variant="outline"
+      {(draft.base || (pins && pinTargets)) && (
+        <details className="knowledge-document-info">
+          <summary>文档信息</summary>
+          {draft.base && (
+            <p className="knowledge-source">
+              <span className="knowledge-source-label">来源：</span>
+              <span>{draft.base.path}</span>
+            </p>
+          )}
+          {known?.historyKey && known.version && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
 
-            size="sm"
-            aria-expanded={showHistory}
-            disabled={!ready || dirty || loading || !!draft.submitted}
-            onClick={() => setShowHistory(!showHistory)}
-          >
-            版本与管理
-          </Button>
-          {showHistory && !dirty && (
-            <KnowledgeHistoryPanel
-              key={known.historyKey}
+                size="sm"
+                aria-expanded={showHistory}
+                disabled={!ready || dirty || loading || !!draft.submitted}
+                onClick={() => setShowHistory(!showHistory)}
+              >
+                版本与管理
+              </Button>
+              {showHistory && !dirty && (
+                <KnowledgeHistoryPanel
+                  key={known.historyKey}
+                  client={client}
+                  ready={ready && !loading}
+                  current={{ key: known.historyKey, version: known.version, id: known.id }}
+                  close={() => setShowHistory(false)}
+                />
+              )}
+            </>
+          )}
+          {pins && pinTargets && (
+            <KnowledgePinControls
+              documentId={draft.id}
+              pins={pins}
+              targets={pinTargets}
               client={client}
-              ready={ready && !loading}
-              current={{ key: known.historyKey, version: known.version, id: known.id }}
-              close={() => setShowHistory(false)}
+              ready={ready}
             />
           )}
-        </>
-      )}
-      {pins && pinTargets && (
-        <KnowledgePinControls documentId={draft.id} pins={pins} targets={pinTargets} client={client} ready={ready} />
+        </details>
       )}
       {draft.base &&
         draft.mode === "read" &&
@@ -518,12 +535,6 @@ function KnowledgeEditor({
             引用到会话
           </Button>
         ))}
-      {draft.base && (
-        <p className="knowledge-source">
-          <span className="knowledge-source-label">来源：</span>
-          <span>{draft.base.path}</span>
-        </p>
-      )}
       {loading && (
         <p role="status" className="field-hint">
           正在核对最新文件…

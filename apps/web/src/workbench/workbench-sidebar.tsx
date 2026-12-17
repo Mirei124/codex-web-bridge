@@ -1,3 +1,4 @@
+import { openQuickNavigation } from "./navigation/quick-navigation";
 import { OpenTabMenu } from "./components/open-tab-menu";
 import { ConversationStatusLabels, conversationStatus, pendingConversationIds } from "./navigation/conversation-status";
 import { ConversationIntentArchives } from "./features/conversation/intent-status";
@@ -21,8 +22,6 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const {
     beginAgentSetup,
     projectState,
-    navigationSearch,
-    setNavigationSearch,
     sidebarCollapsed,
     setProjectDraftKey,
     route,
@@ -84,29 +83,34 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           <span>{scopeLabel}工作区</span>
         </div>
       </header>
-      <form role="search" className="navigation-search" onSubmit={(event) => event.preventDefault()}>
-        <label htmlFor="navigation-search">查找项目与会话</label>
-        <div className="workbench-search-input">
-          <Search size={15} aria-hidden />
-          <input
-            id="navigation-search"
-            type="search"
-            placeholder="搜索标题…"
-            value={navigationSearch}
-            onChange={(event) => setNavigationSearch(event.target.value)}
+      <div className="navigation-search">
+        <div className="workbench-search-controls">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="workbench-search-trigger"
+            aria-label="快速导航"
+            aria-keyshortcuts="Control+K Meta+K"
+            onClick={openQuickNavigation}
+          >
+            <Search size={15} aria-hidden />
+            <span>搜索工作区</span>
+            <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}</kbd>
+          </Button>
+          <NavigationFilterDialog
+            compact
+            key={navigationScope}
+            active={shell.workspaceMode && !sidebarCollapsed}
+            id={prefix}
+            filters={filters}
+            updateFilters={updateFilters}
+            resetFilters={resetFilters}
+            agents={snapshot?.agents ?? []}
+            projects={navigationSourceProjects}
+            preparePresentation={() => browserClient.coverPresentation()}
           />
         </div>
-        <NavigationFilterDialog
-          key={navigationScope}
-          active={shell.workspaceMode && !sidebarCollapsed}
-          id={prefix}
-          filters={filters}
-          updateFilters={updateFilters}
-          resetFilters={resetFilters}
-          agents={snapshot?.agents ?? []}
-          projects={navigationSourceProjects}
-          preparePresentation={() => browserClient.coverPresentation()}
-        />
         <NavigationFilterSummary
           filters={filters}
           updateFilters={updateFilters}
@@ -115,7 +119,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           projects={navigationSourceProjects}
           scopeLabel={scopeLabel}
         />
-      </form>
+      </div>
       <nav className="workspace-nav-segments" aria-label="会话导航分类">
         {(
           [

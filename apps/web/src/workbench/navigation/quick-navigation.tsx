@@ -11,6 +11,7 @@ import type { WorkbenchShell } from "../use-workbench-shell";
 import { routeToHash, type WorkbenchRoute } from "./routes";
 import "./quick-navigation.css";
 
+export const openQuickNavigation = () => window.dispatchEvent(new Event("cwb-quick-navigation"));
 export const workbenchPages = [
   ["browser", "浏览器"],
   ["cron", "计划任务"],
@@ -139,9 +140,12 @@ export function QuickNavigation({
       }
     };
     window.addEventListener("keydown", onKey);
+    const onShortcut = () => void open();
+    window.addEventListener("cwb-quick-navigation", onShortcut);
     const unsubscribe = bridge.onQuickNavigation?.(() => void open());
     return () => {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("cwb-quick-navigation", onShortcut);
       unsubscribe?.();
     };
   }, [bridge, open]);
@@ -227,6 +231,8 @@ export function QuickNavigation({
         type="button"
         variant="ghost"
 
+        hidden={shell.workspaceMode && !shell.sidebarCollapsed}
+        className="quick-navigation-rail-button"
         title="快速导航（Ctrl+K / ⌘K）"
         aria-label="快速导航"
         aria-keyshortcuts="Control+K Meta+K"

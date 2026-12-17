@@ -91,8 +91,8 @@ it("restores a selected Worker trash entry using an alternate path after an occu
     />,
   );
   fireEvent.click(await screen.findByRole("button", { name: "回收站" }));
-  fireEvent.click(screen.getByRole("button", { name: "读取回收站" }));
   fireEvent.click(await screen.findByRole("button", { name: "旧笔记.md" }));
+  expect(bridge.remoteKnowledgeHistory).toHaveBeenCalledExactlyOnceWith({ ...target, command: { action: "trash" } });
   fireEvent.click(screen.getByRole("button", { name: "恢复文档" }));
   expect(await screen.findByText("目标路径已占用，请另选路径。")).toBeVisible();
   fireEvent.change(screen.getByLabelText("恢复位置"), { target: { value: "另选/笔记.md" } });

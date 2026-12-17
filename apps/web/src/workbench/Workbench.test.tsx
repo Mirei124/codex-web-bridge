@@ -358,7 +358,10 @@ describe("persisted pending response state", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "允许本次" })).toBeDisabled();
+    expect(screen.getByText("该申请涉及会话目录授权，当前尚不支持批准。")).not.toBeVisible();
+    screen.getByText(/查看原请求/).closest("details")!.open = true;
     expect(screen.getByText("该申请涉及会话目录授权，当前尚不支持批准。")).toBeVisible();
+    expect(bridge.respond).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "拒绝" })).not.toBeDisabled();
   });
 });
@@ -401,9 +404,12 @@ describe("dashboard navigation layout", () => {
     const message = await screen.findByRole("textbox", { name: "消息" });
     await waitFor(() => expect(message).toBeEnabled());
     fireEvent.change(message, { target: { value: "尚未发送的草稿" } });
-    const search = screen.getByRole("searchbox", { name: "查找项目与会话" });
+    fireEvent.click(screen.getByRole("button", { name: "快速导航" }));
+    const search = await screen.findByLabelText("搜索会话、项目、Agent 或操作");
     fireEvent.change(search, { target: { value: "另一段" } });
-    expect(screen.queryByRole("button", { name: "项目讨论" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /另一段工作.*会话/ })).toBeVisible();
+    fireEvent.keyDown(search, { key: "Escape" });
+    await waitFor(() => expect(search).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "项目讨论" })).toBeVisible();
     expect(message).toHaveValue("尚未发送的草稿");
     fireEvent.click(screen.getByRole("button", { name: "收起导航" }));
@@ -411,7 +417,6 @@ describe("dashboard navigation layout", () => {
     expect(message).toHaveValue("尚未发送的草稿");
     expect(screen.getByRole("button", { name: "默认设置" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "展开导航" }));
-    fireEvent.change(search, { target: { value: "" } });
     expect(screen.getByRole("button", { name: "项目讨论" })).toHaveAttribute("aria-current", "page");
     expect(f.bridge.sendMessage).not.toHaveBeenCalled();
   });
@@ -469,9 +474,11 @@ describe("dashboard navigation layout", () => {
     expect(await screen.findByRole("heading", { name: "知识库" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "本机服务" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "会话" }));
-    fireEvent.change(screen.getByRole("searchbox", { name: "查找工作" }), { target: { value: "不存在" } });
-    expect(screen.getByText("没有匹配的项目或会话")).toBeVisible();
-    expect(screen.getByRole("searchbox", { name: "查找项目与会话" })).toHaveValue("不存在");
+    fireEvent.click(screen.getByRole("button", { name: "快速导航" }));
+    const search = await screen.findByLabelText("搜索会话、项目、Agent 或操作");
+    fireEvent.change(search, { target: { value: "不存在" } });
+    expect(await screen.findByText("没有匹配的已知条目。")).toBeVisible();
+    expect(search).toHaveValue("不存在");
   });
 });
 

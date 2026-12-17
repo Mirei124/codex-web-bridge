@@ -16,8 +16,11 @@ export function usePendingFocus(location: PendingLocation | undefined, key: stri
     const target = element.current;
     if (!matches || !focus || !target || applied.current === focus) return;
     applied.current = focus;
-    const disclosure = target.closest("details");
-    if (disclosure) disclosure.open = true;
+    let disclosure = target.closest("details");
+    while (disclosure) {
+      disclosure.open = true;
+      disclosure = disclosure.parentElement?.closest("details") ?? null;
+    }
     target.scrollIntoView?.({ block: "nearest" });
     target.focus({ preventScroll: true });
   }, [focus, matches]);

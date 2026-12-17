@@ -110,28 +110,18 @@ export function PrimaryConversationPane({
           </Button>
         </div>
       )}
-      {project && (
-        <div className="project-context-bar">
-          <span>
-            {project.name}
-            {project.archived ? " · 已归档" : ""}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-
-            size="sm"
-            onClick={() =>
-              selectedProject && navigate({ kind: "project", projectId: selectedProject, agentId: selectedAgent })
-            }
-          >
-            项目概览
-          </Button>
-        </div>
-      )}
       <div className="conversation-pane-content">
         <ConversationView
           readingActive={active}
+          projectLabel={
+            project
+              ? {
+                  name: project.name,
+                  archived: project.archived,
+                  open: () => navigate({ kind: "project", projectId: project.id, agentId: selectedAgent }),
+                }
+              : undefined
+          }
           previewAddresses={{
             label: "主 Server",
             open: bridge.openPreviewAddress,

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type {
   KnowledgeHistoryRequest,
   KnowledgeTrashEntry,
@@ -30,6 +30,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
   const [entry, setEntry] = useState<KnowledgeTrashEntry>();
   const [preview, setPreview] = useState<KnowledgeVersion>();
   const [selected, select] = useState<string[]>([]);
+  const [selecting, setSelecting] = useState(false);
   const [destination, setDestination] = useState("");
   const [originalPath, setOriginalPath] = useState(false);
   const [pins, setPins] = useState(false);
@@ -70,6 +71,31 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
       setBusy(false);
     }
   };
+  const currentKey = current?.key;
+  useEffect(() => {
+    if (!ready) return;
+    let active = true;
+    setBusy(true);
+    setError(undefined);
+    void client
+      .history(currentKey ? { action: "history", key: currentKey } : { action: "trash" })
+      .then(
+        (result) => {
+          if (!active) return;
+          setTrash(result.trash);
+          setVersions(result.history);
+        },
+        (failure) => {
+          if (active) setError(errorMessage(failure, "无法读取知识库历史，请刷新重试。"));
+        },
+      )
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, ready, currentKey]);
   const blocked = !ready || busy;
   const keyInput = target && { key: target.key, expectedVersion: target.version };
   return (
@@ -142,6 +168,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
                       setVersions(undefined);
                       setPreview(undefined);
                       select([]);
+                      setSelecting(false);
                       setDestination("");
                       confirm(undefined);
                     }}
@@ -220,24 +247,41 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
       {target && versions && (
         <>
           {!versions.length && <p>没有已保留的快照。</p>}
+          {!!versions.length && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSelecting(!selecting);
+                select([]);
+              }}
+            >
+              {selecting ? "结束选择" : "选择要清理的版本"}
+            </Button>
+          )}
           <ul className="knowledge-history-list">
             {versions.map((info) => (
               <li key={info.version}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(info.version)}
-                    disabled={blocked}
-                    onChange={(event) =>
-                      select(
-                        event.target.checked
-                          ? [...selected, info.version]
-                          : selected.filter((item) => item !== info.version),
-                      )
-                    }
-                  />
-                  选择清理 {recognize(info)}
-                </label>
+                {selecting ? (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(info.version)}
+                      disabled={blocked}
+                      onChange={(event) =>
+                        select(
+                          event.target.checked
+                            ? [...selected, info.version]
+                            : selected.filter((item) => item !== info.version),
+                        )
+                      }
+                    />
+                    选择清理 {recognize(info)}
+                  </label>
+                ) : (
+                  <span>{recognize(info)}</span>
+                )}
                 <Button
                   type="button"
                   variant="ghost"

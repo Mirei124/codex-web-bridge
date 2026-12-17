@@ -27,6 +27,7 @@ export function NavigationFilterSummary({
     !!search ||
     (scope !== "projects" && conversationFiltered) ||
     (scope !== "conversations" && (filters.projectGroup.kind !== "all" || filters.projectStatus !== "active"));
+  if (!filtered) return null;
   return (
     <div className="navigation-filter-summary" role="group" aria-label="当前列表筛选">
       <p>
